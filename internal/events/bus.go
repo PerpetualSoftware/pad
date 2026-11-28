@@ -85,7 +85,7 @@ const (
 // Default replay buffer settings.
 const (
 	DefaultReplayBufferSize = 1024            // max events to retain per workspace
-	DefaultReplayMaxAge     = 5 * time.Minute // discard events older than this
+	DefaultReplayMaxAge     = 5 * time.Minute // discard workspace buffers with no subscribers and no publish for this long
 )
 
 // Event represents a real-time event published when state changes occur.
@@ -335,6 +335,8 @@ type replayBuffer struct {
 	size   int // max capacity
 	head   int // next write position
 	count  int // current number of events
+
+	lastPublishAt time.Time // set only by MemoryBus.Publish
 
 	// appends counts every append this buffer has ever taken, and it is a
 	// POSITION rather than an identifier (BUG-2747).
@@ -704,11 +706,22 @@ type MemoryBus struct {
 	// property under test.
 	afterSubscribeRegister func()
 
+	// now is a test clock; nil uses time.Now.
+	now func() time.Time
+
 	// Per-workspace replay buffers for Last-Event-ID support.
-	replayMu      sync.RWMutex
-	replayBuffers map[string]*replayBuffer
-	replaySize    int
-	replayMaxAge  time.Duration
+	replayMu        sync.RWMutex
+	replayBuffers   map[string]*replayBuffer
+	replaySize      int
+	replayMaxAge    time.Duration
+	lastReplaySweep time.Time // guarded by replayMu
+}
+
+func (b *MemoryBus) clock() time.Time {
+	if b.now != nil {
+		return b.now()
+	}
+	return time.Now()
 }
 
 // New creates a new in-memory EventBus with default replay buffer settings.
@@ -938,6 +951,27 @@ func (b *MemoryBus) Publish(event Event) error {
 		b.replayBuffers[event.WorkspaceID] = rb
 	}
 	rb.append(event)
+	now := b.clock()
+	rb.lastPublishAt = now
+
+	if b.replayMaxAge > 0 && now.Sub(b.lastReplaySweep) >= b.replayMaxAge {
+		// Keep connected but idle workspaces so clients can resume after a
+		// disconnect. Discarded buffers answer resuming cursors with a gap
+		// through the existing missing-buffer path.
+		subscribed := make(map[string]struct{}, len(b.subscribers))
+		for _, sub := range b.subscribers {
+			subscribed[sub.workspaceID] = struct{}{}
+		}
+		for workspaceID, buffer := range b.replayBuffers {
+			if workspaceID == event.WorkspaceID {
+				continue
+			}
+			if _, ok := subscribed[workspaceID]; !ok && now.Sub(buffer.lastPublishAt) > b.replayMaxAge {
+				delete(b.replayBuffers, workspaceID)
+			}
+		}
+		b.lastReplaySweep = now
+	}
 
 	// FAN OUT UNDER replayMu TOO, so ID assignment and delivery are ONE
 	// critical section. Releasing it here and fanning out afterwards let two
@@ -1041,12 +1075,12 @@ func (b *MemoryBus) eventsSinceLocked(workspaceID string, sinceID int64) []Event
 
 	rb, ok := b.replayBuffers[workspaceID]
 	if !ok {
-		// Nothing has been published for this workspace IN THIS PROCESS.
+		// No replay buffer remains for this workspace in this process.
 		//
 		// For a fresh client (sinceID == 0) that is honestly "nothing to
 		// replay". For a RESUMING client it is the strongest form of "cannot
-		// vouch" there is (BUG-2731): a non-zero cursor for a workspace we
-		// have never published to names events we cannot reconstruct, whoever
+		// vouch" there is (BUG-2731): a non-zero cursor for a workspace
+		// without a buffer names events we cannot reconstruct, whoever
 		// issued it. Answering []Event{} told that client it was caught up and
 		// silently dropped everything it had missed.
 		//
