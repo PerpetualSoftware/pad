@@ -258,6 +258,7 @@ func (s *Server) handleCreateCollection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" {
 		writeError(w, http.StatusBadRequest, "bad_request", "Name is required")
 		return
@@ -439,10 +440,14 @@ func (s *Server) handleUpdateCollection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// BUG-3689: mirror the create check for an empty name.
-	if input.Name != nil && *input.Name == "" {
-		writeError(w, http.StatusBadRequest, "bad_request", "Name is required")
-		return
+	// BUG-3689, BUG-4907: mirror create's trimmed name check.
+	if input.Name != nil {
+		trimmed := strings.TrimSpace(*input.Name)
+		if trimmed == "" {
+			writeError(w, http.StatusBadRequest, "bad_request", "Name is required")
+			return
+		}
+		input.Name = &trimmed
 	}
 
 	if input.Settings != nil {
