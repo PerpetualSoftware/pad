@@ -360,7 +360,7 @@ var padItemSchemaParams = []ParamDef{
 	// ── List / starred ──
 	{Name: "all", Type: "bool", Description: "Include archived/done items in list responses. For: list, starred."},
 	{Name: "limit", Type: "number", Description: "Maximum results. For: list, backlinks, history; default 50, max 300. history returns the NEWEST N versions. starred takes no limit: at most 300, with has_more."},
-	{Name: "offset", Type: "number", Description: "Skip the first N results (paging). For: backlinks."},
+	{Name: "offset", Type: "number", Description: "Skip the first N results (paging). For: backlinks; a full backlinks page says has_more with next_offset when more exist."},
 	{Name: "sort", Type: "string", Description: "Sort field. For: list."},
 	{Name: "group_by", Type: "string", Description: "Group-by field. For: list."},
 
@@ -1004,9 +1004,14 @@ const (
 	mcpItemBacklinksMaxLimit     = 300
 )
 
+const itemBacklinksTruncatedNote = "More backlinks exist than this page shows (has_more). Fetch the next page with offset=%d."
+
 // actionItemBacklinks handles pad_item.action=backlinks. Modelled on
 // actionItemHistory: injects the default limit when omitted and clamps an
-// oversized one, keeping both stdio and HTTP callers bounded.
+// oversized one, keeping both stdio and HTTP callers bounded. A full page
+// probes one row at offset+limit, even at the server's maximum limit; when
+// more exist, it adds has_more, next_offset and a note without trimming rows.
+// Probe failures are returned, and complete pages are left unchanged.
 func actionItemBacklinks(ctx context.Context, input map[string]any, env ActionEnv) (*CallToolResult, error) {
 	out := make(map[string]any, len(input)+1)
 	for k, v := range input {
@@ -1026,7 +1031,52 @@ func actionItemBacklinks(ctx context.Context, input map[string]any, env ActionEn
 	}
 	out["limit"] = limit
 
-	return env.Dispatch(ctx, []string{"item", "backlinks"}, out)
+	offset := 0
+	n, ok, err = intParam(input, "offset")
+	if err != nil {
+		return errStructured("pad_item.backlinks", err), nil
+	}
+	if ok && n > 0 {
+		offset = int(n)
+	}
+
+	res, err := env.Dispatch(ctx, []string{"item", "backlinks"}, out)
+	if err != nil || res == nil || res.IsError {
+		return res, err
+	}
+	obj, ok := res.StructuredContent.(map[string]any)
+	if !ok {
+		return res, nil
+	}
+	rows, ok := obj["items"].([]any)
+	if !ok || len(rows) < limit {
+		return res, nil
+	}
+
+	out["limit"] = 1
+	out["offset"] = offset + limit
+	probe, err := env.Dispatch(ctx, []string{"item", "backlinks"}, out)
+	if err != nil || probe == nil || probe.IsError {
+		return probe, err
+	}
+	probeObj, _ := probe.StructuredContent.(map[string]any)
+	probeRows, _ := probeObj["items"].([]any)
+	if len(probeRows) == 0 {
+		return res, nil
+	}
+
+	marked := make(map[string]any, len(obj)+2)
+	for k, v := range obj {
+		marked[k] = v
+	}
+	marked["has_more"] = true
+	marked["next_offset"] = offset + limit
+	result := structuredResult(marked, "")
+	result.Result = res.Result
+	result.MultiRoundTripResult = res.MultiRoundTripResult
+	result.Content = append([]mcp.Content(nil), res.Content...)
+	result.Content = append(result.Content, mcp.NewTextContent(fmt.Sprintf(itemBacklinksTruncatedNote, offset+limit)))
+	return result, nil
 }
 
 // mcpItemHistoryDefaultLimit / MaxLimit bound pad_item.action=history the same
