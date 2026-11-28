@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
+	"github.com/PerpetualSoftware/pad/internal/mcp"
 	"github.com/spf13/cobra"
 )
 
@@ -139,19 +140,66 @@ func TestCapabilities_FallbackEquivalent(t *testing.T) {
 func TestCapabilities_FallbackIsSideEffectFree(t *testing.T) {
 	// Side-effect-free contract (spec §8): no logging, no network,
 	// no auth challenge, no flag-parse errors on unrelated args.
-	// Verify by passing args alongside --cmdhelp-capabilities that
-	// would normally trigger errors (unknown subcommand, bad flags).
+	// Verify by passing args after --cmdhelp-capabilities that would
+	// normally trigger errors (unknown subcommand, bad flags).
 	var fb bytes.Buffer
 	handled := handleCmdhelpCapabilitiesFallback(
-		[]string{"completely", "bogus", "--garbage", "--cmdhelp-capabilities", "--more=junk"},
+		[]string{"--cmdhelp-capabilities", "completely", "bogus", "--garbage", "--more=junk"},
 		&fb,
 	)
 	if !handled {
-		t.Fatalf("expected fallback to handle --cmdhelp-capabilities even alongside garbage args")
+		t.Fatalf("expected fallback to handle --cmdhelp-capabilities even when garbage args follow it")
 	}
 	want := cmdhelp.CapabilityLine(padCmdhelpFormats) + "\n"
 	if fb.String() != want {
 		t.Errorf("output mismatch.\n got: %q\nwant: %q", fb.String(), want)
+	}
+}
+
+// BUG-3651: the probe is recognized only as the first argument. Anywhere
+// else the literal is a value (a positional after `--`, a flag value, a
+// command's argument), so the command must run instead of reporting the
+// capability line as a success.
+func TestCapabilities_FallbackOnlyAsFirstArgument(t *testing.T) {
+	cases := map[string][]string{
+		"positional after --":      {"item", "create", "tasks", "--", "--cmdhelp-capabilities"},
+		"flag value":               {"item", "create", "tasks", "Title", "--content", "--cmdhelp-capabilities"},
+		"after a subcommand":       {"item", "list", "--cmdhelp-capabilities"},
+		"after a root flag":        {"--workspace", "x", "--cmdhelp-capabilities"},
+		"after a bare double dash": {"--", "--cmdhelp-capabilities"},
+	}
+	for name, args := range cases {
+		t.Run(name, func(t *testing.T) {
+			var fb bytes.Buffer
+			if handleCmdhelpCapabilitiesFallback(args, &fb) {
+				t.Errorf("fallback handled %q; the literal is a value there, not the probe", args)
+			}
+			if fb.Len() != 0 {
+				t.Errorf("fallback wrote %q for %q", fb.String(), args)
+			}
+		})
+	}
+}
+
+// BUG-3651: the stdio MCP path. BuildCLIArgs puts an item title equal to the
+// probe literal after `--`; the argv the child receives must not trip the
+// fallback, or the create is skipped and reported as a success.
+func TestCapabilities_FallbackIgnoresMCPPositional(t *testing.T) {
+	cmdInfo := cmdhelp.Command{Args: []cmdhelp.Arg{
+		{Name: "collection", Required: true},
+		{Name: "title", Required: true},
+	}}
+	built, err := mcp.BuildCLIArgs(cmdInfo, map[string]any{
+		"collection": "tasks",
+		"title":      "--cmdhelp-capabilities",
+	}, "", nil)
+	if err != nil {
+		t.Fatalf("BuildCLIArgs: %v", err)
+	}
+	argv := append([]string{"item", "create"}, built...)
+	var fb bytes.Buffer
+	if handleCmdhelpCapabilitiesFallback(argv, &fb) {
+		t.Fatalf("fallback handled the MCP argv %q; the create would be skipped", argv)
 	}
 }
 

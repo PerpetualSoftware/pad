@@ -166,21 +166,24 @@ func writeOpKeyHint(w io.Writer, err error) {
 	}
 }
 
-// handleCmdhelpCapabilitiesFallback scans args for the --cmdhelp-capabilities
-// flag (cmdhelp v0.1 §8 fallback form). If found, it writes the
-// capability bit to w and returns true so callers can short-circuit.
-// Returns false (no output) when the flag isn't present.
+// handleCmdhelpCapabilitiesFallback handles the cmdhelp v0.1 §8 fallback
+// form, `pad --cmdhelp-capabilities`. When the flag is the first argument it
+// writes the capability bit to w and returns true so callers can
+// short-circuit; anything after it is ignored. Returns false (no output)
+// otherwise.
+//
+// Only the first position counts: anywhere later the literal is a value (a
+// positional after `--`, a flag value, a command's argument), and treating
+// it as the probe would skip the command and report success (BUG-3651).
 //
 // Extracted from main() so the side-effect-free guarantee can be
 // asserted in tests without spawning a subprocess.
 func handleCmdhelpCapabilitiesFallback(args []string, w io.Writer) bool {
-	for _, a := range args {
-		if a == "--cmdhelp-capabilities" {
-			fmt.Fprintln(w, cmdhelp.CapabilityLine(padCmdhelpFormats))
-			return true
-		}
+	if len(args) == 0 || args[0] != "--cmdhelp-capabilities" {
+		return false
 	}
-	return false
+	fmt.Fprintln(w, cmdhelp.CapabilityLine(padCmdhelpFormats))
+	return true
 }
 
 // newRootCmd constructs the pad CLI's root cobra command tree.
