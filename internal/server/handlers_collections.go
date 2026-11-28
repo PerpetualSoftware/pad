@@ -439,6 +439,12 @@ func (s *Server) handleUpdateCollection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// BUG-3689: mirror the create check for an empty name.
+	if input.Name != nil && *input.Name == "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "Name is required")
+		return
+	}
+
 	if input.Settings != nil {
 		if err := models.ValidateTracksWorkSetting(*input.Settings); err != nil {
 			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
