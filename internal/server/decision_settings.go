@@ -178,19 +178,15 @@ type decisionProviderInfo struct {
 }
 
 func (s *Server) handleGetDecisionProvider(w http.ResponseWriter, r *http.Request) {
-	s.decisionSettings.mu.Lock()
-	defer s.decisionSettings.mu.Unlock()
-
 	resp := decisionProviderInfo{Provider: decision.ProviderNone}
 	if runner := s.decisionRunner(); runner != nil {
-		// Name and billing come from the live runner, as in the bootstrap's
-		// playbook_match, so the two never disagree; the model is the
-		// resolved setting the runner was built from.
-		cfg, _, _ := s.resolveDecisionConfigLocked()
-		_, model := decision.Describe(cfg)
+		// Everything comes from the live runner's provider, as in the
+		// bootstrap's playbook_match, so the two never disagree and this
+		// any-role read never touches the stored settings or the key.
+		p := runner.Provider()
 		resp.Enabled = true
-		resp.Provider = runner.Provider().Name()
-		resp.Model = model
+		resp.Provider = p.Name()
+		resp.Model = p.Model()
 		resp.Billable = decision.Billable(resp.Provider)
 	}
 	writeJSON(w, http.StatusOK, resp)
