@@ -2394,7 +2394,11 @@ const CmdhelpVersion = "0.1"
 // actions); pad_item claim gains ignore_park boolean; item_parked, park_conflict
 // and park_anchor_not_in_queue map identically on stdio and HTTP; suggested_next
 // excludes parked queue items and bootstrap roles carry park when parked.
-const ToolSurfaceVersion = "0.131"
+// v0.132 — BUG-4877: additive pad_item.action=backlinks probes one row past a
+// full page, returning has_more: true and next_offset on the structured result
+// plus a note when more exist. A page that is not full, or a full page with
+// nothing after it, is byte-identical to before; no name, enum or param moved.
+const ToolSurfaceVersion = "0.132"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

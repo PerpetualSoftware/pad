@@ -10,6 +10,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -17,6 +18,39 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/server"
 	"github.com/PerpetualSoftware/pad/internal/store/storetest"
 )
+
+func TestBUG4877_BacklinksHasMoreHTTP(t *testing.T) {
+	var queries []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/workspaces/docapp/items/TASK-5/backlinks", func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		switch len(queries) {
+		case 1:
+			if r.URL.Query().Get("limit") != "2" || r.URL.Query().Get("offset") != "20" {
+				t.Errorf("first page query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[{"source_ref":"TASK-20"},{"source_ref":"TASK-21"}]`))
+		case 2:
+			if r.URL.Query().Get("limit") != "1" || r.URL.Query().Get("offset") != "22" {
+				t.Errorf("probe query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[{"source_ref":"TASK-22"}]`))
+		default:
+			t.Errorf("unexpected extra request: %s", r.URL)
+		}
+	})
+	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
+	env := ActionEnv{Doc: liveCmdhelpDoc(t), Workspace: NewWorkspaceState("docapp"), Dispatcher: d}
+	res, err := actionItemBacklinks(context.Background(), map[string]any{"ref": "TASK-5", "limit": float64(2), "offset": float64(20)}, env)
+	if err != nil || res == nil || res.IsError {
+		t.Fatalf("actionItemBacklinks: %v %v", res, err)
+	}
+	obj := res.StructuredContent.(map[string]any)
+	if len(queries) != 2 || obj["has_more"] != true || obj["next_offset"] != 22 || len(obj["items"].([]any)) != 2 || len(res.Content) != 2 {
+		t.Fatalf("queries %v, result %+v", queries, res)
+	}
+}
 
 // historyContentMarker must appear in version rows only when the
 // caller opted into full=true.

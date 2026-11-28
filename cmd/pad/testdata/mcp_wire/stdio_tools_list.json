@@ -576,7 +576,7 @@
             "type": "string"
           },
           "offset": {
-            "description": "Skip the first N results (paging). For: backlinks.",
+            "description": "Skip the first N results (paging). For: backlinks; a full backlinks page says has_more with next_offset when more exist.",
             "type": "number"
           },
           "op_key": {
