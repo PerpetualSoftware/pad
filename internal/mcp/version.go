@@ -2398,7 +2398,11 @@ const CmdhelpVersion = "0.1"
 // full page, returning has_more: true and next_offset on the structured result
 // plus a note when more exist. A page that is not full, or a full page with
 // nothing after it, is byte-identical to before; no name, enum or param moved.
-const ToolSurfaceVersion = "0.132"
+// v0.133 — BUG-4000: additive bootstrap omitempty playbook_match capability;
+// instructions and match description require a live provider and a human
+// reading replies for paid matching, never a non-interactive session.
+// No name, enum or param moved.
+const ToolSurfaceVersion = "0.133"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

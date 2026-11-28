@@ -21,6 +21,11 @@ const (
 	ProviderNone = "none"
 )
 
+// Billable reports whether calls to the named provider cost provider money.
+func Billable(provider string) bool {
+	return provider == ProviderTypesafe
+}
+
 // DefaultModel is the pinned Jev model.
 //
 // It is a pinned VERSION rather than "jev-latest" deliberately: the provider

@@ -2496,6 +2496,23 @@ func (c *Client) CheckSession() (*SessionResponse, error) {
 	return &result, c.get("/auth/session", &result)
 }
 
+// DecisionProviderInfo describes the server's live decision provider without credentials.
+type DecisionProviderInfo struct {
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Billable bool   `json:"billable"`
+}
+
+// GetDecisionProvider reads the effective provider from the authenticated server.
+func (c *Client) GetDecisionProvider() (*DecisionProviderInfo, error) {
+	var result DecisionProviderInfo
+	if err := c.get("/server/decision-provider", &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // --- Audit Log ---
 
 // GetAuditLog fetches the global audit log (admin-only).

@@ -211,4 +211,4 @@ Actions (all require workspace):
           Required: ref. Optional: args (map), raw_args (tokens): pass one or merge (see the per-param docs);
           allow_draft (overrides playbook_not_active for non-active playbooks).
           Both run and get echo status.
-  match — Pick ACTIVE playbook (or "none") for text. Required: text. 404 = no provider; fall back to slug/trigger.`
+  match — Pick ACTIVE playbook (or "none") for text. Required: text. Match is paid: use only when bootstrap playbook_match.available is true and a human is reading replies, never in a non-interactive session. 404 = no provider; fall back to slug/trigger.`

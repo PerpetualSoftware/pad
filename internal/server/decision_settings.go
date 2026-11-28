@@ -169,6 +169,29 @@ type decisionSettingsResponse struct {
 	StoredKeyError string `json:"stored_key_error,omitempty"`
 }
 
+// decisionProviderInfo is the safe, role-independent view of the live provider.
+type decisionProviderInfo struct {
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Billable bool   `json:"billable"`
+}
+
+func (s *Server) handleGetDecisionProvider(w http.ResponseWriter, r *http.Request) {
+	resp := decisionProviderInfo{Provider: decision.ProviderNone}
+	if runner := s.decisionRunner(); runner != nil {
+		// Everything comes from the live runner's provider, as in the
+		// bootstrap's playbook_match, so the two never disagree and this
+		// any-role read never touches the stored settings or the key.
+		p := runner.Provider()
+		resp.Enabled = true
+		resp.Provider = p.Name()
+		resp.Model = p.Model()
+		resp.Billable = decision.Billable(resp.Provider)
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 type decisionEffective struct {
 	Enabled   bool   `json:"enabled"`
 	Provider  string `json:"provider"`

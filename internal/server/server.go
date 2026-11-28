@@ -2023,6 +2023,9 @@ func (s *Server) setupRouter() {
 				r.Post("/cli/sessions/{code}/deny", s.handleDenyCLIAuthSession)
 			})
 
+			// Effective provider: authenticated, any role, no workspace scope.
+			r.Get("/server/decision-provider", s.handleGetDecisionProvider)
+
 			// Admin endpoints (admin-only, handlers check role internally)
 			r.Route("/admin", func(r chi.Router) {
 				r.Use(s.refuseAPITokenForAdmin)

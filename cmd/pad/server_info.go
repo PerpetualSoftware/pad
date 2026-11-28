@@ -15,11 +15,21 @@ import (
 )
 
 type serverInfoReport struct {
-	Config     serverInfoConfig     `json:"config"`
-	Connection serverInfoConnection `json:"connection"`
-	Auth       serverInfoAuth       `json:"auth"`
-	Workspace  serverInfoWorkspace  `json:"workspace"`
-	Local      *serverInfoLocal     `json:"local,omitempty"`
+	Config                 serverInfoConfig            `json:"config"`
+	Connection             serverInfoConnection        `json:"connection"`
+	Auth                   serverInfoAuth              `json:"auth"`
+	Workspace              serverInfoWorkspace         `json:"workspace"`
+	ServerDecisionProvider serverInfoEffectiveDecision `json:"server_decision_provider"`
+	Local                  *serverInfoLocal            `json:"local,omitempty"`
+}
+
+type serverInfoEffectiveDecision struct {
+	Known    bool   `json:"known"`
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	Model    string `json:"model,omitempty"`
+	Billable bool   `json:"billable"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type serverInfoConfig struct {
@@ -38,14 +48,8 @@ type serverInfoConfig struct {
 	// DecisionProvider reports the resolved decision provider
 	// (PLAN-3114 / TASK-3116).
 	//
-	// It sits under `config` rather than at the top level because that is
-	// what it describes: THIS HOST's resolved configuration. The provider
-	// itself is constructed server-side, and this command's own help text
-	// promises it "does not inspect remote server internals" — so against a
-	// REMOTE server this reports the CLI host's settings, which may differ
-	// from the server's. Grouping it with the other local-config fields is
-	// what keeps that honest; promoting it to the top level would read as a
-	// statement about the server.
+	// This remains the CLI host's config file + environment view. The
+	// top-level ServerDecisionProvider reports the running server instead.
 	DecisionProvider serverInfoDecision `json:"decision_provider"`
 }
 
@@ -113,9 +117,9 @@ func infoCmd() *cobra.Command {
 		Example: `  pad server info`,
 		Long: `Show a client-oriented snapshot of this Pad installation and connection state.
 
-This command reports local configuration, reachability, auth/session state, and
-local runtime details when applicable. It does not auto-start the server and it
-does not inspect remote server internals.`,
+This command reports local configuration, reachability, auth/session state,
+the server decision provider, and local runtime details when applicable. It does
+not auto-start the server.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			report, err := collectServerInfo(getConfig())
 			if err != nil {
@@ -166,6 +170,7 @@ func collectServerInfo(cfg *config.Config) (*serverInfoReport, error) {
 
 func collectServerInfoWithClient(cfg *config.Config, client *cli.Client) (*serverInfoReport, error) {
 	report := &serverInfoReport{
+		ServerDecisionProvider: serverInfoEffectiveDecision{Reason: "server unreachable"},
 		Config: serverInfoConfig{
 			Configured:         cfg.IsConfigured(),
 			Mode:               cfg.Mode,
@@ -231,10 +236,12 @@ func collectServerInfoWithClient(cfg *config.Config, client *cli.Client) (*serve
 		} else if creds != nil && creds.Token != "" && report.Auth.CredentialsMatchServer {
 			client.SetAuthToken(creds.Token)
 		}
+		report.ServerDecisionProvider.Reason = "session check failed"
 		session, err := client.CheckSession()
 		if err != nil {
 			report.Connection.Error = err.Error()
 		} else {
+			report.ServerDecisionProvider.Reason = "not authenticated"
 			report.Auth.SetupRequired = session.SetupRequired
 			report.Auth.SetupMethod = session.SetupMethod
 			report.Auth.Authenticated = session.Authenticated
@@ -242,6 +249,15 @@ func collectServerInfoWithClient(cfg *config.Config, client *cli.Client) (*serve
 			if session.Authenticated {
 				user := session.User
 				report.Auth.User = &user
+				provider, err := client.GetDecisionProvider()
+				if err != nil {
+					report.ServerDecisionProvider.Reason = "provider endpoint unavailable"
+				} else {
+					report.ServerDecisionProvider = serverInfoEffectiveDecision{
+						Known: true, Enabled: provider.Enabled, Provider: provider.Provider,
+						Model: provider.Model, Billable: provider.Billable,
+					}
+				}
 			}
 		}
 	}
@@ -324,6 +340,20 @@ func printServerInfo(report *serverInfoReport) {
 	fmt.Println()
 	fmt.Println("Connection")
 	fmt.Fprintf(w, "Reachable:\t%s\n", yesNo(report.Connection.Reachable))
+	d := report.ServerDecisionProvider
+	provider := "none"
+	if !d.Known {
+		provider = "unknown (" + d.Reason + ")"
+	} else if d.Enabled {
+		provider = d.Provider
+		if d.Model != "" {
+			provider += " (" + d.Model + ")"
+		}
+		if d.Billable {
+			provider += " — billable"
+		}
+	}
+	fmt.Fprintf(w, "Server decision provider:\t%s\n", provider)
 	if report.Connection.Fingerprint != "" {
 		fmt.Fprintf(w, "Server fingerprint:\t%s\n", report.Connection.Fingerprint)
 	} else {
