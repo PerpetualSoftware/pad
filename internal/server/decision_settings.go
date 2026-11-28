@@ -182,10 +182,15 @@ func (s *Server) handleGetDecisionProvider(w http.ResponseWriter, r *http.Reques
 	defer s.decisionSettings.mu.Unlock()
 
 	resp := decisionProviderInfo{Provider: decision.ProviderNone}
-	if s.decisionRunner() != nil {
+	if runner := s.decisionRunner(); runner != nil {
+		// Name and billing come from the live runner, as in the bootstrap's
+		// playbook_match, so the two never disagree; the model is the
+		// resolved setting the runner was built from.
 		cfg, _, _ := s.resolveDecisionConfigLocked()
+		_, model := decision.Describe(cfg)
 		resp.Enabled = true
-		resp.Provider, resp.Model = decision.Describe(cfg)
+		resp.Provider = runner.Provider().Name()
+		resp.Model = model
 		resp.Billable = decision.Billable(resp.Provider)
 	}
 	writeJSON(w, http.StatusOK, resp)
