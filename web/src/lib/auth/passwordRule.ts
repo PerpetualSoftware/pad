@@ -1,6 +1,6 @@
 // The password rule, stated where people choose a password (TASK-2260).
 //
-// The server (internal/server/password_strength.go) takes 8-128 characters and
+// The server (internal/server/password_strength.go) takes 8 characters to 72 bytes and
 // a zxcvbn score of at least 2, scored against the account's own email, name
 // and username. The five pages that set a password checked only the length,
 // and never said there was more: `password123` passed every client check and
@@ -17,7 +17,7 @@ export const PASSWORD_RULE = 'At least 8 characters, and not easy to guess. A fe
 /** The length half of the rule, checked before the round trip, in the server's own words. */
 export function localPasswordProblem(password: string): string | null {
 	if (password.length < 8) return 'Password must be at least 8 characters.';
-	if (password.length > 128) return 'Password must be at most 128 characters.';
+	if (new TextEncoder().encode(password).length > 72) return 'Password must be at most 72 bytes (accented letters, emoji and other symbols count as 2 to 4).';
 	return null;
 }
 
@@ -31,7 +31,7 @@ export function localPasswordProblem(password: string): string | null {
  */
 export function isPasswordRuleError(message: string | null | undefined): boolean {
 	if (!message) return false;
-	return /^Password must be (at least|at most) \d+ characters/i.test(message) || /^Password is too weak/i.test(message);
+	return /^Password must be (at least|at most) \d+ (characters|bytes)/i.test(message) || /^Password is too weak/i.test(message);
 }
 
 /** aria-describedby for a new-password input next to a PasswordRuleHint with the same id. */

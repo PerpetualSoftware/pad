@@ -44,6 +44,10 @@ var BinaryVersion = "dev"
 var AllowSchemaAhead bool
 
 type Store struct {
+	// compareHash overrides the login bcrypt comparison in tests; nil uses bcrypt.
+	// Set it only while no request is in flight against this Store.
+	compareHash func(hash, password []byte) error
+
 	gateSweepMu     sync.Mutex
 	gateSweepCursor string
 	// beforeCommitmentPin is a TEST-ONLY hook, nil in production. It runs

@@ -32,14 +32,14 @@ const passwordStrengthMinScore = 2
 // error whose Error() is safe to surface to the user — it contains no
 // reflected input.
 func validatePasswordStrength(password string, userInputs ...string) error {
-	// Keep the length guardrails; zxcvbn doesn't enforce an upper bound
+	// Cap passwords at bcrypt's 72-byte input limit; zxcvbn has no upper bound
 	// and a 1MB POST with a multi-megabyte password should fail fast
 	// before the scorer spends CPU on it.
 	if len(password) < 8 {
 		return fmt.Errorf("Password must be at least 8 characters")
 	}
-	if len(password) > 128 {
-		return fmt.Errorf("Password must be at most 128 characters")
+	if len(password) > 72 {
+		return fmt.Errorf("Password must be at most 72 bytes (accented letters, emoji and other symbols count as 2 to 4)")
 	}
 
 	// Filter out empty context strings — zxcvbn treats "" as a banned
