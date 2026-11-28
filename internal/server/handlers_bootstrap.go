@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/collections"
+	"github.com/PerpetualSoftware/pad/internal/decision"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
@@ -74,10 +75,18 @@ type AgentBootstrap struct {
 	// omitempty, so a workspace with nothing on offer is byte-identical to
 	// before.
 	BuiltinUpdates int `json:"builtin_updates,omitempty"`
+	// PlaybookMatch is absent unless a decision provider is live.
+	PlaybookMatch *BootstrapPlaybookMatch `json:"playbook_match,omitempty"`
 	// Agenda is the caller's schedule occurrences due today and every one still
 	// unresolved from before today (TASK-4237). Absent when there is nothing to
 	// show.
 	Agenda *BootstrapAgenda `json:"agenda,omitempty"`
+}
+
+// BootstrapPlaybookMatch describes the live playbook matching capability.
+type BootstrapPlaybookMatch struct {
+	Available bool `json:"available"`
+	Billable  bool `json:"billable"`
 }
 
 // BootstrapCollection is the lightweight collection projection delivered
@@ -522,6 +531,9 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 			Name:        ws.Name,
 			Description: ws.Description,
 		},
+	}
+	if runner := s.decisionRunner(); runner != nil {
+		out.PlaybookMatch = &BootstrapPlaybookMatch{Available: true, Billable: decision.Billable(runner.Provider().Name())}
 	}
 	if user != nil {
 		out.User = AgentBootstrapUser{

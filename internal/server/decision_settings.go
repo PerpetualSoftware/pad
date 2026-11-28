@@ -169,6 +169,28 @@ type decisionSettingsResponse struct {
 	StoredKeyError string `json:"stored_key_error,omitempty"`
 }
 
+// decisionProviderInfo is the safe, role-independent view of the live provider.
+type decisionProviderInfo struct {
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Billable bool   `json:"billable"`
+}
+
+func (s *Server) handleGetDecisionProvider(w http.ResponseWriter, r *http.Request) {
+	s.decisionSettings.mu.Lock()
+	defer s.decisionSettings.mu.Unlock()
+
+	resp := decisionProviderInfo{Provider: decision.ProviderNone}
+	if s.decisionRunner() != nil {
+		cfg, _, _ := s.resolveDecisionConfigLocked()
+		resp.Enabled = true
+		resp.Provider, resp.Model = decision.Describe(cfg)
+		resp.Billable = decision.Billable(resp.Provider)
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 type decisionEffective struct {
 	Enabled   bool   `json:"enabled"`
 	Provider  string `json:"provider"`

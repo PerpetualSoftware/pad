@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/PerpetualSoftware/pad/internal/cli"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -173,5 +176,95 @@ func TestServerInfoCarriesTheDecisionProviderThroughBothDoors(t *testing.T) {
 	out = captureStdout(t, func() { printServerInfo(report) })
 	if !regexp.MustCompile(`Decision provider:\s+none — config file \+ environment; the admin setting is not included\n`).MatchString(out) {
 		t.Errorf("unconfigured output does not say the decision provider is none:\n%s", out)
+	}
+}
+
+func TestServerInfoEffectiveDecisionProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		authenticated bool
+		status        int
+		body          string
+		known         bool
+		enabled       bool
+		calls         int
+		text          string
+	}{
+		{"enabled", true, 200, `{"enabled":true,"provider":"typesafe","model":"jev-test","billable":true}`, true, true, 1, "typesafe (jev-test) — billable"},
+		{"disabled", true, 200, `{"enabled":false,"provider":"none","model":"","billable":false}`, true, false, 1, "none"},
+		{"older", true, 404, `{}`, false, false, 1, "unknown ("},
+		{"unauthenticated", false, 200, `{}`, false, false, 0, "unknown ("},
+		{"session_error", false, 401, `{}`, false, false, 0, "unknown ("},
+		{"unreachable", false, 503, `{}`, false, false, 0, "unknown ("},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("PAD_TOKEN", "")
+			calls := 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v1/health":
+					if tc.name == "unreachable" {
+						w.WriteHeader(503)
+					}
+				case "/api/v1/auth/session":
+					if tc.name == "session_error" {
+						w.WriteHeader(401)
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"authenticated": tc.authenticated})
+				case "/api/v1/server/decision-provider":
+					calls++
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			client := cli.NewClientFromURL(srv.URL)
+			client.SetHTTPClient(srv.Client())
+			cfg := config.DefaultConfig()
+			cfg.Mode, cfg.URL = config.ModeRemote, srv.URL
+			report, err := collectServerInfoWithClient(cfg, client)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(b, &body); err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Known    bool
+				Enabled  bool
+				Provider string
+				Model    string
+				Billable bool
+				Reason   string
+			}
+			if err := json.Unmarshal(body["server_decision_provider"], &got); err != nil {
+				t.Fatalf("missing/invalid server_decision_provider: %v", err)
+			}
+			if got.Known != tc.known || got.Enabled != tc.enabled || got.Billable != tc.enabled {
+				t.Errorf("provider = %+v", got)
+			}
+			if tc.enabled && (got.Provider != "typesafe" || got.Model != "jev-test") {
+				t.Errorf("provider = %+v", got)
+			}
+			if !tc.known && got.Reason == "" {
+				t.Error("unknown provider has no reason")
+			}
+			if calls != tc.calls {
+				t.Errorf("endpoint calls = %d, want %d", calls, tc.calls)
+			}
+			out := captureStdout(t, func() { printServerInfo(report) })
+			if !regexp.MustCompile(`Server decision provider:\s+` + regexp.QuoteMeta(tc.text)).MatchString(out) {
+				t.Errorf("missing server provider line: %s", out)
+			}
+		})
 	}
 }
