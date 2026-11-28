@@ -4,6 +4,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestValidatePasswordStrength(t *testing.T) {
@@ -17,8 +20,8 @@ func TestValidatePasswordStrength(t *testing.T) {
 		// Length guardrails
 		{"too short", "abc", nil, true},
 		{"exactly 8 but weak", "12345678", nil, true},
-		{"too long", makeStr(129, 'a'), nil, true},
-		{"128 chars ok if strong", makeStr(128, 'a'), nil, true}, // all-'a' is weak but long enough — zxcvbn gives enough score
+		{"too long", makeStr(73, 'a'), nil, true},
+		{"72 bytes but weak", makeStr(72, 'a'), nil, true},
 
 		// Breached / top-of-list rockyou entries
 		{"literally 'password'", "password", nil, true},
@@ -201,7 +204,7 @@ func TestValidatePasswordStrength_MessagesTheWebFormsRoute(t *testing.T) {
 		want     string
 	}{
 		{"short", "Password must be at least 8 characters"},
-		{strings.Repeat("x", 129), "Password must be at most 128 characters"},
+		{strings.Repeat("x", 73), "Password must be at most 72 bytes"},
 		{"password123", "Password is too weak"},
 	}
 	for _, c := range cases {
@@ -212,5 +215,33 @@ func TestValidatePasswordStrength_MessagesTheWebFormsRoute(t *testing.T) {
 		if !strings.HasPrefix(err.Error(), c.want) {
 			t.Errorf("validatePasswordStrength(%q) = %q, want prefix %q (see passwordRule.ts)", c.password, err.Error(), c.want)
 		}
+	}
+}
+
+func TestValidatePasswordStrength_BcryptByteLimit(t *testing.T) {
+	t.Parallel()
+	password := ("quartz-lantern-otter-nebula-cactus-" + strings.Repeat("a", 72))[:72]
+	if len(password) != 72 {
+		t.Fatalf("fixture: got %d bytes, want 72", len(password))
+	}
+	t.Run("72 ASCII bytes", func(t *testing.T) {
+		if err := validatePasswordStrength(password); err != nil {
+			t.Fatalf("72-byte strong password rejected: %v", err)
+		}
+		if _, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost); err != nil {
+			t.Fatalf("accepted password cannot be hashed: %v", err)
+		}
+	})
+	unicodePassword := "quartz-lantern-otter-nebula-" + strings.Repeat("€", 25)
+	if len(unicodePassword) <= 72 || utf8.RuneCountInString(unicodePassword) >= 72 {
+		t.Fatal("fixture must exceed 72 bytes but contain fewer than 72 runes")
+	}
+	for name, pw := range map[string]string{"73 ASCII bytes": password + "b", "multibyte": unicodePassword} {
+		t.Run(name, func(t *testing.T) {
+			err := validatePasswordStrength(pw)
+			if err == nil || err.Error() != "Password must be at most 72 bytes (accented letters, emoji and other symbols count as 2 to 4)" {
+				t.Fatalf("over-limit password: got %v, want 72-bytes message", err)
+			}
+		})
 	}
 }

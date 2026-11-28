@@ -132,6 +132,11 @@ func (s *Server) handleCreateItemShareLink(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if len(input.Password.Reveal()) > 72 {
+		writeError(w, http.StatusBadRequest, "bad_request", "Share password must be at most 72 bytes")
+		return
+	}
+
 	opts := &store.ShareLinkOptions{
 		Password:        input.Password.Reveal(),
 		ExpiresAt:       input.ExpiresAt,
@@ -200,6 +205,11 @@ func (s *Server) handleCreateCollectionShareLink(w http.ResponseWriter, r *http.
 
 	if msg := validateShareLinkOpts(collInput.ExpiresAt, collInput.MaxViews); msg != "" {
 		writeError(w, http.StatusBadRequest, "bad_request", msg)
+		return
+	}
+
+	if len(collInput.Password.Reveal()) > 72 {
+		writeError(w, http.StatusBadRequest, "bad_request", "Share password must be at most 72 bytes")
 		return
 	}
 
