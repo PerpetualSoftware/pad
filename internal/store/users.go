@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
@@ -27,6 +28,36 @@ var usernameCleanRe = regexp.MustCompile(`[^a-z0-9-]+`)
 // the CI -race timeout (see BUG-1371). Production code MUST NOT mutate
 // this directly; the only legitimate writer is a test TestMain.
 var bcryptCost = 12
+
+// BUG-3684: unknown and known emails must do equal bcrypt comparison work.
+// Cache a random dummy hash once per cost, including the lower test cost.
+var (
+	dummyPasswordHashMu sync.Mutex
+	dummyPasswordHashes = make(map[int][]byte)
+)
+
+func dummyPasswordHash(cost int) ([]byte, error) {
+	dummyPasswordHashMu.Lock()
+	defer dummyPasswordHashMu.Unlock()
+	if hash, ok := dummyPasswordHashes[cost]; ok {
+		return hash, nil
+	}
+	password := make([]byte, 32)
+	rand.Read(password)
+	hash, err := bcrypt.GenerateFromPassword(password, cost)
+	if err != nil {
+		return nil, fmt.Errorf("generate dummy password hash: %w", err)
+	}
+	dummyPasswordHashes[cost] = hash
+	return hash, nil
+}
+
+func (s *Store) comparePasswordHash(hash, password []byte) error {
+	if s.compareHash != nil {
+		return s.compareHash(hash, password)
+	}
+	return bcrypt.CompareHashAndPassword(hash, password)
+}
 
 // user SELECT columns — used by all user queries.
 const userColumns = `id, email, username, name, password_hash, role, avatar_url, totp_secret, totp_enabled, recovery_codes, plan, plan_expires_at, plan_source, stripe_customer_id, plan_overrides, oauth_providers, password_set, disabled_at, email_verified_at, last_active_at, last_write_at, created_at, updated_at, credential_epoch, kind, timezone, chat_enabled, totp_enabled_at, day_start_minute`
@@ -411,11 +442,16 @@ func (s *Store) ValidatePassword(email, password string) (*models.User, error) {
 	}
 	// A bot is refused before its credential is looked at, with the same
 	// answer as a wrong password (TASK-3392).
-	if u == nil || u.IsApp() {
+	if u == nil || u.IsApp() || u.PasswordHash == "" {
+		hash, err := dummyPasswordHash(bcryptCost)
+		if err != nil {
+			return nil, err
+		}
+		_ = s.comparePasswordHash(hash, []byte(password))
 		return nil, nil
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+	if err := s.comparePasswordHash([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return nil, nil // wrong password — not an error
 	}
 
