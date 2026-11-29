@@ -37,14 +37,7 @@ func startMode(item *models.Item) string { v, _ := startFields(item)["start"].(s
 // run/offer select. A workspace whose playbooks define a start field of their
 // own keeps it as ordinary data (the migration skips those too).
 func isStartSlotCollection(coll *models.Collection) bool {
-	if coll == nil {
-		return false
-	}
-	traits, err := models.ParseCollectionTraits(coll.Traits)
-	if err != nil || traits.ArtifactKind == nil || traits.ArtifactKind.Kind != "playbook" {
-		return false
-	}
-	return collections.SchemaHasStartSlot(coll.Schema)
+	return collections.IsStartSlotCollection(coll)
 }
 
 // resolveStart only considers the caller-visible bootstrap source items.

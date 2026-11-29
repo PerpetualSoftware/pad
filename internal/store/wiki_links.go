@@ -2,12 +2,14 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/links"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -758,10 +760,11 @@ func (s *Store) cascadeTitleRename(tx *sql.Tx, renamedItemID, workspaceID, oldTi
 	esc = esc.WithOwnRef(newTitle, ownRef)
 
 	var cascaded []string
+	startSlotCache := make(map[string]bool)
 	for _, work := range works {
 		// One read per SOURCE, not per link (BUG-2804 M1).
-		var content string
-		if err := tx.QueryRow(s.q(`SELECT content FROM items WHERE id = ?`), work.id).Scan(&content); err != nil {
+		var content, fields, collectionID string
+		if err := tx.QueryRow(s.q(`SELECT content, fields, collection_id FROM items WHERE id = ?`), work.id).Scan(&content, &fields, &collectionID); err != nil {
 			if err == sql.ErrNoRows {
 				// Vanished between the index scan and here. Nothing to rewrite.
 				continue
@@ -806,20 +809,37 @@ func (s *Store) cascadeTitleRename(tx *sql.Tx, renamedItemID, workspaceID, oldTi
 			}
 			continue
 		}
+		fields, demoted, err := s.cascadeStartDemote(tx, fields, collectionID, startSlotCache)
+		if err != nil {
+			return fmt.Errorf("cascade rename: demote source %s: %w", work.id, err)
+		}
+		fieldsSet := ""
+		args := []any{newContent}
+		if demoted {
+			fieldsSet = "fields = ?,"
+			args = append(args, fields)
+		}
+		args = append(args, ts, ts, work.workspaceID, work.id)
 		// NOT a decision enqueue door (TASK-3117 decision 3). This is a system
 		// fan-out rewrite: one title rename touches every matching item, so an enqueue
 		// per row would be an unbounded provider bill for one action. The rewrite
 		// DOES change hashed decision state, so each touched item's stored
 		// answers read current=false until its next direct write re-evaluates.
+		// Start-slot demotion for the rename door has no author, so no owner exception.
 		if _, err := tx.Exec(s.q(`
 			UPDATE items
 			SET content = ?,
-			    updated_at = ?,
+			    `+fieldsSet+` updated_at = ?,
 			    content_flushed_at = ?,
 			    seq = `+nextWorkspaceSeqSubquery+`
 			WHERE id = ?
-		`), newContent, ts, ts, work.workspaceID, work.id); err != nil {
+		`), args...); err != nil {
 			return fmt.Errorf("cascade rename: update source %s: %w", work.id, err)
+		}
+		if demoted {
+			if _, err := s.createActivityQ(tx, models.Activity{WorkspaceID: work.workspaceID, DocumentID: work.id, Action: "updated", Actor: "system", Source: "system", Metadata: `{"changes":"start: run → offer"}`}); err != nil {
+				return fmt.Errorf("cascade rename: record demotion for %s: %w", work.id, err)
+			}
 		}
 		// The body changed with no version, so the newest version's reverse
 		// patch is rebased onto it (BUG-3745).
@@ -859,6 +879,45 @@ func (s *Store) cascadeTitleRename(tx *sql.Tx, renamedItemID, workspaceID, oldTi
 
 	// (2) Flip newly-resolvable broken rows under the NEW title.
 	return s.resolveBrokenTitleLinks(tx, renamedItemID, workspaceID, collSlug, newTitle)
+}
+
+// cascadeStartDemote lowers run only for a start-slot collection, preserving
+// other field values and caching collection checks across the cascade.
+func (s *Store) cascadeStartDemote(tx *sql.Tx, fields, collectionID string, cache map[string]bool) (string, bool, error) {
+	var values map[string]any
+	if err := json.Unmarshal([]byte(fields), &values); err != nil {
+		return fields, false, nil
+	}
+	if start, _ := values["start"].(string); start != "run" {
+		return fields, false, nil
+	}
+	startSlot, ok := cache[collectionID]
+	if !ok {
+		// Any state: the cascade also rewrites items in an archived
+		// collection, and restoring it must not bring back a run playbook
+		// whose body changed meanwhile.
+		coll, err := s.getCollectionAnyStateQ(tx, collectionID)
+		if err != nil {
+			return fields, false, err
+		}
+		startSlot = collections.IsStartSlotCollection(coll)
+		cache[collectionID] = startSlot
+	}
+	if !startSlot {
+		return fields, false, nil
+	}
+	// Decode again keeping numbers, into a fresh map so no float64 from the
+	// cheap check above survives into the rewrite.
+	values = map[string]any{}
+	if err := models.DecodeJSONKeepingNumbers([]byte(fields), &values); err != nil {
+		return fields, false, err
+	}
+	values["start"] = "offer"
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return fields, false, err
+	}
+	return string(encoded), true, nil
 }
 
 // resolveBrokenTitleLinks flips item_wiki_links rows in the workspace
