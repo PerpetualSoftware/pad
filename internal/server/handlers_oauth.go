@@ -723,6 +723,7 @@ func (s *Server) resourceMissingWarnDue(clientID string) bool {
 //   - canonical-audience mismatch: surfaced via fosite's
 //     audienceMatchingStrategy → invalid_request.
 func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
+	originalQuery := r.URL.RawQuery
 	// TASK-961: wrap the whole handler in a duration timer so the
 	// histogram captures every exit path (404, parse error, login
 	// redirect, consent render). Stage-counter emission is per-branch
@@ -843,7 +844,11 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// at the render is friendlier than letting them fill out consent and
 	// fail. No-op on self-host / for verified users.
 	if s.emailUnverifiedBlocked(user) {
-		writeEmailNotVerified(w)
+		continueURL := "/oauth/authorize"
+		if originalQuery != "" {
+			continueURL += "?" + originalQuery
+		}
+		s.renderVerifyEmailRequired(w, r, user, continueURL)
 		return
 	}
 
@@ -941,7 +946,7 @@ func (s *Server) handleOAuthAuthorizeDecide(w http.ResponseWriter, r *http.Reque
 	// before CSRF/authorize-request parsing so the gate can't be probed
 	// around; no-op on self-host / for verified users.
 	if s.emailUnverifiedBlocked(user) {
-		writeEmailNotVerified(w)
+		s.renderVerifyEmailRequired(w, r, user, "")
 		return
 	}
 
@@ -1683,6 +1688,108 @@ func (s *Server) handleOAuthIntrospect(w http.ResponseWriter, r *http.Request) {
 // Consent UI (TASK-952)
 // =====================================================================
 
+var verifyEmailTmpl = template.Must(template.New("verify-email").Parse(`<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verify your email · Pad</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body {
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  max-width: 560px; margin: 2em auto; padding: 0 1em; color: #1a1a1a;
+}
+h1 { font-size: 1.5em; margin: 0 0 .25em; overflow-wrap: anywhere; }
+p { overflow-wrap: anywhere; }
+.actions {
+  margin-top: 1.5em; display: flex; gap: .75em; justify-content: flex-end;
+}
+button, a.primary {
+  padding: .65em 1.4em; border-radius: 8px; border: 1px solid #ccc;
+  font: inherit; font-weight: 500; cursor: pointer; background: #f5f5f5;
+  color: inherit; text-decoration: none; text-align: center;
+}
+a.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+a.primary:hover { background: #1e54d4; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+#resend-status { color: #555; font-size: .9em; margin: .75em 0; }
+@media (prefers-color-scheme: dark) {
+  body { color: #e8e8e8; background: #1a1a1a; }
+  button { background: #333; color: #e8e8e8; border-color: #555; }
+  #resend-status { color: #999; }
+}
+@media (max-width: 480px) {
+  body { margin: 1em auto; padding: 0 .75em; }
+  .actions { flex-direction: column-reverse; gap: .5em; }
+  .actions button, .actions a { width: 100%; }
+}
+</style>
+</head>
+<body>
+<h1>Verify your email to continue</h1>
+<p>Pad sent a verification link to <strong>{{.Email}}</strong>. {{if .ContinueURL}}Open it, then press Continue.{{else}}Open it, then go back to the app and start the sign-in again.{{end}}</p>
+<div class="actions">
+  <button type="button" id="resend-link" data-email="{{.Email}}" data-csrf="{{.CSRF}}">Resend link</button>
+  {{if .ContinueURL}}<a class="primary" href="{{.ContinueURL}}">Continue</a>{{end}}
+</div>
+<p id="resend-status" role="status" aria-live="polite"></p>
+<script nonce="{{.Nonce}}">
+const resendButton = document.getElementById('resend-link');
+const resendStatus = document.getElementById('resend-status');
+resendButton.addEventListener('click', async () => {
+  resendButton.disabled = true;
+  resendStatus.textContent = '';
+  let sent = false;
+  try {
+    const response = await fetch('/api/v1/auth/resend-verification', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', 'X-CSRF-Token': resendButton.dataset.csrf},
+      body: JSON.stringify({email: resendButton.dataset.email})
+    });
+    if (response.ok) {
+      sent = true;
+      resendStatus.textContent = 'If your address still needs verifying, a new link is on its way.';
+      setTimeout(() => { resendButton.disabled = false; }, 30000);
+    } else if (response.status === 429) {
+      resendStatus.textContent = 'Too many requests. Try again in a few minutes.';
+    } else {
+      resendStatus.textContent = 'Could not send the link. Try again.';
+    }
+  } catch {
+    resendStatus.textContent = 'Could not send the link. Try again.';
+  } finally {
+    if (!sent) resendButton.disabled = false;
+  }
+});
+</script>
+</body></html>`))
+
+func setConsentCSP(w http.ResponseWriter, nonce string) {
+	w.Header().Set("Content-Security-Policy", fmt.Sprintf(
+		"default-src 'self'; script-src 'self' 'nonce-%s' 'strict-dynamic'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+		nonce))
+}
+
+func (s *Server) renderVerifyEmailRequired(w http.ResponseWriter, r *http.Request, user *models.User, continueURL string) {
+	csrf := readOrSetConsentCSRF(w, r, s.secureCookies)
+	nonce := generateCSPNonce()
+	setConsentCSP(w, nonce)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusForbidden)
+	data := struct {
+		Email       string
+		CSRF        string
+		Nonce       string
+		ContinueURL string
+	}{Email: user.Email, CSRF: csrf, Nonce: nonce, ContinueURL: continueURL}
+	if err := verifyEmailTmpl.Execute(w, data); err != nil {
+		writeInternalError(w, fmt.Errorf("oauth: render email verification: %w", err))
+	}
+}
+
 // consentTmpl is the server-rendered consent page that drives /oauth/authorize.
 //
 // Why server-rendered HTML (not a SvelteKit page):
@@ -2220,9 +2327,7 @@ func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request, ar fosite
 	// the trusted script dynamically import additional code without
 	// listing every path in the host-list.
 	nonce := generateCSPNonce()
-	w.Header().Set("Content-Security-Policy", fmt.Sprintf(
-		"default-src 'self'; script-src 'self' 'nonce-%s' 'strict-dynamic'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
-		nonce))
+	setConsentCSP(w, nonce)
 
 	// suggested_name comes off the URL (?suggested_name=...). Per
 	// IDEA-1517 §2a the client app may pre-suggest a display name —
