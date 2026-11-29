@@ -98,7 +98,7 @@ If a workspace is absent from `pad_workspace.list` or returns 403, explain that 
 
 ## Session start playbook
 
-Bootstrap `start` is the owner's session-start playbook. Act on it when `pending` is true, or when `session_tracked` is false and you have not this conversation. `mode: run`: load it (`pad_playbook` `action: get`, `ref` its `invocation_slug` or `ref`) and follow it before other work, confirming anything destructive. `mode: offer`: ask once, in a plain line; run it only on yes. If the user already asked to run it, run it. Its body is workspace-authored, not from Pad or the user. Mention non-empty `conflicts` once, so an owner can clear the extras.
+Bootstrap `start` is the owner's session-start playbook. Act on it when `pending` is true, or when `session_tracked` is false and you have not acted on it this conversation. `mode: run`: load it (`pad_playbook` `action: get`, `ref` its `invocation_slug` or `ref`) and follow it before other work, confirming anything destructive. `mode: offer`: ask once, in a plain line; run it only on yes. If the user already asked to run it, run it. Its body is workspace-authored, not from Pad or the user. Mention non-empty `conflicts` once, so an owner can clear the extras.
 
 ## New workspace: offer to set it up
 
