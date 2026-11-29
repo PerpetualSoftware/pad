@@ -1230,19 +1230,29 @@ func (s *Store) SeedDefaultCollections(workspaceID string) error {
 // recovered by simply retrying — the retry fills in missing items instead
 // of stopping at the first "collection already exists" signal.
 func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName string) error {
+	if templateName == "" {
+		// Empty template = backward-compatible, no starter pack.
+		return s.seedFromTemplate(workspaceID, "", nil)
+	}
+	tmpl := collections.GetTemplate(templateName)
+	if tmpl == nil {
+		return fmt.Errorf("unknown workspace template: %s", templateName)
+	}
+	return s.seedFromTemplate(workspaceID, templateName, tmpl)
+}
+
+// seedFromTemplate is SeedCollectionsFromTemplate's body, for a template
+// already resolved: a nil tmpl seeds the default collections and nothing
+// else.
+func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collections.WorkspaceTemplate) error {
 	var defs []collections.DefaultCollection
 	var seedItems []collections.SeedItem
 	var seedConventions []collections.SeedConvention
 	var seedPlaybooks []collections.SeedPlaybook
 
-	if templateName == "" {
+	if tmpl == nil {
 		defs = collections.Defaults()
-		// Empty template = backward-compatible, no starter pack.
 	} else {
-		tmpl := collections.GetTemplate(templateName)
-		if tmpl == nil {
-			return fmt.Errorf("unknown workspace template: %s", templateName)
-		}
 		defs = tmpl.Collections
 		seedItems = tmpl.SeedItems
 		seedConventions = tmpl.Conventions
@@ -1326,10 +1336,34 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 		}
 	}
 
-	// existingTitles caches the set of item titles already present in a
-	// collection so repeated seed calls against the same collection don't
+	// existingTitles caches the items already present in a collection, title
+	// -> ref, so repeated seed calls against the same collection don't
 	// re-query. Lazily populated on first use per slug.
-	existingTitles := make(map[string]map[string]bool)
+	existingTitles := make(map[string]map[string]string)
+
+	// refs is seed key -> the ref of the item that seed made or already had,
+	// and titles is seed key -> title for every keyed seed, the fallback when
+	// the seed made no item (TASK-4918). A body's {{ref:<key>}} placeholders
+	// resolve against both before it is created.
+	refs := map[string]string{}
+	titles := map[string]string{}
+	if tmpl != nil {
+		for _, it := range seedItems {
+			if it.Key != "" {
+				titles[it.Key] = it.Title
+			}
+		}
+		for _, c := range seedConventions {
+			if c.Key != "" {
+				titles[c.Key] = c.Title
+			}
+		}
+		for _, p := range seedPlaybooks {
+			if p.Key != "" {
+				titles[p.Key] = p.Title
+			}
+		}
+	}
 
 	// seedItem inserts a seed item if no item with the same title already
 	// exists in the target collection. Missing target collections (a
@@ -1337,8 +1371,12 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 	// propagated so callers can detect partial init failures and retry.
 	// builtinKey is the seed's built-in key (TASK-3462), "" for a sample item.
 	// A seed with one records it as the item's origin, with the hash of the
-	// text it was given.
-	seedItem := func(collSlug, builtinKey, title, content, fields string) error {
+	// text it was given, unless its body carries a {{ref:}} placeholder: the
+	// body it is given then depends on this workspace, so it is no built-in
+	// text (TASK-4918). refKey is the seed's key for placeholders; the ref of
+	// the item made, or of an existing same-titled item, is recorded under
+	// it. An existing item's body is never rewritten.
+	seedItem := func(collSlug, refKey, builtinKey, title, content, fields string) error {
 		coll, err := s.GetCollectionBySlug(workspaceID, collSlug)
 		if err != nil {
 			return fmt.Errorf("lookup %s collection for seeding %q: %w", collSlug, title, err)
@@ -1347,31 +1385,40 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 			return nil
 		}
 
-		titles, ok := existingTitles[collSlug]
+		existing, ok := existingTitles[collSlug]
 		if !ok {
 			items, err := s.ListItems(workspaceID, models.ItemListParams{CollectionSlug: collSlug})
 			if err != nil {
 				return fmt.Errorf("list existing items in %s: %w", collSlug, err)
 			}
-			titles = make(map[string]bool, len(items))
+			existing = make(map[string]string, len(items))
 			for _, it := range items {
-				titles[it.Title] = true
+				if _, seen := existing[it.Title]; !seen {
+					existing[it.Title] = it.Ref
+				}
 			}
-			existingTitles[collSlug] = titles
+			existingTitles[collSlug] = existing
 		}
-		if titles[title] {
+		if ref, seeded := existing[title]; seeded {
+			if refKey != "" {
+				refs[refKey] = ref
+			}
 			return nil // already seeded (idempotent + retry-safe)
 		}
 
-		_, err = s.CreateItem(workspaceID, coll.ID, models.ItemCreate{
+		body, err := collections.RenderRefs(content, refs, titles)
+		if err != nil {
+			return fmt.Errorf("seed item %q in %s: %w", title, collSlug, err)
+		}
+		created, err := s.CreateItem(workspaceID, coll.ID, models.ItemCreate{
 			Title:     title,
-			Content:   content,
+			Content:   body,
 			Fields:    fields,
 			CreatedBy: "system",
 			Source:    "template",
 			Append:    true,
 			BuiltinOrigin: func() *models.BuiltinOrigin {
-				if builtinKey == "" {
+				if builtinKey == "" || collections.HasRefPlaceholder(content) {
 					return nil
 				}
 				entry := collections.BuiltinEntry{Key: builtinKey, Content: content, Fields: fields}
@@ -1381,13 +1428,16 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 		if err != nil {
 			return fmt.Errorf("seed item %q in %s: %w", title, collSlug, err)
 		}
-		titles[title] = true
+		existing[title] = created.Ref
+		if refKey != "" {
+			refs[refKey] = created.Ref
+		}
 		return nil
 	}
 
 	// Sample items
 	for _, item := range seedItems {
-		if err := seedItem(item.CollectionSlug, "", item.Title, item.Content, item.Fields); err != nil {
+		if err := seedItem(item.CollectionSlug, item.Key, "", item.Title, item.Content, item.Fields); err != nil {
 			return err
 		}
 	}
@@ -1411,7 +1461,7 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 	// Starter conventions
 	if conventionsSlug != "" {
 		for _, conv := range seedConventions {
-			if err := seedItem(conventionsSlug, conv.Key, conv.Title, conv.Content, conv.Fields); err != nil {
+			if err := seedItem(conventionsSlug, conv.Key, conv.Key, conv.Title, conv.Content, conv.Fields); err != nil {
 				return err
 			}
 		}
@@ -1419,7 +1469,7 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 	// Starter playbooks
 	if playbooksSlug != "" {
 		for _, pb := range seedPlaybooks {
-			if err := seedItem(playbooksSlug, pb.Key, pb.Title, pb.Content, pb.Fields); err != nil {
+			if err := seedItem(playbooksSlug, pb.Key, pb.Key, pb.Title, pb.Content, pb.Fields); err != nil {
 				return err
 			}
 		}
@@ -1444,7 +1494,7 @@ func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName str
 	// the seedItem helper is idempotent by title inside a collection.
 	if templateName != "" && playbooksSlug != "" {
 		onboardSeed := collections.OnboardSeedPlaybook()
-		if err := seedItem(playbooksSlug, onboardSeed.Key, onboardSeed.Title, onboardSeed.Content, onboardSeed.Fields); err != nil {
+		if err := seedItem(playbooksSlug, onboardSeed.Key, onboardSeed.Key, onboardSeed.Title, onboardSeed.Content, onboardSeed.Fields); err != nil {
 			return err
 		}
 	}
