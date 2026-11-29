@@ -178,6 +178,16 @@ func TestTemplateManifest_OperatingDocInlined(t *testing.T) {
 	}
 }
 
+// An operating doc cannot be inlined into a library start playbook. The seed
+// keeps the library's key, so a changed body would name a second text under
+// it, and a later library update would replace the body, dropping the doc.
+func TestTemplateManifest_OperatingDocNotInlinedIntoLibrary(t *testing.T) {
+	m := `{"collections":[` + task4918Playbooks + `],"operating_doc":{"key":"how","title":"How","body":"example/doc.md"},"playbooks":[{"from_library":"Onboard a workspace","fields":{"start":"offer"}}]}`
+	if _, err := task4918Load(t, m, map[string]string{"doc.md": "the doc"}); err == nil || !strings.Contains(err.Error(), "library playbook") {
+		t.Fatalf("expected a refusal to inline into a library playbook, got %v", err)
+	}
+}
+
 // A library update never sets or clears start, so start is outside the hash.
 func TestBuiltinHash_IgnoresStart(t *testing.T) {
 	e, _ := LookupBuiltin("playbook/ship")

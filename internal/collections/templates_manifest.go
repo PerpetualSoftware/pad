@@ -387,6 +387,12 @@ func placeOperatingDoc(fsys fs.FS, t *WorkspaceTemplate, d *manifestOperatingDoc
 		return true, "", nil
 	case startIdx >= 0:
 		pb := &t.Playbooks[startIdx]
+		// A library seed keeps the library's key, so a changed body would
+		// name a second text under it, and a later library update would
+		// replace the body, dropping the doc.
+		if isLibraryPlaybookKey(pb.Key) {
+			return false, "", fmt.Errorf("operating_doc cannot be inlined into the library playbook %q; give the template a docs collection", pb.Title)
+		}
 		pb.Content = operatingDocStepOne + body + operatingDocStepTwo + pb.Content
 		return false, d.Key, nil
 	default:
@@ -638,4 +644,24 @@ func compactManifestFields(raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	return compact.String(), nil
+}
+
+// isLibraryPlaybookKey reports whether a playbook seed's key is one the
+// playbook library or the onboard seed also ships, which means the seed
+// carries the library's text.
+func isLibraryPlaybookKey(key string) bool {
+	if key == "" {
+		return false
+	}
+	if key == OnboardSeedPlaybook().Key {
+		return true
+	}
+	for _, cat := range PlaybookLibrary() {
+		for _, p := range cat.Playbooks {
+			if p.Key == key {
+				return true
+			}
+		}
+	}
+	return false
 }
