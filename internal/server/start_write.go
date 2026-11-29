@@ -31,7 +31,10 @@ func writeStartError(w http.ResponseWriter, err error) bool {
 }
 
 // checkStartWrite runs under the workspace write lock through the item write
-// hooks. Imports and restores deliberately do not install these hooks.
+// hooks: every create door (createItemChecked), item update, and bulk assign.
+// Item restore calls it through checkStartRestore before the restore, and a
+// collection move applies the owner rule itself. Only a workspace import or
+// backup restore skips it; bootstrap reports any clash as start.conflicts.
 func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item) error {
 	if !isStartSlotCollection(coll) {
 		return nil
