@@ -917,6 +917,21 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	previousAfterWrite := input.AfterWriteTx
+	input.AfterWriteTx = func(tx *sql.Tx, created *models.Item) error {
+		currentColl, err := s.store.GetCollectionQ(tx, created.CollectionID)
+		if err != nil {
+			return err
+		}
+		if err := s.checkStartWrite(tx, r, currentColl, nil, created); err != nil {
+			return err
+		}
+		if previousAfterWrite != nil {
+			return previousAfterWrite(tx, created)
+		}
+		return nil
+	}
+
 	item, cerr := s.createItemChecked(r, workspaceID, coll, schema, input, fieldMap, parentValue, relationsRefuse)
 	if cerr != nil {
 		cerr.write(w, r)
@@ -930,6 +945,10 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.attachUnroutedAsk(workspaceID, item)
+
+	if isPlaybookCollection(coll) {
+		warnStartInactive(item)
+	}
 
 	writeJSON(w, http.StatusCreated, item)
 }
@@ -964,6 +983,9 @@ func storeItemCreateError(cause error, message string) *itemCreateError {
 
 // write answers the request with this error.
 func (e *itemCreateError) write(w http.ResponseWriter, r *http.Request) {
+	if writeStartError(w, e.cause) {
+		return
+	}
 	if e.planLimit != nil && writeStorePlanLimitError(w, r, e.planLimit, "") {
 		return
 	}
@@ -1355,6 +1377,7 @@ func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 		item.Decisions = decisions
 	}
 
+	s.markStartFetched(r, item)
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -2227,6 +2250,23 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		input.BlankRelationKeys = items.ScalarRelationKeys(schema)
 	}
 
+	previousAfterWrite := input.AfterWriteTx
+	var startCollection bool
+	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
+		coll, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+		if err != nil {
+			return err
+		}
+		startCollection = isPlaybookCollection(coll)
+		if err := s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated); err != nil {
+			return err
+		}
+		if previousAfterWrite != nil {
+			return previousAfterWrite(tx, updated)
+		}
+		return nil
+	}
+
 	// BUG-2013: build the atomic parent-link directive. When the PATCH
 	// changed the parent (parentProvided), this is threaded through every
 	// UpdateItemWithParentLink call site below so the link write shares
@@ -2546,6 +2586,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				writeOpenChildrenError(w, itemRefOrSlug(*item), details)
 				return
 			}
+			if writeStartError(w, err) {
+				return
+			}
 			if writeScheduleActiveError(w, err) {
 				return
 			}
@@ -2728,6 +2771,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		// when the guard ran inside the store tx.
 		if details, ok := asOpenChildrenGuardError(err); ok {
 			writeOpenChildrenError(w, itemRefOrSlug(*item), details)
+			return
+		}
+		if writeStartError(w, err) {
 			return
 		}
 		if writeScheduleActiveError(w, err) {
@@ -3048,6 +3094,10 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		s.writePatchResponse(w, updated, b.patch, contentAppliedPendingFlush)
 		return
 	}
+	if startCollection {
+		warnStartInactive(updated)
+	}
+
 	s.attachUnroutedAsk(workspaceID, updated)
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -3516,6 +3566,14 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Serialize migrated fields
+	startCleared := false
+	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
+		_, sourceHadStart := currentFields["start"]
+		_, targetHadStart := result.Fields["start"]
+		startCleared = sourceHadStart || targetHadStart
+		delete(result.Fields, "start")
+	}
+
 	fieldsJSON, err := json.Marshal(result.Fields)
 	if err != nil {
 		// 500: json.Marshal of the migrated field map; no store call
@@ -3692,6 +3750,13 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		moved.Warnings.DroppedFields = discarded
+	}
+
+	if startCleared {
+		if moved.Warnings == nil {
+			moved.Warnings = &models.ItemWriteWarnings{}
+		}
+		moved.Warnings.StartCleared = true
 	}
 
 	writeJSON(w, http.StatusOK, moved)

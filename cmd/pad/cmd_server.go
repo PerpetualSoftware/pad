@@ -300,6 +300,12 @@ func serveCmd() *cobra.Command {
 				}
 			}
 
+			if result, err := s.MigrateStartSlot(); err != nil {
+				slog.Warn("start slot migration failed; non-fatal", "error", err, "items_marked_before_error", result.ItemsMarked)
+			} else {
+				slog.Info("Start slot migration complete", "workspaces_scanned", result.WorkspacesScanned, "fields_added", result.FieldsAdded, "items_marked", result.ItemsMarked, "raced", result.Raced)
+			}
+
 			// Re-arm the managed reminders armed at the start minus the lead
 			// on a schedule with a target offset (TASK-4713): a reminder
 			// follows the target. Idempotent; non-fatal, as a row left where

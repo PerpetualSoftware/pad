@@ -21,7 +21,8 @@ import (
 // the skill used to make at every invocation. Output is JSON by default
 // so the skill can pipe it into context directly.
 func bootstrapCmd() *cobra.Command {
-	return &cobra.Command{
+	var role string
+	cmd := &cobra.Command{
 		Use:     "bootstrap",
 		Short:   "Print the agent bootstrap blob (workspace + collections + conventions + roles + playbooks + dashboard) in one round-trip",
 		Example: `  pad bootstrap --format json`,
@@ -46,7 +47,7 @@ for a readable summary.`,
 			client, _ := getClient()
 			ws := getWorkspace()
 
-			raw, err := client.GetAgentBootstrap(ws)
+			raw, err := client.GetAgentBootstrap(ws, role)
 			if err != nil {
 				return err
 			}
@@ -63,6 +64,8 @@ for a readable summary.`,
 			return cli.PrintJSONCompact(raw)
 		},
 	}
+	cmd.Flags().StringVar(&role, "role", "", "Agent role slug for the session start playbook")
+	return cmd
 }
 
 // printBootstrapMarkdown renders a human-friendly summary of the bootstrap
@@ -99,6 +102,13 @@ func printBootstrapMarkdown(raw []byte) error {
 			Trigger string `json:"trigger"`
 			Role    string `json:"role"`
 		} `json:"convention_index"`
+		Start *struct {
+			Ref       string `json:"ref"`
+			Title     string `json:"title"`
+			Mode      string `json:"mode"`
+			Pending   *bool  `json:"pending"`
+			Directive string `json:"directive"`
+		} `json:"start"`
 		Agenda    *bootstrapAgendaView `json:"agenda"`
 		Playbooks []struct {
 			Ref            string `json:"ref"`
@@ -118,6 +128,14 @@ func printBootstrapMarkdown(raw []byte) error {
 		fmt.Printf("Signed in as %s <%s>\n\n", b.User.Name, b.User.Email)
 	} else {
 		fmt.Println()
+	}
+
+	if b.Start != nil {
+		pending := "untracked"
+		if b.Start.Pending != nil {
+			pending = fmt.Sprint(*b.Start.Pending)
+		}
+		fmt.Printf("## Start\n- %s — %s (%s; pending: %s)\n\n%s\n\n", b.Start.Ref, b.Start.Title, b.Start.Mode, pending, b.Start.Directive)
 	}
 
 	printBootstrapAgenda(b.Agenda)

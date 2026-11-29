@@ -1493,6 +1493,14 @@ func (s *Store) migrateCopyFields(q Queryer, destWorkspaceID string, targetColl 
 	); ch != nil {
 		return nil, nil, nil, &FieldValidationError{Err: errors.New(ch.Message())}
 	}
+
+	if scope == items.CrossWorkspace {
+		sourceTraits, _ := models.ParseCollectionTraits(sourceColl.Traits)
+		targetTraits, _ := models.ParseCollectionTraits(targetColl.Traits)
+		if (sourceTraits.ArtifactKind != nil && sourceTraits.ArtifactKind.Kind == "playbook") || (targetTraits.ArtifactKind != nil && targetTraits.ArtifactKind.Kind == "playbook") {
+			delete(migrated.Fields, "start")
+		}
+	}
 	return migrated.Fields, stillDropped, notUnique, nil
 }
 

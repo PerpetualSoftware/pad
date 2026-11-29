@@ -796,3 +796,11 @@ func TestBlankTemplateAppearsInPicker(t *testing.T) {
 		t.Errorf("Custom group does not contain the blank template; got %+v", customGroup.Templates)
 	}
 }
+
+func TestPlaybooksCollectionHasStartField(t *testing.T) {
+	c := playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes)
+	f := c.Schema.Fields[len(c.Schema.Fields)-1]
+	if f.Key != "start" || f.Label != "Session start" || f.Type != "select" || len(f.Options) != 2 || f.Options[0] != "run" || f.Options[1] != "offer" || f.Default != nil {
+		t.Fatalf("last playbook field: %+v", f)
+	}
+}

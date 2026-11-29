@@ -376,6 +376,7 @@ func init() {
 		"bootstrap": routeSpec{
 			method:       http.MethodGet,
 			pathTemplate: "/api/v1/workspaces/{workspace}/agent/bootstrap",
+			queryParams:  map[string]string{"role": "role"},
 		}.toRouteMapper(),
 
 		// Playbook surface (PLAN-1377 / TASK-1381). list / show / run

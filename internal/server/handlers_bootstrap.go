@@ -25,6 +25,7 @@ import (
 // in `pad_set_workspace`'s response, and an on-demand `pad_meta.action=bootstrap`
 // refresh.
 type AgentBootstrap struct {
+	Start       *BootstrapStart            `json:"start,omitempty"`
 	Workspace   AgentBootstrapWorkspace    `json:"workspace"`
 	User        AgentBootstrapUser         `json:"user"`
 	Collections []BootstrapCollection      `json:"collections"`
@@ -726,6 +727,7 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 		return nil, perr
 	}
 	out.Playbooks = projectPlaybookMetadata(pbItems)
+	out.Start = s.buildBootstrapStart(pbItems, workspaceID, r)
 
 	// Any OTHER declared payload key. The three above are first-party VIEWS
 	// with bespoke projections that agents already consume; every other key a

@@ -466,6 +466,7 @@ func (s *Server) handleShowPlaybook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hydrateItemAppAttribution(item) // SPEC-6 U9c
+	s.markStartFetched(r, item)
 	writeJSON(w, http.StatusOK, PlaybookShowResponse{
 		Item:   item,
 		Status: playbookStatus(item),
@@ -576,6 +577,7 @@ func (s *Server) handleRunPlaybook(w http.ResponseWriter, r *http.Request) {
 
 	bound, unbound := bindPlaybookArgs(specs, supplied)
 
+	s.markStartFetched(r, item)
 	writeJSON(w, http.StatusOK, PlaybookRunResponse{
 		Ref:          item.Ref,
 		Slug:         item.Slug,

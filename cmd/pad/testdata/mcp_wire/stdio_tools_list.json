@@ -840,6 +840,10 @@
             ],
             "type": "string"
           },
+          "role": {
+            "description": "Agent role slug for bootstrap start-playbook resolution.",
+            "type": "string"
+          },
           "workspace": {
             "description": "Workspace slug; explicit wins. Remote: pass it on every call; local falls back to pad_set_workspace, then .pad.toml.",
             "type": "string"

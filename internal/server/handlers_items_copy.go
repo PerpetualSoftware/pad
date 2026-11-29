@@ -273,6 +273,7 @@ type ItemCopyResultDestination struct {
 // post-commit would mean a second ACL-filtered pass over workspace A to
 // restate a number the preflight already gave.
 type ItemCopyResultWarnings struct {
+	StartCleared bool `json:"start_cleared,omitempty"`
 	// DroppedFields are the destination-schema keys migration could not
 	// carry. Always non-nil.
 	DroppedFields []string `json:"dropped_fields"`
@@ -595,6 +596,7 @@ func copyResult(res *store.CrossWorkspaceCopyResult, src, dst CrossWorkspaceAcce
 		ArchiveSource: input.ArchiveSource,
 		Item:          res.Item,
 		Warnings: ItemCopyResultWarnings{
+			StartCleared:         res.SourceWorkspaceID != res.Item.WorkspaceID && (isPlaybookCollection(res.SourceCollection) || isPlaybookCollection(res.TargetCollection)) && (startMode(res.Source) != "" || input.FieldOverrides["start"] != nil),
 			DroppedFields:        nonNilStrings(res.DroppedFields),
 			NotUnique:            res.NotUnique,
 			DroppedAssignee:      res.DroppedAssignee,

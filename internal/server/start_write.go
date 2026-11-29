@@ -1,0 +1,79 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
+)
+
+type startWriteError struct{ code, holder string }
+
+func (e *startWriteError) Error() string {
+	if e.code == "start_owner_only" {
+		return "Only workspace owners may set, change or clear start or change the role of a start playbook"
+	}
+	return fmt.Sprintf("clear start on %s first", e.holder)
+}
+func writeStartError(w http.ResponseWriter, err error) bool {
+	var e *startWriteError
+	if !errors.As(err, &e) {
+		return false
+	}
+	if e.code == "start_owner_only" {
+		writeError(w, http.StatusForbidden, e.code, e.Error())
+	} else {
+		writeError2(w, http.StatusConflict, e.code, e.Error(), map[string]any{"holder_ref": e.holder, "hint": e.Error()})
+	}
+	return true
+}
+
+// checkStartWrite runs under the workspace write lock through the item write
+// hooks. Imports and restores deliberately do not install these hooks.
+func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item) error {
+	if !isPlaybookCollection(coll) {
+		return nil
+	}
+	oldMode, newMode := startMode(before), startMode(after)
+	oldRole := ""
+	if before != nil && before.AgentRoleID != nil {
+		oldRole = *before.AgentRoleID
+	}
+	newRole := ""
+	if after.AgentRoleID != nil {
+		newRole = *after.AgentRoleID
+	}
+	changed := oldMode != newMode || ((oldMode != "" || newMode != "") && oldRole != newRole)
+	if changed && !requireRole(r, "owner") {
+		return &startWriteError{code: "start_owner_only"}
+	}
+	if !changed || (newMode != "run" && newMode != "offer") {
+		return nil
+	}
+	candidates, err := s.store.ListItemsQ(q, after.WorkspaceID, models.ItemListParams{ScopeCollectionID: coll.ID, NoContent: true})
+	if err != nil {
+		return err
+	}
+	for _, other := range candidates {
+		role := ""
+		if other.AgentRoleID != nil {
+			role = *other.AgentRoleID
+		}
+		if other.ID != after.ID && role == newRole && startMode(&other) != "" {
+			return &startWriteError{code: "start_playbook_taken", holder: other.Ref}
+		}
+	}
+	return nil
+}
+
+func warnStartInactive(item *models.Item) {
+	if startMode(item) == "" || startFields(item)["status"] == "active" {
+		return
+	}
+	if item.Warnings == nil {
+		item.Warnings = &models.ItemWriteWarnings{}
+	}
+	item.Warnings.StartInactive = true
+}

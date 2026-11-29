@@ -553,6 +553,11 @@ func conventionsCollection(sortOrder int, triggerOptions, scopeOptions []string)
 	}
 }
 
+// PlaybookStartField is shared by new collections and the one-time legacy migration.
+func PlaybookStartField() models.FieldDef {
+	return models.FieldDef{Key: "start", Label: "Session start", Type: "select", Options: []string{"run", "offer"}}
+}
+
 // playbooksCollection returns a Playbooks collection scoped to the caller's
 // domain. Like conventionsCollection, the trigger and scope select options
 // are supplied by the caller.
@@ -618,6 +623,7 @@ func playbooksCollection(sortOrder int, triggerOptions, scopeOptions []string) D
 					Label: "Arguments",
 					Type:  "json",
 				},
+				PlaybookStartField(),
 			},
 		},
 		Settings: models.CollectionSettings{

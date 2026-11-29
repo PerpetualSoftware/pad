@@ -86,7 +86,7 @@ func writeRootStructuredError(w io.Writer, err error) {
 	if errors.As(err, &commitmentErr) {
 		structured := false
 		switch commitmentErr.Code {
-		case "ambiguous_reminder", "schedule_exists", "reminder_not_fired", "reminder_managed":
+		case "start_owner_only", "start_playbook_taken", "ambiguous_reminder", "schedule_exists", "reminder_not_fired", "reminder_managed":
 			structured = true
 		case "invalid_body":
 			structured = cli.IsCommitmentRoute(commitmentErr.RequestPath)

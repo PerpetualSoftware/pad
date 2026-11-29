@@ -1093,3 +1093,12 @@ still rolls back atomically.
 - `restore` (`ref`): removes your not-mine mark, then your dismissal or deferral. Both are idempotent. The result is `{results: [{ref, not_mine: null, snooze: null}]}`.
 
 The CLI (`pad needs list|not-mine|restore`) takes several refs on `not-mine` and `restore`, processed in order, stopping at the first error and naming the refs already done. Both transports also take `ref` as an array of refs on these two actions with the same rule: one `results` entry per ref, in order; on an error, a call with several refs prefixes the message with the failing ref and appends `(already done: ...)`, and later refs are untouched. The schema keeps `ref` a string.
+
+
+### Playbook start slot (v0.135)
+
+`pad_meta` action `bootstrap` accepts an optional `role` string (agent role slug). The bootstrap result can contain `start`: `ref`, `title`, optional `invocation_slug`, `mode` (`run` or `offer`), optional `role`, `session_tracked`, optional boolean `pending`, optional `conflicts` (refs), and a server-built `directive`. Resolution prefers an active designation for that role, otherwise the workspace-wide designation; unknown roles fall back. Only caller-visible playbooks are considered.
+
+For a tracked remote MCP session (`Mcp-Session-Id`), run mode is pending until `pad_playbook` get/run or item get fetches that playbook. Offer mode is pending only on the first bootstrap claim for that playbook. Tracking is scoped to user, worker and workspace, with a sliding 24-hour lifetime; untracked responses omit `pending`. The directive tells the caller to run or offer the playbook before other session work and includes CLI and MCP fetch instructions. See [the REST start-slot contract](api.md#playbook-session-start) for the complete payload, migration and warnings.
+
+Designation writes are owner-only (`403 start_owner_only`); a second designation in the same role scope is `409 start_playbook_taken` with `details.holder_ref` and `clear start on <ref> first`. Both transports preserve these error codes. Inactive designation writes report `warnings.start_inactive`; moves and cross-workspace copies clear start and report `start_cleared`.
