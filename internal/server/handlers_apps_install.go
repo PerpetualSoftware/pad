@@ -19,6 +19,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/appmanifest"
 	"github.com/PerpetualSoftware/pad/internal/links"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/oauth/redirecturi"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
@@ -398,6 +399,16 @@ func (s *Server) buildAppPreviewQ(q store.Queryer, r *http.Request, workspaceID 
 		ReadsSystem: "The app can read this workspace's Conventions and Playbooks.",
 		Events:      m.Events, WebhookURL: m.WebhookURL, ItemActions: m.ItemActions,
 		ConfigSchema: m.ConfigSchema, RedirectURIs: m.RedirectURIs, Docs: m.Docs,
+	}
+
+	// Check new manifests here rather than in appmanifest.Parse, which also
+	// re-reads stored manifests that an upgrade may need to repair.
+	for i, u := range m.RedirectURIs {
+		if err := redirecturi.Validate(u); err != nil {
+			e := installErr(http.StatusUnprocessableEntity, "invalid_manifest", "redirect_uris[%d]: %v", i, err)
+			e.path = fmt.Sprintf("redirect_uris[%d]", i)
+			return nil, e
+		}
 	}
 
 	// Conflict check (§2 step 5, L6).
