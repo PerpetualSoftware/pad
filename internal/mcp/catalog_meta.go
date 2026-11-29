@@ -45,7 +45,7 @@ var padMetaTool = ToolDef{
 		// Workspace=true here makes the workspace param available to
 		// every action — the action handler decides whether to use it.
 		Workspace: true,
-		Params:    nil,
+		Params:    []ParamDef{{Name: "role", Type: "string", Description: "Agent role slug for bootstrap start-playbook resolution."}},
 	},
 	Actions: map[string]ActionFn{
 		"server-info":  actionMetaServerInfo,

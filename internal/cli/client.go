@@ -1613,9 +1613,13 @@ func (c *Client) GetReport(wsSlug, window, collections string) (json.RawMessage,
 // endpoint at /workspaces/{ws}/agent/bootstrap (PLAN-1377 / TASK-1379).
 // The AgentBootstrap type lives in the server package, so the CLI keeps it
 // as raw JSON and delegates parsing to the caller.
-func (c *Client) GetAgentBootstrap(wsSlug string) (json.RawMessage, error) {
+func (c *Client) GetAgentBootstrap(wsSlug string, role ...string) (json.RawMessage, error) {
 	var result json.RawMessage
-	return result, c.get("/workspaces/"+url.PathEscape(wsSlug)+"/agent/bootstrap", &result)
+	path := "/workspaces/" + url.PathEscape(wsSlug) + "/agent/bootstrap"
+	if len(role) > 0 && role[0] != "" {
+		path += "?role=" + url.QueryEscape(role[0])
+	}
+	return result, c.get(path, &result)
 }
 
 // --- Playbooks ---

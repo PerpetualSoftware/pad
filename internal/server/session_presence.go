@@ -301,6 +301,12 @@ type SessionIdentity struct {
 // startup). Do not port MemorySessionPresence's lifecycle assumptions
 // across; they are load-bearing on the in-process case only.
 type SessionPresence interface {
+	// Start state is scoped to the authenticated user, worker and workspace.
+	// Reads refresh a 24-hour TTL; offer claims are atomic per playbook.
+	StartDone(userID, workerID, workspaceID, playbookID string) (bool, error)
+	MarkStart(userID, workerID, workspaceID, playbookID string) error
+	ClaimStartOffer(userID, workerID, workspaceID, playbookID string) (bool, error)
+
 	// SetActivity records activity for this credential user and worker,
 	// independently of any connection. Entries expire 30 minutes after the
 	// server receipt time at. A strictly older clientAt is ignored only when
@@ -349,6 +355,7 @@ type SessionPresence interface {
 // YOU GET note before putting it behind more than one padd process;
 // RedisSessionPresence (session_presence_redis.go) is what that needs.
 type MemorySessionPresence struct {
+	starts   map[sessionStartKey]sessionStartEntry
 	mu       sync.RWMutex
 	now      func() time.Time // nil uses time.Now; injectable for activity expiry tests
 	activity map[sessionActivityKey]sessionActivity

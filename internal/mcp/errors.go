@@ -592,6 +592,8 @@ var allowedStructuredErrorCodes = map[string]struct{}{
 	"item_parked":              {},
 	"park_conflict":            {},
 	"park_anchor_not_in_queue": {},
+	"start_owner_only":         {},
+	"start_playbook_taken":     {},
 	// PLAN-3578: patch refusals.
 	"patch_anchor_missing":     {},
 	"patch_anchor_ambiguous":   {},

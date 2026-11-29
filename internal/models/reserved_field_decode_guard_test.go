@@ -76,6 +76,7 @@ var rawDecodeAllowed = map[string]string{
 	"internal/mcp/dispatch_http_routes.go::schema":        "MCP collection schema INPUT, the remote twin of handlers_collections.go",
 	"internal/appmanifest/manifest.go::Parsed":            "an app manifest's companion collection DEFINITION (TASK-3397), decoded strictly so a misspelled key is refused; the install preview then runs validateNoReservedFieldKeys on it, as collection create does",
 	"internal/store/app_upgrade.go::schema":               "an app upgrade's companion collection DEFINITION (TASK-3397 U8b2): CheckAdditiveFieldsQ compares the declared keys and the done field, and UpgradeAppInstall appends an additive field to the FULL schema and writes it back, so every existing FieldDef, a grandfathered one included, must survive the round trip verbatim",
+	"internal/store/start_slot_migration.go::schema":      "the start slot migration (TASK-4911) reads the playbooks collection DEFINITION to find or append the start field and writes the FULL schema back under a compare-and-swap on the old text, as UpgradeAppInstall does",
 
 	// The move / copy family. These decode raw and strip at the point of use
 	// via items.SchemaForMigratedFields (BUG-2674), which is the same
@@ -562,8 +563,9 @@ func TestGuardAllowListHasNoDeadEntries(t *testing.T) {
 // decoder, a fourth INTERFACE destination. 25 since TASK-3397 U8b2 added the
 // two app-upgrade DEFINITION decodes in store/app_upgrade.go. 27 since
 // TASK-1391's cmd/depages getJSON, another INTERFACE destination that decodes
-// registry answers, never a schema.
-const rawDecodeSiteCount = 27
+// registry answers, never a schema. 28 since TASK-4911's start slot
+// migration, another DEFINITION decode that appends one field.
+const rawDecodeSiteCount = 28
 
 func TestGuardSeesEveryKnownDecodeSite(t *testing.T) {
 	sites := collectSchemaDecodes(t, repoRoot(t))

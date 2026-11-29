@@ -99,6 +99,8 @@ var reservedItemFieldKeys = map[string]struct{}{
 // not discarded — and from UndeclaredFields, which is about the KEY rather than
 // what it points at.
 type ItemWriteWarnings struct {
+	StartInactive       bool     `json:"start_inactive,omitempty"`
+	StartCleared        bool     `json:"start_cleared,omitempty"`
 	UndeclaredFields    []string `json:"undeclared_fields,omitempty"`
 	DroppedFields       []string `json:"dropped_fields,omitempty"`
 	UnresolvedRelations []string `json:"unresolved_relations,omitempty"`

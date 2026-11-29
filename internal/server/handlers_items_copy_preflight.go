@@ -436,6 +436,7 @@ type ItemCopyPreflightNeedsValue struct {
 // blocks the copy; all of it is information the user is entitled to
 // before agreeing (DR-17: "none of this may be silent").
 type ItemCopyPreflightWarnings struct {
+	StartCleared bool `json:"start_cleared,omitempty"`
 	// ChildCount is how many live child items the source has (DR-4).
 	// They are never copied.
 	ChildCount int `json:"child_count"`
@@ -1052,6 +1053,12 @@ func (s *Server) handleCopyItemPreflight(w http.ResponseWriter, r *http.Request)
 
 	// An override or default that collides is the copy's 409, so the preview
 	// refuses it the same way (BUG-2367).
+	startCleared := false
+	if isStartSlotCollection(sourceColl) || isStartSlotCollection(targetColl) {
+		startCleared = startValueSet(currentFields["start"]) || startValueSet(final["start"])
+		delete(final, "start")
+	}
+
 	if conflicts, uerr := s.store.UniqueFieldConflictsQ(s.store.Q(), targetColl.ID, "", targetSchema.Fields, final); uerr != nil {
 		writeInternalError(w, fmt.Errorf("copy preflight: %w", uerr))
 		return
@@ -1086,6 +1093,7 @@ func (s *Server) handleCopyItemPreflight(w http.ResponseWriter, r *http.Request)
 			NeedsValue: []ItemCopyPreflightNeedsValue{},
 		},
 		Warnings: ItemCopyPreflightWarnings{
+			StartCleared:  startCleared,
 			OutgoingLinks: map[string]int{},
 			IncomingLinks: map[string]int{},
 		},

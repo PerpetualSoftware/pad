@@ -196,6 +196,9 @@ type ItemCopyPreflightFields struct {
 
 // ItemCopyPreflightWarnings is DR-15's full warning set.
 type ItemCopyPreflightWarnings struct {
+	// StartCleared says a cross-workspace copy dropped the playbook start
+	// designation. Omitted by the server when nothing was dropped.
+	StartCleared         bool           `json:"start_cleared,omitempty"`
 	ChildCount           int            `json:"child_count"`
 	ChildrenOrphaned     bool           `json:"children_orphaned"`
 	DroppedParent        bool           `json:"dropped_parent"`
@@ -259,6 +262,9 @@ type ItemCopyResultDestination struct {
 // preflight's warning block. Deliberately narrower — the relationship
 // counters are preview-only.
 type ItemCopyResultWarnings struct {
+	// StartCleared says a cross-workspace copy dropped the playbook start
+	// designation. Omitted by the server when nothing was dropped.
+	StartCleared  bool     `json:"start_cleared,omitempty"`
 	DroppedFields []string `json:"dropped_fields"`
 	// NotUnique says why and what for each dropped key that collided on a
 	// destination unique field (BUG-2367).

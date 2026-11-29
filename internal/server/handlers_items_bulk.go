@@ -65,8 +65,9 @@ type bulkItemsRequest struct {
 
 // bulkItemOutcome is one successfully-mutated row.
 type bulkItemOutcome struct {
-	Ref string `json:"ref"`
-	ID  string `json:"id"`
+	StartCleared bool   `json:"start_cleared,omitempty"`
+	Ref          string `json:"ref"`
+	ID           string `json:"id"`
 	// NotUnique names each carried value a collection move dropped for
 	// colliding on a destination unique field (BUG-2367). Additive, omitempty.
 	NotUnique []models.NotUniqueDrop `json:"not_unique,omitempty"`
@@ -375,6 +376,7 @@ func (s *Server) handleBulkItems(w http.ResponseWriter, r *http.Request) {
 		outcome := bulkItemOutcome{Ref: itemRefOrSlug(*item), ID: item.ID}
 		if updated != nil && updated.Warnings != nil {
 			outcome.NotUnique = updated.Warnings.NotUnique
+			outcome.StartCleared = updated.Warnings.StartCleared
 		}
 		resp.Updated = append(resp.Updated, outcome)
 		affectedIDs = append(affectedIDs, item.ID)
@@ -468,6 +470,15 @@ func (s *Server) handleBulkItems(w http.ResponseWriter, r *http.Request) {
 // bulk contract, and a deterministic refusal of ONE item should not fail the
 // other forty-nine. What it should not do is look like an internal fault.
 func bulkStoreError(err error) *bulkOpError {
+	var startErr *startWriteError
+	if errors.As(err, &startErr) {
+		var details json.RawMessage
+		if startErr.holder != "" {
+			details, _ = json.Marshal(map[string]string{"holder_ref": startErr.holder})
+		}
+		return &bulkOpError{code: startErr.code, message: startErr.Error(), details: details}
+	}
+
 	if reason, ok := nulRefusalReason(err); ok {
 		return &bulkOpError{message: reason, code: "bad_request"}
 	}
@@ -512,6 +523,9 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 		// BUG-3101: each restore is decided on its own, in request order, so
 		// a batch with room for some restores those and lists the rest under
 		// failed with the plan-limit code and details.
+		if err := s.checkStartRestore(r, item); err != nil {
+			return nil, bulkStoreError(err)
+		}
 		opts := append([]store.MutationOption{store.WithEventBatch(batchID)}, s.restoreLimitOpts()...)
 		restored, err := s.store.RestoreItem(item.ID, opts...)
 		if err != nil {
@@ -562,6 +576,14 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 			LastModifiedBy:    actor,
 			ActorUserID:       currentUserID(r), // BUG-3372
 			Source:            source,
+		}
+
+		input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
+			coll, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+			if err != nil {
+				return err
+			}
+			return s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated)
 		}
 		updated, err := s.store.UpdateItem(item.ID, input, store.WithEventBatch(batchID))
 		if err != nil {
@@ -1237,6 +1259,17 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 		*droppedFields = items.StillDropped(result.Dropped, result.Fields)
 	}
 
+	startCleared := false
+	if isStartSlotCollection(sourceColl) || isStartSlotCollection(targetColl) {
+		// Moving a designated playbook out clears its designation, which
+		// only an owner may do.
+		if isStartSlotCollection(sourceColl) && startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
+			return nil, bulkStoreError(&startWriteError{code: "start_owner_only"})
+		}
+		startCleared = startValueSet(currentFields["start"]) || startValueSet(result.Fields["start"])
+		delete(result.Fields, "start")
+	}
+
 	fieldsJSON, err := json.Marshal(result.Fields)
 	if err != nil {
 		return nil, &bulkOpError{message: "failed to serialize fields"}
@@ -1318,6 +1351,13 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 		}
 		moved.Warnings.NotUnique = notUnique
 	}
+	if startCleared {
+		if moved.Warnings == nil {
+			moved.Warnings = &models.ItemWriteWarnings{}
+		}
+		moved.Warnings.StartCleared = true
+	}
+
 	return moved, nil
 }
 

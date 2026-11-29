@@ -931,6 +931,10 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachUnroutedAsk(workspaceID, item)
 
+	if isStartSlotCollection(coll) {
+		warnStartInactive(item)
+	}
+
 	writeJSON(w, http.StatusCreated, item)
 }
 
@@ -964,6 +968,9 @@ func storeItemCreateError(cause error, message string) *itemCreateError {
 
 // write answers the request with this error.
 func (e *itemCreateError) write(w http.ResponseWriter, r *http.Request) {
+	if writeStartError(w, e.cause) {
+		return
+	}
 	if e.planLimit != nil && writeStorePlanLimitError(w, r, e.planLimit, "") {
 		return
 	}
@@ -1021,6 +1028,25 @@ const (
 )
 
 func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *models.Collection, schema models.CollectionSchema, input models.ItemCreate, fieldMap map[string]any, parentValue string, posture relationPosture) (*models.Item, *itemCreateError) {
+	// The start designation rules run inside the create transaction on
+	// every create door (the item create route, artifact import, library
+	// activation), so none of them can set start without an owner or
+	// create a second designation in one role scope.
+	previousAfterWrite := input.AfterWriteTx
+	input.AfterWriteTx = func(tx *sql.Tx, created *models.Item) error {
+		currentColl, err := s.store.GetCollectionQ(tx, created.CollectionID)
+		if err != nil {
+			return err
+		}
+		if err := s.checkStartWrite(tx, r, currentColl, nil, created); err != nil {
+			return err
+		}
+		if previousAfterWrite != nil {
+			return previousAfterWrite(tx, created)
+		}
+		return nil
+	}
+
 	// BUG-3446: a library trigger/scope a blank workspace's system collection
 	// does not list yet is added before validation, and reported below. An
 	// artifact import (relationsCarry) keeps its own clear-and-warn handling
@@ -1355,6 +1381,7 @@ func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 		item.Decisions = decisions
 	}
 
+	s.markStartFetched(r, item)
 	writeJSON(w, http.StatusOK, item)
 }
 
@@ -2227,6 +2254,23 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		input.BlankRelationKeys = items.ScalarRelationKeys(schema)
 	}
 
+	previousAfterWrite := input.AfterWriteTx
+	var startCollection bool
+	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
+		coll, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+		if err != nil {
+			return err
+		}
+		startCollection = isStartSlotCollection(coll)
+		if err := s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated); err != nil {
+			return err
+		}
+		if previousAfterWrite != nil {
+			return previousAfterWrite(tx, updated)
+		}
+		return nil
+	}
+
 	// BUG-2013: build the atomic parent-link directive. When the PATCH
 	// changed the parent (parentProvided), this is threaded through every
 	// UpdateItemWithParentLink call site below so the link write shares
@@ -2546,6 +2590,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				writeOpenChildrenError(w, itemRefOrSlug(*item), details)
 				return
 			}
+			if writeStartError(w, err) {
+				return
+			}
 			if writeScheduleActiveError(w, err) {
 				return
 			}
@@ -2728,6 +2775,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		// when the guard ran inside the store tx.
 		if details, ok := asOpenChildrenGuardError(err); ok {
 			writeOpenChildrenError(w, itemRefOrSlug(*item), details)
+			return
+		}
+		if writeStartError(w, err) {
 			return
 		}
 		if writeScheduleActiveError(w, err) {
@@ -3048,6 +3098,10 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		s.writePatchResponse(w, updated, b.patch, contentAppliedPendingFlush)
 		return
 	}
+	if startCollection {
+		warnStartInactive(updated)
+	}
+
 	s.attachUnroutedAsk(workspaceID, updated)
 	writeJSON(w, http.StatusOK, updated)
 }
@@ -3139,6 +3193,13 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 	restoreVisIDs, err := s.visibleCollectionIDs(r, workspaceID)
 	if err != nil {
 		writeInternalError(w, err)
+		return
+	}
+
+	if err := s.checkStartRestore(r, item); err != nil {
+		if !writeStartError(w, err) {
+			writeInternalError(w, err)
+		}
 		return
 	}
 
@@ -3516,6 +3577,18 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Serialize migrated fields
+	startCleared := false
+	if isStartSlotCollection(sourceColl) || isStartSlotCollection(targetColl) {
+		// Moving a designated playbook out clears its designation, which
+		// only an owner may do.
+		if isStartSlotCollection(sourceColl) && startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
+			writeStartError(w, &startWriteError{code: "start_owner_only"})
+			return
+		}
+		startCleared = startValueSet(currentFields["start"]) || startValueSet(result.Fields["start"])
+		delete(result.Fields, "start")
+	}
+
 	fieldsJSON, err := json.Marshal(result.Fields)
 	if err != nil {
 		// 500: json.Marshal of the migrated field map; no store call
@@ -3692,6 +3765,13 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		moved.Warnings.DroppedFields = discarded
+	}
+
+	if startCleared {
+		if moved.Warnings == nil {
+			moved.Warnings = &models.ItemWriteWarnings{}
+		}
+		moved.Warnings.StartCleared = true
 	}
 
 	writeJSON(w, http.StatusOK, moved)

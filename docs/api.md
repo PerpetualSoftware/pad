@@ -222,6 +222,22 @@ One browser tab's content writes to an item are ordered by the server, also **pe
 - `POST /api/v1/invitations/{code}/decline`, `POST /api/v1/me/invitations/{id}/decline` — decline a pending invitation (BUG-2136): it is deleted, as an owner's cancel does, and `member_invite_declined` is audited. By code, the caller must be signed in as the invited address; by id, the same admission as accept by id. 204
 - `GET /api/v1/workspaces/{ws}/agent/bootstrap` — one-round-trip agent context (workspace + user + collections + always-on conventions + roles + playbook metadata + dashboard + `needs_onboarding` flag). Same payload as the MCP `pad://workspace/{ws}/bootstrap` resource and the `pad_set_workspace` embed.
 
+### Playbook session start
+
+Playbooks have a `start` select field (`run` or `offer`; empty or absent means no designation). The rules below apply only where the playbooks schema declares `start` as that select; a workspace whose playbooks define a `start` field of their own keeps it as ordinary data, and the startup migration leaves it alone. Only workspace owners may set, change or clear it, or change the agent role of a designated playbook. A refusal is `403 start_owner_only`. Setting a designation when another non-deleted playbook in that collection holds it for the same agent role (including the empty, workspace-wide role) is `409 start_playbook_taken`, with `details.holder_ref` and the message `clear start on <ref> first`. Inactive items also hold their slot; setting one succeeds with `warnings.start_inactive: true`. Moving a designated playbook to another collection (single or bulk) clears its designation and so needs an owner (`403 start_owner_only` otherwise). Item moves and copies (within or across workspaces) clear the destination designation and report `start_cleared: true` in warnings (on bulk moves, on the updated row). Restoring an archived designated playbook (single or bulk `restore`) applies the same owner and one-per-scope rules, refusing with `403 start_owner_only` or `409 start_playbook_taken`; workspace import does not check, and bootstrap reports any clash under `start.conflicts`.
+
+`GET /workspaces/{ws}/agent/bootstrap?role=<slug>` resolves an active start playbook for that role, falling back to the workspace-wide designation. Unknown roles use the workspace-wide designation. Only caller-visible bootstrap playbooks participate. Multiple legacy designations resolve by item number ascending (missing numbers last), then ID; the remaining visible refs appear in `conflicts`.
+
+When a start playbook resolves, bootstrap includes:
+
+```json
+{"start":{"ref":"PLAYB-1","title":"Begin","invocation_slug":"begin","mode":"run","session_tracked":true,"pending":true,"directive":"Before other work in this session, run playbook PLAYB-1 (Begin): CLI `pad playbook show begin --format markdown`; MCP `pad_playbook` get."}}
+```
+
+`invocation_slug`, `role` and `conflicts` are omitted when empty. The directive uses the ref when there is no invocation slug; offer mode says `offer to run playbook`. `session_tracked` means the request has a valid session worker identity. Without one, `pending` is omitted. Run mode remains pending until that user and worker fetch the playbook through item GET, playbook show or playbook run. Offer mode returns pending true to exactly the first bootstrap for that user, worker, workspace and playbook. State expires after 24 hours idle; reads refresh it. Presence errors do not fail bootstrap: run remains pending and offer is not pending. A different start playbook is pending again. CLI: `pad bootstrap --role <slug>`; Markdown includes a Start section.
+
+At boot, the one-time start-slot migration adds the field to existing playbook-kind collections, including renamed ones, and sets active `trigger=on-session-start` items without a designation to `start=offer`. It preserves their trigger, advances item seq and records system activity. Conflicting legacy designations are retained and logged. An owner clearing a migrated designation is respected on subsequent boots.
+
 ### OAuth form endpoints (BUG-4644)
 
 `POST /oauth/token`, `/oauth/revoke` and `/oauth/introspect` (outside `/api/v1/`, RFC 6749 §5.2 error shape):

@@ -2404,7 +2404,10 @@ const CmdhelpVersion = "0.1"
 // No name, enum or param moved.
 // v0.134 — BUG-3690: remove pad_item.group_by from the advertised parameters.
 // Older calls still succeed with flat results on both transports.
-const ToolSurfaceVersion = "0.134"
+// v0.135 — TASK-4911: pad_meta bootstrap gains role and a server-built start
+// block with session pending state; start designation errors retain their
+// HTTP codes on stdio.
+const ToolSurfaceVersion = "0.135"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

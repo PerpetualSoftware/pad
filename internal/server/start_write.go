@@ -1,0 +1,105 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
+)
+
+type startWriteError struct{ code, holder string }
+
+func (e *startWriteError) Error() string {
+	if e.code == "start_owner_only" {
+		return "Only workspace owners may set, change or clear start or change the role of a start playbook"
+	}
+	return fmt.Sprintf("clear start on %s first", e.holder)
+}
+func writeStartError(w http.ResponseWriter, err error) bool {
+	var e *startWriteError
+	if !errors.As(err, &e) {
+		return false
+	}
+	if e.code == "start_owner_only" {
+		writeError(w, http.StatusForbidden, e.code, e.Error())
+	} else {
+		writeError2(w, http.StatusConflict, e.code, e.Error(), map[string]any{"holder_ref": e.holder, "hint": e.Error()})
+	}
+	return true
+}
+
+// checkStartWrite runs under the workspace write lock through the item write
+// hooks: every create door (createItemChecked), item update, and bulk assign.
+// Item restore calls it through checkStartRestore before the restore, and a
+// collection move applies the owner rule itself. Only a workspace import or
+// backup restore skips it; bootstrap reports any clash as start.conflicts.
+func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item) error {
+	if !isStartSlotCollection(coll) {
+		return nil
+	}
+	oldMode, newMode := startMode(before), startMode(after)
+	oldRole := ""
+	if before != nil && before.AgentRoleID != nil {
+		oldRole = *before.AgentRoleID
+	}
+	newRole := ""
+	if after.AgentRoleID != nil {
+		newRole = *after.AgentRoleID
+	}
+	changed := oldMode != newMode || ((oldMode != "" || newMode != "") && oldRole != newRole)
+	if changed && !requireRole(r, "owner") {
+		return &startWriteError{code: "start_owner_only"}
+	}
+	if !changed || (newMode != "run" && newMode != "offer") {
+		return nil
+	}
+	candidates, err := s.store.ListItemsQ(q, after.WorkspaceID, models.ItemListParams{ScopeCollectionID: coll.ID, NoContent: true})
+	if err != nil {
+		return err
+	}
+	for _, other := range candidates {
+		role := ""
+		if other.AgentRoleID != nil {
+			role = *other.AgentRoleID
+		}
+		if other.ID != after.ID && role == newRole && startMode(&other) != "" {
+			return &startWriteError{code: "start_playbook_taken", holder: other.Ref}
+		}
+	}
+	return nil
+}
+
+func warnStartInactive(item *models.Item) {
+	if startMode(item) == "" || startFields(item)["status"] == "active" {
+		return
+	}
+	if item.Warnings == nil {
+		item.Warnings = &models.ItemWriteWarnings{}
+	}
+	item.Warnings.StartInactive = true
+}
+
+// checkStartRestore applies the start write rules to an item restore: the
+// restored row brings its start value back, which is the same as setting it.
+// It runs before the restore and outside its transaction, as the invocation
+// slug guard on restore does; a clash that slips through a race shows in
+// bootstrap conflicts.
+func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
+	if item == nil || startMode(item) == "" {
+		return nil
+	}
+	coll, err := s.store.GetCollection(item.CollectionID)
+	if err != nil {
+		return err
+	}
+	return s.checkStartWrite(s.store.Q(), r, coll, nil, item)
+}
+
+// startValueSet is the one rule for "this carried a designation": a non-empty
+// string. An empty start is no designation, so dropping it clears nothing.
+func startValueSet(v any) bool {
+	s, _ := v.(string)
+	return s != ""
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/items"
 	"github.com/PerpetualSoftware/pad/internal/kernelevents"
 	"github.com/PerpetualSoftware/pad/internal/models"
@@ -1492,6 +1493,18 @@ func (s *Store) migrateCopyFields(q Queryer, destWorkspaceID string, targetColl 
 		func(k string) bool { _, set := overrides[k]; return set },
 	); ch != nil {
 		return nil, nil, nil, &FieldValidationError{Err: errors.New(ch.Message())}
+	}
+
+	// Every copy drops start: a copy never inherits the start designation,
+	// which only an owner sets and only one item per role scope holds.
+	{
+		sourceTraits, _ := models.ParseCollectionTraits(sourceColl.Traits)
+		targetTraits, _ := models.ParseCollectionTraits(targetColl.Traits)
+		sourceSlot := sourceTraits.ArtifactKind != nil && sourceTraits.ArtifactKind.Kind == "playbook" && collections.SchemaHasStartSlot(sourceColl.Schema)
+		targetSlot := targetTraits.ArtifactKind != nil && targetTraits.ArtifactKind.Kind == "playbook" && collections.SchemaHasStartSlot(targetColl.Schema)
+		if sourceSlot || targetSlot {
+			delete(migrated.Fields, "start")
+		}
 	}
 	return migrated.Fields, stillDropped, notUnique, nil
 }
