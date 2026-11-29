@@ -499,9 +499,10 @@ func (r *materializeRecovery) process(itemID string) materializeResult {
 		outcome store.MaterializeOutcome
 		updated *models.Item
 	)
+	var demote startDemote
 	err = s.collab.UnderItemLockIfNoRoom(itemID, func() error {
 		var ferr error
-		outcome, updated, ferr = s.store.MaterializeFlush(itemID, in.Cursor, md)
+		outcome, updated, ferr = s.store.MaterializeFlush(itemID, in.Cursor, md, s.startDemoteFinalize(nil, true, &demote))
 		return ferr
 	})
 	if errors.Is(err, collab.ErrRoomOpen) {
@@ -517,6 +518,11 @@ func (r *materializeRecovery) process(itemID string) materializeResult {
 	r.forget(itemID)
 	switch outcome {
 	case store.MaterializeApplied:
+		if demote.demoted && updated != nil {
+			if _, err := s.store.CreateActivity(models.Activity{WorkspaceID: updated.WorkspaceID, DocumentID: updated.ID, Action: "updated", Actor: "system", Source: models.VersionSourceRecovery, Metadata: `{"changes":"start: run → offer"}`}); err != nil {
+				r.cfg.logger.Error("record start demotion activity", "item_id", itemID, "error", err)
+			}
+		}
 		r.cfg.logger.Info("op-log recovery: recovered an item's unsaved editor session",
 			"item_id", itemID, "op_log_cursor", in.Cursor, "rows", len(in.Rows),
 			"pending_rows", in.Pending, "bytes", len(md), "elapsed", time.Since(started).String())
