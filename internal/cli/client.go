@@ -2258,6 +2258,7 @@ type LoginResponse struct {
 
 // LoginUser is the user info returned from auth endpoints.
 type LoginUser struct {
+	Username string  `json:"username"`
 	Timezone *string `json:"timezone"`
 	// DayStart is the caller's day start "HH:MM", nil when never set or from
 	// a server that predates the setting (TASK-4699).
@@ -2440,9 +2441,12 @@ func (c *Client) BootstrapWithToken(email, name, password, token string) (*Login
 
 // CLIAuthSessionResponse is the response from POST /auth/cli/sessions.
 type CLIAuthSessionResponse struct {
-	SessionCode string `json:"session_code"`
-	AuthURL     string `json:"auth_url"`
-	ExpiresAt   string `json:"expires_at"`
+	UserCode                string `json:"user_code,omitempty"`
+	VerificationURI         string `json:"verification_uri,omitempty"`
+	VerificationURIComplete string `json:"verification_uri_complete,omitempty"`
+	SessionCode             string `json:"session_code"`
+	AuthURL                 string `json:"auth_url"`
+	ExpiresAt               string `json:"expires_at"`
 }
 
 // CLIAuthSessionStatus is the response from GET /auth/cli/sessions/{code}.
@@ -2456,6 +2460,13 @@ type CLIAuthSessionStatus struct {
 func (c *Client) CreateCLIAuthSession() (*CLIAuthSessionResponse, error) {
 	var result CLIAuthSessionResponse
 	err := c.post("/auth/cli/sessions", nil, &result)
+	return &result, err
+}
+
+// CreateCLIDeviceAuthSession requests a short user code for another browser.
+func (c *Client) CreateCLIDeviceAuthSession() (*CLIAuthSessionResponse, error) {
+	var result CLIAuthSessionResponse
+	err := c.post("/auth/cli/sessions", map[string]bool{"device": true}, &result)
 	return &result, err
 }
 

@@ -1,4 +1,5 @@
 import type {
+ CLIActivationLookup,
  CommitmentLink,
  CommitmentLinkCreateRequest,
  CommitmentLinkUpdateRequest,
@@ -3612,6 +3613,12 @@ export const api = {
 				})
 		}
 	},
+
+ activate: {
+  lookup: (code: string) => request<CLIActivationLookup>('/activate/lookup', { method: 'POST', body: JSON.stringify({ code }) }),
+  approve: (code: string) => request<{ approved: boolean; user: User }>('/activate/approve', { method: 'POST', body: JSON.stringify({ code }) }),
+  deny: (code: string) => request<{ denied: boolean }>('/activate/deny', { method: 'POST', body: JSON.stringify({ code }) })
+ },
 
 	// ── Attachments ──────────────────────────────────────────────────────────
 	//

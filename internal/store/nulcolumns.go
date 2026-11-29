@@ -290,6 +290,7 @@ var nulColumns = []nulColumn{
 	// (capped); the address is clientIP, which a trusted proxy's
 	// X-Forwarded-For can set.
 	{"cli_auth_sessions", "requester_ip", classText},
+	{"cli_auth_sessions", "user_code_hash", classText},
 	{"cli_auth_sessions", "requester_user_agent", classText},
 	// PLAN-3578 step 3: a patch's edits, caller text plus body context.
 	{"item_patches", "edits", classJSON},
@@ -412,11 +413,13 @@ var nulTriggerMigrations = []string{
 	"185_nul_invariant_triggers_post184.sql",
 	"188_nul_invariant_triggers_post187.sql",
 	"193_nul_invariant_triggers_post192.sql",
+	"196_nul_invariant_triggers_post195.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	"cli_auth_sessions.user_code_hash": "196_nul_invariant_triggers_post195.sql",
 	// 192 added role park columns (TASK-4852).
 	"agent_roles.park_mode":           "193_nul_invariant_triggers_post192.sql",
 	"agent_roles.park_set_at":         "193_nul_invariant_triggers_post192.sql",

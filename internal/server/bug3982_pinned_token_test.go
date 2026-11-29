@@ -310,7 +310,16 @@ func TestBUG3982_EveryGlobalRouteRefusesAPinnedPAT(t *testing.T) {
 			t.Errorf("%s is expected open to a pinned token but the gate refuses it", key)
 		}
 		checked++
-		f.mustBePinDenial(f.do(method, path, f.pinned, nil), key)
+		rr := f.do(method, path, f.pinned, nil)
+		// Activation refuses every non-web credential before the pin gate.
+		switch key {
+		case "POST /api/v1/activate/lookup", "POST /api/v1/activate/approve", "POST /api/v1/activate/deny":
+			if rr.Code != http.StatusUnauthorized || errorCode(t, rr) != "session_required" {
+				t.Errorf("%s: %d %s, want 401 session_required", key, rr.Code, rr.Body.String())
+			}
+		default:
+			f.mustBePinDenial(rr, key)
+		}
 		return nil
 	})
 	if err != nil {

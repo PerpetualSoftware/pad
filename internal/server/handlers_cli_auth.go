@@ -3,9 +3,12 @@ package server
 import (
 	"errors"
 	"fmt"
+	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,6 +19,13 @@ import (
 // The CLI calls this, then presents the auth URL to the user.
 // POST /api/v1/auth/cli/sessions
 func (s *Server) handleCreateCLIAuthSession(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Device bool `json:"device"`
+	}
+	if err := decodeJSON(r, &body); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_body", "Invalid request body")
+		return
+	}
 	// On a fresh instance (no users yet) this session is part of the
 	// first-run setup handoff: the CLI mints it BEFORE the operator creates
 	// the admin account in the browser, so /setup can redirect straight to
@@ -30,10 +40,14 @@ func (s *Server) handleCreateCLIAuthSession(w http.ResponseWriter, r *http.Reque
 
 	// Who asked, for the approval page (TASK-2253). The User-Agent is the
 	// requester's own claim; the store caps it and the page labels it so.
-	sess, err := s.store.CreateCLIAuthSessionFrom(setup, store.CLIAuthRequester{
-		IP:        clientIP(r),
-		UserAgent: requestUserAgent(r),
-	})
+	requester := store.CLIAuthRequester{IP: clientIP(r), UserAgent: requestUserAgent(r)}
+	var sess *store.CLIAuthSession
+	var err error
+	if body.Device {
+		sess, err = s.store.CreateCLIDeviceAuthSession(requester)
+	} else {
+		sess, err = s.store.CreateCLIAuthSessionFrom(setup, requester)
+	}
 	if err != nil {
 		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to create CLI auth session")
 		return
@@ -52,11 +66,18 @@ func (s *Server) handleCreateCLIAuthSession(w http.ResponseWriter, r *http.Reque
 	scheme := cliAuthScheme(r, s.trustedProxyCIDRs)
 	authURL := fmt.Sprintf("%s://%s/auth/cli/%s", scheme, r.Host, sess.Code)
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"session_code": sess.Code,
-		"auth_url":     authURL,
-		"expires_at":   sess.ExpiresAt,
-	})
+	response := map[string]interface{}{
+		"session_code": sess.Code, "auth_url": authURL, "expires_at": sess.ExpiresAt,
+	}
+	if body.Device {
+		response["user_code"] = sess.UserCode
+		base := strings.TrimRight(s.baseURL, "/")
+		if u, err := url.Parse(base); err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https") {
+			response["verification_uri"] = base + "/activate"
+			response["verification_uri_complete"] = base + "/activate?code=" + sess.UserCode
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 // handlePollCLIAuthSession checks the status of a CLI auth session.
@@ -183,6 +204,27 @@ func (s *Server) handleApproveCLIAuthSession(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusNotFound, "not_found", "CLI auth session not found")
 		return
 	}
+	s.approveCLIAuthSessionCore(w, r, sess)
+}
+
+func (s *Server) approveCLIAuthSessionCore(w http.ResponseWriter, r *http.Request, sess *store.CLIAuthSession) {
+	code := sess.Code
+	user := currentUser(r)
+	if user == nil {
+		user = s.validateSessionCookie(r)
+	}
+	if isAPITokenAuth(r) {
+		writeError(w, http.StatusForbidden, "session_required", "Approving a CLI sign-in requires an interactive session, not an API token")
+		return
+	}
+	if user == nil || user.IsApp() {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "You must be logged in to approve a CLI session")
+		return
+	}
+	if isActivateRequest(r) && sess.Status != "pending" {
+		writeActivationNotFound(w)
+		return
+	}
 	if sess.Status == "expired" {
 		writeError(w, http.StatusGone, "expired", "This CLI auth session has expired. Run 'pad auth login' again.")
 		return
@@ -230,10 +272,18 @@ func (s *Server) handleApproveCLIAuthSession(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Approve the CLI auth session with the new token
-	if err := s.store.ApproveCLIAuthSession(code, token, user.ID); err != nil {
+	approve := s.store.ApproveCLIAuthSession
+	if isActivateRequest(r) {
+		approve = s.store.ApprovePendingCLIAuthSession
+	}
+	if err := approve(code, token, user.ID); err != nil {
 		// The session minted above reaches nobody now; end it rather than
 		// leave a live 30-day credential unreferenced.
 		_ = s.store.DeleteSession(token)
+		if isActivateRequest(r) && errors.Is(err, store.ErrCLIAuthNotPending) {
+			writeActivationNotFound(w)
+			return
+		}
 		if errors.Is(err, store.ErrCLIAuthNotPending) {
 			// Expired between the read above and this write: answer as
 			// an expired code does (BUG-4836).
@@ -250,6 +300,7 @@ func (s *Server) handleApproveCLIAuthSession(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	s.logAuditEvent(models.ActionCLIAuthApproved, r, auditMeta(map[string]string{"requester_ip": sess.RequesterIP, "method": cliAuthMethod(r)}))
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"approved": true,
 		"user":     sessionUserPayload(user),
@@ -272,16 +323,40 @@ func (s *Server) handleDenyCLIAuthSession(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "bad_request", "Missing session code")
 		return
 	}
-	err := s.store.DenyCLIAuthSession(code)
+	sess, err := s.store.GetCLIAuthSession(code)
+	if err != nil {
+		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to check CLI auth session")
+		return
+	}
+	if sess == nil {
+		writeError(w, http.StatusNotFound, "not_found", "CLI auth session not found")
+		return
+	}
+	s.denyCLIAuthSessionCore(w, r, sess)
+}
+
+func (s *Server) denyCLIAuthSessionCore(w http.ResponseWriter, r *http.Request, sess *store.CLIAuthSession) {
+	code := sess.Code
+	var err error
+	if isActivateRequest(r) {
+		err = s.store.DenyPendingCLIAuthSession(code)
+	} else {
+		err = s.store.DenyCLIAuthSession(code)
+	}
 	if err == nil {
+		s.logAuditEvent(models.ActionCLIAuthDenied, r, auditMeta(map[string]string{"requester_ip": sess.RequesterIP, "method": cliAuthMethod(r)}))
 		writeJSON(w, http.StatusOK, map[string]interface{}{"denied": true})
+		return
+	}
+	if isActivateRequest(r) && errors.Is(err, store.ErrCLIAuthNotPending) {
+		writeActivationNotFound(w)
 		return
 	}
 	if !errors.Is(err, store.ErrCLIAuthNotPending) {
 		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to deny CLI auth session")
 		return
 	}
-	sess, err := s.store.GetCLIAuthSession(code)
+	sess, err = s.store.GetCLIAuthSession(code)
 	switch {
 	case err != nil:
 		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to check CLI auth session")

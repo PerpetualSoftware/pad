@@ -93,7 +93,7 @@ var kickExemptFuncs = map[string]string{
 	// TASK-2253: the session deleted there is the one this request minted a
 	// moment earlier, when the approval then lost to a concurrent deny. Its
 	// token was never returned to anyone, so no connection can hold it.
-	"handlers_cli_auth.go:handleApproveCLIAuthSession": "deletes only the session it just minted, whose token was never handed out",
+	"handlers_cli_auth.go:approveCLIAuthSessionCore": "deletes only the session it just minted, whose token was never handed out",
 }
 
 func TestTASK3365_EveryAccessDoorKicks(t *testing.T) {

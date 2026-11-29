@@ -81,6 +81,7 @@
 		|| page.url.pathname.startsWith('/reset-password/')
 		|| page.url.pathname.startsWith('/join/')
 		|| page.url.pathname.startsWith('/auth/cli/')
+		|| page.url.pathname === '/activate'
 	);
 	let isSharePage = $derived(page.url.pathname.startsWith('/s/'));
 	let isConsolePage = $derived(isAccountShellPath(page.url.pathname));

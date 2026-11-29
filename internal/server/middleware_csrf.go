@@ -229,6 +229,15 @@ func (s *Server) CSRFProtect(next http.Handler) http.Handler {
 			return
 		}
 
+		// Activation consumes a short code on behalf of a browser. Also check
+		// its Origin when present, even if the double-submit values match.
+		if isActivateRequest(r) {
+			if origin := r.Header.Get("Origin"); origin != "" && !s.signInOriginAllowed(origin, r) {
+				writeError(w, http.StatusForbidden, "csrf_error", "Cross-origin activation is not allowed")
+				return
+			}
+		}
+
 		// Cookie-based session: require CSRF token.
 		//
 		// Deliberately NO legacy-name fallback here, unlike SessionAuth's
