@@ -588,6 +588,19 @@ func SchemaHasStartSlot(schemaJSON string) bool {
 	return false
 }
 
+// IsStartSlotCollection reports whether a playbook collection declares the
+// session start select.
+func IsStartSlotCollection(coll *models.Collection) bool {
+	if coll == nil {
+		return false
+	}
+	traits, err := models.ParseCollectionTraits(coll.Traits)
+	if err != nil || traits.ArtifactKind == nil || traits.ArtifactKind.Kind != "playbook" {
+		return false
+	}
+	return SchemaHasStartSlot(coll.Schema)
+}
+
 // playbooksCollection returns a Playbooks collection scoped to the caller's
 // domain. Like conventionsCollection, the trigger and scope select options
 // are supplied by the caller.
