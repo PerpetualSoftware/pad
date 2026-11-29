@@ -25,6 +25,10 @@ Do these in order:
    when a role is already active in this conversation, so a role's own start playbook is
    chosen) and read its `start` block. If there is no `start`, say nothing about it and
    skip this step.
+   - If `start` names the onboard playbook (`invocation_slug` `onboard`), it is the
+     onboarding offer: act on it only while bootstrap `needs_onboarding` is **true**, and
+     make no separate onboarding offer. Once `needs_onboarding` is false, skip this step
+     (the user can still ask to run it).
    - If `start.session_tracked` is **true**, act only when `start.pending` is **true**;
      do NOT call `pad session first-connect`.
    - If `start.session_tracked` is **false**, run `pad session first-connect --format json`:
