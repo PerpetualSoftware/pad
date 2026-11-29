@@ -102,18 +102,20 @@ test-nix-hash:
 # THE READINESS PROBE TESTS THE HOST-PUBLISHED PORT, which is the path the
 # tests take — not the container's own socket. The port is published on
 # 127.0.0.1 only (docker-compose.test.yml), so every probe must arrive on the
-# host's loopback. The host's pg_isready when it exists; otherwise a throwaway
-# container, first with `--network host` (shares the host's loopback on a
-# native Linux engine), then through host.docker.internal (Docker Desktop
-# forwards it to the host). Either answering proves the published port serves
-# Postgres. host.docker.internal alone is not enough on Linux: with
-# `--add-host=...:host-gateway` it resolves to the bridge gateway, which a
-# loopback-bound port does not listen on, so a healthy database would read as
-# unreachable. `--network host` alone is not enough on Desktop, where the
+# host's loopback. Use the host's pg_isready when it exists; otherwise try
+# scripts/pg-ready.py with python3, sending a PostgreSQL SSLRequest from the
+# host to 127.0.0.1. This needs no container networking and works on Docker
+# Desktop. If python3 is missing or that probe fails, try a throwaway container,
+# first with `--network host` (shares the host's loopback on a native Linux
+# engine), then through host.docker.internal. A successful probe proves the
+# published port serves Postgres. host.docker.internal alone is not enough on
+# Linux: with `--add-host=...:host-gateway` it resolves to the bridge gateway,
+# which a loopback-bound port does not listen on, so a healthy database would
+# read as unreachable. `--network host` alone is not enough on Desktop, where the
 # container's loopback is the VM's. Do not fall back to `compose exec`: it
 # answers "is the server alive inside the container" and would let a broken
-# port mapping through the guard. Many dev machines have no host pg_isready,
-# so the container branches are the ones that usually run.
+# port mapping through the guard. Machines without host pg_isready try the
+# Python probe before falling back to the container branches.
 #
 # THE BANNER IS THE DISCRIMINATOR, NOT THE EXIT CODE. make collapses every
 # failed recipe to exit 2, so "the database was unreachable" and "tests failed"
@@ -170,6 +172,9 @@ test-pg:
 	pg_probe() { \
 		if command -v pg_isready >/dev/null 2>&1; then \
 			pg_isready -h 127.0.0.1 -p "$$port" -U pad -q; return; \
+		fi; \
+		if command -v python3 >/dev/null 2>&1; then \
+			python3 scripts/pg-ready.py 127.0.0.1 "$$port" && return 0; \
 		fi; \
 		docker run --rm --network host postgres:17-alpine \
 			pg_isready -h 127.0.0.1 -p "$$port" -U pad -q && return 0; \
