@@ -295,6 +295,21 @@ func TestStartSlot_CopyClearsStart(t *testing.T) {
 		t.Fatal(fields)
 	}
 }
+func TestStartSlot_SameWorkspaceCopyClearsStart(t *testing.T) {
+	f := newStartFixture(t)
+	a := f.item(t, "First", "run", "active", "")
+	rr := f.request("POST", "/items/"+a.Ref+"/copy", "", f.token, map[string]any{"target_workspace": f.ws.Slug, "target_collection": "playbooks"})
+	if rr.Code != 201 || !strings.Contains(rr.Body.String(), `"start_cleared":true`) {
+		t.Fatalf("copy: %d %s", rr.Code, rr.Body.String())
+	}
+	var result ItemCopyResult
+	parseJSON(t, rr, &result)
+	var fields map[string]any
+	_ = json.Unmarshal([]byte(result.Item.Fields), &fields)
+	if _, ok := fields["start"]; ok {
+		t.Fatalf("a same-workspace copy kept start, giving the scope two start playbooks: %v", fields)
+	}
+}
 func TestStartSlot_PlaybookReadsMarkDone(t *testing.T) {
 	for _, path := range []string{"/playbooks/begin", "/playbooks/begin/run"} {
 		t.Run(path, func(t *testing.T) {

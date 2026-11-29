@@ -1054,7 +1054,7 @@ func (s *Server) handleCopyItemPreflight(w http.ResponseWriter, r *http.Request)
 	// An override or default that collides is the copy's 409, so the preview
 	// refuses it the same way (BUG-2367).
 	startCleared := false
-	if item.WorkspaceID != dst.WorkspaceID() && (isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl)) {
+	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
 		_, sourceHadStart := currentFields["start"]
 		_, targetHadStart := final["start"]
 		startCleared = sourceHadStart || targetHadStart
