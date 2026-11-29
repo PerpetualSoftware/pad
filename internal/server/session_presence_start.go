@@ -11,7 +11,10 @@ import (
 const startStateTTL = 24 * time.Hour
 const maxStartEntries = 10000
 
-type sessionStartKey struct{ user, worker, workspace, offer string }
+// done names the run playbook a done mark is for, and offer the playbook an
+// offer claim is for: each designated playbook has its own entry, so fetching
+// one never resets another.
+type sessionStartKey struct{ user, worker, workspace, offer, done string }
 type sessionStartEntry struct {
 	playbook string
 	seen     time.Time
@@ -57,12 +60,12 @@ func (p *MemorySessionPresence) startEntry(key sessionStartKey, playbook string,
 	p.starts[key] = sessionStartEntry{playbook: playbook, seen: now}
 	return "", true
 }
-func (p *MemorySessionPresence) StartState(userID, workerID, workspaceID string) (string, error) {
-	v, _ := p.startEntry(sessionStartKey{user: userID, worker: workerID, workspace: workspaceID}, "", false, false)
-	return v, nil
+func (p *MemorySessionPresence) StartDone(userID, workerID, workspaceID, playbookID string) (bool, error) {
+	v, _ := p.startEntry(sessionStartKey{user: userID, worker: workerID, workspace: workspaceID, done: playbookID}, "", false, false)
+	return playbookID != "" && v == playbookID, nil
 }
 func (p *MemorySessionPresence) MarkStart(userID, workerID, workspaceID, playbookID string) error {
-	p.startEntry(sessionStartKey{user: userID, worker: workerID, workspace: workspaceID}, playbookID, true, false)
+	p.startEntry(sessionStartKey{user: userID, worker: workerID, workspace: workspaceID, done: playbookID}, playbookID, true, false)
 	return nil
 }
 func (p *MemorySessionPresence) ClaimStartOffer(userID, workerID, workspaceID, playbookID string) (bool, error) {
@@ -73,19 +76,19 @@ func (p *MemorySessionPresence) ClaimStartOffer(userID, workerID, workspaceID, p
 func (p *RedisSessionPresence) startKey(userID, workerID, workspaceID string) string {
 	return p.keys.Name("start:" + userID + ":" + workerID + ":" + workspaceID)
 }
-func (p *RedisSessionPresence) StartState(userID, workerID, workspaceID string) (string, error) {
+func (p *RedisSessionPresence) StartDone(userID, workerID, workspaceID, playbookID string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
 	defer cancel()
-	v, err := p.client.GetEx(ctx, p.startKey(userID, workerID, workspaceID), startStateTTL).Result()
+	_, err := p.client.GetEx(ctx, p.startKey(userID, workerID, workspaceID)+":done:"+playbookID, startStateTTL).Result()
 	if errors.Is(err, redis.Nil) {
-		return "", nil
+		return false, nil
 	}
-	return v, err
+	return err == nil, err
 }
 func (p *RedisSessionPresence) MarkStart(userID, workerID, workspaceID, playbookID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
 	defer cancel()
-	return p.client.Set(ctx, p.startKey(userID, workerID, workspaceID), playbookID, startStateTTL).Err()
+	return p.client.Set(ctx, p.startKey(userID, workerID, workspaceID)+":done:"+playbookID, "1", startStateTTL).Err()
 }
 
 // Refresh a previous claim in the same operation, so an expiry between the

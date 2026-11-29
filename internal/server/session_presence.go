@@ -303,7 +303,7 @@ type SessionIdentity struct {
 type SessionPresence interface {
 	// Start state is scoped to the authenticated user, worker and workspace.
 	// Reads refresh a 24-hour TTL; offer claims are atomic per playbook.
-	StartState(userID, workerID, workspaceID string) (string, error)
+	StartDone(userID, workerID, workspaceID, playbookID string) (bool, error)
 	MarkStart(userID, workerID, workspaceID, playbookID string) error
 	ClaimStartOffer(userID, workerID, workspaceID, playbookID string) (bool, error)
 

@@ -269,6 +269,44 @@ func TestStartSlot_MoveClearsStart(t *testing.T) {
 	}
 }
 
+func TestStartSlot_EditorCannotMoveStartOut(t *testing.T) {
+	f := newStartFixture(t)
+	a := f.item(t, "First", "run", "active", "")
+	editor := mustUser(t, f.srv, "editor-move@example.com", "moveeditor", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, editor.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	tok := startToken(t, f.srv, editor)
+	if rr := f.request("POST", "/items/"+a.Ref+"/move", "", tok, map[string]any{"target_collection": "docs"}); rr.Code != 403 || !strings.Contains(rr.Body.String(), "start_owner_only") {
+		t.Fatalf("editor move: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.request("POST", "/items/bulk", "", tok, map[string]any{"op": "move", "collection": "docs", "ids": []string{a.ID}}); !strings.Contains(rr.Body.String(), "start_owner_only") {
+		t.Fatalf("editor bulk move: %d %s", rr.Code, rr.Body.String())
+	}
+	got, err := f.srv.store.GetItem(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CollectionID != f.coll.ID || startMode(got) != "run" {
+		t.Fatalf("refused move changed the item: %s %s", got.CollectionID, got.Fields)
+	}
+}
+
+// Fetching one designated playbook never resets another the same session
+// already fetched: run state is kept per playbook.
+func TestStartSlot_TwoStartPlaybooksBothStayDone(t *testing.T) {
+	f := newStartFixture(t)
+	f.item(t, "Begin", "run", "active", "")
+	f.item(t, "Review begin", "run", "active", "review")
+	for _, path := range []string{"/playbooks/begin", "/playbooks/review-begin"} {
+		if rr := f.request("GET", path, startWorkerA, f.token, nil); rr.Code != 200 {
+			t.Fatalf("fetch %s: %d %s", path, rr.Code, rr.Body.String())
+		}
+	}
+	assertStartPending(t, f.bootstrap(t, startWorkerA, ""), false)
+	assertStartPending(t, f.bootstrap(t, startWorkerA, "review"), false)
+}
+
 func TestStartSlot_InactiveWarning(t *testing.T) {
 	f := newStartFixture(t)
 	rr := f.request("POST", "/collections/playbooks/items", "", f.token, map[string]any{"title": "Draft start", "fields": map[string]any{"start": "offer", "status": "draft"}})
@@ -359,8 +397,8 @@ func TestStartSlot_PlaybookReadsMarkDone(t *testing.T) {
 
 type failedStartPresence struct{ SessionPresence }
 
-func (*failedStartPresence) StartState(string, string, string) (string, error) {
-	return "", errors.New("presence unavailable")
+func (*failedStartPresence) StartDone(string, string, string, string) (bool, error) {
+	return false, errors.New("presence unavailable")
 }
 func (*failedStartPresence) ClaimStartOffer(string, string, string, string) (bool, error) {
 	return true, errors.New("presence unavailable")

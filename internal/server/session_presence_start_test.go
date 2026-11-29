@@ -10,7 +10,7 @@ import (
 )
 
 type startPresence interface {
-	StartState(userID, workerID, workspaceID string) (string, error)
+	StartDone(userID, workerID, workspaceID, playbookID string) (bool, error)
 	MarkStart(userID, workerID, workspaceID, playbookID string) error
 	ClaimStartOffer(userID, workerID, workspaceID, playbookID string) (bool, error)
 }
@@ -20,10 +20,22 @@ func testStartPresence(t *testing.T, p startPresence) {
 	if err := p.MarkStart("u", "w", "ws", "pb"); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ u, w, ws, want string }{{"u", "w", "ws", "pb"}, {"other", "w", "ws", ""}, {"u", "other", "ws", ""}, {"u", "w", "other", ""}} {
-		got, err := p.StartState(tc.u, tc.w, tc.ws)
+	for _, tc := range []struct {
+		u, w, ws, pb string
+		want         bool
+	}{{"u", "w", "ws", "pb", true}, {"other", "w", "ws", "pb", false}, {"u", "other", "ws", "pb", false}, {"u", "w", "other", "pb", false}, {"u", "w", "ws", "other-pb", false}} {
+		got, err := p.StartDone(tc.u, tc.w, tc.ws, tc.pb)
 		if err != nil || got != tc.want {
-			t.Fatalf("state %v: %q %v", tc, got, err)
+			t.Fatalf("state %v: %v %v", tc, got, err)
+		}
+	}
+	// A second playbook's mark leaves the first done (one entry per playbook).
+	if err := p.MarkStart("u", "w", "ws", "pb2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, pb := range []string{"pb", "pb2"} {
+		if got, err := p.StartDone("u", "w", "ws", pb); err != nil || !got {
+			t.Fatalf("%s after second mark: %v %v", pb, got, err)
 		}
 	}
 	var count atomic.Int32
@@ -49,14 +61,14 @@ func testStartPresence(t *testing.T, p startPresence) {
 		t.Fatalf("new designation: %v %v", ok, err)
 	}
 }
-func TestSessionPresence_StartState(t *testing.T) {
+func TestSessionPresence_StartDone(t *testing.T) {
 	p, ok := any(NewMemorySessionPresence()).(startPresence)
 	if !ok {
 		t.Fatal("start presence missing")
 	}
 	testStartPresence(t, p)
 }
-func TestRedisSessionPresence_StartState(t *testing.T) {
+func TestRedisSessionPresence_StartDone(t *testing.T) {
 	a, b, mr := newRedisPresencePair(t)
 	p, ok := any(a).(startPresence)
 	if !ok {
@@ -64,29 +76,29 @@ func TestRedisSessionPresence_StartState(t *testing.T) {
 	}
 	testStartPresence(t, p)
 	q := any(b).(startPresence)
-	got, err := q.StartState("u", "w", "ws")
-	if err != nil || got != "pb" {
-		t.Fatalf("cross-instance: %s %v", got, err)
+	got, err := q.StartDone("u", "w", "ws", "pb")
+	if err != nil || !got {
+		t.Fatalf("cross-instance: %v %v", got, err)
 	}
 	mr.FastForward(23 * time.Hour)
-	if _, err := q.StartState("u", "w", "ws"); err != nil {
+	if _, err := q.StartDone("u", "w", "ws", "pb"); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := q.ClaimStartOffer("u", "w", "ws", "offer"); err != nil || ok {
 		t.Fatalf("repeat: %v %v", ok, err)
 	}
 	mr.FastForward(2 * time.Hour)
-	got, err = q.StartState("u", "w", "ws")
-	if err != nil || got != "pb" {
-		t.Fatalf("read did not refresh: %s %v", got, err)
+	got, err = q.StartDone("u", "w", "ws", "pb")
+	if err != nil || !got {
+		t.Fatalf("read did not refresh: %v %v", got, err)
 	}
 	if ok, err := q.ClaimStartOffer("u", "w", "ws", "offer"); err != nil || ok {
 		t.Fatalf("offer read did not refresh: %v %v", ok, err)
 	}
 	mr.FastForward(25 * time.Hour)
-	got, err = q.StartState("u", "w", "ws")
-	if err != nil || got != "" {
-		t.Fatalf("expired: %s %v", got, err)
+	got, err = q.StartDone("u", "w", "ws", "pb")
+	if err != nil || got {
+		t.Fatalf("expired: %v %v", got, err)
 	}
 	if ok, err := q.ClaimStartOffer("u", "w", "ws", "offer"); err != nil || !ok {
 		t.Fatalf("expired claim: %v %v", ok, err)
@@ -109,29 +121,29 @@ func TestSessionPresence_StartExpiryAndCap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := p.StartState("u", "old", "ws"); err != nil {
+	if _, err := p.StartDone("u", "old", "ws", "pb"); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Second)
 	if err := p.MarkStart("u", "new", "ws", "pb"); err != nil {
 		t.Fatal(err)
 	}
-	for worker, want := range map[string]string{"0": "", "old": "pb", "new": "pb"} {
-		got, err := p.StartState("u", worker, "ws")
+	for worker, want := range map[string]bool{"0": false, "old": true, "new": true} {
+		got, err := p.StartDone("u", worker, "ws", "pb")
 		if err != nil || got != want {
-			t.Fatalf("%s: %s %v", worker, got, err)
+			t.Fatalf("%s: %v %v", worker, got, err)
 		}
 	}
 	now = now.Add(23 * time.Hour)
-	_, _ = p.StartState("u", "old", "ws")
+	_, _ = p.StartDone("u", "old", "ws", "pb")
 	now = now.Add(2 * time.Hour)
-	got, _ := p.StartState("u", "old", "ws")
-	if got != "pb" {
+	got, _ := p.StartDone("u", "old", "ws", "pb")
+	if !got {
 		t.Fatal("read did not refresh")
 	}
 	now = now.Add(25 * time.Hour)
-	got, _ = p.StartState("u", "old", "ws")
-	if got != "" {
+	got, _ = p.StartDone("u", "old", "ws", "pb")
+	if got {
 		t.Fatal("did not expire")
 	}
 }
@@ -150,12 +162,12 @@ func TestRedisSessionPresence_StartNamespace(t *testing.T) {
 	if _, err := p.ClaimStartOffer("u", "w", "ws", "pb"); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"pad:start-instance:start:u:w:ws", "pad:start-instance:start:u:w:ws:offer:pb"} {
+	for _, key := range []string{"pad:start-instance:start:u:w:ws:done:pb", "pad:start-instance:start:u:w:ws:offer:pb"} {
 		if !mr.Exists(key) {
 			t.Fatalf("missing %s: %v", key, mr.Keys())
 		}
 	}
-	if got, err := a.StartState("u", "w", "ws"); err != nil || got != "" {
-		t.Fatalf("cross namespace: %s %v", got, err)
+	if got, err := a.StartDone("u", "w", "ws", "pb"); err != nil || got {
+		t.Fatalf("cross namespace: %v %v", got, err)
 	}
 }

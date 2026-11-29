@@ -1261,6 +1261,11 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 
 	startCleared := false
 	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
+		// Moving a designated playbook out clears its designation, which
+		// only an owner may do.
+		if startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
+			return nil, bulkStoreError(&startWriteError{code: "start_owner_only"})
+		}
 		startCleared = startValueSet(currentFields["start"]) || startValueSet(result.Fields["start"])
 		delete(result.Fields, "start")
 	}

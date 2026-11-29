@@ -3575,6 +3575,12 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 	// Serialize migrated fields
 	startCleared := false
 	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
+		// Moving a designated playbook out clears its designation, which
+		// only an owner may do.
+		if startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
+			writeStartError(w, &startWriteError{code: "start_owner_only"})
+			return
+		}
 		startCleared = startValueSet(currentFields["start"]) || startValueSet(result.Fields["start"])
 		delete(result.Fields, "start")
 	}

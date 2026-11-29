@@ -110,9 +110,9 @@ func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, r 
 					pending = false
 				}
 			} else {
-				var done string
-				done, err = s.sessionPresence.StartState(currentUserID(r), worker, workspaceID)
-				pending = err != nil || done != item.ID
+				var done bool
+				done, err = s.sessionPresence.StartDone(currentUserID(r), worker, workspaceID, item.ID)
+				pending = err != nil || !done
 			}
 			if err != nil {
 				slog.Warn("start playbook session state unavailable", "workspace_id", workspaceID, "error", err)
