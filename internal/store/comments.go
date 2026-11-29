@@ -462,7 +462,8 @@ func (s *Store) ListComments(itemID string) ([]models.Comment, error) {
 // encoding most deployments run, and silently fine on the other, which is
 // exactly the kind of dialect divergence that makes a bug look unreproducible.
 func (s *Store) ListCommentsBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Comment, error) {
-	ts := before.Format(time.RFC3339)
+	// Stored timestamps are UTC text compared lexically, so the cursor must be UTC too.
+	ts := before.UTC().Format(time.RFC3339)
 	const orderLimit = `ORDER BY c.created_at DESC, c.id DESC LIMIT ?`
 
 	var rows *sql.Rows

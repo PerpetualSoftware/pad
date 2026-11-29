@@ -6994,7 +6994,8 @@ func itemVersionDiffFrom(versions []models.Version, versionID, currentContent st
 // When beforeID is empty (first page / no cursor), the secondary id tie-breaker
 // is omitted. See ListCommentsBeforeTime for the rationale (BUG-1086).
 func (s *Store) ListItemVersionsBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
-	ts := before.Format(time.RFC3339)
+	// Stored timestamps are UTC text compared lexically, so the cursor must be UTC too.
+	ts := before.UTC().Format(time.RFC3339)
 	const selectCols = itemVersionCols
 	// Deliberately keeps `id DESC` (NOT version_seq DESC). This is a keyset-
 	// paginated query and the cursor below filters on id (`created_at = ? AND
