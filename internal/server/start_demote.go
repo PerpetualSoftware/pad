@@ -22,7 +22,10 @@ func (s *Server) startDemoteFinalize(r *http.Request, collabFlush bool, state *s
 		if startMode(existing) != "run" || startMode(incoming) != "run" {
 			return fields, nil
 		}
-		collection, err := s.store.GetCollectionQ(tx, existing.CollectionID)
+		// Any state: a body edit to an item in an archived playbook
+		// collection must still demote, or restoring the collection brings
+		// back a run of text no owner wrote (TASK-4924).
+		collection, err := s.store.GetCollectionAnyStateTx(tx, existing.CollectionID)
 		if err != nil {
 			return fields, err
 		}

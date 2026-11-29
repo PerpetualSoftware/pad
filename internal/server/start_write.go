@@ -115,12 +115,13 @@ func warnStartInactive(item *models.Item) {
 // restored row brings its start value back, which is the same as setting it.
 // It runs before the restore and outside its transaction, as the invocation
 // slug guard on restore does; a clash that slips through a race shows in
-// bootstrap conflicts.
+// bootstrap conflicts. The collection is read in any state: an item restored
+// into an archived playbook collection still takes the rules (TASK-4924).
 func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
 	if item == nil || startMode(item) == "" {
 		return nil
 	}
-	coll, err := s.store.GetCollection(item.CollectionID)
+	coll, err := s.store.GetCollectionAnyState(item.CollectionID)
 	if err != nil {
 		return err
 	}
