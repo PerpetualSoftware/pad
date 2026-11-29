@@ -719,7 +719,7 @@ func groupItemsByField(items []models.Item, field string) []itemFieldGroup {
 		if field == "role" {
 			value = item.AgentRoleSlug
 		} else {
-			value = extractFieldFromJSON(item.Fields, field)
+			value = fieldGroupValue(item.Fields, field)
 		}
 		if value == "" {
 			missing = append(missing, item)
@@ -737,6 +737,36 @@ func groupItemsByField(items []models.Item, field string) []itemFieldGroup {
 		groups = append(groups, itemFieldGroup{label: "(none)", items: missing})
 	}
 	return groups
+}
+
+// fieldGroupValue is the grouping label for one field value. Unlike the
+// display helper extractFieldFromJSON it keeps values distinct: a number
+// keeps its fraction, a JSON null counts as missing, and a list or object
+// labels as its compact JSON.
+func fieldGroupValue(fieldsJSON, key string) string {
+	if fieldsJSON == "" {
+		return ""
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(fieldsJSON), &fields); err != nil {
+		return ""
+	}
+	switch v := fields[key].(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(v)
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
 }
 
 func printItemsGroupedByField(items []models.Item, field string) {

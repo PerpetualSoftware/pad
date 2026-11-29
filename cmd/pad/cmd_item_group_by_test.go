@@ -211,3 +211,32 @@ func TestItemListGroupByEmpty(t *testing.T) {
 		})
 	}
 }
+
+// Non-string JSON values group by their exact value: numbers keep their
+// fraction, null counts as missing, and lists label as compact JSON.
+func TestItemListGroupByNonStringValues(t *testing.T) {
+	items := []models.Item{
+		{Title: "a", Fields: `{"estimate":1.2,"tags":["x","y"],"flag":true}`},
+		{Title: "b", Fields: `{"estimate":1.4,"tags":["x","y"],"flag":false}`},
+		{Title: "c", Fields: `{"estimate":null,"tags":null,"flag":null}`},
+		{Title: "d", Fields: `{"estimate":2,"tags":[],"flag":true}`},
+	}
+	cases := []struct {
+		key   string
+		parts []string
+	}{
+		{"estimate", []string{"## 1.2 (1)", "## 1.4 (1)", "## 2 (1)", "## (none) (1)"}},
+		{"tags", []string{`## ["x","y"] (2)`, "## [] (1)", "## (none) (1)"}},
+		{"flag", []string{"## true (2)", "## false (1)", "## (none) (1)"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			cmd := groupByTestCommand(t, items, nil)
+			out := runGroupByTestCommand(t, cmd, "--group-by", tc.key, "--format", "markdown")
+			assertGroupByOrder(t, out, tc.parts...)
+			if strings.Contains(out, "<nil>") {
+				t.Fatalf("null labelled <nil>:\n%s", out)
+			}
+		})
+	}
+}
