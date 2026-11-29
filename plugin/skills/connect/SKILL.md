@@ -21,8 +21,10 @@ Do these in order:
    Re-running `pad session arm` ends chat direction; the user re-runs `pad chat arm --accept-instructions` if they want direction again.
    After the monitor first resolves chat identity, it ensures your owner↔agent DM in the background once per monitor process (existing DMs are uncharged). Reconnects do not repeat it; a final failure prints one stderr line without stopping delivery.
 
-2. **Read the session-start slot.** Run `pad bootstrap --format json` and read its
-   `start` block. If there is no `start`, say nothing about it and skip this step.
+2. **Read the session-start slot.** Run `pad bootstrap --format json` (add `--role <slug>`
+   when a role is already active in this conversation, so a role's own start playbook is
+   chosen) and read its `start` block. If there is no `start`, say nothing about it and
+   skip this step.
    - If `start.session_tracked` is **true**, act only when `start.pending` is **true**;
      do NOT call `pad session first-connect`.
    - If `start.session_tracked` is **false**, run `pad session first-connect --format json`:
