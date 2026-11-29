@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"strings"
 	"time"
@@ -364,4 +365,16 @@ func (s *Store) SetLinkClockForTesting(clock func() time.Time) (restore func()) 
 	prev := s.linkClock
 	s.linkClock = clock
 	return func() { s.linkClock = prev }
+}
+
+// SeedFromTemplateForTesting seeds the workspace from tmpl exactly as
+// SeedCollectionsFromTemplate seeds it from a shipped template named
+// templateName, so a test can seed a template the binary does not ship
+// (TASK-4918). A non-empty templateName also seeds the onboard playbook, as
+// every real template does.
+//
+// Production code MUST NOT call this. The "ForTesting" suffix is the grep
+// signal — any non-test caller is a bug.
+func (s *Store) SeedFromTemplateForTesting(workspaceID, templateName string, tmpl *collections.WorkspaceTemplate) error {
+	return s.seedFromTemplate(workspaceID, templateName, tmpl)
 }

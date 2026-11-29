@@ -58,8 +58,10 @@ func builtinOffers(state string) bool {
 		state == collections.BuiltinUnknownOrigin
 }
 
-// builtinTextOf is a stored text as a builtinText: its fields without status
-// or nulls, the shape BuiltinEntry.UpdateFields gives the library's.
+// builtinTextOf is a stored text as a builtinText: its fields without status,
+// start or nulls, the shape BuiltinEntry.UpdateFields gives the library's.
+// start is the owner's session-start designation, never the library's
+// (TASK-4918): a seed that carried it must not make an update clear it.
 func builtinTextOf(content, fieldsJSON string) (*builtinText, error) {
 	fields := map[string]any{}
 	if fieldsJSON != "" {
@@ -68,6 +70,7 @@ func builtinTextOf(content, fieldsJSON string) (*builtinText, error) {
 		}
 	}
 	delete(fields, "status")
+	delete(fields, "start")
 	for k, v := range fields {
 		if v == nil {
 			delete(fields, k)

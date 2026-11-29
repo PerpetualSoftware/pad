@@ -1,3 +1,34 @@
+// Workspace template manifests: templates/<name>/template.json, listed in
+// templates/index.json. Unknown keys are refused everywhere.
+//
+//	{
+//	  "name", "category", "description", "icon", "hidden",
+//	  "collections": [ {"use": builder, ...} | inline collection ],
+//	  "conventions": [ {"from_library": title, "fields"?: {"start"}} | {"key","title","body","fields"} ],
+//	  "playbooks":   [ same as conventions ],
+//	  "seed_items":  [ {"key"?, "collection", "title", "body"?, "fields"?} ],
+//	  "operating_doc": {"key"?, "title", "body", "fields"?}
+//	}
+//
+// "body" is a path to a markdown file in this tree, read with one trailing
+// newline dropped. Builders: defaults, tasks, ideas, docs (sort_order),
+// conventions and playbooks (sort_order, triggers, scopes).
+//
+// TASK-4918, all checked at load time:
+//   - A seed key (seed_items[].key, operating_doc.key) matches
+//     ^[a-z0-9]+(?:[-/][a-z0-9]+)*$. Keys are unique across every seed of the
+//     template, and a keyed seed item's collection is declared by it.
+//   - fields.start ("run" or "offer") is allowed only on a playbook, on at most
+//     one per template, and only when the template's playbook collection
+//     declares the start select (IsStartSlotField).
+//   - A body may contain {{ref:<key>}}, naming a seed created before it in seed
+//     order (seed items, conventions, playbooks); seeding replaces it with
+//     that seed's item ref (RenderRefs). Never in fields, and never naming an
+//     inlined operating doc. A seed with a placeholder is not a built-in.
+//   - operating_doc becomes the first seed item, in the docs collection, when a
+//     docs or defaults builder makes one; otherwise it is inlined as step 1 of
+//     the start playbook's body. With neither it is an error.
+
 package collections
 
 import (
@@ -35,6 +66,15 @@ type templateManifest struct {
 	Conventions []json.RawMessage  `json:"conventions"`
 	Playbooks   []json.RawMessage  `json:"playbooks"`
 	SeedItems   []manifestSeedItem `json:"seed_items"`
+	// OperatingDoc is placed at load time (TASK-4918): see placeOperatingDoc.
+	OperatingDoc *manifestOperatingDoc `json:"operating_doc"`
+}
+
+type manifestOperatingDoc struct {
+	Key    string          `json:"key"`
+	Title  string          `json:"title"`
+	Body   string          `json:"body"`
+	Fields json.RawMessage `json:"fields"`
 }
 
 type manifestInlineCollection struct {
@@ -57,6 +97,7 @@ type manifestBodySeed struct {
 }
 
 type manifestSeedItem struct {
+	Key        string          `json:"key"`
 	Collection string          `json:"collection"`
 	Title      string          `json:"title"`
 	Body       *string         `json:"body"`
@@ -154,10 +195,24 @@ func loadTemplate(fsys fs.FS, name string) (WorkspaceTemplate, error) {
 	if m.Collections != nil {
 		t.Collections = make([]DefaultCollection, 0, len(m.Collections))
 	}
+	// docsSlug is the docs collection an operating doc goes into. Only the
+	// docs and defaults builders make one: there is no docs trait, so an
+	// inline collection slugged docs is not recognised as one.
+	docsSlug := ""
 	for i, raw := range m.Collections {
 		collections, err := loadManifestCollection(raw)
 		if err != nil {
 			return t, fmt.Errorf("collections[%d]: %w", i, err)
+		}
+		var ref struct {
+			Use string `json:"use"`
+		}
+		if json.Unmarshal(raw, &ref) == nil && (ref.Use == "docs" || ref.Use == "defaults") {
+			for _, c := range collections {
+				if c.Slug == "docs" && docsSlug == "" {
+					docsSlug = c.Slug
+				}
+			}
 		}
 		t.Collections = append(t.Collections, collections...)
 	}
@@ -185,6 +240,9 @@ func loadTemplate(fsys fs.FS, name string) (WorkspaceTemplate, error) {
 		t.SeedItems = make([]SeedItem, 0, len(m.SeedItems))
 	}
 	for i, item := range m.SeedItems {
+		if item.Key != "" && !seedKeyPattern.MatchString(item.Key) {
+			return t, fmt.Errorf("seed_items[%d]: invalid key %q", i, item.Key)
+		}
 		var body string
 		if item.Body != nil {
 			body, err = readManifestBody(fsys, *item.Body)
@@ -196,9 +254,220 @@ func loadTemplate(fsys fs.FS, name string) (WorkspaceTemplate, error) {
 		if err != nil {
 			return t, fmt.Errorf("seed_items[%d]: %w", i, err)
 		}
-		t.SeedItems = append(t.SeedItems, SeedItem{CollectionSlug: item.Collection, Title: item.Title, Content: body, Fields: fields})
+		t.SeedItems = append(t.SeedItems, SeedItem{Key: item.Key, CollectionSlug: item.Collection, Title: item.Title, Content: body, Fields: fields})
+	}
+	startIdx, err := checkTemplateStart(t)
+	if err != nil {
+		return t, err
+	}
+	docInDocs, inlinedKey, err := placeOperatingDoc(fsys, &t, m.OperatingDoc, docsSlug, startIdx)
+	if err != nil {
+		return t, err
+	}
+	if err := checkTemplateSeeds(t, docInDocs, inlinedKey); err != nil {
+		return t, err
 	}
 	return t, nil
+}
+
+// seedStart returns a seed's fields.start, and whether it has one.
+func seedStart(fields string) (any, bool, error) {
+	if fields == "" {
+		return nil, false, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal([]byte(fields), &m); err != nil {
+		return nil, false, err
+	}
+	v, ok := m["start"]
+	return v, ok, nil
+}
+
+// checkTemplateStart checks the start designations a template's seeds carry
+// and returns the index of its start playbook, or -1. start is only allowed
+// on a playbook, must be run or offer, at most one playbook may carry it, and
+// the template's playbook collection must declare the start select.
+func checkTemplateStart(t WorkspaceTemplate) (int, error) {
+	notPlaybook := func(where, fields string) error {
+		if _, has, err := seedStart(fields); err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		} else if has {
+			return fmt.Errorf("%s: start is only allowed on a playbook", where)
+		}
+		return nil
+	}
+	for i, s := range t.SeedItems {
+		if err := notPlaybook(fmt.Sprintf("seed_items[%d]", i), s.Fields); err != nil {
+			return -1, err
+		}
+	}
+	for i, c := range t.Conventions {
+		if err := notPlaybook(fmt.Sprintf("conventions[%d]", i), c.Fields); err != nil {
+			return -1, err
+		}
+	}
+	startIdx := -1
+	for i, p := range t.Playbooks {
+		v, has, err := seedStart(p.Fields)
+		if err != nil {
+			return -1, fmt.Errorf("playbooks[%d]: %w", i, err)
+		}
+		if !has {
+			continue
+		}
+		if v != "run" && v != "offer" {
+			return -1, fmt.Errorf("playbooks[%d]: start must be \"run\" or \"offer\", got %v", i, v)
+		}
+		if startIdx >= 0 {
+			return -1, fmt.Errorf("more than one start playbook (playbooks[%d] and playbooks[%d])", startIdx, i)
+		}
+		startIdx = i
+	}
+	if startIdx >= 0 && !templateHasStartSlot(t) {
+		return -1, fmt.Errorf("playbooks[%d]: a start playbook needs a playbook collection declaring the start select", startIdx)
+	}
+	return startIdx, nil
+}
+
+// templateHasStartSlot reports whether the template's playbook-kind
+// collection declares the session start select.
+func templateHasStartSlot(t WorkspaceTemplate) bool {
+	for _, c := range t.Collections {
+		if c.Traits.ArtifactKind == nil || c.Traits.ArtifactKind.Kind != "playbook" {
+			continue
+		}
+		for _, f := range c.Schema.Fields {
+			if IsStartSlotField(f) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// Headings an operating doc is inlined under when the template has no docs
+// collection.
+const (
+	operatingDocStepOne = "## Step 1: How this workspace works\n\n"
+	operatingDocStepTwo = "\n\n## Step 2 onward\n\n"
+)
+
+// placeOperatingDoc puts the manifest's operating doc where it lives: first
+// among the seed items, in the docs collection, when the template has one;
+// otherwise as step 1 of the start playbook's body. It reports which, and
+// the key of an inlined doc (no item is made for it, so nothing may refer to
+// it).
+func placeOperatingDoc(fsys fs.FS, t *WorkspaceTemplate, d *manifestOperatingDoc, docsSlug string, startIdx int) (inDocs bool, inlinedKey string, err error) {
+	if d == nil {
+		return false, "", nil
+	}
+	if d.Key != "" && !seedKeyPattern.MatchString(d.Key) {
+		return false, "", fmt.Errorf("operating_doc: invalid key %q", d.Key)
+	}
+	body, err := readManifestBody(fsys, d.Body)
+	if err != nil {
+		return false, "", fmt.Errorf("operating_doc: %w", err)
+	}
+	fields, err := compactManifestFields(d.Fields)
+	if err != nil {
+		return false, "", fmt.Errorf("operating_doc: %w", err)
+	}
+	if _, has, err := seedStart(fields); err != nil {
+		return false, "", fmt.Errorf("operating_doc: %w", err)
+	} else if has {
+		return false, "", fmt.Errorf("operating_doc: start is only allowed on a playbook")
+	}
+	if HasRefPlaceholder(fields) {
+		return false, "", fmt.Errorf("operating_doc: {{ref:}} placeholder in fields")
+	}
+	switch {
+	case docsSlug != "":
+		t.SeedItems = append([]SeedItem{{Key: d.Key, CollectionSlug: docsSlug, Title: d.Title, Content: body, Fields: fields}}, t.SeedItems...)
+		return true, "", nil
+	case startIdx >= 0:
+		pb := &t.Playbooks[startIdx]
+		// A library seed keeps the library's key, so a changed body would
+		// name a second text under it, and a later library update would
+		// replace the body, dropping the doc.
+		if isLibraryPlaybookKey(pb.Key) {
+			return false, "", fmt.Errorf("operating_doc cannot be inlined into the library playbook %q; give the template a docs collection", pb.Title)
+		}
+		pb.Content = operatingDocStepOne + body + operatingDocStepTwo + pb.Content
+		return false, d.Key, nil
+	default:
+		return false, "", fmt.Errorf("operating_doc needs a docs collection or a start playbook")
+	}
+}
+
+// checkTemplateSeeds checks seed keys and {{ref:}} placeholders. Keys are
+// unique across every seed, and a keyed seed item's collection is declared by
+// the template. A placeholder must name a key seeded BEFORE the body that
+// carries it, in seed order (seed items, conventions, playbooks), so its ref
+// is known when that body is created; never one in fields, and never an
+// inlined operating doc, which becomes no item.
+func checkTemplateSeeds(t WorkspaceTemplate, docInDocs bool, inlinedKey string) error {
+	type seed struct{ where, key, coll, body, fields string }
+	var seeds []seed
+	for i, s := range t.SeedItems {
+		where := fmt.Sprintf("seed_items[%d]", i)
+		if docInDocs {
+			where = fmt.Sprintf("seed_items[%d]", i-1)
+			if i == 0 {
+				where = "operating_doc"
+			}
+		}
+		seeds = append(seeds, seed{where, s.Key, s.CollectionSlug, s.Content, s.Fields})
+	}
+	for i, c := range t.Conventions {
+		seeds = append(seeds, seed{fmt.Sprintf("conventions[%d]", i), c.Key, "", c.Content, c.Fields})
+	}
+	for i, p := range t.Playbooks {
+		seeds = append(seeds, seed{fmt.Sprintf("playbooks[%d]", i), p.Key, "", p.Content, p.Fields})
+	}
+	declared := map[string]bool{}
+	for _, c := range t.Collections {
+		declared[c.Slug] = true
+	}
+	pos := map[string]int{}
+	if inlinedKey != "" {
+		pos[inlinedKey] = -1
+	}
+	for i, s := range seeds {
+		if s.key == "" {
+			continue
+		}
+		if _, dup := pos[s.key]; dup {
+			return fmt.Errorf("%s: duplicate seed key %q", s.where, s.key)
+		}
+		pos[s.key] = i
+		if strings.HasPrefix(s.where, "seed_items") || s.where == "operating_doc" {
+			if !declared[s.coll] {
+				return fmt.Errorf("%s: keyed seed item collection %q is not declared", s.where, s.coll)
+			}
+		}
+	}
+	for i, s := range seeds {
+		if HasRefPlaceholder(s.fields) {
+			return fmt.Errorf("%s: {{ref:}} placeholder in fields", s.where)
+		}
+		keys, err := refPlaceholderKeys(s.body)
+		if err != nil {
+			return fmt.Errorf("%s: %w", s.where, err)
+		}
+		for _, k := range keys {
+			at, ok := pos[k]
+			switch {
+			case k == inlinedKey:
+				return fmt.Errorf("%s: {{ref:%s}} refers to the operating doc, which is inlined into the start playbook and becomes no item", s.where, k)
+			case !ok:
+				return fmt.Errorf("%s: unknown seed key %q in {{ref:}}", s.where, k)
+			case at >= i:
+				return fmt.Errorf("%s: {{ref:%s}} refers to a seed that is not created before it", s.where, k)
+			}
+		}
+	}
+	return nil
 }
 
 func loadManifestCollection(raw json.RawMessage) ([]DefaultCollection, error) {
@@ -277,25 +546,66 @@ func loadManifestSeed(fsys fs.FS, raw json.RawMessage, convention bool) (SeedPla
 	}
 	if library {
 		var ref struct {
-			FromLibrary string `json:"from_library"`
+			FromLibrary string          `json:"from_library"`
+			Fields      json.RawMessage `json:"fields"`
 		}
 		if err := decodeManifestJSON(raw, &ref); err != nil {
 			return SeedPlaybook{}, fmt.Errorf("from_library seed: %w", err)
 		}
+		var seed SeedPlaybook
 		if convention {
 			entry := GetLibraryConvention(ref.FromLibrary)
 			if entry == nil {
 				return SeedPlaybook{}, fmt.Errorf("unknown library convention %q", ref.FromLibrary)
 			}
-			return SeedPlaybook(seedConventionFromLibrary(*entry)), nil
+			seed = SeedPlaybook(seedConventionFromLibrary(*entry))
+		} else {
+			entry := GetLibraryPlaybook(ref.FromLibrary)
+			if entry == nil {
+				return SeedPlaybook{}, fmt.Errorf("unknown library playbook %q", ref.FromLibrary)
+			}
+			seed = seedPlaybookFromLibrary(*entry)
 		}
-		entry := GetLibraryPlaybook(ref.FromLibrary)
-		if entry == nil {
-			return SeedPlaybook{}, fmt.Errorf("unknown library playbook %q", ref.FromLibrary)
-		}
-		return seedPlaybookFromLibrary(*entry), nil
+		return overlayLibraryStart(seed, ref.Fields)
 	}
 	return loadManifestBodySeed(fsys, raw)
+}
+
+// overlayLibraryStart applies a from_library seed's fields overlay
+// (TASK-4918). It may set start and nothing else: start is outside the
+// built-in hash, so the seed stays the library's text and keeps its origin,
+// while any other key would make one key name two texts. The start checks
+// run on the result with every other seed's.
+func overlayLibraryStart(seed SeedPlaybook, raw json.RawMessage) (SeedPlaybook, error) {
+	if len(raw) == 0 {
+		return seed, nil
+	}
+	var overlay map[string]json.RawMessage
+	if err := decodeManifestJSON(raw, &overlay); err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	for k := range overlay {
+		if k != "start" {
+			return SeedPlaybook{}, fmt.Errorf("from_library fields may only set start, not %q", k)
+		}
+	}
+	fields := map[string]any{}
+	if err := models.DecodeJSONKeepingNumbers([]byte(seed.Fields), &fields); err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	if v, ok := overlay["start"]; ok {
+		var start any
+		if err := json.Unmarshal(v, &start); err != nil {
+			return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+		}
+		fields["start"] = start
+	}
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	seed.Fields = string(encoded)
+	return seed, nil
 }
 
 func loadManifestBodySeed(fsys fs.FS, raw json.RawMessage) (SeedPlaybook, error) {
@@ -334,4 +644,24 @@ func compactManifestFields(raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	return compact.String(), nil
+}
+
+// isLibraryPlaybookKey reports whether a playbook seed's key is one the
+// playbook library or the onboard seed also ships, which means the seed
+// carries the library's text.
+func isLibraryPlaybookKey(key string) bool {
+	if key == "" {
+		return false
+	}
+	if key == OnboardSeedPlaybook().Key {
+		return true
+	}
+	for _, cat := range PlaybookLibrary() {
+		for _, p := range cat.Playbooks {
+			if p.Key == key {
+				return true
+			}
+		}
+	}
+	return false
 }

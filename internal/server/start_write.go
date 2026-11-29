@@ -66,18 +66,12 @@ func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.
 	if !changed || (newMode != "run" && newMode != "offer") {
 		return nil
 	}
-	candidates, err := s.store.ListItemsQ(q, after.WorkspaceID, models.ItemListParams{ScopeCollectionID: coll.ID, NoContent: true})
+	holder, err := s.store.StartSlotHolderQ(q, after.WorkspaceID, coll.ID, after.ID, newRole)
 	if err != nil {
 		return err
 	}
-	for _, other := range candidates {
-		role := ""
-		if other.AgentRoleID != nil {
-			role = *other.AgentRoleID
-		}
-		if other.ID != after.ID && role == newRole && startMode(&other) != "" {
-			return &startWriteError{code: "start_playbook_taken", holder: other.Ref}
-		}
+	if holder != "" {
+		return &startWriteError{code: "start_playbook_taken", holder: holder}
 	}
 	return nil
 }
