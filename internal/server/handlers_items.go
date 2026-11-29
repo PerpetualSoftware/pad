@@ -946,7 +946,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachUnroutedAsk(workspaceID, item)
 
-	if isPlaybookCollection(coll) {
+	if isStartSlotCollection(coll) {
 		warnStartInactive(item)
 	}
 
@@ -2257,7 +2257,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		if err != nil {
 			return err
 		}
-		startCollection = isPlaybookCollection(coll)
+		startCollection = isStartSlotCollection(coll)
 		if err := s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated); err != nil {
 			return err
 		}
@@ -3574,10 +3574,10 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 
 	// Serialize migrated fields
 	startCleared := false
-	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
+	if isStartSlotCollection(sourceColl) || isStartSlotCollection(targetColl) {
 		// Moving a designated playbook out clears its designation, which
 		// only an owner may do.
-		if startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
+		if isStartSlotCollection(sourceColl) && startValueSet(currentFields["start"]) && !requireRole(r, "owner") {
 			writeStartError(w, &startWriteError{code: "start_owner_only"})
 			return
 		}

@@ -307,6 +307,71 @@ func TestStartSlot_TwoStartPlaybooksBothStayDone(t *testing.T) {
 	assertStartPending(t, f.bootstrap(t, startWorkerA, "review"), false)
 }
 
+// A workspace whose playbooks define a start field of their own (here a text
+// date) keeps it as ordinary data: no owner rule, no designation, and copies
+// keep the value.
+func TestStartSlot_UnrelatedStartFieldIsData(t *testing.T) {
+	f := newStartFixture(t)
+	var schema models.CollectionSchema
+	if err := json.Unmarshal([]byte(f.coll.Schema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	fields := schema.Fields[:0]
+	for _, fd := range schema.Fields {
+		if fd.Key != "start" {
+			fields = append(fields, fd)
+		}
+	}
+	schema.Fields = append(fields, models.FieldDef{Key: "start", Label: "Start date", Type: "text"})
+	raw, _ := json.Marshal(schema)
+	sc := string(raw)
+	if _, err := f.srv.store.UpdateCollection(f.coll.ID, models.CollectionUpdate{Schema: &sc}); err != nil {
+		t.Fatal(err)
+	}
+	editor := mustUser(t, f.srv, "editor-date@example.com", "dateeditor", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, editor.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	tok := startToken(t, f.srv, editor)
+	rr := f.request("POST", "/collections/playbooks/items", "", tok, map[string]any{"title": "Dated", "fields": map[string]any{"start": "2026-12-01", "status": "active"}})
+	if rr.Code != 201 {
+		t.Fatalf("editor create with own start field: %d %s", rr.Code, rr.Body.String())
+	}
+	var created models.Item
+	parseJSON(t, rr, &created)
+	if rr := f.request("POST", "/collections/playbooks/items", "", tok, map[string]any{"title": "Dated two", "fields": map[string]any{"start": "2026-12-02", "status": "active"}}); rr.Code != 201 {
+		t.Fatalf("second dated playbook: %d %s", rr.Code, rr.Body.String())
+	}
+	if b := f.bootstrap(t, startWorkerA, ""); b["start"] != nil {
+		t.Fatalf("an unrelated start field surfaced as a start block: %v", b["start"])
+	}
+	rr = f.request("POST", "/items/"+created.Ref+"/copy", "", tok, map[string]any{"target_workspace": f.ws.Slug, "target_collection": "playbooks"})
+	if rr.Code != 201 || strings.Contains(rr.Body.String(), "start_cleared") {
+		t.Fatalf("copy: %d %s", rr.Code, rr.Body.String())
+	}
+	var result ItemCopyResult
+	parseJSON(t, rr, &result)
+	var got map[string]any
+	_ = json.Unmarshal([]byte(result.Item.Fields), &got)
+	if got["start"] != "2026-12-01" {
+		t.Fatalf("copy dropped the workspace's own start value: %v", got)
+	}
+}
+
+// Fetching a start playbook while it is a draft does not satisfy it: once an
+// owner activates it the session is pending.
+func TestStartSlot_InactiveFetchDoesNotCount(t *testing.T) {
+	f := newStartFixture(t)
+	it := f.item(t, "Begin", "run", "draft", "")
+	if rr := f.request("GET", "/playbooks/begin", startWorkerA, f.token, nil); rr.Code != 200 {
+		t.Fatalf("fetch: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.request("PATCH", "/items/"+it.Ref, "", f.token, map[string]any{"fields_patch": map[string]any{"status": "active"}}); rr.Code != 200 {
+		t.Fatalf("activate: %d %s", rr.Code, rr.Body.String())
+	}
+	assertStartPending(t, f.bootstrap(t, startWorkerA, ""), true)
+}
+
 func TestStartSlot_InactiveWarning(t *testing.T) {
 	f := newStartFixture(t)
 	rr := f.request("POST", "/collections/playbooks/items", "", f.token, map[string]any{"title": "Draft start", "fields": map[string]any{"start": "offer", "status": "draft"}})

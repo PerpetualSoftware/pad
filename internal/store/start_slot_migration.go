@@ -77,7 +77,7 @@ func (s *Store) MigrateStartSlot() (*MigrateStartSlotResult, error) {
 		for _, f := range schema.Fields {
 			if f.Key == "start" {
 				found = true
-				compatible = isStartSlotField(f)
+				compatible = collections.IsStartSlotField(f)
 				break
 			}
 		}
@@ -199,18 +199,4 @@ func (s *Store) migrateStartItem(it models.Item, fields string) (changed, alread
 		return false, false, err
 	}
 	return true, false, nil
-}
-
-// isStartSlotField reports whether a declared start field is the session
-// start select: type select offering both run and offer.
-func isStartSlotField(f models.FieldDef) bool {
-	if f.Type != "select" {
-		return false
-	}
-	var run, offer bool
-	for _, o := range f.Options {
-		run = run || o == "run"
-		offer = offer || o == "offer"
-	}
-	return run && offer
 }

@@ -33,7 +33,7 @@ func writeStartError(w http.ResponseWriter, err error) bool {
 // checkStartWrite runs under the workspace write lock through the item write
 // hooks. Imports and restores deliberately do not install these hooks.
 func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item) error {
-	if !isPlaybookCollection(coll) {
+	if !isStartSlotCollection(coll) {
 		return nil
 	}
 	oldMode, newMode := startMode(before), startMode(after)

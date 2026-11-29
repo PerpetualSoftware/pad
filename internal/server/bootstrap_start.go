@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
@@ -30,12 +31,20 @@ func startFields(item *models.Item) map[string]any {
 	return fields
 }
 func startMode(item *models.Item) string { v, _ := startFields(item)["start"].(string); return v }
-func isPlaybookCollection(coll *models.Collection) bool {
+
+// isStartSlotCollection reports whether the start rules apply to a
+// collection: it is the playbook kind AND its schema declares start as the
+// run/offer select. A workspace whose playbooks define a start field of their
+// own keeps it as ordinary data (the migration skips those too).
+func isStartSlotCollection(coll *models.Collection) bool {
 	if coll == nil {
 		return false
 	}
 	traits, err := models.ParseCollectionTraits(coll.Traits)
-	return err == nil && traits.ArtifactKind != nil && traits.ArtifactKind.Kind == "playbook"
+	if err != nil || traits.ArtifactKind == nil || traits.ArtifactKind.Kind != "playbook" {
+		return false
+	}
+	return collections.SchemaHasStartSlot(coll.Schema)
 }
 
 // resolveStart only considers the caller-visible bootstrap source items.
@@ -86,6 +95,12 @@ func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, r 
 	if item == nil {
 		return nil
 	}
+	if coll, err := s.store.GetCollection(item.CollectionID); err != nil || !isStartSlotCollection(coll) {
+		if err != nil {
+			slog.Warn("start playbook collection unavailable", "item_id", item.ID, "error", err)
+		}
+		return nil
+	}
 	slug, _ := startFields(item)["invocation_slug"].(string)
 	out := &BootstrapStart{Ref: item.Ref, Title: item.Title, InvocationSlug: slug, Mode: startMode(item), Role: item.AgentRoleSlug, SessionTracked: models.ValidWorkerID(worker)}
 	for _, c := range conflicts {
@@ -127,7 +142,9 @@ func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, r 
 
 func (s *Server) markStartFetched(r *http.Request, item *models.Item) {
 	worker := defaultLeaseWorker(r)
-	if s.sessionPresence == nil || !models.ValidWorkerID(worker) || startMode(item) == "" {
+	// Only an active designation counts as run: fetching one while it is a
+	// draft must not satisfy it once it is activated.
+	if s.sessionPresence == nil || !models.ValidWorkerID(worker) || startMode(item) == "" || startFields(item)["status"] != "active" {
 		return
 	}
 	coll, err := s.store.GetCollection(item.CollectionID)
@@ -135,7 +152,7 @@ func (s *Server) markStartFetched(r *http.Request, item *models.Item) {
 		slog.Warn("start playbook collection unavailable", "item_id", item.ID, "error", err)
 		return
 	}
-	if !isPlaybookCollection(coll) {
+	if !isStartSlotCollection(coll) {
 		return
 	}
 	if err := s.sessionPresence.MarkStart(currentUserID(r), worker, item.WorkspaceID, item.ID); err != nil {

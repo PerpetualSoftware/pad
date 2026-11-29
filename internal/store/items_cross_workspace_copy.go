@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/items"
 	"github.com/PerpetualSoftware/pad/internal/kernelevents"
 	"github.com/PerpetualSoftware/pad/internal/models"
@@ -1499,7 +1500,9 @@ func (s *Store) migrateCopyFields(q Queryer, destWorkspaceID string, targetColl 
 	{
 		sourceTraits, _ := models.ParseCollectionTraits(sourceColl.Traits)
 		targetTraits, _ := models.ParseCollectionTraits(targetColl.Traits)
-		if (sourceTraits.ArtifactKind != nil && sourceTraits.ArtifactKind.Kind == "playbook") || (targetTraits.ArtifactKind != nil && targetTraits.ArtifactKind.Kind == "playbook") {
+		sourceSlot := sourceTraits.ArtifactKind != nil && sourceTraits.ArtifactKind.Kind == "playbook" && collections.SchemaHasStartSlot(sourceColl.Schema)
+		targetSlot := targetTraits.ArtifactKind != nil && targetTraits.ArtifactKind.Kind == "playbook" && collections.SchemaHasStartSlot(targetColl.Schema)
+		if sourceSlot || targetSlot {
 			delete(migrated.Fields, "start")
 		}
 	}

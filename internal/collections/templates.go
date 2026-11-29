@@ -558,6 +558,36 @@ func PlaybookStartField() models.FieldDef {
 	return models.FieldDef{Key: "start", Label: "Session start", Type: "select", Options: []string{"run", "offer"}}
 }
 
+// IsStartSlotField reports whether a declared field is the session start
+// select: key start, type select, offering both run and offer. A workspace
+// may define a start field of its own; that one is ordinary data.
+func IsStartSlotField(f models.FieldDef) bool {
+	if f.Key != "start" || f.Type != "select" {
+		return false
+	}
+	var run, offer bool
+	for _, o := range f.Options {
+		run = run || o == "run"
+		offer = offer || o == "offer"
+	}
+	return run && offer
+}
+
+// SchemaHasStartSlot reports whether a collection schema declares the
+// session start select. An unreadable schema has none.
+func SchemaHasStartSlot(schemaJSON string) bool {
+	var schema models.CollectionSchema
+	if err := models.UnmarshalItemFieldSchema([]byte(schemaJSON), &schema); err != nil {
+		return false
+	}
+	for _, f := range schema.Fields {
+		if f.Key == "start" {
+			return IsStartSlotField(f)
+		}
+	}
+	return false
+}
+
 // playbooksCollection returns a Playbooks collection scoped to the caller's
 // domain. Like conventionsCollection, the trigger and scope select options
 // are supplied by the caller.
