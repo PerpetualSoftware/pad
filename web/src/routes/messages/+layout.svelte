@@ -18,11 +18,26 @@
 	// threads still size themselves to the viewport instead of the desktop shell.
 	let standalone = $derived(viewport.isMobile);
 
-	// A standalone phone thread fits the visual viewport while the soft keyboard is up,
-	// so its composer is never covered (the same owner the Chat sheet uses). Under the
-	// shell (iPad in route mode) there is no owner: the browser scrolls the box into view.
+	// Phone and in-shell threads own their fit above the soft keyboard.
 	const fit = useViewportFit();
-	let fitted = $derived(standalone && isThread && chatSetting.enabled ? fit.box : null);
+	let fitted = $derived(isThread && chatSetting.enabled ? fit.box : null);
+	let mainEl = $state<HTMLDivElement>();
+	let shellEdges = $state<{ left: number; right: number } | null>(null);
+	let measured = false;
+
+	// Keep the shell's horizontal bounds for this keyboard opening.
+	$effect(() => {
+		const parent = mainEl?.parentElement;
+		if (!fitted || standalone || !parent) {
+			shellEdges = null;
+			measured = false;
+			return;
+		}
+		if (measured) return;
+		const rect = parent.getBoundingClientRect();
+		shellEdges = { left: rect.left, right: window.innerWidth - rect.right };
+		measured = true;
+	});
 
 	// A sign-out, or a swap to a signed-out identity, while /messages is open sends
 	// the visitor to /login (TASK-4044 2b-ii, row J). Read-only on authStore.
@@ -52,13 +67,14 @@
 
 {#if ready}
 	<div
+		bind:this={mainEl}
 		class="messages-main"
 		class:standalone
 		class:thread={isThread && chatSetting.enabled}
 		style:position={fitted ? 'fixed' : undefined}
 		style:top={fitted ? `${fitted.top}px` : undefined}
-		style:left={fitted ? '0' : undefined}
-		style:right={fitted ? '0' : undefined}
+		style:left={fitted ? (standalone ? '0' : shellEdges && `${shellEdges.left}px`) : undefined}
+		style:right={fitted ? (standalone ? '0' : shellEdges && `${shellEdges.right}px`) : undefined}
 		style:height={fitted ? `${fitted.height}px` : undefined}
 	>
 		<!-- Off is a display preference (TASK-4315): the URL still answers, and says why. -->
