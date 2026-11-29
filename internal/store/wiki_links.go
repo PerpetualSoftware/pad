@@ -903,6 +903,9 @@ func (s *Store) cascadeStartDemote(tx *sql.Tx, fields, collectionID string, cach
 	if !startSlot {
 		return fields, false, nil
 	}
+	// Decode again keeping numbers, into a fresh map so no float64 from the
+	// cheap check above survives into the rewrite.
+	values = map[string]any{}
 	if err := models.DecodeJSONKeepingNumbers([]byte(fields), &values); err != nil {
 		return fields, false, err
 	}
