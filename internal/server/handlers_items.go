@@ -3192,6 +3192,13 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.checkStartRestore(r, item); err != nil {
+		if !writeStartError(w, err) {
+			writeInternalError(w, err)
+		}
+		return
+	}
+
 	restored, err := s.store.RestoreItem(item.ID, s.restoreLimitOpts()...)
 	if err != nil {
 		if writeStorePlanLimitError(w, r, err, "") {

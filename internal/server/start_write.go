@@ -77,3 +77,19 @@ func warnStartInactive(item *models.Item) {
 	}
 	item.Warnings.StartInactive = true
 }
+
+// checkStartRestore applies the start write rules to an item restore: the
+// restored row brings its start value back, which is the same as setting it.
+// It runs before the restore and outside its transaction, as the invocation
+// slug guard on restore does; a clash that slips through a race shows in
+// bootstrap conflicts.
+func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
+	if item == nil || startMode(item) == "" {
+		return nil
+	}
+	coll, err := s.store.GetCollection(item.CollectionID)
+	if err != nil {
+		return err
+	}
+	return s.checkStartWrite(s.store.Q(), r, coll, nil, item)
+}

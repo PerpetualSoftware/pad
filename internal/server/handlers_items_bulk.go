@@ -523,6 +523,9 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 		// BUG-3101: each restore is decided on its own, in request order, so
 		// a batch with room for some restores those and lists the rest under
 		// failed with the plan-limit code and details.
+		if err := s.checkStartRestore(r, item); err != nil {
+			return nil, bulkStoreError(err)
+		}
 		opts := append([]store.MutationOption{store.WithEventBatch(batchID)}, s.restoreLimitOpts()...)
 		restored, err := s.store.RestoreItem(item.ID, opts...)
 		if err != nil {

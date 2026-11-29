@@ -154,8 +154,8 @@ func TestMigrateStartSlot_ConditionalWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed, err := s.migrateStartItem(*it, `{"start":"offer","status":"active"}`)
-	if err != nil || changed {
+	changed, already, err := s.migrateStartItem(*it, `{"start":"offer","status":"active"}`)
+	if err != nil || changed || already {
 		t.Fatalf("stale write: %v %v", changed, err)
 	}
 	got, err := s.GetItem(it.ID)
@@ -171,5 +171,58 @@ func TestMigrateStartSlot_ConditionalWrite(t *testing.T) {
 	}
 	if n != 0 {
 		t.Fatal("activity written for losing update")
+	}
+}
+
+// An unfinished run leaves the marker unset, so the next boot reruns. An
+// item the first run marked and the owner then cleared must stay cleared.
+func TestMigrateStartSlot_RerunKeepsOwnerClear(t *testing.T) {
+	s := testStore(t)
+	ws := newTestWorkspace(t, s, "start-rerun")
+	if err := s.SeedCollectionsFromTemplate(ws.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	coll, err := s.GetCollectionBySlug(ws.ID, "playbooks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.CreateItem(ws.ID, coll.ID, models.ItemCreate{Title: "Legacy", Fields: `{"status":"active","trigger":"on-session-start"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPlatformSetting(startSlotMigrationMarker, ""); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.MigrateStartSlot(); err != nil || res.ItemsMarked != 1 {
+		t.Fatalf("first run: %+v %v", res, err)
+	}
+	cleared := `{"status":"active","trigger":"on-session-start","start":""}`
+	if _, err := s.UpdateItem(it.ID, models.ItemUpdate{Fields: &cleared}); err != nil {
+		t.Fatal(err)
+	}
+	// Model the first run having lost a race elsewhere: no marker.
+	if err := s.SetPlatformSetting(startSlotMigrationMarker, ""); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.MigrateStartSlot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ItemsMarked != 0 || res.Raced != 0 {
+		t.Fatalf("rerun: %+v", res)
+	}
+	got, err := s.GetItem(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(got.Fields), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["start"] != "" {
+		t.Fatalf("rerun re-marked an item the owner cleared: %v", fields)
+	}
+	if v, _ := s.GetPlatformSetting(startSlotMigrationMarker); v == "" {
+		t.Fatal("a clean rerun must write the marker")
 	}
 }

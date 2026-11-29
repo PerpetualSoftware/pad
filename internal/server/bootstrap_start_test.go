@@ -310,6 +310,34 @@ func TestStartSlot_SameWorkspaceCopyClearsStart(t *testing.T) {
 		t.Fatalf("a same-workspace copy kept start, giving the scope two start playbooks: %v", fields)
 	}
 }
+func TestStartSlot_RestoreAppliesStartRules(t *testing.T) {
+	f := newStartFixture(t)
+	a := f.item(t, "First", "run", "active", "")
+	if rr := f.request("DELETE", "/items/"+a.Ref, "", f.token, nil); rr.Code/100 != 2 {
+		t.Fatalf("archive: %d %s", rr.Code, rr.Body.String())
+	}
+	editor := mustUser(t, f.srv, "editor-restore@example.com", "restoreeditor", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, editor.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	tok := startToken(t, f.srv, editor)
+	if rr := f.request("POST", "/items/"+a.Ref+"/restore", "", tok, nil); rr.Code != 403 || !strings.Contains(rr.Body.String(), "start_owner_only") {
+		t.Fatalf("editor restore: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.request("POST", "/items/bulk", "", tok, map[string]any{"op": "restore", "ids": []string{a.ID}}); !strings.Contains(rr.Body.String(), "start_owner_only") {
+		t.Fatalf("editor bulk restore: %d %s", rr.Code, rr.Body.String())
+	}
+	b := f.item(t, "Second", "offer", "active", "")
+	if rr := f.request("POST", "/items/"+a.Ref+"/restore", "", f.token, nil); rr.Code != 409 || !strings.Contains(rr.Body.String(), `"holder_ref":"`+b.Ref+`"`) {
+		t.Fatalf("owner restore while taken: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.request("PATCH", "/items/"+b.Ref, "", f.token, map[string]any{"fields_patch": map[string]any{"start": ""}}); rr.Code != 200 {
+		t.Fatalf("clear: %d %s", rr.Code, rr.Body.String())
+	}
+	if rr := f.request("POST", "/items/"+a.Ref+"/restore", "", f.token, nil); rr.Code != 200 {
+		t.Fatalf("owner restore: %d %s", rr.Code, rr.Body.String())
+	}
+}
 func TestStartSlot_PlaybookReadsMarkDone(t *testing.T) {
 	for _, path := range []string{"/playbooks/begin", "/playbooks/begin/run"} {
 		t.Run(path, func(t *testing.T) {
