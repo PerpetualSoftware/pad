@@ -801,8 +801,12 @@ func TestBlankTemplateAppearsInPicker(t *testing.T) {
 
 func TestPlaybooksCollectionHasStartField(t *testing.T) {
 	c := playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes)
-	f := c.Schema.Fields[len(c.Schema.Fields)-1]
+	f := c.Schema.Fields[len(c.Schema.Fields)-2]
 	if f.Key != "start" || f.Label != "Session start" || f.Type != "select" || len(f.Options) != 2 || f.Options[0] != "run" || f.Options[1] != "offer" || f.Default != nil {
-		t.Fatalf("last playbook field: %+v", f)
+		t.Fatalf("start playbook field: %+v", f)
+	}
+	w := c.Schema.Fields[len(c.Schema.Fields)-1]
+	if w.Key != "start_when" || w.Label != "Start only while" || w.Type != "select" || len(w.Options) != 1 || w.Options[0] != "needs_onboarding" || w.Default != nil {
+		t.Fatalf("last playbook field: %+v", w)
 	}
 }

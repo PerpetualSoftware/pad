@@ -386,6 +386,14 @@
               "run",
               "offer"
             ]
+          },
+          {
+            "key": "start_when",
+            "label": "Start only while",
+            "type": "select",
+            "options": [
+              "needs_onboarding"
+            ]
           }
         ]
       },
