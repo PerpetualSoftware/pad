@@ -893,7 +893,10 @@ func (s *Store) cascadeStartDemote(tx *sql.Tx, fields, collectionID string, cach
 	}
 	startSlot, ok := cache[collectionID]
 	if !ok {
-		coll, err := s.GetCollectionQ(tx, collectionID)
+		// Any state: the cascade also rewrites items in an archived
+		// collection, and restoring it must not bring back a run playbook
+		// whose body changed meanwhile.
+		coll, err := s.getCollectionAnyStateQ(tx, collectionID)
 		if err != nil {
 			return fields, false, err
 		}

@@ -169,3 +169,36 @@ func TestTask4921_RenameCascadeDemote(t *testing.T) {
 		assertStartActivity(t, f.srv, linker.ID, "system")
 	})
 }
+
+func TestTask4921_ArchivedCollectionDemotes(t *testing.T) {
+	f := newStartFixture(t)
+	linker := startBody(t, f, f.item(t, "Begin", "run", "active", ""), "Run [[Target]] first")
+	plain, err := f.srv.store.CreateCollection(f.ws.ID, models.CollectionCreate{Name: "Plain", Slug: "plain", Schema: `{"fields":[]}`, Traits: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := f.srv.store.CreateItem(f.ws.ID, plain.ID, models.ItemCreate{Title: "Target", Fields: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The playbooks collection is a default one, which the archive API
+	// refuses, so archive it directly: the cascade must still see its schema.
+	if _, err := f.srv.store.DB().Exec(f.srv.store.D().Rebind(`UPDATE collections SET deleted_at = updated_at WHERE id = ?`), f.coll.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr := f.request("PATCH", "/items/"+target.Ref, "", startEditor(t, f), map[string]any{"title": "Renamed"})
+	if rr.Code != 200 {
+		t.Fatalf("rename: %d %s", rr.Code, rr.Body.String())
+	}
+	if _, err := f.srv.store.DB().Exec(f.srv.store.D().Rebind(`UPDATE collections SET deleted_at = NULL WHERE id = ?`), f.coll.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.srv.store.GetItem(linker.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != "Run [[Renamed]] first" || startMode(got) != "offer" {
+		t.Fatalf("body = %q, start = %q, want rewritten and offer", got.Content, startMode(got))
+	}
+	assertStartActivity(t, f.srv, linker.ID, "system")
+}
