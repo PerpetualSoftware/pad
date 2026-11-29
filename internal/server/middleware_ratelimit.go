@@ -278,6 +278,8 @@ func (rl *ipRateLimiter) sweepLocked(now time.Time) {
 
 // RateLimiters holds all the rate limiters used by the server.
 type RateLimiters struct {
+	ActivateUser *ipRateLimiter
+	ActivateIP   *ipRateLimiter
 	// ServerIdentity limits unauthenticated identity proofs per address.
 	ServerIdentity *ipRateLimiter
 	// TASK-4039: handler-level chat buckets, charged after principal admission.
@@ -463,6 +465,8 @@ type RateLimiters struct {
 // NewRateLimiters creates rate limiters with sensible defaults.
 func NewRateLimiters() *RateLimiters {
 	return &RateLimiters{
+		ActivateUser:   newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
+		ActivateIP:     newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
 		ServerIdentity: newIPRateLimiter(rateLimitConfig{Rate: 10, Burst: 120}),
 		ChatSend:       newIPRateLimiter(rateLimitConfig{Rate: 20.0 / 60.0, Burst: 20}),
 		ChatDM:         newIPRateLimiter(rateLimitConfig{Rate: 30.0 / 3600.0, Burst: 30, Retention: 2 * time.Hour}),
@@ -704,6 +708,8 @@ func (rls *RateLimiters) Stop() {
 	}
 	for _, rl := range []*ipRateLimiter{
 		rls.ServerIdentity,
+		rls.ActivateUser,
+		rls.ActivateIP,
 		rls.ChatSend,
 		rls.ChatDM,
 		rls.Auth,

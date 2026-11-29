@@ -17,6 +17,8 @@ var ValidActions = []string{
 
 // Audit action constants for auth/admin events
 const (
+	ActionCLIAuthApproved = "cli_auth.approved"
+	ActionCLIAuthDenied   = "cli_auth.denied"
 	ActionLogin           = "login"
 	ActionLoginFailed     = "login_failed"
 	ActionLogout          = "logout"

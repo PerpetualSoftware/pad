@@ -1891,6 +1891,7 @@ func (s *Server) setupRouter() {
 	// All other routes — full middleware stack
 	r.Group(func(r chi.Router) {
 		r.Use(corsMW)
+		r.Use(s.requireActivateWebSession)
 		r.Use(s.TokenAuth)
 		r.Use(s.SessionAuth)
 		r.Use(s.RateLimit)
@@ -1937,6 +1938,9 @@ func (s *Server) setupRouter() {
 
 		// API routes
 		r.Route("/api/v1", func(r chi.Router) {
+			r.Post("/activate/lookup", s.handleActivate)
+			r.Post("/activate/approve", s.handleActivate)
+			r.Post("/activate/deny", s.handleActivate)
 			r.Get("/health", s.handleHealth)
 			r.Get("/health/live", s.handleHealthLive)
 			r.Get("/health/ready", s.handleHealthReady)

@@ -203,8 +203,17 @@ func TestBUG3353_EveryGlobalRouteRefusesALegacyToken(t *testing.T) {
 		}
 		checked++
 		rr := doRequestWithBearer(f.srv, method, path, f.token, nil)
-		if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "legacy_token_not_allowed") {
-			t.Errorf("%s %s (%s): %d %s, want 403 legacy_token_not_allowed", method, route, path, rr.Code, rr.Body.String())
+		wantStatus, wantCode := http.StatusForbidden, "legacy_token_not_allowed"
+		// Activation requires a browser session before token authentication,
+		// including for legacy tokens. Keep these in the refusal census.
+		if method == http.MethodPost {
+			switch path {
+			case "/api/v1/activate/lookup", "/api/v1/activate/approve", "/api/v1/activate/deny":
+				wantStatus, wantCode = http.StatusUnauthorized, "session_required"
+			}
+		}
+		if rr.Code != wantStatus || errorCode(t, rr) != wantCode {
+			t.Errorf("%s %s (%s): %d %s, want %d %s", method, route, path, rr.Code, rr.Body.String(), wantStatus, wantCode)
 		}
 		return nil
 	})

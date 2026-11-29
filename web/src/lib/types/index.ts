@@ -4483,3 +4483,12 @@ export interface CommitmentRenegotiationResult {
  revision: string;
  cascade?: CommitmentMoveResult;
 }
+
+/** A live device sign-in request; the user agent is the requester's own claim. */
+export interface CLIActivationLookup {
+ kind: 'cli_login';
+ requester_ip: string;
+ requester_user_agent: string;
+ created_at: string;
+ expires_at: string;
+}

@@ -2,12 +2,15 @@ package store
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,6 +28,7 @@ const cliAuthSetupSessionTTL = 20 * time.Minute
 
 // CLIAuthSession represents a pending or approved CLI login session.
 type CLIAuthSession struct {
+	UserCode  string `json:"user_code,omitempty"` // Returned once at device creation; never stored in clear.
 	Code      string `json:"code"`
 	Status    string `json:"status"` // "pending", "approved", "expired", "denied"
 	Token     string `json:"token,omitempty"`
@@ -94,6 +98,10 @@ func capRunes(s string, n int) string {
 }
 
 func (s *Store) createCLIAuthSession(ttl time.Duration, req CLIAuthRequester) (*CLIAuthSession, error) {
+	return s.insertCLIAuthSession(ttl, req, nil)
+}
+
+func (s *Store) insertCLIAuthSession(ttl time.Duration, req CLIAuthRequester, userCodeHash *string) (*CLIAuthSession, error) {
 	// Clean up expired sessions opportunistically (revoking any uncollected
 	// approved sessions first — BUG-4836).
 	_ = s.cleanExpiredCLIAuthSessions()
@@ -111,9 +119,9 @@ func (s *Store) createCLIAuthSession(ttl time.Duration, req CLIAuthRequester) (*
 	ip := capRunes(req.IP, 64)
 	ua := capRunes(req.UserAgent, cliAuthUserAgentMaxRunes)
 	_, err := s.db.Exec(s.q(`
-		INSERT INTO cli_auth_sessions (code, status, created_at, expires_at, requester_ip, requester_user_agent)
-		VALUES (?, 'pending', ?, ?, ?, ?)
-	`), code, ts, expiresAt, ip, ua)
+		INSERT INTO cli_auth_sessions (code, status, created_at, expires_at, requester_ip, requester_user_agent, user_code_hash)
+		VALUES (?, 'pending', ?, ?, ?, ?, ?)
+	`), code, ts, expiresAt, ip, ua, userCodeHash)
 	if err != nil {
 		return nil, fmt.Errorf("insert cli auth session: %w", err)
 	}
@@ -204,6 +212,12 @@ func (s *Store) ApproveCLIAuthSession(code, sessionToken, userID string) error {
 		return ErrCLIAuthNotPending
 	}
 
+	return s.ApprovePendingCLIAuthSession(code, sessionToken, userID)
+}
+
+// ApprovePendingCLIAuthSession consumes a live pending row without a preliminary
+// read, returning ErrCLIAuthNotPending for every lost race.
+func (s *Store) ApprovePendingCLIAuthSession(code, sessionToken, userID string) error {
 	// The expiry filter refuses a row that expired after the read above.
 	// It is strict because expires_at has second precision: a code is not
 	// approvable in its final second. It does not by itself protect the
@@ -212,7 +226,7 @@ func (s *Store) ApproveCLIAuthSession(code, sessionToken, userID string) error {
 	// the comment above revokeClaimedCLIAuthToken.
 	result, err := s.db.Exec(s.q(`
 		UPDATE cli_auth_sessions
-		SET status = 'approved', token = ?, user_id = ?
+		SET status = 'approved', token = ?, user_id = ?, user_code_hash = NULL
 		WHERE code = ? AND status = 'pending' AND expires_at > ?
 	`), sessionToken, userID, code, now())
 	if err != nil {
@@ -234,10 +248,8 @@ func (s *Store) ApproveCLIAuthSession(code, sessionToken, userID string) error {
 // Returns ErrCLIAuthNotPending when it is approved or expired, after which
 // the caller re-reads it.
 func (s *Store) DenyCLIAuthSession(code string) error {
-	result, err := s.db.Exec(s.q(`
-		UPDATE cli_auth_sessions SET status = 'denied'
-		WHERE code = ? AND status = 'pending' AND expires_at >= ?
-	`), code, now())
+	result, err := s.db.Exec(s.q(`UPDATE cli_auth_sessions SET status = 'denied', user_code_hash = NULL
+ WHERE code = ? AND status = 'pending' AND expires_at >= ?`), code, now())
 	if err != nil {
 		return fmt.Errorf("deny cli auth session: %w", err)
 	}
@@ -249,6 +261,21 @@ func (s *Store) DenyCLIAuthSession(code string) error {
 		return err
 	}
 	if sess != nil && sess.Status == "denied" {
+		return nil
+	}
+	return ErrCLIAuthNotPending
+}
+
+// DenyPendingCLIAuthSession consumes exactly one live pending request.
+func (s *Store) DenyPendingCLIAuthSession(code string) error {
+	result, err := s.db.Exec(s.q(`UPDATE cli_auth_sessions SET status = 'denied', user_code_hash = NULL
+ WHERE code = ? AND status = 'pending' AND expires_at > ?`), code, now())
+	if err != nil {
+		return fmt.Errorf("deny cli auth session: %w", err)
+	}
+	if rows, err := result.RowsAffected(); err != nil {
+		return err
+	} else if rows == 1 {
 		return nil
 	}
 	return ErrCLIAuthNotPending
@@ -371,4 +398,70 @@ func (s *Store) cleanExpiredCLIAuthSessions() error {
 		return fmt.Errorf("clean expired cli auth sessions: %w", err)
 	}
 	return nil
+}
+
+const cliAuthDeviceSessionTTL = 15 * time.Minute
+const CLIAuthUserCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
+
+// NormaliseUserCode removes display separators and Unicode whitespace.
+func NormaliseUserCode(code string) string {
+	return strings.ToUpper(strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, code))
+}
+
+func generateCLIUserCode() (string, error) {
+	var code [8]byte
+	for i := range code {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(CLIAuthUserCodeAlphabet))))
+		if err != nil {
+			return "", err
+		}
+		code[i] = CLIAuthUserCodeAlphabet[n.Int64()]
+	}
+	return string(code[:]), nil
+}
+func cliUserCodeHash(code string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(code))) }
+
+func (s *Store) CreateCLIDeviceAuthSession(req CLIAuthRequester) (*CLIAuthSession, error) {
+	return s.createCLIDeviceAuthSession(req, generateCLIUserCode)
+}
+
+// Generator injection is local to this call, so collision tests need no global state.
+func (s *Store) createCLIDeviceAuthSession(req CLIAuthRequester, generate func() (string, error)) (*CLIAuthSession, error) {
+	for range 3 {
+		code, err := generate()
+		if err != nil {
+			return nil, fmt.Errorf("generate device code: %w", err)
+		}
+		hash := cliUserCodeHash(code)
+		sess, err := s.insertCLIAuthSession(cliAuthDeviceSessionTTL, req, &hash)
+		if isUniqueViolation(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		sess.UserCode = code[:4] + "-" + code[4:]
+		return sess, nil
+	}
+	return nil, fmt.Errorf("device code collision after 3 attempts")
+}
+
+// GetPendingCLIAuthSessionByUserCode never returns a consumed or expired request.
+func (s *Store) GetPendingCLIAuthSessionByUserCode(normalised string) (*CLIAuthSession, error) {
+	var sess CLIAuthSession
+	err := s.db.QueryRow(s.q(`SELECT code, status, created_at, expires_at, requester_ip, requester_user_agent
+ FROM cli_auth_sessions WHERE user_code_hash = ? AND status = 'pending' AND expires_at > ?`), cliUserCodeHash(normalised), now()).Scan(
+		&sess.Code, &sess.Status, &sess.CreatedAt, &sess.ExpiresAt, &sess.RequesterIP, &sess.RequesterUserAgent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lookup device code: %w", err)
+	}
+	return &sess, nil
 }

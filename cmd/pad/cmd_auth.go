@@ -392,10 +392,20 @@ func loginCmd() *cobra.Command {
 			if interactive {
 				return doInteractiveLogin(client, cfg)
 			}
+			device, _ := cmd.Flags().GetBool("device")
+			auto := false
+			if !device && os.Getenv("SSH_CONNECTION") != "" {
+				fmt.Println("Device login chosen because SSH_CONNECTION is set.")
+				device, auto = true, true
+			}
+			if device {
+				return doDeviceLogin(client, cfg, auto)
+			}
 			return doBrowserLogin(client, cfg)
 		},
 	}
 	cmd.Flags().BoolP("interactive", "i", false, "Use email/password prompt instead of browser-based login")
+	cmd.Flags().Bool("device", false, "Sign in using a code on another device (automatic over SSH unless --interactive)")
 	return cmd
 }
 
@@ -442,6 +452,39 @@ func doBrowserLogin(client *cli.Client, cfg *config.Config) error {
 		cancel()
 	}()
 
+	return pollAndSaveCLIAuth(ctx, client, cfg, sess)
+}
+
+// doDeviceLogin leaves approval to a browser on any device. When device
+// login was chosen automatically (SSH) and the server predates it, the
+// session it created is an ordinary link session: fall back to its link
+// rather than failing a login that worked before.
+func doDeviceLogin(client *cli.Client, cfg *config.Config, auto bool) error {
+	sess, err := client.CreateCLIDeviceAuthSession()
+	if err != nil {
+		return fmt.Errorf("failed to start device login: %w", err)
+	}
+	if sess.UserCode == "" {
+		if !auto || sess.SessionCode == "" {
+			return fmt.Errorf("server did not return a device code")
+		}
+		fmt.Println("This server does not support device login. Open this URL in your browser to authenticate:")
+		fmt.Println(cliAuthBrowserURL(cfg, sess.SessionCode))
+		fmt.Println("Waiting for authentication...")
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		return pollAndSaveCLIAuth(ctx, client, cfg, sess)
+	}
+	uri := sess.VerificationURI
+	if uri == "" {
+		uri = strings.TrimRight(cfg.BrowserURL(), "/") + "/activate"
+	}
+	fmt.Println("Open this URL in your browser to authenticate:")
+	fmt.Println(uri)
+	fmt.Println(sess.UserCode)
+	fmt.Println("Waiting for authentication...")
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
 	return pollAndSaveCLIAuth(ctx, client, cfg, sess)
 }
 
@@ -562,7 +605,11 @@ func pollAndSaveCLIAuth(ctx context.Context, client *cli.Client, cfg *config.Con
 				}
 
 				green := color.New(color.FgGreen).SprintFunc()
-				fmt.Printf("  %s Logged in as %s (%s)\n", green("✓"), status.User.Name, status.User.Email)
+				who := status.User.Username
+				if who == "" {
+					who = status.User.Name // a server that predates username in this payload
+				}
+				fmt.Printf("  %s Logged in as %s (%s)\n", green("✓"), who, status.User.Email)
 				return nil
 
 			case "expired":
