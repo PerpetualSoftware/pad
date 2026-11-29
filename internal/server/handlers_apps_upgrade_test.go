@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -65,6 +66,60 @@ func (u *upgradeEnv) botID(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return bot
+}
+
+func TestAppUpgrade_RejectsRedirectURIFragment(t *testing.T) {
+	t.Parallel()
+	u := newUpgradeEnv(t)
+	u.m["version"] = "1.0.1"
+	u.m["redirect_uris"] = []string{u.origin() + "/oauth/callback#finish"}
+	u.publish(t, u.m)
+	code, _, body := u.previewUpgrade(t)
+	assertRedirectURIManifestError(t, code, body, 0)
+}
+
+func TestAppUpgrade_RepairsStoredRedirectURIFragment(t *testing.T) {
+	t.Parallel()
+	u := newUpgradeEnv(t)
+	// Recreate an install accepted before redirect URI validation was added.
+	u.m["redirect_uris"] = []string{u.origin() + "/oauth/callback#finish"}
+	stored, err := json.Marshal(u.m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.srv.store.DB().Exec(`UPDATE app_installs SET manifest = ?, manifest_sha256 = ? WHERE id = ?`, string(stored), appSHA(stored), u.installID); err != nil {
+		t.Fatal(err)
+	}
+	badURIs, err := json.Marshal(u.m["redirect_uris"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.srv.store.DB().Exec(`UPDATE oauth_clients SET redirect_uris = ? WHERE app_install_id = ?`, string(badURIs), u.installID); err != nil {
+		t.Fatal(err)
+	}
+
+	cleanURIs := []string{u.origin() + "/oauth/callback", u.origin() + "/oauth/other"}
+	u.m["version"] = "1.0.1"
+	u.m["redirect_uris"] = cleanURIs
+	u.publish(t, u.m)
+	code, p, body := u.previewUpgrade(t)
+	if code != http.StatusOK || p.Upgrade == nil {
+		t.Fatalf("preview: %d %s", code, body)
+	}
+	if code, body := u.confirmUpgrade(t, p); code != http.StatusOK {
+		t.Fatalf("confirm: %d %s", code, body)
+	}
+	var clientID string
+	if err := u.srv.store.DB().QueryRow(`SELECT id FROM oauth_clients WHERE app_install_id = ?`, u.installID).Scan(&clientID); err != nil {
+		t.Fatal(err)
+	}
+	client, err := u.srv.store.GetOAuthClient(clientID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(client.RedirectURIs, cleanURIs) {
+		t.Fatalf("client redirect_uris = %v, want %v", client.RedirectURIs, cleanURIs)
+	}
 }
 
 // Removals and narrowing only: no review needed, still applied by the confirm.

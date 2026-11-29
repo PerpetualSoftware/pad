@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,44 @@ func (e *appsEnv) pendingRows(t *testing.T) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func assertRedirectURIManifestError(t *testing.T, status int, body string, index int) {
+	t.Helper()
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("preview status = %d, want 422", status)
+	}
+	var response struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details struct {
+				Path string `json:"path"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &response); err != nil {
+		t.Fatal(err)
+	}
+	wantPath := fmt.Sprintf("redirect_uris[%d]", index)
+	if response.Error.Code != "invalid_manifest" || response.Error.Details.Path != wantPath {
+		t.Fatalf("preview error = %s, want invalid_manifest at %s", body, wantPath)
+	}
+}
+
+func TestAppInstallPreview_RejectsRedirectURIFragment(t *testing.T) {
+	t.Parallel()
+	for _, index := range []int{0, 1} {
+		t.Run(fmt.Sprintf("index_%d", index), func(t *testing.T) {
+			e := newAppsEnv(t)
+			m := e.manifest(t)
+			uris := []string{e.origin() + "/oauth/callback", e.origin() + "/oauth/other"}
+			uris[index] = e.origin() + "/oauth/callback#finish"
+			m["redirect_uris"] = uris
+			e.publish(t, m)
+			rr := e.preview(t)
+			assertRedirectURIManifestError(t, rr.Code, rr.Body.String(), index)
+		})
+	}
 }
 
 func TestAppInstallPreview_StagesAndPreviews(t *testing.T) {

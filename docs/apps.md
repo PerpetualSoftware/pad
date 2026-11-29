@@ -55,7 +55,7 @@ Validation is strict. An unknown key in the manifest, or inside a collection sch
 | `description` | no | Up to 2000 bytes. |
 | `homepage` | no | An `https` URL on `base_url`'s origin. |
 | `base_url` | yes | The app's `https` origin. |
-| `redirect_uris` | yes | 1 to 16 `https` URLs on `base_url`'s origin. Used for the delegated sign-in. |
+| `redirect_uris` | yes | 1 to 16 `https` URLs on `base_url`'s origin. Used for the delegated sign-in. A non-empty fragment, or any URI the authorize endpoint would refuse, is refused at install and upgrade with `422 invalid_manifest` and `details.path` naming `redirect_uris[i]`. |
 | `scopes` | yes | `{"service": {"access": ...}, "delegated": {"access": ...}}`. Each `access` is `"read"` or `"write"`. |
 | `events` | no | Up to 64 webhook subscriptions. See below. |
 | `webhook_url` | if `events` is set | An `https` URL on `base_url`'s origin. |

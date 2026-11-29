@@ -16,6 +16,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/oauth"
+	"github.com/PerpetualSoftware/pad/internal/oauth/redirecturi"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
@@ -323,7 +324,7 @@ func (s *Server) handleOAuthRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, raw := range input.RedirectURIs {
-		if err := validateRegisterRedirectURI(raw); err != nil {
+		if err := redirecturi.Validate(raw); err != nil {
 			writeDCRError(w, http.StatusBadRequest, "invalid_redirect_uri", err.Error())
 			return
 		}
@@ -409,47 +410,6 @@ func (s *Server) handleOAuthRegister(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(resp)
-}
-
-// validateRegisterRedirectURI enforces OAuth 2.1's exact-match
-// requirement at registration time (matching is at /authorize time;
-// here we just verify the URI is well-formed). Reject:
-//
-//   - relative URIs (no scheme)
-//   - URIs with a fragment (#) — OAuth 2.1 §2.3.3 disallows
-//   - http:// URIs not pointing at localhost / 127.0.0.1 — public
-//     deployments can't use plain HTTP, and an attacker registering
-//     http://attacker.com would intercept codes
-func validateRegisterRedirectURI(raw string) error {
-	if raw == "" {
-		return errors.New("redirect_uri must be non-empty")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("redirect_uri parse: %w", err)
-	}
-	if u.Scheme == "" || u.Host == "" {
-		return errors.New("redirect_uri must be an absolute URI")
-	}
-	if u.Fragment != "" {
-		return errors.New("redirect_uri must not contain a fragment")
-	}
-	if u.Scheme == "http" {
-		host := u.Hostname()
-		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-			return errors.New("redirect_uri must use https for non-loopback hosts")
-		}
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		// Allow custom-scheme URIs (e.g. claude://oauth/callback)
-		// because Anthropic's connector flow uses them. Block only
-		// the "obviously wrong" schemes (file:, javascript:, data:).
-		switch u.Scheme {
-		case "file", "javascript", "data", "vbscript":
-			return errors.New("redirect_uri scheme not permitted: " + u.Scheme)
-		}
-	}
-	return nil
 }
 
 // isAllowedRegisterScope is the v1 allow-list. TASK-953 widens
