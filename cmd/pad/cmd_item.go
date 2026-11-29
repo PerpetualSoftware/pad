@@ -461,6 +461,13 @@ func printItemListTruncation(page cli.ItemListPage, n, limit int) {
 }
 
 func listCmd() *cobra.Command {
+	return listCmdWithClient(func() *cli.Client {
+		client, _ := getClient()
+		return client
+	})
+}
+
+func listCmdWithClient(clientFor func() *cli.Client) *cobra.Command {
 	var (
 		offsetNum      int
 		statusFilter   string
@@ -486,13 +493,18 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 		Example: `  pad item list                          # all items, all collections
   pad item list tasks                    # tasks (open + in_progress by default)
   pad item list tasks --status done      # only done tasks
+  pad item list tasks --group-by status  # one table per status
   pad item list ideas --status exploring # ideas being explored
   pad item list --all                    # include done/completed items`,
 		Aliases:           []string{"ls"},
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeCollectionNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, _ := getClient()
+			groupBy = strings.TrimSpace(groupBy)
+			if groupBy != "" && formatFlag == "json" {
+				return errors.New("--group-by applies to table and markdown output; --format json returns a flat list")
+			}
+			client := clientFor()
 			ws := getWorkspace()
 
 			params := url.Values{}
@@ -543,9 +555,6 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 			}
 			if sortBy != "" {
 				params.Set("sort", sortBy)
-			}
-			if groupBy != "" {
-				params.Set("group_by", groupBy)
 			}
 			// --format json with no --limit pages to completion (BUG-4024):
 			// the array is the whole answer, since a caller parsing it never
@@ -644,14 +653,16 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 				return cli.PrintJSON(cli.ToItemSummaries(items))
 			}
 
-			// Grouped when listing across collections, a single table when
-			// scoped to one — markdown mirrors the table layout.
-			grouped := len(args) == 0 && groupBy == ""
+			// Default to collection grouping only for cross-collection lists;
+			// an explicit collection grouping also applies to scoped lists.
+			grouped := groupBy == "collection" || (len(args) == 0 && groupBy == "")
 
 			switch {
 			case formatFlag == "markdown":
 				if grouped {
 					renderItemsGroupedByCollectionMarkdown(os.Stdout, items)
+				} else if groupBy != "" {
+					renderItemsGroupedByFieldMarkdown(os.Stdout, items, groupBy)
 				} else {
 					cli.PrintItemMarkdown(items)
 				}
@@ -660,6 +671,8 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 				return nil
 			case grouped:
 				printItemsGroupedByCollection(items)
+			case groupBy != "":
+				printItemsGroupedByField(items, groupBy)
 			default:
 				cli.PrintItemTable(items)
 			}
@@ -680,7 +693,7 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 	// (internal/server/handlers_items.go); keep this in sync with it.
 	cmd.MarkFlagsMutuallyExclusive("parent", "unparented")
 	cmd.Flags().StringVar(&sortBy, "sort", "", "sort order (e.g. priority:desc,created_at:asc)")
-	cmd.Flags().StringVar(&groupBy, "group-by", "", "group results by field")
+	cmd.Flags().StringVar(&groupBy, "group-by", "", "group results by field (status, priority, role, collection, or any field key); table and markdown output only")
 	cmd.Flags().IntVar(&limitNum, "limit", 0, fmt.Sprintf("max number of items to return (default %d, max %d; with --format json and no --limit, every matching item is returned)", defaultItemListLimit, maxItemListLimit))
 	cmd.Flags().IntVar(&offsetNum, "offset", 0, "skip the first N items (for pagination)")
 	cmd.Flags().BoolVar(&showAll, "all", false, "include done/completed/archived items")
@@ -688,6 +701,71 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 	cmd.Flags().StringArrayVarP(&fieldFlags, "field", "f", nil, "filter by field value (repeatable): --field key=value")
 
 	return cmd
+}
+
+type itemFieldGroup struct {
+	label string
+	items []models.Item
+}
+
+// groupItemsByField preserves server order within and between groups, except
+// that missing values always come last.
+func groupItemsByField(items []models.Item, field string) []itemFieldGroup {
+	var groups []itemFieldGroup
+	indices := make(map[string]int)
+	var missing []models.Item
+	for _, item := range items {
+		var value string
+		if field == "role" {
+			value = item.AgentRoleSlug
+		} else {
+			value = extractFieldFromJSON(item.Fields, field)
+		}
+		if value == "" {
+			missing = append(missing, item)
+			continue
+		}
+		index, exists := indices[value]
+		if !exists {
+			index = len(groups)
+			indices[value] = index
+			groups = append(groups, itemFieldGroup{label: value})
+		}
+		groups[index].items = append(groups[index].items, item)
+	}
+	if len(missing) > 0 {
+		groups = append(groups, itemFieldGroup{label: "(none)", items: missing})
+	}
+	return groups
+}
+
+func printItemsGroupedByField(items []models.Item, field string) {
+	if len(items) == 0 {
+		fmt.Println("No items found.")
+		return
+	}
+	bold := color.New(color.Bold)
+	dim := color.New(color.Faint)
+	for _, group := range groupItemsByField(items, field) {
+		// This uses the table's ANSI stripping and also collapses newlines.
+		label := cli.SanitizeMarkdownText(group.label)
+		fmt.Printf("\n%s %s\n", bold.Sprint(label), dim.Sprintf("(%d)", len(group.items)))
+		cli.PrintItemTable(group.items)
+	}
+}
+
+func renderItemsGroupedByFieldMarkdown(w io.Writer, items []models.Item, field string) {
+	if len(items) == 0 {
+		fmt.Fprintln(w, "No items found.")
+		return
+	}
+	for i, group := range groupItemsByField(items, field) {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "## %s (%d)\n\n", cli.SanitizeMarkdownText(group.label), len(group.items))
+		cli.RenderItemMarkdown(w, group.items)
+	}
 }
 
 // renderItemsGroupedByCollectionMarkdown is the markdown counterpart of

@@ -523,10 +523,6 @@
             "description": "schedule-gate: remove this gate; omit blocker.",
             "type": "string"
           },
-          "group_by": {
-            "description": "Group-by field. For: list.",
-            "type": "string"
-          },
           "holder": {
             "description": "Lease holder label for action=claim/release. Optional; defaults to your agent name. Display only with a worker_id.",
             "type": "string"

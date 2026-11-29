@@ -4493,7 +4493,6 @@ const maxItemListQueryLimit = 1000
 func parseItemListParams(r *http.Request) models.ItemListParams {
 	params := models.ItemListParams{
 		Sort:           r.URL.Query().Get("sort"),
-		GroupBy:        r.URL.Query().Get("group_by"),
 		Search:         r.URL.Query().Get("search"),
 		ParentID:       r.URL.Query().Get("parent_id"),
 		Unparented:     r.URL.Query().Get("unparented") == "true",

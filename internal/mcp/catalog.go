@@ -630,6 +630,7 @@ var compatAcceptedInputKeys = map[string]map[string]bool{
 		"assigned_user_id": true,
 		"agent_role_id":    true,
 		"output":           true,
+		"group_by":         true, // BUG-3690: removed list presentation parameter; accepted and ignored.
 	},
 }
 

@@ -2402,7 +2402,9 @@ const CmdhelpVersion = "0.1"
 // instructions and match description require a live provider and a human
 // reading replies for paid matching, never a non-interactive session.
 // No name, enum or param moved.
-const ToolSurfaceVersion = "0.133"
+// v0.134 — BUG-3690: remove pad_item.group_by from the advertised parameters.
+// Older calls still succeed with flat results on both transports.
+const ToolSurfaceVersion = "0.134"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a
