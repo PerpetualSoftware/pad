@@ -1,0 +1,328 @@
+{
+  "name": "hiring",
+  "category": "people",
+  "description": "Requisitions, Candidates, Interview Loops, Feedback, Docs",
+  "icon": "👥",
+  "hidden": false,
+  "collections": [
+    {
+      "name": "Requisitions",
+      "slug": "requisitions",
+      "prefix": "REQ",
+      "icon": "📋",
+      "description": "Open roles you're hiring for",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "open",
+              "on-hold",
+              "filled",
+              "closed"
+            ],
+            "terminal_options": [
+              "filled",
+              "closed"
+            ],
+            "default": "open",
+            "required": true
+          },
+          {
+            "key": "team",
+            "label": "Team",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "Level",
+            "type": "select",
+            "options": [
+              "intern",
+              "junior",
+              "mid",
+              "senior",
+              "staff",
+              "principal"
+            ]
+          },
+          {
+            "key": "location",
+            "label": "Location",
+            "type": "text"
+          },
+          {
+            "key": "target_start",
+            "label": "Target Start",
+            "type": "date"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "target_start"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Candidates",
+      "slug": "candidates",
+      "prefix": "CAND",
+      "icon": "👤",
+      "description": "Applicants moving through the hiring pipeline",
+      "sort_order": 1,
+      "schema": {
+        "fields": [
+          {
+            "key": "stage",
+            "label": "Stage",
+            "type": "select",
+            "options": [
+              "sourced",
+              "applied",
+              "screen",
+              "onsite",
+              "offer",
+              "hired",
+              "rejected",
+              "withdrawn"
+            ],
+            "terminal_options": [
+              "hired",
+              "rejected",
+              "withdrawn"
+            ],
+            "abandoned_options": [
+              "rejected",
+              "withdrawn"
+            ],
+            "default": "applied",
+            "required": true
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "select",
+            "options": [
+              "inbound",
+              "referral",
+              "agency",
+              "outbound",
+              "event",
+              "other"
+            ]
+          },
+          {
+            "key": "recruiter",
+            "label": "Recruiter",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "stage",
+        "list_sort_by": "updated_at"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Interview Loops",
+      "slug": "interview-loops",
+      "prefix": "LOOP",
+      "icon": "🔁",
+      "description": "Interview rounds scheduled for candidates",
+      "sort_order": 2,
+      "schema": {
+        "fields": [
+          {
+            "key": "loop_type",
+            "label": "Loop Type",
+            "type": "select",
+            "options": [
+              "screen",
+              "technical",
+              "onsite",
+              "final"
+            ]
+          },
+          {
+            "key": "date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "result",
+            "label": "Result",
+            "type": "select",
+            "options": [
+              "pending",
+              "advance",
+              "hold",
+              "reject"
+            ],
+            "terminal_options": [
+              "advance",
+              "hold",
+              "reject"
+            ],
+            "default": "pending",
+            "required": true
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "result",
+        "list_sort_by": "date"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Feedback",
+      "slug": "feedback",
+      "prefix": "FB",
+      "icon": "💬",
+      "description": "Individual interviewer feedback for each loop",
+      "sort_order": 3,
+      "schema": {
+        "fields": [
+          {
+            "key": "interviewer",
+            "label": "Interviewer",
+            "type": "text"
+          },
+          {
+            "key": "recommendation",
+            "label": "Recommendation",
+            "type": "select",
+            "options": [
+              "strong-hire",
+              "hire",
+              "mixed",
+              "no-hire",
+              "strong-no"
+            ]
+          },
+          {
+            "key": "submitted",
+            "label": "Submitted",
+            "type": "select",
+            "options": [
+              "pending",
+              "submitted"
+            ],
+            "terminal_options": [
+              "submitted"
+            ],
+            "default": "pending",
+            "required": true
+          }
+        ]
+      },
+      "settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "board_group_by": "submitted",
+        "list_sort_by": "updated_at"
+      },
+      "traits": {}
+    },
+    {
+      "use": "docs",
+      "sort_order": 4
+    },
+    {
+      "use": "conventions",
+      "sort_order": 5,
+      "triggers": [
+        "always",
+        "on-candidate-advance",
+        "on-loop-scheduled",
+        "on-feedback-submitted",
+        "on-offer-extended",
+        "on-close-requisition"
+      ],
+      "scopes": [
+        "all",
+        "sourcing",
+        "screening",
+        "interviewing",
+        "offers"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 6,
+      "triggers": [
+        "on-candidate-advance",
+        "on-interview-scheduled",
+        "on-feedback-submitted",
+        "on-close-requisition",
+        "manual"
+      ],
+      "scopes": [
+        "all",
+        "sourcing",
+        "screening",
+        "interviewing",
+        "offers"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "key": "hiring/convention/never-paste-candidate-pii-into-comments-or-content",
+      "title": "Never paste candidate PII into comments or content",
+      "body": "hiring/never-paste-candidate-pii-into-comments-or-content.md",
+      "fields": {"status":"active","trigger":"always","scope":"all","priority":"must"}
+    },
+    {
+      "key": "hiring/convention/every-candidate-should-link-to-a-requisition",
+      "title": "Every Candidate should link to a Requisition",
+      "body": "hiring/every-candidate-should-link-to-a-requisition.md",
+      "fields": {"status":"active","trigger":"always","scope":"sourcing","priority":"should"}
+    },
+    {
+      "key": "hiring/convention/record-debrief-outcome-within-24h-of-an-interview-loop",
+      "title": "Record debrief outcome within 24h of an interview loop",
+      "body": "hiring/record-debrief-outcome-within-24h-of-an-interview-loop.md",
+      "fields": {"status":"active","trigger":"on-feedback-submitted","scope":"interviewing","priority":"should"}
+    }
+  ],
+  "playbooks": [
+    {
+      "key": "hiring/playbook/advance-a-candidate",
+      "title": "Advance a Candidate",
+      "body": "hiring/advance-a-candidate.md",
+      "fields": {"status":"active","trigger":"on-candidate-advance","scope":"all"}
+    },
+    {
+      "key": "hiring/playbook/hiring-workspace-onboarding",
+      "title": "Hiring Workspace Onboarding",
+      "body": "hiring/hiring-workspace-onboarding.md",
+      "fields": {"status":"active","trigger":"manual","scope":"all"}
+    }
+  ],
+  "seed_items": [
+    {
+      "collection": "requisitions",
+      "title": "Example Requisition: Senior Backend Engineer",
+      "body": "hiring/example-requisition-senior-backend-engineer.md",
+      "fields": {"status":"open","team":"Platform","level":"senior","location":"Remote","target_start":"2026-07-01"}
+    },
+    {
+      "collection": "candidates",
+      "title": "Example Candidate: Alex Rivera",
+      "body": "hiring/example-candidate-alex-rivera.md",
+      "fields": {"stage":"screen","source":"referral","recruiter":"Jamie Chen"}
+    }
+  ]
+}

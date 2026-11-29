@@ -1,0 +1,324 @@
+{
+  "Name": "family-personal",
+  "Category": "custom",
+  "Description": "Personal lists: notes, to-dos, events",
+  "Icon": "👤",
+  "Hidden": true,
+  "Collections": [
+    {
+      "Name": "Notes",
+      "Slug": "notes",
+      "Prefix": "NOTE",
+      "Icon": "📝",
+      "Description": "Notes, lists and anything worth keeping",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "active",
+            "required": true
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "updated_at"
+      },
+      "Traits": {},
+      "SortOrder": 0,
+      "IsSystem": false
+    },
+    {
+      "Name": "To do",
+      "Slug": "todo",
+      "Prefix": "TODO",
+      "Icon": "✅",
+      "Description": "Things to get done",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "open",
+              "done",
+              "cancelled"
+            ],
+            "terminal_options": [
+              "done",
+              "cancelled"
+            ],
+            "abandoned_options": [
+              "cancelled"
+            ],
+            "default": "open",
+            "required": true
+          },
+          {
+            "key": "due_date",
+            "label": "Due date",
+            "type": "date"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "fields-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "due_date"
+      },
+      "Traits": {},
+      "SortOrder": 1,
+      "IsSystem": false
+    },
+    {
+      "Name": "Events",
+      "Slug": "events",
+      "Prefix": "EVT",
+      "Icon": "📅",
+      "Description": "Appointments, outings and other dated plans",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "upcoming",
+              "done",
+              "cancelled"
+            ],
+            "terminal_options": [
+              "done",
+              "cancelled"
+            ],
+            "abandoned_options": [
+              "cancelled"
+            ],
+            "default": "upcoming",
+            "required": true
+          },
+          {
+            "key": "due_date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "ends_on",
+            "label": "End date",
+            "type": "date"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "fields-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "due_date"
+      },
+      "Traits": {},
+      "SortOrder": 2,
+      "IsSystem": false
+    },
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 3,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 4,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": null,
+  "Playbooks": null,
+  "SeedItems": null
+}

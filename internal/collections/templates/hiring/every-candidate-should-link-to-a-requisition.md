@@ -1,0 +1,1 @@
+Create Candidates as children of the Requisition they're being considered for. This makes the open-roles view a complete picture of who is in-flight per req and simplifies closing the req when it's filled.

@@ -296,7 +296,7 @@
 				scope: newScope,
 				// `arguments` is stored as a JSON value (array of objects),
 				// NOT a stringified string — the field type is `json`.
-				// Mirrors internal/collections/templates_startup_ship.go.
+				// Mirrors the ship seed in internal/collections/templates/startup/template.json.
 				arguments: JSON.parse(argumentsToJSON(newArgs))
 			};
 			// Omit empty slug entirely rather than emitting "".

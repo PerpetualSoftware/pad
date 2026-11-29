@@ -1,0 +1,627 @@
+{
+  "Name": "demo",
+  "Category": "software",
+  "Description": "Fully populated workspace — see every feature in 30 seconds",
+  "Icon": "🎬",
+  "Hidden": true,
+  "Collections": [
+    {
+      "Name": "Tasks",
+      "Slug": "tasks",
+      "Prefix": "",
+      "Icon": "✓",
+      "Description": "Track work items, bugs, and to-dos",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "open",
+              "in-progress",
+              "done",
+              "cancelled"
+            ],
+            "terminal_options": [
+              "done",
+              "cancelled"
+            ],
+            "abandoned_options": [
+              "cancelled"
+            ],
+            "default": "open",
+            "required": true
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          {
+            "key": "due_date",
+            "label": "Due Date",
+            "type": "date"
+          },
+          {
+            "key": "effort",
+            "label": "Effort",
+            "type": "select",
+            "options": [
+              "xs",
+              "s",
+              "m",
+              "l",
+              "xl"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "fields-primary",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "priority",
+        "quick_actions": [
+          {
+            "label": "Implement this",
+            "prompt": "/pad implement {ref} \"{title}\" (status: {status}, priority: {priority})",
+            "scope": "item",
+            "icon": "🔨"
+          },
+          {
+            "label": "Write tests",
+            "prompt": "/pad write tests for {ref} \"{title}\"",
+            "scope": "item",
+            "icon": "🧪"
+          },
+          {
+            "label": "Explain this task",
+            "prompt": "/pad explain {ref} \"{title}\" — what does it involve and why is it needed?",
+            "scope": "item",
+            "icon": "💬"
+          },
+          {
+            "label": "Triage open tasks",
+            "prompt": "/pad triage all open tasks and suggest priorities",
+            "scope": "collection",
+            "icon": "📋"
+          },
+          {
+            "label": "Status report",
+            "prompt": "/pad summarize progress on all tasks",
+            "scope": "collection",
+            "icon": "📊"
+          }
+        ]
+      },
+      "Traits": {},
+      "SortOrder": 0,
+      "IsSystem": false
+    },
+    {
+      "Name": "Ideas",
+      "Slug": "ideas",
+      "Prefix": "",
+      "Icon": "💡",
+      "Description": "Capture ideas, feature requests, and inspiration",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "new",
+              "exploring",
+              "planned",
+              "implemented",
+              "rejected"
+            ],
+            "terminal_options": [
+              "implemented",
+              "rejected"
+            ],
+            "abandoned_options": [
+              "rejected"
+            ],
+            "default": "new",
+            "required": true
+          },
+          {
+            "key": "impact",
+            "label": "Impact",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          {
+            "key": "category",
+            "label": "Category",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "created_at",
+        "list_group_by": "status",
+        "quick_actions": [
+          {
+            "label": "Explore this idea",
+            "prompt": "/pad explore {ref} \"{title}\" — research feasibility, trade-offs, and implementation approaches",
+            "scope": "item",
+            "icon": "🔍"
+          },
+          {
+            "label": "Break into tasks",
+            "prompt": "/pad break down {ref} \"{title}\" into actionable tasks",
+            "scope": "item",
+            "icon": "📝"
+          },
+          {
+            "label": "Research this",
+            "prompt": "/pad research {ref} \"{title}\" and summarize findings",
+            "scope": "item",
+            "icon": "📚"
+          },
+          {
+            "label": "Review all new ideas",
+            "prompt": "/pad triage all new ideas and suggest which to pursue",
+            "scope": "collection",
+            "icon": "💡"
+          }
+        ]
+      },
+      "Traits": {},
+      "SortOrder": 1,
+      "IsSystem": false
+    },
+    {
+      "Name": "Plans",
+      "Slug": "plans",
+      "Prefix": "",
+      "Icon": "🗺️",
+      "Description": "Plan and track project plans and milestones",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "planned",
+              "active",
+              "completed",
+              "paused"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "planned",
+            "required": true
+          },
+          {
+            "key": "start_date",
+            "label": "Start Date",
+            "type": "date"
+          },
+          {
+            "key": "end_date",
+            "label": "End Date",
+            "type": "date"
+          },
+          {
+            "key": "progress",
+            "label": "Progress",
+            "type": "number",
+            "computed": true,
+            "suffix": "%"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "sort_order",
+        "quick_actions": [
+          {
+            "label": "Plan this",
+            "prompt": "/pad plan {ref} \"{title}\" — outline goals, deliverables, and timeline",
+            "scope": "item",
+            "icon": "📐"
+          },
+          {
+            "label": "Break into tasks",
+            "prompt": "/pad break {ref} \"{title}\" into PR-sized tasks",
+            "scope": "item",
+            "icon": "📝"
+          },
+          {
+            "label": "Run a retro",
+            "prompt": "/pad run a retrospective on {ref} \"{title}\"",
+            "scope": "item",
+            "icon": "🔄"
+          },
+          {
+            "label": "Compare progress",
+            "prompt": "/pad compare progress across all plans",
+            "scope": "collection",
+            "icon": "📊"
+          }
+        ]
+      },
+      "Traits": {},
+      "SortOrder": 2,
+      "IsSystem": false
+    },
+    {
+      "Name": "Docs",
+      "Slug": "docs",
+      "Prefix": "",
+      "Icon": "📄",
+      "Description": "Documentation, notes, and reference material",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "category",
+            "label": "Category",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "category",
+        "quick_actions": [
+          {
+            "label": "Review this doc",
+            "prompt": "/pad review {ref} \"{title}\" for accuracy and completeness",
+            "scope": "item",
+            "icon": "👀"
+          },
+          {
+            "label": "Update this doc",
+            "prompt": "/pad update {ref} \"{title}\" to reflect the current state of the codebase",
+            "scope": "item",
+            "icon": "✏️"
+          },
+          {
+            "label": "Summarize this",
+            "prompt": "/pad summarize {ref} \"{title}\"",
+            "scope": "item",
+            "icon": "📋"
+          },
+          {
+            "label": "Find outdated docs",
+            "prompt": "/pad review all docs and identify which are outdated",
+            "scope": "collection",
+            "icon": "🔍"
+          }
+        ],
+        "tracks_work": false
+      },
+      "Traits": {},
+      "SortOrder": 3,
+      "IsSystem": false
+    },
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always",
+              "on-task-start",
+              "on-task-complete",
+              "on-implement",
+              "on-commit",
+              "on-pr-create",
+              "on-plan-start",
+              "on-plan-complete",
+              "on-plan"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "backend",
+              "frontend",
+              "mobile",
+              "docs",
+              "devops"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 4,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "on-implement",
+              "on-triage",
+              "on-release",
+              "on-plan",
+              "on-review",
+              "on-deploy",
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "backend",
+              "frontend",
+              "mobile",
+              "devops"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 5,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": null,
+  "Playbooks": null,
+  "SeedItems": [
+    {
+      "CollectionSlug": "plans",
+      "Title": "MVP Launch",
+      "Content": "# MVP Launch\n\nShip the core product with enough polish for early adopters.\n\n## Goals\n- Core CRUD working end-to-end (CLI + web UI)\n- Clean onboarding experience\n- Agent integration via /pad skill\n- Public repo with README and install instructions\n\n## Success Criteria\n- A new user can install, init, and create their first task in under 2 minutes\n- The /pad skill works reliably for common workflows\n",
+      "Fields": "{\"status\":\"active\",\"start_date\":\"2026-03-01\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Set up CI/CD pipeline",
+      "Content": "GitHub Actions for test, build, and release automation. GoReleaser for cross-platform binaries.",
+      "Fields": "{\"status\":\"done\",\"priority\":\"high\",\"effort\":\"m\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Design the landing page",
+      "Content": "Hero section, feature highlights, install instructions, and a demo GIF. Keep it clean and developer-focused.",
+      "Fields": "{\"status\":\"in-progress\",\"priority\":\"high\",\"effort\":\"m\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Add Homebrew formula",
+      "Content": "Create a homebrew-tap repo so users can `brew install pad`. GoReleaser can auto-generate the formula.",
+      "Fields": "{\"status\":\"done\",\"priority\":\"medium\",\"effort\":\"s\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Write API documentation",
+      "Content": "Document all REST API endpoints with request/response examples.\n\n## Endpoints to cover\n- Workspaces CRUD\n- Collections CRUD\n- Items CRUD (create, list, show, update, delete)\n- Search\n- Dashboard & next\n- SSE events",
+      "Fields": "{\"status\":\"open\",\"priority\":\"medium\",\"effort\":\"l\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Add dark/light theme toggle",
+      "Content": "The web UI is dark-only right now. Add a toggle in the header that respects system preference and saves to localStorage.",
+      "Fields": "{\"status\":\"open\",\"priority\":\"low\",\"effort\":\"s\"}"
+    },
+    {
+      "CollectionSlug": "tasks",
+      "Title": "Fix search ranking for short queries",
+      "Content": "Single-word searches like \"auth\" return too many low-relevance results. Investigate FTS5 ranking options and boost title matches.",
+      "Fields": "{\"status\":\"open\",\"priority\":\"medium\",\"effort\":\"m\"}"
+    },
+    {
+      "CollectionSlug": "ideas",
+      "Title": "Real-time collaboration",
+      "Content": "WebSocket-based presence and conflict resolution for multi-user editing. Would need auth first. Could use CRDTs or OT.",
+      "Fields": "{\"status\":\"new\",\"impact\":\"high\",\"category\":\"infrastructure\"}"
+    },
+    {
+      "CollectionSlug": "ideas",
+      "Title": "Keyboard shortcuts cheat sheet",
+      "Content": "A `?` hotkey that shows all available keyboard shortcuts in a modal. Common in developer tools (GitHub, Linear, etc.).",
+      "Fields": "{\"status\":\"exploring\",\"impact\":\"medium\",\"category\":\"ux\"}"
+    },
+    {
+      "CollectionSlug": "docs",
+      "Title": "Architecture Overview",
+      "Content": "# Architecture Overview\n\nPad is a single Go binary with an embedded SvelteKit web UI and SQLite storage.\n\n## Components\n\n- **CLI** — Cobra commands that talk to the API via HTTP\n- **REST API** — chi router serving JSON endpoints at /api/v1/\n- **Web UI** — SvelteKit 2 + Svelte 5, compiled to static files and embedded via go:embed\n- **Store** — SQLite with FTS5 for full-text search, automatic migrations\n- **Agent Skill** — /pad skill for Claude Code, Cursor, Copilot, and more — uses the CLI under the hood\n\n## Key Design Decisions\n\n1. **Single binary** — no external dependencies, easy to install and distribute\n2. **SQLite** — no database server to manage, data lives in a single file\n3. **Embedded web UI** — no separate frontend deployment, the binary serves everything\n4. **Local-first** — your data stays on your machine, no accounts needed\n\n## Related\n\nSee [[MVP Launch]] for the current plan and [[Write API documentation]] for the API docs effort.\n",
+      "Fields": "{\"status\":\"published\",\"category\":\"architecture\"}"
+    },
+    {
+      "CollectionSlug": "conventions",
+      "Title": "Run tests before completing tasks",
+      "Content": "Always run `make test` and verify tests pass before marking a task as done. If tests fail, fix them before completing the task.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-task-complete\",\"scope\":\"all\",\"priority\":\"must\"}"
+    },
+    {
+      "CollectionSlug": "conventions",
+      "Title": "Use conventional commit format",
+      "Content": "Commit messages must follow the conventional commits format: type(scope): description. Types: feat, fix, docs, refactor, test, chore.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-commit\",\"scope\":\"all\",\"priority\":\"should\"}"
+    },
+    {
+      "CollectionSlug": "playbooks",
+      "Title": "Implementation Workflow",
+      "Content": "1. Read the task description and any linked items\n2. Create a feature branch from main\n3. Implement the change in small, focused commits\n4. Run tests: `make test`\n5. Run the build: `make build`\n6. Self-review the diff before creating a PR\n7. Update the task status to done",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-implement\",\"scope\":\"all\"}"
+    }
+  ]
+}

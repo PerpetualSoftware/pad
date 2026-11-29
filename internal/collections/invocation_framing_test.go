@@ -39,17 +39,17 @@ func TestInvocationFramingStaysNLCanonical(t *testing.T) {
 	}
 
 	// name -> content. Plain-text files are read from disk; seeded bodies are
-	// the rendered package consts (no Go-source escaping to fight).
+	// read from their template or library data.
 	surfaces := map[string]string{
 		"skills/pad/SKILL.md":                readFile("skills/pad/SKILL.md"),
 		"internal/mcp/instructions.md":       readFile("internal/mcp/instructions.md"),
 		"playbook_library_plan.go body":      planPlaybookBody,
 		"playbook_library_decompose.go body": decomposePlaybookBody,
 		"playbook_library_onboard.go body":   onboardPlaybookBody,
-		"templates_startup_ship.go body":     shipPlaybookBody,
-		"templates_sdd_spec.go body":         specPlaybookBody,
-		"templates_sdd_verify.go body":       verifyPlaybookBody,
-		"templates_sdd_extract.go body":      extractSpecsPlaybookBody,
+		"templates/shared/ship.md":           ShipPlaybook().Content,
+		"templates/spec/spec.md":             SpecPlaybook().Content,
+		"templates/spec/verify.md":           VerifyPlaybook().Content,
+		"templates/spec/extract-specs.md":    ExtractSpecsPlaybook().Content,
 	}
 
 	// Canonical-framing phrasings to reject. Each matches "<framing verb> …

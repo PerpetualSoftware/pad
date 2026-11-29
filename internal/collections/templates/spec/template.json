@@ -1,0 +1,201 @@
+{
+  "name": "spec",
+  "category": "software",
+  "description": "Specs, Ideas, Tasks, Docs, Conventions, Playbooks — spec-driven development",
+  "icon": "📐",
+  "hidden": false,
+  "collections": [
+    {
+      "name": "Specs",
+      "slug": "specs",
+      "prefix": "SPEC",
+      "icon": "📐",
+      "description": "What must be true — approved specs gate implementation",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "draft",
+              "in-review",
+              "approved",
+              "implemented",
+              "superseded"
+            ],
+            "terminal_options": [
+              "superseded"
+            ],
+            "abandoned_options": [
+              "superseded"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "version",
+            "label": "Version",
+            "type": "text"
+          },
+          {
+            "key": "area",
+            "label": "Area",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "status",
+        "quick_actions": [
+          {
+            "label": "Verify against this spec",
+            "prompt": "/pad verify {ref} — walk the acceptance criteria against the current diff/behavior",
+            "scope": "item",
+            "icon": "✅"
+          },
+          {
+            "label": "Decompose into tasks",
+            "prompt": "/pad decompose {ref} \"{title}\" into tasks",
+            "scope": "item",
+            "icon": "📝"
+          },
+          {
+            "label": "Explain this spec",
+            "prompt": "/pad explain {ref} \"{title}\" — what does it commit to and why?",
+            "scope": "item",
+            "icon": "💬"
+          },
+          {
+            "label": "Find specs pending review",
+            "prompt": "/pad triage all specs in draft or in-review status",
+            "scope": "collection",
+            "icon": "📋"
+          }
+        ],
+        "content_template": "## Context\n\n<Why this spec exists — the problem, the trigger, links to the idea or bug it grew from (if any).>\n\n## Goals\n\n<What must be true when this is implemented. Outcomes, not activities.>\n\n## Non-goals\n\n<What's explicitly out of scope, so scope doesn't creep silently.>\n\n## Specified behavior\n\n<MUST / SHOULD statements describing the behavior this spec commits to. Every MUST should map to at least one acceptance criterion below — if it doesn't, either add the criterion or downgrade the statement to a goal.>\n\n## Acceptance criteria\n\n- AC-1: <a statement an agent or reviewer could actually check against the diff or running behavior — if you can't say how you'd verify it, it belongs in Goals, not here>\n- AC-2: <the next verifiable criterion>\n\n## Open questions\n\n<Anything unresolved. A spec with open questions can be drafted, but approval waits on these closing.>\n\n## Implementation plan\n\n<Optional. If it's useful to sketch build order or approach, it lives here instead of a separate Plans collection — decompose reads this section directly. Delete this section if you don't need it; an unedited placeholder is treated as absent, same as if the heading were missing.>\n"
+      },
+      "traits": {}
+    },
+    {
+      "use": "ideas",
+      "sort_order": 1
+    },
+    {
+      "use": "tasks",
+      "sort_order": 2
+    },
+    {
+      "use": "docs",
+      "sort_order": 3
+    },
+    {
+      "use": "conventions",
+      "sort_order": 4,
+      "triggers": [
+        "always",
+        "on-task-start",
+        "on-task-complete",
+        "on-implement",
+        "on-commit",
+        "on-pr-create",
+        "on-plan-start",
+        "on-plan-complete",
+        "on-plan",
+        "on-spec-draft",
+        "on-spec-approve",
+        "on-spec-change"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "docs",
+        "devops"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 5,
+      "triggers": [
+        "on-implement",
+        "on-triage",
+        "on-release",
+        "on-plan",
+        "on-review",
+        "on-deploy",
+        "manual",
+        "on-spec-draft",
+        "on-spec-approve",
+        "on-spec-change"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "devops"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "key": "spec/convention/no-implementation-without-an-approved-spec",
+      "title": "No implementation without an approved spec",
+      "body": "spec/no-implementation-without-an-approved-spec.md",
+      "fields": {"status":"active","trigger":"on-implement","scope":"all","priority":"must"}
+    },
+    {
+      "key": "spec/convention/prs-cite-the-spec-and-which-criteria-they-satisfy",
+      "title": "PRs cite the spec and which criteria they satisfy",
+      "body": "spec/prs-cite-the-spec-and-which-criteria-they-satisfy.md",
+      "fields": {"status":"active","trigger":"on-pr-create","scope":"all","priority":"must"}
+    },
+    {
+      "key": "spec/convention/approved-specs-are-superseded-not-mutated",
+      "title": "Approved specs are superseded, not mutated",
+      "body": "spec/approved-specs-are-superseded-not-mutated.md",
+      "fields": {"status":"active","trigger":"on-spec-change","scope":"all","priority":"must"}
+    },
+    {
+      "key": "spec/convention/spec-code-drift-is-a-bug-in-one-of-them",
+      "title": "Spec-code drift is a bug — in one of them",
+      "body": "spec/spec-code-drift-is-a-bug-in-one-of-them.md",
+      "fields": {"status":"active","trigger":"always","scope":"all","priority":"should"}
+    }
+  ],
+  "playbooks": [
+    {
+      "key": "spec/playbook/spec",
+      "title": "Draft a spec",
+      "body": "spec/spec.md",
+      "fields": {"arguments":[{"description":"What to spec. Free-text topic for a new draft, an IDEA-ref/BUG-ref to graduate an existing item into a spec (only if it resolves to an Ideas-like or Bugs-like collection — otherwise it's used as recon context instead), or a SPEC-ref to resume an earlier /pad spec run (e.g. finishing approval on a spec left in-review) — never creates a duplicate within the resolved specs collection.","name":"target","required":true,"type":"string"},{"default":"specs","description":"Collection to create the spec in.","name":"collection","type":"string"}],"invocation_slug":"spec","scope":"all","status":"active","trigger":"manual"}
+    },
+    {
+      "key": "spec/playbook/verify",
+      "title": "Verify a spec",
+      "body": "spec/verify.md",
+      "fields": {"arguments":[{"description":"The SPEC-N to verify.","name":"target","required":true,"type":"ref"},{"default":false,"description":"Check acceptance criteria against the current diff only, instead of the full codebase.","name":"diff-only","type":"flag"}],"invocation_slug":"verify","scope":"all","status":"active","trigger":"manual"}
+    },
+    {
+      "key": "spec/playbook/extract-specs",
+      "title": "Extract specs from the codebase",
+      "body": "spec/extract-specs.md",
+      "fields": {"arguments":[{"description":"A path, package, module, or subsystem description to extract specs from. Empty means ask — never default to the whole codebase.","name":"target","type":"string"},{"default":false,"description":"Propose the subsystem map and draft specs but don't create anything.","name":"dry-run","type":"flag"}],"invocation_slug":"extract-specs","scope":"all","status":"active","trigger":"manual"}
+    },
+    {
+      "key": "playbook/ship",
+      "title": "Ship tasks",
+      "body": "shared/ship.md",
+      "fields": {"arguments":[{"description":"PLAN-ref, SPEC-ref, TASK-ref, or comma-separated list of refs — what to ship.","name":"target","required":true,"type":"string"},{"default":false,"description":"Pause for confirmation between merges.","name":"stop-after-each","type":"flag"},{"default":"squash","description":"How PRs get merged.","enum":["squash","merge","rebase"],"name":"merge-strategy","type":"enum"},{"description":"Ship at most N tasks from the list.","name":"limit","type":"number"},{"default":false,"description":"Skip the post-merge install step.","name":"no-install","type":"flag"}],"invocation_slug":"ship","scope":"all","status":"active","trigger":"manual"}
+    },
+    {
+      "from_library": "Decompose a plan into tasks"
+    }
+  ]
+}

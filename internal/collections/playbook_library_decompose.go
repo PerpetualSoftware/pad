@@ -13,7 +13,7 @@ package collections
 // present and turns it into actual TASK items linked back via `--parent`.
 //
 // Shared across every software-category template (startup, scrum,
-// product, spec) via softwareStarterPlaybookTitles / GetLibraryPlaybook
+// product, spec) via manifest library references / GetLibraryPlaybook
 // title lookup — the plan-or-spec generalization below is additive
 // wording only, so it stays coherent for templates with no Specs
 // collection (the spec-specific bullets simply never match their bodies).

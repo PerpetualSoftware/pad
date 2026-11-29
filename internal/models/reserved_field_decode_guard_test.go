@@ -61,14 +61,15 @@ var rawDecodeAllowed = map[string]string{
 	// GENERIC decode helper whose callers choose the concrete type, and none
 	// of them can be converted without breaking every other thing they decode.
 	// A new one shows up here and has to be reasoned about, which is the point.
-	"internal/cli/client.go::result":               "generic HTTP response decoder: the caller supplies the destination, so this call has no schema to strip — a caller that wants an item-field schema must decode one itself",
-	"internal/oauth/storage.go::session":           "fosite session hydration: decodes an OAuth session blob, never a collection schema",
-	"internal/server/server.go::v":                 "the shared request-body decoder (BUG-2803): decodes a handler's own input struct, and a handler taking a schema goes through the collection-definition doors above",
-	"scripts/decision-eval/attention/main.go::v":   "offline eval tool (TASK-3137): readJSON decodes local `pad item show|comments|history` and activity dumps into items, comments, versions and activity rows; nothing it reads is a collection definition",
-	"cmd/depages/main.go::v":                       "dependency-age check (TASK-1391): getJSON decodes registry and GitHub API answers (a module proxy .info, an npm packument, a commit) into their own structs; nothing it reads is a collection definition",
-	"scripts/decision-eval/conventions/main.go::v": "offline eval tool (TASK-3119): readJSON decodes local `pad item show|comments` dumps, the hand-labelled population and convention bodies into items, comments and labels; nothing it reads is a collection definition",
-	"internal/models/fields_json.go::v":            "DecodeJSONKeepingNumbers (BUG-3202): the number-preserving decoder for item FIELD blobs and field-value request members on the write doors. Its callers decode item fields, never a collection definition; a schema decoded through it would bypass this guard the same way one decoded through client.go::result would",
-	"internal/server/handlers_bootstrap.go::s":     "trimRedundantSchemaLabels decodes into the parallel bootstrapSchema struct and strips reserved keys in the same loop — the parallel-struct twin of UnmarshalItemFieldSchema, and it cannot call it because the whole point of that struct is a different FieldDef shape",
+	"internal/cli/client.go::result":                     "generic HTTP response decoder: the caller supplies the destination, so this call has no schema to strip — a caller that wants an item-field schema must decode one itself",
+	"internal/oauth/storage.go::session":                 "fosite session hydration: decodes an OAuth session blob, never a collection schema",
+	"internal/server/server.go::v":                       "the shared request-body decoder (BUG-2803): decodes a handler's own input struct, and a handler taking a schema goes through the collection-definition doors above",
+	"scripts/decision-eval/attention/main.go::v":         "offline eval tool (TASK-3137): readJSON decodes local `pad item show|comments|history` and activity dumps into items, comments, versions and activity rows; nothing it reads is a collection definition",
+	"cmd/depages/main.go::v":                             "dependency-age check (TASK-1391): getJSON decodes registry and GitHub API answers (a module proxy .info, an npm packument, a commit) into their own structs; nothing it reads is a collection definition",
+	"scripts/decision-eval/conventions/main.go::v":       "offline eval tool (TASK-3119): readJSON decodes local `pad item show|comments` dumps, the hand-labelled population and convention bodies into items, comments and labels; nothing it reads is a collection definition",
+	"internal/models/fields_json.go::v":                  "DecodeJSONKeepingNumbers (BUG-3202): the number-preserving decoder for item FIELD blobs and field-value request members on the write doors. Its callers decode item fields, never a collection definition; a schema decoded through it would bypass this guard the same way one decoded through client.go::result would",
+	"internal/collections/templates_manifest.go::target": "decodeManifestJSON: the strict (DisallowUnknownFields) decoder for the compiled-in workspace template manifests; the only schema it reaches is an inline template collection DEFINITION, seeded as written, never an item's fields",
+	"internal/server/handlers_bootstrap.go::s":           "trimRedundantSchemaLabels decodes into the parallel bootstrapSchema struct and strips reserved keys in the same loop — the parallel-struct twin of UnmarshalItemFieldSchema, and it cannot call it because the whole point of that struct is a different FieldDef shape",
 
 	"internal/server/handlers_collections.go::schema":     "collection create/update INPUT — the declaration is what is being validated, by validateNoReservedFieldKeys",
 	"internal/server/handlers_collections.go::prevSchema": "the grandfather test's own baseline: a stripped prevSchema would reclassify every EXISTING declaration as newly introduced and refuse every update to such a collection",
@@ -564,8 +565,10 @@ func TestGuardAllowListHasNoDeadEntries(t *testing.T) {
 // two app-upgrade DEFINITION decodes in store/app_upgrade.go. 27 since
 // TASK-1391's cmd/depages getJSON, another INTERFACE destination that decodes
 // registry answers, never a schema. 28 since TASK-4911's start slot
-// migration, another DEFINITION decode that appends one field.
-const rawDecodeSiteCount = 28
+// migration, another DEFINITION decode that appends one field. 29 since the
+// workspace template manifests' strict decoder, an INTERFACE destination whose
+// only schema-shaped callers decode template collection DEFINITIONS.
+const rawDecodeSiteCount = 29
 
 func TestGuardSeesEveryKnownDecodeSite(t *testing.T) {
 	sites := collectSchemaDecodes(t, repoRoot(t))

@@ -35,7 +35,7 @@ export function playbookFieldsPatch(
 	if (!loaded || now.scope !== loaded.scope) patch.scope = now.scope;
 	// `arguments` goes in as a JSON VALUE (array of objects), not a stringified
 	// array: the server stores it as a `json` field
-	// (internal/collections/templates_startup_ship.go has the canonical shape).
+	// (the ship seed in internal/collections/templates/startup/template.json has the canonical shape).
 	if (!loaded || now.args !== loaded.args) patch.arguments = JSON.parse(now.args);
 	// An empty slug clears the field; a non-empty one sets it. The clear is a
 	// NULL, not `""` (which would still hit the unique index): the store's

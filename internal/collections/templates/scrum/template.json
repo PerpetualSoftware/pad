@@ -1,0 +1,241 @@
+{
+  "name": "scrum",
+  "category": "software",
+  "description": "Backlog, Sprints, Bugs, Docs, Conventions, Playbooks",
+  "icon": "🏃",
+  "hidden": false,
+  "collections": [
+    {
+      "name": "Backlog",
+      "slug": "backlog",
+      "prefix": "BACK",
+      "icon": "📋",
+      "description": "Product backlog items for sprint planning",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "new",
+              "ready",
+              "in_sprint",
+              "done"
+            ],
+            "terminal_options": [
+              "done"
+            ],
+            "default": "new",
+            "required": true
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          {
+            "key": "points",
+            "label": "Points",
+            "type": "number"
+          },
+          {
+            "key": "sprint",
+            "label": "Sprint",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "priority"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Sprints",
+      "slug": "sprints",
+      "prefix": "SPRINT",
+      "icon": "🏃",
+      "description": "Sprint cycles with goals and timelines",
+      "sort_order": 1,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "planning",
+              "active",
+              "completed"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "planning",
+            "required": true
+          },
+          {
+            "key": "start_date",
+            "label": "Start Date",
+            "type": "date"
+          },
+          {
+            "key": "end_date",
+            "label": "End Date",
+            "type": "date"
+          },
+          {
+            "key": "goal",
+            "label": "Goal",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "start_date"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Bugs",
+      "slug": "bugs",
+      "prefix": "",
+      "icon": "🐛",
+      "description": "Track and triage bugs and defects",
+      "sort_order": 2,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "new",
+              "triaged",
+              "fixing",
+              "resolved",
+              "wontfix"
+            ],
+            "terminal_options": [
+              "resolved",
+              "wontfix"
+            ],
+            "abandoned_options": [
+              "wontfix"
+            ],
+            "default": "new",
+            "required": true
+          },
+          {
+            "key": "severity",
+            "label": "Severity",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          {
+            "key": "component",
+            "label": "Component",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "severity"
+      },
+      "traits": {}
+    },
+    {
+      "use": "docs",
+      "sort_order": 3
+    },
+    {
+      "use": "conventions",
+      "sort_order": 4,
+      "triggers": [
+        "always",
+        "on-task-start",
+        "on-task-complete",
+        "on-implement",
+        "on-commit",
+        "on-pr-create",
+        "on-plan-start",
+        "on-plan-complete",
+        "on-plan"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "docs",
+        "devops"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 5,
+      "triggers": [
+        "on-implement",
+        "on-triage",
+        "on-release",
+        "on-plan",
+        "on-review",
+        "on-deploy",
+        "manual"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "devops"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "from_library": "Conventional commit format"
+    },
+    {
+      "from_library": "Never push directly to main"
+    },
+    {
+      "from_library": "Run tests before completing tasks"
+    },
+    {
+      "from_library": "Review your own changes before PR"
+    }
+  ],
+  "playbooks": [
+    {
+      "from_library": "Plan a new initiative"
+    },
+    {
+      "from_library": "Decompose a plan into tasks"
+    }
+  ]
+}

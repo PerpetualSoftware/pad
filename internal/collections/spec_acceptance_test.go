@@ -11,7 +11,7 @@ import (
 // placeholder: the parser must read the template's own skeleton that way, or
 // a fresh spec would report two real criteria (PLAN-3598).
 func TestSpecTemplateAcceptanceCriteriaAreAllPlaceholders(t *testing.T) {
-	got := acceptance.Parse(specContentTemplate)
+	got := acceptance.Parse(specTemplateCollection(t, GetTemplate("spec"), "specs").Settings.ContentTemplate)
 	if !got.Found {
 		t.Fatal("spec template has no acceptance-criteria section")
 	}

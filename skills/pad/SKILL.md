@@ -333,7 +333,7 @@ For everything else (`pad workspace init`, `pad agent install`, `pad github link
 
 ### Planning: "Let's create a plan"
 
-Run the `plan` invokable playbook — by intent ("let's plan <topic>") or the shortcut **`/pad plan <topic>`** (Claude Code) / `$pad plan` (Codex) / `pad_playbook` `action: run, ref: plan` (MCP). Software templates auto-seed it (`softwareStarterPlaybookTitles`); confirm activation by looking for `invocation_slug=plan, status=active` in the bootstrap's `playbooks` array — `pad playbook show plan` resolves by slug regardless of status, so it can't be used as an activation check on its own. If the workspace hasn't activated it, point the user at the library UI (`pad server open` → Playbooks → Library) and offer to walk through goal/scope/breakdown manually in the meantime.
+Run the `plan` invokable playbook — by intent ("let's plan <topic>") or the shortcut **`/pad plan <topic>`** (Claude Code) / `$pad plan` (Codex) / `pad_playbook` `action: run, ref: plan` (MCP). Software templates auto-seed it (their template manifests list it); confirm activation by looking for `invocation_slug=plan, status=active` in the bootstrap's `playbooks` array — `pad playbook show plan` resolves by slug regardless of status, so it can't be used as an activation check on its own. If the workspace hasn't activated it, point the user at the library UI (`pad server open` → Playbooks → Library) and offer to walk through goal/scope/breakdown manually in the meantime.
 
 ### Decomposition: "Break plan X into tasks"
 

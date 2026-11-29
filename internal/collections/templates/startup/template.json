@@ -1,0 +1,40 @@
+{
+  "name": "startup",
+  "category": "software",
+  "description": "Tasks, Ideas, Plans, Docs, Conventions, Playbooks",
+  "icon": "🚀",
+  "hidden": false,
+  "collections": [
+    {
+      "use": "defaults"
+    }
+  ],
+  "conventions": [
+    {
+      "from_library": "Conventional commit format"
+    },
+    {
+      "from_library": "Never push directly to main"
+    },
+    {
+      "from_library": "Run tests before completing tasks"
+    },
+    {
+      "from_library": "Review your own changes before PR"
+    }
+  ],
+  "playbooks": [
+    {
+      "key": "playbook/ship",
+      "title": "Ship tasks",
+      "body": "shared/ship.md",
+      "fields": {"arguments":[{"description":"PLAN-ref, SPEC-ref, TASK-ref, or comma-separated list of refs — what to ship.","name":"target","required":true,"type":"string"},{"default":false,"description":"Pause for confirmation between merges.","name":"stop-after-each","type":"flag"},{"default":"squash","description":"How PRs get merged.","enum":["squash","merge","rebase"],"name":"merge-strategy","type":"enum"},{"description":"Ship at most N tasks from the list.","name":"limit","type":"number"},{"default":false,"description":"Skip the post-merge install step.","name":"no-install","type":"flag"}],"invocation_slug":"ship","scope":"all","status":"active","trigger":"manual"}
+    },
+    {
+      "from_library": "Plan a new initiative"
+    },
+    {
+      "from_library": "Decompose a plan into tasks"
+    }
+  ]
+}

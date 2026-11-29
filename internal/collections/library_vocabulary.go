@@ -13,7 +13,7 @@ import (
 // words along.
 //
 // The `blank` template seeds its system collections with one trigger and
-// one scope on purpose (templates_blank.go), so every triggered library
+// one scope on purpose (templates/blank/template.json), so every triggered library
 // entry used to be refused there. A write that carries one of these values
 // may add it to the collection's options; any other value is still refused,
 // so the options grow only by words the library itself uses.

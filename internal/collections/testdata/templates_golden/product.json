@@ -1,0 +1,455 @@
+{
+  "Name": "product",
+  "Category": "software",
+  "Description": "Features, Feedback, Roadmap Items, Docs, Conventions, Playbooks",
+  "Icon": "📦",
+  "Hidden": false,
+  "Collections": [
+    {
+      "Name": "Features",
+      "Slug": "features",
+      "Prefix": "FEAT",
+      "Icon": "✨",
+      "Description": "Track feature development from proposal to launch",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "proposed",
+              "researching",
+              "planned",
+              "building",
+              "shipped"
+            ],
+            "terminal_options": [
+              "shipped"
+            ],
+            "default": "proposed",
+            "required": true
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          {
+            "key": "owner",
+            "label": "Owner",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "fields-primary",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "priority"
+      },
+      "Traits": {},
+      "SortOrder": 0,
+      "IsSystem": false
+    },
+    {
+      "Name": "Feedback",
+      "Slug": "feedback",
+      "Prefix": "FB",
+      "Icon": "💬",
+      "Description": "Collect and prioritize user feedback",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "new",
+              "reviewed",
+              "planned",
+              "shipped"
+            ],
+            "terminal_options": [
+              "shipped"
+            ],
+            "default": "new",
+            "required": true
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "text"
+          },
+          {
+            "key": "customer",
+            "label": "Customer",
+            "type": "text"
+          },
+          {
+            "key": "impact",
+            "label": "Impact",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "medium"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "created_at",
+        "list_group_by": "status"
+      },
+      "Traits": {},
+      "SortOrder": 1,
+      "IsSystem": false
+    },
+    {
+      "Name": "Roadmap Items",
+      "Slug": "roadmap-items",
+      "Prefix": "ROAD",
+      "Icon": "🗺️",
+      "Description": "Plan and communicate product direction",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "planned",
+              "in_progress",
+              "completed"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "planned",
+            "required": true
+          },
+          {
+            "key": "quarter",
+            "label": "Quarter",
+            "type": "text"
+          },
+          {
+            "key": "team",
+            "label": "Team",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "quarter"
+      },
+      "Traits": {},
+      "SortOrder": 2,
+      "IsSystem": false
+    },
+    {
+      "Name": "Docs",
+      "Slug": "docs",
+      "Prefix": "",
+      "Icon": "📄",
+      "Description": "Documentation, notes, and reference material",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "category",
+            "label": "Category",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "category",
+        "tracks_work": false
+      },
+      "Traits": {},
+      "SortOrder": 3,
+      "IsSystem": false
+    },
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always",
+              "on-task-start",
+              "on-task-complete",
+              "on-implement",
+              "on-commit",
+              "on-pr-create",
+              "on-plan-start",
+              "on-plan-complete",
+              "on-plan"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "backend",
+              "frontend",
+              "mobile",
+              "docs",
+              "devops"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 4,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "on-implement",
+              "on-triage",
+              "on-release",
+              "on-plan",
+              "on-review",
+              "on-deploy",
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "backend",
+              "frontend",
+              "mobile",
+              "devops"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 5,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": [
+    {
+      "Key": "convention/conventional-commit-format",
+      "Title": "Conventional commit format",
+      "Content": "Use conventional commit format for all commit messages: feat:, fix:, docs:, refactor:, test:, chore:. Include scope when relevant, e.g. feat(api): add user endpoint",
+      "Fields": "{\"category\":\"git\",\"commands\":null,\"convention\":{\"category\":\"git\",\"enforcement\":\"should\",\"surfaces\":[\"all\"],\"trigger\":\"on-commit\"},\"enforcement\":\"should\",\"priority\":\"should\",\"scope\":\"all\",\"status\":\"active\",\"surfaces\":[\"all\"],\"trigger\":\"on-commit\"}"
+    },
+    {
+      "Key": "convention/never-push-directly-to-main",
+      "Title": "Never push directly to main",
+      "Content": "Never commit or push directly to the main/master branch. Always use feature branches and merge via pull request.",
+      "Fields": "{\"category\":\"git\",\"commands\":null,\"convention\":{\"category\":\"git\",\"enforcement\":\"must\",\"surfaces\":[\"all\"],\"trigger\":\"on-commit\"},\"enforcement\":\"must\",\"priority\":\"must\",\"scope\":\"all\",\"status\":\"active\",\"surfaces\":[\"all\"],\"trigger\":\"on-commit\"}"
+    },
+    {
+      "Key": "convention/run-tests-before-completing-tasks",
+      "Title": "Run tests before completing tasks",
+      "Content": "Run the project's test suite before marking any task as done. If tests fail, fix them before completing the task.",
+      "Fields": "{\"category\":\"quality\",\"commands\":[\"go test ./...\",\"npm run build\",\"make install\"],\"convention\":{\"category\":\"quality\",\"commands\":[\"go test ./...\",\"npm run build\",\"make install\"],\"enforcement\":\"must\",\"surfaces\":[\"all\"],\"trigger\":\"on-task-complete\"},\"enforcement\":\"must\",\"priority\":\"must\",\"scope\":\"all\",\"status\":\"active\",\"surfaces\":[\"all\"],\"trigger\":\"on-task-complete\"}"
+    },
+    {
+      "Key": "convention/review-your-own-changes-before-pr",
+      "Title": "Review your own changes before PR",
+      "Content": "Before creating a PR, review your own diff. Check for: debug code left behind, missing error handling, unclear variable names, and unintended changes.",
+      "Fields": "{\"category\":\"quality\",\"commands\":null,\"convention\":{\"category\":\"quality\",\"enforcement\":\"should\",\"surfaces\":[\"all\"],\"trigger\":\"on-pr-create\"},\"enforcement\":\"should\",\"priority\":\"should\",\"scope\":\"all\",\"status\":\"active\",\"surfaces\":[\"all\"],\"trigger\":\"on-pr-create\"}"
+    }
+  ],
+  "Playbooks": [
+    {
+      "Key": "playbook/plan",
+      "Title": "Plan a new initiative",
+      "Content": "Co-design a new plan with the user — discuss the goal, pin down\nscope, propose a task breakdown, and create the plan item at the end.\nThis is a conversation-first playbook: every step is a checkpoint, and\nnothing gets written until the user confirms.\n\n## Arguments\n\n- `topic` (required, string OR ref) — what to plan. Accepts either:\n  - **A free-text topic** (e.g. \"API redesign\", \"OAuth migration\", \"Q3 hiring push\") — the normal \"create a new plan\" path.\n  - **A ref to an existing plan-like item** (e.g. `PLAN-5`, `IDEA-12`) — the \"elaborate this existing item into a fuller plan\" path, triggered by UI quick-actions like \"Plan this\" on a plan card. In this mode, the agent loads the existing item and works WITH the user to expand its motivation/scope/breakdown rather than starting from scratch.\n- `parent` (optional, ref) — existing IDEA, roadmap entry, or higher-level plan this reifies. Only meaningful in the \"create new\" path; ignored when the first positional is itself a ref.\n- `collection` (optional, string, default=plans) — collection to create the plan in (some workspaces use `roadmap`, `projects`, etc.). Only meaningful in the \"create new\" path.\n\n## Dispatch — new plan vs. elaborate existing\n\nDetect which mode the user invoked by inspecting the first positional:\n\n- **Looks like a ref** (matches `^[A-Z][A-Z0-9]*-\\d+$` and resolves to a real item in the workspace) → **elaborate mode**. Load the item with `pad item show <ref> --agent`, ask the user what they want to expand or clarify, and update the item via `pad item update <ref> --stdin --expected-seq <seq from that read>` with the agreed-upon body. If that conflicts, someone edited the item meanwhile: re-read it and fold the agreed changes into the current body rather than resending yours.\n- **Otherwise** → **create-new mode**. Run the full Conversation flow below to design and create a fresh plan.\n\nQuick-action prompts that invoke this playbook with a ref + title and trailing intent — e.g. `plan <REF> \"<title>\" — outline goals, deliverables, and timeline` (shortcut form `/pad plan …` in Claude Code) — are the elaborate-mode entry point; the freeform text after the title is conversational context, not extra positional args.\n\n## Pre-flight\n\nBefore opening the conversation, gather workspace context so suggestions\nare grounded in what already exists.\n\n1. **Confirm the target collection exists.** Run `pad collection list --format json`\n   and verify the `collection` argument resolves. If it doesn't, ask the user\n   which collection to use (or offer to create one) — don't guess.\n2. **Load the current dashboard.** Run `pad project dashboard --format json` to\n   see active plans, recent activity, and what's already in flight. Use this to\n   spot overlap with existing work and to time-box the proposal sensibly.\n3. **If `parent` is set, load it.** Run `pad item show <parent-ref> --agent`\n   and read the full body. The new plan should be a faithful reification of\n   the parent's intent.\n4. **Search for related items.** Run `pad item search \"<topic>\" --format json` to\n   surface ideas, docs, or prior plans that touch the same area. If a closely\n   related plan already exists, ask the user whether to extend it instead of\n   creating a new one.\n\n## Conversation\n\nWalk the user through each step. Confirm at every checkpoint — never\ncreate the plan until step 6.\n\n### 1. Discuss the goal\n\nAsk: what does success look like for this plan? Pin down the outcome,\nnot the activity. Example: \"all paying users on the new billing flow\"\nbeats \"rewrite the billing flow.\"\n\n### 2. Discuss scope\n\nTwo lists:\n- **In scope** — what this plan covers\n- **Out of scope** — what someone might reasonably expect but isn't included\n\nThe out-of-scope list is the more useful one. It prevents scope creep\nand surfaces hidden assumptions early.\n\n### 3. Surface related items\n\nReference the items found in pre-flight with `[[Item Title]]` wiki-links.\nIf the new plan supersedes an existing idea or replaces a stalled plan,\nnote that explicitly — it'll show up in the audit trail later.\n\n### 4. Propose the title\n\nFormat: short, action-oriented, name the outcome. Example: `API redesign — move auth off the v1 endpoints` is better than `API redesign` alone because the title already implies the scope.\n\nGet the user's confirmation before going further. Iterate on the title until they're happy.\n\n### 5. Propose the task breakdown\n\nList titles only — one line per task, ordered by dependency where one\nexists. Each task should be PR-sized (one branch, one meaningful unit of\nwork). If a task feels large, split it.\n\nAsk the user to approve the list in bulk OR to mark which to keep, drop,\nor merge. Don't create the tasks yet — that's the `decompose` playbook's job after the plan exists.\n\n### 6. Create the plan\n\nAssemble the body from the agreed pieces:\n\n```markdown\n## Motivation\n\n<from step 1>\n\n## Scope\n\n<from step 2 — in-scope bullets>\n\n## Out of scope\n\n<from step 2 — out-of-scope bullets>\n\n## Task breakdown\n\n<from step 5 — numbered list, titles only>\n\n## Reference\n\n<wiki-links from step 3>\n```\n\nThen create it:\n\n```bash\npad item create <collection> \"<title>\" --status planned --stdin <<EOF\n<assembled body>\nEOF\n```\n\nIf `parent` was set, attach the parent via `--parent <parent-ref>`.\n\nCapture the new plan's ref from the CLI output (e.g. `PLAN-N`).\n\n### 7. Offer next steps\n\nTwo natural follow-ups:\n\n- **Decompose now:** turn the approved breakdown into child task items. Check whether the workspace has a `decompose` playbook activated (`pad playbook list --format json`) — if so, run it on the new plan ref (shortcut `/pad decompose <new-plan-ref>` in Claude Code); otherwise create the tasks inline:\n\n  ```bash\n  pad item create task \"<task title>\" --parent <new-plan-ref> --priority <X>\n  ```\n\n  one per approved item.\n- **Decompose later:** the plan stands on its own; the breakdown lives in the body as plain text. The user can decompose anytime.\n\nDon't push — just offer and respect the answer.\n\n## Philosophy\n\n- **Conversation before creation.** Never create the plan until step 6, and never create any tasks before the user has approved the breakdown in step 5. In step 7, prefer delegating task creation to the `decompose` playbook when it's available; only fall back to inline `pad item create task` calls if the user opts in and no decompose playbook is activated.\n- **Out-of-scope is more useful than in-scope.** What you decide not to do is the harder, more valuable list.\n- **Generic across project types.** A research workspace plans an experiment; a hiring workspace plans a recruiting push; a software workspace plans a feature. The structure is the same; the vocabulary adapts via the conversation.\n- **Wiki-link related items.** `[[Title]]` references build the audit trail. Drift between sibling work surfaces here.\n",
+      "Fields": "{\"arguments\":[{\"description\":\"What to plan. Accepts either a free-text topic (e.g. \\\"API redesign\\\") for create-new mode, OR a ref like PLAN-5 / IDEA-12 to elaborate an existing item (the entry point for UI quick-actions like \\\"Plan this\\\").\",\"name\":\"topic\",\"required\":true,\"type\":\"string\"},{\"description\":\"Existing IDEA, roadmap entry, or higher-level plan this reifies. Only meaningful in create-new mode.\",\"name\":\"parent\",\"type\":\"ref\"},{\"default\":\"plans\",\"description\":\"Collection to create the plan in. Defaults to `plans`; some workspaces use `roadmap`, `projects`, etc. Only meaningful in create-new mode.\",\"name\":\"collection\",\"type\":\"string\"}],\"invocation_slug\":\"plan\",\"scope\":\"all\",\"status\":\"active\",\"trigger\":\"manual\"}"
+    },
+    {
+      "Key": "playbook/decompose",
+      "Title": "Decompose a plan into tasks",
+      "Content": "Turn a plan or spec into a set of child task items. The agent reads the\nsource item's body, proposes a task list, gets the user's approval, and\ncreates the tasks linked back to the source via `--parent`.\n\nThis is the natural follow-up to the `plan` or `spec`\nplaybook: those create the parent item with a breakdown (a plan's task\nbreakdown, or a spec's implementation plan / acceptance criteria) in the\nbody; this playbook turns that breakdown into actionable items the team\ncan claim, work, and ship.\n\n## Arguments\n\n- `target` (required, ref) — the plan or spec to decompose. Must resolve to an item in the plans-like or specs-like collection.\n- `dry-run` (flag, default=false) — propose the task list but don't create anything. Use this to iterate on the proposed breakdown without committing.\n- `collection` (optional, string, default=tasks) — collection to create child items in. Some workspaces use `bugs`, `work-items`, or domain-specific equivalents.\n\n## Pre-flight\n\n1. **Resolve the target.** Run `pad item show <target> --agent` and read the full item: its fields and its body. If the ref doesn't resolve or isn't a plan-like or spec-like item, stop and report — don't guess.\n2. **Verify the child collection exists.** Run `pad collection list --format json` and confirm the `collection` argument resolves. If it doesn't, ask the user which collection to use.\n3. **Load existing children.** Run `pad item list <collection> --parent <target> --all --format json` to see what's already linked. The source item may have been partially decomposed before — don't duplicate.\n\n## Conversation\n\n### 1. Analyze the source body\n\nRead the source item's content and identify actionable work. Look for:\n\n- An explicit `## Task breakdown`, `## Tasks`, or `## Task ordering` section (the plan shape) — these are the easy wins; each bullet/line is a task candidate.\n- An explicit `## Implementation plan` section (the spec shape) with real content — same treatment; each bullet/line is a task candidate. Treat a section that's still just the unedited placeholder text (angle-bracket instructions, no actual content) as if the heading were absent — don't propose a candidate task that's literally the placeholder.\n- No implementation plan section on a spec, or only the placeholder: fall back to `## Acceptance criteria` — one task per AC-N is a reasonable default breakdown when nothing more specific is given. Note in the proposal which ACs each task covers. Same placeholder rule applies here: an AC-N line that's still the unedited skeleton text (angle-bracket instructions, e.g. `AC-1: <a statement...>`, or a bare ellipsis, e.g. `AC-2: ...`) isn't a real criterion, don't propose a task for it. If EVERY AC-N is still a placeholder, there's nothing to decompose from either source — stop and tell the user the spec has no real acceptance criteria yet (it needs a pass through `/pad spec` or a manual edit before it can be decomposed).\n- Checklist-style bullets in the body (`- [ ] foo` or `1. foo`).\n- Scope bullets that imply work (e.g. \"Add OAuth provider config\" in a scope list is a task).\n- Dependency markers in the body (e.g. \"T1 is foundational\", \"depends on …\", \"after the migration\") — capture these for step 5.\n\n### 2. Reconcile with existing children\n\nCompare your candidate list against the existing children loaded in pre-flight. For each existing child whose title matches a candidate, drop the candidate (the work is already tracked). For each candidate without a matching existing child, keep it.\n\nIf the existing children fully cover the source item, tell the user it's already decomposed and offer to:\n- Run a status check (`pad item list <collection> --parent <target> --all`)\n- Identify any drift between the source body and the children\n- Stop without creating anything\n\n### 3. Propose the task list\n\nPresent the candidates as a numbered list. For each, include:\n\n- **Title** — short, action-oriented (one branch / one PR / one deliverable)\n- **Priority** — inferred from the source body where possible (foundational tasks → high, content/polish → medium/low)\n- **Dependency hint** — if step 1 surfaced ordering, note it (e.g. \"T2 depends on T1\")\n\nSample:\n\n```\nProposed tasks for <target-ref>:\n  1. [high]   Foundational: <T1 title>\n  2. [medium] <T2 title>           (depends on #1)\n  3. [medium] <T3 title>           (depends on #1)\n  4. [medium] <T4 title>\n  5. [low]    Closer: <T5 title>   (depends on #2, #3, #4)\n```\n\n### 4. Confirm\n\nAsk the user to approve in bulk OR mark which to keep, drop, merge, or rename. If the user wants to iterate, regenerate the list and confirm again.\n\n**If `dry-run` is true, stop here.** Report the proposed list and exit without creating any items.\n\n### 5. Create approved tasks\n\nFor each approved task, run:\n\n```bash\npad item create <collection> \"<title>\" --parent <target> --priority <X>\n```\n\nCapture each created item's ref (printed by the CLI) — you'll need them in step 6.\n\n### 6. Wire dependencies\n\nFor each ordering pair the user approved in step 3 (e.g. \"T2 depends on T1\"):\n\n```bash\npad item block <T1-ref> <T2-ref>\n```\n\nThis records the dependency so downstream queries (`pad item deps`, `pad project next`) honor the order.\n\n### 7. Report\n\nSummarize what was created:\n\n```\nDecomposed <target-ref> into 5 tasks:\n  - TASK-X — Foundational: …\n  - TASK-Y — …\n  - …\n\nDependencies wired:\n  - TASK-Y blocks TASK-Z\n  - …\n\nNext: run the ship playbook on <target-ref> to start working through them (shortcut: `/pad ship <target-ref>` in Claude Code), or open TASK-X to dive into the first task.\n```\n\n## Philosophy\n\n- **Reflect, don't invent.** The tasks should come from what the source item actually says, not from what the agent thinks work like this usually needs. If the source item is underspecified, surface that — don't paper over it with generic tasks.\n- **One unit of meaningful work per task.** What \"meaningful\" means depends on the workspace (a branch/PR for code; an interview round for hiring; a draft section for content). Check the workspace's conventions for sizing rules.\n- **Confirm before creating.** Especially in bulk operations — once 8 tasks are in the workspace, cleaning them up is a chore.\n- **Dependencies make `pad project next` smarter.** Wiring them up at decomposition time means the team gets accurate \"what to work on now\" guidance without manual triage later.\n- **Dry-run is cheap.** When the source item is large or ambiguous, run dry-run first to iterate on the breakdown before committing.\n",
+      "Fields": "{\"arguments\":[{\"description\":\"The plan or spec to decompose. Must resolve to a plan-like or spec-like item.\",\"name\":\"target\",\"required\":true,\"type\":\"ref\"},{\"default\":false,\"description\":\"Propose the task list but don't create anything. Use to iterate before committing.\",\"name\":\"dry-run\",\"type\":\"flag\"},{\"default\":\"tasks\",\"description\":\"Collection to create child items in. Defaults to `tasks`; some workspaces use `bugs`, `work-items`, etc.\",\"name\":\"collection\",\"type\":\"string\"}],\"invocation_slug\":\"decompose\",\"scope\":\"all\",\"status\":\"active\",\"trigger\":\"manual\"}"
+    }
+  ],
+  "SeedItems": null
+}
