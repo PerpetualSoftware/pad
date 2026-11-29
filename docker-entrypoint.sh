@@ -30,30 +30,41 @@ fi
 PUID="${PUID-99}"
 PGID="${PGID-100}"
 
-# Validate: must be positive integers. Rejecting 0 explicitly is critical
-# — PUID=0 (root) or PGID=0 (root group) would defeat the unprivileged-
-# user invariant the whole shim exists to enforce. Empty / non-numeric
-# also fail loudly so an operator typo doesn't silently default.
-case "$PUID" in
-    ''|*[!0-9]*)
-        echo "docker-entrypoint: PUID must be a positive integer, got '$PUID'" >&2
+# Validate canonical, bounded positive decimal integers. A padded zero
+# (00) is still root to usermod, so checking only the string 0 would defeat
+# the unprivileged-user invariant. Reject leading zeros, empty/non-numeric
+# values, and IDs above the Linux maximum (4294967295 is (uid_t)-1).
+validate_id() {
+    id_name="$1"
+    id_value="$2"
+    root_word="$3"
+    id_kind="$4"
+
+    case "$id_value" in
+        ''|*[!0-9]*)
+            echo "docker-entrypoint: $id_name must be a positive integer, got '$id_value'" >&2
+            exit 1
+            ;;
+        0*)
+            case "$id_value" in
+                *[1-9]*)
+                    echo "docker-entrypoint: $id_name must not have leading zeros, got '$id_value'" >&2
+                    ;;
+                *)
+                    echo "docker-entrypoint: $id_name=$id_value ($root_word) is rejected — set a non-zero $id_kind to keep pad unprivileged" >&2
+                    ;;
+            esac
+            exit 1
+            ;;
+    esac
+    # Short-circuit on length before any numeric comparison of the value.
+    if [ "${#id_value}" -gt 10 ] || [ "$id_value" -gt 4294967294 ]; then
+        echo "docker-entrypoint: $id_name out of range (max 4294967294), got '$id_value'" >&2
         exit 1
-        ;;
-esac
-case "$PGID" in
-    ''|*[!0-9]*)
-        echo "docker-entrypoint: PGID must be a positive integer, got '$PGID'" >&2
-        exit 1
-        ;;
-esac
-if [ "$PUID" = "0" ]; then
-    echo "docker-entrypoint: PUID=0 (root) is rejected — set a non-zero uid to keep pad unprivileged" >&2
-    exit 1
-fi
-if [ "$PGID" = "0" ]; then
-    echo "docker-entrypoint: PGID=0 (root group) is rejected — set a non-zero gid to keep pad unprivileged" >&2
-    exit 1
-fi
+    fi
+}
+validate_id PUID "$PUID" root uid
+validate_id PGID "$PGID" "root group" gid
 
 # Remap the in-image `pad` user/group only when values differ — skips
 # the noisy "id changed" log entry on every warm restart in the steady
