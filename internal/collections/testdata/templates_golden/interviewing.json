@@ -1,0 +1,570 @@
+{
+  "Name": "interviewing",
+  "Category": "people",
+  "Description": "Applications, Interviews, Companies, Contacts, Docs",
+  "Icon": "📨",
+  "Hidden": false,
+  "Collections": [
+    {
+      "Name": "Applications",
+      "Slug": "applications",
+      "Prefix": "APP",
+      "Icon": "📨",
+      "Description": "Roles you're applying to or actively interviewing for",
+      "Schema": {
+        "fields": [
+          {
+            "key": "stage",
+            "label": "Stage",
+            "type": "select",
+            "options": [
+              "researching",
+              "applied",
+              "screen",
+              "interviewing",
+              "offer",
+              "accepted",
+              "rejected",
+              "withdrawn"
+            ],
+            "terminal_options": [
+              "accepted",
+              "rejected",
+              "withdrawn"
+            ],
+            "abandoned_options": [
+              "rejected",
+              "withdrawn"
+            ],
+            "default": "researching",
+            "required": true
+          },
+          {
+            "key": "company",
+            "label": "Company",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "select",
+            "options": [
+              "referral",
+              "recruiter",
+              "cold",
+              "job-board",
+              "network",
+              "other"
+            ]
+          },
+          {
+            "key": "salary_range",
+            "label": "Salary Range",
+            "type": "text"
+          },
+          {
+            "key": "remote",
+            "label": "Remote",
+            "type": "select",
+            "options": [
+              "yes",
+              "hybrid",
+              "no"
+            ]
+          },
+          {
+            "key": "applied_date",
+            "label": "Applied Date",
+            "type": "date"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "stage",
+        "list_sort_by": "updated_at"
+      },
+      "Traits": {},
+      "SortOrder": 0,
+      "IsSystem": false
+    },
+    {
+      "Name": "Interviews",
+      "Slug": "interviews",
+      "Prefix": "INT",
+      "Icon": "🗣️",
+      "Description": "Individual interview rounds, linked to an Application",
+      "Schema": {
+        "fields": [
+          {
+            "key": "round",
+            "label": "Round",
+            "type": "select",
+            "options": [
+              "screen",
+              "technical",
+              "behavioral",
+              "onsite",
+              "final"
+            ]
+          },
+          {
+            "key": "date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "interviewer",
+            "label": "Interviewer",
+            "type": "text"
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "type": "select",
+            "options": [
+              "phone",
+              "video",
+              "onsite",
+              "take-home"
+            ]
+          },
+          {
+            "key": "prep_status",
+            "label": "Prep Status",
+            "type": "select",
+            "options": [
+              "not-started",
+              "in-progress",
+              "ready",
+              "completed"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "not-started",
+            "required": true
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "prep_status",
+        "list_sort_by": "date"
+      },
+      "Traits": {},
+      "SortOrder": 1,
+      "IsSystem": false
+    },
+    {
+      "Name": "Companies",
+      "Slug": "companies",
+      "Prefix": "CO",
+      "Icon": "🏢",
+      "Description": "Companies you're researching or interviewing with",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "interested",
+              "researching",
+              "active",
+              "closed"
+            ],
+            "terminal_options": [
+              "closed"
+            ],
+            "default": "interested"
+          },
+          {
+            "key": "industry",
+            "label": "Industry",
+            "type": "text"
+          },
+          {
+            "key": "size",
+            "label": "Size",
+            "type": "select",
+            "options": [
+              "startup",
+              "small",
+              "medium",
+              "large",
+              "enterprise"
+            ]
+          },
+          {
+            "key": "glassdoor_rating",
+            "label": "Glassdoor Rating",
+            "type": "number"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "updated_at"
+      },
+      "Traits": {},
+      "SortOrder": 2,
+      "IsSystem": false
+    },
+    {
+      "Name": "Contacts",
+      "Slug": "contacts",
+      "Prefix": "CON",
+      "Icon": "👥",
+      "Description": "People you've interacted with — referrals, recruiters, interviewers",
+      "Schema": {
+        "fields": [
+          {
+            "key": "relationship",
+            "label": "Relationship",
+            "type": "select",
+            "options": [
+              "referral",
+              "recruiter",
+              "interviewer",
+              "network",
+              "other"
+            ]
+          },
+          {
+            "key": "company",
+            "label": "Company",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "last_contact",
+            "label": "Last Contact",
+            "type": "date"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "relationship",
+        "list_sort_by": "last_contact"
+      },
+      "Traits": {},
+      "SortOrder": 3,
+      "IsSystem": false
+    },
+    {
+      "Name": "Docs",
+      "Slug": "docs",
+      "Prefix": "",
+      "Icon": "📄",
+      "Description": "Documentation, notes, and reference material",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "category",
+            "label": "Category",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "category",
+        "tracks_work": false
+      },
+      "Traits": {},
+      "SortOrder": 4,
+      "IsSystem": false
+    },
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always",
+              "on-application-submitted",
+              "on-interview-scheduled",
+              "on-interview-completed",
+              "on-stage-change",
+              "on-offer-received",
+              "on-rejection",
+              "weekly-review"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "research",
+              "applications",
+              "interviews",
+              "followups"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 5,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "on-application-submitted",
+              "on-interview-scheduled",
+              "on-interview-completed",
+              "on-stage-change",
+              "weekly-review",
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "research",
+              "applications",
+              "interviews",
+              "followups"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 6,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": [
+    {
+      "Key": "interviewing/convention/create-prep-notes-48-hours-before-each-interview",
+      "Title": "Create prep notes 48 hours before each interview",
+      "Content": "When an Interview is scheduled, create a Doc (or detailed content on the Interview item) with: the role and company context, expected questions for this round, STAR stories you'll use, and questions you'll ask them. Target 48 hours before the scheduled time so you have buffer to refine.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-interview-scheduled\",\"scope\":\"interviews\",\"priority\":\"should\"}"
+    },
+    {
+      "Key": "interviewing/convention/log-lessons-when-an-application-ends-rejected-or-withdrawn",
+      "Title": "Log lessons when an Application ends (rejected or withdrawn)",
+      "Content": "When an Application hits a terminal stage (rejected, withdrawn), add a final comment summarizing what you learned — fit signals, question types that surprised you, rapport observations. Over the search this builds a personal retro that sharpens the next pass.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-stage-change\",\"scope\":\"applications\",\"priority\":\"should\"}"
+    },
+    {
+      "Key": "interviewing/convention/send-a-thank-you-within-24-hours-of-every-interview",
+      "Title": "Send a thank-you within 24 hours of every interview",
+      "Content": "After each Interview Round completes, send a brief thank-you email to each interviewer within 24 hours. Reference something specific from the conversation. Log it on the Interview item (or a follow-up Task) so you can see at a glance who still needs one.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-interview-completed\",\"scope\":\"followups\",\"priority\":\"should\"}"
+    }
+  ],
+  "Playbooks": [
+    {
+      "Key": "interviewing/playbook/log-an-interview",
+      "Title": "Log an Interview",
+      "Content": "1. Find the Interview item (or create it as a child of the Application if you haven't already).\n2. Update prep_status to \"completed\".\n3. Add a comment on the Interview with: how you felt it went, questions they asked, questions you asked, red/green flags, follow-up items.\n4. Update the Application's stage if this interview advanced or ended the process.\n5. Send a thank-you to each interviewer within 24h. Log it as a comment on the Interview item and update the matching Contact's last_contact field to today's date.\n6. If you took away useful lessons (a question pattern, a company-specific insight), note it on the Company item so future applications there benefit.\n\n💡 Ask your AI agent to customize this playbook for your job-search workflow.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-interview-completed\",\"scope\":\"interviews\"}"
+    },
+    {
+      "Key": "interviewing/playbook/weekly-job-search-review",
+      "Title": "Weekly Job Search Review",
+      "Content": "1. List active Applications grouped by stage — where's the funnel thin? where's it thick?\n2. Flag stalled Applications — anything without a stage-change or comment in the last 10 days. Decide: follow up, give up, or wait.\n3. Review upcoming Interviews for the next 7 days — does each one have prep notes? Is any underprepared?\n4. Review recent rejections and withdrawals — pull out lessons and capture them on the relevant Company or as Docs.\n5. Look at your Contacts — is there anyone you owe a reply or update to? Any referral opportunities to pursue?\n6. Update the pipeline: add new companies to research, close dead leads, prioritize top interests.\n7. Set a couple of concrete goals for the next week (applications submitted, interviews scheduled, thank-yous sent).\n\n💡 Ask your AI agent to customize this playbook for your job-search rhythm.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"weekly-review\",\"scope\":\"all\"}"
+    },
+    {
+      "Key": "interviewing/playbook/interviewing-workspace-onboarding",
+      "Title": "Interviewing Workspace Onboarding",
+      "Content": "1. Ask the user what roles they're targeting — capture those as starter Applications (with stage=\"researching\" if they haven't applied yet).\n2. For each Application, capture the Company — create a Company item if it doesn't exist, or link by wiki-link from the Application content: [[Acme Corp]].\n3. For active Applications with scheduled interviews, add Interview items with dates and prep_status.\n4. Capture any Contacts the user wants to track — referrals, recruiters, networking connections.\n5. Review the workspace's seeded conventions (prep lead time, retros on rejections, 24h thank-yous) and confirm they fit the user's style.\n6. Suggest an initial Doc for their resume/cover-letter templates, or their STAR-story bank.\n7. Suggest agent roles — Researcher, Applier, Interviewer prep — if roles don't already exist.\n\n💡 Ask your AI agent to customize this onboarding for your own search workflow.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"manual\",\"scope\":\"all\"}"
+    }
+  ],
+  "SeedItems": [
+    {
+      "CollectionSlug": "applications",
+      "Title": "Example Application: Senior Engineer at Acme Corp",
+      "Content": "This is a seeded example. Delete or overwrite once your first real application lands.\n\nLink Company via wiki-link: [[Example Company: Acme Corp]]. Add Interview items as children when rounds are scheduled.",
+      "Fields": "{\"stage\":\"applied\",\"company\":\"Acme Corp\",\"role\":\"Senior Engineer\",\"source\":\"referral\",\"remote\":\"hybrid\",\"applied_date\":\"2026-04-01\"}"
+    },
+    {
+      "CollectionSlug": "companies",
+      "Title": "Example Company: Acme Corp",
+      "Content": "This is a seeded example. Delete or overwrite once your first real company lands.\n\nUse this item to capture research notes about a company — culture, stack, team structure, interview process — that you want available regardless of how many roles you apply to there.",
+      "Fields": "{\"status\":\"interested\",\"industry\":\"Software\",\"size\":\"medium\",\"glassdoor_rating\":4.1}"
+    }
+  ]
+}

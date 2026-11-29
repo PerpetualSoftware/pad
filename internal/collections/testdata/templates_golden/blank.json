@@ -1,0 +1,197 @@
+{
+  "Name": "blank",
+  "Category": "custom",
+  "Description": "Empty workspace — run /pad onboard to build it out",
+  "Icon": "✨",
+  "Hidden": false,
+  "Collections": [
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 0,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 1,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": null,
+  "Playbooks": null,
+  "SeedItems": null
+}

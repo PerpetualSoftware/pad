@@ -1,0 +1,534 @@
+{
+  "Name": "hiring",
+  "Category": "people",
+  "Description": "Requisitions, Candidates, Interview Loops, Feedback, Docs",
+  "Icon": "👥",
+  "Hidden": false,
+  "Collections": [
+    {
+      "Name": "Requisitions",
+      "Slug": "requisitions",
+      "Prefix": "REQ",
+      "Icon": "📋",
+      "Description": "Open roles you're hiring for",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "open",
+              "on-hold",
+              "filled",
+              "closed"
+            ],
+            "terminal_options": [
+              "filled",
+              "closed"
+            ],
+            "default": "open",
+            "required": true
+          },
+          {
+            "key": "team",
+            "label": "Team",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "Level",
+            "type": "select",
+            "options": [
+              "intern",
+              "junior",
+              "mid",
+              "senior",
+              "staff",
+              "principal"
+            ]
+          },
+          {
+            "key": "location",
+            "label": "Location",
+            "type": "text"
+          },
+          {
+            "key": "target_start",
+            "label": "Target Start",
+            "type": "date"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "target_start"
+      },
+      "Traits": {},
+      "SortOrder": 0,
+      "IsSystem": false
+    },
+    {
+      "Name": "Candidates",
+      "Slug": "candidates",
+      "Prefix": "CAND",
+      "Icon": "👤",
+      "Description": "Applicants moving through the hiring pipeline",
+      "Schema": {
+        "fields": [
+          {
+            "key": "stage",
+            "label": "Stage",
+            "type": "select",
+            "options": [
+              "sourced",
+              "applied",
+              "screen",
+              "onsite",
+              "offer",
+              "hired",
+              "rejected",
+              "withdrawn"
+            ],
+            "terminal_options": [
+              "hired",
+              "rejected",
+              "withdrawn"
+            ],
+            "abandoned_options": [
+              "rejected",
+              "withdrawn"
+            ],
+            "default": "applied",
+            "required": true
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "select",
+            "options": [
+              "inbound",
+              "referral",
+              "agency",
+              "outbound",
+              "event",
+              "other"
+            ]
+          },
+          {
+            "key": "recruiter",
+            "label": "Recruiter",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "stage",
+        "list_sort_by": "updated_at"
+      },
+      "Traits": {},
+      "SortOrder": 1,
+      "IsSystem": false
+    },
+    {
+      "Name": "Interview Loops",
+      "Slug": "interview-loops",
+      "Prefix": "LOOP",
+      "Icon": "🔁",
+      "Description": "Interview rounds scheduled for candidates",
+      "Schema": {
+        "fields": [
+          {
+            "key": "loop_type",
+            "label": "Loop Type",
+            "type": "select",
+            "options": [
+              "screen",
+              "technical",
+              "onsite",
+              "final"
+            ]
+          },
+          {
+            "key": "date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "result",
+            "label": "Result",
+            "type": "select",
+            "options": [
+              "pending",
+              "advance",
+              "hold",
+              "reject"
+            ],
+            "terminal_options": [
+              "advance",
+              "hold",
+              "reject"
+            ],
+            "default": "pending",
+            "required": true
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "result",
+        "list_sort_by": "date"
+      },
+      "Traits": {},
+      "SortOrder": 2,
+      "IsSystem": false
+    },
+    {
+      "Name": "Feedback",
+      "Slug": "feedback",
+      "Prefix": "FB",
+      "Icon": "💬",
+      "Description": "Individual interviewer feedback for each loop",
+      "Schema": {
+        "fields": [
+          {
+            "key": "interviewer",
+            "label": "Interviewer",
+            "type": "text"
+          },
+          {
+            "key": "recommendation",
+            "label": "Recommendation",
+            "type": "select",
+            "options": [
+              "strong-hire",
+              "hire",
+              "mixed",
+              "no-hire",
+              "strong-no"
+            ]
+          },
+          {
+            "key": "submitted",
+            "label": "Submitted",
+            "type": "select",
+            "options": [
+              "pending",
+              "submitted"
+            ],
+            "terminal_options": [
+              "submitted"
+            ],
+            "default": "pending",
+            "required": true
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "board_group_by": "submitted",
+        "list_sort_by": "updated_at"
+      },
+      "Traits": {},
+      "SortOrder": 3,
+      "IsSystem": false
+    },
+    {
+      "Name": "Docs",
+      "Slug": "docs",
+      "Prefix": "",
+      "Icon": "📄",
+      "Description": "Documentation, notes, and reference material",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "draft",
+              "published",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "category",
+            "label": "Category",
+            "type": "text"
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "category",
+        "tracks_work": false
+      },
+      "Traits": {},
+      "SortOrder": 4,
+      "IsSystem": false
+    },
+    {
+      "Name": "Conventions",
+      "Slug": "conventions",
+      "Prefix": "",
+      "Icon": "📏",
+      "Description": "Project rules and conventions that guide agent behavior",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "disabled"
+            ],
+            "terminal_options": [
+              "disabled"
+            ],
+            "abandoned_options": [
+              "disabled"
+            ],
+            "default": "active",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "always",
+              "on-candidate-advance",
+              "on-loop-scheduled",
+              "on-feedback-submitted",
+              "on-offer-extended",
+              "on-close-requisition"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "sourcing",
+              "screening",
+              "interviewing",
+              "offers"
+            ]
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "must",
+              "should",
+              "nice-to-have"
+            ]
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "decision_check",
+            "label": "Convention check",
+            "type": "select",
+            "options": [
+              "on",
+              "off"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "trigger",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "bodies",
+            "filter": {
+              "status": "active",
+              "trigger": "always"
+            },
+            "key": "conventions"
+          },
+          {
+            "mode": "metadata",
+            "filter": {
+              "status": "active"
+            },
+            "key": "convention_index"
+          }
+        ],
+        "artifact_kind": {
+          "kind": "convention"
+        }
+      },
+      "SortOrder": 5,
+      "IsSystem": true
+    },
+    {
+      "Name": "Playbooks",
+      "Slug": "playbooks",
+      "Prefix": "",
+      "Icon": "📘",
+      "Description": "Multi-step workflows that agents follow for specific actions",
+      "Schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "draft",
+              "deprecated"
+            ],
+            "terminal_options": [
+              "deprecated"
+            ],
+            "abandoned_options": [
+              "deprecated"
+            ],
+            "default": "draft",
+            "required": true
+          },
+          {
+            "key": "trigger",
+            "label": "When",
+            "type": "select",
+            "options": [
+              "on-candidate-advance",
+              "on-interview-scheduled",
+              "on-feedback-submitted",
+              "on-close-requisition",
+              "manual"
+            ]
+          },
+          {
+            "key": "scope",
+            "label": "Scope",
+            "type": "select",
+            "options": [
+              "all",
+              "sourcing",
+              "screening",
+              "interviewing",
+              "offers"
+            ]
+          },
+          {
+            "key": "invocation_slug",
+            "label": "Invocation slug",
+            "type": "text",
+            "pattern": "^[a-z0-9][a-z0-9-]*[a-z0-9]$",
+            "unique_scope": "workspace_collection"
+          },
+          {
+            "key": "arguments",
+            "label": "Arguments",
+            "type": "json"
+          },
+          {
+            "key": "start",
+            "label": "Session start",
+            "type": "select",
+            "options": [
+              "run",
+              "offer"
+            ]
+          }
+        ]
+      },
+      "Settings": {
+        "layout": "content-primary",
+        "default_view": "board",
+        "list_sort_by": "updated_at",
+        "list_group_by": "trigger"
+      },
+      "Traits": {
+        "bootstrap_include": [
+          {
+            "mode": "metadata",
+            "key": "playbooks"
+          }
+        ],
+        "invocation_field": "invocation_slug",
+        "artifact_kind": {
+          "kind": "playbook"
+        }
+      },
+      "SortOrder": 6,
+      "IsSystem": true
+    }
+  ],
+  "Conventions": [
+    {
+      "Key": "hiring/convention/never-paste-candidate-pii-into-comments-or-content",
+      "Title": "Never paste candidate PII into comments or content",
+      "Content": "Keep emails, phone numbers, addresses, and any identifying PII out of free-text comments and item content. Use the structured fields (candidate title, recruiter field) so access control and redaction work. If you need to record a note tied to a candidate's real identity, put it in the structured field, not prose.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"always\",\"scope\":\"all\",\"priority\":\"must\"}"
+    },
+    {
+      "Key": "hiring/convention/every-candidate-should-link-to-a-requisition",
+      "Title": "Every Candidate should link to a Requisition",
+      "Content": "Create Candidates as children of the Requisition they're being considered for. This makes the open-roles view a complete picture of who is in-flight per req and simplifies closing the req when it's filled.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"always\",\"scope\":\"sourcing\",\"priority\":\"should\"}"
+    },
+    {
+      "Key": "hiring/convention/record-debrief-outcome-within-24h-of-an-interview-loop",
+      "Title": "Record debrief outcome within 24h of an interview loop",
+      "Content": "After an Interview Loop completes, submit Feedback items for every scheduled interviewer and set the loop's result (advance/hold/reject) within 24 hours. Stale loops without a decision blur the pipeline and leave candidates hanging.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-feedback-submitted\",\"scope\":\"interviewing\",\"priority\":\"should\"}"
+    }
+  ],
+  "Playbooks": [
+    {
+      "Key": "hiring/playbook/advance-a-candidate",
+      "Title": "Advance a Candidate",
+      "Content": "1. Update the Candidate's stage field to the new stage (sourced → applied → screen → onsite → offer → hired).\n2. If the new stage introduces an interview round, create an Interview Loop as a child of the Candidate with the appropriate loop_type and a scheduled date.\n3. For each interviewer on the loop, create a Feedback item as a child of the Loop with submitted=pending. Leave recommendation blank until the interviewer records it — its allowed values are only the concrete verdicts (strong-hire/hire/mixed/no-hire/strong-no).\n4. Update the Candidate's content with a short note about the advance and why (fit notes, recruiter observations).\n5. Notify the Recruiter field's named person (outside the workspace — email, slack, etc.) that the stage changed.\n\n💡 Ask your AI agent to customize this playbook for your team's specific interview process and tooling.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"on-candidate-advance\",\"scope\":\"all\"}"
+    },
+    {
+      "Key": "hiring/playbook/hiring-workspace-onboarding",
+      "Title": "Hiring Workspace Onboarding",
+      "Content": "1. Ask the user what role they're hiring for first — capture it as a Requisition (team, level, location, target start date).\n2. Prompt them to add any Candidates already in-flight as children of the Requisition, with the right stage.\n3. For each Candidate actively interviewing, prompt to add their scheduled Interview Loops and any submitted Feedback.\n4. Review the workspace's seeded conventions — PII handling, requisition linking, 24h debriefs — and confirm the user is comfortable with them.\n5. Suggest creating agent roles for the workspace: Recruiter, Hiring Manager, Interviewer. Don't auto-create; ask.\n6. Draft a Doc capturing the team's interview rubric (or offer to import from an existing rubric if they have one).\n\n💡 Ask your AI agent to customize this playbook for your team's specific interview process and tooling.",
+      "Fields": "{\"status\":\"active\",\"trigger\":\"manual\",\"scope\":\"all\"}"
+    }
+  ],
+  "SeedItems": [
+    {
+      "CollectionSlug": "requisitions",
+      "Title": "Example Requisition: Senior Backend Engineer",
+      "Content": "This is a seeded example. Delete or overwrite once your first real requisition lands.\n\n## What we're hiring for\n\nSenior backend engineer on the Platform team. 5+ years building distributed systems. Remote-first, target start in the next quarter.",
+      "Fields": "{\"status\":\"open\",\"team\":\"Platform\",\"level\":\"senior\",\"location\":\"Remote\",\"target_start\":\"2026-07-01\"}"
+    },
+    {
+      "CollectionSlug": "candidates",
+      "Title": "Example Candidate: Alex Rivera",
+      "Content": "This is a seeded example. Delete or overwrite once your first real candidate lands.\n\nLink to the open role via parent-child: `pad item update <this-slug> --parent REQ-1` (or create with `--parent REQ-1`).",
+      "Fields": "{\"stage\":\"screen\",\"source\":\"referral\",\"recruiter\":\"Jamie Chen\"}"
+    }
+  ]
+}
