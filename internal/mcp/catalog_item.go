@@ -362,7 +362,6 @@ var padItemSchemaParams = []ParamDef{
 	{Name: "limit", Type: "number", Description: "Maximum results. For: list, backlinks, history; default 50, max 300. history returns the NEWEST N versions. starred takes no limit: at most 300, with has_more."},
 	{Name: "offset", Type: "number", Description: "Skip the first N results (paging). For: backlinks; a full backlinks page says has_more with next_offset when more exist."},
 	{Name: "sort", Type: "string", Description: "Sort field. For: list."},
-	{Name: "group_by", Type: "string", Description: "Group-by field. For: list."},
 
 	// ── Move ──
 	{Name: "target_collection", Type: "string", Description: "Destination collection slug for action=move. Required: move."},
@@ -921,6 +920,9 @@ func actionItemList(ctx context.Context, input map[string]any, env ActionEnv) (*
 	for k, v := range input {
 		out[k] = v
 	}
+
+	// Grouping is CLI presentation only; tolerate inputs from older catalogs.
+	delete(out, "group_by")
 
 	// A limit of zero or less takes the default. A fractional one is refused,
 	// not truncated (BUG-4061): 0.5 used to become 0, and so the default.

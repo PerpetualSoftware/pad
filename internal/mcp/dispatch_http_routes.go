@@ -1669,9 +1669,6 @@ func mapItemList(input map[string]any) (string, string, []byte, error) {
 	if s, _ := input["sort"].(string); s != "" {
 		add("sort", s)
 	}
-	if s, _ := input["group_by"].(string); s != "" {
-		add("group_by", s)
-	}
 	if s, _ := input["search"].(string); s != "" {
 		add("search", s)
 	}

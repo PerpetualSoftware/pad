@@ -132,7 +132,7 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 	// own reads, orders its own rows, and shows terminal items but not
 	// archived ones.
 	params.Limit, params.Offset = 0, 0
-	params.Sort, params.GroupBy = "", ""
+	params.Sort = ""
 	params.IncludeArchived, params.NonTerminal = false, false
 	params.NoContent = true
 	// The path collection is an AND on its own (ScopeCollectionID), never the

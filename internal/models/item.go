@@ -2013,7 +2013,6 @@ type ItemListParams struct {
 	// in. It replaces Sort.
 	OrderByDay     string
 	Sort           string // e.g. "priority:desc,created_at:asc"
-	GroupBy        string
 	Search         string // FTS query
 	ParentID       string
 	Tag            string
