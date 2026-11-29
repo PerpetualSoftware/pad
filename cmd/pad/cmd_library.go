@@ -452,7 +452,7 @@ in the appropriate collection (conventions or playbooks) with all fields set.`,
 				// Build fields JSON for playbook. Forward invocation_slug
 				// and arguments only when set so legacy library entries
 				// (which leave them empty) seed unchanged. Mirrors the
-				// shape ShipPlaybook() writes in templates_startup_ship.go.
+				// shape of the ship seed in templates/startup/template.json.
 				fields := map[string]interface{}{
 					"status":  "active",
 					"trigger": foundPlaybook.Trigger,
