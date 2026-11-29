@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/PerpetualSoftware/pad/internal/artifact"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
@@ -370,6 +372,40 @@ func TestStartSlot_InactiveFetchDoesNotCount(t *testing.T) {
 		t.Fatalf("activate: %d %s", rr.Code, rr.Body.String())
 	}
 	assertStartPending(t, f.bootstrap(t, startWorkerA, ""), true)
+}
+
+// The artifact format carries a fixed playbook field set without start, so
+// an import (by anyone) can never arrive designated.
+func TestStartSlot_ArtifactImportNeverCarriesStart(t *testing.T) {
+	f := newStartFixture(t)
+	data, err := artifact.Encode(artifact.Artifact{Kind: artifact.KindPlaybook, FormatVersion: artifact.FormatVersion, Title: "Imported", Fields: map[string]any{"status": "active", "start": "run"}, Body: "Steps.\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	editor := mustUser(t, f.srv, "editor-import@example.com", "importeditor", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, editor.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/v1/workspaces/"+f.ws.Slug+"/import-artifact", bytes.NewReader(data))
+	req.Header.Set("Content-Type", "text/markdown")
+	req.Header.Set("Authorization", "Bearer "+startToken(t, f.srv, editor))
+	req.RemoteAddr = "192.0.2.1:1234"
+	rr := httptest.NewRecorder()
+	f.srv.ServeHTTP(rr, req)
+	if rr.Code != 201 {
+		t.Fatalf("import: %d %s", rr.Code, rr.Body.String())
+	}
+	var resp struct {
+		Ref string `json:"ref"`
+	}
+	parseJSON(t, rr, &resp)
+	it, err := f.srv.store.ResolveItem(f.ws.ID, resp.Ref)
+	if err != nil || it == nil {
+		t.Fatalf("resolve %s: %v", resp.Ref, err)
+	}
+	if startMode(it) != "" {
+		t.Fatalf("an imported playbook arrived designated: %s", it.Fields)
+	}
 }
 
 func TestStartSlot_InactiveWarning(t *testing.T) {

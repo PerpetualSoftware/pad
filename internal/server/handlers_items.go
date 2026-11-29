@@ -917,21 +917,6 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	previousAfterWrite := input.AfterWriteTx
-	input.AfterWriteTx = func(tx *sql.Tx, created *models.Item) error {
-		currentColl, err := s.store.GetCollectionQ(tx, created.CollectionID)
-		if err != nil {
-			return err
-		}
-		if err := s.checkStartWrite(tx, r, currentColl, nil, created); err != nil {
-			return err
-		}
-		if previousAfterWrite != nil {
-			return previousAfterWrite(tx, created)
-		}
-		return nil
-	}
-
 	item, cerr := s.createItemChecked(r, workspaceID, coll, schema, input, fieldMap, parentValue, relationsRefuse)
 	if cerr != nil {
 		cerr.write(w, r)
@@ -1043,6 +1028,25 @@ const (
 )
 
 func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *models.Collection, schema models.CollectionSchema, input models.ItemCreate, fieldMap map[string]any, parentValue string, posture relationPosture) (*models.Item, *itemCreateError) {
+	// The start designation rules run inside the create transaction on
+	// every create door (the item create route, artifact import, library
+	// activation), so none of them can set start without an owner or
+	// create a second designation in one role scope.
+	previousAfterWrite := input.AfterWriteTx
+	input.AfterWriteTx = func(tx *sql.Tx, created *models.Item) error {
+		currentColl, err := s.store.GetCollectionQ(tx, created.CollectionID)
+		if err != nil {
+			return err
+		}
+		if err := s.checkStartWrite(tx, r, currentColl, nil, created); err != nil {
+			return err
+		}
+		if previousAfterWrite != nil {
+			return previousAfterWrite(tx, created)
+		}
+		return nil
+	}
+
 	// BUG-3446: a library trigger/scope a blank workspace's system collection
 	// does not list yet is added before validation, and reported below. An
 	// artifact import (relationsCarry) keeps its own clear-and-warn handling
