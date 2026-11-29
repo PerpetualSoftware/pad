@@ -226,3 +226,65 @@ func TestMigrateStartSlot_RerunKeepsOwnerClear(t *testing.T) {
 		t.Fatal("a clean rerun must write the marker")
 	}
 }
+
+// A workspace whose playbooks already carry their own start field keeps it:
+// no schema change and no item written.
+func TestMigrateStartSlot_UnrelatedStartFieldUntouched(t *testing.T) {
+	s := testStore(t)
+	ws := newTestWorkspace(t, s, "start-custom")
+	if err := s.SeedCollectionsFromTemplate(ws.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	coll, err := s.GetCollectionBySlug(ws.ID, "playbooks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema models.CollectionSchema
+	if err := json.Unmarshal([]byte(coll.Schema), &schema); err != nil {
+		t.Fatal(err)
+	}
+	fields := schema.Fields[:0]
+	for _, f := range schema.Fields {
+		if f.Key != "start" {
+			fields = append(fields, f)
+		}
+	}
+	schema.Fields = append(fields, models.FieldDef{Key: "start", Label: "Start date", Type: "text"})
+	raw, _ := json.Marshal(schema)
+	sc := string(raw)
+	if _, err := s.UpdateCollection(coll.ID, models.CollectionUpdate{Schema: &sc}); err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.CreateItem(ws.ID, coll.ID, models.ItemCreate{Title: "Legacy", Fields: `{"status":"active","trigger":"on-session-start"}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.GetCollection(coll.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPlatformSetting(startSlotMigrationMarker, ""); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.MigrateStartSlot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ItemsMarked != 0 || res.FieldsAdded != 0 || res.SkippedIncompatible != 1 {
+		t.Fatalf("result: %+v", res)
+	}
+	after, err := s.GetCollection(coll.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Schema != before.Schema {
+		t.Fatal("schema changed")
+	}
+	got, err := s.GetItem(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Seq != it.Seq || got.Fields != it.Fields {
+		t.Fatalf("item written: %s", got.Fields)
+	}
+}

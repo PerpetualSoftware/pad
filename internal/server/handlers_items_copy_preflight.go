@@ -1055,9 +1055,7 @@ func (s *Server) handleCopyItemPreflight(w http.ResponseWriter, r *http.Request)
 	// refuses it the same way (BUG-2367).
 	startCleared := false
 	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
-		_, sourceHadStart := currentFields["start"]
-		_, targetHadStart := final["start"]
-		startCleared = sourceHadStart || targetHadStart
+		startCleared = startValueSet(currentFields["start"]) || startValueSet(final["start"])
 		delete(final, "start")
 	}
 

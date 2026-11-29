@@ -17,6 +17,9 @@ type MigrateStartSlotResult struct {
 	FieldsAdded       int
 	ItemsMarked       int
 	Raced             int
+	// SkippedIncompatible counts workspaces whose playbooks already declare
+	// a start field that is not the run/offer select.
+	SkippedIncompatible int
 }
 
 // MigrateStartSlot adopts active legacy session-start playbooks once per instance.
@@ -70,12 +73,20 @@ func (s *Store) MigrateStartSlot() (*MigrateStartSlotResult, error) {
 		if err := json.Unmarshal([]byte(coll.Schema), &schema); err != nil {
 			return res, err
 		}
-		found := false
+		found, compatible := false, false
 		for _, f := range schema.Fields {
 			if f.Key == "start" {
 				found = true
+				compatible = isStartSlotField(f)
 				break
 			}
+		}
+		if found && !compatible {
+			// A workspace-defined start field of its own: its values are the
+			// owner data, so neither the schema nor any item is touched.
+			slog.Warn("start slot migration skipped: playbooks already define an unrelated start field", "workspace_id", wsID, "collection_id", coll.ID)
+			res.SkippedIncompatible++
+			continue
 		}
 		if !found {
 			schema.Fields = append(schema.Fields, collections.PlaybookStartField())
@@ -188,4 +199,18 @@ func (s *Store) migrateStartItem(it models.Item, fields string) (changed, alread
 		return false, false, err
 	}
 	return true, false, nil
+}
+
+// isStartSlotField reports whether a declared start field is the session
+// start select: type select offering both run and offer.
+func isStartSlotField(f models.FieldDef) bool {
+	if f.Type != "select" {
+		return false
+	}
+	var run, offer bool
+	for _, o := range f.Options {
+		run = run || o == "run"
+		offer = offer || o == "offer"
+	}
+	return run && offer
 }

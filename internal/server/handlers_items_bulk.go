@@ -1261,9 +1261,7 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 
 	startCleared := false
 	if isPlaybookCollection(sourceColl) || isPlaybookCollection(targetColl) {
-		_, sourceHadStart := currentFields["start"]
-		_, targetHadStart := result.Fields["start"]
-		startCleared = sourceHadStart || targetHadStart
+		startCleared = startValueSet(currentFields["start"]) || startValueSet(result.Fields["start"])
 		delete(result.Fields, "start")
 	}
 

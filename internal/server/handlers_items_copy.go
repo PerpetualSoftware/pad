@@ -596,7 +596,7 @@ func copyResult(res *store.CrossWorkspaceCopyResult, src, dst CrossWorkspaceAcce
 		ArchiveSource: input.ArchiveSource,
 		Item:          res.Item,
 		Warnings: ItemCopyResultWarnings{
-			StartCleared:         (isPlaybookCollection(res.SourceCollection) || isPlaybookCollection(res.TargetCollection)) && (startMode(res.Source) != "" || input.FieldOverrides["start"] != nil),
+			StartCleared:         (isPlaybookCollection(res.SourceCollection) || isPlaybookCollection(res.TargetCollection)) && (startMode(res.Source) != "" || startValueSet(input.FieldOverrides["start"])),
 			DroppedFields:        nonNilStrings(res.DroppedFields),
 			NotUnique:            res.NotUnique,
 			DroppedAssignee:      res.DroppedAssignee,

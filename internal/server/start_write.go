@@ -93,3 +93,10 @@ func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
 	}
 	return s.checkStartWrite(s.store.Q(), r, coll, nil, item)
 }
+
+// startValueSet is the one rule for "this carried a designation": a non-empty
+// string. An empty start is no designation, so dropping it clears nothing.
+func startValueSet(v any) bool {
+	s, _ := v.(string)
+	return s != ""
+}
