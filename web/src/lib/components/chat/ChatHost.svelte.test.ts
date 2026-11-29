@@ -86,6 +86,18 @@ class FakeIO {
 }
 const live = $state({ chatOn: true });
 
+import { kb } from '$lib/chat/uiKeyboard.fixture.svelte';
+vi.mock('$lib/stores/ui.svelte', async (orig) => {
+	const actual = await orig<typeof import('$lib/stores/ui.svelte')>();
+	return {
+		...actual,
+		uiStore: new Proxy(actual.uiStore, {
+			get: (t, k) =>
+				k === 'isMobile' ? kb.mobile : k === 'keyboardVisible' ? kb.visible : Reflect.get(t, k)
+		})
+	};
+});
+
 import ChatHost from './ChatHost.svelte';
 import { page } from '$app/state';
 import { chatInbox } from '$lib/stores/chatInbox.svelte';
@@ -151,6 +163,8 @@ function setWidth(w: number) {
 }
 
 beforeEach(() => {
+	kb.visible = false;
+	kb.mobile = false;
 	for (const f of [h.getConversation, h.markRead, h.listMessages, h.listConversations, h.sessions, h.goto, h.resync, h.onNavigate]) f.mockReset();
 	live.chatOn = true;
 	h.listConversations.mockResolvedValue({ conversations: [conv(3)], unread_total: 0 });
@@ -173,12 +187,45 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	kb.visible = false;
+	Reflect.deleteProperty(window, 'visualViewport');
 	__resetCoveredPageForTests();
 	_resetEscapeStackForTests();
 	__resetChatSurfaceForTests();
 	chatInbox.stopPresence();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
+});
+
+describe('the non-phone host and the keyboard', () => {
+	it.each([
+		['docked', 1600],
+		['drawer', 1100]
+	] as const)('fits the %s panel while the keyboard is up and clears the fit when down', async (mode, width) => {
+		const vv = Object.assign(new EventTarget(), { height: 800, offsetTop: 0 });
+		Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+		setWidth(width);
+		openAt('/messages/3');
+		const { container } = render(ChatHost);
+		await settle();
+		const panel = container.querySelector<HTMLElement>(`.chat-panel.${mode}`)!;
+		expect(panel).not.toBeNull();
+		expect(panel.style.top).toBe('');
+		expect(panel.style.height).toBe('');
+		expect(panel.style.bottom).toBe('');
+		vv.height = 430;
+		vv.offsetTop = 12;
+		kb.visible = true;
+		await settle();
+		expect(panel.style.top).toBe('12px');
+		expect(panel.style.height).toBe('430px');
+		expect(panel.style.bottom).toBe('auto');
+		kb.visible = false;
+		await settle();
+		expect(panel.style.top).toBe('');
+		expect(panel.style.height).toBe('');
+		expect(panel.style.bottom).toBe('');
+	});
 });
 
 describe('a closed host', () => {

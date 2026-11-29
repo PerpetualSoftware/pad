@@ -210,6 +210,9 @@
 		class="chat-panel"
 		class:docked
 		class:drawer
+		style:top={fit.box ? `${fit.box.top}px` : undefined}
+		style:height={fit.box ? `${fit.box.height}px` : undefined}
+		style:bottom={fit.box ? 'auto' : undefined}
 		data-chat-host
 		role={docked ? 'complementary' : 'dialog'}
 		aria-modal={docked ? undefined : 'true'}
