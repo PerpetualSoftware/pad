@@ -291,9 +291,15 @@ func (s *Store) ProvisionAppInstall(req ProvisionRequest, derive ProvisionDerive
 			// already refused unless its holder is uninstalled. Items' and
 			// comments' via_app stay as written: they are
 			// attribution, not ownership.
-			var id string
-			if err := tx.QueryRow(s.q(`SELECT id FROM collections WHERE workspace_id = ? AND slug = ?`), req.WorkspaceID, c.Slug).Scan(&id); err != nil {
+			var id, traitsJSON string
+			if err := tx.QueryRow(s.q(`SELECT id, traits FROM collections WHERE workspace_id = ? AND slug = ?`), req.WorkspaceID, c.Slug).Scan(&id, &traitsJSON); err != nil {
 				return nil, fmt.Errorf("provision app: adopt %q: %w", c.Slug, err)
+			}
+			// TASK-4920: a companion never declares the playbook kind. The
+			// trait update refuses it while an install holds the row; this
+			// refuses a row that got it anyway before a reinstall adopts it.
+			if t, perr := models.ParseCollectionTraits(traitsJSON); perr == nil && t.ArtifactKind != nil && t.ArtifactKind.Kind == "playbook" {
+				return nil, &ProvisionConflictError{Collection: c.Key, Field: "traits", Detail: fmt.Sprintf("the collection %q declares artifact_kind \"playbook\"; an app companion collection cannot", c.Slug)}
 			}
 			if _, err := tx.Exec(s.q(`UPDATE collections SET via_app = ? WHERE id = ?`), installID, id); err != nil {
 				return nil, fmt.Errorf("provision app: adopt %q: %w", c.Slug, err)

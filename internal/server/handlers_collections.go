@@ -479,6 +479,21 @@ func (s *Server) handleUpdateCollection(w http.ResponseWriter, r *http.Request) 
 			input.Traits = &canon
 			updateCollapsed = []string{key}
 		}
+		// TASK-4920: an app companion cannot become the playbook kind, which
+		// would put an app's collection on the session-start path. The
+		// holder is checked in any install state: an orphaned companion is
+		// one a reinstall adopts.
+		if t, perr := models.ParseCollectionTraits(*input.Traits); perr == nil && t.ArtifactKind != nil && t.ArtifactKind.Kind == "playbook" {
+			owners, oerr := s.store.CollectionSlugOwners(workspaceID, []string{coll.Slug})
+			if oerr != nil {
+				writeInternalError(w, oerr)
+				return
+			}
+			if owners[coll.Slug].InstallID != "" {
+				writeError(w, http.StatusConflict, "conflict", fmt.Sprintf("collection %q belongs to an app; an app companion collection cannot declare artifact_kind \"playbook\"", coll.Slug))
+				return
+			}
+		}
 		if err := s.checkTraitConflicts(workspaceID, *input.Traits, coll.ID); err != nil {
 			writeError(w, http.StatusConflict, "conflict", err.Error())
 			return
