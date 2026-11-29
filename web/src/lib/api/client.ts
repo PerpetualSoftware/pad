@@ -927,19 +927,19 @@ function loginReturnHref(): string {
 const AUTH_FORM_401_PATHS = new Set(['/auth/login', '/auth/register', '/auth/2fa/login-verify']);
 
 /**
- * AUTHENTICATED credential-reconfirmation endpoints (TASK-1962). Unlike the
- * auth-form paths above, these sit BEHIND RequireAuth, so a 401 is
- * ambiguous: it can mean either a wrong second factor (e.g.
- * `totp_invalid` — must surface verbatim so the user can retry inline) OR
- * a genuinely expired session (`unauthorized` — must redirect to /login
- * like every other endpoint). We disambiguate on the error CODE below: a
- * non-`unauthorized` 401 body is a credential failure and is thrown
- * verbatim; an `unauthorized` (or bodyless) 401 falls through to the
- * standard redirect. `/auth/delete-account`'s wrong-password case is a 403
- * and its billing/partial-delete failures are 500s, so `totp_invalid` is
- * the only 401 that needs this treatment.
+ * Authenticated credential-reconfirmation endpoints (TASK-1962) sit behind
+ * RequireAuth, so a 401 is either the endpoint's own wrong-credential answer
+ * or a session failure from the auth middleware. Only the codes listed per
+ * path are thrown verbatim so the form can show them inline. Any other code,
+ * including `unauthorized`, `session_ua_changed`, and `session_ip_changed`,
+ * redirects to /login like every other endpoint, as does a missing or
+ * unparsable body. `/auth/delete-account`'s wrong-password case is a 403 and
+ * its billing/partial-delete failures are 500s.
  */
-const CREDENTIAL_RECONFIRM_401_PATHS = new Set(['/auth/delete-account']);
+const CREDENTIAL_RECONFIRM_401_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+	['/auth/delete-account', new Set(['totp_invalid'])],
+	['/auth/2fa/verify', new Set(['invalid_code'])],
+]);
 
 /**
  * The longest one `request()` attempt may take, headers and body, before it is
@@ -1165,15 +1165,14 @@ async function requestAttempt<T>(
 			if (body?.error) throw new PadApiError(body.error);
 			throw new PadApiError({ code: 'unauthorized', message: 'Authentication failed' });
 		}
-		// Credential-reconfirmation endpoints: surface a wrong-second-factor
-		// 401 verbatim, but let a genuine session-expiry `unauthorized` 401
-		// fall through to the redirect below (see CREDENTIAL_RECONFIRM_401_PATHS).
-		if (CREDENTIAL_RECONFIRM_401_PATHS.has(barePath)) {
+		// Only each endpoint's listed wrong-credential codes surface inline;
+		// all other 401s fall through to the standard session-failure redirect.
+		const credentialCodes = CREDENTIAL_RECONFIRM_401_CODES.get(barePath);
+		if (credentialCodes) {
 			const body = await resp.json().catch(() => null);
-			if (body?.error && body.error.code !== 'unauthorized') {
+			if (body?.error && credentialCodes.has(body.error.code)) {
 				throw new PadApiError(body.error);
 			}
-			// else: expired session — continue to the standard redirect.
 		}
 		// Redirect to login page (avoid infinite loop), preserving the
 		// current location as a return-to target so a genuine session

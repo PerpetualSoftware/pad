@@ -185,6 +185,124 @@ describe('api client 401 handling (BUG-1929)', () => {
 	});
 });
 
+describe('credential-reconfirmation 401 handling (BUG-3688, BUG-4909)', () => {
+	beforeEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('surfaces invalid_code from /auth/2fa/verify inline', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, {
+			error: { code: 'invalid_code', message: 'Invalid TOTP code. Please try again.' },
+		});
+
+		await expect(api.auth.totp.verify('000000', 'secret')).rejects.toMatchObject({
+			code: 'invalid_code',
+			message: 'Invalid TOTP code. Please try again.',
+		});
+		expect(win.location.href).toBe('');
+	});
+
+	it('redirects unauthorized from /auth/2fa/verify', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, { error: { code: 'unauthorized', message: 'Not logged in' } });
+
+		await expect(api.auth.totp.verify('000000', 'secret')).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+
+	it('redirects session_ip_changed from /auth/2fa/verify', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, {
+			error: { code: 'session_ip_changed', message: 'Session IP changed — please log in again.' },
+		});
+
+		await expect(api.auth.totp.verify('000000', 'secret')).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+
+	it('surfaces totp_invalid from /auth/delete-account inline', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, { error: { code: 'totp_invalid', message: 'Invalid 2FA code' } });
+
+		await expect(api.auth.deleteAccount({ totp_code: '000000' })).rejects.toMatchObject({
+			code: 'totp_invalid',
+			message: 'Invalid 2FA code',
+		});
+		expect(win.location.href).toBe('');
+	});
+
+	it('redirects session_ua_changed from /auth/delete-account', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, {
+			error: { code: 'session_ua_changed', message: 'Session client changed — please log in again.' },
+		});
+
+		await expect(api.auth.deleteAccount({ totp_code: '000000' })).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+
+	it('redirects credentials_changed from /auth/delete-account', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, {
+			error: { code: 'credentials_changed', message: 'Credentials changed — please log in again.' },
+		});
+
+		await expect(api.auth.deleteAccount({ totp_code: '000000' })).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+
+	it('redirects a 401 with an empty body from /auth/delete-account', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, {});
+
+		await expect(api.auth.deleteAccount({ totp_code: '000000' })).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+
+	it('redirects totp_invalid from /auth/2fa/verify because it belongs to another path', async () => {
+		const win = stubWindow('/settings/account', '?tab=security');
+		mockFetchOnce(401, { error: { code: 'totp_invalid', message: 'Invalid 2FA code' } });
+
+		await expect(api.auth.totp.verify('000000', 'secret')).rejects.toMatchObject({
+			code: 'unauthorized',
+			message: 'Authentication required',
+		});
+		expect(win.location.href).toBe(
+			`/login?redirect=${encodeURIComponent('/settings/account?tab=security')}`
+		);
+	});
+});
+
 // ── 429 / Retry-After handling (TASK-2026) ──────────────────────────────────
 
 /**
