@@ -1,0 +1,1 @@
+After each Interview Round completes, send a brief thank-you email to each interviewer within 24 hours. Reference something specific from the conversation. Log it on the Interview item (or a follow-up Task) so you can see at a glance who still needs one.

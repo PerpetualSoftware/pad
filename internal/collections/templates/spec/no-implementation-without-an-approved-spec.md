@@ -1,0 +1,1 @@
+Before implementing, load the governing SPEC-N and confirm its status is `approved` (or `implemented`, for follow-up work against an already-shipped spec). If the relevant behavior isn't covered by an approved spec yet, stop and draft one first (`/pad spec`) — don't implement against a draft or in-review spec, its acceptance criteria can still change out from under you.

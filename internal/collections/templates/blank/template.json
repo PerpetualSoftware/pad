@@ -1,0 +1,29 @@
+{
+  "name": "blank",
+  "category": "custom",
+  "description": "Empty workspace — run /pad onboard to build it out",
+  "icon": "✨",
+  "hidden": false,
+  "collections": [
+    {
+      "use": "conventions",
+      "sort_order": 0,
+      "triggers": [
+        "always"
+      ],
+      "scopes": [
+        "all"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 1,
+      "triggers": [
+        "manual"
+      ],
+      "scopes": [
+        "all"
+      ]
+    }
+  ]
+}

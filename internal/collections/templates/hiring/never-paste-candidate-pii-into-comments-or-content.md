@@ -1,0 +1,1 @@
+Keep emails, phone numbers, addresses, and any identifying PII out of free-text comments and item content. Use the structured fields (candidate title, recruiter field) so access control and redaction work. If you need to record a note tied to a candidate's real identity, put it in the structured field, not prose.

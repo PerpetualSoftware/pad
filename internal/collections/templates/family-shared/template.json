@@ -1,0 +1,199 @@
+{
+  "name": "family-shared",
+  "category": "custom",
+  "description": "Household lists: groceries, events, to-dos, notes",
+  "icon": "🏠",
+  "hidden": true,
+  "collections": [
+    {
+      "name": "Groceries",
+      "slug": "groceries",
+      "prefix": "GROC",
+      "icon": "🛒",
+      "description": "Things to buy",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "needed",
+              "got"
+            ],
+            "terminal_options": [
+              "got"
+            ],
+            "default": "needed",
+            "required": true
+          },
+          {
+            "key": "store",
+            "label": "Store",
+            "type": "select",
+            "options": [
+              "Either",
+              "Costco",
+              "Big Y"
+            ],
+            "default": "Either",
+            "required": true
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "created_at",
+        "list_group_by": "store"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Events",
+      "slug": "events",
+      "prefix": "EVT",
+      "icon": "📅",
+      "description": "Appointments, outings and other dated plans",
+      "sort_order": 1,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "upcoming",
+              "done",
+              "cancelled"
+            ],
+            "terminal_options": [
+              "done",
+              "cancelled"
+            ],
+            "abandoned_options": [
+              "cancelled"
+            ],
+            "default": "upcoming",
+            "required": true
+          },
+          {
+            "key": "due_date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "ends_on",
+            "label": "End date",
+            "type": "date"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "due_date"
+      },
+      "traits": {}
+    },
+    {
+      "name": "To do",
+      "slug": "todo",
+      "prefix": "TODO",
+      "icon": "✅",
+      "description": "Things to get done",
+      "sort_order": 2,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "open",
+              "done",
+              "cancelled"
+            ],
+            "terminal_options": [
+              "done",
+              "cancelled"
+            ],
+            "abandoned_options": [
+              "cancelled"
+            ],
+            "default": "open",
+            "required": true
+          },
+          {
+            "key": "due_date",
+            "label": "Due date",
+            "type": "date"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "due_date"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Notes",
+      "slug": "notes",
+      "prefix": "NOTE",
+      "icon": "📝",
+      "description": "Notes, lists and anything worth keeping",
+      "sort_order": 3,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "active",
+              "archived"
+            ],
+            "terminal_options": [
+              "archived"
+            ],
+            "default": "active",
+            "required": true
+          }
+        ]
+      },
+      "settings": {
+        "layout": "content-primary",
+        "default_view": "list",
+        "board_group_by": "status",
+        "list_sort_by": "updated_at"
+      },
+      "traits": {}
+    },
+    {
+      "use": "conventions",
+      "sort_order": 4,
+      "triggers": [
+        "always"
+      ],
+      "scopes": [
+        "all"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 5,
+      "triggers": [
+        "manual"
+      ],
+      "scopes": [
+        "all"
+      ]
+    }
+  ]
+}

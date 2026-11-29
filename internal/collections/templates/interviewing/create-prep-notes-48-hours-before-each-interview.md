@@ -1,0 +1,1 @@
+When an Interview is scheduled, create a Doc (or detailed content on the Interview item) with: the role and company context, expected questions for this round, STAR stories you'll use, and questions you'll ask them. Target 48 hours before the scheduled time so you have buffer to refine.

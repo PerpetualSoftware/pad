@@ -298,32 +298,6 @@ func reference() *bool {
 	return &v
 }
 
-// softwareStarterConventionTitles names the library conventions that ship in
-// the software templates' starter pack. This is a deliberately small, safe
-// subset — the full library remains available for interactive activation
-// during onboarding.
-var softwareStarterConventionTitles = []string{
-	"Conventional commit format",
-	"Never push directly to main",
-	"Run tests before completing tasks",
-	"Review your own changes before PR",
-}
-
-// softwareStarterPlaybookTitles names the library playbooks that ship in the
-// software templates' starter pack.
-//
-// PLAN-1397's invokable-first overhaul (TASK-1403) retired the
-// pre-PLAN-1377 trigger-only entries ("Implementation Workflow",
-// "Code Review Process", etc.) from the library. The replacements are
-// the invokable workflow trio. `startup` separately prepends `ship`
-// (templates.go:~440), so we list `plan` and `decompose` here — every
-// software workspace gets the three together without duplicating the
-// `ship` seed for startup specifically.
-var softwareStarterPlaybookTitles = []string{
-	"Plan a new initiative",
-	"Decompose a plan into tasks",
-}
-
 // seedConventionFromLibrary converts a LibraryConvention into a SeedConvention.
 //
 // Its fields are LibraryConventionFields, the blob library ACTIVATION stores
@@ -367,8 +341,7 @@ func LibraryConventionFields(c LibraryConvention) string {
 // seedPlaybookFromLibrary converts a LibraryPlaybook into a SeedPlaybook.
 //
 // InvocationSlug and Arguments are forwarded into the seeded item's
-// Fields JSON only when set, mirroring ShipPlaybook()'s shape
-// (templates_startup_ship.go::ShipPlaybook). Library entries that
+// Fields JSON only when set, matching the seeded ship playbook. Entries that
 // leave them empty produce the legacy trigger-only field set, so
 // activation behavior is backward-compatible.
 func seedPlaybookFromLibrary(p LibraryPlaybook) SeedPlaybook {
@@ -408,28 +381,15 @@ func LibraryPlaybookFields(p LibraryPlaybook) string {
 }
 
 // SoftwareStarterConventions returns the curated convention seed pack for
-// software workspaces. Titles are pulled from ConventionLibrary so the text
-// stays in sync with the library automatically.
+// software workspaces, with a fresh slice for the caller.
 func SoftwareStarterConventions() []SeedConvention {
-	out := make([]SeedConvention, 0, len(softwareStarterConventionTitles))
-	for _, title := range softwareStarterConventionTitles {
-		if c := GetLibraryConvention(title); c != nil {
-			out = append(out, seedConventionFromLibrary(*c))
-		}
-	}
-	return out
+	return append([]SeedConvention(nil), GetTemplate("scrum").Conventions...)
 }
 
 // SoftwareStarterPlaybooks returns the curated playbook seed pack for software
-// workspaces.
+// workspaces, with a fresh slice for the caller.
 func SoftwareStarterPlaybooks() []SeedPlaybook {
-	out := make([]SeedPlaybook, 0, len(softwareStarterPlaybookTitles))
-	for _, title := range softwareStarterPlaybookTitles {
-		if p := GetLibraryPlaybook(title); p != nil {
-			out = append(out, seedPlaybookFromLibrary(*p))
-		}
-	}
-	return out
+	return append([]SeedPlaybook(nil), GetTemplate("scrum").Playbooks...)
 }
 
 // Software-domain defaults for the Conventions and Playbooks collections.
@@ -455,6 +415,27 @@ var (
 	SpecConventionScopes   = SoftwareConventionScopes
 	SpecPlaybookTriggers   = append(copyStrings(SoftwarePlaybookTriggers), "on-spec-draft", "on-spec-approve", "on-spec-change")
 	SpecPlaybookScopes     = SoftwarePlaybookScopes
+)
+
+var (
+	HiringConventionTriggers = []string{"always", "on-candidate-advance", "on-loop-scheduled", "on-feedback-submitted", "on-offer-extended", "on-close-requisition"}
+	HiringConventionScopes   = []string{"all", "sourcing", "screening", "interviewing", "offers"}
+	HiringPlaybookTriggers   = []string{"on-candidate-advance", "on-interview-scheduled", "on-feedback-submitted", "on-close-requisition", "manual"}
+	HiringPlaybookScopes     = []string{"all", "sourcing", "screening", "interviewing", "offers"}
+)
+
+var (
+	InterviewingConventionTriggers = []string{"always", "on-application-submitted", "on-interview-scheduled", "on-interview-completed", "on-stage-change", "on-offer-received", "on-rejection", "weekly-review"}
+	InterviewingConventionScopes   = []string{"all", "research", "applications", "interviews", "followups"}
+	InterviewingPlaybookTriggers   = []string{"on-application-submitted", "on-interview-scheduled", "on-interview-completed", "on-stage-change", "weekly-review", "manual"}
+	InterviewingPlaybookScopes     = []string{"all", "research", "applications", "interviews", "followups"}
+)
+
+var (
+	BlankConventionTriggers = []string{"always"}
+	BlankConventionScopes   = []string{"all"}
+	BlankPlaybookTriggers   = []string{"manual"}
+	BlankPlaybookScopes     = []string{"all"}
 )
 
 // PlaybookInvocationSlugPattern is the canonical regex for playbook
@@ -680,488 +661,7 @@ func playbooksCollection(sortOrder int, triggerOptions, scopeOptions []string) D
 }
 
 // templates holds all registered workspace templates.
-var templates = []WorkspaceTemplate{
-	{
-		Name:        "startup",
-		Category:    CategorySoftware,
-		Description: "Tasks, Ideas, Plans, Docs, Conventions, Playbooks",
-		Icon:        "\U0001F680", // 🚀
-		Collections: Defaults(),
-		// PLAN-1496 / TASK-1501: the IDEA-1/PLAN-2/TASK-3/DOC-4
-		// first-person-future-self seed-item pattern retired in favor
-		// of the /pad onboard playbook (TASK-1499 + TASK-1500). The
-		// onboard playbook is auto-seeded into every workspace and
-		// drives the interview the seed items used to suggest.
-		Conventions: SoftwareStarterConventions(),
-		// Startup ships the generic ship playbook on top of the shared
-		// software starter pack (Implementation Workflow, Code Review
-		// Process). It's the headline example of PLAN-1377's invocation
-		// model: a real, /pad-invocable procedure rather than a passive
-		// checklist. See ShipPlaybook for the de-personalization details.
-		Playbooks: append([]SeedPlaybook{ShipPlaybook()}, SoftwareStarterPlaybooks()...),
-	},
-	{
-		Name:        "scrum",
-		Category:    CategorySoftware,
-		Description: "Backlog, Sprints, Bugs, Docs, Conventions, Playbooks",
-		Icon:        "\U0001F3C3", // 🏃
-		Collections: []DefaultCollection{
-			{
-				Name:        "Backlog",
-				Slug:        "backlog",
-				Prefix:      "BACK", // explicit so DerivePrefix doesn't yield "BACKL"
-				Icon:        "\U0001F4CB",
-				Description: "Product backlog items for sprint planning",
-				SortOrder:   0,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:             "status",
-							Label:           "Status",
-							Type:            "select",
-							Options:         []string{"new", "ready", "in_sprint", "done"},
-							TerminalOptions: []string{"done"},
-							Default:         "new",
-							Required:        true,
-						},
-						{
-							Key:     "priority",
-							Label:   "Priority",
-							Type:    "select",
-							Options: []string{"low", "medium", "high", "critical"},
-							Default: "medium",
-						},
-						{
-							Key:   "points",
-							Label: "Points",
-							Type:  "number",
-						},
-						{
-							Key:   "sprint",
-							Label: "Sprint",
-							Type:  "text",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:       "fields-primary",
-					DefaultView:  "board",
-					BoardGroupBy: "status",
-					ListSortBy:   "priority",
-				},
-			},
-			{
-				Name:        "Sprints",
-				Slug:        "sprints",
-				Prefix:      "SPRINT", // explicit so DerivePrefix doesn't yield "SPRIN"
-				Icon:        "\U0001F3C3",
-				Description: "Sprint cycles with goals and timelines",
-				SortOrder:   1,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:             "status",
-							Label:           "Status",
-							Type:            "select",
-							Options:         []string{"planning", "active", "completed"},
-							TerminalOptions: []string{"completed"},
-							Default:         "planning",
-							Required:        true,
-						},
-						{
-							Key:   "start_date",
-							Label: "Start Date",
-							Type:  "date",
-						},
-						{
-							Key:   "end_date",
-							Label: "End Date",
-							Type:  "date",
-						},
-						{
-							Key:   "goal",
-							Label: "Goal",
-							Type:  "text",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:       "balanced",
-					DefaultView:  "board",
-					BoardGroupBy: "status",
-					ListSortBy:   "start_date",
-				},
-			},
-			{
-				Name:        "Bugs",
-				Slug:        "bugs",
-				Icon:        "\U0001F41B",
-				Description: "Track and triage bugs and defects",
-				SortOrder:   2,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:              "status",
-							Label:            "Status",
-							Type:             "select",
-							Options:          []string{"new", "triaged", "fixing", "resolved", "wontfix"},
-							TerminalOptions:  []string{"resolved", "wontfix"},
-							AbandonedOptions: []string{"wontfix"},
-							Default:          "new",
-							Required:         true,
-						},
-						{
-							Key:     "severity",
-							Label:   "Severity",
-							Type:    "select",
-							Options: []string{"low", "medium", "high", "critical"},
-							Default: "medium",
-						},
-						{
-							Key:   "component",
-							Label: "Component",
-							Type:  "text",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:       "fields-primary",
-					DefaultView:  "board",
-					BoardGroupBy: "status",
-					ListSortBy:   "severity",
-				},
-			},
-			docsCollection(3),
-			conventionsCollection(4, SoftwareConventionTriggers, SoftwareConventionScopes),
-			playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes),
-		},
-		// PLAN-1496 / TASK-1501: scrum's BACK-1/SPRINT-2/BUG-3/DOC-4
-		// onboarding seeds retired in favor of /pad onboard.
-		Conventions: SoftwareStarterConventions(),
-		Playbooks:   SoftwareStarterPlaybooks(),
-	},
-	{
-		Name:        "product",
-		Category:    CategorySoftware,
-		Description: "Features, Feedback, Roadmap Items, Docs, Conventions, Playbooks",
-		Icon:        "\U0001F4E6", // 📦
-		Collections: []DefaultCollection{
-			{
-				Name:        "Features",
-				Slug:        "features",
-				Prefix:      "FEAT", // explicit so DerivePrefix doesn't yield "FEATU"
-				Icon:        "\u2728",
-				Description: "Track feature development from proposal to launch",
-				SortOrder:   0,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:             "status",
-							Label:           "Status",
-							Type:            "select",
-							Options:         []string{"proposed", "researching", "planned", "building", "shipped"},
-							TerminalOptions: []string{"shipped"},
-							Default:         "proposed",
-							Required:        true,
-						},
-						{
-							Key:     "priority",
-							Label:   "Priority",
-							Type:    "select",
-							Options: []string{"low", "medium", "high", "critical"},
-							Default: "medium",
-						},
-						{
-							Key:   "owner",
-							Label: "Owner",
-							Type:  "text",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:       "fields-primary",
-					DefaultView:  "board",
-					BoardGroupBy: "status",
-					ListSortBy:   "priority",
-				},
-			},
-			{
-				Name:        "Feedback",
-				Slug:        "feedback",
-				Prefix:      "FB", // explicit so DerivePrefix doesn't yield "FEEDB". Same prefix as hiring's Feedback collection — fine since templates never coexist in a single workspace.
-				Icon:        "\U0001F4AC",
-				Description: "Collect and prioritize user feedback",
-				SortOrder:   1,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:             "status",
-							Label:           "Status",
-							Type:            "select",
-							Options:         []string{"new", "reviewed", "planned", "shipped"},
-							TerminalOptions: []string{"shipped"},
-							Default:         "new",
-							Required:        true,
-						},
-						{
-							Key:   "source",
-							Label: "Source",
-							Type:  "text",
-						},
-						{
-							Key:   "customer",
-							Label: "Customer",
-							Type:  "text",
-						},
-						{
-							Key:     "impact",
-							Label:   "Impact",
-							Type:    "select",
-							Options: []string{"low", "medium", "high"},
-							Default: "medium",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:      "balanced",
-					DefaultView: "board",
-					ListSortBy:  "created_at",
-					ListGroupBy: "status",
-				},
-			},
-			{
-				Name:        "Roadmap Items",
-				Slug:        "roadmap-items",
-				Prefix:      "ROAD", // explicit so DerivePrefix doesn't yield the multi-word "RI" initials
-				Icon:        "\U0001F5FA\uFE0F",
-				Description: "Plan and communicate product direction",
-				SortOrder:   2,
-				Schema: models.CollectionSchema{
-					Fields: []models.FieldDef{
-						{
-							Key:             "status",
-							Label:           "Status",
-							Type:            "select",
-							Options:         []string{"planned", "in_progress", "completed"},
-							TerminalOptions: []string{"completed"},
-							Default:         "planned",
-							Required:        true,
-						},
-						{
-							Key:   "quarter",
-							Label: "Quarter",
-							Type:  "text",
-						},
-						{
-							Key:   "team",
-							Label: "Team",
-							Type:  "text",
-						},
-					},
-				},
-				Settings: models.CollectionSettings{
-					Layout:       "balanced",
-					DefaultView:  "board",
-					BoardGroupBy: "status",
-					ListSortBy:   "quarter",
-				},
-			},
-			docsCollection(3),
-			conventionsCollection(4, SoftwareConventionTriggers, SoftwareConventionScopes),
-			playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes),
-		},
-		// PLAN-1496 / TASK-1501: product's FEAT-1/FB-2/ROAD-3/DOC-4
-		// onboarding seeds retired in favor of /pad onboard.
-		Conventions: SoftwareStarterConventions(),
-		Playbooks:   SoftwareStarterPlaybooks(),
-	},
-	hiringTemplate(),
-	interviewingTemplate(),
-	specTemplate(),
-	{
-		// blank — minimal entry-point for the /pad onboard playbook
-		// flow (PLAN-1496 / TASK-1498; originally IDEA-1479).
-		//
-		// Ships only the two SYSTEM collections (Conventions,
-		// Playbooks) — infrastructure the rest of the pipeline
-		// assumes exists (bootstrap surfaces them, the convention
-		// loader queries them, the onboard playbook itself lives in
-		// `playbooks`). No user-facing collections, no seeded
-		// conventions, no seeded playbooks, no sample items.
-		//
-		// Trigger / scope vocabularies are deliberately minimal
-		// (`always`+`manual`, `all`) so the seed doesn't leak a
-		// domain. The /pad onboard playbook calls `pad collection
-		// update` (TASK-1510) during its interview to broaden the
-		// vocabulary to whatever the workspace's actual domain
-		// needs — software gets `on-commit` / `on-implement`,
-		// hiring gets `on-candidate-advance`, etc.
-		Name:        "blank",
-		Category:    CategoryCustom,
-		Description: "Empty workspace — run /pad onboard to build it out",
-		Icon:        "✨", // ✨
-		Collections: []DefaultCollection{
-			conventionsCollection(0, BlankConventionTriggers, BlankConventionScopes),
-			playbooksCollection(1, BlankPlaybookTriggers, BlankPlaybookScopes),
-		},
-		// No SeedItems, no Conventions, no Playbooks, no OnboardingPrimaryRef —
-		// system rails only. Users build the rest via `pad collection create`.
-	},
-	{
-		Name:        "demo",
-		Category:    CategorySoftware,
-		Description: "Fully populated workspace — see every feature in 30 seconds",
-		Icon:        "\U0001F3AC", // 🎬
-		Hidden:      true,         // Excluded from the picker; still buildable via explicit --template demo
-		Collections: Defaults(),
-		SeedItems:   demoSeedItems(),
-	},
-	familySharedTemplate(),
-	familyPersonalTemplate(),
-}
-
-func demoSeedItems() []SeedItem {
-	return []SeedItem{
-		// Plan
-		{
-			CollectionSlug: "plans",
-			Title:          "MVP Launch",
-			Content: `# MVP Launch
-
-Ship the core product with enough polish for early adopters.
-
-## Goals
-- Core CRUD working end-to-end (CLI + web UI)
-- Clean onboarding experience
-- Agent integration via /pad skill
-- Public repo with README and install instructions
-
-## Success Criteria
-- A new user can install, init, and create their first task in under 2 minutes
-- The /pad skill works reliably for common workflows
-`,
-			Fields: `{"status":"active","start_date":"2026-03-01"}`,
-		},
-
-		// Tasks — various statuses to make the board look alive
-		{
-			CollectionSlug: "tasks",
-			Title:          "Set up CI/CD pipeline",
-			Content:        "GitHub Actions for test, build, and release automation. GoReleaser for cross-platform binaries.",
-			Fields:         `{"status":"done","priority":"high","effort":"m"}`,
-		},
-		{
-			CollectionSlug: "tasks",
-			Title:          "Design the landing page",
-			Content:        "Hero section, feature highlights, install instructions, and a demo GIF. Keep it clean and developer-focused.",
-			Fields:         `{"status":"in-progress","priority":"high","effort":"m"}`,
-		},
-		{
-			CollectionSlug: "tasks",
-			Title:          "Add Homebrew formula",
-			Content:        "Create a homebrew-tap repo so users can `brew install pad`. GoReleaser can auto-generate the formula.",
-			Fields:         `{"status":"done","priority":"medium","effort":"s"}`,
-		},
-		{
-			CollectionSlug: "tasks",
-			Title:          "Write API documentation",
-			Content: `Document all REST API endpoints with request/response examples.
-
-## Endpoints to cover
-- Workspaces CRUD
-- Collections CRUD
-- Items CRUD (create, list, show, update, delete)
-- Search
-- Dashboard & next
-- SSE events`,
-			Fields: `{"status":"open","priority":"medium","effort":"l"}`,
-		},
-		{
-			CollectionSlug: "tasks",
-			Title:          "Add dark/light theme toggle",
-			Content:        "The web UI is dark-only right now. Add a toggle in the header that respects system preference and saves to localStorage.",
-			Fields:         `{"status":"open","priority":"low","effort":"s"}`,
-		},
-		{
-			CollectionSlug: "tasks",
-			Title:          "Fix search ranking for short queries",
-			Content:        "Single-word searches like \"auth\" return too many low-relevance results. Investigate FTS5 ranking options and boost title matches.",
-			Fields:         `{"status":"open","priority":"medium","effort":"m"}`,
-		},
-
-		// Ideas
-		{
-			CollectionSlug: "ideas",
-			Title:          "Real-time collaboration",
-			Content:        "WebSocket-based presence and conflict resolution for multi-user editing. Would need auth first. Could use CRDTs or OT.",
-			Fields:         `{"status":"new","impact":"high","category":"infrastructure"}`,
-		},
-		{
-			CollectionSlug: "ideas",
-			Title:          "Keyboard shortcuts cheat sheet",
-			Content:        "A `?` hotkey that shows all available keyboard shortcuts in a modal. Common in developer tools (GitHub, Linear, etc.).",
-			Fields:         `{"status":"exploring","impact":"medium","category":"ux"}`,
-		},
-
-		// Doc with wiki-links
-		{
-			CollectionSlug: "docs",
-			Title:          "Architecture Overview",
-			Content: `# Architecture Overview
-
-Pad is a single Go binary with an embedded SvelteKit web UI and SQLite storage.
-
-## Components
-
-- **CLI** — Cobra commands that talk to the API via HTTP
-- **REST API** — chi router serving JSON endpoints at /api/v1/
-- **Web UI** — SvelteKit 2 + Svelte 5, compiled to static files and embedded via go:embed
-- **Store** — SQLite with FTS5 for full-text search, automatic migrations
-- **Agent Skill** — /pad skill for Claude Code, Cursor, Copilot, and more — uses the CLI under the hood
-
-## Key Design Decisions
-
-1. **Single binary** — no external dependencies, easy to install and distribute
-2. **SQLite** — no database server to manage, data lives in a single file
-3. **Embedded web UI** — no separate frontend deployment, the binary serves everything
-4. **Local-first** — your data stays on your machine, no accounts needed
-
-## Related
-
-See [[MVP Launch]] for the current plan and [[Write API documentation]] for the API docs effort.
-`,
-			Fields: `{"status":"published","category":"architecture"}`,
-		},
-
-		// Convention
-		{
-			CollectionSlug: "conventions",
-			Title:          "Run tests before completing tasks",
-			Content:        "Always run `make test` and verify tests pass before marking a task as done. If tests fail, fix them before completing the task.",
-			Fields:         `{"status":"active","trigger":"on-task-complete","scope":"all","priority":"must"}`,
-		},
-		{
-			CollectionSlug: "conventions",
-			Title:          "Use conventional commit format",
-			Content:        "Commit messages must follow the conventional commits format: type(scope): description. Types: feat, fix, docs, refactor, test, chore.",
-			Fields:         `{"status":"active","trigger":"on-commit","scope":"all","priority":"should"}`,
-		},
-
-		// Playbook
-		{
-			CollectionSlug: "playbooks",
-			Title:          "Implementation Workflow",
-			Content: `1. Read the task description and any linked items
-2. Create a feature branch from main
-3. Implement the change in small, focused commits
-4. Run tests: ` + "`make test`" + `
-5. Run the build: ` + "`make build`" + `
-6. Self-review the diff before creating a PR
-7. Update the task status to done`,
-			Fields: `{"status":"active","trigger":"on-implement","scope":"all"}`,
-		},
-	}
-}
+var templates = mustLoadTemplates()
 
 // GetTemplate returns the workspace template with the given name, or nil if
 // no template with that name exists.

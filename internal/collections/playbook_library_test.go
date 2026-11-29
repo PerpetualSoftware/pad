@@ -85,7 +85,7 @@ func TestPlaybookLibrary_AllTriggersKnown(t *testing.T) {
 
 // TestPlaybookLibrary_ShipBodyShared confirms the library `ship` entry
 // and the startup template's ShipPlaybook() seed share the same body
-// constant — the whole point of T3 was to avoid body duplication.
+// file.
 //
 // If a future refactor inadvertently copies the body, the assertion
 // here flips, prompting a re-share.
@@ -106,8 +106,11 @@ func TestPlaybookLibrary_ShipBodyShared(t *testing.T) {
 		t.Fatal("ship not found in PlaybookLibrary() — see TestPlaybookLibrary_InvokableEntriesPresent")
 	}
 	seed := ShipPlaybook()
+	if choices, ok := libraryShip.Arguments[2]["enum"].([]string); !ok || strings.Join(choices, ",") != "squash,merge,rebase" {
+		t.Errorf("ship merge strategy choices changed Go representation: %#v", libraryShip.Arguments[2]["enum"])
+	}
 	if libraryShip.Content != seed.Content {
-		t.Error("library ship.Content diverges from ShipPlaybook() seed body — they should share shipPlaybookBody")
+		t.Error("library ship.Content diverges from ShipPlaybook() seed body — they should share the embedded ship body")
 	}
 	if seed.Title != libraryShip.Title {
 		t.Errorf("library ship.Title %q != ShipPlaybook seed title %q — drift will break activePlaybookTitles matching in the library UI",

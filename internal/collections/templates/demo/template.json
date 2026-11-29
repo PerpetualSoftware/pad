@@ -1,0 +1,92 @@
+{
+  "name": "demo",
+  "category": "software",
+  "description": "Fully populated workspace — see every feature in 30 seconds",
+  "icon": "🎬",
+  "hidden": true,
+  "collections": [
+    {
+      "use": "defaults"
+    }
+  ],
+  "seed_items": [
+    {
+      "collection": "plans",
+      "title": "MVP Launch",
+      "body": "demo/mvp-launch.md",
+      "fields": {"status":"active","start_date":"2026-03-01"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Set up CI/CD pipeline",
+      "body": "demo/set-up-ci-cd-pipeline.md",
+      "fields": {"status":"done","priority":"high","effort":"m"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Design the landing page",
+      "body": "demo/design-the-landing-page.md",
+      "fields": {"status":"in-progress","priority":"high","effort":"m"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Add Homebrew formula",
+      "body": "demo/add-homebrew-formula.md",
+      "fields": {"status":"done","priority":"medium","effort":"s"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Write API documentation",
+      "body": "demo/write-api-documentation.md",
+      "fields": {"status":"open","priority":"medium","effort":"l"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Add dark/light theme toggle",
+      "body": "demo/add-dark-light-theme-toggle.md",
+      "fields": {"status":"open","priority":"low","effort":"s"}
+    },
+    {
+      "collection": "tasks",
+      "title": "Fix search ranking for short queries",
+      "body": "demo/fix-search-ranking-for-short-queries.md",
+      "fields": {"status":"open","priority":"medium","effort":"m"}
+    },
+    {
+      "collection": "ideas",
+      "title": "Real-time collaboration",
+      "body": "demo/real-time-collaboration.md",
+      "fields": {"status":"new","impact":"high","category":"infrastructure"}
+    },
+    {
+      "collection": "ideas",
+      "title": "Keyboard shortcuts cheat sheet",
+      "body": "demo/keyboard-shortcuts-cheat-sheet.md",
+      "fields": {"status":"exploring","impact":"medium","category":"ux"}
+    },
+    {
+      "collection": "docs",
+      "title": "Architecture Overview",
+      "body": "demo/architecture-overview.md",
+      "fields": {"status":"published","category":"architecture"}
+    },
+    {
+      "collection": "conventions",
+      "title": "Run tests before completing tasks",
+      "body": "demo/run-tests-before-completing-tasks.md",
+      "fields": {"status":"active","trigger":"on-task-complete","scope":"all","priority":"must"}
+    },
+    {
+      "collection": "conventions",
+      "title": "Use conventional commit format",
+      "body": "demo/use-conventional-commit-format.md",
+      "fields": {"status":"active","trigger":"on-commit","scope":"all","priority":"should"}
+    },
+    {
+      "collection": "playbooks",
+      "title": "Implementation Workflow",
+      "body": "demo/implementation-workflow.md",
+      "fields": {"status":"active","trigger":"on-implement","scope":"all"}
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+When an Application hits a terminal stage (rejected, withdrawn), add a final comment summarizing what you learned — fit signals, question types that surprised you, rapport observations. Over the search this builds a personal retro that sharpens the next pass.

@@ -42,24 +42,8 @@ func PlaybookLibrary() []PlaybookCategory {
 			Name:        "agent-workflows",
 			Description: "Invokable agent workflows — `/pad <slug>` procedures with structured arguments",
 			Playbooks: []LibraryPlaybook{
-				// `ship` is the headline invokable example from PLAN-1377.
-				// Library entry and startup-template seed share the same
-				// body + argument spec (shipPlaybookBody /
-				// shipPlaybookArguments) so updates live in one place.
-				// Title matches ShipPlaybook()'s SeedPlaybook so the
-				// library UI's activePlaybookTitles set (matched by
-				// title) renders this as "Active" in `startup`
-				// workspaces where it's already seeded.
-				{
-					Key:            "playbook/ship",
-					Title:          "Ship tasks",
-					Category:       "agent-workflows",
-					Trigger:        "manual",
-					Scope:          "all",
-					InvocationSlug: "ship",
-					Arguments:      shipPlaybookArguments,
-					Content:        shipPlaybookBody,
-				},
+				// The library and template use the same embedded ship seed.
+				shipLibraryPlaybook,
 				// `plan` is the conversation-first companion to `ship`.
 				// Body + arguments live in playbook_library_plan.go so
 				// the library file stays focused on the registry.

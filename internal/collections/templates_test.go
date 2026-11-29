@@ -185,22 +185,21 @@ func TestConventionsCollectionDefensivelyCopiesOptions(t *testing.T) {
 
 // TestSoftwareStarterPacksPopulated verifies that the software templates ship
 // a non-empty starter convention + playbook pack. If SoftwareStarterConventions
-// returns nothing, the library titles have drifted from softwareStarterConventionTitles
-// and a silent regression would leave new workspaces unseeded.
+// returns nothing, new workspaces would be left unseeded.
 func TestSoftwareStarterPacksPopulated(t *testing.T) {
 	convs := SoftwareStarterConventions()
 	if len(convs) == 0 {
 		t.Error("SoftwareStarterConventions returned empty slice — library titles may have drifted")
 	}
-	if len(convs) != len(softwareStarterConventionTitles) {
-		t.Errorf("SoftwareStarterConventions returned %d items, want %d — at least one title is unknown in the library", len(convs), len(softwareStarterConventionTitles))
+	if len(convs) != 4 {
+		t.Errorf("SoftwareStarterConventions returned %d items, want %d — at least one title is unknown in the library", len(convs), 4)
 	}
 	plays := SoftwareStarterPlaybooks()
 	if len(plays) == 0 {
 		t.Error("SoftwareStarterPlaybooks returned empty slice — library titles may have drifted")
 	}
-	if len(plays) != len(softwareStarterPlaybookTitles) {
-		t.Errorf("SoftwareStarterPlaybooks returned %d items, want %d", len(plays), len(softwareStarterPlaybookTitles))
+	if len(plays) != 2 {
+		t.Errorf("SoftwareStarterPlaybooks returned %d items, want %d", len(plays), 2)
 	}
 
 	// Verify every seed has a valid, JSON-parseable Fields payload.

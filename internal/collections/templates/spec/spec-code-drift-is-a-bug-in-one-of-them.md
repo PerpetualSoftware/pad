@@ -1,0 +1,1 @@
+When a spec says X and the code does Y, that's a bug — either the code needs to change to match the spec, or the spec was wrong and needs to change (see: approved specs are superseded, not mutated). Don't let drift sit unresolved; surface it as soon as it's noticed rather than working around it silently.

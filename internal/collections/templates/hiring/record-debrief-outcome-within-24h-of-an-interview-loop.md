@@ -1,0 +1,1 @@
+After an Interview Loop completes, submit Feedback items for every scheduled interviewer and set the loop's result (advance/hold/reject) within 24 hours. Stale loops without a decision blur the pipeline and leave candidates hanging.

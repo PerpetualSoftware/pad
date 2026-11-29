@@ -1,0 +1,231 @@
+{
+  "name": "product",
+  "category": "software",
+  "description": "Features, Feedback, Roadmap Items, Docs, Conventions, Playbooks",
+  "icon": "📦",
+  "hidden": false,
+  "collections": [
+    {
+      "name": "Features",
+      "slug": "features",
+      "prefix": "FEAT",
+      "icon": "✨",
+      "description": "Track feature development from proposal to launch",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "proposed",
+              "researching",
+              "planned",
+              "building",
+              "shipped"
+            ],
+            "terminal_options": [
+              "shipped"
+            ],
+            "default": "proposed",
+            "required": true
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "default": "medium"
+          },
+          {
+            "key": "owner",
+            "label": "Owner",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "fields-primary",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "priority"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Feedback",
+      "slug": "feedback",
+      "prefix": "FB",
+      "icon": "💬",
+      "description": "Collect and prioritize user feedback",
+      "sort_order": 1,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "new",
+              "reviewed",
+              "planned",
+              "shipped"
+            ],
+            "terminal_options": [
+              "shipped"
+            ],
+            "default": "new",
+            "required": true
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "text"
+          },
+          {
+            "key": "customer",
+            "label": "Customer",
+            "type": "text"
+          },
+          {
+            "key": "impact",
+            "label": "Impact",
+            "type": "select",
+            "options": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "medium"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "created_at",
+        "list_group_by": "status"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Roadmap Items",
+      "slug": "roadmap-items",
+      "prefix": "ROAD",
+      "icon": "🗺️",
+      "description": "Plan and communicate product direction",
+      "sort_order": 2,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "planned",
+              "in_progress",
+              "completed"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "planned",
+            "required": true
+          },
+          {
+            "key": "quarter",
+            "label": "Quarter",
+            "type": "text"
+          },
+          {
+            "key": "team",
+            "label": "Team",
+            "type": "text"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "status",
+        "list_sort_by": "quarter"
+      },
+      "traits": {}
+    },
+    {
+      "use": "docs",
+      "sort_order": 3
+    },
+    {
+      "use": "conventions",
+      "sort_order": 4,
+      "triggers": [
+        "always",
+        "on-task-start",
+        "on-task-complete",
+        "on-implement",
+        "on-commit",
+        "on-pr-create",
+        "on-plan-start",
+        "on-plan-complete",
+        "on-plan"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "docs",
+        "devops"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 5,
+      "triggers": [
+        "on-implement",
+        "on-triage",
+        "on-release",
+        "on-plan",
+        "on-review",
+        "on-deploy",
+        "manual"
+      ],
+      "scopes": [
+        "all",
+        "backend",
+        "frontend",
+        "mobile",
+        "devops"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "from_library": "Conventional commit format"
+    },
+    {
+      "from_library": "Never push directly to main"
+    },
+    {
+      "from_library": "Run tests before completing tasks"
+    },
+    {
+      "from_library": "Review your own changes before PR"
+    }
+  ],
+  "playbooks": [
+    {
+      "from_library": "Plan a new initiative"
+    },
+    {
+      "from_library": "Decompose a plan into tasks"
+    }
+  ]
+}

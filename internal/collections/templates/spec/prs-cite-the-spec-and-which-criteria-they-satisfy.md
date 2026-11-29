@@ -1,0 +1,1 @@
+Every PR body that implements spec-governed behavior must cite the SPEC-N ref and list which AC-N acceptance criteria it satisfies (e.g. "Implements SPEC-4, satisfies AC-1, AC-2"). This is what makes `/pad verify` fast — the reviewer walks the cited criteria against the diff instead of re-deriving what the PR is supposed to do.

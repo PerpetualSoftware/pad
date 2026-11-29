@@ -1,0 +1,364 @@
+{
+  "name": "interviewing",
+  "category": "people",
+  "description": "Applications, Interviews, Companies, Contacts, Docs",
+  "icon": "📨",
+  "hidden": false,
+  "collections": [
+    {
+      "name": "Applications",
+      "slug": "applications",
+      "prefix": "APP",
+      "icon": "📨",
+      "description": "Roles you're applying to or actively interviewing for",
+      "sort_order": 0,
+      "schema": {
+        "fields": [
+          {
+            "key": "stage",
+            "label": "Stage",
+            "type": "select",
+            "options": [
+              "researching",
+              "applied",
+              "screen",
+              "interviewing",
+              "offer",
+              "accepted",
+              "rejected",
+              "withdrawn"
+            ],
+            "terminal_options": [
+              "accepted",
+              "rejected",
+              "withdrawn"
+            ],
+            "abandoned_options": [
+              "rejected",
+              "withdrawn"
+            ],
+            "default": "researching",
+            "required": true
+          },
+          {
+            "key": "company",
+            "label": "Company",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "source",
+            "label": "Source",
+            "type": "select",
+            "options": [
+              "referral",
+              "recruiter",
+              "cold",
+              "job-board",
+              "network",
+              "other"
+            ]
+          },
+          {
+            "key": "salary_range",
+            "label": "Salary Range",
+            "type": "text"
+          },
+          {
+            "key": "remote",
+            "label": "Remote",
+            "type": "select",
+            "options": [
+              "yes",
+              "hybrid",
+              "no"
+            ]
+          },
+          {
+            "key": "applied_date",
+            "label": "Applied Date",
+            "type": "date"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "stage",
+        "list_sort_by": "updated_at"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Interviews",
+      "slug": "interviews",
+      "prefix": "INT",
+      "icon": "🗣️",
+      "description": "Individual interview rounds, linked to an Application",
+      "sort_order": 1,
+      "schema": {
+        "fields": [
+          {
+            "key": "round",
+            "label": "Round",
+            "type": "select",
+            "options": [
+              "screen",
+              "technical",
+              "behavioral",
+              "onsite",
+              "final"
+            ]
+          },
+          {
+            "key": "date",
+            "label": "Date",
+            "type": "date"
+          },
+          {
+            "key": "interviewer",
+            "label": "Interviewer",
+            "type": "text"
+          },
+          {
+            "key": "format",
+            "label": "Format",
+            "type": "select",
+            "options": [
+              "phone",
+              "video",
+              "onsite",
+              "take-home"
+            ]
+          },
+          {
+            "key": "prep_status",
+            "label": "Prep Status",
+            "type": "select",
+            "options": [
+              "not-started",
+              "in-progress",
+              "ready",
+              "completed"
+            ],
+            "terminal_options": [
+              "completed"
+            ],
+            "default": "not-started",
+            "required": true
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "prep_status",
+        "list_sort_by": "date"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Companies",
+      "slug": "companies",
+      "prefix": "CO",
+      "icon": "🏢",
+      "description": "Companies you're researching or interviewing with",
+      "sort_order": 2,
+      "schema": {
+        "fields": [
+          {
+            "key": "status",
+            "label": "Status",
+            "type": "select",
+            "options": [
+              "interested",
+              "researching",
+              "active",
+              "closed"
+            ],
+            "terminal_options": [
+              "closed"
+            ],
+            "default": "interested"
+          },
+          {
+            "key": "industry",
+            "label": "Industry",
+            "type": "text"
+          },
+          {
+            "key": "size",
+            "label": "Size",
+            "type": "select",
+            "options": [
+              "startup",
+              "small",
+              "medium",
+              "large",
+              "enterprise"
+            ]
+          },
+          {
+            "key": "glassdoor_rating",
+            "label": "Glassdoor Rating",
+            "type": "number"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "list_sort_by": "updated_at"
+      },
+      "traits": {}
+    },
+    {
+      "name": "Contacts",
+      "slug": "contacts",
+      "prefix": "CON",
+      "icon": "👥",
+      "description": "People you've interacted with — referrals, recruiters, interviewers",
+      "sort_order": 3,
+      "schema": {
+        "fields": [
+          {
+            "key": "relationship",
+            "label": "Relationship",
+            "type": "select",
+            "options": [
+              "referral",
+              "recruiter",
+              "interviewer",
+              "network",
+              "other"
+            ]
+          },
+          {
+            "key": "company",
+            "label": "Company",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "Role",
+            "type": "text"
+          },
+          {
+            "key": "last_contact",
+            "label": "Last Contact",
+            "type": "date"
+          }
+        ]
+      },
+      "settings": {
+        "layout": "balanced",
+        "default_view": "board",
+        "board_group_by": "relationship",
+        "list_sort_by": "last_contact"
+      },
+      "traits": {}
+    },
+    {
+      "use": "docs",
+      "sort_order": 4
+    },
+    {
+      "use": "conventions",
+      "sort_order": 5,
+      "triggers": [
+        "always",
+        "on-application-submitted",
+        "on-interview-scheduled",
+        "on-interview-completed",
+        "on-stage-change",
+        "on-offer-received",
+        "on-rejection",
+        "weekly-review"
+      ],
+      "scopes": [
+        "all",
+        "research",
+        "applications",
+        "interviews",
+        "followups"
+      ]
+    },
+    {
+      "use": "playbooks",
+      "sort_order": 6,
+      "triggers": [
+        "on-application-submitted",
+        "on-interview-scheduled",
+        "on-interview-completed",
+        "on-stage-change",
+        "weekly-review",
+        "manual"
+      ],
+      "scopes": [
+        "all",
+        "research",
+        "applications",
+        "interviews",
+        "followups"
+      ]
+    }
+  ],
+  "conventions": [
+    {
+      "key": "interviewing/convention/create-prep-notes-48-hours-before-each-interview",
+      "title": "Create prep notes 48 hours before each interview",
+      "body": "interviewing/create-prep-notes-48-hours-before-each-interview.md",
+      "fields": {"status":"active","trigger":"on-interview-scheduled","scope":"interviews","priority":"should"}
+    },
+    {
+      "key": "interviewing/convention/log-lessons-when-an-application-ends-rejected-or-withdrawn",
+      "title": "Log lessons when an Application ends (rejected or withdrawn)",
+      "body": "interviewing/log-lessons-when-an-application-ends-rejected-or-withdrawn.md",
+      "fields": {"status":"active","trigger":"on-stage-change","scope":"applications","priority":"should"}
+    },
+    {
+      "key": "interviewing/convention/send-a-thank-you-within-24-hours-of-every-interview",
+      "title": "Send a thank-you within 24 hours of every interview",
+      "body": "interviewing/send-a-thank-you-within-24-hours-of-every-interview.md",
+      "fields": {"status":"active","trigger":"on-interview-completed","scope":"followups","priority":"should"}
+    }
+  ],
+  "playbooks": [
+    {
+      "key": "interviewing/playbook/log-an-interview",
+      "title": "Log an Interview",
+      "body": "interviewing/log-an-interview.md",
+      "fields": {"status":"active","trigger":"on-interview-completed","scope":"interviews"}
+    },
+    {
+      "key": "interviewing/playbook/weekly-job-search-review",
+      "title": "Weekly Job Search Review",
+      "body": "interviewing/weekly-job-search-review.md",
+      "fields": {"status":"active","trigger":"weekly-review","scope":"all"}
+    },
+    {
+      "key": "interviewing/playbook/interviewing-workspace-onboarding",
+      "title": "Interviewing Workspace Onboarding",
+      "body": "interviewing/interviewing-workspace-onboarding.md",
+      "fields": {"status":"active","trigger":"manual","scope":"all"}
+    }
+  ],
+  "seed_items": [
+    {
+      "collection": "applications",
+      "title": "Example Application: Senior Engineer at Acme Corp",
+      "body": "interviewing/example-application-senior-engineer-at-acme-corp.md",
+      "fields": {"stage":"applied","company":"Acme Corp","role":"Senior Engineer","source":"referral","remote":"hybrid","applied_date":"2026-04-01"}
+    },
+    {
+      "collection": "companies",
+      "title": "Example Company: Acme Corp",
+      "body": "interviewing/example-company-acme-corp.md",
+      "fields": {"status":"interested","industry":"Software","size":"medium","glassdoor_rating":4.1}
+    }
+  ]
+}
