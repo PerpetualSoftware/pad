@@ -99,6 +99,7 @@ var reservedItemFieldKeys = map[string]struct{}{
 // not discarded — and from UndeclaredFields, which is about the KEY rather than
 // what it points at.
 type ItemWriteWarnings struct {
+	StartDemoted        bool     `json:"start_demoted,omitempty"`
 	StartInactive       bool     `json:"start_inactive,omitempty"`
 	StartCleared        bool     `json:"start_cleared,omitempty"`
 	UndeclaredFields    []string `json:"undeclared_fields,omitempty"`
@@ -1416,6 +1417,10 @@ func BuildConventionItemCreate(status string, metadata *ItemConventionMetadata) 
 }
 
 type ItemUpdate struct {
+	// FieldsFinalize runs under the write lock after field merging and schema
+	// revalidation, before fields and body are written. It may run again on retry.
+	FieldsFinalize func(tx *sql.Tx, existing *Item, fields string, body *string) (string, error) `json:"-"`
+
 	Title   *string `json:"title,omitempty"`
 	Content *string `json:"content,omitempty"`
 	Fields  *string `json:"fields,omitempty"`

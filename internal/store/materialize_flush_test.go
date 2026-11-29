@@ -63,7 +63,7 @@ func TestMaterializeFlushAppliesWhenCaughtUpAndPending(t *testing.T) {
 		}
 		versionsBefore := versionCount(t, s, item.ID)
 
-		outcome, updated, err := s.MaterializeFlush(item.ID, cursor, "recovered body")
+		outcome, updated, err := s.MaterializeFlush(item.ID, cursor, "recovered body", nil)
 		if err != nil || outcome != store.MaterializeApplied || updated == nil {
 			t.Fatalf("MaterializeFlush = %q, %v, %v; want applied", outcome, updated, err)
 		}
@@ -115,7 +115,7 @@ func TestMaterializeFlushAppliesWhenCaughtUpAndPending(t *testing.T) {
 		// the per-(actor, source) throttle must not let a recovery move the
 		// body with no version bracketing it.
 		cursor2 := appendFrames(t, s, item.ID, recoveryFrame(3))
-		if outcome, _, err := s.MaterializeFlush(item.ID, cursor2, "recovered again"); err != nil || outcome != store.MaterializeApplied {
+		if outcome, _, err := s.MaterializeFlush(item.ID, cursor2, "recovered again", nil); err != nil || outcome != store.MaterializeApplied {
 			t.Fatalf("second MaterializeFlush = %q, %v", outcome, err)
 		}
 		if n := versionCount(t, s, item.ID); n != versionsBefore+2 {
@@ -149,7 +149,7 @@ func TestMaterializeFlushAbortsWhenTheCursorMoved(t *testing.T) {
 		before, _ := s.GetItem(item.ID)
 		nv := versionCount(t, s, item.ID)
 
-		outcome, updated, err := s.MaterializeFlush(item.ID, in.Cursor, "recovered body")
+		outcome, updated, err := s.MaterializeFlush(item.ID, in.Cursor, "recovered body", nil)
 		if err != nil || outcome != store.MaterializeCursorMoved || updated != nil {
 			t.Fatalf("MaterializeFlush = %q, %v, %v; want cursor_moved", outcome, updated, err)
 		}
@@ -171,7 +171,7 @@ func TestMaterializeFlushAbortsWhenNothingIsPending(t *testing.T) {
 			t.Fatal(err)
 		}
 		before, _ := s.GetItem(item.ID)
-		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "recovered body")
+		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "recovered body", nil)
 		if err != nil || outcome != store.MaterializeNothingPending {
 			t.Fatalf("MaterializeFlush = %q, %v; want nothing_pending", outcome, err)
 		}
@@ -188,12 +188,12 @@ func TestMaterializeFlushLeavesSetAsideRowsAlone(t *testing.T) {
 		setAsideOne(t, s, item.ID)
 		cursor := appendFrames(t, s, item.ID, recoveryFrame(9))
 
-		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "recovered body")
+		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "recovered body", nil)
 		if err != nil || outcome != store.MaterializeSetAside {
 			t.Fatalf("MaterializeFlush = %q, %v; want set_aside", outcome, err)
 		}
 		// Same answer when the body already matches (the stamp-only path).
-		outcome, _, err = s.MaterializeFlush(item.ID, cursor, "stored body")
+		outcome, _, err = s.MaterializeFlush(item.ID, cursor, "stored body", nil)
 		if err != nil || outcome != store.MaterializeSetAside {
 			t.Fatalf("MaterializeFlush (equal body) = %q, %v; want set_aside", outcome, err)
 		}
@@ -216,7 +216,7 @@ func TestMaterializeFlushStampsWhenTheBodyAlreadyMatches(t *testing.T) {
 		cursor := appendFrames(t, s, item.ID, recoveryFrame(1))
 		before, _ := s.GetItem(item.ID)
 		nv := versionCount(t, s, item.ID)
-		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "stored body")
+		outcome, _, err := s.MaterializeFlush(item.ID, cursor, "stored body", nil)
 		if err != nil || outcome != store.MaterializeStamped {
 			t.Fatalf("MaterializeFlush = %q, %v; want stamped", outcome, err)
 		}
@@ -373,7 +373,7 @@ func TestMaterializeFlushRefusesBlankOverAStoredBody(t *testing.T) {
 			nv := versionCount(t, s, item.ID)
 			wm, _, _ := s.GetItemContentFlushedOpLogID(item.ID)
 
-			outcome, updated, err := s.MaterializeFlush(item.ID, cursor, blank)
+			outcome, updated, err := s.MaterializeFlush(item.ID, cursor, blank, nil)
 			if err != nil || outcome != store.MaterializeEmptyRefused || updated != nil {
 				t.Fatalf("%q: MaterializeFlush = %q, %v, %v; want %q", blank, outcome, updated, err, store.MaterializeEmptyRefused)
 			}

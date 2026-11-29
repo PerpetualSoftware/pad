@@ -583,7 +583,7 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 			if err != nil {
 				return err
 			}
-			return s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated)
+			return s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated, false)
 		}
 		updated, err := s.store.UpdateItem(item.ID, input, store.WithEventBatch(batchID))
 		if err != nil {
@@ -886,6 +886,14 @@ func (s *Server) bulkFieldUpdate(r *http.Request, workspaceID string, item *mode
 		ValidatedSchema: &validatedSchema,
 		// BUG-3812: checked again inside the write, under its lock.
 		UniqueCheck: &models.UniqueCheck{Schema: schema.Fields, Fields: fieldMap},
+	}
+
+	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
+		currentColl, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+		if err != nil {
+			return err
+		}
+		return s.checkStartWrite(tx, r, currentColl, updated.PreUpdate, updated, false)
 	}
 
 	updated, err := s.store.UpdateItemWithPreCheck(item.ID, input, precheck, store.WithEventBatch(batchID))

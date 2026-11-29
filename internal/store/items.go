@@ -3278,6 +3278,24 @@ func (s *Store) updateItemWithParentLinkOnce(
 		}
 	}
 
+	if input.FieldsFinalize != nil {
+		base := existing.Fields
+		if input.Fields != nil {
+			base = *input.Fields
+		}
+		body := input.Content
+		if body == nil {
+			body = input.ExternalContent
+		}
+		finalized, err := input.FieldsFinalize(tx, existing, base, body)
+		if err != nil {
+			return nil, err
+		}
+		if finalized != base {
+			input.Fields = &finalized
+		}
+	}
+
 	ts := now()
 
 	// Create version if content is changing. The new body is Content, or on

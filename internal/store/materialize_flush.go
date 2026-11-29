@@ -274,7 +274,7 @@ var (
 // says which check failed; that is not an error. The version row is
 // attributed to the system (models.ItemUpdate.Recovered). The op-log is never
 // pruned.
-func (s *Store) MaterializeFlush(itemID string, cursor int64, markdown string) (MaterializeOutcome, *models.Item, error) {
+func (s *Store) MaterializeFlush(itemID string, cursor int64, markdown string, finalize func(*sql.Tx, *models.Item, string, *string) (string, error)) (MaterializeOutcome, *models.Item, error) {
 	if itemID == "" || cursor < 1 {
 		return "", nil, errors.New("MaterializeFlush: itemID and a positive cursor are required")
 	}
@@ -344,11 +344,12 @@ func (s *Store) MaterializeFlush(itemID string, cursor int64, markdown string) (
 
 	c := cursor
 	input := models.ItemUpdate{
-		Content:       &markdown,
-		ChangeSummary: models.RecoveryChangeSummary,
-		ForceVersion:  true,
-		Recovered:     true,
-		OpLogCursor:   &c,
+		Content:        &markdown,
+		FieldsFinalize: finalize,
+		ChangeSummary:  models.RecoveryChangeSummary,
+		ForceVersion:   true,
+		Recovered:      true,
+		OpLogCursor:    &c,
 	}
 	updated, err := s.UpdateItemWithPreCheck(itemID, input, func(tx *sql.Tx, existing *models.Item) error {
 		if strings.TrimSpace(markdown) == "" && existing != nil && strings.TrimSpace(existing.Content) != "" {

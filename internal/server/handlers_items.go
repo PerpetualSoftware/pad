@@ -1038,7 +1038,7 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 		if err != nil {
 			return err
 		}
-		if err := s.checkStartWrite(tx, r, currentColl, nil, created); err != nil {
+		if err := s.checkStartWrite(tx, r, currentColl, nil, created, false); err != nil {
 			return err
 		}
 		if previousAfterWrite != nil {
@@ -2254,6 +2254,10 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		input.BlankRelationKeys = items.ScalarRelationKeys(schema)
 	}
 
+	var demote startDemote
+	if b != nil && b.patch != nil {
+		b.patch.demote = &demote
+	}
 	previousAfterWrite := input.AfterWriteTx
 	var startCollection bool
 	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
@@ -2262,7 +2266,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 			return err
 		}
 		startCollection = isStartSlotCollection(coll)
-		if err := s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated); err != nil {
+		if err := s.checkStartWrite(tx, r, coll, updated.PreUpdate, updated, demote.demoted); err != nil {
 			return err
 		}
 		if previousAfterWrite != nil {
@@ -2328,6 +2332,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	// (classifyCollabSnapshot); refused before client_write acquire so no
 	// client_write mark moves on a rejected cursorless snapshot.
 	collabSnapshot, refuseSnapshot := classifyCollabSnapshot(r, item.ID, &input)
+	input.FieldsFinalize = s.startDemoteFinalize(r, collabSnapshot, &demote)
 	if refuseSnapshot {
 		writeError(w, http.StatusConflict, "stale_collab_snapshot",
 			"This editor's view is out of sync with the server; please reload.")
@@ -3079,12 +3084,13 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	prunedPendingEdits += discardedSetAside
 
 	// Advisory, post-write, same as create (BUG-2850).
-	if len(undeclaredFields) > 0 || len(droppedDefaults) > 0 || contentAppliedPendingFlush || prunedPendingEdits > 0 || unguardedContentWrite {
+	if len(undeclaredFields) > 0 || len(droppedDefaults) > 0 || contentAppliedPendingFlush || prunedPendingEdits > 0 || unguardedContentWrite || demote.demoted {
 		warnings := &models.ItemWriteWarnings{
 			UndeclaredFields:      undeclaredFields,
 			DroppedFields:         droppedDefaults,
 			PrunedPendingEdits:    prunedPendingEdits,
 			UnguardedContentWrite: unguardedContentWrite,
+			StartDemoted:          demote.demoted,
 		}
 		if contentAppliedPendingFlush {
 			warnings.ContentOutcome = contentOutcomeAppliedPendingFlush
@@ -3093,8 +3099,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	}
 
 	if b != nil && b.patch != nil {
-		// A content patch changes no ask state and its response carries no
-		// warnings.
+		// A content patch changes no ask state but can demote a start playbook.
 		s.writePatchResponse(w, updated, b.patch, contentAppliedPendingFlush)
 		return
 	}

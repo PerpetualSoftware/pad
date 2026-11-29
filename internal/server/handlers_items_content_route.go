@@ -511,6 +511,9 @@ func (s *Server) writeTypedItemRefusal(w http.ResponseWriter, item *models.Item,
 	if err == nil {
 		return false
 	}
+	if writeStartError(w, err) {
+		return true
+	}
 	if s.writePatchRefusal(w, itemRefOrSlug(*item), err) {
 		return true
 	}

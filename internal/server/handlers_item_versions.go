@@ -315,7 +315,9 @@ func (s *Server) handleRestoreItemVersion(w http.ResponseWriter, r *http.Request
 	restoreActor, restoreSource := actorFromRequest(r)
 	content := targetVersion.Content
 	summary := "Restored from version " + targetVersion.CreatedAt.Format("Jan 2, 2006 3:04 PM")
+	var demote startDemote
 	input := models.ItemUpdate{
+		FieldsFinalize: s.startDemoteFinalize(r, false, &demote),
 		Content:        &content,
 		ChangeSummary:  summary,
 		LastModifiedBy: restoreActor,
@@ -523,6 +525,13 @@ func (s *Server) handleRestoreItemVersion(w http.ResponseWriter, r *http.Request
 	// landed.
 	if prunedPendingEdits > 0 && updated.Warnings == nil {
 		updated.Warnings = &models.ItemWriteWarnings{PrunedPendingEdits: prunedPendingEdits}
+	}
+	if demote.demoted {
+		if updated.Warnings == nil {
+			updated.Warnings = &models.ItemWriteWarnings{}
+		}
+		updated.Warnings.StartDemoted = true
+		s.logActivityWithMeta(workspaceID, updated.ID, "updated", r, `{"changes":"start: run → offer"}`)
 	}
 	s.hydrateItemAppAttribution(updated) // SPEC-6 U9c
 

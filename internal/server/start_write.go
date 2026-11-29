@@ -9,10 +9,13 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
-type startWriteError struct{ code, holder string }
+type startWriteError struct{ code, holder, reason string }
 
 func (e *startWriteError) Error() string {
 	if e.code == "start_owner_only" {
+		if e.reason == "activation" {
+			return "Only workspace owners may make a start playbook active"
+		}
 		return "Only workspace owners may set, change or clear start or change the role of a start playbook"
 	}
 	return fmt.Sprintf("clear start on %s first", e.holder)
@@ -35,7 +38,7 @@ func writeStartError(w http.ResponseWriter, err error) bool {
 // Item restore calls it through checkStartRestore before the restore, and a
 // collection move applies the owner rule itself. Only a workspace import or
 // backup restore skips it; bootstrap reports any clash as start.conflicts.
-func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item) error {
+func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.Collection, before, after *models.Item, demoted bool) error {
 	if !isStartSlotCollection(coll) {
 		return nil
 	}
@@ -48,9 +51,17 @@ func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.
 	if after.AgentRoleID != nil {
 		newRole = *after.AgentRoleID
 	}
+	if demoted && oldMode == "run" {
+		oldMode = "offer"
+	}
 	changed := oldMode != newMode || ((oldMode != "" || newMode != "") && oldRole != newRole)
-	if changed && !requireRole(r, "owner") {
-		return &startWriteError{code: "start_owner_only"}
+	activated := before != nil && startMode(after) != "" && startFields(before)["status"] != "active" && startFields(after)["status"] == "active"
+	if (changed || activated) && !requireRole(r, "owner") {
+		reason := ""
+		if activated {
+			reason = "activation"
+		}
+		return &startWriteError{code: "start_owner_only", reason: reason}
 	}
 	if !changed || (newMode != "run" && newMode != "offer") {
 		return nil
@@ -94,7 +105,7 @@ func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
 	if err != nil {
 		return err
 	}
-	return s.checkStartWrite(s.store.Q(), r, coll, nil, item)
+	return s.checkStartWrite(s.store.Q(), r, coll, nil, item, false)
 }
 
 // startValueSet is the one rule for "this carried a designation": a non-empty

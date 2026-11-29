@@ -43,7 +43,7 @@ func TestMaterializeFlushWatermarkIsTheCursorNotMax(t *testing.T) {
 	}
 	t.Cleanup(func() { materializeFlushAfterCheckHook = nil })
 
-	outcome, _, err := s.MaterializeFlush(it.ID, cursor, "recovered")
+	outcome, _, err := s.MaterializeFlush(it.ID, cursor, "recovered", nil)
 	if err != nil || outcome != MaterializeApplied {
 		t.Fatalf("MaterializeFlush = %q, %v", outcome, err)
 	}

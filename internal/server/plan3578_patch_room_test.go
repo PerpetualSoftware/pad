@@ -22,10 +22,14 @@ import (
 
 // patchTab is a fake patch-capable editor. refuse, when set, is the reason it
 // refuses with; otherwise it applies the edits to `body` as text and acks.
-func patchTab(t *testing.T, baseURL, itemID string, body string, refuse string) func() {
+func patchTab(t *testing.T, baseURL, itemID string, body string, refuse string, headers ...http.Header) func() {
 	t.Helper()
 	u, _ := url.Parse(baseURL)
-	conn, resp, err := websocket.DefaultDialer.Dial("ws://"+u.Host+"/api/v1/collab/"+itemID+"?applier_bracket=1&patch_capable=1", nil)
+	var header http.Header
+	if len(headers) > 0 {
+		header = headers[0]
+	}
+	conn, resp, err := websocket.DefaultDialer.Dial("ws://"+u.Host+"/api/v1/collab/"+itemID+"?applier_bracket=1&patch_capable=1", header)
 	if err != nil {
 		status := ""
 		if resp != nil {

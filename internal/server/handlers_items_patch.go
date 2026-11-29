@@ -52,6 +52,7 @@ type patchRequest struct {
 // itemPatch carries one patch through updateItem. The transform fills the
 // in-transaction fields; the response and the activity read them.
 type itemPatch struct {
+	demote      *startDemote
 	id          string
 	edits       []bodypatch.Edit
 	expectedSeq *int64
@@ -367,12 +368,13 @@ func (p *itemPatch) rebased() bool {
 
 // patchResponse is the answer to a patch.
 type patchResponse struct {
-	Ref       string `json:"ref"`
-	Seq       int64  `json:"seq"`
-	PatchID   string `json:"patch_id"`
-	UndoOf    string `json:"undo_of,omitempty"`
-	VersionID string `json:"version_id,omitempty"`
-	Rebased   bool   `json:"rebased"`
+	Warnings  *models.ItemWriteWarnings `json:"warnings,omitempty"`
+	Ref       string                    `json:"ref"`
+	Seq       int64                     `json:"seq"`
+	PatchID   string                    `json:"patch_id"`
+	UndoOf    string                    `json:"undo_of,omitempty"`
+	VersionID string                    `json:"version_id,omitempty"`
+	Rebased   bool                      `json:"rebased"`
 	// AppliedOverSeq is the seq the patch applied over (TASK-3585: a
 	// replay recomputes its intervening writes from it).
 	AppliedOverSeq int64 `json:"applied_over_seq,omitempty"`
@@ -387,6 +389,7 @@ type patchResponse struct {
 // idempotency key stores (TASK-3585); intervening is computed live.
 func patchCore(updated *models.Item, p *itemPatch, pendingFlush bool) patchResponse {
 	resp := patchResponse{
+		Warnings:       updated.Warnings,
 		Ref:            itemRefOrSlug(*updated),
 		Seq:            updated.Seq,
 		PatchID:        p.id,
@@ -395,6 +398,16 @@ func patchCore(updated *models.Item, p *itemPatch, pendingFlush bool) patchRespo
 		Rebased:        p.rebased(),
 		AppliedOverSeq: p.baseSeq,
 		Diff:           diff.Unified(p.before, p.after, 3),
+	}
+	// Idempotency stores this answer inside the transaction, before updateItem
+	// attaches its post-write warnings. The applier path has its own after-write hook.
+	if p.demote != nil && p.demote.demoted {
+		warnings := models.ItemWriteWarnings{}
+		if resp.Warnings != nil {
+			warnings = *resp.Warnings
+		}
+		warnings.StartDemoted = true
+		resp.Warnings = &warnings
 	}
 	if pendingFlush {
 		resp.ContentState = contentOutcomeAppliedPendingFlush
