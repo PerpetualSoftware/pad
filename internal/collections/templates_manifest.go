@@ -1,3 +1,34 @@
+// Workspace template manifests: templates/<name>/template.json, listed in
+// templates/index.json. Unknown keys are refused everywhere.
+//
+//	{
+//	  "name", "category", "description", "icon", "hidden",
+//	  "collections": [ {"use": builder, ...} | inline collection ],
+//	  "conventions": [ {"from_library": title} | {"key","title","body","fields"} ],
+//	  "playbooks":   [ same as conventions ],
+//	  "seed_items":  [ {"key"?, "collection", "title", "body"?, "fields"?} ],
+//	  "operating_doc": {"key"?, "title", "body", "fields"?}
+//	}
+//
+// "body" is a path to a markdown file in this tree, read with one trailing
+// newline dropped. Builders: defaults, tasks, ideas, docs (sort_order),
+// conventions and playbooks (sort_order, triggers, scopes).
+//
+// TASK-4918, all checked at load time:
+//   - A seed key (seed_items[].key, operating_doc.key) matches
+//     ^[a-z0-9]+(?:[-/][a-z0-9]+)*$. Keys are unique across every seed of the
+//     template, and a keyed seed item's collection is declared by it.
+//   - fields.start ("run" or "offer") is allowed only on a playbook, on at most
+//     one per template, and only when the template's playbook collection
+//     declares the start select (IsStartSlotField).
+//   - A body may contain {{ref:<key>}}, naming a seed created before it in seed
+//     order (seed items, conventions, playbooks); seeding replaces it with
+//     that seed's item ref (RenderRefs). Never in fields, and never naming an
+//     inlined operating doc. A seed with a placeholder is not a built-in.
+//   - operating_doc becomes the first seed item, in the docs collection, when a
+//     docs or defaults builder makes one; otherwise it is inlined as step 1 of
+//     the start playbook's body. With neither it is an error.
+
 package collections
 
 import (
