@@ -40,7 +40,7 @@ func assertVerifyEmailPage(t *testing.T, rr *httptest.ResponseRecorder, email st
 	body := rr.Body.String()
 	for _, want := range []string{
 		"Verify your email to continue",
-		"Pad sent a verification link to <strong>" + html.EscapeString(email) + "</strong>. Open it, then press Continue.",
+		"Pad sent a verification link to <strong>" + html.EscapeString(email) + "</strong>. Open it, then ",
 		"Resend link",
 		`<p id="resend-status" role="status" aria-live="polite"></p>`,
 		`data-email="` + html.EscapeString(email) + `"`,
@@ -78,6 +78,9 @@ func TestOAuthVerifyEmailAuthorizeUnverified(t *testing.T) {
 	wantHref := `href="` + html.EscapeString("/oauth/authorize?"+rawQuery) + `"`
 	if !strings.Contains(rr.Body.String(), wantHref) {
 		t.Errorf("missing original Continue URL %s", wantHref)
+	}
+	if !strings.Contains(rr.Body.String(), "Open it, then press Continue.") {
+		t.Error("authorize page must tell the user to press Continue")
 	}
 	var csrf string
 	for _, cookie := range rr.Result().Cookies() {
@@ -128,8 +131,11 @@ func TestOAuthVerifyEmailDecideUnverified(t *testing.T) {
 	if strings.Contains(body, `href="/oauth/authorize`) || strings.Contains(body, form.Get("connection_name")) {
 		t.Error("decide must not offer Continue or echo the posted form")
 	}
-	if !strings.Contains(body, "Then go back to the app and start the sign-in again.") {
+	if !strings.Contains(body, "Open it, then go back to the app and start the sign-in again.") {
 		t.Error("missing sign-in restart instruction")
+	}
+	if strings.Contains(body, "press Continue") {
+		t.Error("decide page has no Continue button, so its text must not mention one")
 	}
 	if !strings.Contains(body, `data-csrf="`+csrf+`"`) {
 		t.Error("decide must reuse the CSRF cookie")

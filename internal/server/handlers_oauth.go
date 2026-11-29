@@ -1728,8 +1728,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 </head>
 <body>
 <h1>Verify your email to continue</h1>
-<p>Pad sent a verification link to <strong>{{.Email}}</strong>. Open it, then press Continue.</p>
-{{if not .ContinueURL}}<p>Then go back to the app and start the sign-in again.</p>{{end}}
+<p>Pad sent a verification link to <strong>{{.Email}}</strong>. {{if .ContinueURL}}Open it, then press Continue.{{else}}Open it, then go back to the app and start the sign-in again.{{end}}</p>
 <div class="actions">
   <button type="button" id="resend-link" data-email="{{.Email}}" data-csrf="{{.CSRF}}">Resend link</button>
   {{if .ContinueURL}}<a class="primary" href="{{.ContinueURL}}">Continue</a>{{end}}
