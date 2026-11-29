@@ -252,6 +252,8 @@ At boot, the one-time start-slot migration adds the field to existing playbook-k
 
 ### OAuth form endpoints (BUG-4644)
 
+On Cloud, signed-in users with unverified email addresses receive a `403` HTML verification page from `GET /oauth/authorize` and `POST /oauth/authorize/decide`. Both pages offer to resend the verification email and use `Cache-Control: no-store`. The authorize page provides a relative Continue link preserving the original query; after verification it resumes normal consent. The decide page asks the user to restart sign-in from the app and does not replay the submitted form. Neither refusal creates an authorization code or connection. Verified users and self-hosted instances keep the normal consent behavior; other verified-email gates retain their JSON error response.
+
 `POST /oauth/token`, `/oauth/revoke` and `/oauth/introspect` (outside `/api/v1/`, RFC 6749 §5.2 error shape):
 
 - **Body cap 64 KiB** (`oauthFormBodyCap`), form-encoded or multipart. A larger body is refused `400` with the plain-text body `Invalid form body` before the OAuth library reads it: nothing is issued, revoked or described. Before this the endpoints read up to net/http's 10 MiB form default.

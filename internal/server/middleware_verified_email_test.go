@@ -495,7 +495,7 @@ func TestVerifiedEmail_OAuthAuthorizeDecide_BlocksUnverified(t *testing.T) {
 	rr := httptest.NewRecorder()
 	srv.ServeHTTP(rr, req)
 
-	assertBlocked(t, rr, "unverified oauth authorize/decide")
+	assertVerifyEmailPage(t, rr, "oauth-unv@ve.test")
 }
 
 func TestVerifiedEmail_OAuthAuthorize_BlocksUnverified(t *testing.T) {
@@ -515,7 +515,7 @@ func TestVerifiedEmail_OAuthAuthorize_BlocksUnverified(t *testing.T) {
 		"state":                 {"authorize-state-12345"},
 	}
 	rr := doAuthedRequest(srv, "GET", "/oauth/authorize?"+q.Encode(), nil, sessionToken)
-	assertBlocked(t, rr, "unverified oauth authorize render")
+	assertVerifyEmailPage(t, rr, "oauth-unv2@ve.test")
 }
 
 // BUG-2136: declining by code is the other answer to the same
