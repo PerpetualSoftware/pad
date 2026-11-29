@@ -9,6 +9,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
 type BootstrapStart struct {
@@ -30,7 +31,7 @@ func startFields(item *models.Item) map[string]any {
 	}
 	return fields
 }
-func startMode(item *models.Item) string { v, _ := startFields(item)["start"].(string); return v }
+func startMode(item *models.Item) string { return store.ItemStartMode(item) }
 
 // isStartSlotCollection reports whether the start rules apply to a
 // collection: it is the playbook kind AND its schema declares start as the

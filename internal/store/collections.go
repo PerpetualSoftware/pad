@@ -1410,6 +1410,14 @@ func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collect
 		if err != nil {
 			return fmt.Errorf("seed item %q in %s: %w", title, collSlug, err)
 		}
+		// The one-per-scope start rule applies to a seed as to any write
+		// (TASK-4918): a seeded start playbook whose scope (the workspace-wide
+		// one; seeds carry no role) is already held lands without start. The
+		// owner-only half needs no check: every caller seeds a workspace its
+		// owner is creating.
+		if fields, err = s.seedStartIfFree(workspaceID, coll, title, fields); err != nil {
+			return err
+		}
 		created, err := s.CreateItem(workspaceID, coll.ID, models.ItemCreate{
 			Title:     title,
 			Content:   body,
@@ -1500,6 +1508,38 @@ func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collect
 	}
 
 	return nil
+}
+
+// seedStartIfFree returns a seed's fields, without start when the seed
+// designates a start playbook and the slot in its scope is already held
+// (StartSlotHolderQ), logging what it dropped. A collection without the
+// start select keeps start as ordinary data.
+func (s *Store) seedStartIfFree(workspaceID string, coll *models.Collection, title, fields string) (string, error) {
+	if fields == "" || !collections.IsStartSlotCollection(coll) {
+		return fields, nil
+	}
+	values := map[string]any{}
+	if err := models.DecodeJSONKeepingNumbers([]byte(fields), &values); err != nil {
+		return "", fmt.Errorf("seed item %q in %s: %w", title, coll.Slug, err)
+	}
+	if v, _ := values["start"].(string); v == "" {
+		return fields, nil
+	}
+	holder, err := s.StartSlotHolderQ(s.db, workspaceID, coll.ID, "", "")
+	if err != nil {
+		return "", fmt.Errorf("check start slot for seeding %q: %w", title, err)
+	}
+	if holder == "" {
+		return fields, nil
+	}
+	delete(values, "start")
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return "", fmt.Errorf("seed item %q in %s: %w", title, coll.Slug, err)
+	}
+	slog.Warn("seed: start slot already held; seeding the playbook without start",
+		"workspace_id", workspaceID, "collection", coll.Slug, "title", title, "holder_ref", holder)
+	return string(encoded), nil
 }
 
 // reservedCollectionSlugs are workspace-level UI route paths that must not

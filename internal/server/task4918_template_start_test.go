@@ -160,3 +160,37 @@ func TestTemplates_NoStartBlockExceptBlank(t *testing.T) {
 		})
 	}
 }
+
+// Seeding applies the one-per-scope start rule: a re-seed into a workspace
+// whose no-role scope already holds a start playbook lands its own start
+// playbook without start, and the holder keeps the slot.
+func TestSeedTemplate_StartSlotTaken(t *testing.T) {
+	f := newStartFixture(t)
+	held := f.item(t, "Ours", "run", "active", "")
+	if err := f.srv.store.SeedCollectionsFromTemplate(f.ws.ID, "blank"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := f.srv.store.ListItems(f.ws.ID, models.ItemListParams{CollectionSlug: "playbooks"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onboard *models.Item
+	for i := range items {
+		if items[i].Title == "Onboard a workspace" {
+			onboard = &items[i]
+		}
+	}
+	if onboard == nil {
+		t.Fatal("onboard not seeded")
+	}
+	if m := startMode(onboard); m != "" {
+		t.Fatalf("onboard seeded with start %q into a taken slot", m)
+	}
+	if got, _ := f.srv.store.GetItem(held.ID); startMode(got) != "run" {
+		t.Fatalf("the holder's start changed: %q", startMode(got))
+	}
+	st := startBlock(t, f.bootstrap(t, startWorkerA, ""))
+	if st["ref"] != held.Ref || st["conflicts"] != nil {
+		t.Fatalf("start = %v, want %s with no conflicts", st, held.Ref)
+	}
+}
