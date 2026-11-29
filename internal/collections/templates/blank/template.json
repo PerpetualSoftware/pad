@@ -25,5 +25,13 @@
         "all"
       ]
     }
+  ],
+  "playbooks": [
+    {
+      "from_library": "Onboard a workspace",
+      "fields": {
+        "start": "offer"
+      }
+    }
   ]
 }

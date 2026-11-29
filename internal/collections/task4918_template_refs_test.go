@@ -235,3 +235,61 @@ func TestRefPlaceholder_NoShippedBody(t *testing.T) {
 		}
 	}
 }
+
+// A from_library seed may carry a fields overlay that sets start, and only
+// start; the start checks apply to it like any other seed.
+func TestTemplateManifest_LibraryStartOverlay(t *testing.T) {
+	got, err := task4918Load(t, `{"collections":[`+task4918Playbooks+`],"playbooks":[{"from_library":"Onboard a workspace","fields":{"start":"offer"}}]}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lib := seedPlaybookFromLibrary(OnboardPlaybook())
+	pb := got.Playbooks[0]
+	if v, has, _ := seedStart(pb.Fields); !has || v != "offer" || pb.Key != lib.Key || pb.Content != lib.Content {
+		t.Fatalf("overlay seed: %+v", pb)
+	}
+	if (BuiltinEntry{Key: pb.Key, Content: pb.Content, Fields: pb.Fields}).Hash() != (BuiltinEntry{Key: lib.Key, Content: lib.Content, Fields: lib.Fields}).Hash() {
+		t.Error("the start overlay moved the built-in hash")
+	}
+	for _, tc := range []struct{ name, manifest, message string }{
+		{"other key", `{"collections":[` + task4918Playbooks + `],"playbooks":[{"from_library":"Onboard a workspace","fields":{"status":"draft"}}]}`, "may only set start"},
+		{"bad value", `{"collections":[` + task4918Playbooks + `],"playbooks":[{"from_library":"Onboard a workspace","fields":{"start":"always"}}]}`, `start must be "run" or "offer"`},
+		{"convention", `{"collections":[` + task4918Playbooks + `],"conventions":[{"from_library":"Conventional commit format","fields":{"start":"run"}}]}`, "only allowed on a playbook"},
+		{"no start select", `{"playbooks":[{"from_library":"Onboard a workspace","fields":{"start":"offer"}}]}`, "declaring the start select"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := task4918Load(t, tc.manifest, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("expected %q error, got %v", tc.message, err)
+			}
+		})
+	}
+}
+
+// The blank template, and only it, ships a start playbook: onboard, offered.
+func TestTemplates_OnlyBlankSeedsStart(t *testing.T) {
+	for _, tpl := range ListAllTemplates() {
+		var starts []SeedPlaybook
+		for _, p := range tpl.Playbooks {
+			if _, has, _ := seedStart(p.Fields); has {
+				starts = append(starts, p)
+			}
+		}
+		if tpl.Name != "blank" {
+			if len(starts) != 0 {
+				t.Errorf("template %s seeds a start playbook", tpl.Name)
+			}
+			continue
+		}
+		if len(starts) != 1 || starts[0].Key != "playbook/onboard" {
+			t.Fatalf("blank start playbooks: %+v", starts)
+		}
+		if v, _, _ := seedStart(starts[0].Fields); v != "offer" {
+			t.Fatalf("blank onboard start = %v", v)
+		}
+		e, _ := LookupBuiltin("playbook/onboard")
+		if (BuiltinEntry{Key: starts[0].Key, Content: starts[0].Content, Fields: starts[0].Fields}).Hash() != e.Hash() {
+			t.Error("blank's onboard seed is not the registered onboard text")
+		}
+	}
+}

@@ -3,6 +3,7 @@ package collections
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -650,7 +651,8 @@ func TestSoftwareTemplatesUseSoftwareOptions(t *testing.T) {
 
 // TestBlankTemplateShape verifies the blank template (IDEA-1479) ships only
 // the two system collections (Conventions, Playbooks) with no seed items,
-// conventions, playbooks, or OnboardingPrimaryRef. This is the contract: a
+// conventions or OnboardingPrimaryRef, and one playbook: onboard, offered at
+// session start (TASK-4918). This is the contract: a
 // new workspace with system rails only, no user-facing collections.
 func TestBlankTemplateShape(t *testing.T) {
 	tmpl := GetTemplate("blank")
@@ -688,8 +690,9 @@ func TestBlankTemplateShape(t *testing.T) {
 	if len(tmpl.Conventions) != 0 {
 		t.Errorf("blank template Conventions = %d, want 0", len(tmpl.Conventions))
 	}
-	if len(tmpl.Playbooks) != 0 {
-		t.Errorf("blank template Playbooks = %d, want 0", len(tmpl.Playbooks))
+	// Its one playbook is onboard, offered at session start (TASK-4918).
+	if len(tmpl.Playbooks) != 1 || tmpl.Playbooks[0].Key != OnboardSeedPlaybook().Key || !strings.Contains(tmpl.Playbooks[0].Fields, `"start":"offer"`) {
+		t.Errorf("blank template Playbooks = %+v, want only onboard with start offer", tmpl.Playbooks)
 	}
 	// OnboardingPrimaryRef retired in PLAN-1496 / TASK-1502; the
 	// dashboard banner auto-discovers seeds via item_number=1 + source

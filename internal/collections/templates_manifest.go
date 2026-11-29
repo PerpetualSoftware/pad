@@ -4,7 +4,7 @@
 //	{
 //	  "name", "category", "description", "icon", "hidden",
 //	  "collections": [ {"use": builder, ...} | inline collection ],
-//	  "conventions": [ {"from_library": title} | {"key","title","body","fields"} ],
+//	  "conventions": [ {"from_library": title, "fields"?: {"start"}} | {"key","title","body","fields"} ],
 //	  "playbooks":   [ same as conventions ],
 //	  "seed_items":  [ {"key"?, "collection", "title", "body"?, "fields"?} ],
 //	  "operating_doc": {"key"?, "title", "body", "fields"?}
@@ -540,25 +540,66 @@ func loadManifestSeed(fsys fs.FS, raw json.RawMessage, convention bool) (SeedPla
 	}
 	if library {
 		var ref struct {
-			FromLibrary string `json:"from_library"`
+			FromLibrary string          `json:"from_library"`
+			Fields      json.RawMessage `json:"fields"`
 		}
 		if err := decodeManifestJSON(raw, &ref); err != nil {
 			return SeedPlaybook{}, fmt.Errorf("from_library seed: %w", err)
 		}
+		var seed SeedPlaybook
 		if convention {
 			entry := GetLibraryConvention(ref.FromLibrary)
 			if entry == nil {
 				return SeedPlaybook{}, fmt.Errorf("unknown library convention %q", ref.FromLibrary)
 			}
-			return SeedPlaybook(seedConventionFromLibrary(*entry)), nil
+			seed = SeedPlaybook(seedConventionFromLibrary(*entry))
+		} else {
+			entry := GetLibraryPlaybook(ref.FromLibrary)
+			if entry == nil {
+				return SeedPlaybook{}, fmt.Errorf("unknown library playbook %q", ref.FromLibrary)
+			}
+			seed = seedPlaybookFromLibrary(*entry)
 		}
-		entry := GetLibraryPlaybook(ref.FromLibrary)
-		if entry == nil {
-			return SeedPlaybook{}, fmt.Errorf("unknown library playbook %q", ref.FromLibrary)
-		}
-		return seedPlaybookFromLibrary(*entry), nil
+		return overlayLibraryStart(seed, ref.Fields)
 	}
 	return loadManifestBodySeed(fsys, raw)
+}
+
+// overlayLibraryStart applies a from_library seed's fields overlay
+// (TASK-4918). It may set start and nothing else: start is outside the
+// built-in hash, so the seed stays the library's text and keeps its origin,
+// while any other key would make one key name two texts. The start checks
+// run on the result with every other seed's.
+func overlayLibraryStart(seed SeedPlaybook, raw json.RawMessage) (SeedPlaybook, error) {
+	if len(raw) == 0 {
+		return seed, nil
+	}
+	var overlay map[string]json.RawMessage
+	if err := decodeManifestJSON(raw, &overlay); err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	for k := range overlay {
+		if k != "start" {
+			return SeedPlaybook{}, fmt.Errorf("from_library fields may only set start, not %q", k)
+		}
+	}
+	fields := map[string]any{}
+	if err := models.DecodeJSONKeepingNumbers([]byte(seed.Fields), &fields); err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	if v, ok := overlay["start"]; ok {
+		var start any
+		if err := json.Unmarshal(v, &start); err != nil {
+			return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+		}
+		fields["start"] = start
+	}
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
+	}
+	seed.Fields = string(encoded)
+	return seed, nil
 }
 
 func loadManifestBodySeed(fsys fs.FS, raw json.RawMessage) (SeedPlaybook, error) {

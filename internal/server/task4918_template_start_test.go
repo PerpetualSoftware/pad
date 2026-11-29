@@ -116,3 +116,47 @@ func TestBuiltinUpdate_EditorKeepsStart(t *testing.T) {
 		t.Fatalf("after update: start %v, library body %v", fields["start"], got.Content == lib.Content)
 	}
 }
+
+func task4918Bootstrap(t *testing.T, s *Server, wsSlug string) map[string]any {
+	t.Helper()
+	rr := doRequestWithHeaders(s, "GET", "/api/v1/workspaces/"+wsSlug+"/agent/bootstrap", nil, map[string]string{"X-Pad-Worker": startWorkerA})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("bootstrap: %d %s", rr.Code, rr.Body.String())
+	}
+	var b map[string]any
+	parseJSON(t, rr, &b)
+	return b
+}
+
+// A workspace created from blank offers onboard at session start, and the
+// seeded onboard still reads current against the library.
+func TestBlankTemplate_StartOffersOnboard(t *testing.T) {
+	s := testServer(t)
+	s.SetSessionPresence(NewMemorySessionPresence())
+	slug, _ := task3462Workspace(t, s, "Blank start", "blank")
+	onboard := task3462ItemByTitle(t, s, slug, "playbooks", "Onboard a workspace")
+	st := startBlock(t, task4918Bootstrap(t, s, slug))
+	if st["ref"] != onboard.Ref || st["mode"] != "offer" || st["invocation_slug"] != "onboard" || st["conflicts"] != nil {
+		t.Fatalf("start = %v, want onboard %s offered", st, onboard.Ref)
+	}
+	if b := task3462GetState(t, s, slug, onboard.Slug); b.State != collections.BuiltinCurrent {
+		t.Fatalf("onboard built-in state %s, want current", b.State)
+	}
+}
+
+// No other shipped template seeds a start playbook.
+func TestTemplates_NoStartBlockExceptBlank(t *testing.T) {
+	s := testServer(t)
+	s.SetSessionPresence(NewMemorySessionPresence())
+	for _, tpl := range collections.ListTemplates() {
+		if tpl.Name == "blank" {
+			continue
+		}
+		t.Run(tpl.Name, func(t *testing.T) {
+			slug, _ := task3462Workspace(t, s, "No start "+tpl.Name, tpl.Name)
+			if st, ok := task4918Bootstrap(t, s, slug)["start"]; ok {
+				t.Fatalf("template %s has a start block: %v", tpl.Name, st)
+			}
+		})
+	}
+}
