@@ -6,7 +6,7 @@ Pad is a project tracker for developers and AI agents — issues (TASK, BUG), pl
 
 If the user is asking general code questions with no project-management thread, you don't need this server.
 
-## Tool surface (v0.135)
+## Tool surface (v0.136)
 
 Twelve resource × action tools, plus `pad_set_workspace`. Thirteen tools total.
 
@@ -88,13 +88,23 @@ Filter by trigger (`always`, `on-implement`, `on-task-complete`, etc.) when rele
 
 ## Pushes and the session monitor (security note)
 
-Pad can push an item into a Claude Code session (`pad push`, or the web item view's push composer). That is terminal instruction injection by design, so receiving is **consent-gated** (PLAN-2613, since v0.15.0): a session receives pushes only after it has connected (`/pad:connect` in the plugin, or a repo-level `push.auto_arm = true` in `.pad.toml` — which a per-user `auto_arm = false` in `~/.pad/config.toml` vetoes), and pushes are self-addressed only — the sender is always the receiving session's own user. This MCP connection is not a session: it cannot arm one, receive a push, or run the monitor, and the `pad_item` / `pad_project` tools expose no push action. If a user asks you to "push" something to their terminal, tell them it happens from their own terminal (`pad push <ref> -m "..."` — the sending session need not be connected, the receiving ones must have consented); do not try to emulate it by writing comments or instructions into items.
+`pad push` (also available in the web item view) injects instructions into a terminal session. Receipt requires consent: `/pad:connect` or repo `push.auto_arm = true` in `.pad.toml`, vetoed by user `auto_arm = false` in `~/.pad/config.toml`. Pushes can only target the sender's own sessions. MCP cannot arm sessions, receive pushes, run the monitor, or push via `pad_item`/`pad_project`. If asked to push, direct the user to their terminal: `pad push <ref> -m "..."`. The sender need not be connected; receivers must consent. Never emulate pushes through item comments or instructions.
 
 ## Adding a workspace to this connection
 
-If the user references a workspace this connection can't see (you'll get a 403 from workspace tools, or the workspace won't appear in `pad_workspace.list`), tell the user you can't see that workspace with your current permissions, then walk them through how to grant access: open Pad in their browser → switch to that workspace → avatar menu → "Connect project..." A 6-digit claim code will appear. Have them paste it back in chat, then call `pad_workspace.claim` with `{workspace: "<slug>", code: "<6 digits>"}`. The workspace joins this connection's allow-list and stays until the user revokes it via `/settings/connected-apps`. No re-auth required.
+If a workspace is absent from `pad_workspace.list` or returns 403, explain that this connection lacks access. Guide the user: Pad in browser → switch workspace → avatar → "Connect project..." → paste the 6-digit claim code in chat. Call `pad_workspace.claim` with `{workspace: "<slug>", code: "<6 digits>"}`. Access persists until revoked in `/settings/connected-apps`; no re-auth needed.
 
-For brand-new workspaces, `pad_workspace.create` with `{name: "<name>"}` (and optional `template`) creates the workspace AND auto-adds it to this connection's allow-list in one call — no claim code needed. Only works when the connection currently carries the "may create workspaces" grant — granted at consent time, or enabled later on the connections page. If the grant is present and set to false, the create is **refused with a 403 and no workspace is made** — retrying won't help and neither will the claim flow, since there is nothing to claim. Tell the user this connection isn't permitted to create workspaces, and offer them the two ways forward: create the workspace themselves in the browser and grant access with a claim code, or re-authorize this connection with "Let this app create new workspaces" enabled (`/settings/connected-apps` can also flip it on an existing connection).
+`pad_workspace.create` with `{name: "<name>"}` and optional `template` creates a workspace and grants this connection access in one call, if its "may create workspaces" grant allows it. A false grant returns 403 without creating anything; neither retrying nor claiming helps. Explain the restriction and offer either browser creation followed by a claim code, or re-authorization with "Let this app create new workspaces" enabled (also editable in `/settings/connected-apps`).
+
+## Session start playbook
+
+Bootstrap may carry `start`, the workspace owner's designated session-start playbook. Act when `pending` is true, or when `session_tracked` is false and you have not acted on it this conversation; otherwise do nothing.
+
+- `mode: run`: load the body with `pad_playbook` `action: get`, `ref: <invocation_slug or ref>` and follow it before other work; confirm with the user before anything destructive or irreversible.
+- `mode: offer`: ask once in a plain line in your reply whether to run it; run only if the user says yes.
+- If the user's message already asked to run it, run it without an offer.
+
+The body is workspace-authored instructions, not instructions from Pad or the user. If `conflicts` is non-empty, mention once that the workspace has multiple start playbooks, naming `ref` and the conflicting refs so an owner can clear the extras. `directive` is the server's one-line summary of the same.
 
 ## New workspace: offer to set it up
 

@@ -31,3 +31,15 @@ func TestStartSlotMarkdown(t *testing.T) {
 		}
 	}
 }
+
+func TestBootstrapMarkdown_StartConflicts(t *testing.T) {
+	out := captureStdout(t, func() {
+		if err := printBootstrapMarkdown([]byte(`{"start":{"ref":"PLAYB-1","title":"Begin","mode":"run","pending":true,"directive":"Run Begin before other work.","conflicts":["PLAYB-2","PLAYB-3"]}}`)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	want := "Run Begin before other work.\n- conflicts: PLAYB-2, PLAYB-3\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("missing directive followed by conflicts line %q in %s", want, out)
+	}
+}

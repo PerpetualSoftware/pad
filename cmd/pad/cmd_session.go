@@ -43,9 +43,9 @@ func sessionCmd() *cobra.Command {
 }
 
 // sessionFirstConnectCmd is `pad session first-connect` (PLAN-2613 S3):
-// reports whether this is the session's first connect and marks it done, so
-// /pad:connect offers the workspace's on-session-start playbooks (it never
-// runs one unasked) on the first connect only, once per session. Prints
+// reports whether this is the session's first connect and marks it done.
+// The connect skill uses it only as a fallback when bootstrap's
+// start.session_tracked is false, for sessions the server cannot track. Prints
 // {"first_connect": bool}. Not hidden from JSON callers but off the main
 // help — it is a plumbing verb the connect skill calls, paired with arm.
 func sessionFirstConnectCmd() *cobra.Command {

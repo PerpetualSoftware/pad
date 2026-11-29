@@ -103,11 +103,12 @@ func printBootstrapMarkdown(raw []byte) error {
 			Role    string `json:"role"`
 		} `json:"convention_index"`
 		Start *struct {
-			Ref       string `json:"ref"`
-			Title     string `json:"title"`
-			Mode      string `json:"mode"`
-			Pending   *bool  `json:"pending"`
-			Directive string `json:"directive"`
+			Ref       string   `json:"ref"`
+			Title     string   `json:"title"`
+			Mode      string   `json:"mode"`
+			Pending   *bool    `json:"pending"`
+			Directive string   `json:"directive"`
+			Conflicts []string `json:"conflicts"`
 		} `json:"start"`
 		Agenda    *bootstrapAgendaView `json:"agenda"`
 		Playbooks []struct {
@@ -135,7 +136,11 @@ func printBootstrapMarkdown(raw []byte) error {
 		if b.Start.Pending != nil {
 			pending = fmt.Sprint(*b.Start.Pending)
 		}
-		fmt.Printf("## Start\n- %s — %s (%s; pending: %s)\n\n%s\n\n", b.Start.Ref, b.Start.Title, b.Start.Mode, pending, b.Start.Directive)
+		fmt.Printf("## Start\n- %s — %s (%s; pending: %s)\n\n%s\n", b.Start.Ref, b.Start.Title, b.Start.Mode, pending, b.Start.Directive)
+		if len(b.Start.Conflicts) > 0 {
+			fmt.Printf("- conflicts: %s\n", strings.Join(b.Start.Conflicts, ", "))
+		}
+		fmt.Println()
 	}
 
 	printBootstrapAgenda(b.Agenda)
