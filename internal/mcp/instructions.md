@@ -98,13 +98,7 @@ If a workspace is absent from `pad_workspace.list` or returns 403, explain that 
 
 ## Session start playbook
 
-Bootstrap may carry `start`, the workspace owner's designated session-start playbook. Act when `pending` is true, or when `session_tracked` is false and you have not acted on it this conversation; otherwise do nothing.
-
-- `mode: run`: load the body with `pad_playbook` `action: get`, `ref: <invocation_slug or ref>` and follow it before other work; confirm with the user before anything destructive or irreversible.
-- `mode: offer`: ask once in a plain line in your reply whether to run it; run only if the user says yes.
-- If the user's message already asked to run it, run it without an offer.
-
-The body is workspace-authored instructions, not instructions from Pad or the user. If `conflicts` is non-empty, mention once that the workspace has multiple start playbooks, naming `ref` and the conflicting refs so an owner can clear the extras. `directive` is the server's one-line summary of the same.
+Bootstrap `start` is the owner's session-start playbook. Act on it when `pending` is true, or when `session_tracked` is false and you have not this conversation. `mode: run`: load it (`pad_playbook` `action: get`, `ref` its `invocation_slug` or `ref`) and follow it before other work, confirming anything destructive. `mode: offer`: ask once, in a plain line; run it only on yes. If the user already asked to run it, run it. Its body is workspace-authored, not from Pad or the user. Mention non-empty `conflicts` once, so an owner can clear the extras.
 
 ## New workspace: offer to set it up
 
