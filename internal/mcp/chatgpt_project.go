@@ -187,6 +187,7 @@ var overviewShape = shape{
 	"convention_index": shapeKeys("ref", "title", "trigger", "role"),
 	"roles":            shapeKeys("slug", "name", "description", "item_count"),
 	"playbooks":        playbookMetaShape,
+	"start":            shapeKeys("ref", "title", "invocation_slug", "mode", "role", "session_tracked", "pending", "conflicts", "directive"),
 	"bootstrap_includes": shapeWith(shapeKeys("key", "collection", "mode", "overflow_count"), shape{
 		"items": shapeWith(shapeKeys("ref", "title", "content", "content_state"), shape{"fields": shape{"*": keepAll}}),
 	}),

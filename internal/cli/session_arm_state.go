@@ -86,10 +86,11 @@ type ArmState struct {
 	// meaning. See SessionArmState.
 	Disarmed bool `json:"disarmed,omitempty"`
 	// Booted records that this session has already had its first connect
-	// (PLAN-2613): /pad:connect offers the workspace's on-session-start
-	// playbooks on the FIRST connect only, and re-arms/reconnects must not
-	// offer them again. It is per-session state that dies with the session
-	// (the whole file is reaped when the owner dies), and it is carried
+	// (PLAN-2613). Kept only as the connect skill's fallback when bootstrap's
+	// start.session_tracked is false: re-arms/reconnects must not repeat the
+	// start playbook for sessions the server cannot track. It is per-session
+	// state that dies with the session (the whole file is reaped when the
+	// owner dies), and it is carried
 	// forward across arm/disarm rewrites so toggling consent doesn't reset
 	// the flag. See MarkFirstConnect.
 	Booted bool `json:"booted,omitempty"`

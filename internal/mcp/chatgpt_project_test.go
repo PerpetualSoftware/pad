@@ -2,11 +2,27 @@ package mcp
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
 )
+
+func TestChatGPTProjection_OverviewKeepsStart(t *testing.T) {
+	raw := `{"start":{"ref":"PLAYB-1","title":"Begin","invocation_slug":"begin","mode":"run","role":"implementer","session_tracked":true,"pending":true,"conflicts":["PLAYB-2","PLAYB-3"],"directive":"Run Begin before other work.","secret":"x"}}`
+	var input map[string]any
+	if err := json.Unmarshal([]byte(raw), &input); err != nil {
+		t.Fatal(err)
+	}
+	got := projectChatGPTResult(ChatGPTTool{Name: "get_workspace_overview"}, nil, structuredResult(input, raw))
+	want := input["start"].(map[string]any)
+	delete(want, "secret")
+	start := got.StructuredContent.(map[string]any)["start"]
+	if !reflect.DeepEqual(start, want) {
+		t.Errorf("projected start = %#v, want %#v", start, want)
+	}
+}
 
 // Every ChatGPT tool has a response allow-list (TASK-3321 U3); a tool
 // without one would fail closed at runtime, so it fails here first.
