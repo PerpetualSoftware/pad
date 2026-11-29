@@ -1034,7 +1034,7 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 	// create a second designation in one role scope.
 	previousAfterWrite := input.AfterWriteTx
 	input.AfterWriteTx = func(tx *sql.Tx, created *models.Item) error {
-		currentColl, err := s.store.GetCollectionQ(tx, created.CollectionID)
+		currentColl, err := s.store.GetCollectionAnyStateTx(tx, created.CollectionID)
 		if err != nil {
 			return err
 		}
@@ -2261,7 +2261,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	previousAfterWrite := input.AfterWriteTx
 	var startCollection bool
 	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
-		coll, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+		// Any state: an item in an archived playbook collection still takes
+		// the start rules (TASK-4924).
+		coll, err := s.store.GetCollectionAnyStateTx(tx, updated.CollectionID)
 		if err != nil {
 			return err
 		}

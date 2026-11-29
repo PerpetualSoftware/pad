@@ -727,7 +727,20 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 		return nil, perr
 	}
 	out.Playbooks = projectPlaybookMetadata(pbItems)
-	out.Start = s.buildBootstrapStart(pbItems, workspaceID, r)
+
+	// NeedsOnboarding: workspace-level signal (no per-caller visibility
+	// filtering — see Store.WorkspaceHasUserCreatedItems comment for
+	// the rationale). On a query error we fall back to false, which
+	// matches the safe default of "don't nag the agent." Worst case is
+	// a missed nudge; the opposite (nagging an already-onboarded
+	// workspace) is worse UX. PLAN-1496 / TASK-1504. Computed before the
+	// start, whose needs_onboarding condition reads it (TASK-4926), so a
+	// query error suppresses a conditioned start too.
+	hasUserItems, hErr := s.store.WorkspaceHasUserCreatedItems(workspaceID)
+	if hErr == nil {
+		out.NeedsOnboarding = !hasUserItems
+	}
+	out.Start = s.buildBootstrapStart(pbItems, workspaceID, out.NeedsOnboarding, r)
 
 	// Any OTHER declared payload key. The three above are first-party VIEWS
 	// with bespoke projections that agents already consume; every other key a
@@ -752,17 +765,6 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 		if derr == nil && dash != nil {
 			out.Dashboard = capBootstrapDashboard(dash)
 		}
-	}
-
-	// NeedsOnboarding: workspace-level signal (no per-caller visibility
-	// filtering — see Store.WorkspaceHasUserCreatedItems comment for
-	// the rationale). On a query error we fall back to false, which
-	// matches the safe default of "don't nag the agent." Worst case is
-	// a missed nudge; the opposite (nagging an already-onboarded
-	// workspace) is worse UX. PLAN-1496 / TASK-1504.
-	hasUserItems, hErr := s.store.WorkspaceHasUserCreatedItems(workspaceID)
-	if hErr == nil {
-		out.NeedsOnboarding = !hasUserItems
 	}
 
 	// BuiltinUpdates: per caller, through the same visibility the library

@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 
+	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
@@ -13,8 +15,11 @@ type startWriteError struct{ code, holder, reason string }
 
 func (e *startWriteError) Error() string {
 	if e.code == "start_owner_only" {
-		if e.reason == "activation" {
+		switch e.reason {
+		case "activation":
 			return "Only workspace owners may make a start playbook active"
+		case "condition":
+			return "Only workspace owners may change the start condition of a start playbook"
 		}
 		return "Only workspace owners may set, change or clear start or change the role of a start playbook"
 	}
@@ -56,10 +61,17 @@ func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.
 	}
 	changed := oldMode != newMode || ((oldMode != "" || newMode != "") && oldRole != newRole)
 	activated := before != nil && startMode(after) != "" && startFields(before)["status"] != "active" && startFields(after)["status"] == "active"
-	if (changed || activated) && !requireRole(r, "owner") {
+	// TASK-4926: setting, changing or clearing the start condition of an
+	// item that has or gets a start mode is owner-only too. It is not part
+	// of changed: a condition-only change takes no slot.
+	conditioned := (oldMode != "" || newMode != "") && collections.SchemaHasStartWhen(coll.Schema) &&
+		!reflect.DeepEqual(startWhenValue(before), startWhenValue(after))
+	if (changed || activated || conditioned) && !requireRole(r, "owner") {
 		reason := ""
 		if activated {
 			reason = "activation"
+		} else if conditioned && !changed {
+			reason = "condition"
 		}
 		return &startWriteError{code: "start_owner_only", reason: reason}
 	}
@@ -76,6 +88,19 @@ func (s *Server) checkStartWrite(q store.Queryer, r *http.Request, coll *models.
 	return nil
 }
 
+// startWhenValue is an item's start_when, with absent, null and "" all the
+// same: no condition.
+func startWhenValue(item *models.Item) any {
+	if item == nil {
+		return nil
+	}
+	v := startFields(item)["start_when"]
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
 func warnStartInactive(item *models.Item) {
 	if startMode(item) == "" || startFields(item)["status"] == "active" {
 		return
@@ -90,12 +115,13 @@ func warnStartInactive(item *models.Item) {
 // restored row brings its start value back, which is the same as setting it.
 // It runs before the restore and outside its transaction, as the invocation
 // slug guard on restore does; a clash that slips through a race shows in
-// bootstrap conflicts.
+// bootstrap conflicts. The collection is read in any state: an item restored
+// into an archived playbook collection still takes the rules (TASK-4924).
 func (s *Server) checkStartRestore(r *http.Request, item *models.Item) error {
 	if item == nil || startMode(item) == "" {
 		return nil
 	}
-	coll, err := s.store.GetCollection(item.CollectionID)
+	coll, err := s.store.GetCollectionAnyState(item.CollectionID)
 	if err != nil {
 		return err
 	}

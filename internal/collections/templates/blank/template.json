@@ -30,7 +30,8 @@
     {
       "from_library": "Onboard a workspace",
       "fields": {
-        "start": "offer"
+        "start": "offer",
+        "start_when": "needs_onboarding"
       }
     }
   ]

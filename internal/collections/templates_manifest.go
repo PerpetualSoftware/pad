@@ -4,7 +4,7 @@
 //	{
 //	  "name", "category", "description", "icon", "hidden",
 //	  "collections": [ {"use": builder, ...} | inline collection ],
-//	  "conventions": [ {"from_library": title, "fields"?: {"start"}} | {"key","title","body","fields"} ],
+//	  "conventions": [ {"from_library": title, "fields"?: {"start", "start_when"}} | {"key","title","body","fields"} ],
 //	  "playbooks":   [ same as conventions ],
 //	  "seed_items":  [ {"key"?, "collection", "title", "body"?, "fields"?} ],
 //	  "operating_doc": {"key"?, "title", "body", "fields"?}
@@ -21,6 +21,9 @@
 //   - fields.start ("run" or "offer") is allowed only on a playbook, on at most
 //     one per template, and only when the template's playbook collection
 //     declares the start select (IsStartSlotField).
+//   - fields.start_when (TASK-4926, only "needs_onboarding") is allowed only on
+//     a playbook that also carries start, and only when the template's
+//     playbook collection declares the start_when select (IsStartWhenField).
 //   - A body may contain {{ref:<key>}}, naming a seed created before it in seed
 //     order (seed items, conventions, playbooks); seeding replaces it with
 //     that seed's item ref (RenderRefs). Never in fields, and never naming an
@@ -271,7 +274,10 @@ func loadTemplate(fsys fs.FS, name string) (WorkspaceTemplate, error) {
 }
 
 // seedStart returns a seed's fields.start, and whether it has one.
-func seedStart(fields string) (any, bool, error) {
+func seedStart(fields string) (any, bool, error) { return seedField(fields, "start") }
+
+// seedField returns one of a seed's fields, and whether it has it.
+func seedField(fields, key string) (any, bool, error) {
 	if fields == "" {
 		return nil, false, nil
 	}
@@ -279,7 +285,7 @@ func seedStart(fields string) (any, bool, error) {
 	if err := json.Unmarshal([]byte(fields), &m); err != nil {
 		return nil, false, err
 	}
-	v, ok := m["start"]
+	v, ok := m[key]
 	return v, ok, nil
 }
 
@@ -287,12 +293,16 @@ func seedStart(fields string) (any, bool, error) {
 // and returns the index of its start playbook, or -1. start is only allowed
 // on a playbook, must be run or offer, at most one playbook may carry it, and
 // the template's playbook collection must declare the start select.
+// start_when is only allowed on a playbook that carries start, must be
+// needs_onboarding, and needs the collection to declare the start_when select.
 func checkTemplateStart(t WorkspaceTemplate) (int, error) {
 	notPlaybook := func(where, fields string) error {
-		if _, has, err := seedStart(fields); err != nil {
-			return fmt.Errorf("%s: %w", where, err)
-		} else if has {
-			return fmt.Errorf("%s: start is only allowed on a playbook", where)
+		for _, key := range []string{"start", "start_when"} {
+			if _, has, err := seedField(fields, key); err != nil {
+				return fmt.Errorf("%s: %w", where, err)
+			} else if has {
+				return fmt.Errorf("%s: %s is only allowed on a playbook", where, key)
+			}
 		}
 		return nil
 	}
@@ -306,11 +316,24 @@ func checkTemplateStart(t WorkspaceTemplate) (int, error) {
 			return -1, err
 		}
 	}
-	startIdx := -1
+	startIdx, whenIdx := -1, -1
 	for i, p := range t.Playbooks {
 		v, has, err := seedStart(p.Fields)
 		if err != nil {
 			return -1, fmt.Errorf("playbooks[%d]: %w", i, err)
+		}
+		when, hasWhen, err := seedField(p.Fields, "start_when")
+		if err != nil {
+			return -1, fmt.Errorf("playbooks[%d]: %w", i, err)
+		}
+		if hasWhen {
+			if when != StartWhenOnboarding {
+				return -1, fmt.Errorf("playbooks[%d]: start_when must be %q, got %v", i, StartWhenOnboarding, when)
+			}
+			if !has {
+				return -1, fmt.Errorf("playbooks[%d]: start_when needs start", i)
+			}
+			whenIdx = i
 		}
 		if !has {
 			continue
@@ -326,6 +349,9 @@ func checkTemplateStart(t WorkspaceTemplate) (int, error) {
 	if startIdx >= 0 && !templateHasStartSlot(t) {
 		return -1, fmt.Errorf("playbooks[%d]: a start playbook needs a playbook collection declaring the start select", startIdx)
 	}
+	if whenIdx >= 0 && !templateHasStartWhen(t) {
+		return -1, fmt.Errorf("playbooks[%d]: start_when needs a playbook collection declaring the start_when select", whenIdx)
+	}
 	return startIdx, nil
 }
 
@@ -338,6 +364,23 @@ func templateHasStartSlot(t WorkspaceTemplate) bool {
 		}
 		for _, f := range c.Schema.Fields {
 			if IsStartSlotField(f) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+// templateHasStartWhen reports whether the template's playbook-kind
+// collection declares the start condition select.
+func templateHasStartWhen(t WorkspaceTemplate) bool {
+	for _, c := range t.Collections {
+		if c.Traits.ArtifactKind == nil || c.Traits.ArtifactKind.Kind != "playbook" {
+			continue
+		}
+		for _, f := range c.Schema.Fields {
+			if IsStartWhenField(f) {
 				return true
 			}
 		}
@@ -572,10 +615,10 @@ func loadManifestSeed(fsys fs.FS, raw json.RawMessage, convention bool) (SeedPla
 }
 
 // overlayLibraryStart applies a from_library seed's fields overlay
-// (TASK-4918). It may set start and nothing else: start is outside the
-// built-in hash, so the seed stays the library's text and keeps its origin,
-// while any other key would make one key name two texts. The start checks
-// run on the result with every other seed's.
+// (TASK-4918). It may set start and start_when (TASK-4926) and nothing else:
+// both are outside the built-in hash, so the seed stays the library's text
+// and keeps its origin, while any other key would make one key name two
+// texts. The start checks run on the result with every other seed's.
 func overlayLibraryStart(seed SeedPlaybook, raw json.RawMessage) (SeedPlaybook, error) {
 	if len(raw) == 0 {
 		return seed, nil
@@ -585,20 +628,24 @@ func overlayLibraryStart(seed SeedPlaybook, raw json.RawMessage) (SeedPlaybook, 
 		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
 	}
 	for k := range overlay {
-		if k != "start" {
-			return SeedPlaybook{}, fmt.Errorf("from_library fields may only set start, not %q", k)
+		if k != "start" && k != "start_when" {
+			return SeedPlaybook{}, fmt.Errorf("from_library fields may only set start and start_when, not %q", k)
 		}
 	}
 	fields := map[string]any{}
 	if err := models.DecodeJSONKeepingNumbers([]byte(seed.Fields), &fields); err != nil {
 		return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
 	}
-	if v, ok := overlay["start"]; ok {
-		var start any
-		if err := json.Unmarshal(v, &start); err != nil {
+	for _, key := range []string{"start", "start_when"} {
+		v, ok := overlay[key]
+		if !ok {
+			continue
+		}
+		var value any
+		if err := json.Unmarshal(v, &value); err != nil {
 			return SeedPlaybook{}, fmt.Errorf("from_library fields: %w", err)
 		}
-		fields["start"] = start
+		fields[key] = value
 	}
 	encoded, err := json.Marshal(fields)
 	if err != nil {

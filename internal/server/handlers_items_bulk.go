@@ -579,7 +579,7 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 		}
 
 		input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
-			coll, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+			coll, err := s.store.GetCollectionAnyStateTx(tx, updated.CollectionID)
 			if err != nil {
 				return err
 			}
@@ -889,7 +889,7 @@ func (s *Server) bulkFieldUpdate(r *http.Request, workspaceID string, item *mode
 	}
 
 	input.AfterWriteTx = func(tx *sql.Tx, updated *models.Item) error {
-		currentColl, err := s.store.GetCollectionQ(tx, updated.CollectionID)
+		currentColl, err := s.store.GetCollectionAnyStateTx(tx, updated.CollectionID)
 		if err != nil {
 			return err
 		}

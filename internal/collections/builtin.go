@@ -34,11 +34,11 @@ type BuiltinEntry struct {
 
 // builtinExcludedFields are the stored fields an entry's hash leaves out,
 // because an update from the library never writes them: `status` is the
-// user's (a deprecated copy stays deprecated), and `start` is the owner's
-// session-start designation, which only an owner may set or clear
-// (TASK-4918). The title is not hashed either: it is the item's name, not its
-// text.
-var builtinExcludedFields = map[string]bool{"status": true, "start": true}
+// user's (a deprecated copy stays deprecated), and `start` and `start_when`
+// are the owner's session-start designation and its condition, which only an
+// owner may set or clear (TASK-4918, TASK-4926). The title is not hashed
+// either: it is the item's name, not its text.
+var builtinExcludedFields = map[string]bool{"status": true, "start": true, "start_when": true}
 
 // Hash is the entry's version: a sha256 over its content and the fields an
 // update would write. It is computed from the text, so a fix to a body or an

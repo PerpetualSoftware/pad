@@ -78,7 +78,29 @@ func resolveStart(pbItems []models.Item, roleSlug string) (*models.Item, []model
 	return &candidates[0], candidates[1:]
 }
 
-func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, r *http.Request) *BootstrapStart {
+// startConditionHolds reports whether a resolved start's start_when holds
+// (TASK-4926). Only a schema that declares the start_when select gives the
+// field meaning; elsewhere it is ordinary data and the start always holds.
+// Empty means always; needs_onboarding holds while the workspace needs
+// onboarding; any other value fails closed.
+func startConditionHolds(coll *models.Collection, item *models.Item, needsOnboarding bool) bool {
+	if coll == nil || !collections.SchemaHasStartWhen(coll.Schema) {
+		return true
+	}
+	switch v := startFields(item)["start_when"]; v {
+	case nil, "":
+		return true
+	case collections.StartWhenOnboarding:
+		return needsOnboarding
+	default:
+		return false
+	}
+}
+
+// buildBootstrapStart resolves the session start. A start whose condition
+// does not hold is suppressed: no start block, no claimed offer, and no
+// fallback to another candidate.
+func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, needsOnboarding bool, r *http.Request) *BootstrapStart {
 	role := ""
 	worker := ""
 	if r != nil {
@@ -89,10 +111,14 @@ func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, r 
 	if item == nil {
 		return nil
 	}
-	if coll, err := s.store.GetCollection(item.CollectionID); err != nil || !isStartSlotCollection(coll) {
+	coll, err := s.store.GetCollection(item.CollectionID)
+	if err != nil || !isStartSlotCollection(coll) {
 		if err != nil {
 			slog.Warn("start playbook collection unavailable", "item_id", item.ID, "error", err)
 		}
+		return nil
+	}
+	if !startConditionHolds(coll, item, needsOnboarding) {
 		return nil
 	}
 	slug, _ := startFields(item)["invocation_slug"].(string)

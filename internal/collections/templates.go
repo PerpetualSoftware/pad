@@ -573,6 +573,46 @@ func SchemaHasStartSlot(schemaJSON string) bool {
 	return false
 }
 
+// StartWhenOnboarding is the start_when value a start holds under only while
+// the workspace needs onboarding (it has no item of its own yet).
+const StartWhenOnboarding = "needs_onboarding"
+
+// StartWhenField is the condition a start designation holds under
+// (TASK-4926). Empty or absent means always.
+func StartWhenField() models.FieldDef {
+	return models.FieldDef{Key: "start_when", Label: "Start only while", Type: "select", Options: []string{StartWhenOnboarding}}
+}
+
+// IsStartWhenField reports whether a declared field is the start condition
+// select: key start_when, type select, offering needs_onboarding. A workspace
+// field of the same name with other options is ordinary data.
+func IsStartWhenField(f models.FieldDef) bool {
+	if f.Key != "start_when" || f.Type != "select" {
+		return false
+	}
+	for _, o := range f.Options {
+		if o == StartWhenOnboarding {
+			return true
+		}
+	}
+	return false
+}
+
+// SchemaHasStartWhen reports whether a collection schema declares the start
+// condition select. An unreadable schema has none.
+func SchemaHasStartWhen(schemaJSON string) bool {
+	var schema models.CollectionSchema
+	if err := models.UnmarshalItemFieldSchema([]byte(schemaJSON), &schema); err != nil {
+		return false
+	}
+	for _, f := range schema.Fields {
+		if f.Key == "start_when" {
+			return IsStartWhenField(f)
+		}
+	}
+	return false
+}
+
 // IsStartSlotCollection reports whether a playbook collection declares the
 // session start select.
 func IsStartSlotCollection(coll *models.Collection) bool {
@@ -652,6 +692,7 @@ func playbooksCollection(sortOrder int, triggerOptions, scopeOptions []string) D
 					Type:  "json",
 				},
 				PlaybookStartField(),
+				StartWhenField(),
 			},
 		},
 		Settings: models.CollectionSettings{
