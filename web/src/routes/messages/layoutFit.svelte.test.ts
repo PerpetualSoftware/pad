@@ -90,17 +90,31 @@ describe('in-shell thread and the keyboard', () => {
 		expect(main().style.left).toBe('260px');
 		expect(main().style.right).toBe('24px');
 
+		// A rotation resizes the window while the keyboard stays up: the edges follow.
+		vi.stubGlobal('innerWidth', 1366);
+		rect.mockReturnValue(new DOMRect(300, 0, 1000, 800));
+		window.dispatchEvent(new Event('resize'));
+		await settle();
+		expect(rect).toHaveBeenCalledTimes(2);
+		expect(main().style.position).toBe('fixed');
+		expect(main().style.left).toBe('300px');
+		expect(main().style.right).toBe('66px');
+		vi.stubGlobal('innerWidth', 1024);
+
 		kb.visible = false;
 		await settle();
 		for (const prop of ['position', 'top', 'height', 'left', 'right']) {
 			expect(main().style.getPropertyValue(prop)).toBe('');
 		}
+		// Closed, a window resize measures nothing.
+		window.dispatchEvent(new Event('resize'));
+		expect(rect).toHaveBeenCalledTimes(2);
 		rect.mockReturnValue(new DOMRect(280, 0, 720, 800));
 		kb.visible = true;
 		await settle();
 		expect(main().style.left).toBe('280px');
 		expect(main().style.right).toBe('24px');
-		expect(rect).toHaveBeenCalledTimes(2);
+		expect(rect).toHaveBeenCalledTimes(3);
 	});
 
 	it('the inbox is not fitted in the shell', async () => {

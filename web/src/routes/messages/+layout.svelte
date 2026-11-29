@@ -23,20 +23,24 @@
 	let fitted = $derived(isThread && chatSetting.enabled ? fit.box : null);
 	let mainEl = $state<HTMLDivElement>();
 	let shellEdges = $state<{ left: number; right: number } | null>(null);
-	let measured = false;
+	let shellFit = $derived(fitted !== null && !standalone);
 
-	// Keep the shell's horizontal bounds for this keyboard opening.
+	// Keep the shell's horizontal bounds while the in-shell thread is fitted: measured
+	// when the keyboard opens and again on a window resize (a rotation), not on the
+	// visual viewport's own resizes.
 	$effect(() => {
 		const parent = mainEl?.parentElement;
-		if (!fitted || standalone || !parent) {
+		if (!shellFit || !parent) return;
+		const measure = () => {
+			const rect = parent.getBoundingClientRect();
+			shellEdges = { left: rect.left, right: window.innerWidth - rect.right };
+		};
+		measure();
+		window.addEventListener('resize', measure);
+		return () => {
+			window.removeEventListener('resize', measure);
 			shellEdges = null;
-			measured = false;
-			return;
-		}
-		if (measured) return;
-		const rect = parent.getBoundingClientRect();
-		shellEdges = { left: rect.left, right: window.innerWidth - rect.right };
-		measured = true;
+		};
 	});
 
 	// A sign-out, or a swap to a signed-out identity, while /messages is open sends
