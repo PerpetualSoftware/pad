@@ -113,6 +113,10 @@ type WorkspaceTemplate struct {
 
 // SeedItem defines a sample item to seed into a workspace.
 type SeedItem struct {
+	// Key names the seed for {{ref:<key>}} placeholders in later seeds'
+	// bodies (TASK-4918). Optional, and omitted from JSON when empty so an
+	// unkeyed seed encodes as it always did.
+	Key            string `json:",omitempty"`
 	CollectionSlug string // Which collection to add this to
 	Title          string
 	Content        string

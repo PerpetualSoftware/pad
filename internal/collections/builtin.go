@@ -34,9 +34,11 @@ type BuiltinEntry struct {
 
 // builtinExcludedFields are the stored fields an entry's hash leaves out,
 // because an update from the library never writes them: `status` is the
-// user's (a deprecated copy stays deprecated). The title is not hashed
-// either: it is the item's name, not its text.
-var builtinExcludedFields = map[string]bool{"status": true}
+// user's (a deprecated copy stays deprecated), and `start` is the owner's
+// session-start designation, which only an owner may set or clear
+// (TASK-4918). The title is not hashed either: it is the item's name, not its
+// text.
+var builtinExcludedFields = map[string]bool{"status": true, "start": true}
 
 // Hash is the entry's version: a sha256 over its content and the fields an
 // update would write. It is computed from the text, so a fix to a body or an
@@ -211,12 +213,18 @@ func LookupBuiltin(key string) (BuiltinEntry, bool) {
 // libraries, every template's seeds, and the onboard seed. One key names one
 // text: two sources sharing a key (the library's `ship` and the startup
 // template's) must produce the same entry, and a seed with no key is an
-// error. TestBuiltinRegistry fails on either.
+// error. TestBuiltinRegistry fails on either. A seed whose body carries a
+// {{ref:}} placeholder is not a built-in (TASK-4918): the body it is given
+// depends on the workspace, so its literal text could never be offered as an
+// update.
 func builtinRegistry() (map[string]BuiltinEntry, error) {
 	builtinOnce.Do(func() {
 		m := map[string]BuiltinEntry{}
 		var errs []error
 		add := func(e BuiltinEntry, from string) {
+			if HasRefPlaceholder(e.Content) {
+				return
+			}
 			if e.Key == "" {
 				errs = append(errs, fmt.Errorf("%s %q from %s has no key", e.Kind, e.Title, from))
 				return
