@@ -338,3 +338,20 @@ func TestTask4914_OwnerExplicitLoweringIsNotDemotion(t *testing.T) {
 		})
 	}
 }
+
+func TestTask4914_DemoteKeepsOtherValues(t *testing.T) {
+	f := newStartFixture(t)
+	it := f.item(t, "Begin", "run", "active", "")
+	fields := `{"start":"run","status":"active","invocation_slug":"begin","big":9007199254740993}`
+	var err error
+	it, err = f.srv.store.UpdateItem(it.ID, models.ItemUpdate{Fields: &fields})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := f.request("PATCH", "/items/"+it.Ref, "", startEditor(t, f), map[string]any{"content": "changed"})
+	assertStartWrite(t, f, it, rr, true, "offer")
+	got, _ := f.srv.store.GetItem(it.ID)
+	if !strings.Contains(got.Fields, "9007199254740993") {
+		t.Fatalf("demote rewrote another value: %s", got.Fields)
+	}
+}

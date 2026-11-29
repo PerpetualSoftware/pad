@@ -16,15 +16,17 @@ type startDemote struct{ demoted bool }
 func (s *Server) startDemoteFinalize(r *http.Request, collabFlush bool, state *startDemote) func(*sql.Tx, *models.Item, string, *string) (string, error) {
 	return func(tx *sql.Tx, existing *models.Item, fields string, body *string) (string, error) {
 		state.demoted = false
+		incoming := &models.Item{Fields: fields}
+		// Cheap checks first, so a write to anything but a run playbook skips
+		// the collection lookup.
+		if startMode(existing) != "run" || startMode(incoming) != "run" {
+			return fields, nil
+		}
 		collection, err := s.store.GetCollectionQ(tx, existing.CollectionID)
 		if err != nil {
 			return fields, err
 		}
-		if !isStartSlotCollection(collection) || startMode(existing) != "run" {
-			return fields, nil
-		}
-		incoming := &models.Item{Fields: fields}
-		if startMode(incoming) != "run" {
+		if !isStartSlotCollection(collection) {
 			return fields, nil
 		}
 		owner := r != nil && requireRole(r, "owner")
@@ -33,7 +35,12 @@ func (s *Server) startDemoteFinalize(r *http.Request, collabFlush bool, state *s
 		if !(argumentsChanged && !owner) && !(bodyChanged && (!owner || collabFlush)) {
 			return fields, nil
 		}
-		values := startFields(incoming)
+		// Decode keeping numbers, as the store's own field merge does, so the
+		// demote rewrites no other value.
+		values := map[string]any{}
+		if err := models.DecodeJSONKeepingNumbers([]byte(fields), &values); err != nil {
+			return fields, err
+		}
 		values["start"] = "offer"
 		encoded, err := json.Marshal(values)
 		if err != nil {
