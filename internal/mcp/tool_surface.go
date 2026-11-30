@@ -71,7 +71,8 @@ type toolSurfaceToolSummary struct {
 //     body + bound args for the agent to execute) → read; match is a
 //     read-only provider query, nothing stored → read.
 //   - pad_library:    list/get read; activate mutates workspace state → write.
-//   - pad_attachment: list/show read (metadata only; no upload/download).
+//   - pad_attachment: list/show read (metadata only; no upload/download);
+//     delete/restore write.
 //   - pad_meta:       server-info/version/tool-surface/bootstrap all read.
 var readOnlyActions = map[string]map[string]bool{
 	"pad_board": {"show": true, "changes": true},
@@ -175,6 +176,8 @@ var readOnlyActions = map[string]map[string]bool{
 //     means by destructive. With invite unlisted the tool's hint is true.
 //   - pad_library: activate copies a library entry into the workspace
 //     as a new item.
+//   - pad_attachment: restore un-deletes an attachment. The tool stays
+//     destructive because of delete.
 var additiveWriteActions = map[string]map[string]bool{
 	"pad_workspace": {
 		"create":  true,
@@ -183,6 +186,9 @@ var additiveWriteActions = map[string]map[string]bool{
 	},
 	"pad_library": {
 		"activate": true,
+	},
+	"pad_attachment": {
+		"restore": true,
 	},
 }
 

@@ -35,7 +35,7 @@ func TestReadOnlyCatalog_AllToolsRegistered(t *testing.T) {
 		"pad_playbook": false,
 		// pad_library — PLAN-1560 / TASK-1563. Closes IDEA-1514.
 		"pad_library": false,
-		// pad_attachment — TASK-2017. Read-only attachment metadata.
+		// pad_attachment — TASK-2017 (metadata), TASK-4937 (delete, restore).
 		"pad_attachment": false,
 	}
 	for _, def := range append(append([]ToolDef{}, Catalog...), AppCatalog...) {
@@ -200,10 +200,12 @@ func TestReadOnlyCatalog_ActionsMatchCmdhelp(t *testing.T) {
 		{"pad_library", "get"}:      {"library", "get"},
 		{"pad_library", "activate"}: {"library", "activate"},
 
-		// pad_attachment actions (TASK-2017). Both passThrough to
-		// `pad attachment <subcommand>`; read-only metadata.
-		{"pad_attachment", "list"}: {"attachment", "list"},
-		{"pad_attachment", "show"}: {"attachment", "show"},
+		// pad_attachment actions (TASK-2017, TASK-4937). Each dispatches to
+		// `pad attachment <subcommand>`; delete adds --yes.
+		{"pad_attachment", "list"}:    {"attachment", "list"},
+		{"pad_attachment", "show"}:    {"attachment", "show"},
+		{"pad_attachment", "delete"}:  {"attachment", "delete"},
+		{"pad_attachment", "restore"}: {"attachment", "restore"},
 	}
 
 	// Actions whose dispatch is too custom for the cmdPath bijection —
@@ -395,9 +397,11 @@ func TestReadOnlyCatalog_ActionsDispatchExpectedCmdPath(t *testing.T) {
 		{"pad_playbook", "run"}:   {"playbook", "run"},
 		{"pad_playbook", "match"}: {"playbook", "match"},
 
-		// pad_attachment actions (TASK-2017).
-		{"pad_attachment", "list"}: {"attachment", "list"},
-		{"pad_attachment", "show"}: {"attachment", "show"},
+		// pad_attachment actions (TASK-2017, TASK-4937).
+		{"pad_attachment", "list"}:    {"attachment", "list"},
+		{"pad_attachment", "show"}:    {"attachment", "show"},
+		{"pad_attachment", "delete"}:  {"attachment", "delete"},
+		{"pad_attachment", "restore"}: {"attachment", "restore"},
 	}
 
 	// Required-positional fixture: every CLI command in the v0.2
@@ -1121,6 +1125,17 @@ func liveCmdhelpDoc(t *testing.T) *cmdhelp.Document {
 				Summary: "show attachment metadata",
 				Args:    mkArgs("attachment-id"),
 				Flags:   mkFlags("workspace", "variant"),
+			},
+			// TASK-4937: delete and restore take one or more ids.
+			"attachment delete": {
+				Summary: "delete attachments",
+				Args:    []cmdhelp.Arg{{Name: "attachment-id", Required: true, Repeatable: true}},
+				Flags:   map[string]cmdhelp.Flag{"workspace": {Type: "string"}, "yes": {Type: "bool"}},
+			},
+			"attachment restore": {
+				Summary: "restore deleted attachments",
+				Args:    []cmdhelp.Arg{{Name: "attachment-id", Required: true, Repeatable: true}},
+				Flags:   mkFlags("workspace"),
 			},
 		},
 	}

@@ -400,6 +400,8 @@ var ChatGPTExclusions = map[ChatGPTSource]string{
 	{"pad_playbook", "run"}:              "returns a body for an agent to execute; get_playbook serves read-and-follow",
 	{"pad_attachment", "list"}:           "metadata only with no display story yet; v2",
 	{"pad_attachment", "show"}:           "metadata only with no display story yet; v2",
+	{"pad_attachment", "delete"}:         "file management; web app or coding-agent MCP",
+	{"pad_attachment", "restore"}:        "file management; web app or coding-agent MCP",
 }
 
 // ChatGPTExperimentalCapabilities is the ChatGPT server's
