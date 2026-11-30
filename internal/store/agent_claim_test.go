@@ -426,10 +426,10 @@ func TestClaimAgentSignup_PausesAgentInstructions(t *testing.T) {
 		if err := f.s.db.QueryRow(f.s.q(`SELECT fields,seq FROM items WHERE id=?`), it.ID).Scan(&fields, &seq); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(fields, `"status":"draft"`) || seq <= it.Seq {
+		if claimField(t, fields, "status") != "draft" || seq <= it.Seq {
 			t.Fatalf("not paused: %s %d", fields, seq)
 		}
-		if strings.Contains(it.Fields, `"start":"run"`) && (!strings.Contains(fields, `"start":"offer"`) || !strings.Contains(fields, "9007199254740993")) {
+		if claimField(t, it.Fields, "start") == "run" && (claimField(t, fields, "start") != "offer" || claimField(t, fields, "big") != "9007199254740993") {
 			t.Fatal("start or numeric field wrong")
 		}
 		if err := f.s.db.QueryRow(f.s.q(`SELECT metadata FROM activities WHERE document_id=? AND actor='system' AND action='updated'`), it.ID).Scan(&meta); err != nil {
@@ -501,7 +501,7 @@ func TestClaimAgentSignup_RestoresCanonicalStatusAndTraits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(item.Fields, `"status":"draft"`) || !strings.Contains(item.Fields, `"custom":"preserve"`) {
+	if claimField(t, item.Fields, "status") != "draft" || claimField(t, item.Fields, "custom") != "preserve" {
 		t.Fatalf("fields %s", item.Fields)
 	}
 }
@@ -554,9 +554,23 @@ func TestClaimAgentSignup_TemplateResetCountZero(t *testing.T) {
 		slug string
 		n    *int
 	}{{"conventions", &convs}, {"playbooks", &pbs}} {
-		if err := f.s.db.QueryRow(f.s.q(`SELECT COUNT(*) FROM items i JOIN collections c ON c.id=i.collection_id WHERE c.workspace_id=? AND c.slug=? AND i.fields LIKE ?`), f.ws.ID, c.slug, `%"status":"active"%`).Scan(c.n); err != nil {
+		rows, err := f.s.db.Query(f.s.q(`SELECT i.fields FROM items i JOIN collections c ON c.id=i.collection_id WHERE c.workspace_id=? AND c.slug=?`), f.ws.ID, c.slug)
+		if err != nil {
 			t.Fatal(err)
 		}
+		for rows.Next() {
+			var raw string
+			if err := rows.Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if claimField(t, raw, "status") == "active" {
+				*c.n++
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
 	}
 	p, err := f.s.LookupAgentClaim(f.hash, false, time.Now())
 	if err != nil {
@@ -657,11 +671,11 @@ func TestClaimAgentSignup_OldestPlaybookKindWins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `"status":"draft"`
+		want := "draft"
 		if c.zero {
-			want = `"status":"active"`
+			want = "active"
 		}
-		if !strings.Contains(it.Fields, want) {
+		if claimField(t, it.Fields, "status") != want {
 			t.Fatalf("fields %s", it.Fields)
 		}
 	}
@@ -681,4 +695,24 @@ func TestClaimAgentSignup_OverClaimerStorageCap(t *testing.T) {
 		t.Fatalf("storage limit: %v", err)
 	}
 	f.intact(t)
+}
+
+// claimField reads one top-level field from stored item fields JSON, so
+// assertions hold on both dialects (Postgres jsonb renders with spaces).
+// Numbers are kept as their literal text.
+func claimField(t *testing.T, raw, key string) string {
+	t.Helper()
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &m); err != nil {
+		t.Fatalf("fields %q: %v", raw, err)
+	}
+	v, ok := m[key]
+	if !ok {
+		return ""
+	}
+	var str string
+	if err := json.Unmarshal(v, &str); err == nil {
+		return str
+	}
+	return string(v)
 }

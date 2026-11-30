@@ -290,25 +290,53 @@ func TestMCP_BUG3837_LowercaseBearerIsReadLikeAdmission(t *testing.T) {
 // A deleted user ends the stream, not "could not ask": GetUser reports a
 // missing row as (nil, nil), and the tick reads nil as gone. Driven directly,
 // because deleting a user cascades to its tokens, so the credential door
-// would end the stream first and hide this branch. The credential door also
-// refuses a token whose owner is not the stream's user (a claimed agent token
-// moves owner), so both doors must end this stream.
+// would end the stream first and hide this branch. The user row is deleted on
+// one connection with foreign keys off, so the PAT survives and still names
+// the stream's user: the credential door stays live and only the user
+// re-check can end the stream.
 func TestMCP_BUG3837_DeletedUserIsNotStillValid(t *testing.T) {
 	f := newBug3837Fixture(t, 0)
-	if u, err := f.srv.store.GetUser("no-such-user"); err != nil || u != nil {
-		t.Fatalf("GetUser(missing) = %v, %v; want nil, nil (the premise)", u, err)
+	owner := f.pat.UserID
+	conn, err := f.srv.store.DB().Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`PRAGMA foreign_keys = OFF`, `DELETE FROM users WHERE id = '` + owner + `'`, `PRAGMA foreign_keys = ON`} {
+		if _, err := conn.ExecContext(context.Background(), stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	conn.Close()
+	if u, err := f.srv.store.GetUser(owner); err != nil || u != nil {
+		t.Fatalf("GetUser(deleted) = %v, %v; want nil, nil (the premise)", u, err)
 	}
 	req := httptest.NewRequest("GET", "/mcp", nil)
 	req.Header.Set("Authorization", "Bearer "+f.pat.Token)
-	ctx := WithCurrentUser(req.Context(), &models.User{ID: "no-such-user"})
+	ctx := WithCurrentUser(req.Context(), &models.User{ID: owner})
+	ctx = context.WithValue(ctx, ctxAuthKind, authKindAPIToken)
+	ctx = WithTokenScopes(ctx, f.pat.Scopes)
+	req = req.WithContext(ctx)
+	if !f.srv.streamCredentialStillValid(req) {
+		t.Fatal("instrument: the PAT itself must still be live")
+	}
+	if f.srv.mcpStreamPrincipalStillValid(req) {
+		t.Fatal("a stream whose user no longer exists is still valid")
+	}
+}
+
+// A PAT whose owner is not the stream's user ends the stream at the
+// credential door: an agent token moved to a claimer must not keep a stream
+// opened as the unclaimed account.
+func TestMCP_StreamTokenOwnerMismatchIsInvalid(t *testing.T) {
+	f := newBug3837Fixture(t, 0)
+	req := httptest.NewRequest("GET", "/mcp", nil)
+	req.Header.Set("Authorization", "Bearer "+f.pat.Token)
+	ctx := WithCurrentUser(req.Context(), &models.User{ID: "another-user"})
 	ctx = context.WithValue(ctx, ctxAuthKind, authKindAPIToken)
 	ctx = WithTokenScopes(ctx, f.pat.Scopes)
 	req = req.WithContext(ctx)
 	if f.srv.streamCredentialStillValid(req) {
 		t.Fatal("a PAT owned by another user than the stream's is still valid")
-	}
-	if f.srv.mcpStreamPrincipalStillValid(req) {
-		t.Fatal("a stream whose user no longer exists is still valid")
 	}
 }
 
