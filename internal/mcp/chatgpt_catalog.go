@@ -396,6 +396,7 @@ var ChatGPTExclusions = map[ChatGPTSource]string{
 	{"pad_meta", "server-info"}:          "operator diagnostics (fails data minimization)",
 	{"pad_meta", "tool-surface"}:         "operator diagnostics (fails data minimization)",
 	{"pad_meta", "version"}:              "operator diagnostics (fails data minimization)",
+	{"pad_meta", "claim-link"}:           "agent-signup account management; coding-agent MCP and CLI",
 	{"pad_playbook", "match"}:            "needs the decision provider and sends text to it; v2",
 	{"pad_playbook", "run"}:              "returns a body for an agent to execute; get_playbook serves read-and-follow",
 	{"pad_attachment", "list"}:           "metadata only with no display story yet; v2",

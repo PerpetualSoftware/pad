@@ -132,6 +132,7 @@ func TestToolSurfaceJSON_ReadOnlyFlags(t *testing.T) {
 		{"pad_collection", "create"},
 		{"pad_workspace", "invite"},
 		{"pad_library", "activate"},
+		{"pad_meta", "claim-link"},
 	}
 	for _, k := range writes {
 		v, ok := got[k]

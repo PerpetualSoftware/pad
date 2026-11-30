@@ -2411,7 +2411,13 @@ const CmdhelpVersion = "0.1"
 // v0.137 — TASK-4930: permission_denied gains reason account_unclaimed, the
 // same on both transports, and bootstrap gains an omitempty account block for
 // an unclaimed caller. No name, enum or param moved.
-const ToolSurfaceVersion = "0.137"
+// v0.138 — TASK-4944: additive pad_meta action claim-link (an unclaimed
+// account's fresh claim link and code), mapped to POST
+// /agent-signup/claim-link remotely and `pad auth claim-link` on stdio. It is
+// a write, so pad_meta's readOnlyHint becomes false (destructiveHint stays
+// false). New structured code account_not_unclaimed, the same on both
+// transports. Instructions gain an Unclaimed account section.
+const ToolSurfaceVersion = "0.138"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

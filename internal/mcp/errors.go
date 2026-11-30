@@ -109,6 +109,12 @@ const (
 	// fixes it, and retrying never helps until the address is verified.
 	ErrEmailNotVerified ErrorCode = "email_not_verified"
 
+	// ErrAccountNotUnclaimed is pad_meta claim-link called by an account
+	// that is not an unclaimed agent signup: the server's 404 "No unclaimed
+	// account" on POST /agent-signup/claim-link (TASK-4944). Not not_found:
+	// nothing the caller passed was missing, and no retry helps.
+	ErrAccountNotUnclaimed ErrorCode = "account_not_unclaimed"
+
 	// ErrItemNotFound fires when an item ref / slug doesn't resolve.
 	// Distinct from ErrNotFound: this code is reserved for the
 	// specific case where a tool was looking up an item by ref
@@ -632,6 +638,11 @@ var allowedStructuredErrorCodes = map[string]struct{}{
 	// transports cannot word the same refusal differently.
 	"permission_denied":  {},
 	"email_not_verified": {},
+	// TASK-4944. Written by `pad auth claim-link` for the server's 404
+	// (cli.WriteAccountNotUnclaimedError). The remote transport maps the
+	// same 404 in packageHTTPResponse; both build the payload from
+	// accountNotUnclaimedPayload.
+	"account_not_unclaimed": {},
 }
 
 // extractStructuredCLIError scans stderr for the
@@ -693,6 +704,8 @@ func extractStructuredCLIError(stderr string) *CallToolResult {
 		return NewErrorResult(permissionDeniedPayload(env.Error.Message, permissionReasonIn(env.Error.Details)))
 	case ErrEmailNotVerified:
 		return NewErrorResult(emailNotVerifiedPayload(env.Error.Message))
+	case ErrAccountNotUnclaimed:
+		return NewErrorResult(accountNotUnclaimedPayload())
 	}
 	// Hint is forwarded when the writer set one (BUG-2675).
 	// Without this the two transports delivered the same CODE and different
@@ -1609,6 +1622,21 @@ func permissionDeniedPayload(message, reason string) ErrorPayload {
 	}
 	p.Hint = hint
 	return p
+}
+
+// accountNotUnclaimedMessage and accountNotUnclaimedHint mirror
+// cli.AccountNotUnclaimedMessage and cli.AccountNotUnclaimedHint, duplicated
+// for the reason structuredErrorMarker is; a test pins them equal.
+const (
+	accountNotUnclaimedMessage = "No unclaimed account: this account is not an agent signup awaiting a claim, so it has no claim link."
+	accountNotUnclaimedHint    = "Nothing was changed. Only an unclaimed agent signup has a claim link; a claimed or ordinary account, " +
+		"or a signup that expired or was just claimed, has none. Do not retry."
+)
+
+// accountNotUnclaimedPayload is the account_not_unclaimed envelope, the same
+// on both transports.
+func accountNotUnclaimedPayload() ErrorPayload {
+	return ErrorPayload{Code: ErrAccountNotUnclaimed, Message: accountNotUnclaimedMessage, Hint: accountNotUnclaimedHint}
 }
 
 func emailNotVerifiedPayload(message string) ErrorPayload {

@@ -6,7 +6,7 @@ Pad is a project tracker for developers and AI agents — issues (TASK, BUG), pl
 
 If the user is asking general code questions with no project-management thread, you don't need this server.
 
-## Tool surface (v0.137)
+## Tool surface (v0.138)
 
 Twelve resource × action tools, plus `pad_set_workspace`. Thirteen tools total.
 
@@ -36,7 +36,7 @@ Reads: `relation_targets` beside `fields`, field key → `{id, ref, title}`. `fi
 - `pad_playbook` — Invokable procedures: list / get / run / match. Use `run` to bind args against a playbook's declared spec and get the rendered body back; side-effect-free. `run` refuses a playbook whose status isn't `active` (a draft still being authored) with a `playbook_not_active` error — pass `allow_draft: true` to override. Both `run` and `get` echo the playbook's `status`. Both may also carry `content_state` (`"applied_pending_flush"`, or `"superseded_set_aside"` as under `pad_item`), meaning the BODY you are about to execute is behind the item's live collaborative document — an editor holds unflushed edits, so the steps may be superseded. It is a reason to re-read or to ask, not a reason to refuse to run; the body is still the best the server has. `match` is paid: use only when bootstrap `playbook_match.available` is true and a human is reading replies, never in a non-interactive session.
 - `pad_library` — Convention + playbook library: list / get / activate.
 - `pad_attachment` — Read-only metadata: list / show. `show` is a HEAD (MIME, size, filename, ETag). Uploading and general file downloads stay CLI-only; bounded image bytes are available through the attachment resource below.
-- `pad_meta` — Introspection: server-info / version / tool-surface / bootstrap. `bootstrap` returns one-shot workspace context.
+- `pad_meta` — Introspection: server-info / version / tool-surface / bootstrap / claim-link. `bootstrap` returns one-shot workspace context.
 - `pad_set_workspace` — Load workspace context; response embeds the bootstrap blob so you load context in one call. Whether it also pins a session default: see Workspace context below. Takes `workspace: <slug>` only (no `action`).
 
 For the twelve resource × action tools, always pass `action` as a top-level field. Per-action required parameters are documented in each tool's description.
@@ -95,6 +95,10 @@ Filter by trigger (`always`, `on-implement`, `on-task-complete`, etc.) when rele
 If a workspace is absent from `pad_workspace.list` or returns 403, explain that this connection lacks access. Guide the user: Pad in browser → switch workspace → avatar → "Connect project..." → paste the 6-digit claim code in chat. Call `pad_workspace.claim` with `{workspace: "<slug>", code: "<6 digits>"}`. Access persists until revoked in `/settings/connected-apps`; no re-auth needed.
 
 `pad_workspace.create` with `{name: "<name>"}` and optional `template` creates a workspace and grants this connection access in one call, if its "may create workspaces" grant allows it. A false grant returns 403 without creating anything; neither retrying nor claiming helps. Explain the restriction and offer either browser creation followed by a claim code, or re-authorization with "Let this app create new workspaces" enabled (also editable in `/settings/connected-apps`).
+
+## Unclaimed account
+
+Bootstrap `account.unclaimed: true`: deleted at `account.expires_at` unless your human claims it. Show them a link from `pad_meta` `claim-link` (replaces the old one).
 
 ## Session start playbook
 

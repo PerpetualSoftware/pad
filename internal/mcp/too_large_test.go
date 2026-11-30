@@ -205,6 +205,9 @@ func TestEveryCLIMarkerCodeIsInTheStdioVocabulary(t *testing.T) {
 		"WriteLeaseHeldError": func(w *bytes.Buffer) {
 			cli.WriteLeaseHeldError(w, api("lease_held"))
 		},
+		"WriteAccountNotUnclaimedError": func(w *bytes.Buffer) {
+			cli.WriteAccountNotUnclaimedError(w)
+		},
 		"WriteRoleParkError": func(w *bytes.Buffer) {
 			cli.WriteRoleParkError(w, api("item_parked"))
 		},

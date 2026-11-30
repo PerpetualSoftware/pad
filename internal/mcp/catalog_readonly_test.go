@@ -576,6 +576,8 @@ func liveCmdhelpDoc(t *testing.T) *cmdhelp.Document {
 			"needs list":     {Flags: mkFlags("view", "limit", "cursor")},
 			"needs not-mine": {Args: []cmdhelp.Arg{{Name: "ref", Required: true, Repeatable: true}}, Flags: mkFlags("to-role", "to-user")},
 			"needs restore":  {Args: []cmdhelp.Arg{{Name: "ref", Required: true, Repeatable: true}}},
+			// TASK-4944: pad_meta claim-link. No args or flags.
+			"auth claim-link": {Summary: "fresh claim link for an unclaimed account"},
 			// Workspace
 			"workspace list":    {Summary: "list ws"},
 			"workspace members": {Summary: "list members", Flags: mkFlags("workspace")},

@@ -192,6 +192,10 @@ var allowlistCoverage = map[string]allowlistClassification{
 		"JUDGMENT: GET /auth/me reads the store, but only for the CALLER'S OWN profile. That is not workspace " +
 			"data, and a workspace allow-list scopes workspaces — so the exemption rests on what the endpoint " +
 			"MEANS, not on it being inert"},
+	"auth claim-link": {exempt,
+		"JUDGMENT: POST /agent-signup/claim-link reads and writes the store, but only the CALLER'S OWN agent " +
+			"signup row (by user id). It returns a claim link and code for the caller's account, no workspace data, and " +
+			"answers 404 to anyone who is not an unclaimed account (TASK-4944)"},
 	"workspace claim": {exempt,
 		"JUDGMENT: POST /oauth/claim reads the store, and is the endpoint that ADDS a workspace to the " +
 			"allow-list. Gating it on the allow-list would make claiming impossible — it IS the consent-widening " +

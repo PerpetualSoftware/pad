@@ -249,6 +249,9 @@ var noRemoteEquivalent = map[string]string{
 	// unlink-pr write the PR metadata the agent supplies through the typed
 	// github_pr member, on both transports (TASK-3611).
 	"auth timezone": "personal auth setting; use pad auth timezone in the CLI",
+	// Signup mints the account and saves its token in the local credentials
+	// file; a remote caller is already signed in (TASK-4944).
+	"auth signup":   "creates an account and saves its token in local CLI credentials; a remote MCP caller is already authenticated",
 	"github status": "needs the agent's local git branch + `gh` CLI; query GitHub directly via the agent's tools",
 	// `project reconcile` shells out to `gh` CLI to compare stored
 	// PR metadata against live GitHub state — same locality argument.
@@ -803,6 +806,11 @@ func packageHTTPResponse(ctx context.Context, cmdKey string, resp *http.Response
 	body := string(bodyBytes)
 
 	if resp.StatusCode >= 400 {
+		// The claim-link rotation's 404 means the caller is not an
+		// unclaimed account (TASK-4944); stdio reports the same code.
+		if cmdKey == "auth claim-link" && resp.StatusCode == http.StatusNotFound {
+			return NewErrorResult(accountNotUnclaimedPayload()), nil
+		}
 		// Only commitment invalid_body needs the request route here. Keep the
 		// legacy route-less hints byte-identical for every other refusal.
 		if up := extractUpstreamErrorEnvelope(body); up.Code == string(ErrInvalidBody) && resp.Request != nil && resp.Request.URL != nil {

@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 )
 
-// padMetaTool is the server-introspection tool (v0.4 catalog). Four actions —
-// three handled inline (read in-memory state and return JSON), one
-// (bootstrap) dispatches through env.Dispatch since it needs workspace
-// context and the same underlying CLI handler the bootstrap resource
-// uses.
+// padMetaTool is the server-introspection tool (v0.4 catalog). Five actions —
+// three handled inline (read in-memory state and return JSON), two
+// (bootstrap, claim-link) dispatch through env.Dispatch: bootstrap needs
+// workspace context and the same underlying CLI handler the bootstrap
+// resource uses; claim-link is the one write (TASK-4944).
 //
 // Why a tool and not just resources: pad://_meta/version is the
 // canonical resource for read-only version metadata, but tools/list
@@ -19,7 +19,7 @@ import (
 // surface in one tool call. pad_meta complements RegisterMeta — it
 // doesn't replace it.
 //
-// The four actions:
+// The actions:
 //
 //   - server-info   → {name, version} — minimal handshake-equivalent.
 //   - version       → MetaPayload — same JSON the meta resource serves.
@@ -27,6 +27,8 @@ import (
 //   - bootstrap     → AgentBootstrap blob (PLAN-1377 / TASK-1380). Equivalent
 //                     to pad://workspace/{ws}/bootstrap and pad_set_workspace's
 //                     embedded response.
+//   - claim-link    → `pad auth claim-link`: an unclaimed account's fresh
+//                     claim link and code.
 //
 // server-info / version / tool-surface are inline (no env.Dispatch);
 // bootstrap shells through env.Dispatch so it reuses the canonical CLI/HTTP
@@ -52,6 +54,7 @@ var padMetaTool = ToolDef{
 		"version":      actionMetaVersion,
 		"tool-surface": actionMetaToolSurface,
 		"bootstrap":    actionMetaBootstrap,
+		"claim-link":   actionMetaClaimLink,
 	},
 }
 
@@ -65,7 +68,11 @@ Actions:
                   (tools/list also holds pad_set_workspace, which this omits).
   bootstrap     — Consolidated agent context-load blob (workspace + user + collections
                   + always-on conventions + roles + playbook metadata + dashboard +
-                  recent activity). Same as pad://workspace/{ws}/bootstrap.`
+                  recent activity). Same as pad://workspace/{ws}/bootstrap.
+  claim-link    — Unclaimed agent accounts only: replace the claim link and code with
+                  fresh ones and return them ({claim:{url,code,activate_url,expires_at},
+                  directive}) to show your human. The old link stops working; the
+                  expiry does not move. Any other account: account_not_unclaimed.`
 
 // actionMetaServerInfo returns the minimal {name, version} pair.
 // Roughly equivalent to what the MCP handshake exposes, but available
@@ -110,6 +117,12 @@ func actionMetaVersion(_ context.Context, _ map[string]any, env ActionEnv) (*Cal
 // only the discovery affordance, not a divergent implementation.
 func actionMetaBootstrap(ctx context.Context, input map[string]any, env ActionEnv) (*CallToolResult, error) {
 	return env.Dispatch(ctx, []string{"bootstrap"}, input)
+}
+
+// actionMetaClaimLink dispatches to `pad auth claim-link` (TASK-4944): an
+// unclaimed account's fresh claim link and code. The one pad_meta write.
+func actionMetaClaimLink(ctx context.Context, input map[string]any, env ActionEnv) (*CallToolResult, error) {
+	return env.Dispatch(ctx, []string{"auth", "claim-link"}, input)
 }
 
 // actionMetaToolSurface returns the catalog as JSON. Pairs with
