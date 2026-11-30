@@ -224,14 +224,16 @@ func TestUnclaimedLimits_Resolved(t *testing.T) {
 	}
 }
 
-// TestUnclaimed_DecisionJobsNotQueued pins that no typed-decision evaluation
-// is owed for an item in a workspace an unclaimed account owns: nothing
-// spends provider calls before a person has claimed the account.
-func TestUnclaimed_DecisionJobsNotQueued(t *testing.T) {
+// TestUnclaimed_NoDecisionJobsEnqueued pins that no typed-decision
+// evaluation is owed for a write in a workspace an unclaimed account owns
+// (item create, item update, comment): nothing spends provider calls before
+// a person has claimed the account. The control, a claimed owner, enqueues
+// for the same writes.
+func TestUnclaimed_NoDecisionJobsEnqueued(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	s.SetDecisionSetResolver(func(string) []string { return []string{"triage"} })
-	_, ws := newUnclaimedFixture(t, s)
+	agent, ws := newUnclaimedFixture(t, s)
 	owner, err := s.CreateUser(models.UserCreate{Email: "human@example.com", Password: "correct-horse-battery"})
 	if err != nil {
 		t.Fatal(err)
@@ -240,27 +242,57 @@ func TestUnclaimed_DecisionJobsNotQueued(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []*models.Workspace{ws, humanWS} {
-		coll, err := s.CreateCollection(w.ID, models.CollectionCreate{Name: "Tasks", Schema: `{"fields":[]}`})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.CreateItem(w.ID, coll.ID, models.ItemCreate{Title: "x"}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	count := func(wsID string) int {
+		t.Helper()
 		var n int
 		if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM decision_jobs WHERE workspace_id = ?`), wsID).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
-	if n := count(ws.ID); n != 0 {
-		t.Fatalf("%d decision jobs queued in an unclaimed workspace", n)
+	// clearJobs empties the queue between steps, so each write is judged
+	// on its own enqueue.
+	clearJobs := func(wsID string) {
+		t.Helper()
+		if _, err := s.db.Exec(s.q(`DELETE FROM decision_jobs WHERE workspace_id = ?`), wsID); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if n := count(humanWS.ID); n == 0 {
-		t.Fatal("no decision job in the claimed workspace: the resolver is not wired, so the test proves nothing")
+	for _, c := range []struct {
+		name   string
+		ws     *models.Workspace
+		author string
+		want   bool
+	}{
+		{"unclaimed owner", ws, agent.ID, false},
+		{"claimed owner (control)", humanWS, owner.ID, true},
+	} {
+		coll, err := s.CreateCollection(c.ws.ID, models.CollectionCreate{Name: "Tasks", Schema: `{"fields":[]}`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		item, err := s.CreateItem(c.ws.ID, coll.ID, models.ItemCreate{Title: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := count(c.ws.ID) > 0; got != c.want {
+			t.Errorf("%s: item create enqueued=%v, want %v", c.name, got, c.want)
+		}
+		clearJobs(c.ws.ID)
+		title := "y"
+		if _, err := s.UpdateItem(item.ID, models.ItemUpdate{Title: &title}); err != nil {
+			t.Fatal(err)
+		}
+		if got := count(c.ws.ID) > 0; got != c.want {
+			t.Errorf("%s: item update enqueued=%v, want %v", c.name, got, c.want)
+		}
+		clearJobs(c.ws.ID)
+		if _, err := s.CreateComment(c.ws.ID, item.ID, c.author, models.CommentCreate{Body: "a comment", CreatedBy: "user"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := count(c.ws.ID) > 0; got != c.want {
+			t.Errorf("%s: comment enqueued=%v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

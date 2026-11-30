@@ -199,13 +199,31 @@ func TestUnclaimedGate_WorkspacePatchCannotChangeSlug(t *testing.T) {
 }
 
 // TestUnclaimedGate_PlaybookMatchRefused: the match route spends a provider
-// call, so it is refused.
+// call, so it is refused, and the provider is never asked. The control is an
+// ordinary caller on the same server, whose match does reach the provider.
 func TestUnclaimedGate_PlaybookMatchRefused(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	slug := createWSWithCollections(t, srv)
+	createItem(t, srv, slug, "playbooks", map[string]interface{}{
+		"title":  "Ship",
+		"fields": `{"status":"active"}`,
+	})
+	p := matchNoneProvider()
+	attachMatchRunner(srv, p)
+	if rr := doRequest(srv, "POST", "/api/v1/workspaces/"+slug+"/playbooks/match", matchRequestBody("ship it")); rr.Code != http.StatusOK {
+		t.Fatalf("control match: %d %s", rr.Code, rr.Body.String())
+	}
+	if got := p.callCount(); got != 1 {
+		t.Fatalf("control: provider called %d times, want 1", got)
+	}
+
 	a := newUnclaimedAgent(t, srv)
 	assertUnclaimedRefused(t, veDoBearer(srv, "POST", "/api/v1/workspaces/"+a.ws.Slug+"/playbooks/match",
-		map[string]any{"text": "what next"}, a.token), "playbooks/match")
+		matchRequestBody("ship it"), a.token), "playbooks/match")
+	if got := p.callCount(); got != 1 {
+		t.Errorf("provider called %d times after the unclaimed match, want 1 (the control only)", got)
+	}
 }
 
 // unclaimedSessionToken plants a session row for an unclaimed account
