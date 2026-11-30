@@ -1896,6 +1896,12 @@ func (s *Server) setupRouter() {
 		r.Use(s.SessionAuth)
 		r.Use(s.RateLimit)
 		r.Use(s.CSRFProtect)
+		// TASK-4930: an unclaimed account (an agent's own signup) may
+		// write content in its workspace and nothing else. Keyed on the
+		// user, so the pinned token and synthesized MCP requests pass the
+		// same check, and it runs in every mode. Before RequireAuth, whose
+		// pinned-token refusal would otherwise answer first.
+		r.Use(s.RequireClaimedAccount)
 		r.Use(s.RequireAuth)
 		// PLAN-1933 DR-4: block content-mutating requests from an
 		// authenticated cloud user whose email is unverified. Mounted

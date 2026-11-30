@@ -278,8 +278,14 @@ func (rl *ipRateLimiter) sweepLocked(now time.Time) {
 
 // RateLimiters holds all the rate limiters used by the server.
 type RateLimiters struct {
-	ActivateUser *ipRateLimiter
-	ActivateIP   *ipRateLimiter
+	// UnclaimedAPI and UnclaimedWrite are an unclaimed account's own
+	// buckets, keyed by user and charged by RequireClaimedAccount
+	// (TASK-4930): 120 a minute on reads, and 300 an hour, burst 100, on
+	// writes.
+	UnclaimedAPI   *ipRateLimiter
+	UnclaimedWrite *ipRateLimiter
+	ActivateUser   *ipRateLimiter
+	ActivateIP     *ipRateLimiter
 	// ServerIdentity limits unauthenticated identity proofs per address.
 	ServerIdentity *ipRateLimiter
 	// TASK-4039: handler-level chat buckets, charged after principal admission.
@@ -465,6 +471,8 @@ type RateLimiters struct {
 // NewRateLimiters creates rate limiters with sensible defaults.
 func NewRateLimiters() *RateLimiters {
 	return &RateLimiters{
+		UnclaimedAPI:   newIPRateLimiter(rateLimitConfig{Rate: 2, Burst: 120}),
+		UnclaimedWrite: newIPRateLimiter(rateLimitConfig{Rate: 300.0 / 3600.0, Burst: 100, Retention: 2 * time.Hour}),
 		ActivateUser:   newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
 		ActivateIP:     newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
 		ServerIdentity: newIPRateLimiter(rateLimitConfig{Rate: 10, Burst: 120}),
@@ -707,6 +715,8 @@ func (rls *RateLimiters) Stop() {
 		return
 	}
 	for _, rl := range []*ipRateLimiter{
+		rls.UnclaimedAPI,
+		rls.UnclaimedWrite,
 		rls.ServerIdentity,
 		rls.ActivateUser,
 		rls.ActivateIP,

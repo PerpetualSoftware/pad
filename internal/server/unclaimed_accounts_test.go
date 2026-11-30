@@ -61,7 +61,6 @@ func newUnclaimedAgent(t *testing.T, srv *Server) unclaimedAgent {
 	return unclaimedAgent{user: u, ws: ws, token: tok.Token}
 }
 
-
 // fillItems tops the workspace up to n live items through the store.
 func fillItems(t *testing.T, srv *Server, wsID string, n int) {
 	t.Helper()
@@ -84,7 +83,7 @@ func fillItems(t *testing.T, srv *Server, wsID string, n int) {
 // 403, in cloud mode and on a self-hosted server alike.
 func TestUnclaimedLimits_Items(t *testing.T) {
 	t.Parallel()
-	for _, cloud := range []bool{false} { // cloud: with the gate (U2b)
+	for _, cloud := range []bool{true, false} {
 		srv := testServer(t)
 		srv.cloudMode = cloud
 		a := newUnclaimedAgent(t, srv)
@@ -118,7 +117,7 @@ func unclaimedUpload(srv *Server, slug, bearer string, body []byte) *httptest.Re
 // is refused, in both modes.
 func TestUnclaimedLimits_Storage(t *testing.T) {
 	t.Parallel()
-	for _, cloud := range []bool{false} { // cloud: with the gate (U2b)
+	for _, cloud := range []bool{true, false} {
 		srv := testServer(t)
 		srv.cloudMode = cloud
 		fs, err := attachments.NewFSStore(t.TempDir())
