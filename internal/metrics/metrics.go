@@ -548,6 +548,7 @@ type Metrics struct {
 	// account's first write within its first 30 days, by what it wrote and
 	// from which client, and FirstWriteAgeSeconds is how long after signup
 	// that first write came. Fixed label sets only: no ids, emails or slugs.
+	AgentClaimsTotal     *prometheus.CounterVec   // via, kept
 	SignupsTotal         *prometheus.CounterVec   // method, client
 	FirstWritesTotal     *prometheus.CounterVec   // kind, client
 	FirstWriteAgeSeconds *prometheus.HistogramVec // client
@@ -739,6 +740,7 @@ func New() *Metrics {
 		Help: "Decision-provider tokens by question set and direction (input, output).",
 	}, []string{"set", "direction"})
 
+	agentClaimsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "pad_agent_claims_total", Help: "Claimed agent workspaces by credential form and retained agent access."}, []string{"via", "kept"})
 	signupsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "pad_signups_total",
 		Help: "Registrations that signed the new user in, by method (email) and client (app|web). OAuth signups are counted by pad-cloud (TASK-3926).",
@@ -985,6 +987,7 @@ func New() *Metrics {
 		oauthFlowsTotal,
 		oauthResourceMissingTotal,
 		planWritesTotal,
+		agentClaimsTotal,
 		signupsTotal,
 		firstWritesTotal,
 		firstWriteAgeSeconds,
@@ -1053,6 +1056,7 @@ func New() *Metrics {
 		DecisionTokensTotal:          decisionTokensTotal,
 		OAuthFlowDuration:            oauthFlowDuration,
 		OAuthTokenRevocationsTotal:   oauthTokenRevocationsTotal,
+		AgentClaimsTotal:             agentClaimsTotal,
 		SignupsTotal:                 signupsTotal,
 		FirstWritesTotal:             firstWritesTotal,
 		FirstWriteAgeSeconds:         firstWriteAgeSeconds,

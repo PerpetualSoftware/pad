@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/PerpetualSoftware/pad/internal/secret"
+	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
@@ -14,7 +14,7 @@ func isActivateRequest(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
-	case "/api/v1/activate/lookup", "/api/v1/activate/approve", "/api/v1/activate/deny":
+	case "/api/v1/activate/claim", "/api/v1/activate/lookup", "/api/v1/activate/approve", "/api/v1/activate/deny":
 		return true
 	}
 	return false
@@ -56,12 +56,12 @@ func cliAuthMethod(r *http.Request) string {
 	return "link"
 }
 
-func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) admitActivate(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
 	user := currentUser(r)
 	info := s.requestSessionInfo(r)
 	if user == nil || isAPITokenAuth(r) || info == nil || info.Kind != store.SessionKindWeb || info.User.ID != user.ID || user.IsApp() {
 		writeActivationSessionRequired(w)
-		return
+		return nil, false
 	}
 	if s.rateLimiters != nil {
 		// Charge both even when one is exhausted. Hits and misses share the buckets.
@@ -70,17 +70,45 @@ func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
 		if !userOK || !ipOK {
 			w.Header().Set("Retry-After", "6")
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many activation attempts. Please try again shortly.")
-			return
+			return nil, false
 		}
 	}
-	var body struct {
-		Code secret.Secret `json:"code"`
+	return user, true
+}
+
+func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
+	user, ok := s.admitActivate(w, r)
+	if !ok {
+		return
 	}
+	var body agentClaimBody
 	if err := decodeJSON(r, &body); err != nil {
 		writeActivationNotFound(w)
 		return
 	}
+
+	if body.Code.IsZero() == body.ClaimToken.IsZero() {
+		writeActivationNotFound(w)
+		return
+	}
 	code := store.NormaliseUserCode(body.Code.Reveal())
+	if !body.ClaimToken.IsZero() || len(code) == 12 {
+		if r.URL.Path != "/api/v1/activate/lookup" {
+			writeActivationNotFound(w)
+			return
+		}
+		hash, byCode, ok := resolveAgentClaimSecret(body)
+		if !ok {
+			writeActivationNotFound(w)
+			return
+		}
+		if !eligibleAgentClaimer(w, user) {
+			return
+		}
+		s.lookupAgentClaim(w, hash, byCode)
+		return
+	}
+
 	if len(code) != 8 || strings.IndexFunc(code, func(c rune) bool { return !strings.ContainsRune(store.CLIAuthUserCodeAlphabet, c) }) >= 0 {
 		writeActivationNotFound(w)
 		return

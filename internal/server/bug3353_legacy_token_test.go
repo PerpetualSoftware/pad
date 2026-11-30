@@ -208,7 +208,7 @@ func TestBUG3353_EveryGlobalRouteRefusesALegacyToken(t *testing.T) {
 		// including for legacy tokens. Keep these in the refusal census.
 		if method == http.MethodPost {
 			switch path {
-			case "/api/v1/activate/lookup", "/api/v1/activate/approve", "/api/v1/activate/deny":
+			case "/api/v1/activate/claim", "/api/v1/activate/lookup", "/api/v1/activate/approve", "/api/v1/activate/deny":
 				wantStatus, wantCode = http.StatusUnauthorized, "session_required"
 			}
 		}

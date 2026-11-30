@@ -360,12 +360,10 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		"token_expires_at": expires,
 		"user":             map[string]any{"username": user.Username, "unclaimed": true},
 		"workspace":        map[string]any{"slug": ws.Slug, "url": base + "/" + user.Username + "/" + ws.Slug},
-		"claim": map[string]any{
-			"url": claimURL, "code": claimCode, "activate_url": base + "/activate", "expires_at": expires,
-		},
-		"limits": s.agentSignupLimits(),
-		"locked": agentSignupLocked,
-		"mcp":    map[string]any{"url": base + "/mcp", "header": "Authorization: Bearer " + tok.Token},
+		"claim":            s.agentClaimBlock(r, claimToken, claimCode, until),
+		"limits":           s.agentSignupLimits(),
+		"locked":           agentSignupLocked,
+		"mcp":              map[string]any{"url": base + "/mcp", "header": "Authorization: Bearer " + tok.Token},
 		"directive": "Show your human the claim link " + claimURL + ". Claiming it keeps this workspace past " +
 			until.Format("2006-01-02") + "; unclaimed, it is deleted then.",
 	}

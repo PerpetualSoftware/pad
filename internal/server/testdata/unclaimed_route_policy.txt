@@ -11,6 +11,7 @@ outside POST /api/app/v1/workspaces/{ws}/items/{itemID}/comments
 outside DELETE /api/app/v1/workspaces/{ws}/items/{itemID}/comments/{commentID}
 outside PATCH /api/app/v1/workspaces/{ws}/items/{itemID}/comments/{commentID}
 refuse POST /api/v1/activate/approve
+refuse POST /api/v1/activate/claim
 refuse POST /api/v1/activate/deny
 refuse POST /api/v1/activate/lookup
 refuse PUT /api/v1/admin/apps
@@ -33,6 +34,7 @@ refuse POST /api/v1/admin/users/{userID}/enable
 refuse POST /api/v1/admin/users/{userID}/reset-password
 refuse POST /api/v1/admin/users/{userID}/verify-email
 refuse POST /api/v1/agent-signup
+allow POST /api/v1/agent-signup/claim-link
 refuse POST /api/v1/auth/2fa/disable
 refuse POST /api/v1/auth/2fa/login-verify
 refuse POST /api/v1/auth/2fa/setup

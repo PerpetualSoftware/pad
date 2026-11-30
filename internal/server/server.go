@@ -1946,6 +1946,8 @@ func (s *Server) setupRouter() {
 		// API routes
 		r.Route("/api/v1", func(r chi.Router) {
 			r.Post("/activate/lookup", s.handleActivate)
+			r.Post("/activate/claim", s.handleActivateClaim)
+			r.Post("/agent-signup/claim-link", s.handleAgentSignupClaimLink)
 			r.Post("/activate/approve", s.handleActivate)
 			r.Post("/activate/deny", s.handleActivate)
 			r.Get("/health", s.handleHealth)
