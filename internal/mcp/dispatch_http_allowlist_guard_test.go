@@ -213,6 +213,10 @@ var allowlistCoverage = map[string]allowlistClassification{
 		"GET/PATCH /workspaces/{workspace}/items/{ref} and PUT .../needs/not-mine, all under the {slug} subrouter (TASK-4643)"},
 	"needs restore": {workspaceScoped,
 		"DELETE /workspaces/{workspace}/items/{ref}/needs/not-mine and .../needs/snooze, under the {slug} subrouter (TASK-4643)"},
+	"attachment delete": {workspaceScoped,
+		"DELETE /workspaces/{workspace}/attachments/{id}, under the {slug} subrouter (TASK-4937)"},
+	"attachment restore": {workspaceScoped,
+		"POST /workspaces/{workspace}/attachments/{id}/restore, under the {slug} subrouter (TASK-4937)"},
 	"library activate": {workspaceScoped,
 		"POST /workspaces/{workspace}/items — activation writes a library entry INTO a workspace, so the write carries a " +
 			"workspace segment and the middleware gates it"},

@@ -860,7 +860,7 @@ func TestRowlessBlobSweep_KeepsRowBackedBlobs(t *testing.T) {
 	if err := srv.store.CreateAttachment(att); err != nil {
 		t.Fatalf("CreateAttachment: %v", err)
 	}
-	if err := srv.store.SoftDeleteAttachment(att.ID); err != nil {
+	if err := srv.store.SoftDeleteAttachment(att.WorkspaceID, att.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 

@@ -70,7 +70,7 @@ func TestBackfillBidiAttachmentFilenames(t *testing.T) {
 	marks := seedAttachmentNamed(t, s, ws, "a\u200Fb\u2066c\u2069.txt")
 	// Soft-deleted rows are included: a restore would bring them back.
 	deleted := seedAttachmentNamed(t, s, ws, "d\u202Egvs.txt")
-	if err := s.SoftDeleteAttachment(deleted.ID); err != nil {
+	if err := s.SoftDeleteAttachment(deleted.WorkspaceID, deleted.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 	// Untouched: an ordinary name, an emoji ZWJ sequence (Join_Control, not

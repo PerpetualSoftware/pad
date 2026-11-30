@@ -93,7 +93,7 @@ func writeRootStructuredError(w io.Writer, err error) {
 		case "reopen_unavailable", "reopen_not_supported", "reopen_conflict", "reopen_dependency", "reopen_deadline_passed", "not_fired", "stale", "schedule_error", "schedule_busy", "hard_deadline", "deadline_owner_required", "commitment_changed",
 			"schedule_linked", "deadline_approval_required", "link_violation_ack", "link_budget", "link_edit_required", "schedule_link_not_found",
 			"link_cycle", "link_self", "link_duplicate_incoming", "link_limit", "link_invalid", "gate_duplicate", "commitment_preview_required",
-			"item_still_open", "not_ended":
+			"item_still_open", "not_ended", "attachment_expired":
 			structured = true
 		case "validation_error":
 			var detail struct {
@@ -113,6 +113,15 @@ func writeRootStructuredError(w io.Writer, err error) {
 			}
 			return
 		}
+	}
+	// A single-id attachment delete or restore refused as not_found or
+	// plan_limit_exceeded: the remote MCP transport reports both codes (with
+	// the plan limit's details), and without a marker stdio says server_error.
+	if apiErr, ok := attachmentWriteRefusal(err); ok {
+		if data, encodeErr := json.Marshal(map[string]any{"error": apiErr}); encodeErr == nil {
+			fmt.Fprintln(w, cli.StructuredErrorMarker+string(data))
+		}
+		return
 	}
 	if apiErr, ok := cli.IsRateLimited(err); ok {
 		cli.WriteRateLimitedError(w, apiErr)
