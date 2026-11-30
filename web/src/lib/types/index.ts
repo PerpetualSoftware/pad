@@ -10,6 +10,10 @@ export interface User {
 	// Day start (TASK-4699): 24-hour "HH:MM", null when never set (read as
 	// 09:00). Carried only on the caller's own /auth/me and session payloads.
 	day_start?: string | null;
+	// An agent's own unclaimed account (TASK-4930): present, true, only on
+	// that account's session payload, with the date it ends.
+	unclaimed?: boolean;
+	unclaimed_expires_at?: string;
 	id: string;
 	email: string;
 	username: string;

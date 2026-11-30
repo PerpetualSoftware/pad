@@ -102,6 +102,11 @@ func printBootstrapMarkdown(raw []byte) error {
 			Trigger string `json:"trigger"`
 			Role    string `json:"role"`
 		} `json:"convention_index"`
+		Account *struct {
+			Unclaimed bool   `json:"unclaimed"`
+			ExpiresAt string `json:"expires_at"`
+			Directive string `json:"directive"`
+		} `json:"account"`
 		Start *struct {
 			Ref       string   `json:"ref"`
 			Title     string   `json:"title"`
@@ -129,6 +134,10 @@ func printBootstrapMarkdown(raw []byte) error {
 		fmt.Printf("Signed in as %s <%s>\n\n", b.User.Name, b.User.Email)
 	} else {
 		fmt.Println()
+	}
+
+	if b.Account != nil && b.Account.Unclaimed {
+		fmt.Printf("## Account\n- unclaimed, until %s\n\n%s\n\n", b.Account.ExpiresAt, b.Account.Directive)
 	}
 
 	if b.Start != nil {

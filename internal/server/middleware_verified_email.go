@@ -37,9 +37,18 @@ import (
 // gate), the collab WebSocket upgrade check (a GET the method gate
 // misses), and the OAuth-provider authorize/decide handlers (mounted
 // outside /api/v1). The remote MCP write path uses an equivalent inline
-// predicate wired onto the dispatcher in cmd/pad/main.go.
+// predicate wired onto the dispatcher in cmd/pad/cmd_server_mcp.go.
 func (s *Server) emailUnverifiedBlocked(user *models.User) bool {
-	return s.cloudMode && user != nil && !user.IsEmailVerified()
+	return EmailVerificationBlocks(s.cloudMode, user)
+}
+
+// EmailVerificationBlocks is the verified-email predicate, shared with the
+// remote MCP hook (cmd/pad/cmd_server_mcp.go) so the two cannot drift. An
+// unclaimed account is unverified by construction and is NOT blocked here:
+// its own, stricter gate (RequireClaimedAccount) decides what it may do
+// (TASK-4930).
+func EmailVerificationBlocks(cloudMode bool, user *models.User) bool {
+	return cloudMode && user != nil && !user.IsEmailVerified() && !user.IsUnclaimed()
 }
 
 // isMutatingMethod reports whether an HTTP method can mutate server

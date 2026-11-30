@@ -421,6 +421,9 @@ func isPublicAPIPath(path string) bool {
 		strings.HasPrefix(path, "/api/v1/health/") ||
 		strings.HasPrefix(path, "/api/v1/s/") ||
 		path == "/api/v1/plan-limits" ||
+		// Agent signup (TASK-4930): the caller has no account yet. The
+		// handler answers 404 unless the feature is switched on.
+		path == "/api/v1/agent-signup" ||
 		// Non-consuming invitation preview (BUG-1934). A logged-out invitee
 		// hits /join/{code} before authenticating, and the page fetches the
 		// invited email + workspace name to prefill the form. Read-only and

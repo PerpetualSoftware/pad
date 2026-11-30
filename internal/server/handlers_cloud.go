@@ -262,7 +262,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
 	// No provider can vouch for an installed app's address (TASK-3392).
-	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedAppEmail(input.Email) {
+	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedPrincipalEmail(input.Email) {
 		writeError(w, http.StatusBadRequest, "bad_request", "valid email is required")
 		return
 	}
@@ -696,6 +696,10 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 		Plan: input.Plan, ExpiresAt: input.ExpiresAt, Source: input.Source,
 		Revision: input.Revision, SubscriptionID: input.SubscriptionID,
 	})
+	if errors.Is(err, store.ErrAccountUnclaimed) {
+		writeError(w, http.StatusConflict, "account_unclaimed", "This account is unclaimed; its plan cannot change until a person claims it")
+		return
+	}
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -1631,7 +1635,7 @@ func (s *Server) handleGetPlanLimits(w http.ResponseWriter, r *http.Request) {
 // door's insert must also pass workspaceLimitMintOpts(), which decides the
 // limit authoritatively in the insert's transaction (BUG-2808).
 func (s *Server) enforcePlanLimit(w http.ResponseWriter, r *http.Request, workspaceID, feature string) bool {
-	if !s.cloudMode {
+	if !s.limitsApply(r) {
 		return true // Self-hosted: no limits
 	}
 
@@ -1669,7 +1673,7 @@ func (s *Server) enforcePlanLimit(w http.ResponseWriter, r *http.Request, worksp
 // error if the limit is exceeded. Returns true if the operation is allowed.
 // In non-cloud mode, always returns true (no limits enforced).
 func (s *Server) enforceUserPlanLimit(w http.ResponseWriter, r *http.Request, userID, feature string) bool {
-	if !s.cloudMode {
+	if !s.limitsApply(r) {
 		return true // Self-hosted: no limits
 	}
 
@@ -1710,13 +1714,22 @@ func (s *Server) planLimitMintOpts(ownerID string) []store.MintOption {
 }
 
 // workspaceLimitMintOpts is the option set for a workspace-scoped limited
-// insert (items, members, webhooks): the limit applies in cloud mode only,
+// insert (items, members, webhooks): the limit applies under limitsApply,
 // the same condition enforcePlanLimit uses for its pre-check.
-func (s *Server) workspaceLimitMintOpts() []store.MintOption {
-	if !s.cloudMode {
+func (s *Server) workspaceLimitMintOpts(r *http.Request) []store.MintOption {
+	if !s.limitsApply(r) {
 		return nil
 	}
 	return []store.MintOption{store.WithPlanLimit()}
+}
+
+// limitsApply reports whether plan limits are enforced for this request: in
+// cloud mode always, and in every mode for an unclaimed account (TASK-4930),
+// whose limits are what bound an account no person holds. An unclaimed
+// account's workspace has no other member (inviting is refused to it), so
+// keying on the caller covers every write to that workspace.
+func (s *Server) limitsApply(r *http.Request) bool {
+	return s.cloudMode || currentUser(r).IsUnclaimed()
 }
 
 // writeStorePlanLimitError answers a *store.PlanLimitError with the same 403

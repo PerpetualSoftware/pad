@@ -71,6 +71,7 @@ var allowedStoreMethodsInsideDoor = map[string]string{
 	"outboxClaimableRowCap":      "reads in-memory config; no SQL",
 	"enqueueDecisionJobsTx":      "INSERT ... ON CONFLICT DO UPDATE on decision_jobs for the item it is given; no-op without a provider. Reads MAX(item_decisions.evaluated_at) for the item when its set has a debounce window (TASK-3916)",
 	"owedDecisionJobTx":          "INSERT ... ON CONFLICT DO UPDATE on decision_jobs for the item and set it is given (the per-set body of enqueueDecisionJobsTx, TASK-3921); reads MAX(item_decisions.evaluated_at) for the item when the set has a debounce window",
+	"workspaceOwnerUnclaimedTx":  "reads workspaces.owner_id joined to users.unclaimed_until, so enqueueDecisionJobsTx queues nothing for an unclaimed account's workspace (TASK-4930)",
 	"decisionSetResolver":        "loads an in-memory pointer; no SQL",
 	"decisionDebounceFunc":       "loads an in-memory pointer; no SQL (TASK-3916)",
 	"createActivityQ":            "INSERT INTO activities on the executor it is given (the fence's tx)",

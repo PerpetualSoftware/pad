@@ -244,6 +244,7 @@ type Server struct {
 	emailEnvConfigured    bool                 // email was wired from env vars (SetEmailSender); reconfigureEmail must not tear this down when platform settings clear the key
 	rateLimiters          *RateLimiters        // per-endpoint rate limiters
 	baseURL               string               // public base URL for generating links (e.g. invite URLs)
+	agentSignupAllowed    bool                 // PAD_AGENT_SIGNUP=on: the self-hosted operator allows agent signup (TASK-4930)
 	corsOrigins           string               // comma-separated CORS origins (empty = localhost defaults)
 	secureCookies         bool                 // set Secure flag on cookies (for TLS deployments)
 	metrics               *metrics.Metrics     // Prometheus metrics (optional)
@@ -1896,6 +1897,12 @@ func (s *Server) setupRouter() {
 		r.Use(s.SessionAuth)
 		r.Use(s.RateLimit)
 		r.Use(s.CSRFProtect)
+		// TASK-4930: an unclaimed account (an agent's own signup) may
+		// write content in its workspace and nothing else. Keyed on the
+		// user, so the pinned token and synthesized MCP requests pass the
+		// same check, and it runs in every mode. Before RequireAuth, whose
+		// pinned-token refusal would otherwise answer first.
+		r.Use(s.RequireClaimedAccount)
 		r.Use(s.RequireAuth)
 		// PLAN-1933 DR-4: block content-mutating requests from an
 		// authenticated cloud user whose email is unverified. Mounted
@@ -1945,7 +1952,10 @@ func (s *Server) setupRouter() {
 			r.Get("/health/live", s.handleHealthLive)
 			r.Get("/health/ready", s.handleHealthReady)
 			r.Get("/plan-limits", s.handleGetPlanLimits) // Public: billing page reads plan limits
-			r.Get("/unsubscribe", s.handleUnsubscribe)   // Public: email opt-out (HMAC-signed)
+			// Agent signup (TASK-4930): public, and 404 unless switched on.
+			r.Get("/agent-signup", s.handleAgentSignupInfo)
+			r.Post("/agent-signup", s.handleAgentSignup)
+			r.Get("/unsubscribe", s.handleUnsubscribe) // Public: email opt-out (HMAC-signed)
 
 			// Server capabilities — public so the editor can fetch it
 			// pre-login and gate per-format rotate / crop UI on the

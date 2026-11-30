@@ -234,6 +234,7 @@ func TestBUG3982_CrossWorkspaceCopyRefused(t *testing.T) {
 // that is how import-status was found.
 var pinnedAllowedGlobalRoutes = map[string]bool{
 	"DELETE /api/v1/auth/tokens/{tokenID}":             true,
+	"GET /api/v1/agent-signup":                         true, // public discovery, reads nothing of the caller (TASK-4930)
 	"GET /api/v1/auth/check-username":                  true,
 	"GET /api/v1/auth/cli/sessions/{code}":             true,
 	"GET /api/v1/auth/me":                              true,
@@ -261,6 +262,7 @@ var pinnedAllowedGlobalRoutes = map[string]bool{
 	"GET /api/v1/server/identity":                      true,
 	"GET /api/v1/templates":                            true,
 	"GET /api/v1/workspaces":                           true,
+	"POST /api/v1/agent-signup":                        true, // public: mints a new account, takes no authority from the caller (TASK-4930)
 	"POST /api/v1/auth/2fa/login-verify":               true,
 	"POST /api/v1/auth/bootstrap":                      true,
 	"POST /api/v1/auth/cli/sessions":                   true,

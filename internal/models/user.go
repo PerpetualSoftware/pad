@@ -46,7 +46,11 @@ type User struct {
 	// DayStartMinute is the minute of the day (0..1439) the user's day starts
 	// at; nil = never set (read as usertz.DefaultDayStartMinute). Not
 	// serialized: the auth payloads emit it as "day_start" HH:MM (TASK-4699).
-	DayStartMinute *int      `json:"-"`
+	DayStartMinute *int `json:"-"`
+	// UnclaimedUntil is set, RFC3339, on an account an agent signed up for
+	// itself and no person has claimed yet; empty on every other account.
+	// Not serialized: the session payload says unclaimed explicitly.
+	UnclaimedUntil string    `json:"-"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -75,6 +79,28 @@ func IsReservedAppEmail(email string) bool {
 	at := strings.LastIndexByte(e, '@')
 	return at >= 0 && e[at+1:] == AppPrincipalEmailDomain
 }
+
+// UnclaimedEmailDomain is the reserved domain of every unclaimed account's
+// placeholder address, agent+<id>@unclaimed.pad.invalid. Like the bot domain
+// it can never receive mail, and no person may register, be invited at, or
+// sign in by OAuth with an address in it.
+const UnclaimedEmailDomain = "unclaimed.pad.invalid"
+
+// IsReservedPrincipalEmail reports whether email is in either reserved
+// domain (bot principals or unclaimed accounts), compared the same way as
+// IsReservedAppEmail. Every door that takes a person's address refuses it.
+func IsReservedPrincipalEmail(email string) bool {
+	e := strings.ToLower(strings.TrimSpace(email))
+	at := strings.LastIndexByte(e, '@')
+	if at < 0 {
+		return false
+	}
+	d := e[at+1:]
+	return d == AppPrincipalEmailDomain || d == UnclaimedEmailDomain
+}
+
+// IsUnclaimed reports whether the account is an agent's unclaimed account.
+func (u *User) IsUnclaimed() bool { return u != nil && u.UnclaimedUntil != "" }
 
 // IsDisabled returns true if the user account has been disabled.
 // PlanExpired reports whether the user's plan carries an expiry at or

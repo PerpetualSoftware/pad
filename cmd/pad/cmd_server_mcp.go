@@ -131,8 +131,11 @@ func wireMCP(cmd *cobra.Command, srv *server.Server, s *store.Store, ep config.M
 		// inside buildAuthedRequest). Cloud-only via srv.IsCloud(),
 		// evaluated per call, so it stays cloud policy (PLAN-2310 DR-1).
 		RequireVerifiedEmail: func(user *models.User) bool {
-			return srv.IsCloud() && user != nil && !user.IsEmailVerified()
+			return server.EmailVerificationBlocks(srv.IsCloud(), user)
 		},
+		// TASK-4930: an unclaimed account writes content only, in every
+		// mode; the same classification as the /api/v1 gate.
+		RequireClaimedAccount: srv.UnclaimedRequestBlocked,
 	}
 	if err := registerRemoteMCP(mcpSrv, mcpDoc, dispatcher); err != nil {
 		return err

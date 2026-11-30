@@ -2408,7 +2408,10 @@ const CmdhelpVersion = "0.1"
 // block with session pending state; start designation errors retain their
 // HTTP codes on stdio.
 // v0.136 — TASK-4916: server instructions tell the agent how to act on bootstrap start (run, offer, conflicts); the ChatGPT overview keeps start. Additive; no name, enum or param moved.
-const ToolSurfaceVersion = "0.136"
+// v0.137 — TASK-4930: permission_denied gains reason account_unclaimed, the
+// same on both transports, and bootstrap gains an omitempty account block for
+// an unclaimed caller. No name, enum or param moved.
+const ToolSurfaceVersion = "0.137"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

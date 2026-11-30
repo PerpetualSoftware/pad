@@ -928,8 +928,10 @@ func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 	// The eighth is the MCP request counter (TASK-2307), which only
 	// substring-matches the header into a closed client-class label and
 	// binds nothing to a column, like fromNativeShell.
-	if safeUAUses != 9 {
-		t.Errorf("requestUserAgent occurrences = %d, want 9 (1 declaration + 8 call sites); "+
+	// The ninth is the agent signup row (TASK-4930): the sanitised header,
+	// capped at 200 runes, into agent_signups.user_agent.
+	if safeUAUses != 10 {
+		t.Errorf("requestUserAgent occurrences = %d, want 10 (1 declaration + 9 call sites); "+
 			"a site was added or removed — re-justify and re-pin", safeUAUses)
 	}
 }

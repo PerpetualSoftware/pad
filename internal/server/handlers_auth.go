@@ -68,7 +68,7 @@ func sessionUserPayload(user *models.User) map[string]interface{} {
 	if user == nil {
 		return nil
 	}
-	return map[string]interface{}{
+	p := map[string]interface{}{
 		"id":             user.ID,
 		"email":          user.Email,
 		"username":       user.Username,
@@ -81,6 +81,13 @@ func sessionUserPayload(user *models.User) map[string]interface{} {
 		"chat_enabled":   user.ChatEnabled,
 		"day_start":      dayStartPayload(user.DayStartMinute),
 	}
+	// An unclaimed account says so (TASK-4930). Only then: every other
+	// account's payload stays byte-identical.
+	if user.IsUnclaimed() {
+		p["unclaimed"] = true
+		p["unclaimed_expires_at"] = user.UnclaimedUntil
+	}
+	return p
 }
 
 // handleCheckUsername checks if a username is available for registration.
@@ -434,6 +441,15 @@ func (s *Server) createAuthSession(w http.ResponseWriter, r *http.Request, user 
 	// Fenced on the credential epoch read when the sign-in checked its
 	// credential (BUG-3382): user is the account as that check loaded it.
 	token, err := s.store.CreateSessionFenced(user.ID, user.CredentialEpoch, device, clientIP(r), r.UserAgent(), ttl, time.Time{}, time.Time{})
+	// An unclaimed account holds no session (TASK-4930). No sign-in door
+	// reaches here for one; the store refuses it too.
+	if user.IsUnclaimed() || errors.Is(err, store.ErrAccountUnclaimed) {
+		writeAccountUnclaimed(w, "sign in")
+		if err == nil {
+			err = store.ErrAccountUnclaimed
+		}
+		return "", err
+	}
 	if errors.Is(err, store.ErrCredentialsChanged) {
 		writeError(w, http.StatusUnauthorized, "credentials_changed",
 			"Your sign-in details changed while you were signing in. Sign in again.")
@@ -571,7 +587,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	input.Name = strings.TrimSpace(input.Name)
 
 	// The bot principals' reserved domain is no person's address (TASK-3392).
-	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedAppEmail(input.Email) {
+	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedPrincipalEmail(input.Email) {
 		writeError(w, http.StatusBadRequest, "validation_error", "Valid email is required")
 		return
 	}
@@ -715,7 +731,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	input.InvitationCode = secret.New(strings.TrimSpace(input.InvitationCode.Reveal()))
 
 	// The bot principals' reserved domain is no person's address (TASK-3392).
-	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedAppEmail(input.Email) {
+	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedPrincipalEmail(input.Email) {
 		writeError(w, http.StatusBadRequest, "validation_error", "Valid email is required")
 		return
 	}
@@ -974,7 +990,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		// anyway the account is kept and the invitation reported not applied.
 		// This is the store call the two accept doors make
 		// (acceptInvitationCore), so the three doors agree.
-		_, heldRole, addErr := s.store.AcceptWorkspaceInvitation(invitation.ID, invitation.WorkspaceID, user.ID, invitation.Role, s.workspaceLimitMintOpts()...)
+		_, heldRole, addErr := s.store.AcceptWorkspaceInvitation(invitation.ID, invitation.WorkspaceID, user.ID, invitation.Role, s.workspaceLimitMintOpts(r)...)
 		if errors.Is(addErr, store.ErrInvitationGone) && !inviteIsAdmission {
 			slog.Info("invitation signup: the invitation was gone at its claim; registration is open, so the "+
 				"account is kept and joins nothing",
@@ -1801,8 +1817,9 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := s.store.GetUserByEmail(input.Email)
-	// A bot gets the unknown-address answer (TASK-3392).
-	if err != nil || user == nil || user.IsApp() {
+	// A bot and an unclaimed account get the unknown-address answer
+	// (TASK-3392, TASK-4930): neither has a password to reset.
+	if err != nil || user == nil || user.IsApp() || user.IsUnclaimed() {
 		// Don't reveal whether the email exists
 		writeJSON(w, http.StatusOK, okResponse)
 		return
@@ -2300,8 +2317,9 @@ func (s *Server) handleResendVerification(w http.ResponseWriter, r *http.Request
 	}
 
 	user, err := s.store.GetUserByEmail(input.Email)
-	if err != nil || user == nil || user.IsEmailVerified() || user.IsApp() {
-		// Unknown email, an already-verified account or a bot (TASK-3392):
+	if err != nil || user == nil || user.IsEmailVerified() || user.IsApp() || user.IsUnclaimed() {
+		// Unknown email, an already-verified account, a bot (TASK-3392) or
+		// an unclaimed account, whose address receives nothing (TASK-4930):
 		// no-op, same response.
 		writeJSON(w, http.StatusOK, okResponse)
 		return

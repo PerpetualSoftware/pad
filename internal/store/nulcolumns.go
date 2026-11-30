@@ -374,6 +374,12 @@ var nulColumns = []nulColumn{
 	{"agent_roles", "park_mode", classText},
 	{"agent_roles", "park_set_at", classText},
 	{"agent_roles", "park_set_by_user_id", classText},
+	// TASK-4930: an agent signup's name and template are request body text;
+	// the user agent is header-derived (second ring), capped and stripped of
+	// control characters by the handler before the write.
+	{"agent_signups", "agent_name", classText},
+	{"agent_signups", "template", classText},
+	{"agent_signups", "user_agent", classText},
 }
 
 // nulTriggerMigrations are the generated trigger files, in migration order.
@@ -414,11 +420,16 @@ var nulTriggerMigrations = []string{
 	"188_nul_invariant_triggers_post187.sql",
 	"193_nul_invariant_triggers_post192.sql",
 	"196_nul_invariant_triggers_post195.sql",
+	"198_nul_invariant_triggers_post197.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	// 197 introduced the table (TASK-4930).
+	"agent_signups.agent_name":         "198_nul_invariant_triggers_post197.sql",
+	"agent_signups.template":           "198_nul_invariant_triggers_post197.sql",
+	"agent_signups.user_agent":         "198_nul_invariant_triggers_post197.sql",
 	"cli_auth_sessions.user_code_hash": "196_nul_invariant_triggers_post195.sql",
 	// 192 added role park columns (TASK-4852).
 	"agent_roles.park_mode":           "193_nul_invariant_triggers_post192.sql",
@@ -582,6 +593,15 @@ func NULProtectedColumns() []nulColumn {
 // dispatcher's claim and send columns (TASK-3939) do not exist yet.
 // user_notification_settings is written by PutNotificationSettings.
 var nulExcluded = map[string]string{
+	"users.unclaimed_until":          "server value: RFC3339 account expiry written by CreateUnclaimedUser (TASK-4930, migration 197)",
+	"agent_signups.user_id":          "server UUID foreign key (TASK-4930, migration 197)",
+	"agent_signups.workspace_id":     "workspace UUID foreign key (TASK-4930, migration 197)",
+	"agent_signups.claim_token_hash": "server value: SHA256 hex of a server-generated token (TASK-4930, migration 197)",
+	"agent_signups.claim_code_hash":  "server value: SHA256 hex of a server-generated code (TASK-4930, migration 197)",
+	"agent_signups.signup_net":       "server value: a network prefix formatted by netip from the parsed client address (TASK-4930, migration 197)",
+	"agent_signups.created_at":       "server value: RFC3339 creation time (TASK-4930, migration 197)",
+	"agent_signups.expires_at":       "server value: RFC3339 expiry (TASK-4930, migration 197)",
+
 	"item_entries.item_id": "server UUID: the id of the items row whose trigger wrote it (TASK-4491, migration 184)",
 	"item_entries.kind":    "fixed enum constrained by CHECK: note or decision (TASK-4491, migration 184)",
 

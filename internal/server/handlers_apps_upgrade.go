@@ -221,7 +221,7 @@ func (s *Server) handleAppUpgradeConfirm(w http.ResponseWriter, r *http.Request)
 	items, err := s.store.UpgradeAppInstall(store.UpgradeRequest{
 		PendingID: p.ID, WorkspaceID: workspaceID, OwnerID: owner.ID, InstallID: installID,
 		ManifestSHA256: p.ManifestSHA256, FromManifestSHA256: reviewed.Upgrade.FromManifestSHA256,
-	}, derive, s.workspaceLimitMintOpts()...)
+	}, derive, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
 		var ae *appInstallError
 		var pc *store.ProvisionConflictError

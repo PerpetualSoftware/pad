@@ -166,6 +166,13 @@ func (s *Store) enqueueDecisionJobsTx(tx *sql.Tx, workspaceID, itemID, collectio
 	if resolve == nil {
 		return nil
 	}
+	// No provider spend before a person holds the workspace (TASK-4930):
+	// an unclaimed account's items owe no evaluation.
+	if unclaimed, err := s.workspaceOwnerUnclaimedTx(tx, workspaceID); err != nil {
+		return fmt.Errorf("enqueue decision job: %w", err)
+	} else if unclaimed {
+		return nil
+	}
 	slug, err := s.getCollectionSlugTx(tx, collectionID)
 	if err != nil {
 		return fmt.Errorf("enqueue decision job: read collection %s: %w", collectionID, err)

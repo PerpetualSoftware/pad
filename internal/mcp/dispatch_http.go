@@ -143,8 +143,8 @@ type HTTPHandlerDispatcher struct {
 	//
 	// The /mcp mount lives outside the /api/v1 middleware stack, so the
 	// RequireVerifiedEmail HTTP middleware can't cover it directly; this
-	// hook is the perimeter's own gate. cmd/pad/main.go wires it to
-	// `srv.IsCloud() && user != nil && !user.IsEmailVerified()`. A
+	// hook is the perimeter's own gate. cmd/pad/cmd_server_mcp.go wires it
+	// to server.EmailVerificationBlocks. A
 	// callback (rather than importing a cloudMode flag) keeps the
 	// dispatcher decoupled from server config, matching the OnScopeDenied
 	// pattern above.
@@ -155,6 +155,14 @@ type HTTPHandlerDispatcher struct {
 	// the /api/v1 chain and the middleware blocks it, but wiring the hook
 	// stops the request before it's ever built.
 	RequireVerifiedEmail func(user *models.User) bool
+
+	// RequireClaimedAccount, when non-nil, gates an unclaimed account
+	// (TASK-4930): returning true refuses a mutating request before it is
+	// built, as permission_denied with reason account_unclaimed. Wired to
+	// server.UnclaimedRequestBlocked, which classifies the route the path
+	// reaches exactly as the /api/v1 gate does; the synthesized request
+	// re-enters that gate anyway, so this only stops it sooner.
+	RequireClaimedAccount func(user *models.User, method, path string) bool
 
 	// ResponseMaxBytes caps the buffered response body of any single
 	// in-process HTTP call. Zero uses defaultResponseMaxBytes (32 MiB).
@@ -572,6 +580,11 @@ func buildRequestErrorResult(cmdKey string, err error) *CallToolResult {
 	if strings.HasPrefix(err.Error(), errEmailNotVerifiedPrefix+":") {
 		return NewErrorResult(emailNotVerifiedPayload(fmt.Sprintf("%s: %s", cmdKey, err.Error())))
 	}
+	// TASK-4930: the unclaimed-account gate, mapped as the server's own
+	// 403 account_unclaimed is.
+	if strings.HasPrefix(err.Error(), errAccountUnclaimedPrefix+":") {
+		return NewErrorResult(permissionDeniedPayload(cmdKey+": "+err.Error(), "account_unclaimed"))
+	}
 	return dispatcherErrorResult(cmdKey, "build request", err)
 }
 
@@ -620,6 +633,9 @@ func tokenScopeDeniedPayload(cmdKey string, err error) ErrorPayload {
 // prefix convention used for token-scope denials).
 const errEmailNotVerifiedPrefix = "email_not_verified"
 
+// errAccountUnclaimedPrefix tags the RequireClaimedAccount gate's refusal.
+const errAccountUnclaimedPrefix = "account_unclaimed"
+
 // isMutatingMethod reports whether an HTTP method can mutate server
 // state. The verified-email gate only fires on these; reads pass
 // through so an unverified user can still fetch context over MCP.
@@ -657,6 +673,9 @@ func (d *HTTPHandlerDispatcher) buildAuthedRequest(
 	// permission_denied envelope.
 	if isMutatingMethod(method) && d.RequireVerifiedEmail != nil && d.RequireVerifiedEmail(user) {
 		return nil, fmt.Errorf("%s: verify your email address before mutating content over MCP", errEmailNotVerifiedPrefix)
+	}
+	if isMutatingMethod(method) && d.RequireClaimedAccount != nil && d.RequireClaimedAccount(user, method, urlPath) {
+		return nil, fmt.Errorf("%s: this account is unclaimed; ask your human to claim it to do this", errAccountUnclaimedPrefix)
 	}
 	// Who is writing (BUG-2772): an agent acting for the user, named by the
 	// client's declared clientInfo when it gave one.

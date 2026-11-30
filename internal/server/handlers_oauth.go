@@ -843,6 +843,12 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// mints the auth code is blocked too (below), but stopping the flow
 	// at the render is friendlier than letting them fill out consent and
 	// fail. No-op on self-host / for verified users.
+	// An unclaimed account authorizes no app (TASK-4930). The verified-email
+	// check below steps aside for one, so this refusal is its own.
+	if user.IsUnclaimed() {
+		writeAccountUnclaimed(w, "connect an app")
+		return
+	}
 	if s.emailUnverifiedBlocked(user) {
 		continueURL := "/oauth/authorize"
 		if originalQuery != "" {
@@ -945,6 +951,10 @@ func (s *Server) handleOAuthAuthorizeDecide(w http.ResponseWriter, r *http.Reque
 	// bearer credential is ever minted for an unverified account. Checked
 	// before CSRF/authorize-request parsing so the gate can't be probed
 	// around; no-op on self-host / for verified users.
+	if user.IsUnclaimed() {
+		writeAccountUnclaimed(w, "connect an app")
+		return
+	}
 	if s.emailUnverifiedBlocked(user) {
 		s.renderVerifyEmailRequired(w, r, user, "")
 		return

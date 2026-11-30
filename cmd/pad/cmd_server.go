@@ -397,6 +397,7 @@ func serveCmd() *cobra.Command {
 			srv.SetTrustedProxies(cfg.TrustedProxies)
 			srv.SetMetricsToken(cfg.MetricsToken.Reveal())
 			srv.SetIPChangeEnforce(cfg.IPChangeEnforce)
+			srv.SetAgentSignupAllowed(cfg.AgentSignup)
 			srv.SetSSELimits(cfg.SSEMaxConnections, cfg.SSEMaxPerWorkspace, cfg.SSEMaxPerUser)
 			// Logged at startup so the BUG-2726 re-point is visible in an
 			// operator's own logs: PAD_SSE_MAX_CONNECTIONS now bounds

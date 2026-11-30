@@ -1559,6 +1559,11 @@ const (
 		"Reconnect and include it, or use a workspace it was granted."
 	permissionUnknownHintPrefix = "The server refused this operation"
 
+	// PermissionAccountUnclaimedHint answers reason account_unclaimed
+	// (TASK-4930).
+	PermissionAccountUnclaimedHint = "This account is unclaimed: an agent signed it up and no person holds it yet. " +
+		"Ask your human to claim it with the claim link from the signup. Content writes in its workspace still work."
+
 	EmailNotVerifiedHint = "Verify your account's email address (the link is in your inbox, and the web app can send a new one). " +
 		"Changes are refused until then."
 )
@@ -1568,6 +1573,7 @@ var permissionReasonHints = map[string]string{
 	"token_scope":              PermissionTokenScopeHint,
 	"no_access":                PermissionNoAccessHint,
 	"workspace_not_authorized": PermissionWorkspaceNotAuthorizedHint,
+	"account_unclaimed":        PermissionAccountUnclaimedHint,
 }
 
 // permissionReasonIn reads details.reason from an upstream error's details.

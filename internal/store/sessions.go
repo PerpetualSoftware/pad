@@ -85,6 +85,12 @@ func (s *Store) CreateWebViewSession(ctx context.Context, parentID, userID, ipAd
 		}
 		return "", time.Time{}, fmt.Errorf("create webview session: %w", err)
 	}
+	if err := s.requireClaimedUserTx(tx, userID); err != nil {
+		if errors.Is(err, ErrAccountUnclaimed) {
+			return "", time.Time{}, err
+		}
+		return "", time.Time{}, fmt.Errorf("create webview session: %w", err)
+	}
 	// FOR KEY SHARE is the lock the child insert takes on the parent for its
 	// foreign key anyway; taking it here keeps a concurrent delete of the
 	// parent from landing between this read and the insert.
@@ -272,6 +278,15 @@ func (s *Store) createSessionTx(tx *sql.Tx, userID string, epoch int64, deviceIn
 
 	if err := s.requireActiveUserTx(tx, userID); err != nil {
 		if errors.Is(err, ErrUserDisabled) {
+			return "", "", err
+		}
+		return "", "", fmt.Errorf("insert session: %w", err)
+	}
+	// No session for an unclaimed account (TASK-4930): it holds only its
+	// pinned token, so no cookie or CLI session exists to be stolen or to
+	// skip the token's workspace pin.
+	if err := s.requireClaimedUserTx(tx, userID); err != nil {
+		if errors.Is(err, ErrAccountUnclaimed) {
 			return "", "", err
 		}
 		return "", "", fmt.Errorf("insert session: %w", err)

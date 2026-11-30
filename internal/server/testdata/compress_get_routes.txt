@@ -35,6 +35,7 @@ compress /api/v1/admin/users/{userID}/activity
 compress /api/v1/admin/users/{userID}/detail
 compress /api/v1/admin/users/{userID}/metrics
 compress /api/v1/admin/users/{userID}/workspaces
+compress /api/v1/agent-signup
 compress /api/v1/audit-log
 skip /api/v1/auth/check-username
 skip /api/v1/auth/cli/sessions/{code}

@@ -3677,7 +3677,7 @@ func IsPermissionDenied(err error) (*APIError, bool) {
 		return nil, false
 	}
 	switch apiErr.Code {
-	case "forbidden", "permission_denied", "email_not_verified":
+	case "forbidden", "permission_denied", "email_not_verified", "account_unclaimed":
 		return apiErr, true
 	}
 	return nil, false
