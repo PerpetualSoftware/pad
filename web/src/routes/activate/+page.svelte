@@ -1,16 +1,19 @@
 <script lang="ts">
  import { onMount } from 'svelte';
+ import { goto } from '$app/navigation';
+ import { workspaceStore } from '$lib/stores/workspace.svelte';
+ import AgentClaimPanel from '$lib/components/auth/AgentClaimPanel.svelte';
  import { page } from '$app/state';
  import { api } from '$lib/api/client';
  import { authStore } from '$lib/stores/auth.svelte';
  import VerifyEmailBanner from '$lib/components/VerifyEmailBanner.svelte';
- import type { CLIActivationLookup } from '$lib/types';
+ import type { ActivationLookup } from '$lib/types';
  import { requestedLine } from '../auth/cli/[code]/cliAuthContext';
  import { activateFailure, activationLoginURL, type ActivateFailureState } from './activateState';
 
  let code = $state('');
  let lookedUpCode = $state('');
- let request = $state<CLIActivationLookup | null>(null);
+ let request = $state<ActivationLookup | null>(null);
  let status = $state<'loading' | 'input' | 'pending' | 'approved' | 'denied' | ActivateFailureState>('loading');
  let error = $state('');
  let busy = $state(false);
@@ -45,8 +48,18 @@
   } catch (err) { fail(err); }
   finally { busy = false; }
  }
+ async function claim(keep: boolean) {
+  if (busy || request?.kind !== 'agent_claim') return;
+  busy = true;
+  try {
+   const result = await api.activate.claim({code: lookedUpCode, keep_agent_access: keep});
+   await workspaceStore.loadAll();
+   await goto(result.workspace_path);
+  } catch (err) { fail(err); }
+  finally { busy = false; }
+ }
  async function decide(action: 'approve' | 'deny') {
-  if (busy || status !== 'pending' || !request) return;
+  if (busy || status !== 'pending' || request?.kind !== 'cli_login') return;
   busy = true;
   error = '';
   try {
@@ -63,7 +76,7 @@
 <div class="login-page">
  <div class="login-card">
   <h1 class="logo">Pad</h1>
-  <h2>Authorize CLI session</h2>
+  <h2>{request?.kind === 'agent_claim' ? 'Claim a workspace' : 'Authorize CLI session'}</h2>
   {#if status === 'loading'}
    <p>Loading...</p>
   {:else if !authStore.authenticated}
@@ -77,12 +90,14 @@
    <p class="account">Signing in as {authStore.user?.username} ({authStore.user?.email})</p>
    <form onsubmit={(event) => { event.preventDefault(); void lookup(); }}>
     <label for="device-code">Code from your terminal</label>
-    <input id="device-code" bind:value={code} oninput={editCode} disabled={busy} autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" />
+    <input id="device-code" bind:value={code} oninput={editCode} disabled={busy} autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX or XXXX-XXXX-XXXX" />
     <button type="submit" disabled={busy || !code.trim()}>{busy ? 'Please wait...' : 'Look up'}</button>
    </form>
    {#if error}<p class="error" role="alert">{error}</p>{/if}
    {#if status === 'email_not_verified'}<VerifyEmailBanner />{/if}
-   {#if status === 'pending' && request}
+   {#if status === 'pending' && request?.kind === 'agent_claim'}
+    <AgentClaimPanel lookup={request} {busy} onclaim={claim} oncancel={() => goto('/')} />
+   {:else if status === 'pending' && request?.kind === 'cli_login'}
     <div class="request-context">
      <p>{requestedLine(request.created_at, request.requester_ip)}</p>
      <p>Created: <time datetime={request.created_at}>{new Date(request.created_at).toLocaleString()}</time></p>

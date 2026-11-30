@@ -1,5 +1,5 @@
 import type {
- CLIActivationLookup,
+ ActivationLookup, AgentClaimLookup, AgentClaimResult,
  CommitmentLink,
  CommitmentLinkCreateRequest,
  CommitmentLinkUpdateRequest,
@@ -3615,7 +3615,9 @@ export const api = {
 	},
 
  activate: {
-  lookup: (code: string) => request<CLIActivationLookup>('/activate/lookup', { method: 'POST', body: JSON.stringify({ code }) }),
+  lookupClaim: (claim_token: string) => request<AgentClaimLookup>('/activate/lookup', { method: 'POST', body: JSON.stringify({ claim_token }) }),
+  claim: (body: { code?: string; claim_token?: string; keep_agent_access?: boolean }) => request<AgentClaimResult>('/activate/claim', { method: 'POST', body: JSON.stringify(body) }),
+  lookup: (code: string) => request<ActivationLookup>('/activate/lookup', { method: 'POST', body: JSON.stringify({ code }) }),
   approve: (code: string) => request<{ approved: boolean; user: User }>('/activate/approve', { method: 'POST', body: JSON.stringify({ code }) }),
   deny: (code: string) => request<{ denied: boolean }>('/activate/deny', { method: 'POST', body: JSON.stringify({ code }) })
  },
