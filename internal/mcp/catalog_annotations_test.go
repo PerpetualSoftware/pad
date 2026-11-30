@@ -34,10 +34,9 @@ func TestCatalogTools_AnnotationsExplicit(t *testing.T) {
 		destructive = "destructive"
 	)
 	table := map[string]string{
-		"pad_search":     read,
-		"pad_board":      read,
-		"pad_project":    read,
-		"pad_attachment": read,
+		"pad_search":  read,
+		"pad_board":   read,
+		"pad_project": read,
 		// pad_playbook.run is side-effect-free by design (returns the
 		// body + bound args for the agent to execute) — all three
 		// actions are reads.
@@ -60,6 +59,8 @@ func TestCatalogTools_AnnotationsExplicit(t *testing.T) {
 		"pad_chat":       destructive,
 		// not-mine with to_role/to_user overwrites the item's assignee.
 		"pad_needs": destructive,
+		// delete removes an attachment (restore is additive) (TASK-4937).
+		"pad_attachment": destructive,
 	}
 
 	seen := map[string]bool{}

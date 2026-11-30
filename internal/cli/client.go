@@ -64,6 +64,7 @@ type serverCapabilityFlags struct {
 	SearchCollectionResolution bool `json:"search_collection_resolution"`
 	ItemScopedCommentWrites    bool `json:"item_scoped_comment_writes"`
 	AttachmentAttach           bool `json:"attachment_attach"`
+	AttachmentRestore          bool `json:"attachment_restore"`
 	LibraryActivate            bool `json:"library_activate"`
 	BuiltinUpdate              bool `json:"builtin_update"`
 	ItemPatch                  bool `json:"item_patch"`
@@ -1282,6 +1283,14 @@ func (c *Client) ServerSupportsItemScopedCommentWrites() bool {
 func (c *Client) ServerSupportsAttachmentAttach() bool {
 	caps, definitive := c.serverCapabilities()
 	return definitive && caps.AttachmentAttach
+}
+
+// ServerSupportsAttachmentRestore reports whether this server routes
+// POST /attachments/{id}/restore (TASK-4937). An indeterminate probe answers
+// false: an older build's bare 404 reads as "attachment not found".
+func (c *Client) ServerSupportsAttachmentRestore() bool {
+	caps, definitive := c.serverCapabilities()
+	return definitive && caps.AttachmentRestore
 }
 
 // ServerSupportsLibraryActivate reports whether this server activates a
@@ -3432,6 +3441,21 @@ func (c *Client) DeleteAttachment(wsSlug, attachmentID string) error {
 		return err
 	}
 	return AttachmentNotFound(c.delete("/workspaces/"+url.PathEscape(wsSlug)+"/attachments/"+p), attachmentID, wsSlug)
+}
+
+// RestoreAttachment undoes an attachment delete through
+// POST /api/v1/workspaces/{slug}/attachments/{id}/restore (TASK-4937) and
+// returns the live row. A row that is already live comes back unchanged.
+func (c *Client) RestoreAttachment(wsSlug, attachmentID string) (*models.Attachment, error) {
+	p, err := attachmentIDPathSegment(attachmentID)
+	if err != nil {
+		return nil, err
+	}
+	var result models.Attachment
+	if err := c.post("/workspaces/"+url.PathEscape(wsSlug)+"/attachments/"+p+"/restore", nil, &result); err != nil {
+		return nil, AttachmentNotFound(err, attachmentID, wsSlug)
+	}
+	return &result, nil
 }
 
 // AttachmentListParams encodes the query-string filters the

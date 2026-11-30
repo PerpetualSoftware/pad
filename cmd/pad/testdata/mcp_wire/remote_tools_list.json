@@ -2,18 +2,20 @@
   "tools": [
     {
       "annotations": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Read-only attachment metadata.\n\nActions:\n  list  — List attachments in the workspace with optional filters.\n    Required: workspace.\n    Optional: item (ref/slug), category, collection (collection UUID, not slug), attached, unattached, sort, limit, offset. (attached / unattached are mutually exclusive; item and unattached are mutually exclusive.)\n  show  — Inspect one attachment's metadata (MIME, size, filename, ETag, last-modified) via a HEAD request — no bytes transferred.\n    Required: workspace, attachment_id.\n    Optional: variant (thumb-sm | thumb-md).\n\nRead-only: upload, download and raw bytes are CLI-only; fetch bytes from\nthe attachment URL.",
+      "description": "Attachment metadata, delete and restore.\n\nActions:\n  list  — List attachments in the workspace with optional filters.\n    Required: workspace.\n    Optional: item (ref/slug), category, collection (collection UUID, not slug), attached, unattached, sort, limit, offset. (attached / unattached are mutually exclusive; item and unattached are mutually exclusive.)\n  show  — Inspect one attachment's metadata (MIME, size, filename, ETag, last-modified) via a HEAD request — no bytes transferred.\n    Required: workspace, attachment_id.\n    Optional: variant (thumb-sm | thumb-md).\n  delete  — Delete an attachment and its thumbnails. Recoverable with restore until the restore window closes (30 days by default).\n    Required: workspace, attachment_id. A thumbnail id is refused: delete the original.\n  restore — Undo a delete. Returns the attachment; one that is not deleted is returned unchanged. Refused as attachment_expired (details.restore_window_seconds) past the window, and as plan_limit_exceeded when it no longer fits the storage limit.\n    Required: workspace, attachment_id.\n\nUpload, download and raw bytes are CLI-only; fetch bytes from the\nattachment URL.",
       "inputSchema": {
         "properties": {
           "action": {
             "description": "See the tool description.",
             "enum": [
+              "delete",
               "list",
+              "restore",
               "show"
             ],
             "type": "string"
@@ -23,7 +25,7 @@
             "type": "boolean"
           },
           "attachment_id": {
-            "description": "The attachment's ID. Required for action=show.",
+            "description": "The attachment's ID. Required for action=show, delete and restore.",
             "type": "string"
           },
           "category": {

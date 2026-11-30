@@ -130,7 +130,7 @@ func TestThumbnails_RefusalCleanupUnderTheLockIsBounded(t *testing.T) {
 	if err != nil || parent == nil {
 		t.Fatalf("GetAttachment: %v", err)
 	}
-	if err := srv.store.SoftDeleteAttachment(parent.ID); err != nil {
+	if err := srv.store.SoftDeleteAttachment(parent.WorkspaceID, parent.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 	spy.mu.Lock()

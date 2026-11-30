@@ -123,8 +123,10 @@ func TestAttachmentDelete_NotFoundIsReportedAndFails(t *testing.T) {
 	if !strings.Contains(errOut, "attachment gone not found in workspace demo") {
 		t.Errorf("stderr = %q, want the named not-found", errOut)
 	}
-	if d := stub.deletes(); len(d) != 0 {
-		t.Errorf("sent %v for an attachment that HEAD said is missing", d)
+	// --yes sends the DELETE regardless of the HEAD (TASK-4937); its 404 is
+	// what reports the miss.
+	if d := stub.deletes(); len(d) != 1 {
+		t.Errorf("deletes = %v, want the one DELETE --yes sends", d)
 	}
 }
 

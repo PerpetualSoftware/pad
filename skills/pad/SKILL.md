@@ -156,7 +156,7 @@ Interpret the user's intent and route to the appropriate action. Here are common
 
 **Claiming work before you start:** when you are about to work an item (not just discuss it), run `pad item claim <ref>` first (`pad_item action=claim` via MCP). If it fails with `lease_held`, another agent is on it: pick something else and don't retry in a loop. Release it with `pad item release <ref>` when you finish or get blocked. A lease expires on its own (15m by default: pass `--ttl 2h` for longer work, or re-claim to extend it), and `pad project next` / `ready` leave out items another holder has leased. The lease is held under this session's worker id, which `pad session register` mints and the CLI sends on every call, so two sessions get distinct leases even under the same agent name. An unregistered session has no worker id and falls back to its agent name.
 
-**Working with attachments:** items reference attachments as `![alt](pad-attachment:<uuid>)` (images) or `[label](pad-attachment:<uuid>)` (files). To inspect or read bytes, always use `pad attachment {list|show|view|upload|download}`. `view <uuid>` writes the bytes to a temp file and prints the path — compose with `IMG=$(pad attachment view <uuid>)`, then open it with whatever the platform has (`open "$IMG"` on macOS, `xdg-open "$IMG"` on Linux) or just read/describe the file directly.
+**Working with attachments:** items reference attachments as `![alt](pad-attachment:<uuid>)` (images) or `[label](pad-attachment:<uuid>)` (files). To inspect or read bytes, always use `pad attachment {list|show|view|upload|download}` (and `delete` / `restore` to remove one or undo that). `view <uuid>` writes the bytes to a temp file and prints the path — compose with `IMG=$(pad attachment view <uuid>)`, then open it with whatever the platform has (`open "$IMG"` on macOS, `xdg-open "$IMG"` on Linux) or just read/describe the file directly.
 
 **Hard rule for agents:** NEVER read directly from `~/.pad/attachments/<storage_key>`. That bypasses ACLs, breaks on Pad Cloud / remote / Postgres / S3 deployments, and skips the variant pipeline (thumbnails, EXIF strip, server-side rotate/crop). Always go through the CLI.
 
@@ -296,6 +296,7 @@ pad attachment upload <item-ref|-> <path> [--filename "..."]
 pad attachment attach <id> <item-ref>                    # bind a "-" upload to an item; shares show only images the item owns
 pad attachment download <id> <out-path>
 pad attachment delete <id> [<id>...] [-y]                  # shows filename + size, confirms unless -y; tries every id
+pad attachment restore <id> [<id>...]                    # undo a delete within the restore window (30 days by default)
 ```
 
 `view <id>` composes cleanly: `IMG=$(pad attachment view <uuid>)`, then open it with whatever the platform has (`open "$IMG"` on macOS, `xdg-open "$IMG"` on Linux) or just read/describe the file directly.

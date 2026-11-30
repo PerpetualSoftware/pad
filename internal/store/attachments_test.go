@@ -764,7 +764,7 @@ func TestAttachmentHashesWithRows(t *testing.T) {
 	goneHash := strings.Repeat("c", 64)
 	mk(liveHash)
 	soft := mk(softHash)
-	if err := s.SoftDeleteAttachment(soft.ID); err != nil {
+	if err := s.SoftDeleteAttachment(soft.WorkspaceID, soft.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 

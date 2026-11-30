@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	goMime "mime"
@@ -158,6 +159,101 @@ func (d *HTTPHandlerDispatcher) dispatchAttachmentShow(
 	}
 
 	return packageStructuredResponse(cmdKey, synthesizeAttachmentMetadata(resp.Header, attachmentID))
+}
+
+// dispatchAttachmentDelete handles `pad attachment delete <attachment-id>`
+// over /mcp: one DELETE, no confirmation (the route has no prompt). The
+// result mirrors the CLI's --format json array, `[{id, deleted}]`; the CLI
+// also names the file and its size, from a HEAD this route does not make.
+func (d *HTTPHandlerDispatcher) dispatchAttachmentDelete(
+	ctx context.Context,
+	input map[string]any,
+	user *models.User,
+) (*CallToolResult, error) {
+	const cmdKey = "attachment delete"
+	if _, fail := d.attachmentWrite(ctx, cmdKey, "delete attachment", http.MethodDelete, "", input, user); fail != nil {
+		return fail, nil
+	}
+	id, _ := input["attachment_id"].(string)
+	return attachmentResults(cmdKey, map[string]any{"id": id, "deleted": true})
+}
+
+// dispatchAttachmentRestore handles `pad attachment restore <attachment-id>`
+// over /mcp. The result mirrors the CLI's --format json array,
+// `[{id, filename, size, restored}]`.
+func (d *HTTPHandlerDispatcher) dispatchAttachmentRestore(
+	ctx context.Context,
+	input map[string]any,
+	user *models.User,
+) (*CallToolResult, error) {
+	const cmdKey = "attachment restore"
+	body, fail := d.attachmentWrite(ctx, cmdKey, "restore attachment", http.MethodPost, "/restore", input, user)
+	if fail != nil {
+		return fail, nil
+	}
+	var att models.Attachment
+	if err := json.Unmarshal(body, &att); err != nil {
+		return dispatcherErrorResult(cmdKey, "decode response", err), nil
+	}
+	entry := map[string]any{"id": att.ID, "restored": true}
+	if att.Filename != "" {
+		entry["filename"] = att.Filename
+	}
+	if att.SizeBytes != 0 {
+		entry["size"] = att.SizeBytes
+	}
+	return attachmentResults(cmdKey, entry)
+}
+
+// attachmentWrite issues a write against one attachment and returns the
+// response body, or the error result to hand back. Refusals are
+// classified as attachment refusals, so a 404 names the attachment_id.
+func (d *HTTPHandlerDispatcher) attachmentWrite(
+	ctx context.Context,
+	cmdKey, op, method, suffix string,
+	input map[string]any,
+	user *models.User,
+) ([]byte, *CallToolResult) {
+	workspace, _ := input["workspace"].(string)
+	if workspace == "" {
+		return nil, noWorkspaceResult(ctx, d.Lister)
+	}
+	attachmentID, _ := input["attachment_id"].(string)
+	if attachmentID == "" {
+		return nil, validationFailedResult(cmdKey, "attachment_id is required",
+			"Pass `attachment_id=<id>` (use pad_attachment list to find one).")
+	}
+	urlPath := "/api/v1/workspaces/" + url.PathEscape(workspace) +
+		"/attachments/" + url.PathEscape(attachmentID) + suffix
+
+	req, err := d.buildAuthedRequest(ctx, method, urlPath, nil, user)
+	if err != nil {
+		return nil, buildRequestErrorResult(cmdKey, err)
+	}
+	resp, exceeded := d.serveCapped(req)
+	if exceeded {
+		return nil, responseTooLargeResult(cmdKey, d.responseMaxBytes())
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, dispatcherErrorResult(cmdKey, "read response", err)
+	}
+	if resp.StatusCode >= 400 {
+		return nil, upstreamHTTPErrorResult(req.Context(), cmdKey, op, urlPath,
+			resp.StatusCode, body, d.Lister, ResourceAttachment, attachmentID)
+	}
+	return body, nil
+}
+
+// attachmentResults packages one result entry the way the stdio transport
+// packages the CLI's one-element JSON array.
+func attachmentResults(cmdKey string, entry map[string]any) (*CallToolResult, error) {
+	raw, err := json.Marshal([]any{entry})
+	if err != nil {
+		return dispatcherErrorResult(cmdKey, "encode result", err), nil
+	}
+	return packageJSONResult(string(raw)), nil
 }
 
 // synthesizeAttachmentMetadata maps an attachment HEAD response's headers
