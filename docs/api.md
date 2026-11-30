@@ -343,6 +343,29 @@ A user-owned API token minted with a `workspace_id` is confined to that workspac
 - **A pin whose workspace was deleted** fails closed: every workspace door is refused (the message says the workspace no longer exists) and lists and searches are empty.
 - **Known gap**: the unscoped search lists memberships, so a pin on a guest workspace (BUG-3914) finds nothing unscoped; `workspace=<pin>` works.
 
+### Agent signup and unclaimed accounts (TASK-4930)
+
+An agent can create an account for itself, with no person involved: an **unclaimed account**, holding one workspace and one token pinned to it. A person claims it later to keep the workspace (the claim flow is a later release); unclaimed, it ends at `unclaimed_until`, 7 days by default.
+
+**Off by default.** Both routes answer the router's own `404` unless switched on: on Cloud by the platform setting `agent_signup_enabled = "true"`, and on a self-hosted server only when the operator also starts it with `PAD_AGENT_SIGNUP=on`. Admin settings (`PATCH /api/v1/admin/settings`): `agent_signup_enabled` (`true`/`false`), `agent_signup_hourly_cap` (positive integer, default 100), `agent_signup_lifetime_days` (positive integer, default 7) and `agent_signup_terms_url` (empty, or an http(s) URL). A bad value is `400` and nothing is written. The unclaimed tier's limits are the `plan_limits_unclaimed_*` rows (`GET`/`PATCH /api/v1/admin/limits`, tier `unclaimed`): 1 workspace, 250 items, 10 MB, 1 token, no webhooks. They apply in every mode, self-hosted included.
+
+- `GET /api/v1/agent-signup` (public): `{enabled: true, templates, limits, expires_in_days, locked, terms_url?}`. `templates` are the visible template names; `terms_url` only when configured.
+- `POST /api/v1/agent-signup` (public; JSON only; a cross-site `Origin` is refused as on sign-in). Body `{agent_name (1-60, required), template (visible, default "startup"), workspace_name (at most 80, optional), accept_terms: true}`. The agent accepts the terms for the unclaimed trial; `accept_terms` other than `true` is `400 terms_not_accepted`.
+  - Throttles, on the trusted-proxy client address: 3 an hour per address (an IPv6 /64) is `429`; 10 live signups in 24 hours from one /24 (IPv4) or /48 (IPv6) is `429 agent_signup_throttled`; the hourly cap across every network is `503 agent_signup_paused` with `Retry-After: 3600`.
+  - `201`: `{token, token_expires_at, user {username, unclaimed: true}, workspace {slug, url}, claim {url, code, activate_url, expires_at}, limits, locked, mcp {url, header}, directive, terms_url?}`. The token is scoped `*`, pinned to the workspace and expires with the account. The claim link and the 12-character code (`XXXX-XXXX-XXXX`) are shown once and stored only as SHA-256 hashes. The directive tells the agent to show its human the claim link. No cookie or session is created.
+
+```bash
+curl -s -X POST https://pad.example.com/api/v1/agent-signup \
+  -H 'Content-Type: application/json' \
+  -d '{"agent_name":"Claude","accept_terms":true}'
+```
+
+**What an unclaimed account may do.** Read anything its token reaches, and write content in its own workspace: items, comments, collections, views, documents, attachments, roles, reminders, and the workspace's name and settings (`PATCH /workspaces/{slug}`, which takes no slug). Every other mutating request is `403 account_unclaimed` with `details.reason: "account_unclaimed"`: members, invitations, grants, share links, tokens, webhooks, apps, URL imports, chat, calendar feeds, push devices, new workspaces, the slug rename, playbook matching, OAuth app authorization and every account change. The policy is an allow list of route patterns (`unclaimedAllowedRoutes`, `internal/server/middleware_unclaimed.go`), deny by default, decided on the route the request reaches; `internal/server/testdata/unclaimed_route_policy.txt` lists every mutating route's class. The account has its own rate buckets (120 requests a minute; 300 writes an hour, burst 100). Remote and stdio MCP report the refusal as `permission_denied` with reason `account_unclaimed`.
+
+**What it can never do.** Hold a session (every session mint refuses it; password sign-in is the uniform `401`), receive mail (its placeholder address is in the reserved `unclaimed.pad.invalid` domain, which no registration, invitation or OAuth sign-in accepts and every send drops; forgot-password and resend-verification answer it as an unknown address), or change plan (`POST /admin/plan` and the admin user update answer `409 account_unclaimed`). No typed-decision evaluation is queued for its items.
+
+The session payload gains `unclaimed: true` and `unclaimed_expires_at` for an unclaimed account only. The agent bootstrap gains `account: {unclaimed: true, expires_at, directive}` for an unclaimed caller only.
+
 ### Chat conversations (TASK-4039)
 
 Chat is global, with no workspace or admin bypass: admission is by conversation membership only. Stage 2a direct conversations join an owner and one of that owner's own agents. Conversation `number` is a positive integer in the owner's namespace, not a global identifier. Malformed numbers and sequence path segments, missing conversations/messages, other users and non-member agents return the same `404 not_found` response, `Conversation not found`.

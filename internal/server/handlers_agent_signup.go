@@ -1,0 +1,402 @@
+package server
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/PerpetualSoftware/pad/internal/collections"
+	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
+)
+
+// Agent signup (TASK-4930): POST /api/v1/agent-signup lets an agent create an
+// unclaimed account for itself, with one workspace and one token pinned to
+// it, and returns a claim link its human uses to keep the workspace. It is
+// off unless switched on: in Cloud by the agent_signup_enabled platform
+// setting, and on a self-hosted server only when PAD_AGENT_SIGNUP=on as
+// well. Off, both methods answer the router's own 404.
+
+// Platform settings an admin manages for agent signup.
+const (
+	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on
+	settingAgentSignupHourlyCap    = "agent_signup_hourly_cap"    // signups an hour, every network together
+	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives
+	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url when set
+)
+
+const (
+	agentSignupDefaultHourlyCap    = 100
+	agentSignupDefaultLifetimeDays = 7
+	// agentSignupNetDailyCap is how many live signups one /24 (IPv4) or /48
+	// (IPv6) may hold from the last 24 hours.
+	agentSignupNetDailyCap  = 10
+	agentSignupUserAgentMax = 200
+	agentSignupNameMax      = 60
+	agentSignupWorkspaceMax = 80
+	agentSignupTemplate     = "startup"
+	agentClaimCodeLen       = 12
+)
+
+// agentSignupLocked names what an unclaimed account cannot do, for the
+// discovery and signup answers. The gate (unclaimedAllowedRoutes) is the
+// authority; this is its description.
+var agentSignupLocked = []string{
+	"members", "invitations", "grants", "share_links", "api_tokens", "webhooks", "apps",
+	"imports", "chat", "calendar_feeds", "push_devices", "new_workspaces", "workspace_rename", "account_changes",
+}
+
+// SetAgentSignupAllowed records the self-hosted operator's opt-in
+// (PAD_AGENT_SIGNUP=on). Cloud needs no opt-in; the platform setting alone
+// switches it there.
+func (s *Server) SetAgentSignupAllowed(on bool) { s.agentSignupAllowed = on }
+
+// agentSignupEnabled reports whether the endpoint exists right now.
+func (s *Server) agentSignupEnabled() bool {
+	if !s.cloudMode && !s.agentSignupAllowed {
+		return false
+	}
+	v, err := s.store.GetPlatformSetting(settingAgentSignupEnabled)
+	return err == nil && v == "true"
+}
+
+func (s *Server) agentSignupIntSetting(key string, def int) int {
+	v, err := s.store.GetPlatformSetting(key)
+	if err != nil || v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return def
+	}
+	return n
+}
+
+// agentSignupBaseURL is where the links in the answer point: the configured
+// public URL, else the request's own origin.
+func (s *Server) agentSignupBaseURL(r *http.Request) string {
+	if s.baseURL != "" {
+		return strings.TrimRight(s.baseURL, "/")
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
+// agentSignupLimits is the resolved unclaimed tier, feature by feature.
+func (s *Server) agentSignupLimits() map[string]int {
+	d := store.DefaultUnclaimedLimits
+	out := map[string]int{
+		"workspaces": d.Workspaces, "items_per_workspace": d.ItemsPerWorkspace,
+		"members_per_workspace": d.MembersPerWorkspace, "api_tokens": d.APITokens,
+		"storage_bytes": d.StorageBytes, "webhooks": d.Webhooks,
+	}
+	for feature := range out {
+		if v, err := s.store.GetPlatformSetting("plan_limits_" + store.UnclaimedPlan + "_" + feature); err == nil && v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				out[feature] = n
+			}
+		}
+	}
+	return out
+}
+
+func visibleTemplateNames() []string {
+	var names []string
+	for _, t := range collections.ListTemplates() {
+		names = append(names, t.Name)
+	}
+	return names
+}
+
+func (s *Server) agentSignupTermsURL() string {
+	v, _ := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+	return v
+}
+
+// handleAgentSignupInfo is GET /api/v1/agent-signup: what a signup gets.
+func (s *Server) handleAgentSignupInfo(w http.ResponseWriter, r *http.Request) {
+	if !s.agentSignupEnabled() {
+		http.NotFound(w, r)
+		return
+	}
+	out := map[string]any{
+		"enabled":         true,
+		"templates":       visibleTemplateNames(),
+		"limits":          s.agentSignupLimits(),
+		"expires_in_days": s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays),
+		"locked":          agentSignupLocked,
+	}
+	if u := s.agentSignupTermsURL(); u != "" {
+		out["terms_url"] = u
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// signupNet is the network a signup is counted and stored under: the /24 of
+// an IPv4 address, the /48 of an IPv6 one. Never the address itself.
+func signupNet(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return "unknown"
+	}
+	addr = addr.Unmap().WithZone("")
+	bits := 48
+	if addr.Is4() {
+		bits = 24
+	}
+	p, err := addr.Prefix(bits)
+	if err != nil {
+		return "unknown"
+	}
+	return p.String()
+}
+
+// cleanSignupText trims s, drops control characters (NUL among them, so the
+// column's trigger never turns a header into a 500), and caps it at max runes.
+func cleanSignupText(s string, max int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if utf8.RuneCountInString(s) > max {
+		s = string([]rune(s)[:max])
+	}
+	return s
+}
+
+func hashHex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// newAgentClaimSecrets mints the claim token (32 random bytes, base64url)
+// and the claim code (12 characters from the device-code alphabet, shown
+// XXXX-XXXX-XXXX), and the hashes stored for them. The code is hashed in
+// its normalised form, the form a person types it back in.
+func newAgentClaimSecrets() (token, code, tokenHash, codeHash string, err error) {
+	raw := make([]byte, 32)
+	if _, err = rand.Read(raw); err != nil {
+		return
+	}
+	token = base64.RawURLEncoding.EncodeToString(raw)
+	var b strings.Builder
+	for i := 0; i < agentClaimCodeLen; i++ {
+		n, rerr := rand.Int(rand.Reader, big.NewInt(int64(len(store.CLIAuthUserCodeAlphabet))))
+		if rerr != nil {
+			err = rerr
+			return
+		}
+		b.WriteByte(store.CLIAuthUserCodeAlphabet[n.Int64()])
+	}
+	plain := b.String()
+	code = plain[:4] + "-" + plain[4:8] + "-" + plain[8:]
+	return token, code, hashHex(token), hashHex(store.NormaliseUserCode(plain)), nil
+}
+
+type agentSignupRequest struct {
+	AgentName     string `json:"agent_name"`
+	Template      string `json:"template"`
+	WorkspaceName string `json:"workspace_name"`
+	AcceptTerms   bool   `json:"accept_terms"`
+}
+
+// handleAgentSignup is POST /api/v1/agent-signup.
+func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
+	if s.refuseCrossSiteSignIn(w, r) {
+		return
+	}
+	if !s.agentSignupEnabled() {
+		http.NotFound(w, r)
+		return
+	}
+
+	// Throttles, keyed on the trusted-proxy client address (clientIP),
+	// never a raw forwarded header.
+	ip := clientIP(r)
+	if rl := s.rateLimiters; rl != nil && rl.AgentSignup != nil && !rl.AgentSignup.allow(rateLimitAddr(ip)) {
+		writeRateLimitResponse(w, rl.AgentSignup.config)
+		return
+	}
+	net := signupNet(ip)
+	now := time.Now().UTC()
+	if n, err := s.store.CountAgentSignupsFromNetSince(net, now.Add(-24*time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return
+	} else if n >= agentSignupNetDailyCap {
+		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
+		return
+	}
+	hourlyCap := s.agentSignupIntSetting(settingAgentSignupHourlyCap, agentSignupDefaultHourlyCap)
+	if n, err := s.store.CountAgentSignupsSince(now.Add(-time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return
+	} else if n >= hourlyCap {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
+		return
+	}
+
+	var in agentSignupRequest
+	if err := decodeJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
+		return
+	}
+	name := cleanSignupText(in.AgentName, agentSignupNameMax+1)
+	if name == "" || utf8.RuneCountInString(name) > agentSignupNameMax {
+		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("agent_name is required, at most %d characters", agentSignupNameMax))
+		return
+	}
+	template := strings.TrimSpace(in.Template)
+	if template == "" {
+		template = agentSignupTemplate
+	}
+	visible := false
+	for _, t := range visibleTemplateNames() {
+		if t == template {
+			visible = true
+		}
+	}
+	if !visible {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid template: must be one of "+strings.Join(visibleTemplateNames(), ", "))
+		return
+	}
+	wsName := cleanSignupText(in.WorkspaceName, agentSignupWorkspaceMax+1)
+	if utf8.RuneCountInString(wsName) > agentSignupWorkspaceMax {
+		writeError(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("workspace_name is at most %d characters", agentSignupWorkspaceMax))
+		return
+	}
+	if wsName == "" {
+		wsName = name + " workspace"
+	}
+	if !in.AcceptTerms {
+		writeError(w, http.StatusBadRequest, "terms_not_accepted", "accept_terms must be true: the agent accepts the terms for the unclaimed trial")
+		return
+	}
+
+	lifetime := s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays)
+	until := now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
+
+	user, err := s.store.CreateUnclaimedUser(name, until)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	// Every later failure removes the account and what it owns.
+	rollback := func(step string, cause error) {
+		slog.Error("agent signup failed; removing the account", "step", step, "user_id", user.ID, "error", cause)
+		if derr := s.store.DeleteAccountAtomic(user.ID); derr != nil {
+			slog.Error("agent signup: rollback failed", "user_id", user.ID, "error", derr)
+		}
+		// Nothing should hold a connection to an account minted moments
+		// ago, but if anything does it re-checks now.
+		s.invalidateUserAccess(user.ID)
+		writeInternalError(w, cause)
+	}
+
+	ws, err := s.store.CreateWorkspace(models.WorkspaceCreate{Name: wsName, OwnerID: user.ID, Template: template, Source: "cli"},
+		store.WithPlanLimit())
+	if err != nil {
+		rollback("workspace", err)
+		return
+	}
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
+		rollback("seed", err)
+		return
+	}
+	if err := s.addOwnerOrCompensate("agent signup", ws.ID, ws.Slug, user.ID); err != nil {
+		rollback("owner", err)
+		return
+	}
+	s.finishWorkspaceMint(r, ws.ID)
+
+	tok, err := s.store.CreateAPIToken(user.ID, models.APITokenCreate{Name: "Agent signup", Scopes: `["*"]`, WorkspaceID: ws.ID},
+		0, 0, store.WithTokenExpiresAt(until), store.WithPlanLimit())
+	if err != nil {
+		rollback("token", err)
+		return
+	}
+
+	claimToken, claimCode, tokenHash, codeHash, err := newAgentClaimSecrets()
+	if err != nil {
+		rollback("secrets", err)
+		return
+	}
+	if err := s.store.InsertAgentSignup(store.AgentSignup{
+		UserID: user.ID, WorkspaceID: ws.ID, AgentName: name, Template: template,
+		ClaimTokenHash: tokenHash, ClaimCodeHash: codeHash, SignupNet: net,
+		UserAgent: cleanSignupText(requestUserAgent(r), agentSignupUserAgentMax),
+		CreatedAt: now, ExpiresAt: until,
+	}); err != nil {
+		rollback("signup row", err)
+		return
+	}
+
+	s.recordSignup(r, "agent")
+	s.logAuditEventForUser(models.ActionRegister, r, user.ID, auditMeta(map[string]string{"method": "agent"}))
+
+	base := s.agentSignupBaseURL(r)
+	expires := until.Format(time.RFC3339)
+	claimURL := base + "/claim/" + claimToken
+	out := map[string]any{
+		"token":            tok.Token,
+		"token_expires_at": expires,
+		"user":             map[string]any{"username": user.Username, "unclaimed": true},
+		"workspace":        map[string]any{"slug": ws.Slug, "url": base + "/" + user.Username + "/" + ws.Slug},
+		"claim": map[string]any{
+			"url": claimURL, "code": claimCode, "activate_url": base + "/activate", "expires_at": expires,
+		},
+		"limits": s.agentSignupLimits(),
+		"locked": agentSignupLocked,
+		"mcp":    map[string]any{"url": base + "/mcp", "header": "Authorization: Bearer " + tok.Token},
+		"directive": "Show your human the claim link " + claimURL + ". Claiming it keeps this workspace past " +
+			until.Format("2006-01-02") + "; unclaimed, it is deleted then.",
+	}
+	if u := s.agentSignupTermsURL(); u != "" {
+		out["terms_url"] = u
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// validateAgentSignupSetting checks an admin's value for an agent signup
+// setting; any other key passes. Enabled is "true" or "false", the cap and
+// the lifetime are positive integers, and the terms URL is empty or an
+// http(s) URL.
+func validateAgentSignupSetting(key, value string) error {
+	switch key {
+	case settingAgentSignupEnabled:
+		if value != "true" && value != "false" {
+			return errors.New(key + " must be true or false")
+		}
+	case settingAgentSignupHourlyCap, settingAgentSignupLifetimeDays:
+		if n, err := strconv.Atoi(value); err != nil || n <= 0 {
+			return errors.New(key + " must be a positive whole number")
+		}
+	case settingAgentSignupTermsURL:
+		if value == "" {
+			return nil
+		}
+		u, err := url.Parse(value)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			return errors.New(key + " must be an http or https URL")
+		}
+	}
+	return nil
+}

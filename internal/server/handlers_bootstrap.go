@@ -25,6 +25,10 @@ import (
 // in `pad_set_workspace`'s response, and an on-demand `pad_meta.action=bootstrap`
 // refresh.
 type AgentBootstrap struct {
+	// Account is present only for an unclaimed caller (TASK-4930): the
+	// account an agent signed up for itself, and what it must tell its
+	// human. Absent for every other caller, whose bytes are unchanged.
+	Account     *BootstrapAccount          `json:"account,omitempty"`
 	Start       *BootstrapStart            `json:"start,omitempty"`
 	Workspace   AgentBootstrapWorkspace    `json:"workspace"`
 	User        AgentBootstrapUser         `json:"user"`
@@ -741,6 +745,7 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 		out.NeedsOnboarding = !hasUserItems
 	}
 	out.Start = s.buildBootstrapStart(pbItems, workspaceID, out.NeedsOnboarding, r)
+	out.Account = bootstrapAccountFor(user)
 
 	// Any OTHER declared payload key. The three above are first-party VIEWS
 	// with bespoke projections that agents already consume; every other key a
@@ -1199,4 +1204,31 @@ func (s *Server) handleGetBootstrap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, bootstrap)
+}
+
+// BootstrapAccount is the bootstrap's account block for an unclaimed caller.
+type BootstrapAccount struct {
+	Unclaimed bool   `json:"unclaimed"`
+	ExpiresAt string `json:"expires_at"`
+	Directive string `json:"directive"`
+}
+
+// bootstrapAccountFor is the account block for user, or nil when user is not
+// an unclaimed account. The directive names the claim link the signup
+// returned and the date; the link itself is held only as a hash, so the
+// bootstrap cannot repeat it.
+func bootstrapAccountFor(user *models.User) *BootstrapAccount {
+	if !user.IsUnclaimed() {
+		return nil
+	}
+	date := user.UnclaimedUntil
+	if t, err := time.Parse(time.RFC3339, user.UnclaimedUntil); err == nil {
+		date = t.UTC().Format("2006-01-02")
+	}
+	return &BootstrapAccount{
+		Unclaimed: true,
+		ExpiresAt: user.UnclaimedUntil,
+		Directive: "This account is unclaimed: it and this workspace are deleted on " + date +
+			" unless your human claims them. Show your human the claim link from your signup.",
+	}
 }

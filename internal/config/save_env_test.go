@@ -53,6 +53,7 @@ var persistedEnvVars = map[string]string{
 // no toml key, so Save never writes them whatever it does.
 var notPersistedEnvVars = map[string]string{
 	"PAD_DATA_DIR":                   "DataDir (toml:\"-\")",
+	"PAD_AGENT_SIGNUP":               "AgentSignup (toml:\"-\")",
 	"PAD_DB_PATH":                    "DBPath (toml:\"-\")",
 	"PUBLIC_URL":                     "PublicURL (toml:\"-\")",
 	"PAD_DB_STATEMENT_TIMEOUT":       "DBStatementTimeoutRaw (toml:\"-\")",

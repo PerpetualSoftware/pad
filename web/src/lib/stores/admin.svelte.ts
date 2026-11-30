@@ -68,6 +68,8 @@ export interface Stats {
 export interface LimitTiers {
 	free: Record<string, number>;
 	pro: Record<string, number>;
+	// The unclaimed-account tier (TASK-4930); the instance page does not edit it.
+	unclaimed?: Record<string, number>;
 }
 
 // ---- Helper functions -----------------------------------------------------

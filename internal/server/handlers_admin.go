@@ -47,6 +47,11 @@ var adminManagedSettings = map[string]bool{
 	settingTokenDefaultExpiryDays: true,
 	settingTokenMaxLifetimeDays:   true,
 	settingWebMCPEnabled:          true,
+	// Agent signup (TASK-4930), validated by validateAgentSignupSetting.
+	settingAgentSignupEnabled:      true,
+	settingAgentSignupHourlyCap:    true,
+	settingAgentSignupLifetimeDays: true,
+	settingAgentSignupTermsURL:     true,
 }
 
 // handleGetPlatformSettings returns the admin-managed platform settings.
@@ -116,6 +121,15 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
 		return
+	}
+
+	// Every value is checked before any is written, so a refused request
+	// changes nothing.
+	for key, value := range input {
+		if err := validateAgentSignupSetting(key, value); err != nil {
+			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+			return
+		}
 	}
 
 	// Whitelist known settings — same canonical set the GET handler exposes, so a

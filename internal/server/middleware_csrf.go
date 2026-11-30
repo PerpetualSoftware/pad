@@ -110,6 +110,9 @@ var authCSRFUnconditionalExemptPaths = map[string]bool{
 // flows for no benefit.
 var authCSRFSessionGatedExemptPaths = map[string]bool{
 	"/api/v1/auth/register": true,
+	// Agent signup (TASK-4930) takes no authority from a cookie; a caller
+	// that holds a session still gets the double-submit check.
+	"/api/v1/agent-signup": true,
 }
 
 // CSRFProtect implements the double-submit cookie pattern for CSRF protection.

@@ -284,8 +284,11 @@ type RateLimiters struct {
 	// writes.
 	UnclaimedAPI   *ipRateLimiter
 	UnclaimedWrite *ipRateLimiter
-	ActivateUser   *ipRateLimiter
-	ActivateIP     *ipRateLimiter
+	// AgentSignup: 3 signups an hour per address (an IPv6 /64), charged by
+	// the signup handler once the feature is on (TASK-4930).
+	AgentSignup  *ipRateLimiter
+	ActivateUser *ipRateLimiter
+	ActivateIP   *ipRateLimiter
 	// ServerIdentity limits unauthenticated identity proofs per address.
 	ServerIdentity *ipRateLimiter
 	// TASK-4039: handler-level chat buckets, charged after principal admission.
@@ -473,6 +476,7 @@ func NewRateLimiters() *RateLimiters {
 	return &RateLimiters{
 		UnclaimedAPI:   newIPRateLimiter(rateLimitConfig{Rate: 2, Burst: 120}),
 		UnclaimedWrite: newIPRateLimiter(rateLimitConfig{Rate: 300.0 / 3600.0, Burst: 100, Retention: 2 * time.Hour}),
+		AgentSignup:    newIPRateLimiter(rateLimitConfig{Rate: 3.0 / 3600.0, Burst: 3, Retention: 2 * time.Hour}),
 		ActivateUser:   newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
 		ActivateIP:     newIPRateLimiter(rateLimitConfig{Rate: 10.0 / 60.0, Burst: 10}),
 		ServerIdentity: newIPRateLimiter(rateLimitConfig{Rate: 10, Burst: 120}),
@@ -717,6 +721,7 @@ func (rls *RateLimiters) Stop() {
 	for _, rl := range []*ipRateLimiter{
 		rls.UnclaimedAPI,
 		rls.UnclaimedWrite,
+		rls.AgentSignup,
 		rls.ServerIdentity,
 		rls.ActivateUser,
 		rls.ActivateIP,

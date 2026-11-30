@@ -145,6 +145,10 @@ type Config struct {
 	TrustedProxies  string        `toml:"trusted_proxies"`   // Comma-separated CIDRs whose X-Forwarded-For is trusted. Empty = ignore proxy headers.
 	MetricsToken    secret.Secret `toml:"metrics_token"`     // Shared Bearer token required to scrape /metrics. Empty = loopback-only.
 	IPChangeEnforce string        `toml:"ip_change_enforce"` // "" (log only) or "strict" (revoke+reject session when client IP OR User-Agent hash differs from the one recorded at session creation).
+	// AgentSignup is the self-hosted operator's opt-in to agent signup
+	// (PAD_AGENT_SIGNUP=on, TASK-4930); the agent_signup_enabled platform
+	// setting must be on as well. Environment only, never saved.
+	AgentSignup bool `toml:"-"`
 
 	// SSE limits
 	SSEMaxConnections  int `toml:"sse_max_connections"`   // Global max streaming connections: both SSE endpoints and MCP's long-lived streams (0 = unlimited)
@@ -630,6 +634,9 @@ func Load() (*Config, error) {
 	}
 	if v := os.Getenv("PAD_CLOUD_OUTBOUND_SECRET"); v != "" {
 		cfg.CloudOutboundSecret = secret.New(v)
+	}
+	if v := os.Getenv("PAD_AGENT_SIGNUP"); v == "on" || v == "true" || v == "1" {
+		cfg.AgentSignup = true
 	}
 	if v := os.Getenv("PAD_PUSH_GATEWAY_URL"); v != "" {
 		cfg.PushGatewayURL = v

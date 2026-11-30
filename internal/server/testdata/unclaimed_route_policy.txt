@@ -32,6 +32,7 @@ refuse POST /api/v1/admin/users/{userID}/disable
 refuse POST /api/v1/admin/users/{userID}/enable
 refuse POST /api/v1/admin/users/{userID}/reset-password
 refuse POST /api/v1/admin/users/{userID}/verify-email
+refuse POST /api/v1/agent-signup
 refuse POST /api/v1/auth/2fa/disable
 refuse POST /api/v1/auth/2fa/login-verify
 refuse POST /api/v1/auth/2fa/setup
