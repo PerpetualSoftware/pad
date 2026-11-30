@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/PerpetualSoftware/pad/internal/collections"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -506,7 +507,7 @@ func TestClaimAgentSignup_RestoresCanonicalStatusAndTraits(t *testing.T) {
 	}
 }
 func TestClaimAgentSignup_InertCollectionKeepsStatus(t *testing.T) {
-	for _, slug := range []string{"playbooks", "docs"} {
+	for _, slug := range []string{"docs"} {
 		t.Run(slug, func(t *testing.T) {
 			f := newClaimFixture(t, testStore(t))
 			coll, err := f.s.GetCollectionBySlug(f.ws.ID, slug)
@@ -514,9 +515,7 @@ func TestClaimAgentSignup_InertCollectionKeepsStatus(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The invocation declaration has a workspace-unique index, so move it off the original holder first.
-			if slug == "docs" {
-				f.exec(t, `UPDATE collections SET traits='{}' WHERE workspace_id=? AND slug='playbooks'`, f.ws.ID)
-			}
+			f.exec(t, `UPDATE collections SET traits='{}' WHERE workspace_id=? AND slug='playbooks'`, f.ws.ID)
 			f.exec(t, `UPDATE collections SET traits=? WHERE id=?`, `{"invocation_field":"invocation_slug","bootstrap_include":[{"key":"conventions","mode":"bodies"}]}`, coll.ID)
 			it, err := f.s.CreateItem(f.ws.ID, coll.ID, models.ItemCreate{Title: "Inert", Fields: `{"status":"active","invocation_slug":"inert-body"}`})
 			if err != nil {
@@ -541,12 +540,130 @@ func TestClaimAgentSignup_InertCollectionKeepsStatus(t *testing.T) {
 				t.Fatalf("traits %v %v", traits, err)
 			}
 			item, err := f.s.GetItem(it.ID)
-			if err != nil || item.Fields != it.Fields || item.Seq != it.Seq {
-				t.Fatalf("inert item changed: %v", err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if claimField(t, item.Fields, "status") != "active" || claimField(t, item.Fields, "invocation_slug") != "inert-body" || item.Seq != it.Seq {
+				t.Fatalf("inert item changed: %+v", item)
 			}
 		})
 	}
 }
+func TestClaimAgentSignup_SlugNamedInertCollectionDrafted(t *testing.T) {
+	for _, tc := range []struct {
+		slug, kind string
+		drafted    bool
+	}{
+		{"conventions", "convention", true},
+		{"convention", "convention", true},
+		{"playbooks", "playbook", true},
+		{"playbook", "playbook", true},
+		{"conventions-archive", "convention", false},
+	} {
+		t.Run(tc.slug, func(t *testing.T) {
+			f := newClaimFixture(t, testStore(t))
+			coll, err := f.s.GetCollectionBySlug(f.ws.ID, tc.kind+"s")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE collections SET traits='{}',slug=? WHERE id=?`, tc.slug, coll.ID)
+			if _, err := f.s.CreateCollection(f.ws.ID, models.CollectionCreate{
+				Name: "Kept " + tc.kind, Schema: coll.Schema,
+				Traits: fmt.Sprintf(`{"artifact_kind":{"kind":%q}}`, tc.kind),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(t, `UPDATE collections SET schema=? WHERE id=?`, `{"fields":[{"key":"status","type":"text"},{"key":"custom","type":"text"}]}`, coll.ID)
+			before, err := f.s.GetCollection(coll.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			baseline, err := f.s.LookupAgentClaim(f.hash, false, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields := `{"status":"active","custom":"preserve"}`
+			if tc.kind == "playbook" {
+				fields = `{"status":"active","start":"run","custom":"preserve"}`
+			}
+			it, err := f.s.CreateItem(f.ws.ID, coll.ID, models.ItemCreate{Title: "Inert instruction", Fields: fields})
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview, err := f.s.LookupAgentClaim(f.hash, false, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantConventions, wantPlaybooks := baseline.PausedConventions, baseline.PausedPlaybooks
+			if tc.drafted {
+				if tc.kind == "convention" {
+					wantConventions++
+				} else {
+					wantPlaybooks++
+				}
+			}
+			if preview.PausedConventions != wantConventions || preview.PausedPlaybooks != wantPlaybooks {
+				t.Errorf("preview paused conventions=%d playbooks=%d, want %d %d", preview.PausedConventions, preview.PausedPlaybooks, wantConventions, wantPlaybooks)
+			}
+			if preview.CollectionsReset != 1 {
+				t.Errorf("preview reset=%d, want 1", preview.CollectionsReset)
+			}
+			res, err := f.s.ClaimAgentSignup(f.input())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.CollectionsReset != 1 {
+				t.Errorf("claim reset=%d, want 1", res.CollectionsReset)
+			}
+			got, err := f.s.GetCollection(coll.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			traits, err := models.ParseCollectionTraits(got.Traits)
+			if err != nil || !traits.IsZero() {
+				t.Errorf("traits %v: %v", traits, err)
+			}
+			if got.Schema != before.Schema {
+				t.Error("inert collection schema changed")
+			}
+			item, err := f.s.GetItem(it.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := res.PausedConventionIDs
+			if tc.kind == "playbook" {
+				ids = res.PausedPlaybookIDs
+			}
+			if slices.Contains(ids, it.ID) != tc.drafted {
+				t.Errorf("paused IDs %v, want item included=%t", ids, tc.drafted)
+			}
+			if claimField(t, item.Fields, "custom") != "preserve" {
+				t.Error("custom field changed")
+			}
+			if !tc.drafted {
+				if claimField(t, item.Fields, "status") != "active" || item.Seq != it.Seq {
+					t.Errorf("inert item changed: %+v", item)
+				}
+				return
+			}
+			if claimField(t, item.Fields, "status") != "draft" || item.Seq <= it.Seq {
+				t.Errorf("not paused: %s seq=%d, previous=%d", item.Fields, item.Seq, it.Seq)
+			}
+			if tc.kind == "playbook" && claimField(t, item.Fields, "start") != "offer" {
+				t.Errorf("playbook start not offered: %s", item.Fields)
+			}
+			var meta string
+			if err := f.s.db.QueryRow(f.s.q(`SELECT metadata FROM activities WHERE document_id=? AND actor='system' AND action='updated'`), it.ID).Scan(&meta); err != nil {
+				t.Fatalf("agent_claim activity: %v", err)
+			}
+			seq, prev, _, broken, ok := seqStamp(meta)
+			if !ok || broken || seq != item.Seq || prev != it.Seq || claimField(t, meta, "reason") != "agent_claim" {
+				t.Errorf("activity %s", meta)
+			}
+		})
+	}
+}
+
 func TestClaimAgentSignup_TemplateResetCountZero(t *testing.T) {
 	f := newClaimFixture(t, testStore(t))
 	var convs, pbs int

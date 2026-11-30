@@ -438,18 +438,18 @@ func agentClaimStatusSchema(raw, slug string) (string, bool, error) {
 // of each first-party kind keeps behavior; every other collection becomes inert.
 func (s *Store) agentClaimPauseTargetsQ(q Queryer, ws string) (agentClaimPausePlan, error) {
 	plan := agentClaimPausePlan{}
-	rows, err := q.Query(s.q(`SELECT id,traits,schema FROM collections WHERE workspace_id=? ORDER BY created_at,id`), ws)
+	rows, err := q.Query(s.q(`SELECT id,slug,traits,schema FROM collections WHERE workspace_id=? ORDER BY created_at,id`), ws)
 	if err != nil {
 		return plan, err
 	}
 	type coll struct {
-		id, raw, schema string
-		traits          models.CollectionTraits
+		id, slug, raw, schema string
+		traits                models.CollectionTraits
 	}
 	var colls []coll
 	for rows.Next() {
 		var c coll
-		if err := rows.Scan(&c.id, &c.raw, &c.schema); err != nil {
+		if err := rows.Scan(&c.id, &c.slug, &c.raw, &c.schema); err != nil {
 			rows.Close()
 			return plan, err
 		}
@@ -492,7 +492,17 @@ func (s *Store) agentClaimPauseTargetsQ(q Queryer, ws string) (agentClaimPausePl
 			}
 			plan.collections = append(plan.collections, agentClaimCollectionReset{c.id, raw, schema})
 		}
-		if kind == "" {
+		itemKind := kind
+		// Client reads resolve instruction collections by name, including the singular.
+		if itemKind == "" {
+			switch c.slug {
+			case "conventions", "convention":
+				itemKind = "convention"
+			case "playbooks", "playbook":
+				itemKind = "playbook"
+			}
+		}
+		if itemKind == "" {
 			continue
 		}
 		rows, err := q.Query(s.q(`SELECT id,seq,fields FROM items WHERE workspace_id=? AND collection_id=? ORDER BY id`), ws, c.id)
@@ -500,7 +510,7 @@ func (s *Store) agentClaimPauseTargetsQ(q Queryer, ws string) (agentClaimPausePl
 			return plan, err
 		}
 		for rows.Next() {
-			it := pauseTarget{Kind: kind}
+			it := pauseTarget{Kind: itemKind}
 			var raw string
 			if err := rows.Scan(&it.ID, &it.Seq, &raw); err != nil {
 				rows.Close()
@@ -521,7 +531,7 @@ func (s *Store) agentClaimPauseTargetsQ(q Queryer, ws string) (agentClaimPausePl
 				it.Drafted = true
 				changes = append(changes, "status: "+status+" → draft")
 			}
-			if kind == "playbook" && fields["start"] == "run" {
+			if itemKind == "playbook" && fields["start"] == "run" {
 				fields["start"] = "offer"
 				changes = append(changes, "start: run → offer")
 			}
