@@ -36,13 +36,13 @@ import (
 const (
 	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on; "false" switches Cloud off
 	settingAgentSignupHourlyCap    = "agent_signup_hourly_cap"    // signups an hour, every network together
-	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives
+	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives; default 30, at most 365
 	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url; required for signup to be on
 )
 
 const (
 	agentSignupDefaultHourlyCap    = 100
-	agentSignupDefaultLifetimeDays = 7
+	agentSignupDefaultLifetimeDays = 30
 	// agentSignupMaxLifetimeDays caps the lifetime setting: refused above
 	// it on write, and clamped to it on read.
 	agentSignupMaxLifetimeDays = 365

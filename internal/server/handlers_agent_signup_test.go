@@ -249,8 +249,9 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 		t.Errorf("token/claim expiry %s/%s, account %s", a.TokenExpiresAt, a.Claim.ExpiresAt, u.UnclaimedUntil)
 	}
 	until, _ := time.Parse(time.RFC3339, u.UnclaimedUntil)
-	if d := time.Until(until); d < 7*24*time.Hour-time.Minute || d > 7*24*time.Hour+time.Minute {
-		t.Errorf("unclaimed for %s, want 7 days", d)
+	// The lifetime setting is unset here: the default is 30 days.
+	if d := time.Until(until); d < 30*24*time.Hour-time.Minute || d > 30*24*time.Hour+time.Minute {
+		t.Errorf("unclaimed for %s, want the 30-day default", d)
 	}
 	ws, err := srv.store.GetWorkspaceBySlug(a.Workspace.Slug)
 	if err != nil || ws == nil || ws.OwnerID != u.ID {
@@ -292,7 +293,7 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 	info := agentSignupReq(srv, "GET", "192.0.2.60:1", nil, nil)
 	var d map[string]any
 	_ = json.Unmarshal(info.Body.Bytes(), &d)
-	if info.Code != http.StatusOK || d["enabled"] != true || d["expires_in_days"] != float64(7) || d["templates"] == nil {
+	if info.Code != http.StatusOK || d["enabled"] != true || d["expires_in_days"] != float64(30) || d["templates"] == nil {
 		t.Errorf("discovery: %d %s", info.Code, info.Body.String())
 	}
 	if d["terms_url"] != agentSignupTestTermsURL {
