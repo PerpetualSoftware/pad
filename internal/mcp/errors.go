@@ -690,7 +690,11 @@ func extractStructuredCLIError(stderr string) *CallToolResult {
 	if env.Error.Code == "validation_error" && !commitmentValidationDetails(env.Error.Details) {
 		return nil
 	}
-	if _, ok := allowedStructuredErrorCodes[env.Error.Code]; !ok {
+	// not_found is lifted here but kept off the shared allow-list, which
+	// also decides what the HTTP 403 and 409 arms forward. Only the CLI's
+	// attachment delete and restore mark it; HTTP reports their 404 as
+	// not_found through classify404.
+	if _, ok := allowedStructuredErrorCodes[env.Error.Code]; !ok && env.Error.Code != string(ErrNotFound) {
 		// Unknown code. Don't forward — regex classifier handles it.
 		return nil
 	}
