@@ -23,9 +23,9 @@ import (
 func attachmentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "attachment",
-		Short: "Upload, download, view, list, and delete item attachments",
+		Short: "Upload, download, view, list, delete, and restore item attachments",
 		RunE:  unknownSubcommandRun,
-		Long: `Upload, download, view, list, and delete attachments (images, files) on items.
+		Long: `Upload, download, view, list, delete, and restore attachments (images, files) on items.
 
 Attachments belong to a workspace and may optionally reference an item.
 Pass "-" as the item argument to upload without associating with any item.
@@ -46,7 +46,8 @@ deployments and respects workspace ACLs.`,
   pad attachment upload TASK-5 ./screenshot.png      # upload + attach to item
   pad attachment attach <attachment-id> TASK-5       # attach an unattached upload
   pad attachment download <attachment-id> ./pic.png  # download to explicit path
-  pad attachment delete <attachment-id> [<id>...]    # delete after confirming (-y to skip)`,
+  pad attachment delete <attachment-id> [<id>...]    # delete after confirming (-y to skip)
+  pad attachment restore <attachment-id> [<id>...]   # undo a delete within the restore window`,
 	}
 
 	cmd.AddCommand(
@@ -57,6 +58,7 @@ deployments and respects workspace ACLs.`,
 		attachmentShowCmd(),
 		attachmentListCmd(),
 		attachmentDeleteCmd(),
+		attachmentRestoreCmd(),
 	)
 	return cmd
 }
@@ -177,7 +179,24 @@ type attachmentDeleteTarget struct {
 }
 
 func (t attachmentDeleteTarget) label() string {
+	if t.filename == "" {
+		return t.id
+	}
 	return fmt.Sprintf("%s (%s)", t.filename, humanSize(t.size))
+}
+
+// attachmentBatchError is the error of a command that acted on several
+// attachment ids. With one id it is that id's own error, unwrapped, so an
+// APIError keeps its code for the root's structured marker; with more it is a
+// count, the per-id errors having gone to stderr already.
+func attachmentBatchError(failed, total int, lastErr error, verb string) error {
+	if failed == 0 {
+		return nil
+	}
+	if total == 1 {
+		return lastErr
+	}
+	return fmt.Errorf("%d of %d attachments failed to %s", failed, total, verb)
 }
 
 func attachmentDeleteCmd() *cobra.Command {
@@ -188,7 +207,12 @@ func attachmentDeleteCmd() *cobra.Command {
 		Long: `Delete attachments by id.
 
 Each attachment is looked up first (HEAD) so the filename and size are shown
-before anything is removed. Asks for confirmation unless --yes is given.
+before anything is removed. Asks for confirmation unless --yes is given. With
+--yes an id the lookup cannot find is still sent: the lookup refuses an
+attachment whose item is archived, and delete accepts it.
+
+A deleted attachment can be brought back with "pad attachment restore" until
+the restore window closes (30 days by default).
 
 Every id is attempted: one that fails (not found, not permitted) is reported
 on stderr and does not stop the rest, and the command exits non-zero if any
@@ -212,8 +236,10 @@ an unknown id and one from another workspace both read as not found.`,
 			}
 			var results []result
 			failed := 0
+			var lastErr error
 			fail := func(id string, err error) {
 				failed++
+				lastErr = err
 				results = append(results, result{ID: id, Error: err.Error()})
 				if formatFlag != "json" {
 					fmt.Fprintf(errOut, "%s: %v\n", id, err)
@@ -229,6 +255,10 @@ an unknown id and one from another workspace both read as not found.`,
 				seen[id] = true
 				meta, err := client.HeadAttachment(ws, id, "")
 				if err != nil {
+					if yes {
+						targets = append(targets, attachmentDeleteTarget{id: id})
+						continue
+					}
 					fail(id, cli.AttachmentNotFound(err, id, ws))
 					continue
 				}
@@ -271,14 +301,85 @@ an unknown id and one from another workspace both read as not found.`,
 					return err
 				}
 			}
-			if failed > 0 {
-				return fmt.Errorf("%d of %d attachments failed to delete", failed, len(results))
-			}
-			return nil
+			return attachmentBatchError(failed, len(seen), lastErr, "delete")
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "delete without asking")
 	return cmd
+}
+
+// errAttachmentRestoreUnsupported is returned before sending when the server
+// does not advertise attachment_restore (TASK-4937). An older build has no
+// such route, and its bare 404 would read as "attachment not found".
+var errAttachmentRestoreUnsupported = errors.New("this server does not support restoring a deleted attachment " +
+	"(it does not advertise attachment_restore); upgrade the server")
+
+func attachmentRestoreCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "restore <attachment-id> [<attachment-id>...]",
+		Short: "Restore deleted attachments",
+		Long: `Undo "pad attachment delete" for one or more attachments, with their thumbnails.
+
+A delete can be undone until the restore window closes: the server's orphan
+GC grace period (30 days by default) less 15 minutes. Past it the restore is
+refused as expired, even if the bytes have not been reclaimed yet. An
+attachment that is not deleted is left as it is. Restoring counts toward the
+workspace's storage limit again and is refused when it no longer fits.
+
+Every id is attempted: one that fails (not found, expired, not permitted) is
+reported on stderr and does not stop the rest, and the command exits non-zero
+if any id failed. Whoever may delete an attachment may restore it.`,
+		Example: `  pad attachment restore 3f2a9c1e-...
+  pad attachment restore 3f2a9c1e-... 8b1d77aa-... --format json`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			client, _ := getClient()
+			ws := getWorkspace()
+			errOut := cmd.ErrOrStderr()
+			if !client.ServerSupportsAttachmentRestore() {
+				return errAttachmentRestoreUnsupported
+			}
+
+			type result struct {
+				ID       string `json:"id"`
+				Filename string `json:"filename,omitempty"`
+				Size     int64  `json:"size,omitempty"`
+				Restored bool   `json:"restored"`
+				Error    string `json:"error,omitempty"`
+			}
+			var results []result
+			failed := 0
+			var lastErr error
+			seen := map[string]bool{}
+			for _, id := range args {
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				att, err := client.RestoreAttachment(ws, id)
+				if err != nil {
+					failed++
+					lastErr = err
+					results = append(results, result{ID: id, Error: err.Error()})
+					if formatFlag != "json" {
+						fmt.Fprintf(errOut, "%s: %v\n", id, err)
+					}
+					continue
+				}
+				results = append(results, result{ID: att.ID, Filename: att.Filename, Size: att.SizeBytes, Restored: true})
+				if formatFlag != "json" {
+					fmt.Printf("Restored %s (%s) [%s]\n", att.Filename, humanSize(att.SizeBytes), att.ID)
+				}
+			}
+
+			if formatFlag == "json" {
+				if err := cli.PrintJSON(results); err != nil {
+					return err
+				}
+			}
+			return attachmentBatchError(failed, len(seen), lastErr, "restore")
+		},
+	}
 }
 
 func attachmentDownloadCmd() *cobra.Command {
