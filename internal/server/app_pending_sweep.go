@@ -96,11 +96,17 @@ func (s *Server) runAppPendingSweep() {
 		slog.Info("agent signup: pruned ledger rows", "count", n)
 	}
 	expired, err := s.store.ExpireAgentSignups(time.Now(), 100)
+	deleted := 0
 	for _, e := range expired {
+		// Kick on the disable, which committed even when the deletion failed.
 		s.invalidateUserAccess(e.UserID)
 		for _, ws := range e.IssuedGrantWorkspaces {
 			s.invalidateWorkspaceAccess(ws)
 		}
+		if !e.Deleted {
+			continue
+		}
+		deleted++
 		// Like account_deleted, leave user_id empty because the user row is gone.
 		_, _ = s.store.CreateActivity(models.Activity{
 			Action: models.ActionAgentSignupExpired, Actor: "system", Source: "system", UserID: "",
@@ -110,7 +116,7 @@ func (s *Server) runAppPendingSweep() {
 	if err != nil {
 		slog.Warn("agent signup: expiry failed", "error", err)
 	}
-	if len(expired) > 0 {
-		slog.Info("agent signup: expired unclaimed accounts", "count", len(expired))
+	if deleted > 0 {
+		slog.Info("agent signup: expired unclaimed accounts", "count", deleted)
 	}
 }

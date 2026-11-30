@@ -7,9 +7,14 @@ import (
 	"time"
 )
 
+// ExpiredAgentSignup is one account the sweep disabled. Deleted is false
+// when the disable committed but the account deletion failed: the account is
+// still disabled and its credentials revoked, so the caller kicks its live
+// connections either way, and the next sweep retries the deletion.
 type ExpiredAgentSignup struct {
 	UserID, WorkspaceID   string
 	IssuedGrantWorkspaces []string
+	Deleted               bool
 }
 
 // ExpireAgentSignups deletes up to limit expired unclaimed accounts.
@@ -42,7 +47,6 @@ func (s *Store) ExpireAgentSignups(now time.Time, limit int) ([]ExpiredAgentSign
 		result, err := s.expireOneAgentSignup(id, now)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("expire agent signup %s: %w", id, err))
-			continue
 		}
 		if result != nil {
 			expired = append(expired, *result)
@@ -109,10 +113,12 @@ func (s *Store) expireOneAgentSignup(id string, now time.Time) (*ExpiredAgentSig
 	if err != nil || result == nil {
 		return nil, err
 	}
-	// On failure the disabled user retains its deadline for the next sweep.
+	// On failure the disabled user retains its deadline for the next sweep,
+	// and the result still goes back so the caller kicks its connections.
 	result.IssuedGrantWorkspaces, err = s.DeleteAccountAtomicReport(id)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
+	result.Deleted = true
 	return result, nil
 }

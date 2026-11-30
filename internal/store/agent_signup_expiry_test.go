@@ -41,7 +41,7 @@ func TestExpireAgentSignups_DeletesAndSoftDeletesWorkspace(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("expiry: %+v, %v", got, err)
 	}
-	if got[0].UserID != expired.prov.ID || got[0].WorkspaceID != expired.ws.ID {
+	if got[0].UserID != expired.prov.ID || got[0].WorkspaceID != expired.ws.ID || !got[0].Deleted {
 		t.Fatalf("wrong result: %+v", got[0])
 	}
 	assertExpiredClaimFixture(t, expired)
@@ -154,7 +154,7 @@ func TestExpireAgentSignups_ConcurrentWithClaim(t *testing.T) {
 			if err != nil || (claimErr != nil && !errors.Is(claimErr, ErrAgentClaimNotFound)) {
 				t.Fatalf("expiry err=%v, claim err=%v", err, claimErr)
 			}
-			expiryWon := len(got) == 1 && got[0].UserID == f.prov.ID
+			expiryWon := len(got) == 1 && got[0].UserID == f.prov.ID && got[0].Deleted
 			if len(got) > 1 || (claimErr == nil) == expiryWon {
 				t.Fatalf("want exactly one winner: expiry=%+v, claim err=%v", got, claimErr)
 			}
@@ -178,7 +178,11 @@ func TestExpireAgentSignups_ContinuesAfterDeleteFailure(t *testing.T) {
 		return attempts <= deadlockRetryAttempts
 	}
 	got, err := s.ExpireAgentSignups(at, 100)
-	if !errors.Is(err, errInjectedDeadlock) || len(got) != 1 || got[0].UserID != second.prov.ID {
+	// The failed one is still reported (disabled, not deleted) so the caller
+	// kicks its connections.
+	if !errors.Is(err, errInjectedDeadlock) || len(got) != 2 ||
+		got[0].UserID != first.prov.ID || got[0].Deleted || got[0].WorkspaceID != first.ws.ID ||
+		got[1].UserID != second.prov.ID || !got[1].Deleted {
 		t.Fatalf("partial batch: %+v, %v", got, err)
 	}
 	assertExpiredClaimFixture(t, second)
@@ -194,7 +198,7 @@ func TestExpireAgentSignups_ContinuesAfterDeleteFailure(t *testing.T) {
 	}
 	s.deadlockInjector = nil
 	got, err = s.ExpireAgentSignups(at, 100)
-	if err != nil || len(got) != 1 || got[0].UserID != first.prov.ID || got[0].WorkspaceID != first.ws.ID {
+	if err != nil || len(got) != 1 || got[0].UserID != first.prov.ID || got[0].WorkspaceID != first.ws.ID || !got[0].Deleted {
 		t.Fatalf("retry failed deletion: %+v, %v", got, err)
 	}
 	assertExpiredClaimFixture(t, first)
