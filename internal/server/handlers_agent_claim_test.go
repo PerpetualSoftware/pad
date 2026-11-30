@@ -120,7 +120,7 @@ func TestAgentClaim_ClaimByLinkKeep_TokenWritesAsClaimer(t *testing.T) {
 		t.Fatal(err)
 	}
 	rr = doRequestWithBearer(f.s, "GET", "/api/v1/workspaces/"+ws.Slug, f.agent.token, nil)
-	if rr.Code != 403 || errorCode(t, rr) != "token_workspace_pinned" {
+	if rr.Code != 403 || errorCode(t, rr) != "permission_denied" || !strings.Contains(rr.Body.String(), `"reason":"token_workspace_pinned"`) {
 		t.Fatalf("pin %d %s", rr.Code, rr.Body.String())
 	}
 }
