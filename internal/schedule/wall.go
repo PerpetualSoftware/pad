@@ -69,6 +69,46 @@ func (w Wall) naive() time.Time {
 	return time.Date(w.Year, w.Month, w.Day, w.Hour, w.Minute, w.Second, 0, time.UTC)
 }
 
+// Before reports whether w is an earlier reading than o, in wall order. An
+// all-day Wall reads as 00:00 of its date. Wall order is not instant order:
+// across a spring-forward gap a later reading can resolve to an earlier instant.
+func (w Wall) Before(o Wall) bool {
+	return w.naive().Before(o.naive())
+}
+
+// zoneOffsets are the UTC offsets in force 24 hours before and after the
+// reading: the two Resolve chooses between.
+func zoneOffsets(loc *time.Location, naive time.Time) (before, after int) {
+	offsetAt := func(t time.Time) int { _, o := t.In(loc).Zone(); return o }
+	return offsetAt(naive.Add(-24 * time.Hour)), offsetAt(naive.Add(24 * time.Hour))
+}
+
+// EarliestInstant is the earliest instant a reading at or after w (within a day
+// of it) can resolve to in loc: w less the larger of the two offsets Resolve
+// weighs. Near a gap it is before Resolve(loc, w), because a later reading just
+// after the gap resolves earlier than w. A nil loc is UTC.
+func EarliestInstant(loc *time.Location, w Wall) time.Time {
+	naive := w.naive()
+	if loc == nil || loc == time.UTC {
+		return naive
+	}
+	before, after := zoneOffsets(loc, naive)
+	return naive.Add(-time.Duration(max(before, after)) * time.Second)
+}
+
+// LatestInstant is the latest instant a reading at or before w (within a day
+// of it) can resolve to in loc: w less the smaller of the two offsets Resolve
+// weighs. Near an overlap it is after Resolve(loc, w), the second pass of the
+// repeated hour. A nil loc is UTC.
+func LatestInstant(loc *time.Location, w Wall) time.Time {
+	naive := w.naive()
+	if loc == nil || loc == time.UTC {
+		return naive
+	}
+	before, after := zoneOffsets(loc, naive)
+	return naive.Add(-time.Duration(min(before, after)) * time.Second)
+}
+
 // Resolve turns a wall reading into a UTC instant in loc (RFC 5545 3.3.5).
 // A reading in a spring-forward gap does not exist: it takes the offset in
 // force before the gap, which lands it after the gap (02:30 becomes 03:30). A
@@ -85,8 +125,7 @@ func Resolve(loc *time.Location, w Wall) time.Time {
 		return naive
 	}
 	offsetAt := func(t time.Time) int { _, o := t.In(loc).Zone(); return o }
-	before := offsetAt(naive.Add(-24 * time.Hour))
-	after := offsetAt(naive.Add(24 * time.Hour))
+	before, after := zoneOffsets(loc, naive)
 
 	var best time.Time
 	found := false
