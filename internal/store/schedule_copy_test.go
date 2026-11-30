@@ -898,13 +898,14 @@ func TestPGFireVersusMove(t *testing.T) {
 	})
 }
 
-// PG (r1-2, the honest red): a FLOATING schedule whose recipient zone the move
+// PG (r1-2): a FLOATING schedule whose recipient zone the move
 // changes. The source assignee (Tokyo) is not a member of B, so carryAssigneeTx
 // drops it and B's recipient is the copier (Los Angeles). A timing edit re-arms
 // the fired source to its next Tokyo occurrence (the 30th) while the move is
-// parked on the schedule row. Reading the re-armed fired_at, the move arms B
-// fresh in Los Angeles: 12:00Z is 05:00 there, so the 29th's 09:00 is still
-// ahead. A stale fired_at would take the catch-up branch and carry Tokyo's 30th.
+// parked on the schedule row. The move arms B at the source's outstanding wall
+// (the 30th), never the LA 29th the source already delivered (TASK-4221).
+// After that fix a stale fired_at here yields the same destination; the
+// stale-read guard is TestPGMoveParkedBehindAPatchReArmingToTheFutureDoesNotCatchUp.
 func TestPGMoveParkedBehindAReArmingPatchFollowsTheNewRecipientZone(t *testing.T) {
 	if os.Getenv("PAD_TEST_POSTGRES_URL") == "" {
 		t.Skip("PAD_TEST_POSTGRES_URL not set: row locks only exist on Postgres")
@@ -962,8 +963,11 @@ func TestPGMoveParkedBehindAReArmingPatchFollowsTheNewRecipientZone(t *testing.T
 	if !res.Schedule.Carried || res.Item.AssignedUserID != nil {
 		t.Fatalf("report = %+v, assignee = %v; want carried and the Tokyo assignee dropped", res.Schedule, res.Item.AssignedUserID)
 	}
-	if b := c.sched(t, c.wsB.ID, res.Item.ID); b == nil || b.NextWall == nil || *b.NextWall != "2026-10-29T09:00:00" {
-		t.Fatalf("destination next_wall = %v next_at = %v, want the 29th (09:00 in Los Angeles is still ahead)", derefStr(b.NextWall), derefStr(b.NextAt))
+	if b := c.sched(t, c.wsB.ID, res.Item.ID); b == nil || b.NextWall == nil || *b.NextWall != "2026-10-30T09:00:00" {
+		t.Fatalf("destination schedule = %+v, want the source's outstanding wall (the 30th)", b)
+	}
+	if got := c.tick(t, "2026-10-29T12:01:00Z", c.wsB.ID); len(got) != 0 {
+		t.Fatalf("destination fired %+v, want no reminders", got)
 	}
 }
 

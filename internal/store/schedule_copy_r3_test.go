@@ -27,6 +27,103 @@ func laSource(t *testing.T, c *schedCopy, rrule string) *models.ItemSchedule {
 	return sc
 }
 
+// tokyoSource has resolved the Tokyo 29th and is waiting for the 30th. Its
+// assignee is not a member of B, so B reads the schedule in the copier's LA zone.
+func tokyoSource(t *testing.T, c *schedCopy, rrule string) *models.ItemSchedule {
+	t.Helper()
+	tokyo := createTestUser(t, c.s, "task4221-tokyo@example.com", "tokyo4221", "password123")
+	if _, err := c.s.SetUserTimezoneIfUnset(tokyo.ID, "Asia/Tokyo"); err != nil {
+		t.Fatal(err)
+	}
+	c.exec(t, `UPDATE items SET assigned_user_id = ? WHERE id = ?`, tokyo.ID, c.src.ID)
+	sc := c.schedule(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-01T09:00", Floating: true, Rrule: rrule})
+	c.exec(t, `UPDATE item_schedules SET next_at = ?, next_wall = ? WHERE id = ?`, "2026-10-29T19:00:00Z", "2026-10-30T09:00:00", sc.ID)
+	return sc
+}
+
+func laCopyRequest(t *testing.T, c *schedCopy, move bool) CrossWorkspaceCopyRequest {
+	t.Helper()
+	la := createTestUser(t, c.s, "task4221-la@example.com", "la4221", "password123")
+	if _, err := c.s.SetUserTimezoneIfUnset(la.ID, "America/Los_Angeles"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.s.AddWorkspaceMember(c.wsB.ID, la.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	req := c.req()
+	req.Actor, req.ActorUserID = la.ID, la.ID
+	req.SourceItemID, req.ArchiveSource, req.scheduleNow = c.src.ID, move, copyNow
+	return req
+}
+
+func TestMoveWestDoesNotReArmAWallTheSourceAlreadyFired(t *testing.T) {
+	t.Parallel()
+	c := newSchedCopy(t)
+	tokyoSource(t, c, "FREQ=DAILY")
+	res, err := c.s.CopyItemAcrossWorkspaces(laCopyRequest(t, c, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Schedule.Carried {
+		t.Fatalf("report = %+v, want carried", res.Schedule)
+	}
+	b := c.sched(t, c.wsB.ID, res.Item.ID)
+	if b == nil {
+		t.Fatal("no schedule in the destination")
+	}
+	if got := derefStr(b.NextWall); got != "2026-10-30T09:00:00" {
+		t.Errorf("destination next_wall = %q, want 2026-10-30T09:00:00", got)
+	}
+	if got := c.tick(t, "2026-10-29T16:01:00Z", c.wsB.ID); len(got) != 0 {
+		t.Errorf("destination fired %d reminders for a wall already delivered in the source, want 0", len(got))
+	}
+}
+
+func TestCopyWestKeepsTheFirstWallAfterNow(t *testing.T) {
+	t.Parallel()
+	c := newSchedCopy(t)
+	tokyoSource(t, c, "FREQ=DAILY")
+	res, err := c.s.CopyItemAcrossWorkspaces(laCopyRequest(t, c, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Schedule.Carried {
+		t.Fatalf("report = %+v, want carried", res.Schedule)
+	}
+	b := c.sched(t, c.wsB.ID, res.Item.ID)
+	if b == nil {
+		t.Fatal("no schedule in the destination")
+	}
+	if got := derefStr(b.NextWall); got != "2026-10-29T09:00:00" {
+		t.Fatalf("destination next_wall = %q, want 2026-10-29T09:00:00", got)
+	}
+}
+
+func TestMoveWestCarriesTheSnoozeOfTheSourcesPendingWall(t *testing.T) {
+	t.Parallel()
+	c := newSchedCopy(t)
+	sc := tokyoSource(t, c, "FREQ=DAILY")
+	const snooze = "2026-10-30T18:00:00Z"
+	c.exec(t, `UPDATE item_schedules SET next_override_at = ? WHERE id = ?`, snooze, sc.ID)
+	res, err := c.s.CopyItemAcrossWorkspaces(laCopyRequest(t, c, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Schedule.Carried {
+		t.Fatalf("report = %+v, want carried", res.Schedule)
+	}
+	b := c.sched(t, c.wsB.ID, res.Item.ID)
+	if b == nil {
+		t.Fatal("no schedule in the destination")
+	}
+	if got := derefStr(b.NextWall); got != "2026-10-30T09:00:00" {
+		t.Errorf("destination next_wall = %q, want 2026-10-30T09:00:00", got)
+	}
+	if got := derefStr(b.NextOverrideAt); got != snooze {
+		t.Errorf("destination next_override_at = %q, want %q", got, snooze)
+	}
+}
+
 // r3-1: an ARMED floating occurrence is due by its recipient-zone instant, not
 // by next_at (the early bound). Here it is not due, so a move arms B fresh (the
 // 30th in UTC) instead of carrying the 29th and firing it at once.

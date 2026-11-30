@@ -126,6 +126,8 @@ var carryLimits = schedule.DefaultLimits
 // floating schedule. srcView is the SOURCE recipient's zone, read on a move only,
 // to place the source's own outstanding occurrence. A non-empty reason means the
 // schedule is not carried.
+// On a floating move the destination never arms a wall before the source's
+// outstanding wall, since every earlier wall was already delivered in the source (TASK-4221).
 func carriedFromLive(sc *models.ItemSchedule, roles *models.ScheduleRolesExport, move bool, view, srcView *time.Location, nowT time.Time) (carriedSchedule, string) {
 	if sc.EndedAt != nil || sc.NextWall == nil {
 		return carriedSchedule{}, "ended"
@@ -159,7 +161,18 @@ func carriedFromLive(sc *models.ItemSchedule, roles *models.ScheduleRolesExport,
 	if err != nil {
 		return in, carryReason(err)
 	}
-	occ, found, err := c.NextAfter(nowT, view, carryLimits)
+	from := nowT
+	if move && sc.Floating {
+		fw, err := schedule.ParseWall(*sc.NextWall)
+		if err != nil {
+			return in, reasonUnreadableOccurrence
+		}
+		floor := schedule.Resolve(view, fw).Add(-time.Second)
+		if floor.After(from) {
+			from = floor
+		}
+	}
+	occ, found, err := c.NextAfter(from, view, carryLimits)
 	if err != nil {
 		return in, carryReason(err)
 	}
