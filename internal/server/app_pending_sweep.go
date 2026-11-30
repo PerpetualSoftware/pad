@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
 // The expired pending-install sweep (SPEC-6 U8a, DOC-3371 §2: "expiry (1
@@ -70,9 +72,7 @@ func (s *Server) runAppPendingSweep() {
 	n, err := s.store.SweepExpiredPendingInstalls()
 	if err != nil {
 		slog.Warn("apps: pending install sweep failed", "error", err)
-		return
-	}
-	if n > 0 {
+	} else if n > 0 {
 		slog.Info("apps: swept expired pending installs", "count", n)
 	}
 	// Item-action context codes: single-use, two minutes; nothing reads one
@@ -94,5 +94,29 @@ func (s *Server) runAppPendingSweep() {
 		slog.Warn("agent signup: ledger prune failed", "error", err)
 	} else if n > 0 {
 		slog.Info("agent signup: pruned ledger rows", "count", n)
+	}
+	expired, err := s.store.ExpireAgentSignups(time.Now(), 100)
+	deleted := 0
+	for _, e := range expired {
+		// Kick on the disable, which committed even when the deletion failed.
+		s.invalidateUserAccess(e.UserID)
+		for _, ws := range e.IssuedGrantWorkspaces {
+			s.invalidateWorkspaceAccess(ws)
+		}
+		if !e.Deleted {
+			continue
+		}
+		deleted++
+		// Like account_deleted, leave user_id empty because the user row is gone.
+		_, _ = s.store.CreateActivity(models.Activity{
+			Action: models.ActionAgentSignupExpired, Actor: "system", Source: "system", UserID: "",
+			Metadata: auditMeta(map[string]string{"deleted_user_id": e.UserID, "workspace_id": e.WorkspaceID}),
+		})
+	}
+	if err != nil {
+		slog.Warn("agent signup: expiry failed", "error", err)
+	}
+	if deleted > 0 {
+		slog.Info("agent signup: expired unclaimed accounts", "count", deleted)
 	}
 }

@@ -18,6 +18,7 @@ var ValidActions = []string{
 // Audit action constants for auth/admin events
 const (
 	ActionAgentSignupClaimed    = "agent_signup_claimed"
+	ActionAgentSignupExpired    = "agent_signup_expired"
 	ActionAgentClaimLinkRotated = "agent_claim_link_rotated"
 	ActionCLIAuthApproved       = "cli_auth.approved"
 	ActionCLIAuthDenied         = "cli_auth.denied"
