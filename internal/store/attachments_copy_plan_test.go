@@ -380,7 +380,7 @@ func TestPlanAttachmentCopy_SoftDeletedRefNotCloned(t *testing.T) {
 	t.Parallel()
 	f := newPlanFixture(t)
 	gone := f.attach(t, f.wsA, "gone.png", 64)
-	if err := f.s.SoftDeleteAttachment(gone.ID); err != nil {
+	if err := f.s.SoftDeleteAttachment(gone.WorkspaceID, gone.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 
@@ -485,7 +485,7 @@ func TestPlanAttachmentCopy_SoftDeletedVariantNotFollowed(t *testing.T) {
 	f := newPlanFixture(t)
 	orig := f.attach(t, f.wsA, "shot.png", 100)
 	dead := f.variant(t, f.wsA, orig, models.AttachmentVariantThumbSm, 7)
-	if err := f.s.SoftDeleteAttachment(dead.ID); err != nil {
+	if err := f.s.SoftDeleteAttachment(dead.WorkspaceID, dead.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 

@@ -56,6 +56,12 @@ type serverCapabilities struct {
 	// the CLI refuses instead of sending when this is absent.
 	AttachmentAttach bool `json:"attachment_attach"`
 
+	// AttachmentRestore is true when POST /attachments/{id}/restore undoes an
+	// attachment delete (TASK-4937). An older build answers that path with a
+	// bare 404, which reads as "attachment not found", so the CLI refuses
+	// instead of sending when this is absent.
+	AttachmentRestore bool `json:"attachment_restore"`
+
 	// LibraryActivate is true when POST /workspaces/{ws}/library/activate
 	// creates an item from a library entry server-side and records its
 	// built-in origin (TASK-3462). Against an older build the CLI falls back
@@ -134,7 +140,7 @@ type serverCapabilities struct {
 // rather than 500-ing — that signals to the editor "uploads still work,
 // but disable transformation tools."
 func (s *Server) handleServerCapabilities(w http.ResponseWriter, r *http.Request) {
-	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true}
+	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, AttachmentRestore: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true}
 	if s.imageProcessor != nil {
 		resp.Image = s.imageProcessor.Capabilities()
 	} else {

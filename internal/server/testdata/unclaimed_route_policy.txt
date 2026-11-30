@@ -120,6 +120,7 @@ allow POST /api/v1/workspaces/{slug}/archived-collections/{collRef}/restore
 allow POST /api/v1/workspaces/{slug}/attachments
 allow DELETE /api/v1/workspaces/{slug}/attachments/{attachmentID}
 allow POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/attach
+allow POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/restore
 allow POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/transform
 allow POST /api/v1/workspaces/{slug}/collections/
 allow DELETE /api/v1/workspaces/{slug}/collections/{collSlug}/
