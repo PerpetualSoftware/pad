@@ -25,22 +25,27 @@ import (
 
 // Agent signup (TASK-4930): POST /api/v1/agent-signup lets an agent create an
 // unclaimed account for itself, with one workspace and one token pinned to
-// it, and returns a claim link its human uses to keep the workspace. It is
-// off unless switched on: in Cloud by the agent_signup_enabled platform
-// setting, and on a self-hosted server only when PAD_AGENT_SIGNUP=on as
-// well. Off, both methods answer the router's own 404.
+// it, and returns a claim link its human uses to keep the workspace. In
+// Cloud it is on unless the agent_signup_enabled platform setting is
+// "false"; on a self-hosted server it needs PAD_AGENT_SIGNUP=on and the
+// setting "true". Either way it is off while agent_signup_terms_url is
+// empty, so a signup is never asked to accept terms it has no link to.
+// Off, both methods answer the router's own 404.
 
 // Platform settings an admin manages for agent signup.
 const (
-	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on
+	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on; "false" switches Cloud off
 	settingAgentSignupHourlyCap    = "agent_signup_hourly_cap"    // signups an hour, every network together
 	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives
-	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url when set
+	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url; required for signup to be on
 )
 
 const (
 	agentSignupDefaultHourlyCap    = 100
 	agentSignupDefaultLifetimeDays = 7
+	// agentSignupMaxLifetimeDays caps the lifetime setting: refused above
+	// it on write, and clamped to it on read.
+	agentSignupMaxLifetimeDays = 365
 	// agentSignupNetDailyCap is how many live signups one /24 (IPv4) or /48
 	// (IPv6) may hold from the last 24 hours.
 	agentSignupNetDailyCap  = 10
@@ -60,17 +65,32 @@ var agentSignupLocked = []string{
 }
 
 // SetAgentSignupAllowed records the self-hosted operator's opt-in
-// (PAD_AGENT_SIGNUP=on). Cloud needs no opt-in; the platform setting alone
-// switches it there.
+// (PAD_AGENT_SIGNUP=on). Cloud needs no opt-in; it is on there by default.
 func (s *Server) SetAgentSignupAllowed(on bool) { s.agentSignupAllowed = on }
 
-// agentSignupEnabled reports whether the endpoint exists right now.
+// agentSignupEnabled reports whether the endpoint exists right now. Cloud
+// is on unless the setting is "false"; a self-hosted server needs the
+// operator's opt-in and the setting "true". Both need a terms URL. A store
+// error reads as off.
 func (s *Server) agentSignupEnabled() bool {
 	if !s.cloudMode && !s.agentSignupAllowed {
 		return false
 	}
 	v, err := s.store.GetPlatformSetting(settingAgentSignupEnabled)
-	return err == nil && v == "true"
+	if err != nil {
+		return false
+	}
+	on := v == "true"
+	if s.cloudMode {
+		on = v != "false"
+	}
+	return on && s.agentSignupTermsURL() != ""
+}
+
+// agentSignupLifetimeDays is the lifetime setting, at most
+// agentSignupMaxLifetimeDays whatever the stored value.
+func (s *Server) agentSignupLifetimeDays() int {
+	return min(s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays), agentSignupMaxLifetimeDays)
 }
 
 func (s *Server) agentSignupIntSetting(key string, def int) int {
@@ -124,8 +144,13 @@ func visibleTemplateNames() []string {
 	return names
 }
 
+// agentSignupTermsURL is the configured terms URL; a store error reads as
+// none, which keeps signup off.
 func (s *Server) agentSignupTermsURL() string {
-	v, _ := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+	v, err := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+	if err != nil {
+		return ""
+	}
 	return v
 }
 
@@ -139,7 +164,7 @@ func (s *Server) handleAgentSignupInfo(w http.ResponseWriter, r *http.Request) {
 		"enabled":         true,
 		"templates":       visibleTemplateNames(),
 		"limits":          s.agentSignupLimits(),
-		"expires_in_days": s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays),
+		"expires_in_days": s.agentSignupLifetimeDays(),
 		"locked":          agentSignupLocked,
 	}
 	if u := s.agentSignupTermsURL(); u != "" {
@@ -291,7 +316,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lifetime := s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays)
+	lifetime := s.agentSignupLifetimeDays()
 	until := now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
 
 	user, err := s.store.CreateUnclaimedUser(name, until)
@@ -374,18 +399,23 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateAgentSignupSetting checks an admin's value for an agent signup
-// setting; any other key passes. Enabled is "true" or "false", the cap and
-// the lifetime are positive integers, and the terms URL is empty or an
-// http(s) URL.
+// setting; any other key passes. Enabled is "true" or "false", the cap is a
+// positive integer, the lifetime a positive integer up to
+// agentSignupMaxLifetimeDays, and the terms URL is empty or an http(s) URL.
+// validateAgentSignupTerms checks the pair across keys.
 func validateAgentSignupSetting(key, value string) error {
 	switch key {
 	case settingAgentSignupEnabled:
 		if value != "true" && value != "false" {
 			return errors.New(key + " must be true or false")
 		}
-	case settingAgentSignupHourlyCap, settingAgentSignupLifetimeDays:
+	case settingAgentSignupHourlyCap:
 		if n, err := strconv.Atoi(value); err != nil || n <= 0 {
 			return errors.New(key + " must be a positive whole number")
+		}
+	case settingAgentSignupLifetimeDays:
+		if n, err := strconv.Atoi(value); err != nil || n <= 0 || n > agentSignupMaxLifetimeDays {
+			return fmt.Errorf("%s must be a whole number from 1 to %d", key, agentSignupMaxLifetimeDays)
 		}
 	case settingAgentSignupTermsURL:
 		if value == "" {
@@ -398,3 +428,38 @@ func validateAgentSignupSetting(key, value string) error {
 	}
 	return nil
 }
+
+// validateAgentSignupTerms refuses an update that would leave
+// agent_signup_enabled "true" with agent_signup_terms_url empty: switching
+// signup on without a terms URL, or clearing the URL while it is on. The
+// values in input win over the stored ones. A Cloud server with the enabled
+// setting unset is not "true" here; it stays off at runtime until a URL is
+// set (agentSignupEnabled).
+func (s *Server) validateAgentSignupTerms(input map[string]string) error {
+	enabled, setsEnabled := input[settingAgentSignupEnabled]
+	terms, setsTerms := input[settingAgentSignupTermsURL]
+	if !setsEnabled && !setsTerms {
+		return nil
+	}
+	if !setsEnabled {
+		v, err := s.store.GetPlatformSetting(settingAgentSignupEnabled)
+		if err != nil {
+			return err
+		}
+		enabled = v
+	}
+	if !setsTerms {
+		v, err := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+		if err != nil {
+			return err
+		}
+		terms = v
+	}
+	if enabled == "true" && terms == "" {
+		return errAgentSignupNeedsTerms
+	}
+	return nil
+}
+
+var errAgentSignupNeedsTerms = errors.New(settingAgentSignupEnabled + " cannot be true while " + settingAgentSignupTermsURL +
+	" is empty: set " + settingAgentSignupTermsURL + " to the terms agents accept")

@@ -1214,9 +1214,9 @@ type BootstrapAccount struct {
 }
 
 // bootstrapAccountFor is the account block for user, or nil when user is not
-// an unclaimed account. The directive names the claim link the signup
-// returned and the date; the link itself is held only as a hash, so the
-// bootstrap cannot repeat it.
+// an unclaimed account. The directive names the date and how to get a
+// fresh claim link to show the human; the signup's link is held only as a
+// hash, so the bootstrap cannot repeat it.
 func bootstrapAccountFor(user *models.User) *BootstrapAccount {
 	if !user.IsUnclaimed() {
 		return nil
@@ -1229,6 +1229,7 @@ func bootstrapAccountFor(user *models.User) *BootstrapAccount {
 		Unclaimed: true,
 		ExpiresAt: user.UnclaimedUntil,
 		Directive: "This account is unclaimed: it and this workspace are deleted on " + date +
-			" unless your human claims them. Show your human the claim link from your signup.",
+			" unless your human claims them. Show your human the claim link from your signup, or get a fresh one with" +
+			" `pad auth claim-link` (MCP: pad_meta action claim-link), which replaces the old link.",
 	}
 }
