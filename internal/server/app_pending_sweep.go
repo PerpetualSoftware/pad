@@ -88,4 +88,11 @@ func (s *Server) runAppPendingSweep() {
 	} else if n > 0 {
 		slog.Info("idempotency: swept expired keys", "count", n)
 	}
+	// Agent signup ledger rows past their retention (TASK-4932): the signup
+	// insert prunes too, but only while signups keep arriving.
+	if n, err := s.store.PruneAgentSignupLedger(time.Now()); err != nil {
+		slog.Warn("agent signup: ledger prune failed", "error", err)
+	} else if n > 0 {
+		slog.Info("agent signup: pruned ledger rows", "count", n)
+	}
 }

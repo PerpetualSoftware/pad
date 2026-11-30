@@ -593,6 +593,9 @@ func NULProtectedColumns() []nulColumn {
 // dispatcher's claim and send columns (TASK-3939) do not exist yet.
 // user_notification_settings is written by PutNotificationSettings.
 var nulExcluded = map[string]string{
+	"agent_signup_ledger.signup_net": "server value: a network prefix formatted by netip from the parsed client address (TASK-4932, migration 199)",
+	"agent_signup_ledger.created_at": "server value: RFC3339 signup time (TASK-4932, migration 199)",
+
 	"users.unclaimed_until":          "server value: RFC3339 account expiry written by CreateUnclaimedUser (TASK-4930, migration 197)",
 	"agent_signups.user_id":          "server UUID foreign key (TASK-4930, migration 197)",
 	"agent_signups.workspace_id":     "workspace UUID foreign key (TASK-4930, migration 197)",
