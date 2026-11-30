@@ -470,7 +470,6 @@ func TestAgentClaim_ReenabledInstructionsReturnInBootstrap(t *testing.T) {
 	if rr.Code != 200 {
 		t.Fatalf("claim %d %s", rr.Code, rr.Body.String())
 	}
-	var ids []string
 	for _, slug := range []string{"conventions", "playbooks"} {
 		var id string
 		if err := f.s.store.DB().QueryRow(`SELECT i.id FROM items i JOIN collections c ON c.id=i.collection_id WHERE c.workspace_id=? AND c.slug=? AND i.deleted_at IS NULL LIMIT 1`, f.agent.ws.ID, slug).Scan(&id); err != nil {
@@ -480,7 +479,6 @@ func TestAgentClaim_ReenabledInstructionsReturnInBootstrap(t *testing.T) {
 		if _, err := f.s.store.UpdateItem(id, models.ItemUpdate{Fields: &fields}); err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
 	}
 	boot, err := f.s.BuildAgentBootstrap(f.agent.ws.ID, f.human, nil)
 	if err != nil {
