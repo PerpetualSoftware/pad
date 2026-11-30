@@ -2502,6 +2502,107 @@ func (c *Client) GetCurrentUserContext(ctx context.Context) (*LoginUser, error) 
 	return &result, c.getContext(ctx, "/auth/me", &result)
 }
 
+// AgentSignupInfo is GET /api/v1/agent-signup: what an agent signup gets.
+// A server with agent signup off answers 404.
+type AgentSignupInfo struct {
+	Enabled       bool           `json:"enabled"`
+	Templates     []string       `json:"templates"`
+	Limits        map[string]int `json:"limits"`
+	ExpiresInDays int            `json:"expires_in_days"`
+	Locked        []string       `json:"locked"`
+	TermsURL      string         `json:"terms_url,omitempty"`
+}
+
+// AgentClaim is the claim block of an agent signup or a claim-link rotation.
+type AgentClaim struct {
+	URL         string `json:"url"`
+	Code        string `json:"code"`
+	ActivateURL string `json:"activate_url"`
+	ExpiresAt   string `json:"expires_at"`
+}
+
+// AgentSignupRequest is the body of POST /api/v1/agent-signup.
+type AgentSignupRequest struct {
+	AgentName     string `json:"agent_name"`
+	Template      string `json:"template,omitempty"`
+	WorkspaceName string `json:"workspace_name,omitempty"`
+	AcceptTerms   bool   `json:"accept_terms"`
+}
+
+// AgentSignupResult is the 201 answer of POST /api/v1/agent-signup. Token
+// is the account's only credential; MCP.Header repeats it.
+type AgentSignupResult struct {
+	Token          string `json:"token"`
+	TokenExpiresAt string `json:"token_expires_at"`
+	User           struct {
+		Username  string `json:"username"`
+		Unclaimed bool   `json:"unclaimed"`
+	} `json:"user"`
+	Workspace struct {
+		Slug string `json:"slug"`
+		URL  string `json:"url"`
+	} `json:"workspace"`
+	Claim  AgentClaim     `json:"claim"`
+	Limits map[string]int `json:"limits"`
+	Locked []string       `json:"locked"`
+	MCP    struct {
+		URL    string `json:"url"`
+		Header string `json:"header"`
+	} `json:"mcp"`
+	Directive string `json:"directive"`
+	TermsURL  string `json:"terms_url,omitempty"`
+}
+
+// AgentClaimLinkResult is the answer of POST /api/v1/agent-signup/claim-link.
+type AgentClaimLinkResult struct {
+	Claim     AgentClaim `json:"claim"`
+	Directive string     `json:"directive"`
+}
+
+// AgentSignupInfo reads what an agent signup on this server gets.
+func (c *Client) AgentSignupInfo() (*AgentSignupInfo, error) {
+	var result AgentSignupInfo
+	return &result, c.get("/agent-signup", &result)
+}
+
+// AgentSignup creates an unclaimed account. The caller should send no
+// credentials (SetAuthToken("")).
+func (c *Client) AgentSignup(req AgentSignupRequest) (*AgentSignupResult, error) {
+	var result AgentSignupResult
+	return &result, c.post("/agent-signup", req, &result)
+}
+
+// RotateAgentClaimLink replaces the caller's claim link and code. Only an
+// unclaimed account has one; anyone else gets 404.
+func (c *Client) RotateAgentClaimLink() (*AgentClaimLinkResult, error) {
+	var result AgentClaimLinkResult
+	return &result, c.post("/agent-signup/claim-link", nil, &result)
+}
+
+// AccountNotUnclaimedCode is the structured code for a claim-link rotation
+// by an account that is not an unclaimed agent signup (the server's 404).
+// Keep the code, message and hint in lockstep with internal/mcp.
+const (
+	AccountNotUnclaimedCode    = "account_not_unclaimed"
+	AccountNotUnclaimedMessage = "No unclaimed account: this account is not an agent signup awaiting a claim, so it has no claim link."
+	AccountNotUnclaimedHint    = "Nothing was changed. Only an unclaimed agent signup has a claim link; a claimed or ordinary account, " +
+		"or a signup that expired or was just claimed, has none. Do not retry."
+)
+
+// WriteAccountNotUnclaimedError writes the structured marker line for the
+// claim-link 404, so the stdio MCP transport reports account_not_unclaimed,
+// as the remote transport does, instead of a generic not_found.
+func WriteAccountNotUnclaimedError(w io.Writer) {
+	body := map[string]any{
+		"code":    AccountNotUnclaimedCode,
+		"message": AccountNotUnclaimedMessage,
+		"hint":    AccountNotUnclaimedHint,
+	}
+	if data, err := json.Marshal(map[string]any{"error": body}); err == nil {
+		fmt.Fprintln(w, StructuredErrorMarker+string(data))
+	}
+}
+
 // SetTimezone unconditionally updates the authenticated user's time zone.
 func (c *Client) SetTimezone(zone string) (*LoginUser, error) {
 	var result LoginUser

@@ -131,6 +131,13 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
+	if err := s.validateAgentSignupTerms(input); errors.Is(err, errAgentSignupNeedsTerms) {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	} else if err != nil {
+		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load settings")
+		return
+	}
 
 	// Whitelist known settings — same canonical set the GET handler exposes, so a
 	// caller can neither read nor write server secrets (2fa_challenge_secret) or

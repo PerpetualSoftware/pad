@@ -566,6 +566,13 @@ func init() {
 			method:       http.MethodGet,
 			pathTemplate: "/api/v1/auth/me",
 		}.toRouteMapper(),
+		// `auth claim-link` (pad_meta claim-link, TASK-4944) rotates the
+		// caller's own claim link; global, no body. Anyone but an
+		// unclaimed account gets 404, mapped to account_not_unclaimed.
+		"auth claim-link": routeSpec{
+			method:       http.MethodPost,
+			pathTemplate: "/api/v1/agent-signup/claim-link",
+		}.toRouteMapper(),
 
 		// --- Workspace surfaces ---
 		// `workspace list` lists workspaces visible to the requesting

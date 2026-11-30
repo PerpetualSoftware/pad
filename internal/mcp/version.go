@@ -2415,7 +2415,14 @@ const CmdhelpVersion = "0.1"
 // restore, so the tool is no longer read-only and is annotated destructive;
 // restore is an additive write. New structured code attachment_expired (410,
 // details.restore_window_seconds), the same on both transports.
-const ToolSurfaceVersion = "0.138"
+// v0.139 — TASK-4944: additive pad_meta action claim-link (an unclaimed
+// account's fresh claim link and code), mapped to POST
+// /agent-signup/claim-link remotely and `pad auth claim-link` on stdio. It is
+// a write, so pad_meta's readOnlyHint becomes false (destructiveHint stays
+// false). New structured code account_not_unclaimed, the same on both
+// transports. The pad_meta line in the instructions lists claim-link; an
+// unclaimed caller is told to use it by the bootstrap account directive.
+const ToolSurfaceVersion = "0.139"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

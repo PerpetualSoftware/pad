@@ -883,18 +883,19 @@
     },
     {
       "annotations": {
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
-        "idempotentHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Server introspection — version, capabilities, the hand-curated tool catalog, and the agent bootstrap blob.\n\nActions:\n  server-info   — Server name + runtime version. Lightweight; no params.\n  version       — Full version metadata (pad version, cmdhelp version, tool surface version, MCP protocol version). Same JSON as pad://_meta/version.\n  tool-surface  — catalog dump: every catalog tool, its actions and input schema (tools/list also holds pad_set_workspace, which this omits).\n  bootstrap     — Consolidated agent context-load blob (workspace + user + collections + always-on conventions + roles + playbook metadata + dashboard + recent activity). Same as pad://workspace/{ws}/bootstrap.",
+      "description": "Server introspection — version, capabilities, the hand-curated tool catalog, and the agent bootstrap blob.\n\nActions:\n  server-info   — Server name + runtime version. Lightweight; no params.\n  version       — Full version metadata (pad version, cmdhelp version, tool surface version, MCP protocol version). Same JSON as pad://_meta/version.\n  tool-surface  — catalog dump: every catalog tool, its actions and input schema (tools/list also holds pad_set_workspace, which this omits).\n  bootstrap     — Consolidated agent context-load blob (workspace + user + collections + always-on conventions + roles + playbook metadata + dashboard + recent activity). Same as pad://workspace/{ws}/bootstrap.\n  claim-link    — Unclaimed agent accounts only: replace the claim link and code with fresh ones and return them ({claim:{url,code,activate_url,expires_at}, directive}) to show your human. The old link stops working; the expiry does not move. Any other account: account_not_unclaimed.",
       "inputSchema": {
         "properties": {
           "action": {
             "description": "See the tool description.",
             "enum": [
               "bootstrap",
+              "claim-link",
               "server-info",
               "tool-surface",
               "version"

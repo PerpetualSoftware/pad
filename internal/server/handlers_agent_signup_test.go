@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode"
@@ -17,8 +18,12 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
+// agentSignupTestTermsURL is the terms link every switched-on fixture sets:
+// signup is never on without one.
+const agentSignupTestTermsURL = "https://example.com/agent-terms"
+
 // agentSignupServer is a self-hosted server with agent signup switched on:
-// the operator's opt-in and the platform setting.
+// the operator's opt-in, the platform setting and the terms URL.
 func agentSignupServer(t *testing.T) *Server {
 	t.Helper()
 	return agentSignupServerBehind(t, "")
@@ -35,6 +40,9 @@ func agentSignupServerBehind(t *testing.T, cidrs string) *Server {
 	}
 	bootstrapFirstUser(t, srv, "admin@agents.test", "Admin")
 	srv.SetAgentSignupAllowed(true)
+	if err := srv.store.SetPlatformSetting("agent_signup_terms_url", agentSignupTestTermsURL); err != nil {
+		t.Fatal(err)
+	}
 	if err := srv.store.SetPlatformSetting("agent_signup_enabled", "true"); err != nil {
 		t.Fatal(err)
 	}
@@ -103,19 +111,25 @@ func TestAgentSignup_SwitchOff404(t *testing.T) {
 	for _, c := range []struct {
 		name           string
 		cloud, allowed bool
-		setting        string
+		setting, terms string
 	}{
-		{"cloud, setting unset", true, false, ""},
-		{"self-hosted, env unset, setting true", false, false, "true"},
-		{"self-hosted, env on, setting unset", false, true, ""},
-		{"self-hosted, env on, setting false", false, true, "false"},
+		{"cloud, setting false", true, false, "false", agentSignupTestTermsURL},
+		{"cloud, setting unset, terms unset", true, false, "", ""},
+		{"cloud, setting true, terms unset", true, false, "true", ""},
+		{"self-hosted, env unset, setting true", false, false, "true", agentSignupTestTermsURL},
+		{"self-hosted, env on, setting unset", false, true, "", agentSignupTestTermsURL},
+		{"self-hosted, env on, setting false", false, true, "false", agentSignupTestTermsURL},
+		{"self-hosted, env on, setting true, terms unset", false, true, "true", ""},
 	} {
 		srv := testServer(t)
 		bootstrapFirstUser(t, srv, "admin@agents.test", "Admin")
 		srv.cloudMode = c.cloud
 		srv.SetAgentSignupAllowed(c.allowed)
-		if c.setting != "" {
-			if err := srv.store.SetPlatformSetting("agent_signup_enabled", c.setting); err != nil {
+		for k, v := range map[string]string{"agent_signup_enabled": c.setting, "agent_signup_terms_url": c.terms} {
+			if v == "" {
+				continue
+			}
+			if err := srv.store.SetPlatformSetting(k, v); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -144,6 +158,52 @@ func TestAgentSignup_SwitchOff404(t *testing.T) {
 		if after := countRows(t, srv, `SELECT COUNT(*) FROM users`); after != before {
 			t.Errorf("%s: %d users created", c.name, after-before)
 		}
+	}
+}
+
+// TestAgentSignup_CloudOnByDefault: on Cloud, with the enabled setting
+// unset, agent signup is on as soon as a terms URL is configured.
+func TestAgentSignup_CloudOnByDefault(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	bootstrapFirstUser(t, srv, "admin@agents.test", "Admin")
+	srv.cloudMode = true
+	if err := srv.store.SetPlatformSetting("agent_signup_terms_url", agentSignupTestTermsURL); err != nil {
+		t.Fatal(err)
+	}
+	info := agentSignupReq(srv, "GET", "192.0.2.52:1", nil, nil)
+	var d map[string]any
+	_ = json.Unmarshal(info.Body.Bytes(), &d)
+	if info.Code != http.StatusOK || d["enabled"] != true || d["terms_url"] != agentSignupTestTermsURL {
+		t.Fatalf("GET: %d %s", info.Code, info.Body.String())
+	}
+	a := signUp(t, srv, "192.0.2.52:1")
+	if a.Token == "" || !a.User.Unclaimed {
+		t.Fatalf("signup answer = %+v", a)
+	}
+}
+
+// TestAgentSignup_LifetimeClampedOnRead: a stored lifetime above the cap
+// (written before the cap, or straight into the table) reads as the cap.
+func TestAgentSignup_LifetimeClampedOnRead(t *testing.T) {
+	t.Parallel()
+	srv := agentSignupServer(t)
+	if err := srv.store.SetPlatformSetting("agent_signup_lifetime_days", "100000"); err != nil {
+		t.Fatal(err)
+	}
+	info := agentSignupReq(srv, "GET", "192.0.2.53:1", nil, nil)
+	var d map[string]any
+	_ = json.Unmarshal(info.Body.Bytes(), &d)
+	if info.Code != http.StatusOK || d["expires_in_days"] != float64(365) {
+		t.Fatalf("discovery: %d %s, want expires_in_days 365", info.Code, info.Body.String())
+	}
+	a := signUp(t, srv, "192.0.2.53:1")
+	exp, err := time.Parse(time.RFC3339, a.TokenExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Until(exp); d < 365*24*time.Hour-time.Minute || d > 365*24*time.Hour+time.Minute {
+		t.Errorf("lifetime %s, want 365 days", d)
 	}
 }
 
@@ -190,8 +250,9 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 		t.Errorf("token/claim expiry %s/%s, account %s", a.TokenExpiresAt, a.Claim.ExpiresAt, u.UnclaimedUntil)
 	}
 	until, _ := time.Parse(time.RFC3339, u.UnclaimedUntil)
-	if d := time.Until(until); d < 7*24*time.Hour-time.Minute || d > 7*24*time.Hour+time.Minute {
-		t.Errorf("unclaimed for %s, want 7 days", d)
+	// The lifetime setting is unset here: the default is 30 days.
+	if d := time.Until(until); d < 30*24*time.Hour-time.Minute || d > 30*24*time.Hour+time.Minute {
+		t.Errorf("unclaimed for %s, want the 30-day default", d)
 	}
 	ws, err := srv.store.GetWorkspaceBySlug(a.Workspace.Slug)
 	if err != nil || ws == nil || ws.OwnerID != u.ID {
@@ -233,11 +294,11 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 	info := agentSignupReq(srv, "GET", "192.0.2.60:1", nil, nil)
 	var d map[string]any
 	_ = json.Unmarshal(info.Body.Bytes(), &d)
-	if info.Code != http.StatusOK || d["enabled"] != true || d["expires_in_days"] != float64(7) || d["templates"] == nil {
+	if info.Code != http.StatusOK || d["enabled"] != true || d["expires_in_days"] != float64(30) || d["templates"] == nil {
 		t.Errorf("discovery: %d %s", info.Code, info.Body.String())
 	}
-	if _, ok := d["terms_url"]; ok {
-		t.Errorf("terms_url present with none configured: %s", info.Body.String())
+	if d["terms_url"] != agentSignupTestTermsURL {
+		t.Errorf("terms_url is not the configured one: %s", info.Body.String())
 	}
 }
 
@@ -352,6 +413,89 @@ func TestAgentSignup_GlobalCap(t *testing.T) {
 	if rr.Code != http.StatusServiceUnavailable || veErrorCode(rr) != "agent_signup_paused" || rr.Header().Get("Retry-After") != "3600" {
 		t.Fatalf("past the cap: %d %s Retry-After=%q", rr.Code, rr.Body.String(), rr.Header().Get("Retry-After"))
 	}
+}
+
+// agentSignupBurst fires one POST per address at once and returns the status
+// codes and error codes of the answers.
+func agentSignupBurst(srv *Server, addrs []string) (codes []int, errCodes []string) {
+	codes = make([]int, len(addrs))
+	errCodes = make([]string, len(addrs))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, a := range addrs {
+		wg.Add(1)
+		go func(i int, a string) {
+			defer wg.Done()
+			<-start
+			rr := agentSignupReq(srv, "POST", a, map[string]any{"agent_name": "C", "accept_terms": true}, nil)
+			codes[i] = rr.Code
+			if rr.Code != http.StatusCreated {
+				errCodes[i] = veErrorCode(rr)
+			}
+		}(i, a)
+	}
+	close(start)
+	wg.Wait()
+	return codes, errCodes
+}
+
+// TestAgentSignup_ConcurrentCapsHold: a burst of simultaneous signups cannot
+// overshoot the hourly cap or the per-network daily cap, because the counts
+// and the signup row that they read are taken under one lock.
+func TestAgentSignup_ConcurrentCapsHold(t *testing.T) {
+	t.Parallel()
+	t.Run("hourly", func(t *testing.T) {
+		t.Parallel()
+		srv := agentSignupServer(t)
+		const hourlyCap = 3
+		if err := srv.store.SetPlatformSetting("agent_signup_hourly_cap", itoa(hourlyCap)); err != nil {
+			t.Fatal(err)
+		}
+		// Distinct /24s, so neither the per-IP limiter nor the net cap
+		// refuses anything.
+		var addrs []string
+		for i := 1; i <= 10; i++ {
+			addrs = append(addrs, "10."+itoa(i)+".0.1:1")
+		}
+		codes, errCodes := agentSignupBurst(srv, addrs)
+		ok := 0
+		for i, c := range codes {
+			switch {
+			case c == http.StatusCreated:
+				ok++
+			case c == http.StatusServiceUnavailable && errCodes[i] == "agent_signup_paused":
+			default:
+				t.Errorf("%s: %d %q", addrs[i], c, errCodes[i])
+			}
+		}
+		if ok != hourlyCap {
+			t.Fatalf("created %d, want exactly %d (codes %v)", ok, hourlyCap, codes)
+		}
+	})
+	t.Run("net", func(t *testing.T) {
+		t.Parallel()
+		srv := agentSignupServer(t)
+		// Distinct addresses in one /24, so the per-IP limiter refuses
+		// nothing and the net cap is the binding one.
+		var addrs []string
+		for i := 1; i <= agentSignupNetDailyCap+6; i++ {
+			addrs = append(addrs, "198.18.7."+itoa(i)+":1")
+		}
+		codes, errCodes := agentSignupBurst(srv, addrs)
+		ok := 0
+		for i, c := range codes {
+			switch {
+			case c == http.StatusCreated:
+				ok++
+			case c == http.StatusTooManyRequests && errCodes[i] == "agent_signup_throttled":
+			default:
+				t.Errorf("%s: %d %q", addrs[i], c, errCodes[i])
+			}
+		}
+		if ok != agentSignupNetDailyCap {
+			t.Fatalf("created %d, want exactly %d (codes %v)", ok, agentSignupNetDailyCap, codes)
+		}
+	})
 }
 
 // TestAgentSignup_ThrottleKeysOnTrustedClientIP: the throttles and the stored
@@ -535,8 +679,8 @@ func TestBootstrap_UnclaimedAccountBlock(t *testing.T) {
 	if b.Account == nil || !b.Account.Unclaimed || b.Account.ExpiresAt != a.Claim.ExpiresAt || b.Account.Directive == "" {
 		t.Fatalf("account block = %+v", b.Account)
 	}
-	if strings.Contains(b.Account.Directive, "pad auth") || strings.Contains(b.Account.Directive, "claim-link") {
-		t.Errorf("the directive names a command that does not exist yet: %q", b.Account.Directive)
+	if !strings.Contains(b.Account.Directive, "pad auth claim-link") || !strings.Contains(b.Account.Directive, "pad_meta") {
+		t.Errorf("the directive does not name the way to a fresh claim link: %q", b.Account.Directive)
 	}
 
 	admin, _ := srv.store.GetUserByEmail("admin@agents.test")
@@ -558,30 +702,47 @@ func TestBootstrap_UnclaimedAccountBlock(t *testing.T) {
 }
 
 // TestAdminSettings_AgentSignupKeys: the admin can set the agent signup
-// keys, and a bad value is refused.
+// keys, and a bad value is refused. The steps run in order against one
+// server: switching signup on needs a terms URL, stored or in the same
+// request, and the URL cannot be cleared while signup is on.
 func TestAdminSettings_AgentSignupKeys(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
 	adminToken := bootstrapFirstUser(t, srv, "admin@agents.test", "Admin")
 	for _, c := range []struct {
-		key, value string
-		ok         bool
+		set map[string]string
+		ok  bool
 	}{
-		{"agent_signup_enabled", "true", true},
-		{"agent_signup_enabled", "false", true},
-		{"agent_signup_enabled", "yes", false},
-		{"agent_signup_hourly_cap", "100", true},
-		{"agent_signup_hourly_cap", "0", false},
-		{"agent_signup_hourly_cap", "x", false},
-		{"agent_signup_lifetime_days", "7", true},
-		{"agent_signup_lifetime_days", "-1", false},
-		{"agent_signup_terms_url", "https://example.com/terms", true},
-		{"agent_signup_terms_url", "", true},
-		{"agent_signup_terms_url", "javascript:alert(1)", false},
+		{map[string]string{"agent_signup_enabled": "true"}, false},
+		{map[string]string{"agent_signup_enabled": "false"}, true},
+		{map[string]string{"agent_signup_enabled": "yes"}, false},
+		{map[string]string{"agent_signup_hourly_cap": "100"}, true},
+		{map[string]string{"agent_signup_hourly_cap": "0"}, false},
+		{map[string]string{"agent_signup_hourly_cap": "x"}, false},
+		{map[string]string{"agent_signup_lifetime_days": "7"}, true},
+		{map[string]string{"agent_signup_lifetime_days": "-1"}, false},
+		{map[string]string{"agent_signup_lifetime_days": "365"}, true},
+		{map[string]string{"agent_signup_lifetime_days": "366"}, false},
+		{map[string]string{"agent_signup_lifetime_days": "2147483647"}, false},
+		{map[string]string{"agent_signup_terms_url": "javascript:alert(1)"}, false},
+		{map[string]string{"agent_signup_terms_url": ""}, true},
+		{map[string]string{"agent_signup_enabled": "true", "agent_signup_terms_url": "https://example.com/terms"}, true},
+		{map[string]string{"agent_signup_terms_url": ""}, false},
+		{map[string]string{"agent_signup_enabled": "true", "agent_signup_terms_url": ""}, false},
+		{map[string]string{"agent_signup_terms_url": "https://example.com/terms2"}, true},
+		{map[string]string{"agent_signup_enabled": "false", "agent_signup_terms_url": ""}, true},
+		{map[string]string{"agent_signup_terms_url": "https://example.com/terms"}, true},
+		{map[string]string{"agent_signup_enabled": "true"}, true},
 	} {
-		rr := doRequestWithCookie(srv, "PATCH", "/api/v1/admin/settings", map[string]string{c.key: c.value}, adminToken)
+		rr := doRequestWithCookie(srv, "PATCH", "/api/v1/admin/settings", c.set, adminToken)
 		if (rr.Code == http.StatusOK) != c.ok {
-			t.Errorf("%s=%q: %d %s, want ok=%v", c.key, c.value, rr.Code, rr.Body.String(), c.ok)
+			t.Errorf("%v: %d %s, want ok=%v", c.set, rr.Code, rr.Body.String(), c.ok)
 		}
+		if rr.Code != http.StatusOK && c.set["agent_signup_enabled"] == "true" && !strings.Contains(rr.Body.String(), "agent_signup_terms_url") {
+			t.Errorf("%v: the refusal does not name agent_signup_terms_url: %s", c.set, rr.Body.String())
+		}
+	}
+	if v, _ := srv.store.GetPlatformSetting("agent_signup_terms_url"); v != "https://example.com/terms" {
+		t.Errorf("terms_url = %q after the steps", v)
 	}
 }

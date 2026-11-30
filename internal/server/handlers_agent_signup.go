@@ -25,22 +25,27 @@ import (
 
 // Agent signup (TASK-4930): POST /api/v1/agent-signup lets an agent create an
 // unclaimed account for itself, with one workspace and one token pinned to
-// it, and returns a claim link its human uses to keep the workspace. It is
-// off unless switched on: in Cloud by the agent_signup_enabled platform
-// setting, and on a self-hosted server only when PAD_AGENT_SIGNUP=on as
-// well. Off, both methods answer the router's own 404.
+// it, and returns a claim link its human uses to keep the workspace. In
+// Cloud it is on unless the agent_signup_enabled platform setting is
+// "false"; on a self-hosted server it needs PAD_AGENT_SIGNUP=on and the
+// setting "true". Either way it is off while agent_signup_terms_url is
+// empty, so a signup is never asked to accept terms it has no link to.
+// Off, both methods answer the router's own 404.
 
 // Platform settings an admin manages for agent signup.
 const (
-	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on
+	settingAgentSignupEnabled      = "agent_signup_enabled"       // "true" switches it on; "false" switches Cloud off
 	settingAgentSignupHourlyCap    = "agent_signup_hourly_cap"    // signups an hour, every network together
-	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives
-	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url when set
+	settingAgentSignupLifetimeDays = "agent_signup_lifetime_days" // days an unclaimed account lives; default 30, at most 365
+	settingAgentSignupTermsURL     = "agent_signup_terms_url"     // returned as terms_url; required for signup to be on
 )
 
 const (
 	agentSignupDefaultHourlyCap    = 100
-	agentSignupDefaultLifetimeDays = 7
+	agentSignupDefaultLifetimeDays = 30
+	// agentSignupMaxLifetimeDays caps the lifetime setting: refused above
+	// it on write, and clamped to it on read.
+	agentSignupMaxLifetimeDays = 365
 	// agentSignupNetDailyCap is how many live signups one /24 (IPv4) or /48
 	// (IPv6) may hold from the last 24 hours.
 	agentSignupNetDailyCap  = 10
@@ -60,17 +65,32 @@ var agentSignupLocked = []string{
 }
 
 // SetAgentSignupAllowed records the self-hosted operator's opt-in
-// (PAD_AGENT_SIGNUP=on). Cloud needs no opt-in; the platform setting alone
-// switches it there.
+// (PAD_AGENT_SIGNUP=on). Cloud needs no opt-in; it is on there by default.
 func (s *Server) SetAgentSignupAllowed(on bool) { s.agentSignupAllowed = on }
 
-// agentSignupEnabled reports whether the endpoint exists right now.
+// agentSignupEnabled reports whether the endpoint exists right now. Cloud
+// is on unless the setting is "false"; a self-hosted server needs the
+// operator's opt-in and the setting "true". Both need a terms URL. A store
+// error reads as off.
 func (s *Server) agentSignupEnabled() bool {
 	if !s.cloudMode && !s.agentSignupAllowed {
 		return false
 	}
 	v, err := s.store.GetPlatformSetting(settingAgentSignupEnabled)
-	return err == nil && v == "true"
+	if err != nil {
+		return false
+	}
+	on := v == "true"
+	if s.cloudMode {
+		on = v != "false"
+	}
+	return on && s.agentSignupTermsURL() != ""
+}
+
+// agentSignupLifetimeDays is the lifetime setting, at most
+// agentSignupMaxLifetimeDays whatever the stored value.
+func (s *Server) agentSignupLifetimeDays() int {
+	return min(s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays), agentSignupMaxLifetimeDays)
 }
 
 func (s *Server) agentSignupIntSetting(key string, def int) int {
@@ -124,8 +144,13 @@ func visibleTemplateNames() []string {
 	return names
 }
 
+// agentSignupTermsURL is the configured terms URL; a store error reads as
+// none, which keeps signup off.
 func (s *Server) agentSignupTermsURL() string {
-	v, _ := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+	v, err := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+	if err != nil {
+		return ""
+	}
 	return v
 }
 
@@ -139,7 +164,7 @@ func (s *Server) handleAgentSignupInfo(w http.ResponseWriter, r *http.Request) {
 		"enabled":         true,
 		"templates":       visibleTemplateNames(),
 		"limits":          s.agentSignupLimits(),
-		"expires_in_days": s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays),
+		"expires_in_days": s.agentSignupLifetimeDays(),
 		"locked":          agentSignupLocked,
 	}
 	if u := s.agentSignupTermsURL(); u != "" {
@@ -236,21 +261,9 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	net := signupNet(ip)
-	now := time.Now().UTC()
-	if n, err := s.store.CountAgentSignupsFromNetSince(net, now.Add(-24*time.Hour)); err != nil {
-		writeInternalError(w, err)
-		return
-	} else if n >= agentSignupNetDailyCap {
-		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
-		return
-	}
-	hourlyCap := s.agentSignupIntSetting(settingAgentSignupHourlyCap, agentSignupDefaultHourlyCap)
-	if n, err := s.store.CountAgentSignupsSince(now.Add(-time.Hour)); err != nil {
-		writeInternalError(w, err)
-		return
-	} else if n >= hourlyCap {
-		w.Header().Set("Retry-After", "3600")
-		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
+	// An early, unlocked check refuses a capped caller before its body is
+	// read; the authoritative check is repeated under agentSignupMu below.
+	if s.agentSignupCapRefused(w, net, time.Now().UTC()) {
 		return
 	}
 
@@ -291,61 +304,8 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lifetime := s.agentSignupIntSetting(settingAgentSignupLifetimeDays, agentSignupDefaultLifetimeDays)
-	until := now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
-
-	user, err := s.store.CreateUnclaimedUser(name, until)
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	// Every later failure removes the account and what it owns.
-	rollback := func(step string, cause error) {
-		slog.Error("agent signup failed; removing the account", "step", step, "user_id", user.ID, "error", cause)
-		if derr := s.store.DeleteAccountAtomic(user.ID); derr != nil {
-			slog.Error("agent signup: rollback failed", "user_id", user.ID, "error", derr)
-		}
-		// Nothing should hold a connection to an account minted moments
-		// ago, but if anything does it re-checks now.
-		s.invalidateUserAccess(user.ID)
-		writeInternalError(w, cause)
-	}
-
-	ws, err := s.store.CreateWorkspace(models.WorkspaceCreate{Name: wsName, OwnerID: user.ID, Template: template, Source: "cli"},
-		store.WithPlanLimit())
-	if err != nil {
-		rollback("workspace", err)
-		return
-	}
-	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
-		rollback("seed", err)
-		return
-	}
-	if err := s.addOwnerOrCompensate("agent signup", ws.ID, ws.Slug, user.ID); err != nil {
-		rollback("owner", err)
-		return
-	}
-	s.finishWorkspaceMint(r, ws.ID)
-
-	tok, err := s.store.CreateAPIToken(user.ID, models.APITokenCreate{Name: "Agent signup", Scopes: `["*"]`, WorkspaceID: ws.ID},
-		0, 0, store.WithTokenExpiresAt(until), store.WithPlanLimit())
-	if err != nil {
-		rollback("token", err)
-		return
-	}
-
-	claimToken, claimCode, tokenHash, codeHash, err := newAgentClaimSecrets()
-	if err != nil {
-		rollback("secrets", err)
-		return
-	}
-	if err := s.store.InsertAgentSignup(store.AgentSignup{
-		UserID: user.ID, WorkspaceID: ws.ID, AgentName: name, Template: template,
-		ClaimTokenHash: tokenHash, ClaimCodeHash: codeHash, SignupNet: net,
-		UserAgent: cleanSignupText(requestUserAgent(r), agentSignupUserAgentMax),
-		CreatedAt: now, ExpiresAt: until,
-	}); err != nil {
-		rollback("signup row", err)
+	user, ws, tok, claimToken, claimCode, until, ok := s.provisionAgentSignup(w, r, net, name, template, wsName)
+	if !ok {
 		return
 	}
 
@@ -373,19 +333,123 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, out)
 }
 
+// agentSignupCapRefused writes the refusal and reports true when net holds
+// its daily share of live signups or the hour's signups reached the cap.
+func (s *Server) agentSignupCapRefused(w http.ResponseWriter, net string, now time.Time) bool {
+	if n, err := s.store.CountAgentSignupsFromNetSince(net, now.Add(-24*time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return true
+	} else if n >= agentSignupNetDailyCap {
+		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
+		return true
+	}
+	hourlyCap := s.agentSignupIntSetting(settingAgentSignupHourlyCap, agentSignupDefaultHourlyCap)
+	if n, err := s.store.CountAgentSignupsSince(now.Add(-time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return true
+	} else if n >= hourlyCap {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
+		return true
+	}
+	return false
+}
+
+// provisionAgentSignup re-checks the caps and creates the account, its
+// workspace, token and signup row, all under agentSignupMu so the row the
+// caps count is written before the next caller counts. On failure it has
+// written the response and rolled back, and ok is false. The lock is
+// released on every return.
+func (s *Server) provisionAgentSignup(w http.ResponseWriter, r *http.Request, net, name, template, wsName string) (user *models.User, ws *models.Workspace, tok *models.APITokenWithSecret, claimToken, claimCode string, until time.Time, ok bool) {
+	s.agentSignupMu.Lock()
+	defer s.agentSignupMu.Unlock()
+
+	now := time.Now().UTC()
+	if s.agentSignupCapRefused(w, net, now) {
+		return
+	}
+
+	lifetime := s.agentSignupLifetimeDays()
+	until = now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
+
+	var err error
+	user, err = s.store.CreateUnclaimedUser(name, until)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	// Every later failure removes the account and what it owns.
+	rollback := func(step string, cause error) {
+		slog.Error("agent signup failed; removing the account", "step", step, "user_id", user.ID, "error", cause)
+		if derr := s.store.DeleteAccountAtomic(user.ID); derr != nil {
+			slog.Error("agent signup: rollback failed", "user_id", user.ID, "error", derr)
+		}
+		// Nothing should hold a connection to an account minted moments
+		// ago, but if anything does it re-checks now.
+		s.invalidateUserAccess(user.ID)
+		writeInternalError(w, cause)
+	}
+
+	ws, err = s.store.CreateWorkspace(models.WorkspaceCreate{Name: wsName, OwnerID: user.ID, Template: template, Source: "cli"},
+		store.WithPlanLimit())
+	if err != nil {
+		rollback("workspace", err)
+		return
+	}
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
+		rollback("seed", err)
+		return
+	}
+	if err := s.addOwnerOrCompensate("agent signup", ws.ID, ws.Slug, user.ID); err != nil {
+		rollback("owner", err)
+		return
+	}
+	s.finishWorkspaceMint(r, ws.ID)
+
+	tok, err = s.store.CreateAPIToken(user.ID, models.APITokenCreate{Name: "Agent signup", Scopes: `["*"]`, WorkspaceID: ws.ID},
+		0, 0, store.WithTokenExpiresAt(until), store.WithPlanLimit())
+	if err != nil {
+		rollback("token", err)
+		return
+	}
+
+	claimToken, claimCode, tokenHash, codeHash, err := newAgentClaimSecrets()
+	if err != nil {
+		rollback("secrets", err)
+		return
+	}
+	if err := s.store.InsertAgentSignup(store.AgentSignup{
+		UserID: user.ID, WorkspaceID: ws.ID, AgentName: name, Template: template,
+		ClaimTokenHash: tokenHash, ClaimCodeHash: codeHash, SignupNet: net,
+		UserAgent: cleanSignupText(requestUserAgent(r), agentSignupUserAgentMax),
+		CreatedAt: now, ExpiresAt: until,
+	}); err != nil {
+		rollback("signup row", err)
+		return
+	}
+
+	ok = true
+	return
+}
+
 // validateAgentSignupSetting checks an admin's value for an agent signup
-// setting; any other key passes. Enabled is "true" or "false", the cap and
-// the lifetime are positive integers, and the terms URL is empty or an
-// http(s) URL.
+// setting; any other key passes. Enabled is "true" or "false", the cap is a
+// positive integer, the lifetime a positive integer up to
+// agentSignupMaxLifetimeDays, and the terms URL is empty or an http(s) URL.
+// validateAgentSignupTerms checks the pair across keys.
 func validateAgentSignupSetting(key, value string) error {
 	switch key {
 	case settingAgentSignupEnabled:
 		if value != "true" && value != "false" {
 			return errors.New(key + " must be true or false")
 		}
-	case settingAgentSignupHourlyCap, settingAgentSignupLifetimeDays:
+	case settingAgentSignupHourlyCap:
 		if n, err := strconv.Atoi(value); err != nil || n <= 0 {
 			return errors.New(key + " must be a positive whole number")
+		}
+	case settingAgentSignupLifetimeDays:
+		if n, err := strconv.Atoi(value); err != nil || n <= 0 || n > agentSignupMaxLifetimeDays {
+			return fmt.Errorf("%s must be a whole number from 1 to %d", key, agentSignupMaxLifetimeDays)
 		}
 	case settingAgentSignupTermsURL:
 		if value == "" {
@@ -398,3 +462,38 @@ func validateAgentSignupSetting(key, value string) error {
 	}
 	return nil
 }
+
+// validateAgentSignupTerms refuses an update that would leave
+// agent_signup_enabled "true" with agent_signup_terms_url empty: switching
+// signup on without a terms URL, or clearing the URL while it is on. The
+// values in input win over the stored ones. A Cloud server with the enabled
+// setting unset is not "true" here; it stays off at runtime until a URL is
+// set (agentSignupEnabled).
+func (s *Server) validateAgentSignupTerms(input map[string]string) error {
+	enabled, setsEnabled := input[settingAgentSignupEnabled]
+	terms, setsTerms := input[settingAgentSignupTermsURL]
+	if !setsEnabled && !setsTerms {
+		return nil
+	}
+	if !setsEnabled {
+		v, err := s.store.GetPlatformSetting(settingAgentSignupEnabled)
+		if err != nil {
+			return err
+		}
+		enabled = v
+	}
+	if !setsTerms {
+		v, err := s.store.GetPlatformSetting(settingAgentSignupTermsURL)
+		if err != nil {
+			return err
+		}
+		terms = v
+	}
+	if enabled == "true" && terms == "" {
+		return errAgentSignupNeedsTerms
+	}
+	return nil
+}
+
+var errAgentSignupNeedsTerms = errors.New(settingAgentSignupEnabled + " cannot be true while " + settingAgentSignupTermsURL +
+	" is empty: set " + settingAgentSignupTermsURL + " to the terms agents accept")

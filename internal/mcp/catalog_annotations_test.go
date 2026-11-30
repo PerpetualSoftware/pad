@@ -37,7 +37,6 @@ func TestCatalogTools_AnnotationsExplicit(t *testing.T) {
 		"pad_search":  read,
 		"pad_board":   read,
 		"pad_project": read,
-		"pad_meta":    read,
 		// pad_playbook.run is side-effect-free by design (returns the
 		// body + bound args for the agent to execute) — all three
 		// actions are reads.
@@ -49,6 +48,9 @@ func TestCatalogTools_AnnotationsExplicit(t *testing.T) {
 		"pad_workspace": destructive,
 		// activate copies a library entry in as a new item.
 		"pad_library": additive,
+		// claim-link replaces an unclaimed account's claim link (TASK-4944):
+		// a write, so not read-only, but it removes no data.
+		"pad_meta": additive,
 
 		// update/delete (and friends) can overwrite or remove.
 		"pad_item":       destructive,

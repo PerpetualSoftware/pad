@@ -552,6 +552,13 @@ type Server struct {
 	// goroutine; the door made it two. Held across list → reclaim → purge.
 	workspaceReclaimMu sync.Mutex
 
+	// agentSignupMu serializes agent signup from its net and hourly cap
+	// counts through the InsertAgentSignup row those counts read (or the
+	// rollback), so a concurrent burst cannot all pass the same counts and
+	// overshoot either cap. Pad Cloud runs a single pad process; a
+	// multi-process deployment would need a DB-level reservation instead.
+	agentSignupMu sync.Mutex
+
 	// rowlessNoListerOnce gates the once-per-process notice that a
 	// registered attachment backend lacks the Lister capability, leaving
 	// the rowless-blob sweep (BUG-2406) inert for it. Logged rather than

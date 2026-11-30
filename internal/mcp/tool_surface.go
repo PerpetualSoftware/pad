@@ -176,6 +176,10 @@ var readOnlyActions = map[string]map[string]bool{
 //     means by destructive. With invite unlisted the tool's hint is true.
 //   - pad_library: activate copies a library entry into the workspace
 //     as a new item.
+//   - pad_meta: claim-link replaces an unclaimed account's claim link and
+//     code with fresh ones (TASK-4944). The old link stops working, but
+//     no data is removed and the expiry does not move; a lost link is
+//     recovered by rotating again.
 //   - pad_attachment: restore un-deletes an attachment. The tool stays
 //     destructive because of delete.
 var additiveWriteActions = map[string]map[string]bool{
@@ -186,6 +190,9 @@ var additiveWriteActions = map[string]map[string]bool{
 	},
 	"pad_library": {
 		"activate": true,
+	},
+	"pad_meta": {
+		"claim-link": true,
 	},
 	"pad_attachment": {
 		"restore": true,

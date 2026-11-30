@@ -33,6 +33,8 @@ func authCmd() *cobra.Command {
 		dayStartCmd(),
 		resetPasswordCmd(),
 		twoFactorCmd(),
+		authSignupCmd(),
+		authClaimLinkCmd(),
 	)
 	return cmd
 }
