@@ -127,7 +127,9 @@ var carryLimits = schedule.DefaultLimits
 // to place the source's own outstanding occurrence. A non-empty reason means the
 // schedule is not carried.
 // On a floating move the destination never arms a wall before the source's
-// outstanding wall, since every earlier wall was already delivered in the source (TASK-4221).
+// outstanding wall in wall order, since every earlier wall was already
+// delivered in the source: it arms the earliest instant after now among the
+// walls at or after it (TASK-4221).
 func carriedFromLive(sc *models.ItemSchedule, roles *models.ScheduleRolesExport, move bool, view, srcView *time.Location, nowT time.Time) (carriedSchedule, string) {
 	if sc.EndedAt != nil || sc.NextWall == nil {
 		return carriedSchedule{}, "ended"
@@ -161,20 +163,22 @@ func carriedFromLive(sc *models.ItemSchedule, roles *models.ScheduleRolesExport,
 	if err != nil {
 		return in, carryReason(err)
 	}
-	from := nowT
+	var occ schedule.Occurrence
+	found := false
 	if move && sc.Floating {
 		fw, err := schedule.ParseWall(*sc.NextWall)
 		if err != nil {
 			return in, reasonUnreadableOccurrence
 		}
-		floor := schedule.Resolve(view, fw).Add(-time.Second)
-		if floor.After(from) {
-			from = floor
+		occ, found, err = firstFromWall(c, fw, view, nowT, carryLimits)
+		if err != nil {
+			return in, carryReason(err)
 		}
-	}
-	occ, found, err := c.NextAfter(from, view, carryLimits)
-	if err != nil {
-		return in, carryReason(err)
+	} else {
+		occ, found, err = c.NextAfter(nowT, view, carryLimits)
+		if err != nil {
+			return in, carryReason(err)
+		}
 	}
 	if !found {
 		if move && sc.Floating && srcErr == nil && srcOK && srcOut.After(nowT) {
@@ -195,6 +199,48 @@ func carriedFromLive(sc *models.ItemSchedule, roles *models.ScheduleRolesExport,
 		in.NextOverrideAt = liveOverride(sc, nowT)
 	}
 	return in, ""
+}
+
+// firstFromWall is the occurrence with the earliest instant after nowT among
+// those whose wall is at or after fw, in view. Wall order and instant order
+// differ only across a transition: a wall at or after fw resolves no earlier
+// than EarliestInstant(fw), and a wall before fw no later than
+// LatestInstant(fw) (both within a day of fw, which covers every wall whose
+// instant could cross; zone offsets differ by at most 26 hours and do not
+// change twice in two days). So the window between the two is scanned by wall,
+// and past it every occurrence has a wall at or after fw and the first one
+// after max(nowT, hi) is the answer. The window is read in pages, so a dense
+// rule over a wide offset jump is not refused for CapInstances.
+func firstFromWall(c *schedule.Compiled, fw schedule.Wall, view *time.Location, nowT time.Time, lim schedule.Limits) (schedule.Occurrence, bool, error) {
+	lo := schedule.EarliestInstant(view, fw).Add(-time.Second)
+	if nowT.After(lo) {
+		lo = nowT
+	}
+	hi := schedule.LatestInstant(view, fw)
+	// Between is from-inclusive and to-exclusive: the window is [lo, hi].
+	to := hi.Add(time.Second)
+	for to.After(lo) {
+		cands, err := c.Between(lo, to, view, lim)
+		var ce *schedule.CapError
+		paged := errors.As(err, &ce) && ce.Kind == schedule.CapInstances && len(cands) > 0
+		if err != nil && !paged {
+			return schedule.Occurrence{}, false, err
+		}
+		for _, o := range cands { // ascending by instant, one per instant
+			if !o.Wall.Before(fw) && o.At.After(nowT) {
+				return o, true, nil
+			}
+		}
+		if !paged {
+			break
+		}
+		lo = cands[len(cands)-1].At.Add(time.Nanosecond)
+	}
+	from := hi
+	if nowT.After(from) {
+		from = nowT
+	}
+	return c.NextAfter(from, view, lim)
 }
 
 // pendingMovedOccurrenceQ is the source's history row for its pending

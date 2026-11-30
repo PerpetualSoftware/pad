@@ -3,8 +3,10 @@ package store
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/schedule"
 )
 
 // TASK-4104 D3 r3: the move catch-up and the exhausted verdict read the SOURCE
@@ -31,14 +33,86 @@ func laSource(t *testing.T, c *schedCopy, rrule string) *models.ItemSchedule {
 // assignee is not a member of B, so B reads the schedule in the copier's LA zone.
 func tokyoSource(t *testing.T, c *schedCopy, rrule string) *models.ItemSchedule {
 	t.Helper()
+	return tokyoSourceAt(t, c, models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-01T09:00", Floating: true, Rrule: rrule}, "2026-10-29T19:00:00Z", "2026-10-30T09:00:00")
+}
+
+// tokyoSourceAt is tokyoSource with the schedule and its outstanding
+// occurrence given: nextWall and its UTC+14 early bound nextAt.
+func tokyoSourceAt(t *testing.T, c *schedCopy, in models.ScheduleCreate, nextAt, nextWall string) *models.ItemSchedule {
+	t.Helper()
 	tokyo := createTestUser(t, c.s, "task4221-tokyo@example.com", "tokyo4221", "password123")
 	if _, err := c.s.SetUserTimezoneIfUnset(tokyo.ID, "Asia/Tokyo"); err != nil {
 		t.Fatal(err)
 	}
 	c.exec(t, `UPDATE items SET assigned_user_id = ? WHERE id = ?`, tokyo.ID, c.src.ID)
-	sc := c.schedule(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-01T09:00", Floating: true, Rrule: rrule})
-	c.exec(t, `UPDATE item_schedules SET next_at = ?, next_wall = ? WHERE id = ?`, "2026-10-29T19:00:00Z", "2026-10-30T09:00:00", sc.ID)
+	sc := c.schedule(t, in)
+	c.exec(t, `UPDATE item_schedules SET next_at = ?, next_wall = ? WHERE id = ?`, nextAt, nextWall, sc.ID)
 	return sc
+}
+
+// moveWestFrom moves a floating Tokyo schedule to the LA copier, checks that
+// the destination arms wantWall and fires it at wantAt (its LA instant: next_at
+// stores only the early bound) and not a minute before.
+func moveWestFrom(t *testing.T, in models.ScheduleCreate, nextAt, nextWall, wantWall, wantAt string) {
+	t.Helper()
+	c := newSchedCopy(t)
+	tokyoSourceAt(t, c, in, nextAt, nextWall)
+	res, err := c.s.CopyItemAcrossWorkspaces(laCopyRequest(t, c, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Schedule.Carried {
+		t.Fatalf("report = %+v, want carried", res.Schedule)
+	}
+	b := c.sched(t, c.wsB.ID, res.Item.ID)
+	if b == nil {
+		t.Fatal("no schedule in the destination")
+	}
+	if got := derefStr(b.NextWall); got != wantWall {
+		t.Fatalf("destination next_wall = %q, want %q", got, wantWall)
+	}
+	at := rt(wantAt)
+	if got := c.tick(t, NormalizeInstant(at.Add(-time.Minute)), c.wsB.ID); len(got) != 0 {
+		t.Errorf("destination fired %d reminders a minute before %s, want 0", len(got), wantAt)
+	}
+	if got := c.tick(t, NormalizeInstant(at.Add(time.Minute)), c.wsB.ID); len(got) != 1 {
+		t.Errorf("destination fired %d reminders a minute after %s, want 1", len(got), wantAt)
+	}
+}
+
+// The source (Tokyo) delivered 01:30 and skips 02:00 (an EXDATE), so its
+// outstanding wall is 02:30 on 2027-03-14, inside LA's spring-forward gap
+// (02:00 to 03:00). Measured LA occurrences: 01:30 at 09:30Z, then 03:00 at
+// 10:00Z, then 02:30 at 10:30Z (a gap reading lands after the gap, and 03:30
+// collapses into it), then 04:00 at 11:00Z. The walls at or after 02:30 are
+// 03:00 (10:00Z) and 02:30 (10:30Z): the earliest instant is 03:00 at 10:00Z.
+// Searching from 02:30 resolved (10:30Z) skipped 03:00, a wall the source had
+// not delivered. Without the EXDATE, 03:00 collapses into the 02:00
+// occurrence (delivered, labelled 02:00), and 02:30 at 10:30Z is right.
+func TestMoveWestIntoASpringForwardGapArmsTheFirstWallAfterIt(t *testing.T) {
+	t.Parallel()
+	moveWestFrom(t, models.ScheduleCreate{Kind: "check", Dtstart: "2027-03-13T00:00", Floating: true,
+		Rrule: "FREQ=HOURLY;BYMINUTE=0,30", ExDates: []string{"2027-03-14T02:00"}}, "2027-03-13T12:30:00Z", "2027-03-14T02:30:00", "2027-03-14T03:00:00", "2027-03-14T10:00:00Z")
+}
+
+// The source's outstanding wall is 03:00, just after LA's gap. In LA 03:00
+// and 03:30 collapse into the gap walls 02:00 (10:00Z) and 02:30 (10:30Z),
+// which the source already delivered, so the first LA occurrence whose wall is
+// at or after 03:00 is 04:00 at 11:00Z. Searching on from 03:00 resolved
+// (10:00Z) armed a gap wall before it.
+func TestMoveWestJustAfterASpringForwardGapNeverArmsAGapWall(t *testing.T) {
+	t.Parallel()
+	moveWestFrom(t, models.ScheduleCreate{Kind: "check", Dtstart: "2027-03-13T00:00", Floating: true,
+		Rrule: "FREQ=HOURLY;BYMINUTE=0,30"}, "2027-03-13T13:00:00Z", "2027-03-14T03:00:00", "2027-03-14T04:00:00", "2027-03-14T11:00:00Z")
+}
+
+// The source's outstanding wall is 01:30 on 2026-11-01, inside LA's fall-back
+// overlap. A BY rule emits the repeated hour once, on its first pass, so the
+// destination arms 01:30 PDT (08:30Z).
+func TestMoveWestIntoAFallBackOverlapArmsTheSourcesWall(t *testing.T) {
+	t.Parallel()
+	moveWestFrom(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-31T00:00", Floating: true,
+		Rrule: "FREQ=HOURLY;BYMINUTE=0,30"}, "2026-10-31T11:30:00Z", "2026-11-01T01:30:00", "2026-11-01T01:30:00", "2026-11-01T08:30:00Z")
 }
 
 func laCopyRequest(t *testing.T, c *schedCopy, move bool) CrossWorkspaceCopyRequest {
@@ -389,5 +463,40 @@ func TestCopyWithAnUnreadableSourceOccurrenceKeepsTodaysBehaviour(t *testing.T) 
 				t.Errorf("source schedule = %+v, want live and unchanged (was %+v)", a, before)
 			}
 		})
+	}
+}
+
+// firstFromWall reads its window in pages: with one instance per page it
+// still finds the gap answers the moves above arm, instead of CapInstances.
+func TestFirstFromWallPagesThroughADenseWindow(t *testing.T) {
+	t.Parallel()
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim := schedule.DefaultLimits
+	lim.MaxInstances = 1
+	for _, r := range []struct {
+		exdates            []string
+		fw, wantWall, want string
+	}{
+		{[]string{"2027-03-14T02:00"}, "2027-03-14T02:30:00", "2027-03-14T03:00:00", "2027-03-14T10:00:00Z"},
+		{nil, "2027-03-14T03:00:00", "2027-03-14T04:00:00", "2027-03-14T11:00:00Z"},
+	} {
+		c, err := compileScheduleSpec(scheduleSpecInput{Dtstart: "2027-03-13T00:00", Floating: true, Rrule: "FREQ=HOURLY;BYMINUTE=0,30", ExDates: r.exdates})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fw, err := schedule.ParseWall(r.fw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, found, err := firstFromWall(c, fw, la, copyNow, lim)
+		if err != nil || !found {
+			t.Fatalf("fw %s: found=%v err=%v", r.fw, found, err)
+		}
+		if o.Wall.String() != r.wantWall || NormalizeInstant(o.At) != r.want {
+			t.Errorf("fw %s: got %s at %s, want %s at %s", r.fw, o.Wall, NormalizeInstant(o.At), r.wantWall, r.want)
+		}
 	}
 }
