@@ -439,7 +439,7 @@ func TestAgentSignup_SecretsStoredHashed(t *testing.T) {
 		t.Errorf("claim_code_hash is not sha256(normalised code)")
 	}
 	plainCode := store.NormaliseUserCode(a.Claim.Code)
-	for _, table := range []string{"agent_signups", "users", "api_tokens", "activities"} {
+	for _, table := range []string{"agent_signups", "agent_signup_ledger", "users", "api_tokens", "activities"} {
 		rows, err := srv.store.DB().Query(`SELECT * FROM ` + table)
 		if err != nil {
 			t.Fatal(err)

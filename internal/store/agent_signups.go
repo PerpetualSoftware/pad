@@ -27,6 +27,10 @@ var ErrAccountUnclaimed = errors.New("account is unclaimed")
 // reads it like any other plan (DefaultUnclaimedLimits).
 const UnclaimedPlan = "unclaimed"
 
+// agentSignupLedgerRetention must exceed the longest window any caller
+// counts (today 24 hours, handlers_agent_signup.go).
+const agentSignupLedgerRetention = 7 * 24 * time.Hour
+
 // unclaimedUsernameAlphabet is what the six characters after "agent-" are
 // drawn from: lowercase letters and digits, valid in any username.
 const unclaimedUsernameAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -132,27 +136,37 @@ func (s *Store) InsertAgentSignup(in AgentSignup) error {
 		in.SignupNet, in.UserAgent, signupTime(in.CreatedAt), signupTime(in.ExpiresAt)); err != nil {
 		return fmt.Errorf("insert agent signup: %w", err)
 	}
+	if _, err := tx.Exec(s.q(`INSERT INTO agent_signup_ledger (signup_net, created_at) VALUES (?, ?)`),
+		in.SignupNet, signupTime(in.CreatedAt)); err != nil {
+		return fmt.Errorf("insert agent signup ledger: %w", err)
+	}
+	if _, err := tx.Exec(s.q(`DELETE FROM agent_signup_ledger WHERE created_at < ?`),
+		signupTime(in.CreatedAt.Add(-agentSignupLedgerRetention))); err != nil {
+		return fmt.Errorf("prune agent signup ledger: %w", err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("insert agent signup: commit: %w", err)
 	}
 	return nil
 }
 
-// CountAgentSignupsFromNetSince counts live signup rows from one network
-// prefix created after since.
+// CountAgentSignupsFromNetSince counts signups recorded in the ledger from one
+// network prefix created after since. A claim, expiry or account delete does
+// not remove them.
 func (s *Store) CountAgentSignupsFromNetSince(net string, since time.Time) (int, error) {
 	var n int
-	if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM agent_signups WHERE signup_net = ? AND created_at > ?`),
+	if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM agent_signup_ledger WHERE signup_net = ? AND created_at > ?`),
 		net, signupTime(since)).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count agent signups from net: %w", err)
 	}
 	return n, nil
 }
 
-// CountAgentSignupsSince counts every live signup row created after since.
+// CountAgentSignupsSince counts signups recorded in the ledger created after
+// since. A claim, expiry or account delete does not remove them.
 func (s *Store) CountAgentSignupsSince(since time.Time) (int, error) {
 	var n int
-	if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM agent_signups WHERE created_at > ?`),
+	if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM agent_signup_ledger WHERE created_at > ?`),
 		signupTime(since)).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count agent signups: %w", err)
 	}

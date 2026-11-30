@@ -279,6 +279,7 @@ var migratedExcludedTables = map[string]string{
 	// AUTH / PLATFORM: not migrated; the operator re-runs auth setup.
 	"users":                       "auth",
 	"agent_signups":               "auth",
+	"agent_signup_ledger":         "auth",
 	"sessions":                    "auth",
 	"api_tokens":                  "auth",
 	"calendar_feeds":              "auth", // bearer URLs are re-created with account credentials
