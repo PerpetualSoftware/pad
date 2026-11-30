@@ -4,6 +4,15 @@
   lookup: AgentClaimLookup; busy: boolean; onclaim: (keep: boolean) => void; oncancel: () => void;
  } = $props();
  let keep = $state(true);
+ const pauseLine = $derived.by(() => {
+  const paused = [];
+  if (lookup.paused_conventions > 0) paused.push(`${lookup.paused_conventions} convention${lookup.paused_conventions === 1 ? '' : 's'}`);
+  if (lookup.paused_playbooks > 0) paused.push(`${lookup.paused_playbooks} playbook${lookup.paused_playbooks === 1 ? '' : 's'}`);
+  const sentences = [];
+  if (paused.length) sentences.push(`Paused until you turn them back on: ${paused.join(', ')}.`);
+  if (lookup.collections_reset > 0) sentences.push(`Boot settings removed from ${lookup.collections_reset} collection${lookup.collections_reset === 1 ? '' : 's'}.`);
+  return sentences.join(' ');
+ });
 </script>
 
 <section class="claim-panel">
@@ -19,7 +28,7 @@
  </dl>
  <p>Only claim a workspace if you asked an agent to make it for you.</p>
  {#if lookup.paused_conventions + lookup.paused_playbooks + lookup.collections_reset > 0}
-  <p>Paused until you turn them back on: {lookup.paused_conventions} conventions, {lookup.paused_playbooks} playbooks. Boot settings removed from {lookup.collections_reset} collections.</p>
+  <p>{pauseLine}</p>
  {/if}
  <label class="keep"><input type="checkbox" bind:checked={keep} disabled={busy} />
   <span>Keep the agent connected to this workspace only. It will act as you inside this workspace, including inviting people and sharing.</span>

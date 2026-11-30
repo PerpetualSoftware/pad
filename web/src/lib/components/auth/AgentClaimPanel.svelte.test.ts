@@ -31,7 +31,17 @@ it('keeps access by default and submits the explicit checkbox choice', async () 
 });
 it('reports final-ruling pause and collection reset counts', () => {
  render(AgentClaimPanel,{lookup,busy:false,onclaim:vi.fn(),oncancel:vi.fn()});
- expect(screen.getByText('Paused until you turn them back on: 3 conventions, 2 playbooks. Boot settings removed from 1 collections.')).toBeTruthy();
+ expect(screen.getByText('Paused until you turn them back on: 3 conventions, 2 playbooks. Boot settings removed from 1 collection.')).toBeTruthy();
+});
+it.each([
+ [0, 2, 0, 'Paused until you turn them back on: 2 playbooks.'],
+ [1, 0, 0, 'Paused until you turn them back on: 1 convention.'],
+ [0, 1, 3, 'Paused until you turn them back on: 1 playbook. Boot settings removed from 3 collections.'],
+ [0, 0, 2, 'Boot settings removed from 2 collections.']
+])('reports only non-zero counts for %i conventions, %i playbooks, %i collections', (paused_conventions, paused_playbooks, collections_reset, text) => {
+ render(AgentClaimPanel,{lookup:{...lookup,paused_conventions,paused_playbooks,collections_reset},busy:false,onclaim:vi.fn(),oncancel:vi.fn()});
+ expect(screen.getByText(text, {selector:'p'}).textContent).toBe(text);
+ expect(screen.queryByText(/\b0 (conventions?|playbooks?|collections?)\b/)).toBeNull();
 });
 it('omits the pause line when nothing changes', () => {
  render(AgentClaimPanel,{lookup:{...lookup,paused_playbooks:0,paused_conventions:0,collections_reset:0},busy:false,onclaim:vi.fn(),oncancel:vi.fn()});

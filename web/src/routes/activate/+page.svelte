@@ -17,6 +17,7 @@
  let status = $state<'loading' | 'input' | 'pending' | 'approved' | 'denied' | ActivateFailureState>('loading');
  let error = $state('');
  let busy = $state(false);
+ const claiming = $derived(status === 'pending' && request?.kind === 'agent_claim');
 
  onMount(async () => {
   code = page.url.searchParams.get('code') ?? '';
@@ -71,7 +72,7 @@
  }
 </script>
 
-<svelte:head><title>Activate CLI sign-in · Pad</title></svelte:head>
+<svelte:head><title>{claiming ? 'Claim a workspace · Pad' : 'Activate CLI sign-in · Pad'}</title></svelte:head>
 
 <div class="login-page">
  <div class="login-card">
@@ -87,7 +88,7 @@
   {:else if status === 'denied'}
    <p class="success-message" role="status">Sign-in denied. The terminal that asked will stop waiting.</p>
   {:else}
-   <p class="account">Signing in as {authStore.user?.username} ({authStore.user?.email})</p>
+   <p class="account">{claiming ? 'Claiming as' : 'Signing in as'} {authStore.user?.username} ({authStore.user?.email})</p>
    <form onsubmit={(event) => { event.preventDefault(); void lookup(); }}>
     <label for="device-code">Code from your terminal</label>
     <input id="device-code" bind:value={code} oninput={editCode} disabled={busy} autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX or XXXX-XXXX-XXXX" />
