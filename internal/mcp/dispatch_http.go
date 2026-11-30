@@ -515,6 +515,8 @@ func (d *HTTPHandlerDispatcher) buildSpecialRoutes() map[string]specialDispatchF
 		"library activate":    d.dispatchLibraryActivate,
 		"attachment list":     d.dispatchAttachmentList,
 		"attachment show":     d.dispatchAttachmentShow,
+		"attachment delete":   d.dispatchAttachmentDelete,
+		"attachment restore":  d.dispatchAttachmentRestore,
 	}
 }
 

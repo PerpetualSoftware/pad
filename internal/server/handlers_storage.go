@@ -11,6 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/PerpetualSoftware/pad/internal/attachments"
+	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
@@ -314,86 +316,7 @@ func (s *Server) handleDeleteWorkspaceAttachment(w http.ResponseWriter, r *http.
 		writeAttachmentNotFound(w)
 		return
 	}
-	// Item-level visibility check. An editor with restricted collection
-	// access shouldn't be able to delete attachments in collections
-	// they can't see — even if they obtain the attachment ID some
-	// other way.
-	//
-	// includeArchived=true here, and NOWHERE else: the storage list
-	// intentionally surfaces attachments whose parent item is soft-deleted
-	// — they're still consuming quota and the user needs a path to delete
-	// the blob. The collection_id stays set after a soft delete, so the
-	// visibility predicate still works. The read and transform paths pass
-	// false, where an archived parent means "refuse" (DR-13).
-	item, parentOutcome, err := s.resolveAttachmentParentItem(att, true)
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	switch parentOutcome {
-	case attachmentParentOK:
-		// checkItemVisible (the predicate), not requireItemVisible: the
-		// latter writes its own "Item not found" body, which would make an
-		// invisible parent distinguishable from a missing attachment — the
-		// same existence oracle the read and transform paths closed by
-		// funnelling every denial through writeAttachmentNotFound. This
-		// path now shares that writer.
-		visible, vErr := s.checkItemVisible(workspaceID, item, currentUser(r), workspaceRole(r), isBearerAuth(r))
-		if vErr != nil {
-			writeInternalError(w, vErr)
-			return
-		}
-		if !visible {
-			writeAttachmentNotFound(w)
-			return
-		}
-		// Edit permission on the PARENT ITEM, checked strictly AFTER
-		// visibility. Order matters: an attachment on an item the caller
-		// can't see must keep returning 404 (non-disclosure), not the 403
-		// this would emit — otherwise the response distinguishes "exists
-		// but you lack edit" from "not visible to you".
-		if !s.requireEditPermission(w, r, workspaceID, item.ID, item.CollectionID) {
-			return
-		}
-	case attachmentParentOrphan:
-		// Orphan attachments carry no item context to authorize against,
-		// so they keep the flat workspace editor-role gate — but the
-		// full-access check comes FIRST (PLAN-2382 DR-4).
-		//
-		// Order is the whole point, and getting it backwards is a live
-		// oracle rather than a style nit: requireMinRole answers 403, and
-		// it is only reachable once the row has been loaded, so a
-		// restricted caller who guesses an orphan's UUID would get 403
-		// where a bad UUID gets 404 — confirming the row exists. That is
-		// exactly what attachmentCallerIsRestricted's contract warns
-		// about ("callers MUST apply it AHEAD of any role gate that would
-		// answer 403"), and this path violated it until the convergence
-		// review of PLAN-2391 caught it. The LIST endpoint hides orphans
-		// from restricted members; a direct DELETE with a guessed UUID is
-		// how they would otherwise still be probed.
-		restricted, rErr := s.attachmentCallerIsRestricted(r, workspaceID)
-		if rErr != nil {
-			writeInternalError(w, rErr)
-			return
-		}
-		if restricted {
-			writeAttachmentNotFound(w)
-			return
-		}
-		if !requireMinRole(w, r, "editor") {
-			return
-		}
-	default: // Gone (hard-deleted out from under us), Foreign
-		// Foreign matters even with includeArchived: a row in workspace A
-		// can carry an item id belonging to workspace B (the upload handler
-		// authorizes against a workspace-scoped ResolveItem but stores the
-		// raw value), and neither downstream check catches it —
-		// checkItemVisible admits any collection id for an unrestricted
-		// caller, and ResolveUserPermission matches item grants by item_id
-		// alone with no workspace scoping (store/grants.go). Without this,
-		// an edit grant on a foreign item would authorize deleting an
-		// attachment in THIS workspace.
-		writeAttachmentNotFound(w)
+	if !s.authorizeAttachmentWrite(w, r, workspaceID, att) {
 		return
 	}
 
@@ -416,7 +339,7 @@ func (s *Server) handleDeleteWorkspaceAttachment(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := s.store.SoftDeleteAttachment(id); err != nil {
+	if err := s.store.SoftDeleteAttachment(workspaceID, id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeAttachmentNotFound(w)
 			return
@@ -428,4 +351,188 @@ func (s *Server) handleDeleteWorkspaceAttachment(w http.ResponseWriter, r *http.
 	s.storageInfoCache.invalidate(workspaceID)
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// authorizeAttachmentWrite is the authorization ladder shared by attachment
+// delete and restore, after the caller has loaded the row and checked that it
+// belongs to workspaceID. It writes the refusal and returns false, or returns
+// true when the caller may act on the row. The two doors must answer every
+// caller identically, so they share this one copy; only the tombstone check
+// before it differs: delete refuses a tombstone, restore accepts one.
+func (s *Server) authorizeAttachmentWrite(w http.ResponseWriter, r *http.Request, workspaceID string, att *models.Attachment) bool {
+	// Item-level visibility check. An editor with restricted collection
+	// access shouldn't be able to delete attachments in collections
+	// they can't see — even if they obtain the attachment ID some
+	// other way.
+	//
+	// includeArchived=true here, and NOWHERE else: the storage list
+	// intentionally surfaces attachments whose parent item is soft-deleted
+	// — they're still consuming quota and the user needs a path to delete
+	// the blob. The collection_id stays set after a soft delete, so the
+	// visibility predicate still works. The read and transform paths pass
+	// false, where an archived parent means "refuse" (DR-13).
+	item, parentOutcome, err := s.resolveAttachmentParentItem(att, true)
+	if err != nil {
+		writeInternalError(w, err)
+		return false
+	}
+	switch parentOutcome {
+	case attachmentParentOK:
+		// checkItemVisible (the predicate), not requireItemVisible: the
+		// latter writes its own "Item not found" body, which would make an
+		// invisible parent distinguishable from a missing attachment — the
+		// same existence oracle the read and transform paths closed by
+		// funnelling every denial through writeAttachmentNotFound. This
+		// path now shares that writer.
+		visible, vErr := s.checkItemVisible(workspaceID, item, currentUser(r), workspaceRole(r), isBearerAuth(r))
+		if vErr != nil {
+			writeInternalError(w, vErr)
+			return false
+		}
+		if !visible {
+			writeAttachmentNotFound(w)
+			return false
+		}
+		// Edit permission on the PARENT ITEM, checked strictly AFTER
+		// visibility. Order matters: an attachment on an item the caller
+		// can't see must keep returning 404 (non-disclosure), not the 403
+		// this would emit — otherwise the response distinguishes "exists
+		// but you lack edit" from "not visible to you".
+		if !s.requireEditPermission(w, r, workspaceID, item.ID, item.CollectionID) {
+			return false
+		}
+	case attachmentParentOrphan:
+		// Orphan attachments carry no item context to authorize against,
+		// so they keep the flat workspace editor-role gate — but the
+		// full-access check comes FIRST (PLAN-2382 DR-4).
+		//
+		// Order is the whole point, and getting it backwards is a live
+		// oracle rather than a style nit: requireMinRole answers 403, and
+		// it is only reachable once the row has been loaded, so a
+		// restricted caller who guesses an orphan's UUID would get 403
+		// where a bad UUID gets 404 — confirming the row exists. That is
+		// exactly what attachmentCallerIsRestricted's contract warns
+		// about ("callers MUST apply it AHEAD of any role gate that would
+		// answer 403"), and this path violated it until the convergence
+		// review of PLAN-2391 caught it. The LIST endpoint hides orphans
+		// from restricted members; a direct DELETE with a guessed UUID is
+		// how they would otherwise still be probed.
+		restricted, rErr := s.attachmentCallerIsRestricted(r, workspaceID)
+		if rErr != nil {
+			writeInternalError(w, rErr)
+			return false
+		}
+		if restricted {
+			writeAttachmentNotFound(w)
+			return false
+		}
+		if !requireMinRole(w, r, "editor") {
+			return false
+		}
+	default: // Gone (hard-deleted out from under us), Foreign
+		// Foreign matters even with includeArchived: a row in workspace A
+		// can carry an item id belonging to workspace B (the upload handler
+		// authorizes against a workspace-scoped ResolveItem but stores the
+		// raw value), and neither downstream check catches it —
+		// checkItemVisible admits any collection id for an unrestricted
+		// caller, and ResolveUserPermission matches item grants by item_id
+		// alone with no workspace scoping (store/grants.go). Without this,
+		// an edit grant on a foreign item would authorize deleting an
+		// attachment in THIS workspace.
+		writeAttachmentNotFound(w)
+		return false
+	}
+	return true
+}
+
+// attachmentRestoreWindow is how long after a delete a restore is promised to
+// succeed: the configured GC grace minus orphanGCRefStaleWindow, so a restore
+// admitted near the end of the window still lands well before the sweep may
+// claim the row, whatever the skew between this node's clock and the
+// sweeper's. The grace is floored at orphanGCRefStaleWindow, so the window is
+// never negative.
+func (s *Server) attachmentRestoreWindow() time.Duration {
+	return s.orphanGCGraceConfigured() - orphanGCRefStaleWindow
+}
+
+// handleRestoreWorkspaceAttachment clears the tombstone on a deleted
+// attachment and its thumbnail variants.
+//
+//	POST /api/v1/workspaces/{ws}/attachments/{attachmentID}/restore
+//
+// Authorization is delete's ladder, gate for gate (authorizeAttachmentWrite):
+// whoever may delete an attachment may restore it, and every refusal reads
+// exactly as delete's does. Unlike delete, a tombstoned row passes the first
+// check, since it is restore's whole input.
+//
+// Answers, after the gates:
+//   - 400 derived_attachment for a thumbnail row (after the gates, for the
+//     reason delete gives).
+//   - 200 with the row: restored, or already live (idempotent).
+//   - 404 when the GC claimed the row in the meantime.
+//   - 410 attachment_expired, with details.restore_window_seconds, for a
+//     tombstone older than the restore window, whether or not GC has
+//     reached it yet.
+//   - 403 plan_limit_exceeded when the original no longer fits under the
+//     storage limit; the row stays deleted.
+func (s *Server) handleRestoreWorkspaceAttachment(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.getWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	id := chi.URLParam(r, "attachmentID")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, "missing_id", "Attachment ID required")
+		return
+	}
+
+	att, err := s.store.GetAttachment(id)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if att == nil || att.WorkspaceID != workspaceID {
+		writeAttachmentNotFound(w)
+		return
+	}
+	if !s.authorizeAttachmentWrite(w, r, workspaceID, att) {
+		return
+	}
+	if att.ParentID != nil {
+		writeError(w, http.StatusBadRequest, "derived_attachment",
+			"Cannot restore a thumbnail directly — restore the original.")
+		return
+	}
+
+	window := s.attachmentRestoreWindow()
+	restored, err := s.store.RestoreAttachment(workspaceID, id, time.Now().Add(-window), s.workspaceLimitMintOpts(r)...)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		writeAttachmentNotFound(w)
+		return
+	case errors.Is(err, store.ErrAttachmentRestoreExpired):
+		writeError2(w, http.StatusGone, "attachment_expired",
+			"This attachment was deleted too long ago to restore.",
+			map[string]interface{}{"restore_window_seconds": int64(window / time.Second)})
+		return
+	case err != nil:
+		if writeStorePlanLimitError(w, r, err, "") {
+			return
+		}
+		writeInternalError(w, err)
+		return
+	}
+
+	s.storageInfoCache.invalidate(workspaceID)
+
+	// Restoring revives the variants still on record; any the GC already
+	// reclaimed are derived again. deriveThumbnails skips the ones present.
+	if att.DeletedAt != nil && s.imageProcessor != nil {
+		if entry, ok := attachments.LookupMIME(restored.MimeType); ok && entry.Category == attachments.CategoryImage {
+			original := restored.ID
+			s.goAsync(func() { s.deriveThumbnails(original) })
+		}
+	}
+
+	writeJSON(w, http.StatusOK, restored)
 }

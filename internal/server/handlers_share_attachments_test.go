@@ -450,7 +450,7 @@ func TestShareAsset_SoftDeletedAttachment404(t *testing.T) {
 	a1, _ := f.seedImage(t, f.itemID, 0x11)
 	f.setContent(t, f.itemID, imageRef(a1))
 	link := f.createLink(t, "item", f.itemID, nil)
-	if err := f.srv.store.SoftDeleteAttachment(a1); err != nil {
+	if err := f.srv.store.SoftDeleteAttachment(f.wsID, a1); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 	if rr := f.getAsset(link.Token, a1, "variant=thumb-md"); rr.Code != http.StatusNotFound {

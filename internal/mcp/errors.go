@@ -285,6 +285,9 @@ const (
 	// ErrIdempotencyTargetGone: a replayed create whose item has since been
 	// deleted (410).
 	ErrIdempotencyTargetGone ErrorCode = "idempotency_target_gone"
+	// ErrAttachmentExpired: an attachment restore past the restore window
+	// (HTTP 410, TASK-4937). details.restore_window_seconds is the window.
+	ErrAttachmentExpired ErrorCode = "attachment_expired"
 
 	// ErrStoredStateUnreadable fires when an operation is refused because
 	// the ITEM'S STORED STATE cannot be decoded — today, an append to an
@@ -604,6 +607,9 @@ var allowedStructuredErrorCodes = map[string]struct{}{
 	"idempotency_in_flight":    {},
 	"idempotency_key_reused":   {},
 	"idempotency_target_gone":  {},
+	// TASK-4937: a restore past the restore window (410), lifted off the
+	// CLI's marker on stdio. details.restore_window_seconds.
+	"attachment_expired": {},
 	// BUG-2675. The only entry whose marker is written for a LOCALLY
 	// generated refusal rather than an upstream APIError — the CLI's
 	// append helpers refuse before any request is made (see
@@ -684,7 +690,11 @@ func extractStructuredCLIError(stderr string) *CallToolResult {
 	if env.Error.Code == "validation_error" && !commitmentValidationDetails(env.Error.Details) {
 		return nil
 	}
-	if _, ok := allowedStructuredErrorCodes[env.Error.Code]; !ok {
+	// not_found is lifted here but kept off the shared allow-list, which
+	// also decides what the HTTP 403 and 409 arms forward. Only the CLI's
+	// attachment delete and restore mark it; HTTP reports their 404 as
+	// not_found through classify404.
+	if _, ok := allowedStructuredErrorCodes[env.Error.Code]; !ok && env.Error.Code != string(ErrNotFound) {
 		// Unknown code. Don't forward — regex classifier handles it.
 		return nil
 	}
@@ -1250,6 +1260,9 @@ func classifyHTTPStatusKind(
 		// this arm a 410 fell through to the generic other-4xx bucket.
 		if upstream := extractUpstreamErrorEnvelope(bodyText); upstream.Code == string(ErrIdempotencyTargetGone) {
 			return NewErrorResult(ErrorPayload{Code: ErrIdempotencyTargetGone, Message: bodyMessage, Hint: IdempotencyTargetGoneHint, Details: upstream.Details})
+		} else if upstream.Code == string(ErrAttachmentExpired) {
+			// TASK-4937: same code and details as the stdio marker carries.
+			return NewErrorResult(ErrorPayload{Code: ErrAttachmentExpired, Message: upstream.Message, Details: upstream.Details})
 		}
 	case http.StatusTooManyRequests:
 		// BUG-1430: pre-existing behavior collapsed 429 into the

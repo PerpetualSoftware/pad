@@ -395,7 +395,7 @@ func TestThumbnails_PersistRefusedWhenParentDeleted(t *testing.T) {
 
 	// The delete cascade lands AFTER the derivation captured its parent
 	// snapshot (the filed interleaving).
-	if err := srv.store.SoftDeleteAttachment(parent.ID); err != nil {
+	if err := srv.store.SoftDeleteAttachment(parent.WorkspaceID, parent.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 

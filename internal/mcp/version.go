@@ -2411,7 +2411,11 @@ const CmdhelpVersion = "0.1"
 // v0.137 — TASK-4930: permission_denied gains reason account_unclaimed, the
 // same on both transports, and bootstrap gains an omitempty account block for
 // an unclaimed caller. No name, enum or param moved.
-const ToolSurfaceVersion = "0.137"
+// v0.138 — TASK-4937: pad_attachment gains delete (stdio passes --yes) and
+// restore, so the tool is no longer read-only and is annotated destructive;
+// restore is an additive write. New structured code attachment_expired (410,
+// details.restore_window_seconds), the same on both transports.
+const ToolSurfaceVersion = "0.138"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

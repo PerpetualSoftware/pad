@@ -1507,7 +1507,11 @@ func (s *Store) SoftDeleteWorkspaceAttachments(workspaceID string) (int64, error
 // The blob on disk is NOT removed here; the same content_hash may be
 // referenced by other rows (content-addressed dedupe), so reclamation
 // is the GC's job once it can prove no live row references the hash.
-func (s *Store) SoftDeleteAttachment(id string) error {
+//
+// Both updates are scoped to workspaceID: parent_id has no foreign key and no
+// same-workspace constraint, so a row in another workspace can carry this id
+// as its parent, and the cascade must not reach it.
+func (s *Store) SoftDeleteAttachment(workspaceID, id string) error {
 	ts := now()
 	// One TRANSACTION for original + variants (BUG-2388): the old two
 	// separate statements let a crash — or a concurrent thumbnail
@@ -1525,8 +1529,8 @@ func (s *Store) SoftDeleteAttachment(id string) error {
 	res, err := tx.Exec(s.q(`
 		UPDATE attachments
 		SET deleted_at = ?
-		WHERE id = ? AND deleted_at IS NULL
-	`), ts, id)
+		WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL
+	`), ts, id, workspaceID)
 	if err != nil {
 		return fmt.Errorf("soft delete attachment: %w", err)
 	}
@@ -1542,14 +1546,105 @@ func (s *Store) SoftDeleteAttachment(id string) error {
 	if _, err := tx.Exec(s.q(`
 		UPDATE attachments
 		SET deleted_at = ?
-		WHERE parent_id = ? AND deleted_at IS NULL
-	`), ts, id); err != nil {
+		WHERE parent_id = ? AND workspace_id = ? AND deleted_at IS NULL
+	`), ts, id, workspaceID); err != nil {
 		return fmt.Errorf("soft delete attachment variants: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit soft delete: %w", err)
 	}
 	return nil
+}
+
+// ErrAttachmentRestoreExpired is RestoreAttachment's refusal for a tombstone
+// older than the restore cutoff. The row may still exist (GC has not reached
+// it), but it is past the window in which a restore is promised to win.
+var ErrAttachmentRestoreExpired = errors.New("attachment is past its restore window")
+
+// RestoreAttachment clears the tombstone on an attachment and on its
+// variants in the same workspace, and returns the live row.
+//
+//   - No row with this id in workspaceID: sql.ErrNoRows. That includes a row
+//     the orphan GC has already claimed.
+//   - A live row: returned unchanged (restore is idempotent).
+//   - A tombstone older than cutoff: ErrAttachmentRestoreExpired, nothing
+//     written. The caller sets cutoff inside the GC grace period, so a
+//     restore it admits cannot race a claim: ClaimSoftDeletedAttachment
+//     re-checks deleted_at in its DELETE, and a cleared tombstone matches
+//     nothing.
+//
+// WithPlanLimit enforces the owner's storage_bytes limit in the same
+// transaction, counting the original's size only, as upload does. The
+// refusal is a *PlanLimitError and leaves the row tombstoned.
+//
+// Authorization, and refusing a derived row, are the caller's.
+func (s *Store) RestoreAttachment(workspaceID, id string, cutoff time.Time, opts ...MintOption) (*models.Attachment, error) {
+	limited := resolveMintOptions(opts).planLimit
+	for attempt := 1; ; attempt++ {
+		a, err := s.restoreAttachmentTx(workspaceID, id, cutoff, limited)
+		if errors.Is(err, errStorageOwnerMoved) && attempt < 3 {
+			continue
+		}
+		return a, err
+	}
+}
+
+// restoreAttachmentTx is one transaction of RestoreAttachment.
+func (s *Store) restoreAttachmentTx(workspaceID, id string, cutoff time.Time, limited bool) (*models.Attachment, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin restore attachment tx: %w", err)
+	}
+	defer tx.Rollback() // no-op after Commit
+
+	// The storage lock comes first: acquirePlanLimitLock's ordering rule.
+	var lock storageLimitLock
+	if limited {
+		if lock, err = s.lockStorageLimitTx(tx, workspaceID); err != nil {
+			return nil, err
+		}
+	}
+
+	query := `SELECT ` + attachmentColumns + ` FROM attachments WHERE id = ? AND workspace_id = ?`
+	if s.dialect.Driver() == DriverPostgres {
+		query += ` FOR NO KEY UPDATE`
+	}
+	a, err := scanAttachment(tx.QueryRow(s.q(query), id, workspaceID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, sql.ErrNoRows
+		}
+		return nil, fmt.Errorf("restore attachment: read row: %w", err)
+	}
+	if a.DeletedAt == nil {
+		return a, nil
+	}
+	if a.DeletedAt.Before(cutoff) {
+		return nil, ErrAttachmentRestoreExpired
+	}
+	if limited {
+		if err := s.checkStorageLimitTx(tx, lock, a.SizeBytes); err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err := tx.Exec(s.q(`
+		UPDATE attachments SET deleted_at = NULL
+		WHERE id = ? AND workspace_id = ? AND deleted_at IS NOT NULL
+	`), id, workspaceID); err != nil {
+		return nil, fmt.Errorf("restore attachment: %w", err)
+	}
+	if _, err := tx.Exec(s.q(`
+		UPDATE attachments SET deleted_at = NULL
+		WHERE parent_id = ? AND workspace_id = ? AND deleted_at IS NOT NULL
+	`), id, workspaceID); err != nil {
+		return nil, fmt.Errorf("restore attachment variants: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit restore attachment: %w", err)
+	}
+	a.DeletedAt = nil
+	return a, nil
 }
 
 // CreateAttachmentVariantIfParentLive inserts a derived-variant row

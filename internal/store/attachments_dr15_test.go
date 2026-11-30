@@ -68,7 +68,7 @@ func TestDR15_DeletingCloneLeavesSourceLive(t *testing.T) {
 	t.Parallel()
 	f, orig, clone := dr15CopyOneAttachment(t)
 
-	if err := f.s.SoftDeleteAttachment(clone.ID); err != nil {
+	if err := f.s.SoftDeleteAttachment(clone.WorkspaceID, clone.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment(clone): %v", err)
 	}
 
@@ -97,7 +97,7 @@ func TestDR15_DeletingSourceLeavesCloneLive(t *testing.T) {
 	t.Parallel()
 	f, orig, clone := dr15CopyOneAttachment(t)
 
-	if err := f.s.SoftDeleteAttachment(orig.ID); err != nil {
+	if err := f.s.SoftDeleteAttachment(orig.WorkspaceID, orig.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment(source): %v", err)
 	}
 

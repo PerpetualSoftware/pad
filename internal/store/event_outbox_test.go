@@ -1156,7 +1156,7 @@ func TestOutbox_SoftDeletedAttachmentClaimEmitsRefOnly(t *testing.T) {
 	if err := s.CreateAttachmentForLiveItem(att); err != nil {
 		t.Fatalf("CreateAttachmentForLiveItem: %v", err)
 	}
-	if err := s.SoftDeleteAttachment(att.ID); err != nil {
+	if err := s.SoftDeleteAttachment(att.WorkspaceID, att.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 	clearOutbox(t, s)
@@ -1270,7 +1270,7 @@ func TestOutbox_VariantClaimEmitsNothing(t *testing.T) {
 		t.Fatalf("variant emitted %v on creation; the premise of this test is wrong", got)
 	}
 
-	if err := s.SoftDeleteAttachment(thumb.ID); err != nil {
+	if err := s.SoftDeleteAttachment(thumb.WorkspaceID, thumb.ID); err != nil {
 		t.Fatalf("SoftDeleteAttachment: %v", err)
 	}
 	clearOutbox(t, s)
