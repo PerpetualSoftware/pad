@@ -128,3 +128,35 @@ func TestAgentSignupCounts_WindowAndNet(t *testing.T) {
 		t.Errorf("global count = %d, want 2", count)
 	}
 }
+
+// The retention holds without a new signup: the periodic prune deletes rows
+// past it and keeps the rest.
+func TestPruneAgentSignupLedger_WithoutNewSignup(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	now := time.Now().UTC()
+	insertAgentSignupAt(t, s, "192.0.2.0/24", now.Add(-8*24*time.Hour))
+	insertAgentSignupAt(t, s, "192.0.2.0/24", now.Add(-6*24*time.Hour))
+	// Both rows are inside the retention measured from the newer insert, so
+	// neither insert pruned anything.
+	var rows int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM agent_signup_ledger`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 2 {
+		t.Fatalf("ledger count before prune = %d, want 2", rows)
+	}
+	n, err := s.PruneAgentSignupLedger(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("pruned = %d, want 1", n)
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM agent_signup_ledger`).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Errorf("ledger count after prune = %d, want 1", rows)
+	}
+}

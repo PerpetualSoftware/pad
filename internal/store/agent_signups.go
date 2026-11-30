@@ -150,6 +150,19 @@ func (s *Store) InsertAgentSignup(in AgentSignup) error {
 	return nil
 }
 
+// PruneAgentSignupLedger deletes ledger rows older than
+// agentSignupLedgerRetention before now. InsertAgentSignup prunes too, but
+// only when a signup arrives; the server's periodic maintenance pass calls
+// this so the retention holds when signups stop or are switched off.
+func (s *Store) PruneAgentSignupLedger(now time.Time) (int64, error) {
+	res, err := s.db.Exec(s.q(`DELETE FROM agent_signup_ledger WHERE created_at < ?`),
+		signupTime(now.Add(-agentSignupLedgerRetention)))
+	if err != nil {
+		return 0, fmt.Errorf("prune agent signup ledger: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // CountAgentSignupsFromNetSince counts signups recorded in the ledger from one
 // network prefix created after since. A claim, expiry or account delete does
 // not remove them.
