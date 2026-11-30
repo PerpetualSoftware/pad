@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -1198,6 +1199,216 @@ func timezoneCmd() *cobra.Command {
 					fmt.Println("Set yours with pad auth timezone <IANA>.")
 				}
 			}
+			return nil
+		},
+	}
+}
+
+// authSignupCmd is `pad auth signup --agent`: an agent creates an unclaimed
+// account for itself (POST /api/v1/agent-signup), saves its token as this
+// server's credentials, and prints the claim link its human uses to keep
+// the workspace. A person signs up on the web instead.
+func authSignupCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "signup",
+		Short: "Create an unclaimed agent account (--agent) and save its token",
+		Long: `Create an account for an agent, with no person involved: an unclaimed
+account holding one workspace and one token pinned to it. The token is saved as
+this server's credentials and never printed. The account and its workspace are
+deleted when the account expires unless your human claims them through the claim
+link or code this command prints; the server says when that is.
+
+Run it first without --accept-terms to see the terms link, the limits and the
+lifetime. A person signs up on the web (<server>/register) instead.
+
+The server must have agent signup switched on; otherwise it answers 404.`,
+		Example: `  pad auth signup --agent --name Claude
+  pad auth signup --agent --name Claude --accept-terms
+  pad auth signup --agent --name Claude --template blank --workspace-name "Research" --accept-terms`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg := getConfiguredConfig()
+			base := cfg.BaseURL()
+			agent, _ := cmd.Flags().GetBool("agent")
+			if !agent {
+				return fmt.Errorf("pad auth signup creates agent accounts only (--agent). A person signs up at %s/register", strings.TrimRight(base, "/"))
+			}
+			name, _ := cmd.Flags().GetString("name")
+			if strings.TrimSpace(name) == "" {
+				return errors.New("--name is required: the agent's name, at most 60 characters")
+			}
+			template, _ := cmd.Flags().GetString("template")
+			wsName, _ := cmd.Flags().GetString("workspace-name")
+			accept, _ := cmd.Flags().GetBool("accept-terms")
+
+			if err := cli.EnsureServer(cfg); err != nil {
+				return err
+			}
+			store, err := cli.LoadStore()
+			if err != nil {
+				return fmt.Errorf("load credentials: %w", err)
+			}
+			if creds := store.Get(base); creds != nil && creds.Token != "" {
+				return fmt.Errorf("credentials for %s are already saved; agent signup would replace them. Run 'pad auth logout' first, or use the saved account", base)
+			}
+			envToken := cli.EnvTokenFor(base) != ""
+			if envToken {
+				fmt.Fprintln(os.Stderr, "Note: PAD_TOKEN is set and overrides the saved credentials for all API calls; unset it to act as the new agent account.")
+			}
+
+			// Signup is public: send no credentials, PAD_TOKEN included.
+			client := cli.NewClientFromURL(base)
+			client.SetAuthToken("")
+
+			info, err := client.AgentSignupInfo()
+			if err != nil {
+				if cli.HTTPStatus(err) == http.StatusNotFound {
+					return fmt.Errorf("agent signup is not enabled on %s", base)
+				}
+				return fmt.Errorf("agent signup discovery: %w", err)
+			}
+			if !accept {
+				printAgentSignupTerms(info)
+				return errors.New("not signed up: re-run with --accept-terms to accept the terms above and create the account")
+			}
+
+			res, err := client.AgentSignup(cli.AgentSignupRequest{AgentName: name, Template: template, WorkspaceName: wsName, AcceptTerms: true})
+			if err != nil {
+				return err
+			}
+			// Saved at once, under the credentials lock (BUG-3649), before
+			// anything else can fail: the token is the account's only
+			// credential and is never shown.
+			if err := cli.UpdateStore(func(store *cli.CredentialStore) error {
+				store.Set(base, &cli.Credentials{Token: res.Token, Name: name})
+				return nil
+			}); err != nil {
+				return fmt.Errorf("signed up, but saving the credentials failed: %w", err)
+			}
+			// Best effort: fill in the identity, as a login does.
+			me := cli.NewClientFromURL(base)
+			me.SetAuthToken(res.Token)
+			if user, err := me.GetCurrentUser(); err == nil && user != nil && user.ID != "" {
+				_ = cli.UpdateStore(func(store *cli.CredentialStore) error {
+					if c := store.Get(base); c != nil && c.Token == res.Token {
+						store.Set(base, &cli.Credentials{Token: res.Token, UserID: user.ID, Email: user.Email, Name: user.Name})
+					}
+					return nil
+				})
+			}
+
+			if formatFlag == "json" {
+				out, err := agentSignupJSON(res)
+				if err != nil {
+					return err
+				}
+				outputJSON(out)
+				return nil
+			}
+			green := color.New(color.FgGreen).SprintFunc()
+			fmt.Printf("%s Signed up as %s. Credentials saved for %s.\n\n", green("✓"), res.User.Username, base)
+			fmt.Printf("Workspace:   %s (%s)\n", res.Workspace.Slug, res.Workspace.URL)
+			printAgentClaim(res.Claim)
+			fmt.Printf("\n%s\n\n", res.Directive)
+			fmt.Printf("Next: pad bootstrap --workspace %s\n", res.Workspace.Slug)
+			return nil
+		},
+	}
+	cmd.Flags().Bool("agent", false, "Sign up as an agent (required; a person signs up on the web)")
+	cmd.Flags().String("name", "", "The agent's name (required, at most 60 characters)")
+	cmd.Flags().String("template", "", "Workspace template (default: the server's, \"startup\")")
+	cmd.Flags().String("workspace-name", "", "Workspace name (default: \"<name> workspace\")")
+	cmd.Flags().Bool("accept-terms", false, "Accept the terms the server links to and create the account")
+	return cmd
+}
+
+func printAgentSignupTerms(info *cli.AgentSignupInfo) {
+	fmt.Println("Agent signup on this server:")
+	if info.TermsURL != "" {
+		fmt.Printf("  Terms:     %s\n", info.TermsURL)
+	}
+	if info.ExpiresInDays > 0 {
+		fmt.Printf("  Lifetime:  deleted %d days after signup unless your human claims it\n", info.ExpiresInDays)
+	} else {
+		fmt.Println("  Lifetime:  deleted unless your human claims it")
+	}
+	if len(info.Limits) > 0 {
+		keys := make([]string, 0, len(info.Limits))
+		for k := range info.Limits {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			parts = append(parts, fmt.Sprintf("%s=%d", k, info.Limits[k]))
+		}
+		fmt.Printf("  Limits:    %s\n", strings.Join(parts, ", "))
+	}
+	if len(info.Templates) > 0 {
+		fmt.Printf("  Templates: %s\n", strings.Join(info.Templates, ", "))
+	}
+	if len(info.Locked) > 0 {
+		fmt.Printf("  Locked until claimed: %s\n", strings.Join(info.Locked, ", "))
+	}
+}
+
+func printAgentClaim(c cli.AgentClaim) {
+	fmt.Printf("Claim link:  %s\n", c.URL)
+	fmt.Printf("Claim code:  %s (enter it at %s)\n", c.Code, c.ActivateURL)
+	fmt.Printf("Expires:     %s unless claimed\n", c.ExpiresAt)
+}
+
+// agentSignupJSON is the signup answer for --format json: everything but
+// the token (top-level and inside mcp.header), plus credentials_saved.
+func agentSignupJSON(res *cli.AgentSignupResult) (map[string]any, error) {
+	raw, err := json.Marshal(res)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	delete(out, "token")
+	if m, ok := out["mcp"].(map[string]any); ok {
+		delete(m, "header")
+	}
+	out["credentials_saved"] = true
+	return out, nil
+}
+
+// authClaimLinkCmd is `pad auth claim-link`: an unclaimed account replaces
+// its claim link and code (POST /api/v1/agent-signup/claim-link) and prints
+// the new ones. Any other account has no claim link.
+func authClaimLinkCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "claim-link",
+		Short: "Get a fresh claim link for this unclaimed agent account",
+		Long: `Replace this unclaimed account's claim link and code with fresh ones and print
+them, for your human to claim the account and keep its workspace. The old link
+and code stop working at once; the expiry does not move. Only an unclaimed agent
+account (pad auth signup --agent) has a claim link.`,
+		Example: `  pad auth claim-link
+  pad auth claim-link --format json`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg := getConfiguredConfig()
+			if err := cli.EnsureServer(cfg); err != nil {
+				return err
+			}
+			client := cli.NewClientFromURL(cfg.BaseURL())
+			res, err := client.RotateAgentClaimLink()
+			if err != nil {
+				if cli.HTTPStatus(err) == http.StatusNotFound {
+					cli.WriteAccountNotUnclaimedError(os.Stderr)
+					return errors.New(cli.AccountNotUnclaimedMessage)
+				}
+				return err
+			}
+			if formatFlag == "json" {
+				outputJSON(res)
+				return nil
+			}
+			printAgentClaim(res.Claim)
+			fmt.Printf("\n%s\n", res.Directive)
 			return nil
 		},
 	}
