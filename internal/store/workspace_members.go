@@ -1226,7 +1226,7 @@ var createInvitationAfterCommitHook func(invitationID string)
 // Generates a 128-bit (16-byte) random code and stores only its SHA-256 hash.
 // The plaintext code is returned once to be shared with the invitee.
 func (s *Store) CreateInvitation(workspaceID, email, role, invitedBy string) (*models.WorkspaceInvitation, error) {
-	if models.IsReservedAppEmail(email) {
+	if models.IsReservedPrincipalEmail(email) {
 		return nil, ErrReservedAppEmail
 	}
 	code, codeHash, proof, proofHash, err := newInvitationSecrets()

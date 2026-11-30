@@ -60,7 +60,7 @@ func (s *Store) comparePasswordHash(hash, password []byte) error {
 }
 
 // user SELECT columns — used by all user queries.
-const userColumns = `id, email, username, name, password_hash, role, avatar_url, totp_secret, totp_enabled, recovery_codes, plan, plan_expires_at, plan_source, stripe_customer_id, plan_overrides, oauth_providers, password_set, disabled_at, email_verified_at, last_active_at, last_write_at, created_at, updated_at, credential_epoch, kind, timezone, chat_enabled, totp_enabled_at, day_start_minute`
+const userColumns = `id, email, username, name, password_hash, role, avatar_url, totp_secret, totp_enabled, recovery_codes, plan, plan_expires_at, plan_source, stripe_customer_id, plan_overrides, oauth_providers, password_set, disabled_at, email_verified_at, last_active_at, last_write_at, created_at, updated_at, credential_epoch, kind, timezone, chat_enabled, totp_enabled_at, day_start_minute, unclaimed_until`
 
 // dayStartPtr reads users.day_start_minute: NULL is nil (never set).
 func dayStartPtr(v sql.NullInt64) *int {
@@ -79,7 +79,7 @@ func scanUser(row interface{ Scan(...interface{}) error }) (*models.User, error)
 	var u models.User
 	var createdAt, updatedAt string
 
-	var disabledAt, emailVerifiedAt, lastActiveAt, lastWriteAt, timezone sql.NullString
+	var disabledAt, emailVerifiedAt, lastActiveAt, lastWriteAt, timezone, unclaimedUntil sql.NullString
 	var totpSecretUnused string
 	var chatEnabled int
 	var totpEnabledAt *string
@@ -90,8 +90,11 @@ func scanUser(row interface{ Scan(...interface{}) error }) (*models.User, error)
 		&u.Plan, &u.PlanExpiresAt, &u.PlanSource, &u.StripeCustomerID, &u.PlanOverrides, &u.OAuthProviders,
 		&u.PasswordSet,
 		&disabledAt, &emailVerifiedAt, &lastActiveAt, &lastWriteAt, &createdAt, &updatedAt,
-		&u.CredentialEpoch, &u.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart,
+		&u.CredentialEpoch, &u.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil,
 	)
+	if unclaimedUntil.Valid {
+		u.UnclaimedUntil = unclaimedUntil.String
+	}
 	u.ChatEnabled = chatEnabled != 0
 	u.DayStartMinute = dayStartPtr(dayStart)
 	u.TOTPEnabledAt = parseTimePtr(totpEnabledAt)
@@ -159,12 +162,13 @@ func (s *Store) TOTPSecretForVerify(userID string) (string, error) {
 }
 
 // ErrReservedAppEmail refuses a person's account, invitation or bootstrap at
-// an address in the bot principals' reserved domain (TASK-3392).
+// an address in a reserved domain: the bot principals' (TASK-3392) or the
+// unclaimed accounts' (TASK-4930).
 var ErrReservedAppEmail = errors.New("this email address is reserved")
 
 // CreateUser creates a new user with a hashed password.
 func (s *Store) CreateUser(input models.UserCreate) (*models.User, error) {
-	if models.IsReservedAppEmail(input.Email) {
+	if models.IsReservedPrincipalEmail(input.Email) {
 		return nil, ErrReservedAppEmail
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcryptCost)
@@ -709,7 +713,7 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 	for rows.Next() {
 		var entry AdminUserListEntry
 		var createdAt, updatedAt string
-		var disabledAt, emailVerifiedAt, lastActiveAt, lastWriteAt, timezone sql.NullString
+		var disabledAt, emailVerifiedAt, lastActiveAt, lastWriteAt, timezone, unclaimedUntil sql.NullString
 		var workspaceCount int
 		var storageBytes int64
 		var totpSecretUnused string
@@ -722,7 +726,7 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 			&entry.Plan, &entry.PlanExpiresAt, &entry.PlanSource, &entry.StripeCustomerID, &entry.PlanOverrides, &entry.OAuthProviders,
 			&entry.PasswordSet,
 			&disabledAt, &emailVerifiedAt, &lastActiveAt, &lastWriteAt, &createdAt, &updatedAt,
-			&entry.CredentialEpoch, &entry.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart,
+			&entry.CredentialEpoch, &entry.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil,
 			&workspaceCount, &storageBytes,
 		); err != nil {
 			return nil, fmt.Errorf("search users scan: %w", err)
@@ -745,6 +749,9 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 		}
 		entry.ChatEnabled = chatEnabled != 0
 		entry.DayStartMinute = dayStartPtr(dayStart)
+		if unclaimedUntil.Valid {
+			entry.UnclaimedUntil = unclaimedUntil.String
+		}
 		entry.TOTPEnabledAt = parseTimePtr(totpEnabledAt)
 		entry.CreatedAt = parseTime(createdAt)
 		entry.UpdatedAt = parseTime(updatedAt)
@@ -931,7 +938,7 @@ func (s *Store) CountBillingAggregates(since time.Time) (*BillingAggregates, err
 // OAuth users can later set a password via the password reset flow if they want.
 func (s *Store) CreateOAuthUser(email, name, avatarURL string) (*models.User, error) {
 	// Generate a random 64-byte password the user will never use
-	if models.IsReservedAppEmail(email) {
+	if models.IsReservedPrincipalEmail(email) {
 		return nil, ErrReservedAppEmail
 	}
 	randomPwd := make([]byte, 64)
@@ -1926,6 +1933,9 @@ func (s *Store) eraseUserTxCtx(ctx context.Context, tx *sql.Tx, userID string) e
 		// DELETE FROM users, the order a send uses (conversation row first),
 		// so the two cannot cycle. Members and messages cascade off it.
 		{"delete conversations", "DELETE FROM conversations WHERE owner_user_id = ?"},
+		// An unclaimed account's signup row (TASK-4930). The FK cascade
+		// would remove it with the users row; deleting it here says so.
+		{"delete agent signup", "DELETE FROM agent_signups WHERE user_id = ?"},
 	}
 	for _, stmt := range deletes {
 		if err := exec(stmt.what, stmt.query); err != nil {

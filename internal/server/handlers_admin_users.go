@@ -488,7 +488,10 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		// (PLAN-3291 DR-6), and takes the plan's source over as manual.
 		if _, err := s.store.SetUserPlan(userID, store.PlanWrite{
 			Plan: *input.Plan, ExpiresAt: expiresAt, Source: store.PlanSourceManual, Force: true,
-		}); err != nil {
+		}); errors.Is(err, store.ErrAccountUnclaimed) {
+			writeError(w, http.StatusConflict, "account_unclaimed", "This account is unclaimed; its plan cannot change until a person claims it")
+			return
+		} else if err != nil {
 			writeInternalError(w, err)
 			return
 		}
@@ -800,11 +803,12 @@ func (s *Server) handleAdminGetLimits(w http.ResponseWriter, r *http.Request) {
 		"workspaces", "items_per_workspace", "members_per_workspace",
 		"api_tokens", "storage_bytes", "webhooks", "automated_backups",
 	}
-	plans := []string{"free", "pro"}
+	plans := []string{"free", "pro", store.UnclaimedPlan}
 
 	defaults := map[string]store.PlanLimits{
-		"free": store.DefaultFreeLimits,
-		"pro":  store.DefaultProLimits,
+		"free":              store.DefaultFreeLimits,
+		"pro":               store.DefaultProLimits,
+		store.UnclaimedPlan: store.DefaultUnclaimedLimits,
 	}
 
 	result := make(map[string]map[string]int)
@@ -840,7 +844,7 @@ func (s *Server) handleAdminUpdateLimits(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	validPlans := map[string]bool{"free": true, "pro": true}
+	validPlans := map[string]bool{"free": true, "pro": true, store.UnclaimedPlan: true}
 	validFeatures := map[string]bool{
 		"workspaces": true, "items_per_workspace": true, "members_per_workspace": true,
 		"api_tokens": true, "storage_bytes": true, "webhooks": true, "automated_backups": true,

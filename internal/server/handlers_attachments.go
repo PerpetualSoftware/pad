@@ -463,7 +463,7 @@ func (s *Server) handleUploadAttachment(w http.ResponseWriter, r *http.Request) 
 	//
 	// Derivation is the deliberate exception and stays on the unlocked path —
 	// see the comment on thumbnailParentItemLive for that trade.
-	if err := s.store.CreateAttachmentForLiveItem(att, s.workspaceLimitMintOpts()...); err != nil {
+	if err := s.store.CreateAttachmentForLiveItem(att, s.workspaceLimitMintOpts(r)...); err != nil {
 		// Whatever refused the row, the blob this upload Put goes with it
 		// unless another row or writer shares it (BUG-3652). The in-flight
 		// mark is still held: its release is deferred above.

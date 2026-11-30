@@ -94,7 +94,7 @@ func (s *Server) handleConfirmAppInstall(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	res, err := s.store.ProvisionAppInstall(*req, derive, s.workspaceLimitMintOpts()...)
+	res, err := s.store.ProvisionAppInstall(*req, derive, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
 		var pc *store.ProvisionConflictError
 		var ae *appInstallError

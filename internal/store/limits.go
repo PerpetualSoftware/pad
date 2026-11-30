@@ -54,6 +54,19 @@ var DefaultProLimits = PlanLimits{
 	AutomatedBackups: -1,
 }
 
+// DefaultUnclaimedLimits are the hardcoded fallback limits for an unclaimed
+// account (TASK-4930): one workspace, 250 items, 10 MB, one token, no
+// webhooks. Admins change them through the plan_limits_unclaimed_* settings.
+var DefaultUnclaimedLimits = PlanLimits{
+	Workspaces:          1,
+	ItemsPerWorkspace:   250,
+	MembersPerWorkspace: 1,
+	APITokens:           1,
+	StorageBytes:        10485760, // 10 MB
+	Webhooks:            0,
+	AutomatedBackups:    0,
+}
+
 // LimitResult is returned by CheckLimit with the enforcement decision
 // and current usage info for the feature.
 type LimitResult struct {
@@ -248,6 +261,15 @@ type MintOption func(*mintOptions)
 type mintOptions struct {
 	planLimit    bool
 	preserveSlug bool
+	expiresAt    time.Time
+}
+
+// WithTokenExpiresAt makes CreateAPIToken expire the token at exactly t,
+// instead of a whole number of days from now: an unclaimed account's token
+// ends when the account does (TASK-4930). A later t than the lifetime cap
+// allows is still capped. Ignored by every other insert.
+func WithTokenExpiresAt(t time.Time) MintOption {
+	return func(o *mintOptions) { o.expiresAt = t.UTC() }
 }
 
 // WithPlanLimit makes the insert enforce the owner's plan limit for what it
@@ -459,6 +481,8 @@ func hardcodedLimit(plan, feature string) int {
 	switch plan {
 	case "pro":
 		limits = DefaultProLimits
+	case UnclaimedPlan:
+		limits = DefaultUnclaimedLimits
 	default:
 		limits = DefaultFreeLimits
 	}
@@ -498,8 +522,9 @@ var legacyStorageSeeds = map[string]string{
 // are not overwritten, so admin changes via the UI are preserved.
 func (s *Store) SeedPlanLimits() error {
 	plans := map[string]PlanLimits{
-		"free": DefaultFreeLimits,
-		"pro":  DefaultProLimits,
+		"free":        DefaultFreeLimits,
+		"pro":         DefaultProLimits,
+		UnclaimedPlan: DefaultUnclaimedLimits,
 	}
 
 	features := []string{
@@ -649,18 +674,25 @@ func (s *Store) SetUserPlan(userID string, w PlanWrite) (PlanWriteResult, error)
 	// Read the row under its lock first (Postgres FOR UPDATE; SQLite's
 	// transaction already holds the write lock), so a refusal's reason is
 	// decided from the same row version the UPDATE below is judged against.
-	lockSQL := `SELECT plan, plan_source, plan_revision, COALESCE(plan_expires_at, '') FROM users WHERE id = ?`
+	lockSQL := `SELECT plan, plan_source, plan_revision, COALESCE(plan_expires_at, ''), COALESCE(unclaimed_until, '') FROM users WHERE id = ?`
 	if s.dialect.Driver() == DriverPostgres {
 		lockSQL += ` FOR UPDATE`
 	}
-	var heldPlan, heldSource, heldExpires string
+	var heldPlan, heldSource, heldExpires, heldUnclaimed string
 	var heldRevision int64
-	err = tx.QueryRow(s.q(lockSQL), userID).Scan(&heldPlan, &heldSource, &heldRevision, &heldExpires)
+	err = tx.QueryRow(s.q(lockSQL), userID).Scan(&heldPlan, &heldSource, &heldRevision, &heldExpires, &heldUnclaimed)
 	if err == sql.ErrNoRows {
 		return PlanWriteResult{}, fmt.Errorf("set user plan: user %s not found", userID)
 	}
 	if err != nil {
 		return PlanWriteResult{}, fmt.Errorf("set user plan: %w", err)
+	}
+	// An unclaimed account's plan is fixed until a person claims it
+	// (TASK-4930), whoever asks, forced or not: Stripe cannot upgrade an
+	// account no person holds. Decided on the locked row, and the UPDATE
+	// below re-checks it in its WHERE clause.
+	if heldUnclaimed != "" {
+		return PlanWriteResult{}, ErrAccountUnclaimed
 	}
 
 	// A manual write fences Stripe writes already in flight (BUG-3356): it
@@ -701,7 +733,7 @@ func (s *Store) SetUserPlan(userID string, w PlanWrite) (PlanWriteResult, error)
 		           ELSE plan_revision END,
 		       plan_subscription_id = CASE WHEN CAST(? AS BIGINT) > 0 THEN ? ELSE plan_subscription_id END,
 		       plan_upgraded_at = CASE WHEN ? <> '' THEN ? ELSE plan_upgraded_at END
-		WHERE id = ? AND (? = 1 OR ? <> 'free' OR plan IN ('', 'free') OR plan_source = ?)
+		WHERE id = ? AND unclaimed_until IS NULL AND (? = 1 OR ? <> 'free' OR plan IN ('', 'free') OR plan_source = ?)
 		  AND (CAST(? AS BIGINT) = 0 OR CAST(? AS BIGINT) > plan_revision)`),
 		w.Plan, w.ExpiresAt, w.Source, now(),
 		w.Revision, w.Revision, fence, fence,

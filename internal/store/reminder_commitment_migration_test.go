@@ -29,8 +29,9 @@ func reminderMigrationStore(t *testing.T, pg bool) (*Store, string, string) {
 		// Bundle cases use current workspace APIs while testing the old reminder schema.
 		// 189 because current resolve, agenda and bundle code reads and writes the
 		// occurrence role snapshot columns (TASK-4714). 190 because the user
-		// reads select users.day_start_minute (TASK-4699).
-		for _, later := range []string{"187_workspace_slug_claims.sql", "189_occurrence_role_offsets.sql", "190_user_day_start.sql"} {
+		// reads select users.day_start_minute (TASK-4699), and 197 for
+		// users.unclaimed_until (TASK-4930).
+		for _, later := range []string{"187_workspace_slug_claims.sql", "189_occurrence_role_offsets.sql", "190_user_day_start.sql", "197_unclaimed_accounts.sql"} {
 			body, err := migrationsFS.ReadFile("migrations/" + later)
 			if err != nil {
 				t.Fatal(err)

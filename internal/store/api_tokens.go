@@ -71,6 +71,14 @@ func (s *Store) CreateAPIToken(userID string, input models.APITokenCreate, defau
 	if expiryDays > 0 {
 		expiresAt = time.Now().UTC().Add(time.Duration(expiryDays) * 24 * time.Hour).Format(time.RFC3339)
 	}
+	if at := resolveMintOptions(opts).expiresAt; !at.IsZero() {
+		if maxLifetimeDays > 0 {
+			if limit := time.Now().UTC().Add(time.Duration(maxLifetimeDays) * 24 * time.Hour); at.After(limit) {
+				at = limit
+			}
+		}
+		expiresAt = at.Format(time.RFC3339)
+	}
 
 	insert := `
 		INSERT INTO api_tokens (id, workspace_id, user_id, name, token_hash, prefix, scopes, expires_at, created_at)

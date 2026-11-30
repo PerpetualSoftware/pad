@@ -528,9 +528,9 @@ func (s *Server) handleCopyItem(w http.ResponseWriter, r *http.Request) {
 		// enforcePlanLimit's `if !s.cloudMode { return true }` gate, and
 		// forcing it on would apply free-tier item caps to self-hosted users
 		// whose plan row says "free".
-		EnforceItemLimit: s.cloudMode,
+		EnforceItemLimit: s.limitsApply(r),
 		// The storage cap, gated the same way (BUG-3653).
-		EnforceStorageLimit: s.cloudMode,
+		EnforceStorageLimit: s.limitsApply(r),
 
 		// DR-9's in-tx re-check, against the under-lock snapshots.
 		PreCheck: copyResourceInvariantPreCheck(copyAuthorizedResources{

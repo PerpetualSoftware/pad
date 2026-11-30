@@ -354,7 +354,7 @@ func (s *Server) handleTransformAttachment(w http.ResponseWriter, r *http.Reques
 	// rowless sweep's guards (BUG-3652): kept if another row or writer
 	// shares the content hash, deleted otherwise. If the check or the
 	// delete fails, the rowless sweep reclaims it after its grace.
-	if err := s.store.CreateAttachmentForLiveItem(row, s.workspaceLimitMintOpts()...); err != nil {
+	if err := s.store.CreateAttachmentForLiveItem(row, s.workspaceLimitMintOpts(r)...); err != nil {
 		s.reclaimRefusedBlob(r.Context(), dstStore, hash, storageKey)
 		// A transform output is a new top-level attachment, so it counts
 		// against the storage limit like an upload (TASK-3619).

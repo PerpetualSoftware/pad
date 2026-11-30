@@ -73,7 +73,7 @@ func (s *Server) handleCreateWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hook, err := s.store.CreateWebhook(workspaceID, input, s.workspaceLimitMintOpts()...)
+	hook, err := s.store.CreateWebhook(workspaceID, input, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
 		if writeStorePlanLimitError(w, r, err, "") {
 			return

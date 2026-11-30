@@ -128,7 +128,7 @@ func (s *Server) handleInviteMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An installed app's address is not a person to invite (TASK-3392).
-	if models.IsReservedAppEmail(input.Email) {
+	if models.IsReservedPrincipalEmail(input.Email) {
 		writeError(w, http.StatusBadRequest, "bad_request", "This address belongs to an installed app and cannot be invited")
 		return
 	}
@@ -585,7 +585,7 @@ func (s *Server) acceptInvitationCore(w http.ResponseWriter, r *http.Request, in
 	// cap is decided here, authoritatively, under the per-feature plan-limit
 	// key direct adds take. A refusal rolls the transaction back, so the
 	// invitation stays pending and can be accepted once there is room.
-	added, role, err := s.store.AcceptWorkspaceInvitation(inv.ID, inv.WorkspaceID, user.ID, inv.Role, s.workspaceLimitMintOpts()...)
+	added, role, err := s.store.AcceptWorkspaceInvitation(inv.ID, inv.WorkspaceID, user.ID, inv.Role, s.workspaceLimitMintOpts(r)...)
 	// Declined, replaced or cancelled after the door read it (BUG-2136): the
 	// store rolled the accept back, so this is the not-found every door gives
 	// an invitation that is gone. No reconcile: nothing was written.

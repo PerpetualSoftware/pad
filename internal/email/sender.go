@@ -10,10 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 )
 
@@ -148,6 +150,13 @@ func (s *Sender) SendAs(ctx context.Context, fromName, to, toName, subject, html
 
 // sendWith is the internal send implementation.
 func (s *Sender) sendWith(ctx context.Context, endpoint, fromAddr, fromName, to, toName, subject, html, plain string) error {
+	// A reserved-domain address (a bot principal's, an unclaimed account's)
+	// can never receive mail, and no person holds it: it is dropped here, the
+	// one door every send passes, and the send reports success (TASK-4930).
+	if models.IsReservedPrincipalEmail(to) {
+		slog.Debug("email: dropped a send to a reserved-domain recipient", "subject", subject)
+		return nil
+	}
 	s.mu.RLock()
 	apiKey := s.apiKey
 	client := s.client
