@@ -436,7 +436,7 @@ func TestClaimAgentSignup_PausesAgentInstructions(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, prev, _, broken, ok := seqStamp(meta)
-		if !ok || broken || got != seq || prev != it.Seq || !strings.Contains(meta, `"reason":"agent_claim"`) {
+		if !ok || broken || got != seq || prev != it.Seq || claimField(t, meta, "reason") != "agent_claim" {
 			t.Fatalf("activity %s", meta)
 		}
 	}
