@@ -2420,7 +2420,8 @@ const CmdhelpVersion = "0.1"
 // /agent-signup/claim-link remotely and `pad auth claim-link` on stdio. It is
 // a write, so pad_meta's readOnlyHint becomes false (destructiveHint stays
 // false). New structured code account_not_unclaimed, the same on both
-// transports. Instructions gain an Unclaimed account section.
+// transports. The pad_meta line in the instructions lists claim-link; an
+// unclaimed caller is told to use it by the bootstrap account directive.
 const ToolSurfaceVersion = "0.139"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

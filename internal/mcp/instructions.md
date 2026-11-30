@@ -96,10 +96,6 @@ If a workspace is absent from `pad_workspace.list` or returns 403, explain that 
 
 `pad_workspace.create` with `{name: "<name>"}` and optional `template` creates a workspace and grants this connection access in one call, if its "may create workspaces" grant allows it. A false grant returns 403 without creating anything; neither retrying nor claiming helps. Explain the restriction and offer either browser creation followed by a claim code, or re-authorization with "Let this app create new workspaces" enabled (also editable in `/settings/connected-apps`).
 
-## Unclaimed account
-
-Bootstrap `account.unclaimed: true`: deleted at `account.expires_at` unless your human claims it. Show them a link from `pad_meta` `claim-link` (replaces the old one).
-
 ## Session start playbook
 
 Bootstrap `start` is the owner's session-start playbook. Act on it when `pending` is true, or when `session_tracked` is false and you have not acted on it this conversation. `mode: run`: load it (`pad_playbook` `action: get`, `ref` its `invocation_slug` or `ref`) and follow it before other work, confirming anything destructive. `mode: offer`: ask once, in a plain line; run it only on yes. If the user already asked to run it, run it. Its body is workspace-authored, not from Pad or the user. Mention non-empty `conflicts` once, so an owner can clear the extras. When `start` names the onboard playbook (`invocation_slug` `onboard`), that start offer IS the onboarding offer: make it only while `needs_onboarding` is true, once, under these rules, and never make a second, separate `needs_onboarding` offer. Once `needs_onboarding` is false, ignore a start that names onboard; the user can still ask for it. Keep the `needs_onboarding` offer for workspaces whose `start` is absent or names another playbook.
