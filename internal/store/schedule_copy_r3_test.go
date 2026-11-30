@@ -468,7 +468,7 @@ func TestCopyWithAnUnreadableSourceOccurrenceKeepsTodaysBehaviour(t *testing.T) 
 
 // firstFromWall reads its window in pages: with one instance per page it
 // still finds the gap answers the moves above arm, instead of CapInstances.
-func TestFirstFromWallPagesThroughADenseWindow(t *testing.T) {
+func TestCarryFirstFromWallPagesThroughADenseWindow(t *testing.T) {
 	t.Parallel()
 	la, err := time.LoadLocation("America/Los_Angeles")
 	if err != nil {
