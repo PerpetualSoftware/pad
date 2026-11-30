@@ -261,21 +261,9 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	net := signupNet(ip)
-	now := time.Now().UTC()
-	if n, err := s.store.CountAgentSignupsFromNetSince(net, now.Add(-24*time.Hour)); err != nil {
-		writeInternalError(w, err)
-		return
-	} else if n >= agentSignupNetDailyCap {
-		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
-		return
-	}
-	hourlyCap := s.agentSignupIntSetting(settingAgentSignupHourlyCap, agentSignupDefaultHourlyCap)
-	if n, err := s.store.CountAgentSignupsSince(now.Add(-time.Hour)); err != nil {
-		writeInternalError(w, err)
-		return
-	} else if n >= hourlyCap {
-		w.Header().Set("Retry-After", "3600")
-		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
+	// An early, unlocked check refuses a capped caller before its body is
+	// read; the authoritative check is repeated under agentSignupMu below.
+	if s.agentSignupCapRefused(w, net, time.Now().UTC()) {
 		return
 	}
 
@@ -316,61 +304,8 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	lifetime := s.agentSignupLifetimeDays()
-	until := now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
-
-	user, err := s.store.CreateUnclaimedUser(name, until)
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	// Every later failure removes the account and what it owns.
-	rollback := func(step string, cause error) {
-		slog.Error("agent signup failed; removing the account", "step", step, "user_id", user.ID, "error", cause)
-		if derr := s.store.DeleteAccountAtomic(user.ID); derr != nil {
-			slog.Error("agent signup: rollback failed", "user_id", user.ID, "error", derr)
-		}
-		// Nothing should hold a connection to an account minted moments
-		// ago, but if anything does it re-checks now.
-		s.invalidateUserAccess(user.ID)
-		writeInternalError(w, cause)
-	}
-
-	ws, err := s.store.CreateWorkspace(models.WorkspaceCreate{Name: wsName, OwnerID: user.ID, Template: template, Source: "cli"},
-		store.WithPlanLimit())
-	if err != nil {
-		rollback("workspace", err)
-		return
-	}
-	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
-		rollback("seed", err)
-		return
-	}
-	if err := s.addOwnerOrCompensate("agent signup", ws.ID, ws.Slug, user.ID); err != nil {
-		rollback("owner", err)
-		return
-	}
-	s.finishWorkspaceMint(r, ws.ID)
-
-	tok, err := s.store.CreateAPIToken(user.ID, models.APITokenCreate{Name: "Agent signup", Scopes: `["*"]`, WorkspaceID: ws.ID},
-		0, 0, store.WithTokenExpiresAt(until), store.WithPlanLimit())
-	if err != nil {
-		rollback("token", err)
-		return
-	}
-
-	claimToken, claimCode, tokenHash, codeHash, err := newAgentClaimSecrets()
-	if err != nil {
-		rollback("secrets", err)
-		return
-	}
-	if err := s.store.InsertAgentSignup(store.AgentSignup{
-		UserID: user.ID, WorkspaceID: ws.ID, AgentName: name, Template: template,
-		ClaimTokenHash: tokenHash, ClaimCodeHash: codeHash, SignupNet: net,
-		UserAgent: cleanSignupText(requestUserAgent(r), agentSignupUserAgentMax),
-		CreatedAt: now, ExpiresAt: until,
-	}); err != nil {
-		rollback("signup row", err)
+	user, ws, tok, claimToken, claimCode, until, ok := s.provisionAgentSignup(w, r, net, name, template, wsName)
+	if !ok {
 		return
 	}
 
@@ -396,6 +331,105 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		out["terms_url"] = u
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// agentSignupCapRefused writes the refusal and reports true when net holds
+// its daily share of live signups or the hour's signups reached the cap.
+func (s *Server) agentSignupCapRefused(w http.ResponseWriter, net string, now time.Time) bool {
+	if n, err := s.store.CountAgentSignupsFromNetSince(net, now.Add(-24*time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return true
+	} else if n >= agentSignupNetDailyCap {
+		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
+		return true
+	}
+	hourlyCap := s.agentSignupIntSetting(settingAgentSignupHourlyCap, agentSignupDefaultHourlyCap)
+	if n, err := s.store.CountAgentSignupsSince(now.Add(-time.Hour)); err != nil {
+		writeInternalError(w, err)
+		return true
+	} else if n >= hourlyCap {
+		w.Header().Set("Retry-After", "3600")
+		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
+		return true
+	}
+	return false
+}
+
+// provisionAgentSignup re-checks the caps and creates the account, its
+// workspace, token and signup row, all under agentSignupMu so the row the
+// caps count is written before the next caller counts. On failure it has
+// written the response and rolled back, and ok is false. The lock is
+// released on every return.
+func (s *Server) provisionAgentSignup(w http.ResponseWriter, r *http.Request, net, name, template, wsName string) (user *models.User, ws *models.Workspace, tok *models.APITokenWithSecret, claimToken, claimCode string, until time.Time, ok bool) {
+	s.agentSignupMu.Lock()
+	defer s.agentSignupMu.Unlock()
+
+	now := time.Now().UTC()
+	if s.agentSignupCapRefused(w, net, now) {
+		return
+	}
+
+	lifetime := s.agentSignupLifetimeDays()
+	until = now.Add(time.Duration(lifetime) * 24 * time.Hour).Truncate(time.Second)
+
+	var err error
+	user, err = s.store.CreateUnclaimedUser(name, until)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	// Every later failure removes the account and what it owns.
+	rollback := func(step string, cause error) {
+		slog.Error("agent signup failed; removing the account", "step", step, "user_id", user.ID, "error", cause)
+		if derr := s.store.DeleteAccountAtomic(user.ID); derr != nil {
+			slog.Error("agent signup: rollback failed", "user_id", user.ID, "error", derr)
+		}
+		// Nothing should hold a connection to an account minted moments
+		// ago, but if anything does it re-checks now.
+		s.invalidateUserAccess(user.ID)
+		writeInternalError(w, cause)
+	}
+
+	ws, err = s.store.CreateWorkspace(models.WorkspaceCreate{Name: wsName, OwnerID: user.ID, Template: template, Source: "cli"},
+		store.WithPlanLimit())
+	if err != nil {
+		rollback("workspace", err)
+		return
+	}
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
+		rollback("seed", err)
+		return
+	}
+	if err := s.addOwnerOrCompensate("agent signup", ws.ID, ws.Slug, user.ID); err != nil {
+		rollback("owner", err)
+		return
+	}
+	s.finishWorkspaceMint(r, ws.ID)
+
+	tok, err = s.store.CreateAPIToken(user.ID, models.APITokenCreate{Name: "Agent signup", Scopes: `["*"]`, WorkspaceID: ws.ID},
+		0, 0, store.WithTokenExpiresAt(until), store.WithPlanLimit())
+	if err != nil {
+		rollback("token", err)
+		return
+	}
+
+	claimToken, claimCode, tokenHash, codeHash, err := newAgentClaimSecrets()
+	if err != nil {
+		rollback("secrets", err)
+		return
+	}
+	if err := s.store.InsertAgentSignup(store.AgentSignup{
+		UserID: user.ID, WorkspaceID: ws.ID, AgentName: name, Template: template,
+		ClaimTokenHash: tokenHash, ClaimCodeHash: codeHash, SignupNet: net,
+		UserAgent: cleanSignupText(requestUserAgent(r), agentSignupUserAgentMax),
+		CreatedAt: now, ExpiresAt: until,
+	}); err != nil {
+		rollback("signup row", err)
+		return
+	}
+
+	ok = true
+	return
 }
 
 // validateAgentSignupSetting checks an admin's value for an agent signup

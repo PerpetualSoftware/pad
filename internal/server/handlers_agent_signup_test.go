@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode"
@@ -412,6 +413,89 @@ func TestAgentSignup_GlobalCap(t *testing.T) {
 	if rr.Code != http.StatusServiceUnavailable || veErrorCode(rr) != "agent_signup_paused" || rr.Header().Get("Retry-After") != "3600" {
 		t.Fatalf("past the cap: %d %s Retry-After=%q", rr.Code, rr.Body.String(), rr.Header().Get("Retry-After"))
 	}
+}
+
+// agentSignupBurst fires one POST per address at once and returns the status
+// codes and error codes of the answers.
+func agentSignupBurst(srv *Server, addrs []string) (codes []int, errCodes []string) {
+	codes = make([]int, len(addrs))
+	errCodes = make([]string, len(addrs))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, a := range addrs {
+		wg.Add(1)
+		go func(i int, a string) {
+			defer wg.Done()
+			<-start
+			rr := agentSignupReq(srv, "POST", a, map[string]any{"agent_name": "C", "accept_terms": true}, nil)
+			codes[i] = rr.Code
+			if rr.Code != http.StatusCreated {
+				errCodes[i] = veErrorCode(rr)
+			}
+		}(i, a)
+	}
+	close(start)
+	wg.Wait()
+	return codes, errCodes
+}
+
+// TestAgentSignup_ConcurrentCapsHold: a burst of simultaneous signups cannot
+// overshoot the hourly cap or the per-network daily cap, because the counts
+// and the signup row that they read are taken under one lock.
+func TestAgentSignup_ConcurrentCapsHold(t *testing.T) {
+	t.Parallel()
+	t.Run("hourly", func(t *testing.T) {
+		t.Parallel()
+		srv := agentSignupServer(t)
+		const hourlyCap = 3
+		if err := srv.store.SetPlatformSetting("agent_signup_hourly_cap", itoa(hourlyCap)); err != nil {
+			t.Fatal(err)
+		}
+		// Distinct /24s, so neither the per-IP limiter nor the net cap
+		// refuses anything.
+		var addrs []string
+		for i := 1; i <= 10; i++ {
+			addrs = append(addrs, "10."+itoa(i)+".0.1:1")
+		}
+		codes, errCodes := agentSignupBurst(srv, addrs)
+		ok := 0
+		for i, c := range codes {
+			switch {
+			case c == http.StatusCreated:
+				ok++
+			case c == http.StatusServiceUnavailable && errCodes[i] == "agent_signup_paused":
+			default:
+				t.Errorf("%s: %d %q", addrs[i], c, errCodes[i])
+			}
+		}
+		if ok != hourlyCap {
+			t.Fatalf("created %d, want exactly %d (codes %v)", ok, hourlyCap, codes)
+		}
+	})
+	t.Run("net", func(t *testing.T) {
+		t.Parallel()
+		srv := agentSignupServer(t)
+		// Distinct addresses in one /24, so the per-IP limiter refuses
+		// nothing and the net cap is the binding one.
+		var addrs []string
+		for i := 1; i <= agentSignupNetDailyCap+6; i++ {
+			addrs = append(addrs, "198.18.7."+itoa(i)+":1")
+		}
+		codes, errCodes := agentSignupBurst(srv, addrs)
+		ok := 0
+		for i, c := range codes {
+			switch {
+			case c == http.StatusCreated:
+				ok++
+			case c == http.StatusTooManyRequests && errCodes[i] == "agent_signup_throttled":
+			default:
+				t.Errorf("%s: %d %q", addrs[i], c, errCodes[i])
+			}
+		}
+		if ok != agentSignupNetDailyCap {
+			t.Fatalf("created %d, want exactly %d (codes %v)", ok, agentSignupNetDailyCap, codes)
+		}
+	})
 }
 
 // TestAgentSignup_ThrottleKeysOnTrustedClientIP: the throttles and the stored
