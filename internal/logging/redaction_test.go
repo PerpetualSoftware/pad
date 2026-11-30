@@ -151,3 +151,15 @@ func TestRedactionHelpers(t *testing.T) {
 		t.Errorf("changed ordinary path: %q", got)
 	}
 }
+
+func TestAgentClaimRedaction(t *testing.T) {
+	if got := RedactPath("/claim/abc"); got != "/claim/REDACTED" {
+		t.Fatalf("claim path: %s", got)
+	}
+	if got := RedactQuery("redirect=%2Fclaim%2Fabc"); got != "redirect=%2Fclaim%2FREDACTED" {
+		t.Fatalf("claim redirect: %s", got)
+	}
+	if got := RedactPath("/items/x/claim"); got != "/items/x/claim" {
+		t.Fatalf("item claim changed: %s", got)
+	}
+}

@@ -279,7 +279,8 @@ func (s *Server) mcpBoundWrites(next http.Handler) http.Handler {
 			}
 		}()
 		if release != nil {
-			// A long-lived door ends with its credential (BUG-3837).
+			// Register for access kicks before entering the transport, so a
+			// claim or revocation also ends a stream before its next tick.
 			s.startMCPCredentialTick(ctx, r, cancel)
 		}
 		mw := newMCPStreamWriter(stream)

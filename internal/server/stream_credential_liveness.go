@@ -133,6 +133,9 @@ func (s *Server) credentialLiveness(r *http.Request) credentialLiveness {
 		if tok == nil || tok.Scopes != TokenScopesFromContext(r.Context()) {
 			return credentialInvalid
 		}
+		if u := currentUser(r); u != nil && tok.UserID != u.ID {
+			return credentialInvalid
+		}
 		return credentialValid
 
 	case authKindOAuth:

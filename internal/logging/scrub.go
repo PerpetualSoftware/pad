@@ -24,7 +24,7 @@ const maxScrubBytes = 64 << 10
 
 // The credential path prefixes, shared by RedactPath (which masks the whole
 // tail of a request path) and the text scrubber (which masks one segment).
-const credentialPathPrefix = `/(?:api/v1/(?:auth/cli/sessions|invitations|feeds/ics|s)|auth/cli|reset-password|verify-email|join|s)/`
+const credentialPathPrefix = `/(?:api/v1/(?:auth/cli/sessions|invitations|feeds/ics|s)|auth/cli|reset-password|verify-email|join|s|claim)/`
 
 var (
 	// scheme://userinfo@host: the userinfo is a credential whether or not it

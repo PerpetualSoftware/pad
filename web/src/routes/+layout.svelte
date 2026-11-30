@@ -82,6 +82,7 @@
 		|| page.url.pathname.startsWith('/join/')
 		|| page.url.pathname.startsWith('/auth/cli/')
 		|| page.url.pathname === '/activate'
+ || page.url.pathname.startsWith('/claim/')
 	);
 	let isSharePage = $derived(page.url.pathname.startsWith('/s/'));
 	let isConsolePage = $derived(isAccountShellPath(page.url.pathname));

@@ -476,6 +476,7 @@ func TestUnclaimedGate_RoutePolicyGolden(t *testing.T) {
 		"POST /api/v1/activate/lookup":  "session_required",
 		"POST /api/v1/activate/approve": "session_required",
 		"POST /api/v1/activate/deny":    "session_required",
+		"POST /api/v1/activate/claim":   "session_required",
 	}
 	// The rate limiters are not under test here, and a hundred requests in a
 	// burst would trip the per-user bucket first.

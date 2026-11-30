@@ -233,6 +233,8 @@ func TestBUG3982_CrossWorkspaceCopyRefused(t *testing.T) {
 // signedInFor. A route the gate admits that is not here fails the walk below;
 // that is how import-status was found.
 var pinnedAllowedGlobalRoutes = map[string]bool{
+	// The caller's own signup row only (TASK-4931).
+	"POST /api/v1/agent-signup/claim-link":             true,
 	"DELETE /api/v1/auth/tokens/{tokenID}":             true,
 	"GET /api/v1/agent-signup":                         true, // public discovery, reads nothing of the caller (TASK-4930)
 	"GET /api/v1/auth/check-username":                  true,
@@ -315,7 +317,7 @@ func TestBUG3982_EveryGlobalRouteRefusesAPinnedPAT(t *testing.T) {
 		rr := f.do(method, path, f.pinned, nil)
 		// Activation refuses every non-web credential before the pin gate.
 		switch key {
-		case "POST /api/v1/activate/lookup", "POST /api/v1/activate/approve", "POST /api/v1/activate/deny":
+		case "POST /api/v1/activate/claim", "POST /api/v1/activate/lookup", "POST /api/v1/activate/approve", "POST /api/v1/activate/deny":
 			if rr.Code != http.StatusUnauthorized || errorCode(t, rr) != "session_required" {
 				t.Errorf("%s: %d %s, want 401 session_required", key, rr.Code, rr.Body.String())
 			}

@@ -275,6 +275,7 @@ var commentWriteSites = map[string]commentWriteSite{
 	"internal/store/export.go:importWorkspace":                     {"BYPASS: imported history is never indexed; matches needsOthersComment (needs_snooze.go) (TASK-3917): a bundle's @handles name SOURCE-instance users", 1},
 	"internal/store/attachments_remap.go:writeRemapUnit":           {"BYPASS: rewrites only pad-attachment ids inside the body; it cannot add or remove an @-mention", 1},
 	"internal/store/users.go:eraseUserTxCtx":                       {"BYPASS: nulls comments.user_id (the author); mentions are keyed on the MENTIONED user, whose rows cascade when the user row goes", 1},
+	"internal/store/agent_claim.go:agentClaimRepoint":              {"BYPASS: moves comments.user_id (the author) from the unclaimed account to the claimer; the body is untouched and mentions are keyed on the MENTIONED user, so no mention row changes", 1},
 	"internal/store/workspace_purge.go:purgeWorkspaceChildDeletes": {"CASCADE: DELETE FROM comments in the purge table; the comment_id FK removes the rows", 1},
 	"internal/store/workspace_purge.go:purgeWorkspaceDataOnce":     {"BYPASS: 'detach comment parents' only nulls parent_id", 1},
 }

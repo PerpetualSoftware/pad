@@ -90,6 +90,8 @@ func signedInFor(r *http.Request, workspaceID string) *models.User {
 // the caller's own to-do feed, which already filters to the pinned workspace.
 func pinnedTokenExtraRoute(method, path string) bool {
 	switch path {
+	case "/api/v1/agent-signup/claim-link":
+		return method == http.MethodPost
 	case "/api/v1/me/needs",
 		"/api/v1/me/agents",
 		"/api/v1/me/agenda",

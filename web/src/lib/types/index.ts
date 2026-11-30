@@ -4496,3 +4496,25 @@ export interface CLIActivationLookup {
  created_at: string;
  expires_at: string;
 }
+
+/** Names are untrusted text chosen by the agent. Lookup does not consume a claim. */
+export interface AgentClaimLookup {
+ kind: 'agent_claim';
+ agent_name: string;
+ workspace_name: string;
+ item_count: number;
+ created_at: string;
+ expires_at: string;
+ paused_playbooks: number;
+ paused_conventions: number;
+ collections_reset: number;
+}
+export type ActivationLookup = CLIActivationLookup | AgentClaimLookup;
+export interface AgentClaimResult {
+ workspace_path: string;
+ workspace_slug: string;
+ kept_agent_access: boolean;
+ paused_playbooks: number;
+ paused_conventions: number;
+ collections_reset: number;
+}

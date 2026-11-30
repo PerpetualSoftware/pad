@@ -31,10 +31,15 @@ func (s *Server) startMCPCredentialTick(ctx context.Context, r *http.Request, en
 	if s.mcpCredentialRevalOverride > 0 {
 		interval = s.mcpCredentialRevalOverride
 	}
-	go s.runMCPCredentialTick(ctx, r, end, interval, revalFirstDelay(interval))
+	first := revalFirstDelay(interval)
+	kick, unregister := s.accessKicks().register(currentUserID(r), "")
+	go func() {
+		defer unregister()
+		s.runMCPCredentialTick(ctx, r, end, interval, first, kick)
+	}()
 }
 
-func (s *Server) runMCPCredentialTick(ctx context.Context, r *http.Request, end context.CancelFunc, interval, first time.Duration) {
+func (s *Server) runMCPCredentialTick(ctx context.Context, r *http.Request, end context.CancelFunc, interval, first time.Duration, kick <-chan struct{}) {
 	timer := time.NewTimer(first)
 	defer timer.Stop()
 	for {
@@ -42,6 +47,7 @@ func (s *Server) runMCPCredentialTick(ctx context.Context, r *http.Request, end 
 		case <-ctx.Done():
 			return
 		case <-timer.C:
+		case <-kick:
 		}
 		if ctx.Err() != nil {
 			return // the stream already ended; nothing to close

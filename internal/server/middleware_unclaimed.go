@@ -39,6 +39,8 @@ func writeAccountUnclaimed(w http.ResponseWriter, action string) {
 // workspaces, the slug rename (a rename claims a global slug), playbook
 // matching (a paid provider call), and every account change.
 var unclaimedAllowedRoutes = map[string]bool{
+	// The one account route an unclaimed account calls on purpose.
+	"POST /api/v1/agent-signup/claim-link": true,
 	// Ending the request or the account; harmless (an unclaimed account has
 	// no session, and delete-account needs one).
 	"POST /api/v1/auth/delete-account":                                                 true,

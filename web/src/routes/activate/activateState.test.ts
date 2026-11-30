@@ -18,3 +18,10 @@ describe('activation state', () => {
   expect(activateFailure(new Error('Offline'))).toEqual({state:'error',message:'Offline'});
  });
 });
+
+it('keeps the server plan-limit explanation', () => {
+ expect(activateFailure({code:'plan_limit_exceeded',message:'Nothing was claimed.'})).toEqual({state:'plan_limit_exceeded',message:'Nothing was claimed.'});
+});
+it('recognizes a browser session refusal', () => {
+ expect(activateFailure({code:'session_required'}).state).toBe('session_required');
+});
