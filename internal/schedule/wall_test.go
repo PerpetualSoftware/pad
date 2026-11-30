@@ -57,3 +57,80 @@ func TestWallStringRoundTrip(t *testing.T) {
 	}
 	_ = time.UTC
 }
+
+func TestWallBefore(t *testing.T) {
+	rows := []struct {
+		a, b string
+		want bool
+	}{
+		{"2025-03-09T02:30", "2025-03-09T03:00", true},
+		{"2025-03-09T03:00", "2025-03-09T02:30", false},
+		{"2025-03-09T02:30", "2025-03-09T02:30", false},
+		{"2025-03-09", "2025-03-09T00:00:01", true},
+		{"2025-03-09T23:59:59", "2025-03-10", true},
+	}
+	for _, r := range rows {
+		if got := mustWall(t, r.a).Before(mustWall(t, r.b)); got != r.want {
+			t.Errorf("%s.Before(%s) = %v, want %v", r.a, r.b, got, r.want)
+		}
+	}
+}
+
+func TestEarliestAndLatestInstant(t *testing.T) {
+	rows := []struct {
+		name, zone, wall, earliest, latest string
+	}{
+		{"ny-normal", "America/New_York", "2025-01-15T09:00", "2025-01-15T14:00:00Z", "2025-01-15T14:00:00Z"},
+		// A gap reading resolves after the gap (07:30Z), while 03:00, a later
+		// reading, resolves earlier (07:00Z): the earliest bound is below both.
+		{"ny-gap", "America/New_York", "2025-03-09T02:30", "2025-03-09T06:30:00Z", "2025-03-09T07:30:00Z"},
+		// An overlap reading resolves to its first instant (05:30Z); its second
+		// pass, 06:30Z, is the latest an earlier-or-equal reading can land.
+		{"ny-overlap", "America/New_York", "2025-11-02T01:30", "2025-11-02T05:30:00Z", "2025-11-02T06:30:00Z"},
+		{"utc", "UTC", "2025-03-09T02:30", "2025-03-09T02:30:00Z", "2025-03-09T02:30:00Z"},
+	}
+	for _, r := range rows {
+		loc := mustLoc(t, r.zone)
+		w := mustWall(t, r.wall)
+		if got := EarliestInstant(loc, w).Format(time.RFC3339); got != r.earliest {
+			t.Errorf("%s: EarliestInstant = %s, want %s", r.name, got, r.earliest)
+		}
+		if got := LatestInstant(loc, w).Format(time.RFC3339); got != r.latest {
+			t.Errorf("%s: LatestInstant = %s, want %s", r.name, got, r.latest)
+		}
+	}
+	w := mustWall(t, "2025-03-09T02:30")
+	if got := EarliestInstant(nil, w); !got.Equal(w.naive()) {
+		t.Errorf("EarliestInstant(nil) = %s, want the naive reading", got)
+	}
+	if got := LatestInstant(nil, w); !got.Equal(w.naive()) {
+		t.Errorf("LatestInstant(nil) = %s, want the naive reading", got)
+	}
+}
+
+// Every reading at or after w resolves no earlier than EarliestInstant(w), and
+// every reading at or before w no later than LatestInstant(w), minute by
+// minute across New York's 2025 gap and overlap.
+func TestEarliestAndLatestInstantBoundResolve(t *testing.T) {
+	ny := mustLoc(t, "America/New_York")
+	for _, day := range []string{"2025-03-09T00:00", "2025-11-02T00:00"} {
+		base := mustWall(t, day).naive()
+		var walls []Wall
+		for m := 0; m <= 5*60; m++ {
+			n := base.Add(time.Duration(m) * time.Minute)
+			walls = append(walls, Wall{Year: n.Year(), Month: n.Month(), Day: n.Day(), Hour: n.Hour(), Minute: n.Minute()})
+		}
+		for i, w := range walls {
+			lo, hi := EarliestInstant(ny, w), LatestInstant(ny, w)
+			for j, r := range walls {
+				at := Resolve(ny, r)
+				if j >= i && at.Before(lo) {
+					t.Fatalf("%s resolves to %s, before EarliestInstant(%s) = %s", r, at, w, lo)
+				}
+				if j <= i && at.After(hi) {
+					t.Fatalf("%s resolves to %s, after LatestInstant(%s) = %s", r, at, w, hi)
+				}
+			}
+		}
+	}
+}
