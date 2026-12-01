@@ -2767,6 +2767,56 @@ describe('ItemAttachmentStrip', () => {
 			expect(names.some((n) => n.includes('a1.png'))).toBe(false);
 		});
 
+		it('re-fetches once a list load already in flight settles without the restored row', async () => {
+			// The in-flight GET may predate the restore, so its response says nothing
+			// about the restored row: the refresh is owed, not dropped.
+			const load = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(load.promise);
+			mountStrip('item-a');
+			flushSync();
+			expect(listMock).toHaveBeenCalledTimes(1);
+
+			events.announceAttachmentRestored('ws', 'a1', 'item-a');
+			await settle();
+			// Still deferring to the in-flight load: no second request yet.
+			expect(listMock).toHaveBeenCalledTimes(1);
+
+			listMock.mockResolvedValue(response([att({ id: 'a1' }), att({ id: 'a2' })]));
+			load.resolve(response([att({ id: 'a2' })]));
+			await settle();
+			await settle();
+
+			expect(listMock).toHaveBeenCalledTimes(2);
+			const names = tiles().map((el) => el.getAttribute('aria-label') ?? '');
+			expect(names.some((n) => n.includes('a1.png'))).toBe(true);
+			expect(tiles()).toHaveLength(2);
+		});
+
+		it('lets a delete win over the owed follow-up refetch', async () => {
+			const load = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(load.promise);
+			mountStrip('item-a');
+			flushSync();
+
+			events.announceAttachmentRestored('ws', 'a1', 'item-a');
+			await settle();
+
+			const followUp = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(followUp.promise);
+			load.resolve(response([att({ id: 'a2' })]));
+			await settle();
+			expect(listMock).toHaveBeenCalledTimes(2);
+
+			// Deleted again while the follow-up GET is out.
+			broadcastDeletion('a1');
+			followUp.resolve(response([att({ id: 'a1' }), att({ id: 'a2' })]));
+			await settle();
+
+			const names = tiles().map((el) => el.getAttribute('aria-label') ?? '');
+			expect(names.some((n) => n.includes('a1.png'))).toBe(false);
+			expect(tiles()).toHaveLength(1);
+		});
+
 		it('ignores a restore for another item or another workspace', async () => {
 			await deleteFirstTile();
 			events.announceAttachmentRestored('ws', 'x9', 'item-b');

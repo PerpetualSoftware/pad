@@ -336,6 +336,15 @@
 		else loadsInFlightByView.set(key, n);
 	}
 
+	// View keys owed a restore refresh: an attachment Undo announced while a
+	// list() for that view was already in flight. That GET may have been issued
+	// BEFORE the restore and omit the row, so deferring to it would lose the
+	// tile; the load effect's `finally` runs `revalidateAfterRestore` once the
+	// LAST load for the key settles (success or failure), if that view is still
+	// current. Plain non-reactive state (Svelte self-write trap). Cleared on
+	// destroy so a load settling into a dead instance refetches nothing.
+	const restoreRefreshOwed = new Set<string>();
+
 	// Ids with a DELETE request outstanding — the optimistic-removal window
 	// (PLAN-2392 3c-iii U2 / TASK-2511). `deletedIds` is only latched AFTER the
 	// delete's API await (via the deletion bus's self-broadcast in
@@ -440,7 +449,8 @@
 			// (archive doesn't delete attachments), and superseding it would strand
 			// the strip empty if the revalidation then failed. Keyed
 			// by `req.key` so a stale prior-view load can't suppress a genuine
-			// restore of the current view.
+			// restore of the current view. An ATTACHMENT restore defers too, but
+			// is owed a refetch once this view's last load settles (see `finally`).
 			noteLoadStart(req.key);
 			// Ids the pending buffer ALREADY held when this request went out. A
 			// response can be authoritative about exactly these — the row existed
@@ -575,6 +585,18 @@
 				noteLoadEnd(req.key);
 				stopLoadingMarker();
 				if (!req.stale()) showLoading = false;
+				// Pay an owed attachment-restore refresh once no load for this view
+				// is left in flight. Not gated on `req.stale()`: a Retry issued
+				// before the restore may be the one superseding this load, and it
+				// can omit the row too. Only the live view gets it.
+				if (
+					req.key !== null &&
+					viewLoadsInFlight(req.key) === 0 &&
+					restoreRefreshOwed.delete(req.key) &&
+					view.key() === req.key
+				) {
+					void revalidateAfterRestore({ oweIfInFlight: false });
+				}
 			}
 		})();
 
@@ -598,6 +620,7 @@
 	// after the component is gone must not toast or write.
 	onDestroy(() => {
 		viewFence.invalidate();
+		restoreRefreshOwed.clear();
 	});
 
 	/**
@@ -662,16 +685,27 @@
 	 * a good list from before the archive, and degrading a refresh into a blocking
 	 * "Couldn't load" would be worse than keeping the slightly-stale-but-present
 	 * tiles. The next real load corrects it.
+	 *
+	 * Two callers, two behaviours when a load for THIS view is already in flight
+	 * (never superseded in either case — superseding it, then failing, would
+	 * strand the strip empty with no rows and no error/retry):
+	 *   - PARENT restore (`oweIfInFlight: false`): plain defer. Archive doesn't
+	 *     delete attachments, so the in-flight load already has the rows; skip,
+	 *     that load paints.
+	 *   - ATTACHMENT restore, i.e. a delete Undo (`oweIfInFlight: true`): the
+	 *     in-flight GET may predate the restore and omit the row, so the refresh
+	 *     is recorded as owed (`restoreRefreshOwed`) and run once that load
+	 *     settles, success or failure, if the view is still current. It then
+	 *     goes through every fence above, so a delete landing meanwhile wins.
 	 */
-	async function revalidateAfterRestore() {
-		// DEFER to a load already fetching THIS view. A restore
-		// is a refresh, and an in-flight load for this view — the mount fetch, a
-		// Retry — already returns the current list (archive doesn't delete
-		// attachments), so superseding it buys nothing and, if this revalidation
-		// then failed, would strand the strip empty with no rows and no
-		// error/retry. Keyed on the live view so a lingering stale prior-view load
-		// (no request abort) can't wrongly suppress this. Skip; that load paints.
-		if (viewLoadsInFlight(view.key()) > 0) return;
+	async function revalidateAfterRestore({ oweIfInFlight }: { oweIfInFlight: boolean }) {
+		// Keyed on the live view so a lingering stale prior-view load (no request
+		// abort) can't wrongly suppress or absorb this.
+		const liveKey = view.key();
+		if (viewLoadsInFlight(liveKey) > 0) {
+			if (oweIfInFlight && liveKey !== null) restoreRefreshOwed.add(liveKey);
+			return;
+		}
 		const req = loadFence.restart();
 		const { ws: reqWsSlug, item: reqItemId } = req.value;
 		if (!reqItemId || !reqWsSlug) return;
@@ -769,7 +803,7 @@
 			if (archived === prevArchived) return;
 			prevArchived = archived;
 			// Only restore (true→false) reconciles content; archive is a no-op.
-			if (!archived) void revalidateAfterRestore();
+			if (!archived) void revalidateAfterRestore({ oweIfInFlight: false });
 		});
 	});
 
@@ -828,7 +862,7 @@
 			if (!shown || !paint.isCurrent()) return;
 			if (event.workspaceSlug !== shown.value.ws || event.itemId !== shown.value.item) return;
 			deletedIds.delete(event.attachmentId);
-			void revalidateAfterRestore();
+			void revalidateAfterRestore({ oweIfInFlight: true });
 		});
 	});
 
