@@ -233,8 +233,14 @@ func TestAgentClaim_ClaimLinkRotation(t *testing.T) {
 	if rr.Code != 200 {
 		t.Fatalf("rotate %d %s", rr.Code, rr.Body.String())
 	}
-	var out struct{ Claim struct{ URL, Code string } }
+	var out struct {
+		Claim     struct{ URL, Code string }
+		Directive string
+	}
 	parseJSON(t, rr, &out)
+	if !strings.Contains(out.Directive, out.Claim.URL) || !strings.Contains(out.Directive, "purged 30 days later") {
+		t.Errorf("directive %q", out.Directive)
+	}
 	parts := strings.Split(out.Claim.URL, "/")
 	token := parts[len(parts)-1]
 	for _, body := range []any{map[string]string{"claim_token": f.secret}, map[string]string{"code": f.code}} {

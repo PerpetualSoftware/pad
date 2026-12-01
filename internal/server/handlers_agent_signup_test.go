@@ -239,6 +239,9 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 	if !strings.Contains(a.Directive, a.Claim.URL) || strings.Contains(a.Directive, "pad auth") {
 		t.Errorf("directive %q", a.Directive)
 	}
+	if !strings.Contains(a.Directive, "purged 30 days later") {
+		t.Errorf("directive does not name the default purge window: %q", a.Directive)
+	}
 	u, err := srv.store.GetUserByUsername(a.User.Username)
 	if err != nil || u == nil {
 		t.Fatalf("user: %v", err)
@@ -682,6 +685,9 @@ func TestBootstrap_UnclaimedAccountBlock(t *testing.T) {
 	if !strings.Contains(b.Account.Directive, "pad auth claim-link") || !strings.Contains(b.Account.Directive, "pad_meta") {
 		t.Errorf("the directive does not name the way to a fresh claim link: %q", b.Account.Directive)
 	}
+	if !strings.Contains(b.Account.Directive, "purged 30 days later") {
+		t.Errorf("the directive does not name the default purge window: %q", b.Account.Directive)
+	}
 
 	admin, _ := srv.store.GetUserByEmail("admin@agents.test")
 	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Human WS", OwnerID: admin.ID})
@@ -744,5 +750,54 @@ func TestAdminSettings_AgentSignupKeys(t *testing.T) {
 	}
 	if v, _ := srv.store.GetPlatformSetting("agent_signup_terms_url"); v != "https://example.com/terms" {
 		t.Errorf("terms_url = %q after the steps", v)
+	}
+}
+
+// TestAgentSignup_DirectivesFollowPurgeRetention: the signup, claim-link and
+// bootstrap directives state the purge window this server enforces, not a
+// fixed one.
+func TestAgentSignup_DirectivesFollowPurgeRetention(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		retention time.Duration
+		want      string
+	}{
+		{10 * 24 * time.Hour, "purged 10 days later"},
+		{24 * time.Hour, "purged 1 day later"},
+		{36 * time.Hour, "purged 36 hours later"},
+		{time.Hour, "purged 1 hour later"},
+		{90 * time.Minute, "purged 1 hour later"},
+		{time.Minute, "purged less than an hour later"},
+	} {
+		srv := agentSignupServer(t)
+		srv.SetWorkspacePurgeConfig(0, c.retention)
+		a := signUp(t, srv, "192.0.2.180:1")
+		if !strings.Contains(a.Directive, c.want) {
+			t.Errorf("retention %v: signup directive %q, want %q", c.retention, a.Directive, c.want)
+		}
+
+		rr := veDoBearer(srv, "GET", "/api/v1/workspaces/"+a.Workspace.Slug+"/agent/bootstrap", nil, a.Token)
+		var b struct {
+			Account *struct {
+				Directive string `json:"directive"`
+			} `json:"account"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &b); err != nil || rr.Code != http.StatusOK || b.Account == nil {
+			t.Fatalf("bootstrap: %d %s", rr.Code, rr.Body.String())
+		}
+		if !strings.Contains(b.Account.Directive, c.want) {
+			t.Errorf("retention %v: bootstrap directive %q, want %q", c.retention, b.Account.Directive, c.want)
+		}
+
+		rr = doRequestWithBearer(srv, "POST", "/api/v1/agent-signup/claim-link", a.Token, nil)
+		var l struct {
+			Directive string `json:"directive"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &l); err != nil || rr.Code != http.StatusOK {
+			t.Fatalf("claim-link: %d %s", rr.Code, rr.Body.String())
+		}
+		if !strings.Contains(l.Directive, c.want) {
+			t.Errorf("retention %v: claim-link directive %q, want %q", c.retention, l.Directive, c.want)
+		}
 	}
 }
