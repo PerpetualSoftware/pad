@@ -39,14 +39,15 @@
  * decision exists to close. (It was injected while this module and the
  * predicate were built in parallel; collapsed at integration.)
  *
- * Not here, deliberately: `state_generation` and Undo. This plan's delete
- * behaves exactly like today's tile delete; the generation token, the event
- * payload change and the Undo toast arrive together in PLAN-2411 across all
- * three entry points at once (DR-19).
+ * Undo: a confirmed delete (not a 404, which is someone else's) offers the
+ * shared Undo toast (`offerAttachmentUndo`), as the strip and Settings →
+ * Storage do, fenced on the user identity the DELETE was sent under.
  */
 
 import { api } from '$lib/api/client';
 import { announceAttachmentDeleted } from '$lib/attachments/events';
+import { offerAttachmentUndo } from '$lib/attachments/undo';
+import { authStore } from '$lib/stores/auth.svelte';
 import { canBrowserPreview } from '$lib/attachments/display';
 import { copyToClipboard } from '$lib/utils/clipboard';
 import type { ActionIconId } from '$lib/attachments/icons/index';
@@ -253,8 +254,14 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 			const ws = ctx.workspaceSlug;
 			const id = ctx.attachment.id;
 			const subject = { ...ctx.attachment };
+			// The USER too: a sign-out and a different sign-in while the
+			// confirmation is up moves neither the workspace nor the id, and the
+			// DELETE would go out on the new user's cookie for a deletion the
+			// previous user asked for.
+			const isSameIdentity = authStore.identityFence();
 
 			if (ctx.confirmDelete && !(await ctx.confirmDelete(subject))) return;
+			if (!isSameIdentity()) return;
 
 			// Re-check the gate on the way out of the confirmation: permission
 			// can be revoked while it is open (a pane being peeked closes the
@@ -281,6 +288,14 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 			// keeps showing an image the server no longer has.
 			announceAttachmentDeleted(ws, id);
 			ctx.onDeleted?.(id);
+			if (isSameIdentity()) {
+				offerAttachmentUndo({
+					workspaceSlug: ws,
+					attachmentId: id,
+					filename: subject.filename,
+					isSameIdentity,
+				});
+			}
 		},
 	} satisfies ButtonAttachmentAction,
 ];

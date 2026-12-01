@@ -2,7 +2,12 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, PadApiError } from '$lib/api/client';
-	import { announceAttachmentDeleted } from '$lib/attachments/events';
+	import {
+		announceAttachmentDeleted,
+		registerAttachmentRestoredListener,
+	} from '$lib/attachments/events';
+	import { offerAttachmentUndo } from '$lib/attachments/undo';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { invalidateAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
 	import type {
 		AttachmentListItem,
@@ -73,6 +78,12 @@
 		att: AttachmentListItem;
 		anchor: HTMLElement | null;
 		prompt: string;
+		/**
+		 * The user who opened the confirmation. A sign-out and a different
+		 * sign-in while it is up moves no workspace, so the paint fence passes;
+		 * this is what refuses the DELETE then.
+		 */
+		isSameIdentity: () => boolean;
 	} | null>(null);
 	const uid = $props.id();
 	const promptId = `storage-delete-note-${uid}`;
@@ -442,6 +453,7 @@
 			att,
 			anchor,
 			prompt: workspaceAttachmentDeletePrompt(att.filename),
+			isSameIdentity: authStore.identityFence(),
 		};
 	}
 
@@ -483,10 +495,11 @@
 		// 404 and the user sees a success and an "already deleted" for a single
 		// action.
 		if (deletingIds.has(pending.att.id)) return;
-		void handleDelete(pending.att);
+		if (!pending.isSameIdentity()) return;
+		void handleDelete(pending.att, pending.isSameIdentity);
 	}
 
-	async function handleDelete(att: AttachmentListItem) {
+	async function handleDelete(att: AttachmentListItem, isSameIdentity: () => boolean) {
 		// ENTRY fence (fence 3). The clicked row was painted for the workspace
 		// this tab has LOADED, which during the prop-update → effect-flush window
 		// is not necessarily the one `wsSlug` already names. Taking the workspace
@@ -531,7 +544,16 @@
 				if (paint.isCurrent() && !painted.changed()) await reload();
 				return;
 			}
-			toastStore.show(`Deleted ${displayFilenameIsolated(att.filename)}`, 'success');
+			// The confirmation with an Undo (a 404 below is someone else's delete,
+			// so it gets none). The Undo targets the workspace the DELETE did.
+			if (isSameIdentity()) {
+				offerAttachmentUndo({
+					workspaceSlug: reqWsSlug,
+					attachmentId: att.id,
+					filename: att.filename,
+					isSameIdentity,
+				});
+			}
 			await reload();
 		} catch (err) {
 			// A 404 is authoritative that the row is gone — the list was simply
@@ -561,6 +583,18 @@
 			deletingIds.delete(att.id);
 		}
 	}
+
+	// Undo of a delete (from here or any other surface): refetch the list and
+	// usage when the restore is in the workspace this tab is showing. The list
+	// shows the row only if the server returns it.
+	$effect(() => {
+		return registerAttachmentRestoredListener((event) => {
+			const shown = paint.painted();
+			if (!shown || !paint.isCurrent()) return;
+			if (event.workspaceSlug !== shown.value.ws) return;
+			void reload();
+		});
+	});
 
 	function gotoPrev() {
 		if (!canPrev) return;
