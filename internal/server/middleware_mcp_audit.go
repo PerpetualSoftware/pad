@@ -332,14 +332,8 @@ func (s *Server) MCPAuditLog(next http.Handler) http.Handler {
 		// in test builds) can't accidentally drop the audit row.
 		s.recordMCPCallMetrics(toolName, string(status), user.ID, time.Since(start), r, ww.Status())
 
-		// TASK-1120: session-id-keyed accounting for the
-		// pad_mcp_active_sessions gauge. Replaces the naive
-		// "tool==initialize → +1, method==DELETE → -1" logic that
-		// used to live in recordMCPCallMetrics — that path drifted
-		// upward on crashed clients. The tracker keys by Mcp-Session-Id
-		// and a periodic sweeper evicts stale entries past the TTL,
-		// so the gauge converges on reality even when clients vanish
-		// without a clean DELETE.
+		// TASK-1120: TTL trackers maintain pad_mcp_active_sessions for legacy
+		// session IDs and pad_mcp_active_stateless_callers for modern identities.
 		//
 		// Pulling the headers via closures (rather than passing the
 		// http.Header values) lets trackMCPSession be tested with
@@ -347,6 +341,7 @@ func (s *Server) MCPAuditLog(next http.Handler) http.Handler {
 		// full http.Request — the seam matches the helper's signature
 		// in middleware_mcp_session.go.
 		s.trackMCPSession(r.Header.Get, ww.Header().Get, r.Method, ww.Status())
+		s.trackMCPStatelessCaller(r.Header.Get, r.Method, ww.Status(), user.ID, kind, ref, snifferBytes)
 	})
 }
 
@@ -355,7 +350,7 @@ func (s *Server) MCPAuditLog(next http.Handler) http.Handler {
 // from MCPAuditLog so the audit hot path stays focused on its own
 // concerns and metrics maintenance touches one method.
 //
-// Session-gauge accounting moved to trackMCPSession in TASK-1120 —
+// Legacy session-gauge accounting moved to trackMCPSession in TASK-1120 —
 // the previous "tool==initialize → +1, method==DELETE → -1" logic
 // drifted upward on crashed clients. The tracker keys by
 // Mcp-Session-Id with a TTL sweeper, so the gauge converges on

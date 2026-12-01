@@ -52,6 +52,9 @@ func TestNew(t *testing.T) {
 	if m.MCPActiveSessions == nil {
 		t.Fatal("MCPActiveSessions should not be nil")
 	}
+	if m.MCPActiveStatelessCallers == nil {
+		t.Fatal("MCPActiveStatelessCallers should not be nil")
+	}
 	if m.OAuthFlowsTotal == nil {
 		t.Fatal("OAuthFlowsTotal should not be nil")
 	}
@@ -105,6 +108,7 @@ func TestMCPMetrics_IncrementsAndHistogramBuckets(t *testing.T) {
 	m.MCPActiveSessions.Inc()
 	m.MCPActiveSessions.Inc()
 	m.MCPActiveSessions.Dec()
+	m.MCPActiveStatelessCallers.Set(2)
 
 	families, err := m.Registry.Gather()
 	if err != nil {
@@ -116,6 +120,7 @@ func TestMCPMetrics_IncrementsAndHistogramBuckets(t *testing.T) {
 		"pad_mcp_tool_calls_total":           3,
 		"pad_mcp_authz_denials_total":        2,
 		"pad_mcp_active_sessions":            1,
+		"pad_mcp_active_stateless_callers":   2,
 		"pad_mcp_tool_call_duration_seconds": 2, // sample count
 	}
 	for _, f := range families {

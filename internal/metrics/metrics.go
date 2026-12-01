@@ -446,10 +446,11 @@ type Metrics struct {
 	// label and lean on the audit log for per-user forensics — the
 	// audit row already carries that data without a series-explosion
 	// risk.
-	MCPToolCallsTotal    *prometheus.CounterVec
-	MCPToolCallDuration  *prometheus.HistogramVec
-	MCPAuthzDenialsTotal *prometheus.CounterVec
-	MCPActiveSessions    prometheus.Gauge
+	MCPToolCallsTotal         *prometheus.CounterVec
+	MCPToolCallDuration       *prometheus.HistogramVec
+	MCPAuthzDenialsTotal      *prometheus.CounterVec
+	MCPActiveSessions         prometheus.Gauge
+	MCPActiveStatelessCallers prometheus.Gauge
 	// MCPPreAuthDeniedTotal counts /mcp requests refused BEFORE a caller
 	// was identified (PLAN-2310 DR-9, as amended on the plan): the
 	// measurement the DR-9 limits are revised from. Deliberately a
@@ -661,16 +662,15 @@ func New() *Metrics {
 		Help: "Total number of /mcp requests refused before a caller was identified, by reason (missing_token, invalid_token, rate_limited).",
 	}, []string{"reason"})
 
-	// mcp_active_sessions tracks Streamable HTTP sessions inferred
-	// from the JSON-RPC `initialize` method (open) and HTTP DELETE
-	// (close per MCP spec). Caveat: a session that drops without a
-	// DELETE (client crash, network blip) leaves the gauge inflated
-	// until the server restarts. Future work could add a TTL sweep
-	// keyed on session-id, but for v1 the simple +1/-1 signal is
-	// useful enough for alerting on anomalous session counts.
+	// Legacy sessions are keyed by session ID and evicted after the session TTL.
 	mcpActiveSessions := prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "pad_mcp_active_sessions",
 		Help: "Number of currently-open MCP Streamable HTTP sessions.",
+	})
+
+	mcpActiveStatelessCallers := prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "pad_mcp_active_stateless_callers",
+		Help: "Active MCP callers on the stateless (2026-07-28) protocol revision, keyed by user, token and declared client name, evicted after the session TTL.",
 	})
 
 	dbDeadlockRetriesTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -977,6 +977,7 @@ func New() *Metrics {
 		mcpPreAuthDeniedTotal,
 		mcpHTTPRequestsTotal,
 		mcpActiveSessions,
+		mcpActiveStatelessCallers,
 		contentWritesSupersededTotal,
 		contentWritesUnguardedTotal,
 		patchRefusalsTotal,
@@ -1042,6 +1043,7 @@ func New() *Metrics {
 		MCPPreAuthDeniedTotal:        mcpPreAuthDeniedTotal,
 		MCPHTTPRequestsTotal:         mcpHTTPRequestsTotal,
 		MCPActiveSessions:            mcpActiveSessions,
+		MCPActiveStatelessCallers:    mcpActiveStatelessCallers,
 		ContentWritesSupersededTotal: contentWritesSupersededTotal,
 		CollabWatermarkStampsTotal:   collabWatermarkStampsTotal,
 		ContentWritesUnguardedTotal:  contentWritesUnguardedTotal,
