@@ -1085,11 +1085,13 @@
 			&& published.authEpoch === authStore.identityEpoch;
 	});
 
+	const commitmentPanelMounted = $derived(item && itemMatchesRef && visibility.seenVisible);
 	const addDatePending = $derived.by(() => {
 		const published = commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null;
-		return !peeking && (!published || published.view === undefined
+		return !peeking && canEdit && commitmentPanelMounted && (!published
 			|| published.wsSlug !== wsSlug || published.itemSlug !== itemSlug || published.itemId !== item?.id
-			|| published.authEpoch !== authStore.identityEpoch);
+			|| published.authEpoch !== authStore.identityEpoch
+			|| (published.view === undefined && !published.failed));
 	});
 
 	// Drives BottomSheet vs popover branching for mobile-only surfaces on this
@@ -7082,8 +7084,10 @@
 					📎 {backlinksCount}
 				</button>
 			{/if}
-			<!-- TASK-4600: keep ⋯ last, reserving the Add date slot while the
-			     commitment read is pending so the button appearing shifts nothing.
+			<!-- TASK-4600 / BUG-4972: reserve the slot only for an editor while the
+			     read is pending, so the common no-date editor case never moves ⋯.
+			     An editor on an item that already has a date sees ⋯ move once when
+			     the read lands, at the same moment the When section appears.
 			     Both use the same box; the panel below owns the dialog. -->
 			{#if canAddDate}
 				<button class="action-btn add-date-btn" aria-label="Add date" title="Add date" onclick={() => { addDateOpen = true; }}>📅</button>
@@ -7332,7 +7336,7 @@
 			     the instant the ref changes. -->
 			{#key itemSlug}
 			<div class="fields-panel">
-				{#if item && itemMatchesRef && visibility.seenVisible}
+				{#if commitmentPanelMounted}
 					{#key identityKey}
 					{@const handedDown = identityKey}
 					<ItemCommitmentPanel {wsSlug} {itemSlug} {item} {collection}

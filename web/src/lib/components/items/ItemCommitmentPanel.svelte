@@ -96,7 +96,14 @@
   } catch (error) {
    if (!fresh()) return true;
    // The client preserves the server's not_found code (HTTP 404), not HTTP status.
-   if ((error as { code?: string })?.code !== 'not_found') { failed = true; return false; }
+   if ((error as { code?: string })?.code !== 'not_found') {
+    failed = true;
+    if (snapshot === target) {
+     snapshot = { ...target, view: undefined, editable: false, failed: true };
+     onSnapshot(snapshot);
+    }
+    return false;
+   }
   }
   // No commitment: the gates read confirms the item is still readable and says
   // whether this caller may add a date. Its failure is unavailable, not "no date".
@@ -110,6 +117,10 @@
   } catch {
    if (!fresh()) return true;
    failed = true;
+   if (snapshot === target) {
+    snapshot = { ...target, view: undefined, editable: false, failed: true };
+    onSnapshot(snapshot);
+   }
    return false;
   }
  }

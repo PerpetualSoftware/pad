@@ -1,7 +1,8 @@
 /**
- * The item header keeps overflow last and reserves the Add date slot while
- * the commitment read is pending, so showing Add date shifts nothing. It shows
- * only for the current identity's snapshot of this item with no commitment
+ * The item header keeps overflow last and reserves the Add date slot only for
+ * an editor while the mounted panel’s read is pending, so showing Add date
+ * shifts nothing. It shows only for the current identity's snapshot of this item
+ * with no commitment
  * and the server's editable hint, and it opens the panel's dialog through the
  * `addDateOpen` prop (the panel owns the dialog and every write).
  *
@@ -11,6 +12,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
+import { page } from '$app/state';
 import { finishBootstrap, resetBootstrap } from '../../../test/reactiveBootstrapMock.svelte';
 
 vi.mock('$lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
@@ -94,7 +96,7 @@ vi.mock('$lib/stores/localIndex.svelte', async () => {
 	};
 });
 vi.mock('$lib/stores/workspace.svelte', () => ({
-	workspaceStore: { canEditItem: () => true, get isOwner() { return true; }, setCurrent: vi.fn(async () => {}) },
+	workspaceStore: { canEditItem: vi.fn(() => true), get isOwner() { return true; }, setCurrent: vi.fn(async () => {}) },
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({
 	authStore: {
@@ -108,6 +110,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 import ItemDetail from './ItemDetail.svelte';
+import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { visibility } from '$lib/services/visibility.svelte';
 import type { ItemCommitmentSnapshot } from '$lib/commitment';
 
 type PanelProps = { onSnapshot: (s: ItemCommitmentSnapshot) => void; addDateOpen?: boolean; onAddDateClose?: () => void; readOnly?: boolean };
@@ -129,13 +133,13 @@ function panel(): PanelProps {
 	return all[all.length - 1];
 }
 
-async function mount(extra: Record<string, unknown> = {}) {
+async function mount(extra: Record<string, unknown> = {}, expectPanel = true) {
 	const r = render(ItemDetail, { props: { username: 'u', wsSlug: 'ws', collSlug: 'tasks', ref: 'i1', ...extra } });
 	await settle();
 	finishBootstrap();
 	await settle();
 	await waitFor(() => expect(r.container.querySelector('.meta-actions')).not.toBeNull());
-	await waitFor(() => expect(panels().length).toBeGreaterThan(0));
+	if (expectPanel) await waitFor(() => expect(panels().length).toBeGreaterThan(0));
 	return r;
 }
 
@@ -170,8 +174,12 @@ function pendingSlot(container: HTMLElement) {
 	return placeholder!;
 }
 
-beforeEach(() => { resetBootstrap(); sink.__stubProps = []; identity.listeners.length = 0; });
-afterEach(() => { cleanup(); delete sink.__stubProps; });
+beforeEach(() => {
+	resetBootstrap(); sink.__stubProps = []; identity.listeners.length = 0;
+	page.params = { username: 'u', workspace: 'ws' };
+	vi.mocked(workspaceStore.canEditItem).mockReturnValue(true);
+});
+afterEach(() => { cleanup(); delete sink.__stubProps; vi.restoreAllMocks(); visibility.resetSeenVisibleForTest(false); });
 
 describe('item header "+ Add date" (TASK-4600)', () => {
 	it('reserves the pending slot, then shows Add date immediately before the last overflow control', async () => {
@@ -214,9 +222,33 @@ describe('item header "+ Add date" (TASK-4600)', () => {
 		expect(panel().readOnly).toBe(true);
 	});
 
-	it('is hidden for a reader', async () => {
+	it('never reserves the slot for a reader, before or after the snapshot lands', async () => {
+		vi.mocked(workspaceStore.canEditItem).mockReturnValue(false);
 		const { container } = await mount();
+		expect(header(container).placeholder).toBeNull();
+		expect(addDate()).toBeNull();
+		await publish(snapshot({ view: undefined, editable: false }));
+		expect(header(container).placeholder).toBeNull();
+		expect(addDate()).toBeNull();
 		await publish(snapshot({ editable: false }));
+		expect(header(container).placeholder).toBeNull();
+		expect(addDate()).toBeNull();
+	});
+
+	it('drops the pending slot when an editor receives a failed snapshot', async () => {
+		const { container } = await mount();
+		pendingSlot(container);
+		await publish(snapshot({ view: undefined, editable: false, failed: true }));
+		expect(header(container).placeholder).toBeNull();
+		expect(addDate()).toBeNull();
+		expect(header(container).row.textContent).not.toContain('📅');
+	});
+
+	it('reserves no slot before a hidden tab mounts the commitment panel', async () => {
+		vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+		visibility.resetSeenVisibleForTest(true);
+		const { container } = await mount({}, false);
+		expect(panels()).toHaveLength(0);
 		expect(header(container).placeholder).toBeNull();
 		expect(addDate()).toBeNull();
 	});
