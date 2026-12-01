@@ -559,11 +559,9 @@ func translateResourceToAudience(r *http.Request, canonical string) (defaulted b
 		return false
 	}
 	if existing := r.Form["audience"]; len(existing) > 0 {
-		// Caller passed audience= — defer to it as canonical and
-		// leave both keys untouched. Audit-log noise about ambiguity
-		// (when both audience= AND resource= are sent and disagree)
-		// isn't worth the complexity for the v1 stub; if this becomes
-		// a real source of confusion we can warn here later.
+		// Leave both keys untouched. The authorize and decide handlers use
+		// audienceResourceConflict to refuse disagreeing pairs; equal pairs
+		// are served.
 		return false
 	}
 	if resources := r.Form["resource"]; len(resources) > 0 {
@@ -646,6 +644,33 @@ func (s *Server) noteResourceMissing(r *http.Request, endpoint string) {
 // allowed set as resource= by fosite's audience matching strategy.
 func isAudienceOnly(r *http.Request) bool {
 	return r != nil && r.Form != nil && len(r.Form["audience"]) > 0 && len(r.Form["resource"]) == 0
+}
+
+// audienceResourceConflict reports whether audience= and resource= name
+// different normalized sets. Call it before translateResourceToAudience.
+func audienceResourceConflict(r *http.Request) bool {
+	if r == nil || len(r.Form["audience"]) == 0 || len(r.Form["resource"]) == 0 {
+		return false
+	}
+	audiences := make(map[string]struct{})
+	for _, audience := range fosite.GetAudiences(r.Form) {
+		audiences[oauth.NormalizeAudience(audience)] = struct{}{}
+	}
+	resources := make(map[string]struct{})
+	for _, resource := range r.Form["resource"] {
+		if resource != "" {
+			resources[oauth.NormalizeAudience(resource)] = struct{}{}
+		}
+	}
+	if len(audiences) != len(resources) {
+		return true
+	}
+	for audience := range audiences {
+		if _, ok := resources[audience]; !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // noteAudienceOnly records an audience-only request at authorize or decide:
@@ -748,6 +773,7 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audienceOnly := isAudienceOnly(r)
+	targetConflict := audienceResourceConflict(r)
 	resourceMissing := translateResourceToAudience(r, s.oauthServer.AllowedAudience())
 	if resourceMissing {
 		s.noteResourceMissing(r, "authorize")
@@ -803,6 +829,11 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// TASK-3363 phase 2: no resource, no grant. Refused after fosite parsed
 	// the request, so the error reaches the client at its redirect_uri.
 	if resourceMissing {
+		s.recordOAuthFlow("failed")
+		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
+		return
+	}
+	if targetConflict {
 		s.recordOAuthFlow("failed")
 		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
 		return
@@ -978,6 +1009,7 @@ func (s *Server) handleOAuthAuthorizeDecide(w http.ResponseWriter, r *http.Reque
 
 	// RFC 8707 resource= → fosite audience=.
 	audienceOnly := isAudienceOnly(r)
+	targetConflict := audienceResourceConflict(r)
 	resourceMissing := translateResourceToAudience(r, s.oauthServer.AllowedAudience())
 	if resourceMissing {
 		s.noteResourceMissing(r, "decide")
@@ -1000,6 +1032,11 @@ func (s *Server) handleOAuthAuthorizeDecide(w http.ResponseWriter, r *http.Reque
 	// TASK-3363 phase 2, as at /authorize: the decide POST rebuilds the
 	// request from the consent form, so it is refused here too.
 	if resourceMissing {
+		s.recordOAuthFlow("failed")
+		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
+		return
+	}
+	if targetConflict {
 		s.recordOAuthFlow("failed")
 		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
 		return
