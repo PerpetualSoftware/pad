@@ -91,6 +91,17 @@ All configuration is via environment variables or a config file (`~/.pad/config.
 | `PAD_MODE` | `local` | Mode: `local`, `remote`, `cloud` |
 | `PAD_EXPORT_METADATA_MAX_BYTES` | `104857600` (100 MiB) | Shared maximum size in bytes for workspace export metadata (`pad-export.json` and `attachments/manifest.json`) on both export and import (plain JSON and tar.gz bundles). Exports exceeding this limit refuse with `422 export_too_large` before streaming; imports exceeding it refuse with `413 bundle_too_large`. |
 
+### Attachments
+
+Attachment files live in `PAD_DATA_DIR/attachments` in every storage mode, PostgreSQL included; the database holds only their metadata. Back the directory up with the database, as one unit ([backup.md](backup.md#attachment-files)). The orphan GC reclaims an attachment deleted longer ago than its grace period, and an upload never attached to an item (nor referenced from one) made longer ago than that; on the same sweep it deletes files no attachment row uses, once their file modification time is older than the grace.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PAD_ORPHAN_GC_INTERVAL` | `24h` | Time between orphan GC sweeps, as a Go duration (`1h`, `30m`). The first sweep runs one interval after the server starts. Unset, `0` or negative keeps the default; a value that does not parse is ignored with a warning. |
+| `PAD_ORPHAN_GC_GRACE` | `720h` (30 days) | How long the orphan GC waits before reclaiming a deleted or never-attached attachment and its file, as a Go duration (hours are the largest unit: 30 days is `720h`). Unset, `0` or negative keeps the default; a value that does not parse is ignored with a warning. A value below `15m` is raised to `15m`, with a warning. |
+
+The grace also sets the attachment restore window: a delete can be undone (`pad attachment restore`) until the grace less 15 minutes has passed, so 30 days less 15 minutes by default, and not at all when the grace is at its 15-minute floor. The window is computed from the current setting when the restore is asked for, so lowering the grace also shortens it for deletes already made.
+
 ### Database
 
 | Variable | Default | Description |

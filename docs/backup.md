@@ -29,9 +29,59 @@ identity; a restore without it does not. Losing or changing the encryption key
 changes server identity, and every pinned mobile connection refuses until it
 is removed and added again.
 
+## Attachment files
+
+The database holds attachment metadata, not the files. The files live in the
+`attachments` directory of the data directory (`PAD_DATA_DIR/attachments`, or
+next to `PAD_DB_PATH` when that is set; default `~/.pad/attachments`, `/data/attachments`
+in the Docker image), in every storage mode, PostgreSQL included. This
+directory is the only attachment storage backend. `pad db backup` and `pg_dump`
+do not include it.
+
+The database and the attachments directory are one backup unit: back them up
+together, at the same point, and restore them together. Restoring one without
+the other leaves them out of step:
+
+- **Database restored alone.** Rows come back for files that are no longer
+  there (deleted by the orphan GC, or never in the directory you kept). They
+  still list, but a download answers `404 blob_missing`. Files uploaded after
+  the backup have no row; the orphan GC deletes them once they are older than
+  its grace period.
+- **Attachments directory restored alone.** Files uploaded after the backup are
+  missing, so their live rows answer `404 blob_missing`. Files whose rows were
+  removed since come back as orphans with no row; the orphan GC deletes them
+  once their file modification time is older than the grace period. `tar` and
+  `rsync -a` preserve that time, so old files can go at the next sweep.
+
+The grace period and sweep interval are `PAD_ORPHAN_GC_GRACE` and
+`PAD_ORPHAN_GC_INTERVAL` ([deployment.md](deployment.md#attachments)).
+
+### What deleting an attachment reaches
+
+Deleting an attachment (`pad attachment delete`, `DELETE
+/workspaces/{ws}/attachments/{id}`, the `pad_attachment` MCP tool) marks the
+attachment and its thumbnails deleted at once. From then on the server no
+longer lists or serves them, and a browser that kept a copy must ask the
+server again before showing it (downloads are sent `Cache-Control: private,
+no-cache`; share pages `no-store`), so it gets the 404. After the grace period
+the orphan GC removes the rows and deletes the file, unless another attachment
+row still uses the same bytes (the same file uploaded again, or an item
+copied with its attachments), in which case the file stays for that row.
+
+A delete cannot reach copies outside the server's live storage:
+
+- files people or agents already downloaded or saved;
+- bytes a browser or client still holds in its cache (they are not shown
+  again without the server's say, but they are not erased);
+- workspace exports (`pad workspace export` bundles include attachment files);
+- database and attachment backups taken before the delete.
+
+Within the restore window (the grace period less 15 minutes) the delete can be
+undone with `pad attachment restore`.
+
 ## SQLite Backups
 
-SQLite stores everything in a single file (default: `~/.pad/pad.db`). The
+SQLite stores the database in a single file (default: `~/.pad/pad.db`). The
 canonical, online-safe way to back it up is `pad db backup`:
 
 ```bash
@@ -520,6 +570,7 @@ Monthly: Test restore procedure
 ### Disaster Recovery Checklist
 
 - [ ] Backups are being created on schedule
+- [ ] Each database backup has a matching attachments-directory backup, taken at the same point
 - [ ] Backups are stored off-site (different region/provider)
 - [ ] Restore procedure has been tested recently
 - [ ] Recovery time objective (RTO) is documented

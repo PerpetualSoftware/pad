@@ -240,7 +240,8 @@ before anything is removed. Asks for confirmation unless --yes is given. With
 attachment whose item is archived, and delete accepts it.
 
 A deleted attachment can be brought back with "pad attachment restore" until
-the restore window closes (30 days by default).
+the restore window closes: the server's orphan GC grace period (30 days by
+default) less 15 minutes.
 
 Every id is attempted: one that fails (not found, not permitted) is reported
 on stderr and does not stop the rest, and the command exits non-zero if any

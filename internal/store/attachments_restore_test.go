@@ -291,3 +291,60 @@ func TestRestoreAttachment_LimitCountsOnlyTheOriginal(t *testing.T) {
 		t.Fatalf("restore whose original fits exactly: %v", err)
 	}
 }
+
+// Restore enforces the workspace storage limit and nothing else: an app
+// install's attachment caps (AppAttachmentMaxFiles, AppAttachmentMaxBytes)
+// bound app uploads, not a restore. An install already at its file cap, in a
+// workspace under its storage limit, gets its deleted upload back.
+func TestRestoreAttachment_AppAtFileCapStillRestores(t *testing.T) {
+	t.Parallel()
+	f := newStorageFixture(t, "free")
+	install := insertTestInstall(t, f.s, f.wsID, "active", 1)
+
+	tx, err := f.s.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := now()
+	ids := make([]string, AppAttachmentMaxFiles+1)
+	for i := range ids {
+		ids[i] = newID()
+		if _, err := tx.Exec(f.s.q(`INSERT INTO attachments (id, workspace_id, item_id, uploaded_by, storage_key, content_hash,
+			mime_type, size_bytes, filename, created_at, filename_source, imported, via_app)
+			VALUES (?, ?, ?, ?, ?, ?, 'text/plain', 1, 'app.txt', ?, 'caller', 0, ?)`),
+			ids[i], f.wsID, f.itemID, f.owner.ID, "fs:"+ids[i], ids[i], ts, install); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	target := ids[0]
+	if err := f.s.SoftDeleteAttachment(f.wsID, target); err != nil {
+		t.Fatalf("SoftDeleteAttachment: %v", err)
+	}
+
+	liveAppFiles := func() int64 {
+		t.Helper()
+		var n int64
+		if err := f.s.db.QueryRow(f.s.q(`SELECT COUNT(*) FROM attachments
+			WHERE via_app = ? AND parent_id IS NULL AND deleted_at IS NULL`), install).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := liveAppFiles(); n != AppAttachmentMaxFiles {
+		t.Fatalf("install has %d live files before the restore, want its cap %d", n, AppAttachmentMaxFiles)
+	}
+
+	got, err := f.s.RestoreAttachment(f.wsID, target, withinWindow(), WithPlanLimit())
+	if err != nil {
+		t.Fatalf("restore with the install at its file cap: %v", err)
+	}
+	if got == nil || got.DeletedAt != nil {
+		t.Fatalf("returned row = %+v, want it live", got)
+	}
+	if n := liveAppFiles(); n != AppAttachmentMaxFiles+1 {
+		t.Fatalf("install has %d live files after the restore, want %d", n, AppAttachmentMaxFiles+1)
+	}
+}

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -566,5 +567,79 @@ func TestServerCapabilitiesAdvertisesAttachmentRestore(t *testing.T) {
 	}
 	if caps["attachment_restore"] != true {
 		t.Fatalf("attachment_restore = %v, want true", caps["attachment_restore"])
+	}
+}
+
+// On Pad Cloud the restore handler enforces the owner's storage limit only.
+// An app install already at its attachment file cap, in a workspace under
+// that limit, does not block restoring one of the install's deleted uploads.
+func TestRestoreAttachment_AppAtFileCapStillRestores(t *testing.T) {
+	t.Parallel()
+	srv, _ := testServerWithAttachments(t)
+	srv.cloudMode = true
+
+	owner := mkUser(t, srv, "restore-appcap-owner@test.com")
+	if _, err := srv.store.SetUserPlan(owner.ID, store.PlanWrite{Plan: "free", Source: store.PlanSourceManual, Force: true}); err != nil {
+		t.Fatalf("SetUserPlan: %v", err)
+	}
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "RestoreAppCap", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("AddWorkspaceMember: %v", err)
+	}
+	col, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Schema: `{"fields":[]}`})
+	if err != nil {
+		t.Fatalf("CreateCollection: %v", err)
+	}
+	item, err := srv.store.CreateItem(ws.ID, col.ID, models.ItemCreate{Title: "Holds app files", Fields: `{}`})
+	if err != nil {
+		t.Fatalf("CreateItem: %v", err)
+	}
+
+	db, d := srv.store.DB(), srv.store.D()
+	ts := time.Now().UTC().Format(time.RFC3339)
+	install := "restore-appcap-install"
+	if _, err := db.Exec(d.Rebind(`INSERT INTO app_installs (id, workspace_id, origin, state, auth_epoch, created_at, updated_at) VALUES (?, ?, ?, 'active', 1, ?, ?)`),
+		install, ws.ID, "https://app.example", ts, ts); err != nil {
+		t.Fatalf("insert install: %v", err)
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := ""
+	for i := int64(0); i <= store.AppAttachmentMaxFiles; i++ {
+		id := fmt.Sprintf("restore-appcap-%04d", i)
+		if target == "" {
+			target = id
+		}
+		if _, err := tx.Exec(d.Rebind(`INSERT INTO attachments (id, workspace_id, item_id, uploaded_by, storage_key, content_hash,
+			mime_type, size_bytes, filename, created_at, filename_source, imported, via_app)
+			VALUES (?, ?, ?, ?, ?, ?, 'text/plain', 1, 'app.txt', ?, 'caller', 0, ?)`),
+			id, ws.ID, item.ID, owner.ID, "fs:"+id, id, ts, install); err != nil {
+			t.Fatalf("seed app row: %v", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	tombstone(t, srv, ws.ID, target)
+
+	var live int64
+	if err := db.QueryRow(d.Rebind(`SELECT COUNT(*) FROM attachments WHERE via_app = ? AND parent_id IS NULL AND deleted_at IS NULL`), install).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if live != store.AppAttachmentMaxFiles {
+		t.Fatalf("install has %d live files before the restore, want its cap %d", live, store.AppAttachmentMaxFiles)
+	}
+
+	rr := restoreAsUser(srv, ws.ID, target, owner, "owner")
+	if rr.Code != http.StatusOK {
+		t.Fatalf("restore with the install at its file cap: status = %d, want 200; body = %s", rr.Code, rr.Body.String())
+	}
+	if isTombstoned(t, srv, target) {
+		t.Fatal("row still tombstoned after a 200")
 	}
 }
