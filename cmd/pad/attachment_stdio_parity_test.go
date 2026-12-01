@@ -80,6 +80,85 @@ func attachmentToolAction(t *testing.T, action string) mcp.ActionFn {
 	return nil
 }
 
+func TestAttachmentShowNotFound_StdioMatchesRemote(t *testing.T) {
+	t.Setenv(padHelperEnv, "1")
+	t.Setenv("HOME", t.TempDir()) // no real credentials or config reach the stub
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	root := newRootCmd()
+	doc := cmdhelp.Build(root, root, cmdhelp.Options{Binary: "pad", MaxDepth: -1})
+	ref := attachmentRefusals["not_found"]
+	srv := httptest.NewServer(refusingAttachmentServer(ref.status, ref.body))
+	defer srv.Close()
+	fn := attachmentToolAction(t, "show")
+
+	for _, variant := range []string{"", "thumb-sm"} {
+		name := variant
+		if name == "" {
+			name = "original"
+		}
+		t.Run(name, func(t *testing.T) {
+			input := map[string]any{"workspace": "ws", "attachment_id": "att-1"}
+			if variant != "" {
+				input["variant"] = variant
+			}
+			stdio := mcp.ActionEnv{Doc: doc, Workspace: mcp.NewWorkspaceState("ws"),
+				Dispatcher: &mcp.ExecDispatcher{Binary: bin}, RootFlags: map[string]string{"url": srv.URL}}
+			remote := mcp.ActionEnv{Doc: doc, Workspace: mcp.NewWorkspaceState("ws"),
+				Dispatcher: &mcp.HTTPHandlerDispatcher{Handler: srv.Config.Handler,
+					UserResolver: func(context.Context) *models.User { return &models.User{ID: "u-1"} }}}
+			for name, env := range map[string]mcp.ActionEnv{"stdio": stdio, "remote": remote} {
+				res, err := fn(context.Background(), input, env)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				e, ok := res.StructuredContent.(mcp.ErrorEnvelope)
+				if !ok {
+					t.Fatalf("%s should have been refused; got %T", name, res.StructuredContent)
+				}
+				if e.Error.Code != mcp.ErrNotFound {
+					t.Errorf("%s code = %q (message %q), want %q", name, e.Error.Code, e.Error.Message, mcp.ErrNotFound)
+				}
+			}
+		})
+	}
+}
+
+func TestAttachmentShowServerError_Stdio(t *testing.T) {
+	t.Setenv(padHelperEnv, "1")
+	t.Setenv("HOME", t.TempDir())
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	root := newRootCmd()
+	doc := cmdhelp.Build(root, root, cmdhelp.Options{Binary: "pad", MaxDepth: -1})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	env := mcp.ActionEnv{Doc: doc, Workspace: mcp.NewWorkspaceState("ws"),
+		Dispatcher: &mcp.ExecDispatcher{Binary: bin}, RootFlags: map[string]string{"url": srv.URL}}
+	res, err := attachmentToolAction(t, "show")(context.Background(),
+		map[string]any{"workspace": "ws", "attachment_id": "att-1"}, env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := res.StructuredContent.(mcp.ErrorEnvelope)
+	if !ok {
+		t.Fatalf("show should have been refused; got %T", res.StructuredContent)
+	}
+	if e.Error.Code != mcp.ErrServerError {
+		t.Errorf("stdio code = %q (message %q), want %q", e.Error.Code, e.Error.Message, mcp.ErrServerError)
+	}
+}
+
 func TestAttachmentWriteRefusals_StdioMatchesRemote(t *testing.T) {
 	t.Setenv(padHelperEnv, "1")
 	t.Setenv("HOME", t.TempDir()) // no real credentials or config reach the stub
@@ -148,9 +227,9 @@ func TestAttachmentWriteRefusals_StdioMatchesRemote(t *testing.T) {
 	}
 }
 
-// The marker is the attachment writes' alone: the same 404 and plan-limit
-// errors from any other command still reach the root writer unmarked.
-func TestAttachmentWriteMarker_OnlyForAttachmentWrites(t *testing.T) {
+// The marker is for single-id attachment show, delete or restore: the same
+// 404 and plan-limit errors from other commands reach the root writer unmarked.
+func TestAttachmentRefusalMarker_OnlyForAttachmentShowDeleteRestore(t *testing.T) {
 	notFound := &cli.APIError{Code: "not_found", Message: "Item not found", Status: http.StatusNotFound}
 	planLimit := &cli.APIError{Code: "plan_limit_exceeded", Message: "limit", Status: http.StatusForbidden,
 		Details: json.RawMessage(`{"feature":"storage_bytes","limit":1,"current":1,"plan":"free"}`)}
