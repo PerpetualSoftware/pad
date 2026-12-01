@@ -114,10 +114,10 @@ func writeRootStructuredError(w io.Writer, err error) {
 			return
 		}
 	}
-	// A single-id attachment delete or restore refused as not_found or
+	// A single-id attachment show, delete or restore refused as not_found or
 	// plan_limit_exceeded: the remote MCP transport reports both codes (with
 	// the plan limit's details), and without a marker stdio says server_error.
-	if apiErr, ok := attachmentWriteRefusal(err); ok {
+	if apiErr, ok := attachmentRefusal(err); ok {
 		if data, encodeErr := json.Marshal(map[string]any{"error": apiErr}); encodeErr == nil {
 			fmt.Fprintln(w, cli.StructuredErrorMarker+string(data))
 		}

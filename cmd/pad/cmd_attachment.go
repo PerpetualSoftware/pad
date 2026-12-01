@@ -188,7 +188,7 @@ func (t attachmentDeleteTarget) label() string {
 
 // attachmentBatchError is the error of a command that acted on several
 // attachment ids. With one id it is that id's own error, wrapped in an
-// attachmentWriteError that still unwraps to it, so an APIError keeps its code
+// attachmentRefusalError that still unwraps to it, so an APIError keeps its code
 // for the root's structured marker; with more it is a count, the per-id errors
 // having gone to stderr already.
 func attachmentBatchError(failed, total int, lastErr error, verb string) error {
@@ -196,29 +196,29 @@ func attachmentBatchError(failed, total int, lastErr error, verb string) error {
 		return nil
 	}
 	if total == 1 {
-		return &attachmentWriteError{err: lastErr}
+		return &attachmentRefusalError{err: lastErr}
 	}
 	return fmt.Errorf("%d of %d attachments failed to %s", failed, total, verb)
 }
 
-// attachmentWriteError is the error of a single-id attachment delete or
-// restore. The root error writer marks its not_found and plan_limit_exceeded
+// attachmentRefusalError is the error of a single-id attachment show, delete or restore.
+// The root error writer marks its not_found and plan_limit_exceeded
 // refusals, which it leaves unmarked for every other command, so the stdio MCP
 // transport reports the codes the remote one does.
-type attachmentWriteError struct{ err error }
+type attachmentRefusalError struct{ err error }
 
-func (e *attachmentWriteError) Error() string { return e.err.Error() }
-func (e *attachmentWriteError) Unwrap() error { return e.err }
+func (e *attachmentRefusalError) Error() string { return e.err.Error() }
+func (e *attachmentRefusalError) Unwrap() error { return e.err }
 
-// attachmentWriteRefusal returns the APIError of a single-id attachment
-// delete or restore that answered 404 not_found or 403 plan_limit_exceeded.
-func attachmentWriteRefusal(err error) (*cli.APIError, bool) {
-	var aw *attachmentWriteError
-	if !errors.As(err, &aw) {
+// attachmentRefusal returns the APIError of a single-id attachment
+// show, delete or restore that answered 404 not_found or 403 plan_limit_exceeded.
+func attachmentRefusal(err error) (*cli.APIError, bool) {
+	var refusal *attachmentRefusalError
+	if !errors.As(err, &refusal) {
 		return nil, false
 	}
 	var apiErr *cli.APIError
-	if !errors.As(aw.err, &apiErr) {
+	if !errors.As(refusal.err, &apiErr) {
 		return nil, false
 	}
 	if (apiErr.Status == http.StatusNotFound && apiErr.Code == "not_found") || apiErr.AsPlanLimit() != nil {
@@ -737,7 +737,7 @@ download before committing to it.`,
 
 			meta, err := client.HeadAttachment(ws, id, variantFlag)
 			if err != nil {
-				return err
+				return &attachmentRefusalError{err: cli.AttachmentNotFound(err, id, ws)}
 			}
 
 			if formatFlag == "json" {
