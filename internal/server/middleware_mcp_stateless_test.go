@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +13,139 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/metrics"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
+
+func TestTASK4969_StatelessCallerKeyIsBounded(t *testing.T) {
+	t.Parallel()
+	const prefix = `{"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":"`
+	const suffix = `"}}}}`
+	for _, direct := range []bool{true, false} {
+		t.Run(fmt.Sprintf("direct=%t", direct), func(t *testing.T) {
+			s := &Server{mcpAudit: newMCPAuditWriter(nil)}
+			s.startMCPSessionTracker()
+			t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+			nameSize := 64 * 1024
+			if !direct {
+				// Leave room for JSON framing within the middleware's body sniffer.
+				nameSize = mcpAuditBodyMaxBytes - len(prefix) - len(suffix)
+			}
+			body := prefix + strings.Repeat("x", nameSize) + suffix
+			for i := 0; i < 2; i++ {
+				if direct {
+					header := make(http.Header)
+					header.Set(mcp.HeaderProtocolVersion, "2026-07-28")
+					s.trackMCPStatelessCaller(header.Get, "POST", 200, "u", "pat", "t", []byte(body))
+				} else {
+					statelessCallerRequest(s, "2026-07-28", "POST", 200, "u", "pat", "t", body)
+				}
+				if got := s.mcpStatelessCallers.size(); got != 1 {
+					t.Fatalf("request %d: size=%d, want 1", i+1, got)
+				}
+			}
+			s.mcpStatelessCallers.mu.Lock()
+			defer s.mcpStatelessCallers.mu.Unlock()
+			for key := range s.mcpStatelessCallers.sessions {
+				if len(key) > 64 {
+					t.Errorf("stored key length=%d, want <=64 bytes", len(key))
+				}
+			}
+		})
+	}
+}
+
+func TestTASK4969_StatelessCallersCappedPerUser(t *testing.T) {
+	t.Parallel()
+	s := &Server{metrics: metrics.New(), mcpAudit: newMCPAuditWriter(nil)}
+	s.SetMCPSessionTrackerConfig(time.Hour, time.Hour)
+	s.startMCPSessionTracker()
+	t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+	tracker := s.mcpStatelessCallers
+	request := func(user string, name int) {
+		statelessCallerRequest(s, "2026-07-28", "POST", 200, user, "pat", "t",
+			fmt.Sprintf(`{"params":{"_meta":{"io.modelcontextprotocol/clientInfo":{"name":"client-%d"}}}}`, name))
+	}
+	check := func(want int) {
+		t.Helper()
+		if got := tracker.size(); got != want {
+			t.Fatalf("tracker size=%d, want %d", got, want)
+		}
+		if got := gaugeValueOrZero(t, s.metrics.MCPActiveStatelessCallers); got != float64(want) {
+			t.Errorf("stateless gauge=%v, tracker size=%d", got, want)
+		}
+	}
+	request("u", 0)
+	var firstKey string
+	tracker.mu.Lock()
+	for key := range tracker.sessions {
+		firstKey = key
+	}
+	tracker.mu.Unlock()
+	for i := 1; i < 32; i++ {
+		request("u", i)
+	}
+	check(32)
+	request("u", 32)
+	check(32)
+
+	old := time.Now().Add(-2 * time.Hour)
+	tracker.mu.Lock()
+	tracker.sessions[firstKey] = old
+	tracker.mu.Unlock()
+	request("u", 0)
+	tracker.mu.Lock()
+	refreshed := tracker.sessions[firstKey]
+	tracker.mu.Unlock()
+	if !refreshed.After(old) {
+		t.Fatal("existing entry was not refreshed at the per-user cap")
+	}
+	if n := tracker.sweep(); n != 0 {
+		t.Fatalf("sweep evicted %d refreshed entries, want 0", n)
+	}
+	check(32)
+
+	userKeys := make(map[string]bool)
+	tracker.mu.Lock()
+	for key := range tracker.sessions {
+		userKeys[key] = true
+	}
+	tracker.mu.Unlock()
+	request("v", 0)
+	check(33)
+	var otherKey string
+	tracker.mu.Lock()
+	for key := range tracker.sessions {
+		if !userKeys[key] {
+			otherKey = key
+		}
+	}
+	tracker.mu.Unlock()
+
+	// Eviction frees exactly one slot, even when repeated for an absent key.
+	tracker.evict(firstKey)
+	tracker.evict(firstKey)
+	check(32)
+	request("u", 32)
+	check(33)
+	request("u", 33)
+	check(33)
+
+	tracker.mu.Lock()
+	for key := range tracker.sessions {
+		if key != otherKey {
+			tracker.sessions[key] = old
+		}
+	}
+	tracker.mu.Unlock()
+	if n := tracker.sweep(); n != 32 {
+		t.Fatalf("sweep evicted=%d, want 32", n)
+	}
+	check(1)
+	for i := 100; i < 132; i++ {
+		request("u", i)
+	}
+	check(33)
+	request("u", 132)
+	check(33)
+}
 
 func TestServer_TrackMCPSession_ModernIgnoresSessionHeader(t *testing.T) {
 	t.Parallel()

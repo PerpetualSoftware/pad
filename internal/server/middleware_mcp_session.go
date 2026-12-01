@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -41,10 +42,13 @@ import (
 //
 //   - Two trackers per Server (legacy sessions and stateless callers), wired by
 //     startMCPSessionTracker. Cross-process aggregation is not in scope.
-//   - Maps can grow between sweeps as new session IDs or caller identities
-//     arrive; expired entries are removed within TTL + sweep interval.
+//   - Stateless caller keys are fixed-size SHA-256 digests of caller identities,
+//     with at most 32 entries per user. Legacy session IDs remain uncapped.
+//     Expired entries are removed within TTL + sweep interval.
 
 const (
+	mcpStatelessCallersPerUser = 32
+
 	// defaultMCPSessionTTL is the default eviction window. Conservative
 	// enough that a long-idle agent session (Claude Desktop sitting
 	// open overnight while the user is in meetings) doesn't get
@@ -60,11 +64,16 @@ const (
 )
 
 // mcpSessionTracker is the session lifecycle bookkeeper described
-// above. Field-level concurrency: mu guards sessions; ttl is
+// above. Field-level concurrency: mu guards sessions and group accounting; ttl is
 // immutable post-construction; stop is signalled-once via stopped.
 type mcpSessionTracker struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time
+
+	// Optional per-group cap, configured before use only for stateless callers.
+	maxPerGroup int
+	groups      map[string]string
+	groupCounts map[string]int
 
 	ttl      time.Duration
 	stop     chan struct{}
@@ -110,12 +119,26 @@ func newMCPSessionTracker(ttl time.Duration, onChange func(count int)) *mcpSessi
 // re-entrancy) and the deadlock is a clear failure mode rather than
 // silent metric corruption.
 func (t *mcpSessionTracker) touch(id string) {
+	t.touchGrouped("", id)
+}
+
+// touchGrouped applies the optional group cap to new entries. Existing entries
+// always refresh, including when the group is full. See touch for onChange's
+// lock-held callback contract.
+func (t *mcpSessionTracker) touchGrouped(group, id string) {
 	if id == "" {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	_, existed := t.sessions[id]
+	if !existed && t.maxPerGroup > 0 {
+		if t.groupCounts[group] >= t.maxPerGroup {
+			return
+		}
+		t.groups[id] = group
+		t.groupCounts[group]++
+	}
 	t.sessions[id] = time.Now().UTC()
 	if !existed && t.onChange != nil {
 		t.onChange(len(t.sessions))
@@ -132,9 +155,24 @@ func (t *mcpSessionTracker) evict(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	_, existed := t.sessions[id]
-	delete(t.sessions, id)
+	if existed {
+		t.removeLocked(id)
+	}
 	if existed && t.onChange != nil {
 		t.onChange(len(t.sessions))
+	}
+}
+
+// removeLocked removes an existing entry and frees its group slot. mu must be held.
+func (t *mcpSessionTracker) removeLocked(id string) {
+	delete(t.sessions, id)
+	if t.maxPerGroup > 0 {
+		group := t.groups[id]
+		delete(t.groups, id)
+		t.groupCounts[group]--
+		if t.groupCounts[group] == 0 {
+			delete(t.groupCounts, group)
+		}
 	}
 }
 
@@ -150,7 +188,7 @@ func (t *mcpSessionTracker) sweep() int {
 	var evicted int
 	for id, last := range t.sessions {
 		if last.Before(cutoff) {
-			delete(t.sessions, id)
+			t.removeLocked(id)
 			evicted++
 		}
 	}
@@ -240,6 +278,9 @@ func (s *Server) startMCPSessionTracker() {
 	}
 	s.mcpSessions = newMCPSessionTracker(s.mcpSessionTTL, onChange)
 	s.mcpStatelessCallers = newMCPSessionTracker(s.mcpSessionTTL, onStatelessChange)
+	s.mcpStatelessCallers.maxPerGroup = mcpStatelessCallersPerUser
+	s.mcpStatelessCallers.groups = make(map[string]string)
+	s.mcpStatelessCallers.groupCounts = make(map[string]int)
 	sweepInterval := s.mcpSessionSweepInterval
 	s.goAsync(func() {
 		s.mcpSessions.run(sweepInterval)
@@ -308,7 +349,8 @@ func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, meth
 	s.mcpSessions.touch(id)
 }
 
-// trackMCPStatelessCaller counts successful modern requests by caller identity.
+// trackMCPStatelessCaller counts successful modern requests by a SHA-256 digest
+// of caller identity, with entries capped per user at mcpStatelessCallersPerUser.
 // DELETE never creates or evicts a caller; inactivity expires it via the TTL.
 func (s *Server) trackMCPStatelessCaller(reqHeader func(string) string, method string, httpStatus int, userID, tokenKind, tokenRef string, body []byte) {
 	if s.mcpStatelessCallers == nil || !mcp.IsModernProtocol(reqHeader(mcp.HeaderProtocolVersion)) || method == http.MethodDelete {
@@ -317,8 +359,8 @@ func (s *Server) trackMCPStatelessCaller(reqHeader func(string) string, method s
 	if httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300) {
 		return
 	}
-	key := userID + "\x00" + tokenKind + "\x00" + tokenRef + "\x00" + mcpStatelessClientName(body)
-	s.mcpStatelessCallers.touch(key)
+	key := sha256.Sum256([]byte(userID + "\x00" + tokenKind + "\x00" + tokenRef + "\x00" + mcpStatelessClientName(body)))
+	s.mcpStatelessCallers.touchGrouped(userID, string(key[:]))
 }
 
 func mcpStatelessClientName(body []byte) string {
