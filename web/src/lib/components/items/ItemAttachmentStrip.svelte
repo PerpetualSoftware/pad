@@ -62,6 +62,7 @@
 		announceAttachmentDeleted,
 		notifyAttachmentSurfaceOpen,
 		registerAttachmentDeletionListener,
+		registerAttachmentRestoredListener,
 		registerAttachmentUploadListener,
 		// The surface set's image shape lives on the channel, not on the component
 		// (TASK-2431 / T4a) — one declaration for every producer. A type-only
@@ -69,6 +70,7 @@
 		type LightboxImage,
 	} from '$lib/attachments/events';
 	import { viewIdentity, createFence, createPaintFence } from '$lib/attachments/viewFence';
+	import { offerAttachmentUndo } from '$lib/attachments/undo';
 
 	interface Props {
 		wsSlug: string;
@@ -813,6 +815,23 @@
 		});
 	});
 
+	// Undo of a delete (announced by `offerAttachmentUndo` after the server's
+	// 200). Not a verdict: the tombstone comes off so the row CAN be repainted,
+	// and only the refetch below repaints it, if the server lists it. A delete
+	// landing while that refetch is out re-tombstones the id through the
+	// deletion listener above, and the response filter honours it.
+	// Scoped to the painted view: a row restored into another item, or another
+	// workspace, is not this strip's to show.
+	$effect(() => {
+		return registerAttachmentRestoredListener((event) => {
+			const shown = paint.painted();
+			if (!shown || !paint.isCurrent()) return;
+			if (event.workspaceSlug !== shown.value.ws || event.itemId !== shown.value.item) return;
+			deletedIds.delete(event.attachmentId);
+			void revalidateAfterRestore();
+		});
+	});
+
 	/**
 	 * Record a tombstone, shedding the oldest once past MAX_TOMBSTONES. A Set
 	 * iterates in insertion order, so the first entries out are the ones least
@@ -1175,6 +1194,18 @@
 			// already loaded never re-requests, so without this the body keeps
 			// showing a healthy image the server no longer has until reload.
 			announceAttachmentDeleted(reqWsSlug, att.id);
+			// Offer Undo for the delete WE made (a 404 below is someone else's, so
+			// it gets none), and only into the view it was made from, like every
+			// other toast here. The Undo itself targets the captured workspace and
+			// is fenced on the identity the DELETE was sent under.
+			if (isSameIdentity() && !req.stale()) {
+				offerAttachmentUndo({
+					workspaceSlug: reqWsSlug,
+					attachmentId: att.id,
+					filename: att.filename,
+					isSameIdentity,
+				});
+			}
 		} catch (err) {
 			// A 404 means it's ALREADY gone. The in-process deletion bus covers
 			// other surfaces in THIS tab, but not another user, another tab, or

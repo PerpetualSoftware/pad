@@ -22,6 +22,9 @@ const listMock =
 	vi.fn<(ws: string, filters: Record<string, unknown>) => Promise<AttachmentListResponse>>();
 const deleteMock = vi.fn<(ws: string, id: string) => Promise<void>>();
 const toastMock = vi.fn<(message: string, kind?: string) => void>();
+// Undo actions the strip's toasts carried, in order (the Undo-of-delete toast).
+const toastActions: Array<{ label: string; onAction: () => void }> = [];
+const restoreMock = vi.fn<(ws: string, id: string) => Promise<unknown>>();
 
 class FakeApiError extends Error {
 	code: string;
@@ -39,6 +42,7 @@ vi.mock('$lib/api/client', () => ({
 			downloadUrl: (ws: string, id: string, variant?: string) =>
 				`/api/v1/workspaces/${ws}/attachments/${id}${variant ? `?variant=${variant}` : ''}`,
 			delete: (ws: string, id: string) => deleteMock(ws, id),
+			restore: (ws: string, id: string) => restoreMock(ws, id),
 		},
 	},
 }));
@@ -105,7 +109,18 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 }));
 
 vi.mock('$lib/stores/toast.svelte', () => ({
-	toastStore: { show: (message: string, kind?: string) => toastMock(message, kind) },
+	toastStore: {
+		show: (
+			message: string,
+			kind?: string,
+			_duration?: number,
+			_link?: string,
+			action?: { label: string; onAction: () => void }
+		) => {
+			if (action) toastActions.push(action);
+			toastMock(message, kind);
+		},
+	},
 }));
 
 const { default: ItemAttachmentStrip } = await import('./ItemAttachmentStrip.svelte');
@@ -184,6 +199,8 @@ describe('ItemAttachmentStrip', () => {
 		deleteMock.mockReset();
 		deleteMock.mockResolvedValue(undefined);
 		toastMock.mockReset();
+		toastActions.length = 0;
+		restoreMock.mockReset();
 		notifyDeletedMock.mockReset();
 		invalidateMock.mockReset();
 		invalidateMetadataMock.mockReset();
@@ -1163,7 +1180,10 @@ describe('ItemAttachmentStrip', () => {
 
 		expect(deleteMock).toHaveBeenCalledWith('ws', 'a1');
 		expect(tiles()).toHaveLength(1);
-		expect(toastMock).not.toHaveBeenCalled();
+		// The only toast is the Undo offer for the confirmed delete.
+		expect(toastMock).toHaveBeenCalledOnce();
+		expect(toastMock).toHaveBeenCalledWith('Deleted ' + FSI + 'a1.png' + PDI, 'success');
+		expect(toastActions.map((a) => a.label)).toEqual(['Undo']);
 		// The confirmation goes with the row it was asking about.
 		expect(confirmPanel()).toBeNull();
 		// An <img> already painted in the editor never re-requests, so the
@@ -2671,6 +2691,86 @@ describe('ItemAttachmentStrip', () => {
 		expect(tiles()).toHaveLength(1);
 		expect(tiles()[0].getAttribute('aria-label')).toContain('a1.png');
 		expect(toastMock).toHaveBeenCalled();
+	});
+
+	// Undo of a delete: the strip offers it on a confirmed delete, and repaints
+	// the tile when the restore is announced, on the strength of its own list
+	// refetch (the announce is not a verdict).
+	describe('Undo of a delete', () => {
+		async function deleteFirstTile() {
+			listMock.mockResolvedValue(response([att({ id: 'a1' }), att({ id: 'a2' })]));
+			props.canDelete = true;
+			mountStrip('item-a');
+			await settle();
+			openConfirm(0);
+			clickConfirm();
+			await settle();
+			expect(tiles()).toHaveLength(1);
+			listMock.mockClear();
+		}
+
+		it('Undo restores the row and the strip repaints the tile with no reload', async () => {
+			await deleteFirstTile();
+			restoreMock.mockResolvedValue({ id: 'a1', item_id: 'item-a' });
+			listMock.mockResolvedValue(response([att({ id: 'a1' }), att({ id: 'a2' })]));
+
+			expect(toastActions).toHaveLength(1);
+			toastActions[0].onAction();
+			await settle();
+			await settle();
+
+			expect(restoreMock).toHaveBeenCalledWith('ws', 'a1');
+			expect(listMock).toHaveBeenCalledWith('ws', { item_id: 'item-a', limit: 50 });
+			const names = tiles().map((el) => el.getAttribute('aria-label') ?? '');
+			expect(names.some((n) => n.includes('a1.png'))).toBe(true);
+			expect(tiles()).toHaveLength(2);
+		});
+
+		it('offers no Undo when the delete 404s — nothing of ours to undo', async () => {
+			listMock.mockResolvedValue(response([att({ id: 'a1' })]));
+			deleteMock.mockRejectedValue(new FakeApiError('not_found'));
+			props.canDelete = true;
+			mountStrip('item-a');
+			await settle();
+			openConfirm();
+			clickConfirm();
+			await settle();
+			expect(toastActions).toHaveLength(0);
+		});
+
+		it('keeps the tile gone when the refetch does not return the row', async () => {
+			await deleteFirstTile();
+			listMock.mockResolvedValue(response([att({ id: 'a2' })]));
+			events.announceAttachmentRestored('ws', 'a1', 'item-a');
+			await settle();
+			expect(listMock).toHaveBeenCalled();
+			expect(tiles()).toHaveLength(1);
+		});
+
+		it('lets a delete that lands during the restore refetch win', async () => {
+			await deleteFirstTile();
+			const load = deferred<AttachmentListResponse>();
+			listMock.mockReturnValue(load.promise);
+			events.announceAttachmentRestored('ws', 'a1', 'item-a');
+			await settle();
+			expect(listMock).toHaveBeenCalledTimes(1);
+
+			// Deleted again (another pane, another tab's broadcast) while the GET is out.
+			broadcastDeletion('a1');
+			load.resolve(response([att({ id: 'a1' }), att({ id: 'a2' })]));
+			await settle();
+
+			const names = tiles().map((el) => el.getAttribute('aria-label') ?? '');
+			expect(names.some((n) => n.includes('a1.png'))).toBe(false);
+		});
+
+		it('ignores a restore for another item or another workspace', async () => {
+			await deleteFirstTile();
+			events.announceAttachmentRestored('ws', 'x9', 'item-b');
+			events.announceAttachmentRestored('ws2', 'a1', 'item-a');
+			await settle();
+			expect(listMock).not.toHaveBeenCalled();
+		});
 	});
 
 	// TASK-4195: a file name with a right-to-left override must be isolated
