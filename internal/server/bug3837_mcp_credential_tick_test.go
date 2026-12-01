@@ -125,6 +125,7 @@ func (f *bug3837Fixture) openRecorded(t *testing.T, scheme, bearer string, liste
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
 		req.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
+		req.Header.Set(mcp.HeaderMethod, string(mcp.MethodSubscriptionsListen))
 	}
 	req.Header.Set("Authorization", scheme+" "+bearer)
 	req.RemoteAddr = "192.0.2.1:1234"
