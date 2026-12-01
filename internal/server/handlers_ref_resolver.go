@@ -87,7 +87,7 @@ func (s *Server) handleResolveCrossWorkspaceRef(w http.ResponseWriter, r *http.R
 
 	// 3. Resolve the ref within the workspace. Both parsers canonicalize
 	// prefixes to uppercase. BUG-4119: a prefix miss resolves only through
-	// the item's durable collection-move history, never its number alone.
+	// immutable ref aliases or durable collection-move history, never its number alone.
 	prefix, number, ok := parseRefForRedirect(ref)
 	if !ok {
 		s.refResolverNotFound(w, r)
@@ -292,7 +292,7 @@ func (s *Server) resolverOwnerUsername(ws *models.Workspace) string {
 }
 
 // parseRefForRedirect splits a validated ref into its uppercase prefix and
-// number. GetItemByRef accepts exact refs and move-log-proven former refs
+// number. GetItemByRef accepts exact refs, immutable aliases and move-log-proven refs
 // (BUG-4119); redirect parsing does not provide a number-only escape hatch.
 func parseRefForRedirect(s string) (string, int, bool) {
 	up := strings.ToUpper(s)

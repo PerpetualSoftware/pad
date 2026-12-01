@@ -9,18 +9,24 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-// BUG-4119: a prefix miss needs the item's move log, not merely an absent
-// live collection. Prefix renames alone, deleted unrelated collections, and
-// foreign prefixes do not establish that the item belonged to that prefix.
+// A prefix miss needs a durable alias or move log, not merely an absent live
+// collection. Unrecorded renames, deleted unrelated collections and foreign
+// prefixes do not establish that the item belonged to that prefix.
 func TestRelationRefDoesNotResolveByNumberAcrossALivePrefix(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []string{"live", "renamed", "deleted", "foreign", "unknown", "exact"} {
+	for _, kind := range []string{"live", "renamed", "unrecorded_rename", "deleted", "foreign", "unknown", "exact"} {
 		t.Run(kind, func(t *testing.T) {
 			srv, wsSlug, ws, target := relationRefFixture(t)
 			ref := "CONVE-" + itemNumberOf(t, target)
 			switch kind {
 			case "renamed":
 				renamePrefix(t, srv, ws.ID, "secrets", "VAULT")
+				ref = target.Ref
+			case "unrecorded_rename":
+				// Model a rename predating alias recording, without inventing history.
+				if _, err := srv.store.DB().Exec(srv.store.D().Rebind(`UPDATE collections SET prefix = ? WHERE id = ?`), "VAULT", target.CollectionID); err != nil {
+					t.Fatal(err)
+				}
 				ref = target.Ref
 			case "deleted":
 				archive := mustSchemaCollection(t, srv, ws.ID, "Archive", `{"fields":[]}`)
@@ -41,9 +47,9 @@ func TestRelationRefDoesNotResolveByNumberAcrossALivePrefix(t *testing.T) {
 				ref = target.Ref
 			}
 			code, blob := createConventionWithRole(t, srv, wsSlug, ws, ref)
-			if kind == "exact" {
+			if kind == "exact" || kind == "renamed" {
 				if code != http.StatusCreated || blob["role"] != target.ID {
-					t.Fatalf("exact relation: %d %v", code, blob)
+					t.Fatalf("proven relation: %d %v", code, blob)
 				}
 			} else if code != http.StatusBadRequest {
 				t.Fatalf("unproven ref %s: got %d, want 400", ref, code)

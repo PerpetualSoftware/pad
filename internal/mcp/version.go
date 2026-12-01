@@ -1459,10 +1459,11 @@ const CmdhelpVersion = "0.1"
 //
 //     Superseded by BUG-4119: all ref resolution, including GetItemByRef,
 //     relation fields, wiki links and cross-workspace backlinks, now requires
-//     an exact prefix or a move-log row for that item whose former
+//     an exact prefix, an immutable ref alias, or a move-log row whose former
 //     collection's CURRENT prefix matches. Deleted former collections count,
 //     and reuse of the prefix does not invalidate that provenance. An absent
-//     prefix alone, including after a prefix-only rename, proves nothing.
+//     prefix alone proves nothing. Aliases record refs at moves and prefix
+//     changes; earlier unrecorded history is never inferred.
 //     Parsed ref misses are terminal rather than falling through to slugs.
 //
 //     0.35 — BUG-3079. An injected schema DEFAULT now takes the same

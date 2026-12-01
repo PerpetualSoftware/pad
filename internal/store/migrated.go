@@ -231,6 +231,7 @@ var migratedRefusalTables = []string{
 	"workspace_members",
 	"workspace_invitations",
 	"item_collection_moves",
+	"item_ref_aliases",
 	"item_workspace_moves",
 }
 

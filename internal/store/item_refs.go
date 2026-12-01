@@ -9,9 +9,9 @@ import (
 // collection c. Workspace-unique numbers alone do not establish it (BUG-4119).
 const itemRefCurrentMatchSQL = `LOWER(r.target_ref) = LOWER(c.prefix || '-' || CAST(i.item_number AS TEXT))`
 
-// itemRefMatchesSQL also accepts durable move history. Former collections
-// deliberately include deleted rows; prefix reuse must not invalidate a moved
-// item's old ref. The CURRENT former prefix is used.
+// itemRefMatchesSQL also accepts immutable aliases and durable move history.
+// The move-log branch includes deleted former collections and uses their
+// CURRENT prefixes. Aliases preserve the prefix recorded when a ref departed.
 const itemRefMatchesSQL = `(` + itemRefCurrentMatchSQL + `
 	OR EXISTS (
 		SELECT 1 FROM item_collection_moves m
@@ -20,11 +20,15 @@ const itemRefMatchesSQL = `(` + itemRefCurrentMatchSQL + `
 		  AND old.workspace_id = i.workspace_id
 		  AND LOWER(r.target_ref) = LOWER(old.prefix || '-' || CAST(i.item_number AS TEXT))
 	)
+	OR EXISTS (SELECT 1 FROM item_ref_aliases a
+		WHERE a.workspace_id = i.workspace_id AND a.item_id = i.id
+		  AND a.item_number = i.item_number
+		  AND UPPER(r.target_ref) = UPPER(a.prefix || '-' || CAST(a.item_number AS TEXT)))
 )`
 
 // itemRefLookupSQL builds the one shared SELECT for both ordinary Queryer
 // callers and the app door's concrete *sql.Tx path. allowMoves=false omits
-// move history entirely for lowercase identifiers and include-deleted lookup.
+// history entirely for lowercase identifiers and include-deleted lookup.
 func itemRefLookupSQL(workspaceID, prefix string, number int, scope linkScope, includeDeleted, allowMoves bool) (string, []any) {
 	restrict, scopeArgs := scope.clause("i")
 	args := []any{fmt.Sprintf("%s-%d", prefix, number), workspaceID, number, includeDeleted}

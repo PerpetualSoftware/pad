@@ -702,7 +702,8 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	// transaction that read the OLD schema can commit its own relation hook
 	// after the reindex has run, leaving the index matching neither the old
 	// shape nor the new one. So the same workspace lock the
-	// migrations take is taken for a schema change too.
+	// migrations take is taken for a schema change too. Prefix updates also
+	// take it to serialize departing refs with item creation and moves.
 	//
 	// Gated rather than unconditional, and that is a cost decision as much as
 	// a correctness one: an icon or description edit changes nothing the index
@@ -722,7 +723,7 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	// write judged a no-op against the stale read would otherwise put bytes
 	// back without the lock an item write's schema compare relies on. The
 	// lock is cheap; the REINDEX is what the gate saves, and it stays gated.
-	if len(input.Migrations) > 0 || renaming || input.Schema != nil {
+	if len(input.Migrations) > 0 || renaming || input.Schema != nil || input.Prefix != nil {
 		if err := s.acquireWorkspaceSeqLock(tx, existing.WorkspaceID); err != nil {
 			return nil, err
 		}
@@ -738,7 +739,7 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	//
 	// This is the READ of the old slug; the ALLOCATION of the new one follows
 	// it, under the same locks (IDEA-2874, below).
-	reread := "SELECT updated_at, slug, schema, settings FROM collections WHERE id = ? AND deleted_at IS NULL"
+	reread := "SELECT updated_at, slug, schema, settings, prefix FROM collections WHERE id = ? AND deleted_at IS NULL"
 	if s.dialect.Driver() == DriverPostgres {
 		reread += " FOR UPDATE"
 	}
@@ -746,13 +747,38 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	var lockedSlug string
 	var lockedSchema string
 	var lockedSettings sql.NullString
-	rerr := tx.QueryRow(s.q(reread), id).Scan(&currentUpdatedAt, &lockedSlug, &lockedSchema, &lockedSettings)
+	var lockedPrefix string
+	rerr := tx.QueryRow(s.q(reread), id).Scan(&currentUpdatedAt, &lockedSlug, &lockedSchema, &lockedSettings, &lockedPrefix)
 	if rerr == sql.ErrNoRows {
 		// Deleted between the pre-tx GetCollection and here — treat as not-found.
 		return nil, nil
 	}
 	if rerr != nil {
 		return nil, fmt.Errorf("re-read collection under lock: %w", rerr)
+	}
+	// Preserve every departing ref, including archived items, before the
+	// prefix changes. The workspace lock excludes item creation and moves.
+	if input.Prefix != nil && *input.Prefix != lockedPrefix {
+		if _, err := tx.Exec(s.q(`INSERT INTO item_ref_aliases
+			(workspace_id, prefix, item_number, item_id, provenance, created_at)
+			SELECT workspace_id, UPPER(?), item_number, id, 'prefix_change', ?
+			FROM items WHERE collection_id = ? AND workspace_id = ? AND item_number IS NOT NULL
+			ON CONFLICT DO NOTHING`), lockedPrefix, ts, id, existing.WorkspaceID); err != nil {
+			return nil, fmt.Errorf("record prefix change aliases: %w", err)
+		}
+		// DO NOTHING is idempotent only for the same owner. A reservation
+		// owned by another item refuses the entire transaction.
+		var conflict bool
+		if err := tx.QueryRow(s.q(`SELECT EXISTS (
+			SELECT 1 FROM items i JOIN item_ref_aliases a
+			ON a.workspace_id = i.workspace_id AND a.prefix = UPPER(?) AND a.item_number = i.item_number
+			WHERE i.collection_id = ? AND i.workspace_id = ? AND a.item_id <> i.id
+		)`), lockedPrefix, id, existing.WorkspaceID).Scan(&conflict); err != nil {
+			return nil, fmt.Errorf("check prefix change alias owners: %w", err)
+		}
+		if conflict {
+			return nil, fmt.Errorf("prefix change ref alias is reserved by another item")
+		}
 	}
 	current := parseTime(currentUpdatedAt)
 

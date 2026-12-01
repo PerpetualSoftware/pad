@@ -953,8 +953,8 @@ func (s *Store) GetItemBySlug(workspaceID, slug string) (*models.Item, error) {
 }
 
 // GetItemByRef looks up a live item by PREFIX-NUMBER. A prefix miss resolves
-// only when the item's durable move log names a former collection whose
-// current prefix matches, including deleted collections (BUG-4119).
+// through an immutable ref alias or a durable move-log entry naming a former
+// collection whose current prefix matches, including deleted collections.
 func (s *Store) GetItemByRef(workspaceID, prefix string, number int) (*models.Item, error) {
 	id, err := s.itemRefIDQ(s.db, workspaceID, prefix, number, linkScope{}, false, true)
 	if err != nil || id == "" {
@@ -965,10 +965,10 @@ func (s *Store) GetItemByRef(workspaceID, prefix string, number int) (*models.It
 
 // ResolveItem tries UUID, then PREFIX-NUMBER ref, then an ordinary slug.
 // A current ref wins over a colliding slug, including lowercase typed refs.
-// Ref-shaped identifiers containing any uppercase rune may use move history;
+// Ref-shaped identifiers containing any uppercase rune may use ref history;
 // their misses are terminal so canonical refs cannot reach another item by slug.
 // With no uppercase rune, try only the exact current ref, then the exact,
-// case-sensitive slug. Never use move history or a number fallback (BUG-4119).
+// case-sensitive slug. Never use ref history or a number fallback (BUG-4119).
 func (s *Store) ResolveItem(workspaceID, identifier string) (*models.Item, error) {
 	// Try UUID lookup first (8-4-4-4-12 hex format)
 	if isUUID(identifier) {
@@ -6437,6 +6437,17 @@ func (s *Store) moveItemWithPreCheckOnce(
 	// client that cached the item in the collection it actually left, and
 	// cannot see the stale one, then never got the moved-out tombstone.
 	if targetCollectionID != preMove.CollectionID {
+		// Read the source prefix on tx while the workspace lock serializes
+		// moves with prefix changes. preMove supplies the locked item number.
+		var sourcePrefix string
+		if err := tx.QueryRow(s.q(`SELECT prefix FROM collections WHERE id = ? AND workspace_id = ?`), preMove.CollectionID, preMove.WorkspaceID).Scan(&sourcePrefix); err != nil {
+			return nil, fmt.Errorf("read pre-move prefix: %w", err)
+		}
+		if preMove.ItemNumber != nil {
+			if err := s.insertItemRefAliasTx(tx, preMove.WorkspaceID, sourcePrefix, *preMove.ItemNumber, itemID, "move"); err != nil {
+				return nil, err
+			}
+		}
 		var moveSeq int64
 		if err = tx.QueryRow(s.q(`SELECT seq FROM items WHERE id = ?`), itemID).Scan(&moveSeq); err != nil {
 			return nil, fmt.Errorf("read post-move seq: %w", err)
