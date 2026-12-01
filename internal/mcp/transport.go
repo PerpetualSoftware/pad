@@ -38,7 +38,7 @@ func NewRemoteTransport(srv *server.MCPServer, sessionIDs server.SessionIdManage
 		// it has no allowlist to configure. Rebinding is handled by pad
 		// instead: off cloud, requireConfiguredHost answers 421 to any Host
 		// that is not one of the configured MCP addresses, before auth
-		// on self-hosted installs. Cloud keeps its
+		// (PLAN-2310 DR-6), which is strictly stronger. Cloud keeps its
 		// behaviour, where every request is Bearer/OAuth authenticated.
 		server.WithDisableLocalhostProtection(true),
 	)

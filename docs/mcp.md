@@ -103,7 +103,7 @@ The remote transport serves **2026-07-28** alongside the legacy revisions **2025
 
 Modern requests are stateless: each carries its protocol version, client identity and capabilities in `_meta`, with the protocol version and method mirrored in the `Mcp-Protocol-Version` and `Mcp-Method` headers; named calls also mirror their tool, prompt or resource in `Mcp-Name`. The server issues no session id and ignores a supplied `Mcp-Session-Id`. Modern `GET` and `DELETE` requests return 405; `subscriptions/listen` uses the shared long-lived stream admission budget. List and read results retain the SDK cache defaults: `cacheScope: "private"`, `ttlMs: 0` (revalidate every time).
 
-`pad_mcp_active_sessions` tracks legacy sessions. `pad_mcp_active_stateless_callers` tracks recent modern callers separately, keyed by authenticated account, credential and declared client name, with a 30-minute idle window. It measures caller identities, not concurrent requests or connections.
+`pad_mcp_active_sessions` tracks legacy sessions. `pad_mcp_active_stateless_callers` tracks recent modern callers separately, keyed by authenticated account, credential and declared client name, with the same idle window as sessions (30 minutes by default, `PAD_MCP_SESSION_TTL`). It measures caller identities, not concurrent requests or connections.
 
 ## Remote caller identity
 
