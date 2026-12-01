@@ -129,16 +129,23 @@ test.describe('attachment lifecycle completeness — 3c-iii browser proof (TASK-
 		// response — while it is still alive. A page-side `fetch` (NOT the Playwright
 		// `request` fixture, whose separate API context Chromium's page cache never
 		// consults) warms the browser HTTP cache with the GET/HEAD handler's
-		// `Cache-Control: private, max-age=3600` 200. That warm 200 is exactly what a
-		// cache-RESPECTING probe would replay for the LATER 404 — so proving the
-		// navigation probe still sees the 404 is the cache-bypass proof. Assert the
-		// priming actually got a cacheable 200, or the leg's premise is silently vacuous.
+		// `Cache-Control: private, no-cache` 200 and its ETag. The browser keeps that
+		// 200 and must revalidate it before reuse, so the LATER probe has to reach the
+		// server and see the 404, never the warm 200. Assert the priming actually got
+		// a stored, revalidatable 200, or the leg's premise is silently vacuous.
 		const primed = await page.evaluate(async (url) => {
 			const r = await fetch(url, { method: 'HEAD', credentials: 'same-origin' });
-			return { status: r.status, cacheControl: r.headers.get('cache-control') };
+			return {
+				status: r.status,
+				cacheControl: r.headers.get('cache-control'),
+				etag: r.headers.get('etag')
+			};
 		}, attPath(arrival));
 		expect(primed.status, 'priming HEAD is a live 200').toBe(200);
-		expect(primed.cacheControl ?? '', 'the primed 200 is browser-cacheable').toContain('max-age');
+		expect(primed.cacheControl ?? '', 'the primed 200 is stored but revalidated').toBe(
+			'private, no-cache'
+		);
+		expect(primed.etag ?? '', 'the primed 200 carries a validator').not.toBe('');
 		// No 404 of `arrival` has been seen yet — it is still alive and, crucially,
 		// unprobed-since-reopen; the only 404 will come from the post-delete navigation.
 		expect(headArrival404, 'no 404 before the delete + reopen').toBe(0);

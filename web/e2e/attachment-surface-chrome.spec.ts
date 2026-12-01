@@ -357,7 +357,7 @@ test.describe('attachment viewer — 3c-i surface chrome (TASK-2484)', () => {
 		// size), so before T6 a strip open issued ZERO metadata HEADs. T6 forced one
 		// `no-store` HEAD of the OPENED entry; U3 forces one per (open, attachment)
 		// pair, so ARROWING to a not-yet-probed sibling revalidates it too — catching a
-		// cross-tab / background delete the browser's `max-age` HEAD cache would hide.
+		// cross-tab / background delete a cached HEAD would hide.
 		// Observable as the HEAD count: one on the open, one MORE when arrowing to a
 		// fresh entry, and a fresh probe on a reopen (a fresh nonce). (The complementary
 		// "arrowing BACK to an already-probed pair does NOT re-probe" is proven
