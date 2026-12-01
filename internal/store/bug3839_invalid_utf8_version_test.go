@@ -321,18 +321,6 @@ func seedExisting(t *testing.T, s *store.Store, pg bool, itemID, body string) (s
 	return body, true
 }
 
-// bug3839Unmade is a patch applied over a base it was not made from, valid
-// UTF-8 throughout, on which go-diff's PatchApply panics (found by the
-// BUG-3839 measurement; TestBUG3839_ApplyPatchOverAnotherValidBaseNeverPanics
-// is the population). The version walk applies a patch over another base
-// whenever it skips a row.
-var bug3839Unmade = struct{ from, to, base string }{"a\né+abb😀", "%a+a😀ab", "é😀ab😀+%"}
-
-// bug3839Mangled is the same kind of pair on which go-diff instead succeeds
-// and returns text that is not valid UTF-8 ("\x80"), from valid text (#2200
-// review r2).
-var bug3839Mangled = struct{ from, to, base string }{"b%é😀+a\na%b 😀", "%é", "a \né\n😀"}
-
 // seedDiffVersion replaces the item's history with one unhashed diff row.
 func seedDiffVersion(t *testing.T, s *store.Store, itemID, patch string) {
 	t.Helper()
@@ -345,18 +333,15 @@ func seedDiffVersion(t *testing.T, s *store.Store, itemID, patch string) {
 	}
 }
 
-// History (ListItemVersionsResolved) over a diff row whose patch go-diff
-// cannot apply: the current body is not valid UTF-8, or (both backends) the
-// patch was made from another base. The row reads as patch_failed instead of
-// panicking the request.
+// History (ListItemVersionsResolved) over a diff row whose current body is
+// not valid UTF-8. The walk reads the ApplyPatch refusal as patch_failed
+// instead of panicking the request.
 func TestBUG3839_ItemHistoryRefusesARowGoDiffCannotApply(t *testing.T) {
 	t.Parallel()
 	valid := bug3839Long("See the notes.")
 	for _, backend := range contentBackends() {
 		for _, sh := range []struct{ name, current, patch string }{
 			{"invalid_current", bug3839Long("See the\xe2\x82 notes."), bug3839Patch(t, bug3839Long("See notes."), valid)},
-			{"unmade_base", bug3839Unmade.base, bug3839Patch(t, bug3839Unmade.to, bug3839Unmade.from)},
-			{"mangled_result", bug3839Mangled.base, bug3839Patch(t, bug3839Mangled.to, bug3839Mangled.from)},
 		} {
 			t.Run(backend.name+"/"+sh.name, func(t *testing.T) {
 				s := backend.open(t)
@@ -378,15 +363,14 @@ func TestBUG3839_ItemHistoryRefusesARowGoDiffCannotApply(t *testing.T) {
 	}
 }
 
-// The legacy documents' walk (ListVersionsResolved) over the same rows.
+// The legacy documents' walk (ListVersionsResolved) reports a patch error
+// when the current body is not valid UTF-8.
 func TestBUG3839_DocumentHistoryRefusesARowGoDiffCannotApply(t *testing.T) {
 	t.Parallel()
 	valid := bug3839Long("See the notes.")
 	for _, backend := range contentBackends() {
 		for _, sh := range []struct{ name, current, patch string }{
 			{"invalid_current", bug3839Long("See the\xe2\x82 notes."), bug3839Patch(t, bug3839Long("See notes."), valid)},
-			{"unmade_base", bug3839Unmade.base, bug3839Patch(t, bug3839Unmade.to, bug3839Unmade.from)},
-			{"mangled_result", bug3839Mangled.base, bug3839Patch(t, bug3839Mangled.to, bug3839Mangled.from)},
 		} {
 			t.Run(backend.name+"/"+sh.name, func(t *testing.T) {
 				s := backend.open(t)
@@ -421,16 +405,14 @@ func TestBUG3839_DocumentHistoryRefusesARowGoDiffCannotApply(t *testing.T) {
 }
 
 // rebaseNewestVersionPatch (items.go) applies the newest version's patch to
-// the stored body before a throttled edit replaces it. When go-diff cannot
-// apply it, the edit lands and the row is left as it was.
+// the stored body before a throttled edit replaces it. When ApplyPatch
+// refuses the invalid UTF-8 base, the edit lands and the row is left as it was.
 func TestBUG3839_ThrottledEditOverARowGoDiffCannotApplyLeavesTheRow(t *testing.T) {
 	t.Parallel()
 	valid := bug3839Long("See the notes.")
 	for _, backend := range contentBackends() {
 		for _, sh := range []struct{ name, current, patch string }{
 			{"invalid_current", bug3839Long("See the\xe2\x82 notes."), bug3839Patch(t, bug3839Long("See notes."), valid)},
-			{"unmade_base", bug3839Unmade.base, bug3839Patch(t, bug3839Unmade.to, bug3839Unmade.from)},
-			{"mangled_result", bug3839Mangled.base, bug3839Patch(t, bug3839Mangled.to, bug3839Mangled.from)},
 		} {
 			t.Run(backend.name+"/"+sh.name, func(t *testing.T) {
 				s := backend.open(t)

@@ -13,6 +13,10 @@ import (
 
 var dmp = difflib.New()
 
+// go-diff 1.4.5 no longer fails on the BUG-3839 inputs. Inject an applier
+// in tests so the panic and invalid-result guards still exercise failures.
+var patchApplyFn = dmp.PatchApply
+
 // CreatePatch computes a compact patch that transforms oldText into newText.
 // The patch can be applied with ApplyPatch to recover newText from oldText.
 // Both texts must be valid UTF-8 (BUG-3839; see ReversePatch).
@@ -24,14 +28,11 @@ func CreatePatch(oldText, newText string) string {
 
 // ApplyPatch applies a patch to baseText to produce the target text.
 // Returns an error if the patch cannot be applied cleanly, or if the base or
-// the patch's text is not valid UTF-8: go-diff slices such text at offsets it
-// derives from runes, and panics or builds the wrong text (BUG-3839).
+// the patch's text is not valid UTF-8 (BUG-3839).
 //
-// go-diff also panics on valid text, when a patch is applied over a base it
-// was not made from and the base holds multi-byte runes (about 1.5% of such
-// pairs in the BUG-3839 measurement), or returns text that is not valid
-// UTF-8. The version walk does exactly that after it skips a row, so both
-// are errors here too.
+// go-diff up to 1.4.0 could panic or return invalid UTF-8 even on valid text
+// when applying a patch over another base, as a version walk does after
+// skipping a row. The guards stay as defence, tested with an injected applier.
 //
 // An empty patch returns baseText as it is, valid or not: it records a
 // version byte-identical to its base, and go-diff is never reached.
@@ -95,7 +96,7 @@ func patchApply(patches []difflib.Patch, base string) (result string, applied []
 			result, applied, err = "", nil, fmt.Errorf("go-diff panicked applying the patch: %v", r)
 		}
 	}()
-	result, applied = dmp.PatchApply(patches, base)
+	result, applied = patchApplyFn(patches, base)
 	return result, applied, nil
 }
 
@@ -119,19 +120,22 @@ func CreateReversePatch(oldText, newText string) string {
 	return CreatePatch(newText, oldText)
 }
 
-// ReversePatch is CreateReversePatch for text that may not be valid UTF-8
-// (BUG-3839). go-diff works on runes and slices the input at byte offsets it
-// derives from them, so invalid UTF-8 near an edit either panics (slice
-// bounds out of range) or yields a patch that does not reproduce oldText:
-// "hello world" -> "hello \xff world" reverse-applied to "hello d". ok is
-// false when either side is not valid UTF-8, and the caller stores the full
-// body instead. Never sanitize and diff: the version would then record a body
-// it does not hold.
+// ReversePatch is CreateReversePatch with UTF-8 and round-trip checks.
+// If either text is invalid UTF-8 (BUG-3839), or applying the patch does not
+// reproduce oldText, ok is false and the caller stores the full body instead.
+// go-diff 1.4.0 built unusable patches for about half of valid multi-byte pairs
+// in a fuzz; verification keeps a future regression from storing history that
+// cannot be reconstructed. Never sanitize and diff: that records another body.
 func ReversePatch(oldText, newText string) (patch string, ok bool) {
 	if !utf8.ValidString(oldText) || !utf8.ValidString(newText) {
 		return "", false
 	}
-	return CreatePatch(newText, oldText), true
+	patch = CreatePatch(newText, oldText)
+	got, err := ApplyPatch(newText, patch)
+	if err != nil || got != oldText {
+		return "", false
+	}
+	return patch, true
 }
 
 // FormatDiffSummary returns a human-readable summary of changes. Its "lines"
