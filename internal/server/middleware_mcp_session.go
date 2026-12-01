@@ -1,9 +1,13 @@
 package server
 
 import (
+	"encoding/json"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
+
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // MCP session tracker (PLAN-943 TASK-1120).
@@ -14,16 +18,18 @@ import (
 // session never emit the spec'd DELETE — the gauge was monotonically
 // non-decreasing under real-world failures.
 //
-// This tracker keeps an in-memory map keyed by the canonical
+// The legacy tracker keeps an in-memory map keyed by the canonical
 // `Mcp-Session-Id` header (set by mcp-go's StreamableHTTPServer on
 // every initialize response and echoed by the client on every
-// subsequent request). Every request that carries a session-id
+// subsequent legacy request). Every legacy request carrying a session-id
 // touches the entry's lastSeen; explicit DELETE evicts; and a
 // periodic sweeper evicts entries older than the configured TTL.
+// A second instance tracks modern callers by user, token and client name;
+// both instances use the same TTL and sweep interval.
 //
 // Gauge semantics:
 //
-//   - The active-sessions Prometheus gauge is set to len(sessions)
+//   - Each tracker's Prometheus gauge is set to len(sessions)
 //     by the onChange callback on every state-changing op. Set
 //     (not Inc/Dec) so concurrent observers always see a value
 //     consistent with the post-op map state — no possibility of
@@ -33,16 +39,10 @@ import (
 //
 // Bounds:
 //
-//   - One tracker per Server (see s.mcpSessions, wired by
-//     startMCPSessionTracker). Cross-process aggregation is not in
-//     scope; pad-cloud's Prometheus federates per-node series and
-//     the dashboard sums by job.
-//   - The map can grow unbounded between sweeps if a flood of
-//     sessions opens with no DELETE; bounded in practice by the
-//     OAuth token-issuance rate × the TTL window, which is
-//     sub-MB even pessimistically. If we ever see this become a
-//     real cap, the sweeper interval can be lowered without API
-//     impact.
+//   - Two trackers per Server (legacy sessions and stateless callers), wired by
+//     startMCPSessionTracker. Cross-process aggregation is not in scope.
+//   - Maps can grow between sweeps as new session IDs or caller identities
+//     arrive; expired entries are removed within TTL + sweep interval.
 
 const (
 	// defaultMCPSessionTTL is the default eviction window. Conservative
@@ -199,22 +199,22 @@ func (t *mcpSessionTracker) shutdown() {
 }
 
 // SetMCPSessionTrackerConfig stashes ttl + sweep-interval overrides
-// for the session tracker before it's started. Either may be 0 to
+// for both trackers before they are started. Either may be 0 to
 // keep the package default. Must be called before SetMCPTransport
-// (which spawns the tracker via startMCPSessionTracker); calling
-// after has no effect because the tracker reads these fields once
+// (which spawns the trackers via startMCPSessionTracker); calling
+// after has no effect because the trackers read these fields once
 // at construction time.
 //
 // Wired by cmd/pad from PAD_MCP_SESSION_TTL /
-// PAD_MCP_SESSION_SWEEP_INTERVAL so operators can tune the gauge's
+// PAD_MCP_SESSION_SWEEP_INTERVAL so operators can tune both gauges'
 // staleness floor without recompiling.
 func (s *Server) SetMCPSessionTrackerConfig(ttl, sweepInterval time.Duration) {
 	s.mcpSessionTTL = ttl
 	s.mcpSessionSweepInterval = sweepInterval
 }
 
-// startMCPSessionTracker constructs the tracker + spawns the sweep
-// goroutine. Called once at startup from SetMCPTransport (alongside
+// startMCPSessionTracker constructs both trackers and spawns their sweep
+// goroutines. Called once at startup from SetMCPTransport (alongside
 // startMCPAuditWriter). No-op if already started — supports the
 // test pattern where multiple Server instances over a shared store
 // would otherwise double-spawn.
@@ -226,27 +226,38 @@ func (s *Server) startMCPSessionTracker() {
 	if s.mcpSessions != nil {
 		return
 	}
-	onChange := func(int) {} // no-op default — replaced below if metrics are wired
+	onChange := func(int) {} // no-op defaults when metrics are not wired
+	onStatelessChange := func(int) {}
 	if s.metrics != nil {
+		statelessGauge := s.metrics.MCPActiveStatelessCallers
+		onStatelessChange = func(n int) {
+			statelessGauge.Set(float64(n))
+		}
 		gauge := s.metrics.MCPActiveSessions
 		onChange = func(n int) {
 			gauge.Set(float64(n))
 		}
 	}
 	s.mcpSessions = newMCPSessionTracker(s.mcpSessionTTL, onChange)
+	s.mcpStatelessCallers = newMCPSessionTracker(s.mcpSessionTTL, onStatelessChange)
 	sweepInterval := s.mcpSessionSweepInterval
 	s.goAsync(func() {
 		s.mcpSessions.run(sweepInterval)
 	})
+	s.goAsync(func() {
+		s.mcpStatelessCallers.run(sweepInterval)
+	})
 }
 
-// stopMCPSessionTracker signals the sweeper to exit. Called from
+// stopMCPSessionTracker signals both sweepers to exit. Called from
 // Server.Stop. Idempotent.
 func (s *Server) stopMCPSessionTracker() {
-	if s.mcpSessions == nil {
-		return
+	if s.mcpSessions != nil {
+		s.mcpSessions.shutdown()
 	}
-	s.mcpSessions.shutdown()
+	if s.mcpStatelessCallers != nil {
+		s.mcpStatelessCallers.shutdown()
+	}
 }
 
 // trackMCPSession is the per-request hook the audit middleware calls
@@ -270,35 +281,14 @@ func (s *Server) stopMCPSessionTracker() {
 //
 // No-op when the tracker isn't wired (selfhost / tests).
 //
-// ACCEPTED COST, RECORDED HERE BECAUSE THIS IS WHERE THE KEY IS CHOSEN
-// (TASK-2977). This gauge is keyed on a header the MCP protocol
-// DELETES: SEP-2567 removes session IDs in revision 2026-07-28, and a server
-// serving that revision never mints or echoes one. So in that era there is no
-// PROTOCOL-PROVIDED id for this to key on.
-//
-// Read trackMCPSession below before believing the stronger claim, which an
-// earlier draft of this comment made: the id falls back to the REQUEST header,
-// so a modern-era client that volunteers an Mcp-Session-Id anyway is still
-// tracked. The accurate statement is therefore not "that era is invisible" but
-// "the gauge stops depending on anything pad mints and starts depending on
-// whether clients keep sending a header the spec removed" — under-counting by a
-// margin nobody controls, in the direction that reads as quiet rather than as
-// breakage.
-//
-// It costs nothing today because pad's remote transport does not advertise that
-// revision: ServedProtocolVersions in internal/mcp restricts it to the
-// handshake era, and the gauge's observability is one of the two reasons stated
-// there. Named by path rather than as a symbol because it is not callable from
-// here — internal/mcp imports this package, not the other way round, which is
-// also why the transport is handed to the router as a plain http.Handler. The
-// obligation is on whoever opens that era — RE-KEY THIS GAUGE FIRST, on
-// something the modern era carries (the caller's identity plus a per-connection
-// value), because the era's arrival is exactly the moment a silently-flat gauge
-// would be read as "no MCP traffic" instead of "no measurement".
+// Modern requests are excluded from this gauge and counted by the stateless-
+// callers gauge using user + token + client name: that era has no per-connection
+// value. Two agents on one token with the same client name count once, an
+// accepted undercount.
 const mcpSessionIDHeader = "Mcp-Session-Id"
 
 func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, method string, httpStatus int) {
-	if s.mcpSessions == nil {
+	if mcp.IsModernProtocol(reqHeader(mcp.HeaderProtocolVersion)) || s.mcpSessions == nil {
 		return
 	}
 	id := respHeader(mcpSessionIDHeader)
@@ -316,4 +306,35 @@ func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, meth
 		return
 	}
 	s.mcpSessions.touch(id)
+}
+
+// trackMCPStatelessCaller counts successful modern requests by caller identity.
+// DELETE never creates or evicts a caller; inactivity expires it via the TTL.
+func (s *Server) trackMCPStatelessCaller(reqHeader func(string) string, method string, httpStatus int, userID, tokenKind, tokenRef string, body []byte) {
+	if s.mcpStatelessCallers == nil || !mcp.IsModernProtocol(reqHeader(mcp.HeaderProtocolVersion)) || method == http.MethodDelete {
+		return
+	}
+	if httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300) {
+		return
+	}
+	key := userID + "\x00" + tokenKind + "\x00" + tokenRef + "\x00" + mcpStatelessClientName(body)
+	s.mcpStatelessCallers.touch(key)
+}
+
+func mcpStatelessClientName(body []byte) string {
+	var request struct {
+		Params struct {
+			Meta map[string]json.RawMessage `json:"_meta"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(body, &request) != nil {
+		return ""
+	}
+	var clientInfo struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(request.Params.Meta[mcp.MetaKeyClientInfo], &clientInfo) != nil {
+		return ""
+	}
+	return clientInfo.Name
 }

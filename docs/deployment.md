@@ -1760,6 +1760,7 @@ Pad exposes Prometheus metrics at `/metrics` (unauthenticated). Key metrics:
 | `pad_http_requests_total` | counter | Total HTTP requests by method, path, status. A method outside the standard set (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE) is recorded as `OTHER`, so a caller cannot mint series by inventing methods |
 | `pad_http_request_duration_seconds` | histogram | Request latency |
 | `pad_http_response_size_bytes` | histogram | Response body sizes |
+| `pad_mcp_active_stateless_callers` | gauge | Active stateless MCP callers (2026-07-28), keyed by user, token and declared client name; evicted after the session TTL |
 | `pad_sse_connections_active` | gauge | Connections on the workspace activity stream (`/api/v1/events`) only |
 | `pad_stream_connections_active` | gauge | Held connections across **both** SSE endpoints and MCP's long-lived streams — the population the limits bound |
 | `pad_eventbus_publish_total` | counter | Events HANDED to the bus — attempts, not confirmed publishes. A failed publish is still counted here, and ALSO in `pad_eventbus_publish_failures_total` |

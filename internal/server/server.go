@@ -370,14 +370,15 @@ type Server struct {
 	// writer still work. See middleware_mcp_audit.go.
 	mcpAudit *mcpAuditWriter
 
-	// MCP session tracker (PLAN-943 TASK-1120). Replaces the naive
+	// MCP session and stateless-caller trackers (PLAN-943 TASK-1120). Replace the naive
 	// +1/-1 active-sessions accounting from TASK-961. Wired by
 	// startMCPSessionTracker (called from SetMCPTransport in cloud
 	// mode); shut down from Server.Stop alongside the audit writer.
-	// nil-safe: trackMCPSession + the gauge-update path both
+	// nil-safe: both tracking hooks and gauge-update paths
 	// nil-check so non-cloud builds + tests run without the tracker.
 	// See middleware_mcp_session.go.
 	mcpSessions             *mcpSessionTracker
+	mcpStatelessCallers     *mcpSessionTracker
 	mcpSessionTTL           time.Duration // 0 → defaultMCPSessionTTL
 	mcpSessionSweepInterval time.Duration // 0 → defaultMCPSessionSweepInterval
 
