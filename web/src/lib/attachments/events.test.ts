@@ -3,14 +3,18 @@ import type { AttachmentUploadResult } from '$lib/types';
 import { fetchAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
 import {
 	announceAttachmentParentRestored,
+	announceAttachmentRestored,
 	createAttachmentHostToken,
 	isAttachmentSurfaceEventForHost,
 	notifyAttachmentSurfaceOpen,
 	registerAttachmentSurfaceListener,
 	notifyAttachmentParentRestored,
 	registerAttachmentParentRestoredListener,
+	notifyAttachmentRestored,
+	registerAttachmentRestoredListener,
 	toUploadedAttachment,
 	type AttachmentParentRestoredEvent,
+	type AttachmentRestoredEvent,
 	type AttachmentSurfaceOpenEvent,
 	type LightboxImage,
 } from './events';
@@ -461,5 +465,87 @@ describe('parent-restore channel (BUG-2509)', () => {
 		} finally {
 			off();
 		}
+	});
+});
+
+describe('attachment-restore channel (Undo of a delete)', () => {
+	const url = (id: string) => `/api/v1/workspaces/ws/attachments/${id}`;
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('delivers workspace, attachment and item to subscribers and disposes cleanly', () => {
+		const seen: AttachmentRestoredEvent[] = [];
+		const off = registerAttachmentRestoredListener((e) => seen.push(e));
+		try {
+			notifyAttachmentRestored('ws', 'att-1', 'item-A');
+			notifyAttachmentRestored('ws', 'att-2');
+			expect(seen).toEqual([
+				{ workspaceSlug: 'ws', attachmentId: 'att-1', itemId: 'item-A' },
+				{ workspaceSlug: 'ws', attachmentId: 'att-2', itemId: null },
+			]);
+		} finally {
+			off();
+		}
+		notifyAttachmentRestored('ws', 'att-1', 'item-A');
+		expect(seen).toHaveLength(2);
+	});
+
+	it('drops an emission missing the workspace or the attachment', () => {
+		const seen: AttachmentRestoredEvent[] = [];
+		const off = registerAttachmentRestoredListener((e) => seen.push(e));
+		try {
+			notifyAttachmentRestored('', 'att-1');
+			notifyAttachmentRestored('ws', '');
+			announceAttachmentRestored('', 'att-1');
+			announceAttachmentRestored('ws', '');
+			expect(seen).toHaveLength(0);
+		} finally {
+			off();
+		}
+	});
+
+	it('is a separate channel: a restore does not reach parent-restore subscribers', () => {
+		const parent: AttachmentParentRestoredEvent[] = [];
+		const off = registerAttachmentParentRestoredListener((e) => parent.push(e));
+		try {
+			announceAttachmentRestored('ws', 'att-1', 'item-A');
+			expect(parent).toHaveLength(0);
+		} finally {
+			off();
+		}
+	});
+
+	it('invalidates the cached metadata BEFORE notifying, so a listener re-probe reaches the server', async () => {
+		const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		// The delete left a memoized `missing` behind.
+		expect(await fetchAttachmentMetadata('ws', 'att-undo', url)).toEqual({ status: 'missing' });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+
+		fetchMock.mockResolvedValue(
+			new Response(null, { status: 200, headers: { 'content-type': 'image/png', 'content-length': '3' } })
+		);
+
+		let observed: unknown;
+		const pending: Array<Promise<unknown>> = [];
+		const off = registerAttachmentRestoredListener((e) => {
+			pending.push(
+				fetchAttachmentMetadata(e.workspaceSlug, e.attachmentId, url).then((r) => {
+					observed = r;
+				})
+			);
+		});
+		try {
+			announceAttachmentRestored('ws', 'att-undo', 'item-A');
+			await Promise.all(pending);
+		} finally {
+			off();
+		}
+
+		expect(observed).toMatchObject({ status: 'ok', mime: 'image/png', size: 3 });
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 });
