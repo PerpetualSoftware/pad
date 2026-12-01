@@ -172,7 +172,7 @@
 		 * carries the matching nonce). It joins the metadata machine's SUBJECT
 		 * identity, forcing exactly one `no-store` revalidating HEAD of the opened
 		 * entry — the always-revalidate-on-open guarantee that catches a cross-tab /
-		 * background delete the browser's `max-age` HEAD cache would otherwise hide.
+		 * background delete a cached HEAD would otherwise hide.
 		 * CONSTANT for the life of this mount (a new open remounts via `{#key}`), so
 		 * arrowing does not re-force. DEFAULT 0.
 		 */

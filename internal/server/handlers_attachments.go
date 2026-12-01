@@ -615,9 +615,13 @@ func writeAttachmentNotFound(w http.ResponseWriter) {
 //     (FSStore returns *os.File, so this is the common path) — that
 //     gives us If-Modified-Since, If-None-Match, Range/206, Accept-Ranges
 //     all for free. Backends that only support Read fall back to a
-//     plain stream copy with no Range support.
-//   - Sets a short Cache-Control: private, max-age=3600. Phase 3 will
-//     revisit for CDN caching.
+//     plain stream copy with no Range support; that path answers
+//     If-None-Match itself (ifNoneMatchHits).
+//   - On success sends Cache-Control: private, no-cache and a strong ETag
+//     from the SERVED row's content hash (BUG-4939). A browser may keep
+//     the bytes but must revalidate on every use, so a delete or a
+//     permission revocation bites on the next load (the denial is
+//     private, no-store), while an unchanged blob costs only a 304.
 func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
 	// FIRST statement, before any lookup or gate. Every denial below is
 	// authorization-dependent, and an unlabelled 404 is heuristically
@@ -837,10 +841,21 @@ func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
 	contentType, disposition := attachmentServeType(att.MimeType)
 	w.Header().Set("Content-Type", contentType)
 	// Authorization has succeeded — replace the no-store denial directive
-	// set at the top of the handler with the positive one. Known and
-	// accepted: this one-hour positive browser cache outlives a permission
-	// revocation (PLAN-2391 DR-10).
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// set at the top of the handler with the positive one. no-cache, not a
+	// max-age (BUG-4939): the URL is stable, so a freshness lifetime kept
+	// showing a deleted attachment, and outlived a permission revocation
+	// (PLAN-2391 DR-10), for its whole lifetime, hard reload included. Every
+	// use now revalidates here, through every gate above; the ETag below
+	// keeps an unchanged blob to a bodiless 304.
+	w.Header().Set("Cache-Control", "private, no-cache")
+	// Strong validator from the row whose bytes are served, i.e. AFTER the
+	// variant fallback: a thumb-md URL that fell back to the original carries
+	// the original's hash, and stops matching once the thumbnail exists. A
+	// row with no usable hash gets no ETag rather than an invented one.
+	etag := attachmentETag(att.ContentHash)
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// Names the variant these BYTES are, not the one that was asked for
 	// (BUG-2964). Set on every response including the no-variant case, so its
@@ -873,11 +888,12 @@ func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition",
 		contentDisposition(disposition, sanitizeHeaderFilename(attachments.ServedFilename(att.Filename))))
 
-	// http.ServeContent gives Range, conditional GETs, and 206
-	// responses for free — but it requires an io.ReadSeeker. FSStore
-	// returns an *os.File, which satisfies that. Backends that don't
-	// support Seek (a future S3 streaming reader, say) fall back to a
-	// plain Copy with no Range / 304 support.
+	// http.ServeContent gives Range, conditional GETs (If-None-Match
+	// against the ETag set above), and 206 responses for free — but it
+	// requires an io.ReadSeeker. FSStore returns an *os.File, which
+	// satisfies that. Backends that don't support Seek (a future S3
+	// streaming reader, say) fall back to a plain Copy with no Range
+	// support, answering If-None-Match below.
 	if seeker, ok := body.(io.ReadSeeker); ok {
 		modtime := att.CreatedAt
 		if modtime.IsZero() {
@@ -889,7 +905,15 @@ func (s *Server) handleGetAttachment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Streaming fallback. Set Content-Length when the backend exposes
+	// Streaming fallback. If-None-Match first, as ServeContent does: a hit
+	// is a 304 with the validator headers and no body, so the blob is never
+	// read. Content-Type goes, as ServeContent drops it on a 304.
+	if inm := r.Header.Values("If-None-Match"); len(inm) > 0 && ifNoneMatchHits(inm, etag) {
+		w.Header().Del("Content-Type")
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	// Set Content-Length when the backend exposes
 	// it (Stat is cheap on the FS but may be a network call on S3 —
 	// we only call it here, never on the ServeContent fast path).
 	if size, sErr := store.Stat(r.Context(), att.StorageKey); sErr == nil && size >= 0 {
@@ -920,6 +944,61 @@ func isKnownVariant(v string) bool {
 		return true
 	}
 	return false
+}
+
+// attachmentETag is the strong ETag for a served attachment row (BUG-4939):
+// its content hash, quoted per RFC 9110 8.8.3. The hash is a sha256 hex
+// digest, but the row is not trusted to hold one: a hash that is empty, or
+// carries a byte an entity-tag may not (a quote, a space, a control
+// character), yields no ETag at all rather than a malformed or invented one.
+func attachmentETag(contentHash string) string {
+	if contentHash == "" {
+		return ""
+	}
+	for i := 0; i < len(contentHash); i++ {
+		if c := contentHash[i]; c <= 0x20 || c == '"' || c == 0x7f {
+			return ""
+		}
+	}
+	return `"` + contentHash + `"`
+}
+
+// ifNoneMatchHits reports whether the If-None-Match field lines in values
+// match etag, by the WEAK comparison RFC 9110 13.1.2 prescribes for
+// If-None-Match: W/"x" matches "x". "*" matches any current representation,
+// with or without an ETag. Several field lines form one comma list. A
+// malformed member ends the scan with no match, as net/http's ServeContent
+// does, so the caller falls through to a full 200. Used only by
+// handleGetAttachment's streaming fallback; the seekable path gets the same
+// rule from ServeContent.
+func ifNoneMatchHits(values []string, etag string) bool {
+	opaque := strings.TrimPrefix(etag, "W/")
+	s := strings.Join(values, ",")
+	for {
+		s = strings.TrimLeft(s, " \t,")
+		if s == "" {
+			return false
+		}
+		if s[0] == '*' {
+			return true
+		}
+		s = strings.TrimPrefix(s, "W/")
+		if len(s) < 2 || s[0] != '"' {
+			return false
+		}
+		end := strings.IndexByte(s[1:], '"')
+		if end < 0 {
+			return false
+		}
+		tag := s[:end+2]
+		if opaque != "" && tag == opaque {
+			return true
+		}
+		s = s[end+2:]
+		if s != "" && s[0] != ' ' && s[0] != '\t' && s[0] != ',' {
+			return false
+		}
+	}
 }
 
 // sanitizeHeaderFilename strips characters that can't safely appear in

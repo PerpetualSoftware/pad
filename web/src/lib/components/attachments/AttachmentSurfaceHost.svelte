@@ -104,8 +104,8 @@
 	// Per-OPEN nonce (PLAN-2392 3c-ii T6, always-revalidate-on-open). Incremented
 	// ONCE per accepted open below — never on navigation within a surface — and
 	// ridden on the request into `Lightbox`, where it forces exactly one `no-store`
-	// probe of the opened entry (catching a cross-tab / background delete the
-	// endpoint's `max-age` HEAD cache would otherwise hide).
+	// probe of the opened entry (catching a cross-tab / background delete a
+	// cached HEAD would otherwise hide).
 	let openNonce = $state(0);
 
 	/**

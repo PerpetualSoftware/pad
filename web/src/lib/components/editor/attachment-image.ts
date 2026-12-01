@@ -691,9 +691,10 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			 * changes nothing, which is what makes routing-by-itemId safe.
 			 *
 			 * `no-store`, for the reason the timeline's restore re-probe uses it
-			 * (ItemTimeline's `pendingRestoreNoStore`): the endpoint sets
-			 * `max-age=3600`, and this probe exists precisely to escape what was
-			 * observed inside the archived window.
+			 * (ItemTimeline's `pendingRestoreNoStore`): this probe exists precisely
+			 * to escape what was observed inside the archived window, so it must
+			 * not lean on the browser cache revalidating (the endpoint's
+			 * `private, no-cache` since BUG-4939).
 			 */
 			const disposeRestoreListener = registerAttachmentParentRestoredListener((event) => {
 				if (destroyed || !currentUuid) return;

@@ -280,9 +280,10 @@ describe('revalidateAttachmentMetadata — existence probes ignore the cache', (
 });
 
 describe('the no-store cache option reaches the dispatched request (PLAN-2392 3c-ii T6)', () => {
-	// The always-revalidate-on-open probe must BYPASS the browser HTTP cache — the
-	// GET/HEAD endpoint sets `Cache-Control: max-age=3600`, so a cached 200 would
-	// hide a cross-tab / background delete. These assert on the actual fetch INIT
+	// The always-revalidate-on-open probe must BYPASS the browser HTTP cache — a
+	// cached 200 would hide a cross-tab / background delete, and the probe must
+	// not depend on the endpoint's `Cache-Control` (`private, no-cache` since
+	// BUG-4939) to prevent that. These assert on the actual fetch INIT
 	// the mock received, not a local constant, so they fail if the option is dropped
 	// anywhere between the caller and the wire.
 	it('forwards cache:no-store onto the fetch init when asked', async () => {

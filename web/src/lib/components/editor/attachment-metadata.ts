@@ -82,9 +82,10 @@ function decodeUploader(raw: string | null): string | null {
 /**
  * Per-call fetch overrides (PLAN-2392 3c-ii T6). The one knob is `cache`, the
  * standard `RequestInit.cache` mode: a forced existence probe passes
- * `'no-store'` to bypass the browser HTTP cache (the endpoint sets
- * `max-age=3600`), so it actually reaches the server rather than replaying a
- * cached HEAD. Absent → fetch's default cache mode, i.e. the plain seed-fill
+ * `'no-store'` to bypass the browser HTTP cache, so it actually reaches the
+ * server rather than replaying a cached HEAD. (Since BUG-4939 the endpoint
+ * sends `private, no-cache`, so the browser revalidates anyway; `no-store`
+ * keeps the probe independent of that header.) Absent → fetch's default cache mode, i.e. the plain seed-fill
  * HEAD is untouched.
  */
 export interface MetadataFetchOptions {
@@ -211,8 +212,9 @@ export function fetchAttachmentMetadata(
 		try {
 			const init: RequestInit = { method: 'HEAD', credentials: 'same-origin' };
 			// A forced existence probe passes `cache: 'no-store'` so the BROWSER
-			// HTTP cache cannot answer from the GET/HEAD's `Cache-Control:
-			// max-age=3600` (handlers_attachments.go). The promise cache above is
+			// HTTP cache cannot answer, whatever the GET/HEAD's `Cache-Control`
+			// says (`private, no-cache` since BUG-4939, handlers_attachments.go;
+			// it was `max-age=3600` before). The promise cache above is
 			// per-page state we control; the HTTP cache is not, and a cached 200
 			// would hide a cross-tab / another-job delete — the exact thing an
 			// existence probe exists to catch (PLAN-2392 3c-ii T6). Only set when a

@@ -188,7 +188,7 @@ describe('AttachmentSurfaceHost — the surface channel (TASK-2487 / TASK-2490)'
 		// T6 always-revalidate-on-open: the OPENED entry is always revalidated with a
 		// `no-store` HEAD — the host mints a per-open nonce, which forces the machine
 		// through the revalidation path (not the plain seed-fill HEAD) so a cross-tab
-		// delete the browser's max-age HEAD cache would hide is caught. Exactly ONE
+		// delete a cached HEAD would hide is caught. Exactly ONE
 		// probe, and it is the forced one.
 		mountHost(propsA);
 		notifyAttachmentSurfaceOpen(surfaceEvent());

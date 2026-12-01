@@ -53,7 +53,7 @@ func TestDownload_HappyPathPNG(t *testing.T) {
 	if got := rr.Header().Get("Content-Disposition"); !strings.HasPrefix(got, "inline;") {
 		t.Errorf("Content-Disposition = %q, want inline; ...", got)
 	}
-	if got := rr.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+	if got := rr.Header().Get("Cache-Control"); got != "private, no-cache" {
 		t.Errorf("Cache-Control = %q", got)
 	}
 	if got := rr.Header().Get("X-Content-Type-Options"); got != "nosniff" {
