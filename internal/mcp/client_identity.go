@@ -139,10 +139,8 @@ func (r *ClientRegistry) lookup(key string) string {
 	return e.name
 }
 
-// hooks returns the mcp-go hooks that feed the registry from initialize, and
-// log the declared client once per handshake: the data that tells which
-// clients send what (BUG-2772). Name, version and protocol only; never a
-// token or a header.
+// hooks records legacy initialization and logs the client declared by each
+// initialize or server/discover request. Never log tokens or headers.
 func (r *ClientRegistry) hooks() *server.Hooks {
 	h := &server.Hooks{}
 	h.AddAfterInitialize(func(ctx context.Context, _ any, msg *mcp.InitializeRequest, _ *mcp.InitializeResult) {
@@ -162,6 +160,20 @@ func (r *ClientRegistry) hooks() *server.Hooks {
 			"session_tracked", sessionID != "")
 		r.record(registryKey(r.owner(ctx), sessionID), cleanClientName(info.Name))
 	})
+	h.AddAfterDiscover(func(ctx context.Context, _ any, _ *mcp.DiscoverRequest, _ *mcp.DiscoverResult) {
+		var name, version string
+		if info := server.RequestProtocolInfoFromContext(ctx); info != nil && info.ClientInfo != nil {
+			name = cleanClientName(info.ClientInfo.Name)
+			version = cleanClientName(info.ClientInfo.Version)
+		}
+		slog.Info("mcp client initialized",
+			"client_name", name,
+			"client_version", version,
+			"protocol_version", server.RequestProtocolVersion(ctx),
+			"transport", "streamable-http",
+			"session_tracked", false)
+	})
+
 	return h
 }
 
@@ -195,19 +207,21 @@ type RemoteCaller struct {
 	WorkerID string
 }
 
-// resolveRemoteCaller applies the precedence: a modern request's own _meta
-// clientInfo, then the legacy session's remembered clientInfo, then nothing.
+// resolveRemoteCaller uses only request metadata for modern callers. Legacy
+// callers can fall back to their session's registered identity.
 func (r *ClientRegistry) resolveRemoteCaller(ctx context.Context) RemoteCaller {
 	name := ""
 	if info := server.RequestProtocolInfoFromContext(ctx); info != nil && info.ClientInfo != nil {
 		name = cleanClientName(info.ClientInfo.Name)
 	}
 	sessionID := ""
-	if s := server.ClientSessionFromContext(ctx); s != nil {
-		sessionID = s.SessionID()
-	}
-	if name == "" && r != nil {
-		name = r.lookup(registryKey(r.owner(ctx), sessionID))
+	if !server.IsModernRequest(ctx) {
+		if s := server.ClientSessionFromContext(ctx); s != nil {
+			sessionID = s.SessionID()
+		}
+		if name == "" && r != nil {
+			name = r.lookup(registryKey(r.owner(ctx), sessionID))
+		}
 	}
 	base := name
 	if base == "" {

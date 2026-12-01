@@ -39,8 +39,8 @@ import (
 //     entry for the two long-lived doors only: the legacy GET stream and
 //     subscriptions/listen. A listen is looked for only on a POST whose protocol
 //     header is a modern version the transport serves (mcpLongLivedRequest).
-//     Pad's transport serves only the legacy versions today, so no listen is
-//     counted and no POST body is read. A tools/call POST that mcp-go upgrades to SSE is
+//     Pad serves 2026-07-28 alongside the legacy revisions, so modern listen
+//     requests take a slot. A tools/call POST that mcp-go upgrades to SSE is
 //     not counted: it upgrades mid-call, and a refusal there would land after
 //     the call's side effects, so the client's retry would repeat them.
 
@@ -246,8 +246,8 @@ func (s *Server) MCPMountServesVersion(chatgpt bool, version string) bool {
 // served modern version is never a listen: its body is not read here, and it
 // reaches mcp-go, whose 400 is what tells a modern client to fall back
 // (a 429 there would keep a probing client from ever falling back).
-// Pad serves the legacy versions only (mcp.ServedProtocolVersions), so today
-// no POST body is read for admission.
+// Pad serves 2026-07-28 alongside legacy revisions; only POST bodies with a
+// served modern header are read for admission.
 //
 // When the header is modern, the whole body is read to decide it, and
 // replayed to the transport. Not a fixed-size peek: JSON key order is free,

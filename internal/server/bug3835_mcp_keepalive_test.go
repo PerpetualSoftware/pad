@@ -110,7 +110,7 @@ func TestMCP_BUG3835_GETOverTheBudgetIsAPlain429(t *testing.T) {
 // is not read: the test fails at once instead of hanging.
 func doRefusable(t *testing.T, req *http.Request) (*http.Response, []byte) {
 	t.Helper()
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(10 * time.Second).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestMCP_BUG3835_ListenDetectionMatchesMCPGo(t *testing.T) {
 // A POST without a modern Mcp-Protocol-Version header is never a listen
 // mcp-go serves (it answers a legacy-era listen METHOD_NOT_FOUND, and refuses
 // a modern-era POST without the header), so admission does not read its body
-// at all: legacy traffic, which is all of pad's today, pays no second buffer.
+// at all: legacy traffic pays no second buffer.
 // Through the router too: with the
 // user's budget full, a legacy listen reaches the transport rather than being
 // refused 429.
@@ -259,7 +259,7 @@ func TestMCP_BUG3835_LegacyPOSTIsNotReadForAdmission(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(5 * time.Second).Do(req)
 	if err != nil {
 		t.Fatalf("a legacy listen was held open (or failed): %v", err)
 	}
@@ -300,7 +300,7 @@ func TestMCP_BUG3835_ListenWithoutAModernHeaderIsNeverServed(t *testing.T) {
 		if header != "" {
 			req.Header.Set(mcp.HeaderProtocolVersion, header)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := ts.Client().Do(req)
 		if err != nil {
 			cancel()
 			t.Fatalf("header %q: %v", header, err)
@@ -330,8 +330,8 @@ func TestMCP_BUG3835_ListenWithoutAModernHeaderIsNeverServed(t *testing.T) {
 // A modern header the transport does NOT serve is never a listen either: the
 // body is not read, and at a full budget the request reaches mcp-go, whose
 // unsupported-version 400 is what tells a modern client to fall back. A 429
-// there would leave a probing client retrying forever. This transport serves the legacy
-// versions only, as pad's does.
+// there would leave a probing client retrying forever. This fixture deliberately
+// restricts the transport to legacy revisions to exercise the unserved path.
 func TestMCP_BUG3835_UnservedModernVersionIsNotCounted(t *testing.T) {
 	body := &bug3835CountingBody{Reader: strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}`)}
 	r := httptest.NewRequest("POST", "/mcp", nil)
@@ -357,7 +357,7 @@ func TestMCP_BUG3835_UnservedModernVersionIsNotCounted(t *testing.T) {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
 	req.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(5 * time.Second).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestMCP_BUG3835_ArrayBodyIsRejectedByTheTransport(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := isolatedTestClientWithTimeout(5 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("the array body was held open (or failed): %v", err)
@@ -486,7 +486,7 @@ func TestMCP_BUG3835_ToolCallSSEUpgradeEndsWithItsResponse(t *testing.T) {
 		if sid != "" {
 			req.Header.Set("Mcp-Session-Id", sid)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := ts.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -617,4 +617,10 @@ func TestMCP_BUG3835_PanickingTransportStopsTheKeepalive(t *testing.T) {
 	if rr.Body.Len() != n {
 		t.Fatal("a keepalive was written after the panicking handler unwound")
 	}
+}
+
+func isolatedTestClientWithTimeout(timeout time.Duration) *http.Client {
+	client := isolatedTestClient()
+	client.Timeout = timeout
+	return client
 }
