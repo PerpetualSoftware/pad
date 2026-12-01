@@ -32,60 +32,24 @@ type MetaPayload struct {
 	// stability contract. False during pre-release iteration.
 	ToolSurfaceStable bool `json:"tool_surface_stable"`
 
-	// MCPProtocolVersion is the latest MCP wire protocol revision this
-	// server can negotiate. Surfaced so consumers can detect feature
-	// support (e.g. RFC 8707 Resource Indicators land in the 2025-11-25
-	// revision).
-	//
-	// It is a PAD-OWNED constant, not the library's LATEST_PROTOCOL_VERSION.
-	// It was the library's until mcp-go 1.0, on the reasoning that sourcing
-	// it there meant it "never drifts from what NewMCPServer actually
-	// advertises". 1.0 falsified that: LATEST_PROTOCOL_VERSION moved to
-	// 2026-07-28, while the handshake answers through
-	// mcp.NegotiateLegacyVersion, which returns at most
-	// LATEST_LEGACY_PROTOCOL_VERSION (2025-11-25) and cannot return the
-	// modern revision at all. Sourcing from LATEST would therefore have
-	// CAUSED the drift it was meant to prevent, and published a claim to
-	// negotiate a revision this server cannot negotiate.
-	//
-	// So the advertised revision is a claim pad makes deliberately. Moving
-	// it means reading the new revision's delta against this server's
-	// surface first; a library bump must not move it on its own.
-	//
-	// The claim is also ENFORCED now, not merely documented (TASK-2977). The
-	// handshake cap is not the whole story: mcp-go 1.0's Streamable HTTP
-	// transport serves both eras on one endpoint and advertises the modern one
-	// through server/discover by default, so pinning this literal while
-	// leaving the transport unrestricted would have published one maximum here
-	// and a higher one on the wire. ServedProtocolVersions restricts the
-	// transport to the handshake era, and a test ties its newest entry to this
-	// constant, so the two cannot drift apart in either direction.
+	// MCPProtocolVersion is the newest wire revision pad serves, including
+	// stateless discovery. It is a pad-owned claim tied to ServedProtocolVersions,
+	// independent of the SDK's latest revision and the legacy handshake cap.
 	MCPProtocolVersion string `json:"mcp_protocol_version"`
 }
 
-// BuildMetaPayload returns the meta payload for the given pad runtime
-// version. An empty padVersion falls back to FallbackVersion for the
-// same reason serverInfo.version does — empty values confuse some
-// clients that display them in their UI.
-//
-// MCPProtocolVersion reports the maximum protocol revision this server can
-// negotiate. If a client downgrades during initialize, the per-session
-// negotiated version may be lower; the meta document reports the server's
-// upper bound, not any specific session.
-// AdvertisedMCPProtocolVersion is the MCP wire protocol revision pad claims
-// to negotiate. It is deliberately a literal rather than a library constant —
-// see MetaPayload.MCPProtocolVersion.
-//
-// Two tests hold it in place, and they answer different questions.
-// TestAdvertisedProtocolVersion pins it to what the library's HANDSHAKE
-// answers. That is necessary and not sufficient: the era introduced in
-// 2026-07-28 has no handshake, so a handshake test cannot see the transport
-// advertising it through server/discover.
-// TestAdvertisedRevisionMatchesWhatTheTransportServes closes that half by
-// pinning this constant to the newest revision ServedProtocolVersions allows
-// the transport to advertise (TASK-2977).
-const AdvertisedMCPProtocolVersion = "2025-11-25"
+// AdvertisedMCPProtocolVersion is the newest MCP revision pad serves.
+// It matches the first revision advertised by remote server/discover.
+const AdvertisedMCPProtocolVersion = "2026-07-28"
 
+// HandshakeMCPProtocolVersion is the maximum revision initialize negotiates.
+// The modern stateless era uses server/discover instead of a handshake.
+const HandshakeMCPProtocolVersion = "2025-11-25"
+
+// BuildMetaPayload returns the meta payload for the given pad runtime version.
+// An empty version falls back to FallbackVersion, as serverInfo.version does.
+// MCPProtocolVersion reports the newest served revision, independently of any
+// legacy session's negotiated revision.
 func BuildMetaPayload(padVersion string) MetaPayload {
 	if padVersion == "" {
 		padVersion = FallbackVersion

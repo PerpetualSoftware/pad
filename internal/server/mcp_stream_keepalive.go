@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -38,9 +37,9 @@ import (
 //   - The shared stream admission gate (stream_admission.go), taken at request
 //     entry for the two long-lived doors only: the legacy GET stream and
 //     subscriptions/listen. A listen is looked for only on a POST whose protocol
-//     header is a modern version the transport serves (mcpLongLivedRequest).
-//     Pad's transport serves only the legacy versions today, so no listen is
-//     counted and no POST body is read. A tools/call POST that mcp-go upgrades to SSE is
+//     header is a modern version the transport serves, and is named by its
+//     Mcp-Method header (mcpLongLivedRequest). Pad serves 2026-07-28 alongside
+//     the legacy revisions, so modern listen requests take a slot. A tools/call POST that mcp-go upgrades to SSE is
 //     not counted: it upgrades mid-call, and a refusal there would land after
 //     the call's side effects, so the client's retry would repeat them.
 
@@ -243,17 +242,17 @@ func (s *Server) MCPMountServesVersion(chatgpt bool, version string) bool {
 // that equals the body's _meta version and that it serves
 // (validateModernRequest); a legacy-era listen is answered METHOD_NOT_FOUND at
 // once, and an unserved version gets its 400. So a POST whose header is not a
-// served modern version is never a listen: its body is not read here, and it
-// reaches mcp-go, whose 400 is what tells a modern client to fall back
-// (a 429 there would keep a probing client from ever falling back).
-// Pad serves the legacy versions only (mcp.ServedProtocolVersions), so today
-// no POST body is read for admission.
+// served modern version is never a listen, and it reaches mcp-go, whose 400 is
+// what tells a modern client to fall back (a 429 there would keep a probing
+// client from ever falling back).
 //
-// When the header is modern, the whole body is read to decide it, and
-// replayed to the transport. Not a fixed-size peek: JSON key order is free,
-// so "method" may follow a large "params", and a peek would let a listen skip
-// the budget. The body is already bounded by limitMCPBody, which runs before
-// this.
+// For a served modern POST the decision is the Mcp-Method header, and the body
+// is never read here. mcp-go checks that header against the body's method
+// before dispatching any modern request (ValidateStandardHeaders), and answers
+// a missing or different one with HEADER_MISMATCH, so a body naming
+// subscriptions/listen is served as a listen only when this header names it
+// too. Reading the body instead would buffer every modern POST a second time
+// ahead of the transport's own read, up to the full MCP body limit.
 func mcpLongLivedRequest(r *http.Request, served func(string) bool) bool {
 	switch r.Method {
 	case http.MethodGet:
@@ -265,32 +264,7 @@ func mcpLongLivedRequest(r *http.Request, served func(string) bool) bool {
 	if v := r.Header.Get(mcp.HeaderProtocolVersion); !mcp.IsModernProtocol(v) || !served(v) {
 		return false
 	}
-	if r.Body == nil || r.Body == http.NoBody {
-		return false
-	}
-	buf, err := io.ReadAll(r.Body)
-	if err != nil {
-		// The transport answers a body it cannot read with its own error, so
-		// hand it the same failure (limitMCPBody does the same).
-		r.Body = replayBody{io.MultiReader(bytes.NewReader(buf), errReader{err}), r.Body}
-		return false
-	}
-	r.Body = replayBody{bytes.NewReader(buf), r.Body}
-	return jsonRPCHasMethod(buf, string(mcp.MethodSubscriptionsListen))
-}
-
-// jsonRPCHasMethod reports whether body names method, decoded EXACTLY as
-// mcp-go's handlePost decodes it: encoding/json into a struct with a "method"
-// field (streamable_http.go handlePost, request_handler.go HandleMessage).
-// Not a hand scanner: encoding/json matches keys case-insensitively and lets
-// the last duplicate win, and any disagreement with the transport would let a
-// listen through uncounted. An array body fails this decode, as it fails
-// mcp-go's, which rejects it without serving anything.
-func jsonRPCHasMethod(body []byte, method string) bool {
-	var msg struct {
-		Method mcp.MCPMethod `json:"method"`
-	}
-	return json.Unmarshal(body, &msg) == nil && string(msg.Method) == method
+	return r.Header.Get(mcp.HeaderMethod) == string(mcp.MethodSubscriptionsListen)
 }
 
 // admitMCPStream takes a stream admission slot for a long-lived MCP request,

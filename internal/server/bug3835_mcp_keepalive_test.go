@@ -110,7 +110,7 @@ func TestMCP_BUG3835_GETOverTheBudgetIsAPlain429(t *testing.T) {
 // is not read: the test fails at once instead of hanging.
 func doRefusable(t *testing.T, req *http.Request) (*http.Response, []byte) {
 	t.Helper()
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(10 * time.Second).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +143,9 @@ func assertPlainStreamRefusal(t *testing.T, resp *http.Response, body []byte) {
 
 // A subscriptions/listen POST over the budget is refused the same way, before
 // the transport runs, so it leaves no session, subscription or goroutine. The
-// listen carries a modern Mcp-Protocol-Version header, which mcp-go requires
-// before it serves one: a modern-header listen IS still counted
+// listen carries a modern Mcp-Protocol-Version header and a matching
+// Mcp-Method, which mcp-go requires before it serves one: such a listen IS
+// still counted
 // (an always-false header gate turns this red).
 func TestMCP_BUG3835_RefusedListenLeavesNothing(t *testing.T) {
 	f := newMCPStallFixture(t)
@@ -163,6 +164,7 @@ func TestMCP_BUG3835_RefusedListenLeavesNothing(t *testing.T) {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
 	req.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
+	req.Header.Set(mcp.HeaderMethod, string(mcp.MethodSubscriptionsListen))
 	resp, body := doRefusable(t, req)
 	assertPlainStreamRefusal(t, resp, body)
 	if n := f.registered.Load(); n != 0 {
@@ -173,56 +175,96 @@ func TestMCP_BUG3835_RefusedListenLeavesNothing(t *testing.T) {
 	}
 }
 
-// Listen detection decodes exactly as mcp-go does, so no spelling of the body
-// mcp-go would serve as a listen can skip the budget, and nothing else is
-// counted. The reference decode is handlePost's own struct shape.
-func TestMCP_BUG3835_ListenDetectionMatchesMCPGo(t *testing.T) {
-	big := strings.Repeat("x", 1<<20)
+// On a served modern POST, admission decides from the Mcp-Method header alone
+// and never reads the body, so a modern request is not buffered a second time
+// ahead of the transport. Every method other than subscriptions/listen, and a
+// missing header, is not counted.
+func TestMCP_BUG3835_ModernListenIsDetectedFromTheMethodHeader(t *testing.T) {
 	cases := []struct {
-		name string
-		body string
+		method string
+		want   bool
 	}{
-		{"plain", `{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}`},
-		{"method after a large params", `{"jsonrpc":"2.0","id":1,"params":{"pad":"` + big + `"},"method":"subscriptions/listen"}`},
-		{"upper-case key", `{"jsonrpc":"2.0","id":1,"METHOD":"subscriptions/listen"}`},
-		{"mixed-case key", `{"jsonrpc":"2.0","id":1,"Method":"subscriptions/listen"}`},
-		{"duplicate keys, listen last", `{"jsonrpc":"2.0","id":1,"method":"tools/call","method":"subscriptions/listen"}`},
-		{"duplicate keys, listen first", `{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen","method":"tools/call"}`},
-		{"array", `[{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}]`},
-		{"tools/call", `{"jsonrpc":"2.0","id":1,"method":"tools/call"}`},
-		{"not json", `subscriptions/listen`},
+		{string(mcp.MethodSubscriptionsListen), true},
+		{string(mcp.MethodToolsCall), false},
+		{"SUBSCRIPTIONS/LISTEN", false},
+		{"", false},
 	}
 	for _, c := range cases {
-		var ref struct {
-			Method mcp.MCPMethod `json:"method,omitempty"`
+		body := &bug3835CountingBody{Reader: strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}`)}
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		r.Body = body
+		r.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
+		if c.method != "" {
+			r.Header.Set(mcp.HeaderMethod, c.method)
 		}
-		want := json.Unmarshal([]byte(c.body), &ref) == nil && ref.Method == mcp.MethodSubscriptionsListen
-		if got := jsonRPCHasMethod([]byte(c.body), string(mcp.MethodSubscriptionsListen)); got != want {
-			t.Errorf("%s: detected listen = %v, mcp-go's decode says %v", c.name, got, want)
+		if got := mcpLongLivedRequest(r, func(string) bool { return true }); got != c.want {
+			t.Errorf("Mcp-Method %q: counted = %v, want %v", c.method, got, c.want)
+		}
+		if body.reads != 0 {
+			t.Errorf("Mcp-Method %q: admission read the body %d times", c.method, body.reads)
+		}
+		if r.Body != io.ReadCloser(body) {
+			t.Errorf("Mcp-Method %q: admission replaced the body", c.method)
 		}
 	}
-	// The cases that must count, spelled out rather than only mirrored.
-	for _, body := range []string{cases[1].body, cases[2].body, cases[4].body} {
-		if !jsonRPCHasMethod([]byte(body), string(mcp.MethodSubscriptionsListen)) {
-			t.Errorf("a listen was not detected: %.80s", body)
+}
+
+// The header decision's premise, pinned against mcp-go rather than read from
+// it: a modern listen body is served as a listen ONLY when Mcp-Method names it
+// too, so a POST the gate skips is never a held listen. The control shows this
+// fixture's transport serves a modern listen whose header matches. A later
+// mcp-go that dispatched on the body without checking the header would turn
+// this red.
+func TestMCP_BUG3835_ListenWithoutAMatchingMethodHeaderIsNeverServed(t *testing.T) {
+	f := newMCPStallFixture(t)
+	ts := httptest.NewServer(f.srv)
+	t.Cleanup(ts.Close)
+	body := `{"jsonrpc":"2.0","id":7,"method":"subscriptions/listen","params":{"_meta":{"` +
+		mcp.MetaKeyProtocolVersion + `":"` + mcp.ProtocolVersion20260728 + `",` +
+		`"io.modelcontextprotocol/clientInfo":{"name":"t","version":"0"},` +
+		`"io.modelcontextprotocol/clientCapabilities":{}}}}`
+	listen := func(method string) (*http.Response, context.CancelFunc) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		req, _ := http.NewRequestWithContext(ctx, "POST", ts.URL+"/mcp", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+f.token)
+		req.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
+		if method != "" {
+			req.Header.Set(mcp.HeaderMethod, method)
 		}
+		resp, err := ts.Client().Do(req)
+		if err != nil {
+			cancel()
+			t.Fatalf("Mcp-Method %q: %v", method, err)
+		}
+		return resp, cancel
 	}
-	// The scan replays the body unchanged to the transport.
-	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(cases[1].body))
-	r.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
-	if !mcpLongLivedRequest(r, func(string) bool { return true }) {
-		t.Fatal("mcpLongLivedRequest missed the listen")
+
+	resp, cancel := listen(string(mcp.MethodSubscriptionsListen))
+	served := resp.StatusCode == http.StatusOK && isEventStream(resp.Header.Get("Content-Type"))
+	cancel()
+	resp.Body.Close()
+	if !served {
+		t.Fatalf("instrument: this transport did not serve a modern listen (%d %s)", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
-	replayed, _ := io.ReadAll(r.Body)
-	if string(replayed) != cases[1].body {
-		t.Fatal("the scanned body was not replayed intact")
+
+	for _, method := range []string{"", string(mcp.MethodToolsCall)} {
+		resp, cancel := listen(method)
+		got, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		cancel()
+		if resp.StatusCode != http.StatusBadRequest || isEventStream(resp.Header.Get("Content-Type")) {
+			t.Errorf("Mcp-Method %q: a listen body was not refused by mcp-go: %d %s", method, resp.StatusCode, got)
+		}
 	}
 }
 
 // A POST without a modern Mcp-Protocol-Version header is never a listen
 // mcp-go serves (it answers a legacy-era listen METHOD_NOT_FOUND, and refuses
 // a modern-era POST without the header), so admission does not read its body
-// at all: legacy traffic, which is all of pad's today, pays no second buffer.
+// at all: legacy traffic pays no second buffer.
 // Through the router too: with the
 // user's budget full, a legacy listen reaches the transport rather than being
 // refused 429.
@@ -259,7 +301,7 @@ func TestMCP_BUG3835_LegacyPOSTIsNotReadForAdmission(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(5 * time.Second).Do(req)
 	if err != nil {
 		t.Fatalf("a legacy listen was held open (or failed): %v", err)
 	}
@@ -300,7 +342,7 @@ func TestMCP_BUG3835_ListenWithoutAModernHeaderIsNeverServed(t *testing.T) {
 		if header != "" {
 			req.Header.Set(mcp.HeaderProtocolVersion, header)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := ts.Client().Do(req)
 		if err != nil {
 			cancel()
 			t.Fatalf("header %q: %v", header, err)
@@ -330,8 +372,8 @@ func TestMCP_BUG3835_ListenWithoutAModernHeaderIsNeverServed(t *testing.T) {
 // A modern header the transport does NOT serve is never a listen either: the
 // body is not read, and at a full budget the request reaches mcp-go, whose
 // unsupported-version 400 is what tells a modern client to fall back. A 429
-// there would leave a probing client retrying forever. This transport serves the legacy
-// versions only, as pad's does.
+// there would leave a probing client retrying forever. This fixture deliberately
+// restricts the transport to legacy revisions to exercise the unserved path.
 func TestMCP_BUG3835_UnservedModernVersionIsNotCounted(t *testing.T) {
 	body := &bug3835CountingBody{Reader: strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}`)}
 	r := httptest.NewRequest("POST", "/mcp", nil)
@@ -357,7 +399,7 @@ func TestMCP_BUG3835_UnservedModernVersionIsNotCounted(t *testing.T) {
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
 	req.Header.Set(mcp.HeaderProtocolVersion, mcp.ProtocolVersion20260728)
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	resp, err := isolatedTestClientWithTimeout(5 * time.Second).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +429,7 @@ func TestMCP_BUG3835_ArrayBodyIsRejectedByTheTransport(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Authorization", "Bearer "+f.token)
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := isolatedTestClientWithTimeout(5 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("the array body was held open (or failed): %v", err)
@@ -486,7 +528,7 @@ func TestMCP_BUG3835_ToolCallSSEUpgradeEndsWithItsResponse(t *testing.T) {
 		if sid != "" {
 			req.Header.Set("Mcp-Session-Id", sid)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := ts.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -617,4 +659,10 @@ func TestMCP_BUG3835_PanickingTransportStopsTheKeepalive(t *testing.T) {
 	if rr.Body.Len() != n {
 		t.Fatal("a keepalive was written after the panicking handler unwound")
 	}
+}
+
+func isolatedTestClientWithTimeout(timeout time.Duration) *http.Client {
+	client := isolatedTestClient()
+	client.Timeout = timeout
+	return client
 }

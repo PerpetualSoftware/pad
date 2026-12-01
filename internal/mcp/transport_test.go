@@ -78,86 +78,58 @@ const modernDiscoverBody = `{
 	}}
 }`
 
-// TestRemoteTransportRefusesTheModernEra is the reason TASK-2977 exists.
-// mcp-go 1.0's Streamable HTTP transport advertises and serves every revision
-// it implements by default, including the stateless 2026-07-28 core, deciding
-// the era per request — so the library bump alone would have had pad answering
-// modern-era traffic it has never been read against, while pad://_meta/version
-// still published 2025-11-25 as its maximum.
-//
-// It drives the CONSTRUCTOR cmd/pad calls, not a transport built here, because
-// the advertised set is only correct if the option is actually passed, and a
-// test constructing its own transport vouches for the option rather than for
-// the binding (team CONVE-19).
-//
-// The refusal is a typed one and the assertions read it: code -32022, and a
-// data.supported list the client can negotiate down from. That is the shape a
-// well-behaved client acts on, so asserting only "the response was an error"
-// would pass on a transport that had simply broken.
-func TestRemoteTransportRefusesTheModernEra(t *testing.T) {
+func TestRemoteTransportServesTheModernEra(t *testing.T) {
 	transport := NewRemoteTransport(server.NewMCPServer("pad-test", "0.0.0"), generateOnlySessionIDs{})
-
 	env := modernDiscover(t, transport)
-
-	errObj, ok := env["error"].(map[string]any)
+	result, ok := env["result"].(map[string]any)
 	if !ok {
-		t.Fatalf("a 2026-07-28 server/discover was SERVED, not refused: %v — pad has "+
-			"not been read against the stateless era, and pad_set_workspace pins "+
-			"session state that era does not have", env)
+		t.Fatalf("discover returned no result: %v", env)
 	}
-	if code, _ := errObj["code"].(float64); int(code) != -32022 {
-		t.Errorf("refused with code %v, want -32022 (unsupported protocol version) — "+
-			"a different code means it was refused for a different reason and this "+
-			"test is not measuring the version gate", errObj["code"])
-	}
-	data, ok := errObj["data"].(map[string]any)
-	if !ok {
-		t.Fatalf("refusal carries no data: %v", errObj)
-	}
-	if got := data["requested"]; got != mcpspec.ProtocolVersion20260728 {
-		t.Errorf("refusal names requested=%v, want %s", got, mcpspec.ProtocolVersion20260728)
-	}
-	supported := toStrings(t, data["supported"])
-	if slices.Contains(supported, mcpspec.ProtocolVersion20260728) {
-		t.Errorf("the refusal offers %s among supported versions: %v",
-			mcpspec.ProtocolVersion20260728, supported)
-	}
-	if want := mcpspec.LegacyProtocolVersions(); !slices.Equal(supported, want) {
-		t.Errorf("offers %v, want %v — the set is DERIVED from the SDK's own "+
-			"handshake-era list, so a future revision lands on the right side of "+
-			"this line without an edit here", supported, want)
+	want := append([]string{"2026-07-28"}, mcpspec.LegacyProtocolVersions()...)
+	if got := toStrings(t, result["supportedVersions"]); !slices.Equal(got, want) {
+		t.Fatalf("supportedVersions = %v, want %v", got, want)
 	}
 }
 
-// TestUnrestrictedTransportWouldServeTheModernEra is the NEGATIVE CONTROL for
-// the test above, and without it that test proves little: a green there is
-// equally consistent with the option working and with the request being
-// malformed in some way that would be refused by any transport.
-//
-// This builds the transport WITHOUT pad's option — a bare mcp-go 1.0 default —
-// and sends the identical bytes. It must be SERVED, and the served answer must
-// advertise the modern era.
-func TestUnrestrictedTransportWouldServeTheModernEra(t *testing.T) {
-	bare := server.NewStreamableHTTPServer(
-		server.NewMCPServer("pad-test", "0.0.0"),
-		server.WithEndpointPath("/mcp"),
-		server.WithSessionIdManager(generateOnlySessionIDs{}),
-		server.WithDisableLocalhostProtection(true),
-	)
-
-	env := modernDiscover(t, bare)
-
-	result, ok := env["result"].(map[string]any)
-	if !ok {
-		t.Fatalf("an UNRESTRICTED mcp-go transport refused the same request: %v — if "+
-			"the library default has changed, or this request is malformed, then "+
-			"the refusal asserted above is not evidence that pad's option did "+
-			"anything", env)
+func TestRemoteTransportRefusesAnUnservedModernRevision(t *testing.T) {
+	// Simulate an SDK that recognizes a future modern revision. Pad must still
+	// reject it, so this also catches removal of the transport's version filter.
+	versions := mcpspec.ValidProtocolVersions
+	mcpspec.ValidProtocolVersions = append([]string{"2099-01-01"}, versions...)
+	defer func() { mcpspec.ValidProtocolVersions = versions }()
+	transport := NewRemoteTransport(server.NewMCPServer("pad-test", "0.0.0"), generateOnlySessionIDs{})
+	env := postJSONRPC(t, transport, "2099-01-01", "server/discover", strings.ReplaceAll(modernDiscoverBody, "2026-07-28", "2099-01-01"))
+	errObj, ok := env["error"].(map[string]any)
+	if !ok || errObj["code"] != float64(-32022) {
+		t.Fatalf("want unsupported protocol error: %v", env)
 	}
-	if got := toStrings(t, result["supportedVersions"]); !slices.Contains(got, mcpspec.ProtocolVersion20260728) {
-		t.Errorf("an unrestricted transport advertised %v, without %s — the default "+
-			"this option exists to override may no longer be the default",
-			got, mcpspec.ProtocolVersion20260728)
+	data, ok := errObj["data"].(map[string]any)
+	if !ok || data["requested"] != "2099-01-01" {
+		t.Fatalf("invalid error data: %v", errObj)
+	}
+	supported := toStrings(t, data["supported"])
+	want := append([]string{"2026-07-28"}, mcpspec.LegacyProtocolVersions()...)
+	if slices.Contains(supported, "2099-01-01") || !slices.Equal(supported, want) {
+		t.Fatalf("supported = %v, want %v", supported, want)
+	}
+}
+
+func TestServedProtocolVersionsPinsTheModernRevision(t *testing.T) {
+	got := ServedProtocolVersions()
+	if len(got) == 0 || got[0] != "2026-07-28" || !mcpspec.IsValidProtocolVersion(got[0]) || !mcpspec.IsModernProtocol(got[0]) {
+		t.Fatalf("invalid modern revision: %v", got)
+	}
+	if !slices.Equal(got[1:], mcpspec.LegacyProtocolVersions()) {
+		t.Fatalf("legacy revisions = %v", got[1:])
+	}
+}
+
+func TestHandshakeStillCapsAtLegacy(t *testing.T) {
+	transport := NewRemoteTransport(server.NewMCPServer("pad-test", "0.0.0"), generateOnlySessionIDs{})
+	env := postJSONRPC(t, transport, "", "", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`)
+	result, ok := env["result"].(map[string]any)
+	if !ok || result["protocolVersion"] != HandshakeMCPProtocolVersion {
+		t.Fatalf("handshake = %v, want legacy cap", env)
 	}
 }
 
@@ -178,23 +150,7 @@ func toStrings(t *testing.T, v any) []string {
 	return out
 }
 
-// TestRemoteTransportStillAnswersTheLegacyHandshake covers the era pad
-// actually serves: a client that opens with initialize negotiates 2025-11-25,
-// which is what every pad MCP client does today and what pad://_meta/version
-// advertises.
-//
-// WHAT THIS DOES NOT MEASURE, established by mutation rather than assumed. The
-// handshake is INDEPENDENT of the transport's advertised list: initialize is
-// answered by MCPServer through mcp.NegotiateLegacyVersion, which consults
-// LATEST_LEGACY_PROTOCOL_VERSION and never the transport. Restricting the list
-// to a version that excludes 2025-11-25 leaves this test green — measured, and
-// asserted directly by the subtest below. So this test says the legacy path
-// works; it is NOT evidence that the restriction preserved it, and the earlier
-// draft of this comment claimed it was.
-//
-// That independence is itself worth pinning: a future reader restricting the
-// advertised list in the belief that it gates the handshake would be wrong in
-// a way nothing else here would catch.
+// Legacy initialization remains independent of the HTTP advertised list.
 func TestRemoteTransportStillAnswersTheLegacyHandshake(t *testing.T) {
 	transport := NewRemoteTransport(server.NewMCPServer("pad-test", "0.0.0"), generateOnlySessionIDs{})
 
@@ -248,12 +204,7 @@ func TestRemoteTransportStillAnswersTheLegacyHandshake(t *testing.T) {
 	})
 }
 
-// TestAdvertisedRevisionMatchesWhatTheTransportServes closes the loop the
-// original defect ran through: pad://_meta/version publishes a maximum
-// negotiable revision, and until now nothing tied that literal to the set the
-// transport advertises. TestAdvertisedProtocolVersion pins it to what the
-// HANDSHAKE answers, which cannot see the modern era at all — the era has no
-// handshake.
+// The version resource and discovery must advertise the same maximum revision.
 func TestAdvertisedRevisionMatchesWhatTheTransportServes(t *testing.T) {
 	served := ServedProtocolVersions()
 	if len(served) == 0 {
@@ -268,11 +219,7 @@ func TestAdvertisedRevisionMatchesWhatTheTransportServes(t *testing.T) {
 	}
 }
 
-// The server's stream admission keys the listen door on the versions the
-// mount's transport serves (BUG-3835), read through SupportsProtocolVersion.
-// Both production mounts must expose it, the ChatGPT one through its wrapper,
-// or admission falls back to counting every modern version and a probing
-// client at a full budget gets 429 instead of the 400 it falls back on.
+// Both mounts expose their served revisions to stream admission.
 func TestBothMountsReportTheVersionsTheyServe(t *testing.T) {
 	type versions interface{ SupportsProtocolVersion(string) bool }
 	for name, h := range map[string]http.Handler{
@@ -283,8 +230,8 @@ func TestBothMountsReportTheVersionsTheyServe(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: the mount's handler does not report the versions it serves", name)
 		}
-		if v.SupportsProtocolVersion(mcpspec.ProtocolVersion20260728) {
-			t.Errorf("%s: reports serving %s", name, mcpspec.ProtocolVersion20260728)
+		if !v.SupportsProtocolVersion(mcpspec.ProtocolVersion20260728) {
+			t.Errorf("%s: does not report serving %s", name, mcpspec.ProtocolVersion20260728)
 		}
 		for _, legacy := range ServedProtocolVersions() {
 			if !v.SupportsProtocolVersion(legacy) {
