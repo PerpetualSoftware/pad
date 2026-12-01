@@ -173,6 +173,26 @@ func (s *Server) handleAgentSignupInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// agentPurgeWindowPhrase names how long after an unclaimed account's
+// deletion its workspace's data is purged: the soft-deleted workspace is
+// hard-purged once the workspace purge retention has passed. Whole days,
+// rounded down, never fewer than one.
+func (s *Server) agentPurgeWindowPhrase() string {
+	days := int(s.effectivePurgeRetention() / (24 * time.Hour))
+	if days <= 1 {
+		return "1 day"
+	}
+	return strconv.Itoa(days) + " days"
+}
+
+// agentClaimDirective is the directive returned with a claim link, at
+// signup and on rotation.
+func (s *Server) agentClaimDirective(claimURL string, until time.Time) string {
+	return "Show your human the claim link " + claimURL + ". Claiming it keeps this workspace past " +
+		until.Format("2006-01-02") + "; unclaimed, the account and this workspace are deleted then, and the workspace's data is purged " +
+		s.agentPurgeWindowPhrase() + " later."
+}
+
 // signupNet is the network a signup is counted and stored under: the /24 of
 // an IPv4 address, the /48 of an IPv6 one. Never the address itself.
 func signupNet(ip string) string {
@@ -324,8 +344,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		"limits":           s.agentSignupLimits(),
 		"locked":           agentSignupLocked,
 		"mcp":              map[string]any{"url": base + "/mcp", "header": "Authorization: Bearer " + tok.Token},
-		"directive": "Show your human the claim link " + claimURL + ". Claiming it keeps this workspace past " +
-			until.Format("2006-01-02") + "; unclaimed, it is deleted then.",
+		"directive":        s.agentClaimDirective(claimURL, until),
 	}
 	if u := s.agentSignupTermsURL(); u != "" {
 		out["terms_url"] = u

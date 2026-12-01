@@ -745,7 +745,7 @@ func (s *Server) BuildAgentBootstrap(workspaceID string, user *models.User, r *h
 		out.NeedsOnboarding = !hasUserItems
 	}
 	out.Start = s.buildBootstrapStart(pbItems, workspaceID, out.NeedsOnboarding, r)
-	out.Account = bootstrapAccountFor(user)
+	out.Account = bootstrapAccountFor(user, s.agentPurgeWindowPhrase())
 
 	// Any OTHER declared payload key. The three above are first-party VIEWS
 	// with bespoke projections that agents already consume; every other key a
@@ -1214,10 +1214,11 @@ type BootstrapAccount struct {
 }
 
 // bootstrapAccountFor is the account block for user, or nil when user is not
-// an unclaimed account. The directive names the date and how to get a
-// fresh claim link to show the human; the signup's link is held only as a
-// hash, so the bootstrap cannot repeat it.
-func bootstrapAccountFor(user *models.User) *BootstrapAccount {
+// an unclaimed account. The directive names the date, the purge window
+// (purgeWindow, e.g. "30 days") and how to get a fresh claim link to show
+// the human; the signup's link is held only as a hash, so the bootstrap
+// cannot repeat it.
+func bootstrapAccountFor(user *models.User, purgeWindow string) *BootstrapAccount {
 	if !user.IsUnclaimed() {
 		return nil
 	}
@@ -1229,7 +1230,7 @@ func bootstrapAccountFor(user *models.User) *BootstrapAccount {
 		Unclaimed: true,
 		ExpiresAt: user.UnclaimedUntil,
 		Directive: "This account is unclaimed: it and this workspace are deleted on " + date +
-			" unless your human claims them. Show your human the claim link from your signup, or get a fresh one with" +
+			" unless your human claims them, and the workspace's data is purged " + purgeWindow + " later. Show your human the claim link from your signup, or get a fresh one with" +
 			" `pad auth claim-link` (MCP: pad_meta action claim-link), which replaces the old link.",
 	}
 }

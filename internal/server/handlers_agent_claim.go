@@ -189,7 +189,7 @@ func (s *Server) handleAgentSignupClaimLink(w http.ResponseWriter, r *http.Reque
 		}
 		s.logAuditEventForUser(models.ActionAgentClaimLinkRotated, r, user.ID, "")
 		claim := s.agentClaimBlock(r, token, code, expires)
-		writeJSON(w, http.StatusOK, map[string]any{"claim": claim, "directive": "Show your human the claim link " + claim["url"].(string) + ". Claiming it keeps this workspace past " + expires.Format("2006-01-02") + "; unclaimed, it is deleted then."})
+		writeJSON(w, http.StatusOK, map[string]any{"claim": claim, "directive": s.agentClaimDirective(claim["url"].(string), expires)})
 		return
 	}
 }
