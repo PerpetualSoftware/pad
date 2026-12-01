@@ -1095,7 +1095,7 @@ func (s *Store) collectionIDBySlugQ(q Queryer, workspaceID, slug string) (string
 }
 
 // itemByRefQ resolves a live relation referent on the caller's executor.
-// BUG-4119: exact refs and move-log-proven former refs share one statement.
+// Exact refs, immutable aliases and move-log-proven refs share one statement.
 // An absent live prefix alone proves nothing about an item's history. The
 // former collection may be deleted or its prefix reused; neither prevents a
 // genuine moved ref from resolving. Collection and visibility validation

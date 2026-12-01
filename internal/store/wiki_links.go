@@ -398,7 +398,7 @@ func (s *Store) replaceWikiLinksScoped(tx *sql.Tx, sourceItemID, workspaceID, co
 	return nil
 }
 
-// resolveRefTx resolves a live exact or move-log-proven ref inside the
+// resolveRefTx resolves a live exact, aliased or move-log-proven ref inside the
 // caller's transaction and wiki scope (BUG-4119). Broken refs persist with
 // NULL targets, including on database errors, as before (PLAN-1593).
 func resolveRefTx(tx *sql.Tx, s *Store, workspaceID, prefix string, number int, scope linkScope) sql.NullString {
@@ -1581,7 +1581,7 @@ func (s *Store) GetCrossWorkspaceBacklinks(targetWorkspaceID, targetRef, request
 // predicate.
 //
 // BUG-4119: stored refs match only the target's exact current ref or a former
-// ref proven by its durable move log. The shared identity predicate is applied
+// ref proven by an immutable alias or durable move log. The shared predicate is applied
 // before LIMIT, so unrelated same-number refs cannot consume the page.
 //
 // Each returned Backlink has SourceWorkspaceSlug populated so the

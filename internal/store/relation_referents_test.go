@@ -876,7 +876,7 @@ func TestResolveRelationReferents_RefDoesNotFallBackAcrossALivePrefix(t *testing
 		t.Fatalf("an unresolvable ref must be left as the caller wrote it, got %v", got)
 	}
 
-	// BUG-4119: a prefix-only rename has no move-log provenance.
+	// A prefix-only rename now records an immutable alias for the old ref.
 	renamed := "VAULT"
 	if _, err := s.UpdateCollection(colors.ID, models.CollectionUpdate{Prefix: &renamed}); err != nil {
 		t.Fatalf("UpdateCollection(prefix): %v", err)
@@ -886,10 +886,7 @@ func TestResolveRelationReferents_RefDoesNotFallBackAcrossALivePrefix(t *testing
 	if err != nil {
 		t.Fatalf("ResolveRelationReferents(after rename): %v", err)
 	}
-	if len(issues) != 1 || issues[0].Reason != RelationTargetNotFound {
-		t.Fatalf("a prefix rename without move history must refuse, got %+v", issues)
-	}
-	if stale["color"] != red.Ref {
-		t.Fatalf("unresolved ref was rewritten: %v, want %s", stale["color"], red.Ref)
+	if len(issues) != 0 || stale["color"] != red.ID {
+		t.Fatalf("aliased relation: issues=%+v, target=%v, want %s", issues, stale["color"], red.ID)
 	}
 }
