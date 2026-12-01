@@ -1216,7 +1216,8 @@ func authSignupCmd() *cobra.Command {
 account holding one workspace and one token pinned to it. The token is saved as
 this server's credentials and never printed. The account and its workspace are
 deleted when the account expires unless your human claims them through the claim
-link or code this command prints; the server says when that is.
+link or code this command prints, and the workspace's data is purged after the
+server's retention window; the server says when both are.
 
 Run it first without --accept-terms to see the terms link, the limits and the
 lifetime. A person signs up on the web (<server>/register) instead.
