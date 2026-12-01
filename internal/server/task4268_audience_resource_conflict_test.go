@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 )
 
@@ -16,7 +15,6 @@ func TestTASK4268_AudienceResourceConflict(t *testing.T) {
 		resources []string
 		wantError string
 		wantCode  bool
-		normalize bool
 	}{
 		{
 			name: "authorize_conflict", authorize: true,
@@ -39,7 +37,11 @@ func TestTASK4268_AudienceResourceConflict(t *testing.T) {
 			wantError: "invalid_target",
 		},
 		{
-			name: "decide_normalized_root", normalize: true, wantCode: true,
+			// NormalizeAudience treats a root URL with and without its
+			// trailing slash as the same resource.
+			name:      "decide_normalized_root",
+			audiences: []string{testCanonicalAudience}, resources: []string{testCanonicalAudience + "/"},
+			wantCode: true,
 		},
 		{
 			name:      "decide_space_separated_audiences",
@@ -51,19 +53,6 @@ func TestTASK4268_AudienceResourceConflict(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.normalize {
-				for _, audience := range []string{testCanonicalAudience, testChatGPTResource} {
-					u, err := url.Parse(audience)
-					if err == nil && u.Path == "/" {
-						tc.audiences = []string{strings.TrimSuffix(audience, "/")}
-						tc.resources = []string{audience}
-						break
-					}
-				}
-				if len(tc.audiences) == 0 {
-					t.Skip("neither allowed test audience has path exactly /; test server unchanged")
-				}
-			}
 			srv := twoResourceOAuthServer(t)
 			sess := newOAuthSession(t, srv)
 			form := url.Values{
