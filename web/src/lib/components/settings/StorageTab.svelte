@@ -72,7 +72,7 @@
 	 * first, destructive row last, prompt back-referenced by
 	 * `aria-describedby`. The WORDING stays this surface's own: the strip's
 	 * "referenced in this item's content" check has no meaning in a
-	 * workspace-wide list, and what matters here is the GC grace period.
+	 * workspace-wide list, and what matters here is Undo and retention.
 	 */
 	let pendingDelete = $state<{
 		att: AttachmentListItem;

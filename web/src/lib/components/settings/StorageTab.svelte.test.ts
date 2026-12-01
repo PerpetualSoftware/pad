@@ -643,6 +643,10 @@ describe('StorageTab workspace switching', () => {
 		Array.from(target.querySelectorAll<HTMLButtonElement>('.btn-remove'))[0].click();
 		flushSync();
 		expectFsiPdi(confirmPanel()?.getAttribute('aria-label'), EVIL_NAME);
+		// Accurate about Undo and retention, not about GC internals.
+		expect(document.querySelector('.attachment-delete-prompt')?.textContent).toContain(
+			'You can undo this right after. Deleted files are kept for a while, then removed.'
+		);
 		Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'))
 			.find((el) => el.querySelector('.mi-label')?.textContent?.trim() === 'Delete file')!
 			.click();

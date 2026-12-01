@@ -1166,6 +1166,9 @@ describe('ItemAttachmentStrip', () => {
 		// so the copy must hedge rather than assert non-use.
 		expect(message).toContain('may still be referenced');
 		expect(message).not.toContain('not used');
+		// A delete can be undone now, so the prompt must not claim otherwise.
+		expect(message).not.toContain('cannot be undone');
+		expect(message).toContain('You can undo this right after. Deleted files are kept for a while, then removed.');
 	});
 
 	it('removes the tile optimistically and calls the API on confirm', async () => {
