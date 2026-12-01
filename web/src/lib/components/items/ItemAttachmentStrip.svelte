@@ -588,9 +588,11 @@
 				// Pay an owed attachment-restore refresh once no load for this view
 				// is left in flight. Not gated on `req.stale()`: a Retry issued
 				// before the restore may be the one superseding this load, and it
-				// can omit the row too. Only the live view gets it.
+				// can omit the row too. Only the live view gets it, and only under
+				// the identity this load ran as (the refetch fences again itself).
 				if (
 					req.key !== null &&
+					isSameIdentity() &&
 					viewLoadsInFlight(req.key) === 0 &&
 					restoreRefreshOwed.delete(req.key) &&
 					view.key() === req.key
