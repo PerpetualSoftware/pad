@@ -28,6 +28,10 @@ const emitted: Array<Record<string, unknown>> = [];
 // records the subscription leaves the NodeView subscribed to nothing, and every
 // test of how it REACTS passes vacuously (BUG-2509).
 const restoreListeners = new Set<(event: { workspaceSlug: string; itemId: string }) => void>();
+// The attachment-restore channel (Undo of a delete), fanned out the same way.
+const attachmentRestoreListeners = new Set<
+	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+>();
 
 vi.mock('$lib/attachments/events', () => ({
 	notifyAttachmentSurfaceOpen: (event: Record<string, unknown>) => {
@@ -42,6 +46,12 @@ vi.mock('$lib/attachments/events', () => ({
 	) => {
 		restoreListeners.add(fn);
 		return () => restoreListeners.delete(fn);
+	},
+	registerAttachmentRestoredListener: (
+		fn: (event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+	) => {
+		attachmentRestoreListeners.add(fn);
+		return () => attachmentRestoreListeners.delete(fn);
 	},
 }));
 
@@ -110,6 +120,7 @@ describe('inline image missing placeholder', () => {
 	beforeEach(() => {
 		deletionListeners.clear();
 		restoreListeners.clear();
+		attachmentRestoreListeners.clear();
 		revalidateOptions.length = 0;
 		emitted.length = 0;
 		probeMock.mockClear();
@@ -650,6 +661,88 @@ describe('inline image missing placeholder', () => {
 			announceRestore();
 			await settle();
 			expect(probeMock).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('attachment restore — Undo of a delete', () => {
+		async function deleteViaBus() {
+			editor = makeEditor(target);
+			await settle();
+			for (const fn of deletionListeners) fn('uuid-1');
+			expect(placeholder().title).toBe('This attachment has been deleted');
+			expect(target.querySelector<HTMLImageElement>('img[data-attachment-id]')?.style.display).toBe('none');
+			probeMock.mockClear();
+			revalidateOptions.length = 0;
+		}
+
+		function announceAttachmentRestore(attachmentId = 'uuid-1', workspaceSlug = 'ws') {
+			for (const fn of attachmentRestoreListeners) fn({ workspaceSlug, attachmentId, itemId: 'item-A' });
+		}
+
+		it('re-probes no-store and heals the deleted node once the server says ok', async () => {
+			await deleteViaBus();
+			probeMock.mockResolvedValue({ status: 'ok', mime: 'image/png', size: 10 });
+			announceAttachmentRestore();
+			await settle();
+
+			expect(revalidateOptions).toEqual([{ cache: 'no-store' }]);
+			const img = target.querySelector<HTMLImageElement>('img[data-attachment-id]');
+			expect(img?.getAttribute('src')).toContain('restored=');
+			img?.dispatchEvent(new Event('load'));
+			expect(img?.style.display).not.toBe('none');
+			expect(placeholder().style.display).toBe('none');
+		});
+
+		it('stays deleted when the re-probe says missing or transient', async () => {
+			for (const status of ['missing', 'transient'] as const) {
+				editor?.destroy();
+				editor = undefined;
+				target.replaceChildren();
+				await deleteViaBus();
+				probeMock.mockResolvedValue({ status });
+				announceAttachmentRestore();
+				await settle();
+
+				expect(target.querySelector<HTMLImageElement>('img[data-attachment-id]')?.getAttribute('src')).not.toContain(
+					'restored='
+				);
+				expect(placeholder().style.display).not.toBe('none');
+				expect(placeholder().title).toBe('This attachment has been deleted');
+			}
+		});
+
+		it('ignores a restore of another attachment or in another workspace', async () => {
+			await deleteViaBus();
+			announceAttachmentRestore('uuid-OTHER');
+			announceAttachmentRestore('uuid-1', 'other-ws');
+			await settle();
+			expect(probeMock).not.toHaveBeenCalled();
+			expect(placeholder().title).toBe('This attachment has been deleted');
+		});
+
+		it('lets a delete that lands during the re-probe win', async () => {
+			await deleteViaBus();
+			let release: (r: ProbeResult) => void = () => {};
+			probeMock.mockImplementation(() => new Promise<ProbeResult>((resolve) => (release = resolve)));
+			announceAttachmentRestore();
+			await settle();
+
+			for (const fn of deletionListeners) fn('uuid-1');
+			release({ status: 'ok', mime: 'image/png', size: 10 });
+			await settle();
+
+			expect(target.querySelector<HTMLImageElement>('img[data-attachment-id]')?.getAttribute('src')).not.toContain(
+				'restored='
+			);
+			expect(placeholder().title).toBe('This attachment has been deleted');
+		});
+
+		it('unsubscribes on destroy', async () => {
+			await deleteViaBus();
+			expect(attachmentRestoreListeners.size).toBe(1);
+			editor?.destroy();
+			editor = undefined;
+			expect(attachmentRestoreListeners.size).toBe(0);
 		});
 	});
 
