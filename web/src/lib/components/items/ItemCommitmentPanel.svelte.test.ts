@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 const h = vi.hoisted(() => ({ get: vi.fn(), gates: vi.fn(), resolve: vi.fn(), create: vi.fn(), update: vi.fn(), dismiss: vi.fn(), subscribe: vi.fn(), auth: { identityEpoch: 0, user: { timezone: 'UTC' } } }));
 vi.mock('$lib/api/client', () => ({ api: { getCommitment: h.get, getCommitmentGates: h.gates, resolveCommitment: h.resolve, createCommitment: h.create, updateCommitment: h.update, dismissEndedCommitment: h.dismiss } }));
@@ -200,6 +200,16 @@ it.each([
  h.get.mockResolvedValue(view(extra)); render(ItemCommitmentPanel, { ...props(), item: { ...item, ...itemExtra }, ...propExtra });
  await screen.findByRole('heading', { name: 'When' });
  expect(!!screen.queryByRole('button', { name: 'Edit' })).toBe(shown);
+});
+it.each([true, false])('keeps overflow last after Done and optional Edit (offsets=%s)', async withOffsets => {
+ h.get.mockResolvedValue(view({ editable: true, ...(withOffsets ? { role_offsets: offsets } : {}) }));
+ const { container } = render(ItemCommitmentPanel, props());
+ await screen.findByRole('button', { name: /^Done / });
+ const row = container.querySelector<HTMLElement>('.occurrence-actions')!;
+ const controls = within(row).getAllByRole('button');
+ expect(controls.map(button => button.classList.contains('agenda-row-menu') ? '⋯' : button.textContent?.trim()))
+  .toEqual(withOffsets ? ['Done', 'Edit', '⋯'] : ['Done', '⋯']);
+ expect(controls.at(-1)).toHaveAttribute('aria-haspopup', 'menu');
 });
 it('renders Edit as a compact sibling of Done, not a boxed panel button', async () => {
  h.get.mockResolvedValue(view({ editable: true, role_offsets: offsets })); render(ItemCommitmentPanel, props());

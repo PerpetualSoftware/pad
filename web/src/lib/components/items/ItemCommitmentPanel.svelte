@@ -206,8 +206,11 @@
    {#if entry}
     <div class="occurrence-actions">
      <SnoozeLabel label={snoozeLabel(entry, zone, now)} />
-     <OccurrenceActions {entry} {zone} pending={!!actions.pending[entryKey(entry)]} disabled={!!actions.saved[entryKey(entry)]} onaction={actions.action} />
-     {#if view.role_offsets}<Button size="sm" class="edit" onclick={() => { editOpen = true; }}>Edit</Button>{/if}
+     <OccurrenceActions {entry} {zone} pending={!!actions.pending[entryKey(entry)]} disabled={!!actions.saved[entryKey(entry)]} onaction={actions.action}>
+      {#snippet extra()}
+       {#if view.role_offsets}<Button size="sm" class="edit" onclick={() => { editOpen = true; }}>Edit</Button>{/if}
+      {/snippet}
+     </OccurrenceActions>
     </div>
    {:else if dismissable}
     <div class="occurrence-actions">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getContext } from 'svelte';
+	import { getContext, type Snippet } from 'svelte';
 	import { agendaUndoContext, hasUndoMenu, type AgendaUndo } from '$lib/calendar/undo';
 	import type { ToastAction } from '$lib/stores/toast.svelte';
 	import Button from '$lib/components/common/Button.svelte';
@@ -8,10 +8,11 @@
 	import type { AgendaEntry } from '$lib/types';
 	import RowMenu from './RowMenu.svelte';
 
-	let { entry, zone, pending = false, disabled = false, compact = false, onaction }: {
+	let { entry, zone, pending = false, disabled = false, compact = false, extra, onaction }: {
 		entry: AgendaEntry; zone: string; pending?: boolean; disabled?: boolean;
 		/** Phone layout: Acknowledge leads the menu rather than taking a second button. */
 		compact?: boolean;
+		extra?: Snippet;
 		onaction: (entry: AgendaEntry, state: AgendaAction) => void;
 	} = $props();
 	// A lapsed occurrence can still be recorded as done; nothing else applies to it.
@@ -49,6 +50,7 @@
 			{#if pending}<span class="spinner" aria-hidden="true"></span>{/if}{done}
 		</Button>
 	{/if}
+	{@render extra?.()}
 	{#if (resolvable && !lapsed) || undoMenu}
 		<RowMenu onopen={opened} focusKey={resolvable ? undefined : undo?.label} label={`Actions ${entry.item_ref}`} title={entry.item_title} disabled={pending || disabled} data-agenda-actions={entry.item_ref} data-workspace={entry.workspace} data-owner={entry.owner_username}>
 			{#snippet children(pick)}

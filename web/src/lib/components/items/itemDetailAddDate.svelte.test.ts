@@ -1,6 +1,6 @@
 /**
- * TASK-4600 PR2 fix 1: "+ Add date" lives in the item header, LAST in the
- * action row, so it shifts nothing when the commitment read lands. It shows
+ * The item header keeps overflow last and reserves the Add date slot while
+ * the commitment read is pending, so showing Add date shifts nothing. It shows
  * only for the current identity's snapshot of this item with no commitment
  * and the server's editable hint, and it opens the panel's dialog through the
  * `addDateOpen` prop (the panel owns the dialog and every write).
@@ -9,7 +9,7 @@
  * so the suite publishes snapshots through the real `onSnapshot` callback.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { finishBootstrap, resetBootstrap } from '../../../test/reactiveBootstrapMock.svelte';
 
@@ -150,21 +150,46 @@ async function publish(s: ItemCommitmentSnapshot) {
 
 const addDate = () => screen.queryByRole('button', { name: 'Add date' });
 
+function header(container: HTMLElement) {
+	const row = container.querySelector<HTMLElement>('.meta-actions')!;
+	const overflow = within(row).getByRole('button', { name: 'More item actions' });
+	expect(within(row).getAllByRole('button').at(-1)).toBe(overflow);
+	expect(row.lastElementChild).toBe(overflow.parentElement);
+	return { row, overflow, placeholder: row.querySelector<HTMLButtonElement>('.add-date-btn[aria-hidden="true"]') };
+}
+
+function pendingSlot(container: HTMLElement) {
+	const { row, overflow, placeholder } = header(container);
+	expect(placeholder).not.toBeNull();
+	expect(placeholder).toHaveClass('action-btn');
+	expect(placeholder).toHaveStyle({ visibility: 'hidden' });
+	expect(placeholder).toHaveAttribute('tabindex', '-1');
+	expect(placeholder).toBeDisabled();
+	expect(within(row).getAllByRole('button')).not.toContain(placeholder);
+	expect(placeholder!.nextElementSibling).toBe(overflow.parentElement);
+	return placeholder!;
+}
+
 beforeEach(() => { resetBootstrap(); sink.__stubProps = []; identity.listeners.length = 0; });
 afterEach(() => { cleanup(); delete sink.__stubProps; });
 
 describe('item header "+ Add date" (TASK-4600)', () => {
-	it('is hidden until a snapshot lands, then shows LAST in the action row for an editor with no commitment', async () => {
-		const r = await mount();
+	it('reserves the pending slot, then shows Add date immediately before the last overflow control', async () => {
+		const { container } = await mount();
 		expect(addDate()).toBeNull();
+		const placeholder = pendingSlot(container);
+		const { row, overflow } = header(container);
+		const slotIndex = Array.from(row.children).indexOf(placeholder);
 		await publish(snapshot());
-		const button = addDate();
+		const button = addDate()!;
 		expect(button).not.toBeNull();
-		expect(button!.textContent?.trim()).toBe('📅');
-		expect(button!.getAttribute('title')).toBe('Add date');
-		expect(button!.classList.contains('action-btn')).toBe(true);
-		const row = r.container.querySelector('.meta-actions')!;
-		expect(row.lastElementChild).toBe(button);
+		expect(button.textContent?.trim()).toBe('📅');
+		expect(button).toHaveAttribute('title', 'Add date');
+		expect(button.className).toBe(placeholder.className);
+		expect(button.textContent).toBe(placeholder.textContent);
+		expect(header(container).placeholder).toBeNull();
+		expect(row.children[slotIndex]).toBe(button);
+		expect(button.nextElementSibling).toBe(overflow.parentElement);
 	});
 
 	it('clicking it opens the panel dialog through addDateOpen, and the panel closes it', async () => {
@@ -180,35 +205,43 @@ describe('item header "+ Add date" (TASK-4600)', () => {
 	});
 
 	it('is hidden on a peeking (view-only) master, which also hands the panel readOnly', async () => {
-		await mount({ peeking: true });
+		const { container } = await mount({ peeking: true });
+		expect(header(container).placeholder).toBeNull();
+		expect(addDate()).toBeNull();
 		await publish(snapshot());
+		expect(header(container).placeholder).toBeNull();
 		expect(addDate()).toBeNull();
 		expect(panel().readOnly).toBe(true);
 	});
 
 	it('is hidden for a reader', async () => {
-		await mount();
+		const { container } = await mount();
 		await publish(snapshot({ editable: false }));
+		expect(header(container).placeholder).toBeNull();
 		expect(addDate()).toBeNull();
 	});
 
 	it('is hidden for an item that has a commitment', async () => {
-		await mount();
+		const { container } = await mount();
 		await publish(snapshot({ view: { item_id: 'i1' } as unknown as ItemCommitmentSnapshot['view'] }));
+		expect(header(container).placeholder).toBeNull();
 		expect(addDate()).toBeNull();
 	});
 
 	it('is hidden while the read is in flight (view undefined)', async () => {
-		await mount();
+		const { container } = await mount();
 		await publish(snapshot({ view: undefined }));
+		pendingSlot(container);
 		expect(addDate()).toBeNull();
 	});
 
 	it('is hidden for a snapshot of another item or identity epoch', async () => {
-		await mount();
+		const { container } = await mount();
 		await publish(snapshot({ itemSlug: 'other', itemId: 'other' }));
+		pendingSlot(container);
 		expect(addDate()).toBeNull();
 		await publish(snapshot({ authEpoch: 1 }));
+		pendingSlot(container);
 		expect(addDate()).toBeNull();
 	});
 

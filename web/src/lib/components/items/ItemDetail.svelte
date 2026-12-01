@@ -1085,6 +1085,13 @@
 			&& published.authEpoch === authStore.identityEpoch;
 	});
 
+	const addDatePending = $derived.by(() => {
+		const published = commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null;
+		return !peeking && (!published || published.view === undefined
+			|| published.wsSlug !== wsSlug || published.itemSlug !== itemSlug || published.itemId !== item?.id
+			|| published.authEpoch !== authStore.identityEpoch);
+	});
+
 	// Drives BottomSheet vs popover branching for mobile-only surfaces on this
 	// page (currently the "Move to…" menu) via the shared breakpoint store
 	// (TASK-2028).
@@ -7075,6 +7082,14 @@
 					📎 {backlinksCount}
 				</button>
 			{/if}
+			<!-- TASK-4600: keep ⋯ last, reserving the Add date slot while the
+			     commitment read is pending so the button appearing shifts nothing.
+			     Both use the same box; the panel below owns the dialog. -->
+			{#if canAddDate}
+				<button class="action-btn add-date-btn" aria-label="Add date" title="Add date" onclick={() => { addDateOpen = true; }}>📅</button>
+			{:else if addDatePending}
+				<button class="action-btn add-date-btn" style="visibility: hidden" aria-hidden="true" tabindex="-1" disabled>📅</button>
+			{/if}
 			<!-- Pane ⋯ overflow (PLAN-2290 Phase 4 PR B): graph / move / share /
 			     delete per the mock. Triggers stay LIVE while peeking (BUG-2263 —
 			     these dispatch side-independent REST/dialog actions); opening the
@@ -7218,12 +7233,6 @@
 					{/if}
 				</Menu>
 			</div>
-			<!-- TASK-4600: LAST in the row, so appearing once the commitment read
-			     lands shifts nothing. A glyph like its neighbours, so it keeps the
-			     band's one uniform control width. The panel below owns the dialog. -->
-			{#if canAddDate}
-				<button class="action-btn add-date-btn" aria-label="Add date" title="Add date" onclick={() => { addDateOpen = true; }}>📅</button>
-			{/if}
 		</div>
 
 		<!-- Pane tabs (PLAN-2290 Phase 4). Panels below are CSS-hidden, never
@@ -9983,7 +9992,6 @@
 			padding: 0;
 			border: none;
 		}
-		.fields-header + .fields-header,
 		.fields-panel > .fields-header ~ .fields-header {
 			margin-top: 8pt !important;
 		}

@@ -4464,6 +4464,12 @@
 						/>
 					{/if}
 
+					{#if canEditThisCollection}
+						<button class="new-btn" onclick={handleNewButtonClick} disabled={creatingNew}>
+							+ <span class="new-btn-label">New {singularName()}</span>
+						</button>
+					{/if}
+
 					<div class="menu-anchor">
 						<button
 							class="toolbar-icon-btn"
@@ -4511,12 +4517,6 @@
 							{/if}
 						</Menu>
 					</div>
-
-					{#if canEditThisCollection}
-						<button class="new-btn" onclick={handleNewButtonClick} disabled={creatingNew}>
-							+ <span class="new-btn-label">New {singularName()}</span>
-						</button>
-					{/if}
 
 				</div>
 			</div>
