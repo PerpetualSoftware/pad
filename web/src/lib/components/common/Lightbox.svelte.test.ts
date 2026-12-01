@@ -242,9 +242,15 @@ function hasSheet(scope: HTMLElement = root()): boolean {
 	return scope.classList.contains('lightbox-sheet');
 }
 
-/** The `transform` inline style on the viewer's image (empty before it mounts). */
+/**
+ * The `transform` inline style on the viewer's image (empty before it mounts),
+ * with a one-value `translate(x)` written out as `translate(x, 0px)`. The
+ * component always sets both values, but the CSSOM may serialize a zero `y`
+ * away (jsdom 31 does), and the assertions and panX/panY read both.
+ */
 function transformOf(scope: HTMLElement = root()): string {
-	return scope.querySelector<HTMLImageElement>('.lightbox-image')?.style.transform ?? '';
+	const raw = scope.querySelector<HTMLImageElement>('.lightbox-image')?.style.transform ?? '';
+	return raw.replace(/translate\(\s*([-\d.]+px)\s*\)/, 'translate($1, 0px)');
 }
 
 /**
@@ -1890,9 +1896,7 @@ describe('Lightbox — wheel zoom (TASK-2457)', () => {
 		const expected = zoomTo(resetZoom(), 1 * ZOOM_STEP, anchor, g);
 
 		expect(wheel(root(), { clientX, clientY, deltaY: -1 })).toBe(true);
-		expect(transformOf()).toBe(
-			`translate(${expected.x}px, ${expected.y}px) scale(${expected.scale})`
-		);
+		expectTransform(expected);
 		// The off-centre anchor genuinely moved the pan (not a centred no-op), so
 		// this is a real anchor assertion, not a vacuous one.
 		expect(expected.x).not.toBe(0);
@@ -2043,6 +2047,16 @@ function panY(scope: HTMLElement = root()): number {
 	return m ? Number(m[1]) : NaN;
 }
 
+/**
+ * The image's transform is `expected`, compared as numbers: the CSSOM may
+ * round a serialized length (jsdom 31 keeps 6 significant digits).
+ */
+function expectTransform(expected: { x: number; y: number; scale: number }, scope: HTMLElement = root()): void {
+	expect(panX(scope)).toBeCloseTo(expected.x, 2);
+	expect(panY(scope)).toBeCloseTo(expected.y, 2);
+	expect(scaleOf(scope)).toBeCloseTo(expected.scale, 4);
+}
+
 const OVERFLOW_G: Geometry = {
 	stageW: 1000,
 	stageH: 1000,
@@ -2144,9 +2158,7 @@ describe('Lightbox — drag-to-pan and double-click (TASK-2458)', () => {
 		doubleClick(image, 800, 500);
 		expect(onClose).not.toHaveBeenCalled();
 		const expected = toggleFitOrActual(resetZoom(), { x: 800, y: 500 }, OVERFLOW_G);
-		expect(transformOf()).toBe(
-			`translate(${expected.x}px, ${expected.y}px) scale(${expected.scale})`
-		);
+		expectTransform(expected);
 		expect(expected.scale).toBeGreaterThan(1);
 		expect(expected.x).not.toBe(0);
 
