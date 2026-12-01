@@ -186,7 +186,7 @@ func assertBlobServed(t *testing.T, rr *httptest.ResponseRecorder, method string
 	if rr.Code != http.StatusOK {
 		t.Fatalf("%s %s: status = %d, want 200; body = %s", method, label, rr.Code, rr.Body.String())
 	}
-	if got := rr.Header().Get("Cache-Control"); got != "private, max-age=3600" {
+	if got := rr.Header().Get("Cache-Control"); got != "private, no-cache" {
 		t.Errorf("%s %s: Cache-Control = %q, want the positive directive", method, label, got)
 	}
 	if method == http.MethodHead {
