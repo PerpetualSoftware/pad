@@ -322,7 +322,8 @@ describe('editor chip → options panel', () => {
 
 			// It must go through REVALIDATE, not the caching fetch, AND ask the
 			// network: the cached `missing` is exactly what it has to get past, and
-			// the endpoint sets max-age=3600 so the browser cache would answer too.
+			// no-store keeps the browser cache out of it whatever the endpoint's
+			// Cache-Control says.
 			expect(revalidateMock).toHaveBeenCalledWith('ws', 'uuid-1', { cache: 'no-store' });
 		});
 
