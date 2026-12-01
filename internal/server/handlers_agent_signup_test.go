@@ -763,8 +763,11 @@ func TestAgentSignup_DirectivesFollowPurgeRetention(t *testing.T) {
 		want      string
 	}{
 		{10 * 24 * time.Hour, "purged 10 days later"},
-		{36 * time.Hour, "purged 1 day later"},
-		{time.Hour, "purged 1 day later"},
+		{24 * time.Hour, "purged 1 day later"},
+		{36 * time.Hour, "purged 36 hours later"},
+		{time.Hour, "purged 1 hour later"},
+		{90 * time.Minute, "purged 1 hour later"},
+		{time.Minute, "purged less than an hour later"},
 	} {
 		srv := agentSignupServer(t)
 		srv.SetWorkspacePurgeConfig(0, c.retention)

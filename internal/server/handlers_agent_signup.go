@@ -175,14 +175,25 @@ func (s *Server) handleAgentSignupInfo(w http.ResponseWriter, r *http.Request) {
 
 // agentPurgeWindowPhrase names how long after an unclaimed account's
 // deletion its workspace's data is purged: the soft-deleted workspace is
-// hard-purged once the workspace purge retention has passed. Whole days,
-// rounded down, never fewer than one.
+// hard-purged once the workspace purge retention has passed. Days when the
+// retention is a whole number of days, otherwise whole hours (rounded down),
+// so the phrase never states more time than the retention allows.
 func (s *Server) agentPurgeWindowPhrase() string {
-	days := int(s.effectivePurgeRetention() / (24 * time.Hour))
-	if days <= 1 {
-		return "1 day"
+	ret := s.effectivePurgeRetention()
+	if ret >= 24*time.Hour && ret%(24*time.Hour) == 0 {
+		return agentPurgeUnits(int(ret/(24*time.Hour)), "day")
 	}
-	return strconv.Itoa(days) + " days"
+	if ret < time.Hour {
+		return "less than an hour"
+	}
+	return agentPurgeUnits(int(ret/time.Hour), "hour")
+}
+
+func agentPurgeUnits(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.Itoa(n) + " " + unit + "s"
 }
 
 // agentClaimDirective is the directive returned with a claim link, at
