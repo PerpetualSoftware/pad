@@ -10,9 +10,9 @@ import (
 // BUG-3839: LineCounts, FormatDiffSummary and Unified are reached by text
 // that may not be valid UTF-8 and are not guarded the way ReversePatch is. A
 // 200k-case fuzz (seed 1, the generator below) found no panic in them while
-// it found go-diff's PatchApply panicking at about 4%. This pins that
-// measurement: the panic shapes as seeds, then the same generator, with an
-// instrument showing the generator does reach the class.
+// it found go-diff 1.4.0's PatchApply panicking at about 4%. The panic shapes
+// remain as seeds, then the same generator, with an instrument showing it
+// reaches invalid input even though go-diff 1.4.5 no longer panics on it.
 
 var bug3839Pieces = []string{"\xff", "\x80", "\xc3", "\xe2\x82", "\xf0\x9f\x98", "\xed\xa0\x80", "é", "😀", "\n", "a", "b", " "}
 
@@ -57,21 +57,16 @@ func bug3839Panics(f func()) (panicked bool) {
 func TestBUG3839_DiffNeverPanicsOnInvalidUTF8(t *testing.T) {
 	pairs := bug3839Pairs(20000)
 
-	// Instrument: the same inputs reach go-diff's panic. PatchApply is what
-	// ApplyPatch wrapped before it refused invalid text.
+	// Instrument: the generator reaches inputs that are not valid UTF-8.
 	reached := 0
 	for _, p := range pairs {
-		patches, err := dmp.PatchFromText("@@ -1,3 +1,4 @@\n a" + p[1] + "\n+b\n")
-		if err != nil {
-			continue
-		}
-		if bug3839Panics(func() { dmp.PatchApply(patches, p[0]) }) {
+		if !utf8.ValidString(p[0]) || !utf8.ValidString(p[1]) {
 			reached++
 		}
 	}
-	t.Logf("instrument: %d of %d inputs panic go-diff's PatchApply", reached, len(pairs))
+	t.Logf("instrument: %d of %d pairs contain invalid UTF-8", reached, len(pairs))
 	if reached == 0 {
-		t.Fatal("instrument: no input reached go-diff's PatchApply panic, so a pass below shows nothing")
+		t.Fatal("instrument: no pair contains invalid UTF-8, so a pass below shows nothing")
 	}
 
 	for _, p := range pairs {
@@ -117,9 +112,10 @@ func TestBUG3839_ApplyPatchRefusesInvalidUTF8(t *testing.T) {
 	}
 }
 
-// go-diff panics on VALID text too, when a well-formed patch is applied over
-// a base it was not made from and the base holds multi-byte runes. The version
-// walk does that after skipping a row; ApplyPatch reports it as an error.
+// go-diff up to 1.4.0 could panic or mangle valid UTF-8 when applying a patch
+// over another base, as a version walk does after skipping a row. Keep the
+// ApplyPatch guarantees and measure the upstream behavior without requiring
+// a failure that go-diff 1.4.5 has fixed.
 func TestBUG3839_ApplyPatchOverAnotherValidBaseNeverPanicsOrMangles(t *testing.T) {
 	r := rand.New(rand.NewSource(1))
 	pieces := []string{"é", "😀", "À", "\n", "a", "b", " ", "ab", "%", "+"}
@@ -138,11 +134,11 @@ func TestBUG3839_ApplyPatchOverAnotherValidBaseNeverPanicsOrMangles(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Instrument: go-diff itself panics on this input.
+		// Measure whether go-diff itself panics on this input.
 		if bug3839Panics(func() { dmp.PatchApply(patches, base) }) {
 			reached++
 		}
-		// Instrument: go-diff returns text that is not valid UTF-8.
+		// Measure whether go-diff returns text that is not valid UTF-8.
 		bug3839Panics(func() {
 			if out, _ := dmp.PatchApply(patches, base); !utf8.ValidString(out) {
 				mangled++
@@ -158,7 +154,4 @@ func TestBUG3839_ApplyPatchOverAnotherValidBaseNeverPanicsOrMangles(t *testing.T
 		}
 	}
 	t.Logf("instrument: of 20000 inputs, %d panic go-diff's PatchApply and %d make it return invalid UTF-8", reached, mangled)
-	if reached == 0 || mangled == 0 {
-		t.Fatal("instrument: the inputs do not reach both go-diff failures, so a pass shows nothing")
-	}
 }
