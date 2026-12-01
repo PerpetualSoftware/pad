@@ -57,6 +57,12 @@ type nulColumn struct {
 // login when the trigger refuses — which is why S2 also maps the trigger's
 // error, and why those columns are marked in the comments below.
 var nulColumns = []nulColumn{
+	{"item_ref_aliases", "workspace_id", classText},
+	{"item_ref_aliases", "prefix", classText},
+	{"item_ref_aliases", "item_id", classText},
+	{"item_ref_aliases", "provenance", classText},
+	{"item_ref_aliases", "created_at", classText},
+
 	{"calendar_feeds", "name", classText},
 	{"calendar_feeds", "workspace_ids", classJSON},
 	// items
@@ -421,11 +427,18 @@ var nulTriggerMigrations = []string{
 	"193_nul_invariant_triggers_post192.sql",
 	"196_nul_invariant_triggers_post195.sql",
 	"198_nul_invariant_triggers_post197.sql",
+	"202_nul_invariant_triggers_post201.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	"item_ref_aliases.workspace_id": "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.prefix":       "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.item_id":      "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.provenance":   "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.created_at":   "202_nul_invariant_triggers_post201.sql",
+
 	// 197 introduced the table (TASK-4930).
 	"agent_signups.agent_name":         "198_nul_invariant_triggers_post197.sql",
 	"agent_signups.template":           "198_nul_invariant_triggers_post197.sql",

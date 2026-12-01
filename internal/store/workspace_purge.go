@@ -197,6 +197,7 @@ var purgeWorkspaceChildDeletes = []struct{ what, query string }{
 	{"item yjs op-log", `DELETE FROM item_yjs_updates WHERE item_id IN (SELECT id FROM items WHERE workspace_id = ?)`},
 	{"item wiki links", `DELETE FROM item_wiki_links WHERE source_item_id IN (SELECT id FROM items WHERE workspace_id = ?)`},
 	{"item collection moves", `DELETE FROM item_collection_moves WHERE workspace_id = ?`},
+	{"item ref aliases", `DELETE FROM item_ref_aliases WHERE workspace_id = ?`},
 	// item_workspace_moves spans TWO workspaces, so it needs clearing from
 	// both directions — a row survives only while both endpoints do. Split
 	// into two single-placeholder statements because the loop below binds

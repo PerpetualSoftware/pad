@@ -30,7 +30,7 @@ type seededWorkspace struct {
 // zero after purging a workspace) and "no over-purge" (all intact after
 // purging a DIFFERENT workspace).
 var wsChildTables = []string{
-	"items", "comments", "item_links", "item_collection_moves", "item_grants",
+	"items", "comments", "item_links", "item_collection_moves", "item_ref_aliases", "item_grants",
 	"collection_grants", "status_transitions", "views", "collections",
 	"documents", "agent_roles", "progress_snapshots", "webhooks",
 	"workspace_invitations", "custom_templates", "api_tokens", "share_links",
@@ -129,6 +129,8 @@ func seedFullWorkspace(t *testing.T, s *Store, u *models.User, name string) seed
 		item1.ID, "ref", 0)
 	s.mustExec(t, `INSERT INTO item_collection_moves (id, workspace_id, item_id, from_collection_id, to_collection_id, seq, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		newID(), ws.ID, item1.ID, coll.ID, coll.ID, 1, ts)
+	s.mustExec(t, `INSERT INTO item_ref_aliases (workspace_id, prefix, item_number, item_id, provenance, created_at) VALUES (?, 'OLD', ?, ?, 'move', ?)`,
+		ws.ID, *item1.ItemNumber, item1.ID, ts)
 	s.mustExec(t, `INSERT INTO item_grants (id, item_id, workspace_id, user_id, granted_by, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		newID(), item1.ID, ws.ID, u.ID, u.ID, ts)
 	s.mustExec(t, `INSERT INTO status_transitions (id, item_id, workspace_id, collection_id, to_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
