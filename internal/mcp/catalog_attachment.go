@@ -123,7 +123,8 @@ Actions:
           Required: workspace, attachment_id.
           Optional: variant (thumb-sm | thumb-md).
   delete  — Delete an attachment and its thumbnails. Recoverable with
-          restore until the restore window closes (30 days by default).
+          restore until the restore window closes: the orphan GC grace
+          (30 days by default) less 15 minutes.
           Required: workspace, attachment_id. A thumbnail id is refused:
           delete the original.
   restore — Undo a delete. Returns the attachment; one that is not

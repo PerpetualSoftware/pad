@@ -296,7 +296,7 @@ pad attachment upload <item-ref|-> <path> [--filename "..."]
 pad attachment attach <id> <item-ref>                    # bind a "-" upload to an item; shares show only images the item owns
 pad attachment download <id> <out-path>
 pad attachment delete <id> [<id>...] [-y]                  # shows filename + size, confirms unless -y; tries every id
-pad attachment restore <id> [<id>...]                    # undo a delete within the restore window (30 days by default)
+pad attachment restore <id> [<id>...]                    # undo a delete within the restore window (GC grace, 30 days by default, less 15 min)
 ```
 
 `view <id>` composes cleanly: `IMG=$(pad attachment view <uuid>)`, then open it with whatever the platform has (`open "$IMG"` on macOS, `xdg-open "$IMG"` on Linux) or just read/describe the file directly.
