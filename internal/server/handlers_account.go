@@ -366,12 +366,20 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	// and activities.user_id is now an ON DELETE SET NULL FK (migrations
 	// 072/050), so an insert referencing the deleted id would fail the FK and
 	// CreateActivity's error is swallowed — the audit row would vanish. Pass
-	// "" (stored as NULL) and keep the deleted identity in metadata so the
+	// "" (stored as NULL) and keep the deleted id in metadata so the
 	// account_deleted event is actually recorded on both dialects.
-	s.logAuditEventForUser(models.ActionAccountDeleted, r, "", auditMeta(map[string]string{
-		"deleted_user_id": user.ID,
-		"email":           user.Email,
-	}))
+	//
+	// The row records THAT a deletion happened and nothing personal: no
+	// email, no IP address, no user agent. The deletion has just removed
+	// those from the account's other rows; writing them here would put them
+	// straight back.
+	actor, source := actorFromRequest(r)
+	_, _ = s.store.CreateActivity(models.Activity{
+		Action:   models.ActionAccountDeleted,
+		Actor:    actor,
+		Source:   source,
+		Metadata: auditMeta(map[string]string{"deleted_user_id": user.ID}),
+	})
 
 	for wsID, userIDs := range ownedAccess {
 		s.publishWorkspaceAccessChangedFromRequest(r, wsID, watchevents.AccessDeleted, userIDs...)

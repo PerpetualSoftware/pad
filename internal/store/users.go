@@ -1502,16 +1502,20 @@ func (s *Store) demoteGuardedTx(tx *sql.Tx, userID string) error {
 //   - De-identify (UPDATE ... SET NULL): audit/history rows that should survive
 //     with their identity dropped — the comments.user_id posture from TASK-509.
 //     They live on in soft-deleted owned workspaces and in other workspaces the
-//     user contributed to.
+//     user contributed to. activities rows are de-identified further: their
+//     IP address, user agent and personal metadata go too, as do those of
+//     workspace-less rows naming the account's email
+//     (scrubUserActivitiesTxCtx).
 //   - Delete: rows the user solely owns or that are transient/audit and not
 //     worth de-identifying (sessions, tokens, memberships, sent invitations,
 //     issued grants, created share links, MCP audit, OAuth connections).
 //   - Cascade: rows the schema already removes/nulls at DELETE FROM users
 //     time — item_stars, user_report_layouts, user_workspace_tabs,
 //     {collection,item}_grants.user_id
-//     (ON DELETE CASCADE); items.assigned_user_id and activities.user_id
-//     (ON DELETE SET NULL; activities gained its FK action in migrations
-//     072/050).
+//     (ON DELETE CASCADE); items.assigned_user_id (ON DELETE SET NULL).
+//     activities.user_id is ON DELETE SET NULL too (migrations 072/050):
+//     the activities scrub nulls it first, and the foreign key catches a
+//     row committed after the scrub on Postgres.
 //
 // On Postgres a row referencing the user can still commit after the cleanup
 // statement for its table and before the final DELETE FROM users (a login,
@@ -1941,6 +1945,22 @@ func (s *Store) eraseUserTxCtx(ctx context.Context, tx *sql.Tx, userID string) e
 		if err := exec(stmt.what, stmt.query); err != nil {
 			return err
 		}
+	}
+
+	// 3b. Remove the account's IP addresses, user agents and personal metadata
+	// from activities (see scrubUserActivitiesTxCtx). It runs last, right
+	// before the users row goes, to keep the Postgres window below as short as
+	// it can be. On Postgres an activity for this account committed after this
+	// UPDATE and before DELETE FROM users keeps its IP and user agent: the
+	// insert takes FOR KEY SHARE on the users row, which the NO KEY UPDATE
+	// held here does not block, and the foreign key then only nulls its
+	// user_id. Taking the users row FOR UPDATE to close it was measured to
+	// deadlock (BUG-3289, see DeleteAccountAtomic). A workspace-less row left
+	// that way still goes with the retention sweep
+	// (SweepWorkspacelessActivities). SQLite has no such window: the
+	// transaction holds the write lock.
+	if err := s.scrubUserActivitiesTxCtx(ctx, tx, userID); err != nil {
+		return fmt.Errorf("delete account: %w", err)
 	}
 
 	// 4. Delete the user record. Remaining references cascade (see doc comment).

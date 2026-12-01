@@ -95,6 +95,14 @@ func (s *Server) runAppPendingSweep() {
 	} else if n > 0 {
 		slog.Info("agent signup: pruned ledger rows", "count", n)
 	}
+	// Workspace-less activities rows (account and sign-in audit events, with
+	// their IP addresses and user agents) past their retention: no workspace
+	// purge ever reaches them.
+	if n, err := s.store.SweepWorkspacelessActivities(time.Now()); err != nil {
+		slog.Warn("activities: workspace-less sweep failed", "error", err)
+	} else if n > 0 {
+		slog.Info("activities: swept workspace-less rows", "count", n)
+	}
 	expired, err := s.store.ExpireAgentSignups(time.Now(), 100)
 	deleted := 0
 	for _, e := range expired {
