@@ -20,6 +20,7 @@
 	import {
 		notifyAttachmentSurfaceOpen,
 		registerAttachmentDeletionListener,
+		registerAttachmentRestoredListener,
 		type LightboxImage
 	} from '$lib/attachments/events';
 	import { viewIdentity, createPaintFence } from '$lib/attachments/viewFence';
@@ -200,6 +201,17 @@
 	// probes (PLAN-2392 3c-iii U1).
 	const tombstoned = new Set<string>();
 
+	// Per-id generation for the attachment-restore re-probe (Undo of a delete).
+	// Bumped by every restore signal AND every deletion of the id, so an older
+	// re-probe answering after a newer delete (or a newer restore) is dropped:
+	// a delete that lands while the re-probe is out wins. Plain, non-reactive.
+	const restoreGen = new Map<string, number>();
+	function bumpRestoreGen(uuid: string): number {
+		const gen = (restoreGen.get(uuid) ?? 0) + 1;
+		restoreGen.set(uuid, gen);
+		return gen;
+	}
+
 	// The per-timeline LIFECYCLE epoch — a plain `let` (non-reactive: read at
 	// probe dispatch, checked before write). Bumped by BOTH archive/restore prop
 	// edges. `revalidateAttachmentMetadata` invalidates the shared cache map but
@@ -341,6 +353,7 @@
 		return registerAttachmentDeletionListener((uuid) => {
 			if (!uuid) return;
 			tombstoned.add(uuid);
+			if (restoreGen.has(uuid)) bumpRestoreGen(uuid);
 			probed.delete(uuid);
 			unresolved.delete(uuid);
 			if (attMeta.has(uuid)) {
@@ -348,6 +361,42 @@
 				next.delete(uuid);
 				attMeta = next;
 			}
+		});
+	});
+
+	// Attachment restore (Undo of a delete). The signal is not a verdict: the
+	// tombstone and the missing state stay until a no-store re-probe answers
+	// `ok`, and a `missing` / `transient` answer changes nothing. Only ids this
+	// timeline holds state for are re-asked; an id it never saw probes fresh
+	// when referenced (the announce dropped the shared cached answer).
+	$effect(() => {
+		return registerAttachmentRestoredListener((event) => {
+			const uuid = event.attachmentId;
+			if (event.workspaceSlug !== wsSlug) return;
+			if (!tombstoned.has(uuid) && !unresolved.has(uuid)) return;
+			const gen = bumpRestoreGen(uuid);
+			const reqWs = wsSlug;
+			const reqEpoch = lifecycleEpoch;
+			const isSameIdentity = authStore.identityFence();
+			const urlFor = (id: string, variant?: 'thumb-sm' | 'thumb-md' | 'original') =>
+				attachmentDownloadUrl(reqWs, id, variant);
+			void revalidateAttachmentMetadata(reqWs, uuid, urlFor, { cache: 'no-store' }).then((m) => {
+				if (restoreGen.get(uuid) !== gen) return;
+				if (reqWs !== wsSlug || reqEpoch !== lifecycleEpoch || !isSameIdentity()) return;
+				if (m.status !== 'ok') return;
+				tombstoned.delete(uuid);
+				unresolved.delete(uuid);
+				probed.add(uuid);
+				const next = new Map(attMeta);
+				next.set(uuid, {
+					id: uuid,
+					mime_type: m.mime,
+					filename: '',
+					size_bytes: m.size,
+					derived_variants: m.derived === 'unknown' ? undefined : m.derived
+				});
+				attMeta = next;
+			});
 		});
 	});
 

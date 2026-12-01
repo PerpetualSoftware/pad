@@ -111,7 +111,7 @@ vi.mock('$lib/components/CommentEditor.svelte', async () => ({
 
 // The deletion bus is REAL — the announce must genuinely reach the timeline's
 // registered listener (a spy-only mock would prove nothing about the wiring).
-const { notifyAttachmentDeleted } = await import('$lib/attachments/events');
+const { notifyAttachmentDeleted, announceAttachmentRestored } = await import('$lib/attachments/events');
 const { default: ItemTimeline } = await import('./ItemTimeline.svelte');
 
 function deferred<T>() {
@@ -319,6 +319,71 @@ describe('ItemTimeline — attMeta lifecycle reconciliation (TASK-2510)', () => 
 			dA.resolve(OK);
 			await settle();
 			expect(imgFor(PNG_A)).toBeNull();
+			expect(missingFor(PNG_A)).not.toBeNull();
+		});
+	});
+
+	describe('attachment restore (Undo of a delete)', () => {
+		async function renderThenDelete() {
+			timelineListMock.mockResolvedValue(respond([PNG_A, PNG_B]));
+			render();
+			await settle();
+			expect(imgFor(PNG_A)).not.toBeNull();
+			notifyAttachmentDeleted(PNG_A);
+			await settle();
+			expect(missingFor(PNG_A)).not.toBeNull();
+			revalidateImpl.mockReset();
+			fetchImpl.mockClear();
+		}
+
+		it('re-probes no-store and repaints the attachment when the server says ok', async () => {
+			await renderThenDelete();
+			revalidateImpl.mockResolvedValue(OK);
+			announceAttachmentRestored('ws', PNG_A, 'item-a');
+			await settle();
+
+			expect(revalidateImpl).toHaveBeenCalledWith('ws', PNG_A, expect.anything(), { cache: 'no-store' });
+			expect(imgFor(PNG_A)).not.toBeNull();
+			expect(missingFor(PNG_A)).toBeNull();
+		});
+
+		it('stays missing when the re-probe says missing or transient', async () => {
+			await renderThenDelete();
+			revalidateImpl.mockResolvedValue(MISSING);
+			announceAttachmentRestored('ws', PNG_A, 'item-a');
+			await settle();
+			expect(imgFor(PNG_A)).toBeNull();
+			expect(missingFor(PNG_A)).not.toBeNull();
+
+			revalidateImpl.mockResolvedValue({ status: 'transient' });
+			announceAttachmentRestored('ws', PNG_A, 'item-a');
+			await settle();
+			expect(imgFor(PNG_A)).toBeNull();
+			expect(missingFor(PNG_A)).not.toBeNull();
+		});
+
+		it('lets a delete that lands during the re-probe win', async () => {
+			await renderThenDelete();
+			const d = deferred<Result>();
+			revalidateImpl.mockReturnValue(d.promise);
+			announceAttachmentRestored('ws', PNG_A, 'item-a');
+			await settle();
+			expect(revalidateImpl).toHaveBeenCalledTimes(1);
+
+			notifyAttachmentDeleted(PNG_A);
+			d.resolve(OK);
+			await settle();
+			expect(imgFor(PNG_A)).toBeNull();
+			expect(missingFor(PNG_A)).not.toBeNull();
+		});
+
+		it('ignores a restore in another workspace, or of an attachment it holds no state for', async () => {
+			await renderThenDelete();
+			announceAttachmentRestored('other-ws', PNG_A, 'item-a');
+			announceAttachmentRestored('ws', '99999999-9999-4999-8999-999999999999', 'item-a');
+			await settle();
+			expect(revalidateImpl).not.toHaveBeenCalled();
+			expect(fetchImpl).not.toHaveBeenCalled();
 			expect(missingFor(PNG_A)).not.toBeNull();
 		});
 	});
