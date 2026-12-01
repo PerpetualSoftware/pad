@@ -33,7 +33,7 @@
 	body it has and must hedge about the ones it cannot, and
 	`workspaceAttachmentDeletePrompt` for the workspace-wide storage list, where
 	a reference check would be meaningless and the honest thing to say is what
-	happens to the blob. Different questions, so different copy — deliberately.
+	happens next (Undo, then retention). Different questions, so different copy — deliberately.
 	What must not drift is that BOTH are written here, next to each other, where
 	a change to one is read alongside the other.
 -->
@@ -61,7 +61,7 @@
 		const displayName = displayFilenameIsolated(filename);
 		return referencedHere
 			? `Delete ${displayName}? It's still used in this item's content — deleting it will leave a "missing attachment" placeholder where it appears.`
-			: `Delete ${displayName}? It isn't referenced in this item's content, but it may still be referenced by another item or a comment. This cannot be undone.`;
+			: `Delete ${displayName}? It isn't referenced in this item's content, but it may still be referenced by another item or a comment. You can undo this right after. Deleted files are kept for a while, then removed.`;
 	}
 
 	/**
@@ -70,10 +70,11 @@
 	 * No reference arm, and that is not an omission: this list is workspace-
 	 * wide and includes attachments with no parent item at all, so "still used
 	 * in this item's content" has nothing to be true or false about. What IS
-	 * worth saying here is what actually happens to the bytes.
+	 * worth saying here is what happens next: Undo right after, and the file
+	 * is kept for a while before it is removed.
 	 */
 	export function workspaceAttachmentDeletePrompt(filename: string | null | undefined): string {
-		return `Delete ${displayFilenameIsolated(filename)}? The blob is reclaimed by garbage collection after a grace period.`;
+		return `Delete ${displayFilenameIsolated(filename)}? You can undo this right after. Deleted files are kept for a while, then removed.`;
 	}
 </script>
 

@@ -41,7 +41,8 @@ import { openCropModal, type CropResult } from './attachment-crop-modal';
 import {
 	notifyAttachmentSurfaceOpen,
 	registerAttachmentDeletionListener,
-	registerAttachmentParentRestoredListener
+	registerAttachmentParentRestoredListener,
+	registerAttachmentRestoredListener
 } from '$lib/attachments/events';
 import {
 	type AttachmentHostAddressReader,
@@ -695,12 +696,13 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			 * to escape what was observed inside the archived window, so it must
 			 * not lean on the browser cache revalidating (the endpoint's
 			 * `private, no-cache` since BUG-4939).
+			 *
+			 * The re-ask both restore signals share (the parent item came back, or
+			 * this attachment's own delete was undone). Neither signal is a verdict:
+			 * the probe below is, and only its `ok` clears the latch.
 			 */
-			const disposeRestoreListener = registerAttachmentParentRestoredListener((event) => {
+			const reprobeAfterRestore = (probeWs: string): void => {
 				if (destroyed || !currentUuid) return;
-				const addr = opts.address();
-				if (!addr.workspaceSlug || !addr.itemId) return;
-				if (event.workspaceSlug !== addr.workspaceSlug || event.itemId !== addr.itemId) return;
 				// Nothing to heal unless a placeholder is actually showing — either
 				// latched permanent or the retryable one (a probe that never landed,
 				// or landed `transient`, inside the archived window).
@@ -711,7 +713,6 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				stateSeq += 1;
 				if (!deleted && missing.style.display === 'none') return;
 				const forUuid = currentUuid;
-				const probeWs = addr.workspaceSlug;
 				const seqAtStart = stateSeq;
 				void revalidateAttachmentMetadata(probeWs, forUuid, opts.getDownloadUrl, {
 					cache: 'no-store'
@@ -761,6 +762,27 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 					refresh();
 					applyImageSemantics();
 				});
+			};
+
+			const disposeRestoreListener = registerAttachmentParentRestoredListener((event) => {
+				if (destroyed || !currentUuid) return;
+				const addr = opts.address();
+				if (!addr.workspaceSlug || !addr.itemId) return;
+				if (event.workspaceSlug !== addr.workspaceSlug || event.itemId !== addr.itemId) return;
+				reprobeAfterRestore(addr.workspaceSlug);
+			});
+
+			/**
+			 * Undo of a delete: addressed by the attachment itself, in this node's
+			 * live workspace. Same re-ask, same rule: only an `ok` heals, and a
+			 * delete landing while the probe is out bumps `stateSeq` and wins.
+			 */
+			const disposeAttachmentRestoreListener = registerAttachmentRestoredListener((event) => {
+				if (destroyed || !currentUuid) return;
+				if (event.attachmentId !== currentUuid) return;
+				const ws = opts.address().workspaceSlug;
+				if (!ws || event.workspaceSlug !== ws) return;
+				reprobeAfterRestore(ws);
 			});
 
 			// role/tabindex are set by showMissing(), which knows whether this is
@@ -1519,6 +1541,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 					detachLoadListeners();
 					disposeDeletionListener();
 					disposeRestoreListener();
+					disposeAttachmentRestoreListener();
 					// Tear down the refresher subscription so the
 					// module-level registry doesn't pile up stale
 					// callbacks across editor lifecycles (e.g. SPA

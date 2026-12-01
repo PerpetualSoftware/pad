@@ -31,6 +31,9 @@ const deletionListeners = new Set<(uuid: string) => void>();
 // the subscription: a mock that only spies leaves the NodeView subscribed to
 // nothing, and every test of how it REACTS passes vacuously (BUG-2509).
 const restoreListeners = new Set<(event: { workspaceSlug: string; itemId: string }) => void>();
+const attachmentRestoreListeners = new Set<
+	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+>();
 
 vi.mock('$lib/attachments/events', () => ({
 	notifyAttachmentSurfaceOpen: (event: Record<string, unknown>) => panelOpenMock(event),
@@ -43,6 +46,12 @@ vi.mock('$lib/attachments/events', () => ({
 	) => {
 		restoreListeners.add(fn);
 		return () => restoreListeners.delete(fn);
+	},
+	registerAttachmentRestoredListener: (
+		fn: (event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+	) => {
+		attachmentRestoreListeners.add(fn);
+		return () => attachmentRestoreListeners.delete(fn);
 	},
 }));
 
@@ -96,6 +105,7 @@ describe('editor chip → options panel', () => {
 		revalidateMock.mockReset();
 		deletionListeners.clear();
 		restoreListeners.clear();
+		attachmentRestoreListeners.clear();
 		target = document.body.appendChild(document.createElement('div'));
 	});
 
@@ -463,6 +473,83 @@ describe('editor chip → options panel', () => {
 			announceRestore();
 			await Promise.resolve();
 			expect(revalidateMock).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('attachment restore — Undo of a delete', () => {
+		function announceAttachmentRestore(attachmentId = 'uuid-1', workspaceSlug = 'ws') {
+			for (const fn of attachmentRestoreListeners) fn({ workspaceSlug, attachmentId, itemId: 'item-A' });
+		}
+
+		/** A live chip in a real workspace, then deleted through the bus. */
+		async function deletedChip(): Promise<HTMLButtonElement> {
+			probeMock.mockResolvedValue({ status: 'ok', mime: 'application/pdf', size: 2048 });
+			editor = makeEditor(target, () => ({ ...ADDRESS, workspaceSlug: 'ws' }));
+			const el = chip();
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(el.disabled).toBe(false);
+			for (const fn of deletionListeners) fn('uuid-1');
+			expect(el.disabled).toBe(true);
+			return el;
+		}
+
+		it('re-probes no-store and comes back to life on ok', async () => {
+			const el = await deletedChip();
+			revalidateMock.mockResolvedValue({ status: 'ok', mime: 'application/pdf', size: 2048 });
+			announceAttachmentRestore();
+			await Promise.resolve();
+			await Promise.resolve();
+
+			expect(revalidateMock).toHaveBeenCalledWith('ws', 'uuid-1', { cache: 'no-store' });
+			expect(el.disabled).toBe(false);
+			expect(el.classList.contains('attachment-missing')).toBe(false);
+		});
+
+		it('stays deleted when the re-probe says missing or transient', async () => {
+			for (const status of ['missing', 'transient'] as const) {
+				editor?.destroy();
+				editor = undefined;
+				target.replaceChildren();
+				const el = await deletedChip();
+				revalidateMock.mockResolvedValue({ status });
+				announceAttachmentRestore();
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(el.disabled).toBe(true);
+				expect(el.classList.contains('attachment-missing')).toBe(true);
+			}
+		});
+
+		it('ignores a restore of another attachment or in another workspace', async () => {
+			const el = await deletedChip();
+			announceAttachmentRestore('uuid-OTHER');
+			announceAttachmentRestore('uuid-1', 'other-ws');
+			await Promise.resolve();
+			expect(revalidateMock).not.toHaveBeenCalled();
+			expect(el.disabled).toBe(true);
+		});
+
+		it('lets a delete that lands during the re-probe win', async () => {
+			const el = await deletedChip();
+			let release: (r: unknown) => void = () => {};
+			revalidateMock.mockImplementation(() => new Promise((resolve) => (release = resolve)));
+			announceAttachmentRestore();
+			await Promise.resolve();
+
+			for (const fn of deletionListeners) fn('uuid-1');
+			release({ status: 'ok', mime: 'application/pdf', size: 1 });
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(el.disabled).toBe(true);
+		});
+
+		it('unsubscribes on destroy', async () => {
+			await deletedChip();
+			expect(attachmentRestoreListeners.size).toBe(1);
+			editor?.destroy();
+			editor = undefined;
+			expect(attachmentRestoreListeners.size).toBe(0);
 		});
 	});
 

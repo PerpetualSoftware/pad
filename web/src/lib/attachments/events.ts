@@ -144,6 +144,68 @@ export function announceAttachmentParentRestored(workspaceSlug: string, itemId: 
 }
 
 /**
+ * Attachment RESTORE — the Undo of a delete.
+ *
+ * The deletion channel above latches; this is the one sanctioned way back. It
+ * fires only after the server answered 200 to
+ * `POST /attachments/{id}/restore`, but like the parent-restore channel it
+ * CARRIES NO VERDICT for subscribers: a delete can land between the restore and
+ * a subscriber's re-probe (another tab, another pane), so each subscriber
+ * re-asks the server and clears its "deleted" state only on an authoritative
+ * `ok`. A failed or `missing` re-probe leaves the latch where it was.
+ *
+ * Addressed by the attachment id (the thing that came back) in its workspace.
+ * `itemId` is the restored row's parent, for ROUTING only (a strip can tell its
+ * own item from another's); null when the row has no parent item.
+ */
+export interface AttachmentRestoredEvent {
+	workspaceSlug: string;
+	attachmentId: string;
+	itemId: string | null;
+}
+
+const attachmentRestoreListeners = new Set<(event: AttachmentRestoredEvent) => void>();
+
+/**
+ * Subscribe to attachment restores. Returns a dispose function; call it from
+ * the component's teardown / the NodeView's destroy().
+ */
+export function registerAttachmentRestoredListener(
+	fn: (event: AttachmentRestoredEvent) => void
+): () => void {
+	attachmentRestoreListeners.add(fn);
+	return () => attachmentRestoreListeners.delete(fn);
+}
+
+/** Tell live views an attachment is back. Prefer `announceAttachmentRestored`. */
+export function notifyAttachmentRestored(
+	workspaceSlug: string,
+	attachmentId: string,
+	itemId?: string | null
+): void {
+	if (!workspaceSlug || !attachmentId) return;
+	const event: AttachmentRestoredEvent = { workspaceSlug, attachmentId, itemId: itemId || null };
+	for (const fn of attachmentRestoreListeners) fn(event);
+}
+
+/**
+ * The full "this attachment is back" reconciliation, the inverse of
+ * `announceAttachmentDeleted`: drop the cached HEAD answer (the delete left a
+ * memoized `missing`), THEN tell the live views. Invalidate first, so a
+ * subscriber that re-probes synchronously inside the notify reaches the server
+ * rather than the entry being dropped.
+ */
+export function announceAttachmentRestored(
+	workspaceSlug: string,
+	attachmentId: string,
+	itemId?: string | null
+): void {
+	if (!workspaceSlug || !attachmentId) return;
+	invalidateAttachmentMetadata(workspaceSlug, attachmentId);
+	notifyAttachmentRestored(workspaceSlug, attachmentId, itemId);
+}
+
+/**
  * Uploads (TASK-2385).
  *
  * The editor's paste / drag-drop upload plugin is the only thing that knows a

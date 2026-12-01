@@ -74,6 +74,9 @@ vi.mock('$lib/attachments/events', () => ({
 		restoreListeners.add(fn);
 		return () => restoreListeners.delete(fn);
 	},
+	// Not exercised here; the attachment-restore channel has its own spec in
+	// attachmentImageMissing.svelte.test.ts.
+	registerAttachmentRestoredListener: () => () => {},
 }));
 
 // The probe's full result union, spelled out. Without it `vi.fn` infers the

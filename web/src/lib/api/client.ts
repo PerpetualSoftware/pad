@@ -127,6 +127,7 @@ import type {
 	ItemPushResult,
 	WorkspaceStorageInfo,
 	AttachmentListFilters,
+	Attachment,
 	AttachmentListResponse,
 	ConnectedApp,
 	AppGrant,
@@ -3832,6 +3833,20 @@ export const api = {
 			await request<void>(
 				`/workspaces/${workspaceSlug}/attachments/${attachmentId}`,
 				{ method: 'DELETE' }
+			);
+		},
+
+		/**
+		 * Undo a delete (POST /attachments/{id}/restore). 200 with the row,
+		 * restored or already live. 410 `attachment_expired` past the restore
+		 * window (`details.restore_window_seconds`), 404 once the GC claimed
+		 * it, 403 `plan_limit_exceeded` when it no longer fits the storage
+		 * limit (the row stays deleted). See docs/api.md.
+		 */
+		restore(workspaceSlug: string, attachmentId: string): Promise<Attachment> {
+			return request<Attachment>(
+				`/workspaces/${workspaceSlug}/attachments/${attachmentId}/restore`,
+				{ method: 'POST' }
 			);
 		}
 	},

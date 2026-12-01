@@ -53,7 +53,8 @@ import {
 import {
 	notifyAttachmentSurfaceOpen,
 	registerAttachmentDeletionListener,
-	registerAttachmentParentRestoredListener
+	registerAttachmentParentRestoredListener,
+	registerAttachmentRestoredListener
 } from '$lib/attachments/events';
 import {
 	type AttachmentHostAddressReader,
@@ -413,18 +414,19 @@ export const AttachmentChip = Node.create<AttachmentChipOptions>({
 			 * deleted while the parent was archived) and `transient` (no evidence)
 			 * both leave the chip dead.
 			 */
-			const disposeRestoreListener = registerAttachmentParentRestoredListener((event) => {
+			/**
+			 * The re-ask both restore signals share (the parent item came back, or
+			 * this attachment's own delete was undone). Neither is a verdict; only
+			 * the probe's `ok` clears the mark.
+			 */
+			const reprobeAfterRestore = (probeWs: string): void => {
 				if (destroyed || !currentUuid) return;
-				const addr = this.options.address();
-				if (!addr.workspaceSlug || !addr.itemId) return;
-				if (event.workspaceSlug !== addr.workspaceSlug || event.itemId !== addr.itemId) return;
 				// Authoritative transition in its own right: bump BEFORE the early
 				// return, so an in-flight construction probe from the archived window
 				// is invalidated even when this chip has nothing to heal.
 				stateSeq += 1;
 				if (!deleted) return;
 				const forUuid = currentUuid;
-				const probeWs = addr.workspaceSlug;
 				const seqAtStart = stateSeq;
 				revalidateAttachmentMetadata(probeWs, forUuid, this.options.getDownloadUrl, {
 					cache: 'no-store',
@@ -458,6 +460,27 @@ export const AttachmentChip = Node.create<AttachmentChipOptions>({
 					sizeEl.textContent = size ? `· ${size}` : '';
 					refreshAccessibleName();
 				});
+			};
+
+			const disposeRestoreListener = registerAttachmentParentRestoredListener((event) => {
+				if (destroyed || !currentUuid) return;
+				const addr = this.options.address();
+				if (!addr.workspaceSlug || !addr.itemId) return;
+				if (event.workspaceSlug !== addr.workspaceSlug || event.itemId !== addr.itemId) return;
+				reprobeAfterRestore(addr.workspaceSlug);
+			});
+
+			/**
+			 * Undo of a delete, addressed by this chip's attachment in its live
+			 * workspace. Same re-ask, same rule: only `ok` revives the chip, and a
+			 * delete landing while the probe is out bumps `stateSeq` and wins.
+			 */
+			const disposeAttachmentRestoreListener = registerAttachmentRestoredListener((event) => {
+				if (destroyed || !currentUuid) return;
+				if (event.attachmentId !== currentUuid) return;
+				const ws = this.options.address().workspaceSlug;
+				if (!ws || event.workspaceSlug !== ws) return;
+				reprobeAfterRestore(ws);
 			});
 
 			refreshHref();
@@ -687,6 +710,7 @@ export const AttachmentChip = Node.create<AttachmentChipOptions>({
 					destroyed = true;
 					disposeDeletionListener();
 					disposeRestoreListener();
+					disposeAttachmentRestoreListener();
 				},
 			};
 		};

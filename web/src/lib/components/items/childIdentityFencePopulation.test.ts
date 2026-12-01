@@ -296,6 +296,8 @@ const KNOWN_CONTINUATIONS: Record<string, string> = {
 	'lib/components/items/DecisionChips.svelte::<callback of $effect>::api.items.decisions.catch': 'log: console.warn only',
 	'lib/components/timeline/ItemTimeline.svelte::probeAttachment::probe.then':
 		'fenced: identityFence() captured in probeAttachment (BUG-3105 PR B)',
+	'lib/components/timeline/ItemTimeline.svelte::<callback of registerAttachmentRestoredListener>::revalidateAttachmentMetadata.then':
+		'fenced: identityFence() captured in the restore listener, checked with the workspace, epoch and per-id restore generation',
 	'lib/components/editor/Editor.svelte::<callback of onMount>::api.server.capabilities.then':
 		'global: unauthenticated, binary-static capabilities; a fence would disable the next identity\'s toolbar (BUG-3105)',
 	'lib/components/editor/Editor.svelte::<callback of onMount>::api.server.capabilities.catch': 'no-op: empty handler',

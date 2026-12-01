@@ -25,6 +25,33 @@ const usageMock = vi.fn<(ws: string) => Promise<WorkspaceStorageInfo>>();
 const deleteMock = vi.fn<(ws: string, id: string) => Promise<void>>();
 const announceMock = vi.fn<(ws: string, id: string) => void>();
 const toastMock = vi.fn<(message: string, kind?: string) => void>();
+const toastActions: Array<{ label: string; onAction: () => void }> = [];
+const restoreMock = vi.fn<(ws: string, id: string) => Promise<unknown>>();
+const restoredListeners = new Set<
+	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+>();
+
+// Identity epoch double: `moveIdentity` is what a sign-out / sign-in does.
+// `onIdentityChange` is required by any module that subscribes at load.
+const auth = vi.hoisted(() => {
+	let epoch = 0;
+	return {
+		moveIdentity() {
+			epoch += 1;
+		},
+		reset() {
+			epoch = 0;
+		},
+		identityFence() {
+			const captured = epoch;
+			return () => epoch === captured;
+		},
+		onIdentityChange(_fn: (previousUserId: string) => void) {
+			return () => {};
+		},
+	};
+});
+vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
 
 class FakeApiError extends Error {
 	code: string;
@@ -43,6 +70,7 @@ vi.mock('$lib/api/client', () => ({
 			downloadUrl: (ws: string, id: string, variant?: string) =>
 				`/api/v1/workspaces/${ws}/attachments/${id}${variant ? `?variant=${variant}` : ''}`,
 			delete: (ws: string, id: string) => deleteMock(ws, id),
+			restore: (ws: string, id: string) => restoreMock(ws, id),
 		},
 	},
 }));
@@ -53,6 +81,16 @@ vi.mock('$app/state', () => ({
 
 vi.mock('$lib/attachments/events', () => ({
 	announceAttachmentDeleted: (ws: string, id: string) => announceMock(ws, id),
+	// The restore channel fans out to the tab's real subscription.
+	announceAttachmentRestored: (ws: string, id: string, itemId?: string | null) => {
+		for (const fn of restoredListeners) fn({ workspaceSlug: ws, attachmentId: id, itemId: itemId ?? null });
+	},
+	registerAttachmentRestoredListener: (
+		fn: (event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
+	) => {
+		restoredListeners.add(fn);
+		return () => restoredListeners.delete(fn);
+	},
 }));
 
 vi.mock('$lib/components/editor/attachment-metadata', () => ({
@@ -60,7 +98,18 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 }));
 
 vi.mock('$lib/stores/toast.svelte', () => ({
-	toastStore: { show: (message: string, kind?: string) => toastMock(message, kind) },
+	toastStore: {
+		show: (
+			message: string,
+			kind?: string,
+			_duration?: number,
+			_link?: string,
+			action?: { label: string; onAction: () => void }
+		) => {
+			if (action) toastActions.push(action);
+			toastMock(message, kind);
+		},
+	},
 }));
 
 const { default: StorageTab } = await import('./StorageTab.svelte');
@@ -119,6 +168,9 @@ describe('StorageTab workspace switching', () => {
 		deleteMock.mockResolvedValue(undefined);
 		announceMock.mockReset();
 		toastMock.mockReset();
+		toastActions.length = 0;
+		restoreMock.mockReset();
+		auth.reset();
 		props.wsSlug = 'ws-a';
 		props.initialItemId = '';
 		target = document.body.appendChild(document.createElement('div'));
@@ -485,6 +537,63 @@ describe('StorageTab workspace switching', () => {
 		expect(rows()).toHaveLength(0);
 	});
 
+	it('offers Undo after a confirmed delete, and the restore reloads the list', async () => {
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1', filename: 'kept.pdf' })]));
+		mountTab();
+		await settle();
+		listMock.mockResolvedValueOnce(response([]));
+		deleteAndConfirm();
+		await settle();
+		expect(rows()).toHaveLength(0);
+		expect(toastMock).toHaveBeenCalledWith('Deleted ' + FSI + 'kept.pdf' + PDI, 'success');
+		expect(toastActions.map((a) => a.label)).toEqual(['Undo']);
+
+		restoreMock.mockResolvedValueOnce({ id: 'a1', item_id: null });
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1', filename: 'kept.pdf' })]));
+		toastActions[0].onAction();
+		await settle();
+		await settle();
+
+		expect(restoreMock).toHaveBeenCalledWith('ws-a', 'a1');
+		expect(rows()).toHaveLength(1);
+		expect(text()).toContain('kept.pdf');
+	});
+
+	it('offers no Undo for a delete that 404s', async () => {
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1' })]));
+		mountTab();
+		await settle();
+		deleteMock.mockRejectedValueOnce(new FakeApiError('not_found'));
+		deleteAndConfirm();
+		await settle();
+		expect(toastActions).toHaveLength(0);
+	});
+
+	it('does not reload for a restore in another workspace', async () => {
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1' })]));
+		mountTab();
+		await settle();
+		const calls = listMock.mock.calls.length;
+		for (const fn of restoredListeners) fn({ workspaceSlug: 'ws-b', attachmentId: 'x', itemId: null });
+		await settle();
+		expect(listMock.mock.calls.length).toBe(calls);
+	});
+
+	it('sends no DELETE when the user identity changed while the confirmation was open', async () => {
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1' })]));
+		mountTab();
+		await settle();
+		Array.from(target.querySelectorAll<HTMLButtonElement>('.btn-remove'))[0].click();
+		flushSync();
+		auth.moveIdentity();
+		Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'))
+			.find((el) => el.querySelector('.mi-label')?.textContent?.trim() === 'Delete file')!
+			.click();
+		flushSync();
+		await settle();
+		expect(deleteMock).not.toHaveBeenCalled();
+	});
+
 	it('ignores a superseded usage response and its error toast', async () => {
 		const slowA = deferred<WorkspaceStorageInfo>();
 		usageMock.mockReturnValueOnce(slowA.promise);
@@ -534,6 +643,10 @@ describe('StorageTab workspace switching', () => {
 		Array.from(target.querySelectorAll<HTMLButtonElement>('.btn-remove'))[0].click();
 		flushSync();
 		expectFsiPdi(confirmPanel()?.getAttribute('aria-label'), EVIL_NAME);
+		// Accurate about Undo and retention, not about GC internals.
+		expect(document.querySelector('.attachment-delete-prompt')?.textContent).toContain(
+			'You can undo this right after. Deleted files are kept for a while, then removed.'
+		);
 		Array.from(document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'))
 			.find((el) => el.querySelector('.mi-label')?.textContent?.trim() === 'Delete file')!
 			.click();

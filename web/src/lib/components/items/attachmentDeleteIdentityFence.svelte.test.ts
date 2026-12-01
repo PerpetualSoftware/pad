@@ -31,6 +31,7 @@ import type { AttachmentListResponse } from '$lib/types';
 const listMock =
 	vi.fn<(ws: string, filters: Record<string, unknown>) => Promise<AttachmentListResponse>>();
 const deleteMock = vi.fn<(ws: string, id: string) => Promise<void>>();
+const restoreMock = vi.fn<(ws: string, id: string) => Promise<unknown>>();
 
 // Declared via `vi.hoisted` rather than as a top-level class: `vi.mock`'s
 // factory is hoisted above every module-scope binding, so a plain `class`
@@ -54,6 +55,7 @@ vi.mock('$lib/api/client', () => ({
 			downloadUrl: (ws: string, id: string, variant?: string) =>
 				`/api/v1/workspaces/${ws}/attachments/${id}${variant ? `?variant=${variant}` : ''}`,
 			delete: (ws: string, id: string) => deleteMock(ws, id),
+			restore: (ws: string, id: string) => restoreMock(ws, id),
 		},
 	},
 }));
@@ -98,6 +100,7 @@ const auth = vi.hoisted(() => {
 vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
 
 import ItemAttachmentStrip from './ItemAttachmentStrip.svelte';
+import { toastStore } from '$lib/stores/toast.svelte';
 
 const ATT = {
 	id: 'att-1',
@@ -130,6 +133,9 @@ beforeEach(() => {
 	listMock.mockReset();
 	deleteMock.mockReset();
 	deleteMock.mockResolvedValue(undefined);
+	restoreMock.mockReset();
+	restoreMock.mockResolvedValue({ ...ATT });
+	toastStore.clearAll();
 	auth.reset();
 	listMock.mockResolvedValue({
 		attachments: [ATT],
@@ -239,5 +245,64 @@ describe('ItemAttachmentStrip delete confirmation identity fence (BUG-3095 row 9
 		flushSync();
 		await settle();
 		expect(deleteMock).toHaveBeenCalledWith('ws', 'att-1');
+	});
+});
+
+/**
+ * The Undo the confirmed delete offers is fenced on the SAME identity the DELETE
+ * was sent under: checked before the restore (send nothing) and after it (apply
+ * nothing: no announce, so no strip refetch).
+ */
+describe('ItemAttachmentStrip Undo identity fence', () => {
+	function deferred<T>() {
+		let resolve!: (value: T) => void;
+		const promise = new Promise<T>((r) => (resolve = r));
+		return { promise, resolve };
+	}
+
+	async function deleteAndFindUndo() {
+		await mountAndOpenConfirm();
+		confirmRow('Delete file')!.click();
+		flushSync();
+		await settle();
+		expect(deleteMock).toHaveBeenCalledWith('ws', 'att-1');
+		const undo = toastStore.toasts.find((t) => t.action?.label === 'Undo');
+		expect(undo).toBeTruthy();
+		listMock.mockClear();
+		return undo!.action!;
+	}
+
+	it('CONTROL: with the identity unchanged, Undo restores and the strip refetches', async () => {
+		const undo = await deleteAndFindUndo();
+		undo.onAction();
+		await settle();
+		await settle();
+		expect(restoreMock).toHaveBeenCalledWith('ws', 'att-1');
+		expect(listMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('an identity change between the delete and the Undo sends no restore', async () => {
+		const undo = await deleteAndFindUndo();
+		auth.moveIdentity();
+		undo.onAction();
+		await settle();
+		expect(restoreMock).not.toHaveBeenCalled();
+		expect(listMock).not.toHaveBeenCalled();
+	});
+
+	it('an identity change while the restore is in flight applies nothing', async () => {
+		const pending = deferred<unknown>();
+		restoreMock.mockReturnValue(pending.promise);
+		const undo = await deleteAndFindUndo();
+		undo.onAction();
+		await settle();
+		expect(restoreMock).toHaveBeenCalledTimes(1);
+
+		auth.moveIdentity();
+		pending.resolve({ ...ATT });
+		await settle();
+		await settle();
+		expect(listMock).not.toHaveBeenCalled();
+		expect(toastStore.toasts.some((t) => t.message.startsWith('Restored'))).toBe(false);
 	});
 });

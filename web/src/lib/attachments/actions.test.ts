@@ -26,6 +26,29 @@ vi.mock('$lib/attachments/events', () => ({
 	announceAttachmentDeleted: (...args: unknown[]) => announceMock(...args),
 }));
 
+const offerUndoMock = vi.fn();
+vi.mock('$lib/attachments/undo', () => ({
+	offerAttachmentUndo: (...args: unknown[]) => offerUndoMock(...args),
+}));
+
+// Identity epoch double: `moveIdentity` is what a sign-out / sign-in does.
+const auth = vi.hoisted(() => {
+	let epoch = 0;
+	return {
+		moveIdentity() {
+			epoch += 1;
+		},
+		reset() {
+			epoch = 0;
+		},
+		identityFence() {
+			const captured = epoch;
+			return () => epoch === captured;
+		},
+	};
+});
+vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+
 const copyToClipboardMock = vi.fn(async (_text: string) => true);
 vi.mock('$lib/utils/clipboard', () => ({
 	copyToClipboard: (text: string) => copyToClipboardMock(text),
@@ -61,6 +84,8 @@ beforeEach(() => {
 	deleteMock.mockReset();
 	deleteMock.mockResolvedValue(undefined);
 	announceMock.mockReset();
+	offerUndoMock.mockReset();
+	auth.reset();
 	copyToClipboardMock.mockReset();
 	copyToClipboardMock.mockResolvedValue(true);
 	downloadUrlMock.mockClear();
@@ -325,6 +350,57 @@ describe('attachment action descriptors', () => {
 
 		await expect(del.run(ctx())).rejects.toThrow('boom');
 		expect(announceMock).not.toHaveBeenCalled();
+	});
+
+	it('offers Undo for the confirmed delete, after the announce, with the delete\'s identity fence', async () => {
+		const order: string[] = [];
+		announceMock.mockImplementation(() => order.push('announce'));
+		offerUndoMock.mockImplementation(() => order.push('offer'));
+		const del = action('delete');
+		if (del.element !== 'button') throw new Error('unreachable');
+
+		await del.run(ctx({ confirmDelete: async () => true }));
+
+		expect(order).toEqual(['announce', 'offer']);
+		const opts = offerUndoMock.mock.calls[0][0] as {
+			workspaceSlug: string;
+			attachmentId: string;
+			filename: string;
+			isSameIdentity: () => boolean;
+		};
+		expect(opts).toMatchObject({ workspaceSlug: 'ws', attachmentId: 'att-1', filename: 'report.pdf' });
+		// The fence handed to the Undo is the one captured for this delete.
+		expect(opts.isSameIdentity()).toBe(true);
+		auth.moveIdentity();
+		expect(opts.isSameIdentity()).toBe(false);
+	});
+
+	it('offers no Undo when the delete 404s or fails', async () => {
+		const del = action('delete');
+		if (del.element !== 'button') throw new Error('unreachable');
+		deleteMock.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'not_found' }));
+		await del.run(ctx());
+		deleteMock.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'internal' }));
+		await expect(del.run(ctx())).rejects.toThrow('boom');
+		expect(offerUndoMock).not.toHaveBeenCalled();
+	});
+
+	it('sends no DELETE when the user identity changed while the confirmation was open', async () => {
+		const del = action('delete');
+		if (del.element !== 'button') throw new Error('unreachable');
+
+		await del.run(
+			ctx({
+				confirmDelete: async () => {
+					auth.moveIdentity();
+					return true;
+				},
+			})
+		);
+
+		expect(deleteMock).not.toHaveBeenCalled();
+		expect(announceMock).not.toHaveBeenCalled();
+		expect(offerUndoMock).not.toHaveBeenCalled();
 	});
 
 	it('disables the addressable actions when the workspace or id is missing', () => {
