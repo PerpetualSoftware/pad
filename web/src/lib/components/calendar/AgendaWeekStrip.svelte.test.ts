@@ -173,8 +173,11 @@ describe('week strip touch swipes', () => {
 		const onswipe = vi.fn(); const { container } = mount({ onswipe }); container.dir = 'rtl';
 		const root = screen.getByRole('group', { name: 'Days' });
 		// jsdom does not inherit direction from dir; supply the browser computed value.
+		// A computed style is read-only (jsdom 31 enforces it), so wrap it rather than assign.
 		const computed = window.getComputedStyle.bind(window);
-		vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === root ? Object.assign(computed(element), { direction: 'rtl' }) : computed(element));
+		const rtlStyle = (style: CSSStyleDeclaration) =>
+			new Proxy(style, { get: (target, key) => (key === 'direction' ? 'rtl' : Reflect.get(target, key)) });
+		vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === root ? rtlStyle(computed(element)) : computed(element));
 		try { await swipeStrip(root); expect(onswipe).toHaveBeenCalledWith(-1); }
 		finally { vi.restoreAllMocks(); }
 	});
