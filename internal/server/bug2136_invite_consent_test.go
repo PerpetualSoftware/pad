@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -264,4 +266,112 @@ func insertRawInvitation(t *testing.T, f *accessFixture, d store.DriverType, ema
 		t.Fatalf("insert raw invitation: %v", err)
 	}
 	return id
+}
+
+// BUG-4956: the workspace audit rows for an invitation must not hold the
+// invitee's address. The invitee may never become a user, so neither the
+// account-deletion scrub nor the workspace-less sweep would ever reach it.
+// The rows record the invitation id and the role instead.
+
+// bug4956InvitationAuditMeta returns the decoded metadata of the workspace's
+// single activity with the given action.
+func bug4956InvitationAuditMeta(t *testing.T, f *accessFixture, action string) map[string]any {
+	t.Helper()
+	acts, err := f.srv.store.ListWorkspaceActivity(f.wsID, models.ActivityListParams{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []models.Activity
+	for _, a := range acts {
+		if a.Action == action {
+			found = append(found, a)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d %s activities, want 1", len(found), action)
+	}
+	meta := map[string]any{}
+	if err := json.Unmarshal([]byte(found[0].Metadata), &meta); err != nil {
+		t.Fatalf("%s metadata %q: %v", action, found[0].Metadata, err)
+	}
+	return meta
+}
+
+func bug4956AssertInvitationMeta(t *testing.T, meta map[string]any, action, invitationID, role, email string) {
+	t.Helper()
+	if _, ok := meta["email"]; ok {
+		t.Errorf("%s metadata carries the invitee email: %v", action, meta)
+	}
+	for k, v := range meta {
+		if s, ok := v.(string); ok && strings.Contains(strings.ToLower(s), strings.ToLower(email)) {
+			t.Errorf("%s metadata key %q holds the invitee email: %v", action, k, meta)
+		}
+	}
+	if got := meta["invitation_id"]; got != invitationID {
+		t.Errorf("%s metadata invitation_id = %v, want %q", action, got, invitationID)
+	}
+	if got := meta["role"]; got != role {
+		t.Errorf("%s metadata role = %v, want %q", action, got, role)
+	}
+}
+
+func bug4956PendingInvitationID(t *testing.T, f *accessFixture, email string) string {
+	t.Helper()
+	pending, err := f.srv.store.ListWorkspaceInvitations(f.wsID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inv := range pending {
+		if inv.Email == email {
+			return inv.ID
+		}
+	}
+	t.Fatalf("no pending invitation for %s", email)
+	return ""
+}
+
+func TestBUG4956_InviteAuditRecordsInvitationNotEmail(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		const email = "never-a-user-4956@example.com"
+		rr := f.do("POST", "/api/v1/workspaces/"+f.wsSlug+"/members/invite", f.ownerTok,
+			map[string]any{"email": email, "role": "editor"})
+		f.must(rr, http.StatusCreated, "invite")
+		invID := bug4956PendingInvitationID(t, f, email)
+		meta := bug4956InvitationAuditMeta(t, f, models.ActionMemberInvited)
+		bug4956AssertInvitationMeta(t, meta, models.ActionMemberInvited, invID, "editor", email)
+	})
+}
+
+func TestBUG4956_DeclineAuditRecordsInvitationNotEmail(t *testing.T) {
+	t.Parallel()
+	for _, door := range []string{"by-id", "by-code"} {
+		door := door
+		t.Run(door, func(t *testing.T) {
+			t.Parallel()
+			forEachDialect(t, func(t *testing.T, d store.DriverType) {
+				f := newAccessFixture(t, d)
+				const email = "decliner-4956@example.com"
+				invitee := mkUser(t, f.srv, email)
+				rr := f.do("POST", "/api/v1/workspaces/"+f.wsSlug+"/members/invite", f.ownerTok,
+					map[string]any{"email": email, "role": "viewer"})
+				f.must(rr, http.StatusCreated, "invite")
+				var b inviteBody
+				parseJSON(t, rr, &b)
+				invID := bug4956PendingInvitationID(t, f, email)
+
+				path := "/api/v1/me/invitations/" + invID + "/decline"
+				if door == "by-code" {
+					path = "/api/v1/invitations/" + b.Code + "/decline"
+				}
+				rr = f.do("POST", path, f.token(invitee), nil)
+				if rr.Code != http.StatusNoContent {
+					t.Fatalf("decline %s: %d %s", door, rr.Code, rr.Body.String())
+				}
+				meta := bug4956InvitationAuditMeta(t, f, models.ActionMemberInviteDeclined)
+				bug4956AssertInvitationMeta(t, meta, models.ActionMemberInviteDeclined, invID, "viewer", email)
+			})
+		})
+	}
 }

@@ -156,7 +156,10 @@
 					if (data.old_role && data.new_role) return `${data.old_role} \u2192 ${data.new_role}`;
 					break;
 				case 'member_invited':
+					// Admin-resend rows carry the address. Workspace rows record
+					// the invitation id and role instead (BUG-4956).
 					if (data.email) return `${data.email}${data.role ? ` (${data.role})` : ''}`;
+					if (data.role) return `role: ${data.role}`;
 					break;
 				case 'member_removed':
 					if (data.email) return data.email;

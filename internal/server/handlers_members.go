@@ -223,7 +223,9 @@ func (s *Server) handleInviteMember(w http.ResponseWriter, r *http.Request) {
 		resp["join_url"] = joinURL
 	}
 
-	s.logWorkspaceAuditEvent(workspaceID, models.ActionMemberInvited, r, auditMeta(map[string]string{"email": input.Email, "role": input.Role}))
+	// The invitation id, not the invitee's address (BUG-4956): the invitee
+	// may never become a user, so no account-deletion scrub would reach it.
+	s.logWorkspaceAuditEvent(workspaceID, models.ActionMemberInvited, r, auditMeta(map[string]string{"invitation_id": inv.ID, "role": inv.Role}))
 
 	writeJSON(w, http.StatusCreated, resp)
 
@@ -563,7 +565,7 @@ func (s *Server) declineInvitation(w http.ResponseWriter, r *http.Request, inv *
 		return
 	}
 	s.logWorkspaceAuditEvent(inv.WorkspaceID, models.ActionMemberInviteDeclined, r,
-		auditMeta(map[string]string{"email": inv.Email, "role": inv.Role}))
+		auditMeta(map[string]string{"invitation_id": inv.ID, "role": inv.Role}))
 	w.WriteHeader(http.StatusNoContent)
 }
 

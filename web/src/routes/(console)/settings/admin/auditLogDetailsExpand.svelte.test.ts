@@ -91,3 +91,35 @@ describe('audit log Details cell (BUG-2789)', () => {
 		expect(detailsCell().querySelector('button')).toBeNull();
 	});
 });
+
+describe('audit log member_invited digest (BUG-4956)', () => {
+	it('shows the role for a workspace row that records the invitation, not the address', async () => {
+		await mountWith([
+			{
+				id: 'r4',
+				action: 'member_invited',
+				actor: 'user',
+				source: 'web',
+				created_at: new Date().toISOString(),
+				metadata: JSON.stringify({ invitation_id: 'inv-4956', role: 'editor' })
+			}
+		]);
+		const text = detailsCell().textContent ?? '';
+		expect(text).toContain('role: editor');
+		expect(text).not.toContain('inv-4956');
+	});
+
+	it('keeps the address and role for an admin-resend row', async () => {
+		await mountWith([
+			{
+				id: 'r5',
+				action: 'member_invited',
+				actor: 'user',
+				source: 'web',
+				created_at: new Date().toISOString(),
+				metadata: JSON.stringify({ email: 'resend@example.com', role: 'viewer' })
+			}
+		]);
+		expect(detailsCell().textContent ?? '').toContain('resend@example.com (viewer)');
+	});
+});
