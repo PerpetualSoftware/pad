@@ -39,6 +39,8 @@ const (
 	clientRegistryTTL = 30 * time.Minute
 	// clientRegistryMax bounds memory; past it the stalest entry goes.
 	clientRegistryMax = 10000
+	// maxClientNameRunes bounds cleaned client names and versions.
+	maxClientNameRunes = 128
 	// remoteAgentFallback names a remote caller in its lease holder when it
 	// declared nothing. Never stored as the agent name.
 	remoteAgentFallback = "mcp-client"
@@ -178,15 +180,22 @@ func (r *ClientRegistry) hooks() *server.Hooks {
 }
 
 // cleanClientName trims a client-declared string and drops control
-// characters, so a log line or a stored name cannot be forged by it. The
-// server's agentNameFromRequest bounds the stored length.
+// characters, so a log line or a stored name cannot be forged by it, and
+// keeps at most maxClientNameRunes runes, so a declared name cannot grow a
+// log line to the request body limit. The server's agentNameFromRequest
+// bounds the stored length further.
 func cleanClientName(s string) string {
 	var b strings.Builder
+	n := 0
 	for _, c := range strings.TrimSpace(s) {
 		if c < 0x20 || c == 0x7f {
 			continue
 		}
+		if n == maxClientNameRunes {
+			break
+		}
 		b.WriteRune(c)
+		n++
 	}
 	return b.String()
 }

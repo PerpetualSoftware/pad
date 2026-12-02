@@ -11,6 +11,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	mcpserver "github.com/PerpetualSoftware/pad/internal/mcp"
 	padserver "github.com/PerpetualSoftware/pad/internal/server"
+	"github.com/mark3labs/mcp-go/mcp"
 )
 
 // TASK-3321 U2c: a ChatGPT write tool called with a read-only grant answers
@@ -47,7 +48,7 @@ func newChatGPTScopeHarness(t *testing.T) *chatGPTScopeHarness {
 	return &chatGPTScopeHarness{t: t, ts: ts, rec: rec}
 }
 
-func (h *chatGPTScopeHarness) post(body, session, scopes string) ([]byte, string) {
+func (h *chatGPTScopeHarness) post(body, session, scopes string, headers ...http.Header) ([]byte, string) {
 	h.t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, h.ts.URL, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -56,7 +57,12 @@ func (h *chatGPTScopeHarness) post(body, session, scopes string) ([]byte, string
 	if session != "" {
 		req.Header.Set("Mcp-Session-Id", session)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	for _, extra := range headers {
+		for name, values := range extra {
+			req.Header[name] = values
+		}
+	}
+	resp, err := h.ts.Client().Do(req)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -80,13 +86,44 @@ func (h *chatGPTScopeHarness) call(tool string, args map[string]any, scopes stri
 		"params": map[string]any{"name": tool, "arguments": args},
 	})
 	raw, _ := h.post(string(body), session, scopes)
+	return h.decodeCall(tool, raw)
+}
+
+func (h *chatGPTScopeHarness) callModern(tool string, args map[string]any, scopes string) scopeCallResult {
+	h.t.Helper()
+	body, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{
+			"name": tool, "arguments": args,
+			"_meta": map[string]any{
+				"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
+				"io.modelcontextprotocol/clientCapabilities": map[string]any{},
+			},
+		},
+	})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	headers := http.Header{}
+	headers.Set(mcp.HeaderProtocolVersion, "2026-07-28")
+	headers.Set(mcp.HeaderMethod, "tools/call")
+	headers.Set(mcp.HeaderName, tool)
+	raw, _ := h.post(string(body), "", scopes, headers)
+	return h.decodeCall(tool, raw)
+}
+
+func (h *chatGPTScopeHarness) decodeCall(tool string, raw []byte) scopeCallResult {
+	h.t.Helper()
 	var env struct {
-		Result scopeCallResult `json:"result"`
+		Result *scopeCallResult `json:"result"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
 		h.t.Fatalf("%s: undecodable response %s", tool, raw)
 	}
-	return env.Result
+	if env.Result == nil {
+		h.t.Fatalf("%s: missing tool result: %s", tool, raw)
+	}
+	return *env.Result
 }
 
 func scopeTestArgs(e mcpserver.ChatGPTTool) map[string]any {
@@ -142,6 +179,46 @@ func TestChatGPTScope_ReadGrantOnAWriteToolIsChallenged(t *testing.T) {
 	}
 }
 
+func TestChatGPTScope_ModernReadGrantOnAWriteToolIsChallenged(t *testing.T) {
+	h := newChatGPTScopeHarness(t)
+	const wantMeta = `resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/mcp/chatgpt"`
+	writes := 0
+	for _, e := range mcpserver.ChatGPTCatalog {
+		if e.Hints.ReadOnly {
+			continue
+		}
+		writes++
+		for _, scopes := range []string{`["pad:read"]`, `null`} {
+			res := h.callModern(e.Name, scopeTestArgs(e), scopes)
+			c := challengeOf(res)
+			if !res.IsError || !strings.HasPrefix(c, "Bearer ") || !strings.Contains(c, wantMeta) ||
+				!strings.Contains(c, `error="insufficient_scope"`) || !strings.Contains(c, `error_description="`) {
+				t.Errorf("%s with %s: isError=%v challenge=%q", e.Name, scopes, res.IsError, c)
+			}
+			if calls := h.rec.take(); len(calls) != 0 {
+				t.Errorf("%s with %s dispatched %d calls", e.Name, scopes, len(calls))
+			}
+		}
+	}
+	if writes == 0 {
+		t.Fatal("the catalog has no write tools; the leg proves nothing")
+	}
+	for _, e := range mcpserver.ChatGPTCatalog {
+		if !e.Hints.ReadOnly {
+			continue
+		}
+		res := h.callModern(e.Name, scopeTestArgs(e), `["pad:read"]`)
+		if c := challengeOf(res); c != "" {
+			t.Errorf("%s with a read grant was challenged: %q", e.Name, c)
+		}
+		if calls := h.rec.take(); len(calls) == 0 {
+			t.Errorf("%s with a read grant dispatched nothing", e.Name)
+		}
+		return
+	}
+	t.Fatal("the catalog has no read tools; the control proves nothing")
+}
+
 // The challenge fires only on a missing scope: a read tool with a read
 // grant, and a write tool with a write grant, reach the dispatcher.
 func TestChatGPTScope_SufficientGrantsAreNotChallenged(t *testing.T) {
@@ -175,7 +252,7 @@ func TestChatGPTToolsList_JSONWithTopLevelSchemes(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	req.Header.Set("Mcp-Session-Id", session)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := h.ts.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
