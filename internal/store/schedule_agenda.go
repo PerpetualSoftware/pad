@@ -75,46 +75,8 @@ func (s *Store) listAgendaSchedules(workspaceID string, scope PendingReminderSco
 		}
 		return nil, false, fmt.Errorf("list schedules for agenda: %w", err)
 	}
-	scopeSQL, scopeArgs := scopeClause("i", scope)
-	f := time.RFC3339
-	open, openArgs := s.nonTerminalFilter(workspaceID, "i")
-	// History must reach the role membership check only near this window.
-	// Offset roles invert the seed window with 36h padding, and history reads
-	// add another 36h. Check each offset separately rather than admitting all
-	// history (or the entire span between distant roles).
-	historySQL, historyArgs := s.agendaHistoryWindow(from, to)
-	var doneSQL string
-	var doneArgs []any
-	if includeTerminal {
-		doneSQL, doneArgs = s.buildChildrenDoneExpr(s.doneFiltersForWorkspace(workspaceID), "i")
-		open = "(" + open + " OR (" + doneSQL + " AND " + historySQL + "))"
-		openArgs = append(append(openArgs, doneArgs...), historyArgs...)
-	}
-	var audienceSQL string
-	var audienceArgs []any
-	if len(audiences) > 0 {
-		audienceSQL = " AND item_schedules.audience IN (?" + strings.Repeat(",?", len(audiences)-1) + ")"
-		for _, a := range audiences {
-			audienceArgs = append(audienceArgs, a)
-		}
-	}
-	args := []any{workspaceID, from.UTC().Format(f)}
-	args = append(args, historyArgs...)
-	args = append(args, audienceArgs...)
-	args = append(args, workspaceID)
-	args = append(append(args, scopeArgs...), openArgs...)
-	// Dismissed, alarm-less schedules without resolutions carry only journal history.
-	// Exclude them before the limit so they neither emit occurrences nor crowd out work.
-	// EXISTS looks up the item by key per schedule instead of rerunning the whole items filter.
-	rows, err := s.db.Query(s.q(`SELECT `+scheduleColumns+` FROM item_schedules
-		WHERE workspace_id = ? AND (ended_at IS NULL OR ended_at >= ? OR `+historySQL+`)
-		AND (ended_at IS NULL OR ended_dismissed_at IS NULL
-			OR EXISTS (SELECT 1 FROM item_reminders r WHERE r.schedule_id=item_schedules.id)
-			OR EXISTS (SELECT 1 FROM schedule_occurrences h WHERE h.schedule_id=item_schedules.id))`+audienceSQL+`
-		AND EXISTS (
-			SELECT 1 FROM items i JOIN collections c ON c.id = i.collection_id
-			WHERE i.id = item_schedules.item_id AND i.workspace_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL`+scopeSQL+` AND `+open+`)
-		ORDER BY item_schedules.id LIMIT ?`), append(args, limit+1)...)
+	query, args, doneSQL, doneArgs := s.agendaSchedulesQuery(workspaceID, scope, audiences, from, to, limit, includeTerminal)
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("list schedules for agenda: %w", err)
 	}
@@ -151,6 +113,55 @@ func (s *Store) listAgendaSchedules(workspaceID string, scope PendingReminderSco
 		return nil, false, err
 	}
 	return out, truncated, nil
+}
+
+// agendaSchedulesQuery builds listAgendaSchedules' statement, rebound for the
+// dialect, with its arguments (limit+1 last), and the done expression the item
+// facts reuse. It reads WHERE workspace_id = ? ORDER BY id LIMIT, which
+// idx_item_schedules_ws_id serves; without it Postgres walked the primary key
+// across every workspace (TASK-4192).
+func (s *Store) agendaSchedulesQuery(workspaceID string, scope PendingReminderScope, audiences []string, from, to time.Time, limit int, includeTerminal bool) (string, []any, string, []any) {
+	scopeSQL, scopeArgs := scopeClause("i", scope)
+	f := time.RFC3339
+	open, openArgs := s.nonTerminalFilter(workspaceID, "i")
+	// History must reach the role membership check only near this window.
+	// Offset roles invert the seed window with 36h padding, and history reads
+	// add another 36h. Check each offset separately rather than admitting all
+	// history (or the entire span between distant roles).
+	historySQL, historyArgs := s.agendaHistoryWindow(from, to)
+	var doneSQL string
+	var doneArgs []any
+	if includeTerminal {
+		doneSQL, doneArgs = s.buildChildrenDoneExpr(s.doneFiltersForWorkspace(workspaceID), "i")
+		open = "(" + open + " OR (" + doneSQL + " AND " + historySQL + "))"
+		openArgs = append(append(openArgs, doneArgs...), historyArgs...)
+	}
+	var audienceSQL string
+	var audienceArgs []any
+	if len(audiences) > 0 {
+		audienceSQL = " AND item_schedules.audience IN (?" + strings.Repeat(",?", len(audiences)-1) + ")"
+		for _, a := range audiences {
+			audienceArgs = append(audienceArgs, a)
+		}
+	}
+	args := []any{workspaceID, from.UTC().Format(f)}
+	args = append(args, historyArgs...)
+	args = append(args, audienceArgs...)
+	args = append(args, workspaceID)
+	args = append(append(args, scopeArgs...), openArgs...)
+	// Dismissed, alarm-less schedules without resolutions carry only journal history.
+	// Exclude them before the limit so they neither emit occurrences nor crowd out work.
+	// EXISTS looks up the item by key per schedule instead of rerunning the whole items filter.
+	query := s.q(`SELECT ` + scheduleColumns + ` FROM item_schedules
+		WHERE workspace_id = ? AND (ended_at IS NULL OR ended_at >= ? OR ` + historySQL + `)
+		AND (ended_at IS NULL OR ended_dismissed_at IS NULL
+			OR EXISTS (SELECT 1 FROM item_reminders r WHERE r.schedule_id=item_schedules.id)
+			OR EXISTS (SELECT 1 FROM schedule_occurrences h WHERE h.schedule_id=item_schedules.id))` + audienceSQL + `
+		AND EXISTS (
+			SELECT 1 FROM items i JOIN collections c ON c.id = i.collection_id
+			WHERE i.id = item_schedules.item_id AND i.workspace_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL` + scopeSQL + ` AND ` + open + `)
+		ORDER BY item_schedules.id LIMIT ?`)
+	return query, append(args, limit+1), doneSQL, doneArgs
 }
 
 // agendaHistoryWindow admits only history near a seed/role window or an

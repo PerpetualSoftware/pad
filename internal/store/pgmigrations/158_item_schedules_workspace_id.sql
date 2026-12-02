@@ -1,0 +1,11 @@
+-- Migration 158 (Postgres): counterpart to migrations/203_item_schedules_workspace_id.sql (TASK-4192).
+--
+-- The agenda and calendar scans read WHERE workspace_id = ? ORDER BY id LIMIT ?.
+-- The only workspace index was partial (next_at IS NOT NULL) and ended
+-- schedules have no next_at, so the planner walked item_schedules_pkey across
+-- every workspace. Measured at 20000 schedules in 200 workspaces: the walk
+-- removed 19900 rows by filter and the plan cost (1.86M) crossed the JIT
+-- thresholds, so each read spent about 2.9s compiling for a 22ms execution.
+-- With this index the cost is about 8.9k, there is no JIT, and a read takes
+-- about 30ms.
+CREATE INDEX IF NOT EXISTS idx_item_schedules_ws_id ON item_schedules(workspace_id, id);
