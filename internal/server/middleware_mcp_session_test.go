@@ -1,19 +1,24 @@
 package server
 
 import (
+	"crypto/sha256"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/metrics"
+	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-// Tests for the MCP session tracker (PLAN-943 TASK-1120). The tracker
-// replaces the naive +1/-1 active-sessions accounting with a map
-// keyed by Mcp-Session-Id plus a periodic TTL sweeper. These tests
-// exercise the tracker in isolation; the trackMCPSession seam that
-// the audit middleware uses gets its own tests below so the
-// integration contract is also pinned.
+// Tests for the MCP session tracker. The tracker replaces the naive +1/-1
+// active-sessions accounting with a map keyed by the SHA-256 digest of
+// Mcp-Session-Id plus a periodic TTL sweeper. These tests exercise the
+// tracker in isolation; the trackMCPSession seam that the audit middleware
+// uses gets its own tests below so the integration contract is also pinned.
 
 // TestMCPSessionTracker_TouchInsertsAndDeduplicates pins the touch
 // semantics: first insert fires onChange (gauge bump), repeat
@@ -303,6 +308,7 @@ func TestServer_TrackMCPSession_LifecycleHappyPath(t *testing.T) {
 		header(map[string]string{"Mcp-Session-Id": "sess-123"}),
 		"POST",
 		200,
+		"u1",
 	)
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 1 {
 		t.Errorf("after initialize: gauge=%v, want 1", got)
@@ -314,6 +320,7 @@ func TestServer_TrackMCPSession_LifecycleHappyPath(t *testing.T) {
 		header(map[string]string{}),
 		"POST",
 		200,
+		"u1",
 	)
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 1 {
 		t.Errorf("after tool call: gauge=%v, want 1 (unchanged — same session)", got)
@@ -325,6 +332,7 @@ func TestServer_TrackMCPSession_LifecycleHappyPath(t *testing.T) {
 		header(map[string]string{}),
 		"DELETE",
 		200,
+		"u1",
 	)
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 0 {
 		t.Errorf("after DELETE: gauge=%v, want 0", got)
@@ -353,7 +361,7 @@ func TestServer_TrackMCPSession_FailedInitializeDoesNotOpen(t *testing.T) {
 	// 5xx on initialize: tracker must skip even though a session-id
 	// would be present in the response (mcp-go may have set one
 	// before the handler errored).
-	s.trackMCPSession(noHeader, withHeader("sess-fail"), "POST", 500)
+	s.trackMCPSession(noHeader, withHeader("sess-fail"), "POST", 500, "u1")
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 0 {
 		t.Errorf("after failed initialize: gauge=%v, want 0", got)
 	}
@@ -370,7 +378,7 @@ func TestServer_TrackMCPSession_NoIDIsNoOp(t *testing.T) {
 	defer s.stopMCPSessionTracker()
 
 	noHeader := func(string) string { return "" }
-	s.trackMCPSession(noHeader, noHeader, "POST", 200)
+	s.trackMCPSession(noHeader, noHeader, "POST", 200, "u1")
 
 	if s.mcpSessions.size() != 0 {
 		t.Errorf("no-id call must not insert; tracker size=%d", s.mcpSessions.size())
@@ -385,7 +393,7 @@ func TestServer_TrackMCPSession_NilTrackerIsSafe(t *testing.T) {
 	s := &Server{metrics: metrics.New()}
 	// Intentionally NOT calling startMCPSessionTracker.
 	noHeader := func(string) string { return "" }
-	s.trackMCPSession(noHeader, noHeader, "POST", 200) // no panic
+	s.trackMCPSession(noHeader, noHeader, "POST", 200, "u1") // no panic
 }
 
 // TestServer_StartMCPSessionTracker_Idempotent guards the
@@ -425,14 +433,226 @@ func TestServer_TrackMCPSession_DeleteEvictsOnAnyStatus(t *testing.T) {
 	}
 
 	// Open a session.
-	s.trackMCPSession(func(string) string { return "" }, withHeader("sess-x"), "POST", 200)
+	s.trackMCPSession(func(string) string { return "" }, withHeader("sess-x"), "POST", 200, "u1")
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 1 {
 		t.Fatalf("setup: want 1, got %v", got)
 	}
 
 	// DELETE that came back 500 — still evicts.
-	s.trackMCPSession(withHeader("sess-x"), func(string) string { return "" }, "DELETE", 500)
+	s.trackMCPSession(withHeader("sess-x"), func(string) string { return "" }, "DELETE", 500, "u1")
 	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 0 {
 		t.Errorf("after failed DELETE: gauge=%v, want 0 (evict on any DELETE status)", got)
+	}
+}
+
+func testMCPSessionDigest(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return string(sum[:])
+}
+
+func legacyMCPSessionRequest(s *Server, method string, status int, userID, reqSessionID, respSessionID string) {
+	r := httptest.NewRequest(method, "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	if reqSessionID != "" {
+		r.Header.Set(mcpSessionIDHeader, reqSessionID)
+	}
+	ctx := WithCurrentUser(r.Context(), &models.User{ID: userID})
+	r = r.WithContext(WithMCPTokenIdentity(ctx, "pat", "tok-1"))
+	s.MCPAuditLog(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if respSessionID != "" {
+			w.Header().Set(mcpSessionIDHeader, respSessionID)
+		}
+		if status != 0 {
+			w.WriteHeader(status)
+		}
+	})).ServeHTTP(httptest.NewRecorder(), r)
+}
+
+func TestServer_TrackMCPSession_KeyIsBoundedDigest(t *testing.T) {
+	t.Parallel()
+	s := &Server{metrics: metrics.New(), mcpAudit: newMCPAuditWriter(nil)}
+	s.startMCPSessionTracker()
+	t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+
+	largeID := strings.Repeat("a", 64*1024)
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", largeID, "")
+
+	if got := s.mcpSessions.size(); got != 1 {
+		t.Fatalf("tracker size=%d, want 1", got)
+	}
+	wantKey := testMCPSessionDigest(largeID)
+	s.mcpSessions.mu.Lock()
+	defer s.mcpSessions.mu.Unlock()
+	if len(s.mcpSessions.sessions) != 1 {
+		t.Fatalf("sessions map len=%d, want 1", len(s.mcpSessions.sessions))
+	}
+	for key := range s.mcpSessions.sessions {
+		if len(key) != sha256.Size {
+			t.Errorf("stored key length=%d, want %d (sha256.Size)", len(key), sha256.Size)
+		}
+		if key != wantKey {
+			t.Errorf("stored key does not match SHA-256 digest of request Mcp-Session-Id")
+		}
+	}
+}
+
+func TestServer_TrackMCPSession_CappedPerUser(t *testing.T) {
+	t.Parallel()
+	const capPerUser = mcpSessionsPerUser
+	s := &Server{metrics: metrics.New(), mcpAudit: newMCPAuditWriter(nil)}
+	s.SetMCPSessionTrackerConfig(time.Hour, time.Hour)
+	s.startMCPSessionTracker()
+	t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+
+	checkCount := func(want int) {
+		t.Helper()
+		if got := s.mcpSessions.size(); got != want {
+			t.Fatalf("tracker size=%d, want %d", got, want)
+		}
+		if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != float64(want) {
+			t.Errorf("active sessions gauge=%v, want %d", got, want)
+		}
+	}
+
+	// Touch 35 distinct IDs for user u1; tracker must stay at the per-user cap.
+	for i := 0; i < capPerUser+3; i++ {
+		legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", fmt.Sprintf("sess-%d", i), "")
+	}
+	checkCount(capPerUser)
+
+	// A second user can still add an entry when u1 is at the cap.
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u2", "sess-u2-0", "")
+	checkCount(capPerUser + 1)
+
+	// An already tracked ID for u1 still refreshes its lastSeen while u1 is at the cap.
+	firstDigest := testMCPSessionDigest("sess-0")
+	old := time.Now().UTC().Add(-2 * time.Hour)
+	s.mcpSessions.mu.Lock()
+	if _, ok := s.mcpSessions.sessions[firstDigest]; !ok {
+		s.mcpSessions.mu.Unlock()
+		t.Fatal("expected first session digest to be stored")
+	}
+	s.mcpSessions.sessions[firstDigest] = old
+	s.mcpSessions.mu.Unlock()
+
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", "sess-0", "")
+	s.mcpSessions.mu.Lock()
+	refreshed := s.mcpSessions.sessions[firstDigest]
+	s.mcpSessions.mu.Unlock()
+	if !refreshed.After(old) {
+		t.Fatal("existing session was not refreshed at the per-user cap")
+	}
+	if evicted := s.mcpSessions.sweep(); evicted != 0 {
+		t.Fatalf("sweep evicted %d refreshed entries, want 0", evicted)
+	}
+	checkCount(capPerUser + 1)
+
+	// Sweep eviction frees u1's slots so u1 can insert new sessions again.
+	otherDigest := testMCPSessionDigest("sess-u2-0")
+	s.mcpSessions.mu.Lock()
+	for k := range s.mcpSessions.sessions {
+		if k != otherDigest {
+			s.mcpSessions.sessions[k] = old
+		}
+	}
+	s.mcpSessions.mu.Unlock()
+	if evicted := s.mcpSessions.sweep(); evicted != capPerUser {
+		t.Fatalf("sweep evicted=%d, want %d", evicted, capPerUser)
+	}
+	checkCount(1)
+
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", "sess-after-sweep", "")
+	checkCount(2)
+}
+
+func TestServer_TrackMCPSession_DeleteEvictsDigestAndFreesSlot(t *testing.T) {
+	t.Parallel()
+	const capPerUser = mcpSessionsPerUser
+	s := &Server{metrics: metrics.New(), mcpAudit: newMCPAuditWriter(nil)}
+	s.SetMCPSessionTrackerConfig(time.Hour, time.Hour)
+	s.startMCPSessionTracker()
+	t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+
+	for i := 0; i < capPerUser; i++ {
+		legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", fmt.Sprintf("sess-%d", i), "")
+	}
+	if got := s.mcpSessions.size(); got != capPerUser {
+		t.Fatalf("setup size=%d, want %d", got, capPerUser)
+	}
+	// Over-cap insert is rejected before DELETE.
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", "sess-overflow", "")
+	if got := s.mcpSessions.size(); got != capPerUser {
+		t.Fatalf("over-cap size=%d, want %d", got, capPerUser)
+	}
+
+	// DELETE carrying an existing ID evicts it by digest and frees u1's slot.
+	legacyMCPSessionRequest(s, http.MethodDelete, http.StatusOK, "u1", "sess-0", "")
+	if got := s.mcpSessions.size(); got != capPerUser-1 {
+		t.Fatalf("after DELETE size=%d, want %d", got, capPerUser-1)
+	}
+	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != float64(capPerUser-1) {
+		t.Errorf("after DELETE gauge=%v, want %d", got, capPerUser-1)
+	}
+
+	// Now the previously blocked ID inserts into the freed slot.
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", "sess-overflow", "")
+	if got := s.mcpSessions.size(); got != capPerUser {
+		t.Fatalf("after re-insert size=%d, want %d", got, capPerUser)
+	}
+	s.mcpSessions.mu.Lock()
+	_, evictedPresent := s.mcpSessions.sessions[testMCPSessionDigest("sess-0")]
+	_, newPresent := s.mcpSessions.sessions[testMCPSessionDigest("sess-overflow")]
+	s.mcpSessions.mu.Unlock()
+	if evictedPresent {
+		t.Error("evicted session digest still present after DELETE")
+	}
+	if !newPresent {
+		t.Error("new session digest not stored after freed slot")
+	}
+}
+
+func TestServer_TrackMCPSession_ResponseIssuedIDKeyedByDigest(t *testing.T) {
+	t.Parallel()
+	s := &Server{metrics: metrics.New(), mcpAudit: newMCPAuditWriter(nil)}
+	s.startMCPSessionTracker()
+	t.Cleanup(func() { s.stopMCPSessionTracker(); s.bg.Wait() })
+
+	legacyMCPSessionRequest(s, http.MethodPost, http.StatusOK, "u1", "", "sess-init-resp")
+
+	if got := s.mcpSessions.size(); got != 1 {
+		t.Fatalf("tracker size=%d, want 1", got)
+	}
+	if got := gaugeValueOrZero(t, s.metrics.MCPActiveSessions); got != 1 {
+		t.Errorf("gauge=%v, want 1", got)
+	}
+	wantKey := testMCPSessionDigest("sess-init-resp")
+	s.mcpSessions.mu.Lock()
+	_, ok := s.mcpSessions.sessions[wantKey]
+	_, rawPresent := s.mcpSessions.sessions["sess-init-resp"]
+	s.mcpSessions.mu.Unlock()
+	if !ok {
+		t.Error("response-issued session ID was not stored under its SHA-256 digest")
+	}
+	if rawPresent {
+		t.Error("raw response-issued session ID was stored as map key")
+	}
+}
+
+func TestMCPSessionTracker_CappedConstructorInitializesMaps(t *testing.T) {
+	t.Parallel()
+	tr := newCappedMCPSessionTracker(time.Minute, nil, 2)
+	tr.touchGrouped("u1", "a")
+	tr.touchGrouped("u1", "b")
+	tr.touchGrouped("u1", "c")
+	if got := tr.size(); got != 2 {
+		t.Fatalf("size=%d, want 2", got)
+	}
+	tr.touchGrouped("u2", "d")
+	if got := tr.size(); got != 3 {
+		t.Fatalf("size after second group=%d, want 3", got)
+	}
+	tr.evict("a")
+	tr.touchGrouped("u1", "c")
+	if got := tr.size(); got != 3 {
+		t.Fatalf("size after evict+reinsert=%d, want 3", got)
 	}
 }

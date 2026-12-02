@@ -151,7 +151,7 @@ func TestServer_TrackMCPSession_ModernIgnoresSessionHeader(t *testing.T) {
 	t.Parallel()
 	for _, source := range []string{"request", "response"} {
 		t.Run(source, func(t *testing.T) {
-			s := &Server{mcpSessions: newMCPSessionTracker(time.Minute, nil)}
+			s := &Server{mcpSessions: newCappedMCPSessionTracker(time.Minute, nil, mcpSessionsPerUser)}
 			req, resp := make(http.Header), make(http.Header)
 			req.Set(mcp.HeaderProtocolVersion, "2026-07-28")
 			if source == "request" {
@@ -159,22 +159,26 @@ func TestServer_TrackMCPSession_ModernIgnoresSessionHeader(t *testing.T) {
 			} else {
 				resp.Set(mcpSessionIDHeader, "S")
 			}
-			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200)
+			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200, "u1")
 			if got := s.mcpSessions.size(); got != 0 {
 				t.Errorf("modern POST inserted a legacy session: size=%d", got)
 			}
 			req.Del(mcp.HeaderProtocolVersion)
-			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200)
+			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200, "u1")
 			if got := s.mcpSessions.size(); got != 1 {
 				t.Fatalf("legacy control: size=%d, want 1", got)
 			}
-			lastSeen := s.mcpSessions.sessions["S"]
+			digest := testMCPSessionDigest("S")
+			lastSeen, ok := s.mcpSessions.sessions[digest]
+			if !ok {
+				t.Fatal("legacy control did not store session under SHA-256 digest")
+			}
 			req.Set(mcp.HeaderProtocolVersion, "2026-07-28")
-			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200)
-			if s.mcpSessions.sessions["S"] != lastSeen {
+			s.trackMCPSession(req.Get, resp.Get, http.MethodPost, 200, "u1")
+			if s.mcpSessions.sessions[digest] != lastSeen {
 				t.Error("modern POST refreshed a legacy session")
 			}
-			s.trackMCPSession(req.Get, resp.Get, http.MethodDelete, 405)
+			s.trackMCPSession(req.Get, resp.Get, http.MethodDelete, 405, "u1")
 			if got := s.mcpSessions.size(); got != 1 {
 				t.Errorf("modern DELETE evicted a legacy session: size=%d, want 1", got)
 			}

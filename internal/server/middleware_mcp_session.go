@@ -19,8 +19,8 @@ import (
 // session never emit the spec'd DELETE — the gauge was monotonically
 // non-decreasing under real-world failures.
 //
-// The legacy tracker keeps an in-memory map keyed by the canonical
-// `Mcp-Session-Id` header (set by mcp-go's StreamableHTTPServer on
+// The legacy tracker keeps an in-memory map keyed by the SHA-256 digest
+// of the `Mcp-Session-Id` header (set by mcp-go's StreamableHTTPServer on
 // every initialize response and echoed by the client on every
 // subsequent legacy request). Every legacy request carrying a session-id
 // touches the entry's lastSeen; explicit DELETE evicts; and a
@@ -42,11 +42,14 @@ import (
 //
 //   - Two trackers per Server (legacy sessions and stateless callers), wired by
 //     startMCPSessionTracker. Cross-process aggregation is not in scope.
-//   - Stateless caller keys are fixed-size SHA-256 digests of caller identities,
-//     with at most 32 entries per user. Legacy session IDs remain uncapped.
-//     Expired entries are removed within TTL + sweep interval.
+//   - Both trackers key entries by fixed-size SHA-256 digests (of
+//     Mcp-Session-Id for legacy sessions and caller identity for stateless
+//     callers), capped at 32 entries per user. Expired entries are removed
+//     within TTL + sweep interval.
 
 const (
+	// Over-cap legacy sessions are simply not counted: the gauge undercounts rather than growing.
+	mcpSessionsPerUser         = 32
 	mcpStatelessCallersPerUser = 32
 
 	// defaultMCPSessionTTL is the default eviction window. Conservative
@@ -70,7 +73,7 @@ type mcpSessionTracker struct {
 	mu       sync.Mutex
 	sessions map[string]time.Time
 
-	// Optional per-group cap, configured before use only for stateless callers.
+	// Optional per-group cap, configured via newCappedMCPSessionTracker.
 	maxPerGroup int
 	groups      map[string]string
 	groupCounts map[string]int
@@ -81,20 +84,33 @@ type mcpSessionTracker struct {
 	onChange func(count int)
 }
 
-// newMCPSessionTracker constructs a tracker with the given TTL and
-// optional onChange callback. ttl <= 0 falls back to the default;
+// newMCPSessionTracker constructs a tracker with no per-group cap, the given
+// TTL, and optional onChange callback. ttl <= 0 falls back to the default;
 // onChange may be nil (the tracker still works, just without gauge
 // updates — useful in tests).
 func newMCPSessionTracker(ttl time.Duration, onChange func(count int)) *mcpSessionTracker {
+	return newCappedMCPSessionTracker(ttl, onChange, 0)
+}
+
+// newCappedMCPSessionTracker constructs a tracker with an optional per-group
+// cap. maxPerGroup <= 0 disables the per-group cap; positive values initialize
+// the group accounting maps alongside maxPerGroup.
+func newCappedMCPSessionTracker(ttl time.Duration, onChange func(count int), maxPerGroup int) *mcpSessionTracker {
 	if ttl <= 0 {
 		ttl = defaultMCPSessionTTL
 	}
-	return &mcpSessionTracker{
+	t := &mcpSessionTracker{
 		sessions: make(map[string]time.Time),
 		ttl:      ttl,
 		stop:     make(chan struct{}),
 		onChange: onChange,
 	}
+	if maxPerGroup > 0 {
+		t.maxPerGroup = maxPerGroup
+		t.groups = make(map[string]string)
+		t.groupCounts = make(map[string]int)
+	}
+	return t
 }
 
 // touch inserts or refreshes an entry. No-op on empty id (defensive:
@@ -276,11 +292,8 @@ func (s *Server) startMCPSessionTracker() {
 			gauge.Set(float64(n))
 		}
 	}
-	s.mcpSessions = newMCPSessionTracker(s.mcpSessionTTL, onChange)
-	s.mcpStatelessCallers = newMCPSessionTracker(s.mcpSessionTTL, onStatelessChange)
-	s.mcpStatelessCallers.maxPerGroup = mcpStatelessCallersPerUser
-	s.mcpStatelessCallers.groups = make(map[string]string)
-	s.mcpStatelessCallers.groupCounts = make(map[string]int)
+	s.mcpSessions = newCappedMCPSessionTracker(s.mcpSessionTTL, onChange, mcpSessionsPerUser)
+	s.mcpStatelessCallers = newCappedMCPSessionTracker(s.mcpSessionTTL, onStatelessChange, mcpStatelessCallersPerUser)
 	sweepInterval := s.mcpSessionSweepInterval
 	s.goAsync(func() {
 		s.mcpSessions.run(sweepInterval)
@@ -304,8 +317,9 @@ func (s *Server) stopMCPSessionTracker() {
 // trackMCPSession is the per-request hook the audit middleware calls
 // after next.ServeHTTP. It pulls the session id from the response
 // header (set by mcp-go on initialize responses) or the request
-// header (echoed by the client on subsequent requests), then either
-// touches or evicts based on the request method.
+// header (echoed by the client on subsequent requests), hashes it to
+// a fixed-size SHA-256 digest, and either touches (capped per user at
+// mcpSessionsPerUser) or evicts based on the request method.
 //
 // Method semantics:
 //   - HTTP DELETE on /mcp is the spec'd session-end signal. Evict
@@ -328,7 +342,12 @@ func (s *Server) stopMCPSessionTracker() {
 // accepted undercount.
 const mcpSessionIDHeader = "Mcp-Session-Id"
 
-func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, method string, httpStatus int) {
+func mcpSessionKey(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return string(sum[:])
+}
+
+func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, method string, httpStatus int, userID string) {
 	if mcp.IsModernProtocol(reqHeader(mcp.HeaderProtocolVersion)) || s.mcpSessions == nil {
 		return
 	}
@@ -339,14 +358,15 @@ func (s *Server) trackMCPSession(reqHeader, respHeader func(string) string, meth
 	if id == "" {
 		return
 	}
+	key := mcpSessionKey(id)
 	if method == "DELETE" {
-		s.mcpSessions.evict(id)
+		s.mcpSessions.evict(key)
 		return
 	}
 	if httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300) {
 		return
 	}
-	s.mcpSessions.touch(id)
+	s.mcpSessions.touchGrouped(userID, key)
 }
 
 // trackMCPStatelessCaller counts successful modern requests by a SHA-256 digest
