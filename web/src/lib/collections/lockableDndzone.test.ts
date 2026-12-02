@@ -3,11 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
 import { lockableDndzone } from './lockableDndzone';
 
-const { childCounts } = vi.hoisted(() => ({ childCounts: [] as number[] }));
+const { childCounts, childElements } = vi.hoisted(() => ({
+	childCounts: [] as number[],
+	childElements: [] as Element[][]
+}));
 
 vi.mock('svelte-dnd-action', () => ({
 	dndzone: (node: HTMLElement) => ({
-		update: () => { childCounts.push(node.children.length); },
+		update: () => {
+			childCounts.push(node.children.length);
+			childElements.push(Array.from(node.children));
+		},
 		destroy: vi.fn()
 	}),
 	DRAGGED_ELEMENT_ID: 'dragged-element'
@@ -15,6 +21,7 @@ vi.mock('svelte-dnd-action', () => ({
 
 beforeEach(() => {
 	childCounts.length = 0;
+	childElements.length = 0;
 });
 
 const items = [{ id: 'a' }, { id: 'b' }];
@@ -59,5 +66,20 @@ describe('lockableDndzone', () => {
 		await tick();
 
 		expect(childCounts).toEqual([0]);
+	});
+
+	it('reapplies options when rows are replaced with the same count', async () => {
+		const node = document.createElement('div');
+		appendRows(node);
+		const action = lockableDndzone(node, { items });
+
+		action.update!({ items: [{ id: 'c' }, { id: 'd' }] });
+		const newRows = [document.createElement('div'), document.createElement('div')];
+		node.replaceChildren(...newRows);
+		await tick();
+
+		expect(childElements.at(-1)?.[0]).toBe(newRows[0]);
+		expect(childElements.at(-1)?.[1]).toBe(newRows[1]);
+		action.destroy!();
 	});
 });

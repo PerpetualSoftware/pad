@@ -27,8 +27,8 @@ import type { ActionReturn } from 'svelte/action';
  * Listeners above the zone see what they already saw for an unlocked card.
  *
  * Rows can land after the options in the same update, and the library wires
- * only the children already present. When the counts differ, re-apply the
- * current options after Svelte has rendered the rows.
+ * only the children already present. When the rows change in count or identity,
+ * re-apply the current options after Svelte has rendered the rows.
  */
 export function lockableDndzone<T extends DndItem>(
 	node: HTMLElement,
@@ -81,11 +81,13 @@ export function lockableDndzone<T extends DndItem>(
 		update(next: Options<T>) {
 			current = next;
 			if (!suspended) zone.update?.(current);
-			if (node.children.length !== next.items.length) {
-				tick().then(() => {
-					if (!destroyed && !suspended) zone.update?.(current);
-				});
-			}
+			const children = Array.from(node.children);
+			tick().then(() => {
+				if (destroyed || suspended) return;
+				if (node.children.length !== children.length || children.some((child, i) => node.children[i] !== child)) {
+					zone.update?.(current);
+				}
+			});
 		},
 		destroy() {
 			destroyed = true;
