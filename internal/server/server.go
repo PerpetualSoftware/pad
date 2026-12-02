@@ -1494,6 +1494,7 @@ func (s *Server) SetMetrics(m *metrics.Metrics) {
 	}
 	s.wireOAuthMetricsObserver()
 	s.wireStreamGauge()
+	s.wireMCPSessionGauges()
 }
 
 // wireOAuthMetricsObserver attaches the OAuth metrics that need both

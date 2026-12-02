@@ -62,8 +62,8 @@ func TestRecordMCPCallMetrics_HappyPath(t *testing.T) {
 // TestRecordMCPCallMetrics_DoesNotTouchSessionGauge pins the
 // TASK-1120 invariant: recordMCPCallMetrics must NOT mutate the
 // active-sessions gauge directly. The gauge is now owned by the
-// session tracker (middleware_mcp_session.go) keyed on
-// Mcp-Session-Id, so the audit-side helper deliberately drops the
+// session tracker (middleware_mcp_session.go) keyed on the SHA-256
+// digest of Mcp-Session-Id, so the audit-side helper deliberately drops the
 // initialize/DELETE accounting it used to do. If a future refactor
 // re-adds gauge updates here, the resulting double-counting would
 // silently corrupt the dashboard — this test is the canary.
