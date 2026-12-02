@@ -656,3 +656,57 @@ func TestMCPSessionTracker_CappedConstructorInitializesMaps(t *testing.T) {
 		t.Fatalf("size after evict+reinsert=%d, want 3", got)
 	}
 }
+
+// The server binary starts the MCP transport (and with it both session
+// trackers) before it sets the metrics registry. Both gauges must still
+// follow their trackers once metrics arrive, and start from the size the
+// tracker already has.
+func TestServer_MCPSessionGauges_FollowTrackersWhenMetricsSetAfterTransport(t *testing.T) {
+	srv, _, bearer := auditedMCPServerWith(t, func(string) bool { return true })
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	client := ts.Client()
+
+	post := func(sessionID, protocolVersion string) {
+		t.Helper()
+		req, err := http.NewRequest("POST", ts.URL+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+		if err != nil {
+			t.Fatalf("NewRequest: %v", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+bearer)
+		req.Header.Set("Content-Type", "application/json")
+		if sessionID != "" {
+			req.Header.Set(mcpSessionIDHeader, sessionID)
+		}
+		if protocolVersion != "" {
+			req.Header.Set("Mcp-Protocol-Version", protocolVersion)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("POST /mcp: %v", err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("POST /mcp status=%d, want 200", resp.StatusCode)
+		}
+	}
+
+	// A legacy session opened before metrics exist.
+	post("sess-before-metrics", "")
+
+	m := metrics.New()
+	srv.SetMetrics(m)
+	if got := gaugeValueOrZero(t, m.MCPActiveSessions); got != 1 {
+		t.Errorf("legacy gauge right after SetMetrics=%v, want 1 (the session already tracked)", got)
+	}
+
+	post("sess-after-metrics", "")
+	if got := gaugeValueOrZero(t, m.MCPActiveSessions); got != 2 {
+		t.Errorf("legacy gauge after a second session=%v, want 2", got)
+	}
+
+	post("", "2026-07-28")
+	if got := gaugeValueOrZero(t, m.MCPActiveStatelessCallers); got != 1 {
+		t.Errorf("stateless callers gauge=%v, want 1", got)
+	}
+}

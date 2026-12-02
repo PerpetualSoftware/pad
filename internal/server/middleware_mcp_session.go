@@ -128,7 +128,7 @@ func newCappedMCPSessionTracker(ttl time.Duration, onChange func(count int), max
 // every onChange invocation reflects a consistent map snapshot.
 //
 // Safety: onChange is the gauge.Set closure wired by
-// startMCPSessionTracker; it doesn't reach back into the tracker so
+// wireMCPSessionGauges; it doesn't reach back into the tracker so
 // there's no re-entrancy risk. If a future caller wires an onChange
 // that DID re-enter (e.g. calls touch from the callback), this will
 // deadlock — that's a deliberate trade-off (correctness over
@@ -158,6 +158,18 @@ func (t *mcpSessionTracker) touchGrouped(group, id string) {
 	t.sessions[id] = time.Now().UTC()
 	if !existed && t.onChange != nil {
 		t.onChange(len(t.sessions))
+	}
+}
+
+// setOnChange replaces the size callback and reports the current size
+// through it, so a gauge wired after entries exist starts from the real count.
+// Runs under mu, like every other onChange call.
+func (t *mcpSessionTracker) setOnChange(fn func(count int)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.onChange = fn
+	if fn != nil {
+		fn(len(t.sessions))
 	}
 }
 
@@ -280,26 +292,33 @@ func (s *Server) startMCPSessionTracker() {
 	if s.mcpSessions != nil {
 		return
 	}
-	onChange := func(int) {} // no-op defaults when metrics are not wired
-	onStatelessChange := func(int) {}
-	if s.metrics != nil {
-		statelessGauge := s.metrics.MCPActiveStatelessCallers
-		onStatelessChange = func(n int) {
-			statelessGauge.Set(float64(n))
-		}
-		gauge := s.metrics.MCPActiveSessions
-		onChange = func(n int) {
-			gauge.Set(float64(n))
-		}
-	}
-	s.mcpSessions = newCappedMCPSessionTracker(s.mcpSessionTTL, onChange, mcpSessionsPerUser)
-	s.mcpStatelessCallers = newCappedMCPSessionTracker(s.mcpSessionTTL, onStatelessChange, mcpStatelessCallersPerUser)
+	s.mcpSessions = newCappedMCPSessionTracker(s.mcpSessionTTL, nil, mcpSessionsPerUser)
+	s.mcpStatelessCallers = newCappedMCPSessionTracker(s.mcpSessionTTL, nil, mcpStatelessCallersPerUser)
+	s.wireMCPSessionGauges()
 	sweepInterval := s.mcpSessionSweepInterval
 	s.goAsync(func() {
 		s.mcpSessions.run(sweepInterval)
 	})
 	s.goAsync(func() {
 		s.mcpStatelessCallers.run(sweepInterval)
+	})
+}
+
+// wireMCPSessionGauges points both trackers at their gauges once both the
+// trackers and the metrics registry exist. Order-independent: called from
+// startMCPSessionTracker and from SetMetrics, because the server binary starts
+// the MCP transport before it sets metrics.
+func (s *Server) wireMCPSessionGauges() {
+	if s.metrics == nil || s.mcpSessions == nil || s.mcpStatelessCallers == nil {
+		return
+	}
+	sessions := s.metrics.MCPActiveSessions
+	s.mcpSessions.setOnChange(func(n int) {
+		sessions.Set(float64(n))
+	})
+	callers := s.metrics.MCPActiveStatelessCallers
+	s.mcpStatelessCallers.setOnChange(func(n int) {
+		callers.Set(float64(n))
 	})
 }
 
