@@ -260,7 +260,8 @@
 {/if}
 
 <style>
- .commitment-panel { grid-column: 1 / -1; min-width: 0; container-type: inline-size; padding-bottom: var(--space-3); color: var(--text-primary); font-size: 0.82em; overflow-wrap: anywhere; }
+ /* container-type: inline-size gives the panel no intrinsic width, so inside a wrapping flex row it needs a definite one (BUG-4985). */
+ .commitment-panel { grid-column: 1 / -1; width: 100%; min-width: 0; container-type: inline-size; padding-bottom: var(--space-3); color: var(--text-primary); font-size: 0.82em; overflow-wrap: anywhere; }
  h3 { font-size: calc(0.7em / 0.82); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); padding: var(--space-2) 0; margin: 0 0 var(--space-1); }
  .date-row { display: flex; gap: var(--space-3); padding: var(--space-2) 0; }
  .label { width: 90px; flex-shrink: 0; color: var(--text-secondary); font-weight: 500; }
