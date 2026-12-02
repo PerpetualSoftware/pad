@@ -344,10 +344,15 @@ jobs:
     # PR ADDS that was published fewer than 7 days ago. A red result is a
     # prompt to wait or to allow the version with a reason in
     # .github/dep-age-allow.txt, not a merge block. See cmd/depages/README.md.
+    # The job's own check still goes red when it flags (that red is the
+    # prompt). Setting continue-on-error keeps that failure from turning the
+    # whole workflow run red, so anything reading the run's conclusion does
+    # not treat an advisory flag as a failed build.
     timeout-minutes: 15
     name: Dependency age (advisory)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       # The PR's merge commit, one parent back: HEAD^1 is the base branch tip,
       # so the diff against it is exactly what this PR adds.
