@@ -16,6 +16,7 @@ export interface ItemCommitmentSnapshot {
  authEpoch: number;
  zone: string;
  view: ItemCommitmentView | null | undefined;
+ failed?: boolean;
  /** The path item's gates GET; set only when view is null (no commitment). */
  gates?: CommitmentGateView;
  /** The server's display hint: may this caller write the commitment. Absent on the wire means false. */

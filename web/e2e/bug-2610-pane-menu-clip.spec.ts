@@ -56,10 +56,23 @@ test('BUG-2610: pane quick-actions and ⋯ menus are not clipped by the pane con
 	);
 	expect(itemResp.ok(), await itemResp.text()).toBeTruthy();
 	const item = (await itemResp.json()) as { slug: string };
+	// A dated item: an editor's undated item carries an Add date control
+	// before ⋯, which moves ⋯ far enough right that its 260px panel would
+	// no longer reach past the pane's left edge (the precondition below).
+	const dateResp = await request.post(
+		`/api/v1/workspaces/${fixture.workspaceSlug}/items/${item.slug}/commitment`,
+		{
+			headers: authHeaders(fixture),
+			data: { dtstart: '2027-06-01T09:00:00', tz: 'UTC', roles: { target_days: 0, target_secs: 0 } },
+		},
+	);
+	expect(dateResp.ok(), await dateResp.text()).toBeTruthy();
 
 	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks?item=${item.slug}`);
 	const pane = page.locator('.item-pane');
 	await expect(pane.locator('.title', { hasText: /b2610 probe/ })).toBeVisible();
+	// Measure once the date read has landed and the header is settled.
+	await expect(pane.locator('.commitment-panel')).toBeVisible();
 
 	// GEOMETRY PRECONDITIONS (keep the probe non-vacuous): each trigger
 	// sits close enough to the pane's left edge that its right-aligned

@@ -96,7 +96,14 @@
   } catch (error) {
    if (!fresh()) return true;
    // The client preserves the server's not_found code (HTTP 404), not HTTP status.
-   if ((error as { code?: string })?.code !== 'not_found') { failed = true; return false; }
+   if ((error as { code?: string })?.code !== 'not_found') {
+    failed = true;
+    if (snapshot === target) {
+     snapshot = { ...target, view: undefined, editable: false, failed: true };
+     onSnapshot(snapshot);
+    }
+    return false;
+   }
   }
   // No commitment: the gates read confirms the item is still readable and says
   // whether this caller may add a date. Its failure is unavailable, not "no date".
@@ -110,6 +117,10 @@
   } catch {
    if (!fresh()) return true;
    failed = true;
+   if (snapshot === target) {
+    snapshot = { ...target, view: undefined, editable: false, failed: true };
+    onSnapshot(snapshot);
+   }
    return false;
   }
  }
@@ -206,8 +217,11 @@
    {#if entry}
     <div class="occurrence-actions">
      <SnoozeLabel label={snoozeLabel(entry, zone, now)} />
-     <OccurrenceActions {entry} {zone} pending={!!actions.pending[entryKey(entry)]} disabled={!!actions.saved[entryKey(entry)]} onaction={actions.action} />
-     {#if view.role_offsets}<Button size="sm" class="edit" onclick={() => { editOpen = true; }}>Edit</Button>{/if}
+     <OccurrenceActions {entry} {zone} pending={!!actions.pending[entryKey(entry)]} disabled={!!actions.saved[entryKey(entry)]} onaction={actions.action}>
+      {#snippet extra()}
+       {#if view.role_offsets}<Button size="sm" class="edit" onclick={() => { editOpen = true; }}>Edit</Button>{/if}
+      {/snippet}
+     </OccurrenceActions>
     </div>
    {:else if dismissable}
     <div class="occurrence-actions">

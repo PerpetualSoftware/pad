@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 const h = vi.hoisted(() => ({ get: vi.fn(), gates: vi.fn(), resolve: vi.fn(), create: vi.fn(), update: vi.fn(), dismiss: vi.fn(), subscribe: vi.fn(), auth: { identityEpoch: 0, user: { timezone: 'UTC' } } }));
 vi.mock('$lib/api/client', () => ({ api: { getCommitment: h.get, getCommitmentGates: h.gates, resolveCommitment: h.resolve, createCommitment: h.create, updateCommitment: h.update, dismissEndedCommitment: h.dismiss } }));
@@ -27,6 +27,35 @@ it('shows unavailable for a server error and retries only the read', async () =>
  h.get.mockRejectedValueOnce({ code: 'internal_error' }); render(ItemCommitmentPanel, props());
  await screen.findByText('Date unavailable'); await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
  await screen.findByText('every Monday'); expect(h.get).toHaveBeenCalledTimes(2);
+});
+it.each(['commitment', 'gates'])('publishes a failed snapshot for an initial %s read and clears it on retry', async source => {
+ if (source === 'commitment') h.get.mockRejectedValueOnce({ code: 'internal_error' });
+ else {
+  h.get.mockRejectedValue({ code: 'not_found' });
+  h.gates.mockRejectedValueOnce({ code: 'forbidden' });
+ }
+ const p = props(); render(ItemCommitmentPanel, p);
+ await screen.findByText('Date unavailable');
+ const target = { wsSlug: 'work', itemId: item.id, itemSlug: 'TASK-1', authEpoch: 0, zone: 'UTC', view: undefined, editable: false };
+ expect(p.onSnapshot).toHaveBeenLastCalledWith({ ...target, failed: true });
+ const published = p.onSnapshot.mock.calls.length;
+ await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+ await waitFor(() => expect(p.onSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ view: source === 'commitment' ? view() : null })));
+ expect(p.onSnapshot.mock.calls[published][0]).toEqual(target);
+ expect(p.onSnapshot.mock.lastCall![0]).not.toHaveProperty('failed');
+ expect(screen.queryByText('Date unavailable')).toBeNull();
+});
+it.each(['commitment', 'gates'])('publishes nothing when a background %s refresh fails with a completed snapshot', async source => {
+ if (source === 'gates') h.get.mockRejectedValue({ code: 'not_found' });
+ const p = props(); render(ItemCommitmentPanel, p);
+ await waitFor(() => expect(p.onSnapshot).toHaveBeenLastCalledWith(expect.objectContaining({ view: source === 'commitment' ? view() : null })));
+ const published = p.onSnapshot.mock.calls.length;
+ if (source === 'commitment') h.get.mockRejectedValueOnce({ code: 'internal_error' });
+ else h.gates.mockRejectedValueOnce({ code: 'internal_error' });
+ h.subscribe.mock.calls[0][0]({ type: 'item_updated', item_id: item.id });
+ await screen.findByRole('button', { name: 'Retry' });
+ expect(p.onSnapshot).toHaveBeenCalledTimes(published);
+ expect(p.onSnapshot.mock.calls.some(([s]) => s.failed === true)).toBe(false);
 });
 it('loads once per item, including after status/title rerenders', async () => {
  const p = props(); const { rerender } = render(ItemCommitmentPanel, p); await screen.findByText('every Monday');
@@ -200,6 +229,16 @@ it.each([
  h.get.mockResolvedValue(view(extra)); render(ItemCommitmentPanel, { ...props(), item: { ...item, ...itemExtra }, ...propExtra });
  await screen.findByRole('heading', { name: 'When' });
  expect(!!screen.queryByRole('button', { name: 'Edit' })).toBe(shown);
+});
+it.each([true, false])('keeps overflow last after Done and optional Edit (offsets=%s)', async withOffsets => {
+ h.get.mockResolvedValue(view({ editable: true, ...(withOffsets ? { role_offsets: offsets } : {}) }));
+ const { container } = render(ItemCommitmentPanel, props());
+ await screen.findByRole('button', { name: /^Done / });
+ const row = container.querySelector<HTMLElement>('.occurrence-actions')!;
+ const controls = within(row).getAllByRole('button');
+ expect(controls.map(button => button.classList.contains('agenda-row-menu') ? '⋯' : button.textContent?.trim()))
+  .toEqual(withOffsets ? ['Done', 'Edit', '⋯'] : ['Done', '⋯']);
+ expect(controls.at(-1)).toHaveAttribute('aria-haspopup', 'menu');
 });
 it('renders Edit as a compact sibling of Done, not a boxed panel button', async () => {
  h.get.mockResolvedValue(view({ editable: true, role_offsets: offsets })); render(ItemCommitmentPanel, props());

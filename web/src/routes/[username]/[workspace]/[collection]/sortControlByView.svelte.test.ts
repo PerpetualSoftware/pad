@@ -1,6 +1,6 @@
 // The calendar grid ignores sortMode, so a sort control there would do nothing.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, waitFor, screen } from '@testing-library/svelte';
+import { render, waitFor, screen, within } from '@testing-library/svelte';
 
 vi.mock('$lib/components/collections/CalendarView.svelte', () => import('../../../../test/StubComponent.svelte'));
 vi.mock('$lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
@@ -166,4 +166,14 @@ describe('the sort control only appears where sorting applies', () => {
 			expect(screen.queryByRole('button', { name: 'Sort items' })).toBeNull();
 		});
 	}
+});
+
+it('keeps collection overflow last, immediately after New', async () => {
+	await mountPage('list');
+	const overflow = screen.getByRole('button', { name: 'Collection menu' });
+	const create = screen.getByRole('button', { name: /New Task/ });
+	const row = overflow.parentElement!.parentElement!;
+	expect(within(row).getAllByRole('button').at(-1)).toBe(overflow);
+	expect(row.lastElementChild).toBe(overflow.parentElement);
+	expect(create.nextElementSibling).toBe(overflow.parentElement);
 });
