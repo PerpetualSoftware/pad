@@ -6,13 +6,26 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// itemUnknownSubcommandHints maps common guessed verbs on `pad item` to hints
+// pointing users at the real relationship subcommands (TASK-4987).
+var itemUnknownSubcommandHints = map[string]string{
+	"link":   "to link items use: pad item implements|block|blocked-by|split-from|supersedes <a> <b>, or --parent on create/update",
+	"unlink": "to unlink items use: pad item unimplements|unblock|unsplit|unsupersede <a> <b>, or --clear-parent on update",
+}
+
 // unknownSubcommandRun returns an error when the user passes an
 // unrecognized subcommand (e.g. a typo like `pad item
 // nonexistentsubcommand`). When called with no args the parent's help is
 // shown and nil is returned.
 func unknownSubcommandRun(cmd *cobra.Command, args []string) error {
 	if len(args) > 0 {
-		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		path := cmd.CommandPath()
+		if path == "pad item" {
+			if hint, ok := itemUnknownSubcommandHints[args[0]]; ok {
+				return fmt.Errorf("unknown command %q for %q; %s", args[0], path, hint)
+			}
+		}
+		return fmt.Errorf("unknown command %q for %q", args[0], path)
 	}
 	return cmd.Help()
 }
