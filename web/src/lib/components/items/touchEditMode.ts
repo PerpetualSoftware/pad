@@ -11,6 +11,7 @@
 // is decided by the PARSED URL, never by a string prefix, and only http(s),
 // mailto: and this app's own routes are ever opened.
 
+import { isCrossWorkspaceHref } from '$lib/collections/paneTarget';
 import { planHrefClick, type HrefClickContext, type HrefClickLike } from '../editor/editorHrefClick';
 
 export interface BodyReadModeInput {
@@ -71,6 +72,15 @@ const PASSTHROUGH: ReadonlyLinkTapPlan = { kind: 'passthrough' };
 const STRIPPED_ANYWHERE = /[\t\n\r]/g;
 const STRIPPED_AT_EDGES = /^[\u0000- ]+|[\u0000- ]+$/g;
 
+// A path that is this origin's own and nothing else: one leading slash. `//x`
+// and `/\x` are how an author writes another host, and a bare string handed to
+// location.assign (or goto) is read that way. The URL parser turns `\` into `/`
+// in an http(s) path, so `/\` never survives into `url.pathname`; the test
+// stays so the guarantee does not rest on that.
+function isOwnPath(path: string): boolean {
+	return path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/\\');
+}
+
 function isPlainTap(e: HrefClickLike): boolean {
 	return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 }
@@ -115,11 +125,22 @@ export function planReadonlyLinkTap(e: HrefClickLike, href: string, ctx: Readonl
 		return isPlainTap(e) ? { kind: 'external', href: url.href } : PASSTHROUGH;
 	}
 
+	// The parsed PATH can still start with `//` even though the origin matched:
+	// `https://page//host/x` and `/.//host/x` both parse to the path `//host/x`.
+	// It is never a Pad route, and as a bare string it is a protocol-relative URL
+	// that planHrefClick calls external.
+	if (!isOwnPath(url.pathname)) return IGNORE;
+
 	const internal = url.pathname + url.search + url.hash;
 	const plan = planHrefClick(e, internal, ctx);
-	// planHrefClick calls the cross-workspace resolver `external` because only a
-	// full load reaches the server route behind it; here that is a same-origin
-	// path, not another site.
-	if (plan.kind === 'external') return { kind: 'assign', href: plan.href };
+	if (plan.kind === 'external') {
+		// planHrefClick returns `external` for two things: the `/-/r/` resolver
+		// (editorHrefClick.ts, `isInternal && isCrossWorkspaceHref(href)`), which
+		// only a full load reaches, and any path that is not internal. Only the
+		// first is ours to assign; anything else is not a route of this app.
+		return isOwnPath(plan.href) && isCrossWorkspaceHref(plan.href)
+			? { kind: 'assign', href: plan.href }
+			: IGNORE;
+	}
 	return plan;
 }

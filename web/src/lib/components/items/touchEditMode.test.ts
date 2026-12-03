@@ -3,6 +3,7 @@ import {
 	computeBodyReadMode,
 	planReadonlyLinkTap,
 	type ReadonlyLinkTapContext,
+	type ReadonlyLinkTapPlan,
 } from './touchEditMode';
 
 // TASK-4988: the item body is read-only on a coarse-pointer device when the
@@ -52,7 +53,15 @@ const BASE = 'https://pad.example/alice/myws/tags/bug?view=list';
 function ctx(overrides: Partial<ReadonlyLinkTapContext> = {}): ReadonlyLinkTapContext {
 	return { hasOnOpenTarget: true, wsSlug: 'myws', collectionPrefixes: COLLS, base: BASE, ...overrides };
 }
-const plan = (href: string, c: Partial<ReadonlyLinkTapContext> = {}, e = tap) => planReadonlyLinkTap(e, href, ctx(c));
+// Every plan any test below asks for, with the page it was asked on, so the
+// closing property test covers the whole case table and cannot drift from it.
+const emitted: Array<{ href: string; base: string; plan: ReadonlyLinkTapPlan }> = [];
+const plan = (href: string, c: Partial<ReadonlyLinkTapContext> = {}, e = tap) => {
+	const context = ctx(c);
+	const p = planReadonlyLinkTap(e, href, context);
+	emitted.push({ href, base: context.base, plan: p });
+	return p;
+};
 
 describe('planReadonlyLinkTap: same-origin links route inside the app', () => {
 	it('a current-workspace item link drills the pane', () => {
@@ -255,5 +264,138 @@ describe('planReadonlyLinkTap: modifiers', () => {
 		expect(plan('javascript:alert(1)', {}, e)).toEqual({ kind: 'ignore' });
 		expect(plan(' java\tscript:alert(1)', {}, e)).toEqual({ kind: 'ignore' });
 		expect(plan('//evil.example', {}, e)).toEqual({ kind: 'passthrough' });
+	});
+});
+
+describe('planReadonlyLinkTap: a same-origin path that starts with two slashes is never a route', () => {
+	// The parser keeps a leading `//` in the PATH of a same-origin URL when the
+	// author writes an empty segment (`https://page//host/x`) or one that
+	// normalises away (`/.//host/x`). Handed to location.assign as a bare path it
+	// is a protocol-relative URL: a same-tab navigation to `host`.
+	it.each([
+		['https://pad.example//evil.example/x', '//evil.example/x'],
+		['/.//evil.example/x', '//evil.example/x'],
+		['/./\\evil.example/x', '//evil.example/x'],
+		['/..//evil.example/x', '//evil.example/x'],
+		['/a/..//evil.example/x', '//evil.example/x'],
+		['/%2e//evil.example/x', '//evil.example/x'],
+		['/%2E%2E//evil.example/x', '//evil.example/x'],
+		['https://pad.example/\\evil.example/x', '//evil.example/x'],
+		['https://pad.example/\\\\evil.example/x', '///evil.example/x'],
+		['//pad.example//evil.example/x', '//evil.example/x'],
+		['https://pad.example//evil.example/x?q=1#h', '//evil.example/x'],
+	])('%j parses to a same-origin path %j and is ignored', (href, parsedPath) => {
+		// Pin what the parser yields, so the case stays an adversarial one.
+		const parsed = new URL(href, BASE);
+		expect(parsed.origin).toBe(new URL(BASE).origin);
+		expect(parsed.pathname).toBe(parsedPath);
+		expect(plan(href)).toEqual({ kind: 'ignore' });
+		expect(plan(href, { hasOnOpenTarget: false })).toEqual({ kind: 'ignore' });
+	});
+
+	it('the same shape in front of the resolver prefix is ignored, not assigned', () => {
+		expect(plan('/.//-/r/abc123')).toEqual({ kind: 'ignore' });
+		expect(plan('https://pad.example//-/r/abc123')).toEqual({ kind: 'ignore' });
+	});
+
+	it('an encoded slash is not a slash: the parser leaves it in a one-slash path, which stays on this origin', () => {
+		// `%2F` is not decoded by the parser, and a browser does not read it as a
+		// separator, so the path is `/%2F/evil.example/x`: one leading slash, then a
+		// segment named `%2F`. It is an ordinary app route (goto), never another host.
+		const parsed = new URL('/%2F/evil.example/x', BASE);
+		expect(parsed.origin).toBe(new URL(BASE).origin);
+		expect(parsed.pathname).toBe('/%2F/evil.example/x');
+		const p = plan('/%2F/evil.example/x');
+		expect(p).toEqual({ kind: 'goto', href: '/%2F/evil.example/x' });
+		expect(new URL((p as { href: string }).href, BASE).origin).toBe(new URL(BASE).origin);
+	});
+
+	it('a modifier-click on a double-slash path is still not a plan to open it', () => {
+		const e = { ...tap, ctrlKey: true };
+		expect(plan('/.//evil.example/x', {}, e)).toEqual({ kind: 'ignore' });
+	});
+});
+
+describe('planReadonlyLinkTap: assign is only ever the resolver or mailto', () => {
+	it('a real resolver link is assigned, with its query and hash', () => {
+		expect(plan('/-/r/abc123')).toEqual({ kind: 'assign', href: '/-/r/abc123' });
+		expect(plan('/-/r/otherws/TASK-5')).toEqual({ kind: 'assign', href: '/-/r/otherws/TASK-5' });
+		expect(plan('/-/r/otherws/TASK-5?x=1#top')).toEqual({ kind: 'assign', href: '/-/r/otherws/TASK-5?x=1#top' });
+		expect(plan('https://pad.example/-/r/otherws/TASK-5')).toEqual({ kind: 'assign', href: '/-/r/otherws/TASK-5' });
+	});
+
+	it('the resolver link needs no pane host to be assigned', () => {
+		expect(plan('/-/r/otherws/TASK-5', { hasOnOpenTarget: false })).toEqual({
+			kind: 'assign',
+			href: '/-/r/otherws/TASK-5',
+		});
+	});
+
+	it('a modifier-click on a resolver link is passthrough', () => {
+		expect(plan('/-/r/otherws/TASK-5', {}, { ...tap, metaKey: true })).toEqual({ kind: 'passthrough' });
+	});
+
+	// Every input the table above uses, plus the adversarial shapes, on pages of
+	// several origins, with and without a pane host.
+	const ADVERSARIAL = [
+		'https://pad.example//evil.example/x',
+		'/.//evil.example/x',
+		'/./\\evil.example/x',
+		'/..//evil.example/x',
+		'/%2F/evil.example/x',
+		'/%2f/evil.example/x',
+		'//evil.example/x',
+		'/\\evil.example/x',
+		'\\\\evil.example/x',
+		'/.//-/r/abc',
+		'//evil.example/-/r/abc',
+		'/\\evil.example/-/r/abc',
+		'https://pad.example//evil.example/-/r/abc',
+		'/-/r/abc',
+		'/-/r//evil.example/x',
+		'/-/r/..//evil.example/x',
+		'/-//r/abc',
+		'mailto:dana@example.com',
+		'https://evil.example/x',
+		'#frag',
+		'?q=1',
+	];
+
+	it('no plan of kind assign ever resolves to another origin, across every case asked in this file', () => {
+		for (const base of [BASE, 'http://pad.example/ws', 'https://pad.example:8443/a/b', 'https://other.test/']) {
+			for (const hasOnOpenTarget of [true, false]) {
+				for (const href of ADVERSARIAL) plan(href, { base, hasOnOpenTarget });
+			}
+		}
+
+		const assigned = emitted.filter((c) => c.plan.kind === 'assign');
+		// The table has resolver links and mailto in it: the loop is not vacuous.
+		expect(assigned.length).toBeGreaterThan(20);
+		expect(assigned.some((c) => (c.plan as { href: string }).href.startsWith('/-/r/'))).toBe(true);
+		expect(assigned.some((c) => (c.plan as { href: string }).href.startsWith('mailto:'))).toBe(true);
+
+		for (const { href: input, base, plan: p } of emitted) {
+			if (p.kind !== 'assign') continue;
+			const target = (p as { href: string }).href;
+			if (target.startsWith('mailto:')) continue;
+			const where = JSON.stringify({ input, base, target });
+			// Resolved on the page it was asked on, it stays on that origin ...
+			expect(new URL(target, base).origin, where).toBe(new URL(base).origin);
+			// ... it is a path with ONE leading slash, so it cannot be read as a
+			// protocol-relative URL by anything that is not the URL parser ...
+			expect(target, where).toMatch(/^\/(?![/\\])/);
+			// ... and it is the resolver, the only thing assign is for.
+			expect(target.startsWith('/-/r/'), where).toBe(true);
+		}
+	});
+
+	it('no goto or pane plan is a protocol-relative path either', () => {
+		for (const { href: input, base, plan: p } of emitted) {
+			if (p.kind !== 'goto' && p.kind !== 'pane') continue;
+			const target = (p as { href: string }).href;
+			const where = JSON.stringify({ input, base, target });
+			expect(new URL(target, base).origin, where).toBe(new URL(base).origin);
+			expect(target, where).toMatch(/^\/(?![/\\])/);
+		}
 	});
 });
