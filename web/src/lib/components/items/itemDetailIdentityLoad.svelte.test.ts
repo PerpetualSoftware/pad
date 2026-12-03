@@ -325,6 +325,7 @@ describe('the previous identity\'s RICH draft is not flushed on teardown (live o
 			off() {},
 		});
 		await settle();
+		(editorProps.onLocalChange as () => void)();
 	}
 
 	function richFlushes(): unknown[] {

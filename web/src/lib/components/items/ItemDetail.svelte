@@ -2969,9 +2969,11 @@
 		};
 		activeCollabContext = ctx;
 		primeCanonicalSeed();
+		collabFlusher.beginOwed(itemId, untrack(() => item?.id === itemId && item.content_state === 'applied_pending_flush'));
 
 		const doc = new Y.Doc();
 		const provider = new CollabProvider(itemId, doc, {
+			onRemoteChange: () => collabFlusher.noteOwed(itemId),
 			// The items.content generation this Y.Doc is seeded from, announced
 			// as ?content_seq= so a version restore can force_refresh this
 			// connection if its seed predates the restore (BUG-2264). The
@@ -3534,25 +3536,31 @@
 				const lowest2 = peerIds2.reduce((min, id) => (id < min ? id : min), peerIds2[0]);
 				if (lowest2 !== localId) return;
 			}
-			editorInstance!.commands.setContent(seedMd);
-			// Overwrite the ctx-creation effect's eager (best-effort)
-			// seedMd with the EXACT markdown that just landed in the
-			// Y.Doc, in the same normalized space runCollabFlush compares
-			// against (unescapeDocLinks — see flushDedupe.ts and the
-			// +page.svelte PR notes for the escaping-space equivalence).
-			// This is strictly more precise than the eager value (it's
-			// what was actually written, not a projection), so the
-			// winning tab always ends up with this one. Guarded on
-			// `activeCollabContext === ctx` so a losing multi-tab election
-			// peer (which never reaches this point, and so keeps its
-			// eager value) or a superseded item-load can't stamp a seed
-			// nobody actually wrote. Per BUG-1941.
-			if (ctx && activeCollabContext === ctx) {
-				ctx.seedMd = unescapeDocLinks(seedMd);
-				ctx.seedCanonical = undefined;
-				ctx.seedFlat = undefined;
-				ctx.legacyFlat = false;
-				collabFlusher.prime(ctx);
+			seeding = true;
+			try {
+				editorInstance!.commands.setContent(seedMd);
+				// Overwrite the ctx-creation effect's eager (best-effort)
+				// seedMd with the EXACT markdown that just landed in the
+				// Y.Doc, in the same normalized space runCollabFlush compares
+				// against (unescapeDocLinks — see flushDedupe.ts and the
+				// +page.svelte PR notes for the escaping-space equivalence).
+				// This is strictly more precise than the eager value (it's
+				// what was actually written, not a projection), so the
+				// winning tab always ends up with this one. Guarded on
+				// `activeCollabContext === ctx` so a losing multi-tab election
+				// peer (which never reaches this point, and so keeps its
+				// eager value) or a superseded item-load can't stamp a seed
+				// nobody actually wrote. Per BUG-1941.
+				if (ctx && activeCollabContext === ctx) {
+					ctx.seededHere = true;
+					ctx.seedMd = unescapeDocLinks(seedMd);
+					ctx.seedCanonical = undefined;
+					ctx.seedFlat = undefined;
+					ctx.legacyFlat = false;
+					collabFlusher.prime(ctx);
+				}
+			} finally {
+				seeding = false;
 			}
 		});
 	});
@@ -4558,6 +4566,12 @@
 		burstDirty.settledUnchanged();
 	}
 
+	function handleLocalChange() {
+		if (seeding) return;
+		const ctx = activeCollabContext;
+		if (collabProvider && ctx && !ctx.retired) collabFlusher.noteOwed(ctx.itemId);
+	}
+
 	function handleContentUpdate(markdown: string) {
 		// Capture the latest editor markdown for the teardown-flush fallback
 		// (readEditorMarkdown). onUpdate fires on every transaction, so this
@@ -4683,6 +4697,7 @@
 	// !== seededProvider, so the seed effect re-fires). Per
 	// TASK-1261 / PLAN-1248.
 	let seededProvider: CollabProvider | null = null;
+	let seeding = false;
 
 	// collabFlusher (TASK-2082) owns the collab-snapshot flush's scheduling,
 	// 5s debounce, per-item `lastFlushedContent` dedupe state, and the
@@ -7949,6 +7964,7 @@
 							<Editor
 								content={editorContent}
 								onUpdate={handleContentUpdate}
+								onLocalChange={handleLocalChange}
 								editable={false}
 								itemId={item.id}
 								hostToken={attachmentHostToken}
@@ -8010,6 +8026,7 @@
 								<Editor
 									content={editorContent}
 									onUpdate={handleContentUpdate}
+									onLocalChange={handleLocalChange}
 									editable={!peeking && !recoveryFrozen && !bodyReadMode}
 									itemId={item.id}
 									hostToken={attachmentHostToken}

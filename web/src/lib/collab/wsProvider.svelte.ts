@@ -224,6 +224,8 @@ function clearStoredCursor(itemID: string): void {
 export type CollabConnectionState = 'connecting' | 'synced' | 'reconnecting' | 'offline';
 
 export interface CollabProviderOptions {
+	/** Content applied from a peer after this provider's initial replay. */
+	onRemoteChange?: () => void;
 	/**
 	 * Override the WebSocket URL. Defaults to a same-origin URL based
 	 * on `window.location` — that matches the auth-cookie path the
@@ -448,6 +450,7 @@ export class CollabProvider {
 	 * holds them for replay on anchor) (TASK-1319).
 	 */
 	private remoteSyncApplied = false;
+	private firstSyncDone = false;
 
 	private ws: WebSocket | null = null;
 	private readonly WebSocketImpl: typeof WebSocket;
@@ -458,6 +461,7 @@ export class CollabProvider {
 	private readonly onOpLogCursor?: (opLogID: number) => void;
 	private readonly onConfirmed?: () => void;
 	private readonly onLocalSend?: () => void;
+	private readonly onRemoteChange?: () => void;
 	/**
 	 * items.content generation the Y.Doc was seeded from, announced as
 	 * `?content_seq=` on every (re)connect (BUG-2264). Constant per provider.
@@ -488,6 +492,7 @@ export class CollabProvider {
 		this.onOpLogCursor = options.onOpLogCursor;
 		this.onConfirmed = options.onConfirmed;
 		this.onLocalSend = options.onLocalSend;
+		this.onRemoteChange = options.onRemoteChange;
 		this.contentSeq = options.contentSeq ?? 0;
 		// Restore the per-tab cursor BEFORE the first connect. The
 		// `since=<id>` query string is appended in connect() each
@@ -534,7 +539,16 @@ export class CollabProvider {
 			// Skip ops that came from us applying a server message —
 			// otherwise we'd echo every remote keystroke back to the
 			// server (which would persist + rebroadcast it again).
-			if (origin === this) return;
+			if (origin === this) {
+				if (this.firstSyncDone) {
+					try {
+						this.onRemoteChange?.();
+					} catch (err) {
+						console.warn('collab: remote change handler threw', err);
+					}
+				}
+				return;
+			}
 			// Cursor-anchor gate (TASK-1319). If the
 			// server has not yet confirmed our position in its op-log
 			// (no op_log_cursor frame received in this session), our
@@ -1041,6 +1055,7 @@ export class CollabProvider {
 
 	/** Mark this connection's replay applied and the doc synced (BUG-3240). */
 	private completeSync(bySafetyNet: boolean): void {
+		this.firstSyncDone = true;
 		clearTimeout(this.syncGraceTimer);
 		this.syncGraceTimer = undefined;
 		if (bySafetyNet) this.seedByElection = true;

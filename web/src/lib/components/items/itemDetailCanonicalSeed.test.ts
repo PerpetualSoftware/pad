@@ -62,7 +62,7 @@ describe('BUG-5006: snapshot reason wiring', () => {
 	it('lazy seeding is wrapped in a plain seeding guard and marks only its active context', () => {
 		expect(SCRIPT).toMatch(/let seeding = false;/);
 		expect(SCRIPT).not.toMatch(/seeding = \$state/);
-		const seed = body('queueMicrotask(() => {', '\n\t// Handle the ?new=1', 'lazy seed');
+		const seed = body('const seedMd = toEditorMarkdown(seedRaw,', '\n\tlet pendingNewItemEdit', 'lazy seed');
 		expect(seed).toMatch(/seeding = true;\s*try\s*\{\s*editorInstance!\.commands\.setContent\(seedMd\);/);
 		expect(seed).toMatch(/if \(ctx && activeCollabContext === ctx\) \{\s*ctx\.seededHere = true;/);
 		expect(seed).toMatch(/finally\s*\{\s*seeding = false;/);

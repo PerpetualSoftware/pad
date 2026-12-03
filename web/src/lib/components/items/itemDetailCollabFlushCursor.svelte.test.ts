@@ -198,6 +198,7 @@ async function mountWithRichEditor(draft: string) {
 		off() {},
 	});
 	await settle();
+	if (draft !== 'original body of i1') (editorProps.onLocalChange as () => void)();
 	return {
 		r,
 		editorProps,
@@ -240,6 +241,7 @@ describe('BUG-3558: every collab flush trigger sends a numeric opLogCursor', () 
 	it('5s idle debounce sends a numeric opLogCursor', async () => {
 		const { editorProps } = await mountWithRichEditor('original body of i1');
 		vi.useFakeTimers();
+		(editorProps.onLocalChange as () => void)();
 		(editorProps.onUpdate as (md: string) => void)('debounced edit');
 		expect(flushCalls().length).toBe(0);
 		await vi.advanceTimersByTimeAsync(5_000);
