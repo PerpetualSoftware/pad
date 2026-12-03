@@ -2049,7 +2049,7 @@ func (s *Server) autoCreateWorkspace(user *models.User) *models.Workspace {
 	// anyway so every door removes a workspace the same way: soft delete (frees
 	// the slug) THEN purge (so the row never surfaces as restorable — see the
 	// helper's comment for why a soft delete alone is not "nothing").
-	if err := s.store.SeedCollectionsFromTemplate(ws.ID, "startup"); err != nil {
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, "startup", s.planLimitMintOpts(user.ID)...); err != nil {
 		slog.Error("auto-create workspace: failed to seed collections; the workspace is unusable and is being removed",
 			"workspace_id", ws.ID, "workspace_slug", ws.Slug, "user_id", user.ID, "error", err)
 		if rerr := s.removeUnusableWorkspace("cloud auto-create", ws.ID, ws.Slug, user.ID, err); rerr != nil {
