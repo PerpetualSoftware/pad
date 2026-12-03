@@ -9803,12 +9803,31 @@
 		padding-block: var(--space-1);
 	}
 	/* The touch-device Edit/Done button (TASK-4988) is shown only on a coarse
-	   pointer, so it takes the minimum touch target the rest of the band does not
-	   (the band is deliberately 26px tall). The row centres its items, so the
-	   taller box does not move its neighbours. */
+	   pointer, where a 26px-tall control is under the 44px minimum touch target.
+	   The visible box stays exactly the band's (`.action-btn` padding, border and
+	   line height above), so it lines up with the star, bolt, calendar and
+	   overflow buttons; the 44x44 target is an invisible `::before` centred on the
+	   button instead. It is part of the button, so a tap on it is a tap on the
+	   button, and it takes no layout space.
+
+	   It cannot steal a neighbour's tap. Sideways, the button is already about
+	   42-70px wide, so the 44px floor adds at most a pixel or two against the
+	   band's 8px gap. Upwards, the reach is kept under the 8px gap that
+	   DecisionChips leaves above the band: the box sits 2px low for that, which
+	   still leaves it about 11px below the button, inside the band's 24px bottom
+	   margin. */
 	.meta-actions > .body-edit-btn {
-		min-height: 44px;
+		position: relative;
+	}
+	.meta-actions > .body-edit-btn::before {
+		content: '';
+		position: absolute;
+		inset: 50% auto auto 50%;
+		translate: -50% calc(-50% + 2px);
+		width: 100%;
+		height: 100%;
 		min-width: 44px;
+		min-height: 44px;
 	}
 	/* The overflow trigger is the deliberate exception to the uniform width
 	   (user's call): it's a control rather than a labelled value, so it sizes
