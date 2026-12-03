@@ -86,14 +86,12 @@ test('BUG-4996: first edit after conflict Reload and SSE preserves OTHER2', asyn
 	// A clean editor does not cancel unload to warn about unsaved edits.
 	expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
 
-	const other = await otherWriter(`OTHER2 ${reloaded}`);
-	const shown = await editor.inputValue();
+	await otherWriter(`OTHER2 ${reloaded}`);
 	const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(endpoint));
 	await editor.click();
 	await page.keyboard.press('Control+End');
 	await page.keyboard.type(' USER');
 	const response = await saved;
-	console.log('BUG-4996 null-seed evidence:', { shown, server: { seq: other.seq, content: other.content }, sent: response.request().postDataJSON(), status: response.status() });
 	expect(response.ok(), await response.text()).toBeTruthy();
 	const stored = await (await request.get(endpoint, { headers })).json() as { content: string };
 	expect.soft(stored.content).toContain('OTHER2');
