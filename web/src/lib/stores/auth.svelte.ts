@@ -242,6 +242,12 @@ export const authStore = {
 		session.user.chat_enabled = enabled;
 	},
 
+	// Mirrors setChatEnabled: ignored unless the signed-in user is still userId (TASK-4988).
+	setTouchEditButton(userId: string, enabled: boolean) {
+		if (!session?.user || session.user.id !== userId) return;
+		session.user.touch_edit_button = enabled;
+	},
+
 	// Mirrors setTimezone: ignored unless the signed-in user is still userId (TASK-4699).
 	setDayStart(userId: string, dayStart: string | null) {
 		if (!session?.user || session.user.id !== userId) return;

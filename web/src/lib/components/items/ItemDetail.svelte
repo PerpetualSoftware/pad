@@ -99,6 +99,8 @@
 	import Menu from '$lib/components/common/Menu.svelte';
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
+	import { computeBodyReadMode, planReadonlyLinkTap } from './touchEditMode';
 	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
 	import ContentError from '$lib/components/common/ContentError.svelte';
 	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
@@ -842,6 +844,21 @@
 	let deleting = $state(false);
 	let restoring = $state(false);
 	let rawMode = $state(false);
+	// The item the touch-device Edit button last unlocked (TASK-4988), by id, so
+	// a different item is locked again without anything having to clear it. The
+	// reset below also drops it on a switch and back, which the compare alone
+	// would not (A unlocked, then B, then A again).
+	let bodyUnlockedFor = $state<string | null>(null);
+	// Plain `let` edge tracker: the effect below must not read bodyUnlockedFor.
+	let lastLockItemId: string | undefined;
+	$effect(() => {
+		const id = item?.id;
+		if (id === lastLockItemId) return;
+		lastLockItemId = id;
+		untrack(() => {
+			bodyUnlockedFor = null;
+		});
+	});
 	// Pane ⋯ overflow (PLAN-2290 Phase 4 PR B): graph / move / share /
 	// delete consolidate here per the mock; 'move' and 'delete' are
 	// drill-down views inside the same panel (LaneActionsMenu precedent).
@@ -1143,6 +1160,51 @@
 	// (unit-tested). `peeking` defaults false → `mutationsEnabled === canEdit` for
 	// every non-host caller (byte-identical).
 	let mutationsEnabled = $derived(computeMutationsEnabled(canEdit, peeking));
+	// The touch-device Edit button (TASK-4988): with the preference on and a
+	// coarse PRIMARY pointer (viewport.isCoarsePointer, not uiStore.isTouch, so a
+	// touch laptop stays a fine-pointer device), the body is read-only until Edit
+	// is tapped for this item. It rides the editor's existing reactive freeze
+	// (`editable` below): the same editor and Y.Doc stay alive, so nothing is
+	// remounted and the document shape is untouched.
+	let bodyReadMode = $derived(
+		computeBodyReadMode({
+			pref: touchEditSetting.editButton,
+			coarse: viewport.isCoarsePointer,
+			canEdit,
+			rawMode,
+			unlocked: !!item && bodyUnlockedFor === item.id
+		})
+	);
+
+	// A tap on a link in a body that cannot be edited (a viewer's, or one held
+	// read-only above). Decided on the parsed URL by `planReadonlyLinkTap`. An
+	// external link opens as a comment link does: a new tab with rel
+	// noopener noreferrer, the same `window.open` call as the link popover's Open
+	// and the pull-request chip.
+	function handleBodyLinkTap(e: MouseEvent, href: string) {
+		const plan = planReadonlyLinkTap(e, href, {
+			hasOnOpenTarget: !!paneOpenTarget,
+			wsSlug,
+			collectionPrefixes: collectionPrefixMap,
+			base: currentHref()
+		});
+		switch (plan.kind) {
+			case 'pane':
+				paneOpenTarget?.({ href: plan.href });
+				break;
+			case 'goto':
+				void goto(plan.href);
+				break;
+			case 'external':
+				window.open(plan.href, '_blank', 'noopener,noreferrer');
+				break;
+			case 'assign':
+				window.location.assign(plan.href);
+				break;
+			default:
+				break;
+		}
+	}
 
 	// PLAN-2392 DR-8 (TASK-2421): this mount's identity on the module-global
 	// attachment event bus. The pane host mounts ItemDetail MORE THAN ONCE at
@@ -6957,6 +7019,29 @@
 
 		<!-- Actions -->
 		<div class="meta-actions">
+			<!-- Touch-device Edit button (TASK-4988): shown only with the preference
+			     on, a coarse primary pointer and edit permission, on the rich editor
+			     (raw markdown has its own surface). Edit unlocks THIS item's body
+			     without focusing it, so the keyboard waits for a tap in the text;
+			     Done locks it again and blurs. Collab saves as it goes, so Done
+			     writes nothing. -->
+			{#if touchEditSetting.editButton && viewport.isCoarsePointer && canEdit && !rawMode}
+				<button
+					class="action-btn body-edit-btn"
+					aria-pressed={!bodyReadMode}
+					onclick={() => {
+						if (!item) return;
+						if (bodyReadMode) {
+							bodyUnlockedFor = item.id;
+						} else {
+							bodyUnlockedFor = null;
+							editorInstance?.commands.blur();
+						}
+					}}
+				>
+					{bodyReadMode ? 'Edit' : 'Done'}
+				</button>
+			{/if}
 			<!-- Star is a per-user, itemId-keyed REST toggle available to viewers too,
 			     and cannot collide across sides — so it is NOT frozen while peeking
 			     (BUG-2263). No canEdit or peeking gate. -->
@@ -7813,6 +7898,7 @@
 								onSettledUnchanged={handleEditorUnchanged}
 								onEditor={(e, drain) => { editorInstance = e; drainEditorUpdate = drain; primeCanonicalSeed(); }}
 								onImportInserted={handleImportInserted}
+								onReadonlyLinkTap={handleBodyLinkTap}
 							/>
 						{/key}
 					{:else if ydoc}
@@ -7866,7 +7952,7 @@
 								<Editor
 									content={editorContent}
 									onUpdate={handleContentUpdate}
-									editable={!peeking && !recoveryFrozen}
+									editable={!peeking && !recoveryFrozen && !bodyReadMode}
 									itemId={item.id}
 									hostToken={attachmentHostToken}
 									ydoc={ydoc}
@@ -7876,13 +7962,17 @@
 									onSettledUnchanged={handleEditorUnchanged}
 									onEditor={(e, drain) => { editorInstance = e; drainEditorUpdate = drain; primeCanonicalSeed(); }}
 									onImportInserted={handleImportInserted}
+									onReadonlyLinkTap={bodyReadMode ? handleBodyLinkTap : undefined}
 								/>
 							{/key}
 						{/if}
 					{/if}
-					{#if mutationsEnabled}
+					{#if mutationsEnabled && !bodyReadMode}
 						<!-- Editor mutation UI — gated on the master-freeze predicate
 						     (TASK-2172): a peeking master shows no bubble/link popover.
+						     Not while the touch-device Edit button holds the body
+						     read-only either (TASK-4988): a tap opens a link, it does
+						     not raise the editing popover.
 
 						     The Comment action (IDEA-2843) rides the SAME gate, though it
 						     writes nothing to the document. It was briefly gated
@@ -9711,6 +9801,14 @@
 	.meta-actions :global(.quick-actions-menu > .trigger-btn) {
 		line-height: 1.35;
 		padding-block: var(--space-1);
+	}
+	/* The touch-device Edit/Done button (TASK-4988) is shown only on a coarse
+	   pointer, so it takes the minimum touch target the rest of the band does not
+	   (the band is deliberately 26px tall). The row centres its items, so the
+	   taller box does not move its neighbours. */
+	.meta-actions > .body-edit-btn {
+		min-height: 44px;
+		min-width: 44px;
 	}
 	/* The overflow trigger is the deliberate exception to the uniform width
 	   (user's call): it's a control rather than a labelled value, so it sizes

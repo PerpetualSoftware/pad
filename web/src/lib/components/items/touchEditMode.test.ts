@@ -1,0 +1,259 @@
+import { describe, it, expect } from 'vitest';
+import {
+	computeBodyReadMode,
+	planReadonlyLinkTap,
+	type ReadonlyLinkTapContext,
+} from './touchEditMode';
+
+// TASK-4988: the item body is read-only on a coarse-pointer device when the
+// user chose the Edit-button mode, and a tap on a body link then opens it.
+
+describe('computeBodyReadMode', () => {
+	// Every combination of the five inputs: read mode is exactly
+	// "pref AND coarse AND canEdit AND NOT rawMode AND NOT unlocked".
+	const bools = [false, true];
+	const rows: Array<[boolean, boolean, boolean, boolean, boolean]> = [];
+	for (const pref of bools)
+		for (const coarse of bools)
+			for (const canEdit of bools)
+				for (const rawMode of bools)
+					for (const unlocked of bools) rows.push([pref, coarse, canEdit, rawMode, unlocked]);
+
+	it.each(rows)('pref=%s coarse=%s canEdit=%s rawMode=%s unlocked=%s', (pref, coarse, canEdit, rawMode, unlocked) => {
+		const want = pref && coarse && canEdit && !rawMode && !unlocked;
+		expect(computeBodyReadMode({ pref, coarse, canEdit, rawMode, unlocked })).toBe(want);
+	});
+
+	it('is on for exactly one of the 32 rows', () => {
+		const on = rows.filter(([pref, coarse, canEdit, rawMode, unlocked]) =>
+			computeBodyReadMode({ pref, coarse, canEdit, rawMode, unlocked })
+		);
+		expect(on).toEqual([[true, true, true, false, false]]);
+	});
+
+	it('the default preference (off) never locks the body, on any pointer', () => {
+		for (const coarse of bools)
+			expect(computeBodyReadMode({ pref: false, coarse, canEdit: true, rawMode: false, unlocked: false })).toBe(false);
+	});
+
+	it('a fine pointer never locks the body, whatever the preference', () => {
+		expect(computeBodyReadMode({ pref: true, coarse: false, canEdit: true, rawMode: false, unlocked: false })).toBe(false);
+	});
+});
+
+// A left-click with no modifiers held.
+const tap = { button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+
+const COLLS = new Map([
+	['tasks', 'TASK'],
+	['docs', 'DOC'],
+]);
+const BASE = 'https://pad.example/alice/myws/tags/bug?view=list';
+function ctx(overrides: Partial<ReadonlyLinkTapContext> = {}): ReadonlyLinkTapContext {
+	return { hasOnOpenTarget: true, wsSlug: 'myws', collectionPrefixes: COLLS, base: BASE, ...overrides };
+}
+const plan = (href: string, c: Partial<ReadonlyLinkTapContext> = {}, e = tap) => planReadonlyLinkTap(e, href, ctx(c));
+
+describe('planReadonlyLinkTap: same-origin links route inside the app', () => {
+	it('a current-workspace item link drills the pane', () => {
+		expect(plan('/alice/myws/tasks/TASK-5')).toEqual({ kind: 'pane', href: '/alice/myws/tasks/TASK-5' });
+	});
+
+	it('the same link with no pane host navigates', () => {
+		expect(plan('/alice/myws/tasks/TASK-5', { hasOnOpenTarget: false })).toEqual({
+			kind: 'goto',
+			href: '/alice/myws/tasks/TASK-5',
+		});
+	});
+
+	it('an app route that is not an item navigates', () => {
+		expect(plan('/alice/myws/tags/bug')).toEqual({ kind: 'goto', href: '/alice/myws/tags/bug' });
+	});
+
+	it('an absolute URL on the same origin is internal too, and is routed by its path', () => {
+		expect(plan('https://pad.example/alice/myws/tasks/TASK-5?x=1#top')).toEqual({
+			kind: 'pane',
+			href: '/alice/myws/tasks/TASK-5?x=1#top',
+		});
+		expect(plan('https://pad.example/alice/myws/tags/bug')).toEqual({ kind: 'goto', href: '/alice/myws/tags/bug' });
+	});
+
+	it('a fragment-only link stays on the current page', () => {
+		expect(plan('#notes')).toEqual({ kind: 'goto', href: '/alice/myws/tags/bug?view=list#notes' });
+	});
+
+	it('the cross-workspace resolver needs a full page load, not goto', () => {
+		expect(plan('/-/r/abc123')).toEqual({ kind: 'assign', href: '/-/r/abc123' });
+	});
+});
+
+describe('planReadonlyLinkTap: the decision is by the parsed URL, never a string prefix', () => {
+	// Each of these starts with a slash or backslash, so a prefix test calls it
+	// relative. The parser resolves it to another origin.
+	it.each([
+		['//evil.example/phish', 'https://evil.example/phish'],
+		['/\\evil.example/phish', 'https://evil.example/phish'],
+		['\\\\evil.example/phish', 'https://evil.example/phish'],
+		['\\/evil.example/phish', 'https://evil.example/phish'],
+		['/\\/evil.example/phish', 'https://evil.example/phish'],
+	])('%j resolves to another origin: external, never goto or pane', (href, resolved) => {
+		const p = plan(href);
+		expect(p).toEqual({ kind: 'external', href: resolved });
+		expect(p.kind).not.toBe('goto');
+		expect(p.kind).not.toBe('pane');
+	});
+
+	it('a protocol-relative link takes the page scheme', () => {
+		expect(plan('//evil.example/x', { base: 'http://pad.example/ws' })).toEqual({
+			kind: 'external',
+			href: 'http://evil.example/x',
+		});
+	});
+
+	it('an absolute URL on another origin is external even when it names this workspace', () => {
+		expect(plan('https://evil.example/alice/myws/tasks/TASK-5')).toEqual({
+			kind: 'external',
+			href: 'https://evil.example/alice/myws/tasks/TASK-5',
+		});
+	});
+
+	it('a look-alike host is another origin', () => {
+		expect(plan('https://pad.example.evil.example/alice/myws/tasks/TASK-5').kind).toBe('external');
+		expect(plan('https://pad.example@evil.example/alice/myws/tasks/TASK-5')).toEqual({
+			kind: 'external',
+			href: 'https://pad.example@evil.example/alice/myws/tasks/TASK-5',
+		});
+		// Same host, other scheme or port: not the same origin.
+		expect(plan('http://pad.example/alice/myws/tasks/TASK-5').kind).toBe('external');
+		expect(plan('https://pad.example:8443/alice/myws/tasks/TASK-5').kind).toBe('external');
+	});
+});
+
+describe('planReadonlyLinkTap: allow-list', () => {
+	it('http and https go to the external path', () => {
+		expect(plan('https://example.com/a?b=1#c')).toEqual({ kind: 'external', href: 'https://example.com/a?b=1#c' });
+		expect(plan('http://example.com/')).toEqual({ kind: 'external', href: 'http://example.com/' });
+	});
+
+	it('mailto is assigned', () => {
+		expect(plan('mailto:dana@example.com')).toEqual({ kind: 'assign', href: 'mailto:dana@example.com' });
+		expect(plan('mailto:dana@example.com?subject=Hi')).toEqual({
+			kind: 'assign',
+			href: 'mailto:dana@example.com?subject=Hi',
+		});
+	});
+
+	it.each([
+		'javascript:alert(1)',
+		'data:text/html,<script>alert(1)</script>',
+		'vbscript:msgbox(1)',
+		'pad-attachment:11111111-2222-4333-8444-555555555555',
+		'blob:https://pad.example/1234',
+		'file:///etc/passwd',
+		'ftp://example.com/x',
+		'tel:+15555550100',
+		'sms:+15555550100',
+		'intent://scan/#Intent;scheme=zxing;end',
+		'chrome-extension://abc/page.html',
+		'about:blank',
+		'ws://example.com/socket',
+	])('%j is ignored', (href) => {
+		expect(plan(href)).toEqual({ kind: 'ignore' });
+	});
+
+	it('empty, blank and unparseable hrefs are ignored', () => {
+		expect(plan('')).toEqual({ kind: 'ignore' });
+		expect(plan('   ')).toEqual({ kind: 'ignore' });
+		expect(plan('\t\n')).toEqual({ kind: 'ignore' });
+		expect(plan('http://')).toEqual({ kind: 'ignore' });
+		expect(plan('https://[::1')).toEqual({ kind: 'ignore' });
+		expect(plan('http://exa mple.com')).toEqual({ kind: 'ignore' });
+		expect(plan('http://a b/')).toEqual({ kind: 'ignore' });
+	});
+
+	it('nothing unparseable reaches goto, even with a base that cannot resolve it', () => {
+		expect(plan('/alice/myws/tasks/TASK-5', { base: 'not a url' })).toEqual({ kind: 'ignore' });
+	});
+});
+
+describe('planReadonlyLinkTap: mixed case schemes', () => {
+	it.each(['JaVaScRiPt:alert(1)', 'JAVASCRIPT:alert(1)', 'DaTa:text/html,x', 'VBScript:x', 'PAD-ATTACHMENT:abc'])(
+		'%j is ignored',
+		(href) => {
+			expect(plan(href)).toEqual({ kind: 'ignore' });
+		}
+	);
+
+	it('HTTPS and MailTo are allowed, normalized by the parser', () => {
+		expect(plan('HTTPS://Example.COM/Path')).toEqual({ kind: 'external', href: 'https://example.com/Path' });
+		expect(plan('HtTp://example.com/')).toEqual({ kind: 'external', href: 'http://example.com/' });
+		expect(plan('MailTo:dana@example.com')).toEqual({ kind: 'assign', href: 'mailto:dana@example.com' });
+	});
+});
+
+describe('planReadonlyLinkTap: whitespace and control characters cannot hide a scheme', () => {
+	// The URL parser strips leading and trailing C0 controls and spaces, and
+	// removes tab, LF and CR anywhere, so each of these IS a javascript: URL.
+	it.each([
+		[' javascript:alert(1)'],
+		['  \tjavascript:alert(1)'],
+		['javascript:alert(1) '],
+		[' JaVaScRiPt:alert(1)'],
+		['java\tscript:alert(1)'],
+		['java\nscript:alert(1)'],
+		['java\rscript:alert(1)'],
+		['\x01javascript:alert(1)'],
+		['\x00javascript:alert(1)'],
+		['\x1fjavascript:alert(1)'],
+		['\x01\x02 javascript:alert(1)'],
+		['jav\tas\ncr\ript:alert(1)'],
+		['\u0001java\tscript:alert(1)'],
+		[' data:text/html,x'],
+		['da\tta:text/html,x'],
+		['\x01pad-attachment:abc'],
+	])('%j is ignored', (href) => {
+		expect(plan(href)).toEqual({ kind: 'ignore' });
+	});
+
+	it('the same padding around a legitimate link is stripped, not trusted', () => {
+		expect(plan('  https://example.com/a  ')).toEqual({ kind: 'external', href: 'https://example.com/a' });
+		expect(plan('\x01https://example.com/a')).toEqual({ kind: 'external', href: 'https://example.com/a' });
+		expect(plan('ht\ttps://example.com/a')).toEqual({ kind: 'external', href: 'https://example.com/a' });
+		expect(plan(' /alice/myws/tasks/TASK-5')).toEqual({ kind: 'pane', href: '/alice/myws/tasks/TASK-5' });
+		expect(plan('/alice/myws/ta\tsks/TASK-5')).toEqual({ kind: 'pane', href: '/alice/myws/tasks/TASK-5' });
+	});
+
+	it('a scheme-looking prefix inside a path is just a path', () => {
+		expect(plan('/javascript:alert(1)')).toEqual({ kind: 'goto', href: '/javascript:alert(1)' });
+	});
+
+	it('a script in a query or fragment of an http link changes nothing', () => {
+		expect(plan('https://example.com/?u=javascript:alert(1)')).toEqual({
+			kind: 'external',
+			href: 'https://example.com/?u=javascript:alert(1)',
+		});
+	});
+});
+
+describe('planReadonlyLinkTap: modifiers', () => {
+	it('a modifier-click is passthrough for every allowed destination', () => {
+		for (const e of [
+			{ ...tap, ctrlKey: true },
+			{ ...tap, metaKey: true },
+			{ ...tap, shiftKey: true },
+			{ ...tap, altKey: true },
+			{ ...tap, button: 1 },
+		]) {
+			expect(plan('/alice/myws/tasks/TASK-5', {}, e)).toEqual({ kind: 'passthrough' });
+			expect(plan('https://example.com/', {}, e)).toEqual({ kind: 'passthrough' });
+			expect(plan('mailto:dana@example.com', {}, e)).toEqual({ kind: 'passthrough' });
+		}
+	});
+
+	it('a modifier does not unlock a scheme that is not on the list', () => {
+		const e = { ...tap, ctrlKey: true };
+		expect(plan('javascript:alert(1)', {}, e)).toEqual({ kind: 'ignore' });
+		expect(plan(' java\tscript:alert(1)', {}, e)).toEqual({ kind: 'ignore' });
+		expect(plan('//evil.example', {}, e)).toEqual({ kind: 'passthrough' });
+	});
+});

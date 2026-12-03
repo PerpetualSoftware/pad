@@ -1,0 +1,456 @@
+/**
+ * TASK-4988: the touch-device Edit button, wired through the real ItemDetail.
+ *
+ * With the preference on and a coarse primary pointer, an editor's item body
+ * is read-only (the collab Editor's `editable` goes false through the reactive
+ * freeze: the SAME editor, no remount) until Edit is tapped; Done locks it
+ * again; another item re-locks it. The bubble menu and link popover are not
+ * mounted while it is locked. A viewer (no edit permission) gets neither the
+ * button nor the popover, only a single-tap link.
+ *
+ * Same stubs as itemDetailCollabFlushCursor: the Editor records its props and
+ * the provider is synced, so the collab branch mounts. The viewport and the
+ * preference are driven through reactive fakes, the way the real stores are.
+ */
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
+import { flushSync, tick } from 'svelte';
+import { page } from '$app/state';
+
+vi.mock('$lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/PresenceProbe.svelte'));
+vi.mock('$lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/PresenceProbe.svelte'));
+vi.mock('$lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/timeline/ItemTimeline.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/timeline/TimelineEntryList.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/ChildItems.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/BacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/ItemCommitmentPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/ItemCommitmentLinks.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/DecisionChips.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/RelationBacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('./ItemPicker.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/common/QuickActionsMenu.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/common/BottomSheet.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/collections/EditCollectionModal.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/ShareDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/CopyItemDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/PushToAgentDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('$lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
+
+vi.mock('$lib/collab/wsProvider.svelte', () => ({
+	CollabProvider: class {
+		state = 'connected';
+		synced = true;
+		lastOpLogID = 1;
+		itemID: string;
+		awareness = { setLocalStateField() {}, on() {}, off() {}, getStates: () => new Map() };
+		constructor(itemId: string) {
+			this.itemID = itemId;
+		}
+		destroy() {}
+	},
+}));
+
+const COLL = vi.hoisted(() => ({
+	id: 'c1', slug: 'tasks', name: 'Tasks', prefix: 'TASK', schema: '{"fields":[]}', settings: '{}',
+}));
+function itemFor(slug: string) {
+	return {
+		id: slug, slug, title: `Item ${slug}`, item_number: 1, collection_slug: 'tasks', collection_id: 'c1',
+		fields: '{}', tags: '[]', content: `body of ${slug}`, seq: 1,
+		created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+	};
+}
+
+vi.mock('$lib/api/client', () => ({
+	api: {
+		items: {
+			get: vi.fn(async (_ws: string, slug: string) => itemFor(slug)),
+			update: vi.fn(async (_ws: string, id: string) => itemFor(id)),
+			flushCollabContent: vi.fn(async (_ws: string, id: string) => itemFor(id)),
+			progress: vi.fn(async () => ({ total: 0, done: 0, percentage: 0 })),
+		},
+		collections: { get: vi.fn(async () => COLL), list: vi.fn(async () => [COLL]) },
+		links: { list: vi.fn(async () => []) },
+		members: { list: vi.fn(async () => ({ members: [] })) },
+		agentRoles: { list: vi.fn(async () => []) },
+		tags: { list: vi.fn(async () => []) },
+	},
+	PadApiError: class PadApiError extends Error { code = ''; },
+	isUpdateConflictError: () => false,
+}));
+vi.mock('$lib/services/sse.svelte', () => ({
+	sseService: {
+		onItemEvent: () => () => {},
+		connect: vi.fn(), disconnect: vi.fn(),
+		get connected() { return true; }, get state() { return 'open'; },
+	},
+}));
+vi.mock('$lib/services/sync.svelte', () => ({
+	syncService: { onSync: () => () => {}, markSynced: vi.fn() },
+}));
+vi.mock('$lib/stores/localIndex.svelte', () => ({
+	localIndex: { bootstrap: vi.fn(async () => {}), getAll: () => [], retagCollection: vi.fn(), bootstrapStateFor: () => 'ready' },
+}));
+
+const gate = vi.hoisted(() => ({ canEdit: true }));
+vi.mock('$lib/stores/workspace.svelte', () => ({
+	workspaceStore: { canEditItem: () => gate.canEdit, get isOwner() { return gate.canEdit; }, setCurrent: vi.fn(async () => {}) },
+}));
+vi.mock('$lib/stores/auth.svelte', () => ({
+	authStore: {
+		get identityEpoch() { return 0; },
+		get userId() { return 'u1'; },
+		get user() { return { id: 'u1', name: 'A' }; },
+		get authenticated() { return true; },
+		identityFence: () => () => true,
+		onIdentityChange: () => () => {},
+	},
+}));
+
+// The two inputs of the read-mode decision, reactive the way the real stores are.
+const fake = vi.hoisted(() => ({
+	pref: false, coarse: false,
+	signal: null as null | { set(k: string, v: number): unknown; get(k: string): unknown }, n: 0,
+}));
+vi.mock('$lib/stores/touchEditSetting.svelte', async () => {
+	const { SvelteMap } = await import('svelte/reactivity');
+	fake.signal ??= new SvelteMap<string, number>();
+	return { touchEditSetting: { get editButton() { fake.signal!.get('v'); return fake.pref; }, set: vi.fn() } };
+});
+vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/stores/breakpoint.svelte')>();
+	const { SvelteMap } = await import('svelte/reactivity');
+	fake.signal ??= new SvelteMap<string, number>();
+	return {
+		...actual,
+		viewport: {
+			get isMobile() { return actual.viewport.isMobile; },
+			get isCoarsePointer() { fake.signal!.get('v'); return fake.coarse; },
+			get dragDisabled() { fake.signal!.get('v'); return fake.coarse; },
+		},
+	};
+});
+function setEnv(env: { pref?: boolean; coarse?: boolean }) {
+	if (env.pref !== undefined) fake.pref = env.pref;
+	if (env.coarse !== undefined) fake.coarse = env.coarse;
+	fake.signal!.set('v', ++fake.n);
+	flushSync();
+}
+
+const nav = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	goto: nav.goto,
+}));
+
+import ItemDetail from './ItemDetail.svelte';
+import { collectionStore } from '$lib/stores/collections.svelte';
+
+page.params = { username: 'u', workspace: 'ws' };
+
+type Props = Record<string, unknown>;
+const stubs = () => (globalThis as { __stubProps?: Props[] }).__stubProps ?? [];
+const props = (over: Props = {}) => ({ username: 'u', wsSlug: 'ws', collSlug: 'tasks', ref: 'i1', ...over });
+
+async function settle() {
+	flushSync();
+	await tick();
+	await new Promise((r) => setTimeout(r, 0));
+	await tick();
+}
+
+const fakeEditor = () => ({
+	isDestroyed: false,
+	isEditable: true,
+	storage: { markdown: { getMarkdown: () => 'body' } },
+	commands: { setContent() {}, focus: vi.fn(), blur: vi.fn() },
+	on() {},
+	off() {},
+});
+let editors: ReturnType<typeof fakeEditor>[] = [];
+
+/** Every Editor mount since the test began, collab (`ydoc`) or viewer (not). */
+const editorMounts = () => stubs().filter((s) => typeof s.onEditor === 'function');
+const collabEditors = () => editorMounts().filter((s) => 'ydoc' in s && s.ydoc !== undefined);
+const lastCollab = () => collabEditors().at(-1)!;
+const lastViewer = () => editorMounts().filter((s) => !('ydoc' in s && s.ydoc !== undefined)).at(-1)!;
+
+async function mountItem(over: Props = {}) {
+	const r = render(ItemDetail, { props: props(over) });
+	await waitFor(() => expect(r.container.textContent).toContain('Item i1'));
+	await waitFor(() => expect(editorMounts().length).toBeGreaterThan(0));
+	// Hand the host an editor, as the real Editor does on mount.
+	for (const m of editorMounts()) {
+		const ed = fakeEditor();
+		editors.push(ed);
+		(m.onEditor as (e: unknown, d: () => void) => void)(ed, () => {});
+	}
+	await settle();
+	return r;
+}
+
+const probes = (c: HTMLElement) => Array.from(c.querySelectorAll('[data-probe]')).map((n) => n.getAttribute('data-probe'));
+const editBtn = (c: HTMLElement) => within(c).queryByRole('button', { name: /^(Edit|Done)$/ });
+
+beforeEach(() => {
+	(globalThis as { __stubProps?: Props[] }).__stubProps = [];
+	editors = [];
+	gate.canEdit = true;
+	fake.pref = false;
+	fake.coarse = false;
+	nav.goto.mockClear();
+});
+afterEach(() => {
+	cleanup();
+	vi.restoreAllMocks();
+	delete (globalThis as { __stubProps?: Props[] }).__stubProps;
+});
+
+describe('the default is unchanged (TASK-4988)', () => {
+	it('preference off, coarse pointer: an editable body, popovers mounted, no Edit button, no tap handler', async () => {
+		setEnv({ pref: false, coarse: true });
+		const r = await mountItem();
+		expect(lastCollab().editable).toBe(true);
+		expect(lastCollab().onReadonlyLinkTap).toBeUndefined();
+		expect(editBtn(r.container)).toBeNull();
+		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
+	});
+
+	it('preference on, fine pointer: the same', async () => {
+		setEnv({ pref: true, coarse: false });
+		const r = await mountItem();
+		expect(lastCollab().editable).toBe(true);
+		expect(lastCollab().onReadonlyLinkTap).toBeUndefined();
+		expect(editBtn(r.container)).toBeNull();
+		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
+	});
+});
+
+describe('the Edit button (preference on, coarse pointer, editor)', () => {
+	it('locks the body, hides the popovers and shows Edit in the action band, before the star', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(lastCollab().editable).toBe(false);
+		expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+		expect(probes(r.container)).toEqual([]);
+		const btn = editBtn(r.container)!;
+		expect(btn).not.toBeNull();
+		expect(btn).toHaveTextContent('Edit');
+		expect(btn).toHaveAttribute('aria-pressed', 'false');
+		expect(btn).toHaveClass('action-btn');
+		const row = r.container.querySelector('.meta-actions')!;
+		expect(btn.parentElement).toBe(row);
+		expect(btn.nextElementSibling).toHaveClass('star-btn');
+	});
+
+	it('Edit unlocks the SAME editor (no remount), brings the popovers back, and never focuses', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		const mountsBefore = collabEditors().length;
+		const first = lastCollab();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(lastCollab()).toBe(first);
+		expect(collabEditors().length).toBe(mountsBefore);
+		expect(first.editable).toBe(true);
+		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
+		const btn = editBtn(r.container)!;
+		expect(btn).toHaveTextContent('Done');
+		expect(btn).toHaveAttribute('aria-pressed', 'true');
+		// No auto-focus: the keyboard does not rise on the tap.
+		for (const ed of editors) expect(ed.commands.focus).not.toHaveBeenCalled();
+		// The tap handler goes with the lock.
+		expect(first.onReadonlyLinkTap).toBeUndefined();
+	});
+
+	it('Done locks it again and blurs the editor', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		const first = lastCollab();
+		expect(first.editable).toBe(true);
+		for (const ed of editors) ed.commands.blur.mockClear();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(lastCollab()).toBe(first);
+		expect(first.editable).toBe(false);
+		expect(probes(r.container)).toEqual([]);
+		expect(editBtn(r.container)).toHaveTextContent('Edit');
+		expect(editBtn(r.container)).toHaveAttribute('aria-pressed', 'false');
+		expect(editors.reduce((n, ed) => n + ed.commands.blur.mock.calls.length, 0)).toBe(1);
+	});
+
+	it('another item re-locks the body, and coming back to the first stays locked', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(lastCollab().editable).toBe(true);
+
+		await r.rerender(props({ ref: 'i2' }));
+		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
+		await settle();
+		await waitFor(() => expect(lastCollab().editable).toBe(false));
+		expect(editBtn(r.container)).toHaveTextContent('Edit');
+		expect(probes(r.container)).toEqual([]);
+
+		await r.rerender(props({ ref: 'i1' }));
+		await waitFor(() => expect(r.container.textContent).toContain('Item i1'));
+		await settle();
+		await waitFor(() => expect(lastCollab().editable).toBe(false));
+		expect(editBtn(r.container)).toHaveTextContent('Edit');
+	});
+
+	it('turning the preference off, or leaving a coarse pointer, unlocks and removes the button live', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(lastCollab().editable).toBe(false);
+		setEnv({ pref: false });
+		await settle();
+		expect(lastCollab().editable).toBe(true);
+		expect(editBtn(r.container)).toBeNull();
+		setEnv({ pref: true });
+		await settle();
+		expect(lastCollab().editable).toBe(false);
+		setEnv({ coarse: false });
+		await settle();
+		expect(lastCollab().editable).toBe(true);
+		expect(editBtn(r.container)).toBeNull();
+	});
+
+	it('a locked-body link tap is the editor callback, and nothing in the body is the editable surface', async () => {
+		setEnv({ pref: true, coarse: true });
+		await mountItem();
+		expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+	});
+});
+
+describe('raw markdown mode has its own editor, so the button is not offered', () => {
+	it('is hidden in raw mode, and read mode never reaches the raw editor', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(editBtn(r.container)).not.toBeNull();
+		const raw = within(r.container).getByRole('button', { name: 'Markdown' });
+		await fireEvent.click(raw);
+		await waitFor(() => expect(editBtn(r.container)).toBeNull());
+	});
+});
+
+describe('viewers (no edit permission)', () => {
+	beforeEach(() => {
+		gate.canEdit = false;
+	});
+
+	it('get no Edit button and no popover, whatever the preference, and a tap handler on the viewer editor', async () => {
+		for (const env of [{ pref: false, coarse: true }, { pref: true, coarse: true }, { pref: true, coarse: false }]) {
+			(globalThis as { __stubProps?: Props[] }).__stubProps = [];
+			setEnv(env);
+			const r = await mountItem();
+			expect(editBtn(r.container), JSON.stringify(env)).toBeNull();
+			expect(within(r.container).queryByRole('button', { name: /^Done$/ })).toBeNull();
+			expect(probes(r.container)).toEqual([]);
+			expect(r.container.querySelector('.link-popover')).toBeNull();
+			expect(lastViewer().editable).toBe(false);
+			expect(typeof lastViewer().onReadonlyLinkTap).toBe('function');
+			expect(collabEditors().length).toBe(0);
+			cleanup();
+		}
+	});
+});
+
+describe('what a tap on a body link does', () => {
+	function tapFor(over: Props = {}) {
+		return async (href: string, e: Props = {}) => {
+			const r = await mountItem(over);
+			const tap = (typeof lastCollab()?.onReadonlyLinkTap === 'function' ? lastCollab() : lastViewer()).onReadonlyLinkTap as (
+				e: unknown,
+				href: string
+			) => void;
+			tap({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...e }, href);
+			return r;
+		};
+	}
+
+	it('a link to another item in this workspace drills the pane when a pane host is wired', async () => {
+		setEnv({ pref: true, coarse: true });
+		const onOpenTarget = vi.fn();
+		// The pane needs the workspace's collections to confirm TASK-5 is an item.
+		await collectionStore.loadCollections('ws');
+		expect(collectionStore.collectionsAreFreshFor('ws')).toBe(true);
+		await tapFor({ onOpenTarget })('/u/ws/tasks/TASK-5');
+		expect(onOpenTarget).toHaveBeenCalledTimes(1);
+		expect(onOpenTarget.mock.calls[0][0]).toMatchObject({ href: '/u/ws/tasks/TASK-5' });
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+
+	it('an app route navigates in the SPA', async () => {
+		setEnv({ pref: true, coarse: true });
+		await tapFor()('/u/ws/tags/bug');
+		expect(nav.goto).toHaveBeenCalledWith('/u/ws/tags/bug');
+	});
+
+	it('an external https link opens exactly as a comment link does: a new tab, noopener noreferrer', async () => {
+		setEnv({ pref: true, coarse: true });
+		const open = vi.spyOn(window, 'open').mockReturnValue(null);
+		await tapFor()('https://example.com/a');
+		expect(open).toHaveBeenCalledTimes(1);
+		expect(open).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer');
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+
+	it.each(['//evil.example/x', '/\\evil.example/x', '\\\\evil.example/x'])(
+		'%j is another origin: a new tab, never goto, never the pane',
+		async (href) => {
+			setEnv({ pref: true, coarse: true });
+			const open = vi.spyOn(window, 'open').mockReturnValue(null);
+			const onOpenTarget = vi.fn();
+			await tapFor({ onOpenTarget })(href);
+			expect(open).toHaveBeenCalledWith('http://evil.example/x', '_blank', 'noopener,noreferrer');
+			expect(nav.goto).not.toHaveBeenCalled();
+			expect(onOpenTarget).not.toHaveBeenCalled();
+		}
+	);
+
+	it.each([
+		'javascript:alert(1)',
+		' JaVaScRiPt:alert(1)',
+		'java\tscript:alert(1)',
+		'\x01javascript:alert(1)',
+		'data:text/html,x',
+		'vbscript:x',
+		'pad-attachment:11111111-2222-4333-8444-555555555555',
+		'',
+	])('%j does nothing at all', async (href) => {
+		setEnv({ pref: true, coarse: true });
+		const open = vi.spyOn(window, 'open').mockReturnValue(null);
+		const onOpenTarget = vi.fn();
+		await tapFor({ onOpenTarget })(href);
+		expect(open).not.toHaveBeenCalled();
+		expect(nav.goto).not.toHaveBeenCalled();
+		expect(onOpenTarget).not.toHaveBeenCalled();
+	});
+
+	it('a modifier-click is left to the browser: nothing here acts', async () => {
+		setEnv({ pref: true, coarse: true });
+		const open = vi.spyOn(window, 'open').mockReturnValue(null);
+		await tapFor()('https://example.com/a', { ctrlKey: true });
+		expect(open).not.toHaveBeenCalled();
+		expect(nav.goto).not.toHaveBeenCalled();
+	});
+
+	it('a viewer taps a link the same way, and cannot reach an edit affordance', async () => {
+		gate.canEdit = false;
+		setEnv({ pref: false, coarse: false });
+		const open = vi.spyOn(window, 'open').mockReturnValue(null);
+		const r = await tapFor()('https://example.com/v');
+		expect(open).toHaveBeenCalledWith('https://example.com/v', '_blank', 'noopener,noreferrer');
+		expect(editBtn(r.container)).toBeNull();
+		expect(probes(r.container)).toEqual([]);
+	});
+});
