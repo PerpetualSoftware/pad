@@ -19,6 +19,7 @@
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 	import StarterKit from '@tiptap/starter-kit';
 	import { Collaboration } from '@tiptap/extension-collaboration';
+	import { isLocalDocChange } from '$lib/collab/localChange';
 	import { CollaborationCaret } from '@tiptap/extension-collaboration-caret';
 	import type { Awareness } from 'y-protocols/awareness';
 	import type * as Y from 'yjs';
@@ -599,6 +600,7 @@
 		awareness,
 		collabUser,
 		onUpdate,
+		onLocalChange,
 		onDirty,
 		onSettledUnchanged,
 		onEditor,
@@ -673,6 +675,7 @@
 		 * and `onEditor`'s `drain` lets a host read current text at any time.
 		 */
 		onUpdate?: (markdown: string) => void;
+		onLocalChange?: () => void;
 		/**
 		 * Fired SYNCHRONOUSLY on each change to the document, before the
 		 * coalesced `onUpdate`, so a host's dirty marks do not wait for it.
@@ -1246,8 +1249,9 @@
 			onCreate: ({ editor: created }) => syncReadonlyAria(created, editable),
 			extensions,
 			content,
-			onUpdate: ({ editor: e }) => {
+			onUpdate: ({ editor: e, transaction }) => {
 				if (suppressUpdate) return;
+				if (ydoc && isLocalDocChange(transaction)) onLocalChange?.();
 				// The dirty mark is immediate; the serialization is coalesced
 				// (TASK-2232). A change that puts back the document last
 				// delivered marks nothing, as the markdown comparison did.

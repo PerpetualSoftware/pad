@@ -56,8 +56,11 @@ describe('collab flush dedupe on the teardown path', () => {
 
 		// visibilitychange -> pagehide -> beforeunload, as a tab close delivers
 		// them, each fire-and-forget exactly as the teardown path calls it.
+		flusher.noteOwed(ctx.itemId);
 		flusher.flushNow(ctx, true);
+		flusher.noteOwed(ctx.itemId);
 		flusher.flushNow(ctx, true);
+		flusher.noteOwed(ctx.itemId);
 		flusher.flushNow(ctx, true);
 		await Promise.resolve();
 
@@ -74,6 +77,7 @@ describe('collab flush dedupe on the teardown path', () => {
 		// dedupe that never works at all, and would say nothing about teardown.
 		const { flusher, saves } = makeFlusher({ resolveSave: true });
 
+		flusher.noteOwed(ctx.itemId);
 		expect(await flusher.flush(ctx, EDITED, true)).toBe('flushed');
 		expect(await flusher.flush(ctx, EDITED, true)).toBe('deduped');
 		expect(await flusher.flush(ctx, EDITED, true)).toBe('deduped');
@@ -115,6 +119,7 @@ describe('collab flush dedupe on the teardown path', () => {
 
 		// PRECONDITION, so the assertion above cannot pass by the harness never
 		// being able to write at all.
+		flusher.noteOwed(ctx.itemId);
 		expect(await flusher.flush(ctx, 'EDITED', true)).toBe('flushed');
 		expect(saves).toEqual(['EDITED']);
 	});

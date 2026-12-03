@@ -59,6 +59,8 @@ export interface CollabFlushContext {
 	/** Pre-upgrade parsing of the seed, used only for confirmed flat replays. */
 	seedFlat?: string;
 	legacyFlat?: boolean;
+	/** This session seeded the empty Y.Doc from the stored baseline. */
+	seededHere?: boolean;
 }
 
 // CollabFlushResult discriminates the four outcomes a flush can produce:
@@ -123,6 +125,9 @@ export interface CollabFlusherConfig {
 }
 
 export interface CollabFlusher {
+	noteOwed(itemId: string): void;
+	beginOwed(itemId: string, pendingAtLoad: boolean): void;
+	owesSnapshot(itemId: string): boolean;
 	/** Arm (or re-arm) the idle debounce to flush `markdown` for `ctx`. No-op
 	 *  when recovering or `ctx` is null. Cancels any prior pending flush first,
 	 *  so rapid edits coalesce into one flush of the last markdown. */
@@ -188,6 +193,21 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 	// promise turn `await config.save()` introduces over the page's original
 	// inline await (TASK-2082).
 	let resetGeneration = 0;
+	const owed = new Map<string, number>();
+	let owedSeq = 0;
+
+	function noteOwed(itemId: string): void {
+		owed.set(itemId, ++owedSeq);
+	}
+
+	function beginOwed(itemId: string, pendingAtLoad: boolean): void {
+		if (pendingAtLoad) noteOwed(itemId);
+		else owed.delete(itemId);
+	}
+
+	function owesSnapshot(itemId: string): boolean {
+		return owed.has(itemId);
+	}
 
 	// Memoize the editor's canonical form of the seed on the context (BUG-3197).
 	// A failed canonicalization is not memoized, so a later call retries.
@@ -225,16 +245,22 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 		// Y.Doc state (TASK-1319).
 		if (config.isRecovering()) return;
 		if (!ctx) return;
+		const mark = owed.get(ctx.itemId);
 		timer = setTimeout(() => {
 			timer = undefined;
-			void flush(ctx, markdown, false);
+			void run(ctx, markdown, false, mark);
 		}, idleMs);
 	}
 
-	async function flush(
+	function flush(ctx: CollabFlushContext, markdown: string, keepalive: boolean): Promise<CollabFlushResult> {
+		return run(ctx, markdown, keepalive, owed.get(ctx.itemId));
+	}
+
+	async function run(
 		ctx: CollabFlushContext,
 		markdown: string,
 		keepalive: boolean,
+		mark: number | undefined,
 	): Promise<CollabFlushResult> {
 		// Force-refresh recovery is in flight: any markdown derived from the
 		// soon-to-be-discarded Y.Doc is stale relative to canonical server
@@ -276,6 +302,15 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 			config.stampWatermark?.({ ws: ctx.wsSlug, itemId: ctx.itemId, content: serverContent, keepalive });
 			return 'deduped';
 		}
+		// A serialization difference alone does not authorize a snapshot.
+		// Only the seeding tab can stamp an unmatched baseline: another tab
+		// may have replayed a peer edit that the item GET did not contain.
+		if (mark === undefined) {
+			if (ctx.seededHere && !owed.has(ctx.itemId)) {
+				config.stampWatermark?.({ ws: ctx.wsSlug, itemId: ctx.itemId, content: ctx.baseline, keepalive });
+			}
+			return 'deduped';
+		}
 
 		// Snapshot the reset generation across the PATCH so a resetDedup() that
 		// lands while it's in flight invalidates the record below.
@@ -286,6 +321,9 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 			toSave,
 			keepalive,
 		});
+		// A newer change during the save still owes its own snapshot, even
+		// when navigation or a dedupe reset invalidates the recorded baseline.
+		if (result === 'flushed' && owed.get(ctx.itemId) === mark) owed.delete(ctx.itemId);
 		// lastFlushedContent is per-item; only seed it if:
 		//   - the PATCH actually flushed (save() returns 'skipped' when a
 		//     force_refresh landed mid-flight, so we never record a stale base),
@@ -354,6 +392,9 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 	}
 
 	return {
+		noteOwed,
+		beginOwed,
+		owesSnapshot,
 		schedule,
 		flush,
 		prime,

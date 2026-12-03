@@ -44,14 +44,16 @@ describe('collab flush: canonical-seed dedupe (BUG-3197)', () => {
 		expect(stampWatermark).toHaveBeenCalledWith(expect.objectContaining({ content: STORED }));
 	});
 
-	it('control: without canonicalize the same view PATCHes the normalised body (the defect)', async () => {
+	it('without canonicalize an owed change PATCHes the normalised body', async () => {
 		const { flusher, save } = makeFlusher({ canonicalize: undefined });
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(ctx(), CANONICAL, false)).toBe('flushed');
 		expect(save).toHaveBeenCalledWith(expect.objectContaining({ toSave: CANONICAL }));
 	});
 
 	it('a real edit still PATCHes', async () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(ctx(), '- one\n- two', false)).toBe('flushed');
 		expect(save).toHaveBeenCalledTimes(1);
 	});
@@ -75,6 +77,7 @@ describe('collab flush: canonical-seed dedupe (BUG-3197)', () => {
 		const save = vi.fn(async () => 'failed' as const);
 		const { flusher } = makeFlusher({ canonicalize, save });
 		const c = ctx();
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, CANONICAL, false)).toBe('failed');
 		expect(c.seedCanonical).toBeUndefined();
 		fail = false;
@@ -92,7 +95,9 @@ describe('collab flush: canonical-seed dedupe (BUG-3197)', () => {
 	it('revert-safety: after a real flush this session, returning to the canonical seed PATCHes', async () => {
 		const { flusher, save } = makeFlusher();
 		const c = ctx();
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, '- one\n- two', false)).toBe('flushed');
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, CANONICAL, false)).toBe('flushed');
 		expect(save).toHaveBeenCalledTimes(2);
 	});
@@ -153,11 +158,13 @@ describe('flat legacy replay dedupe (BUG-4447)', () => {
 		expect(c.legacyFlat).toBe(false);
 		flusher.noteReplayed(c, 'one two');
 		expect(c.legacyFlat).toBe(false);
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, 'one two', false)).toBe('flushed');
 		expect(save).toHaveBeenCalledWith(expect.objectContaining({ toSave: 'one two' }));
 	});
-	it('control: no legacy arm saves the flat text', async () => {
+	it('an owed change without a legacy arm saves the flat text', async () => {
 		const { flusher, save } = makeFlusher(options);
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' }), 'one two', false)).toBe('flushed');
 		expect(save).toHaveBeenCalledWith(expect.objectContaining({ toSave: 'one two' }));
 	});
@@ -165,7 +172,9 @@ describe('flat legacy replay dedupe (BUG-4447)', () => {
 		const { flusher, save } = makeFlusher(options);
 		const c = ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' });
 		flusher.noteReplayed(c, 'one two');
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, 'one two edited', false)).toBe('flushed');
+		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, 'one two', false)).toBe('flushed');
 		expect(save).toHaveBeenCalledTimes(2);
 	});

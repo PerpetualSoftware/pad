@@ -42,6 +42,7 @@ describe('createCollabFlusher — scheduling / debounce', () => {
 
 	it('arms a 5s idle flush that fires the injected save with keepalive=false', () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'hello');
 		expect(save).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(5000);
@@ -53,10 +54,13 @@ describe('createCollabFlusher — scheduling / debounce', () => {
 
 	it('coalesces rapid edits into one flush of the last markdown', () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'a');
 		vi.advanceTimersByTime(2000);
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'ab'); // re-arms, cancelling the first
 		vi.advanceTimersByTime(2000);
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'abc');
 		expect(save).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(5000);
@@ -66,6 +70,7 @@ describe('createCollabFlusher — scheduling / debounce', () => {
 
 	it('does not schedule while force-refresh recovery is in flight', () => {
 		const { flusher, save } = makeFlusher({ isRecovering: () => true });
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'hello');
 		vi.advanceTimersByTime(10000);
 		expect(save).not.toHaveBeenCalled();
@@ -80,6 +85,7 @@ describe('createCollabFlusher — scheduling / debounce', () => {
 
 	it('cancel() disarms a pending scheduled flush (no cross-item bleed on swap)', () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'hello');
 		flusher.cancel();
 		vi.advanceTimersByTime(10000);
@@ -107,6 +113,7 @@ describe('createCollabFlusher — dedupe', () => {
 
 	it('a real edit (markdown differs from baseline) flushes', async () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		const result = await flusher.flush(ctx({ baseline: 'old' }), 'new content', false);
 		expect(result).toBe('flushed');
 		expect(save).toHaveBeenCalledWith(expect.objectContaining({ toSave: 'new content' }));
@@ -114,6 +121,7 @@ describe('createCollabFlusher — dedupe', () => {
 
 	it('records lastFlushed after a successful flush, then dedupes an identical re-flush', async () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(flusher.lastFlushed).toBe('edited');
 		save.mockClear();
@@ -125,6 +133,7 @@ describe('createCollabFlusher — dedupe', () => {
 
 	it('does NOT record lastFlushed when the flushed item is no longer active (no stale-page pollution)', async () => {
 		const { flusher } = makeFlusher({ isActiveItem: () => false });
+		flusher.noteOwed('item-1');
 		const result = await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(result).toBe('flushed');
 		expect(flusher.lastFlushed).toBeNull();
@@ -132,10 +141,12 @@ describe('createCollabFlusher — dedupe', () => {
 
 	it('does NOT record lastFlushed when save reports failed / skipped', async () => {
 		const failed = makeFlusher({ save: vi.fn(async () => 'failed' as const) });
+		failed.flusher.noteOwed('item-1');
 		expect(await failed.flusher.flush(ctx({ baseline: 'old' }), 'edited', false)).toBe('failed');
 		expect(failed.flusher.lastFlushed).toBeNull();
 
 		const skipped = makeFlusher({ save: vi.fn(async () => 'skipped' as const) });
+		skipped.flusher.noteOwed('item-1');
 		expect(await skipped.flusher.flush(ctx({ baseline: 'old' }), 'edited', false)).toBe('skipped');
 		expect(skipped.flusher.lastFlushed).toBeNull();
 	});
@@ -144,6 +155,7 @@ describe('createCollabFlusher — dedupe', () => {
 describe('createCollabFlusher — recovery gate', () => {
 	it('flush() bails to skipped while recovering, without saving', async () => {
 		const { flusher, save } = makeFlusher({ isRecovering: () => true });
+		flusher.noteOwed('item-1');
 		const result = await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(result).toBe('skipped');
 		expect(save).not.toHaveBeenCalled();
@@ -156,6 +168,7 @@ describe('createCollabFlusher — flushNow (teardown / beforeunload)', () => {
 
 	it('reads live editor markdown, flushes it, and returns true', () => {
 		const { flusher, save } = makeFlusher({ readEditorMarkdown: () => 'live editor md' });
+		flusher.noteOwed('item-1');
 		const ok = flusher.flushNow(ctx({ baseline: 'old' }), true);
 		expect(ok).toBe(true);
 		expect(save).toHaveBeenCalledWith(
@@ -165,6 +178,7 @@ describe('createCollabFlusher — flushNow (teardown / beforeunload)', () => {
 
 	it('no-ops (returns false) when the editor is unavailable', () => {
 		const { flusher, save } = makeFlusher({ readEditorMarkdown: () => null });
+		flusher.noteOwed('item-1');
 		const ok = flusher.flushNow(ctx(), true);
 		expect(ok).toBe(false);
 		expect(save).not.toHaveBeenCalled();
@@ -172,7 +186,9 @@ describe('createCollabFlusher — flushNow (teardown / beforeunload)', () => {
 
 	it('cancels the pending debounce so it cannot fire a second, older-content flush', () => {
 		const { flusher, save } = makeFlusher({ readEditorMarkdown: () => 'live md' });
+		flusher.noteOwed('item-1');
 		flusher.schedule(ctx({ baseline: 'old' }), 'stale debounced md');
+		flusher.noteOwed('item-1');
 		flusher.flushNow(ctx({ baseline: 'old' }), true);
 		vi.advanceTimersByTime(10000);
 		// Only the flushNow save fired; the debounce was cancelled.
@@ -193,6 +209,7 @@ describe('createCollabFlusher — reset during an in-flight flush', () => {
 		);
 		const { flusher } = makeFlusher({ save });
 
+		flusher.noteOwed('item-1');
 		const flushPromise = flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(save).toHaveBeenCalledTimes(1);
 		// An out-of-band raw save / item swap resets the dedupe baseline WHILE the
@@ -210,6 +227,7 @@ describe('createCollabFlusher — reset during an in-flight flush', () => {
 describe('createCollabFlusher — resetDedup', () => {
 	it('clears the recorded baseline so an identical content flushes again (post raw-save)', async () => {
 		const { flusher, save } = makeFlusher();
+		flusher.noteOwed('item-1');
 		await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(flusher.lastFlushed).toBe('edited');
 		// Raw save happened out-of-band; reset so the collab dedupe can't skip.
@@ -218,6 +236,7 @@ describe('createCollabFlusher — resetDedup', () => {
 		save.mockClear();
 		// With lastFlushed cleared, serverContent falls back to baseline ('old'),
 		// so re-flushing 'edited' is a real PATCH again.
+		flusher.noteOwed('item-1');
 		const result = await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(result).toBe('flushed');
 		expect(save).toHaveBeenCalled();
