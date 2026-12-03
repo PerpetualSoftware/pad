@@ -204,8 +204,7 @@ func (e *InvalidItemTitleError) Unwrap() error { return ErrInvalidItemTitle }
 // CreateItem accepts WithPlanLimit(): the workspace's items_per_workspace cap
 // is then counted inside the insert's transaction, under the workspace lock
 // every item insert takes, and a reached cap refuses with *PlanLimitError
-// (BUG-2808). Callers that pass nothing (template seeding, tests) are
-// unlimited, as before.
+// (BUG-2808). Callers that pass no options are unlimited, as before.
 func (s *Store) CreateItem(workspaceID, collectionID string, input models.ItemCreate, opts ...MintOption) (*models.Item, error) {
 	// Title normalization + validation (BUG-2833 / BUG-2831). Before the retry
 	// loop: it depends only on the input, so re-running it per attempt would

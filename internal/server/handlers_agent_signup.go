@@ -426,7 +426,7 @@ func (s *Server) provisionAgentSignup(w http.ResponseWriter, r *http.Request, ne
 		rollback("workspace", err)
 		return
 	}
-	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template); err != nil {
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, template, store.WithPlanLimit()); err != nil {
 		rollback("seed", err)
 		return
 	}

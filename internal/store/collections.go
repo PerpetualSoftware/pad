@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1249,28 +1250,33 @@ func (s *Store) SeedDefaultCollections(workspaceID string) error {
 // template name (including "startup") additionally seeds the template's
 // SeedItems, Conventions, and Playbooks as items in the new workspace.
 //
+// WithPlanLimit enforces the workspace item cap. Seeding stops at the first
+// plan-limit refusal and returns nil, keeping all collections and schemas
+// and any items already seeded. Without options, item seeding is unlimited.
+// Other errors are returned.
+//
 // Seeding is idempotent per-item by title: existing collections are skipped,
 // and existing items (matched by title within their target collection) are
 // skipped. That design lets the server's startup auto-upgrade re-run safely
 // AND lets a partial init (e.g. DB error after some items were seeded) be
 // recovered by simply retrying — the retry fills in missing items instead
 // of stopping at the first "collection already exists" signal.
-func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName string) error {
+func (s *Store) SeedCollectionsFromTemplate(workspaceID string, templateName string, opts ...MintOption) error {
 	if templateName == "" {
 		// Empty template = backward-compatible, no starter pack.
-		return s.seedFromTemplate(workspaceID, "", nil)
+		return s.seedFromTemplate(workspaceID, "", nil, opts...)
 	}
 	tmpl := collections.GetTemplate(templateName)
 	if tmpl == nil {
 		return fmt.Errorf("unknown workspace template: %s", templateName)
 	}
-	return s.seedFromTemplate(workspaceID, templateName, tmpl)
+	return s.seedFromTemplate(workspaceID, templateName, tmpl, opts...)
 }
 
 // seedFromTemplate is SeedCollectionsFromTemplate's body, for a template
 // already resolved: a nil tmpl seeds the default collections and nothing
 // else.
-func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collections.WorkspaceTemplate) error {
+func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collections.WorkspaceTemplate, opts ...MintOption) error {
 	var defs []collections.DefaultCollection
 	var seedItems []collections.SeedItem
 	var seedConventions []collections.SeedConvention
@@ -1458,7 +1464,7 @@ func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collect
 				entry := collections.BuiltinEntry{Key: builtinKey, Content: content, Fields: fields}
 				return &models.BuiltinOrigin{Key: builtinKey, SeedHash: entry.Hash(), SeedContent: content, SeedFields: fields}
 			}(),
-		})
+		}, opts...)
 		if err != nil {
 			return fmt.Errorf("seed item %q in %s: %w", title, collSlug, err)
 		}
@@ -1469,71 +1475,80 @@ func (s *Store) seedFromTemplate(workspaceID, templateName string, tmpl *collect
 		return nil
 	}
 
-	// Sample items
-	for _, item := range seedItems {
-		if err := seedItem(item.CollectionSlug, item.Key, "", item.Title, item.Content, item.Fields); err != nil {
-			return err
-		}
-	}
-	// Starter conventions and playbooks route by TRAIT, not by slug: the
-	// destination is whichever collection declares it holds items of that
-	// artifact kind. A template that renames its conventions collection still
-	// gets its starter pack seeded into the right place. TASK-2657.
-	traited, err := s.ListTraitedCollections(workspaceID)
-	if err != nil {
-		return fmt.Errorf("resolve collection traits for seeding: %w", err)
-	}
-	conventionsSlug := ""
-	if c := collections.FindByArtifactKind(traited, string(artifact.KindConvention)); c != nil {
-		conventionsSlug = c.Slug
-	}
-	playbooksSlug := ""
-	if c := collections.FindByArtifactKind(traited, string(artifact.KindPlaybook)); c != nil {
-		playbooksSlug = c.Slug
-	}
-
-	// Starter conventions
-	if conventionsSlug != "" {
-		for _, conv := range seedConventions {
-			if err := seedItem(conventionsSlug, conv.Key, conv.Key, conv.Title, conv.Content, conv.Fields); err != nil {
+	err := func() error {
+		// Sample items
+		for _, item := range seedItems {
+			if err := seedItem(item.CollectionSlug, item.Key, "", item.Title, item.Content, item.Fields); err != nil {
 				return err
 			}
 		}
-	}
-	// Starter playbooks
-	if playbooksSlug != "" {
-		for _, pb := range seedPlaybooks {
-			if err := seedItem(playbooksSlug, pb.Key, pb.Key, pb.Title, pb.Content, pb.Fields); err != nil {
+		// Starter conventions and playbooks route by TRAIT, not by slug: the
+		// destination is whichever collection declares it holds items of that
+		// artifact kind. A template that renames its conventions collection still
+		// gets its starter pack seeded into the right place. TASK-2657.
+		traited, err := s.ListTraitedCollections(workspaceID)
+		if err != nil {
+			return fmt.Errorf("resolve collection traits for seeding: %w", err)
+		}
+		conventionsSlug := ""
+		if c := collections.FindByArtifactKind(traited, string(artifact.KindConvention)); c != nil {
+			conventionsSlug = c.Slug
+		}
+		playbooksSlug := ""
+		if c := collections.FindByArtifactKind(traited, string(artifact.KindPlaybook)); c != nil {
+			playbooksSlug = c.Slug
+		}
+
+		// Starter conventions
+		if conventionsSlug != "" {
+			for _, conv := range seedConventions {
+				if err := seedItem(conventionsSlug, conv.Key, conv.Key, conv.Title, conv.Content, conv.Fields); err != nil {
+					return err
+				}
+			}
+		}
+		// Starter playbooks
+		if playbooksSlug != "" {
+			for _, pb := range seedPlaybooks {
+				if err := seedItem(playbooksSlug, pb.Key, pb.Key, pb.Title, pb.Content, pb.Fields); err != nil {
+					return err
+				}
+			}
+		}
+
+		// Universal onboard playbook (PLAN-1496 / TASK-1500). Auto-seeded
+		// into every workspace created via a real template — including
+		// `blank` (where it's the only payload) and the opinionated
+		// software/people templates (where it complements the seeded
+		// starter pack with the "/pad onboard" entry point for further
+		// adaptation).
+		//
+		// Skipped when templateName == "" — that's the explicit
+		// backward-compat escape hatch for tests and direct API callers
+		// who want a bare workspace with default system collections and
+		// NO seeded content. cmd/pad/init.go ALWAYS supplies a non-empty
+		// template (interactive picker or defaultTemplateName), so real
+		// user-facing workspace creation always lands here.
+		//
+		// Seeded last so any future template that ships its own
+		// "Onboard a workspace"-titled playbook can take precedence —
+		// the seedItem helper is idempotent by title inside a collection.
+		if templateName != "" && playbooksSlug != "" {
+			onboardSeed := collections.OnboardSeedPlaybook()
+			if err := seedItem(playbooksSlug, onboardSeed.Key, onboardSeed.Key, onboardSeed.Title, onboardSeed.Content, onboardSeed.Fields); err != nil {
 				return err
 			}
 		}
-	}
 
-	// Universal onboard playbook (PLAN-1496 / TASK-1500). Auto-seeded
-	// into every workspace created via a real template — including
-	// `blank` (where it's the only payload) and the opinionated
-	// software/people templates (where it complements the seeded
-	// starter pack with the "/pad onboard" entry point for further
-	// adaptation).
-	//
-	// Skipped when templateName == "" — that's the explicit
-	// backward-compat escape hatch for tests and direct API callers
-	// who want a bare workspace with default system collections and
-	// NO seeded content. cmd/pad/init.go ALWAYS supplies a non-empty
-	// template (interactive picker or defaultTemplateName), so real
-	// user-facing workspace creation always lands here.
-	//
-	// Seeded last so any future template that ships its own
-	// "Onboard a workspace"-titled playbook can take precedence —
-	// the seedItem helper is idempotent by title inside a collection.
-	if templateName != "" && playbooksSlug != "" {
-		onboardSeed := collections.OnboardSeedPlaybook()
-		if err := seedItem(playbooksSlug, onboardSeed.Key, onboardSeed.Key, onboardSeed.Title, onboardSeed.Content, onboardSeed.Fields); err != nil {
-			return err
-		}
+		return nil
+	}()
+	var ple *PlanLimitError
+	if errors.As(err, &ple) {
+		slog.Info("seed: stopping items at the workspace plan limit",
+			"workspace_id", workspaceID, "limit", ple.Result.Limit)
+		return nil
 	}
-
-	return nil
+	return err
 }
 
 // seedStartIfFree returns a seed's fields, without start when the seed

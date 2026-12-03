@@ -520,7 +520,7 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Seed collections for the new workspace using the requested template
-	if err := s.store.SeedCollectionsFromTemplate(ws.ID, input.Template); err != nil {
+	if err := s.store.SeedCollectionsFromTemplate(ws.ID, input.Template, s.planLimitMintOpts(mint.OwnerID)...); err != nil {
 		// COMPENSATE HERE TOO (BUG-2715). This step's failure
 		// produced the same husk as the owner step's — a live, ownerless,
 		// unseeded workspace still holding its slug, so the retry landed on

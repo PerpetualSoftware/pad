@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"database/sql"
 	"log/slog"
 	"strings"
 	"testing"
@@ -15,11 +16,8 @@ import (
 // permanently orphaned, completely inaccessible workspace behind, and must
 // log loudly so on-call can see it happened.
 //
-// The failure is forced with a real DB-level error rather than a mock: the
-// user's ID is never inserted into the users table, so workspace_members'
-// FK on user_id rejects the INSERT (workspaces.owner_id has no such FK, so
-// CreateWorkspace succeeds first, matching the exact failure shape B6
-// describes).
+// A real owner lets plan-checked seeding finish. The member-add commit hook
+// then rolls back and refuses the owner membership.
 func TestAutoCreateWorkspace_MemberAddFailure_CleansUpAndLogsLoudly(t *testing.T) {
 	srv := testServer(t)
 	srv.cloudMode = true
@@ -34,12 +32,18 @@ func TestAutoCreateWorkspace_MemberAddFailure_CleansUpAndLogsLoudly(t *testing.T
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, nil)))
 	defer slog.SetDefault(prevLogger)
 
-	ghost := &models.User{
-		ID:    "ghost-user-not-in-db",
-		Name:  "Ghost",
-		Email: "ghost@example.com",
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Name: "Owner", Email: "owner@example.com", Password: "password", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
 	}
-	srv.autoCreateWorkspace(ghost)
+	restore := srv.store.SetAddWorkspaceMemberCommitHookForTesting(func(tx *sql.Tx) error {
+		_ = tx.Rollback()
+		return errSimOwnerAddFailed
+	})
+	defer restore()
+	srv.autoCreateWorkspace(owner)
 
 	after, err := srv.store.ListWorkspaces()
 	if err != nil {
