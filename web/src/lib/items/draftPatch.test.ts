@@ -164,6 +164,30 @@ describe('draftAppliesAsPatch (BUG-3854)', () => {
 		expect(draftAppliesAsPatch({ markdown: t.join('\n'), savedAt: 1, baseSeq: 5, baseBody: tall, patchOnly: true }, 5)).toBe(false);
 	});
 
+	it('patchOnly at seq == baseSeq over the hunk limit does not apply as a patch', () => {
+		// 150 changes spaced 20 lines apart: no context up to MAX_CONTEXT merges
+		// them, so every context gives more hunks than the server accepts.
+		const lines = Array.from({ length: 3000 }, (_, i) => `line ${i}`);
+		const base = lines.join('\n') + '\n';
+		const draft = lines.map((l, i) => (i % 20 === 0 ? l + '!' : l)).join('\n') + '\n';
+		expect(draftEdits(base, draft), 'premise: the hunk limit makes it unanchorable').toBeNull();
+		expect(draftAppliesAsPatch({ markdown: draft, savedAt: 1, baseSeq: 5, baseBody: base, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq == baseSeq with an anchor ambiguous at MAX_CONTEXT does not apply as a patch', () => {
+		const tall = Array(40).fill('x').join('\n') + '\n';
+		const t = tall.split('\n');
+		t[20] = 'y';
+		expect(draftEdits(tall, t.join('\n')), 'premise: no context anchors it uniquely').toBeNull();
+		expect(draftAppliesAsPatch({ markdown: t.join('\n'), savedAt: 1, baseSeq: 5, baseBody: tall, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('an unpatchable patchOnly draft at seq > baseSeq stays on the patch path, so restore takes the conflict notice (Copy only)', () => {
+		const d = { markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true as const };
+		expect(draftAppliesAsPatch(d, 6)).toBe(true);
+		expect(restoreEdits(d), 'no edits: applyRefusedDraftChanges sets the conflict').toBeNull();
+	});
+
 	it('patchOnly at seq > baseSeq with empty base still applies as a patch', () => {
 		expect(draftAppliesAsPatch({ markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true }, 6)).toBe(true);
 	});
