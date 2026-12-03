@@ -8,6 +8,7 @@
 	import { api, isPlanLimitError, PadApiError } from '$lib/api/client';
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
+	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
 	import { browserZone, noteExplicitTimezoneWrite, zoneOptions } from '$lib/timezone';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
@@ -108,6 +109,29 @@
 			if (isSameIdentity()) chatError = err instanceof Error ? err.message : 'Failed to update the Chat setting';
 		} finally {
 			if (isSameIdentity()) chatSaving = false;
+		}
+	}
+
+	// Touch devices (TASK-4988): a per-user display preference, stored on the
+	// server. Tap to edit (default) or an Edit button on phones and tablets.
+	let touchSaving = $state(false);
+	let touchError = $state('');
+	let touchTapRadio = $state<HTMLInputElement>();
+	let touchButtonRadio = $state<HTMLInputElement>();
+	async function chooseTouchEdit(next: boolean) {
+		const isSameIdentity = authStore.identityFence();
+		touchSaving = true;
+		touchError = '';
+		try {
+			await touchEditSetting.set(next);
+		} catch (err) {
+			if (isSameIdentity()) touchError = err instanceof Error ? err.message : 'Failed to update the touch setting';
+		} finally {
+			// The radios follow the stored value, whatever the server answered or
+			// refused: the clicked one flipped before the write, the stored value did not.
+			if (touchTapRadio) touchTapRadio.checked = !touchEditSetting.editButton;
+			if (touchButtonRadio) touchButtonRadio.checked = touchEditSetting.editButton;
+			if (isSameIdentity()) touchSaving = false;
 		}
 	}
 
@@ -400,6 +424,9 @@
 			// A Chat write in flight belonged to the previous identity too.
 			chatSaving = false;
 			chatError = '';
+			// And so did a touch-device write.
+			touchSaving = false;
+			touchError = '';
 			// Signed out: nothing to load, and its 401s would race the caller's own navigation (#2342 E2E).
 			if (authStore.userId) void loadProfile();
 		});
@@ -1092,6 +1119,41 @@
 				<ChatEnterSendsToggle />
 				{#if chatSaving}<p role="status">Saving...</p>{/if}
 				{#if chatError}<p class="error" role="alert">{chatError}</p>{/if}
+			</div>
+		</section>
+
+		<section class="card" id="touch">
+			<h2 class="card-title">Touch devices</h2>
+			<div class="card-body">
+				<div class="touch-choice" role="radiogroup" aria-label="Editing on touch devices">
+					<label class="chat-toggle" for="touch-edit-tap">
+						<input
+							id="touch-edit-tap"
+							type="radio"
+							name="touch-edit"
+							bind:this={touchTapRadio}
+							checked={!touchEditSetting.editButton}
+							disabled={!profileReady || touchSaving}
+							onchange={() => chooseTouchEdit(false)}
+						/>
+						<span>Tap to edit (default)</span>
+					</label>
+					<label class="chat-toggle" for="touch-edit-button">
+						<input
+							id="touch-edit-button"
+							type="radio"
+							name="touch-edit"
+							bind:this={touchButtonRadio}
+							checked={touchEditSetting.editButton}
+							disabled={!profileReady || touchSaving}
+							onchange={() => chooseTouchEdit(true)}
+						/>
+						<span>Edit button</span>
+					</label>
+				</div>
+				<p class="plan-desc">Applies on phones and tablets; follows your account.</p>
+				{#if touchSaving}<p role="status">Saving...</p>{/if}
+				{#if touchError}<p class="error" role="alert">{touchError}</p>{/if}
 			</div>
 		</section>
 
@@ -1858,6 +1920,12 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+	}
+
+	.touch-choice {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 
 	.primary-btn {

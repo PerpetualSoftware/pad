@@ -46,7 +46,8 @@ describe('TASK-2199: ItemDetail protects edits that have not reached the server'
 		const failure = between('.catch((err) => {', 'ydoc = doc;');
 		expect(failure).not.toMatch(/recoveryFrozen\s*=\s*false/);
 		expect(between('ydoc = doc;', 'return () => {')).toMatch(/recoveryFrozen = false/);
-		expect(CODE).toMatch(/editable=\{!peeking && !recoveryFrozen\}/);
+		// The touch-device Edit button (TASK-4988) joins the same reactive freeze; the recovery freeze stays in it.
+		expect(CODE).toMatch(/editable=\{!peeking && !recoveryFrozen && !bodyReadMode\}/);
 	});
 
 	it('in-app navigation asks leaveQuestion and cancels on a No, leaving tab close to beforeunload', () => {

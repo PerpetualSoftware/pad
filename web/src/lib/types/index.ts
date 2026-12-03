@@ -7,6 +7,10 @@ export interface User {
 	// Chat display preference (TASK-4315): per user, off by default. A display
 	// preference only, not access control.
 	chat_enabled?: boolean;
+	// Touch-device preference (TASK-4988): per user, off by default. On a
+	// coarse-pointer device the item body is read-only until Edit is tapped.
+	// Carried only on the caller's own /auth/me and session payloads.
+	touch_edit_button?: boolean;
 	// Day start (TASK-4699): 24-hour "HH:MM", null when never set (read as
 	// 09:00). Carried only on the caller's own /auth/me and session payloads.
 	day_start?: string | null;
@@ -47,6 +51,7 @@ export interface TOTPDisableResponse {
 export interface UserProfileUpdate {
 	timezone?: string;
 	chat_enabled?: boolean;
+	touch_edit_button?: boolean;
 	day_start?: string;
 	if_unset?: boolean;
 	name?: string;

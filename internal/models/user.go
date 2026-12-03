@@ -47,6 +47,11 @@ type User struct {
 	// at; nil = never set (read as usertz.DefaultDayStartMinute). Not
 	// serialized: the auth payloads emit it as "day_start" HH:MM (TASK-4699).
 	DayStartMinute *int `json:"-"`
+	// TouchEditButton is the user's touch-device preference (TASK-4988): when
+	// on, the item body is read-only on a coarse-pointer device until the user
+	// taps Edit. Off by default. A display preference, not access control. Not
+	// serialized: only the caller's own auth payloads emit it.
+	TouchEditButton bool `json:"-"`
 	// UnclaimedUntil is set, RFC3339, on an account an agent signed up for
 	// itself and no person has claimed yet; empty on every other account.
 	// Not serialized: the session payload says unclaimed explicitly.
@@ -201,6 +206,8 @@ type UserUpdate struct {
 	// DayStartMinute sets the day start (TASK-4699); the caller validates it
 	// with usertz.ParseDayStart. Nil = leave it; there is no clear.
 	DayStartMinute *int `json:"-"`
+	// TouchEditButton sets the touch-device preference (TASK-4988).
+	TouchEditButton *bool `json:"-"`
 	// ExpectedEpoch, when set with Password, makes the password write
 	// conditional on the account's credential_epoch still being this value:
 	// the epoch the caller's authority (the current password, a reset token)

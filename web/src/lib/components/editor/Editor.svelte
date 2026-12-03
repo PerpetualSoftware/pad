@@ -602,6 +602,7 @@
 		onSettledUnchanged,
 		onEditor,
 		onImportInserted,
+		onReadonlyLinkTap,
 	}: {
 		content?: string;
 		ariaLabel?: string;
@@ -696,6 +697,15 @@
 		 * a writable editor.
 		 */
 		onImportInserted?: (meta: ImportURLResponse, ctx: InsertContext) => void;
+		/**
+		 * A tap on a link while the editor is NOT editable (a viewer's body, or
+		 * the body held read-only by the touch-device Edit button, TASK-4988).
+		 * The editor still cancels the browser's own navigation, because an
+		 * anchor here is inert `data-href`; the host decides what the link
+		 * opens. Never called while the editor is editable: there a link is
+		 * opened from the link popover.
+		 */
+		onReadonlyLinkTap?: (e: MouseEvent, href: string) => void;
 	} = $props();
 	// The item's workspace: attachment URLs and `[[` link targets (TASK-4902).
 	const scope = workspaceScope();
@@ -1382,6 +1392,9 @@
 			const link = target.closest('a');
 			if (link && editor?.view.dom.contains(link)) {
 				e.preventDefault();
+				// Read-only: hand the tap to the host (TASK-4988). Read live, so a
+				// body that locks or unlocks without a remount is followed.
+				if (!editor.view.editable) onReadonlyLinkTap?.(e, link.dataset.href ?? '');
 			}
 		});
 

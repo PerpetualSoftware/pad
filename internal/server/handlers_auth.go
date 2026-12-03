@@ -80,6 +80,9 @@ func sessionUserPayload(user *models.User) map[string]interface{} {
 		"timezone":       user.Timezone,
 		"chat_enabled":   user.ChatEnabled,
 		"day_start":      dayStartPayload(user.DayStartMinute),
+		// The caller's own display preference (TASK-4988): never on any
+		// other principal's payload.
+		"touch_edit_button": user.TouchEditButton,
 	}
 	// An unclaimed account says so (TASK-4930). Only then: every other
 	// account's payload stays byte-identical.
@@ -1545,19 +1548,20 @@ func (s *Server) handleGetCurrentUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := map[string]interface{}{
-		"id":           user.ID,
-		"email":        user.Email,
-		"username":     user.Username,
-		"name":         user.Name,
-		"role":         user.Role,
-		"avatar_url":   user.AvatarURL,
-		"totp_enabled": user.TOTPEnabled,
-		"password_set": user.HasPassword(),
-		"timezone":     user.Timezone,
-		"chat_enabled": user.ChatEnabled,
-		"day_start":    dayStartPayload(user.DayStartMinute),
-		"created_at":   user.CreatedAt,
-		"updated_at":   user.UpdatedAt,
+		"id":                user.ID,
+		"email":             user.Email,
+		"username":          user.Username,
+		"name":              user.Name,
+		"role":              user.Role,
+		"avatar_url":        user.AvatarURL,
+		"totp_enabled":      user.TOTPEnabled,
+		"password_set":      user.HasPassword(),
+		"timezone":          user.Timezone,
+		"chat_enabled":      user.ChatEnabled,
+		"day_start":         dayStartPayload(user.DayStartMinute),
+		"touch_edit_button": user.TouchEditButton,
+		"created_at":        user.CreatedAt,
+		"updated_at":        user.UpdatedAt,
 	}
 
 	// Include Stripe customer ID when present (used by pad-cloud sidecar
@@ -1605,6 +1609,12 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 		// There is no way to name another user: the target is always the
 		// authenticated caller. Absent/null = leave it.
 		ChatEnabled *bool `json:"chat_enabled,omitempty"`
+		// TouchEditButton is the caller's own touch-device preference
+		// (TASK-4988): the item body is read-only on a coarse-pointer device
+		// until Edit is tapped. Same shape as ChatEnabled: absent/null =
+		// leave it, a non-boolean is refused at decode, and the target is
+		// always the authenticated caller.
+		TouchEditButton *bool `json:"touch_edit_button,omitempty"`
 		// DayStart is the caller's own day start, 24-hour "HH:MM"
 		// (TASK-4699). Absent/null = leave it. It cannot be cleared: "" is
 		// invalid_day_start, as "" is invalid_tz for timezone.
@@ -1731,6 +1741,7 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 		update.Timezone = input.Timezone
 	}
 	update.ChatEnabled = input.ChatEnabled
+	update.TouchEditButton = input.TouchEditButton
 	update.DayStartMinute = dayStartMinute
 	if !input.NewPassword.IsZero() {
 		newPassword := input.NewPassword.Reveal()
@@ -1762,17 +1773,18 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 	}
 
 	resp := map[string]interface{}{
-		"id":           updated.ID,
-		"email":        updated.Email,
-		"username":     updated.Username,
-		"name":         updated.Name,
-		"role":         updated.Role,
-		"avatar_url":   updated.AvatarURL,
-		"timezone":     updated.Timezone,
-		"chat_enabled": updated.ChatEnabled,
-		"day_start":    dayStartPayload(updated.DayStartMinute),
-		"created_at":   updated.CreatedAt,
-		"updated_at":   updated.UpdatedAt,
+		"id":                updated.ID,
+		"email":             updated.Email,
+		"username":          updated.Username,
+		"name":              updated.Name,
+		"role":              updated.Role,
+		"avatar_url":        updated.AvatarURL,
+		"timezone":          updated.Timezone,
+		"chat_enabled":      updated.ChatEnabled,
+		"day_start":         dayStartPayload(updated.DayStartMinute),
+		"touch_edit_button": updated.TouchEditButton,
+		"created_at":        updated.CreatedAt,
+		"updated_at":        updated.UpdatedAt,
 	}
 	if !input.NewPassword.IsZero() {
 		s.logAuditEvent(models.ActionPasswordChanged, r, "")
