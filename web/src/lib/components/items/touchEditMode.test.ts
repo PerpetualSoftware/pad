@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
 	computeBodyReadMode,
+	showBodyEditFab,
+	isDoubleTap,
+	DOUBLE_TAP_MS,
+	DOUBLE_TAP_PX,
 	planReadonlyLinkTap,
+	type BodyEditFabInput,
 	type ReadonlyLinkTapContext,
 	type ReadonlyLinkTapPlan,
 } from './touchEditMode';
@@ -39,6 +44,68 @@ describe('computeBodyReadMode', () => {
 
 	it('a fine pointer never locks the body, whatever the preference', () => {
 		expect(computeBodyReadMode({ pref: true, coarse: false, canEdit: true, rawMode: false, unlocked: false })).toBe(false);
+	});
+});
+
+describe('showBodyEditFab', () => {
+	const allGood: BodyEditFabInput = {
+		pref: true,
+		coarse: true,
+		canEdit: true,
+		rawMode: false,
+		peeking: false,
+		recoveryFrozen: false,
+		chatOpen: false,
+	};
+
+	it('is true when pref, coarse and canEdit are true and rawMode, peeking, recoveryFrozen and chatOpen are false', () => {
+		expect(showBodyEditFab(allGood)).toBe(true);
+	});
+
+	it.each<[string, Partial<BodyEditFabInput>]>([
+		['pref=false', { pref: false }],
+		['coarse=false', { coarse: false }],
+		['canEdit=false', { canEdit: false }],
+		['rawMode=true', { rawMode: true }],
+		['peeking=true', { peeking: true }],
+		['recoveryFrozen=true', { recoveryFrozen: true }],
+		['chatOpen=true', { chatOpen: true }],
+	])('flipping %s makes it false', (_label, flip) => {
+		expect(showBodyEditFab({ ...allGood, ...flip })).toBe(false);
+	});
+});
+
+describe('isDoubleTap', () => {
+	const p0 = { t: 1000, x: 100, y: 200 };
+
+	it('returns false when prev is null', () => {
+		expect(isDoubleTap(null, p0)).toBe(false);
+	});
+
+	it('returns true at dt=0 and distance=0', () => {
+		expect(isDoubleTap(p0, { t: 1000, x: 100, y: 200 })).toBe(true);
+	});
+
+	it('returns true at the inclusive time bound (dt=350)', () => {
+		expect(DOUBLE_TAP_MS).toBe(350);
+		expect(isDoubleTap(p0, { t: 1000 + DOUBLE_TAP_MS, x: 100, y: 200 })).toBe(true);
+	});
+
+	it('returns false past the time bound (dt=351)', () => {
+		expect(isDoubleTap(p0, { t: 1000 + DOUBLE_TAP_MS + 1, x: 100, y: 200 })).toBe(false);
+	});
+
+	it('returns true at the inclusive Euclidean distance bound (dx=24, dy=0)', () => {
+		expect(DOUBLE_TAP_PX).toBe(24);
+		expect(isDoubleTap(p0, { t: 1100, x: 100 + DOUBLE_TAP_PX, y: 200 })).toBe(true);
+	});
+
+	it('returns false just past the Euclidean distance bound (dx=17, dy=17 ≈ 24.04)', () => {
+		expect(isDoubleTap(p0, { t: 1100, x: 100 + 17, y: 200 + 17 })).toBe(false);
+	});
+
+	it('returns false for a negative time interval', () => {
+		expect(isDoubleTap(p0, { t: 999, x: 100, y: 200 })).toBe(false);
 	});
 });
 
