@@ -42,6 +42,14 @@ func TestBUG3692_SeedCollectionsPlanLimit(t *testing.T) {
 			if got := bug3691LiveItems(t, s, ws.ID); got != tc.want {
 				t.Errorf("live items = %d, want %d", got, tc.want)
 			}
+			// A retry (the startup auto-upgrade re-runs seeding) stays within
+			// the cap and still succeeds.
+			if err := s.SeedCollectionsFromTemplate(ws.ID, "startup", tc.opts...); err != nil {
+				t.Fatalf("SeedCollectionsFromTemplate retry: %v", err)
+			}
+			if got := bug3691LiveItems(t, s, ws.ID); got != tc.want {
+				t.Errorf("live items after retry = %d, want %d", got, tc.want)
+			}
 			for _, def := range tmpl.Collections {
 				coll, err := s.GetCollectionBySlug(ws.ID, def.Slug)
 				if err != nil || coll == nil {
