@@ -114,3 +114,113 @@ func TestRealCommandTreeRejectsUnknownSubcommands(t *testing.T) {
 		})
 	}
 }
+
+func TestItemLinkUnlinkHint(t *testing.T) {
+	cases := []struct {
+		token      string
+		args       []string
+		verbs      []string
+		extraTerms []string
+	}{
+		{
+			token:      "link",
+			args:       []string{"item", "link", "TASK-1", "IDEA-2"},
+			verbs:      []string{"implements", "block", "blocked-by", "split-from", "supersedes"},
+			extraTerms: []string{"--parent"},
+		},
+		{
+			token:      "unlink",
+			args:       []string{"item", "unlink", "TASK-1", "IDEA-2"},
+			verbs:      []string{"unimplements", "unblock", "unsplit", "unsupersede"},
+			extraTerms: []string{"--clear-parent"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run("pad item "+tc.token, func(t *testing.T) {
+			root := newRootCmd()
+			root.SetArgs(tc.args)
+			root.SetOut(io.Discard)
+			root.SetErr(io.Discard)
+
+			err := root.Execute()
+			if err == nil {
+				t.Fatalf("expected error for %q, got nil", strings.Join(tc.args, " "))
+			}
+
+			msg := err.Error()
+			wantBase := `unknown command "` + tc.token + `" for "pad item"`
+			if !strings.Contains(msg, wantBase) {
+				t.Errorf("error %q does not contain %q", msg, wantBase)
+			}
+			for _, verb := range tc.verbs {
+				if !strings.Contains(msg, verb) {
+					t.Errorf("error %q does not mention verb %q", msg, verb)
+				}
+			}
+			for _, term := range tc.extraTerms {
+				if !strings.Contains(msg, term) {
+					t.Errorf("error %q does not mention %q", msg, term)
+				}
+			}
+		})
+	}
+
+	t.Run("every hinted verb resolves to a real pad item subcommand", func(t *testing.T) {
+		root := newRootCmd()
+		for _, tc := range cases {
+			for _, verb := range tc.verbs {
+				found, rem, err := root.Find([]string{"item", verb})
+				if err != nil {
+					t.Errorf("root.Find([item %s]) returned error: %v", verb, err)
+					continue
+				}
+				if len(rem) != 0 {
+					t.Errorf("root.Find([item %s]) left unmatched args %v", verb, rem)
+				}
+				if found == nil || found.Name() != verb {
+					gotName := "<nil>"
+					if found != nil {
+						gotName = found.Name()
+					}
+					t.Errorf("root.Find([item %s]) resolved to %q, want %q", verb, gotName, verb)
+				}
+				if found != nil && (found.Parent() == nil || found.Parent().CommandPath() != "pad item") {
+					t.Errorf("root.Find([item %s]) parent path = %q, want %q", verb, found.Parent().CommandPath(), "pad item")
+				}
+			}
+		}
+	})
+
+	t.Run("item bogus keeps exact error with no hint", func(t *testing.T) {
+		root := newRootCmd()
+		root.SetArgs([]string{"item", "bogus"})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+
+		err := root.Execute()
+		if err == nil {
+			t.Fatal("expected error for `pad item bogus`, got nil")
+		}
+		want := `unknown command "bogus" for "pad item"`
+		if err.Error() != want {
+			t.Errorf("got %q, want exact %q", err.Error(), want)
+		}
+	})
+
+	t.Run("collection link gets no hint", func(t *testing.T) {
+		root := newRootCmd()
+		root.SetArgs([]string{"collection", "link"})
+		root.SetOut(io.Discard)
+		root.SetErr(io.Discard)
+
+		err := root.Execute()
+		if err == nil {
+			t.Fatal("expected error for `pad collection link`, got nil")
+		}
+		want := `unknown command "link" for "pad collection"`
+		if err.Error() != want {
+			t.Errorf("got %q, want exact %q", err.Error(), want)
+		}
+	})
+}
