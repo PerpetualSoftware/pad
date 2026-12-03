@@ -94,4 +94,15 @@ describe('RefusedRawDraftNotice: the wording and buttons match what Restore does
 		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
 		expect(names()).toEqual(['Copy it', 'Discard']);
 	});
+
+	// BUG-3854: a patchOnly rich draft whose base is stale still cannot be
+	// applied when seq has not moved (newer is false).
+	it('stale base, appliesChanges with seq unmoved (!newer): shows stale notice with no Restore button', () => {
+		const p = props({ newer: false, appliesChanges: true, baseStale: true });
+		render(Notice, { props: p });
+		expect(screen.getByTestId('refused-raw-draft-stale').textContent).toContain("can't be applied by themselves");
+		expect(screen.getByTestId('refused-raw-draft').textContent).toContain('may not all have reached the server');
+		expect(screen.queryByRole('button', { name: 'Restore it' })).toBeNull();
+		expect(names()).toEqual(['Copy it', 'Discard']);
+	});
 });

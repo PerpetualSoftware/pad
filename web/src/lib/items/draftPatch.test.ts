@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { draftEdits, applyDraftEdits, restoreEdits, MAX_DRAFT_EDITS } from './draftPatch';
+import { draftEdits, applyDraftEdits, restoreEdits, draftAppliesAsPatch, MAX_DRAFT_EDITS } from './draftPatch';
 
 const BASE = ['# Title', '', 'Paragraph one.', '', 'Paragraph two.', '', 'Paragraph three.', ''].join('\n');
 
@@ -141,6 +141,28 @@ describe('restoreEdits (BUG-3850)', () => {
 	});
 	it('otherwise the draft edits on its base', () => {
 		expect(restoreEdits({ markdown: 'A C U', baseBody: 'A C' })).toEqual(draftEdits('A C', 'A C U'));
+	});
+});
+
+// BUG-3854: a rich crash draft is marked patchOnly so it never takes the
+// whole-body path, even when seq == baseSeq.
+describe('draftAppliesAsPatch (BUG-3854)', () => {
+	it('patchOnly at seq == baseSeq applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true }, 5)).toBe(true);
+	});
+
+	it('same draft without patchOnly at seq == baseSeq does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b' }, 5)).toBe(false);
+	});
+
+	it('patchOnly with no base does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, patchOnly: true }, 5)).toBe(false);
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, patchOnly: true }, 5)).toBe(false);
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseBody: 'b', patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('without patchOnly, seq > baseSeq still applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b' }, 6)).toBe(true);
 	});
 });
 

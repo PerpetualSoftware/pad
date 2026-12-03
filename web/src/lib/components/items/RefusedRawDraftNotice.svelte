@@ -52,7 +52,7 @@
 		baseStale = false
 	}: Props = $props();
 
-	let cannotApply = $derived(conflict === null && newer && appliesChanges && baseStale);
+	let cannotApply = $derived(conflict === null && appliesChanges && baseStale);
 	let copyLeads = $derived(conflict !== null || restoreBlocked !== null || (newer && !appliesChanges));
 
 	let when = $derived(new Date(savedAt).toLocaleString());

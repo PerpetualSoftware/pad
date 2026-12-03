@@ -44,7 +44,7 @@ async function openWithDraft(
 	fixture: Fixture,
 	ref: string,
 	key: string,
-	draft: { markdown: string; savedAt: number; baseSeq: number; baseBody: string; baseStale?: true },
+	draft: { markdown: string; savedAt: number; baseSeq: number; baseBody: string; baseStale?: true; patchOnly?: true },
 ) {
 	const ctx = await browser.newContext();
 	await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(draft)] as const);
@@ -164,10 +164,12 @@ test('a shown draft rewritten as stale in storage is not patched when Restore is
 	await ctx.close();
 });
 
-// TASK-3856: a whole-body restore never reads the base, so a
-// stale rewrite of the shown draft does not stop it: the first click sends the
-// restore. (With the editor open the server may refuse it over pending edits
-// and ask first; that flow is the existing one and is not what this pins.)
+// TASK-3856 / BUG-3854 legacy-draft pin: a draft stored before BUG-3854 (no
+// patchOnly) on an unchanged item still takes the whole-body path, which never
+// reads the base, so a stale rewrite of the shown draft does not stop it: the
+// first click sends the restore. (With the editor open the server may refuse it
+// over pending edits and ask first; that flow is the existing one and is not
+// what this pins.)
 test('a shown draft rewritten as stale on an unchanged item is sent whole on the first click', async ({ browser, fixture, request }, testInfo) => {
 	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough for a restore flow');
 	test.setTimeout(120_000);
@@ -186,5 +188,70 @@ test('a shown draft rewritten as stale on an unchanged item is sent whole on the
 	const req = await sent;
 	expect(JSON.parse(req.postData() ?? '{}').content, 'the whole kept text, not a patch').toBe(draft.markdown);
 	await expect(notice.getByTestId('refused-raw-draft-stale')).toHaveCount(0);
+	await ctx.close();
+});
+
+// BUG-3854: a rich crash draft (patchOnly: true) whose baseSeq already equals
+// item.seq after an unreceived change P still restores by anchored patch, so
+// both P and the draft's edit survive.
+test('BUG-3854: patchOnly draft at seq == baseSeq after P issues a patch POST and keeps both P and the draft edit', async ({ browser, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough for a restore flow');
+	test.setTimeout(120_000);
+	const { id, ref, base, key, headers } = await setUp(request, fixture, `BUG-3854 patchOnly ${Date.now()}`);
+	await collaboratorWrites(request, fixture, id, headers, base.content.replace('Paragraph one.', 'Paragraph one, P.'));
+	const afterP = (await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as {
+		content: string;
+		seq: number;
+	};
+	const draft = {
+		markdown: base.content.replace('Paragraph three.', 'Paragraph three, mine.'),
+		savedAt: Date.now(),
+		baseSeq: afterP.seq,
+		baseBody: base.content,
+		patchOnly: true as const,
+	};
+
+	const { ctx, page } = await openWithDraft(browser, fixture, ref, key, draft);
+	const notice = page.getByTestId('refused-raw-draft');
+	const patchSent = page.waitForRequest(
+		(r) => r.method() === 'POST' && r.url().endsWith(`/items/${id}/patch`),
+		{ timeout: SYNC_TIMEOUT },
+	);
+	await notice.getByRole('button', { name: 'Restore it' }).click();
+	await patchSent;
+
+	await expect(page.getByTestId('restored-draft-result')).toContainText('Paragraph three, mine.');
+	await expect
+		.poll(
+			async () => ((await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as { content: string }).content,
+			{ timeout: SYNC_TIMEOUT, message: 'the row keeps both P and the draft edit once the editor flushes' },
+		)
+		.toMatch(/Paragraph one, P\.[\s\S]*Paragraph three, mine\./);
+	await expect.poll(() => page.evaluate((k) => [localStorage.getItem(k), localStorage.getItem(`${k}:held`)], key)).toEqual([null, null]);
+	await ctx.close();
+});
+
+// BUG-3854: a stale patchOnly draft at unchanged seq never takes the whole-body
+// path: the notice shows the stale message with Copy only and nothing is written.
+test('BUG-3854: stale patchOnly draft at unchanged seq shows stale notice with no Restore and writes nothing', async ({ browser, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough for a restore flow');
+	test.setTimeout(120_000);
+	const { id, ref, base, key, headers } = await setUp(request, fixture, `BUG-3854 stale patchOnly ${Date.now()}`);
+	const draft = {
+		markdown: base.content.replace('Paragraph three.', 'Paragraph three, mine.'),
+		savedAt: Date.now(),
+		baseSeq: base.seq,
+		baseBody: base.content,
+		baseStale: true as const,
+		patchOnly: true as const,
+	};
+
+	const { ctx, page } = await openWithDraft(browser, fixture, ref, key, draft);
+	const notice = page.getByTestId('refused-raw-draft');
+	await expect(notice.getByTestId('refused-raw-draft-stale')).toBeVisible();
+	await expect(notice.getByRole('button', { name: 'Restore it' })).toHaveCount(0);
+	await expect(notice.getByRole('button', { name: 'Copy it' })).toBeVisible();
+	const stored = (await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as { content: string };
+	expect(stored.content, 'nothing written: body is byte-identical to before').toBe(base.content);
 	await ctx.close();
 });

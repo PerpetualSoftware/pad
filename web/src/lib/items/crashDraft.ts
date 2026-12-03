@@ -38,7 +38,7 @@ export interface CrashDraftSource {
 	/** Whether that item holds edits the server may not have. */
 	atRisk: () => boolean;
 	/** Its markdown and the seq/body it was edited from, or null if unavailable. */
-	snapshot: () => { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean } | null;
+	snapshot: () => { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean; patchOnly?: boolean } | null;
 	/** Called on every tick before anything else (BUG-3850: the confirmed base). */
 	observe?: () => void;
 	/** True while a confirmed sign-out is discarding: keep nothing then. */
@@ -69,7 +69,7 @@ export function registerCrashDraftKeeper(
 		return () => clearInterval(t);
 	},
 ): () => void {
-	type Last = { userId: string; itemId: string; markdown: string; version: unknown; base: string; baseSeq: number; baseBody: string; stale: boolean };
+	type Last = { userId: string; itemId: string; markdown: string; version: unknown; base: string; baseSeq: number; baseBody: string; stale: boolean; patchOnly: boolean };
 	let last: Last | null = null;
 	const token = Symbol('crash-draft-keeper');
 	// Stamped on every draft this keeper writes (BUG-3863 two-tab rule).
@@ -94,10 +94,10 @@ export function registerCrashDraftKeeper(
 			// has since moved, or turned stale, is a different draft (BUG-3850:
 			// a remote ' C' the user deleted again within one tick leaves the
 			// markdown as it was and the base stale).
-			const base = JSON.stringify([snap.baseSeq, snap.baseBody, snap.baseStale === true]);
+			const base = JSON.stringify([snap.baseSeq, snap.baseBody, snap.baseStale === true, snap.patchOnly === true]);
 			if (last && last.userId === userId && last.itemId === itemId && last.markdown === snap.markdown && last.base === base) return;
-			if (keepRefusedRawDraft(userId, itemId, snap.markdown, Date.now(), { seq: snap.baseSeq, body: snap.baseBody, stale: snap.baseStale, keeper: id })) {
-				setLast({ userId, itemId, markdown: snap.markdown, version, base, baseSeq: snap.baseSeq, baseBody: snap.baseBody, stale: snap.baseStale === true });
+			if (keepRefusedRawDraft(userId, itemId, snap.markdown, Date.now(), { seq: snap.baseSeq, body: snap.baseBody, stale: snap.baseStale, patchOnly: snap.patchOnly, keeper: id })) {
+				setLast({ userId, itemId, markdown: snap.markdown, version, base, baseSeq: snap.baseSeq, baseBody: snap.baseBody, stale: snap.baseStale === true, patchOnly: snap.patchOnly === true });
 			}
 			return;
 		}
@@ -124,8 +124,8 @@ export function registerCrashDraftKeeper(
 			setLast({ ...last, stale: true });
 			return;
 		}
-		if (keepRefusedRawDraft(last.userId, last.itemId, last.markdown, Date.now(), { seq: last.baseSeq, body: last.baseBody, stale: true, keeper: id })) {
-			setLast({ ...last, stale: true, base: JSON.stringify([last.baseSeq, last.baseBody, true]) });
+		if (keepRefusedRawDraft(last.userId, last.itemId, last.markdown, Date.now(), { seq: last.baseSeq, body: last.baseBody, stale: true, patchOnly: last.patchOnly, keeper: id })) {
+			setLast({ ...last, stale: true, base: JSON.stringify([last.baseSeq, last.baseBody, true, last.patchOnly]) });
 		}
 	});
 	const stop = schedule(tick, CRASH_DRAFT_INTERVAL_MS);

@@ -8,6 +8,7 @@ import {
 	sweepExpiredRefusedRawDrafts,
 	offerKeptDraft,
 	resolveKeptDraft,
+	flagHeldDraftStale,
 	REFUSED_RAW_DRAFT_TTL_MS,
 } from './refusedRawDraft';
 
@@ -295,5 +296,79 @@ describe('held kept drafts (BUG-3863)', () => {
 		});
 		expect(keepRefusedRawDraft('u1', 'i1', 'E', t)).toBe(true);
 		expect(Object.keys(localStorage).sort()).toEqual([PENDING, HELD].sort());
+	});
+});
+
+// BUG-3854: rich crash drafts carry patchOnly: true through storage, hold and stale-flagging.
+describe('patchOnly flag (BUG-3854)', () => {
+	const PENDING = 'pad:refused-raw-draft:u1:i1';
+	beforeEach(() => {
+		localStorage.clear();
+		vi.restoreAllMocks();
+	});
+
+	it('stores patchOnly only when true and reads it back', () => {
+		const t = Date.now();
+		keepRefusedRawDraft('u1', 'i1', 'draft', t, { seq: 3, body: 'base', patchOnly: true });
+		expect(readRefusedRawDraft('u1', 'i1', t)).toEqual({
+			markdown: 'draft',
+			savedAt: t,
+			baseSeq: 3,
+			baseBody: 'base',
+			patchOnly: true,
+		});
+
+		keepRefusedRawDraft('u1', 'i1', 'draft', t, { seq: 3, body: 'base', patchOnly: false });
+		expect(localStorage.getItem(PENDING)).not.toContain('patchOnly');
+		expect(readRefusedRawDraft('u1', 'i1', t)).toEqual({
+			markdown: 'draft',
+			savedAt: t,
+			baseSeq: 3,
+			baseBody: 'base',
+		});
+	});
+
+	it('ignores any non-true patchOnly value on read', () => {
+		const t = Date.now();
+		for (const bad of [false, 1, 'true', {}, null]) {
+			localStorage.setItem(PENDING, JSON.stringify({ markdown: 'draft', savedAt: t, baseSeq: 3, baseBody: 'base', patchOnly: bad }));
+			const read = readRefusedRawDraft('u1', 'i1', t);
+			expect(read).toEqual({ markdown: 'draft', savedAt: t, baseSeq: 3, baseBody: 'base' });
+			expect('patchOnly' in read!).toBe(false);
+		}
+	});
+
+	it('offerKeptDraft moving to held keeps patchOnly', () => {
+		const t = Date.now();
+		keepRefusedRawDraft('u1', 'i1', 'D', t, { seq: 3, body: 'base', patchOnly: true, keeper: 'k1' });
+		const shown = offerKeptDraft('u1', 'i1', 'body', () => false, t);
+		expect(shown).toEqual({
+			slot: 'held',
+			draft: { markdown: 'D', savedAt: t, baseSeq: 3, baseBody: 'base', patchOnly: true, keeper: 'k1' },
+		});
+		expect(readRefusedRawDraft('u1', 'i1', t, 'held')).toEqual({
+			markdown: 'D',
+			savedAt: t,
+			baseSeq: 3,
+			baseBody: 'base',
+			patchOnly: true,
+			keeper: 'k1',
+		});
+	});
+
+	it('flagHeldDraftStale keeps patchOnly', () => {
+		const t = Date.now();
+		keepRefusedRawDraft('u1', 'i1', 'D', t, { seq: 3, body: 'base', patchOnly: true, keeper: 'k1' });
+		offerKeptDraft('u1', 'i1', 'body', () => false, t);
+		flagHeldDraftStale('u1', 'i1', 'k1', t);
+		expect(readRefusedRawDraft('u1', 'i1', t, 'held')).toEqual({
+			markdown: 'D',
+			savedAt: t,
+			baseSeq: 3,
+			baseBody: 'base',
+			baseStale: true,
+			patchOnly: true,
+			keeper: 'k1',
+		});
 	});
 });

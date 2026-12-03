@@ -53,7 +53,7 @@
 	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
 	import RefusedRawDraftNotice from './RefusedRawDraftNotice.svelte';
 	import RestoredDraftResult from './RestoredDraftResult.svelte';
-	import { restoreEdits } from '$lib/items/draftPatch';
+	import { restoreEdits, draftAppliesAsPatch } from '$lib/items/draftPatch';
 	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '$lib/items/confirmedBase';
 	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
 	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
@@ -5253,11 +5253,6 @@
 			: null,
 	);
 
-	/** A crash draft with its base, on an item someone has saved since. */
-	function draftAppliesAsPatch(d: RefusedRawDraft, seq: number): d is RefusedRawDraft & { baseSeq: number; baseBody: string } {
-		return d.baseSeq !== undefined && d.baseBody !== undefined && seq > d.baseSeq;
-	}
-
 	// TASK-3607 (PLAN-3578): send only base→draft, anchored on the base's text.
 	// The server rebases over the newer writes when every anchor still matches;
 	// when one does not, nothing is written and the user gets the diff to
@@ -6564,7 +6559,7 @@
 	// server may not have, its markdown is kept every couple of seconds, with
 	// the seq and body it was edited from, so a tab that dies outright (no
 	// unload prompt, no teardown flush) still offers them on the next open.
-	function crashDraftSnapshot(): { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean } | null {
+	function crashDraftSnapshot(): { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean; patchOnly?: boolean } | null {
 		if (!item) return null;
 		// Whose typing is in the editor (the teardown flush's fence): after an
 		// identity change and before the reload re-stamps it, the text is the
@@ -6583,9 +6578,11 @@
 		// so this tab cannot say the server holds nothing it lacks (decision
 		// baa63dc3); such a draft restores through the conflict
 		// notice.
+		// BUG-3854: rich crash drafts carry patchOnly so restore never takes
+		// the whole-body path even when seq == baseSeq.
 		const confirmed = confirmedBase.current();
-		if (!confirmed) return { markdown: md, ...base, baseStale: true };
-		return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}) };
+		if (!confirmed) return { markdown: md, ...base, baseStale: true, patchOnly: true };
+		return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}), patchOnly: true };
 	}
 	const confirmedBase = createConfirmedBaseTracker({
 		context: () => {

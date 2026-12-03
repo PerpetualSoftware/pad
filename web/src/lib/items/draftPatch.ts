@@ -11,6 +11,7 @@
 // within MAX_CONTEXT, there is nothing safe to send and restore falls back.
 
 import { diffLines } from 'diff';
+import type { RefusedRawDraft } from './refusedRawDraft';
 
 export interface DraftEdit {
 	old: string;
@@ -135,4 +136,13 @@ export function draftEdits(base: string, draft: string): DraftEdit[] | null {
  */
 export function restoreEdits(d: { markdown: string; baseBody: string; baseStale?: true }): DraftEdit[] | null {
 	return d.baseStale ? null : draftEdits(d.baseBody, d.markdown);
+}
+
+/**
+ * Whether a kept draft restores by anchored patch rather than replacing the
+ * whole body (TASK-3607, BUG-3854). Rich crash drafts set `patchOnly` so they
+ * never fall back to whole-body replacement even when `seq == baseSeq`.
+ */
+export function draftAppliesAsPatch(d: RefusedRawDraft, seq: number): d is RefusedRawDraft & { baseSeq: number; baseBody: string } {
+	return d.baseSeq !== undefined && d.baseBody !== undefined && (seq > d.baseSeq || d.patchOnly === true);
 }

@@ -40,11 +40,24 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 	});
 
 	it('with no confirmed snapshot, the kept draft falls back to the row flagged stale', () => {
-		expect(snapshotBody).toContain('if (!confirmed) return { markdown: md, ...base, baseStale: true };');
+		expect(snapshotBody).toContain('if (!confirmed) return { markdown: md, ...base, baseStale: true, patchOnly: true };');
 	});
 
 	it('the kept draft carries the confirmed snapshot and its seq', () => {
-		expect(snapshotBody).toContain("return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}) };");
+		expect(snapshotBody).toContain(
+			'return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}), patchOnly: true };',
+		);
+	});
+
+	it('BUG-3854: raw-mode crash draft return has no patchOnly', () => {
+		const rawReturn = snapshotBody.match(/if \(rawContentSaver\.dirty && rawContentSaver\.pending !== null\)[^\n]+/)?.[0];
+		expect(rawReturn).toBeDefined();
+		expect(rawReturn).not.toContain('patchOnly');
+	});
+
+	it('BUG-3854: draftAppliesAsPatch is imported from draftPatch and not defined locally', () => {
+		expect(src).toMatch(/import \{[^}]*\bdraftAppliesAsPatch\b[^}]*\} from '\$lib\/items\/draftPatch';/);
+		expect(src).not.toContain('function draftAppliesAsPatch');
 	});
 
 	it('the tracker reads the remote-only counter, and restore goes through restoreEdits', () => {

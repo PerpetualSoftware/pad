@@ -47,6 +47,13 @@ export interface RefusedRawDraft {
 	 */
 	baseStale?: true;
 	/**
+	 * Rich crash drafts must always restore by anchored patch, never the
+	 * whole-body path (BUG-3854): item.seq can count a REST write this tab's
+	 * Y.Doc never received, so seq == baseSeq does not mean the base matches
+	 * the server body.
+	 */
+	patchOnly?: true;
+	/**
 	 * The crash keeper that kept it (BUG-3863 two-tab rule): one id per live
 	 * keeper, so a keeper can still flag or confirm its own draft after another
 	 * tab moved it to the held slot. Absent on every other producer's draft.
@@ -94,12 +101,20 @@ export function keepRefusedRawDraft(
 	itemId: string,
 	markdown: string,
 	now = Date.now(),
-	base?: { seq: number; body: string; stale?: boolean; keeper?: string },
+	base?: { seq: number; body: string; stale?: boolean; patchOnly?: boolean; keeper?: string },
 ): boolean {
 	if (!usable(userId, itemId)) return false;
 	const value = JSON.stringify(
 		base
-			? { markdown, savedAt: now, baseSeq: base.seq, baseBody: base.body, ...(base.stale ? { baseStale: true } : {}), ...(base.keeper ? { keeper: base.keeper } : {}) }
+			? {
+					markdown,
+					savedAt: now,
+					baseSeq: base.seq,
+					baseBody: base.body,
+					...(base.stale ? { baseStale: true } : {}),
+					...(base.patchOnly ? { patchOnly: true } : {}),
+					...(base.keeper ? { keeper: base.keeper } : {}),
+				}
 			: { markdown, savedAt: now },
 	);
 	return writeSlot(userId, itemId, 'pending', value, now);
@@ -175,6 +190,7 @@ export function readRefusedRawDraft(
 		if (typeof parsed.baseSeq === 'number') out.baseSeq = parsed.baseSeq;
 		if (typeof parsed.baseBody === 'string') out.baseBody = parsed.baseBody;
 		if (parsed.baseStale === true) out.baseStale = true;
+		if (parsed.patchOnly === true) out.patchOnly = true;
 		if (typeof parsed.keeper === 'string' && parsed.keeper) out.keeper = parsed.keeper;
 		return out;
 	} catch {
