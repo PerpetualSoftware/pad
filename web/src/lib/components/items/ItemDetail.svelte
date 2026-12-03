@@ -7029,8 +7029,12 @@
 			     (raw markdown has its own surface). Edit unlocks THIS item's body
 			     without focusing it, so the keyboard waits for a tap in the text;
 			     Done locks it again and blurs. Collab saves as it goes, so Done
-			     writes nothing. -->
-			{#if touchEditSetting.editButton && viewport.isCoarsePointer && canEdit && !rawMode}
+			     writes nothing. Hidden while the editor is frozen from outside
+			     (`peeking`, `recoveryFrozen`): the Editor stays read-only there
+			     whatever this button does, so a tap would flip the label and drop the
+			     link tap handler without enabling any editing. A frozen body stays in
+			     read mode, so its links still open on one tap. -->
+			{#if touchEditSetting.editButton && viewport.isCoarsePointer && canEdit && !rawMode && !peeking && !recoveryFrozen}
 				<button
 					class="action-btn body-edit-btn"
 					aria-pressed={!bodyReadMode}

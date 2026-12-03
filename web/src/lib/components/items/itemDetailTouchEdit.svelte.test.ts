@@ -41,6 +41,9 @@ vi.mock('$lib/components/items/PushToAgentDialog.svelte', () => import('../../..
 vi.mock('$lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('$lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
 
+// The options each provider was built with, so a test can fire its callbacks
+// (onForceRefresh freezes the editor for recovery).
+const prov = vi.hoisted(() => ({ opts: [] as { onForceRefresh?: () => void }[] }));
 vi.mock('$lib/collab/wsProvider.svelte', () => ({
 	CollabProvider: class {
 		state = 'connected';
@@ -48,8 +51,9 @@ vi.mock('$lib/collab/wsProvider.svelte', () => ({
 		lastOpLogID = 1;
 		itemID: string;
 		awareness = { setLocalStateField() {}, on() {}, off() {}, getStates: () => new Map() };
-		constructor(itemId: string) {
+		constructor(itemId: string, _doc?: unknown, opts?: { onForceRefresh?: () => void }) {
 			this.itemID = itemId;
+			if (opts) prov.opts.push(opts);
 		}
 		destroy() {}
 	},
@@ -157,6 +161,7 @@ vi.mock('$app/navigation', async (importOriginal) => ({
 
 import ItemDetail from './ItemDetail.svelte';
 import { collectionStore } from '$lib/stores/collections.svelte';
+import { api } from '$lib/api/client';
 
 page.params = { username: 'u', workspace: 'ws' };
 
@@ -207,6 +212,7 @@ const editBtn = (c: HTMLElement) => within(c).queryByRole('button', { name: /^(E
 beforeEach(() => {
 	(globalThis as { __stubProps?: Props[] }).__stubProps = [];
 	editors = [];
+	prov.opts = [];
 	gate.canEdit = true;
 	fake.pref = false;
 	fake.coarse = false;
@@ -356,6 +362,71 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		setEnv({ pref: true, coarse: true });
 		await mountItem();
 		expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+	});
+});
+
+describe('a frozen editor offers no Edit button (the button must be able to change editability)', () => {
+	// With the preference on a frozen body stays in read mode, so its links still
+	// open on one tap: the tap handler is wired whether or not the button shows.
+	const linksStillTap = () => expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+
+	it('peeking: the button goes while a pane is open, the editor stays frozen with its tap handler, and it returns after', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(editBtn(r.container)).not.toBeNull();
+
+		// The rerender may remount the host, so read the editor afresh each time.
+		await r.rerender(props({ peeking: true }));
+		await settle();
+		await waitFor(() => expect(editBtn(r.container)).toBeNull());
+		expect(lastCollab().editable).toBe(false);
+		linksStillTap();
+		expect(probes(r.container)).toEqual([]);
+
+		await r.rerender(props({ peeking: false }));
+		await settle();
+		await waitFor(() => expect(editBtn(r.container)).toHaveTextContent('Edit'));
+		expect(lastCollab().editable).toBe(false);
+		linksStillTap();
+	});
+
+	it('peeking from the first paint: no Edit button, a frozen body, links still tap', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem({ peeking: true });
+		expect(editBtn(r.container)).toBeNull();
+		expect(lastCollab().editable).toBe(false);
+		linksStillTap();
+	});
+
+	it('peeking while the body is unlocked: Done goes too, so a frozen editor never reads as pressed', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(editBtn(r.container)).toHaveTextContent('Done');
+		await r.rerender(props({ peeking: true }));
+		await settle();
+		expect(lastCollab().editable).toBe(false);
+		expect(editBtn(r.container)).toBeNull();
+	});
+
+	it('recovery freeze: no Edit button while the editor is held read-only, links still tap', async () => {
+		setEnv({ pref: true, coarse: true });
+		// A failed refetch leaves the recovery freeze on for good (BUG-3697).
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const r = await mountItem();
+		expect(editBtn(r.container)).not.toBeNull();
+		const first = lastCollab();
+		const opts = prov.opts.at(-1)!;
+		expect(typeof opts.onForceRefresh).toBe('function');
+
+		vi.mocked(api.items.get).mockRejectedValueOnce(new Error('offline'));
+		opts.onForceRefresh!();
+		await settle();
+		expect(lastCollab()).toBe(first);
+		expect(first.editable).toBe(false);
+		expect(editBtn(r.container)).toBeNull();
+		linksStillTap();
 	});
 });
 
