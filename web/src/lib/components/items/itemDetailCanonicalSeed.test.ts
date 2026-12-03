@@ -57,3 +57,36 @@ describe('ItemDetail primes the canonical seed while the editor is alive (BUG-31
 		expect(after).toMatch(/ctx\.seedMd = unescapeDocLinks\(seedMd\);\s*ctx\.seedCanonical = undefined;\s*ctx\.seedFlat = undefined;\s*ctx\.legacyFlat = false;\s*collabFlusher\.prime\(ctx\);/);
 	});
 });
+
+describe('BUG-5006: snapshot reason wiring', () => {
+	it('lazy seeding is wrapped in a plain seeding guard and marks only its active context', () => {
+		expect(SCRIPT).toMatch(/let seeding = false;/);
+		expect(SCRIPT).not.toMatch(/seeding = \$state/);
+		const seed = body('queueMicrotask(() => {', '\n\t// Handle the ?new=1', 'lazy seed');
+		expect(seed).toMatch(/seeding = true;\s*try\s*\{\s*editorInstance!\.commands\.setContent\(seedMd\);/);
+		expect(seed).toMatch(/if \(ctx && activeCollabContext === ctx\) \{\s*ctx\.seededHere = true;/);
+		expect(seed).toMatch(/finally\s*\{\s*seeding = false;/);
+	});
+
+	it('handleLocalChange ignores seeding and marks the live provider context', () => {
+		const handler = body('function handleLocalChange()', '\n\t}\n', 'handleLocalChange');
+		expect(handler).toMatch(/if \(seeding\) return;/);
+		expect(handler).toMatch(/collabProvider && ctx && !ctx\.retired/);
+		expect(handler).toMatch(/collabFlusher\.noteOwed\(ctx\.itemId\)/);
+		expect(handler.indexOf('if (seeding) return;')).toBeLessThan(handler.indexOf('noteOwed'));
+	});
+
+	it('both Editor mounts deliver local changes', () => {
+		const editors = [...MARKUP.matchAll(/<Editor\s[\s\S]*?\/>/g)];
+		expect(editors).toHaveLength(2);
+		for (const [editor] of editors) expect(editor).toContain('onLocalChange={handleLocalChange}');
+	});
+
+	it('the provider marks remote content for its captured item', () => {
+		expect(SCRIPT).toMatch(/onRemoteChange:\s*\(\) => collabFlusher\.noteOwed\(itemId\)/);
+	});
+
+	it('beginOwed follows context activation and priming, using untracked pending state for this item', () => {
+		expect(SCRIPT).toMatch(/activeCollabContext = ctx;\s*primeCanonicalSeed\(\);\s*collabFlusher\.beginOwed\(itemId, untrack\(\(\) => item\?\.id === itemId && item\.content_state === 'applied_pending_flush'\)\);/);
+	});
+});
