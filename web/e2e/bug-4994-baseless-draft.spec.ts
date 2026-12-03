@@ -201,12 +201,22 @@ test.describe('BUG-4994: base-less and one-shot kept draft restore safety', () =
 		await expect(notice).toContainText('Restoring replaces the whole item and may replace changes made elsewhere.');
 		await notice.getByRole('button', { name: 'Restore it' }).click();
 
+		// The open editor's own room holds unflushed state, so the first write is
+		// refused and the existing confirmation asks before overwriting it.
+		const dialog = page.getByRole('dialog', { name: 'Unsaved edits in an open tab' });
+		await expect(dialog).toBeVisible({ timeout: 10_000 });
+		await dialog.getByRole('button', { name: 'Overwrite them' }).click();
+
 		await expect.poll(async () => (await read()).content, { timeout: SYNC_TIMEOUT }).toBe(draftText);
 
-		const restoreReq = interceptedBodies.find((r) => r.body.content === draftText);
-		expect(restoreReq, 'intercepted restore PUT/PATCH request').toBeDefined();
-		expect(restoreReq!.body.expected_seq).toBe(currentSeq);
-		expect(restoreReq!.body.refuse_pending_edits).toBe(true);
+		// The whole restore is guarded: its first write carries the seq shown and
+		// refuses pending edits; only the confirmed retry overwrites them.
+		const restores = interceptedBodies.filter((r) => r.body.content === draftText);
+		expect(restores.length, 'intercepted restore writes').toBeGreaterThanOrEqual(2);
+		expect(restores[0]!.body.expected_seq).toBe(currentSeq);
+		expect(restores[0]!.body.refuse_pending_edits).toBe(true);
+		expect(restores[1]!.body.overwrite_pending_edits).toBe(true);
+		expect(Number(restores[1]!.body.expected_seq)).toBeGreaterThanOrEqual(currentSeq);
 
 		await ctx.close();
 	});
