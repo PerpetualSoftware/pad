@@ -66,14 +66,18 @@ test('a tab killed with unconfirmed edits offers them on the next open', async (
 			return raw ? (JSON.parse(raw) as { markdown: string; baseSeq?: number }) : null;
 		}, { timeout: SYNC_TIMEOUT, message: 'the crash draft is kept while the edits are at risk' })
 		.toMatchObject({ markdown: expect.stringContaining('Typed before the crash.'), baseSeq: expect.any(Number) });
+	const kept = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), key))!) as { markdown: string };
+	expect(kept.markdown).toContain('Original body.');
+	expect(kept.markdown).toContain('Typed before the crash.');
 
 	// The tab dies: no beforeunload, no teardown flush. The browser's storage
 	// is the profile's, which a fresh context does not share, so carry it over
 	// as a real browser restart would keep it.
 	const state = await ctx.storageState();
 	await ctx.close({ runBeforeUnload: false });
-	const stored = (await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${doc.id}`, { headers: authJson(fixture) })).json()) as { content: string };
-	expect(stored.content, 'premise: the server never got the edits').not.toContain('Typed before the crash.');
+	const readBody = async () =>
+		((await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${doc.id}`, { headers: authJson(fixture) })).json()) as { content: string }).content;
+	expect(await readBody(), 'premise: the server never got the edits').not.toContain('Typed before the crash.');
 
 	const again = await (await browser.newContext({ storageState: state })).newPage();
 	await browserLogin(again);
@@ -81,6 +85,25 @@ test('a tab killed with unconfirmed edits offers them on the next open', async (
 	const notice = again.getByTestId('refused-raw-draft');
 	await expect(notice).toBeVisible({ timeout: SYNC_TIMEOUT });
 	await expect(notice).toContainText('did not reach the server');
+	await expect(notice).toContainText('Restoring replaces the whole item and may replace changes made elsewhere.');
+	await expect(notice.getByRole('button', { name: 'Copy it' })).toBeVisible();
+	await expect(notice.getByRole('button', { name: 'Restore it' })).toBeVisible();
+
+	await notice.getByRole('button', { name: 'Restore it' }).click();
+	let confirmed = false;
+	const ask = again.getByRole('dialog', { name: 'Unsaved edits in an open tab' });
+	await expect
+		.poll(
+			async () => {
+				if (!confirmed && (await ask.isVisible())) {
+					confirmed = true;
+					await ask.getByRole('button', { name: 'Overwrite them' }).click();
+				}
+				return readBody();
+			},
+			{ timeout: SYNC_TIMEOUT, message: 'restoring writes the kept crash draft back to the item' },
+		)
+		.toBe(kept.markdown);
 	await again.context().close();
 });
 

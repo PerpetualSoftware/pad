@@ -94,4 +94,29 @@ describe('RefusedRawDraftNotice: the wording and buttons match what Restore does
 		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
 		expect(names()).toEqual(['Copy it', 'Discard']);
 	});
+
+	// BUG-3854: a stale rich crash draft at unchanged seq takes the whole-body
+	// path behind an explicit warning, with Copy leading and Restore still offered.
+	it('mayReplaceElsewhere + stale base, seq unmoved (!newer, !appliesChanges): warns, Copy leads, Restore offered, no stale block', () => {
+		const p = props({ newer: false, appliesChanges: false, baseStale: true, mayReplaceElsewhere: true });
+		render(Notice, { props: p });
+		const warning = screen.getByText('Restoring replaces the whole item and may replace changes made elsewhere.');
+		expect(warning).toBeTruthy();
+		expect(warning.className).toContain('newer');
+		expect(screen.getByTestId('refused-raw-draft').textContent).toContain('did not reach the server');
+		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
+		const restore = screen.getByRole('button', { name: 'Restore it' }) as HTMLButtonElement;
+		expect(restore.disabled).toBe(false);
+		const buttons = names();
+		expect(buttons.indexOf('Copy it')).toBeLessThan(buttons.indexOf('Restore it'));
+		expect(buttons).toEqual(['Copy it', 'Restore it', 'Discard']);
+	});
+
+	it('without mayReplaceElsewhere, stale base at unchanged seq shows no elsewhere warning and Restore leads', () => {
+		const p = props({ newer: false, appliesChanges: false, baseStale: true });
+		render(Notice, { props: p });
+		expect(screen.queryByText('Restoring replaces the whole item and may replace changes made elsewhere.')).toBeNull();
+		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
+		expect(names()).toEqual(['Restore it', 'Copy it', 'Discard']);
+	});
 });

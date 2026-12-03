@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { draftEdits, applyDraftEdits, restoreEdits, MAX_DRAFT_EDITS } from './draftPatch';
+import { draftEdits, applyDraftEdits, restoreEdits, draftAppliesAsPatch, MAX_DRAFT_EDITS } from './draftPatch';
 
 const BASE = ['# Title', '', 'Paragraph one.', '', 'Paragraph two.', '', 'Paragraph three.', ''].join('\n');
 
@@ -141,6 +141,77 @@ describe('restoreEdits (BUG-3850)', () => {
 	});
 	it('otherwise the draft edits on its base', () => {
 		expect(restoreEdits({ markdown: 'A C U', baseBody: 'A C' })).toEqual(draftEdits('A C', 'A C U'));
+	});
+});
+
+// BUG-3854: a rich crash draft is marked patchOnly so a fresh, anchorable base
+// restores by anchored patch even when seq == baseSeq, while a stale base or an
+// unpatchable draft at unchanged seq falls back to whole-body restore behind an
+// explicit warning.
+describe('draftAppliesAsPatch (BUG-3854)', () => {
+	it('patchOnly at seq == baseSeq with anchorable base applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true }, 5)).toBe(true);
+	});
+
+	it('patchOnly at seq == baseSeq with empty base does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq == baseSeq with unanchorable base does not apply as a patch', () => {
+		const tall = Array(40).fill('x').join('\n') + '\n';
+		const t = tall.split('\n');
+		t[20] = 'y';
+		expect(draftAppliesAsPatch({ markdown: t.join('\n'), savedAt: 1, baseSeq: 5, baseBody: tall, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq == baseSeq over the hunk limit does not apply as a patch', () => {
+		// 150 changes spaced 20 lines apart: no context up to MAX_CONTEXT merges
+		// them, so every context gives more hunks than the server accepts.
+		const lines = Array.from({ length: 3000 }, (_, i) => `line ${i}`);
+		const base = lines.join('\n') + '\n';
+		const draft = lines.map((l, i) => (i % 20 === 0 ? l + '!' : l)).join('\n') + '\n';
+		expect(draftEdits(base, draft), 'premise: the hunk limit makes it unanchorable').toBeNull();
+		expect(draftAppliesAsPatch({ markdown: draft, savedAt: 1, baseSeq: 5, baseBody: base, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq == baseSeq with an anchor ambiguous at MAX_CONTEXT does not apply as a patch', () => {
+		const tall = Array(40).fill('x').join('\n') + '\n';
+		const t = tall.split('\n');
+		t[20] = 'y';
+		expect(draftEdits(tall, t.join('\n')), 'premise: no context anchors it uniquely').toBeNull();
+		expect(draftAppliesAsPatch({ markdown: t.join('\n'), savedAt: 1, baseSeq: 5, baseBody: tall, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('an unpatchable patchOnly draft at seq > baseSeq stays on the patch path, so restore takes the conflict notice (Copy only)', () => {
+		const d = { markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true as const };
+		expect(draftAppliesAsPatch(d, 6)).toBe(true);
+		expect(restoreEdits(d), 'no edits: applyRefusedDraftChanges sets the conflict').toBeNull();
+	});
+
+	it('patchOnly at seq > baseSeq with empty base still applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true }, 6)).toBe(true);
+	});
+
+	it('patchOnly + baseStale at seq == baseSeq does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true, baseStale: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly + baseStale at seq > baseSeq applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true, baseStale: true }, 6)).toBe(true);
+	});
+
+	it('same draft without patchOnly at seq == baseSeq does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b' }, 5)).toBe(false);
+	});
+
+	it('patchOnly with no base does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, patchOnly: true }, 5)).toBe(false);
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, patchOnly: true }, 5)).toBe(false);
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseBody: 'b', patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('without patchOnly, seq > baseSeq still applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b' }, 6)).toBe(true);
 	});
 });
 

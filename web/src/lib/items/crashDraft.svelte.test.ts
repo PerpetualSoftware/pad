@@ -249,6 +249,73 @@ describe('crash drafts (TASK-3606)', () => {
 		h.tick();
 		expect(n).toBe(2);
 	});
+
+	it('BUG-3854: patchOnly is stored and read back, and omitted when not true', () => {
+		const h = harness({ snapshot: () => ({ markdown: 'A U', baseSeq: 4, baseBody: 'A', patchOnly: true }) });
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')).toEqual({
+			markdown: 'A U',
+			savedAt: expect.any(Number),
+			keeper: expect.any(String),
+			baseSeq: 4,
+			baseBody: 'A',
+			patchOnly: true,
+		});
+
+		localStorage.clear();
+		const g = harness({ snapshot: () => ({ markdown: 'A U', baseSeq: 4, baseBody: 'A', patchOnly: false }) });
+		g.tick();
+		expect(readRefusedRawDraft('u1', 'i1')).toEqual({
+			markdown: 'A U',
+			savedAt: expect.any(Number),
+			keeper: expect.any(String),
+			baseSeq: 4,
+			baseBody: 'A',
+		});
+	});
+
+	it('BUG-3854: onSent stale rewrite keeps patchOnly', () => {
+		let fire: () => void = () => {};
+		const h = harness({
+			snapshot: () => ({ markdown: 'A U', baseSeq: 4, baseBody: 'A', patchOnly: true }),
+			onSent: (fn) => ((fire = fn), () => {}),
+		});
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')).toMatchObject({ markdown: 'A U', baseSeq: 4, baseBody: 'A', patchOnly: true });
+		fire();
+		expect(readRefusedRawDraft('u1', 'i1')).toEqual({
+			markdown: 'A U',
+			savedAt: expect.any(Number),
+			keeper: expect.any(String),
+			baseSeq: 4,
+			baseBody: 'A',
+			baseStale: true,
+			patchOnly: true,
+		});
+	});
+
+	it('BUG-3854: flipping only patchOnly rewrites the draft', () => {
+		let v = 1;
+		let snap: { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean; patchOnly?: boolean } = {
+			markdown: 'A U',
+			baseSeq: 4,
+			baseBody: 'A',
+		};
+		const h = harness({ version: () => v, snapshot: () => snap });
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.patchOnly).toBeUndefined();
+		v = 2;
+		snap = { markdown: 'A U', baseSeq: 4, baseBody: 'A', patchOnly: true };
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')).toEqual({
+			markdown: 'A U',
+			savedAt: expect.any(Number),
+			keeper: expect.any(String),
+			baseSeq: 4,
+			baseBody: 'A',
+			patchOnly: true,
+		});
+	});
 });
 
 // BUG-3863: the pane holds a shown draft unless a live keeper
