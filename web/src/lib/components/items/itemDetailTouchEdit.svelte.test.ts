@@ -101,20 +101,26 @@ const gate = vi.hoisted(() => ({ canEdit: true }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
 	workspaceStore: { canEditItem: () => gate.canEdit, get isOwner() { return gate.canEdit; }, setCurrent: vi.fn(async () => {}) },
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
-	authStore: {
-		get identityEpoch() { return 0; },
-		get userId() { return 'u1'; },
-		get user() { return { id: 'u1', name: 'A' }; },
-		get authenticated() { return true; },
-		identityFence: () => () => true,
-		onIdentityChange: () => () => {},
-	},
-}));
+// The signed-in user is reactive the way authStore's session is, so a test can
+// switch identity under a mounted item.
+vi.mock('$lib/stores/auth.svelte', async () => {
+	const { SvelteMap } = await import('svelte/reactivity');
+	fake.signal ??= new SvelteMap<string, number>();
+	return {
+		authStore: {
+			get identityEpoch() { return 0; },
+			get userId() { fake.signal!.get('v'); return fake.userId; },
+			get user() { fake.signal!.get('v'); return { id: fake.userId, name: 'A' }; },
+			get authenticated() { return true; },
+			identityFence: () => () => true,
+			onIdentityChange: () => () => {},
+		},
+	};
+});
 
-// The two inputs of the read-mode decision, reactive the way the real stores are.
+// The inputs of the read-mode decision, reactive the way the real stores are.
 const fake = vi.hoisted(() => ({
-	pref: false, coarse: false,
+	pref: false, coarse: false, userId: 'u1',
 	signal: null as null | { set(k: string, v: number): unknown; get(k: string): unknown }, n: 0,
 }));
 vi.mock('$lib/stores/touchEditSetting.svelte', async () => {
@@ -135,9 +141,10 @@ vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => {
 		},
 	};
 });
-function setEnv(env: { pref?: boolean; coarse?: boolean }) {
+function setEnv(env: { pref?: boolean; coarse?: boolean; userId?: string }) {
 	if (env.pref !== undefined) fake.pref = env.pref;
 	if (env.coarse !== undefined) fake.coarse = env.coarse;
+	if (env.userId !== undefined) fake.userId = env.userId;
 	fake.signal!.set('v', ++fake.n);
 	flushSync();
 }
@@ -203,6 +210,7 @@ beforeEach(() => {
 	gate.canEdit = true;
 	fake.pref = false;
 	fake.coarse = false;
+	fake.userId = 'u1';
 	nav.goto.mockClear();
 });
 afterEach(() => {
@@ -305,6 +313,26 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		await settle();
 		await waitFor(() => expect(lastCollab().editable).toBe(false));
 		expect(editBtn(r.container)).toHaveTextContent('Edit');
+	});
+
+	it('a different signed-in user on the same item finds the body locked again', async () => {
+		setEnv({ pref: true, coarse: true, userId: 'userA' });
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		const first = lastCollab();
+		expect(first.editable).toBe(true);
+		expect(editBtn(r.container)).toHaveTextContent('Done');
+
+		// The identity switches while the same item stays mounted.
+		setEnv({ userId: 'userB' });
+		await settle();
+		expect(lastCollab()).toBe(first);
+		expect(first.editable).toBe(false);
+		expect(typeof first.onReadonlyLinkTap).toBe('function');
+		expect(probes(r.container)).toEqual([]);
+		expect(editBtn(r.container)).toHaveTextContent('Edit');
+		expect(editBtn(r.container)).toHaveAttribute('aria-pressed', 'false');
 	});
 
 	it('turning the preference off, or leaving a coarse pointer, unlocks and removes the button live', async () => {

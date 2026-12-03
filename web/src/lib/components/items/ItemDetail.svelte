@@ -847,14 +847,19 @@
 	// The item the touch-device Edit button last unlocked (TASK-4988), by id, so
 	// a different item is locked again without anything having to clear it. The
 	// reset below also drops it on a switch and back, which the compare alone
-	// would not (A unlocked, then B, then A again).
+	// would not (A unlocked, then B, then A again), and when the signed-in user
+	// changes under the same mounted item, so a new user never inherits the
+	// previous user's unlock.
 	let bodyUnlockedFor = $state<string | null>(null);
-	// Plain `let` edge tracker: the effect below must not read bodyUnlockedFor.
+	// Plain `let` edge trackers: the effect below must not read bodyUnlockedFor.
 	let lastLockItemId: string | undefined;
+	let lastLockUserId: string | undefined;
 	$effect(() => {
 		const id = item?.id;
-		if (id === lastLockItemId) return;
+		const userId = authStore.userId;
+		if (id === lastLockItemId && userId === lastLockUserId) return;
 		lastLockItemId = id;
+		lastLockUserId = userId;
 		untrack(() => {
 			bodyUnlockedFor = null;
 		});
