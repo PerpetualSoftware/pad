@@ -12,6 +12,7 @@
     "role": "<string>",
     "timezone": null,
     "totp_enabled": false,
+    "touch_edit_button": false,
     "username": "<string>"
   },
   "workspace_path": "<string>"

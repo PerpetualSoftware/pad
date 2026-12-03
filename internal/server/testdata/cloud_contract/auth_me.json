@@ -14,6 +14,7 @@
   "stripe_customer_id": "<string>",
   "timezone": null,
   "totp_enabled": false,
+  "touch_edit_button": false,
   "updated_at": "<string>",
   "username": "<string>"
 }
