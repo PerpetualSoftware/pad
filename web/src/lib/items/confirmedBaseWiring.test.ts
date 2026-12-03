@@ -60,6 +60,12 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 		expect(src).not.toContain('function draftAppliesAsPatch');
 	});
 
+	it('BUG-3854: mayReplaceElsewhere binding requires patchOnly, baseStale and !draftAppliesAsPatch', () => {
+		expect(src).toMatch(
+			/mayReplaceElsewhere=\{refusedDraft\.patchOnly === true && refusedDraft\.baseStale === true && !draftAppliesAsPatch\(refusedDraft, item\?\.seq \?\? 0\)\}/,
+		);
+	});
+
 	it('the tracker reads the remote-only counter, and restore goes through restoreEdits', () => {
 		expect(trackerBody).toContain('remoteVersion: () => collabProvider?.remoteDocVersion ?? 0,');
 		expect(trackerBody).toContain('sentVersion: () => collabProvider?.localSentVersion ?? 0,');

@@ -37,6 +37,12 @@
 		 * newer edits, so Restore is not offered and Copy leads (TASK-3856).
 		 */
 		baseStale?: boolean;
+		/**
+		 * A rich crash draft whose base may lack writes this tab never received
+		 * (BUG-3854): Restore replaces the whole item, so Copy leads and the
+		 * notice warns before restoring.
+		 */
+		mayReplaceElsewhere?: boolean;
 	}
 
 	let {
@@ -49,11 +55,12 @@
 		appliesChanges = false,
 		conflict = null,
 		restoreBlocked = null,
-		baseStale = false
+		baseStale = false,
+		mayReplaceElsewhere = false
 	}: Props = $props();
 
-	let cannotApply = $derived(conflict === null && appliesChanges && baseStale);
-	let copyLeads = $derived(conflict !== null || restoreBlocked !== null || (newer && !appliesChanges));
+	let cannotApply = $derived(conflict === null && newer && appliesChanges && baseStale);
+	let copyLeads = $derived(conflict !== null || restoreBlocked !== null || (newer && !appliesChanges) || mayReplaceElsewhere);
 
 	let when = $derived(new Date(savedAt).toLocaleString());
 </script>
@@ -79,6 +86,8 @@
 			This item changed after these edits were made, and your changes can't be told apart from the newer ones, so
 			they can't be applied by themselves. Copy your text and re-apply them by hand.
 		</p>
+	{:else if mayReplaceElsewhere}
+		<p class="newer">Restoring replaces the whole item and may replace changes made elsewhere.</p>
 	{:else if newer && appliesChanges}
 		<p class="newer">This item changed after these edits were made; restoring applies only your changes and keeps the newer version.</p>
 	{:else if newer}

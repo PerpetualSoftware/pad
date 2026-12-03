@@ -140,9 +140,11 @@ export function restoreEdits(d: { markdown: string; baseBody: string; baseStale?
 
 /**
  * Whether a kept draft restores by anchored patch rather than replacing the
- * whole body (TASK-3607, BUG-3854). Rich crash drafts set `patchOnly` so they
- * never fall back to whole-body replacement even when `seq == baseSeq`.
+ * whole body (TASK-3607, BUG-3854). Rich crash drafts set `patchOnly` so a
+ * fresh base still patches even when `seq == baseSeq`; a stale base at an
+ * unchanged seq falls back to whole-body replacement behind an explicit
+ * warning, while `seq > baseSeq` always stays on the patch path.
  */
 export function draftAppliesAsPatch(d: RefusedRawDraft, seq: number): d is RefusedRawDraft & { baseSeq: number; baseBody: string } {
-	return d.baseSeq !== undefined && d.baseBody !== undefined && (seq > d.baseSeq || d.patchOnly === true);
+	return d.baseSeq !== undefined && d.baseBody !== undefined && (seq > d.baseSeq || (d.patchOnly === true && d.baseStale !== true));
 }

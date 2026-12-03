@@ -231,9 +231,10 @@ test('BUG-3854: patchOnly draft at seq == baseSeq after P issues a patch POST an
 	await ctx.close();
 });
 
-// BUG-3854: a stale patchOnly draft at unchanged seq never takes the whole-body
-// path: the notice shows the stale message with Copy only and nothing is written.
-test('BUG-3854: stale patchOnly draft at unchanged seq shows stale notice with no Restore and writes nothing', async ({ browser, fixture, request }, testInfo) => {
+// BUG-3854: a stale patchOnly draft at unchanged seq takes the whole-body path
+// behind an explicit warning: Copy and Restore are offered, opening writes
+// nothing, and clicking Restore writes the draft markdown.
+test('BUG-3854: stale patchOnly draft at unchanged seq warns, offers Copy and Restore, writes nothing on open, and restores whole on click', async ({ browser, fixture, request }, testInfo) => {
 	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough for a restore flow');
 	test.setTimeout(120_000);
 	const { id, ref, base, key, headers } = await setUp(request, fixture, `BUG-3854 stale patchOnly ${Date.now()}`);
@@ -248,10 +249,29 @@ test('BUG-3854: stale patchOnly draft at unchanged seq shows stale notice with n
 
 	const { ctx, page } = await openWithDraft(browser, fixture, ref, key, draft);
 	const notice = page.getByTestId('refused-raw-draft');
-	await expect(notice.getByTestId('refused-raw-draft-stale')).toBeVisible();
-	await expect(notice.getByRole('button', { name: 'Restore it' })).toHaveCount(0);
+	await expect(notice).toBeVisible();
+	await expect(notice).toContainText('Restoring replaces the whole item and may replace changes made elsewhere.');
+	await expect(notice.getByTestId('refused-raw-draft-stale')).toHaveCount(0);
 	await expect(notice.getByRole('button', { name: 'Copy it' })).toBeVisible();
-	const stored = (await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as { content: string };
-	expect(stored.content, 'nothing written: body is byte-identical to before').toBe(base.content);
+	await expect(notice.getByRole('button', { name: 'Restore it' })).toBeVisible();
+	const readBody = async () =>
+		((await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as { content: string }).content;
+	expect(await readBody(), 'nothing written by opening: body is byte-identical to before').toBe(base.content);
+
+	await notice.getByRole('button', { name: 'Restore it' }).click();
+	let confirmed = false;
+	const ask = page.getByRole('dialog', { name: 'Unsaved edits in an open tab' });
+	await expect
+		.poll(
+			async () => {
+				if (!confirmed && (await ask.isVisible())) {
+					confirmed = true;
+					await ask.getByRole('button', { name: 'Overwrite them' }).click();
+				}
+				return readBody();
+			},
+			{ timeout: SYNC_TIMEOUT, message: 'restoring writes the kept draft markdown back to the item' },
+		)
+		.toBe(draft.markdown);
 	await ctx.close();
 });

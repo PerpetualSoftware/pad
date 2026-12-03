@@ -95,14 +95,28 @@ describe('RefusedRawDraftNotice: the wording and buttons match what Restore does
 		expect(names()).toEqual(['Copy it', 'Discard']);
 	});
 
-	// BUG-3854: a patchOnly rich draft whose base is stale still cannot be
-	// applied when seq has not moved (newer is false).
-	it('stale base, appliesChanges with seq unmoved (!newer): shows stale notice with no Restore button', () => {
-		const p = props({ newer: false, appliesChanges: true, baseStale: true });
+	// BUG-3854: a stale rich crash draft at unchanged seq takes the whole-body
+	// path behind an explicit warning, with Copy leading and Restore still offered.
+	it('mayReplaceElsewhere + stale base, seq unmoved (!newer, !appliesChanges): warns, Copy leads, Restore offered, no stale block', () => {
+		const p = props({ newer: false, appliesChanges: false, baseStale: true, mayReplaceElsewhere: true });
 		render(Notice, { props: p });
-		expect(screen.getByTestId('refused-raw-draft-stale').textContent).toContain("can't be applied by themselves");
-		expect(screen.getByTestId('refused-raw-draft').textContent).toContain('may not all have reached the server');
-		expect(screen.queryByRole('button', { name: 'Restore it' })).toBeNull();
-		expect(names()).toEqual(['Copy it', 'Discard']);
+		const warning = screen.getByText('Restoring replaces the whole item and may replace changes made elsewhere.');
+		expect(warning).toBeTruthy();
+		expect(warning.className).toContain('newer');
+		expect(screen.getByTestId('refused-raw-draft').textContent).toContain('did not reach the server');
+		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
+		const restore = screen.getByRole('button', { name: 'Restore it' }) as HTMLButtonElement;
+		expect(restore.disabled).toBe(false);
+		const buttons = names();
+		expect(buttons.indexOf('Copy it')).toBeLessThan(buttons.indexOf('Restore it'));
+		expect(buttons).toEqual(['Copy it', 'Restore it', 'Discard']);
+	});
+
+	it('without mayReplaceElsewhere, stale base at unchanged seq shows no elsewhere warning and Restore leads', () => {
+		const p = props({ newer: false, appliesChanges: false, baseStale: true });
+		render(Notice, { props: p });
+		expect(screen.queryByText('Restoring replaces the whole item and may replace changes made elsewhere.')).toBeNull();
+		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
+		expect(names()).toEqual(['Restore it', 'Copy it', 'Discard']);
 	});
 });

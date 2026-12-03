@@ -144,11 +144,20 @@ describe('restoreEdits (BUG-3850)', () => {
 	});
 });
 
-// BUG-3854: a rich crash draft is marked patchOnly so it never takes the
-// whole-body path, even when seq == baseSeq.
+// BUG-3854: a rich crash draft is marked patchOnly so a fresh base restores
+// by anchored patch even when seq == baseSeq, while a stale base at unchanged
+// seq falls back to whole-body restore behind an explicit warning.
 describe('draftAppliesAsPatch (BUG-3854)', () => {
 	it('patchOnly at seq == baseSeq applies as a patch', () => {
 		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true }, 5)).toBe(true);
+	});
+
+	it('patchOnly + baseStale at seq == baseSeq does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true, baseStale: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly + baseStale at seq > baseSeq applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true, baseStale: true }, 6)).toBe(true);
 	});
 
 	it('same draft without patchOnly at seq == baseSeq does not apply as a patch', () => {
