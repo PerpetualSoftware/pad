@@ -22,6 +22,8 @@ const SENT_MAX = 8;
 
 export interface RawBaseTracker {
 	readonly current: RawBase | null;
+	/** A send may have landed since this base was confirmed (BUG-4995). */
+	readonly sentSinceBase: boolean;
 	/** Entering raw mode: the text the editor starts from, at the row's seq then. */
 	seed(seq: number, shown: string): void;
 	/** An edit: sets the base only if none is held (raw entered without a seed). */
@@ -39,31 +41,50 @@ export interface RawBaseTracker {
 export function createRawBase(): RawBaseTracker {
 	let base: RawBase | null = null;
 	let sent: string[] = [];
+	let sentSinceBase = false;
 	return {
 		get current() {
 			return base;
 		},
+		get sentSinceBase() {
+			return sentSinceBase;
+		},
 		seed(seq, shown) {
 			base = { seq, content: shown };
 			sent = [];
+			sentSinceBase = false;
 		},
 		noteEdit(seq, shown) {
 			if (base === null) base = { seq, content: shown };
 		},
 		noteSent(text) {
+			sentSinceBase = true;
 			sent = [...sent.filter((t) => t !== text), text].slice(-SENT_MAX);
 		},
 		landed(seq, landedText) {
 			base = { seq, content: landedText };
+			// Earlier sends carry expected_seq < seq and can no longer land.
+			sentSinceBase = false;
 		},
 		reset() {
 			base = null;
 			sent = [];
+			sentSinceBase = false;
 		},
 		ownTexts() {
 			return base ? [base.content, ...sent] : [...sent];
 		},
 	};
+}
+
+/** The raw crash draft's actual edit base, never a row/local-body mixture. */
+export function rawCrashDraftBase(
+	t: Pick<RawBaseTracker, 'current' | 'sentSinceBase'>,
+	row: { seq: number; content: string },
+): { baseSeq: number; baseBody: string; baseStale?: true; patchOnly?: true } {
+	const current = t.current;
+	if (current === null) return { baseSeq: row.seq, baseBody: row.content, baseStale: true, patchOnly: true };
+	return { baseSeq: current.seq, baseBody: current.content, ...(t.sentSinceBase ? { baseStale: true as const } : {}) };
 }
 
 /**

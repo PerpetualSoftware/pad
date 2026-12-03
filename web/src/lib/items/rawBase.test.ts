@@ -1,5 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { createRawBase, isOwnBody } from './rawBase';
+import { createRawBase, isOwnBody, rawCrashDraftBase } from './rawBase';
+
+describe('sentSinceBase (BUG-4995)', () => {
+	it('is false initially, true after send and edit, and false after landed, seed, and reset', () => {
+		const b = createRawBase();
+		expect(b.sentSinceBase).toBe(false);
+		b.seed(4, 'A');
+		b.noteSent('A U');
+		expect(b.sentSinceBase).toBe(true);
+		b.noteEdit(5, 'other');
+		expect(b.sentSinceBase).toBe(true);
+		b.landed(5, 'A U');
+		expect(b.sentSinceBase).toBe(false);
+		b.noteSent('A U V');
+		b.seed(6, 'new seed');
+		expect(b.sentSinceBase).toBe(false);
+		b.noteSent('new seed U');
+		b.reset();
+		expect(b.sentSinceBase).toBe(false);
+	});
+});
+
+describe('rawCrashDraftBase (BUG-4995)', () => {
+	it('uses the frozen raw pair even when the row advanced, without flags', () => {
+		const b = createRawBase();
+		b.seed(5, 'B0');
+		expect(rawCrashDraftBase(b, { seq: 7, content: 'B0+X' })).toEqual({ baseSeq: 5, baseBody: 'B0' });
+	});
+	it('a send marks the base stale without patchOnly', () => {
+		const b = createRawBase();
+		b.seed(5, 'B0');
+		b.noteSent('B0+U');
+		expect(rawCrashDraftBase(b, { seq: 7, content: 'B0+X' })).toEqual({ baseSeq: 5, baseBody: 'B0', baseStale: true });
+	});
+	it('a null base uses the row with baseStale and patchOnly', () => {
+		expect(rawCrashDraftBase(createRawBase(), { seq: 7, content: 'B0+X' }))
+			.toEqual({ baseSeq: 7, baseBody: 'B0+X', baseStale: true, patchOnly: true });
+	});
+});
 
 describe('raw editor base (BUG-3540)', () => {
 	it('the first edit of a burst freezes the base; later edits do not move it', () => {
