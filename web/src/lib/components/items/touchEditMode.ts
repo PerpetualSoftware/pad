@@ -1,13 +1,16 @@
-// Pure decisions behind the touch-device Edit button (TASK-4988), factored out
-// of `ItemDetail.svelte` so they are unit-testable without mounting it.
+// Pure decisions behind the touch-device Edit mode (TASK-4988 / TASK-4990),
+// factored out of `ItemDetail.svelte` so they are unit-testable without
+// mounting it.
 //
-// Two questions live here:
+// Four questions live here:
 //
 //  1. Is the item body held read-only right now? (`computeBodyReadMode`)
-//  2. A finger tapped a link in a read-only body: what, if anything, opens?
+//  2. Is the floating Edit/Done button shown? (`showBodyEditFab`)
+//  3. Do two taps complete a double-tap? (`isDoubleTap`)
+//  4. A finger tapped a link in a read-only body: what, if anything, opens?
 //     (`planReadonlyLinkTap`)
 //
-// The second is a security surface: the href is author-controlled markdown. It
+// The last is a security surface: the href is author-controlled markdown. It
 // is decided by the PARSED URL, never by a string prefix, and only http(s),
 // mailto: and this app's own routes are ever opened.
 
@@ -34,6 +37,89 @@ export interface BodyReadModeInput {
  */
 export function computeBodyReadMode({ pref, coarse, canEdit, rawMode, unlocked }: BodyReadModeInput): boolean {
 	return pref && coarse && canEdit && !rawMode && !unlocked;
+}
+
+export interface BodyEditFabInput {
+	/** The user chose the Edit button (the server-stored preference). */
+	pref: boolean;
+	/** The device's PRIMARY pointer is coarse (a finger), not merely a touchscreen. */
+	coarse: boolean;
+	/** The caller may edit this item. A viewer's body is always read-only already. */
+	canEdit: boolean;
+	/** The raw markdown editor is showing; it has its own editing surface. */
+	rawMode: boolean;
+	/** The editor is frozen while peeking from the other side of a split pane. */
+	peeking: boolean;
+	/** The editor is held read-only by a collab recovery freeze. */
+	recoveryFrozen: boolean;
+	/** The Chat surface is currently open over the page. */
+	chatOpen: boolean;
+}
+
+/**
+ * The floating Edit/Done button is shown. Same gate as the old band button,
+ * plus: not while the Chat surface is open.
+ */
+export function showBodyEditFab({
+	pref,
+	coarse,
+	canEdit,
+	rawMode,
+	peeking,
+	recoveryFrozen,
+	chatOpen,
+}: BodyEditFabInput): boolean {
+	return pref && coarse && canEdit && !rawMode && !peeking && !recoveryFrozen && !chatOpen;
+}
+
+export interface TapPoint {
+	t: number;
+	x: number;
+	y: number;
+}
+
+/**
+ * How far below the top of the visible body the Edit button puts the caret:
+ * clear of the sticky top bar, on the first line a reader can see.
+ */
+export const EDIT_CARET_INSET_PX = 72;
+
+/**
+ * Where the floating Edit button puts the caret, in client coordinates: the
+ * first body text in view (the horizontal centre, EDIT_CARET_INSET_PX under
+ * whichever is lower, the body's top or the screen's). The caller resolves it
+ * with `posAtCoords` and focuses WITHOUT scrolling, so a reader deep in the
+ * body stays where they are; `focus()` alone restores the start of the
+ * document and scrolls to it. Null when that point is not on the body (the
+ * body starts below the fold, has scrolled away above, or is not laid out):
+ * the caller then focuses as before.
+ */
+export function editCaretPoint(
+	rect: { left: number; top: number; width: number; bottom: number },
+	viewportHeight: number
+): { left: number; top: number } | null {
+	if (!(rect.width > 0)) return null;
+	const top = Math.max(rect.top, 0) + EDIT_CARET_INSET_PX;
+	if (top >= Math.min(rect.bottom, viewportHeight)) return null;
+	return { left: rect.left + rect.width / 2, top };
+}
+
+export const DOUBLE_TAP_MS = 350;
+export const DOUBLE_TAP_PX = 24;
+
+/**
+ * `next` completes a double tap begun by `prev`: at most DOUBLE_TAP_MS later
+ * (inclusive) and within DOUBLE_TAP_PX (inclusive, Euclidean) of it. A null
+ * prev, a negative interval, or anything outside either bound is not a double
+ * tap.
+ */
+export function isDoubleTap(prev: TapPoint | null, next: TapPoint): boolean {
+	if (!prev) return false;
+	const dt = next.t - prev.t;
+	if (!(dt >= 0 && dt <= DOUBLE_TAP_MS)) return false;
+	const dx = next.x - prev.x;
+	const dy = next.y - prev.y;
+	return dx * dx + dy * dy <= DOUBLE_TAP_PX * DOUBLE_TAP_PX;
 }
 
 /**

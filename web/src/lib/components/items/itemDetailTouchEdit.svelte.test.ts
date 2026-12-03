@@ -1,16 +1,19 @@
 /**
- * TASK-4988: the touch-device Edit button, wired through the real ItemDetail.
+ * TASK-4988 / TASK-4990: the touch-device floating Edit button and double-tap
+ * to edit, wired through the real ItemDetail.
  *
  * With the preference on and a coarse primary pointer, an editor's item body
  * is read-only (the collab Editor's `editable` goes false through the reactive
- * freeze: the SAME editor, no remount) until Edit is tapped; Done locks it
- * again; another item re-locks it. The bubble menu and link popover are not
- * mounted while it is locked. A viewer (no edit permission) gets neither the
- * button nor the popover, only a single-tap link.
+ * freeze: the SAME editor, no remount) until the floating Edit button is tapped
+ * or the body is double-tapped; Done locks it again; another item re-locks it.
+ * The bubble menu and link popover are not mounted while it is locked. A viewer
+ * (no edit permission) gets neither the button nor the popover, only a
+ * single-tap link.
  *
  * Same stubs as itemDetailCollabFlushCursor: the Editor records its props and
- * the provider is synced, so the collab branch mounts. The viewport and the
- * preference are driven through reactive fakes, the way the real stores are.
+ * the provider is synced, so the collab branch mounts. The viewport, chat
+ * surface, keyboard fit box and preference are driven through reactive fakes,
+ * the way the real stores are.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/svelte';
@@ -122,10 +125,15 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 	};
 });
 
-// The inputs of the read-mode decision, reactive the way the real stores are.
+// The inputs of the read-mode / FAB decision, reactive the way the real stores are.
 const fake = vi.hoisted(() => ({
-	pref: false, coarse: false, userId: 'u1',
-	signal: null as null | { set(k: string, v: number): unknown; get(k: string): unknown }, n: 0,
+	pref: false,
+	coarse: false,
+	userId: 'u1',
+	chatOpen: false,
+	fitBox: null as { top: number; height: number } | null,
+	signal: null as null | { set(k: string, v: number): unknown; get(k: string): unknown },
+	n: 0,
 }));
 vi.mock('$lib/stores/touchEditSetting.svelte', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
@@ -145,10 +153,47 @@ vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => {
 		},
 	};
 });
-function setEnv(env: { pref?: boolean; coarse?: boolean; userId?: string }) {
+vi.mock('$lib/stores/chatSurface.svelte', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('$lib/stores/chatSurface.svelte')>();
+	const { SvelteMap } = await import('svelte/reactivity');
+	fake.signal ??= new SvelteMap<string, number>();
+	return {
+		...actual,
+		chatSurface: Object.create(actual.chatSurface, {
+			isOpen: {
+				enumerable: true,
+				get() {
+					fake.signal!.get('v');
+					return fake.chatOpen;
+				},
+			},
+		}),
+	};
+});
+vi.mock('$lib/chat/viewportOwner.svelte', async () => {
+	const { SvelteMap } = await import('svelte/reactivity');
+	fake.signal ??= new SvelteMap<string, number>();
+	return {
+		useViewportFit: () => ({
+			get box() {
+				fake.signal!.get('v');
+				return fake.fitBox;
+			},
+		}),
+	};
+});
+function setEnv(env: {
+	pref?: boolean;
+	coarse?: boolean;
+	userId?: string;
+	chatOpen?: boolean;
+	fitBox?: { top: number; height: number } | null;
+}) {
 	if (env.pref !== undefined) fake.pref = env.pref;
 	if (env.coarse !== undefined) fake.coarse = env.coarse;
 	if (env.userId !== undefined) fake.userId = env.userId;
+	if (env.chatOpen !== undefined) fake.chatOpen = env.chatOpen;
+	if (env.fitBox !== undefined) fake.fitBox = env.fitBox;
 	fake.signal!.set('v', ++fake.n);
 	flushSync();
 }
@@ -181,9 +226,12 @@ const fakeEditor = () => ({
 	isEditable: true,
 	storage: { markdown: { getMarkdown: () => 'body' } },
 	commands: { setContent() {}, focus: vi.fn(), blur: vi.fn() },
+	// The view the host reads to place the Edit caret; set before mounting.
+	view: nextView,
 	on() {},
 	off() {},
 });
+let nextView: unknown = undefined;
 let editors: ReturnType<typeof fakeEditor>[] = [];
 
 /** Every Editor mount since the test began, collab (`ydoc`) or viewer (not). */
@@ -207,16 +255,23 @@ async function mountItem(over: Props = {}) {
 }
 
 const probes = (c: HTMLElement) => Array.from(c.querySelectorAll('[data-probe]')).map((n) => n.getAttribute('data-probe'));
-const editBtn = (c: HTMLElement) => within(c).queryByRole('button', { name: /^(Edit|Done)$/ });
+const fabEl = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('[data-body-edit-fab]');
+const editBtn = (c: HTMLElement) => {
+	const btn = within(c).queryByRole('button', { name: /^(Edit|Done)$/ });
+	return btn && btn.hasAttribute('data-body-edit-fab') ? btn : null;
+};
 
 beforeEach(() => {
 	(globalThis as { __stubProps?: Props[] }).__stubProps = [];
 	editors = [];
+	nextView = undefined;
 	prov.opts = [];
 	gate.canEdit = true;
 	fake.pref = false;
 	fake.coarse = false;
 	fake.userId = 'u1';
+	fake.chatOpen = false;
+	fake.fitBox = null;
 	nav.goto.mockClear();
 });
 afterEach(() => {
@@ -231,7 +286,10 @@ describe('the default is unchanged (TASK-4988)', () => {
 		const r = await mountItem();
 		expect(lastCollab().editable).toBe(true);
 		expect(lastCollab().onReadonlyLinkTap).toBeUndefined();
+		expect(lastCollab().onReadonlyDoubleTap).toBeUndefined();
 		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
+		expect(r.container.querySelector('.body-edit-btn')).toBeNull();
 		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
 	});
 
@@ -240,33 +298,45 @@ describe('the default is unchanged (TASK-4988)', () => {
 		const r = await mountItem();
 		expect(lastCollab().editable).toBe(true);
 		expect(lastCollab().onReadonlyLinkTap).toBeUndefined();
+		expect(lastCollab().onReadonlyDoubleTap).toBeUndefined();
 		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
+		expect(r.container.querySelector('.body-edit-btn')).toBeNull();
 		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
 	});
 });
 
-describe('the Edit button (preference on, coarse pointer, editor)', () => {
-	it('locks the body, hides the popovers and shows Edit in the action band, before the star', async () => {
+describe('the floating Edit button and double-tap (preference on, coarse pointer, editor)', () => {
+	it('locks the body, hides the popovers and shows the floating Edit button (none in the action band)', async () => {
 		setEnv({ pref: true, coarse: true });
 		const r = await mountItem();
 		expect(lastCollab().editable).toBe(false);
 		expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+		expect(typeof lastCollab().onReadonlyDoubleTap).toBe('function');
 		expect(probes(r.container)).toEqual([]);
 		const btn = editBtn(r.container)!;
 		expect(btn).not.toBeNull();
-		expect(btn).toHaveTextContent('Edit');
-		expect(btn).toHaveAttribute('aria-pressed', 'false');
-		expect(btn).toHaveClass('action-btn');
-		const row = r.container.querySelector('.meta-actions')!;
-		expect(btn.parentElement).toBe(row);
-		expect(btn.nextElementSibling).toHaveClass('star-btn');
+		expect(btn).toBe(fabEl(r.container));
+		expect(btn).toHaveAttribute('aria-label', 'Edit');
+		expect(btn).toHaveClass('body-edit-fab');
+		expect(r.container.querySelector('.body-edit-btn')).toBeNull();
+		const row = r.container.querySelector<HTMLElement>('.meta-actions')!;
+		expect(within(row).queryByRole('button', { name: /^(Edit|Done)$/ })).toBeNull();
 	});
 
-	it('Edit unlocks the SAME editor (no remount), brings the popovers back, and never focuses', async () => {
+	it('Edit unlocks the SAME editor (no remount), brings the popovers back, and focuses the editor', async () => {
 		setEnv({ pref: true, coarse: true });
 		const r = await mountItem();
 		const mountsBefore = collabEditors().length;
 		const first = lastCollab();
+		let editableAtFocus: unknown = undefined;
+		let probesAtFocus: (string | null)[] = [];
+		for (const ed of editors) {
+			ed.commands.focus.mockImplementation(() => {
+				editableAtFocus = first.editable;
+				probesAtFocus = probes(r.container);
+			});
+		}
 		await fireEvent.click(editBtn(r.container)!);
 		await settle();
 		expect(lastCollab()).toBe(first);
@@ -274,12 +344,52 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		expect(first.editable).toBe(true);
 		expect(probes(r.container).sort()).toEqual(['bubble-menu', 'link-popover']);
 		const btn = editBtn(r.container)!;
-		expect(btn).toHaveTextContent('Done');
-		expect(btn).toHaveAttribute('aria-pressed', 'true');
-		// No auto-focus: the keyboard does not rise on the tap.
-		for (const ed of editors) expect(ed.commands.focus).not.toHaveBeenCalled();
-		// The tap handler goes with the lock.
+		expect(btn).toHaveAttribute('aria-label', 'Done');
+		// Focus is called once with no args, after flushSync has already updated editable and DOM.
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toHaveLength(1);
+		expect(focusCalls[0]).toEqual([]);
+		expect(editableAtFocus).toBe(true);
+		expect(probesAtFocus.sort()).toEqual(['bubble-menu', 'link-popover']);
+		// Both read-only tap handlers go with the lock.
 		expect(first.onReadonlyLinkTap).toBeUndefined();
+		expect(first.onReadonlyDoubleTap).toBeUndefined();
+	});
+
+	it('Edit from deep in the body puts the caret on the first text in view and does not scroll', async () => {
+		setEnv({ pref: true, coarse: true });
+		let editableAtResolve: unknown = undefined;
+		const posAtCoords = vi.fn((_: { left: number; top: number }) => {
+			editableAtResolve = lastCollab().editable;
+			return { pos: 42, inside: -1 };
+		});
+		nextView = {
+			dom: { getBoundingClientRect: () => ({ left: 20, top: -3000, width: 350, bottom: 4000 }) },
+			posAtCoords,
+		};
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(posAtCoords).toHaveBeenCalledTimes(1);
+		expect(posAtCoords.mock.calls[0][0]).toEqual({ left: 195, top: 72 });
+		expect(editableAtResolve).toBe(true);
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[42, { scrollIntoView: false }]]);
+	});
+
+	it('Edit with no body text in view (or posAtCoords throwing) focuses as before', async () => {
+		setEnv({ pref: true, coarse: true });
+		nextView = {
+			dom: { getBoundingClientRect: () => ({ left: 20, top: -3000, width: 350, bottom: 4000 }) },
+			posAtCoords: () => {
+				throw new Error('no layout');
+			},
+		};
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[]]);
 	});
 
 	it('Done locks it again and blurs the editor', async () => {
@@ -295,8 +405,7 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		expect(lastCollab()).toBe(first);
 		expect(first.editable).toBe(false);
 		expect(probes(r.container)).toEqual([]);
-		expect(editBtn(r.container)).toHaveTextContent('Edit');
-		expect(editBtn(r.container)).toHaveAttribute('aria-pressed', 'false');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
 		expect(editors.reduce((n, ed) => n + ed.commands.blur.mock.calls.length, 0)).toBe(1);
 	});
 
@@ -311,14 +420,39 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
 		await settle();
 		await waitFor(() => expect(lastCollab().editable).toBe(false));
-		expect(editBtn(r.container)).toHaveTextContent('Edit');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
 		expect(probes(r.container)).toEqual([]);
 
 		await r.rerender(props({ ref: 'i1' }));
 		await waitFor(() => expect(r.container.textContent).toContain('Item i1'));
 		await settle();
 		await waitFor(() => expect(lastCollab().editable).toBe(false));
-		expect(editBtn(r.container)).toHaveTextContent('Edit');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
+	});
+
+	it('no button over the loading skeleton or the error state, where no body is on screen', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(fabEl(r.container)).not.toBeNull();
+
+		// Switching to an item whose fetch has not answered: the skeleton.
+		let release: (v: unknown) => void = () => {};
+		vi.mocked(api.items.get).mockImplementationOnce(() => new Promise((res) => (release = res)));
+		await r.rerender(props({ ref: 'i2' }));
+		await settle();
+		expect(r.container.textContent).not.toContain('Item i2');
+		expect(fabEl(r.container)).toBeNull();
+		release(itemFor('i2'));
+		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
+		await settle();
+		expect(fabEl(r.container)).not.toBeNull();
+
+		// A fetch that fails: the error state.
+		vi.mocked(api.items.get).mockRejectedValueOnce(new Error('boom'));
+		await r.rerender(props({ ref: 'i3' }));
+		await settle();
+		await waitFor(() => expect(r.container.textContent).not.toContain('Item i2'));
+		expect(fabEl(r.container)).toBeNull();
 	});
 
 	it('a different signed-in user on the same item finds the body locked again', async () => {
@@ -328,7 +462,7 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		await settle();
 		const first = lastCollab();
 		expect(first.editable).toBe(true);
-		expect(editBtn(r.container)).toHaveTextContent('Done');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Done');
 
 		// The identity switches while the same item stays mounted.
 		setEnv({ userId: 'userB' });
@@ -336,9 +470,9 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		expect(lastCollab()).toBe(first);
 		expect(first.editable).toBe(false);
 		expect(typeof first.onReadonlyLinkTap).toBe('function');
+		expect(typeof first.onReadonlyDoubleTap).toBe('function');
 		expect(probes(r.container)).toEqual([]);
-		expect(editBtn(r.container)).toHaveTextContent('Edit');
-		expect(editBtn(r.container)).toHaveAttribute('aria-pressed', 'false');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
 	});
 
 	it('turning the preference off, or leaving a coarse pointer, unlocks and removes the button live', async () => {
@@ -349,6 +483,7 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		await settle();
 		expect(lastCollab().editable).toBe(true);
 		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
 		setEnv({ pref: true });
 		await settle();
 		expect(lastCollab().editable).toBe(false);
@@ -356,12 +491,90 @@ describe('the Edit button (preference on, coarse pointer, editor)', () => {
 		await settle();
 		expect(lastCollab().editable).toBe(true);
 		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
 	});
 
 	it('a locked-body link tap is the editor callback, and nothing in the body is the editable surface', async () => {
 		setEnv({ pref: true, coarse: true });
 		await mountItem();
 		expect(typeof lastCollab().onReadonlyLinkTap).toBe('function');
+	});
+
+	it('hides the floating button while Chat is open and restores it when Chat closes', async () => {
+		setEnv({ pref: true, coarse: true, chatOpen: true });
+		const r = await mountItem();
+		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
+
+		setEnv({ chatOpen: false });
+		await settle();
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
+
+		setEnv({ chatOpen: true });
+		await settle();
+		expect(editBtn(r.container)).toBeNull();
+		expect(fabEl(r.container)).toBeNull();
+
+		setEnv({ chatOpen: false });
+		await settle();
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
+	});
+
+	it('double-tap unlocks the body and focuses at the tapped document position', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		const first = lastCollab();
+		expect(typeof first.onReadonlyDoubleTap).toBe('function');
+		let editableAtFocus: unknown = undefined;
+		for (const ed of editors) {
+			ed.commands.focus.mockImplementation(() => {
+				editableAtFocus = first.editable;
+			});
+		}
+
+		(first.onReadonlyDoubleTap as (pos: number | null) => void)(7);
+		await settle();
+		expect(first.editable).toBe(true);
+		expect(editableAtFocus).toBe(true);
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Done');
+		expect(first.onReadonlyDoubleTap).toBeUndefined();
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[7]]);
+	});
+
+	it('double-tap with null position unlocks the body and calls focus(undefined)', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		const first = lastCollab();
+		expect(typeof first.onReadonlyDoubleTap).toBe('function');
+
+		(first.onReadonlyDoubleTap as (pos: number | null) => void)(null);
+		await settle();
+		expect(first.editable).toBe(true);
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Done');
+		expect(first.onReadonlyDoubleTap).toBeUndefined();
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toHaveLength(1);
+		expect(focusCalls[0][0]).toBeUndefined();
+	});
+
+	it('positions the floating button with inline top and bottom: auto while the keyboard is up', async () => {
+		setEnv({ pref: true, coarse: true, fitBox: null });
+		const r = await mountItem();
+		const btn = fabEl(r.container)!;
+		expect(btn).not.toBeNull();
+		expect(btn.style.top).toBe('');
+		expect(btn.style.bottom).toBe('');
+
+		setEnv({ fitBox: { top: 0, height: 400 } });
+		await settle();
+		expect(btn.style.top).toBe('328px');
+		expect(btn.style.bottom).toBe('auto');
+
+		setEnv({ fitBox: null });
+		await settle();
+		expect(btn.style.top).toBe('');
+		expect(btn.style.bottom).toBe('');
 	});
 });
 
@@ -385,7 +598,7 @@ describe('a frozen editor offers no Edit button (the button must be able to chan
 
 		await r.rerender(props({ peeking: false }));
 		await settle();
-		await waitFor(() => expect(editBtn(r.container)).toHaveTextContent('Edit'));
+		await waitFor(() => expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit'));
 		expect(lastCollab().editable).toBe(false);
 		linksStillTap();
 	});
@@ -403,11 +616,32 @@ describe('a frozen editor offers no Edit button (the button must be able to chan
 		const r = await mountItem();
 		await fireEvent.click(editBtn(r.container)!);
 		await settle();
-		expect(editBtn(r.container)).toHaveTextContent('Done');
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Done');
 		await r.rerender(props({ peeking: true }));
 		await settle();
 		expect(lastCollab().editable).toBe(false);
 		expect(editBtn(r.container)).toBeNull();
+	});
+
+	it('peeking: calling a previously captured onReadonlyDoubleTap does nothing', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		const captured = lastCollab().onReadonlyDoubleTap as (pos: number | null) => void;
+		expect(typeof captured).toBe('function');
+
+		await r.rerender(props({ peeking: true }));
+		await settle();
+		for (const ed of editors) ed.commands.focus.mockClear();
+
+		captured(4);
+		await settle();
+		expect(lastCollab().editable).toBe(false);
+		expect(editors.reduce((n, ed) => n + ed.commands.focus.mock.calls.length, 0)).toBe(0);
+
+		await r.rerender(props({ peeking: false }));
+		await settle();
+		expect(lastCollab().editable).toBe(false);
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
 	});
 
 	it('recovery freeze: no Edit button while the editor is held read-only, links still tap', async () => {
@@ -417,6 +651,8 @@ describe('a frozen editor offers no Edit button (the button must be able to chan
 		const r = await mountItem();
 		expect(editBtn(r.container)).not.toBeNull();
 		const first = lastCollab();
+		const captured = first.onReadonlyDoubleTap as (pos: number | null) => void;
+		expect(typeof captured).toBe('function');
 		const opts = prov.opts.at(-1)!;
 		expect(typeof opts.onForceRefresh).toBe('function');
 
@@ -427,6 +663,13 @@ describe('a frozen editor offers no Edit button (the button must be able to chan
 		expect(first.editable).toBe(false);
 		expect(editBtn(r.container)).toBeNull();
 		linksStillTap();
+
+		// Calling the captured double-tap handler while recovery-frozen does nothing.
+		for (const ed of editors) ed.commands.focus.mockClear();
+		captured(4);
+		await settle();
+		expect(first.editable).toBe(false);
+		expect(editors.reduce((n, ed) => n + ed.commands.focus.mock.calls.length, 0)).toBe(0);
 	});
 });
 
@@ -457,6 +700,7 @@ describe('viewers (no edit permission)', () => {
 			expect(r.container.querySelector('.link-popover')).toBeNull();
 			expect(lastViewer().editable).toBe(false);
 			expect(typeof lastViewer().onReadonlyLinkTap).toBe('function');
+			expect(lastViewer().onReadonlyDoubleTap).toBeUndefined();
 			expect(collabEditors().length).toBe(0);
 			cleanup();
 		}

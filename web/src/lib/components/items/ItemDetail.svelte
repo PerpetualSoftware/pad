@@ -8,6 +8,8 @@
 	import { safeString, safeText } from '$lib/fields/fieldShape';
 	import { page, navigating } from '$app/state';
 	import { tick, onMount, onDestroy, untrack } from 'svelte';
+	// Its own statement, so units that only use tick/untrack keep their reviewed hash.
+	import { flushSync } from 'svelte';
 	import { api, PadApiError, isUpdateConflictError, type ImportURLResponse } from '$lib/api/client';
 	// Its own statement, so units that only use `api` keep their reviewed hash.
 	import { isSupersededWriteError } from '$lib/api/client';
@@ -100,7 +102,10 @@
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
-	import { computeBodyReadMode, planReadonlyLinkTap } from './touchEditMode';
+	import { computeBodyReadMode, showBodyEditFab, planReadonlyLinkTap } from './touchEditMode';
+	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
+	// Its own statement, so units that only use the other helpers keep their reviewed hash.
+	import { editCaretPoint } from './touchEditMode';
 	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
 	import ContentError from '$lib/components/common/ContentError.svelte';
 	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
@@ -844,11 +849,11 @@
 	let deleting = $state(false);
 	let restoring = $state(false);
 	let rawMode = $state(false);
-	// The item the touch-device Edit button last unlocked (TASK-4988), by id, so
-	// a different item is locked again without anything having to clear it. The
-	// reset below also drops it on a switch and back, which the compare alone
-	// would not (A unlocked, then B, then A again), and when the signed-in user
-	// changes under the same mounted item, so a new user never inherits the
+	// The item the touch-device Edit mode last unlocked (TASK-4988 / TASK-4990),
+	// by id, so a different item is locked again without anything having to clear
+	// it. The reset below also drops it on a switch and back, which the compare
+	// alone would not (A unlocked, then B, then A again), and when the signed-in
+	// user changes under the same mounted item, so a new user never inherits the
 	// previous user's unlock.
 	let bodyUnlockedFor = $state<string | null>(null);
 	// Plain `let` edge trackers: the effect below must not read bodyUnlockedFor.
@@ -1165,12 +1170,13 @@
 	// (unit-tested). `peeking` defaults false → `mutationsEnabled === canEdit` for
 	// every non-host caller (byte-identical).
 	let mutationsEnabled = $derived(computeMutationsEnabled(canEdit, peeking));
-	// The touch-device Edit button (TASK-4988): with the preference on and a
-	// coarse PRIMARY pointer (viewport.isCoarsePointer, not uiStore.isTouch, so a
-	// touch laptop stays a fine-pointer device), the body is read-only until Edit
-	// is tapped for this item. It rides the editor's existing reactive freeze
-	// (`editable` below): the same editor and Y.Doc stay alive, so nothing is
-	// remounted and the document shape is untouched.
+	// Touch-device read mode (TASK-4988 / TASK-4990): with the preference on and
+	// a coarse PRIMARY pointer (viewport.isCoarsePointer, not uiStore.isTouch, so
+	// a touch laptop stays a fine-pointer device), the body is read-only until
+	// unlocked for this item via the floating Edit button or a double-tap on the
+	// body. It rides the editor's existing reactive freeze (`editable` below):
+	// the same editor and Y.Doc stay alive, so nothing is remounted and the
+	// document shape is untouched.
 	let bodyReadMode = $derived(
 		computeBodyReadMode({
 			pref: touchEditSetting.editButton,
@@ -2650,6 +2656,64 @@
 			if (!hadTabIndex) dom.removeAttribute('tabindex');
 		};
 	});
+	// The button is rendered outside the loaded-item branch (it is fixed, so it
+	// must not scroll with the body), so it repeats that branch's condition: no
+	// button over the skeleton or the error state, where `item` can still be
+	// the previous one and no body is on screen.
+	let bodyOnScreen = $derived(!loading && !routePending && !error && !!item && !!collection);
+	let showFab = $derived(
+		bodyOnScreen &&
+		showBodyEditFab({
+			pref: touchEditSetting.editButton,
+			coarse: viewport.isCoarsePointer,
+			canEdit,
+			rawMode,
+			peeking,
+			recoveryFrozen,
+			chatOpen: chatSurface.isOpen
+		})
+	);
+	const viewportFit = useViewportFit();
+	let fabTop = $derived(
+		viewportFit.box ? `${Math.max(8, viewportFit.box.top + viewportFit.box.height - 56 - 16)}px` : null
+	);
+
+	function onFabClick() {
+		if (!item) return;
+		if (bodyReadMode) {
+			const id = item.id;
+			flushSync(() => {
+				bodyUnlockedFor = id;
+			});
+			// Caret on the first text in view, without scrolling: focus() alone
+			// restores the start of the document and scrolls a reader deep in
+			// the body back to the top.
+			const view = editorInstance?.view;
+			const point = view ? editCaretPoint(view.dom.getBoundingClientRect(), window.innerHeight) : null;
+			let pos: number | null = null;
+			if (view && point) {
+				try {
+					pos = view.posAtCoords(point)?.pos ?? null;
+				} catch {
+					pos = null;
+				}
+			}
+			if (pos === null) editorInstance?.commands.focus();
+			else editorInstance?.commands.focus(pos, { scrollIntoView: false });
+		} else {
+			bodyUnlockedFor = null;
+			editorInstance?.commands.blur();
+		}
+	}
+
+	function handleBodyDoubleTap(pos: number | null) {
+		if (!item || !bodyReadMode || peeking || recoveryFrozen) return;
+		const id = item.id;
+		flushSync(() => {
+			bodyUnlockedFor = id;
+		});
+		editorInstance?.commands.focus(pos ?? undefined);
+	}
 	// Gated on `itemMatchesRef` (PLAN-2105 / TASK-2112 switch-safety): the
 	// instant `ref` changes, `item` still holds the PREVIOUS item until the
 	// new fetch resolves, so without this gate collabKey would stay the old
@@ -6635,7 +6699,7 @@
 		<span class="print-footer-url">{printUrl}</span>
 	</div>
 
-	<div class="item-page">
+	<div class="item-page" class:has-body-edit-fab={showFab}>
 		<!-- Breadcrumb — route-owner chrome. Hidden when embedded in the
 		     collection pane (the pane header replaces it — PLAN-2105). This
 		     is the one place "renders identically" legitimately does not
@@ -7024,33 +7088,6 @@
 
 		<!-- Actions -->
 		<div class="meta-actions">
-			<!-- Touch-device Edit button (TASK-4988): shown only with the preference
-			     on, a coarse primary pointer and edit permission, on the rich editor
-			     (raw markdown has its own surface). Edit unlocks THIS item's body
-			     without focusing it, so the keyboard waits for a tap in the text;
-			     Done locks it again and blurs. Collab saves as it goes, so Done
-			     writes nothing. Hidden while the editor is frozen from outside
-			     (`peeking`, `recoveryFrozen`): the Editor stays read-only there
-			     whatever this button does, so a tap would flip the label and drop the
-			     link tap handler without enabling any editing. A frozen body stays in
-			     read mode, so its links still open on one tap. -->
-			{#if touchEditSetting.editButton && viewport.isCoarsePointer && canEdit && !rawMode && !peeking && !recoveryFrozen}
-				<button
-					class="action-btn body-edit-btn"
-					aria-pressed={!bodyReadMode}
-					onclick={() => {
-						if (!item) return;
-						if (bodyReadMode) {
-							bodyUnlockedFor = item.id;
-						} else {
-							bodyUnlockedFor = null;
-							editorInstance?.commands.blur();
-						}
-					}}
-				>
-					{bodyReadMode ? 'Edit' : 'Done'}
-				</button>
-			{/if}
 			<!-- Star is a per-user, itemId-keyed REST toggle available to viewers too,
 			     and cannot collide across sides — so it is NOT frozen while peeking
 			     (BUG-2263). No canEdit or peeking gate. -->
@@ -7614,7 +7651,7 @@
 			<!-- Content editor — OUTSIDE the {#key itemSlug} above: the collab
 			     Editor, EditorBubbleMenu, provider, collabKey and SSE stay
 			     persistent across an A→B item switch (the no-{#key} perf premise). -->
-			<div class="content-panel">
+			<div class="content-panel" class:body-read-mode={bodyReadMode}>
 				{#if canEdit && refusedDraft}
 					<RefusedRawDraftNotice
 						savedAt={refusedDraft.savedAt}
@@ -7972,6 +8009,7 @@
 									onEditor={(e, drain) => { editorInstance = e; drainEditorUpdate = drain; primeCanonicalSeed(); }}
 									onImportInserted={handleImportInserted}
 									onReadonlyLinkTap={bodyReadMode ? handleBodyLinkTap : undefined}
+									onReadonlyDoubleTap={bodyReadMode ? handleBodyDoubleTap : undefined}
 								/>
 							{/key}
 						{/if}
@@ -8643,6 +8681,28 @@
 	parentArchived={itemMatchesRef && isArchived}
 />
 
+{#if showFab}
+	<button
+		type="button"
+		class="body-edit-fab"
+		data-body-edit-fab
+		aria-label={bodyReadMode ? 'Edit' : 'Done'}
+		style:top={fabTop}
+		style:bottom={fabTop ? 'auto' : null}
+		onclick={onFabClick}
+	>
+		{#if bodyReadMode}
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path>
+			</svg>
+		{:else}
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<polyline points="20 6 9 17 4 12"></polyline>
+			</svg>
+		{/if}
+	</button>
+{/if}
+
 <style>
 	.center-message {
 		display: flex;
@@ -8710,6 +8770,9 @@
 		max-width: var(--content-max-width);
 		margin: 0 auto;
 		padding: var(--space-6) var(--space-6) var(--space-10);
+	}
+	.item-page.has-body-edit-fab {
+		padding-bottom: calc(var(--space-10) + 88px);
 	}
 
 	.sticky-header {
@@ -9247,6 +9310,9 @@
 	/* Content */
 	.content-panel {
 		min-height: 300px;
+	}
+	.body-read-mode {
+		touch-action: manipulation;
 	}
 
 	.editor-mode-toggle {
@@ -9811,32 +9877,43 @@
 		line-height: 1.35;
 		padding-block: var(--space-1);
 	}
-	/* The touch-device Edit/Done button (TASK-4988) is shown only on a coarse
-	   pointer, where a 26px-tall control is under the 44px minimum touch target.
-	   The visible box stays exactly the band's (`.action-btn` padding, border and
-	   line height above), so it lines up with the star, bolt, calendar and
-	   overflow buttons; the 44x44 target is an invisible `::before` centred on the
-	   button instead. It is part of the button, so a tap on it is a tap on the
-	   button, and it takes no layout space.
-
-	   It cannot steal a neighbour's tap. Sideways, the button is already about
-	   42-70px wide, so the 44px floor adds at most a pixel or two against the
-	   band's 8px gap. Upwards, the reach is kept under the 8px gap that
-	   DecisionChips leaves above the band: the box sits 2px low for that, which
-	   still leaves it about 11px below the button, inside the band's 24px bottom
-	   margin. */
-	.meta-actions > .body-edit-btn {
-		position: relative;
+	/* Floating Edit/Done button for touch read mode (TASK-4990).
+	   Offsets account for: safe-area insets and the desktop Chat dock on the
+	   right (--chat-dock-width), the fixed mobile bottom bar on full-page item
+	   routes (body.has-bottom-nav), the mobile pane overlay covering that bar
+	   (.item-pane), and the soft keyboard via inline `top` (`bottom: auto`). */
+	.body-edit-fab {
+		position: fixed;
+		right: calc(16px + env(safe-area-inset-right, 0px) + var(--chat-dock-width, 0px));
+		bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+		z-index: 41; /* above page content and the bottom bar band (40), under sheets (45+) and modals */
+		width: 56px;
+		height: 56px;
+		border-radius: 50%;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+		background: var(--accent-primary);
+		color: var(--text-on-accent);
+		box-shadow: var(--shadow-lg);
+		touch-action: manipulation;
 	}
-	.meta-actions > .body-edit-btn::before {
-		content: '';
-		position: absolute;
-		inset: 50% auto auto 50%;
-		translate: -50% calc(-50% + 2px);
-		width: 100%;
-		height: 100%;
-		min-width: 44px;
-		min-height: 44px;
+	.body-edit-fab:focus-visible {
+		outline: 2px solid var(--accent-primary-soft);
+		outline-offset: 3px;
+	}
+	/* On the full-page item route the phone bottom bar is fixed at the bottom: sit above it. */
+	:global(body.has-bottom-nav) .body-edit-fab {
+		bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
+	}
+	/* The phone pane overlay (PaneHost .item-pane, fixed inset 0, above the bottom bar) covers the bar, so only the safe area applies there. */
+	@media (max-width: 768px) {
+		:global(body.has-bottom-nav .item-pane) .body-edit-fab {
+			bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+		}
 	}
 	/* The overflow trigger is the deliberate exception to the uniform width
 	   (user's call): it's a control rather than a labelled value, so it sizes
@@ -9985,6 +10062,7 @@
 		.sticky-header,
 		.pane-header,
 		.meta-actions,
+		.body-edit-fab,
 		.editor-mode-toggle,
 		.add-relationship-section,
 		.save-status,

@@ -13,6 +13,7 @@
 <script lang="ts">
 	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '$lib/billing/planLimitToast';
 	import { onMount, onDestroy, untrack } from 'svelte';
+	import { isDoubleTap, type TapPoint } from '$lib/components/items/touchEditMode';
 	import { Editor } from '@tiptap/core';
 	import { Plugin } from '@tiptap/pm/state';
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -603,6 +604,7 @@
 		onEditor,
 		onImportInserted,
 		onReadonlyLinkTap,
+		onReadonlyDoubleTap,
 	}: {
 		content?: string;
 		ariaLabel?: string;
@@ -706,6 +708,13 @@
 		 * opened from the link popover.
 		 */
 		onReadonlyLinkTap?: (e: MouseEvent, href: string) => void;
+		/**
+		 * Two taps on non-link text of a NOT-editable body within the
+		 * double-tap bounds (TASK-4990); `pos` is the document position under
+		 * the second tap (`view.posAtCoords`), or null when none resolves.
+		 * Never called while the editor is editable.
+		 */
+		onReadonlyDoubleTap?: (pos: number | null) => void;
 	} = $props();
 	// The item's workspace: attachment URLs and `[[` link targets (TASK-4902).
 	const scope = workspaceScope();
@@ -1387,14 +1396,36 @@
 		// Prevent link navigation in edit mode — Tiptap's openOnClick:false
 		// doesn't fully prevent the browser default on all platforms (especially touch).
 		// Links are opened intentionally via the link popover's "Open" button.
+		let lastTap: TapPoint | null = null;
 		editor.view.dom.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
 			const link = target.closest('a');
 			if (link && editor?.view.dom.contains(link)) {
 				e.preventDefault();
+				lastTap = null;
 				// Read-only: hand the tap to the host (TASK-4988). Read live, so a
 				// body that locks or unlocks without a remount is followed.
 				if (!editor.view.editable) onReadonlyLinkTap?.(e, link.dataset.href ?? '');
+				return;
+			}
+			// Read-only double-tap on non-link text (TASK-4990). Props are read
+			// live so a body that locks or unlocks without a remount is followed.
+			if (!editor || editor.view.editable || !onReadonlyDoubleTap) {
+				lastTap = null;
+				return;
+			}
+			const next: TapPoint = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+			if (isDoubleTap(lastTap, next)) {
+				lastTap = null;
+				let pos: number | null = null;
+				try {
+					pos = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? null;
+				} catch {
+					pos = null;
+				}
+				onReadonlyDoubleTap(pos);
+			} else {
+				lastTap = next;
 			}
 		});
 
