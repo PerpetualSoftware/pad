@@ -105,8 +105,13 @@ type RoomManager struct {
 	// The lock is released before Join's readLoop so concurrent
 	// peers can edit simultaneously — only the setup phase (where
 	// op-log staleness matters) is serialised.
+	//
+	// Retention (BUG-3775): entries created solely by the dormant-prune
+	// sweeper (sweepItemLock) are dropped once released so sweeping
+	// dormant items does not grow the map forever. Any other caller
+	// (itemLock) pins the entry for the process lifetime.
 	itemLocksMu sync.Mutex
-	itemLocks   map[string]*sync.Mutex
+	itemLocks   map[string]*itemLockEntry
 
 	// restoreBoundaries records, per item, the pre-prune MAX(op-log.id)+1 at the
 	// most recent version RESTORE (BUG-2264, prune+reseed). A collab-snapshot
@@ -297,22 +302,61 @@ func (m *RoomManager) invalidateRestoreFences(itemID string) {
 	m.restoreBoundaryMu.Unlock()
 }
 
+// itemLockEntry is one slot in RoomManager.itemLocks (BUG-3775).
+// pinned is set by itemLock and never cleared; sweepRefs tracks in-flight
+// sweepItemLock holders so an unpinned entry is deleted only when its last
+// sweeper releases it.
+type itemLockEntry struct {
+	mu        sync.Mutex
+	pinned    bool
+	sweepRefs int
+}
+
 // itemLock returns the lazily-allocated mutex guarding setup-phase
-// operations on itemID. Locks live in the manager for the lifetime of
-// the process — for a workspace with many items this is at most a few
-// hundred bytes per item, which is acceptable.
+// operations on itemID, pinning its map entry for the lifetime of the
+// process. Sweeper-only entries fetched via sweepItemLock are dropped on
+// release unless itemLock has pinned them.
 func (m *RoomManager) itemLock(itemID string) *sync.Mutex {
 	m.itemLocksMu.Lock()
 	defer m.itemLocksMu.Unlock()
-	if l, ok := m.itemLocks[itemID]; ok {
-		return l
+	e := m.itemLocks[itemID]
+	if e == nil {
+		if m.itemLocks == nil {
+			m.itemLocks = make(map[string]*itemLockEntry)
+		}
+		e = &itemLockEntry{}
+		m.itemLocks[itemID] = e
 	}
-	if m.itemLocks == nil {
-		m.itemLocks = make(map[string]*sync.Mutex)
+	e.pinned = true
+	return &e.mu
+}
+
+// sweepItemLock returns the per-item setup mutex for PruneSweepKeeping without
+// pinning the entry (BUG-3775). The caller must invoke release AFTER unlocking
+// the returned mutex; release deletes the map entry only when no non-sweeper
+// caller has pinned it and no other sweeper still holds a reference.
+func (m *RoomManager) sweepItemLock(itemID string) (*sync.Mutex, func()) {
+	m.itemLocksMu.Lock()
+	e := m.itemLocks[itemID]
+	if e == nil {
+		if m.itemLocks == nil {
+			m.itemLocks = make(map[string]*itemLockEntry)
+		}
+		e = &itemLockEntry{}
+		m.itemLocks[itemID] = e
 	}
-	l := &sync.Mutex{}
-	m.itemLocks[itemID] = l
-	return l
+	e.sweepRefs++
+	m.itemLocksMu.Unlock()
+
+	release := func() {
+		m.itemLocksMu.Lock()
+		e.sweepRefs--
+		if !e.pinned && e.sweepRefs == 0 && m.itemLocks[itemID] == e {
+			delete(m.itemLocks, itemID)
+		}
+		m.itemLocksMu.Unlock()
+	}
+	return &e.mu, release
 }
 
 // NewRoomManager wires the store + bus together with production defaults.
@@ -413,6 +457,17 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 	}
 
 	itemLock := m.itemLock(itemID)
+	// Record compacted-resume admission under itemLock and report it at most
+	// once per Join after itemLock is released (BUG-3774): observer callbacks
+	// never run under a manager lock.
+	var compactedAdmitted, compactedReported bool
+	unlock := func() {
+		itemLock.Unlock()
+		if compactedAdmitted && !compactedReported {
+			compactedReported = true
+			m.reportCompactedResumeAdmitted()
+		}
+	}
 
 	for attempt := 0; attempt < 3; attempt++ {
 		// Acquire the per-item setup lock BEFORE creating the room
@@ -428,7 +483,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 		// so a peer arriving in this window sees the post-rebuild
 		// op-log when it gets its turn.
 		if err := m.maybeRebuildOnSchemaMismatch(itemID); err != nil {
-			itemLock.Unlock()
+			unlock()
 			return err
 		}
 
@@ -454,7 +509,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 		if since > 0 {
 			minID, hasMin, merr := m.store.MinOpLogID(itemID)
 			if merr != nil {
-				itemLock.Unlock()
+				unlock()
 				return merr
 			}
 			needsRefresh := !hasMin || since < minID
@@ -474,7 +529,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 					)
 				} else if covers {
 					needsRefresh = false
-					m.reportCompactedResumeAdmitted()
+					compactedAdmitted = true
 				}
 			}
 			if needsRefresh {
@@ -485,7 +540,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 					"has_min", hasMin,
 				)
 				_ = sendForceRefreshFrame(conn)
-				itemLock.Unlock()
+				unlock()
 				// Reported after the unlock: observer callbacks never run under
 				// itemLock (TASK-3501).
 				if hasMin {
@@ -531,7 +586,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 					// Only reachable on an in-memory miss (post-restart), contentSeq>0.
 					slog.Warn("collab: durable restore-boundary read failed; retryable close (fence unavailable)",
 						"item_id", itemID, "error", derr)
-					itemLock.Unlock()
+					unlock()
 					return ErrStaleSeedFenceUnavailable
 				}
 				if hasDurable {
@@ -545,7 +600,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 					"last_restore_seq", lastRestoreSeq,
 				)
 				_ = sendForceRefreshFrame(conn)
-				itemLock.Unlock()
+				unlock()
 				// Only a RESUME is counted here: the measurement is about tabs
 				// coming back, and a since=0 tab is a fresh seed (TASK-3501).
 				// After the unlock, as above.
@@ -561,7 +616,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 			// Close raced in between our closed-check above and
 			// getOrCreate. Bail with the same fast error so the
 			// handler closes the WS cleanly.
-			itemLock.Unlock()
+			unlock()
 			return errManagerClosed
 		}
 
@@ -589,7 +644,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 		rc.bracketCapable.Store(bracketCapable)
 
 		if err := room.addConn(rc); err != nil {
-			itemLock.Unlock()
+			unlock()
 			// Race: the grace timer reclaimed the room between
 			// getOrCreate and addConn. Unsubscribe the channel we
 			// just opened (otherwise the bus leaks the slot until
@@ -610,7 +665,7 @@ func (m *RoomManager) Join(itemID string, conn *websocket.Conn, since int64, con
 			onRegistered()
 		}
 
-		return m.runConn(room, rc, itemLock, since)
+		return m.runConn(room, rc, unlock, since)
 	}
 	return errTooManyJoinRetries
 }
@@ -783,7 +838,7 @@ func (m *RoomManager) PruneSweepKeeping(minAge time.Duration, keep func(itemID s
 			continue
 		}
 
-		lock := m.itemLock(itemID)
+		lock, release := m.sweepItemLock(itemID)
 		lock.Lock()
 
 		// Re-check active room under the lock. A Join could have
@@ -798,11 +853,13 @@ func (m *RoomManager) PruneSweepKeeping(minAge time.Duration, keep func(itemID s
 		m.mu.Unlock()
 		if hasRoom {
 			lock.Unlock()
+			release()
 			res.ItemsSkipped++
 			continue
 		}
 		if keep != nil && keep(itemID) {
 			lock.Unlock()
+			release()
 			res.ItemsKept++
 			continue
 		}
@@ -813,6 +870,7 @@ func (m *RoomManager) PruneSweepKeeping(minAge time.Duration, keep func(itemID s
 		// fine, just a skip.
 		n, err := m.store.PruneItemOpLogIfDormantBefore(itemID, cutoff)
 		lock.Unlock()
+		release()
 
 		if err != nil {
 			slog.Warn("collab: prune sweep: per-item prune failed",
@@ -850,7 +908,7 @@ func (m *RoomManager) PruneSweepKeeping(minAge time.Duration, keep func(itemID s
 // correctness issue. The alternative — buffer-then-flush — would
 // require an unbounded queue or risk losing live updates the way
 // the original implementation did.
-func (m *RoomManager) runConn(room *Room, rc *roomConn, itemLock *sync.Mutex, since int64) error {
+func (m *RoomManager) runConn(room *Room, rc *roomConn, unlock func(), since int64) error {
 	writerDone := make(chan struct{})
 	go func() {
 		defer close(writerDone)
@@ -861,7 +919,7 @@ func (m *RoomManager) runConn(room *Room, rc *roomConn, itemLock *sync.Mutex, si
 	// Release the per-item setup lock before the long-lived readLoop
 	// so concurrent peers + future PruneAndApply calls aren't gated
 	// on this conn's full lifetime.
-	itemLock.Unlock()
+	unlock()
 
 	if replayErr != nil {
 		room.removeConn(rc)
