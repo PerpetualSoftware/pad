@@ -104,6 +104,8 @@
 	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
 	import { computeBodyReadMode, showBodyEditFab, planReadonlyLinkTap } from './touchEditMode';
 	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
+	// Its own statement, so units that only use the other helpers keep their reviewed hash.
+	import { editCaretPoint } from './touchEditMode';
 	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
 	import ContentError from '$lib/components/common/ContentError.svelte';
 	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
@@ -2654,7 +2656,13 @@
 			if (!hadTabIndex) dom.removeAttribute('tabindex');
 		};
 	});
+	// The button is rendered outside the loaded-item branch (it is fixed, so it
+	// must not scroll with the body), so it repeats that branch's condition: no
+	// button over the skeleton or the error state, where `item` can still be
+	// the previous one and no body is on screen.
+	let bodyOnScreen = $derived(!loading && !routePending && !error && !!item && !!collection);
 	let showFab = $derived(
+		bodyOnScreen &&
 		showBodyEditFab({
 			pref: touchEditSetting.editButton,
 			coarse: viewport.isCoarsePointer,
@@ -2677,7 +2685,21 @@
 			flushSync(() => {
 				bodyUnlockedFor = id;
 			});
-			editorInstance?.commands.focus();
+			// Caret on the first text in view, without scrolling: focus() alone
+			// restores the start of the document and scrolls a reader deep in
+			// the body back to the top.
+			const view = editorInstance?.view;
+			const point = view ? editCaretPoint(view.dom.getBoundingClientRect(), window.innerHeight) : null;
+			let pos: number | null = null;
+			if (view && point) {
+				try {
+					pos = view.posAtCoords(point)?.pos ?? null;
+				} catch {
+					pos = null;
+				}
+			}
+			if (pos === null) editorInstance?.commands.focus();
+			else editorInstance?.commands.focus(pos, { scrollIntoView: false });
 		} else {
 			bodyUnlockedFor = null;
 			editorInstance?.commands.blur();

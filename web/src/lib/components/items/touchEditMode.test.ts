@@ -3,6 +3,8 @@ import {
 	computeBodyReadMode,
 	showBodyEditFab,
 	isDoubleTap,
+	editCaretPoint,
+	EDIT_CARET_INSET_PX,
 	DOUBLE_TAP_MS,
 	DOUBLE_TAP_PX,
 	planReadonlyLinkTap,
@@ -72,6 +74,27 @@ describe('showBodyEditFab', () => {
 		['chatOpen=true', { chatOpen: true }],
 	])('flipping %s makes it false', (_label, flip) => {
 		expect(showBodyEditFab({ ...allGood, ...flip })).toBe(false);
+	});
+});
+
+// Edit from deep in the body: the caret goes to the first text in view, so the
+// page does not jump back to the start of the document.
+describe('editCaretPoint', () => {
+	const vh = 844;
+	it('a body that fills the screen: the horizontal centre, just under the top inset', () => {
+		expect(editCaretPoint({ left: 20, top: -3000, width: 350, bottom: 4000 }, vh)).toEqual({ left: 195, top: EDIT_CARET_INSET_PX });
+	});
+	it('a body starting below the top inset: just under its own top', () => {
+		expect(editCaretPoint({ left: 20, top: 300, width: 350, bottom: 4000 }, vh)).toEqual({ left: 195, top: 300 + EDIT_CARET_INSET_PX });
+	});
+	it('a body that starts below the fold: none, so focus falls back to the start', () => {
+		expect(editCaretPoint({ left: 20, top: vh - 10, width: 350, bottom: vh + 2000 }, vh)).toBeNull();
+	});
+	it('a body scrolled entirely above the screen: none', () => {
+		expect(editCaretPoint({ left: 20, top: -3000, width: 350, bottom: 40 }, vh)).toBeNull();
+	});
+	it('an unlaid-out body (all zeros): none', () => {
+		expect(editCaretPoint({ left: 0, top: 0, width: 0, bottom: 0 }, vh)).toBeNull();
 	});
 });
 

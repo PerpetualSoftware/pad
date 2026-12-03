@@ -226,9 +226,12 @@ const fakeEditor = () => ({
 	isEditable: true,
 	storage: { markdown: { getMarkdown: () => 'body' } },
 	commands: { setContent() {}, focus: vi.fn(), blur: vi.fn() },
+	// The view the host reads to place the Edit caret; set before mounting.
+	view: nextView,
 	on() {},
 	off() {},
 });
+let nextView: unknown = undefined;
 let editors: ReturnType<typeof fakeEditor>[] = [];
 
 /** Every Editor mount since the test began, collab (`ydoc`) or viewer (not). */
@@ -261,6 +264,7 @@ const editBtn = (c: HTMLElement) => {
 beforeEach(() => {
 	(globalThis as { __stubProps?: Props[] }).__stubProps = [];
 	editors = [];
+	nextView = undefined;
 	prov.opts = [];
 	gate.canEdit = true;
 	fake.pref = false;
@@ -352,6 +356,42 @@ describe('the floating Edit button and double-tap (preference on, coarse pointer
 		expect(first.onReadonlyDoubleTap).toBeUndefined();
 	});
 
+	it('Edit from deep in the body puts the caret on the first text in view and does not scroll', async () => {
+		setEnv({ pref: true, coarse: true });
+		let editableAtResolve: unknown = undefined;
+		const posAtCoords = vi.fn((_: { left: number; top: number }) => {
+			editableAtResolve = lastCollab().editable;
+			return { pos: 42, inside: -1 };
+		});
+		nextView = {
+			dom: { getBoundingClientRect: () => ({ left: 20, top: -3000, width: 350, bottom: 4000 }) },
+			posAtCoords,
+		};
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(posAtCoords).toHaveBeenCalledTimes(1);
+		expect(posAtCoords.mock.calls[0][0]).toEqual({ left: 195, top: 72 });
+		expect(editableAtResolve).toBe(true);
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[42, { scrollIntoView: false }]]);
+	});
+
+	it('Edit with no body text in view (or posAtCoords throwing) focuses as before', async () => {
+		setEnv({ pref: true, coarse: true });
+		nextView = {
+			dom: { getBoundingClientRect: () => ({ left: 20, top: -3000, width: 350, bottom: 4000 }) },
+			posAtCoords: () => {
+				throw new Error('no layout');
+			},
+		};
+		const r = await mountItem();
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[]]);
+	});
+
 	it('Done locks it again and blurs the editor', async () => {
 		setEnv({ pref: true, coarse: true });
 		const r = await mountItem();
@@ -388,6 +428,31 @@ describe('the floating Edit button and double-tap (preference on, coarse pointer
 		await settle();
 		await waitFor(() => expect(lastCollab().editable).toBe(false));
 		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Edit');
+	});
+
+	it('no button over the loading skeleton or the error state, where no body is on screen', async () => {
+		setEnv({ pref: true, coarse: true });
+		const r = await mountItem();
+		expect(fabEl(r.container)).not.toBeNull();
+
+		// Switching to an item whose fetch has not answered: the skeleton.
+		let release: (v: unknown) => void = () => {};
+		vi.mocked(api.items.get).mockImplementationOnce(() => new Promise((res) => (release = res)));
+		await r.rerender(props({ ref: 'i2' }));
+		await settle();
+		expect(r.container.textContent).not.toContain('Item i2');
+		expect(fabEl(r.container)).toBeNull();
+		release(itemFor('i2'));
+		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
+		await settle();
+		expect(fabEl(r.container)).not.toBeNull();
+
+		// A fetch that fails: the error state.
+		vi.mocked(api.items.get).mockRejectedValueOnce(new Error('boom'));
+		await r.rerender(props({ ref: 'i3' }));
+		await settle();
+		await waitFor(() => expect(r.container.textContent).not.toContain('Item i2'));
+		expect(fabEl(r.container)).toBeNull();
 	});
 
 	it('a different signed-in user on the same item finds the body locked again', async () => {
