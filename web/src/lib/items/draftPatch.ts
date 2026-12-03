@@ -151,3 +151,14 @@ export function restoreEdits(d: { markdown: string; baseBody: string; baseStale?
 export function draftAppliesAsPatch(d: RefusedRawDraft, seq: number): d is RefusedRawDraft & { baseSeq: number; baseBody: string } {
 	return d.baseSeq !== undefined && d.baseBody !== undefined && (seq > d.baseSeq || (d.patchOnly === true && d.baseStale !== true && draftEdits(d.baseBody, d.markdown) !== null));
 }
+
+/**
+ * Whether a whole-body restore of `d` may replace changes made elsewhere
+ * (BUG-3854, BUG-4994): false when restore goes by anchored patch; true for
+ * any patchOnly draft falling back to whole-body restore or any draft missing
+ * a base (baseSeq or baseBody absent).
+ */
+export function restoreMayReplaceElsewhere(d: RefusedRawDraft, seq: number): boolean {
+	if (draftAppliesAsPatch(d, seq)) return false;
+	return d.patchOnly === true || d.baseSeq === undefined || d.baseBody === undefined;
+}

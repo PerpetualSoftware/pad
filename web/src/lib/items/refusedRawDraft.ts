@@ -122,6 +122,35 @@ export function keepRefusedRawDraft(
 	return writeSlot(userId, itemId, 'pending', value, now);
 }
 
+/**
+ * Keep a one-shot draft (unload refusal or at-risk text on identity change /
+ * session expiry, BUG-4994). When a base is known, records it as stale and
+ * patchOnly so a newer server seq offers Copy only and an equal seq warns
+ * before a whole-body restore. On storage failure (e.g. quota exceeded with
+ * the base body), retries once without a base so the user's text is still kept.
+ */
+export function keepOneShotDraft(
+	userId: string,
+	itemId: string,
+	markdown: string,
+	base: { seq: number; body: string } | null,
+	now = Date.now(),
+): boolean {
+	if (
+		keepRefusedRawDraft(
+			userId,
+			itemId,
+			markdown,
+			now,
+			base ? { seq: base.seq, body: base.body, stale: true, patchOnly: true } : undefined,
+		)
+	) {
+		return true;
+	}
+	if (!base) return false;
+	return keepRefusedRawDraft(userId, itemId, markdown, now);
+}
+
 function writeSlot(userId: string, itemId: string, slot: RefusedRawDraftSlot, value: string, now: number): boolean {
 	const s = storage();
 	if (!s) return false;

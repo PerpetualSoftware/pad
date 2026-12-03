@@ -59,8 +59,9 @@ describe('BUG-3571: sign-out wiring', () => {
 		const src = readFileSync('src/lib/components/items/ItemDetail.svelte', 'utf8');
 		expect(src).toContain('registerSessionExpiryKeeper(() => keepAtRiskText(authStore.userId))');
 		const fn = src.slice(src.indexOf('function keepAtRiskText(userId: string): void {'));
-		expect(fn.slice(0, 200)).toContain('signOutDiscarding()');
-		expect(fn.slice(0, 900)).toContain('collabFlusher.snapshot(ctx)');
+		const body = fn.slice(0, fn.indexOf('\n\t}\n'));
+		expect(body).toContain('signOutDiscarding()');
+		expect(body).toContain('collabFlusher.snapshot(ctx)');
 	});
 
 	it('the root layout sweeps expired kept drafts at boot', () => {
