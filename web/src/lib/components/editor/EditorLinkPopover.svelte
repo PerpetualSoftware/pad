@@ -115,12 +115,28 @@
 		let x = centerX - popWidth / 2;
 		let y = bottomY + 4;
 
-		// Clamp to viewport
-		x = Math.max(padding, Math.min(x, window.innerWidth - popWidth - padding));
-		y = Math.max(padding, Math.min(y, window.innerHeight - 60 - padding));
+		const vv = window.visualViewport;
+		const left = vv ? vv.offsetLeft : 0;
+		const top = vv ? vv.offsetTop : 0;
+		const right = vv ? vv.offsetLeft + vv.width : window.innerWidth;
+		const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+
+		// Clamp to visual viewport (falls back to layout viewport when unavailable)
+		x = Math.max(left + padding, Math.min(x, right - popWidth - padding));
+		y = Math.max(top + padding, Math.min(y, bottom - 60 - padding));
 
 		popX = x;
 		popY = y;
+	}
+
+	function reposition() {
+		if (!editor) return;
+		const { from, to } = editor.state.selection;
+		if (from === to && editor.isActive('link')) {
+			positionPopover(from);
+		} else {
+			hide();
+		}
 	}
 
 	function hide() {
@@ -229,6 +245,42 @@
 		return () => {
 			ed.off('selectionUpdate', onSelectionUpdate);
 			ed.off('blur', onBlur);
+		};
+	});
+
+	// BUG-4986: Opening the on-screen keyboard moves the link after the popover
+	// was placed, shrinking the visual viewport and scrolling the caret into view.
+	// Follow viewport and scroll changes while visible; capture scroll on document
+	// because the item body scrolls inside a pane container rather than the window.
+	$effect(() => {
+		if (!visible) return;
+
+		let rafId: number | null = null;
+		const scheduleReposition = () => {
+			if (rafId !== null) return;
+			rafId = requestAnimationFrame(() => {
+				rafId = null;
+				reposition();
+			});
+		};
+
+		const vv = window.visualViewport;
+		const scrollOptions: AddEventListenerOptions = { capture: true, passive: true };
+
+		vv?.addEventListener('resize', scheduleReposition);
+		vv?.addEventListener('scroll', scheduleReposition);
+		window.addEventListener('resize', scheduleReposition);
+		document.addEventListener('scroll', scheduleReposition, scrollOptions);
+
+		return () => {
+			if (rafId !== null) {
+				cancelAnimationFrame(rafId);
+				rafId = null;
+			}
+			vv?.removeEventListener('resize', scheduleReposition);
+			vv?.removeEventListener('scroll', scheduleReposition);
+			window.removeEventListener('resize', scheduleReposition);
+			document.removeEventListener('scroll', scheduleReposition, scrollOptions);
 		};
 	});
 </script>
