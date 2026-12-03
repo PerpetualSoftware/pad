@@ -59,7 +59,7 @@
 	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
 	import EditorLinkPopover from '$lib/components/editor/EditorLinkPopover.svelte';
 	import RawMarkdownEditor from '$lib/components/editor/RawMarkdownEditor.svelte';
-	import { createRawBase, isOwnBody } from '$lib/items/rawBase';
+	import { createRawBase, isOwnBody, rawCrashDraftBase } from '$lib/items/rawBase';
 	import { openTabForms } from '$lib/items/rawCanonical';
 	import type { Editor as EditorType } from '@tiptap/core';
 	import * as Y from 'yjs';
@@ -4150,11 +4150,16 @@
 
 	// Realtime-refresh convenience: applies the content-adoption rule (under
 	// collab the editor reads Y.Doc so adopt server content verbatim; otherwise
-	// preserve the live local content) and the tag overlay. The kept body keeps
+	// preserve the live local content unless a clean raw editor follows the
+	// row) and the tag overlay. The kept body keeps
 	// ITS `content_state` (BUG-3050 U3): the new row's marker describes the new
 	// row's body, and a render reading it would label a body it was not about.
 	function adoptServerItem(updated: Item): Item {
-		if (collabProvider || item?.content == null) return withInflightTags(updated);
+		// BUG-4996: after Reload/restore the clean, unseeded raw editor mirrors
+		// item.content. Adopt the received seq AND body before its first edit
+		// seeds rawBase; never pair a new seq with a locally retained old body.
+		// Pending typing and the rich-to-raw seed still own their shown text.
+		if (collabProvider || item?.content == null || (rawMode && rawSeedMarkdown === null && rawContentSaver.pending === null)) return withInflightTags(updated);
 		return withInflightTags({ ...updated, content: item.content, content_state: item.content_state });
 	}
 
@@ -4970,8 +4975,8 @@
 				// BUG-3540: the base this text was seeded from; a stale one is
 				// refused (update_conflict) and the kept draft is offered back.
 				const keepaliveBase = rawBase.current;
+				noteRawSend(markdown);
 				keepOneShotDraft(draftUser, reqItemId, markdown, keepaliveBase ? { seq: keepaliveBase.seq, body: keepaliveBase.content } : null);
-				rawBase.noteSent(markdown);
 				return api.items
 					.update(
 						wsSlug,
@@ -5023,7 +5028,7 @@
 			rawOverwriteArmed = false;
 			// BUG-3540: sent with the base this text was seeded from.
 			const sendBase = rawBase.current;
-			rawBase.noteSent(toSave);
+			noteRawSend(toSave);
 			return api.items.update(wsSlug, reqItemId, {
 				content: toSave,
 				client_write: nextClientWrite(),
@@ -5107,6 +5112,11 @@
 	// BUG-3540: the raw editor's base (see rawBase.ts). Plain, not $state: read
 	// only when a save goes out or is refused.
 	const rawBase = createRawBase();
+	// BUG-4995: raw sends stale the keeper's draft immediately, like collab.
+	function noteRawSend(text: string): void {
+		rawBase.noteSent(text);
+		for (const fn of localSendListeners) fn();
+	}
 	// One silent rebase per conflict; renewed when a save lands.
 	let rawStaleRebased = false;
 	// One stale-body question at a time from this pane's raw saves.
@@ -5521,7 +5531,7 @@
 					const drainBase = rawBase.current;
 					lastOverwrite = overwrite;
 					lastBase = drainBase;
-					rawBase.noteSent(markdown);
+					noteRawSend(markdown);
 					const updated = await api.items.update(wsSlug, reqItemId, {
 						content: markdown,
 						client_write: nextClientWrite(),
@@ -6569,7 +6579,7 @@
 		// key. The identity listener already kept it for its author.
 		if (authStore.identityEpoch !== identityEpochAtLoad) return null;
 		const base = { baseSeq: item.seq ?? 0, baseBody: item.content ?? '' };
-		if (rawContentSaver.dirty && rawContentSaver.pending !== null) return { markdown: rawContentSaver.pending, ...base };
+		if (rawContentSaver.dirty && rawContentSaver.pending !== null) return { markdown: rawContentSaver.pending, ...rawCrashDraftBase(rawBase, { seq: item.seq ?? 0, content: item.content ?? '' }) };
 		const ctx = activeCollabContext;
 		if (!ctx || ctx.retired || ctx.itemId !== item.id) return null;
 		const md = collabFlusher.snapshot(ctx);

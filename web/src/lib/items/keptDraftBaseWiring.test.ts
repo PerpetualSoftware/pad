@@ -33,12 +33,26 @@ describe('BUG-4994: kept draft base and notice wiring in ItemDetail', () => {
 		expect(richPart).not.toContain('item.content');
 	});
 
-	it('unload keepalive path reads keepaliveBase before calling keepOneShotDraft(draftUser, ...)', () => {
+	it('BUG-4995: keepalive reads its base, notifies the keeper, then writes the one-shot draft', () => {
 		const baseIdx = keepalive.indexOf('const keepaliveBase = rawBase.current;');
+		const sendIdx = keepalive.indexOf('noteRawSend(markdown);');
 		const keepIdx = keepalive.indexOf('keepOneShotDraft(draftUser, reqItemId, markdown, keepaliveBase ? { seq: keepaliveBase.seq, body: keepaliveBase.content } : null);');
 		expect(baseIdx, 'reads rawBase.current into keepaliveBase').toBeGreaterThan(-1);
 		expect(keepIdx, 'calls keepOneShotDraft with keepaliveBase').toBeGreaterThan(-1);
-		expect(baseIdx).toBeLessThan(keepIdx);
+		expect(sendIdx, 'notifies raw send listeners').toBeGreaterThan(baseIdx);
+		expect(sendIdx).toBeLessThan(keepIdx);
+	});
+
+	it('BUG-4995: raw snapshot uses rawCrashDraftBase and retains the rich fallback base', () => {
+		expect(src).toContain("if (rawContentSaver.dirty && rawContentSaver.pending !== null) return { markdown: rawContentSaver.pending, ...rawCrashDraftBase(rawBase, { seq: item.seq ?? 0, content: item.content ?? '' }) };");
+		expect(src).toContain("const base = { baseSeq: item.seq ?? 0, baseBody: item.content ?? '' };");
+	});
+
+	it('BUG-4995: every raw send fires localSendListeners through noteRawSend', () => {
+		const helper = /function noteRawSend\(text: string\): void \{\s*rawBase\.noteSent\(text\);\s*for \(const fn of localSendListeners\) fn\(\);\s*\}/;
+		expect(src).toMatch(helper);
+		expect(src.replace(helper, '')).not.toContain('rawBase.noteSent(');
+		expect(src.match(/noteRawSend\((?:toSave|markdown)\);/g)).toHaveLength(3);
 	});
 
 	it('no bare keepRefusedRawDraft( call remains in ItemDetail.svelte', () => {
