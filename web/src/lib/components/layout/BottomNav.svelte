@@ -10,7 +10,8 @@
 	    goes to Home, which also offers workspace creation.
 	  - ＋ opens QuickCaptureSheet (BUG-1765); outside a workspace it captures
 	    into the last workspace.
-	  - Chat is ChatSlot (ChatHost's phone sheet); no slot while Chat is off.
+	  - Chat is ChatSlot (ChatHost's phone sheet); while Chat is off, an empty,
+	    aria-hidden spacer holds its place so the ＋ stays centered.
 	  - Search opens the command palette.
 	The Account sheet opens from the avatar in the top bar (AccountButton), not
 	from this bar. phoneNav holds which docked sheet is open, so only one is.
@@ -169,7 +170,7 @@
 			<span class="bn-capture-plus" aria-hidden="true">＋</span>
 		</button>
 
-		{#if chatSetting.enabled}<ChatSlot onopen={closeAllSurfaces} />{/if}
+		{#if chatSetting.enabled}<ChatSlot onopen={closeAllSurfaces} />{:else}<span class="bn-spacer" aria-hidden="true" data-chat-spacer></span>{/if}
 
 		<button
 			class="bn-item"
@@ -231,6 +232,10 @@
 		color: var(--text-muted);
 		text-decoration: none;
 		font-family: var(--font-ui);
+		min-width: 0;
+	}
+	.bn-spacer {
+		flex: 1;
 		min-width: 0;
 	}
 	.bn-item.active {
