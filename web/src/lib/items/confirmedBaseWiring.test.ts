@@ -60,9 +60,9 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 		expect(src).not.toContain('function draftAppliesAsPatch');
 	});
 
-	it('BUG-3854: mayReplaceElsewhere binding requires patchOnly and !draftAppliesAsPatch', () => {
+	it('BUG-3854 / BUG-4994: mayReplaceElsewhere binding delegates to restoreMayReplaceElsewhere', () => {
 		expect(src).toMatch(
-			/mayReplaceElsewhere=\{refusedDraft\.patchOnly === true && !draftAppliesAsPatch\(refusedDraft, item\?\.seq \?\? 0\)\}/,
+			/mayReplaceElsewhere=\{restoreMayReplaceElsewhere\(refusedDraft, item\?\.seq \?\? 0\)\}/,
 		);
 	});
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { draftEdits, applyDraftEdits, restoreEdits, draftAppliesAsPatch, MAX_DRAFT_EDITS } from './draftPatch';
+import { draftEdits, applyDraftEdits, restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere, MAX_DRAFT_EDITS } from './draftPatch';
 
 const BASE = ['# Title', '', 'Paragraph one.', '', 'Paragraph two.', '', 'Paragraph three.', ''].join('\n');
 
@@ -212,6 +212,42 @@ describe('draftAppliesAsPatch (BUG-3854)', () => {
 
 	it('without patchOnly, seq > baseSeq still applies as a patch', () => {
 		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b' }, 6)).toBe(true);
+	});
+});
+
+// BUG-4994: base-less drafts (and patchOnly drafts that fall back to whole-body
+// restore at equal seq) must show the may-replace warning rather than silently
+// replacing the body.
+describe('restoreMayReplaceElsewhere (BUG-4994)', () => {
+	it('no base at any seq warns (true)', () => {
+		const d = { markdown: 'kept text', savedAt: 1 };
+		expect(restoreMayReplaceElsewhere(d, 0)).toBe(true);
+		expect(restoreMayReplaceElsewhere(d, 5)).toBe(true);
+		expect(restoreMayReplaceElsewhere(d, 99)).toBe(true);
+	});
+
+	it('incomplete base (baseSeq without baseBody, or baseBody without baseSeq) warns (true)', () => {
+		expect(restoreMayReplaceElsewhere({ markdown: 'kept', savedAt: 1, baseSeq: 5 }, 5)).toBe(true);
+		expect(restoreMayReplaceElsewhere({ markdown: 'kept', savedAt: 1, baseSeq: 5 }, 6)).toBe(true);
+		expect(restoreMayReplaceElsewhere({ markdown: 'kept', savedAt: 1, baseBody: 'base' }, 5)).toBe(true);
+	});
+
+	it('stale + patchOnly at equal seq warns (true), at higher seq returns false (cannotApply covers it)', () => {
+		const d = { markdown: 'kept', savedAt: 1, baseSeq: 5, baseBody: 'base', baseStale: true as const, patchOnly: true as const };
+		expect(restoreMayReplaceElsewhere(d, 5)).toBe(true);
+		expect(restoreMayReplaceElsewhere(d, 6)).toBe(false);
+	});
+
+	it('fresh anchorable patchOnly draft returns false (applies as patch)', () => {
+		const d = { markdown: 'edited', savedAt: 1, baseSeq: 5, baseBody: 'base', patchOnly: true as const };
+		expect(restoreMayReplaceElsewhere(d, 5)).toBe(false);
+		expect(restoreMayReplaceElsewhere(d, 6)).toBe(false);
+	});
+
+	it('raw crash draft without patchOnly with a base at equal seq returns false', () => {
+		const d = { markdown: 'edited', savedAt: 1, baseSeq: 5, baseBody: 'base' };
+		expect(restoreMayReplaceElsewhere(d, 5)).toBe(false);
+		expect(restoreMayReplaceElsewhere(d, 6)).toBe(false);
 	});
 });
 

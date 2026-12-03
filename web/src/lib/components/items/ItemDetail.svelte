@@ -21,7 +21,7 @@
 	import { registerCrashDraftKeeper, keeperOwnsDraft } from '$lib/items/crashDraft';
 	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
 	import {
-		keepRefusedRawDraft,
+		keepOneShotDraft,
 		readRefusedRawDraft,
 		clearRefusedRawDraft,
 		offerKeptDraft,
@@ -53,7 +53,7 @@
 	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
 	import RefusedRawDraftNotice from './RefusedRawDraftNotice.svelte';
 	import RestoredDraftResult from './RestoredDraftResult.svelte';
-	import { restoreEdits, draftAppliesAsPatch } from '$lib/items/draftPatch';
+	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere } from '$lib/items/draftPatch';
 	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '$lib/items/confirmedBase';
 	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
 	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
@@ -4967,10 +4967,10 @@
 				// out (the page may be gone before any answer) and removed only
 				// when a response says it landed. The next open offers it.
 				const draftUser = authStore.userId;
-				keepRefusedRawDraft(draftUser, reqItemId, markdown);
 				// BUG-3540: the base this text was seeded from; a stale one is
 				// refused (update_conflict) and the kept draft is offered back.
 				const keepaliveBase = rawBase.current;
+				keepOneShotDraft(draftUser, reqItemId, markdown, keepaliveBase ? { seq: keepaliveBase.seq, body: keepaliveBase.content } : null);
 				rawBase.noteSent(markdown);
 				return api.items
 					.update(
@@ -6546,13 +6546,15 @@
 	function keepAtRiskText(userId: string): void {
 		if (!userId || signOutDiscarding()) return;
 		if (rawContentSaver.dirty && item && rawContentSaver.pending !== null) {
-			keepRefusedRawDraft(userId, item.id, rawContentSaver.pending);
+			const b = rawBase.current;
+			keepOneShotDraft(userId, item.id, rawContentSaver.pending, b ? { seq: b.seq, body: b.content } : null);
 			return;
 		}
 		const ctx = activeCollabContext;
 		if (!ctx || ctx.retired || !(collabProvider?.editsAtRiskOnClose ?? false)) return;
 		const md = collabFlusher.snapshot(ctx);
-		if (md !== null) keepRefusedRawDraft(userId, ctx.itemId, md);
+		const c = confirmedBase.current();
+		if (md !== null) keepOneShotDraft(userId, ctx.itemId, md, c ? { seq: c.seq, body: c.markdown } : null);
 	}
 
 	// TASK-3606: a crash-safe recovery draft. While this item holds edits the
@@ -7659,7 +7661,7 @@
 						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
 						baseStale={refusedDraft.baseStale === true}
-						mayReplaceElsewhere={refusedDraft.patchOnly === true && !draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
+						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }
 							: null}

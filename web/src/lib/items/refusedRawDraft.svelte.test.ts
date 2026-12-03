@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
 	keepRefusedRawDraft,
+	keepOneShotDraft,
 	readRefusedRawDraft,
 	clearRefusedRawDraft,
 	refusedRawDraftOffer,
@@ -370,5 +371,59 @@ describe('patchOnly flag (BUG-3854)', () => {
 			patchOnly: true,
 			keeper: 'k1',
 		});
+	});
+});
+
+// BUG-4994: one-shot keeps (keepAtRiskText, unload) record a base always marked
+// baseStale + patchOnly, and fall back to a bare draft if the with-base write hits quota.
+describe('keepOneShotDraft (BUG-4994)', () => {
+	beforeEach(() => {
+		localStorage.clear();
+		vi.restoreAllMocks();
+	});
+
+	it('stores baseSeq and baseBody with baseStale and patchOnly', () => {
+		const t = Date.now();
+		expect(keepOneShotDraft('u1', 'i1', 'draft text', { seq: 7, body: 'base text' }, t)).toBe(true);
+		expect(readRefusedRawDraft('u1', 'i1', t)).toEqual({
+			markdown: 'draft text',
+			savedAt: t,
+			baseSeq: 7,
+			baseBody: 'base text',
+			baseStale: true,
+			patchOnly: true,
+		});
+	});
+
+	it('with null base stores markdown only', () => {
+		const t = Date.now();
+		expect(keepOneShotDraft('u1', 'i1', 'draft only', null, t)).toBe(true);
+		const read = readRefusedRawDraft('u1', 'i1', t);
+		expect(read).toEqual({ markdown: 'draft only', savedAt: t });
+		expect('baseSeq' in read!).toBe(false);
+		expect('baseBody' in read!).toBe(false);
+		expect('baseStale' in read!).toBe(false);
+		expect('patchOnly' in read!).toBe(false);
+	});
+
+	it('when the with-base write throws a quota error, retries once with no base and keeps the bare draft', () => {
+		const t = Date.now();
+		const real = Storage.prototype.setItem;
+		const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+			// Simulate quota exceeded whenever the larger baseBody payload is included.
+			if (v.includes('baseBody')) {
+				throw new DOMException('full', 'QuotaExceededError');
+			}
+			real.call(this, k, v);
+		});
+		expect(keepOneShotDraft('u1', 'i1', 'my edits', { seq: 7, body: 'huge base'.repeat(100) }, t)).toBe(true);
+		// writeSlot tries twice (initial + post-eviction) for the with-base call, then once for the bare retry.
+		expect(spy).toHaveBeenCalledTimes(3);
+		const read = readRefusedRawDraft('u1', 'i1', t);
+		expect(read).toEqual({ markdown: 'my edits', savedAt: t });
+		expect('baseSeq' in read!).toBe(false);
+		expect('baseBody' in read!).toBe(false);
+		expect('baseStale' in read!).toBe(false);
+		expect('patchOnly' in read!).toBe(false);
 	});
 });
