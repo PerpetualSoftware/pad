@@ -38,9 +38,10 @@
 		 */
 		baseStale?: boolean;
 		/**
-		 * A rich crash draft whose base may lack writes this tab never received
-		 * (BUG-3854): Restore replaces the whole item, so Copy leads and the
-		 * notice warns before restoring.
+		 * A rich crash draft that falls back to whole-body replacement at an
+		 * unchanged seq — either its base is stale (may lack writes this tab
+		 * never received) or its edits cannot be anchored (BUG-3854): Copy leads
+		 * and the notice warns before restoring.
 		 */
 		mayReplaceElsewhere?: boolean;
 	}

@@ -18,11 +18,11 @@ const BODY = 'Paragraph one.\n\nParagraph two.\n\nParagraph three.';
 
 type Fixture = { workspaceSlug: string; adminUsername: string };
 
-async function setUp(request: import('@playwright/test').APIRequestContext, fixture: Fixture, title: string) {
+async function setUp(request: import('@playwright/test').APIRequestContext, fixture: Fixture, title: string, content = BODY) {
 	const headers = authJson(fixture as never);
 	const created = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/collections/docs/items`, {
 		headers,
-		data: { title, content: BODY },
+		data: { title, content },
 	});
 	expect(created.ok(), await created.text()).toBeTruthy();
 	const { id, ref } = (await created.json()) as { id: string; ref: string };
@@ -271,6 +271,51 @@ test('BUG-3854: stale patchOnly draft at unchanged seq warns, offers Copy and Re
 				return readBody();
 			},
 			{ timeout: SYNC_TIMEOUT, message: 'restoring writes the kept draft markdown back to the item' },
+		)
+		.toBe(draft.markdown);
+	await ctx.close();
+});
+
+// BUG-3854: a fresh patchOnly draft whose edits cannot be anchored (empty base)
+// takes the whole-body path behind the may-replace warning rather than showing
+// a false overlap conflict.
+test('BUG-3854: fresh patchOnly draft on an empty item warns, offers Copy and Restore, writes nothing on open, and restores whole on click', async ({ browser, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough for a restore flow');
+	test.setTimeout(120_000);
+	const { id, ref, base, key, headers } = await setUp(request, fixture, `BUG-3854 empty base ${Date.now()}`, '');
+	expect(base.content).toBe('');
+	const draft = {
+		markdown: 'Typed into an empty item.',
+		savedAt: Date.now(),
+		baseSeq: base.seq,
+		baseBody: '',
+		patchOnly: true as const,
+	};
+
+	const { ctx, page } = await openWithDraft(browser, fixture, ref, key, draft);
+	const notice = page.getByTestId('refused-raw-draft');
+	await expect(notice).toBeVisible();
+	await expect(notice).toContainText('Restoring replaces the whole item and may replace changes made elsewhere.');
+	await expect(notice.getByTestId('refused-raw-draft-conflict')).toHaveCount(0);
+	await expect(notice.getByRole('button', { name: 'Copy it' })).toBeVisible();
+	await expect(notice.getByRole('button', { name: 'Restore it' })).toBeVisible();
+	const readBody = async () =>
+		((await (await request.get(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${id}`, { headers })).json()) as { content: string }).content;
+	expect(await readBody(), 'nothing written by opening: body is still empty').toBe('');
+
+	await notice.getByRole('button', { name: 'Restore it' }).click();
+	let confirmed = false;
+	const ask = page.getByRole('dialog', { name: 'Unsaved edits in an open tab' });
+	await expect
+		.poll(
+			async () => {
+				if (!confirmed && (await ask.isVisible())) {
+					confirmed = true;
+					await ask.getByRole('button', { name: 'Overwrite them' }).click();
+				}
+				return readBody();
+			},
+			{ timeout: SYNC_TIMEOUT, message: 'restoring writes the kept draft markdown back to the empty item' },
 		)
 		.toBe(draft.markdown);
 	await ctx.close();

@@ -6578,9 +6578,10 @@
 		// so this tab cannot say the server holds nothing it lacks (decision
 		// baa63dc3); such a draft restores through the conflict
 		// notice.
-		// BUG-3854: rich crash drafts carry patchOnly, so a fresh base restores
-		// by patch even when seq == baseSeq; a stale one at an unchanged seq
-		// restores whole only behind the notice's may-replace warning.
+		// BUG-3854: rich crash drafts carry patchOnly, so a fresh, anchorable base
+		// restores by patch even when seq == baseSeq; a stale base or edits that
+		// cannot be anchored at an unchanged seq restore whole only behind the
+		// notice's may-replace warning.
 		const confirmed = confirmedBase.current();
 		if (!confirmed) return { markdown: md, ...base, baseStale: true, patchOnly: true };
 		return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}), patchOnly: true };
@@ -7658,7 +7659,7 @@
 						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
 						baseStale={refusedDraft.baseStale === true}
-						mayReplaceElsewhere={refusedDraft.patchOnly === true && refusedDraft.baseStale === true && !draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
+						mayReplaceElsewhere={refusedDraft.patchOnly === true && !draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }
 							: null}

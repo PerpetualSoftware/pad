@@ -47,11 +47,12 @@ export interface RefusedRawDraft {
 	 */
 	baseStale?: true;
 	/**
-	 * A rich crash draft (BUG-3854). With a fresh base it restores by anchored
-	 * patch even when seq == baseSeq: item.seq can count a REST write this
-	 * tab's Y.Doc never received, so an equal seq does not mean the base
-	 * matches the server body. With a stale base at an unchanged seq it still
-	 * restores whole, but only behind the notice's may-replace warning.
+	 * A rich crash draft (BUG-3854). With a fresh, anchorable base it restores
+	 * by anchored patch even when seq == baseSeq: item.seq can count a REST
+	 * write this tab's Y.Doc never received, so an equal seq does not mean the
+	 * base matches the server body. At an unchanged seq, when its base is
+	 * stale or its edits cannot be anchored, it restores whole only behind the
+	 * notice's may-replace warning.
 	 */
 	patchOnly?: true;
 	/**

@@ -144,12 +144,28 @@ describe('restoreEdits (BUG-3850)', () => {
 	});
 });
 
-// BUG-3854: a rich crash draft is marked patchOnly so a fresh base restores
-// by anchored patch even when seq == baseSeq, while a stale base at unchanged
-// seq falls back to whole-body restore behind an explicit warning.
+// BUG-3854: a rich crash draft is marked patchOnly so a fresh, anchorable base
+// restores by anchored patch even when seq == baseSeq, while a stale base or an
+// unpatchable draft at unchanged seq falls back to whole-body restore behind an
+// explicit warning.
 describe('draftAppliesAsPatch (BUG-3854)', () => {
-	it('patchOnly at seq == baseSeq applies as a patch', () => {
+	it('patchOnly at seq == baseSeq with anchorable base applies as a patch', () => {
 		expect(draftAppliesAsPatch({ markdown: 'm', savedAt: 1, baseSeq: 5, baseBody: 'b', patchOnly: true }, 5)).toBe(true);
+	});
+
+	it('patchOnly at seq == baseSeq with empty base does not apply as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq == baseSeq with unanchorable base does not apply as a patch', () => {
+		const tall = Array(40).fill('x').join('\n') + '\n';
+		const t = tall.split('\n');
+		t[20] = 'y';
+		expect(draftAppliesAsPatch({ markdown: t.join('\n'), savedAt: 1, baseSeq: 5, baseBody: tall, patchOnly: true }, 5)).toBe(false);
+	});
+
+	it('patchOnly at seq > baseSeq with empty base still applies as a patch', () => {
+		expect(draftAppliesAsPatch({ markdown: 'typed', savedAt: 1, baseSeq: 5, baseBody: '', patchOnly: true }, 6)).toBe(true);
 	});
 
 	it('patchOnly + baseStale at seq == baseSeq does not apply as a patch', () => {
