@@ -90,6 +90,32 @@ describe('BottomNav slots', () => {
 		await tick();
 		expect(slot('Workspace').classList.contains('active')).toBe(true);
 	});
+
+	it('with Chat off, a spacer holds the Chat place so the ＋ stays centered', async () => {
+		h.chatOn = false;
+		render(BottomNav);
+		await tick();
+		const children = [...document.querySelector('.bottom-nav')!.children];
+		expect(children).toHaveLength(5);
+		expect(children[2].classList.contains('bn-capture')).toBe(true);
+		const spacer = children[3];
+		expect(spacer.classList.contains('bn-spacer')).toBe(true);
+		expect(spacer.getAttribute('aria-hidden')).toBe('true');
+		expect(spacer.hasAttribute('tabindex')).toBe(false);
+		expect(spacer.textContent).toBe('');
+		expect(spacer.classList.contains('bn-item')).toBe(false);
+		const names = slots().map((b) => b.getAttribute('aria-label')?.replace(/,.*/, '') ?? b.querySelector('.bn-label')?.textContent);
+		expect(names).toEqual(['Home', 'Workspace', 'Quick capture', 'Search']);
+	});
+
+	it('with Chat on, there is no spacer', async () => {
+		render(BottomNav);
+		await tick();
+		expect(document.querySelector('.bottom-nav .bn-spacer')).toBeNull();
+		const children = [...document.querySelector('.bottom-nav')!.children];
+		expect(children).toHaveLength(5);
+		expect(children[3].matches('[data-chat-slot]')).toBe(true);
+	});
 });
 
 describe('BottomNav Chat slot (TASK-4186, TASK-4315)', () => {
