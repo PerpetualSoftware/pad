@@ -85,6 +85,11 @@ func (s *Server) handleCollab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.collabPrincipalGate(r); err != nil {
+		writeCollabAccessError(w, err)
+		return
+	}
+
 	item, err := s.store.GetItem(itemID)
 	if err != nil {
 		writeInternalError(w, err)
@@ -98,16 +103,7 @@ func (s *Server) handleCollab(w http.ResponseWriter, r *http.Request) {
 
 	access, err := s.authorizeCollabAccess(r, item)
 	if err != nil {
-		var sErr *statusError
-		if errors.As(err, &sErr) {
-			if sErr.details != nil {
-				writeError2(w, sErr.code, sErr.kind, sErr.message, sErr.details)
-			} else {
-				writeError(w, sErr.code, sErr.kind, sErr.message)
-			}
-			return
-		}
-		writeInternalError(w, err)
+		writeCollabAccessError(w, err)
 		return
 	}
 
@@ -534,12 +530,17 @@ type statusError struct {
 
 func (e *statusError) Error() string { return e.message }
 
-// tokenWorkspaceStatusError is the collab twin of writeTokenWorkspaceDeniedFor.
-func tokenWorkspaceStatusError(pin *tokenPin) *statusError {
-	msg, details := tokenWorkspaceDenial(pin)
-	sErr := newStatusError(http.StatusForbidden, "permission_denied", msg)
-	sErr.details = details
-	return sErr
+func writeCollabAccessError(w http.ResponseWriter, err error) {
+	var sErr *statusError
+	if errors.As(err, &sErr) {
+		if sErr.details != nil {
+			writeError2(w, sErr.code, sErr.kind, sErr.message, sErr.details)
+		} else {
+			writeError(w, sErr.code, sErr.kind, sErr.message)
+		}
+		return
+	}
+	writeInternalError(w, err)
 }
 
 func newStatusError(code int, kind, message string) *statusError {
@@ -572,6 +573,37 @@ func (s *Server) collabTokenWriteScopeAllowed(r *http.Request) bool {
 	return tokenScopeAllows(TokenScopesFromContext(r.Context()), http.MethodPost, r.URL.Path)
 }
 
+// collabPrincipalGate runs item-independent checks before the item lookup so
+// their refusals cannot reveal whether an item exists (BUG-4006). Keep these
+// checks in authorizeCollabAccess too: open sockets revalidate through it.
+func (s *Server) collabPrincipalGate(r *http.Request) error {
+	if count, err := s.userCount(); err == nil && count == 0 {
+		return nil
+	}
+	if tokenWorkspaceID(r) != "" && currentUser(r) == nil {
+		return nil
+	}
+	user := currentUser(r)
+	if user == nil {
+		return newStatusError(http.StatusUnauthorized, "unauthorized", "Authentication required")
+	}
+	fresh, err := s.store.GetUser(user.ID)
+	if err != nil {
+		return err
+	}
+	if fresh == nil || fresh.IsApp() {
+		return newStatusError(http.StatusForbidden, "forbidden", "User not found")
+	}
+	if fresh.IsDisabled() {
+		return newStatusError(http.StatusForbidden, "forbidden", "User is disabled")
+	}
+	if s.emailUnverifiedBlocked(fresh) {
+		return newStatusError(http.StatusForbidden, "email_not_verified",
+			"Verify your email address to edit content.")
+	}
+	return nil
+}
+
 // authorizeCollabAccess mirrors RequireWorkspaceAccess but keyed on
 // the item's workspace ID (the WS URL path doesn't carry a workspace
 // slug). It checks:
@@ -582,7 +614,8 @@ func (s *Server) collabTokenWriteScopeAllowed(r *http.Request) bool {
 //   - OAuth token allow-list (TASK-953) → reject when the workspace
 //     isn't on the consented list, even for valid members.
 //   - Authenticated user → admin OR member OR has guest grants.
-//   - Anything else → 403 / 401 as appropriate.
+//   - Item-dependent denials → the same 404 as an unknown item.
+//   - Principal-only denials → 403 / 401 as appropriate.
 //
 // On success it returns a collabAccess describing the admission —
 // including canWrite, which reports whether the caller may PERSIST
@@ -611,11 +644,11 @@ func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (coll
 	// OAuth token allow-list gate.
 	if !tokenAllowedWorkspaceMatches(r.Context(), ws.Slug) {
 		s.recordMCPAuthzDenial(r, "workspace_not_in_allowlist")
-		return collabAccess{}, tokenWorkspaceStatusError(tokenPinFrom(r.Context()))
+		return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
 	}
 	// A pinned token's workspace is compared by ID too (BUG-3982).
 	if pin := tokenPinFrom(r.Context()); pin != nil && pin.ID != ws.ID {
-		return collabAccess{}, tokenWorkspaceStatusError(pin)
+		return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
 	}
 
 	// Fresh-install escape hatch. No users yet → no auth at all, so
@@ -682,10 +715,8 @@ func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (coll
 	}
 
 	// Workspace-level gate: any access at all? Membership OR guest grants.
-	// Without this, a logged-in user with no relationship to this
-	// workspace would silently fall into the item-visibility check below
-	// and 404, which would leak whether the item exists. Reject with
-	// 403 first so non-members see the same shape they always have.
+	// A caller with no access gets the same item 404 as an unknown UUID,
+	// so the refusal does not leak whether the item exists.
 	member, err := s.store.GetWorkspaceMember(wsID, fresh.ID)
 	if err != nil {
 		return collabAccess{}, err
@@ -696,8 +727,7 @@ func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (coll
 		// guest-grants fallback exactly like RequireWorkspaceAccess.
 		if fresh.Role == "admin" && isBearer {
 			s.recordMCPAuthzDenial(r, "not_a_member")
-			return collabAccess{}, newStatusError(http.StatusForbidden, "forbidden",
-				"You are not a member of this workspace")
+			return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
 		}
 		hasGrants, err := s.store.UserHasGrantsInWorkspace(wsID, fresh.ID)
 		if err != nil {
@@ -707,8 +737,7 @@ func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (coll
 	}
 	if !hasWorkspaceLevelAccess {
 		s.recordMCPAuthzDenial(r, "not_a_member")
-		return collabAccess{}, newStatusError(http.StatusForbidden, "forbidden",
-			"You are not a member of this workspace")
+		return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
 	}
 
 	// Compute the write decision ONCE, up front, mirroring the REST
