@@ -57,9 +57,9 @@ func TestListSessions_ActivitySingleMGet(t *testing.T) {
 	}
 	mr.Set(writer.activityKey(user.ID, presenceWorkerB), "garbage activity")
 	want := map[string]string{
-		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}): "busy",
-		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA}, SessionOrigin{}):              "busy",
-		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB, Armed: true}, SessionOrigin{}): "online",
+		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}):    "busy",
+		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA}, SessionOrigin{BearerAuth: true}): "busy",
+		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB, Armed: true}, SessionOrigin{}):    "online",
 	}
 	hook := &activityReadHook{}
 	reader.client.AddHook(hook)
@@ -108,9 +108,9 @@ func TestListSessions_ActivityBatchFailure(t *testing.T) {
 		}
 	}
 	want := map[string]string{
-		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}): "online",
-		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA}, SessionOrigin{}):              "connected_not_accepting",
-		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB}, SessionOrigin{}):              "connected_not_accepting",
+		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}):    "online",
+		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA}, SessionOrigin{BearerAuth: true}): "connected_not_accepting",
+		p.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB}, SessionOrigin{BearerAuth: true}): "connected_not_accepting",
 	}
 	rows := presenceRows(t, srv, tok.Token)
 	if len(rows) != len(want) {
@@ -148,10 +148,10 @@ func TestListSessions_CorruptActivityDegrades(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}): "online",
-		writer.Add(user.ID, SessionIdentity{WorkerID: corruptWorker}, SessionOrigin{}):                "connected_not_accepting",
-		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB, Armed: true}, SessionOrigin{}): "busy",
-		writer.Add(user.ID, SessionIdentity{Armed: true}, SessionOrigin{}):                            "online",
+		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerA, Armed: true}, SessionOrigin{}):  "online",
+		writer.Add(user.ID, SessionIdentity{WorkerID: corruptWorker}, SessionOrigin{BearerAuth: true}): "connected_not_accepting",
+		writer.Add(user.ID, SessionIdentity{WorkerID: presenceWorkerB, Armed: true}, SessionOrigin{}):  "busy",
+		writer.Add(user.ID, SessionIdentity{Armed: true}, SessionOrigin{}):                             "online",
 	}
 	// Two requests prove that warnings are limited per request, not globally.
 	for request := 1; request <= 2; request++ {

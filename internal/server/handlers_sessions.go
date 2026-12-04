@@ -92,6 +92,17 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Session presence is not available")
 		return
 	}
+	// A browser tab's own access stream is not an agent session. Keep armed
+	// cookie streams because they can receive pushes; filter only this read
+	// so other consumers retain the full presence registry.
+	listed := sessions[:0]
+	for _, sess := range sessions {
+		if !sess.BearerAuth && !sess.Armed {
+			continue
+		}
+		listed = append(listed, sess)
+	}
+	sessions = listed
 	workers := make([]string, 0, len(sessions))
 	for _, sess := range sessions {
 		workers = append(workers, sess.WorkerID)

@@ -270,7 +270,9 @@ On Cloud, signed-in users with unverified email addresses receive a `403` HTML v
 ### Sessions and presence
 
 `GET /api/v1/sessions` lists only the authenticated user's live event-stream
-connections, oldest first: `{sessions: [...], count}`. There is no admin view or
+connections, oldest first: `{sessions: [...], count}`. An unarmed stream opened
+by a browser session (cookie auth) is not listed because it is the web UI's own
+connection rather than an agent; an armed one is listed. There is no admin view or
 user selector. Each row carries `id`, optional `label` and `pid`, `armed`,
 `bearer_auth`, `connected_at`, optional `agent` and `worker`, and `state`.
 `worker` is the same short display form as lease reads (`wk_3f2a`); the full
