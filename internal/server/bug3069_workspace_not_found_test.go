@@ -139,12 +139,12 @@ func TestBUG3069_SSEWorkspaceRefusalIsMarked(t *testing.T) {
 	}
 }
 
-func TestBUG3069_CollabWorkspaceRefusalCarriesTheMarker(t *testing.T) {
+func TestBUG3069_CollabVanishedWorkspaceIsTheItem404(t *testing.T) {
 	t.Parallel()
-	// authorizeCollabAccess's vanished-workspace branch returns a typed
-	// error that handleCollab writes; the item's workspace id names nothing.
-	// A direct call, because an item whose workspace row is gone cannot be
-	// reached through the item lookup that precedes it on the route.
+	// authorizeCollabAccess's vanished-workspace branch is reachable through
+	// a soft-deleted workspace, whose items GetItem still finds. The collab
+	// socket is keyed by item UUID, so it answers the unknown-item 404 with
+	// no workspace marker, which would reveal that the item exists (BUG-4006).
 	srv := testServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/collab/x", nil)
 	_, err := srv.authorizeCollabAccess(req, &models.Item{WorkspaceID: "00000000-0000-0000-0000-000000003069"})
@@ -152,11 +152,11 @@ func TestBUG3069_CollabWorkspaceRefusalCarriesTheMarker(t *testing.T) {
 	if !ok {
 		t.Fatalf("err = %T %v, want *statusError", err, err)
 	}
-	if sErr.code != http.StatusNotFound || sErr.kind != "not_found" || sErr.message != "Workspace not found" {
-		t.Errorf("statusError = %d %q %q, want 404 not_found \"Workspace not found\"", sErr.code, sErr.kind, sErr.message)
+	if sErr.code != http.StatusNotFound || sErr.kind != "not_found" || sErr.message != "Item not found" {
+		t.Errorf("statusError = %d %q %q, want 404 not_found \"Item not found\"", sErr.code, sErr.kind, sErr.message)
 	}
-	if sErr.details["scope"] != "workspace" {
-		t.Errorf("details = %v, want scope=workspace", sErr.details)
+	if sErr.details != nil {
+		t.Errorf("details = %v, want none", sErr.details)
 	}
 }
 

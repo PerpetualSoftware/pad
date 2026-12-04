@@ -246,6 +246,24 @@ func TestTASK3365_CollabClosesOnKickWithoutWaitingForTheTick(t *testing.T) {
 		}
 	}()
 
+	// The upgrade returns before Join registers the revalidation loop.
+	// Wait for its kick subscription so a slow room setup cannot lose the
+	// test's kick or leave the loop starting after the interval is restored.
+	k := srv.accessKicks()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		k.mu.Lock()
+		registered := len(k.byUser[u.ID]) > 0
+		k.mu.Unlock()
+		if registered {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the collab connection did not register for access kicks")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
 	// Control: with no kick, the connection stays open (the tick is an hour).
 	if err := srv.store.RemoveWorkspaceMember(ws.ID, u.ID); err != nil {
 		t.Fatal(err)

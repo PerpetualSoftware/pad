@@ -142,9 +142,8 @@ func TestCollabUpgradeRejectsUnauthenticated(t *testing.T) {
 }
 
 // TestCollabUpgradeRejectsNonMember confirms that an authenticated
-// user who is NOT a member of the item's workspace gets 403, not 200,
-// even though they're a valid logged-in user. This is the core
-// access-control assertion.
+// user who is NOT a member of the item's workspace gets the item 404,
+// so the refusal does not reveal whether the item exists.
 func TestCollabUpgradeRejectsNonMember(t *testing.T) {
 	srv := testServer(t)
 	// Admin bootstrap creates an admin who would normally have
@@ -189,8 +188,8 @@ func TestCollabUpgradeRejectsNonMember(t *testing.T) {
 	if resp == nil {
 		t.Fatalf("dial returned no response: %v", err)
 	}
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.StatusCode)
 	}
 }
 
