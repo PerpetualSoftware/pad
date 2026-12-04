@@ -119,3 +119,33 @@ func TestBUG4006_CollabUnverifiedEmail(t *testing.T) {
 
 // Disabled users are refused by RequireAuth before handleCollab (BUG-3349),
 // independently of the item UUID, so they cannot exercise the handler gate.
+
+func TestBUG4006_CollabSoftDeletedWorkspace(t *testing.T) {
+	srv := testServer(t)
+	bootstrapFirstUser(t, srv, "admin@bug4006.test", "Admin")
+	itemID, token := veCollabMember(t, srv, "Soon Deleted", "member@bug4006.test", false)
+	item, err := srv.store.GetItem(itemID)
+	if err != nil || item == nil {
+		t.Fatalf("item: %v", err)
+	}
+	ws, err := srv.store.GetWorkspaceByID(item.WorkspaceID)
+	if err != nil || ws == nil {
+		t.Fatalf("workspace: %v", err)
+	}
+	if err := srv.store.DeleteWorkspace(ws.Slug); err != nil {
+		t.Fatal(err)
+	}
+	// GetItem still finds the item: only the workspace row is soft-deleted.
+	if got, err := srv.store.GetItem(itemID); err != nil || got == nil {
+		t.Fatalf("precondition: item in a soft-deleted workspace is still found by GetItem: %v %v", got, err)
+	}
+	do := func(id string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/collab/"+id, nil)
+		req.Header.Set("User-Agent", "ve-ua")
+		req.AddCookie(&http.Cookie{Name: "pad_session", Value: token})
+		rr := httptest.NewRecorder()
+		srv.ServeHTTP(rr, req)
+		return rr
+	}
+	assertBUG4006SameResponse(t, do(itemID), do(uuid.NewString()), http.StatusNotFound, "not_found", "Item not found")
+}

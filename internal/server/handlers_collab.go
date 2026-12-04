@@ -628,17 +628,15 @@ func (s *Server) collabPrincipalGate(r *http.Request) error {
 func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (collabAccess, error) {
 	wsID := item.WorkspaceID
 
-	// Workspace lookup is needed for the OAuth-allow-list slug compare
-	// AND so a "vanished workspace" condition surfaces as 404 rather
-	// than a confusing 403.
+	// Workspace lookup is needed for the OAuth-allow-list slug compare.
+	// GetItem still finds an item whose workspace is soft-deleted, so a
+	// missing workspace answers the unknown-item 404 too (BUG-4006).
 	ws, err := s.store.GetWorkspaceByID(wsID)
 	if err != nil {
 		return collabAccess{}, err
 	}
 	if ws == nil {
-		sErr := newStatusError(http.StatusNotFound, "not_found", "Workspace not found")
-		sErr.details = workspaceNotFoundDetails()
-		return collabAccess{}, sErr
+		return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
 	}
 
 	// OAuth token allow-list gate.
