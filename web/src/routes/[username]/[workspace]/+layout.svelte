@@ -21,6 +21,7 @@
 	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import ConnectBanner from '$lib/components/ConnectBanner.svelte';
+	import OpenInAppBanner from '$lib/components/OpenInAppBanner.svelte';
 	import VerifyEmailBanner from '$lib/components/VerifyEmailBanner.svelte';
 	import BottomNav from '$lib/components/layout/BottomNav.svelte';
 	import MobileContextBar from '$lib/components/layout/MobileContextBar.svelte';
@@ -546,6 +547,8 @@
 		serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
 		workspaceName={workspaceStore.current?.name ?? ''}
 	/>
+
+	<OpenInAppBanner />
 
 	<MobileContextBar />
 </div>
