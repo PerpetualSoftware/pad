@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -138,8 +139,9 @@ const (
 type OfferCache struct {
 	fetch ConfigFetcher
 
-	mu  sync.RWMutex
-	cur BillingConfig
+	mu           sync.RWMutex
+	cur          BillingConfig
+	lastRejected []string
 }
 
 // NewOfferCache returns a cache that reports unavailable until its first
@@ -162,16 +164,35 @@ func (c *OfferCache) Current() BillingConfig {
 }
 
 // Refresh fetches once and returns how long to wait before the next fetch.
+// Successful fetches warn about rejected intervals only when the rejection
+// list changes. A fetch with no rejections resets that memory; errors do not.
 func (c *OfferCache) Refresh(ctx context.Context) time.Duration {
 	cfg, err := c.fetch.GetBillingConfig(ctx)
-	next := sanitize(cfg)
+	next, rejected := sanitize(cfg)
 	c.mu.Lock()
 	was := c.cur.Available
 	c.cur = next
+	warnRejected := false
+	if err == nil {
+		warnRejected = len(rejected) > 0 && !slices.Equal(rejected, c.lastRejected)
+		c.lastRejected = rejected
+	}
 	c.mu.Unlock()
 	if err != nil {
 		slog.Warn("billing: pad-cloud billing config unavailable; billing is not offered until it answers", "error", err)
 		return offerRetry
+	}
+	if warnRejected {
+		accepted := make([]string, 0, len(knownIntervals))
+		for interval := range knownIntervals {
+			accepted = append(accepted, interval)
+		}
+		slices.Sort(accepted)
+		message := "billing: pad-cloud billing config has intervals checkout cannot sell; they are not offered"
+		if !next.Available {
+			message = "billing: pad-cloud billing config has no intervals checkout can sell; billing is not offered"
+		}
+		slog.Warn(message, "rejected", rejected, "accepted", accepted, "available", next.Available)
 	}
 	if was != next.Available {
 		slog.Info("billing: offer availability changed", "available", next.Available, "intervals", len(next.Intervals))
@@ -200,20 +221,35 @@ func (c *OfferCache) Run(ctx context.Context) {
 var knownIntervals = map[string]bool{"monthly": true, "annual": true}
 
 // sanitize keeps only what can be shown honestly: known intervals, each once,
-// with a positive amount and a currency. Available is true only with at
-// least one of them left, so a sidecar that says available with nothing
-// sellable is read as unavailable.
-func sanitize(cfg *BillingConfig) BillingConfig {
+// with a positive amount and a currency. It reports one rejection per dropped
+// interval in sidecar order. Nil or unavailable configs have no rejections.
+// Currency is trimmed and lowercased, and negative trial days are clamped to
+// zero. Available is true only with at least one interval left, so a sidecar
+// that says available with nothing sellable is read as unavailable.
+func sanitize(cfg *BillingConfig) (BillingConfig, []string) {
 	if cfg == nil || !cfg.Available {
-		return BillingConfig{}
+		return BillingConfig{}, nil
 	}
 	out := BillingConfig{TrialDays: cfg.TrialDays}
 	if out.TrialDays < 0 {
 		out.TrialDays = 0
 	}
 	seen := map[string]bool{}
+	var rejected []string
 	for _, iv := range cfg.Intervals {
-		if !knownIntervals[iv.Interval] || seen[iv.Interval] || iv.UnitAmount <= 0 || strings.TrimSpace(iv.Currency) == "" {
+		var reason string
+		switch {
+		case !knownIntervals[iv.Interval]:
+			reason = "is not one checkout sells"
+		case seen[iv.Interval]:
+			reason = "is a duplicate interval"
+		case iv.UnitAmount <= 0:
+			reason = "has non-positive unit_amount"
+		case strings.TrimSpace(iv.Currency) == "":
+			reason = "has empty currency"
+		}
+		if reason != "" {
+			rejected = append(rejected, fmt.Sprintf("interval %q %s", iv.Interval, reason))
 			continue
 		}
 		seen[iv.Interval] = true
@@ -222,7 +258,7 @@ func sanitize(cfg *BillingConfig) BillingConfig {
 	}
 	out.Available = len(out.Intervals) > 0
 	if !out.Available {
-		return BillingConfig{}
+		return BillingConfig{}, rejected
 	}
-	return out
+	return out, rejected
 }
