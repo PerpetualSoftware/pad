@@ -108,14 +108,7 @@ func (s *Server) agentSignupIntSetting(key string, def int) int {
 // agentSignupBaseURL is where the links in the answer point: the configured
 // public URL, else the request's own origin.
 func (s *Server) agentSignupBaseURL(r *http.Request) string {
-	if s.baseURL != "" {
-		return strings.TrimRight(s.baseURL, "/")
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+	return s.publicBaseURL(r)
 }
 
 // agentSignupLimits is the resolved unclaimed tier, feature by feature.

@@ -1,6 +1,5 @@
 export const APP_SCHEME = 'com.perpetualsoftware.pad';
 export const ANDROID_PACKAGE = 'com.perpetualsoftware.pad';
-export const APP_STORE_ID = '6785342186';
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6785342186';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.perpetualsoftware.pad';
 
@@ -21,10 +20,6 @@ export function androidIntentHref(origin: string, pathname: string): string {
 
 export function schemeHref(origin: string, pathname: string): string {
 	return `${APP_SCHEME}://open?url=${encodeURIComponent(origin + pathname)}`;
-}
-
-export function appleItunesMetaContent(origin: string, pathname: string): string {
-	return `app-id=${APP_STORE_ID}, app-argument=${origin + pathname}`;
 }
 
 const DISMISS_KEY = 'pad-open-in-app-dismissed-until';

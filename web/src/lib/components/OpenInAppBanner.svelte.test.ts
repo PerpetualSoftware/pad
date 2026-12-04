@@ -51,52 +51,44 @@ describe('OpenInAppBanner', () => {
 		const href = screen.getByRole('link', { name: 'Open' }).getAttribute('href');
 		expect(href).toBe(androidIntentHref(window.location.origin, path));
 		for (const excluded of ['x%3D1', '%23y', '?x=1']) expect(href).not.toContain(excluded);
-		expect(metas()).toHaveLength(1);
 	});
-	it('hides both the banner and meta inside the native shell', async () => {
+	it('hides the banner inside the native shell', async () => {
 		platform(`${android} PadShell/1`);
 		await mount();
 		expect(banner()).toBeNull();
-		expect(metas()).toHaveLength(0);
 	});
 	it.each([
 		'/[username]/[workspace]/tags/[tag]',
 		'/[username]/[workspace]/playbooks/[slug]',
 		'/[username]/[workspace]/insights/print',
 		'/login',
-	])('hides both the banner and meta on %s', async (route) => {
+	])('hides the banner on %s', async (route) => {
 		page.route = { id: route };
+		await mount();
+		expect(banner()).toBeNull();
+	});
+	it('never adds an app meta tag on an iPhone Safari item route', async () => {
+		platform(safari);
 		await mount();
 		expect(banner()).toBeNull();
 		expect(metas()).toHaveLength(0);
 	});
-	it('leaves iPhone Safari to its single Smart App Banner meta tag', async () => {
-		platform(safari);
-		await mount();
-		expect(banner()).toBeNull();
-		expect(metas()).toHaveLength(1);
-		expect(metas()[0]).toHaveAttribute('content', `app-id=6785342186, app-argument=${window.location.origin}${path}`);
-	});
-	it('updates links and meta between items and removes them on a tags route', async () => {
+	it('updates links between items and hides the banner on a tags route', async () => {
 		await mount();
 		const nextPath = '/user/workspace/tasks/another-item';
 		navigate(nextPath);
 		await tick();
-		expect(metas()).toHaveLength(1);
-		expect(metas()[0]).toHaveAttribute('content', `app-id=6785342186, app-argument=${window.location.origin}${nextPath}`);
 		expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', androidIntentHref(window.location.origin, nextPath));
 		navigate('/user/workspace/tags/example', '/[username]/[workspace]/tags/[tag]');
 		await tick();
 		expect(banner()).toBeNull();
-		expect(metas()).toHaveLength(0);
 	});
-	it('persists dismissal for thirty days without hiding the meta', async () => {
+	it('persists dismissal for thirty days', async () => {
 		vi.spyOn(Date, 'now').mockReturnValue(1000);
 		const first = await mount();
 		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
 		expect(banner()).toBeNull();
 		expect(localStorage.getItem(key)).toBe(String(1000 + 30 * 24 * 60 * 60 * 1000));
-		expect(metas()).toHaveLength(1);
 		first.unmount();
 		const second = await mount();
 		expect(banner()).toBeNull();

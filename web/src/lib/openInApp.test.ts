@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	androidIntentHref, appleItunesMetaContent, detectPlatform, dismissOpenInApp,
+	androidIntentHref, detectPlatform, dismissOpenInApp,
 	isOpenInAppDismissed, openViaSchemeThenStore, schemeHref,
 } from './openInApp';
 
@@ -31,9 +31,8 @@ describe('link builders', () => {
 	it('builds the exact Android intent with its store fallback', () => {
 		expect(androidIntentHref(origin, pathname)).toBe('intent://open?url=https%3A%2F%2Fapp.getpad.dev%2Fuser%2Fworkspace%2Ftasks%2FTASK-5#Intent;scheme=com.perpetualsoftware.pad;package=com.perpetualsoftware.pad;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.perpetualsoftware.pad;end');
 	});
-	it('builds the exact scheme URL and Apple meta content', () => {
+	it('builds the exact scheme URL', () => {
 		expect(schemeHref(origin, pathname)).toBe('com.perpetualsoftware.pad://open?url=https%3A%2F%2Fapp.getpad.dev%2Fuser%2Fworkspace%2Ftasks%2FTASK-5');
-		expect(appleItunesMetaContent(origin, pathname)).toBe('app-id=6785342186, app-argument=https://app.getpad.dev/user/workspace/tasks/TASK-5');
 	});
 });
 

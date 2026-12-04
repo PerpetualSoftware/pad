@@ -4,7 +4,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import {
-		APP_STORE_URL, androidIntentHref, appleItunesMetaContent, detectPlatform,
+		APP_STORE_URL, androidIntentHref, detectPlatform,
 		dismissOpenInApp, isOpenInAppDismissed, openViaSchemeThenStore, schemeHref,
 		type Platform,
 	} from '$lib/openInApp';
@@ -48,12 +48,6 @@
 		cancelOpen = openViaSchemeThenStore(window, document, schemeHref(origin, pathname), APP_STORE_URL, 1500);
 	}
 </script>
-
-<svelte:head>
-	{#if eligible}
-		<meta name="apple-itunes-app" content={appleItunesMetaContent(origin, pathname)} />
-	{/if}
-</svelte:head>
 
 {#if visible}
 	<div class="banner">
