@@ -11,6 +11,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { readUpgradeResume, clearUpgradeResume, type UpgradeResume } from '$lib/billing/upgradeResume';
 	import { portalErrorMessage } from '$lib/billing/portalError';
+	import { safeInvoiceUrl } from '$lib/billing/paymentDue';
 
 	interface PlanLimits {
 		workspaces: number;
@@ -67,6 +68,7 @@
 	let interval = $state<BillingInterval>(authStore.billingOffer?.intervals[0]?.interval ?? 'monthly');
 	let unavailable = $state<BillingInterval[]>([]);
 	let intervalNotice = $state<string | null>(null);
+	let paymentDue = $state<{ message: string; url: string | null } | null>(null);
 
 	function markUnavailable(i: BillingInterval) {
 		if (!unavailable.includes(i)) unavailable = [...unavailable, i];
@@ -279,6 +281,7 @@
 		if (checkoutInProgress) return;
 		checkoutInProgress = true;
 		intervalNotice = null;
+		paymentDue = null;
 		const picked = interval;
 		try {
 			const result = await api.billing.createCheckoutSession(picked);
@@ -296,6 +299,10 @@
 			checkoutInProgress = false;
 			if (err instanceof BillingCheckoutError && err.status === 503) {
 				markUnavailable(picked);
+				return;
+			}
+			if (err instanceof BillingCheckoutError && err.code === 'payment_due') {
+				paymentDue = { message: err.message, url: safeInvoiceUrl(err.url) };
 				return;
 			}
 			const msg = err instanceof Error ? err.message : 'Failed to start checkout. Please try again.';
@@ -394,6 +401,17 @@
 	{#if portalErrorText}
 		<div class="upgrade-banner portal-error" role="alert">
 			<span>{portalErrorText}</span>
+		</div>
+	{/if}
+	{#if paymentDue}
+		<div class="upgrade-banner payment-due" role="alert">
+			<span>{paymentDue.message}</span>
+			{#if paymentDue.url}
+				<a href={paymentDue.url} class="banner-link" rel="noopener noreferrer">Pay the open invoice</a>
+			{:else}
+				<!-- /billing/ is served outside the SPA: a full navigation. -->
+				<a href="/billing/portal" class="banner-link" data-sveltekit-reload>Manage Billing</a>
+			{/if}
 		</div>
 	{/if}
 
@@ -830,7 +848,8 @@
 	}
 
 	/* BUG-3898: a refused portal request, back from pad-cloud. */
-	.upgrade-banner.portal-error {
+	.upgrade-banner.portal-error,
+	.upgrade-banner.payment-due {
 		background: color-mix(in srgb, var(--accent-yellow, #eab308) 12%, transparent);
 		border-color: color-mix(in srgb, var(--accent-yellow, #eab308) 35%, transparent);
 		color: var(--text-primary);
@@ -839,6 +858,14 @@
 	.upgrade-banner a {
 		color: var(--accent-blue);
 		text-decoration: underline;
+	}
+
+	.upgrade-banner .banner-link {
+		margin-left: 0.5rem;
+		font-weight: 600;
+		color: inherit;
+		text-decoration: underline;
+		white-space: nowrap;
 	}
 
 	.spinner {

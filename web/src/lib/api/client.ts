@@ -4230,6 +4230,7 @@ export const api = {
 		 * predates it. The caller checks it (decideCheckout) before doing
 		 * `window.location.href = url`. A refusal throws BillingCheckoutError
 		 * carrying the HTTP status; 503 also means "this interval is not sold".
+		 * A 409 payment_due carries the hosted invoice url when the sidecar has one.
 		 * Returns HTTP 503 with `{ error: string }` when Stripe is not
 		 * configured (PAD_BILLING_AVAILABLE not yet set on the sidecar).
 		 *
@@ -4261,9 +4262,13 @@ export const api = {
 				});
 				if (!r.ok) {
 					const body = await r.json().catch(() => ({}));
+					const code = typeof body.code === 'string' && body.code !== '' ? body.code : undefined;
+					const url = typeof body.url === 'string' && body.url !== '' ? body.url : undefined;
 					throw new BillingCheckoutError(
 						(body as { error?: string }).error || `Checkout request failed (${r.status})`,
-						r.status
+						r.status,
+						code,
+						url
 					);
 				}
 				// `interval` is the one the sidecar priced (TASK-3468); a sidecar
@@ -4296,13 +4301,17 @@ export interface BillingOffer {
 	trial_days: number;
 }
 
-/** A refused checkout, carrying the sidecar's HTTP status (TASK-3468). */
+/** A refused checkout, carrying the sidecar's HTTP status, optional code and invoice URL. */
 export class BillingCheckoutError extends Error {
 	readonly status: number;
-	constructor(message: string, status: number) {
+	readonly code?: string;
+	readonly url?: string;
+	constructor(message: string, status: number, code?: string, url?: string) {
 		super(message);
 		this.name = 'BillingCheckoutError';
 		this.status = status;
+		this.code = code;
+		this.url = url;
 	}
 }
 

@@ -14,9 +14,13 @@ const m = vi.hoisted(() => ({
 	plan: 'free',
 	BillingCheckoutError: class extends Error {
 		status: number;
-		constructor(msg: string, status: number) {
+		readonly code?: string;
+		readonly url?: string;
+		constructor(msg: string, status: number, code?: string, url?: string) {
 			super(msg);
 			this.status = status;
+			this.code = code;
+			this.url = url;
 		}
 	}
 }));
@@ -148,6 +152,65 @@ describe('billing page interval (TASK-3468)', () => {
 		await pickAnnualAndUpgrade();
 		expect(m.toast).toHaveBeenCalledWith('Billing is temporarily unavailable', 'error');
 		expect(annualRadios().every((r) => !r.disabled)).toBe(true);
+	});
+});
+
+describe('billing page payment due', () => {
+	const message = 'Your Pad Pro payment is due. Pay the open invoice to keep Pro.';
+	const invoiceUrl = 'https://invoice.stripe.com/i/test';
+
+	it('shows the invoice link and sidecar message without a toast', async () => {
+		render(BillingPage);
+		await settle();
+		m.create.mockRejectedValue(new m.BillingCheckoutError(message, 409, 'payment_due', invoiceUrl));
+		await pickAnnualAndUpgrade();
+
+		expect(screen.getByRole('alert').textContent).toContain(message);
+		expect(screen.getByRole('link', { name: 'Pay the open invoice' }).getAttribute('href')).toBe(invoiceUrl);
+		expect(m.toast).not.toHaveBeenCalled();
+	});
+
+	it.each([undefined, 'javascript:alert(1)'])('offers the billing portal for an unusable invoice URL (%s)', async (url) => {
+		render(BillingPage);
+		await settle();
+		m.create.mockRejectedValue(new m.BillingCheckoutError(message, 409, 'payment_due', url));
+		await pickAnnualAndUpgrade();
+
+		expect(screen.getByRole('alert').textContent).toContain(message);
+		expect(screen.queryByRole('link', { name: 'Pay the open invoice' })).toBeNull();
+		const link = screen.getByRole('link', { name: 'Manage Billing' });
+		expect(link.getAttribute('href')).toBe('/billing/portal');
+		expect(link.hasAttribute('data-sveltekit-reload')).toBe(true);
+		expect(m.toast).not.toHaveBeenCalled();
+	});
+
+	it('clears the banner while the next checkout request is pending', async () => {
+		render(BillingPage);
+		await settle();
+		m.create.mockRejectedValueOnce(new m.BillingCheckoutError(message, 409, 'payment_due', invoiceUrl));
+		await pickAnnualAndUpgrade();
+		expect(screen.getByRole('alert').textContent).toContain(message);
+
+		let resolveCheckout!: (session: { url: string; interval: string }) => void;
+		m.create.mockImplementationOnce(() => new Promise((resolve) => { resolveCheckout = resolve; }));
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Upgrade to Pro' })[0]);
+		await settle();
+		expect(m.create).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole('alert')).toBeNull();
+
+		resolveCheckout({ url: 'https://checkout.stripe.com/annual', interval: 'annual' });
+		await settle();
+		expect(href).toBe('https://checkout.stripe.com/annual');
+	});
+
+	it('keeps already_subscribed refusals as a toast', async () => {
+		render(BillingPage);
+		await settle();
+		m.create.mockRejectedValue(new m.BillingCheckoutError('Already subscribed', 409, 'already_subscribed'));
+		await pickAnnualAndUpgrade();
+
+		expect(m.toast).toHaveBeenCalledWith('Already subscribed', 'error');
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 });
 
