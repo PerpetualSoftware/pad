@@ -437,10 +437,10 @@
 				<p class="plan-desc">
 					{#if isPro}
 						No caps on your workspaces, items or members.{#if commerceAllowed}
-							People you invite don't need a plan.{/if}
+							{' '}People you invite don't need a plan.{/if}
 					{:else if limits?.free}
 						Up to {limits.free.workspaces} workspaces with {limits.free.members_per_workspace} members each.{#if commerceAllowed}
-							Upgrade when a project outgrows it.{/if}
+							{' '}Upgrade when a project outgrows it.{/if}
 					{:else}
 						The free plan has limits on workspaces, items and members.
 					{/if}
