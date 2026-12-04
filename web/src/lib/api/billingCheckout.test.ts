@@ -39,4 +39,26 @@ describe('api.billing.createCheckoutSession', () => {
 		expect(err.status).toBe(503);
 		expect(err.message).toBe('This billing interval is not available');
 	});
+
+	it.each([ 'https://invoice.stripe.com/i/test', undefined ])('a payment_due refusal carries its code and invoice URL (%s)', async (url) => {
+		const message = 'Your Pad Pro payment is due. Pay the open invoice to keep Pro.';
+		stubFetch(409, { code: 'payment_due', error: message, ...(url ? { url } : {}) });
+		const err = await api.billing.createCheckoutSession().catch((e) => e);
+		expect(err).toBeInstanceOf(BillingCheckoutError);
+		expect(err.status).toBe(409);
+		expect(err.message).toBe(message);
+		expect(err.code).toBe('payment_due');
+		expect(err.url).toBe(url);
+	});
+
+	it.each([
+		{ code: 42, url: '' },
+		{ code: '', url: 42 }
+	])('ignores non-string or empty refusal fields: %j', async (fields) => {
+		stubFetch(409, { error: 'Checkout refused', ...fields });
+		const err = await api.billing.createCheckoutSession().catch((e) => e);
+		expect(err).toBeInstanceOf(BillingCheckoutError);
+		expect(err.code).toBeUndefined();
+		expect(err.url).toBeUndefined();
+	});
 });
