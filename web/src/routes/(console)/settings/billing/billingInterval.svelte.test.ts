@@ -237,6 +237,21 @@ describe('billing copy (TASK-3603)', () => {
 		expect(document.body.textContent).toContain('Upgrade when a project outgrows it.');
 	});
 
+	it('the plan line keeps a space between its sentences (free)', async () => {
+		render(BillingPage);
+		await settle();
+		const text = document.querySelector('.plan-desc')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(text).toBe('Up to 3 workspaces with 3 members each. Upgrade when a project outgrows it.');
+	});
+
+	it('the plan line keeps a space between its sentences (pro)', async () => {
+		m.plan = 'pro';
+		render(BillingPage);
+		await settle();
+		const text = document.querySelector('.plan-desc')!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(text).toBe("No caps on your workspaces, items or members. People you invite don't need a plan.");
+	});
+
 	it('no commerce in the app: the limits stay, the upgrade nudge and pitch go', async () => {
 		m.commerce = false;
 		render(BillingPage);
