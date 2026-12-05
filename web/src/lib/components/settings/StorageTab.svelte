@@ -754,7 +754,8 @@
 		{#if deletedAvailable}
 			<div class="tab-strip" role="tablist" aria-label="Storage files" tabindex="-1"
 				onkeydown={(event) => {
-					if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+					if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'
+						&& event.key !== 'Home' && event.key !== 'End') return;
 					event.preventDefault();
 					const next = event.key === 'Home' ? false : event.key === 'End' ? true : !deletedView;
 					switchView(next);

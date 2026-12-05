@@ -2979,4 +2979,15 @@ describe('ItemAttachmentStrip', () => {
 		expect(deletedButton('2 deleted').getAttribute('aria-expanded')).toBe('true');
 	});
 
+	it('deduplicates overlapping deleted pages when rows move between requests', async () => {
+		listDeletedMock.mockResolvedValue({ ...deletedPage(1), total: 2 });
+		await mountDeleted();
+		deletedButton('2 deleted').click();
+		flushSync();
+		listDeletedMock.mockResolvedValue(deletedPage(2));
+		deletedButton('Show more').click();
+		await settle();
+		expect(target.querySelectorAll('.deleted-row')).toHaveLength(2);
+	});
+
 });

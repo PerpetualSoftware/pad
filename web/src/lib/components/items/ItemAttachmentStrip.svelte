@@ -314,7 +314,12 @@
 				deletedTotal = 0;
 				return;
 			}
-			deletedAttachments = append ? [...deletedAttachments, ...result.attachments] : result.attachments;
+			if (append) {
+				const existing = new Set(deletedAttachments.map(row => row.id));
+				deletedAttachments = [...deletedAttachments, ...result.attachments.filter(row => !existing.has(row.id))];
+			} else {
+				deletedAttachments = result.attachments;
+			}
 			deletedTotal = result.total;
 		} catch {
 			if (!isCurrent()) return;
@@ -339,7 +344,8 @@
 		const result = await restoreAttachmentInPlace({
 			workspaceSlug: req.value.ws, attachmentId: att.id, filename: att.filename, isSameIdentity,
 		});
-		if (req.stale() || !isSameIdentity()) return;
+		if (!isSameIdentity()) return;
+		if (req.stale()) return;
 		restoringIds = new Set([...restoringIds].filter(id => id !== att.id));
 		if (result === 'restored') dropDeleted(att.id);
 		else if (result === 'failed') await loadDeleted();
