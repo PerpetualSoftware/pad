@@ -232,3 +232,14 @@ func TestAttachmentDeleteRestore_RemoteAgainstTheServer(t *testing.T) {
 		t.Fatalf("expired restore = %s, want attachment_expired", textOf(res))
 	}
 }
+
+func TestAttachmentListDeleted_StdioDispatch(t *testing.T) {
+	disp := &fakeDispatcher{}
+	env := ActionEnv{Doc: liveCmdhelpDoc(t), Workspace: NewWorkspaceState("docapp"), Dispatcher: disp}
+	if _, err := attachmentAction(t, "list")(context.Background(), map[string]any{"deleted": true}, env); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(disp.gotPath, " ") != "attachment list" || !contains(disp.gotArgs, "--deleted") {
+		t.Fatalf("path %v args %q, want attachment list --deleted", disp.gotPath, disp.gotArgs)
+	}
+}

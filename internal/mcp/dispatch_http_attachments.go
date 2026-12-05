@@ -15,7 +15,8 @@ import (
 )
 
 // dispatchAttachmentList handles `pad attachment list` — pure metadata
-// query against /api/v1/workspaces/{ws}/attachments.
+// query against /api/v1/workspaces/{ws}/attachments, or /deleted-attachments
+// when deleted=true, with the same filters and restore metadata in the response.
 //
 // Custom dispatcher (rather than a routeSpec) for two reasons:
 //
@@ -30,7 +31,7 @@ import (
 //     pre-flight validation.
 //
 // Also returns the same `{attachments, total, limit, offset}` shape
-// the handler emits — that's the parity contract.
+// the handler emits (plus restore_window_seconds for deleted lists).
 func (d *HTTPHandlerDispatcher) dispatchAttachmentList(
 	ctx context.Context,
 	input map[string]any,
@@ -98,6 +99,10 @@ func (d *HTTPHandlerDispatcher) dispatchAttachmentList(
 	}
 
 	urlPath := "/api/v1/workspaces/" + url.PathEscape(workspace) + "/attachments"
+	deleted, _ := input["deleted"].(bool)
+	if deleted {
+		urlPath = "/api/v1/workspaces/" + url.PathEscape(workspace) + "/deleted-attachments"
+	}
 	if encoded := q.Encode(); encoded != "" {
 		urlPath += "?" + encoded
 	}

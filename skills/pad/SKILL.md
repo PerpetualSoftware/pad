@@ -158,6 +158,8 @@ Interpret the user's intent and route to the appropriate action. Here are common
 
 **Working with attachments:** items reference attachments as `![alt](pad-attachment:<uuid>)` (images) or `[label](pad-attachment:<uuid>)` (files). To inspect or read bytes, always use `pad attachment {list|show|view|upload|download}` (and `delete` / `restore` to remove one or undo that). `view <uuid>` writes the bytes to a temp file and prints the path — compose with `IMG=$(pad attachment view <uuid>)`, then open it with whatever the platform has (`open "$IMG"` on macOS, `xdg-open "$IMG"` on Linux) or just read/describe the file directly.
 
+To recover a deleted attachment, find it with `pad attachment list --deleted` (add `--item REF` for one item) and run `pad attachment restore <id>` on a row whose can_restore is true.
+
 **Hard rule for agents:** NEVER read directly from `~/.pad/attachments/<storage_key>`. That bypasses ACLs, breaks on Pad Cloud / remote / Postgres / S3 deployments, and skips the variant pipeline (thumbnails, EXIF strip, server-side rotate/crop). Always go through the CLI.
 
 **Planning:**
@@ -290,6 +292,7 @@ pad playbook run <slug> [pos-args] [flag] [k=v]      # strict parsing; side-effe
 
 ```bash
 pad attachment list [--item REF] [--category image|video|audio|document|text|archive|other]
+pad attachment list --deleted [--item REF]                # deleted but restorable: deleted_at, restore_until, can_restore
 pad attachment show <id>                                  # HEAD; metadata only
 pad attachment view <id> [-o PATH] [--variant thumb-md]   # writes bytes to file, prints path
 pad attachment upload <item-ref|-> <path> [--filename "..."]
