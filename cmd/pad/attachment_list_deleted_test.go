@@ -47,7 +47,7 @@ func runAttachmentList(t *testing.T, stub *deletedListStub, args ...string) (out
 
 func TestAttachmentListDeleted_HitsDeletedRoute(t *testing.T) {
 	s := &deletedListStub{caps: `{"attachment_deleted_list":true}`, body: deletedListEnvelope}
-	_, err := runAttachmentList(t, s, "--deleted", "--category", "image", "--sort", "deleted_at", "--limit", "5", "--offset", "2", "--unattached", "--collection", "collection-id")
+	_, err := runAttachmentList(t, s, "--deleted", "--format", "json", "--category", "image", "--sort", "deleted_at", "--limit", "5", "--offset", "2", "--unattached", "--collection", "collection-id")
 	if err != nil {
 		t.Fatal(err)
 	}
