@@ -352,6 +352,7 @@ func (d *postgresDialect) Concat(exprs ...string) string {
 // postgresFTSQuery builds the shared tsquery and its arguments together so
 // matching, snippets, and ranking cannot choose different query shapes.
 func postgresFTSQuery(query string) (string, []interface{}) {
+	query = dropOverlongFTSWords(query)
 	sql := "plainto_tsquery('english', ?) || plainto_tsquery('english', ?)"
 	args := []interface{}{query, sanitizePGFTSQuery(query)}
 	if head, part := splitFTSPrefix(query); part != "" {
