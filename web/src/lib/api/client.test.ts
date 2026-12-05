@@ -786,26 +786,26 @@ describe('agenda counts query (TASK-4587)', () => {
 
 
 describe('attachments.listDeleted', () => {
- afterEach(() => vi.unstubAllGlobals());
- it('builds the deleted URL with all filters and pagination', async () => {
-  const body = { attachments: [], total: 0, limit: 25, offset: 50, restore_window_seconds: 3600 };
-  mockFetchOnce(200, body);
-  expect(await api.attachments.listDeleted('ws', { category: 'image', item: 'attached', item_id: 'item & 1', collection: 'coll', sort: 'deleted_at_desc', limit: 25, offset: 50 })).toEqual({ available: true, ...body });
-  const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string, 'http://localhost');
-  expect(url.pathname).toBe('/api/v1/workspaces/ws/deleted-attachments');
-  expect(Object.fromEntries(url.searchParams)).toEqual({ category: 'image', item: 'attached', item_id: 'item & 1', collection: 'coll', sort: 'deleted_at_desc', limit: '25', offset: '50' });
- });
- it('recognizes only the plain-text unknown-route 404 as unavailable', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 404, ok: false, json: async () => { throw new SyntaxError('plain text'); } }));
-  expect(await api.attachments.listDeleted('ws')).toEqual({ available: false });
- });
- it.each([404, 403])('rethrows a JSON %i PadApiError', async (status) => {
-  mockFetchOnce(status, { error: { code: status === 404 ? 'not_found' : 'forbidden', message: 'API error: 404' } });
-  await expect(api.attachments.listDeleted('ws')).rejects.toBeInstanceOf(PadApiError);
- });
- it('rethrows network errors', async () => {
-  const error = new TypeError('Failed to fetch');
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(error));
-  await expect(api.attachments.listDeleted('ws')).rejects.toBe(error);
- });
+	afterEach(() => vi.unstubAllGlobals());
+	it('builds the deleted URL with all filters and pagination', async () => {
+		const body = { attachments: [], total: 0, limit: 25, offset: 50, restore_window_seconds: 3600 };
+		mockFetchOnce(200, body);
+		expect(await api.attachments.listDeleted('ws', { category: 'image', item: 'attached', item_id: 'item & 1', collection: 'coll', sort: 'deleted_at_desc', limit: 25, offset: 50 })).toEqual({ available: true, ...body });
+		const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string, 'http://localhost');
+		expect(url.pathname).toBe('/api/v1/workspaces/ws/deleted-attachments');
+		expect(Object.fromEntries(url.searchParams)).toEqual({ category: 'image', item: 'attached', item_id: 'item & 1', collection: 'coll', sort: 'deleted_at_desc', limit: '25', offset: '50' });
+	});
+	it('recognizes only the plain-text unknown-route 404 as unavailable', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 404, ok: false, json: async () => { throw new SyntaxError('plain text'); } }));
+		expect(await api.attachments.listDeleted('ws')).toEqual({ available: false });
+	});
+	it.each([404, 403])('rethrows a JSON %i PadApiError', async (status) => {
+		mockFetchOnce(status, { error: { code: status === 404 ? 'not_found' : 'forbidden', message: 'API error: 404' } });
+		await expect(api.attachments.listDeleted('ws')).rejects.toBeInstanceOf(PadApiError);
+	});
+	it('rethrows network errors', async () => {
+		const error = new TypeError('Failed to fetch');
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(error));
+		await expect(api.attachments.listDeleted('ws')).rejects.toMatchObject({ code: 'network_unreachable' });
+	});
 });

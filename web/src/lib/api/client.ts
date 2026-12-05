@@ -127,6 +127,9 @@ import type {
 	ItemPushResult,
 	WorkspaceStorageInfo,
 	AttachmentListFilters,
+	DeletedAttachmentListFilters,
+	DeletedAttachmentListResult,
+	DeletedAttachmentListResponse,
 	Attachment,
 	AttachmentListResponse,
 	ConnectedApp,
@@ -3808,19 +3811,27 @@ export const api = {
 			workspaceSlug: string,
 			filters: AttachmentListFilters = {}
 		): Promise<AttachmentListResponse> {
-			const params = new URLSearchParams();
-			if (filters.category) params.set('category', filters.category);
-			if (filters.item) params.set('item', filters.item);
-			if (filters.item_id) params.set('item_id', filters.item_id);
-			if (filters.collection) params.set('collection', filters.collection);
-			if (filters.sort) params.set('sort', filters.sort);
-			if (filters.limit !== undefined) params.set('limit', String(filters.limit));
-			if (filters.offset !== undefined) params.set('offset', String(filters.offset));
-			const qs = params.toString();
-			const suffix = qs ? `?${qs}` : '';
+			const suffix = attachmentListQuery(filters);
 			return request<AttachmentListResponse>(
 				`/workspaces/${workspaceSlug}/attachments${suffix}`
 			);
+		},
+
+		async listDeleted(
+			workspaceSlug: string,
+			filters: DeletedAttachmentListFilters = {}
+		): Promise<DeletedAttachmentListResult> {
+			try {
+				const body = await request<DeletedAttachmentListResponse>(
+					`/workspaces/${workspaceSlug}/deleted-attachments${attachmentListQuery(filters)}`
+				);
+				return { available: true, ...body };
+			} catch (err) {
+				if (err instanceof Error && !(err instanceof PadApiError) && err.message === 'API error: 404') {
+					return { available: false };
+				}
+				throw err;
+			}
 		},
 
 		/**
@@ -4328,3 +4339,16 @@ export {
 	isNotFoundError,
 	isConflictOrNotFound
 };
+
+function attachmentListQuery(filters: DeletedAttachmentListFilters): string {
+	const params = new URLSearchParams();
+	if (filters.category) params.set('category', filters.category);
+	if (filters.item) params.set('item', filters.item);
+	if (filters.item_id) params.set('item_id', filters.item_id);
+	if (filters.collection) params.set('collection', filters.collection);
+	if (filters.sort) params.set('sort', filters.sort);
+	if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+	if (filters.offset !== undefined) params.set('offset', String(filters.offset));
+	const qs = params.toString();
+	return qs ? `?${qs}` : '';
+}
