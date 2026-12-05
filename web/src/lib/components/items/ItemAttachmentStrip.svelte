@@ -321,8 +321,16 @@
 				deletedAttachments = result.attachments;
 			}
 			deletedTotal = result.total;
-		} catch {
+		} catch (err) {
 			if (!isCurrent()) return;
+			// A failed "Show more" keeps the rows already shown, so the user can
+			// still restore them and press it again. A failed first page shows
+			// nothing: the strip carries no error state for this list, and the
+			// next delete, restore or item change refetches it.
+			if (append) {
+				console.warn('loading more deleted attachments failed', err);
+				return;
+			}
 			deletedAttachments = [];
 			deletedTotal = 0;
 		} finally {

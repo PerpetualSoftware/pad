@@ -459,9 +459,18 @@
 		}
 	}
 
+	/**
+	 * Bumped on every Files ⇄ Recently deleted switch. A restore started in the
+	 * deleted view edits that view's rows, total and offset after its await, so
+	 * it checks this. The switch must NOT invalidate `viewFence`: the workspace
+	 * has not changed, and a Files delete still in flight owes the user its
+	 * error or Undo toast.
+	 */
+	let listViewGen = 0;
+
 	function switchView(showDeleted: boolean) {
 		if (deletedView === showDeleted) return;
-		viewFence.invalidate();
+		listViewGen++;
 		deletedView = showDeleted;
 		sortValue = showDeleted ? 'deleted_at_desc' : 'created_at_desc';
 		attachments = [];
@@ -474,6 +483,7 @@
 	async function restoreDeleted(att: DeletedAttachmentListItem) {
 		if (!paint.isCurrent() || !deletedView || !att.can_restore || restoringIds.has(att.id)) return;
 		const req = viewFence.begin();
+		const gen = listViewGen;
 		const isSameIdentity = authStore.identityFence();
 		restoringIds = new Set([...restoringIds, att.id]);
 		const result = await restoreAttachmentInPlace({
@@ -482,7 +492,7 @@
 			filename: att.filename,
 			isSameIdentity,
 		});
-		if (req.stale() || !isSameIdentity()) return;
+		if (req.stale() || !isSameIdentity() || gen !== listViewGen) return;
 		restoringIds = new Set([...restoringIds].filter(id => id !== att.id));
 		if (result === 'restored') {
 			attachments = attachments.filter(row => row.id !== att.id);
