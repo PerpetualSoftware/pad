@@ -165,6 +165,19 @@ func TestRedactCheckpointStructure(t *testing.T) {
 	}
 }
 
+func TestRedactOwnedJSONSerializedStringText(t *testing.T) {
+	m, err := CompileRedactMatcher(`\d{5}`, true, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{`{"tags":["12345"]}`, `{"tags":"[\"12345\"]"}`, `{"answer":"\"12345\""}`} {
+		out, n, err := m.rewriteOwnedJSON(raw, "subject", true)
+		if err != nil || n != 1 || strings.Contains(out, "12345") {
+			t.Fatalf("string text was treated as a serialized number; count=%d err=%v", n, err)
+		}
+	}
+}
+
 func TestRedactSnapshotExactTitle(t *testing.T) {
 	s := testStore(t)
 	ws := createTestWorkspace(t, s, "Scope")

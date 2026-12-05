@@ -167,7 +167,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 						}
 					}
 					before := total
-					next, err := visit(nested, key, owned)
+					next, err := visit(nested, "", owned)
 					if err != nil {
 						return nil, err
 					}
@@ -210,7 +210,12 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 			}
 		case []any:
 			for i, v := range x {
-				next, err := visit(v, key, owned)
+				entryKey := key
+				if _, ok := v.(string); ok {
+					// Array strings are text, not another serialization layer.
+					entryKey = ""
+				}
+				next, err := visit(v, entryKey, owned)
 				if err != nil {
 					return nil, err
 				}
