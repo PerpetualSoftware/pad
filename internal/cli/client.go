@@ -4283,3 +4283,13 @@ func writeNextOccurrence(w io.Writer, nextAt *string) {
 	}
 	fmt.Fprintf(w, "Next occurrence: %s\n", next)
 }
+
+// RedactItem sends a transient match in the body, without an idempotency key.
+func (c *Client) RedactItem(wsSlug, itemRef string, body models.RedactRequest) (*models.RedactResult, error) {
+	var result models.RedactResult
+	err := c.post("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemRef)+"/redact", body, &result)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}

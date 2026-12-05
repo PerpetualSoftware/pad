@@ -575,3 +575,28 @@ Monthly: Test restore procedure
 - [ ] Restore procedure has been tested recently
 - [ ] Recovery time objective (RTO) is documented
 - [ ] Recovery point objective (RPO) is documented
+
+## Redaction and physical residue
+
+`pad item redact` rewrites the item's logical stored text and history. Existing
+backups, exported bundles, attachment bytes, deliveries already sent to apps or
+webhooks, decision-provider copies and separate copied/moved items remain
+outside its scope. Redact each separate item that still contains the text.
+Conversation messages are not owned by an item and are not rewritten.
+
+On SQLite, after commit, changed FTS indexes are optimized and
+`PRAGMA wal_checkpoint(TRUNCATE)` is attempted. Both are best-effort; a failure
+is logged without item text and leaves the successful redaction intact.
+`residue_purged` reports whether all these steps succeeded. Freed pages remain
+until `VACUUM` because `secure_delete` is off. A fresh `pad db backup` uses
+`VACUUM INTO` and omits those freed pages; older backups still contain the old
+text. Successful cleanup is not a claim that all physical copies were erased.
+
+On PostgreSQL the endpoint performs no physical purge and `residue_purged` is
+false. Dead tuples, TOAST, WAL and PITR archives remain until vacuum or archive
+expiry. Browser IndexedDB refreshes on the item sequence bump; transient SSE
+replay buffers may retain prior events for up to five minutes. Redis carries
+transient events. There is no ongoing sync/replication subsystem; cloud runs
+the same binary against PostgreSQL, and migration to PostgreSQL is a one-shot
+copy. See the [redaction API](api.md#item-history-redaction-task-4114) for counts,
+access requirements and collaboration behavior.
