@@ -3026,6 +3026,32 @@ export interface AttachmentListItem {
 	collection_slug?: string | null;
 }
 
+export type DeletedAttachmentRestoreBlockedReason = 'needs_edit_permission' | 'needs_editor_role';
+
+export interface DeletedAttachmentListItem extends AttachmentListItem {
+	deleted_at: string;
+	can_restore: boolean;
+	restore_blocked_reason?: DeletedAttachmentRestoreBlockedReason;
+	restore_until: string;
+	purge_at: string;
+}
+
+export interface DeletedAttachmentListResponse {
+	attachments: DeletedAttachmentListItem[];
+	total: number;
+	limit: number;
+	offset: number;
+	restore_window_seconds: number;
+}
+
+export type DeletedAttachmentListResult =
+	| ({ available: true } & DeletedAttachmentListResponse)
+	| { available: false };
+
+export type DeletedAttachmentListFilters = Omit<AttachmentListFilters, 'sort'> & {
+	sort?: AttachmentListFilters['sort'] | 'deleted_at' | 'deleted_at_desc';
+};
+
 /**
  * Paginated response from GET /api/v1/workspaces/{ws}/attachments.
  * `total` is the count of all matching rows (across all pages); the

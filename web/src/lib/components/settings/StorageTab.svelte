@@ -5,14 +5,16 @@
 	import {
 		announceAttachmentDeleted,
 		registerAttachmentRestoredListener,
+		registerAttachmentDeletionListener,
 	} from '$lib/attachments/events';
-	import { offerAttachmentUndo } from '$lib/attachments/undo';
+	import { when, blockedReasonText } from '$lib/attachments/deletedLabels';
+	import { offerAttachmentUndo, restoreAttachmentInPlace } from '$lib/attachments/undo';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { invalidateAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
 	import type {
 		AttachmentListItem,
 		AttachmentListFilters,
-		AttachmentListResponse,
+		DeletedAttachmentListItem,
 		Collection,
 		WorkspaceStorageInfo
 	} from '$lib/types';
@@ -64,7 +66,10 @@
 	// ── State ────────────────────────────────────────────────────────────────
 	let loading = $state(true);
 	let usage = $state<WorkspaceStorageInfo | null>(null);
-	let attachments = $state<AttachmentListItem[]>([]);
+	let attachments = $state<(AttachmentListItem | DeletedAttachmentListItem)[]>([]);
+	let deletedAvailable = $state(false);
+	let deletedView = $state(false);
+	let restoringIds = $state<Set<string>>(new Set());
 	/**
 	 * The delete confirmation currently on screen (PLAN-2392 DR-18 /
 	 * TASK-2425). This row used to raise a browser-native `confirm()`; every
@@ -100,7 +105,9 @@
 		| 'size_desc'
 		| 'size'
 		| 'filename'
-		| 'filename_desc';
+		| 'filename_desc'
+		| 'deleted_at'
+		| 'deleted_at_desc';
 
 	let filterCategory = $state<CategoryValue>('');
 	let filterItem = $state<ItemValue>('');
@@ -167,7 +174,7 @@
 		return {
 			limit,
 			offset,
-			sort: sortValue,
+			sort: sortValue === 'deleted_at' || sortValue === 'deleted_at_desc' ? undefined : sortValue,
 			category: filterCategory,
 			item: filterItem,
 			itemId: filterItemId,
@@ -271,6 +278,10 @@
 				// identity that MATCHES, and only a generation can tell that
 				// apart from never having left.
 				viewFence.invalidate();
+				deletedAvailable = false;
+				deletedView = false;
+				if (sortValue === 'deleted_at' || sortValue === 'deleted_at_desc') sortValue = 'created_at_desc';
+				restoringIds = new Set();
 				// Everything workspace-scoped is meaningless in the new
 				// workspace and must not survive the switch: the rows and
 				// usage figure obviously, but also the two workspace-scoped
@@ -375,16 +386,24 @@
 		// scoped.
 		const req = listFence.restart();
 		const reqWsSlug = req.value.ws;
+		const isSameIdentity = authStore.identityFence();
 		listLoading = true;
 		listError = false;
-		if (opts.retry) {
+		if (opts.retry && !deletedView) {
 			for (const a of attachments) invalidateAttachmentMetadata(reqWsSlug, a.id);
 		}
 		try {
-			const resp: AttachmentListResponse = await api.attachments.list(reqWsSlug, buildFilters());
-			if (req.stale()) return;
+			const resp = deletedView
+				? await api.attachments.listDeleted(reqWsSlug, { ...buildFilters(), sort: sortValue })
+				: await api.attachments.list(reqWsSlug, buildFilters());
+			if (req.stale() || !isSameIdentity()) return;
+			if (!('attachments' in resp)) {
+				deletedAvailable = false;
+				switchView(false);
+				return;
+			}
 			attachments = resp.attachments ?? [];
-			if (opts.retry) {
+			if (opts.retry && !deletedView) {
 				// The rows the refetch returned get the same treatment — at
 				// failure time the list held the stale page, or nothing at all.
 				for (const a of attachments) invalidateAttachmentMetadata(reqWsSlug, a.id);
@@ -393,12 +412,12 @@
 			limit = resp.limit ?? limit;
 			offset = resp.offset ?? offset;
 		} catch (err) {
-			if (req.stale()) return;
+			if (req.stale() || !isSameIdentity()) return;
 			listError = true;
 			const msg = err instanceof Error ? err.message : 'Failed to load attachments';
 			toastStore.show(msg, 'error');
 		} finally {
-			if (!req.stale()) listLoading = false;
+			if (!req.stale() && isSameIdentity()) listLoading = false;
 		}
 	}
 
@@ -415,6 +434,7 @@
 	async function loadWorkspaceView() {
 		const req = workspaceViewFence.restart();
 		loading = true;
+		void probeDeleted();
 		try {
 			await Promise.all([loadList(), loadUsage()]);
 		} finally {
@@ -425,6 +445,63 @@
 			// flight. It can't strand: whatever supersedes a load
 			// is itself a load, and the newest one's `finally` always runs.
 			if (!req.stale()) loading = false;
+		}
+	}
+
+	async function probeDeleted() {
+		const req = workspaceViewFence.begin();
+		const isSameIdentity = authStore.identityFence();
+		try {
+			const result = await api.attachments.listDeleted(req.value.ws, { limit: 1 });
+			if (!req.stale() && isSameIdentity()) deletedAvailable = result.available;
+		} catch {
+			if (!req.stale() && isSameIdentity()) deletedAvailable = true;
+		}
+	}
+
+	/**
+	 * Bumped on every Files ⇄ Recently deleted switch. A restore started in the
+	 * deleted view edits that view's rows, total and offset after its await, so
+	 * it checks this. The switch must NOT invalidate `viewFence`: the workspace
+	 * has not changed, and a Files delete still in flight owes the user its
+	 * error or Undo toast.
+	 */
+	let listViewGen = 0;
+
+	function switchView(showDeleted: boolean) {
+		if (deletedView === showDeleted) return;
+		listViewGen++;
+		deletedView = showDeleted;
+		sortValue = showDeleted ? 'deleted_at_desc' : 'created_at_desc';
+		attachments = [];
+		total = 0;
+		pendingDelete = null;
+		restoringIds = new Set();
+		onFiltersChanged();
+	}
+
+	async function restoreDeleted(att: DeletedAttachmentListItem) {
+		if (!paint.isCurrent() || !deletedView || !att.can_restore || restoringIds.has(att.id)) return;
+		const req = viewFence.begin();
+		const gen = listViewGen;
+		const isSameIdentity = authStore.identityFence();
+		restoringIds = new Set([...restoringIds, att.id]);
+		const result = await restoreAttachmentInPlace({
+			workspaceSlug: req.value.ws,
+			attachmentId: att.id,
+			filename: att.filename,
+			isSameIdentity,
+		});
+		if (req.stale() || !isSameIdentity() || gen !== listViewGen) return;
+		restoringIds = new Set([...restoringIds].filter(id => id !== att.id));
+		if (result === 'restored') {
+			attachments = attachments.filter(row => row.id !== att.id);
+			total = Math.max(0, total - 1);
+			// Removing the last row on a later page should reveal the preceding page.
+			if (offset >= total && offset > 0) offset = Math.max(0, offset - limit);
+			await reload();
+		} else if (result === 'failed') {
+			await loadList();
 		}
 	}
 
@@ -592,9 +669,14 @@
 			const shown = paint.painted();
 			if (!shown || !paint.isCurrent()) return;
 			if (event.workspaceSlug !== shown.value.ws) return;
+			if (restoringIds.has(event.attachmentId)) return;
 			void reload();
 		});
 	});
+
+	$effect(() => registerAttachmentDeletionListener(() => {
+		if (deletedView && paint.isCurrent()) void reload();
+	}));
 
 	function gotoPrev() {
 		if (!canPrev) return;
@@ -679,6 +761,23 @@
 		</div>
 
 		<!-- Filters -->
+		{#if deletedAvailable}
+			<div class="tab-strip" role="tablist" aria-label="Storage files" tabindex="-1"
+				onkeydown={(event) => {
+					if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'
+						&& event.key !== 'Home' && event.key !== 'End') return;
+					event.preventDefault();
+					const next = event.key === 'Home' ? false : event.key === 'End' ? true : !deletedView;
+					switchView(next);
+					event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next ? 1 : 0]?.focus();
+				}}>
+				<button type="button" role="tab" class="btn btn-small" class:active={!deletedView}
+					aria-selected={!deletedView} tabindex={deletedView ? -1 : 0} onclick={() => switchView(false)}>Files</button>
+				<button type="button" role="tab" class="btn btn-small" class:active={deletedView}
+					aria-selected={deletedView} tabindex={deletedView ? 0 : -1} onclick={() => switchView(true)}>Recently deleted</button>
+			</div>
+		{/if}
+
 		<div class="filter-row">
 			<label>
 				Category
@@ -733,6 +832,10 @@
 					bind:value={sortValue}
 					onchange={onFiltersChanged}
 				>
+					{#if deletedView}
+						<option value="deleted_at_desc">Deleted (newest)</option>
+						<option value="deleted_at">Deleted (oldest)</option>
+					{/if}
 					<option value="created_at_desc">Newest first</option>
 					<option value="created_at">Oldest first</option>
 					<option value="size_desc">Largest first</option>
@@ -782,7 +885,9 @@
 			</p>
 		{:else if total === 0}
 			<p class="empty-text">
-				{#if anyFilterActive}
+				{#if deletedView}
+					{anyFilterActive ? 'No deleted files match the current filters.' : 'No recently deleted files.'}
+				{:else if anyFilterActive}
 					No attachments match the current filters.
 				{:else}
 					No attachments yet — paste or drag a file into any item to upload one.
@@ -799,30 +904,32 @@
 						     the download handler defaults unknown types to an inline
 						     disposition. A non-allowlisted row keeps the row, loses
 						     the open-in-new-tab. -->
-						<svelte:element
-							this={canOpenInViewer(att.mime_type) ? 'a' : 'div'}
-							class="att-thumb"
-							href={canOpenInViewer(att.mime_type)
-								? api.attachments.downloadUrl(wsSlug, att.id)
-								: undefined}
-							target={canOpenInViewer(att.mime_type) ? '_blank' : undefined}
-							rel={canOpenInViewer(att.mime_type) ? 'noopener' : undefined}
-							aria-label={canOpenInViewer(att.mime_type)
-								? `Open ${displayFilenameIsolated(att.filename)}`
-								: undefined}
-						>
-							{#if isImage(att.mime_type)}
-								<img
-									src={api.attachments.downloadUrl(wsSlug, att.id, 'thumb-sm')}
-									alt={displayFilenameIsolated(att.filename)}
-									loading="lazy"
-								/>
-							{:else}
-								<span class="att-file-icon">
-									<AttachmentIcon id={iconForAttachment(att.mime_type, att.filename)} />
-								</span>
-							{/if}
-						</svelte:element>
+						{#if !deletedView}
+							<svelte:element
+								this={canOpenInViewer(att.mime_type) ? 'a' : 'div'}
+								class="att-thumb"
+								href={canOpenInViewer(att.mime_type)
+									? api.attachments.downloadUrl(wsSlug, att.id)
+									: undefined}
+								target={canOpenInViewer(att.mime_type) ? '_blank' : undefined}
+								rel={canOpenInViewer(att.mime_type) ? 'noopener' : undefined}
+								aria-label={canOpenInViewer(att.mime_type)
+									? `Open ${displayFilenameIsolated(att.filename)}`
+									: undefined}
+							>
+								{#if isImage(att.mime_type)}
+									<img
+										src={api.attachments.downloadUrl(wsSlug, att.id, 'thumb-sm')}
+										alt={displayFilenameIsolated(att.filename)}
+										loading="lazy"
+									/>
+								{:else}
+									<span class="att-file-icon">
+										<AttachmentIcon id={iconForAttachment(att.mime_type, att.filename)} />
+									</span>
+								{/if}
+							</svelte:element>
+						{/if}
 
 						<div class="att-meta">
 							<div class="att-line1">
@@ -852,18 +959,35 @@
 									<span class="unattached-tag">Unattached</span>
 								{/if}
 							</div>
+							{#if deletedView && 'can_restore' in att}
+								{@const restoreTime = when(att.restore_until)}
+								{@const purgeTime = when(att.purge_at)}
+								{#if restoreTime}<div class="restore-deadline">Restore until {restoreTime}</div>{/if}
+								{#if purgeTime}<div class="att-line2">Permanently deleted {purgeTime}</div>{/if}
+							{/if}
 						</div>
 
 						<div class="att-actions">
-							<button
-								type="button"
-								class="btn btn-small btn-remove"
-								onclick={(e) => requestDelete(att, e.currentTarget)}
-								title="Delete {displayFilenameIsolated(att.filename)}"
-								aria-label="Delete {displayFilenameIsolated(att.filename)}"
-							>
-								Delete
-							</button>
+							{#if deletedView && 'can_restore' in att}
+								<button type="button" class="btn btn-small"
+									disabled={!att.can_restore || restoringIds.has(att.id)}
+									title={!att.can_restore ? blockedReasonText(att.restore_blocked_reason) : undefined}
+									aria-describedby={!att.can_restore ? `${uid}-blocked-${att.id}` : undefined}
+									onclick={() => restoreDeleted(att)}>{restoringIds.has(att.id) ? 'Restoring…' : 'Restore'}</button>
+								{#if !att.can_restore}
+									<span class="sr-only" id={`${uid}-blocked-${att.id}`}>{blockedReasonText(att.restore_blocked_reason)}</span>
+								{/if}
+							{:else}
+								<button
+									type="button"
+									class="btn btn-small btn-remove"
+									onclick={(e) => requestDelete(att, e.currentTarget)}
+									title="Delete {displayFilenameIsolated(att.filename)}"
+									aria-label="Delete {displayFilenameIsolated(att.filename)}"
+								>
+									Delete
+								</button>
+							{/if}
 						</div>
 					</div>
 				{/each}
@@ -923,6 +1047,30 @@
 {/if}
 
 <style>
+	.tab-strip {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+		margin-bottom: var(--space-3);
+	}
+	.tab-strip .active {
+		border-color: var(--accent-blue);
+		color: var(--accent-blue);
+		background: color-mix(in srgb, var(--accent-blue) 12%, transparent);
+	}
+	.restore-deadline {
+		font-size: 0.85em;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	/* ── Local copies of the parent settings page primitives ────────────────
 	 * Svelte 5 scopes styles to the component, so a child cannot reach the
 	 * parent's `.card`/`.btn`/etc. These match the parent's visual conventions
