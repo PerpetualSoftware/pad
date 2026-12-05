@@ -2456,6 +2456,7 @@ func (s *Server) setupRouter() {
 						r.Patch("/", s.handleUpdateItem)
 						// PLAN-3578: content-anchored patch writes.
 						r.Post("/patch", s.handlePatchItem)
+						r.Post("/redact", s.handleRedactItem)
 						r.Delete("/", s.handleDeleteItem)
 						r.Post("/restore", s.handleRestoreItem)
 						r.Post("/move", s.handleMoveItem)
