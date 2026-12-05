@@ -14,7 +14,7 @@ import (
 
 // RedactParams carries the transient matcher; it must never be persisted.
 type RedactParams struct {
-	redactSnapshots          bool
+	snapshotTitle            string
 	WorkspaceID, ItemID      string
 	Matcher                  *RedactMatcher
 	DryRun, OverwritePending bool
@@ -26,8 +26,9 @@ type RedactParams struct {
 }
 
 type redactColumn struct {
-	name string
-	json bool
+	name      string
+	json      bool
+	ownedOnly bool
 }
 type redactStore struct {
 	table, key, count, where string
@@ -39,6 +40,35 @@ type redactWrite struct {
 	args  []any
 }
 
+// Redaction population (JSON always preserves identity and structural values).
+// Column | Whose data | Scope | Why
+// items.title | subject | plain text of an item-owned row | selected by item id
+// items.content | subject | plain text of an item-owned row | selected by item id
+// items.fields | subject fields, notes, decisions | whole row is the item's | schema check protects typed values; entry ids are structural
+// items.tags | subject tags | whole row is the item's | selected by item id
+// item_versions.change_summary | subject history | plain text of an item-owned row | selected by item_id; resolved bodies are handled by the version planner
+// comments.body | subject comments, including tombstones | plain text of an item-owned row | selected by item_id
+// activities.metadata | subject and comment activity, possibly nested snapshots | owned subtrees only | document_id/comment activity_id establish root ownership; foreign snapshots stay intact
+// event_outbox.payload (subject rows) | subject/comment snapshots and projections | owned subtrees only | subject_id establishes root ownership, including projections without ids
+// event_outbox.payload (mention rows) | mixed item snapshots | owned subtrees only | LIKE finds candidates but does not establish root ownership
+// item_patches.edits | subject body edits | whole row is the item's | patch item_id owns old/new text
+// idempotency_keys.response (patch rows) | subject patch response | whole row is the item's | patch_id belongs to the subject
+// idempotency_keys.base_body (patch rows) | subject patch base body | plain text of an item-owned row | patch_id belongs to the subject
+// idempotency_keys.response (mention rows) | possibly bulk/list responses | owned subtrees only | LIKE is only a candidate filter; base_body is not owned
+// item_verifications.evidence | subject verification text | plain text of an item-owned row | selected by item_id
+// item_verifications.evidence_url | subject verification URL | plain text of an item-owned row | selected by item_id
+// item_decisions.answer | subject decision answer | whole row is the item's | selected by item_id; numeric leaves and kind stay intact
+// item_builtin_origin.seed_content | subject seed body | plain text of an item-owned row | selected by item_id
+// item_builtin_origin.seed_fields | subject seed fields and entries | whole row is the item's | selected by item_id; entry ids stay intact
+// attachments.filename | subject attachment or its variant | plain text of an item-owned row | item_id or parent attachment establishes ownership
+// progress_snapshots.phase_data | workspace plan titles and metrics | exact-title entries only | entries have no ids; only the original subject title identifies a copy
+// schedule_changes.reason | subject schedule reason/comment copy | plain text of an item-owned row | selected by item_id
+// schedule_changes.before_json | subject schedule and copied row images | owned subtrees only | item_id establishes root ownership; foreign snapshots and structural values stay intact
+// schedule_changes.after_json | subject schedule and copied row images | owned subtrees only | same scope as before_json, including removed effects
+// schedule_reopen_checkpoints.before_json | subject resolution and row images | owned subtrees only | schedule belongs to subject; nested item ownership still applies
+// schedule_reopen_checkpoints.after_json | subject resolution row images | owned subtrees only | schedule belongs to subject; nested item ownership still applies
+// milestone_children.reason | subject schedule waiver | plain text of an item-owned row | schedule_id owns the reason, not the referenced child
+// decision_jobs.last_error | subject decision failure text | plain text of an item-owned row | selected by item_id
 func (s *Store) redactStores(p RedactParams) []redactStore {
 	id, ws := p.ItemID, p.WorkspaceID
 	text := func(names ...string) []redactColumn {
@@ -55,6 +85,13 @@ func (s *Store) redactStores(p RedactParams) []redactStore {
 		}
 		return out
 	}
+	owned := func(names ...string) []redactColumn {
+		out := js(names...)
+		for i := range out {
+			out[i].ownedOnly = true
+		}
+		return out
+	}
 	return []redactStore{
 		{"items", "id", "title", "id=?", []any{id}, text("title")},
 		{"items", "id", "content", "id=?", []any{id}, text("content")},
@@ -68,9 +105,10 @@ func (s *Store) redactStores(p RedactParams) []redactStore {
 		// projection sits beside the snapshot, without the item id).
 		{"event_outbox", "id", "outbox_events", "workspace_id=? AND (subject_id=? OR subject_id IN (SELECT id FROM comments WHERE item_id=?))", []any{ws, id, id}, js("payload")},
 		// Other events that mention the item: only its own snapshots inside them.
-		{"event_outbox", "id", "outbox_events", "workspace_id=? AND NOT (COALESCE(subject_id,'')=? OR COALESCE(subject_id,'') IN (SELECT id FROM comments WHERE item_id=?)) AND CAST(payload AS TEXT) LIKE ?", []any{ws, id, id, "%" + id + "%"}, js("payload")},
+		{"event_outbox", "id", "outbox_events", "workspace_id=? AND NOT (COALESCE(subject_id,'')=? OR COALESCE(subject_id,'') IN (SELECT id FROM comments WHERE item_id=?)) AND CAST(payload AS TEXT) LIKE ?", []any{ws, id, id, "%" + id + "%"}, owned("payload")},
 		{"item_patches", "id", "item_patches", "item_id=?", []any{id}, js("edits")},
-		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND (patch_id IN (SELECT id FROM item_patches WHERE item_id=?) OR response LIKE ?)", []any{ws, id, "%" + id + "%"}, append(js("response"), text("base_body")...)},
+		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND patch_id IN (SELECT id FROM item_patches WHERE item_id=?)", []any{ws, id}, append(js("response"), text("base_body")...)},
+		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND (patch_id IS NULL OR patch_id NOT IN (SELECT id FROM item_patches WHERE item_id=?)) AND response LIKE ?", []any{ws, id, "%" + id + "%"}, owned("response")},
 		{"item_verifications", "id", "verifications", "item_id=?", []any{id}, text("evidence", "evidence_url")},
 		{"item_decisions", "id", "decisions", "item_id=?", []any{id}, js("answer")},
 		{"item_builtin_origin", "item_id", "builtin_seed", "item_id=?", []any{id}, append(text("seed_content"), js("seed_fields")...)},
@@ -115,7 +153,7 @@ func (s *Store) RedactItem(ctx context.Context, p RedactParams) (result *models.
 	if err != nil {
 		return nil, 0, err
 	}
-	p.redactSnapshots = p.Matcher.re.MatchString(item.Title)
+	p.snapshotTitle = item.Title
 	r := &models.RedactResult{DryRun: p.DryRun, Ref: item.Ref, Marker: p.Matcher.Marker(), Counts: map[string]int{}, CascadedRefs: []string{}, Seq: item.Seq}
 	pending, err := s.CountPendingContentRowsTx(tx, p.ItemID)
 	if err != nil {
@@ -324,16 +362,10 @@ func (s *Store) planRedact(tx *sql.Tx, p RedactParams, item *models.Item, counts
 				var out string
 				var n int
 				if c.json {
-					if st.table == "event_outbox" {
-						out, n, err = p.Matcher.rewriteOwnedJSON(raw.String, p.ItemID, !strings.Contains(st.where, "LIKE"))
-					} else if st.table == "progress_snapshots" {
-						if p.redactSnapshots {
-							out, n, err = p.Matcher.rewriteSnapshotTitles(raw.String)
-						} else {
-							out = raw.String
-						}
+					if st.table == "progress_snapshots" {
+						out, n, err = p.Matcher.rewriteSnapshotTitles(raw.String, p.snapshotTitle)
 					} else {
-						out, n, err = p.Matcher.rewriteJSON(raw.String)
+						out, n, err = p.Matcher.rewriteOwnedJSON(raw.String, p.ItemID, !c.ownedOnly)
 					}
 				} else {
 					n, err = p.Matcher.Count(raw.String)

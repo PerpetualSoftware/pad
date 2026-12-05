@@ -964,19 +964,21 @@ The result includes `dry_run`, `ref`, `marker`, `total`, `counts`, `unscannable`
 | `activities` | Metadata on the item and its comment activities. |
 | `outbox_events` | Stored item and comment snapshots, reminder snapshots and this item's members of bulk events, including dispatched rows. Other items' snapshots are preserved. |
 | `item_patches` | Decoded patch edits. |
-| `idempotency_keys` | Decoded cached responses associated with the item or its patches, plus their plain-text base bodies. Keys remain replayable. |
+| `idempotency_keys` | This item's subtrees in cached responses; patch-associated responses and plain-text base bodies belong to the patch's item. Keys remain replayable. |
 | `verifications` | Plain-text evidence and evidence URLs. |
 | `decisions` | Decoded decision answers. No re-evaluation is enqueued. |
 | `builtin_seed` | Built-in seed content and decoded seed fields; the seed hash remains unchanged. |
 | `attachment_filenames` | Attachment filenames, including variants owned through their parent attachment; attachment bytes are untouched. |
-| `progress_snapshots` | Stored progress-snapshot title leaves in this workspace when the item's title matched. |
+| `progress_snapshots` | Workspace progress-snapshot entries whose titles exactly equal the item's title before redaction. Other titles and metrics are preserved. |
 | `schedule_changes` | Schedule journal reasons, including copied resolution comments, and decoded before/after images. |
 | `schedule_reopen_checkpoints` | Decoded schedule resolution checkpoint images. |
 | `milestone_children` | Waiver reasons belonging to this item's schedule, including removed rows. |
 | `decision_jobs` | Stored provider failure messages belonging to the item. |
 
 Serialized JSON is decoded, rewritten at string leaves and re-encoded without
-HTML escaping. A match in a select, multi-select, number, date, checkbox or
+HTML escaping. Identity and structural values are preserved at every depth,
+and nested snapshots belonging to other items are neither rewritten nor counted.
+A match in a select, multi-select, number, date, checkbox or
 relation value, a historical status transition, or milestone completion option
 is `422 redact_structured_field` with `details.field`. Renaming an option is a
 schema operation. `500 redact_incomplete` means the transaction rolled back

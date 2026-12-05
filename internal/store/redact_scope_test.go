@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ func TestRedactOwnedJSONNestedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := `{"item":{"id":"scope-subject","ref":"scope-ref","collection_id":"scope-collection","title":"scope-title","details":[{"status":"scope-status","created_at":"scope-time","note":"scope-note"}]}}`
+	raw := `{"item":{"id":"scope-subject","ref":"scope-ref","collection_id":"scope-collection","parent_title":"scope-parent","title":"scope-title","details":[{"status":"scope-status","created_at":"scope-time","note":"scope-note"}]}}`
 	out, n, err := m.rewriteOwnedJSON(raw, "scope-subject", true)
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +121,47 @@ func TestRedactActivityOwnership(t *testing.T) {
 	want["changes"] = m.Marker()
 	if r.Counts["activities"] != 1 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("activity scope incorrect; count=%d", r.Counts["activities"])
+	}
+}
+
+func TestRedactCheckpointStructure(t *testing.T) {
+	m, err := CompileRedactMatcher(`scope-token|2026-10-30T|9007199254740993`, true, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	schedule := `{"dtstart":"2026-10-30T09:00:00","roles":{"outcome":"scope-token","target_secs":9007199254740993}}`
+	image := reopenImage{
+		Schedule: schedule, UpdatedAt: "2026-10-30T09:00:00", Recipient: "scope-token",
+		Rows:    map[string][]reopenRow{"schedule_occurrences": {{"id": ptr("scope-token"), "state": ptr("scope-token"), "roles_target_secs": ptr("9007199254740993")}}},
+		Context: map[string][]reopenRow{"forecast": {{"item_id": ptr("subject"), "value": ptr("2026-10-30T09:00:00")}}},
+	}
+	raw, err := redactJSONEncode(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, n, err := m.rewriteOwnedJSON(raw, "subject", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got reopenImage
+	if err = json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	var gotSchedule, wantSchedule map[string]any
+	decode := func(raw string, dst *map[string]any) {
+		t.Helper()
+		d := json.NewDecoder(strings.NewReader(raw))
+		d.UseNumber()
+		if err := d.Decode(dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decode(got.Schedule, &gotSchedule)
+	decode(schedule, &wantSchedule)
+	wantSchedule["roles"].(map[string]any)["outcome"] = m.Marker()
+	got.Schedule = image.Schedule
+	if n != 1 || !reflect.DeepEqual(got, image) || !reflect.DeepEqual(gotSchedule, wantSchedule) {
+		t.Fatalf("checkpoint structure or text changed incorrectly; count=%d", n)
 	}
 }
 

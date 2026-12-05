@@ -76,101 +76,61 @@ func (m *RedactMatcher) Replace(text string) string {
 	return m.re.ReplaceAllStringFunc(text, func(string) string { return m.marker })
 }
 
-// JSON is visited as decoded leaves. Some event snapshots carry fields and
-// tags as JSON strings; descend through that serialization layer as well.
+// JSON is visited as decoded leaves. Item-owned JSON uses the same walker as
+// event snapshots, including structural keys at every depth.
 func (m *RedactMatcher) rewriteJSON(raw string) (string, int, error) {
-	var value any
-	dec := json.NewDecoder(strings.NewReader(raw))
-	dec.UseNumber()
-	if err := dec.Decode(&value); err != nil {
-		return "", 0, &RedactError{Status: 500, Code: "redact_incomplete"}
-	}
-	total := 0
-	var visit func(any, string) (any, error)
-	visit = func(v any, key string) (any, error) {
-		switch x := v.(type) {
-		case string:
-			switch key {
-			case "fields", "tags", "answer", "edits", "seed_fields", "phase_data":
-				if json.Valid([]byte(x)) {
-					out, n, err := m.rewriteJSON(x)
-					if err == nil && n == 0 {
-						// A serialized value with no string leaves
-						// ("12345", "true") that still matches cannot be
-						// rewritten without changing its type: refuse.
-						c, e := m.Count(x)
-						if e != nil {
-							return nil, e
-						}
-						if c > 0 {
-							return nil, &RedactError{Status: 422, Code: "redact_structured_field", Field: m.Replace(key)}
-						}
-					}
-					total += n
-					return out, err
-				}
-			}
-			n, err := m.Count(x)
-			total += n
-			if err != nil {
-				return nil, err
-			}
-			return m.Replace(x), nil
-		case []any:
-			for i := range x {
-				next, err := visit(x[i], "")
-				if err != nil {
-					return nil, err
-				}
-				x[i] = next
-			}
-		case map[string]any:
-			for k, v := range x {
-				next, err := visit(v, k)
-				if err != nil {
-					return nil, err
-				}
-				x[k] = next
-			}
-		}
-		return v, nil
-	}
-	value, err := visit(value, "")
-	if err != nil {
-		return "", 0, err
-	}
-	if total == 0 {
-		return raw, 0, nil
-	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(value); err != nil {
-		return "", 0, &RedactError{Status: 500, Code: "redact_incomplete"}
-	}
-	return strings.TrimSuffix(b.String(), "\n"), total, nil
+	return m.rewriteOwnedJSON(raw, "", true)
 }
 
-// redactStructuralKey reports keys of an owned event snapshot that hold
-// identity or structure rather than the item's text: ids, refs, timestamps,
-// and collection or workspace names. They are left as written, so an event
-// built later from the database still matches them. Everything else in an
-// owned snapshot is rewritten: a key missing here can only make a
-// redaction refuse (post-check), never leave the item's text behind.
+// redactStructuralKey reports identity and structure, not item text. Keep this
+// check recursive: an unrecognized key may cause the post-check to refuse,
+// but must never cause an unknown text leaf to be silently skipped.
 func redactStructuralKey(k string) bool {
-	if k == "id" || strings.HasSuffix(k, "_id") || strings.HasSuffix(k, "_at") {
+	k = strings.ToLower(k)
+	if k == "id" || strings.HasSuffix(k, "_id") || strings.HasSuffix(k, "_ids") ||
+		strings.HasSuffix(k, "_at") || strings.HasSuffix(k, "_by") ||
+		strings.HasSuffix(k, "_seq") || strings.HasSuffix(k, "_status") ||
+		strings.HasSuffix(k, "_state") || strings.HasSuffix(k, "_wall") ||
+		strings.HasSuffix(k, "_days") || strings.HasSuffix(k, "_secs") {
 		return true
 	}
 	switch k {
-	case "ref", "item_ref", "item_number", "parent_ref", "event", "kind", "type", "action", "source", "actor", "created_by", "updated_by", "last_modified_by",
-		"collection_slug", "collection_name", "collection_icon", "collection_prefix", "workspace_slug", "workspace_name", "seq", "prev_seq", "version":
+	case "ref", "item_ref", "item_number", "parent_ref", "event", "kind", "type", "action", "source", "actor", "last_modified_by",
+		"collection_slug", "collection_name", "collection_icon", "collection_prefix", "workspace_slug", "workspace_name", "seq", "prev_seq", "version",
+		"status", "state", "number", "role", "author", "agent", "agent_name", "actor_name", "creator", "via_app", "via_app_name", "actor_via_app",
+		"parent_title", "parent_slug", "parent_collection_slug", "moved_to", "assigned_user_name", "assigned_user_email", "agent_role_name", "agent_role_slug", "agent_role_icon",
+		"undo_of", "holder", "worker", "workspace_owner_username",
+		"from_collection", "to_collection", "bulk_op", "original_actor", "actual_source", "reason_source", "set_by_kind",
+		"tz", "floating", "dtstart", "dtend", "rrule", "rdates", "exdates", "anchor", "audience", "lead_minutes", "deadline_behavior", "roles_deadline_behavior", "roles_origin",
+		"occurrence_key", "target", "earliest", "deadline", "occupied_until", "done_value", "transition_seq", "error_code",
+		// Checkpoint structs use Go field names rather than JSON tags.
+		"scheduleid", "resolutionid", "actoruserid", "commentid", "itemseq", "journalids", "key", "operation", "blockedcode", "updatedat", "recipient", "identities":
 		return true
 	}
 	return false
 }
 
-// Bulk events may contain several items. Rewrite only snapshots owned by this
-// item, preserving snapshots of other items in the same event.
+// A bare id can also identify an implementation note, decision-log entry or
+// schedule row. Item snapshots have item fields; item_id explicitly owns child
+// rows (including comments whose own id is different).
+func redactSnapshotID(x map[string]any, key string) string {
+	id, _ := x["id"].(string)
+	if id == "" {
+		return ""
+	}
+	if key == "item" || key == "items" || key == "members" {
+		return id
+	}
+	for _, k := range []string{"title", "content", "ref", "collection_id", "item_number", "fields", "tags"} {
+		if _, ok := x[k]; ok {
+			return id
+		}
+	}
+	return ""
+}
+
+// Ownership is inherited through maps, arrays and serialized JSON. An explicit
+// foreign item snapshot terminates that inheritance for its entire subtree.
 func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string, int, error) {
 	var value any
 	dec := json.NewDecoder(strings.NewReader(raw))
@@ -179,35 +139,70 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 		return "", 0, &RedactError{Status: 500, Code: "redact_incomplete"}
 	}
 	total := 0
-	root := true
-	var visit func(any) (any, error)
-	visit = func(v any) (any, error) {
-		isRoot := root
-		root = false
+	var visit func(any, string, bool) (any, error)
+	visit = func(v any, key string, owned bool) (any, error) {
 		switch x := v.(type) {
-		case map[string]any:
-			owned := (whole && isRoot) || x["id"] == itemID || x["item_id"] == itemID || x["renamed_item_id"] == itemID
-			for k, v := range x {
-				if owned && !redactStructuralKey(k) {
-					b, err := redactJSONEncode(map[string]any{k: v})
-					if err != nil {
-						return nil, err
-					}
-					b, n, err := m.rewriteJSON(b)
-					if err != nil {
-						return nil, err
-					}
-					total += n
-					var next map[string]any
-					d := json.NewDecoder(strings.NewReader(b))
+		case string:
+			switch strings.ToLower(key) {
+			case "fields", "tags", "answer", "edits", "seed_fields", "phase_data", "schedule", "before_json", "after_json":
+				if json.Valid([]byte(x)) {
+					var nested any
+					d := json.NewDecoder(strings.NewReader(x))
 					d.UseNumber()
-					if err = d.Decode(&next); err != nil {
+					if err := d.Decode(&nested); err != nil {
 						return nil, err
 					}
-					x[k] = next[k]
+					// Serialized scalars cannot change type. Structural-only
+					// objects and foreign snapshots are simply out of scope.
+					if owned {
+						switch nested.(type) {
+						case json.Number, bool, nil:
+							c, err := m.Count(x)
+							if err != nil {
+								return nil, err
+							}
+							if c > 0 {
+								return nil, &RedactError{Status: 422, Code: "redact_structured_field", Field: m.Replace(key)}
+							}
+						}
+					}
+					before := total
+					next, err := visit(nested, key, owned)
+					if err != nil {
+						return nil, err
+					}
+					if total == before {
+						return x, nil
+					}
+					return redactJSONEncode(next)
+				}
+			}
+			if owned {
+				n, err := m.Count(x)
+				total += n
+				if err != nil {
+					return nil, err
+				}
+				return m.Replace(x), nil
+			}
+		case map[string]any:
+			if itemID != "" {
+				owner, _ := x["item_id"].(string)
+				if owner == "" {
+					owner = redactSnapshotID(x, key)
+				}
+				if owner != "" && owner != itemID {
+					return v, nil
+				}
+				owned = owned || owner == itemID || x["id"] == itemID || x["renamed_item_id"] == itemID
+			}
+			for k, v := range x {
+				// Forecast row images store a date under the otherwise textual
+				// name "value"; other stores can use that name for item text.
+				if redactStructuralKey(k) || (key == "forecast" && k == "value") {
 					continue
 				}
-				next, err := visit(v)
+				next, err := visit(v, k, owned)
 				if err != nil {
 					return nil, err
 				}
@@ -215,7 +210,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 			}
 		case []any:
 			for i, v := range x {
-				next, err := visit(v)
+				next, err := visit(v, key, owned)
 				if err != nil {
 					return nil, err
 				}
@@ -224,7 +219,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 		}
 		return v, nil
 	}
-	value, err := visit(value)
+	value, err := visit(value, "", whole)
 	if err != nil {
 		return "", 0, err
 	}
@@ -234,7 +229,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 	out, err := redactJSONEncode(value)
 	return out, total, err
 }
-func (m *RedactMatcher) rewriteSnapshotTitles(raw string) (string, int, error) {
+func (m *RedactMatcher) rewriteSnapshotTitles(raw, originalTitle string) (string, int, error) {
 	var values []map[string]any
 	d := json.NewDecoder(strings.NewReader(raw))
 	d.UseNumber()
@@ -243,7 +238,7 @@ func (m *RedactMatcher) rewriteSnapshotTitles(raw string) (string, int, error) {
 	}
 	n := 0
 	for _, v := range values {
-		if t, ok := v["title"].(string); ok {
+		if t, ok := v["title"].(string); ok && t == originalTitle {
 			c, err := m.Count(t)
 			if err != nil {
 				return "", 0, err
