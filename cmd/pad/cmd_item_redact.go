@@ -63,6 +63,7 @@ func itemRedactCmd() *cobra.Command {
 			for _, k := range keys {
 				fmt.Fprintf(cmd.ErrOrStderr(), "  %s: %d\n", k, result.Counts[k])
 			}
+			printRedactNotes(cmd.ErrOrStderr(), result)
 			if !yes {
 				if !tty {
 					return fmt.Errorf("confirmation requires a terminal; use --yes to apply")
@@ -94,6 +95,7 @@ func itemRedactCmd() *cobra.Command {
 				fmt.Fprintf(cmd.OutOrStdout(), "  %s: %d\n", k, result.Counts[k])
 			}
 		}
+		printRedactNotes(cmd.OutOrStdout(), result)
 		return nil
 	}}
 	cmd.Flags().StringVar(&match, "match", "", "Text to redact; - reads one line from stdin")
@@ -102,4 +104,21 @@ func itemRedactCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "Apply without typed confirmation")
 	cmd.Flags().BoolVar(&discard, "discard-pending-edits", false, "Discard pending and set-aside collaborative edits")
 	return cmd
+}
+
+// printRedactNotes reports what the owner must handle separately. It prints
+// refs and counts only, never matched text.
+func printRedactNotes(w io.Writer, r *models.RedactResult) {
+	if r.Unscannable.Attachments > 0 {
+		fmt.Fprintf(w, "Attachments not redacted (bytes cannot be scanned): %d\n", r.Unscannable.Attachments)
+	}
+	if r.OtherItems != nil && r.OtherItems.Count > 0 {
+		fmt.Fprintf(w, "Other items holding the match (redact each): %d %s\n", r.OtherItems.Count, strings.Join(r.OtherItems.Refs, " "))
+	}
+	if !r.DryRun && len(r.CascadedRefs) > 0 {
+		fmt.Fprintf(w, "Items whose links were rewritten; their earlier versions keep the old title (redact each): %s\n", strings.Join(r.CascadedRefs, " "))
+	}
+	if !r.DryRun && r.Total > 0 && !r.ResiduePurged {
+		fmt.Fprintln(w, "Physical residue was not purged; see the backup docs for VACUUM and a clean pad db backup.")
+	}
 }
