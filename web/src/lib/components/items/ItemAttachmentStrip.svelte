@@ -1409,7 +1409,10 @@
 	An item with NO attachments renders no element at all; an empty wrapper
 	would still take the parent flex column's gap and leave a hole above the
 	editor, and an "Attachments — none" block on every un-attached item is
-	noise on the primary authoring surface.
+	noise on the primary authoring surface. The one exception: a caller who
+	can delete here still sees the strip while the item has files inside the
+	restore window, holding only the "N deleted" disclosure, so deleting the
+	last file does not take away the place to restore it (TASK-5025).
 -->
 {#if showLoading || loadFailed || attachments.length > 0 || hasMoreThanStrip || (canDelete && deletedTotal > 0)}
 	<section class="attachment-strip" aria-label="Attachments">
