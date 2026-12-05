@@ -872,3 +872,28 @@ func TestRedactSerializedScalarRefused(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+func TestRedactOtherItemsFindsCommentOnlyMatches(t *testing.T) {
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "Other items")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+	item := createTestItem(t, s, ws.ID, col.ID, "zqx7k9w2", "zqx7k9w2")
+	inComment := createTestItem(t, s, ws.ID, col.ID, "Commented", "plain")
+	createTestItem(t, s, ws.ID, col.ID, "Untouched", "plain")
+	for _, body := range []string{"plain", "zqx7k9w2", "zqx7k9w2 again"} {
+		if _, err := s.CreateComment(ws.ID, inComment.ID, "", models.CommentCreate{Body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CreateComment(ws.ID, item.ID, "", models.CommentCreate{Body: "zqx7k9w2"}); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := CompileRedactMatcher("zqx7k9w2", false, time.Now())
+	r, _, err := s.RedactItem(context.Background(), RedactParams{WorkspaceID: ws.ID, ItemID: item.ID, Matcher: m, DryRun: true, Actor: models.Activity{Actor: "user", Source: "cli"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.OtherItems == nil || r.OtherItems.Count != 1 || len(r.OtherItems.Refs) != 1 || r.OtherItems.Refs[0] != inComment.Ref {
+		t.Fatalf("other items = %+v", r.OtherItems)
+	}
+}

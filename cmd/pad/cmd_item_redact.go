@@ -56,6 +56,10 @@ func itemRedactCmd() *cobra.Command {
 		if !dry && result.Total == 0 {
 			fmt.Fprintf(cmd.ErrOrStderr(), "%s: no matches; nothing to redact\n", result.Ref)
 			printRedactNotes(cmd.ErrOrStderr(), result)
+			if formatFlag == "json" {
+				// Only the preview ran, so the result says dry_run with a zero total.
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+			}
 			return nil
 		}
 		if !dry {

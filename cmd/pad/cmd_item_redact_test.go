@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
 type redactUnreadInput struct{ reads int }
@@ -155,5 +157,30 @@ func TestRedactCLIZeroMatchesStopsAfterPreview(t *testing.T) {
 	}
 	if requests.Load() != 1 || !strings.Contains(out.String(), "nothing to redact") {
 		t.Fatalf("requests=%d", requests.Load())
+	}
+}
+
+func TestRedactCLIZeroMatchesJSON(t *testing.T) {
+	t.Setenv("CLAUDECODE", "")
+	t.Setenv("PAD_AGENT", "")
+	previous := formatFlag
+	t.Cleanup(func() { formatFlag = previous })
+	formatFlag = "json"
+	setupFormatRoutingTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"dry_run":true,"ref":"TASK-5","total":0,"counts":{},"marker":"[redacted 2026-12-05]","cascaded_refs":[]}`)
+	}))
+	var out, errOut bytes.Buffer
+	cmd := itemRedactCmd()
+	cmd.SetIn(strings.NewReader("zqx7k9w2\n"))
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs([]string{"TASK-5", "--match", "-"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var got models.RedactResult
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Total != 0 || got.Ref != "TASK-5" {
+		t.Fatalf("zero-match apply wrote no JSON result: %q", out.String())
 	}
 }

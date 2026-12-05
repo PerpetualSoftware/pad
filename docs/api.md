@@ -986,8 +986,9 @@ schema operation. `500 redact_incomplete` means the transaction rolled back
 because the final rescan could not verify a complete rewrite.
 
 A dry run executes the rewrite and final rescan in a rolled-back transaction;
-its counts match apply against unchanged data. It then scans other current item
-titles, bodies and comments read-only, **outside the transaction and workspace
+its counts match apply against unchanged data. It then scans the titles, bodies
+and comments of the workspace's other items, archived and deleted ones included
+since they still hold the text, read-only, **outside the transaction and workspace
 sequence lock**, returning `other_items:{count,refs}` with at most 20 refs. This
 report is advisory and can change concurrently. Applying with `expected_total`
 refuses a changed count with `409 redact_count_changed` and

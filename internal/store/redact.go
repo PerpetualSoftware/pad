@@ -609,27 +609,29 @@ func (s *Store) redactOtherItems(ctx context.Context, p RedactParams) (*models.R
 	if err != nil {
 		return nil, err
 	}
-	for _, it := range all {
-		found := it.found
-		if !found {
-			rr, e := s.db.QueryContext(ctx, s.q(`SELECT body FROM comments WHERE item_id=? ORDER BY id`), it.id)
-			if e != nil {
-				return nil, e
-			}
-			for rr.Next() {
-				var body string
-				if e = rr.Scan(&body); e != nil {
-					rr.Close()
-					return nil, e
-				}
-				found = found || p.Matcher.re.MatchString(body)
-			}
-			e = rr.Err()
+	// One pass over the workspace comments, not one query per item.
+	inComments := map[string]bool{}
+	rr, err := s.db.QueryContext(ctx, s.q(`SELECT c.item_id,c.body FROM comments c JOIN items i ON i.id=c.item_id WHERE i.workspace_id=? AND c.item_id<>?`), p.WorkspaceID, p.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	for rr.Next() {
+		var id, body string
+		if err = rr.Scan(&id, &body); err != nil {
 			rr.Close()
-			if e != nil {
-				return nil, e
-			}
+			return nil, err
 		}
+		if !inComments[id] && p.Matcher.re.MatchString(body) {
+			inComments[id] = true
+		}
+	}
+	err = rr.Err()
+	rr.Close()
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range all {
+		found := it.found || inComments[it.id]
 		if found {
 			out.Count++
 			if len(out.Refs) < 20 {
