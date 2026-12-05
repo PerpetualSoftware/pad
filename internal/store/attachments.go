@@ -461,6 +461,11 @@ func (s *Store) GetAttachmentVariant(workspaceID, parentID, variant string) (*mo
 // query-string parameters into this struct so the SQL builder stays
 // pure and unit-testable.
 type AttachmentListFilters struct {
+	// Deleted lists original tombstones at or after DeletedSince instead of live rows.
+	// DeletedSince is required when Deleted is true.
+	Deleted      bool
+	DeletedSince time.Time
+
 	// MimeCategory restricts to a single MIME category bucket
 	// (matches attachments.Category — "image", "document", etc.).
 	// Empty = all categories. Translated to MIME predicates per
@@ -550,6 +555,19 @@ var allowedAttachmentSorts = map[string]string{
 	"filename_desc":   "a.filename DESC",
 	"created_at":      "a.created_at ASC",
 	"created_at_desc": "a.created_at DESC",
+}
+
+// Deleted lists have stable pagination even when many deletes share a second.
+// Keep this separate so the live list retains its existing ordering.
+var allowedDeletedAttachmentSorts = map[string]string{
+	"size":            "a.size_bytes ASC, a.id ASC",
+	"size_desc":       "a.size_bytes DESC, a.id DESC",
+	"filename":        "a.filename ASC, a.id ASC",
+	"filename_desc":   "a.filename DESC, a.id DESC",
+	"created_at":      "a.created_at ASC, a.id ASC",
+	"created_at_desc": "a.created_at DESC, a.id DESC",
+	"deleted_at":      "a.deleted_at ASC, a.id ASC",
+	"deleted_at_desc": "a.deleted_at DESC, a.id DESC",
 }
 
 // mimePredicateForCategory maps an attachments.Category value to a
@@ -689,7 +707,16 @@ func (s *Store) WorkspaceAttachments(workspaceID string, filters AttachmentListF
 
 	conds = append(conds, "a.workspace_id = ?")
 	args = append(args, workspaceID)
-	conds = append(conds, "a.deleted_at IS NULL")
+	if filters.Deleted {
+		if filters.DeletedSince.IsZero() {
+			return nil, 0, fmt.Errorf("deleted attachments require a nonzero cutoff")
+		}
+		conds = append(conds, "a.deleted_at IS NOT NULL AND a.deleted_at >= ?")
+		args = append(args, filters.DeletedSince.UTC().Format(time.RFC3339))
+		conds = append(conds, "(a.item_id IS NULL OR i.id IS NOT NULL)")
+	} else {
+		conds = append(conds, "a.deleted_at IS NULL")
+	}
 	conds = append(conds, "a.parent_id IS NULL") // hide derived blobs
 
 	if filters.Attached {
@@ -774,6 +801,13 @@ func (s *Store) WorkspaceAttachments(workspaceID string, filters AttachmentListF
 	orderBy, ok := allowedAttachmentSorts[filters.Sort]
 	if !ok {
 		orderBy = "a.created_at DESC" // sensible default — newest first
+	}
+
+	if filters.Deleted {
+		orderBy, ok = allowedDeletedAttachmentSorts[filters.Sort]
+		if !ok {
+			orderBy = allowedDeletedAttachmentSorts["deleted_at_desc"]
+		}
 	}
 
 	limit := filters.Limit

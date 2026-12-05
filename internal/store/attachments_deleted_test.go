@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/json"
 	"fmt"
 	"reflect"
 	"sort"
@@ -12,19 +11,9 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-// Decode the proposed filter contract so the pre-implementation run can fail
-// on behavior rather than failing to compile on the new fields.
 func deletedFilters(t *testing.T, cutoff time.Time) AttachmentListFilters {
 	t.Helper()
-	b, err := json.Marshal(map[string]any{"Deleted": true, "DeletedSince": cutoff})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f AttachmentListFilters
-	if err := json.Unmarshal(b, &f); err != nil {
-		t.Fatal(err)
-	}
-	return f
+	return AttachmentListFilters{Deleted: true, DeletedSince: cutoff}
 }
 
 func deletedFixture(t *testing.T) (*Store, string, string, string) {
