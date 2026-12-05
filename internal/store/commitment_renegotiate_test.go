@@ -428,6 +428,9 @@ func TestRenegotiateSeriesConvertedRowLaterMiss(t *testing.T) {
 	if _, err := f.s.SetCommitmentRoles(f.ws.ID, f.item.ID, nativeRoles()); err != nil {
 		t.Fatal(err)
 	}
+	// The conversion is journaled at the wall clock; pin it before renegNow so
+	// the renegotiated deadline follows it whatever day the test runs.
+	f.exec(t, `UPDATE schedule_changes SET recorded_at=? WHERE schedule_id=? AND before_json LIKE '%legacy_backfill%'`, "2026-10-25T00:00:00Z", sc.ID)
 	in := seriesRequest()
 	in.DeadlineOffset = &models.CommitmentDeadlineOffset{DeadlineDays: i(40), DeadlineSecs: i(0)}
 	n := len(f.journal(t, sc.ID))
