@@ -978,6 +978,7 @@ The result includes `dry_run`, `ref`, `marker`, `total`, `counts`, `unscannable`
 Serialized JSON is decoded, rewritten at string leaves and re-encoded without
 HTML escaping. Identity and structural values are preserved at every depth,
 and nested snapshots belonging to other items are neither rewritten nor counted.
+A text field's value is item text whatever the field is named.
 A match in a select, multi-select, number, date, checkbox or
 relation value, a historical status transition, or milestone completion option
 is `422 redact_structured_field` with `details.field`. Renaming an option is a

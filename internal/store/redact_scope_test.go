@@ -55,10 +55,11 @@ func TestRedactOwnedJSONSerializedScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	fields := map[string]any{
-		"implementation_notes": []any{map[string]any{"id": "scope-token-note", "summary": "scope-token"}},
+		"implementation_notes": []any{map[string]any{"id": "scope-token-note", "created_by": "scope-token-user", "summary": "scope-token"}},
 		"decision_log":         []any{map[string]any{"id": "scope-token-decision", "decision": "scope-token"}},
 		"related":              map[string]any{"id": "other", "title": "scope-token"},
-		"ref":                  "scope-token-ref",
+		// Field keys are user-chosen: a text field named like a structural key is text.
+		"ref": "scope-token-ref",
 	}
 	encoded, err := redactJSONEncode(fields)
 	if err != nil {
@@ -82,11 +83,12 @@ func TestRedactOwnedJSONSerializedScope(t *testing.T) {
 	}
 	fields["implementation_notes"].([]any)[0].(map[string]any)["summary"] = m.Marker()
 	fields["decision_log"].([]any)[0].(map[string]any)["decision"] = m.Marker()
-	if n != 2 || !reflect.DeepEqual(decoded, fields) {
+	fields["ref"] = m.Marker() + "-ref"
+	if n != 3 || !reflect.DeepEqual(decoded, fields) {
 		t.Fatalf("serialized ownership or local entry text incorrect; count=%d", n)
 	}
 	// A serialized structural-only match is outside the population, not a scalar refusal.
-	out, n, err = m.rewriteOwnedJSON(`{"fields":"{\"ref\":\"scope-token\"}"}`, "subject", true)
+	out, n, err = m.rewriteOwnedJSON(`{"schedule":"{\"rrule\":\"scope-token\"}"}`, "subject", true)
 	if err != nil || n != 0 || out == "" {
 		t.Fatalf("serialized structure counted or refused; count=%d err=%v", n, err)
 	}
@@ -251,4 +253,57 @@ func TestRedactIdempotencyListOwnership(t *testing.T) {
 	if replay.Outcome != IdemReplay || r.Counts["idempotency_keys"] != 1 || !reflect.DeepEqual(got["items"], entries) {
 		t.Fatalf("cached response scope incorrect; count=%d", r.Counts["idempotency_keys"])
 	}
+}
+
+// Field keys are chosen by users, so a text field may share a name with a
+// structural key. Its value is the item's text at every layer that copies it.
+func TestRedactTextFieldNamedLikeStructuralKey(t *testing.T) {
+	const token = "zqxfield9w2"
+	for _, key := range []string{"author", "role", "target", "key", "review_status"} {
+		t.Run(key, func(t *testing.T) {
+			s := testStore(t)
+			ws := createTestWorkspace(t, s, "Field keys")
+			col, err := s.CreateCollection(ws.ID, models.CollectionCreate{Name: "Field keys", Schema: `{"fields":[{"key":"` + key + `","type":"text","label":"Text"}]}`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields, _ := json.Marshal(map[string]any{key: token})
+			item, err := s.CreateItem(ws.ID, col.ID, models.ItemCreate{Title: "plain", Fields: string(fields)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := CompileRedactMatcher(token, false, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, _, err := s.RedactItem(context.Background(), RedactParams{WorkspaceID: ws.ID, ItemID: item.ID, Matcher: m, OverwritePending: true, Actor: models.Activity{Actor: "user", Source: "cli"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var raw string
+			if err = s.db.QueryRow(s.q(`SELECT fields FROM items WHERE id=?`), item.ID).Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(raw, token) || r.Counts["fields"] != 1 {
+				t.Fatalf("text field %q left in place or miscounted: fields=%d", key, r.Counts["fields"])
+			}
+			if res, _, _ := redactCensus(t, s, token); len(res) != 0 {
+				t.Fatalf("token remains in %v", res)
+			}
+		})
+	}
+	t.Run("snapshot", func(t *testing.T) {
+		m, err := CompileRedactMatcher(token, false, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := `{"item":{"id":"subject","ref":"TASK-1","created_by":"user","fields":"{\"author\":\"` + token + `\",\"implementation_notes\":[{\"id\":\"n1\",\"created_at\":\"t\",\"summary\":\"` + token + `\"}]}"}}`
+		out, n, err := m.rewriteOwnedJSON(raw, "subject", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != 2 || strings.Contains(out, token) || !strings.Contains(out, `"ref":"TASK-1"`) {
+			t.Fatalf("snapshot field map rewritten incorrectly: count=%d", n)
+		}
+	})
 }

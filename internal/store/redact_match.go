@@ -132,6 +132,21 @@ func redactSnapshotID(x map[string]any, key string) string {
 // Ownership is inherited through maps, arrays and serialized JSON. An explicit
 // foreign item snapshot terminates that inheritance for its entire subtree.
 func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string, int, error) {
+	return m.rewriteOwnedJSONAt(raw, itemID, whole, false)
+}
+
+// redactFieldMapKey names a map whose own keys are schema field keys chosen by
+// users, so no key name at that level marks a structural value: typed values
+// are refused by the schema check before any rewrite. Entries below a field
+// value (notes, decision-log rows) are ordinary JSON again.
+func redactFieldMapKey(k string) bool {
+	k = strings.ToLower(k)
+	return k == "fields" || k == "seed_fields"
+}
+
+// rewriteOwnedJSONAt is rewriteOwnedJSON for a column whose root may itself be
+// a field map (items.fields, item_builtin_origin.seed_fields).
+func (m *RedactMatcher) rewriteOwnedJSONAt(raw, itemID string, whole, rootFields bool) (string, int, error) {
 	var value any
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber()
@@ -139,8 +154,8 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 		return "", 0, &RedactError{Status: 500, Code: "redact_incomplete"}
 	}
 	total := 0
-	var visit func(any, string, bool) (any, error)
-	visit = func(v any, key string, owned bool) (any, error) {
+	var visit func(any, string, bool, bool) (any, error)
+	visit = func(v any, key string, owned, fieldMap bool) (any, error) {
 		switch x := v.(type) {
 		case string:
 			switch strings.ToLower(key) {
@@ -167,7 +182,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 						}
 					}
 					before := total
-					next, err := visit(nested, "", owned)
+					next, err := visit(nested, "", owned, redactFieldMapKey(key))
 					if err != nil {
 						return nil, err
 					}
@@ -199,10 +214,10 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 			for k, v := range x {
 				// Forecast row images store a date under the otherwise textual
 				// name "value"; other stores can use that name for item text.
-				if redactStructuralKey(k) || (key == "forecast" && k == "value") {
+				if !fieldMap && (redactStructuralKey(k) || (key == "forecast" && k == "value")) {
 					continue
 				}
-				next, err := visit(v, k, owned)
+				next, err := visit(v, k, owned, redactFieldMapKey(k))
 				if err != nil {
 					return nil, err
 				}
@@ -215,7 +230,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 					// Array strings are text, not another serialization layer.
 					entryKey = ""
 				}
-				next, err := visit(v, entryKey, owned)
+				next, err := visit(v, entryKey, owned, false)
 				if err != nil {
 					return nil, err
 				}
@@ -224,7 +239,7 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string
 		}
 		return v, nil
 	}
-	value, err := visit(value, "", whole)
+	value, err := visit(value, "", whole, rootFields)
 	if err != nil {
 		return "", 0, err
 	}

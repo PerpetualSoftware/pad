@@ -365,7 +365,7 @@ func (s *Store) planRedact(tx *sql.Tx, p RedactParams, item *models.Item, counts
 					if st.table == "progress_snapshots" {
 						out, n, err = p.Matcher.rewriteSnapshotTitles(raw.String, p.snapshotTitle)
 					} else {
-						out, n, err = p.Matcher.rewriteOwnedJSON(raw.String, p.ItemID, !c.ownedOnly)
+						out, n, err = p.Matcher.rewriteOwnedJSONAt(raw.String, p.ItemID, !c.ownedOnly, redactFieldMapKey(c.name))
 					}
 				} else {
 					n, err = p.Matcher.Count(raw.String)
