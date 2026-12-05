@@ -62,6 +62,9 @@ type serverCapabilities struct {
 	// instead of sending when this is absent.
 	AttachmentRestore bool `json:"attachment_restore"`
 
+	// AttachmentDeletedList advertises the workspace deleted-attachments list.
+	AttachmentDeletedList bool `json:"attachment_deleted_list"`
+
 	// LibraryActivate is true when POST /workspaces/{ws}/library/activate
 	// creates an item from a library entry server-side and records its
 	// built-in origin (TASK-3462). Against an older build the CLI falls back
@@ -140,7 +143,7 @@ type serverCapabilities struct {
 // rather than 500-ing — that signals to the editor "uploads still work,
 // but disable transformation tools."
 func (s *Server) handleServerCapabilities(w http.ResponseWriter, r *http.Request) {
-	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, AttachmentRestore: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true}
+	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, AttachmentRestore: true, AttachmentDeletedList: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true}
 	if s.imageProcessor != nil {
 		resp.Image = s.imageProcessor.Capabilities()
 	} else {
