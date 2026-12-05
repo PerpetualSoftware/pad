@@ -164,13 +164,17 @@ func TestSearchPrefixLongWord(t *testing.T) {
 	col := createTestCollection(t, s, ws.ID, "Tasks")
 	createTestItem(t, s, ws.ID, col.ID, "polishing widget", "polishing widget")
 	createTestDoc(t, s, ws.ID, "polishing widget", "polishing widget")
-	for _, query := range []string{
+	for i, query := range []string{
 		strings.Repeat("a", maxFTSPrefixBytes-1),
 		strings.Repeat("a", maxFTSPrefixBytes),
 		strings.Repeat("a", 3000),
 		"polishing " + strings.Repeat("界", 700),
+		strings.Repeat("Ⱥ", 1000),
+		strings.Repeat("Ⱥ", 1100),
+		"polishing " + strings.Repeat("Ⱥ", 1100),
+		"task-five " + strings.Repeat("Ⱥ", 700) + " wid",
 	} {
-		t.Run(fmt.Sprintf("%d bytes", len(query)), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%d_%d bytes", i, len(query)), func(t *testing.T) {
 			if _, err := s.Search(SearchParams{Query: query, WorkspaceIDs: []string{ws.ID}, Unrestricted: true}); err != nil {
 				t.Errorf("Search: %v", err)
 			}
@@ -190,6 +194,23 @@ func TestSearchPrefixLongWord(t *testing.T) {
 	}
 	if _, part := splitFTSPrefix(strings.Repeat("a", maxFTSPrefixBytes)); part != "" {
 		t.Error("a part at the limit kept its prefix")
+	}
+}
+
+func TestSearchPrefixLowercaseLength(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		query string
+		part  string
+	}{
+		{"overlong", strings.Repeat("Ⱥ", 683), ""},
+		{"under_limit", strings.Repeat("Ⱥ", 682), strings.Repeat("Ⱥ", 682)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if head, part := splitFTSPrefix(tc.query); head != "" || part != tc.part {
+				t.Errorf("splitFTSPrefix = (%q, %q), want (%q, %q)", head, part, "", tc.part)
+			}
+		})
 	}
 }
 
@@ -218,6 +239,7 @@ func TestSearchPrefixDirectLookupTwoDigits(t *testing.T) {
 }
 
 func TestPostgresFTSQuery(t *testing.T) {
+	boundary := strings.Repeat("a", 2046)
 	for _, tc := range []struct {
 		query string
 		args  []interface{}
@@ -237,8 +259,16 @@ func TestPostgresFTSQuery(t *testing.T) {
 		{" earlier\tfoo-bar:wi: ", []interface{}{" earlier\tfoo-bar:wi: ", " earlier\tfoo bar:wi: ", "earlier foo bar", "earlier foo bar", "wi", "wi"}},
 		{`foo')|!bar:*`, []interface{}{`foo')|!bar:*`, `foo')|!bar:*`, "foo", "foo", "bar", "bar"}},
 		{"task-five wid", []interface{}{"task-five wid", "task five wid", "task-five", "task five", "wid", "wid"}},
+		{strings.Repeat("Ⱥ", 1000), []interface{}{"", ""}},
+		{"polishing " + strings.Repeat("Ⱥ", 1100), []interface{}{"polishing", "polishing", "", "", "polishing", "polishing"}},
+		{"task-five " + strings.Repeat("a", 2047) + " wid", []interface{}{"task-five wid", "task five wid", "task-five", "task five", "wid", "wid"}},
+		{boundary, []interface{}{boundary, boundary, "", "", boundary, boundary}},
 	} {
-		t.Run(tc.query, func(t *testing.T) {
+		name := tc.query
+		if len(name) > 80 {
+			name = fmt.Sprintf("long_%d_bytes", len(tc.query))
+		}
+		t.Run(name, func(t *testing.T) {
 			sql, args := postgresFTSQuery(tc.query)
 			if !reflect.DeepEqual(args, tc.args) {
 				t.Fatalf("args = %#v, want %#v", args, tc.args)
@@ -252,6 +282,33 @@ func TestPostgresFTSQuery(t *testing.T) {
 			}
 			if len(args) > 2 && !strings.HasPrefix(sql, wholeWords+" || ") {
 				t.Errorf("prefix SQL lost whole-word legs: %q", sql)
+			}
+		})
+	}
+}
+
+func TestDropOverlongFTSWords(t *testing.T) {
+	long := strings.Repeat("a", 2047)
+	boundary := strings.Repeat("a", 2046)
+	lowercaseBoundary := strings.Repeat("Ⱥ", 682)
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  string
+	}{
+		{"empty", "", ""},
+		{"whitespace_only", " \t\n", " \t\n"},
+		{"unchanged_whitespace", " a  b\t", " a  b\t"},
+		{"drop_and_join", "a  b\t" + long, "a b"},
+		{"all_overlong", long + " " + strings.Repeat("Ⱥ", 683), ""},
+		{"ascii_under_limit", boundary, boundary},
+		{"ascii_at_limit", long, ""},
+		{"lowercase_over_limit", strings.Repeat("Ⱥ", 683), ""},
+		{"lowercase_under_limit", lowercaseBoundary, lowercaseBoundary},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dropOverlongFTSWords(tc.query); got != tc.want {
+				t.Errorf("dropOverlongFTSWords = %q, want %q", got, tc.want)
 			}
 		})
 	}
