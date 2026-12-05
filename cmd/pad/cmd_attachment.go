@@ -778,6 +778,9 @@ download before committing to it.`,
 	return cmd
 }
 
+var errAttachmentDeletedListUnsupported = errors.New("this server does not support listing deleted attachments " +
+	"(it does not advertise attachment_deleted_list); upgrade the server")
+
 func attachmentListCmd() *cobra.Command {
 	var (
 		itemFlag       string
@@ -785,6 +788,7 @@ func attachmentListCmd() *cobra.Command {
 		collectionFlag string
 		attachedFlag   bool
 		unattachedFlag bool
+		deletedFlag    bool
 		sortFlag       string
 		limitFlag      int
 		offsetFlag     int
@@ -796,10 +800,13 @@ func attachmentListCmd() *cobra.Command {
 		Long: `List attachments in the current workspace, with optional
 filters. Returns the same fields the web UI uses (id, mime, size,
 filename, parent item, collection, created_at).
+With --deleted, list attachments inside the restore window with their
+restore deadline and permission to restore.
 
 The --item flag accepts an item ref (TASK-5) or slug; the CLI
 resolves it to a UUID before calling the API.`,
 		Example: `  pad attachment list                              # all originals
+  pad attachment list --deleted                   # recently deleted, restorable
   pad attachment list --item TASK-5                # one item's attachments
   pad attachment list --category image --limit 20  # images only
   pad attachment list --unattached                 # orphan uploads
@@ -815,6 +822,9 @@ resolves it to a UUID before calling the API.`,
 
 			client, _ := getClient()
 			ws := getWorkspace()
+			if deletedFlag && !client.ServerSupportsAttachmentDeletedList() {
+				return errAttachmentDeletedListUnsupported
+			}
 
 			params := cli.AttachmentListParams{
 				Category:     categoryFlag,
@@ -837,7 +847,11 @@ resolves it to a UUID before calling the API.`,
 				params.Item = "unattached"
 			}
 
-			resp, err := client.ListAttachments(ws, params)
+			list := client.ListAttachments
+			if deletedFlag {
+				list = client.ListDeletedAttachments
+			}
+			resp, err := list(ws, params)
 			if err != nil {
 				return err
 			}
@@ -847,27 +861,44 @@ resolves it to a UUID before calling the API.`,
 			}
 
 			if len(resp.Attachments) == 0 {
-				fmt.Println("No attachments.")
+				if deletedFlag {
+					fmt.Println("No deleted attachments.")
+				} else {
+					fmt.Println("No attachments.")
+				}
 				return nil
 			}
 
 			markdown := formatFlag == "markdown"
 			var mdRows [][]string
+			canRestoreAny := false
+			headers := []string{"ID", "MIME", "Size", "Filename", "Item", "Created"}
+			if deletedFlag {
+				headers = []string{"ID", "SIZE", "FILENAME", "ITEM", "DELETED", "RESTORE UNTIL", "RESTORABLE"}
+			}
 
 			tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 			if !markdown {
-				fmt.Fprintln(tw, "ID\tMIME\tSIZE\tFILENAME\tITEM\tCREATED")
+				if deletedFlag {
+					fmt.Fprintln(tw, strings.Join(headers, "\t"))
+				} else {
+					fmt.Fprintln(tw, "ID\tMIME\tSIZE\tFILENAME\tITEM\tCREATED")
+				}
 			}
 			for _, raw := range resp.Attachments {
 				var row struct {
-					ID             string  `json:"id"`
-					MimeType       string  `json:"mime_type"`
-					SizeBytes      int64   `json:"size_bytes"`
-					Filename       string  `json:"filename"`
-					ItemTitle      *string `json:"item_title"`
-					CollectionSlug *string `json:"collection_slug"`
-					ItemDeleted    bool    `json:"item_deleted"`
-					CreatedAt      string  `json:"created_at"`
+					ID                   string  `json:"id"`
+					MimeType             string  `json:"mime_type"`
+					SizeBytes            int64   `json:"size_bytes"`
+					Filename             string  `json:"filename"`
+					ItemTitle            *string `json:"item_title"`
+					CollectionSlug       *string `json:"collection_slug"`
+					ItemDeleted          bool    `json:"item_deleted"`
+					CreatedAt            string  `json:"created_at"`
+					DeletedAt            string  `json:"deleted_at"`
+					RestoreUntil         string  `json:"restore_until"`
+					CanRestore           bool    `json:"can_restore"`
+					RestoreBlockedReason string  `json:"restore_blocked_reason"`
 				}
 				if err := json.Unmarshal(raw, &row); err != nil {
 					continue
@@ -882,6 +913,29 @@ resolves it to a UUID before calling the API.`,
 				short := row.ID
 				if len(short) > 8 {
 					short = short[:8]
+				}
+				if deletedFlag {
+					deleted, until := row.DeletedAt, row.RestoreUntil
+					if t, err := time.Parse(time.RFC3339, deleted); err == nil {
+						deleted = cli.FormatInstant(t, "2006-01-02 15:04")
+					}
+					if t, err := time.Parse(time.RFC3339, until); err == nil {
+						until = cli.FormatInstant(t, "2006-01-02 15:04")
+					}
+					restorable := "no"
+					if row.CanRestore {
+						restorable = "yes"
+						canRestoreAny = true
+					} else if row.RestoreBlockedReason != "" {
+						restorable += " (" + row.RestoreBlockedReason + ")"
+					}
+					cells := []string{short, humanSize(row.SizeBytes), row.Filename, item, deleted, until, restorable}
+					if markdown {
+						mdRows = append(mdRows, cells)
+					} else {
+						fmt.Fprintln(tw, strings.Join(cells, "\t"))
+					}
+					continue
 				}
 				created := row.CreatedAt
 				if t, err := time.Parse(time.RFC3339, row.CreatedAt); err == nil {
@@ -899,7 +953,7 @@ resolves it to a UUID before calling the API.`,
 
 			if markdown {
 				cli.RenderMarkdownTable(os.Stdout,
-					[]string{"ID", "MIME", "Size", "Filename", "Item", "Created"}, mdRows)
+					headers, mdRows)
 				// Pagination footer as prose, so it can't be mistaken for a row.
 				fmt.Printf("\n_%d of %d (limit %d, offset %d)_\n",
 					len(resp.Attachments), resp.Total, resp.Limit, resp.Offset)
@@ -908,6 +962,9 @@ resolves it to a UUID before calling the API.`,
 
 			tw.Flush()
 			fmt.Printf("\n%d of %d (limit %d, offset %d)\n", len(resp.Attachments), resp.Total, resp.Limit, resp.Offset)
+			if deletedFlag && canRestoreAny {
+				fmt.Println("Restore with: pad attachment restore <id>")
+			}
 			return nil
 		},
 	}
@@ -917,7 +974,8 @@ resolves it to a UUID before calling the API.`,
 	cmd.Flags().StringVar(&collectionFlag, "collection", "", "filter by collection UUID")
 	cmd.Flags().BoolVar(&attachedFlag, "attached", false, "only attachments associated with an item")
 	cmd.Flags().BoolVar(&unattachedFlag, "unattached", false, "only orphan attachments (no parent item)")
-	cmd.Flags().StringVar(&sortFlag, "sort", "", "sort: size|size_desc|filename|filename_desc|created_at|created_at_desc (default created_at_desc)")
+	cmd.Flags().BoolVar(&deletedFlag, "deleted", false, "list deleted attachments that can still be restored")
+	cmd.Flags().StringVar(&sortFlag, "sort", "", "sort: size|size_desc|filename|filename_desc|created_at|created_at_desc (default created_at_desc); deleted_at|deleted_at_desc (deleted only; default with --deleted: deleted_at_desc)")
 	cmd.Flags().IntVar(&limitFlag, "limit", 0, "page size (1-200, default 50)")
 	cmd.Flags().IntVar(&offsetFlag, "offset", 0, "page offset")
 	return cmd
