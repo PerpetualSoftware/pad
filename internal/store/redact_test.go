@@ -787,3 +787,45 @@ func TestRedactTabRouteSegments(t *testing.T) {
 		t.Fatal("route prefix or suffix changed, or item segment was not rewritten")
 	}
 }
+
+// A match that also occurs in structural event fields (the collection slug)
+// or in the audit row's own fixed strings must still redact: only the item's
+// own text is in scope, and the post-check must not trip on either.
+func TestRedactMatchInStructuralStrings(t *testing.T) {
+	for _, match := range []string{"ledger", "exact"} {
+		t.Run(match, func(t *testing.T) {
+			s := testStore(t)
+			ws := createTestWorkspace(t, s, "Structural")
+			col, err := s.CreateCollection(ws.ID, models.CollectionCreate{Name: "Ledger", Schema: `{"fields":[]}`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			item, err := s.CreateItem(ws.ID, col.ID, models.ItemCreate{Title: "Plain title", Content: "one " + match + " line\n"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := item.Content + "two\n"
+			if _, err = s.UpdateItem(item.ID, models.ItemUpdate{Content: &body, ForceVersion: true}); err != nil {
+				t.Fatal(err)
+			}
+			m, err := CompileRedactMatcher(match, false, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, _, err := s.RedactItem(context.Background(), RedactParams{WorkspaceID: ws.ID, ItemID: item.ID, Matcher: m, Actor: models.Activity{Actor: "user", Source: "cli"}})
+			if err != nil {
+				t.Fatalf("redact: %v", err)
+			}
+			if res.Counts["content"] != 1 {
+				t.Fatalf("content count = %d", res.Counts["content"])
+			}
+			got, err := s.GetItemIncludeDeleted(item.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(got.Content, match) || got.CollectionSlug != "ledger" {
+				t.Fatalf("content or collection slug wrong after redaction: slug=%q", got.CollectionSlug)
+			}
+		})
+	}
+}

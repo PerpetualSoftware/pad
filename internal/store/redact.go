@@ -231,6 +231,18 @@ func (s *Store) RedactItem(ctx context.Context, p RedactParams) (result *models.
 				return nil, 0, err
 			}
 		}
+		// The post-check runs before the audit row exists: the audit metadata
+		// holds fixed strings (mode, store names) that a match could hit.
+		check := map[string]int{}
+		if _, _, err = s.planRedact(tx, p, fresh, check); err != nil {
+			return nil, 0, err
+		}
+		for k, n := range check {
+			if n > 0 {
+				slog.Error("redaction post-check failed", "store", k)
+				return nil, 0, &RedactError{Status: 500, Code: "redact_incomplete"}
+			}
+		}
 		stores := map[string]int{}
 		for k, n := range r.Counts {
 			if n > 0 {
@@ -252,16 +264,6 @@ func (s *Store) RedactItem(ctx context.Context, p RedactParams) (result *models.
 			return nil, 0, e
 		}
 		r.ActivityID = a
-		check := map[string]int{}
-		if _, _, err = s.planRedact(tx, p, fresh, check); err != nil {
-			return nil, 0, err
-		}
-		for k, n := range check {
-			if n > 0 {
-				slog.Error("redaction post-check failed", "store", k)
-				return nil, 0, &RedactError{Status: 500, Code: "redact_incomplete"}
-			}
-		}
 		if !p.DryRun && p.Prepared != nil {
 			p.Prepared(item.Seq, fresh.Content, r, maxOpID)
 		}

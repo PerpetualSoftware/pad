@@ -139,6 +139,24 @@ func (m *RedactMatcher) rewriteJSON(raw string) (string, int, error) {
 	return strings.TrimSuffix(b.String(), "\n"), total, nil
 }
 
+// redactStructuralKey reports keys of an owned event snapshot that hold
+// identity or structure rather than the item's text: ids, refs, timestamps,
+// and collection or workspace names. They are left as written, so an event
+// built later from the database still matches them. Everything else in an
+// owned snapshot is rewritten: a key missing here can only make a
+// redaction refuse (post-check), never leave the item's text behind.
+func redactStructuralKey(k string) bool {
+	if k == "id" || strings.HasSuffix(k, "_id") || strings.HasSuffix(k, "_at") {
+		return true
+	}
+	switch k {
+	case "ref", "item_ref", "item_number", "parent_ref", "event", "kind", "type", "action", "source", "actor", "created_by", "updated_by", "last_modified_by",
+		"collection_slug", "collection_name", "collection_icon", "collection_prefix", "workspace_slug", "workspace_name", "seq", "prev_seq", "version":
+		return true
+	}
+	return false
+}
+
 // Bulk events may contain several items. Rewrite only snapshots owned by this
 // item, preserving snapshots of other items in the same event.
 func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string) (string, int, error) {
@@ -154,23 +172,26 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string) (string, int, error
 		switch x := v.(type) {
 		case map[string]any:
 			owned := x["id"] == itemID || x["item_id"] == itemID || x["renamed_item_id"] == itemID
-			if owned {
-				b, err := redactJSONEncode(x)
-				if err != nil {
-					return nil, err
-				}
-				b, n, err := m.rewriteJSON(b)
-				if err != nil {
-					return nil, err
-				}
-				total += n
-				var next any
-				d := json.NewDecoder(strings.NewReader(b))
-				d.UseNumber()
-				err = d.Decode(&next)
-				return next, err
-			}
 			for k, v := range x {
+				if owned && !redactStructuralKey(k) {
+					b, err := redactJSONEncode(map[string]any{k: v})
+					if err != nil {
+						return nil, err
+					}
+					b, n, err := m.rewriteJSON(b)
+					if err != nil {
+						return nil, err
+					}
+					total += n
+					var next map[string]any
+					d := json.NewDecoder(strings.NewReader(b))
+					d.UseNumber()
+					if err = d.Decode(&next); err != nil {
+						return nil, err
+					}
+					x[k] = next[k]
+					continue
+				}
 				next, err := visit(v)
 				if err != nil {
 					return nil, err
