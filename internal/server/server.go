@@ -2835,6 +2835,17 @@ func (s *Server) SetWebUI(fsys fs.FS) {
 	s.router.Handle("/*", s.spaHandler())
 }
 
+func (s *Server) publicBaseURL(r *http.Request) string {
+	if s.baseURL != "" {
+		return strings.TrimRight(s.baseURL, "/")
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
 func (s *Server) spaHandler() http.Handler {
 	fileServer := http.FileServer(http.FS(s.webFS))
 	indexHTML, err := fs.ReadFile(s.webFS, "index.html")
@@ -2870,6 +2881,11 @@ func (s *Server) spaHandler() http.Handler {
 
 		// Inject nonce into inline <script> tags (SvelteKit bootstrap)
 		html := bytes.Replace(indexHTML, []byte("<script>"), []byte(fmt.Sprintf(`<script nonce="%s">`, nonce)), -1)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if path, ok := itemShapedPath(r); ok {
+				html = injectSpaAppBanner(html, s.publicBaseURL(r)+path)
+			}
+		}
 
 		// Set nonce-based CSP (overrides the strict default from SecurityHeaders).
 		// - 'nonce-<N>' authorizes the SvelteKit bootstrap <script> we inject below.
