@@ -368,17 +368,31 @@ const (
 	attachmentWriteNeedsEditorRole
 )
 
-// decideAttachmentWrite shares the delete/restore authorization ladder with
-// the deleted list without writing a response. Visibility precedes edit rights;
-// orphan restriction precedes the role gate to avoid an existence oracle.
+// decideAttachmentWrite is the authorization ladder shared by attachment
+// delete and restore, after the caller has loaded the row and checked that it
+// belongs to workspaceID, and by the deleted-attachments list, which reports
+// the verdict as can_restore instead of writing a refusal. The doors must
+// answer every caller identically, so they share this one copy; only the
+// tombstone check before it differs: delete refuses a tombstone, restore
+// accepts one. authorizeAttachmentWrite turns a verdict into the refusal bytes.
 func (s *Server) decideAttachmentWrite(r *http.Request, workspaceID string, att *models.Attachment) (attachmentWriteVerdict, *models.Item, error) {
-	// Archived parents remain eligible for attachment delete and restore.
+	// includeArchived=true here, and NOWHERE else: the storage list
+	// intentionally surfaces attachments whose parent item is soft-deleted
+	// — they're still consuming quota and the user needs a path to delete
+	// the blob. The collection_id stays set after a soft delete, so the
+	// visibility predicate still works. The read and transform paths pass
+	// false, where an archived parent means "refuse" (DR-13).
 	item, outcome, err := s.resolveAttachmentParentItem(att, true)
 	if err != nil {
 		return attachmentWriteHidden, nil, err
 	}
 	switch outcome {
 	case attachmentParentOK:
+		// checkItemVisible (the predicate), not requireItemVisible: the
+		// latter writes its own "Item not found" body, which would make an
+		// invisible parent distinguishable from a missing attachment — the
+		// existence oracle the read and transform paths closed by funnelling
+		// every denial through writeAttachmentNotFound.
 		visible, err := s.checkItemVisible(workspaceID, item, currentUser(r), workspaceRole(r), isBearerAuth(r))
 		if err != nil {
 			return attachmentWriteHidden, item, err
@@ -386,6 +400,11 @@ func (s *Server) decideAttachmentWrite(r *http.Request, workspaceID string, att 
 		if !visible {
 			return attachmentWriteHidden, item, nil
 		}
+		// Edit permission on the PARENT ITEM, checked strictly AFTER
+		// visibility: an attachment on an item the caller can't see must
+		// keep returning 404 (non-disclosure), not the 403 a failed edit
+		// check emits. These two checks are requireEditPermission's, split
+		// out so the list can report them without writing.
 		if !appWriteAllows(r, item.CollectionID) {
 			return attachmentWriteNeedsEdit, item, nil
 		}
@@ -397,6 +416,14 @@ func (s *Server) decideAttachmentWrite(r *http.Request, workspaceID string, att 
 			return attachmentWriteNeedsEdit, item, nil
 		}
 	case attachmentParentOrphan:
+		// Orphan attachments carry no item context to authorize against,
+		// so they keep the flat workspace editor-role gate, but the
+		// full-access check comes FIRST (PLAN-2382 DR-4). Getting the order
+		// backwards is a live oracle: the role refusal is a 403 reachable
+		// only once the row has been loaded, so a restricted caller who
+		// guesses an orphan's UUID would get 403 where a bad UUID gets 404.
+		// attachmentCallerIsRestricted's contract requires it AHEAD of any
+		// role gate that would answer 403.
 		restricted, err := s.attachmentCallerIsRestricted(r, workspaceID)
 		if err != nil {
 			return attachmentWriteHidden, nil, err
@@ -407,7 +434,16 @@ func (s *Server) decideAttachmentWrite(r *http.Request, workspaceID string, att 
 		if !requireRole(r, "editor") {
 			return attachmentWriteNeedsEditorRole, nil, nil
 		}
-	default: // Missing or foreign parent, including when the item is archived.
+	default: // Gone (hard-deleted out from under us), Foreign
+		// Foreign matters even with includeArchived: a row in workspace A
+		// can carry an item id belonging to workspace B (the upload handler
+		// authorizes against a workspace-scoped ResolveItem but stores the
+		// raw value), and neither downstream check catches it:
+		// checkItemVisible admits any collection id for an unrestricted
+		// caller, and ResolveUserPermission matches item grants by item_id
+		// alone with no workspace scoping (store/grants.go). Without this,
+		// an edit grant on a foreign item would authorize acting on an
+		// attachment in THIS workspace.
 		return attachmentWriteHidden, nil, nil
 	}
 	return attachmentWriteAllow, item, nil
