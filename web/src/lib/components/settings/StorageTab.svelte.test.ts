@@ -19,6 +19,7 @@ import type {
 // usage, no stale scope, and a loading state that can't strand when the switch
 // happens mid-flight.
 
+const listDeletedMock = vi.fn();
 const listMock =
 	vi.fn<(ws: string, filters: Record<string, unknown>) => Promise<AttachmentListResponse>>();
 const usageMock = vi.fn<(ws: string) => Promise<WorkspaceStorageInfo>>();
@@ -27,6 +28,7 @@ const announceMock = vi.fn<(ws: string, id: string) => void>();
 const toastMock = vi.fn<(message: string, kind?: string) => void>();
 const toastActions: Array<{ label: string; onAction: () => void }> = [];
 const restoreMock = vi.fn<(ws: string, id: string) => Promise<unknown>>();
+const deletionListeners = new Set<() => void>();
 const restoredListeners = new Set<
 	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
 >();
@@ -65,6 +67,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
+			listDeleted: (ws: string, filters: Record<string, unknown>) => listDeletedMock(ws, filters),
 			list: (ws: string, filters: Record<string, unknown>) => listMock(ws, filters),
 			storageUsage: (ws: string) => usageMock(ws),
 			downloadUrl: (ws: string, id: string, variant?: string) =>
@@ -85,6 +88,7 @@ vi.mock('$lib/attachments/events', () => ({
 	announceAttachmentRestored: (ws: string, id: string, itemId?: string | null) => {
 		for (const fn of restoredListeners) fn({ workspaceSlug: ws, attachmentId: id, itemId: itemId ?? null });
 	},
+	registerAttachmentDeletionListener: (fn: () => void) => { deletionListeners.add(fn); return () => deletionListeners.delete(fn); },
 	registerAttachmentRestoredListener: (
 		fn: (event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
 	) => {
@@ -160,6 +164,8 @@ describe('StorageTab workspace switching', () => {
 	let instance: ReturnType<typeof mount> | undefined;
 
 	beforeEach(() => {
+		listDeletedMock.mockReset();
+		listDeletedMock.mockResolvedValue({ available: false });
 		listMock.mockReset();
 		listMock.mockResolvedValue(response([]));
 		usageMock.mockReset();
@@ -654,4 +660,68 @@ describe('StorageTab workspace switching', () => {
 		await settle();
 		expect(toastMock).toHaveBeenCalledWith(FSI + EVIL_NAME + PDI + ' was already deleted', 'info');
 	});
+ function deletedPage(canRestore = true) {
+  return { available: true, ...response([{ ...att({ id: 'deleted', filename: 'removed.pdf' }), deleted_at: '2026-12-01T00:00:00Z', restore_until: '2026-12-31T15:00:00Z', purge_at: '2026-12-31T15:15:00Z', can_restore: canRestore, restore_blocked_reason: canRestore ? undefined : 'needs_edit_permission' }]), restore_window_seconds: 3600 };
+ }
+ function button(label: string) {
+  return Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === label)!;
+ }
+ async function openDeleted() {
+  mountTab(); await settle(); button('Recently deleted').click(); flushSync(); await settle();
+ }
+ it('hides the recently deleted toggle when unavailable', async () => {
+  mountTab(); await settle();
+  expect(listDeletedMock).toHaveBeenCalledWith('ws-a', { limit: 1 });
+  expect(button('Recently deleted')).toBeUndefined();
+ });
+ it('switches to deleted rows, showing deadlines without fetching bytes', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage());
+  await openDeleted();
+  expect(listDeletedMock).toHaveBeenLastCalledWith('ws-a', expect.objectContaining({ sort: 'deleted_at_desc', offset: 0 }));
+  expect(text()).toContain('Restore until'); expect(text()).toContain('Permanently deleted');
+  expect(target.querySelector('img')).toBeNull(); expect(button('Delete')).toBeUndefined();
+ });
+ it('disables restore with an accessible blocked reason', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage(false)); await openDeleted();
+  const restore = button('Restore');
+  expect(restore.disabled).toBe(true);
+  expect(restore.title).toBe('You need edit access to this item to restore it');
+  expect(document.getElementById(restore.getAttribute('aria-describedby')!)?.textContent).toBe(restore.title);
+ });
+ it('restores in place, removes the row and reloads usage and the list', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage()); await openDeleted();
+  const calls = listDeletedMock.mock.calls.length; const usageCalls = usageMock.mock.calls.length;
+  listDeletedMock.mockResolvedValue({ available: true, ...response([]), restore_window_seconds: 3600 });
+  restoreMock.mockResolvedValue({ item_id: null });
+  button('Restore').click(); await settle(); await settle();
+  expect(restoreMock).toHaveBeenCalledWith('ws-a', 'deleted');
+  expect(text()).not.toContain('removed.pdf');
+  expect(listDeletedMock.mock.calls.length).toBeGreaterThan(calls);
+  expect(usageMock.mock.calls.length).toBeGreaterThan(usageCalls);
+ });
+ it('uses distinct unfiltered and filtered deleted empty states', async () => {
+  listDeletedMock.mockResolvedValue({ available: true, ...response([]), restore_window_seconds: 3600 });
+  await openDeleted(); expect(text()).toContain('No recently deleted files.');
+  const select = target.querySelector<HTMLSelectElement>('select')!;
+  select.value = 'image'; select.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(text()).toContain('No deleted files match the current filters.');
+ });
+ it('keeps the toggle on probe errors and offers Retry for list errors', async () => {
+  listDeletedMock.mockRejectedValue(new Error('offline')); await openDeleted();
+  expect(text()).toContain("Couldn't load attachments."); expect(button('Retry')).toBeDefined();
+ });
+ it('refetches the deleted view on delete events', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage()); await openDeleted();
+  const calls = listDeletedMock.mock.calls.length;
+  for (const listener of deletionListeners) listener(); await settle();
+  expect(listDeletedMock.mock.calls.length).toBe(calls + 1);
+ });
+ it('drops deleted results after switching back to Files', async () => {
+  listDeletedMock.mockResolvedValueOnce(deletedPage()); mountTab(); await settle();
+  const slow = deferred<ReturnType<typeof deletedPage>>(); listDeletedMock.mockReturnValueOnce(slow.promise);
+  button('Recently deleted').click(); flushSync();
+  button('Files').click(); flushSync(); await settle();
+  slow.resolve(deletedPage()); await settle(); expect(text()).not.toContain('removed.pdf');
+ });
+
 });

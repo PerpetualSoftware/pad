@@ -18,6 +18,7 @@ import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
 // its fetch to prove the generation fence holds when A's response resolves
 // after B's request went out.
 
+const listDeletedMock = vi.fn();
 const listMock =
 	vi.fn<(ws: string, filters: Record<string, unknown>) => Promise<AttachmentListResponse>>();
 const deleteMock = vi.fn<(ws: string, id: string) => Promise<void>>();
@@ -38,6 +39,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
+			listDeleted: (ws: string, filters: Record<string, unknown>) => listDeletedMock(ws, filters),
 			list: (ws: string, filters: Record<string, unknown>) => listMock(ws, filters),
 			downloadUrl: (ws: string, id: string, variant?: string) =>
 				`/api/v1/workspaces/${ws}/attachments/${id}${variant ? `?variant=${variant}` : ''}`,
@@ -195,6 +197,8 @@ describe('ItemAttachmentStrip', () => {
 	let hostApp: ReturnType<typeof mount> | undefined;
 
 	beforeEach(() => {
+		listDeletedMock.mockReset();
+		listDeletedMock.mockResolvedValue({ available: false });
 		listMock.mockReset();
 		deleteMock.mockReset();
 		deleteMock.mockResolvedValue(undefined);
@@ -2866,4 +2870,61 @@ describe('ItemAttachmentStrip', () => {
 			expect(toastMock).toHaveBeenCalledWith("Couldn't delete " + FSI + EVIL_NAME + PDI + '.', 'error');
 		});
 	});
+ function deletedPage(count = 2) {
+  const attachments = Array.from({ length: count }, (_, i) => ({ ...att({ id: `deleted-${i}`, filename: `removed-${i}.pdf` }), deleted_at: '2026-12-01T00:00:00Z', restore_until: '2026-12-31T15:00:00Z', purge_at: '2026-12-31T15:15:00Z', can_restore: true }));
+  return { available: true, ...response(attachments), restore_window_seconds: 3600 };
+ }
+ function deletedButton(label: string) {
+  return Array.from(target.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent?.trim() === label)!;
+ }
+ async function mountDeleted() {
+  props.canDelete = true; listMock.mockResolvedValue(response([])); mountStrip('item-a');
+  await settle(); await settle();
+ }
+ it('makes no deleted request without canDelete', async () => {
+  listMock.mockResolvedValue(response([])); mountStrip('item-a'); await settle(); await settle();
+  expect(listDeletedMock).not.toHaveBeenCalled();
+ });
+ it('shows a collapsed deleted count and restore deadlines', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage()); await mountDeleted();
+  expect(listDeletedMock).toHaveBeenCalledWith('ws', expect.objectContaining({ item_id: 'item-a', limit: 50 }));
+  expect(deletedButton('2 deleted').getAttribute('aria-expanded')).toBe('false');
+  deletedButton('2 deleted').click(); flushSync();
+  expect(target.textContent).toContain('Restore until'); expect(target.textContent).toContain('Permanently deleted');
+ });
+ it.each([false, true])('renders nothing for unavailable or zero results (%s)', async (available) => {
+  listDeletedMock.mockResolvedValue(available ? deletedPage(0) : { available: false }); await mountDeleted();
+  expect(listDeletedMock).toHaveBeenCalled(); expect(target.children).toHaveLength(0);
+ });
+ it('restores in place and decrements the deleted count', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage()); await mountDeleted();
+  deletedButton('2 deleted').click(); flushSync();
+  const next = deletedPage(); next.attachments.shift(); next.total = 1;
+  listDeletedMock.mockResolvedValue(next); restoreMock.mockResolvedValue({ item_id: 'item-a' });
+  deletedButton('Restore').click(); await settle(); await settle();
+  expect(restoreMock).toHaveBeenCalledWith('ws', 'deleted-0');
+  expect(deletedButton('1 deleted')).toBeDefined(); expect(target.textContent).not.toContain('removed-0.pdf');
+ });
+ it('drops a deleted response for a previous item', async () => {
+  const slow = deferred<ReturnType<typeof deletedPage>>(); listDeletedMock.mockReturnValueOnce(slow.promise);
+  await mountDeleted(); expect(listDeletedMock).toHaveBeenCalledTimes(1);
+  listDeletedMock.mockResolvedValue(deletedPage(0)); props.itemId = 'item-b'; flushSync(); await settle(); await settle();
+  slow.resolve(deletedPage()); await settle();
+  expect(target.children).toHaveLength(0);
+ });
+ it('refetches deleted files on deletion', async () => {
+  listDeletedMock.mockResolvedValue(deletedPage(0)); await mountDeleted();
+  listDeletedMock.mockResolvedValue(deletedPage()); broadcastDeletion('a'); await settle(); await settle();
+  expect(listDeletedMock).toHaveBeenCalledTimes(2); expect(deletedButton('2 deleted')).toBeDefined();
+ });
+ it('appends the next deleted page', async () => {
+  listDeletedMock.mockResolvedValue({ ...deletedPage(1), total: 2 }); await mountDeleted();
+  deletedButton('2 deleted').click(); flushSync();
+  const next = deletedPage(); next.attachments.shift();
+  listDeletedMock.mockResolvedValue({ ...next, offset: 1 });
+  deletedButton('Show more').click(); await settle();
+  expect(listDeletedMock).toHaveBeenLastCalledWith('ws', { item_id: 'item-a', limit: 50, offset: 1 });
+  expect(target.textContent).toContain('removed-0.pdf'); expect(target.textContent).toContain('removed-1.pdf');
+ });
+
 });
