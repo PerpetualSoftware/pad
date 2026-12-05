@@ -1,5 +1,10 @@
 /**
- * Undo for an attachment delete.
+ * Undo for an attachment delete, and the one restore path every surface uses.
+ *
+ * `restoreAttachmentInPlace` is that path: the toast's Undo calls it, and so
+ * do the Recently deleted lists (Settings → Storage, the item strip), which
+ * use its result to drop or refetch their row. Everything below about the
+ * identity fence and the announce applies to every caller.
  *
  * Every delete point (the item strip, the attachment panel / viewer, Settings →
  * Storage) calls `offerAttachmentUndo` after the server confirmed the delete,

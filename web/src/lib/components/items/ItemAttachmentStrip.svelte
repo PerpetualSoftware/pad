@@ -1534,7 +1534,11 @@
 								</div>
 								<button type="button" class="att-retry" disabled={!att.can_restore || restoringIds.has(att.id)}
 									title={!att.can_restore ? blockedReasonText(att.restore_blocked_reason) : undefined}
+									aria-describedby={!att.can_restore ? `${uid}-blocked-${att.id}` : undefined}
 									onclick={() => restoreDeleted(att)}>{restoringIds.has(att.id) ? 'Restoring…' : 'Restore'}</button>
+								{#if !att.can_restore}
+									<span class="sr-only" id={`${uid}-blocked-${att.id}`}>{blockedReasonText(att.restore_blocked_reason)}</span>
+								{/if}
 							</div>
 						{/each}
 						{#if deletedTotal > deletedAttachments.length}
@@ -1616,6 +1620,15 @@
 	}
 	.deleted-purge {
 		color: var(--text-muted);
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	.attachment-strip {
