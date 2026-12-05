@@ -64,7 +64,11 @@ func (s *Store) redactStores(p RedactParams) []redactStore {
 		{"comments", "id", "comments", "item_id=?", []any{id}, text("body")},
 		{"activities", "id", "activities", "document_id=? OR id IN (SELECT activity_id FROM comments WHERE item_id=?)", []any{id, id}, js("metadata")},
 		// Payload ownership also covers deleted reminders and old bulk snapshots.
-		{"event_outbox", "id", "outbox_events", "workspace_id=? AND (subject_id=? OR subject_id IN (SELECT id FROM comments WHERE item_id=?) OR CAST(payload AS TEXT) LIKE ?)", []any{ws, id, id, "%" + id + "%"}, js("payload")},
+		// Events about the item or its comments are owned whole (an app
+		// projection sits beside the snapshot, without the item id).
+		{"event_outbox", "id", "outbox_events", "workspace_id=? AND (subject_id=? OR subject_id IN (SELECT id FROM comments WHERE item_id=?))", []any{ws, id, id}, js("payload")},
+		// Other events that mention the item: only its own snapshots inside them.
+		{"event_outbox", "id", "outbox_events", "workspace_id=? AND NOT (COALESCE(subject_id,'')=? OR COALESCE(subject_id,'') IN (SELECT id FROM comments WHERE item_id=?)) AND CAST(payload AS TEXT) LIKE ?", []any{ws, id, id, "%" + id + "%"}, js("payload")},
 		{"item_patches", "id", "item_patches", "item_id=?", []any{id}, js("edits")},
 		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND (patch_id IN (SELECT id FROM item_patches WHERE item_id=?) OR response LIKE ?)", []any{ws, id, "%" + id + "%"}, append(js("response"), text("base_body")...)},
 		{"item_verifications", "id", "verifications", "item_id=?", []any{id}, text("evidence", "evidence_url")},
@@ -321,7 +325,7 @@ func (s *Store) planRedact(tx *sql.Tx, p RedactParams, item *models.Item, counts
 				var n int
 				if c.json {
 					if st.table == "event_outbox" {
-						out, n, err = p.Matcher.rewriteOwnedJSON(raw.String, p.ItemID)
+						out, n, err = p.Matcher.rewriteOwnedJSON(raw.String, p.ItemID, !strings.Contains(st.where, "LIKE"))
 					} else if st.table == "progress_snapshots" {
 						if p.redactSnapshots {
 							out, n, err = p.Matcher.rewriteSnapshotTitles(raw.String)
@@ -361,14 +365,14 @@ func (s *Store) planRedact(tx *sql.Tx, p RedactParams, item *models.Item, counts
 			return nil, nil, err
 		}
 	}
-	rows, err := tx.Query(s.q(`SELECT id,content,is_diff,COALESCE(body_sha256,'') FROM item_versions WHERE item_id=? ORDER BY version_seq DESC,created_at DESC,id DESC`), p.ItemID)
+	rows, err := tx.Query(s.q(`SELECT id,content,is_diff,is_create,COALESCE(body_sha256,'') FROM item_versions WHERE item_id=? ORDER BY version_seq DESC,created_at DESC,id DESC`), p.ItemID)
 	if err != nil {
 		return nil, nil, err
 	}
 	var chain []versionRow
 	for rows.Next() {
 		var v versionRow
-		if err = rows.Scan(&v.id, &v.stored, &v.isDiff, &v.hash); err != nil {
+		if err = rows.Scan(&v.id, &v.stored, &v.isDiff, &v.isCreate, &v.hash); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}

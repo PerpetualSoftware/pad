@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -518,12 +519,18 @@ func TestRedactItem_VersionChainStillResolves(t *testing.T) {
 		t.Fatal("versions lost")
 	}
 	successor := fresh.Content
+	sawCreate := false
 	for i, v := range after {
 		if v.Unreconstructable != before[i].Unreconstructable {
 			t.Fatal("chain broken")
 		}
 		if !v.Unreconstructable {
 			added, removed := diff.LineCounts(v.Content, successor)
+			if v.IsCreate {
+				// The create row counts the body against nothing.
+				sawCreate = true
+				added, removed = diff.LineCounts("", v.Content)
+			}
 			if v.LinesAdded == nil || v.LinesRemoved == nil || *v.LinesAdded != added || *v.LinesRemoved != removed {
 				t.Fatal("line counts were not recomputed")
 			}
@@ -532,6 +539,9 @@ func TestRedactItem_VersionChainStillResolves(t *testing.T) {
 		if !v.Unreconstructable && (!strings.Contains(v.Content, r.Marker) || strings.Contains(v.Content, "zqx7k9w2")) {
 			t.Fatal("version not redacted")
 		}
+	}
+	if !sawCreate {
+		t.Fatal("fixture has no create version")
 	}
 }
 
@@ -827,5 +837,38 @@ func TestRedactMatchInStructuralStrings(t *testing.T) {
 				t.Fatalf("content or collection slug wrong after redaction: slug=%q", got.CollectionSlug)
 			}
 		})
+	}
+}
+
+// Events about the item are owned whole: an app projection beside the
+// snapshot carries no item id but holds the item's text.
+func TestRedactOwnedJSONWholeEvent(t *testing.T) {
+	m, err := CompileRedactMatcher("zqx7k9w2", false, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"event":"item.updated","item":{"id":"item-1","title":"zqx7k9w2","collection_slug":"tasks"},"app_projection":{"fields":{"note":"zqx7k9w2"}}}`
+	out, n, err := m.rewriteOwnedJSON(raw, "item-1", true)
+	if err != nil || n != 2 || strings.Contains(out, "zqx7k9w2") || !strings.Contains(out, `"collection_slug":"tasks"`) {
+		t.Fatalf("whole event: n=%d err=%v", n, err)
+	}
+	// An event about something else keeps the projection it does not own.
+	out, n, err = m.rewriteOwnedJSON(raw, "item-1", false)
+	if err != nil || n != 1 || !strings.Contains(out, `"note":"zqx7k9w2"`) {
+		t.Fatalf("mentioning event: n=%d err=%v", n, err)
+	}
+}
+
+// A serialized value with no string leaves that still matches is refused,
+// never reported as redacted while the text stays.
+func TestRedactSerializedScalarRefused(t *testing.T) {
+	m, err := CompileRedactMatcher(`\d{5}`, true, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = m.rewriteJSON(`{"answer":"12345"}`)
+	var re *RedactError
+	if !errors.As(err, &re) || re.Code != "redact_structured_field" || re.Field != "answer" {
+		t.Fatalf("err=%v", err)
 	}
 }

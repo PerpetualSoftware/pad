@@ -134,3 +134,26 @@ func TestRedactCLIReportsWhatItCannotReach(t *testing.T) {
 		t.Fatal("echoed match")
 	}
 }
+
+func TestRedactCLIZeroMatchesStopsAfterPreview(t *testing.T) {
+	t.Setenv("CLAUDECODE", "")
+	t.Setenv("PAD_AGENT", "")
+	var requests atomic.Int64
+	setupFormatRoutingTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"dry_run":true,"ref":"TASK-5","total":0,"counts":{},"marker":"[redacted 2026-12-05]","cascaded_refs":[]}`)
+	}))
+	var out bytes.Buffer
+	cmd := itemRedactCmd()
+	cmd.SetIn(strings.NewReader("zqx7k9w2\n"))
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"TASK-5", "--match", "-"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("zero matches must not ask for confirmation: %v", err)
+	}
+	if requests.Load() != 1 || !strings.Contains(out.String(), "nothing to redact") {
+		t.Fatalf("requests=%d", requests.Load())
+	}
+}

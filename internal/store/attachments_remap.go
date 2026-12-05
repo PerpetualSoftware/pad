@@ -591,6 +591,8 @@ type versionRemap struct {
 type versionRow struct {
 	id, stored, body, hash string
 	isDiff                 bool
+	// isCreate marks the item-create row, whose line counts are "" -> body.
+	isCreate bool
 }
 
 // planVersionChainRemap plans the item_versions rewrite of ONE item for the
@@ -673,7 +675,11 @@ func planVersionChainRewrite(workspaceID, itemID, itemContent string, chain []ve
 			if stored != r.stored || isDiff != r.isDiff || hash != r.hash {
 				v := versionRemap{id: r.id, content: stored, isDiff: isDiff, bodySHA256: hash, recount: recount}
 				if recount {
-					v.linesAdded, v.linesRemoved = diff.LineCounts(newBody, newSucc)
+					if r.isCreate {
+						v.linesAdded, v.linesRemoved = diff.LineCounts("", newBody)
+					} else {
+						v.linesAdded, v.linesRemoved = diff.LineCounts(newBody, newSucc)
+					}
 				}
 				out = append(out, v)
 			}

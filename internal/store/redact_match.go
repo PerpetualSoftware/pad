@@ -94,6 +94,18 @@ func (m *RedactMatcher) rewriteJSON(raw string) (string, int, error) {
 			case "fields", "tags", "answer", "edits", "seed_fields", "phase_data":
 				if json.Valid([]byte(x)) {
 					out, n, err := m.rewriteJSON(x)
+					if err == nil && n == 0 {
+						// A serialized value with no string leaves
+						// ("12345", "true") that still matches cannot be
+						// rewritten without changing its type: refuse.
+						c, e := m.Count(x)
+						if e != nil {
+							return nil, e
+						}
+						if c > 0 {
+							return nil, &RedactError{Status: 422, Code: "redact_structured_field", Field: m.Replace(key)}
+						}
+					}
 					total += n
 					return out, err
 				}
@@ -159,7 +171,7 @@ func redactStructuralKey(k string) bool {
 
 // Bulk events may contain several items. Rewrite only snapshots owned by this
 // item, preserving snapshots of other items in the same event.
-func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string) (string, int, error) {
+func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string, whole bool) (string, int, error) {
 	var value any
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber()
@@ -167,11 +179,14 @@ func (m *RedactMatcher) rewriteOwnedJSON(raw, itemID string) (string, int, error
 		return "", 0, &RedactError{Status: 500, Code: "redact_incomplete"}
 	}
 	total := 0
+	root := true
 	var visit func(any) (any, error)
 	visit = func(v any) (any, error) {
+		isRoot := root
+		root = false
 		switch x := v.(type) {
 		case map[string]any:
-			owned := x["id"] == itemID || x["item_id"] == itemID || x["renamed_item_id"] == itemID
+			owned := (whole && isRoot) || x["id"] == itemID || x["item_id"] == itemID || x["renamed_item_id"] == itemID
 			for k, v := range x {
 				if owned && !redactStructuralKey(k) {
 					b, err := redactJSONEncode(map[string]any{k: v})
