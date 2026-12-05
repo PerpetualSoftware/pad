@@ -41,7 +41,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { api, PadApiError } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
-	import type { AttachmentListItem } from '$lib/types';
+	import type { AttachmentListItem, DeletedAttachmentListItem } from '$lib/types';
 	import {
 		iconForAttachment,
 		formatBytes,
@@ -70,7 +70,8 @@
 		type LightboxImage,
 	} from '$lib/attachments/events';
 	import { viewIdentity, createFence, createPaintFence } from '$lib/attachments/viewFence';
-	import { offerAttachmentUndo } from '$lib/attachments/undo';
+	import { when, blockedReasonText } from '$lib/attachments/deletedLabels';
+	import { offerAttachmentUndo, restoreAttachmentInPlace } from '$lib/attachments/undo';
 
 	interface Props {
 		wsSlug: string;
@@ -288,6 +289,62 @@
 
 
 
+	const deletedListFence = createFence(view);
+	let liveLoadedKey = $state<string | null>(null);
+	let deletedAttachments = $state<DeletedAttachmentListItem[]>([]);
+	let deletedTotal = $state(0);
+	let deletedExpanded = $state(false);
+	let deletedLoading = $state(false);
+	let restoringIds = $state<Set<string>>(new Set());
+
+	async function loadDeleted(append = false) {
+		if (!canDelete || !paint.isCurrent() || liveLoadedKey !== view.key()) return;
+		const req = deletedListFence.restart();
+		const currentView = viewFence.begin();
+		const isSameIdentity = authStore.identityFence();
+		const isCurrent = () => !req.stale() && !currentView.stale() && isSameIdentity() && canDelete;
+		deletedLoading = true;
+		try {
+			const result = await api.attachments.listDeleted(req.value.ws, {
+				item_id: req.value.item!, limit: 50, offset: append ? deletedAttachments.length : 0,
+			});
+			if (!isCurrent()) return;
+			if (!result.available) {
+				deletedAttachments = [];
+				deletedTotal = 0;
+				return;
+			}
+			deletedAttachments = append ? [...deletedAttachments, ...result.attachments] : result.attachments;
+			deletedTotal = result.total;
+		} catch {
+			if (!isCurrent()) return;
+			deletedAttachments = [];
+			deletedTotal = 0;
+		} finally {
+			if (isCurrent()) deletedLoading = false;
+		}
+	}
+
+	function dropDeleted(id: string) {
+		if (!deletedAttachments.some(row => row.id === id)) return;
+		deletedAttachments = deletedAttachments.filter(row => row.id !== id);
+		deletedTotal = Math.max(0, deletedTotal - 1);
+	}
+
+	async function restoreDeleted(att: DeletedAttachmentListItem) {
+		if (!canDelete || !paint.isCurrent() || !att.can_restore || restoringIds.has(att.id)) return;
+		const req = viewFence.begin();
+		const isSameIdentity = authStore.identityFence();
+		restoringIds = new Set([...restoringIds, att.id]);
+		const result = await restoreAttachmentInPlace({
+			workspaceSlug: req.value.ws, attachmentId: att.id, filename: att.filename, isSameIdentity,
+		});
+		if (req.stale() || !isSameIdentity()) return;
+		restoringIds = new Set([...restoringIds].filter(id => id !== att.id));
+		if (result === 'restored') dropDeleted(att.id);
+		else if (result === 'failed') await loadDeleted();
+	}
+
 	// Ids confirmed deleted while this item's list was loading. A deletion
 	// broadcast only filters the CURRENT array, so a list() response that was
 	// already in flight would otherwise land afterwards and resurrect the row.
@@ -410,6 +467,10 @@
 				// The view itself changed (new item / workspace), so in-flight
 				// mutations captured against the old one must stop reconciling.
 				viewFence.invalidate();
+				liveLoadedKey = null;
+				deletedAttachments = [];
+				deletedTotal = 0;
+				restoringIds = new Set();
 				attachments = [];
 				expanded = false;
 				// A confirmation left up for a row the user is no longer looking
@@ -476,6 +537,7 @@
 				});
 				if (req.stale()) return;
 				if (!isSameIdentity()) return;
+				liveLoadedKey = req.key;
 				const raw = res.attachments ?? [];
 				// Exclude BOTH tombstoned ids AND ids with a delete still in flight
 				// (PLAN-2392 3c-iii — load-path fence). `deletedIds` is only latched
@@ -618,10 +680,24 @@
 		};
 	});
 
+	$effect(() => {
+		const ready = canDelete && liveLoadedKey !== null && liveLoadedKey === view.key();
+		untrack(() => {
+			if (ready) void loadDeleted();
+			else {
+				deletedAttachments = [];
+				deletedTotal = 0;
+				deletedLoading = false;
+			}
+		});
+		return () => deletedListFence.invalidate();
+	});
+
 	// Destroy invalidates the VIEW too — an in-flight delete that resolves
 	// after the component is gone must not toast or write.
 	onDestroy(() => {
 		viewFence.invalidate();
+		deletedListFence.invalidate();
 		restoreRefreshOwed.clear();
 	});
 
@@ -843,6 +919,7 @@
 	$effect(() => {
 		return registerAttachmentDeletionListener((deletedUuid) => {
 			rememberDeleted(deletedUuid);
+			void loadDeleted();
 			attachments = attachments.filter((a) => a.id !== deletedUuid);
 			// The tile this confirmation is anchored to just went away, so the
 			// menu would be left pointing at a detached element — and the
@@ -864,6 +941,8 @@
 			if (!shown || !paint.isCurrent()) return;
 			if (event.workspaceSlug !== shown.value.ws || event.itemId !== shown.value.item) return;
 			deletedIds.delete(event.attachmentId);
+			dropDeleted(event.attachmentId);
+			void loadDeleted();
 			void revalidateAfterRestore({ oweIfInFlight: true });
 		});
 	});
@@ -1326,7 +1405,7 @@
 	editor, and an "Attachments — none" block on every un-attached item is
 	noise on the primary authoring surface.
 -->
-{#if showLoading || loadFailed || attachments.length > 0 || hasMoreThanStrip}
+{#if showLoading || loadFailed || attachments.length > 0 || hasMoreThanStrip || (canDelete && deletedTotal > 0)}
 	<section class="attachment-strip" aria-label="Attachments">
 		<div class="fields-header">
 			Attachments{showCount ? ` · ${headerCount}` : ''}
@@ -1432,6 +1511,34 @@
 				</div>
 			{/if}
 		{/if}
+		{#if canDelete && deletedTotal > 0}
+			<div class="deleted-disclosure">
+				<button type="button" class="att-retry" aria-expanded={deletedExpanded}
+					aria-controls={`${uid}-deleted`} onclick={() => deletedExpanded = !deletedExpanded}>{deletedTotal} deleted</button>
+				{#if deletedExpanded}
+					<div id={`${uid}-deleted`} class="deleted-list">
+						{#each deletedAttachments as att (att.id)}
+							{@const restoreTime = when(att.restore_until)}
+							{@const purgeTime = when(att.purge_at)}
+							<div class="deleted-row">
+								<div class="deleted-meta">
+									<bdi>{displayFilename(att.filename)}</bdi>
+									{#if restoreTime}<div>Restore until {restoreTime}</div>{/if}
+									{#if purgeTime}<div class="deleted-purge">Permanently deleted {purgeTime}</div>{/if}
+								</div>
+								<button type="button" class="att-retry" disabled={!att.can_restore || restoringIds.has(att.id)}
+									title={!att.can_restore ? blockedReasonText(att.restore_blocked_reason) : undefined}
+									onclick={() => restoreDeleted(att)}>{restoringIds.has(att.id) ? 'Restoring…' : 'Restore'}</button>
+							</div>
+						{/each}
+						{#if deletedTotal > deletedAttachments.length}
+							<button type="button" class="att-retry" disabled={deletedLoading}
+								onclick={() => loadDeleted(true)}>Show more</button>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		{/if}
 	</section>
 {/if}
 
@@ -1480,6 +1587,31 @@
 -->
 
 <style>
+	.deleted-disclosure {
+		margin-top: var(--space-2);
+		min-width: 0;
+	}
+	.deleted-list {
+		display: grid;
+		gap: var(--space-2);
+		margin-top: var(--space-2);
+	}
+	.deleted-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		font-size: 0.85em;
+	}
+	.deleted-meta {
+		flex: 1 1 12rem;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.deleted-purge {
+		color: var(--text-muted);
+	}
+
 	.attachment-strip {
 		display: flex;
 		flex-direction: column;

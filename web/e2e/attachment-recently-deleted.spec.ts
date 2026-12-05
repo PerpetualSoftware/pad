@@ -21,7 +21,10 @@ test.describe('recently deleted attachments', () => {
 			await del.click();
 			await page.locator('[role="menu"]').getByRole('menuitem', { name: 'Delete file' }).click();
 			await expect(page.locator(TILE)).toHaveCount(0);
-			await expect(page.locator('.toast-container .toast', { hasText: 'Deleted' }).last()).toBeHidden({ timeout: 15_000 });
+			const toast = page.locator('.toast-container .toast', { hasText: 'Deleted' }).last();
+			await expect(toast).toBeVisible();
+			await toast.getByRole('button', { name: 'Dismiss notification' }).click();
+			await expect(toast).toBeHidden();
 		}
 
 		await deleteTile();
