@@ -1,14 +1,19 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/PerpetualSoftware/pad/internal/attachments"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/server"
 )
 
 // --- attachment list ---
@@ -503,6 +508,65 @@ func TestHTTPHandlerDispatcher_Integration_Attachments(t *testing.T) {
 		t.Errorf("expected total=0 on empty workspace; got %v", total)
 	}
 
+	t.Run("deleted", func(t *testing.T) {
+		fs, err := attachments.NewFSStore(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg := attachments.NewRegistry()
+		reg.Register(attachments.FSPrefix, fs)
+		srv.SetAttachments(reg, 0)
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		part, err := mw.CreateFormFile("file", "note.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte("hello")); err != nil {
+			t.Fatal(err)
+		}
+		if err := mw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/workspaces/"+ws.Slug+"/attachments", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req = req.WithContext(server.WithAPITokenAuth(server.WithCurrentUser(req.Context(), owner)))
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("upload: %d %s", rec.Code, rec.Body.String())
+		}
+		var att models.Attachment
+		if err := json.Unmarshal(rec.Body.Bytes(), &att); err != nil {
+			t.Fatal(err)
+		}
+		res, err := d.Dispatch(WithDispatchInput(context.Background(), map[string]any{"workspace": ws.Slug, "attachment_id": att.ID}), []string{"attachment", "delete"}, nil)
+		if err != nil || res.IsError {
+			t.Fatalf("delete: %v %v", res, err)
+		}
+		for _, deleted := range []bool{false, true} {
+			res, err := d.Dispatch(WithDispatchInput(context.Background(), map[string]any{"workspace": ws.Slug, "deleted": deleted}), []string{"attachment", "list"}, nil)
+			if err != nil || res.IsError {
+				t.Fatalf("list deleted=%v: %v %v", deleted, res, err)
+			}
+			payload := res.StructuredContent.(map[string]any)
+			rows := payload["attachments"].([]any)
+			if !deleted {
+				if len(rows) != 0 {
+					t.Fatalf("live rows = %v", rows)
+				}
+				continue
+			}
+			if len(rows) != 1 {
+				t.Fatalf("deleted rows = %v, want uploaded attachment", rows)
+			}
+			row := rows[0].(map[string]any)
+			if row["id"] != att.ID || row["can_restore"] != true {
+				t.Fatalf("deleted row = %v", row)
+			}
+		}
+	})
+
 	// Upload/download/view are CLI-only; verify they reject with a
 	// stable message even when the workspace + auth are wired up.
 	for _, cmd := range []string{"attachment upload", "attachment download", "attachment view"} {
@@ -516,5 +580,50 @@ func TestHTTPHandlerDispatcher_Integration_Attachments(t *testing.T) {
 		if !res.IsError || !containsToolText(res, "no remote equivalent") {
 			t.Errorf("%s: expected noRemoteEquivalent rejection; got %#v", cmd, res)
 		}
+	}
+}
+
+func TestDispatch_AttachmentList_DeletedRoutesToDeletedList(t *testing.T) {
+	mux := http.NewServeMux()
+	resolved := false
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/TASK-5", func(w http.ResponseWriter, r *http.Request) {
+		resolved = true
+		_, _ = w.Write([]byte(`{"id":"item-uuid-5","slug":"task-5"}`))
+	})
+	var got string
+	mux.HandleFunc("/api/v1/workspaces/docapp/deleted-attachments", func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.RawQuery
+		_, _ = w.Write([]byte(`{"attachments":[],"total":0,"limit":5,"offset":2,"restore_window_seconds":2591100}`))
+	})
+	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
+	res, err := d.Dispatch(WithDispatchInput(context.Background(), map[string]any{
+		"workspace": "docapp", "deleted": true, "item": "TASK-5", "attached": true, "category": "image", "collection": "collection-id", "sort": "deleted_at", "limit": float64(5), "offset": float64(2),
+	}), []string{"attachment", "list"}, nil)
+	if err != nil || res.IsError {
+		t.Fatalf("Dispatch = %v, %v", res, err)
+	}
+	want := url.Values{"item_id": {"item-uuid-5"}, "item": {"attached"}, "category": {"image"}, "collection": {"collection-id"}, "sort": {"deleted_at"}, "limit": {"5"}, "offset": {"2"}}
+	if !resolved || got != want.Encode() {
+		t.Fatalf("resolved=%v query=%q, want %q", resolved, got, want.Encode())
+	}
+	if !containsToolText(res, "restore_window_seconds") {
+		t.Fatalf("missing envelope: %v", res)
+	}
+}
+
+func TestDispatch_AttachmentList_DeletedFalseStaysLive(t *testing.T) {
+	mux := http.NewServeMux()
+	calls := 0
+	mux.HandleFunc("/api/v1/workspaces/docapp/attachments", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.RawQuery != "" {
+			t.Errorf("query = %q", r.URL.RawQuery)
+		}
+		_, _ = w.Write([]byte(`{"attachments":[],"total":0,"limit":50,"offset":0}`))
+	})
+	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
+	res, err := d.Dispatch(WithDispatchInput(context.Background(), map[string]any{"workspace": "docapp", "deleted": false}), []string{"attachment", "list"}, nil)
+	if err != nil || res.IsError || calls != 1 {
+		t.Fatalf("Dispatch = %v, %v; calls=%d", res, err, calls)
 	}
 }
