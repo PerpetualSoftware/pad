@@ -248,3 +248,39 @@ func TestRedactPendingAPI(t *testing.T) {
 		})
 	}
 }
+
+// A web UI session gives an instance admin an implicit owner role in every
+// workspace; redaction still needs an owner membership.
+func TestRedactInstanceAdminNeedsOwnerMembership(t *testing.T) {
+	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
+	srv, _, ws, item := redactAPIWorld(t)
+	admin, err := srv.store.CreateUser(models.UserCreate{Email: "admin-redact@example.test", Name: "Admin", Password: "correct-horse-battery-staple", Role: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := loginUser(t, srv, "admin-redact@example.test", "correct-horse-battery-staple")
+	path := "/api/v1/workspaces/" + ws.Slug + "/items/" + item.Slug
+	if rr := rawReq(srv, "GET", path, "", session, ""); rr.Code != 200 {
+		t.Fatalf("precondition: admin web session reads the item: %d", rr.Code)
+	}
+	for _, role := range []string{"", "editor", "owner"} {
+		if role != "" {
+			if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, role); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rr := rawReq(srv, "POST", path+"/redact", "", session, `{"match":"zqx7k9w2","dry_run":true}`)
+		want := 403
+		if role == "owner" {
+			want = 200
+		}
+		if rr.Code != want || (want == 403 && !strings.Contains(rr.Body.String(), "forbidden")) {
+			t.Fatalf("admin membership %q: %d %s", role, rr.Code, rr.Body.String())
+		}
+		if role != "" {
+			if err := srv.store.RemoveWorkspaceMember(ws.ID, admin.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

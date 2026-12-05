@@ -41,6 +41,22 @@ func (s *Server) handleRedactItem(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUnrestrictedAccess(w, r, ws, "Redaction requires unrestricted workspace access") {
 		return
 	}
+	// The web UI grants instance admins an implicit owner role in every
+	// workspace; redaction is irreversible, so it needs an owner membership.
+	user := currentUser(r)
+	if user == nil {
+		writeError(w, 401, "unauthorized", "Authentication required")
+		return
+	}
+	member, err := s.store.GetWorkspaceMember(ws, user.ID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if member == nil || member.Role != "owner" {
+		writeError(w, 403, "forbidden", "Redaction requires the workspace owner")
+		return
+	}
 	body, err := strictPushBody[models.RedactRequest](r)
 	if err != nil {
 		writeError(w, 400, "validation_error", "Invalid redaction request")
