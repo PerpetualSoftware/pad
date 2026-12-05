@@ -917,3 +917,122 @@ gates and linked or milestone children are never reversed. A deleted resolution
 comment is omitted from `reopen.comment_id`. A separate item close or any item
 sequence change invalidates the checkpoint. Copies, carries and bundle imports receive no active
 checkpoint; exported/imported reopen journal history remains historical evidence.
+
+## Item history redaction (TASK-4114)
+
+`POST /api/v1/workspaces/{workspace}/items/{ref}/redact` permanently replaces a
+match throughout an item's stored text, including archived items. This is an
+owner-only operation requiring a cookie or `padsess_` session and unrestricted
+workspace access. Instance administrators have no additional access. PATs,
+OAuth bearers, app principals and remote MCP callers receive `403 session_required`;
+no authentication receives `401 unauthorized`. Declared agents receive
+`403 human_required`: run it from a terminal outside any agent harness, or from
+the web UI. **human_required is a default, not a security boundary:** the agent
+name is self-declared. The boundary is owner + session + unrestricted access.
+All permission gates precede item lookup. No MCP tool exposes this operation.
+
+The JSON body is `{match, regex?, dry_run?, expected_total?,
+overwrite_pending_edits?}`; unknown fields are refused. The match goes only in
+the request body, never in a URL or idempotency record. For example:
+
+```json
+{"match":"zqx7k9w2","dry_run":true}
+```
+
+Exact matching is case-sensitive, accepts 3 or more runes and 1–1024 bytes.
+`regex:true` uses Go's RE2 syntax with a 512-byte pattern limit; `(?i)` enables
+case-insensitive matching. Invalid syntax returns its error code without the
+expression. Patterns matching the empty string or the replacement marker are
+refused. A match containing a newline is refused at runtime. These are
+`400 validation_error`, with `details.reason` (`match_length`, `regex_length`,
+`matches_empty`, `matches_marker`, `multiline`, or the RE2 syntax error code).
+More than 10,000 replacements is `422 redact_too_many_matches`. The replacement
+is always `[redacted YYYY-MM-DD]`, using the server's UTC date.
+
+The result includes `dry_run`, `ref`, `marker`, `total`, `counts`, `unscannable`,
+`slug_changed`, `cascaded_refs` (an array, empty when none), and `residue_purged`.
+`counts` reports occurrences in logical text and decoded JSON string leaves:
+
+| Count key | Stored text rewritten |
+| --- | --- |
+| `title` | Item title; its slug and matching saved workspace-tab route segments are re-derived. |
+| `content` | Current body, with its wiki-link index rebuilt. |
+| `fields` | Text leaves, notes and decisions in fields; derived item entries and search indexes follow their triggers. |
+| `tags` | Tag string leaves. |
+| `versions` | Resolved version bodies and change summaries, including archived-item history; broken rows are rewritten as stored. Reverse patches are rebuilt and known rewritten rows have their hashes and line counts updated. |
+| `comments` | Comment bodies, including tombstones, with search indexes updated. |
+| `activities` | Metadata on the item and its comment activities. |
+| `outbox_events` | Stored item and comment snapshots, reminder snapshots and this item's members of bulk events, including dispatched rows. Other items' snapshots are preserved. |
+| `item_patches` | Decoded patch edits. |
+| `idempotency_keys` | Decoded cached responses associated with the item or its patches, plus their plain-text base bodies. Keys remain replayable. |
+| `verifications` | Plain-text evidence and evidence URLs. |
+| `decisions` | Decoded decision answers. No re-evaluation is enqueued. |
+| `builtin_seed` | Built-in seed content and decoded seed fields; the seed hash remains unchanged. |
+| `attachment_filenames` | Attachment filenames, including variants owned through their parent attachment; attachment bytes are untouched. |
+| `progress_snapshots` | Stored progress-snapshot title leaves in this workspace when the item's title matched. |
+| `schedule_changes` | Schedule journal reasons, including copied resolution comments, and decoded before/after images. |
+| `schedule_reopen_checkpoints` | Decoded schedule resolution checkpoint images. |
+| `milestone_children` | Waiver reasons belonging to this item's schedule, including removed rows. |
+| `decision_jobs` | Stored provider failure messages belonging to the item. |
+
+Serialized JSON is decoded, rewritten at string leaves and re-encoded without
+HTML escaping. A match in a select, multi-select, number, date, checkbox or
+relation value, a historical status transition, or milestone completion option
+is `422 redact_structured_field` with `details.field`. Renaming an option is a
+schema operation. `500 redact_incomplete` means the transaction rolled back
+because the final rescan could not verify a complete rewrite.
+
+A dry run executes the rewrite and final rescan in a rolled-back transaction;
+its counts match apply against unchanged data. It then scans other current item
+titles, bodies and comments read-only, **outside the transaction and workspace
+sequence lock**, returning `other_items:{count,refs}` with at most 20 refs. This
+report is advisory and can change concurrently. Applying with `expected_total`
+refuses a changed count with `409 redact_count_changed` and
+`details:{expected_total,total}`. A zero-match apply writes no audit row.
+
+Apply returns `activity_id` for exactly one `redacted` activity on the subject,
+with metadata `{occurrences,mode,stores,attachments_untouched,op_log_rows_pruned}`.
+`stores` contains nonzero counts. Neither match text, its length, nor its hash
+is logged or audited. The subject's existing timestamps stay unchanged; its
+sequence and restore boundary advance. New item/comment events contain only
+the rewritten state.
+
+A title change reuses the ordinary title-link cascade. `cascaded_refs` names
+items whose current bodies were rewritten. Their existing cascade behavior
+includes sequence, `updated_at` and `content_flushed_at` bumps, `start:run` to
+`start:offer` demotion with an activity, newest-version patch rebasing, and a
+bulk update event. **Their earlier versions still carry the old title: the
+owner must redact each of those items too.**
+
+An open collaboration room is frozen, committed and force-refreshed from the
+rewritten body. Old tabs are fenced by the durable restore boundary. Pending
+or set-aside edits default to `409 content_pending_flush` with the same details
+as version restore (`ref`, `pending_rows`, and `set_aside_rows` when present).
+Only `overwrite_pending_edits:true` discards them. The complete op-log and its
+compaction snapshot are pruned on apply. `unscannable` reports `op_log_rows`,
+`set_aside_rows` and `attachments`; these binary stores cannot be text-scanned.
+
+CLI: `pad item redact REF [--match TEXT | --match -] [--regex] [--dry-run]
+[--yes] [--discard-pending-edits] [--format json]`. With no match argument a
+terminal prompts with hidden input; `--match -` reads one line. Literal argv
+values produce a shell-history/process-list warning. Apply prints a dry-run
+per-store count before requiring the typed ref; non-terminal apply requires
+`--yes`. The CLI checks the same agent identity used for its request header
+before prompting, reading stdin or making any request, including runtime,
+`PAD_AGENT`, `.pad.toml` and registered-session identity. There is no bypass.
+
+Redaction does not reach attachment bytes, earlier backups or exported bundles,
+webhook/app deliveries already sent, decision-provider copies, separate items
+created by copy/move, other items' histories, or `conversation_messages` (chat
+is not owned by the item). Browser IndexedDB refreshes on the sequence change;
+transient SSE replay buffers can retain old events until expiry (up to five
+minutes), and Redis carries transient events only. There is no sync or
+replication subsystem: the cloud binary redacts natively in PostgreSQL and
+`pad db migrate-to-pg` is a one-shot copy.
+
+SQLite runs changed FTS indexes' `optimize` commands and a WAL TRUNCATE
+checkpoint **after commit**, best-effort. Failures are logged without content
+and never turn a committed apply into an error. `residue_purged:true` means all
+these steps succeeded, **not** that freed database pages or existing backups
+were erased. It is false on any cleanup failure and on PostgreSQL, where this
+endpoint performs no physical purge. See [backup residue notes](backup.md#redaction-and-physical-residue).
