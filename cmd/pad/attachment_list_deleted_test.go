@@ -85,7 +85,7 @@ func TestAttachmentListDeleted_TableShowsRestoreColumns(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"ID", "SIZE", "FILENAME", "ITEM", "DELETED", "RESTORE UNTIL", "RESTORABLE", "12345678", "Task (deleted)", "—", "yes", "no (needs_edit_permission)", "raw-date", "raw-until", "2 of 7 (limit 5, offset 2)"} {
+			for _, want := range []string{"ID", "SIZE", "FILENAME", "ITEM", "DELETED", "RESTORE UNTIL", "RESTORABLE", "12345678-abcd", "87654321-abcd", "Task (deleted)", "—", "yes", "no (needs_edit_permission)", "raw-date", "raw-until", "2 of 7 (limit 5, offset 2)"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("output missing %q: %s", want, out)
 				}

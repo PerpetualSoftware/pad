@@ -929,7 +929,7 @@ resolves it to a UUID before calling the API.`,
 					} else if row.RestoreBlockedReason != "" {
 						restorable += " (" + row.RestoreBlockedReason + ")"
 					}
-					cells := []string{short, humanSize(row.SizeBytes), row.Filename, item, deleted, until, restorable}
+					cells := []string{row.ID, humanSize(row.SizeBytes), row.Filename, item, deleted, until, restorable}
 					if markdown {
 						mdRows = append(mdRows, cells)
 					} else {
