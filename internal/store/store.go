@@ -44,6 +44,9 @@ var BinaryVersion = "dev"
 var AllowSchemaAhead bool
 
 type Store struct {
+	redactPurgeStep      func(string) error // Test seam; nil executes the cleanup statement.
+	redactOtherItemsHook func()             // Test seam, after dry-run rollback.
+
 	// compareHash overrides the login bcrypt comparison in tests; nil uses bcrypt.
 	// Set it only while no request is in flight against this Store.
 	compareHash func(hash, password []byte) error

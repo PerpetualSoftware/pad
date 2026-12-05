@@ -18,6 +18,7 @@ import (
 // A NEW seq-moving site fails this test until it is classified, so the
 // decision is made rather than defaulted.
 var seqMovingSites = map[string]string{
+	"redact.go:RedactItem":                               "BREAKS: destructive history rewrite; redacted audit records counts, not a before/after seq chain",
 	"items.go:updateItemWithParentLinkOnce":              "STAMPED via updateItem (PATCH, the collab-snapshot flush, built-in update, patch). Store-direct callers (recovery flush, bulk update, internal writes) write no stamp and BREAK",
 	"items.go:insertItemTx":                              "STAMPED as the chain root by createItemChecked (prev_seq 0); other creators start an item with no root, which no rebase can reach back past anyway",
 	"fenced_items.go:CreateItem":                         "BREAKS: an app's item create (no stamped entry)",

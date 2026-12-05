@@ -582,7 +582,9 @@ type versionRemap struct {
 	// bodySHA256 is the row's body_sha256 after the rewrite ("" = NULL):
 	// the remapped body's hash when the old body was verified against one,
 	// otherwise the row's hash as it was (BUG-3820).
-	bodySHA256 string
+	bodySHA256               string
+	linesAdded, linesRemoved int
+	recount                  bool
 }
 
 // versionRow is one stored item_versions row as the chain walk reads it.
@@ -610,6 +612,10 @@ type versionRow struct {
 // that fails to apply has no body; its text is remapped as written, the rows
 // below it resolve past it as the reader's walk does, and the item is logged.
 func planVersionChainRemap(workspaceID, itemID, itemContent string, chain []versionRow, oldToNew map[string]string) ([]versionRemap, bool) {
+	return planVersionChainRewrite(workspaceID, itemID, itemContent, chain, func(text string) string { return remapAttachmentRefs(text, oldToNew) }, false)
+}
+
+func planVersionChainRewrite(workspaceID, itemID, itemContent string, chain []versionRow, rewrite func(string) string, recount bool) ([]versionRemap, bool) {
 	if len(chain) == 0 {
 		return nil, false
 	}
@@ -635,7 +641,7 @@ func planVersionChainRemap(workspaceID, itemID, itemContent string, chain []vers
 	rechained := known[0]
 
 	var out []versionRemap
-	oldSucc, newSucc := itemContent, remapAttachmentRefs(itemContent, oldToNew)
+	oldSucc, newSucc := itemContent, rewrite(itemContent)
 	broken := false
 	for i, r := range chain {
 		if !known[i] {
@@ -644,12 +650,12 @@ func planVersionChainRemap(workspaceID, itemID, itemContent string, chain []vers
 			// hunk counts still hold. It resolved no better at the source.
 			// The successors stay as they are, as in the walk above.
 			broken = true
-			if t := remapAttachmentRefs(r.stored, oldToNew); t != r.stored {
+			if t := rewrite(r.stored); t != r.stored {
 				out = append(out, versionRemap{id: r.id, content: t, isDiff: r.isDiff, bodySHA256: r.hash})
 			}
 			continue
 		}
-		newBody := remapAttachmentRefs(r.body, oldToNew)
+		newBody := rewrite(r.body)
 		if newBody != r.body || (r.isDiff && newSucc != oldSucc) {
 			stored, isDiff := newBody, false
 			if r.isDiff {
@@ -665,12 +671,16 @@ func planVersionChainRemap(workspaceID, itemID, itemContent string, chain []vers
 				hash = versionBodySHA256(newBody)
 			}
 			if stored != r.stored || isDiff != r.isDiff || hash != r.hash {
-				out = append(out, versionRemap{id: r.id, content: stored, isDiff: isDiff, bodySHA256: hash})
+				v := versionRemap{id: r.id, content: stored, isDiff: isDiff, bodySHA256: hash, recount: recount}
+				if recount {
+					v.linesAdded, v.linesRemoved = diff.LineCounts(newBody, newSucc)
+				}
+				out = append(out, v)
 			}
 		}
 		oldSucc, newSucc = r.body, newBody
 	}
-	if broken {
+	if broken && !recount {
 		slog.Warn("attachment remap: part of an item's version history does not resolve; its patch text was remapped as written",
 			"workspace_id", workspaceID, "item_id", itemID)
 	}
