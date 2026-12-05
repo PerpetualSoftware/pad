@@ -770,4 +770,63 @@ describe('StorageTab workspace switching', () => {
 		expect(text()).toContain('No recently deleted files.');
 	});
 
+	it('still reports a Files delete that fails after switching to Recently deleted', async () => {
+		// The view switch does not change the workspace, so a delete in flight
+		// keeps its error toast: without it the user could think it succeeded.
+		listDeletedMock.mockResolvedValue(deletedPage());
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1', filename: 'doomed.pdf' })]));
+		mountTab();
+		await settle();
+		const slowDelete = deferred<void>();
+		deleteMock.mockReturnValueOnce(slowDelete.promise);
+		deleteAndConfirm();
+		button('Recently deleted').click();
+		flushSync();
+		await settle();
+		toastMock.mockClear();
+		slowDelete.reject(new Error('server error'));
+		await settle();
+		expect(toastMock).toHaveBeenCalledWith('server error', 'error');
+	});
+
+	it('still offers Undo for a Files delete that succeeds after switching views', async () => {
+		listDeletedMock.mockResolvedValue(deletedPage());
+		listMock.mockResolvedValueOnce(response([att({ id: 'a1', filename: 'kept.pdf' })]));
+		mountTab();
+		await settle();
+		const slowDelete = deferred<void>();
+		deleteMock.mockReturnValueOnce(slowDelete.promise);
+		deleteAndConfirm();
+		button('Recently deleted').click();
+		flushSync();
+		await settle();
+		slowDelete.resolve();
+		await settle();
+		expect(toastActions.map((a) => a.label)).toEqual(['Undo']);
+	});
+
+	it('leaves Files untouched when a restore started in Recently deleted lands after the switch', async () => {
+		listDeletedMock.mockResolvedValue(deletedPage());
+		listMock.mockResolvedValue(response([att({ id: 'live', filename: 'live.pdf' })]));
+		await openDeleted();
+		const slow = deferred<unknown>();
+		restoreMock.mockReturnValueOnce(slow.promise);
+		button('Restore').click();
+		flushSync();
+		button('Files').click();
+		flushSync();
+		await settle();
+		expect(text()).toContain('live.pdf');
+		const filesCalls = listMock.mock.calls.length;
+		slow.resolve({ item_id: null });
+		await settle();
+		await settle();
+		// The restore's local edits (drop the row, decrement, page back) belonged
+		// to the deleted view; Files keeps its rows and count.
+		expect(text()).toContain('live.pdf');
+		expect(text()).toContain('Showing 1');
+		// Its broadcast still refreshes the list on screen, once.
+		expect(listMock.mock.calls.length).toBe(filesCalls + 1);
+	});
+
 });

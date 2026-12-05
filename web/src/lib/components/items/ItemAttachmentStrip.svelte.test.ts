@@ -2990,4 +2990,23 @@ describe('ItemAttachmentStrip', () => {
 		expect(target.querySelectorAll('.deleted-row')).toHaveLength(2);
 	});
 
+	it('keeps the rows already shown when Show more fails', async () => {
+		listDeletedMock.mockResolvedValue({ ...deletedPage(1), total: 2 });
+		await mountDeleted();
+		deletedButton('2 deleted').click();
+		flushSync();
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			listDeletedMock.mockRejectedValueOnce(new Error('offline'));
+			deletedButton('Show more').click();
+			await settle();
+			expect(deletedButton('2 deleted').getAttribute('aria-expanded')).toBe('true');
+			expect(target.textContent).toContain('removed-0.pdf');
+			// Still offered, and enabled, so the user can try again.
+			expect(deletedButton('Show more').disabled).toBe(false);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
 });
