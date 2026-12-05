@@ -81,6 +81,19 @@ func decodeDeleted(t *testing.T, rr *httptest.ResponseRecorder) deletedListRespo
 	if out.Attachments == nil {
 		t.Fatal("attachments must be an array")
 	}
+	var raw struct {
+		Attachments []map[string]json.RawMessage `json:"attachments"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range out.Attachments {
+		if row.CanRestore != nil && *row.CanRestore {
+			if _, present := raw.Attachments[i]["restore_blocked_reason"]; present {
+				t.Fatal("allowed row includes restore_blocked_reason")
+			}
+		}
+	}
 	return out
 }
 

@@ -120,6 +120,7 @@ compress /api/v1/workspaces/{slug}/collections/{collSlug}/items
 compress /api/v1/workspaces/{slug}/collections/{collSlug}/share-links
 compress /api/v1/workspaces/{slug}/collections/{collSlug}/views
 compress /api/v1/workspaces/{slug}/dashboard
+compress /api/v1/workspaces/{slug}/deleted-attachments
 compress /api/v1/workspaces/{slug}/documents/
 compress /api/v1/workspaces/{slug}/documents/{docID}/
 compress /api/v1/workspaces/{slug}/documents/{docID}/activity
