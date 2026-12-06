@@ -31,7 +31,25 @@ check whether this machine is already configured and authenticated:
   nothing `pad auth whoami` didn't. Tell the user to run `pad
   init` themselves in an interactive terminal — in Claude Code, suggest they
   type `! pad init` to run it directly in their own terminal.
-  Stop here; there's nothing more this skill can do until that completes.
+
+  If `pad auth whoami` said this machine is not configured at all (never set
+  up, not an expired session) and the user would rather not set Pad up
+  themselves, offer one alternative: you can create a Pad Cloud account for
+  yourself, which they keep by claiming it later. Offer it; never run it
+  unasked. If they agree, run
+  `pad auth signup --agent --name <your name> --url https://app.getpad.dev`.
+  Without `--accept-terms` it creates nothing: it prints the terms link, the
+  limits, and when the account is deleted unless claimed. Show the user
+  those, and re-run the same command with `--accept-terms` only after they
+  say go ahead. If signup answers that credentials are already saved or that
+  agent signup is not enabled, this path is closed: hand back as above and
+  stop. Otherwise give the user the claim link and code it prints. Then link
+  this directory to the new workspace, whose slug is on the `Workspace:`
+  line, with `pad workspace link <slug> --url https://app.getpad.dev`, and
+  continue below; never run `pad workspace init` for this account.
+
+  Otherwise stop here; there's nothing more this skill can do until that
+  completes.
 
 Once linked, run `pad bootstrap --format json`, then **run the onboard
 playbook — do not improvise your own setup script.** The playbook is
