@@ -13,7 +13,6 @@ package render
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 )
 
@@ -320,17 +319,88 @@ func ResolveAttachmentLink(href, text, workspaceSlug string, resolve AttachmentR
 	return RenderAttachmentChip(meta, text, workspaceSlug)
 }
 
-// attachmentDestRE matches the destination portion of a pad-attachment
-// reference immediately after a closing `]`:
+// attachmentDestPrefix opens the destination of a pad-attachment reference.
+const attachmentDestPrefix = "(" + attachmentRefPrefix
+
+// isDestSpace reports whether c is in RE2's `\s` class ([\t\n\f\r ]).
+func isDestSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+}
+
+// destIndex holds per-segment lookup tables so each destination is matched in
+// constant time. Without them, many bracket pairs whose destinations share one
+// long UUID or title run rescan that run once per pair, which is quadratic in
+// the segment length. Each table has len(seg)+1 entries; len(seg) means "none".
+type destIndex struct {
+	runEnd    []int // first j >= i with seg[j] in `\s` or `)`
+	spaceEnd  []int // first j >= i with seg[j] not in `\s`
+	nextQuote []int // first j >= i with seg[j] == '"'
+}
+
+// newDestIndex builds the tables in one backward pass over seg.
+func newDestIndex(seg string) *destIndex {
+	n := len(seg)
+	idx := &destIndex{
+		runEnd:    make([]int, n+1),
+		spaceEnd:  make([]int, n+1),
+		nextQuote: make([]int, n+1),
+	}
+	idx.runEnd[n], idx.spaceEnd[n], idx.nextQuote[n] = n, n, n
+	for i := n - 1; i >= 0; i-- {
+		c := seg[i]
+		if isDestSpace(c) || c == ')' {
+			idx.runEnd[i] = i
+		} else {
+			idx.runEnd[i] = idx.runEnd[i+1]
+		}
+		if isDestSpace(c) {
+			idx.spaceEnd[i] = idx.spaceEnd[i+1]
+		} else {
+			idx.spaceEnd[i] = i
+		}
+		if c == '"' {
+			idx.nextQuote[i] = i
+		} else {
+			idx.nextQuote[i] = idx.nextQuote[i+1]
+		}
+	}
+	return idx
+}
+
+// matchAttachmentDest matches the destination of a pad-attachment reference
+// starting at seg[i], which must be the `(` right after a label's closing `]`:
 //
 //	(pad-attachment:UUID)
 //	(pad-attachment:UUID "optional title")
 //
-// The destination UUID rejects whitespace and `)`, and an optional quoted
-// `" title"` suffix after whitespace is accepted and ignored.
-var attachmentDestRE = regexp.MustCompile(
-	`^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
-)
+// It accepts exactly the grammar `\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`:
+// the UUID is a non-empty run without whitespace or `)`, and an optional quoted
+// title after whitespace is accepted and ignored. It returns the end of the
+// destination (after `)`) and the UUID span, in constant time given idx.
+func matchAttachmentDest(seg string, i int, idx *destIndex) (end, uuidStart, uuidEnd int, ok bool) {
+	if !strings.HasPrefix(seg[i:], attachmentDestPrefix) {
+		return 0, 0, 0, false
+	}
+	n := len(seg)
+	us := i + len(attachmentDestPrefix)
+	ue := idx.runEnd[us]
+	if ue == us || ue == n {
+		return 0, 0, 0, false
+	}
+	if seg[ue] == ')' {
+		return ue + 1, us, ue, true
+	}
+	// seg[ue] is whitespace: only a quoted title, then `)`, may follow.
+	q := idx.spaceEnd[ue]
+	if q == n || seg[q] != '"' {
+		return 0, 0, 0, false
+	}
+	closeQ := idx.nextQuote[q+1]
+	if closeQ == n || closeQ+1 == n || seg[closeQ+1] != ')' {
+		return 0, 0, 0, false
+	}
+	return closeQ + 2, us, ue, true
+}
 
 // attachmentRefMatch represents a validated pad-attachment reference within a
 // non-fenced markdown chunk.
@@ -381,7 +451,8 @@ func countPrecedingBackslashes(s string, idx int) int {
 //     Unmatched brackets pair with nothing.
 //  3. Candidate acceptance: openers are walked in ascending order, skipping
 //     any opener inside an already-accepted match. A paired `[...]` is
-//     accepted when close+1 matches attachmentDestRE and no recorded pair
+//     accepted when matchAttachmentDest matches at close+1 (constant time per
+//     pair, through the segment's destIndex) and no recorded pair
 //     strictly inside it (open < o2 && c2 < close) has `(` at c2+1. Rejecting
 //     any inner pair followed by `(` mirrors CommonMark's "a link cannot
 //     contain a link" rule and deliberately also rejects a nested image such
@@ -454,6 +525,7 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 	}
 
 	acceptedEnd := 0
+	var dest *destIndex // built on the first candidate destination
 	for _, p := range pairs {
 		if p.close < 0 || p.open < acceptedEnd || p.hasInnerLink {
 			continue
@@ -462,8 +534,11 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 		if destStart >= len(seg) || seg[destStart] != '(' {
 			continue
 		}
-		loc := attachmentDestRE.FindStringSubmatchIndex(seg[destStart:])
-		if loc == nil {
+		if dest == nil {
+			dest = newDestIndex(seg)
+		}
+		end, uuidStart, uuidEnd, ok := matchAttachmentDest(seg, destStart, dest)
+		if !ok {
 			continue
 		}
 
@@ -474,13 +549,12 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 			matchStart = p.open - 1
 		}
 
-		end := destStart + loc[1]
 		matches = append(matches, attachmentRefMatch{
 			start:   segStart + matchStart,
 			end:     segStart + end,
 			isImage: isImage,
 			label:   seg[p.open+1 : p.close],
-			uuid:    strings.TrimSpace(seg[destStart+loc[2] : destStart+loc[3]]),
+			uuid:    strings.TrimSpace(seg[uuidStart:uuidEnd]),
 		})
 		acceptedEnd = end
 	}

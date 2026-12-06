@@ -3,8 +3,10 @@ package render
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func intp(i int) *int { return &i }
@@ -978,5 +980,100 @@ func TestAttachmentRefs_BalancedBrackets_PerformanceGuard(t *testing.T) {
 	wantResolved := prefix + ResolveAttachmentLink("pad-attachment:x", "a", "ws", pdfResolver)
 	if got := ResolveAttachmentReferences(in, "ws", pdfResolver); got != wantResolved {
 		t.Errorf("ResolveAttachmentReferences did not match expected output (len got=%d, want=%d)", len(got), len(wantResolved))
+	}
+}
+
+// Many bracket pairs whose destinations share one unbroken UUID run: a matcher
+// that rescans the run per pair is quadratic (minutes at this size), a linear
+// one takes milliseconds. The bound fires long before a quadratic run ends.
+func TestAttachmentRefs_SharedDestinationRunIsLinear(t *testing.T) {
+	in := strings.Repeat("[](pad-attachment:x", 20000) // ~380 KB
+	done := make(chan []string, 1)
+	go func() { done <- ExtractAttachmentRefs(in) }()
+	select {
+	case got := <-done:
+		if len(got) != 0 {
+			t.Fatalf("ExtractAttachmentRefs = %d refs, want none (no destination is closed)", len(got))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("ExtractAttachmentRefs did not finish within 10s on shared destination runs (quadratic scan)")
+	}
+
+	// The same shape closed once at the end: the destination grammar lets the
+	// FIRST pair's UUID run to that `)` (a UUID excludes only whitespace and
+	// `)`), so exactly one reference matches and covers the whole input.
+	closed := in + ")"
+	wantUUID := strings.TrimSuffix(strings.TrimPrefix(closed, "[](pad-attachment:"), ")")
+	done2 := make(chan []string, 1)
+	go func() { done2 <- ExtractAttachmentRefs(closed) }()
+	select {
+	case got := <-done2:
+		if len(got) != 1 || got[0] != wantUUID {
+			t.Fatalf("ExtractAttachmentRefs = %d refs, want one whose UUID is the rest of the input", len(got))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("ExtractAttachmentRefs did not finish within 10s on a closed shared run")
+	}
+}
+
+// The destination matcher must accept exactly what the destination grammar
+// `^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)` accepts, with the same end
+// and UUID span.
+func TestMatchAttachmentDest_AgreesWithGrammar(t *testing.T) {
+	grammar := regexp.MustCompile(`^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`)
+	inputs := []string{
+		`(pad-attachment:x)`,
+		`(pad-attachment:x) tail`,
+		`(pad-attachment:)`,
+		`(pad-attachment:x )`,
+		`(pad-attachment:x "t")`,
+		`(pad-attachment:x  	"t")`,
+		"(pad-attachment:x\n\"t\")",
+		"(pad-attachment:x\r\n\"t\")",
+		"(pad-attachment:x\f\"t\")",
+		"(pad-attachment:x\v\"t\")",
+		`(pad-attachment:x "")`,
+		`(pad-attachment:x "t" )`,
+		`(pad-attachment:x "t`,
+		`(pad-attachment:x "t"`,
+		`(pad-attachment:x "a)b")`,
+		`(pad-attachment:x "a"b")`,
+		`(pad-attachment:x t)`,
+		`(pad-attachment:x`,
+		`(pad-attachment:x `,
+		`(pad-attachment:a"b)`,
+		`(pad-attachment:a[b](c)`,
+		`(pad-attachment:x "t")"u")`,
+		`(pad-attachment`,
+		`(pad-attachmentx)`,
+		`pad-attachment:x)`,
+		``,
+	}
+	// Deterministic generated inputs over the characters that matter.
+	alphabet := []byte{'x', ' ', '\t', '\n', '"', ')', '(', 'a', '\v'}
+	state := uint32(1)
+	for n := 0; n < 3000; n++ {
+		var b strings.Builder
+		b.WriteString("(pad-attachment:")
+		size := n % 9
+		for i := 0; i < size; i++ {
+			state = state*1664525 + 1013904223
+			b.WriteByte(alphabet[(state>>16)%uint32(len(alphabet))])
+		}
+		inputs = append(inputs, b.String())
+	}
+	for _, in := range inputs {
+		loc := grammar.FindStringSubmatchIndex(in)
+		idx := newDestIndex(in)
+		end, us, ue, ok := matchAttachmentDest(in, 0, idx)
+		if (loc != nil) != ok {
+			t.Fatalf("%q: grammar match=%v, matcher ok=%v", in, loc != nil, ok)
+		}
+		if !ok {
+			continue
+		}
+		if end != loc[1] || us != loc[2] || ue != loc[3] {
+			t.Fatalf("%q: grammar end=%d uuid=[%d,%d], matcher end=%d uuid=[%d,%d]", in, loc[1], loc[2], loc[3], end, us, ue)
+		}
 	}
 }
