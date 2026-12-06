@@ -11,6 +11,17 @@ export function activateFailure(error: unknown): { state: ActivateFailureState; 
  return { state: 'error', message: error instanceof Error ? error.message : 'Something went wrong. Please try again.' };
 }
 
+export function claimFailure(error: unknown): { state: ActivateFailureState; message: string } {
+ const code = error && typeof error === 'object' && 'code' in error ? error.code : '';
+ if (code === 'code_not_found') {
+  return {
+   state: 'code_not_found',
+   message: 'This claim link is no longer valid: it expired, was used, or was replaced by a newer link. Ask your agent for a fresh one.'
+  };
+ }
+ return activateFailure(error);
+}
+
 export function activationLoginURL(code: string): string {
  const redirect = code ? `/activate?code=${encodeURIComponent(code)}` : '/activate';
  return `/login?redirect=${encodeURIComponent(redirect)}`;
