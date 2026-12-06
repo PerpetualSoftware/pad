@@ -466,9 +466,10 @@ func writeDCRError(w http.ResponseWriter, status int, code, msg string) {
 //
 // Three cases the helper handles, in priority order:
 //
-//  1. `audience=` already present — leave both keys untouched. The
-//     test suite uses both as belt-and-suspenders; production clients
-//     would send only one.
+//  1. `audience=` already present — leave both keys untouched. At
+//     authorize and decide, an audience-only request (without `resource=`)
+//     or a disagreeing pair is refused with invalid_target; equal pairs
+//     are served.
 //  2. `resource=` present, `audience=` not — copy resource→audience
 //     so fosite's parser sees what it expects. Standard RFC 8707
 //     translation path.
@@ -559,9 +560,9 @@ func translateResourceToAudience(r *http.Request, canonical string) (defaulted b
 		return false
 	}
 	if existing := r.Form["audience"]; len(existing) > 0 {
-		// Leave both keys untouched. The authorize and decide handlers use
-		// audienceResourceConflict to refuse disagreeing pairs; equal pairs
-		// are served.
+		// Leave both keys untouched. The authorize and decide handlers refuse
+		// audience-only requests and disagreeing pairs with invalid_target;
+		// equal pairs are served.
 		return false
 	}
 	if resources := r.Form["resource"]; len(resources) > 0 {
@@ -636,12 +637,10 @@ func (s *Server) noteResourceMissing(r *http.Request, endpoint string) {
 }
 
 // isAudienceOnly reports a request that names its target through fosite's
-// audience= and sends no RFC 8707 resource=. translateResourceToAudience
-// defers to audience= untouched, so phase 1 never counted such a request, and
-// phase 2 does not yet refuse it: it is measured first (TASK-3363),
-// enforced the release after v0.20.0. Call it BEFORE
-// translateResourceToAudience. The audience= value is still held to the same
-// allowed set as resource= by fosite's audience matching strategy.
+// audience= and sends no RFC 8707 resource=. Call it before
+// translateResourceToAudience. Authorize and decide count such requests via
+// noteAudienceOnly and refuse them with invalid_target once fosite parses
+// the request; any fosite validation error still wins.
 func isAudienceOnly(r *http.Request) bool {
 	return r != nil && r.Form != nil && len(r.Form["audience"]) > 0 && len(r.Form["resource"]) == 0
 }
@@ -673,11 +672,11 @@ func audienceResourceConflict(r *http.Request) bool {
 	return false
 }
 
-// noteAudienceOnly records an audience-only request at authorize or decide:
-// the same log line shape and the same pad_oauth_resource_missing_total
-// counter as noteResourceMissing, under its own endpoint label
-// (<endpoint>_audience_only) so the two predicates read separately. The
-// request is served.
+// noteAudienceOnly records an audience-only request refused at authorize or
+// decide: the same log line shape and the same
+// pad_oauth_resource_missing_total counter as noteResourceMissing, under its
+// own endpoint label (<endpoint>_audience_only) so the two predicates read
+// separately.
 func (s *Server) noteAudienceOnly(r *http.Request, endpoint string) {
 	clientID, clientName := s.resourceNoteClient(r)
 	label := endpoint + "_audience_only"
@@ -685,7 +684,7 @@ func (s *Server) noteAudienceOnly(r *http.Request, endpoint string) {
 		s.metrics.OAuthResourceMissingTotal.WithLabelValues(label).Inc()
 	}
 	if s.resourceMissingWarnDue("audience-only:" + clientID) {
-		slog.Warn("oauth: client sent audience= without the RFC 8707 resource parameter; served for now, refused from the release after v0.20.0. Logged once per client per hour; pad_oauth_resource_missing_total counts every request",
+		slog.Warn("oauth: client sent audience= without the RFC 8707 resource parameter; refused with invalid_target. Logged once per client per hour; pad_oauth_resource_missing_total counts every request",
 			"endpoint", label, "client_id", clientID, "client_name", clientName)
 	}
 }
@@ -829,6 +828,11 @@ func (s *Server) handleOAuthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// TASK-3363 phase 2: no resource, no grant. Refused after fosite parsed
 	// the request, so the error reaches the client at its redirect_uri.
 	if resourceMissing {
+		s.recordOAuthFlow("failed")
+		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
+		return
+	}
+	if audienceOnly {
 		s.recordOAuthFlow("failed")
 		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
 		return
@@ -1032,6 +1036,11 @@ func (s *Server) handleOAuthAuthorizeDecide(w http.ResponseWriter, r *http.Reque
 	// TASK-3363 phase 2, as at /authorize: the decide POST rebuilds the
 	// request from the consent form, so it is refused here too.
 	if resourceMissing {
+		s.recordOAuthFlow("failed")
+		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
+		return
+	}
+	if audienceOnly {
 		s.recordOAuthFlow("failed")
 		s.oauthServer.Provider().WriteAuthorizeError(ctx, s.authorizeResponseWriter(w), ar, errInvalidTarget())
 		return
