@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/idspace"
 	"github.com/PerpetualSoftware/pad/internal/redisns"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -39,25 +40,20 @@ const (
 	// turn every replay-gap diagnosis into a question about the other bus.
 	redisWatchSeqSuffix = "watchevents_seq"
 
-	// redisWatchEpochSuffix identifies the CURRENT id space, and exists because
-	// numeric detection alone cannot see a reset that has caught back up.
+	// redisWatchEpochSuffix identifies the CURRENT id space as a 32-bit
+	// clock-seeded numeric generation, and exists because raw counter numbers
+	// cannot distinguish a reset sequence from a continuing one.
 	//
-	// The counter resetting is detectable when an id arrives BELOW our
-	// high-water mark. It is invisible when the new space has already climbed
-	// past it: hold 100, lose the connection, the counter resets and ids 1-101
-	// are published, and the only one that reaches us is 101 — which looks
-	// exactly like the contiguous successor of 100. The buffer then mixes two
-	// id spaces and a client resuming from OLD 100 is handed NEW 101, having
-	// silently missed the new space's 1-100.
+	// Receivers compose each client-visible ID as gen<<31 | n (via
+	// idspace.ComposeRedisID), so consecutive generations are numerically
+	// disjoint: a client resuming with a cursor from an abandoned space is
+	// refused even on a fresh replica that never saw the old space.
 	//
-	// An epoch is the only thing that distinguishes them, because the
-	// question is not "is this number bigger" but "is this the same
-	// sequence". Minted once per id space by the publish script and carried
-	// on every message.
-	//
-	// AN OPAQUE TOKEN HERE, A NUMERIC BASE ON MemoryBus (BUG-2736), and the
-	// two are NOT interchangeable spellings of one idea. The reason is stated
-	// once, in internal/idspace's package comment.
+	// Seeded from wall-clock unix seconds inside publishScript (never read on
+	// the receive path) so that a FLUSH or non-persistent failover that wipes
+	// every Redis key still moves to a new generation rather than restarting at
+	// 1. Legacy UUID values written by older binaries remain decodable as raw
+	// IDs until the first publish from a new binary converts the key in place.
 	redisWatchEpochSuffix = "watchevents_epoch"
 
 	// DEPLOYMENT SCOPING (BUG-2724). These names carry the installation's
@@ -104,13 +100,14 @@ const (
 //
 // The epoch and id are PREPENDED as "<epoch>|<id>|<json>" rather than injected
 // into the JSON, because string-editing JSON inside Lua is a fragile way to
-// save a split. The epoch is a uuid and the id is digits, so neither can
-// contain a '|' and splitting on the first two is unambiguous however the body
-// is punctuated.
+// save a split. Both the generation epoch and the id are ASCII digits (or a
+// legacy UUID during a rolling upgrade), so neither can contain a '|' and
+// splitting on the first two is unambiguous however the body is punctuated.
 //
-// The epoch is not decoration: it is what distinguishes a reset id space from a
-// continuing one when the new space has already climbed past an instance's
-// high-water mark. See redisWatchEpochSuffix before considering it removable.
+// The generation epoch is not decoration: receivers compose each client-visible
+// ID as gen<<31 | id, so rotating the generation on id == 1 (eviction, FLUSH,
+// rollover at 2^31-1) or when the key is missing/non-numeric separates the new
+// ID space numerically from every earlier one. See redisWatchEpochSuffix.
 // The dedupe key makes the script IDEMPOTENT UNDER RETRY, which it needs to be
 // because go-redis retries a command when the reply is lost to a network error.
 // Without it, a script that ran and whose reply never came
@@ -127,9 +124,36 @@ var publishScript = redis.NewScript(`
 if redis.call('SET', KEYS[3], '1', 'NX', 'EX', ARGV[2]) == false then
   return 0
 end
-redis.call('SET', KEYS[4], ARGV[3], 'NX')
-local epoch = redis.call('GET', KEYS[4])
+-- Roll the sequence over before it exceeds the 31-bit composition width
+-- (ARGV[4] = RedisMaxSeq). Deleting the key makes INCR return 1 and rotate
+-- the generation below.
+local cur = redis.call('GET', KEYS[1])
+if cur and tonumber(cur) and tonumber(cur) >= tonumber(ARGV[4]) then
+  redis.call('DEL', KEYS[1])
+end
 local id = redis.call('INCR', KEYS[1])
+-- Read the epoch key only when it is a string; accept positive 32-bit decimal
+-- generations (<= ARGV[5] = RedisMaxGeneration). Legacy UUIDs and wrong-typed
+-- keys are treated as unusable and replaced in place via SET.
+local epoch = false
+local usable = false
+if redis.call('TYPE', KEYS[4])['ok'] == 'string' then
+  epoch = redis.call('GET', KEYS[4])
+  if epoch and string.match(epoch, '^[1-9][0-9]*$') and #epoch <= 10 and tonumber(epoch) <= tonumber(ARGV[5]) then
+    usable = true
+  end
+end
+if id == 1 or not usable then
+  local seed = tonumber(ARGV[3])
+  local max_gen = tonumber(ARGV[5])
+  if usable and tonumber(epoch) < max_gen and tonumber(epoch) + 1 > seed then
+    redis.call('INCR', KEYS[4])
+    epoch = redis.call('GET', KEYS[4])
+  else
+    redis.call('SET', KEYS[4], ARGV[3])
+    epoch = ARGV[3]
+  end
+end
 redis.call('PUBLISH', KEYS[2], epoch .. '|' .. id .. '|' .. ARGV[1])
 return id
 `)
@@ -323,16 +347,20 @@ type RedisBus struct {
 	// a missed watch notification is unrecoverable, and the loop
 	// costs one refused resume per reconnect with nothing fetched.
 	//
-	// It knows only what THIS instance saw of the old space. A replica that
-	// joined late has a lower high-water mark than the space really reached,
-	// and one that never saw the old space at all has none; the cursor
-	// carries no epoch, so nothing local can do better.
+	// For numeric generations, cross-generation spaces are already numerically
+	// disjoint (gen<<31 | n), so an epoch change clears ambiguousThrough rather
+	// than raising it. This field remains load-bearing for same-epoch counter
+	// resets (such as a stale snapshot restoring the same epoch with a lower
+	// sequence) and for legacy UUID-to-UUID epoch changes during a roll.
 	ambiguousThrough int64
 
 	// epoch identifies the id space these ids belong to. A change means the
 	// counter was reset and the buffer describes a sequence that no longer
 	// exists — see redisWatchEpochSuffix and fanOutFromRedis.
 	epoch string
+	// spaceGen is the parsed numeric generation for epoch (0 when epoch is a
+	// legacy UUID or not yet adopted). Guarded by mu.
+	spaceGen int64
 	// epochJustChanged makes the next cold start refuse the
 	// contiguous-with-our-view cursor, because across an epoch boundary that
 	// cursor is ambiguous rather than contiguous. See fanOutLocally.
@@ -432,6 +460,11 @@ type RedisBus struct {
 
 	// nowFunc overrides the clock behind idle detection. Nil in production.
 	nowFunc func() time.Time
+
+	// nowUnix overrides the unix-seconds clock behind the generation seed
+	// passed to publishScript. Nil in production; tests pin it for
+	// deterministic composed IDs.
+	nowUnix func() int64
 }
 
 // NewRedisBus creates a Redis-backed Bus with the default replay buffer size
@@ -658,11 +691,10 @@ func (b *RedisBus) Publish(n Notification) error {
 	// second run of the script sees the same token and declines.
 	dedupeKey := b.keys.Name(redisWatchDedupeSuffix) + uuid.NewString()
 
-	// The candidate epoch is only adopted when none exists (SET NX inside the
-	// script), so every publisher can offer one and exactly the first wins.
 	if err := publishScript.Run(b.ctx, b.client,
 		[]string{b.keys.Name(redisWatchSeqSuffix), b.keys.Name(redisWatchChannelSuffix), dedupeKey, b.keys.Name(redisWatchEpochSuffix)},
-		string(data), redisWatchDedupeTTLSeconds, uuid.NewString()).Err(); err != nil {
+		string(data), redisWatchDedupeTTLSeconds, b.generationSeed(),
+		strconv.FormatInt(idspace.RedisMaxSeq, 10), strconv.FormatInt(idspace.RedisMaxGeneration, 10)).Err(); err != nil {
 		// WORDED AS UNCONFIRMED, not as a drop. The earlier
 		// text said "dropping notification ... no globally ordered ID was
 		// assigned", which contradicts what this error actually means and
@@ -1065,9 +1097,20 @@ func (b *RedisBus) sharedCounter(ctx context.Context) (int64, bool) {
 	}
 }
 
+func (b *RedisBus) generationSeed() string {
+	now := time.Now().Unix
+	if b.nowUnix != nil {
+		now = b.nowUnix
+	}
+	return idspace.ClampGenerationSeed(now())
+}
+
 func (b *RedisBus) highestSeen() int64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.spaceGen != 0 {
+		return b.lastAppendedID & idspace.RedisMaxSeq
+	}
 	return b.lastAppendedID
 }
 
@@ -1441,11 +1484,46 @@ func (b *RedisBus) handleFrame(raw any, gen int64) {
 	}
 }
 
+// isAllDigits reports whether s is a non-empty string of ASCII digits.
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// parseNumericEpoch classifies an epoch prefix. An all-ASCII-digit epoch is
+// numeric and must parse to [1, idspace.RedisMaxGeneration]; any other
+// non-empty string is the legacy UUID form (numeric=false, gen=0).
+func parseNumericEpoch(epoch string) (gen int64, numeric bool, err error) {
+	if !isAllDigits(epoch) {
+		return 0, false, nil
+	}
+	g, err := strconv.ParseInt(epoch, 10, 64)
+	if err != nil {
+		return 0, true, fmt.Errorf("payload epoch prefix %q is out of range: %w", epoch, err)
+	}
+	if g < 1 || g > idspace.RedisMaxGeneration {
+		return 0, true, fmt.Errorf("payload epoch prefix %d is outside 1..%d", g, idspace.RedisMaxGeneration)
+	}
+	return g, true, nil
+}
+
 // decodePayload parses the "<epoch>|<id>|<json>" wire form publishScript emits.
 //
 // Splitting into exactly three parts on the FIRST two separators is what keeps
-// a '|' inside the JSON body harmless: the epoch is a uuid and the id is
-// digits, so neither can contain one.
+// a '|' inside the JSON body harmless: neither a numeric generation nor a
+// legacy UUID can contain one.
+//
+// For a numeric (all-digit) epoch, both the generation (1..RedisMaxGeneration)
+// and the sequence id (1..RedisMaxSeq) are validated against the composition
+// bounds so gen<<31 | id cannot overflow or collide with another generation.
+// Non-digit epochs are the legacy UUID form and decode as before.
 //
 // The id lives outside the JSON because it is assigned inside the Lua script,
 // atomically with the publish (see publishScript). Whatever ID the publisher
@@ -1460,9 +1538,16 @@ func decodePayload(payload string) (string, Notification, error) {
 	if epoch == "" {
 		return "", Notification{}, fmt.Errorf("payload has an empty epoch prefix")
 	}
+	_, numeric, err := parseNumericEpoch(epoch)
+	if err != nil {
+		return "", Notification{}, err
+	}
 	id, err := strconv.ParseInt(idPart, 10, 64)
 	if err != nil {
 		return "", Notification{}, fmt.Errorf("payload id prefix %q is not an integer: %w", idPart, err)
+	}
+	if numeric && (id < 1 || id > idspace.RedisMaxSeq) {
+		return "", Notification{}, fmt.Errorf("payload id prefix %d is outside 1..%d", id, idspace.RedisMaxSeq)
 	}
 	var n Notification
 	if err := json.Unmarshal([]byte(body), &n); err != nil {
@@ -1499,6 +1584,13 @@ func (b *RedisBus) fanOutFromRedis(epoch string, n Notification, gen int64) {
 	var pending pendingReports
 	defer func() { b.flush(&pending) }()
 
+	newSpaceGen, _, err := parseNumericEpoch(epoch)
+	if err != nil {
+		// decodePayload already rejects out-of-range numeric epochs; guard
+		// direct callers defensively.
+		return
+	}
+
 	b.mu.Lock()
 	if b.closed {
 		// A frame that won the receive loop's select after Close (BUG-2741):
@@ -1518,21 +1610,28 @@ func (b *RedisBus) fanOutFromRedis(epoch string, n Notification, gen int64) {
 	}
 	if b.epoch == "" {
 		b.epoch = epoch
+		b.spaceGen = newSpaceGen
 	} else if b.epoch != epoch {
 		slog.Warn("watchevents: the notification id space changed; dropping the replay buffer — "+
 			"resumes from the previous epoch will report sync_required",
 			"previous_epoch", b.epoch, "new_epoch", epoch, "id", n.ID)
+		prevSpaceGen := b.spaceGen
 		b.epoch = epoch
+		b.spaceGen = newSpaceGen
 		b.replay = newReplayBuffer(b.replaySize)
 		b.lastAppendedID = 0
 		b.knownFrom = 0
-		// Recorded BEFORE the mark is discarded: a rotated epoch usually
-		// means the counter restarted too (a FLUSHDB takes both keys), so
-		// the new ids overlap the old ones, and the cold-start arm's +1
-		// below refuses only the cursor one under the first new id
-		// (BUG-2728). When the counter did NOT restart the new ids are all
-		// above this mark and it refuses nothing the +1 does not.
-		b.abandonSpaceLocked(b.highWaterID)
+		if prevSpaceGen != 0 || newSpaceGen != 0 {
+			// When either space is numeric (gen<<31 | n), the old and new ID
+			// spaces are numerically disjoint. Clearing ambiguousThrough avoids
+			// refusing every new-space resume after a generation regression or
+			// a numeric-to-legacy rollback.
+			b.ambiguousThrough = 0
+		} else {
+			// Legacy-to-legacy UUID change: both spaces use raw sequence IDs
+			// that overlap, so keep recording the abandoned high-water mark.
+			b.abandonSpaceLocked(b.highWaterID)
+		}
 		// The new space's ids are not comparable with the old space's high
 		// water mark, so it goes with the epoch it belonged to.
 		b.highWaterID = 0
@@ -1544,8 +1643,12 @@ func (b *RedisBus) fanOutFromRedis(epoch string, n Notification, gen int64) {
 		// exists for.
 		b.signalAllLocked()
 	}
+	spaceGen := b.spaceGen
 	b.mu.Unlock()
 
+	if spaceGen != 0 {
+		n.ID = idspace.ComposeRedisID(spaceGen, n.ID)
+	}
 	b.fanOutLocally(n, gen)
 }
 
@@ -1696,10 +1799,11 @@ func (b *RedisBus) fanOutLocally(n Notification, gen int64) {
 		// the same trade for every arm, and stated in full at
 		// ambiguousThrough.
 		//
-		// Still bounded by what THIS instance saw of the old space, and the
-		// epoch remains the actual answer: an opaque token is the only thing
-		// that can say "different sequence" when the numbers cannot. See
-		// redisWatchEpochSuffix.
+		// Still bounded by what THIS instance saw of the old space when the
+		// epoch itself did not rotate (e.g. a stale snapshot restoring the
+		// same generation with a lower sequence). Rotating the generation
+		// separates spaces numerically for every replica, including fresh ones.
+		// See redisWatchEpochSuffix.
 		b.knownFrom = n.ID + 1
 		b.abandonSpaceLocked(b.highWaterID)
 		// The high water mark REBASES onto the new space here, and must:
