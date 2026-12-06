@@ -7,7 +7,7 @@
 }:
 
 let
-  version = "0.18.1";
+  version = "0.23.0";
 
   src = lib.fileset.toSource {
     root = ../.;
