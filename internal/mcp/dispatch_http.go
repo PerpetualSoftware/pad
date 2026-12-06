@@ -625,6 +625,18 @@ func buildRequestErrorResult(cmdKey string, err error) *CallToolResult {
 // dispatch_http_project.go's bulk-update path (PATCH issued
 // directly via buildAuthedRequest + ServeHTTP, bypassing
 // executeRequest's previous scope check).
+// tokenScopeDeniedError is returned by buildAuthedRequest when the caller's
+// token scopes do not allow the synthesized HTTP method. Keeping it typed lets
+// recordJSONRPCError classify a token-scope refusal on resources/read the same
+// way a tool call does (BUG-3894) while preserving the exact error string.
+type tokenScopeDeniedError struct {
+	method string
+}
+
+func (e *tokenScopeDeniedError) Error() string {
+	return fmt.Sprintf("permission_denied: token scope does not permit %s on this resource", e.method)
+}
+
 // tokenScopeDeniedPayload is buildAuthedRequest's scope refusal. That check
 // mirrors the server's own token-scope gate, so it reports what the server
 // would have (BUG-3864): permission_denied with reason token_scope.
@@ -668,7 +680,7 @@ func (d *HTTPHandlerDispatcher) buildAuthedRequest(
 		if d.OnScopeDenied != nil {
 			d.OnScopeDenied(method, urlPath)
 		}
-		return nil, fmt.Errorf("permission_denied: token scope does not permit %s on this resource", method)
+		return nil, &tokenScopeDeniedError{method: method}
 	}
 	// PLAN-1933 DR-4: block the remote MCP write path for an unverified
 	// cloud user. Only mutating methods are gated — the read prefetches

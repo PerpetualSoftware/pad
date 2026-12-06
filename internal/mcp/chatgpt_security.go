@@ -60,7 +60,7 @@ func chatGPTScopeAllowed(ctx context.Context, t ChatGPTTool) bool {
 // a sign-in.
 func chatGPTScopeDenied(ctx context.Context) *CallToolResult {
 	const description = "Pad needs permission to make changes. Reconnect Pad and allow it to edit your workspaces."
-	res := NewErrorResult(ErrorPayload{Code: ErrPermissionDenied, Message: description})
+	res := NewErrorResult(permissionDeniedPayload(description, "token_scope"))
 	meta := padserver.MCPResourceMetadataURLFromContext(ctx)
 	if meta == "" {
 		return res
