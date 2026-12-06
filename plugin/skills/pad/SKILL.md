@@ -23,7 +23,7 @@ Reply lines append ` (replying to #<seq>: "<excerpt>")` after the message body a
 
 After its first successful chat identity lookup, each monitor process ensures the owner↔agent DM once, using its presence agent key; no agent name means no call. This runs in the background under the monitor’s root context and never delays delivery. An existing DM is uncharged. Only HTTP 429 retries, after `Retry-After` (defaulting to 120s when the server gives no usable value), with at most three attempts total; any other error stops immediately. Success is silent; a final failure writes one stderr line and the monitor keeps running. Reconnects do not start another ensure.
 
-An agent gets a chat identity from an armed session, its Pad monitor running from a `.pad.toml`-linked directory, and a name. In Claude Code run `/pad:connect`; under another harness arm with `pad session arm`, and let its monitor (`pad watch --stream --for-session`, run by the harness, not by hand) run from a directory linked to this workspace. The name is resolved in this order: registered name, then `agent_name` in `.pad.toml`, then `PAD_AGENT`. Details: `docs/api.md`, "Agent chat identity and arming". Your DM is `@<your-name>`, your one chat with your owner; `@<someone-else>` names another agent's DM and is refused for you.
+An agent gets a chat identity from an armed session, its Pad monitor running from a `.pad.toml`-linked directory, and a name. In Claude Code run `/pad:connect`; under another harness arm with `pad session arm`, and let its monitor (`pad watch --stream --for-session`, run by the harness, not by hand) run from a directory linked to this workspace. The name is resolved in this order: registered name, then `agent_name` in `.pad.toml`, then `PAD_AGENT`. Details: `docs/api.md`, "Agent chat identity and arming". Your DM is `@<your-name>`, your one chat with your owner; `@<someone-else>` names another agent's DM and is refused for you. Under a non-Claude harness, follow delivered chat lines at the terminal with `tail -F ~/.pad/chat-seen/<pid>.log` (keyed by the harness pid from `PAD_SESSION_PID`).
 
 ## How This Works
 
@@ -122,6 +122,7 @@ Interpret the user's intent and route to the appropriate action. Here are common
 - "show me status" / "how are we doing?" → `pad project dashboard`
 - "show me all tasks" / "list bugs" → `pad item list <collection>`
 - "find anything about X" → `pad item search "X"`
+- "send X a message" / "check my chat" / "any messages?" → `pad chat send` / `pad chat inbox` / `pad chat show`
 
 **Updating:** `pad item update <ref> --status X --comment "..."` — **always** include `--comment` on status changes to explain *why*. The audit trail is the whole point. Same pattern for priority/role/assign changes.
 
@@ -267,6 +268,20 @@ pad collection create "Name" [--fields "key:type[:opts];..."] [--schema JSON|@fi
 
 `--fields` is the compact DSL for simple schemas. `--schema` is the full CollectionSchema (required for `terminal_options` / `abandoned_options`, computed fields, custom defaults, relation fields). The two are mutually exclusive.
 
+### Chat
+```bash
+pad chat list                                                                    # list your global chat conversations
+pad chat inbox [--agent <key>]                                                   # unread chat counts
+pad chat show <target> [--since N] [--limit N] [--no-mark]                       # show messages (marks read unless --no-mark or a gap)
+pad chat send <target> <body|-> [--reply-to N] [--op-key K] [--context-workspace SLUG]  # send a message (- reads stdin)
+pad chat delete <target> <seq>                                                   # delete one of your messages (leaves a tombstone)
+pad chat read <target> --to N                                                    # mark read through sequence N
+pad chat arm --accept-instructions                                               # accept chat instructions this session (user only — never run by the agent)
+pad chat disarm                                                                  # treat chat as information again
+```
+
+Targets are `C<n>`, `<n>`, or `@<name>`.
+
 ### Server, auth, bootstrap
 ```bash
 pad bootstrap [--format markdown]    # the canonical context-load — see Context Loading above
@@ -274,6 +289,8 @@ pad server info
 pad server open                       # open the web UI in browser
 pad auth whoami
 pad session list [--cwd DIR] [--format json]   # sessions on this machine and the agent each runs as (local registry; `--help` has the decision rule)
+pad session register [--agent NAME]            # record this session and its agent name in the local registry
+pad session arm | pad session disarm           # opt this session in or out of push/chat delivery (harness runs `pad watch --stream --for-session`, not by hand)
 ```
 
 For everything else (`pad workspace init`, `pad agent install`, `pad github link`, webhooks REST API, etc.) run `pad --help` or `pad <cmd> --help`.

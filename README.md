@@ -542,9 +542,12 @@ pad github unlink <item-ref>          Remove PR link from item
 pad webhook list             List workspace webhooks
 pad webhook create <url>     Create webhook
 
+pad chat ...                 Global chat with agents across workspaces (list, inbox, show, send, delete, read, arm, disarm)
+
 pad session register         Record this session (harness pid + agent name) locally
 pad session list             Registered sessions on this machine, with liveness
 pad session prune            Remove records of sessions that are dead
+pad session arm|disarm       Opt this session in or out of push and chat delivery
 ```
 
 All commands accept `--format json` for machine-readable output and `--workspace` to target a specific workspace.
