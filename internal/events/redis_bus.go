@@ -303,19 +303,49 @@ func clampGenerationSeed(unix int64) string { return idspace.ClampGenerationSeed
 // — and the client is not told. The token is as durable as Redis replication
 // and no more; this narrows the window rather than closing it.
 var publishScript = redis.NewScript(seqGuardLua + `
--- next_gen returns the next generation for the id space, repairing KEYS[5]
--- in place via SET when it is missing, wrong-typed, non-numeric, or at/above
--- the 32-bit ceiling ARGV[5] (4294967295).
+-- next_gen returns the next generation for the id space: max(current + 1,
+-- seed), where seed is the clamped unix-seconds clock reading in ARGV[3].
 --
--- When KEYS[5] holds a usable generation strictly below ARGV[5], rotation
--- produces max(current + 1, seed) using the clamped unix-seconds seed in
--- ARGV[3]: INCR + GET when current + 1 > seed, else SET to ARGV[3]. When
--- KEYS[5] is missing (initial publish or after FLUSH) or unusable, SET stores
--- ARGV[3] directly so a deployment that was on generation 1 moves to a
--- distinct generation after a FLUSH rather than repeating 1.
+-- WHY A CLOCK SEED AND NOT INCR FROM NOTHING. A FLUSH, or a failover to a
+-- replica without persistence, removes KEYS[5] along with every other key.
+-- Counting up from a missing key would hand a deployment that never rotated
+-- generation 1 again, so composed ids would repeat and a client resuming
+-- across the wipe would be served from the wrong position. The seed moves it
+-- to a new space instead. Receivers never read a clock: one publisher, inside
+-- this atomic script, writes the value and every replica composes from it.
 --
--- REPAIR IS SET, NOT DEL: SET replaces a key of any type atomically.
--- Checking #v <= 10 before tonumber(v) keeps Lua doubles exact.
+-- While KEYS[5] is usable the result is current + 1 or more, so a host clock
+-- that lags or steps backwards cannot lower the generation. Only a missing or
+-- repaired key starts from the seed alone, and two limits remain there: a
+-- second wipe within the same second as the previous seed repeats it, and a
+-- seed below the generation receivers hold is a regression. Receivers detect
+-- a regression rather than merge the two spaces, at the cost of one resync.
+--
+-- THE KEY IS VALIDATED BEFORE INCR, because an INCR against a corrupted key
+-- ABORTS THE SCRIPT after the INCR of KEYS[1] has already advanced the
+-- sequence. Redis does not roll back a script's earlier writes on an error,
+-- so the failure burns an id, repeats on every publish and never heals.
+-- Four ways it aborts, measured against the pinned miniredis:
+--
+--   list  -> WRONGTYPE
+--   hash  -> WRONGTYPE
+--   string 'abc'                 -> ERR value is not an integer or out of range
+--   string '9223372036854775807' -> ERR increment or decrement would overflow
+--
+-- So the type and the value are both checked, on the 32-bit bound the epoch
+-- guard uses: receivers shift the generation left 31 bits into an int64, so
+-- it must fit in 32 bits (at most ARGV[5] = 4294967295). Checking #v <= 10
+-- before tonumber(v) keeps the value far below 2^53, where Lua doubles are
+-- exact. A value at or above ARGV[5] is repaired to the seed rather than
+-- incremented past the guard.
+--
+-- REPAIR IS SET, NOT DEL: SET replaces a key of any type (measured), and a
+-- DEL here was shown removable without any test noticing.
+--
+-- The INCR result is READ BACK rather than stringified: Redis returns an
+-- integer reply to Lua as a double printed with %.14g, and reading the key
+-- keeps the published generation byte-identical to the stored one without
+-- depending on the 32-bit bound.
 local function next_gen()
   local seed = tonumber(ARGV[3])
   local max_gen = tonumber(ARGV[5])

@@ -986,7 +986,10 @@ resume.
   resync once. During a mixed roll, old binaries publish under the numeric
   generation and new replicas compose those IDs, while a resume crossing
   between an old replica (raw IDs) and a new replica (composed IDs) answers
-  `sync_required` rather than skipping. Rollback requires no Redis cleanup.
+  `sync_required` rather than skipping. Until every replica runs the new
+  binary, a counter reset that an old binary publishes across does not rotate
+  the generation, so the pre-upgrade residual applies for the length of the
+  roll. Rollback requires no Redis cleanup.
 - Single-instance installs need nothing.
 
 Single-process deployments (no `PAD_REDIS_URL`) need none of this and ignore
