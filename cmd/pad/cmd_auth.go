@@ -1395,7 +1395,14 @@ func persistAgentSignupClientConfig(base string, fromFlag bool, stderr io.Writer
 		}
 		configSaved = true
 	}
-	resolvesToBase = (persisted.LoadedFromFile || persisted.LoadedFromEnv) &&
+	// Resolve the server the plain next command would reach from this
+	// directory: the saved or env config with the .pad.toml layer on top,
+	// as getConfiguredConfig does without --url. Only when that differs from
+	// base does the hint add --url, which happens only for a --url the user
+	// typed. A .pad.toml URL is never turned into --url: an explicit --url
+	// would send PAD_TOKEN to a server only .pad.toml chose.
+	applyPadTomlOverride(persisted)
+	resolvesToBase = persisted.IsConfigured() &&
 		strings.TrimRight(persisted.BaseURL(), "/") == strings.TrimRight(base, "/")
 	return configSaved, resolvesToBase
 }

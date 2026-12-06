@@ -742,8 +742,14 @@ func TestAuthSignupAgent_PadTomlURLNotPersisted(t *testing.T) {
 				}
 				return
 			}
-			if want := "Next: pad bootstrap --url " + stub.URL + " --workspace claude-workspace"; !strings.Contains(out, want) {
+			// Run from this directory, the plain command reaches the
+			// .pad.toml server; --url would make it an explicit choice and
+			// send PAD_TOKEN there.
+			if want := "Next: pad bootstrap --workspace claude-workspace"; !strings.Contains(out, want) {
 				t.Errorf("output lacks %q:\n%s", want, out)
+			}
+			if strings.Contains(out, "--url") {
+				t.Errorf("Next line carries --url for a .pad.toml server:\n%s", out)
 			}
 		})
 	}
@@ -764,5 +770,28 @@ func TestAgentSignupNextCommand_QuotesUnsafe(t *testing.T) {
 		if got := agentSignupNextCommand(c.base, c.slug, c.resolves); got != c.want {
 			t.Errorf("agentSignupNextCommand(%q, %q, %v) = %q, want %q", c.base, c.slug, c.resolves, got, c.want)
 		}
+	}
+}
+
+// An explicit --url that the global config also names still needs --url in
+// the hint when the directory's .pad.toml points the plain command elsewhere.
+func TestAuthSignupAgent_PadTomlElsewhereKeepsURL(t *testing.T) {
+	stub, home := setupAgentSignupFreshConfig(t)
+	cfgDir := filepath.Join(home, ".pad")
+	if err := os.MkdirAll(cfgDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	initial := []byte("mode = \"remote\"\nurl = \"" + stub.URL + "\"\n")
+	if err := os.WriteFile(filepath.Join(cfgDir, "config.toml"), initial, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	writePadTomlURL(t, "http://127.0.0.1:9")
+	out, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+	if err != nil {
+		t.Fatalf("signup: %v", err)
+	}
+	if want := "Next: pad bootstrap --url " + stub.URL + " --workspace claude-workspace"; !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
 	}
 }
