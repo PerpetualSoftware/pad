@@ -59,10 +59,6 @@ func eligibleAgentClaimer(w http.ResponseWriter, user *models.User) bool {
 		writeError(w, http.StatusForbidden, "account_disabled", "This account is disabled")
 		return false
 	}
-	if !user.IsEmailVerified() {
-		writeEmailNotVerified(w)
-		return false
-	}
 	return true
 }
 func (s *Server) lookupAgentClaim(w http.ResponseWriter, hash string, byCode bool) {
@@ -140,7 +136,7 @@ func (s *Server) handleActivateClaim(w http.ResponseWriter, r *http.Request) {
 	s.invalidateUserAccess(res.UnclaimedUserID)
 	s.invalidateWorkspaceAccess(res.WorkspaceID)
 	s.publishWorkspaceAccessChangedFromRequest(r, res.WorkspaceID, watchevents.AccessGained, user.ID)
-	s.logAuditEvent(models.ActionAgentSignupClaimed, r, auditMeta(map[string]string{"workspace": res.WorkspaceSlug, "via": via, "kept_agent_access": kept, "paused_playbooks": strconv.Itoa(len(res.PausedPlaybookIDs)), "paused_conventions": strconv.Itoa(len(res.PausedConventionIDs)), "collections_reset": strconv.Itoa(res.CollectionsReset)}))
+	s.logAuditEvent(models.ActionAgentSignupClaimed, r, auditMeta(map[string]string{"workspace": res.WorkspaceSlug, "via": via, "kept_agent_access": kept, "claimer_email_verified": strconv.FormatBool(user.IsEmailVerified()), "paused_playbooks": strconv.Itoa(len(res.PausedPlaybookIDs)), "paused_conventions": strconv.Itoa(len(res.PausedConventionIDs)), "collections_reset": strconv.Itoa(res.CollectionsReset)}))
 	if s.metrics != nil && s.metrics.AgentClaimsTotal != nil {
 		s.metrics.AgentClaimsTotal.WithLabelValues(via, kept).Inc()
 	}

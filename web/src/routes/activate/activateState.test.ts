@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activateFailure, activationLoginURL } from './activateState';
+import { activateFailure, activationLoginURL, claimFailure } from './activateState';
 
 describe('activation state', () => {
  it('keeps a prefilled code in the sign-in return URL', () => {
@@ -16,6 +16,27 @@ describe('activation state', () => {
  });
  it('keeps other failures recoverable', () => {
   expect(activateFailure(new Error('Offline'))).toEqual({state:'error',message:'Offline'});
+ });
+});
+
+describe('claim failure', () => {
+ it('gives the claim-link invalid message for code_not_found', () => {
+  expect(claimFailure({ code: 'code_not_found', status: 404 })).toEqual({
+   state: 'code_not_found',
+   message: 'This claim link is no longer valid: it expired, was used, or was replaced by a newer link. Ask your agent for a fresh one.'
+  });
+ });
+ it('defers all other failures to activateFailure', () => {
+  const cases = [
+   { code: 'rate_limited', status: 429 },
+   { code: 'plan_limit_exceeded', message: 'Nothing was claimed.' },
+   { code: 'session_required', status: 401 },
+   { code: 'email_not_verified', status: 403 },
+   new Error('Offline')
+  ];
+  for (const err of cases) {
+   expect(claimFailure(err)).toEqual(activateFailure(err));
+  }
  });
 });
 

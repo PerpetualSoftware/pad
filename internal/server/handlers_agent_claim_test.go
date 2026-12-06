@@ -3,18 +3,21 @@ package server
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/PerpetualSoftware/pad/internal/events"
-	"github.com/PerpetualSoftware/pad/internal/metrics"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/events"
+	"github.com/PerpetualSoftware/pad/internal/metrics"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"github.com/gorilla/websocket"
 )
 
 type agentClaimFixture struct {
@@ -192,7 +195,7 @@ func TestAgentClaim_Uniform404(t *testing.T) {
 	}
 	f.intact(t)
 }
-func TestAgentClaim_UnverifiedClaimer403(t *testing.T) {
+func TestAgentClaim_UnverifiedClaimerSucceeds(t *testing.T) {
 	for _, cloud := range []bool{false, true} {
 		t.Run(map[bool]string{true: "cloud", false: "selfhost"}[cloud], func(t *testing.T) {
 			f := newAgentClaimFixture(t)
@@ -200,14 +203,197 @@ func TestAgentClaim_UnverifiedClaimer403(t *testing.T) {
 			if _, err := f.s.store.DB().Exec(`UPDATE users SET email_verified_at=NULL WHERE id=?`, f.human.ID); err != nil {
 				t.Fatal(err)
 			}
-			for _, action := range []string{"lookup", "claim"} {
-				rr := f.call(action, map[string]string{"claim_token": f.secret})
-				if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
-					t.Fatalf("%s %d %s", action, rr.Code, rr.Body.String())
-				}
+			rr := f.call("lookup", map[string]string{"claim_token": f.secret})
+			if rr.Code != 200 {
+				t.Fatalf("lookup %d %s", rr.Code, rr.Body.String())
 			}
-			f.intact(t)
+			var lookup map[string]any
+			parseJSON(t, rr, &lookup)
+			if lookup["kind"] != "agent_claim" {
+				t.Fatalf("lookup %v", lookup)
+			}
+			rr = f.call("claim", map[string]string{"claim_token": f.secret})
+			if rr.Code != 200 {
+				t.Fatalf("claim %d %s", rr.Code, rr.Body.String())
+			}
+			ws, err := f.s.store.GetWorkspaceByID(f.agent.ws.ID)
+			if err != nil || ws == nil || ws.OwnerID != f.human.ID {
+				t.Fatalf("workspace owner: %+v %v", ws, err)
+			}
+			var signups int
+			if err := f.s.store.DB().QueryRow(`SELECT COUNT(*) FROM agent_signups WHERE user_id=?`, f.agent.user.ID).Scan(&signups); err != nil || signups != 0 {
+				t.Fatalf("agent_signups=%d %v", signups, err)
+			}
+			if agentUser, err := f.s.store.GetUser(f.agent.user.ID); err != nil || agentUser != nil {
+				t.Fatalf("agent user not erased: %+v %v", agentUser, err)
+			}
+			var verifiedAt sql.NullString
+			if err := f.s.store.DB().QueryRow(`SELECT email_verified_at FROM users WHERE id=?`, f.human.ID).Scan(&verifiedAt); err != nil {
+				t.Fatal(err)
+			}
+			if verifiedAt.Valid {
+				t.Fatalf("email_verified_at was set: %q", verifiedAt.String)
+			}
+			human, err := f.s.store.GetUser(f.human.ID)
+			if err != nil || human == nil || human.IsEmailVerified() {
+				t.Fatalf("human verification changed: %+v %v", human, err)
+			}
 		})
+	}
+}
+
+func TestAgentClaim_UnverifiedKeptTokenStaysGated(t *testing.T) {
+	f := newAgentClaimFixture(t)
+	f.s.cloudMode = true
+	if _, err := f.s.store.DB().Exec(`UPDATE users SET email_verified_at=NULL WHERE id=?`, f.human.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr := f.call("claim", map[string]any{"claim_token": f.secret, "keep_agent_access": true})
+	if rr.Code != 200 {
+		t.Fatalf("claim %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doRequestWithBearer(f.s, "POST", f.agent.itemsPath("tasks"), f.agent.token, map[string]any{"title": "Blocked"})
+	if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
+		t.Fatalf("POST item: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doRequestWithBearer(f.s, "GET", f.agent.itemsPath("tasks"), f.agent.token, nil)
+	if rr.Code != 200 {
+		t.Fatalf("GET items: %d %s", rr.Code, rr.Body.String())
+	}
+	rr = doRequestWithBearer(f.s, "PATCH", "/api/v1/workspaces/"+f.agent.ws.Slug, f.agent.token, map[string]any{"name": "Renamed"})
+	if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
+		t.Fatalf("PATCH workspace: %d %s", rr.Code, rr.Body.String())
+	}
+	if err := f.s.store.SetUserEmailVerified(f.human.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr = doRequestWithBearer(f.s, "POST", f.agent.itemsPath("tasks"), f.agent.token, map[string]any{"title": "Allowed after verify"})
+	if rr.Code != 201 {
+		t.Fatalf("POST item after verify: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+func TestAgentClaim_UnverifiedSessionStaysGated(t *testing.T) {
+	f := newAgentClaimFixture(t)
+	f.s.cloudMode = true
+	if _, err := f.s.store.DB().Exec(`UPDATE users SET email_verified_at=NULL WHERE id=?`, f.human.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr := f.call("claim", map[string]any{"claim_token": f.secret})
+	if rr.Code != 200 {
+		t.Fatalf("claim %d %s", rr.Code, rr.Body.String())
+	}
+	for _, tc := range []struct {
+		name string
+		path string
+		body any
+	}{
+		{"item", f.agent.itemsPath("tasks"), map[string]any{"title": "Blocked"}},
+		{"invitation", "/api/v1/workspaces/" + f.agent.ws.Slug + "/members/invite", map[string]any{"email": "other@claim.test", "role": "editor"}},
+		{"share-link", "/api/v1/workspaces/" + f.agent.ws.Slug + "/collections/tasks/share-links", map[string]any{}},
+	} {
+		rr = doRequestWithCookie(f.s, "POST", tc.path, tc.body, f.session)
+		if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
+			t.Fatalf("%s: %d %s", tc.name, rr.Code, rr.Body.String())
+		}
+	}
+}
+
+func TestAgentClaim_UnverifiedKeptTokenCollabRefused(t *testing.T) {
+	srv := testServerWithCollab(t)
+	srv.SetCloudMode("ve-secret")
+	f := newAgentClaimFixtureOn(t, srv)
+	coll, err := srv.store.GetCollectionBySlug(f.agent.ws.ID, "tasks")
+	if err != nil || coll == nil {
+		t.Fatalf("tasks collection: %v", err)
+	}
+	item, err := srv.store.CreateItem(f.agent.ws.ID, coll.ID, models.ItemCreate{Title: "Collab doc", Fields: `{}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.store.DB().Exec(`UPDATE users SET email_verified_at=NULL WHERE id=?`, f.human.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr := f.call("claim", map[string]any{"claim_token": f.secret, "keep_agent_access": true})
+	if rr.Code != 200 {
+		t.Fatalf("claim %d %s", rr.Code, rr.Body.String())
+	}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	u, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsURL := "ws://" + u.Host + "/api/v1/collab/" + item.ID
+	hdr := http.Header{}
+	hdr.Set("Authorization", "Bearer "+f.agent.token)
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	_, resp, err := dialer.Dial(wsURL, hdr)
+	if err == nil {
+		t.Fatal("expected collab dial to fail for unverified kept token")
+	}
+	if resp == nil {
+		t.Fatalf("dial returned no response: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", resp.StatusCode)
+	}
+	var env struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&env)
+	if env.Error.Code != "email_not_verified" {
+		t.Fatalf("expected email_not_verified, got %q", env.Error.Code)
+	}
+}
+
+func TestActivate_UnverifiedCLICodeStillGated(t *testing.T) {
+	s := testServer(t)
+	user := mkUnverifiedUser(t, s, "unverified-cli-gate@test.com")
+	token := loginUser(t, s, user.Email, "correct-horse-battery-staple")
+	d := deviceCreate(t, s)
+	s.cloudMode = true
+
+	for _, action := range []string{"lookup", "approve", "deny"} {
+		rr := deviceCall(s, token, action, d["user_code"])
+		if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
+			t.Fatalf("%s: %d %s", action, rr.Code, rr.Body.String())
+		}
+	}
+
+	const testCSRF = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	rawBodies := []struct {
+		name string
+		body string
+	}{
+		{"empty", ""},
+		{"malformed", "{bad"},
+		{"empty-object", "{}"},
+		{"empty-code", `{"code":""}`},
+		{"both-fields", fmt.Sprintf(`{"code":%q,"claim_token":%q}`, d["user_code"], strings.Repeat("a", 43))},
+	}
+	for _, tc := range rawBodies {
+		s.rateLimiters.Stop()
+		s.rateLimiters = NewRateLimiters()
+		req := httptest.NewRequest("POST", "/api/v1/activate/lookup", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "192.0.2.1:1234"
+		req.AddCookie(&http.Cookie{Name: "pad_session", Value: token})
+		req.AddCookie(&http.Cookie{Name: "pad_csrf", Value: testCSRF})
+		req.Header.Set("X-CSRF-Token", testCSRF)
+		rr := httptest.NewRecorder()
+		s.ServeHTTP(rr, req)
+		if rr.Code != 403 || errorCode(t, rr) != "email_not_verified" {
+			t.Fatalf("%s: %d %s", tc.name, rr.Code, rr.Body.String())
+		}
+	}
+
+	sess, err := s.store.GetCLIAuthSession(d["session_code"])
+	if err != nil || sess == nil || sess.Status != "pending" {
+		t.Fatalf("pending CLI session changed: %+v %v", sess, err)
 	}
 }
 func TestAgentClaim_SharesActivateLimiter(t *testing.T) {
@@ -406,7 +592,7 @@ func TestAgentClaim_AuditAndMetric(t *testing.T) {
 	if err := json.Unmarshal([]byte(meta), &data); err != nil {
 		t.Fatal(err)
 	}
-	if data["workspace"] != f.agent.ws.Slug || data["via"] != "link" || data["kept_agent_access"] != "true" {
+	if data["workspace"] != f.agent.ws.Slug || data["via"] != "link" || data["kept_agent_access"] != "true" || data["claimer_email_verified"] != "true" {
 		t.Fatalf("audit %s", meta)
 	}
 	found := false
@@ -430,6 +616,28 @@ func TestAgentClaim_AuditAndMetric(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("claim metric missing")
+	}
+
+	// Verify claimer_email_verified is false for an unverified claimer.
+	u := newAgentClaimFixture(t)
+	u.s.cloudMode = true
+	if _, err := u.s.store.DB().Exec(`UPDATE users SET email_verified_at=NULL WHERE id=?`, u.human.ID); err != nil {
+		t.Fatal(err)
+	}
+	rr = u.call("claim", map[string]string{"claim_token": u.secret})
+	if rr.Code != 200 {
+		t.Fatalf("unverified claim %d %s", rr.Code, rr.Body.String())
+	}
+	meta = ""
+	if err := u.s.store.DB().QueryRow(`SELECT MAX(metadata) FROM activities WHERE action='agent_signup_claimed' AND user_id=?`, u.human.ID).Scan(&meta); err != nil {
+		t.Fatal(err)
+	}
+	var unvData map[string]any
+	if err := json.Unmarshal([]byte(meta), &unvData); err != nil {
+		t.Fatal(err)
+	}
+	if unvData["claimer_email_verified"] != "false" {
+		t.Fatalf("unverified audit %s", meta)
 	}
 }
 func TestAgentClaim_PausedItemsPublishAfterCommit(t *testing.T) {

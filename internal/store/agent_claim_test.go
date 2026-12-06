@@ -814,6 +814,29 @@ func TestClaimAgentSignup_OverClaimerStorageCap(t *testing.T) {
 	f.intact(t)
 }
 
+func TestClaimAgentSignup_UnverifiedClaimerAllowed(t *testing.T) {
+	f := newClaimFixture(t, testStore(t))
+	f.exec(t, `UPDATE users SET email_verified_at = NULL WHERE id = ?`, f.claimer.ID)
+	res, err := f.s.ClaimAgentSignup(f.input())
+	if err != nil {
+		t.Fatalf("ClaimAgentSignup for unverified claimer: %v", err)
+	}
+	if res.WorkspaceID != f.ws.ID || res.UnclaimedUserID != f.prov.ID {
+		t.Fatalf("unexpected result: %+v", res)
+	}
+	var verifiedAt sql.NullString
+	if err := f.s.db.QueryRow(f.s.q(`SELECT email_verified_at FROM users WHERE id = ?`), f.claimer.ID).Scan(&verifiedAt); err != nil {
+		t.Fatal(err)
+	}
+	if verifiedAt.Valid {
+		t.Fatalf("email_verified_at was modified: %q", verifiedAt.String)
+	}
+	u, err := f.s.GetUser(f.claimer.ID)
+	if err != nil || u == nil || u.IsEmailVerified() {
+		t.Fatalf("claimer verification changed: %+v %v", u, err)
+	}
+}
+
 // claimField reads one top-level field from stored item fields JSON, so
 // assertions hold on both dialects (Postgres jsonb renders with spaces).
 // Numbers are kept as their literal text.
