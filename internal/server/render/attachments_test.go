@@ -3,8 +3,10 @@ package render
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func intp(i int) *int { return &i }
@@ -791,6 +793,312 @@ func TestRenderAttachment_ParityWithTypeScript(t *testing.T) {
 	for _, c := range fx.Missing {
 		if got := RenderAttachmentMissing(c.UUID, c.Alt); got != c.HTML {
 			t.Errorf("missing %s:\n got  %s\n want %s", c.Name, got, c.HTML)
+		}
+	}
+}
+
+func TestAttachmentRefs_BalancedBrackets(t *testing.T) {
+	pdfResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "application/pdf", Filename: uuid + ".pdf", SizeBytes: 1}
+	}
+	imgResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "image/png", Filename: uuid + ".png", SizeBytes: 1}
+	}
+
+	chip := func(resolver AttachmentResolver, uuid, label string) string {
+		return ResolveAttachmentLink("pad-attachment:"+uuid, label, "ws", resolver)
+	}
+	img := func(resolver AttachmentResolver, uuid, alt string) string {
+		return ResolveAttachmentImage("pad-attachment:"+uuid, alt, "ws", resolver)
+	}
+
+	cases := []struct {
+		name         string
+		in           string
+		useImgMeta   bool
+		wantResolved string
+		wantRefs     []string
+	}{
+		{
+			name:         "single inner bracket pair",
+			in:           `[a [b] c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner bracket pair at end",
+			in:           `[outer [inner]](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "outer [inner]"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "deep nesting",
+			in:           `[a [b [c] d] e](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b [c] d] e"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "multiple sibling inner pairs",
+			in:           `[a [b] [c] d](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] [c] d"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "empty inner brackets",
+			in:           `[a [] c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "image with inner brackets",
+			in:           `![a [b] c](pad-attachment:x)`,
+			useImgMeta:   true,
+			wantResolved: img(imgResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "stray leading open bracket",
+			in:           `[stray [a](pad-attachment:x)`,
+			wantResolved: `[stray ` + chip(pdfResolver, "x", "a"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner pair plus escaped close bracket",
+			in:           `[a [b] c\]](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c]"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "escaped open bracket inside label",
+			in:           `[a \[b c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner external link rejects outer attachment link",
+			in:           `[a [b](https://y) c](pad-attachment:x)`,
+			wantResolved: `[a [b](https://y) c](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "deeply nested inner link rejects outer attachment link",
+			in:           `[a [b [c](https://y) d] e](pad-attachment:x)`,
+			wantResolved: `[a [b [c](https://y) d] e](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "nested image keeps inner image and leaves outer literal",
+			in:           `[![i](pad-attachment:a)](pad-attachment:b)`,
+			useImgMeta:   true,
+			wantResolved: `[` + img(imgResolver, "a", "i") + `](pad-attachment:b)`,
+			wantRefs:     []string{"a"},
+		},
+		{
+			name:         "blank line inside inner pair does not match",
+			in:           "[a [b\n\nc] d](pad-attachment:x)",
+			wantResolved: "[a [b\n\nc] d](pad-attachment:x)",
+			wantRefs:     nil,
+		},
+		{
+			name:         "crlf blank line inside inner pair does not match",
+			in:           "[a [b\r\n\r\nc] d](pad-attachment:x)",
+			wantResolved: "[a [b\r\n\r\nc] d](pad-attachment:x)",
+			wantRefs:     nil,
+		},
+		{
+			name:         "single newline inside nested label matches",
+			in:           "[a [b\nc] d](pad-attachment:x)",
+			wantResolved: chip(pdfResolver, "x", "a [b\nc] d"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "escaped outer opener produces no match",
+			in:           `\[a [b] c](pad-attachment:x)`,
+			wantResolved: `\[a [b] c](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "escaped bang renders link chip not image",
+			in:           `\![a [b] c](pad-attachment:x)`,
+			useImgMeta:   true,
+			wantResolved: `\!` + chip(imgResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "unbalanced outer open matches inner pair only",
+			in:           `[a [b c](pad-attachment:x)`,
+			wantResolved: `[a ` + chip(pdfResolver, "x", "b c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "adjacent balanced bracket references",
+			in:           `[a [b]](pad-attachment:x)[c [d]](pad-attachment:y)`,
+			wantResolved: chip(pdfResolver, "x", "a [b]") + chip(pdfResolver, "y", "c [d]"),
+			wantRefs:     []string{"x", "y"},
+		},
+		{
+			name:         "balanced brackets with title suffix",
+			in:           `[a [b] c](pad-attachment:x "Title")`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resolver := pdfResolver
+			if c.useImgMeta {
+				resolver = imgResolver
+			}
+			gotResolved := ResolveAttachmentReferences(c.in, "ws", resolver)
+			if gotResolved != c.wantResolved {
+				t.Errorf("ResolveAttachmentReferences(%q)\n got:  %q\n want: %q", c.in, gotResolved, c.wantResolved)
+			}
+			gotRefs := ExtractAttachmentRefs(c.in)
+			if len(gotRefs) != len(c.wantRefs) {
+				t.Fatalf("ExtractAttachmentRefs(%q) = %v, want %v", c.in, gotRefs, c.wantRefs)
+			}
+			for i := range c.wantRefs {
+				if gotRefs[i] != c.wantRefs[i] {
+					t.Errorf("ExtractAttachmentRefs(%q)[%d] = %q, want %q (full: %v)", c.in, i, gotRefs[i], c.wantRefs[i], gotRefs)
+				}
+			}
+		})
+	}
+}
+
+func TestAttachmentRefs_BalancedBrackets_PerformanceGuard(t *testing.T) {
+	prefix := strings.Repeat("[", 200000)
+	in := prefix + `[a](pad-attachment:x)`
+	gotRefs := ExtractAttachmentRefs(in)
+	if len(gotRefs) != 1 || gotRefs[0] != "x" {
+		t.Fatalf("ExtractAttachmentRefs = %v, want [x]", gotRefs)
+	}
+	pdfResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "application/pdf", Filename: uuid + ".pdf", SizeBytes: 1}
+	}
+	wantResolved := prefix + ResolveAttachmentLink("pad-attachment:x", "a", "ws", pdfResolver)
+	if got := ResolveAttachmentReferences(in, "ws", pdfResolver); got != wantResolved {
+		t.Errorf("ResolveAttachmentReferences did not match expected output (len got=%d, want=%d)", len(got), len(wantResolved))
+	}
+}
+
+// Many bracket pairs whose destinations share one unbroken UUID run: a matcher
+// that rescans the run per pair is quadratic (minutes at this size), a linear
+// one takes milliseconds. The bound fires long before a quadratic run ends.
+func TestAttachmentRefs_SharedDestinationRunIsLinear(t *testing.T) {
+	in := strings.Repeat("[](pad-attachment:x", 20000) // ~380 KB
+	done := make(chan []string, 1)
+	go func() { done <- ExtractAttachmentRefs(in) }()
+	select {
+	case got := <-done:
+		if len(got) != 0 {
+			t.Fatalf("ExtractAttachmentRefs = %d refs, want none (no destination is closed)", len(got))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("ExtractAttachmentRefs did not finish within 10s on shared destination runs (quadratic scan)")
+	}
+
+	// The same shape closed once at the end: the destination grammar lets the
+	// FIRST pair's UUID run to that `)` (a UUID excludes only whitespace and
+	// `)`), so exactly one reference matches and covers the whole input.
+	closed := in + ")"
+	wantUUID := strings.TrimSuffix(strings.TrimPrefix(closed, "[](pad-attachment:"), ")")
+	done2 := make(chan []string, 1)
+	go func() { done2 <- ExtractAttachmentRefs(closed) }()
+	select {
+	case got := <-done2:
+		if len(got) != 1 || got[0] != wantUUID {
+			t.Fatalf("ExtractAttachmentRefs = %d refs, want one whose UUID is the rest of the input", len(got))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("ExtractAttachmentRefs did not finish within 10s on a closed shared run")
+	}
+}
+
+// The destination matcher must accept exactly what the destination grammar
+// `^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)` accepts, with the same end
+// and UUID span.
+func TestMatchAttachmentDest_AgreesWithGrammar(t *testing.T) {
+	grammar := regexp.MustCompile(`^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`)
+	inputs := []string{
+		`(pad-attachment:x)`,
+		`(pad-attachment:x) tail`,
+		`(pad-attachment:)`,
+		`(pad-attachment:x )`,
+		`(pad-attachment:x "t")`,
+		`(pad-attachment:x  	"t")`,
+		"(pad-attachment:x\n\"t\")",
+		"(pad-attachment:x\r\n\"t\")",
+		"(pad-attachment:x\f\"t\")",
+		"(pad-attachment:x\v\"t\")",
+		`(pad-attachment:x "")`,
+		`(pad-attachment:x "t" )`,
+		`(pad-attachment:x "t`,
+		`(pad-attachment:x "t"`,
+		`(pad-attachment:x "a)b")`,
+		`(pad-attachment:x "a"b")`,
+		`(pad-attachment:x t)`,
+		`(pad-attachment:x`,
+		`(pad-attachment:x `,
+		`(pad-attachment:a"b)`,
+		`(pad-attachment:a[b](c)`,
+		`(pad-attachment:x "t")"u")`,
+		`(pad-attachment`,
+		`(pad-attachmentx)`,
+		`pad-attachment:x)`,
+		``,
+	}
+	// Deterministic generated inputs over the characters that matter.
+	alphabet := []byte{'x', ' ', '\t', '\n', '"', ')', '(', 'a', '\v'}
+	state := uint32(1)
+	for n := 0; n < 3000; n++ {
+		var b strings.Builder
+		b.WriteString("(pad-attachment:")
+		size := n % 9
+		for i := 0; i < size; i++ {
+			state = state*1664525 + 1013904223
+			b.WriteByte(alphabet[(state>>16)%uint32(len(alphabet))])
+		}
+		inputs = append(inputs, b.String())
+	}
+	for _, in := range inputs {
+		loc := grammar.FindStringSubmatchIndex(in)
+		idx := newDestIndex(in)
+		end, us, ue, ok := matchAttachmentDest(in, 0, idx)
+		if (loc != nil) != ok {
+			t.Fatalf("%q: grammar match=%v, matcher ok=%v", in, loc != nil, ok)
+		}
+		if !ok {
+			continue
+		}
+		if end != loc[1] || us != loc[2] || ue != loc[3] {
+			t.Fatalf("%q: grammar end=%d uuid=[%d,%d], matcher end=%d uuid=[%d,%d]", in, loc[1], loc[2], loc[3], end, us, ue)
+		}
+	}
+
+	// Several destinations per string share runs, whitespace and quotes, so
+	// the index's forward-only pointers are exercised across occurrences.
+	tokens := []string{"(pad-attachment:", "x", " ", "\t", "\"", ")", "\n", "a", "["}
+	for n := 0; n < 5000; n++ {
+		var b strings.Builder
+		size := 4 + n%14
+		for i := 0; i < size; i++ {
+			state = state*1664525 + 1013904223
+			b.WriteString(tokens[(state>>16)%uint32(len(tokens))])
+		}
+		in := b.String()
+		idx := newDestIndex(in)
+		for at := 0; at < len(in); at++ {
+			loc := grammar.FindStringSubmatchIndex(in[at:])
+			end, us, ue, ok := matchAttachmentDest(in, at, idx)
+			if (loc != nil) != ok {
+				t.Fatalf("%q at %d: grammar match=%v, matcher ok=%v", in, at, loc != nil, ok)
+			}
+			if ok && (end != at+loc[1] || us != at+loc[2] || ue != at+loc[3]) {
+				t.Fatalf("%q at %d: grammar end=%d uuid=[%d,%d], matcher end=%d uuid=[%d,%d]",
+					in, at, at+loc[1], at+loc[2], at+loc[3], end, us, ue)
+			}
 		}
 	}
 }

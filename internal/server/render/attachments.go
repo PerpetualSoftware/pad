@@ -12,8 +12,9 @@ package render
 
 import (
 	"fmt"
+	"math"
 	"net/url"
-	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -320,36 +321,105 @@ func ResolveAttachmentLink(href, text, workspaceSlug string, resolve AttachmentR
 	return RenderAttachmentChip(meta, text, workspaceSlug)
 }
 
-// markdownAttachmentRefRE matches candidate image and link forms of a
-// pad-attachment reference in source markdown:
+// attachmentDestPrefix opens the destination of a pad-attachment reference.
+const attachmentDestPrefix = "(" + attachmentRefPrefix
+
+// isDestSpace reports whether c is in RE2's `\s` class ([\t\n\f\r ]).
+func isDestSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+}
+
+// destIndex holds the destination match for every `(pad-attachment:` in one
+// segment, in ascending position order. Without it, many bracket pairs whose
+// destinations share one long UUID or title run rescan that run once per pair,
+// which is quadratic in the segment length. Memory is per occurrence of the
+// destination prefix, not per input byte.
+type destIndex struct {
+	dests []destMatch
+}
+
+// destMatch is the destination grammar's answer at one `(pad-attachment:`.
+type destMatch struct {
+	at, end, uuidStart, uuidEnd int
+	ok                          bool
+}
+
+// newDestIndex matches every destination in seg in one forward pass. Each
+// answer it needs (end of the UUID run, end of the following whitespace, next
+// quote) is nondecreasing across occurrences in position order, so three
+// pointers that only move forward find them all in linear time.
+func newDestIndex(seg string) *destIndex {
+	n := len(seg)
+	idx := &destIndex{dests: make([]destMatch, 0, strings.Count(seg, attachmentDestPrefix))}
+	runPtr, spacePtr, quotePtr := 0, 0, 0
+	for from := 0; from < n; {
+		k := strings.Index(seg[from:], attachmentDestPrefix)
+		if k < 0 {
+			break
+		}
+		at := from + k
+		from = at + 1
+		d := destMatch{at: at}
+		us := at + len(attachmentDestPrefix)
+
+		// UUID: a non-empty run without whitespace or `)`.
+		if runPtr < us {
+			runPtr = us
+		}
+		for runPtr < n && !isDestSpace(seg[runPtr]) && seg[runPtr] != ')' {
+			runPtr++
+		}
+		ue := runPtr
+		switch {
+		case ue == us || ue == n:
+			// no UUID, or no closing `)`
+		case seg[ue] == ')':
+			d.end, d.uuidStart, d.uuidEnd, d.ok = ue+1, us, ue, true
+		default:
+			// seg[ue] is whitespace: only a quoted title, then `)`, may follow.
+			if spacePtr < ue {
+				spacePtr = ue
+			}
+			for spacePtr < n && isDestSpace(seg[spacePtr]) {
+				spacePtr++
+			}
+			q := spacePtr
+			if q < n && seg[q] == '"' {
+				if quotePtr < q+1 {
+					quotePtr = q + 1
+				}
+				for quotePtr < n && seg[quotePtr] != '"' {
+					quotePtr++
+				}
+				closeQ := quotePtr
+				if closeQ+1 < n && seg[closeQ+1] == ')' {
+					d.end, d.uuidStart, d.uuidEnd, d.ok = closeQ+2, us, ue, true
+				}
+			}
+		}
+		idx.dests = append(idx.dests, d)
+	}
+	return idx
+}
+
+// matchAttachmentDest reports the destination of a pad-attachment reference
+// starting at seg[i], which must be the `(` right after a label's closing `]`:
 //
-//	![alt](pad-attachment:UUID)
-//	[text](pad-attachment:UUID)
+//	(pad-attachment:UUID)
+//	(pad-attachment:UUID "optional title")
 //
-// The leading `!?` captures whether the candidate is an image or a link.
-// The label group allows empty labels (common for images such as
-// `![](pad-attachment:UUID)`), accepts backslash escape sequences (`\]`,
-// `\[`, `\\`, etc.), and excludes unescaped `[` so an earlier stray bracket
-// cannot be pulled into a later reference's label. Captured escapes are
-// unwound in unescapeMarkdownText before reaching the render helpers.
-// The destination UUID rejects whitespace and `)`, and an optional quoted
-// `" title"` suffix after whitespace is accepted and ignored.
-//
-// Two additional boundary rules cannot be expressed with lookaround in this
-// regular expression and are enforced by findAttachmentRefMatches:
-//
-//  1. Opening escapes: a `[` preceded by an odd number of consecutive
-//     backslashes is literal text, not a link opener. A `!` preceded by an
-//     odd number of consecutive backslashes stays literal text and the
-//     reference downgrades to the link form starting at `[`.
-//  2. Blank lines: a label cannot cross a blank line (a newline, optional
-//     spaces or tabs, and another newline); a single newline inside a label
-//     remains allowed.
-//
-// References inside fenced code blocks are skipped by splitCodeFences.
-var markdownAttachmentRefRE = regexp.MustCompile(
-	`(!?)\[((?:\\.|[^[\]\\])*)\]\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
-)
+// It accepts exactly the grammar `\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`:
+// the UUID is a non-empty run without whitespace or `)`, and an optional quoted
+// title after whitespace is accepted and ignored. It returns the end of the
+// destination (after `)`) and the UUID span, by binary search in idx.
+func matchAttachmentDest(seg string, i int, idx *destIndex) (end, uuidStart, uuidEnd int, ok bool) {
+	j := sort.Search(len(idx.dests), func(k int) bool { return idx.dests[k].at >= i })
+	if j == len(idx.dests) || idx.dests[j].at != i || !idx.dests[j].ok {
+		return 0, 0, 0, false
+	}
+	d := idx.dests[j]
+	return d.end, d.uuidStart, d.uuidEnd, true
+}
 
 // attachmentRefMatch represents a validated pad-attachment reference within a
 // non-fenced markdown chunk.
@@ -359,6 +429,17 @@ type attachmentRefMatch struct {
 	isImage bool
 	label   string
 	uuid    string
+}
+
+// The pairing stack holds one uint32 per unclosed `[`: its position, with
+// innerLinkBit set once a pair closed inside it is followed by `(` (so it
+// cannot be a reference). Positions fit in 31 bits: larger segments are skipped.
+const innerLinkBit = uint32(1) << 31
+
+// labelSpan is a closed `[...]` pair followed by `(` with no inner link: the
+// only pairs that can open a reference.
+type labelSpan struct {
+	open, close int32
 }
 
 // countPrecedingBackslashes returns the length of the consecutive backslash
@@ -371,9 +452,49 @@ func countPrecedingBackslashes(s string, idx int) int {
 	return n
 }
 
-// hasBlankLine reports whether s contains a blank line: a newline, zero or
-// more spaces or tabs, and another newline (handling both LF and CRLF).
-func hasBlankLine(s string) bool {
+// findAttachmentRefMatches returns all valid pad-attachment references in a
+// non-fenced markdown chunk:
+//
+//	![alt](pad-attachment:UUID)
+//	[text](pad-attachment:UUID)
+//
+// Labels may be empty (e.g. `![](pad-attachment:UUID)`), contain backslash
+// escapes (`\]`, `\[`, `\\`, etc.), span single newlines, and contain
+// arbitrarily nested balanced `[...]` pairs (matching marked 18.2.1's inline
+// parser). Captured escapes stay raw in attachmentRefMatch.label and are
+// unwound in unescapeMarkdownText by the callers.
+//
+// The scanner runs in linear time, plus one binary search per candidate:
+//
+//  1. Paragraph segments: s is split at blank lines (a newline, optional
+//     spaces or tabs, optional `\r`, and another newline) so no label crosses
+//     a blank line.
+//  2. Bracket pairing: within each segment, a single left-to-right stack pass
+//     pairs unescaped `[` and `]` (a backslash escapes the next byte, so any
+//     `[` preceded by an odd run of backslashes is treated as literal text).
+//     Unmatched brackets pair with nothing.
+//  3. Candidate acceptance: a paired `[...]` is a candidate when `(` follows
+//     its close and no pair strictly inside it (open < o2 && c2 < close) has
+//     `(` at c2+1; only candidates are kept, so memory grows with them, not
+//     with every bracket. Candidates are walked in ascending order, skipping
+//     any inside an already-accepted match, and accepted when
+//     matchAttachmentDest matches at close+1 (one forward pass per segment
+//     builds every destination answer; each lookup is a binary search). Rejecting
+//     any inner pair followed by `(` mirrors CommonMark's "a link cannot
+//     contain a link" rule and deliberately also rejects a nested image such
+//     as `[![i](pad-attachment:a)](pad-attachment:b)`, so the inner image is
+//     matched while the outer stays literal and extraction never loses the
+//     inner attachment ID.
+//  4. Opening escapes: an immediately preceding `!` promotes the match to an
+//     image starting at `!`, unless that `!` is preceded by an odd run of
+//     backslashes (in which case `!` stays literal text and the reference is
+//     the link form starting at `[`).
+//
+// References inside fenced code blocks are skipped by splitCodeFences.
+// Inline code spans inside labels are not skipped.
+func findAttachmentRefMatches(s string) []attachmentRefMatch {
+	var matches []attachmentRefMatch
+	segStart := 0
 	for i := 0; i < len(s); i++ {
 		if s[i] != '\n' {
 			continue
@@ -386,58 +507,93 @@ func hasBlankLine(s string) bool {
 			j++
 		}
 		if j < len(s) && s[j] == '\n' {
-			return true
+			if segStart < i {
+				matches = appendSegmentAttachmentRefMatches(matches, s, segStart, i)
+			}
+			segStart = j + 1
+			i = j
+			continue
 		}
 		i = j - 1
 	}
-	return false
+	if segStart < len(s) {
+		matches = appendSegmentAttachmentRefMatches(matches, s, segStart, len(s))
+	}
+	return matches
 }
 
-// findAttachmentRefMatches returns all valid pad-attachment references in a
-// non-fenced markdown chunk, enforcing opening-escape and blank-line boundary
-// rules without consuming preceding characters.
-func findAttachmentRefMatches(s string) []attachmentRefMatch {
-	var matches []attachmentRefMatch
-	for pos := 0; pos < len(s); {
-		loc := markdownAttachmentRefRE.FindStringSubmatchIndex(s[pos:])
-		if loc == nil {
-			break
-		}
-		fullStart := pos + loc[0]
-		fullEnd := pos + loc[1]
-		bangStart, bangEnd := pos+loc[2], pos+loc[3]
-		labelStart, labelEnd := pos+loc[4], pos+loc[5]
-		uuidStart, uuidEnd := pos+loc[6], pos+loc[7]
+func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, segStart, segEnd int) []attachmentRefMatch {
+	seg := s[segStart:segEnd]
+	if !strings.Contains(seg, attachmentRefPrefix) {
+		return matches
+	}
 
-		isImage := bangEnd > bangStart
-		matchStart := fullStart
-		if isImage {
-			if countPrecedingBackslashes(s, fullStart)%2 == 1 {
-				// Escaped `!` stays literal text; the reference starts at `[`
-				// as a link rather than an image.
-				isImage = false
-				matchStart = fullStart + 1
+	if len(seg) > math.MaxInt32 {
+		return matches
+	}
+
+	// One pairing pass. Only pairs that can open a reference are kept. Such a
+	// pair holds no other kept pair (an inner pair followed by `(` marks every
+	// enclosing pair), so kept labels are disjoint and closing order is also
+	// opening order.
+	// Each slice is allocated once at its exact upper bound, so bracket-heavy
+	// input costs one 4-byte stack slot per `[` and no regrowth.
+	spans := make([]labelSpan, 0, strings.Count(seg, "]("))
+	stack := make([]uint32, 0, strings.Count(seg, "["))
+	for i := 0; i < len(seg); i++ {
+		switch seg[i] {
+		case '\\':
+			i++
+		case '[':
+			stack = append(stack, uint32(i))
+		case ']':
+			if len(stack) == 0 {
+				continue
 			}
-		} else if countPrecedingBackslashes(s, fullStart)%2 == 1 {
-			// Escaped `[` is literal text; advance past the label and continue.
-			pos = uuidStart
+			top := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			innerLink := top&innerLinkBit != 0
+			followedByParen := i+1 < len(seg) && seg[i+1] == '('
+			if followedByParen && !innerLink {
+				spans = append(spans, labelSpan{open: int32(top), close: int32(i)})
+			}
+			if len(stack) > 0 && (innerLink || followedByParen) {
+				stack[len(stack)-1] |= innerLinkBit
+			}
+		}
+	}
+
+	acceptedEnd := 0
+	var dest *destIndex // built on the first candidate destination
+	for _, sp := range spans {
+		open, closeIdx := int(sp.open), int(sp.close)
+		if open < acceptedEnd {
+			continue
+		}
+		destStart := closeIdx + 1
+		if dest == nil {
+			dest = newDestIndex(seg)
+		}
+		end, uuidStart, uuidEnd, ok := matchAttachmentDest(seg, destStart, dest)
+		if !ok {
 			continue
 		}
 
-		label := s[labelStart:labelEnd]
-		if hasBlankLine(label) {
-			pos = uuidStart
-			continue
+		isImage := false
+		matchStart := open
+		if open > 0 && seg[open-1] == '!' && countPrecedingBackslashes(seg, open-1)%2 == 0 {
+			isImage = true
+			matchStart = open - 1
 		}
 
 		matches = append(matches, attachmentRefMatch{
-			start:   matchStart,
-			end:     fullEnd,
+			start:   segStart + matchStart,
+			end:     segStart + end,
 			isImage: isImage,
-			label:   label,
-			uuid:    strings.TrimSpace(s[uuidStart:uuidEnd]),
+			label:   seg[open+1 : closeIdx],
+			uuid:    strings.TrimSpace(seg[uuidStart:uuidEnd]),
 		})
-		pos = fullEnd
+		acceptedEnd = end
 	}
 	return matches
 }
