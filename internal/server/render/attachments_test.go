@@ -514,6 +514,212 @@ func TestExtractAttachmentRefs_None(t *testing.T) {
 	}
 }
 
+func TestResolveAttachmentReferences_LabelBoundaries(t *testing.T) {
+	resolver := func(uuid string) *AttachmentMeta {
+		switch uuid {
+		case "img-1":
+			return &AttachmentMeta{ID: "img-1", MimeType: "image/png", Filename: "a.png", SizeBytes: 1}
+		case "doc-1":
+			return &AttachmentMeta{ID: "doc-1", MimeType: "application/pdf", Filename: "doc.pdf", SizeBytes: 1}
+		}
+		return nil
+	}
+
+	linkChipImg1 := ResolveAttachmentLink("pad-attachment:img-1", "a", "ws", resolver)
+
+	cases := []struct {
+		name          string
+		in            string
+		wantExact     string
+		wantPrefix    string
+		wantSubs      []string
+		wantNotSubs   []string
+		wantAttrCount int
+	}{
+		{
+			name:        "stray bracket",
+			in:          `a [b [l](pad-attachment:doc-1)`,
+			wantPrefix:  `a [b `,
+			wantSubs:    []string{`class="file-chip"`, `data-attachment-id="doc-1"`, `<bdi>l</bdi>`},
+			wantNotSubs: []string{`<bdi>b [l</bdi>`},
+		},
+		{
+			name:        "two stray brackets on earlier lines",
+			in:          "[ x\n[y [l](pad-attachment:doc-1)",
+			wantPrefix:  "[ x\n[y ",
+			wantSubs:    []string{`class="file-chip"`, `data-attachment-id="doc-1"`, `<bdi>l</bdi>`},
+			wantNotSubs: []string{`<bdi> x`, `<bdi>y [l</bdi>`},
+		},
+		{
+			name:        "blank line",
+			in:          "[one\n\ntwo](pad-attachment:doc-1)",
+			wantExact:   "[one\n\ntwo](pad-attachment:doc-1)",
+			wantNotSubs: []string{`class="file-chip"`, `data-attachment-id=`},
+		},
+		{
+			name:        "blank line with spaces",
+			in:          "[one\n  \ntwo](pad-attachment:doc-1)",
+			wantExact:   "[one\n  \ntwo](pad-attachment:doc-1)",
+			wantNotSubs: []string{`class="file-chip"`, `data-attachment-id=`},
+		},
+		{
+			name:     "single newline allowed",
+			in:       "[one\ntwo](pad-attachment:doc-1)",
+			wantSubs: []string{`class="file-chip"`, `data-attachment-id="doc-1"`, "<bdi>one\ntwo</bdi>"},
+		},
+		{
+			name:        "escaped open bracket",
+			in:          `\[l](pad-attachment:doc-1)`,
+			wantExact:   `\[l](pad-attachment:doc-1)`,
+			wantNotSubs: []string{`class="file-chip"`, `data-attachment-id=`},
+		},
+		{
+			name:       "escaped backslash then real bracket",
+			in:         `\\[l](pad-attachment:doc-1)`,
+			wantPrefix: `\\`,
+			wantSubs:   []string{`class="file-chip"`, `data-attachment-id="doc-1"`, `<bdi>l</bdi>`},
+		},
+		{
+			name:        "three backslashes",
+			in:          `\\\[l](pad-attachment:doc-1)`,
+			wantExact:   `\\\[l](pad-attachment:doc-1)`,
+			wantNotSubs: []string{`class="file-chip"`, `data-attachment-id=`},
+		},
+		{
+			name:        "escaped bang",
+			in:          `\![a](pad-attachment:img-1)`,
+			wantExact:   `\!` + linkChipImg1,
+			wantPrefix:  `\!`,
+			wantSubs:    []string{`class="file-chip"`, `data-attachment-id="img-1"`, `<bdi>a</bdi>`},
+			wantNotSubs: []string{`<img`},
+		},
+		{
+			name:        "escaped backslash then real bang",
+			in:          `\\![a](pad-attachment:img-1)`,
+			wantPrefix:  `\\<img `,
+			wantSubs:    []string{`<img `, `data-attachment-id="img-1"`, `alt="a"`},
+			wantNotSubs: []string{`class="file-chip"`},
+		},
+		{
+			name:        "empty image alt still works",
+			in:          `![](pad-attachment:img-1)`,
+			wantSubs:    []string{`<img `, `data-attachment-id="img-1"`},
+			wantNotSubs: []string{`class="file-chip"`},
+		},
+		{
+			name:          "adjacent references",
+			in:            `[a](pad-attachment:doc-1)[b](pad-attachment:img-1)`,
+			wantSubs:      []string{`data-attachment-id="doc-1"`, `data-attachment-id="img-1"`, `<bdi>a</bdi>`, `<bdi>b</bdi>`},
+			wantNotSubs:   []string{`<img`},
+			wantAttrCount: 2,
+		},
+		{
+			name:          "two references separated by one character",
+			in:            `[a](pad-attachment:doc-1)x[b](pad-attachment:img-1)`,
+			wantSubs:      []string{`</a>x<a class="file-chip"`, `data-attachment-id="doc-1"`, `data-attachment-id="img-1"`},
+			wantNotSubs:   []string{`<img`},
+			wantAttrCount: 2,
+		},
+		{
+			name:       "reference at start of text",
+			in:         `[a](pad-attachment:doc-1)`,
+			wantPrefix: `<a class="file-chip"`,
+			wantSubs:   []string{`data-attachment-id="doc-1"`, `<bdi>a</bdi>`},
+		},
+		{
+			name:       "reference after one character",
+			in:         `x[a](pad-attachment:doc-1)`,
+			wantPrefix: `x<a class="file-chip"`,
+			wantSubs:   []string{`data-attachment-id="doc-1"`, `<bdi>a</bdi>`},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ResolveAttachmentReferences(c.in, "ws", resolver)
+			if c.wantExact != "" && got != c.wantExact {
+				t.Errorf("got %q, want %q", got, c.wantExact)
+			}
+			if c.wantPrefix != "" && !strings.HasPrefix(got, c.wantPrefix) {
+				t.Errorf("expected prefix %q in: %q", c.wantPrefix, got)
+			}
+			for _, s := range c.wantSubs {
+				if !strings.Contains(got, s) {
+					t.Errorf("missing %q in: %q", s, got)
+				}
+			}
+			for _, s := range c.wantNotSubs {
+				if strings.Contains(got, s) {
+					t.Errorf("unexpected %q in: %q", s, got)
+				}
+			}
+			if c.wantAttrCount > 0 {
+				if n := strings.Count(got, `data-attachment-id=`); n != c.wantAttrCount {
+					t.Errorf("data-attachment-id= count = %d, want %d in: %q", n, c.wantAttrCount, got)
+				}
+			}
+		})
+	}
+}
+
+func TestExtractAttachmentRefs_LabelBoundaries(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want []string
+	}{
+		{
+			name: "stray bracket",
+			in:   `a [b [l](pad-attachment:doc-1)`,
+			want: []string{"doc-1"},
+		},
+		{
+			name: "blank line",
+			in:   "[one\n\ntwo](pad-attachment:doc-1)",
+			want: nil,
+		},
+		{
+			name: "escaped open bracket",
+			in:   `\[l](pad-attachment:doc-1)`,
+			want: nil,
+		},
+		{
+			name: "escaped backslash then real bracket",
+			in:   `\\[l](pad-attachment:doc-1)`,
+			want: []string{"doc-1"},
+		},
+		{
+			name: "three backslashes",
+			in:   `\\\[l](pad-attachment:doc-1)`,
+			want: nil,
+		},
+		{
+			name: "escaped bang",
+			in:   `\![a](pad-attachment:img-1)`,
+			want: []string{"img-1"},
+		},
+		{
+			name: "adjacent references",
+			in:   `[a](pad-attachment:doc-1)[b](pad-attachment:img-1)`,
+			want: []string{"doc-1", "img-1"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := ExtractAttachmentRefs(c.in)
+			if len(got) != len(c.want) {
+				t.Fatalf("ExtractAttachmentRefs(%q) = %v, want %v", c.in, got, c.want)
+			}
+			for i := range c.want {
+				if got[i] != c.want[i] {
+					t.Errorf("ExtractAttachmentRefs(%q)[%d] = %q, want %q (full: %v)", c.in, i, got[i], c.want[i], got)
+				}
+			}
+		})
+	}
+}
+
 // attachmentParityFixture is shared with web/src/lib/markdown/fileChipParity.test.ts:
 // the Go and TS renderers must emit byte-identical chips, images and missing
 // placeholders (TASK-4195).
