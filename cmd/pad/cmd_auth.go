@@ -1297,8 +1297,10 @@ The server must have agent signup switched on; otherwise it answers 404.`,
 				})
 			}
 
+			configSaved, resolvesToBase := persistAgentSignupClientConfig(base, os.Stderr)
+
 			if formatFlag == "json" {
-				out, err := agentSignupJSON(res)
+				out, err := agentSignupJSON(res, configSaved)
 				if err != nil {
 					return err
 				}
@@ -1310,7 +1312,7 @@ The server must have agent signup switched on; otherwise it answers 404.`,
 			fmt.Printf("Workspace:   %s (%s)\n", res.Workspace.Slug, res.Workspace.URL)
 			printAgentClaim(res.Claim)
 			fmt.Printf("\n%s\n\n", res.Directive)
-			fmt.Printf("Next: pad bootstrap --workspace %s\n", res.Workspace.Slug)
+			fmt.Printf("Next: %s\n", agentSignupNextCommand(base, res.Workspace.Slug, resolvesToBase))
 			return nil
 		},
 	}
@@ -1358,9 +1360,54 @@ func printAgentClaim(c cli.AgentClaim) {
 	fmt.Printf("Expires:     %s unless claimed\n", c.ExpiresAt)
 }
 
+// saveAgentSignupConfigFile persists cfg to disk; package var so tests can
+// exercise save-failure handling without depending on directory permissions.
+var saveAgentSignupConfigFile = func(cfg *config.Config) error {
+	return cfg.Save()
+}
+
+// persistAgentSignupClientConfig writes a client config pointing at base when
+// no config file or environment config exists yet. Existing file or env config
+// is left untouched, and a failure to save prints one warning line to stderr
+// rather than failing the signup.
+func persistAgentSignupClientConfig(base string, stderr io.Writer) (configSaved bool, resolvesToBase bool) {
+	persisted, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
+		return false, false
+	}
+	if !persisted.LoadedFromFile && !persisted.LoadedFromEnv {
+		values, err := configureValuesForBaseURL(base)
+		if err != nil {
+			fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
+			return false, false
+		}
+		if err := applyConfigureValues(persisted, &values); err != nil {
+			fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
+			return false, false
+		}
+		if err := saveAgentSignupConfigFile(persisted); err != nil {
+			fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
+			return false, false
+		}
+		configSaved = true
+	}
+	resolvesToBase = (persisted.LoadedFromFile || persisted.LoadedFromEnv) &&
+		strings.TrimRight(persisted.BaseURL(), "/") == strings.TrimRight(base, "/")
+	return configSaved, resolvesToBase
+}
+
+func agentSignupNextCommand(base, workspaceSlug string, resolvesToBase bool) string {
+	if resolvesToBase {
+		return fmt.Sprintf("pad bootstrap --workspace %s", workspaceSlug)
+	}
+	return fmt.Sprintf("pad bootstrap --url %s --workspace %s", strings.TrimRight(base, "/"), workspaceSlug)
+}
+
 // agentSignupJSON is the signup answer for --format json: everything but
-// the token (top-level and inside mcp.header), plus credentials_saved.
-func agentSignupJSON(res *cli.AgentSignupResult) (map[string]any, error) {
+// the token (top-level and inside mcp.header), plus credentials_saved and
+// config_saved.
+func agentSignupJSON(res *cli.AgentSignupResult, configSaved bool) (map[string]any, error) {
 	raw, err := json.Marshal(res)
 	if err != nil {
 		return nil, err
@@ -1374,6 +1421,7 @@ func agentSignupJSON(res *cli.AgentSignupResult) (map[string]any, error) {
 		delete(m, "header")
 	}
 	out["credentials_saved"] = true
+	out["config_saved"] = configSaved
 	return out, nil
 }
 

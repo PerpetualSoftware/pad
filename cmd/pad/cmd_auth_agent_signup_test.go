@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
+	"github.com/PerpetualSoftware/pad/internal/config"
 )
 
 const agentSignupTestToken = "pad_agentsignuptesttoken0123456789"
@@ -122,10 +124,38 @@ func readSavedCreds(t *testing.T, base string) *cli.Credentials {
 func setupAgentSignupEnv(t *testing.T) (*agentSignupStub, string) {
 	t.Helper()
 	home := setTempHomeMain(t)
+	for _, k := range []string{"PAD_DATA_DIR", "PAD_DB_PATH", "PAD_HOST", "PAD_PORT", "PAD_CLOUD"} {
+		t.Setenv(k, "")
+	}
 	stub := newAgentSignupStub(t)
 	t.Setenv("PAD_URL", stub.URL)
 	t.Setenv("PAD_TOKEN", "")
 	return stub, home
+}
+
+func setupAgentSignupFreshConfig(t *testing.T) (*agentSignupStub, string) {
+	t.Helper()
+	home := setTempHomeMain(t)
+	for _, k := range []string{
+		"PAD_DATA_DIR", "PAD_DB_PATH",
+		"PAD_MODE", "PAD_HOST", "PAD_PORT", "PAD_URL", "PAD_CLOUD",
+		"PAD_TOKEN",
+	} {
+		t.Setenv(k, "")
+	}
+	prevURL := urlFlag
+	urlFlag = ""
+	t.Cleanup(func() { urlFlag = prevURL })
+	stub := newAgentSignupStub(t)
+	return stub, home
+}
+
+func runAgentSignupWithURL(t *testing.T, format, serverURL string, args ...string) (string, string, error) {
+	t.Helper()
+	prev := urlFlag
+	urlFlag = serverURL
+	defer func() { urlFlag = prev }()
+	return runAgentSignup(t, format, args...)
 }
 
 func TestAuthSignupAgent_SavesTokenPrintsClaim(t *testing.T) {
@@ -326,5 +356,359 @@ func TestAuthClaimLink_RateLimitedMarker(t *testing.T) {
 	writeRootStructuredError(&buf, err)
 	if !strings.Contains(buf.String(), `"code":"rate_limited"`) {
 		t.Errorf("root marker for the 429 = %q", buf.String())
+	}
+}
+
+func TestAuthSignupAgent_FreshConfigSavesClientConfig(t *testing.T) {
+	t.Run("table", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		out, stderr, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("unexpected stderr: %q", stderr)
+		}
+		cfgPath := filepath.Join(home, ".pad", "config.toml")
+		if _, err := os.Stat(cfgPath); err != nil {
+			t.Fatalf("expected config file at %s: %v", cfgPath, err)
+		}
+		loaded, err := config.Load()
+		if err != nil {
+			t.Fatalf("config.Load: %v", err)
+		}
+		if !loaded.LoadedFromFile || !loaded.IsConfigured() {
+			t.Fatalf("reloaded config not configured from file: LoadedFromFile=%v IsConfigured=%v", loaded.LoadedFromFile, loaded.IsConfigured())
+		}
+		if loaded.Mode != config.ModeRemote {
+			t.Errorf("mode = %q, want %q", loaded.Mode, config.ModeRemote)
+		}
+		if loaded.URL != stub.URL || loaded.BaseURL() != stub.URL {
+			t.Errorf("url=%q baseURL=%q, want %q", loaded.URL, loaded.BaseURL(), stub.URL)
+		}
+		// Follow-up command without --url resolves through getConfiguredConfig.
+		nextCfg := getConfiguredConfig()
+		if !nextCfg.IsConfigured() || nextCfg.BaseURL() != stub.URL {
+			t.Errorf("getConfiguredConfig() IsConfigured=%v BaseURL=%q, want true and %q", nextCfg.IsConfigured(), nextCfg.BaseURL(), stub.URL)
+		}
+		if !strings.Contains(out, "Next: pad bootstrap --workspace claude-workspace") {
+			t.Errorf("output lacks plain Next line:\n%s", out)
+		}
+		if strings.Contains(out, "--url") {
+			t.Errorf("Next line unexpectedly carries --url:\n%s", out)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		out, stderr, err := runAgentSignupWithURL(t, "json", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("unexpected stderr: %q", stderr)
+		}
+		if strings.Contains(out, agentSignupTestToken) {
+			t.Fatalf("JSON output carries the token:\n%s", out)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %v\n%s", err, out)
+		}
+		if got["credentials_saved"] != true {
+			t.Errorf("credentials_saved = %v, want true", got["credentials_saved"])
+		}
+		if got["config_saved"] != true {
+			t.Errorf("config_saved = %v, want true", got["config_saved"])
+		}
+		if _, err := os.Stat(filepath.Join(home, ".pad", "config.toml")); err != nil {
+			t.Fatalf("expected config.toml: %v", err)
+		}
+	})
+}
+
+func TestAuthSignupAgent_ExistingConfigUnchanged(t *testing.T) {
+	initial := []byte("mode = \"remote\"\nurl = \"https://other.example.com\"\n")
+
+	t.Run("table", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		cfgDir := filepath.Join(home, ".pad")
+		if err := os.MkdirAll(cfgDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		cfgPath := filepath.Join(cfgDir, "config.toml")
+		if err := os.WriteFile(cfgPath, initial, 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		out, stderr, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("unexpected stderr: %q", stderr)
+		}
+		gotBytes, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(gotBytes) != string(initial) {
+			t.Errorf("config.toml modified:\ngot:\n%s\nwant:\n%s", gotBytes, initial)
+		}
+		wantNext := "Next: pad bootstrap --url " + stub.URL + " --workspace claude-workspace"
+		if !strings.Contains(out, wantNext) {
+			t.Errorf("output lacks %q:\n%s", wantNext, out)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		cfgDir := filepath.Join(home, ".pad")
+		if err := os.MkdirAll(cfgDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		cfgPath := filepath.Join(cfgDir, "config.toml")
+		if err := os.WriteFile(cfgPath, initial, 0600); err != nil {
+			t.Fatal(err)
+		}
+
+		out, stderr, err := runAgentSignupWithURL(t, "json", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if stderr != "" {
+			t.Errorf("unexpected stderr: %q", stderr)
+		}
+		gotBytes, err := os.ReadFile(cfgPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(gotBytes) != string(initial) {
+			t.Errorf("config.toml modified:\ngot:\n%s\nwant:\n%s", gotBytes, initial)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %v\n%s", err, out)
+		}
+		if got["credentials_saved"] != true {
+			t.Errorf("credentials_saved = %v, want true", got["credentials_saved"])
+		}
+		if got["config_saved"] != false {
+			t.Errorf("config_saved = %v, want false", got["config_saved"])
+		}
+	})
+}
+
+func TestAuthSignupAgent_EnvConfigWritesNoFile(t *testing.T) {
+	t.Run("table", func(t *testing.T) {
+		_, home := setupAgentSignupEnv(t)
+		out, _, err := runAgentSignup(t, "table", "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".pad", "config.toml")); !os.IsNotExist(err) {
+			t.Errorf("config.toml should not be written when PAD_URL is set (stat err = %v)", err)
+		}
+		if !strings.Contains(out, "Next: pad bootstrap --workspace claude-workspace") {
+			t.Errorf("output lacks plain Next line:\n%s", out)
+		}
+		if strings.Contains(out, "--url") {
+			t.Errorf("Next line unexpectedly carries --url:\n%s", out)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		_, home := setupAgentSignupEnv(t)
+		out, _, err := runAgentSignup(t, "json", "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".pad", "config.toml")); !os.IsNotExist(err) {
+			t.Errorf("config.toml should not be written when PAD_URL is set (stat err = %v)", err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %v\n%s", err, out)
+		}
+		if got["credentials_saved"] != true {
+			t.Errorf("credentials_saved = %v, want true", got["credentials_saved"])
+		}
+		if got["config_saved"] != false {
+			t.Errorf("config_saved = %v, want false", got["config_saved"])
+		}
+	})
+}
+
+func TestAuthSignupAgent_PreviewAndRefusalsWriteNoConfig(t *testing.T) {
+	assertNoConfig := func(t *testing.T, home string) {
+		t.Helper()
+		if _, err := os.Stat(filepath.Join(home, ".pad", "config.toml")); !os.IsNotExist(err) {
+			t.Errorf("config.toml unexpectedly exists (stat err = %v)", err)
+		}
+	}
+
+	t.Run("preview without accept-terms", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		_, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude")
+		if err == nil || !strings.Contains(err.Error(), "--accept-terms") {
+			t.Fatalf("err = %v, want one naming --accept-terms", err)
+		}
+		assertNoConfig(t, home)
+		if readSavedCreds(t, stub.URL) != nil {
+			t.Error("credentials saved on preview")
+		}
+		if _, err := os.Stat(filepath.Join(home, ".pad", "credentials.json")); !os.IsNotExist(err) {
+			t.Errorf("credentials.json unexpectedly exists (stat err = %v)", err)
+		}
+	})
+
+	t.Run("missing --agent", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		_, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--name", "Claude", "--accept-terms")
+		if err == nil {
+			t.Fatal("expected error without --agent")
+		}
+		assertNoConfig(t, home)
+	})
+
+	t.Run("missing --name", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		_, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--accept-terms")
+		if err == nil {
+			t.Fatal("expected error without --name")
+		}
+		assertNoConfig(t, home)
+	})
+
+	t.Run("disabled server 404", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		stub.off = true
+		_, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err == nil {
+			t.Fatal("expected error on 404")
+		}
+		assertNoConfig(t, home)
+	})
+
+	t.Run("existing credentials refused", func(t *testing.T) {
+		stub, home := setupAgentSignupFreshConfig(t)
+		writeCredStore(t, home, stub.URL, "padsess_existing")
+		_, _, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err == nil || !strings.Contains(err.Error(), "logout") {
+			t.Fatalf("err = %v, want refusal naming logout", err)
+		}
+		assertNoConfig(t, home)
+	})
+}
+
+func TestAuthSignupAgent_ConfigSaveFailureWarnsAndContinues(t *testing.T) {
+	injectFailure := func(t *testing.T) {
+		t.Helper()
+		prev := saveAgentSignupConfigFile
+		saveAgentSignupConfigFile = func(*config.Config) error {
+			return errors.New("disk full")
+		}
+		t.Cleanup(func() { saveAgentSignupConfigFile = prev })
+	}
+
+	t.Run("table", func(t *testing.T) {
+		stub, _ := setupAgentSignupFreshConfig(t)
+		injectFailure(t)
+
+		out, stderr, err := runAgentSignupWithURL(t, "table", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup failed on config save error: %v", err)
+		}
+		if c := readSavedCreds(t, stub.URL); c == nil || c.Token != agentSignupTestToken {
+			t.Fatalf("credentials not saved: %+v", c)
+		}
+		lines := strings.Split(strings.TrimRight(stderr, "\n"), "\n")
+		if len(lines) != 1 || !strings.Contains(lines[0], "pad auth configure") {
+			t.Errorf("stderr = %q, want one warning line naming pad auth configure", stderr)
+		}
+		wantNext := "Next: pad bootstrap --url " + stub.URL + " --workspace claude-workspace"
+		if !strings.Contains(out, wantNext) {
+			t.Errorf("output lacks %q:\n%s", wantNext, out)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		stub, _ := setupAgentSignupFreshConfig(t)
+		injectFailure(t)
+
+		out, stderr, err := runAgentSignupWithURL(t, "json", stub.URL, "--agent", "--name", "Claude", "--accept-terms")
+		if err != nil {
+			t.Fatalf("signup failed on config save error: %v", err)
+		}
+		if strings.Contains(out, agentSignupTestToken) {
+			t.Fatalf("JSON output carries the token:\n%s", out)
+		}
+		lines := strings.Split(strings.TrimRight(stderr, "\n"), "\n")
+		if len(lines) != 1 || !strings.Contains(lines[0], "pad auth configure") {
+			t.Errorf("stderr = %q, want one warning line naming pad auth configure", stderr)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %v\n%s", err, out)
+		}
+		if got["credentials_saved"] != true {
+			t.Errorf("credentials_saved = %v, want true", got["credentials_saved"])
+		}
+		if got["config_saved"] != false {
+			t.Errorf("config_saved = %v, want false", got["config_saved"])
+		}
+	})
+}
+
+func TestAuthSignupConfigureValuesForBaseURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		base     string
+		wantMode string
+		wantURL  string
+	}{
+		{
+			name:     "cloud exact",
+			base:     config.CloudBaseURL,
+			wantMode: config.ModeCloud,
+			wantURL:  config.CloudBaseURL,
+		},
+		{
+			name:     "cloud with trailing slash",
+			base:     config.CloudBaseURL + "/",
+			wantMode: config.ModeCloud,
+			wantURL:  config.CloudBaseURL,
+		},
+		{
+			name:     "remote host",
+			base:     "https://pad.example.com",
+			wantMode: config.ModeRemote,
+			wantURL:  "https://pad.example.com",
+		},
+		{
+			name:     "remote with trailing slash",
+			base:     "http://127.0.0.1:7777/",
+			wantMode: config.ModeRemote,
+			wantURL:  "http://127.0.0.1:7777",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			values, err := configureValuesForBaseURL(tc.base)
+			if err != nil {
+				t.Fatalf("configureValuesForBaseURL(%q): %v", tc.base, err)
+			}
+			if values.Mode != tc.wantMode {
+				t.Errorf("values.Mode = %q, want %q", values.Mode, tc.wantMode)
+			}
+			cfg := config.DefaultConfig()
+			if err := applyConfigureValues(cfg, &values); err != nil {
+				t.Fatalf("applyConfigureValues: %v", err)
+			}
+			if cfg.Mode != tc.wantMode || cfg.URL != tc.wantURL {
+				t.Errorf("applied mode=%q url=%q, want mode=%q url=%q", cfg.Mode, cfg.URL, tc.wantMode, tc.wantURL)
+			}
+		})
 	}
 }
