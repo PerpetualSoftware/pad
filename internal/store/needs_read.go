@@ -187,9 +187,9 @@ func (s *Store) NeedsCandidateItems(workspaceID string, scope CatchUpScope, p Ne
 		if len(a.Values) == 0 || !isValidFieldKey(a.Key) {
 			continue
 		}
-		// The declared spelling matches exactly, so a value with a non-ASCII
-		// capital is found on SQLite too, whose LOWER folds ASCII only; the
-		// lowered form catches case variants (all of them on Postgres).
+		// The declared spelling matches exactly; the lowered form catches
+		// case variants, non-ASCII ones included (LowerText folds Unicode on
+		// both dialects).
 		val := "TRIM(" + s.dialect.JSONExtractText("i.fields", a.Key) + ")"
 		src = append(src, "(i.collection_id = ? AND ("+val+" IN ("+placeholders(len(a.Values))+") OR "+s.dialect.LowerText(val)+" IN ("+placeholders(len(a.Values))+")))")
 		args = append(args, a.CollectionID)

@@ -452,7 +452,7 @@ func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkS
 		SELECT id FROM items
 		WHERE workspace_id = ?
 		  AND deleted_at IS NULL
-		  AND LOWER(title) = LOWER(?)`+restrict+`
+		  AND `+s.dialect.LowerText("title")+` = `+s.dialect.LowerText("?")+``+restrict+`
 		LIMIT 1
 	`), append([]any{workspaceID, title}, scopeArgs...)...).Scan(&id)
 	if err == nil {
@@ -484,7 +484,7 @@ func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkS
 		WHERE i.workspace_id = ?
 		  AND c.slug = ?
 		  AND i.deleted_at IS NULL
-		  AND LOWER(i.title) = LOWER(?)`+restrictI+`
+		  AND `+s.dialect.LowerText("i.title")+` = `+s.dialect.LowerText("?")+``+restrictI+`
 		LIMIT 1
 	`), append([]any{workspaceID, collSlug, titleRest}, scopeArgs...)...).Scan(&id)
 	if err != nil {

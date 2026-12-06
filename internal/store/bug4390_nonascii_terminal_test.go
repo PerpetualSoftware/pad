@@ -201,3 +201,26 @@ func TestBUG4390PadLowerSQL(t *testing.T) {
 		}
 	}
 }
+
+// TestBUG4390WikiTitleNonASCIICase: a title link resolves case-insensitively
+// for non-ASCII letters, both when the target exists at write time (the
+// resolver) and when it is created afterwards (the broken-link heal), so
+// the two paths agree.
+func TestBUG4390WikiTitleNonASCIICase(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "Test")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+
+	existing := createTestItem(t, s, ws.ID, col.ID, "Цели Проекта", "")
+	createTestItem(t, s, ws.ID, col.ID, "Source A", "See [[цели проекта]] for the plan.")
+	if got, _ := s.GetBacklinks(existing.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true}); len(got) != 1 {
+		t.Errorf("resolver: expected 1 backlink for a non-ASCII case variant, got %d", len(got))
+	}
+
+	createTestItem(t, s, ws.ID, col.ID, "Source B", "See [[ОБЗОР ЗАДАЧ]] later.")
+	later := createTestItem(t, s, ws.ID, col.ID, "Обзор задач", "")
+	if got, _ := s.GetBacklinks(later.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true}); len(got) != 1 {
+		t.Errorf("heal: expected 1 backlink for a non-ASCII case variant, got %d", len(got))
+	}
+}
