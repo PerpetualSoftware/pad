@@ -385,10 +385,16 @@ type Runner struct {
 	// A field rather than the global so a test can read its own lines.
 	logger *slog.Logger
 
+	// now is a TEST-ONLY seam, nil in production (meaning time.Now).
+	now func() time.Time
+
 	// mu guards unrecorded: outcomes decided by Evaluate whose store write
-	// failed, held in-process so the next claim of the same (generation,
-	// attempts) replays the write instead of re-asking the provider (BUG-4030).
-	// Lazily initialised so a zero-value Runner works.
+	// failed, held in-process so the next claim of the same row instance
+	// (enqueued_at, generation, attempts) replays the write instead of
+	// re-asking the provider (BUG-4030). Entries expire after
+	// unrecordedOutcomeTTL without a replay (refreshed when a replay write
+	// fails again), and expired entries are pruned on lookup and before the
+	// cap check. Lazily initialised so a zero-value Runner works.
 	mu         sync.Mutex
 	unrecorded map[jobKey]unrecordedOutcome
 }
@@ -399,10 +405,23 @@ type jobKey struct {
 }
 
 type unrecordedOutcome struct {
+	enqueuedAt string
 	generation int64
 	attempts   int
 	drop       bool
 	cause      error
+	touched    time.Time
+}
+
+func (e unrecordedOutcome) expired(now time.Time) bool {
+	return now.Sub(e.touched) > unrecordedOutcomeTTL
+}
+
+func (r *Runner) clock() time.Time {
+	if r.now != nil {
+		return r.now()
+	}
+	return time.Now()
 }
 
 // SetUsageObserver installs fn, called after every provider call with the
@@ -995,8 +1014,13 @@ const (
 	// call per owed job per hour until the provider is back.
 	decisionRetryCap = time.Hour
 	// maxUnrecordedOutcomes caps the per-runner memo of decided-but-unrecorded
-	// outcomes (BUG-4030). When full, new entries are refused without evicting.
+	// outcomes (BUG-4030). Expired entries are pruned first; when still full,
+	// new entries are refused without evicting live ones.
 	maxUnrecordedOutcomes = 256
+	// unrecordedOutcomeTTL bounds how long an unrecorded outcome stays in the
+	// memo without a replay before expiring, so orphaned entries for rows this
+	// runner never claims again cannot accumulate and wedge the cap.
+	unrecordedOutcomeTTL = time.Hour
 )
 
 // isPermanentFailure reports whether a failed evaluation says something about
@@ -1058,23 +1082,29 @@ func (r *Runner) RunOnce(ctx context.Context, runnerID string, limit int, lease 
 	return n, nil
 }
 
-func (r *Runner) lookupUnrecordedOutcome(key jobKey, generation int64, attempts int) (unrecordedOutcome, bool) {
+func (r *Runner) lookupUnrecordedOutcome(key jobKey, enqueuedAt string, generation int64, attempts int) (unrecordedOutcome, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.unrecorded[key]
 	if !ok {
 		return unrecordedOutcome{}, false
 	}
-	if entry.generation == generation && entry.attempts == attempts {
-		return entry, true
+	if entry.expired(r.clock()) || entry.enqueuedAt != enqueuedAt || entry.generation != generation || entry.attempts != attempts {
+		delete(r.unrecorded, key)
+		return unrecordedOutcome{}, false
 	}
-	delete(r.unrecorded, key)
-	return unrecordedOutcome{}, false
+	return entry, true
 }
 
 func (r *Runner) memoUnrecordedOutcome(key jobKey, outcome unrecordedOutcome) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	now := r.clock()
+	for k, e := range r.unrecorded {
+		if e.expired(now) {
+			delete(r.unrecorded, k)
+		}
+	}
 	if _, exists := r.unrecorded[key]; !exists && len(r.unrecorded) >= maxUnrecordedOutcomes {
 		slog.Warn("unrecorded decision outcome memo full; outcome not cached",
 			"item_id", key.itemID, "question_set", key.questionSet)
@@ -1083,20 +1113,32 @@ func (r *Runner) memoUnrecordedOutcome(key jobKey, outcome unrecordedOutcome) {
 	if r.unrecorded == nil {
 		r.unrecorded = make(map[jobKey]unrecordedOutcome)
 	}
+	outcome.touched = now
 	r.unrecorded[key] = outcome
 }
 
-func (r *Runner) deleteUnrecordedOutcome(key jobKey, generation int64, attempts int) {
+func (r *Runner) touchUnrecordedOutcome(key jobKey, enqueuedAt string, generation int64, attempts int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if entry, ok := r.unrecorded[key]; ok && entry.generation == generation && entry.attempts == attempts {
+	if entry, ok := r.unrecorded[key]; ok &&
+		entry.enqueuedAt == enqueuedAt && entry.generation == generation && entry.attempts == attempts {
+		entry.touched = r.clock()
+		r.unrecorded[key] = entry
+	}
+}
+
+func (r *Runner) deleteUnrecordedOutcome(key jobKey, enqueuedAt string, generation int64, attempts int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if entry, ok := r.unrecorded[key]; ok &&
+		entry.enqueuedAt == enqueuedAt && entry.generation == generation && entry.attempts == attempts {
 		delete(r.unrecorded, key)
 	}
 }
 
 func (r *Runner) runJob(ctx context.Context, j store.DecisionJob) {
 	key := jobKey{itemID: j.ItemID, questionSet: j.QuestionSet}
-	if entry, ok := r.lookupUnrecordedOutcome(key, j.Generation, j.Attempts); ok {
+	if entry, ok := r.lookupUnrecordedOutcome(key, j.EnqueuedAt, j.Generation, j.Attempts); ok {
 		var serr error
 		if entry.drop {
 			serr = r.store.DropDecisionJob(j)
@@ -1104,8 +1146,9 @@ func (r *Runner) runJob(ctx context.Context, j store.DecisionJob) {
 			serr = r.store.FailDecisionJob(j, entry.cause, decisionBackoff(j.Attempts))
 		}
 		if serr == nil {
-			r.deleteUnrecordedOutcome(key, entry.generation, entry.attempts)
+			r.deleteUnrecordedOutcome(key, entry.enqueuedAt, entry.generation, entry.attempts)
 		} else {
+			r.touchUnrecordedOutcome(key, entry.enqueuedAt, entry.generation, entry.attempts)
 			slog.Error("decision job outcome not recorded",
 				"item_id", j.ItemID, "question_set", j.QuestionSet, "replayed", true, "error", serr)
 		}
@@ -1147,17 +1190,22 @@ func (r *Runner) runJob(ctx context.Context, j store.DecisionJob) {
 		// FailDecisionJob already falls back to a fixed message when only the
 		// text is refused (BUG-4022), so a failure is counted either way. When
 		// the store still refuses the failure or an exhausted permanent drop,
-		// memoise the verdict on the runner so the next claim of the same
-		// (generation, attempts) replays the write instead of re-asking the
-		// provider (BUG-4030). The memo is per process — a restart or another
-		// replica may ask once more, a bounded cost — and capped at
-		// maxUnrecordedOutcomes. CompleteDecisionJob and the no-call drops
-		// (ErrItemGone, ErrUnknownSet, ErrSetNotApplicable) are not memoised:
-		// re-running them costs no provider call (HasItemDecisionsAtState
-		// short-circuits a completed state, and those drops return before any
-		// send).
+		// memoise the verdict on the runner so the next claim of the same row
+		// instance (enqueued_at, generation, attempts) replays the write
+		// instead of re-asking the provider (BUG-4030). Matching enqueued_at
+		// ensures a deleted and re-enqueued row (which restarts at generation
+		// 1, attempts 0) never inherits an earlier row's outcome. Entries
+		// expire after unrecordedOutcomeTTL without a replay (pruned on lookup
+		// and before the cap check) so orphaned entries cannot wedge the memo.
+		// The memo is per process — a restart or another replica may ask once
+		// more, a bounded cost — and capped at maxUnrecordedOutcomes.
+		// CompleteDecisionJob and the no-call drops (ErrItemGone,
+		// ErrUnknownSet, ErrSetNotApplicable) are not memoised: re-running
+		// them costs no provider call (HasItemDecisionsAtState short-circuits
+		// a completed state, and those drops return before any send).
 		if memo {
 			r.memoUnrecordedOutcome(key, unrecordedOutcome{
+				enqueuedAt: j.EnqueuedAt,
 				generation: j.Generation,
 				attempts:   j.Attempts,
 				drop:       drop,
