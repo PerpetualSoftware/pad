@@ -420,30 +420,21 @@ reading the metrics below, and for anyone writing a third-party consumer:
   tracking with a heartbeat that makes the threshold answerable — see *Half-open
   connection detection*, which covers both buses.
 
-  **Resumes across a watch counter restart** (BUG-2743, BUG-2728): when the
-  watch counter restarts — evicted under `maxmemory`, lost to a `FLUSHDB`,
-  restored from a stale snapshot, with or without the epoch rotating — the old
-  and new ID spaces overlap, and a `Last-Event-ID` inside that overlap cannot
-  be attributed to either. An instance that saw the restart now REFUSES every
-  resume from a cursor at or below the old space's high-water mark, as it last
-  saw it, answering `sync_required`. Before this it served them, handing an
-  old-space client new-space notifications as though they followed its cursor,
-  and a cursor equal to the new space's first ID was told it was caught up.
-  The price is that a client genuinely in the NEW space is refused too, on
-  EVERY reconnect until the new space climbs past the old peak or the instance
-  restarts (the boundary is held in memory): each refusal retires its cursor,
-  and the IDs it receives next are still at or below the peak. The activity
-  stream declines this loop on an epoch change; the watch stream accepts it on
-  every arm, because a missed watch notification cannot be recovered. For
-  `pad watch --stream`, the
-  only watch-stream client today, a resync clears its cursor, keeps the
-  connection and fetches nothing, and prints a `PAD (resync)` line so the
-  agent reading it knows to re-check. Two limits remain: the boundary is what THIS
-  instance saw of the old space, so a replica that joined late knows a lower
-  peak, and one that never saw the old space knows none — the cursor carries
-  no epoch, so nothing local can do better. Rotating the epoch (see *Event
-  ID-space migration*) is still what makes a deliberate counter reset
-  unambiguous.
+  **Resumes across a watch counter restart**: the watch stream composes each
+  client-visible notification ID from a clock-seeded 32-bit numeric generation
+  stored in `watchevents_epoch` (`gen<<31 | n`) and rotates the generation
+  whenever the sequence counter restarts at `1` (eviction under `maxmemory`,
+  `FLUSHDB`, or rollover at `2147483647`). Old and new spaces are therefore
+  numerically disjoint, and an old-space `Last-Event-ID` is refused with
+  `sync_required` on every replica — including fresh replicas that never saw
+  the old space. For `pad watch --stream`, a resync clears its cursor, keeps
+  the connection and fetches nothing, and prints a `PAD (resync)` line so the
+  agent reading it knows to re-check. During a rolling upgrade from a legacy
+  UUID epoch (or on a same-epoch counter reset without a generation change),
+  an instance that saw the reset still refuses cursors at or below the old
+  space's observed high-water mark (`ambiguousThrough`); see *Client resume
+  cursors across counter resets* below for the remaining same-epoch
+  stale-snapshot residual and the `FLUSH` caveat shared by both buses.
 
   A RECONNECTING client is largely covered on the watch stream anyway, because
   a resume consults the shared counter rather than local state alone. Not
@@ -535,7 +526,7 @@ Alert on these instead:
 | `pad_watchevents_midstream_resyncs_total` | Watch-stream subscribers told MID-STREAM that they missed notifications, on a connection that stayed open. New in BUG-2730 |
 | `pad_watchevents_notifications_missed_total` | How many notifications those gaps spanned |
 | `pad_watchevents_notifications_dropped_total` | Received but not delivered to a local subscriber — that connection's buffer was full. Since BUG-2730 that subscriber is told (`sync_required`, mid-stream) rather than silently under-served, so a rise here produces a rise in `pad_watchevents_midstream_resyncs_total`, one client at a time |
-| `pad_watchevents_sequence_resets_total` | Watch replay coverage dropped, by reason. `epoch_change` — the watch epoch token changed, so the IDs now come from a different sequence; the token is an opaque UUID here, not a numeric generation. `counter_backward` — an ID arrived at or below the high-water mark with the epoch unchanged. (This label was spelled `counter_backwards` while BUG-2739 was in development. If you are reading a dashboard that uses the plural, it was built against an unreleased build — see the note below.) `subscription_resumed` — a pub/sub connection dropped and re-subscribed, so whatever was published during the outage never arrived; expect these during a Redis failover and expect them to stop afterwards. `undecodable_message` — a message on the watch channel could not be parsed. The instance cannot tell whether that was a notification it should have had or something foreign, and it stops vouching because it cannot tell; expect zero, and suspect a namespace collision. `idle_timeout` — the subscription received nothing at all (no notification, no heartbeat, no subscription confirmation) for longer than the idle timeout, so this instance stopped vouching for its buffer and attempted to replace the connection — attempted, because the resubscribe can fail, in which case a later pass tries again and this counter has already moved; it means the socket stopped PROVING it works, not that notifications were observed going missing, and it is structurally never emitted on watch-heartbeat phase 1. Unlike the activity stream's twin it needs no companion counter, because `dropCoverage` here replaces the buffer and reports unconditionally rather than only when one existed. The first two mean the ID space changed under this instance. `subscription_resumed` means it did not and something demonstrably went missing. `undecodable_message` means neither is established — only that coverage can no longer be proved. Each also announces to the watch subscribers connected at that moment, so each moves `pad_watchevents_midstream_resyncs_total` by AT MOST one per such subscriber — at most, because the signal is capacity-1 and coalescing, so a second cause firing before a client has acted on the first adds no announcement. For the same reason the announcement counter is not a ratio against this one in aggregate: it also counts gaps and slow-subscriber drops, and only a reset observed in isolation, against idle clients, lets you read the fan-out off these two counters |
+| `pad_watchevents_sequence_resets_total` | Watch replay coverage dropped, by reason. `epoch_change` — the watch generation epoch changed, so the IDs now come from a different numeric ID space (`gen<<31 | n`, clock-seeded from unix seconds); legacy UUID epochs from older binaries convert to a numeric generation on the first publish from a new binary. `counter_backward` — an ID arrived at or below the high-water mark with the epoch unchanged. (This label was spelled `counter_backwards` while BUG-2739 was in development. If you are reading a dashboard that uses the plural, it was built against an unreleased build — see the note below.) `subscription_resumed` — a pub/sub connection dropped and re-subscribed, so whatever was published during the outage never arrived; expect these during a Redis failover and expect them to stop afterwards. `undecodable_message` — a message on the watch channel could not be parsed. The instance cannot tell whether that was a notification it should have had or something foreign, and it stops vouching because it cannot tell; expect zero, and suspect a namespace collision. `idle_timeout` — the subscription received nothing at all (no notification, no heartbeat, no subscription confirmation) for longer than the idle timeout, so this instance stopped vouching for its buffer and attempted to replace the connection — attempted, because the resubscribe can fail, in which case a later pass tries again and this counter has already moved; it means the socket stopped PROVING it works, not that notifications were observed going missing, and it is structurally never emitted on watch-heartbeat phase 1. Unlike the activity stream's twin it needs no companion counter, because `dropCoverage` here replaces the buffer and reports unconditionally rather than only when one existed. The first two mean the ID space changed under this instance. `subscription_resumed` means it did not and something demonstrably went missing. `undecodable_message` means neither is established — only that coverage can no longer be proved. Each also announces to the watch subscribers connected at that moment, so each moves `pad_watchevents_midstream_resyncs_total` by AT MOST one per such subscriber — at most, because the signal is capacity-1 and coalescing, so a second cause firing before a client has acted on the first adds no announcement. For the same reason the announcement counter is not a ratio against this one in aggregate: it also counts gaps and slow-subscriber drops, and only a reset observed in isolation, against idle clients, lets you read the fan-out off these two counters |
 | `pad_watchevents_receive_loop_exits_total` | Non-zero outside shutdown means an instance publishes but receives nothing |
 | `pad_event_resume_gaps_total` | The ACTIVITY stream's (`/api/v1/events`) twin of the watch resume counter above. **Expect a step around a deploy, with the RATE settling back to baseline** (the counter itself only ever increases) — each instance starts with no replay coverage, so an early resume against a workspace it has not seen yet is a warranted resync. It counts RESUMES, not clients: a deploy with no reconnects does not move it at all, and a client that reconnects several times is counted several times. A rate that does not settle is the thing to alert on |
 | `pad_event_midstream_resyncs_total` | Activity-stream subscribers told MID-STREAM that they missed events, on a connection that stayed open. New in BUG-2730, and the counter to watch when judging whether that fix is costing more resyncs than it is worth. It counts ANNOUNCEMENTS, not causes and not distinct clients: a reset that drops buffers moves it once per live subscriber (and that ratio against `pad_event_sequence_resets_total` is the fan-out); a burst of drops on ONE connection moves it once, because signals coalesce and are rate-limited per connection; and a coverage loss on a workspace with no buffer yet moves it while every cause counter stays flat, because there was no coverage to end but the subscribers still have a hole |
@@ -940,27 +931,71 @@ workspace, so if other workspaces carry the counter past the straggler's value
 first, nothing fires and the dead-space ID stays in that workspace's buffer.
 The window ends once every replica publishes the epoch form.
 
-**Client resume cursors across counter resets.** With the epoch form on
-(`PAD_EVENTS_PUBLISH_EPOCH` unset or `true`), the client-visible SSE event ID
-is the Redis generation shifted left 31 bits OR'd with the sequence counter
-(`gen<<31 | n`). Because each counter reset or rollover advances the
-generation, a client reconnecting with a `Last-Event-ID` from an earlier ID
-space sits outside the new buffer's numeric range and is refused
-(`sync_required` so the client resyncs) instead of being served from the wrong
-position. With every replica opted out (`PAD_EVENTS_PUBLISH_EPOCH=false`), IDs
-stay raw and an old-space cursor whose number the new counter has already
-reached remains indistinguishable to a resume.
+**Client resume cursors across counter resets (both buses).** Both Redis
+buses — the activity stream (`/api/v1/events`) when `PAD_EVENTS_PUBLISH_EPOCH`
+is unset or `true`, and the watch stream (`/api/v1/events/stream`)
+unconditionally — compose each client-visible SSE ID as the Redis generation
+shifted left 31 bits OR'd with the sequence counter (`gen<<31 | n`). Composed
+event and watch-stream IDs are **19-digit numbers** (around `3.8e18`, well
+above JavaScript's `Number.MAX_SAFE_INTEGER`); clients must treat them as
+opaque strings rather than parsing them as floating-point numbers.
 
-**Upgrade note for composed IDs.** Multi-instance Redis deployments must have
-every replica on v0.22.0 or later with the epoch form on
-(`PAD_EVENTS_PUBLISH_EPOCH` unset or `true`) before any replica runs this
-release — or every replica opted out (`PAD_EVENTS_PUBLISH_EPOCH=false`). During
-a rolling upgrade onto this release, a resuming API client may receive one
-`sync_required` per reconnect that crosses between an old replica (raw IDs) and
-a new replica (composed IDs). If `<namespace>event_seq` is already at or above
-`2147483647`, the first publish from a new binary rolls it over to `1` in the
-next generation, costing one round of resyncs. Single-instance installs need
-nothing.
+Each counter reset, rollover at `2147483647`, or Redis `FLUSH` moves to a
+different numeric generation because the publish script seeds generations from
+wall-clock unix seconds (`max(current+1, seed)` when a usable generation key
+exists, `seed` when the key is missing or unusable). A client reconnecting with
+a `Last-Event-ID` from an earlier ID space therefore sits outside the new
+buffer's numeric range and is refused (`sync_required` so the client resyncs)
+even on a fresh replica, instead of being served from the wrong position. Two
+residuals apply to both buses:
+
+- **A `FLUSH` that lands on the lost generation's second.** A full `FLUSH`
+  (or a failover that loses all keys) wipes the stored generation key, so the
+  first publish afterwards takes the current unix second as the generation.
+  That repeats the lost generation, and old cursors can overlap new IDs, when
+  the current second equals it. The lost generation is not always the second
+  of the last rotation: rotations take `current+1`, so several within one
+  second run the generation ahead of the clock, and a wipe in any later second
+  the generation had already reached repeats it. A clock behind the lost
+  generation gives a lower generation, which receivers treat as a change of
+  space rather than a continuation.
+- **Same-epoch stale snapshot.** Restoring Redis from a stale snapshot that
+  brings back the **same** generation with a lower sequence counter leaves both
+  spaces under the identical generation. Replicas that already observed the
+  higher sequence catch it through `counter_backward` and refuse cursors at or
+  below what they saw, but a fresh replica that never saw the higher sequence
+  cannot distinguish an old-space cursor in that overlap from a live one.
+
+On the activity stream, with every replica opted out
+(`PAD_EVENTS_PUBLISH_EPOCH=false`), IDs stay raw and an old-space cursor whose
+number the new counter has already reached remains indistinguishable to a
+resume.
+
+**Upgrade note for composed IDs.**
+
+- *Activity stream:* multi-instance Redis deployments must have every replica
+  on v0.22.0 or later with the epoch form on (`PAD_EVENTS_PUBLISH_EPOCH` unset
+  or `true`) before any replica runs this release — or every replica opted out
+  (`PAD_EVENTS_PUBLISH_EPOCH=false`). During a rolling upgrade onto this
+  release, a resuming API client may receive one `sync_required` per reconnect
+  that crosses between an old replica (raw IDs) and a new replica (composed
+  IDs). If `<namespace>event_seq` is already at or above `2147483647`, the
+  first publish from a new binary rolls it over to `1` in the next generation,
+  costing one round of resyncs.
+- *Watch stream:* multi-instance Redis deployments can roll in any order.
+  Before rolling, check that `GET <namespace>watchevents_seq` is strictly below
+  `2147483647` (if it is already at or above `2147483647`, the first publish
+  from a new binary rolls it over to `1` in the next generation). The first
+  publish from a new binary converts `<namespace>watchevents_epoch` from a
+  legacy UUID to a numeric generation, causing connected watch clients to
+  resync once. During a mixed roll, old binaries publish under the numeric
+  generation and new replicas compose those IDs, while a resume crossing
+  between an old replica (raw IDs) and a new replica (composed IDs) answers
+  `sync_required` rather than skipping. Until every replica runs the new
+  binary, a counter reset that an old binary publishes across does not rotate
+  the generation, so the pre-upgrade residual applies for the length of the
+  roll. Rollback requires no Redis cleanup.
+- Single-instance installs need nothing.
 
 Single-process deployments (no `PAD_REDIS_URL`) need none of this and ignore
 the variable: that bus owns its counter, so it identifies its own ID space

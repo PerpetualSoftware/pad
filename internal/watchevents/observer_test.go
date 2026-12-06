@@ -425,7 +425,7 @@ func TestRedisBusReportsResumeGaps(t *testing.T) {
 			t.Fatalf("set counter: %v", err)
 		}
 
-		_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+		_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 		if missed != nil {
 			t.Fatalf("premise failed: the resume was served rather than reported as a gap; got %+v", missed)
 		}
@@ -455,7 +455,7 @@ func TestRedisBusReportsResumeGaps(t *testing.T) {
 		b.Unsubscribe(ch)
 
 		// A HOLE moves knownFrom up past the cursor...
-		b.fanOutLocally(Notification{ID: 9, Kind: KindComment, ItemRef: "TASK-9"}, b.currentGen())
+		b.fanOutLocally(Notification{ID: wid(9), Kind: KindComment, ItemRef: "TASK-9"}, b.currentGen())
 		// ...and the shared counter is set to AGREE with what this
 		// instance has seen, so resumeOutrunsLocalView finds no
 		// disagreement and does NOT report. Without this the gap comes
@@ -466,7 +466,7 @@ func TestRedisBusReportsResumeGaps(t *testing.T) {
 		}
 		before := obs.snapshot().resumeGaps
 
-		_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+		_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 		if missed != nil {
 			t.Fatalf("premise failed: the resume was served rather than reported as a gap; got %+v", missed)
 		}
@@ -492,7 +492,7 @@ func TestRedisBusReportsResumeGaps(t *testing.T) {
 		}
 		b.Unsubscribe(ch)
 
-		if _, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1); missed == nil {
+		if _, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1)); missed == nil {
 			t.Fatal("premise failed: a current instance reported a gap")
 		}
 		if got := obs.snapshot(); got.resumeGaps != 0 {

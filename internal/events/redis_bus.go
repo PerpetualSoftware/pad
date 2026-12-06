@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/idspace"
 	"github.com/PerpetualSoftware/pad/internal/redisns"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
@@ -43,32 +44,18 @@ const (
 	// mixes two ID spaces and a client resuming from OLD 100 is handed NEW 101,
 	// having silently missed everything the old space had above 100.
 	//
-	// Same mechanism and the same reasoning as internal/watchevents'
-	// watchevents_epoch, but NOT the same value shape: that one is an opaque
-	// uuid minted by its publisher, this one is a monotonic generation minted
-	// by Redis (see redisEpochGenSuffix for why comparability was needed here
-	// and what an unordered token could not do). Deliberately a DISTINCT key
+	// Same mechanism as internal/watchevents' watchevents_epoch: both store a
+	// clock-seeded 32-bit generation that receivers compose into client-visible
+	// IDs as gen<<31 | n via internal/idspace. Deliberately a DISTINCT key
 	// from that one for the same reason the counters are distinct: the two
 	// buses carry independent Last-Event-ID spaces.
 	redisEpochSuffix = "event_epoch"
 
-	// redisEpochGenSuffix is the monotonic counter the epoch's value comes
-	// from ("pad:event_epoch_gen" by default). It is INCRemented by Redis and
-	// never deleted by Pad, which is what makes epochs COMPARABLE.
-	//
-	// Comparability is not decoration. Epochs were opaque
-	// uuids at first, and an opaque token cannot say which of two spaces is
-	// the later one — so a straggler carrying the OLD epoch, arriving on one
-	// workspace's channel after a new-epoch message arrived on another's
-	// (separate subscriptions, no ordering between them), flipped the bus back
-	// to the dead space and dropped every buffer again. With a generation, an
-	// arriving epoch is adopted only when it is strictly greater, and a
-	// straggler from a space we have left is recognised as stale.
-	//
-	// A wall clock would have been the other way to order them and is the
-	// wrong one: instances have different clocks, so a rotation minted on a
-	// lagging machine could carry a LOWER stamp than the space it replaces and
-	// be ignored forever — a silent failure, where this is a loud one.
+	// redisEpochGenSuffix is the monotonic generation counter the epoch's value
+	// comes from ("pad:event_epoch_gen" by default). Each rotation sets it to
+	// max(current+1, clampedUnixSecondsSeed) when usable, or to the seed when
+	// missing or corrupted, so generations remain comparable across workspace
+	// channels and still jump to a new space after a Redis FLUSH.
 	redisEpochGenSuffix = "event_epoch_gen"
 
 	// redisDedupeSuffix namespaces the per-publish idempotency tokens.
@@ -80,15 +67,14 @@ const (
 	// keys are small and expire on their own.
 	redisDedupeTTLSeconds = 60
 
-	redisSeqShift      = 31
-	redisMaxSeq        = 1<<31 - 1 // 2147483647
-	redisMaxGeneration = 1<<32 - 1 // 4294967295
+	redisSeqShift      = idspace.RedisSeqShift
+	redisMaxSeq        = idspace.RedisMaxSeq
+	redisMaxGeneration = idspace.RedisMaxGeneration
 )
 
 // composeRedisID packs a generation and sequence counter into a single int64
-// client-visible SSE event ID (gen<<31 | n). The largest composed value,
-// composeRedisID(redisMaxGeneration, redisMaxSeq), is exactly math.MaxInt64.
-func composeRedisID(gen, n int64) int64 { return gen<<redisSeqShift | n }
+// client-visible SSE event ID (gen<<31 | n).
+func composeRedisID(gen, n int64) int64 { return idspace.ComposeRedisID(gen, n) }
 
 // DEPLOYMENT SCOPING (BUG-2724). Every name above carries the installation's
 // PAD_REDIS_NAMESPACE when one is set — see internal/redisns — and is
@@ -242,16 +228,9 @@ func (b *RedisBus) generationRestartSeed() string {
 // doubles are exact. Unix seconds stay below this ceiling until 2106, so a
 // healthy clock does not reach it, while a misconfigured far-future clock is
 // clamped instead of seeding a value the epoch guard would immediately reject.
-func clampGenerationSeed(unix int64) string {
-	switch {
-	case unix < 1:
-		return "1"
-	case unix > redisMaxGeneration:
-		return strconv.FormatInt(redisMaxGeneration, 10)
-	default:
-		return strconv.FormatInt(unix, 10)
-	}
-}
+// clampGenerationSeed forces the seed into the positive 32-bit range accepted
+// by publishScript and decodePayload. Shared via internal/idspace.
+func clampGenerationSeed(unix int64) string { return idspace.ClampGenerationSeed(unix) }
 
 // publishScript assigns the ID and publishes in ONE atomic Redis call. It is
 // PHASE 2 ONLY (the default): an instance on phase 1 still publishes through
@@ -324,104 +303,67 @@ func clampGenerationSeed(unix int64) string {
 // — and the client is not told. The token is as durable as Redis replication
 // and no more; this narrows the window rather than closing it.
 var publishScript = redis.NewScript(seqGuardLua + `
--- next_gen returns the next generation for the id space, REPAIRING the
--- generation counter first if it holds something INCR cannot work with
--- (BUG-2740).
+-- next_gen returns the next generation for the id space: max(current + 1,
+-- seed), where seed is the clamped unix-seconds clock reading in ARGV[3].
 --
--- Every INCR of KEYS[5] goes through here, and the reason is that an INCR
--- against a corrupted key ABORTS THE SCRIPT — after the INCR of KEYS[1] has
--- already advanced the sequence. Redis is atomic against interleaving but
--- does not roll back a script's earlier writes on an error, so the failure
--- burns an id (a hole to every receiver), repeats on the next publish, and
--- never self-heals, because the branch that would rotate the generation is
--- the branch that cannot run.
+-- WHY A CLOCK SEED AND NOT INCR FROM NOTHING. A FLUSH, or a failover to a
+-- replica without persistence, removes KEYS[5] along with every other key.
+-- Counting up from a missing key would hand a deployment that never rotated
+-- generation 1 again, so composed ids would repeat and a client resuming
+-- across the wipe would be served from the wrong position. The seed moves it
+-- to a new space instead. Receivers never read a clock: one publisher, inside
+-- this atomic script, writes the value and every replica composes from it.
 --
--- FOUR WAYS IT ABORTS, all measured against the pinned miniredis rather than
--- assumed, because the filing named only the first two:
+-- While KEYS[5] is usable the result is current + 1 or more, so a host clock
+-- that lags or steps backwards cannot lower the generation. Only a missing or
+-- repaired key starts from the seed alone, and two limits remain there: a
+-- seed equal to the lost generation repeats it (rotations take current + 1,
+-- so several in one second run the generation ahead of the clock, and a wipe
+-- in any second it had already reached lands on it), and a seed below the
+-- generation receivers hold is a regression. Receivers detect a regression
+-- rather than merge the two spaces, at the cost of one resync.
+--
+-- THE KEY IS VALIDATED BEFORE INCR, because an INCR against a corrupted key
+-- ABORTS THE SCRIPT after the INCR of KEYS[1] has already advanced the
+-- sequence. Redis does not roll back a script's earlier writes on an error,
+-- so the failure burns an id, repeats on every publish and never heals.
+-- Four ways it aborts, measured against the pinned miniredis:
 --
 --   list  -> WRONGTYPE
 --   hash  -> WRONGTYPE
 --   string 'abc'                 -> ERR value is not an integer or out of range
 --   string '9223372036854775807' -> ERR increment or decrement would overflow
 --
--- So a TYPE check alone would have covered half of them. The value has to be
--- validated too, on the same 32-bit bound the epoch guard uses next to it:
--- receivers shift the generation left 31 bits into an int64 (composeRedisID),
--- so it must fit in 32 bits (at most ARGV[5] = 4294967295). Values within that
--- bound are also far below 2^53, so Lua doubles represent them exactly.
+-- So the type and the value are both checked, on the 32-bit bound the epoch
+-- guard uses: receivers shift the generation left 31 bits into an int64, so
+-- it must fit in 32 bits (at most ARGV[5] = 4294967295). Checking #v <= 10
+-- before tonumber(v) keeps the value far below 2^53, where Lua doubles are
+-- exact. A value at or above ARGV[5] is repaired to the seed rather than
+-- incremented past the guard.
 --
--- REPAIR IS SET, NOT DEL: SET replaces a key of any type (measured), and
--- BUG-2736's mutation matrix already established here that a DEL is
--- removable without any test noticing.
+-- REPAIR IS SET, NOT DEL: SET replaces a key of any type (measured), and a
+-- DEL here was shown removable without any test noticing.
+--
+-- The INCR result is READ BACK rather than stringified: Redis returns an
+-- integer reply to Lua as a double printed with %.14g, and reading the key
+-- keeps the published generation byte-identical to the stored one without
+-- depending on the 32-bit bound.
 local function next_gen()
-  local usable = false
+  local seed = tonumber(ARGV[3])
+  local max_gen = tonumber(ARGV[5])
   local t = redis.call('TYPE', KEYS[5])['ok']
-  if t == 'none' then
-    usable = true
-  elseif t == 'string' then
+  if t == 'string' then
     local v = redis.call('GET', KEYS[5])
-    -- Strictly below ARGV[5] (redisMaxGeneration = 4294967295), because this
-    -- value is about to be INCREMENTED and the result becomes the EPOCH, which
-    -- must fit in 32 bits so gen<<31 | n stays within int64. Checking #v <= 10
-    -- first keeps tonumber() inside safe integer range (far below 2^53, where
-    -- Lua doubles are exact). Anything at or above ARGV[5] is repaired once to
-    -- the seed (ARGV[3]) rather than incrementing past the epoch guard and
-    -- rotating a second time inside one publish.
-    if string.match(v, '^[1-9][0-9]*$') and #v <= 10 and tonumber(v) < tonumber(ARGV[5]) then
-      usable = true
+    if string.match(v, '^[1-9][0-9]*$') and #v <= 10 then
+      local cur = tonumber(v)
+      if cur < max_gen and cur + 1 > seed then
+        redis.call('INCR', KEYS[5])
+        return redis.call('GET', KEYS[5])
+      end
     end
   end
-  if not usable then
-    -- RESTARTED AT WALL-CLOCK SECONDS, not at 1 (Dave's ruling, day-49).
-    -- Generations only have to be orderable among THEMSELVES, and the
-    -- corrupted key is the only witness to what the previous one was, so it
-    -- cannot testify. A wall-clock seed is strictly above any plausible
-    -- increment-from-1 history with no coordination and nothing stored to
-    -- trust. Restarting at 1 would make the new generation LOWER than ones
-    -- receivers have already adopted, which BUG-2736's design reads as a
-    -- regression.
-    --
-    -- The seed arrives as ARGV[3] rather than from redis.call('TIME') so the
-    -- script stays deterministic and the exact restart value is assertable in
-    -- a test. (TIME does work here — measured — but nothing needs it to.)
-    --
-    -- WHAT THE SEED DOES NOT GUARANTEE, stated because 'strictly above any
-    -- increment-from-1 history' is the ruling's premise and is not the same
-    -- as monotonic (codex round 2). A host clock stepped BACKWARDS, or the
-    -- key corrupted a second time within the same second, can seed a
-    -- generation at or below the one receivers already hold. Two things bound
-    -- it. Consecutive repairs are already safe without the clock: the first
-    -- one leaves a VALID counter, so the next publisher increments it rather
-    -- than reseeding. And a generation that does go backwards is DETECTED
-    -- rather than silent — BUG-2736's receivers report epoch_regressed and
-    -- stop vouching for their buffers, which costs a round of resyncs and
-    -- never merges two id spaces.
-    --
-    -- The stronger repair would be max(seed, current_epoch + 1), since the
-    -- epoch key is a second witness to the generation in use. RULED AGAINST
-    -- (lead, day-55), and the deciding reason is not that it is partial: a
-    -- repair path that reads a NEIGHBOURING shared key to compute its seed
-    -- takes a dependency on that neighbour's health in exactly the state
-    -- where neighbours are suspect. It would be load-bearing on the thing
-    -- that just failed. It also only helps where the epoch is readable, which
-    -- excludes the branch that fires BECAUSE the epoch is corrupted.
-    --
-    -- The residual is accepted as inside the ruling's intent — orderability
-    -- without coordination — because it is bounded to one resync round,
-    -- detected rather than silent, and never merges two id spaces. Reversible
-    -- in one line if that judgement changes.
-    redis.call('SET', KEYS[5], ARGV[3])
-    return ARGV[3]
-  end
-  -- READ THE VALUE BACK rather than stringifying the INCR result. Redis
-  -- returns an integer reply to Lua as a NUMBER, and Lua 5.1 numbers are
-  -- doubles printed with %.14g. Within the 32-bit bound above (at most 10
-  -- digits) tostring() would render the value exactly, so this is not
-  -- load-bearing today; reading the key back keeps the published generation
-  -- byte-identical to the stored one without depending on that bound, which
-  -- an earlier, wider bound (18 digits) did not satisfy.
-  redis.call('INCR', KEYS[5])
-  return redis.call('GET', KEYS[5])
+  redis.call('SET', KEYS[5], ARGV[3])
+  return ARGV[3]
 end
 
 if redis.call('EXISTS', KEYS[4]) == 1 then

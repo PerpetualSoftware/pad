@@ -50,7 +50,7 @@ func TestResumeReportsAGapWhenThisInstanceMissedTheTail(t *testing.T) {
 		t.Fatalf("set counter: %v", err)
 	}
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed != nil {
 		t.Fatalf("a resume from 1 must report a gap when id 2 exists and we never saw it; got %+v", missed)
 	}
@@ -75,7 +75,7 @@ func TestResumeDoesNotReportAGapWhenTheInstanceIsCurrent(t *testing.T) {
 	}
 	b.Unsubscribe(ch)
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed == nil {
 		t.Fatal("this instance has seen everything the counter knows about; a resume must replay, not resync")
 	}
@@ -108,16 +108,16 @@ func TestResumeToleratesAnInFlightCounter(t *testing.T) {
 	}
 	go func() {
 		time.Sleep(settleWindow / 4)
-		b.fanOutLocally(Notification{ID: 2, Kind: KindComment, ItemRef: "TASK-2"}, b.currentGen())
+		b.fanOutLocally(Notification{ID: wid(2), Kind: KindComment, ItemRef: "TASK-2"}, b.currentGen())
 	}()
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed == nil {
 		t.Fatal("the id arrived during the settle window, so nothing was missed; " +
 			"reporting a gap here would resync on ordinary in-flight traffic")
 	}
-	if len(missed) != 1 || missed[0].ID != 2 {
-		t.Errorf("resume from 1: got %+v, want just id 2", missed)
+	if len(missed) != 1 || missed[0].ID != wid(2) {
+		t.Errorf("resume from 1: got %+v, want just id %d", missed, wid(2))
 	}
 }
 
@@ -144,12 +144,12 @@ func TestResumeReportsAGapWhenTheCounterAdvancesAgainDuringTheSettle(t *testing.
 	go func() {
 		time.Sleep(settleWindow / 4)
 		// The id the first read was waiting for lands...
-		b.fanOutLocally(Notification{ID: 2, Kind: KindComment, ItemRef: "TASK-2"}, b.currentGen())
+		b.fanOutLocally(Notification{ID: wid(2), Kind: KindComment, ItemRef: "TASK-2"}, b.currentGen())
 		// ...while a THIRD is published elsewhere and never reaches us.
 		_ = mr.Set(b.keys.Name(redisWatchSeqSuffix), "3")
 	}()
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed != nil {
 		t.Fatalf("id 3 exists and never reached this instance; the resume must report a gap "+
 			"rather than converge against a stale counter snapshot; got %+v", missed)
@@ -186,13 +186,13 @@ func TestResumeDoesNotResyncWhenTheCounterReadRacedAPublish(t *testing.T) {
 		_ = mr.Set(b.keys.Name(redisWatchSeqSuffix), "2")
 	}()
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed == nil {
 		t.Fatal("this instance holds everything the counter ends up reporting; resyncing here " +
 			"would punish a client that missed nothing")
 	}
-	if len(missed) != 1 || missed[0].ID != 2 {
-		t.Errorf("resume from 1: got %+v, want just id 2", missed)
+	if len(missed) != 1 || missed[0].ID != wid(2) {
+		t.Errorf("resume from 1: got %+v, want just id %d", missed, wid(2))
 	}
 }
 
@@ -223,12 +223,12 @@ func TestResumeFallsBackToLocalKnowledgeWhenTheCounterIsUnreadable(t *testing.T)
 		t.Fatalf("seed a wrong-typed key: %v", err)
 	}
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed == nil {
 		t.Fatal("an unreadable counter must fall back to local knowledge, not resync every reconnect")
 	}
-	if len(missed) != 1 || missed[0].ID != 2 {
-		t.Errorf("resume from 1: got %+v, want just id 2", missed)
+	if len(missed) != 1 || missed[0].ID != wid(2) {
+		t.Errorf("resume from 1: got %+v, want just id %d", missed, wid(2))
 	}
 }
 
@@ -256,7 +256,7 @@ func TestResumeReportsAGapWhenTheCounterKeyDisappears(t *testing.T) {
 
 	mr.Del(b.keys.Name(redisWatchSeqSuffix))
 
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	if missed != nil {
 		t.Fatalf("the counter is gone while this instance holds ids 1-2; replaying a dead id space "+
 			"is exactly what the next publish (starting again at 1) will collide with; got %+v", missed)
@@ -339,7 +339,7 @@ func TestACancelledResumeStopsPayingForTheSettleWindow(t *testing.T) {
 	}
 
 	start := time.Now()
-	ch, missed, _, _ := b.SubscribeAndReplaySince(ctx, 1)
+	ch, missed, _, _ := b.SubscribeAndReplaySince(ctx, wid(1))
 	elapsed := time.Since(start)
 
 	if !entered.Load() {
@@ -403,7 +403,7 @@ func TestAResumeCancelledBeforeItStartsIsDeclinedOutright(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	ch, missed, _, _ := b.SubscribeAndReplaySince(ctx, 1)
+	ch, missed, _, _ := b.SubscribeAndReplaySince(ctx, wid(1))
 
 	if reachedSettle.Load() {
 		t.Error("an already-cancelled caller paid for the settle window")
@@ -472,7 +472,7 @@ func TestAnUncancelledResumeStillSettles(t *testing.T) {
 	}
 
 	start := time.Now()
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), 1)
+	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
 	elapsed := time.Since(start)
 
 	if elapsed < settleWindow {
@@ -509,7 +509,7 @@ func TestClosingTheBusStillEndsTheSettleWindow(t *testing.T) {
 	start := time.Now()
 	// The caller's context stays live throughout, so only the bus closing can
 	// end this wait.
-	_, _, _, _ = b.SubscribeAndReplaySince(context.Background(), 1)
+	_, _, _, _ = b.SubscribeAndReplaySince(context.Background(), wid(1))
 
 	if elapsed := time.Since(start); elapsed >= settleWindow {
 		t.Fatalf("a closing bus waited %v, the full settle window of %v: shutdown is blocked behind a connected client",

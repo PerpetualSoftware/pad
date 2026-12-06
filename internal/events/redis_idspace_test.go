@@ -53,6 +53,7 @@ func newFlippedRedisBus(t *testing.T) (*RedisBus, *miniredis.Miniredis) {
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
 	b := NewRedisBusWithKeys(client, redisns.Default, true, false)
+	b.nowUnix = func() int64 { return fixedSeed }
 	t.Cleanup(b.Close)
 	return b, mr
 }
@@ -685,9 +686,9 @@ func TestAPrefixedPayloadReachesReconciliationThroughTheRealReceivePath(t *testi
 	}
 
 	// The id came from the PREFIX and was composed with the adopted generation
-	// (1<<31 + 1), not from the body (which was marshalled with ID 0).
-	if received.ID != int64(1)<<31+1 {
-		t.Fatalf("the id must be composed from prefix generation and sequence; want %d, got %d", int64(1)<<31+1, received.ID)
+	// (fixedSeed<<31 + 1), not from the body (which was marshalled with ID 0).
+	if want := fixedSeed<<31 + 1; received.ID != want {
+		t.Fatalf("the id must be composed from prefix generation and sequence; want %d, got %d", want, received.ID)
 	}
 	if received.ItemID != "item-7" {
 		t.Fatalf("the body must survive the round trip, got %+v", received)

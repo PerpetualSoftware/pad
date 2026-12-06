@@ -56,16 +56,16 @@ func TestAnOldSpaceCursorIsRefusedAfterACounterReset(t *testing.T) {
 		t.Fatalf("SubscribeAndReplaySince(%d) must refuse an old-space cursor (nil replay), got %v", cursor, eventIDs(missed))
 	}
 
-	if want := int64(1)<<31 + 5; cursor != want {
+	if want := fixedSeed<<31 + 5; cursor != want {
 		t.Fatalf("old 5th event ID = %d, want %d", cursor, want)
 	}
-	if want := int64(2)<<31 + 6; newEvs[5].ID != want {
+	if want := (fixedSeed+1)<<31 + 6; newEvs[5].ID != want {
 		t.Fatalf("new 6th event ID = %d, want %d", newEvs[5].ID, want)
 	}
 	// Control: a cursor inside the new space is still served.
-	got := b.EventsSince("ws-1", int64(2)<<31+5)
-	if len(got) != 1 || got[0].ID != int64(2)<<31+6 {
-		t.Fatalf("control: new-space cursor must be served [%d], got %v", int64(2)<<31+6, eventIDs(got))
+	got := b.EventsSince("ws-1", (fixedSeed+1)<<31+5)
+	if len(got) != 1 || got[0].ID != (fixedSeed+1)<<31+6 {
+		t.Fatalf("control: new-space cursor must be served [%d], got %v", (fixedSeed+1)<<31+6, eventIDs(got))
 	}
 }
 
@@ -99,15 +99,15 @@ func TestAnEqualCursorAcrossSpacesIsRefused(t *testing.T) {
 		t.Fatalf("old-space cursor %d must be refused after reset into a space reaching 7, got %v", cursor, eventIDs(got))
 	}
 
-	if want := int64(1)<<31 + 6; cursor != want {
+	if want := fixedSeed<<31 + 6; cursor != want {
 		t.Fatalf("old 6th event ID = %d, want %d", cursor, want)
 	}
-	if want := int64(2)<<31 + 7; newEvs[6].ID != want {
+	if want := (fixedSeed+1)<<31 + 7; newEvs[6].ID != want {
 		t.Fatalf("new 7th event ID = %d, want %d", newEvs[6].ID, want)
 	}
-	got := b.EventsSince("ws-1", int64(2)<<31+6)
-	if len(got) != 1 || got[0].ID != int64(2)<<31+7 {
-		t.Fatalf("control: new-space cursor must be served [%d], got %v", int64(2)<<31+7, eventIDs(got))
+	got := b.EventsSince("ws-1", (fixedSeed+1)<<31+6)
+	if len(got) != 1 || got[0].ID != (fixedSeed+1)<<31+7 {
+		t.Fatalf("control: new-space cursor must be served [%d], got %v", (fixedSeed+1)<<31+7, eventIDs(got))
 	}
 }
 
@@ -136,6 +136,7 @@ func TestAFreshReplicaRefusesAnOldSpaceCursor(t *testing.T) {
 	client2 := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client2.Close() })
 	b2 := NewRedisBusWithKeys(client2, redisns.Default, true, false)
+	b2.nowUnix = func() int64 { return fixedSeed }
 	t.Cleanup(b2.Close)
 
 	ch2, _, _ := b2.Subscribe(ctx, "ws-1")
@@ -160,14 +161,14 @@ func TestAFreshReplicaRefusesAnOldSpaceCursor(t *testing.T) {
 		t.Fatalf("fresh replica SubscribeAndReplaySince(%d) must refuse old-space cursor, got %v", oldCursor, eventIDs(missed))
 	}
 
-	if want := int64(1)<<31 + 5; oldCursor != want {
+	if want := fixedSeed<<31 + 5; oldCursor != want {
 		t.Fatalf("old 5th event ID = %d, want %d", oldCursor, want)
 	}
-	if want := int64(2)<<31 + 6; newEvs[5].ID != want {
+	if want := (fixedSeed+1)<<31 + 6; newEvs[5].ID != want {
 		t.Fatalf("new 6th event ID = %d, want %d", newEvs[5].ID, want)
 	}
-	got := b2.EventsSince("ws-1", int64(2)<<31+5)
-	if len(got) != 1 || got[0].ID != int64(2)<<31+6 {
+	got := b2.EventsSince("ws-1", (fixedSeed+1)<<31+5)
+	if len(got) != 1 || got[0].ID != (fixedSeed+1)<<31+6 {
 		t.Fatalf("control: fresh replica must serve new-space cursor, got %v", eventIDs(got))
 	}
 }
@@ -217,12 +218,12 @@ func TestTheSequenceRollsOverAtTheSpaceCeiling(t *testing.T) {
 	epochKey := redisns.Default.Name(redisEpochSuffix)
 	next := listen(t, b.client, redisns.Default.Name(redisChannelSuffix)+"ws-1")
 
-	// First publish establishes generation 1.
+	// First publish establishes the clock-seeded initial generation.
 	if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "init"}); err != nil {
 		t.Fatalf("init publish: %v", err)
 	}
-	if _, epoch, _, err := decodePayload(next()); err != nil || epoch != 1 {
-		t.Fatalf("fixture: want initial generation 1, got epoch=%d err=%v", epoch, err)
+	if _, epoch, _, err := decodePayload(next()); err != nil || epoch != fixedSeed {
+		t.Fatalf("fixture: want initial generation %d, got epoch=%d err=%v", fixedSeed, epoch, err)
 	}
 
 	if err := mr.Set(seqKey, "2147483646"); err != nil {
@@ -233,23 +234,23 @@ func TestTheSequenceRollsOverAtTheSpaceCeiling(t *testing.T) {
 		t.Fatalf("publish at ceiling: %v", err)
 	}
 	firstRaw := next()
-	if !strings.HasPrefix(firstRaw, "1|2147483647|") {
-		t.Fatalf("want first raw payload prefixed with 1|2147483647|, got %q", firstRaw)
+	if !strings.HasPrefix(firstRaw, "1700000000|2147483647|") {
+		t.Fatalf("want first raw payload prefixed with 1700000000|2147483647|, got %q", firstRaw)
 	}
 
 	if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "rolled-over"}); err != nil {
 		t.Fatalf("publish after rollover: %v", err)
 	}
 	secondRaw := next()
-	if !strings.HasPrefix(secondRaw, "2|1|") {
-		t.Fatalf("want second raw payload prefixed with 2|1|, got %q", secondRaw)
+	if !strings.HasPrefix(secondRaw, "1700000001|1|") {
+		t.Fatalf("want second raw payload prefixed with 1700000001|1|, got %q", secondRaw)
 	}
 
 	if got, err := mr.Get(seqKey); err != nil || got != "1" {
 		t.Fatalf("seq key after rollover = %q (err %v), want 1", got, err)
 	}
-	if got, err := mr.Get(epochKey); err != nil || got != "2" {
-		t.Fatalf("epoch key after rollover = %q (err %v), want 2", got, err)
+	if got, err := mr.Get(epochKey); err != nil || got != "1700000001" {
+		t.Fatalf("epoch key after rollover = %q (err %v), want 1700000001", got, err)
 	}
 }
 
@@ -382,11 +383,11 @@ func TestTheGenerationCeilingIsTheCompositionWidth(t *testing.T) {
 		if err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		if epoch != 2 {
-			t.Fatalf("want rotated epoch 2, got %d", epoch)
+		if epoch != fixedSeed+1 {
+			t.Fatalf("want rotated epoch %d, got %d", fixedSeed+1, epoch)
 		}
-		if stored, err := mr.Get(epochKey); err != nil || stored != "2" {
-			t.Fatalf("stored epoch = %q (err %v), want 2", stored, err)
+		if stored, err := mr.Get(epochKey); err != nil || stored != strconv.FormatInt(fixedSeed+1, 10) {
+			t.Fatalf("stored epoch = %q (err %v), want %d", stored, err, fixedSeed+1)
 		}
 	})
 
