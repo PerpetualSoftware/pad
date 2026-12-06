@@ -154,12 +154,14 @@ func TestACorruptedGenerationCounterIsRepairedRatherThanFatal(t *testing.T) {
 	}
 }
 
-// The control: a HEALTHY generation counter is incremented, not replaced by
-// the seed. Without this leg the table above passes against a guard that
-// repairs unconditionally — which would restart the generation on every
-// rotation and make the counter meaningless.
+// The control: a HEALTHY generation counter advances to max(current+1, seed),
+// rather than being reseeded backwards or repeated on the same second. Without
+// this leg the repair table above passes against a guard that always writes the
+// seed — which would repeat the same generation on every same-second rotation.
 func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 	b, _ := newSeededFlippedBus(t)
+	now := fixedSeed
+	b.nowUnix = func() int64 { return now }
 	epochKey := redisns.Default.Name(redisEpochSuffix)
 	next := listen(t, b.client, redisns.Default.Name(redisChannelSuffix)+"ws-1")
 	ctx := context.Background()
@@ -169,11 +171,12 @@ func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first publish: %v", err)
 	}
-	if first != 1 {
-		t.Fatalf("a fresh installation's first generation must be 1, got %d", first)
+	if first != fixedSeed {
+		t.Fatalf("a fresh installation's first generation must be the seed %d, got %d", fixedSeed, first)
 	}
 
-	// Force another rotation with the counter intact.
+	// Force another rotation at the same second with the counter intact:
+	// max(current+1, seed) = fixedSeed + 1.
 	if err := b.client.Del(ctx, epochKey).Err(); err != nil {
 		t.Fatalf("clear the epoch: %v", err)
 	}
@@ -183,11 +186,23 @@ func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 		t.Fatalf("second publish: %v", err)
 	}
 
-	if second != 2 {
-		t.Fatalf("a healthy counter must INCREMENT: want generation 2, got %d", second)
+	if second != fixedSeed+1 {
+		t.Fatalf("a healthy counter at the same second must INCREMENT: want generation %d, got %d", fixedSeed+1, second)
 	}
-	if second == fixedSeed {
-		t.Fatalf("a healthy counter was reseeded to the wall-clock value %d", fixedSeed)
+
+	// Advance the clock past current+1 and rotate again:
+	// max(current+1, seed) = fixedSeed + 10.
+	now = fixedSeed + 10
+	if err := b.client.Del(ctx, epochKey).Err(); err != nil {
+		t.Fatalf("clear the epoch: %v", err)
+	}
+	b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "item-3"})
+	_, third, _, err := decodePayload(next())
+	if err != nil {
+		t.Fatalf("third publish: %v", err)
+	}
+	if third != fixedSeed+10 {
+		t.Fatalf("a rotation after the clock advances must adopt the seed: want generation %d, got %d", fixedSeed+10, third)
 	}
 }
 
