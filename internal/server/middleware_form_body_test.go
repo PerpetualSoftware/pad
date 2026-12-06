@@ -66,7 +66,7 @@ func TestOAuthFormBodyRefusesUnbindableText(t *testing.T) {
 				return postFormWithCookie(srv, "/oauth/authorize/decide", url.Values{
 					"client_id": {clientID}, "response_type": {"code"}, "redirect_uri": {"https://app.test/cb"},
 					"code_challenge": {s256Challenge(verifier)}, "code_challenge_method": {"S256"},
-					"scope": {"pad:read"}, "audience": {testCanonicalAudience}, "state": {"state-2811-abc"},
+					"scope": {"pad:read"}, "resource": {testCanonicalAudience}, "state": {"state-2811-abc"},
 					"decision": {"approve"}, "csrf_token": {csrf}, "capability_tier": {"read"},
 					"connection_name": {name}, "workspace_access": {"specific"},
 					"allowed_workspaces": {"alpha-2811"},
