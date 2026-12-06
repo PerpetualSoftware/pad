@@ -320,35 +320,16 @@ func ResolveAttachmentLink(href, text, workspaceSlug string, resolve AttachmentR
 	return RenderAttachmentChip(meta, text, workspaceSlug)
 }
 
-// markdownAttachmentRefRE matches candidate image and link forms of a
-// pad-attachment reference in source markdown:
+// attachmentDestRE matches the destination portion of a pad-attachment
+// reference immediately after a closing `]`:
 //
-//	![alt](pad-attachment:UUID)
-//	[text](pad-attachment:UUID)
+//	(pad-attachment:UUID)
+//	(pad-attachment:UUID "optional title")
 //
-// The leading `!?` captures whether the candidate is an image or a link.
-// The label group allows empty labels (common for images such as
-// `![](pad-attachment:UUID)`), accepts backslash escape sequences (`\]`,
-// `\[`, `\\`, etc.), and excludes unescaped `[` so an earlier stray bracket
-// cannot be pulled into a later reference's label. Captured escapes are
-// unwound in unescapeMarkdownText before reaching the render helpers.
 // The destination UUID rejects whitespace and `)`, and an optional quoted
 // `" title"` suffix after whitespace is accepted and ignored.
-//
-// Two additional boundary rules cannot be expressed with lookaround in this
-// regular expression and are enforced by findAttachmentRefMatches:
-//
-//  1. Opening escapes: a `[` preceded by an odd number of consecutive
-//     backslashes is literal text, not a link opener. A `!` preceded by an
-//     odd number of consecutive backslashes stays literal text and the
-//     reference downgrades to the link form starting at `[`.
-//  2. Blank lines: a label cannot cross a blank line (a newline, optional
-//     spaces or tabs, and another newline); a single newline inside a label
-//     remains allowed.
-//
-// References inside fenced code blocks are skipped by splitCodeFences.
-var markdownAttachmentRefRE = regexp.MustCompile(
-	`(!?)\[((?:\\.|[^[\]\\])*)\]\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
+var attachmentDestRE = regexp.MustCompile(
+	`^\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
 )
 
 // attachmentRefMatch represents a validated pad-attachment reference within a
@@ -361,6 +342,12 @@ type attachmentRefMatch struct {
 	uuid    string
 }
 
+type bracketPair struct {
+	open         int
+	close        int
+	hasInnerLink bool
+}
+
 // countPrecedingBackslashes returns the length of the consecutive backslash
 // run immediately before byte index idx in s.
 func countPrecedingBackslashes(s string, idx int) int {
@@ -371,9 +358,46 @@ func countPrecedingBackslashes(s string, idx int) int {
 	return n
 }
 
-// hasBlankLine reports whether s contains a blank line: a newline, zero or
-// more spaces or tabs, and another newline (handling both LF and CRLF).
-func hasBlankLine(s string) bool {
+// findAttachmentRefMatches returns all valid pad-attachment references in a
+// non-fenced markdown chunk:
+//
+//	![alt](pad-attachment:UUID)
+//	[text](pad-attachment:UUID)
+//
+// Labels may be empty (e.g. `![](pad-attachment:UUID)`), contain backslash
+// escapes (`\]`, `\[`, `\\`, etc.), span single newlines, and contain
+// arbitrarily nested balanced `[...]` pairs (matching marked 18.2.1's inline
+// parser). Captured escapes stay raw in attachmentRefMatch.label and are
+// unwound in unescapeMarkdownText by the callers.
+//
+// The scanner runs in linear time:
+//
+//  1. Paragraph segments: s is split at blank lines (a newline, optional
+//     spaces or tabs, optional `\r`, and another newline) so no label crosses
+//     a blank line.
+//  2. Bracket pairing: within each segment, a single left-to-right stack pass
+//     pairs unescaped `[` and `]` (a backslash escapes the next byte, so any
+//     `[` preceded by an odd run of backslashes is treated as literal text).
+//     Unmatched brackets pair with nothing.
+//  3. Candidate acceptance: openers are walked in ascending order, skipping
+//     any opener inside an already-accepted match. A paired `[...]` is
+//     accepted when close+1 matches attachmentDestRE and no recorded pair
+//     strictly inside it (open < o2 && c2 < close) has `(` at c2+1. Rejecting
+//     any inner pair followed by `(` mirrors CommonMark's "a link cannot
+//     contain a link" rule and deliberately also rejects a nested image such
+//     as `[![i](pad-attachment:a)](pad-attachment:b)`, so the inner image is
+//     matched while the outer stays literal and extraction never loses the
+//     inner attachment ID.
+//  4. Opening escapes: an immediately preceding `!` promotes the match to an
+//     image starting at `!`, unless that `!` is preceded by an odd run of
+//     backslashes (in which case `!` stays literal text and the reference is
+//     the link form starting at `[`).
+//
+// References inside fenced code blocks are skipped by splitCodeFences.
+// Inline code spans inside labels are not skipped.
+func findAttachmentRefMatches(s string) []attachmentRefMatch {
+	var matches []attachmentRefMatch
+	segStart := 0
 	for i := 0; i < len(s); i++ {
 		if s[i] != '\n' {
 			continue
@@ -386,58 +410,79 @@ func hasBlankLine(s string) bool {
 			j++
 		}
 		if j < len(s) && s[j] == '\n' {
-			return true
+			if segStart < i {
+				matches = appendSegmentAttachmentRefMatches(matches, s, segStart, i)
+			}
+			segStart = j + 1
+			i = j
+			continue
 		}
 		i = j - 1
 	}
-	return false
+	if segStart < len(s) {
+		matches = appendSegmentAttachmentRefMatches(matches, s, segStart, len(s))
+	}
+	return matches
 }
 
-// findAttachmentRefMatches returns all valid pad-attachment references in a
-// non-fenced markdown chunk, enforcing opening-escape and blank-line boundary
-// rules without consuming preceding characters.
-func findAttachmentRefMatches(s string) []attachmentRefMatch {
-	var matches []attachmentRefMatch
-	for pos := 0; pos < len(s); {
-		loc := markdownAttachmentRefRE.FindStringSubmatchIndex(s[pos:])
-		if loc == nil {
-			break
-		}
-		fullStart := pos + loc[0]
-		fullEnd := pos + loc[1]
-		bangStart, bangEnd := pos+loc[2], pos+loc[3]
-		labelStart, labelEnd := pos+loc[4], pos+loc[5]
-		uuidStart, uuidEnd := pos+loc[6], pos+loc[7]
+func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, segStart, segEnd int) []attachmentRefMatch {
+	seg := s[segStart:segEnd]
+	if !strings.Contains(seg, attachmentRefPrefix) {
+		return matches
+	}
 
-		isImage := bangEnd > bangStart
-		matchStart := fullStart
-		if isImage {
-			if countPrecedingBackslashes(s, fullStart)%2 == 1 {
-				// Escaped `!` stays literal text; the reference starts at `[`
-				// as a link rather than an image.
-				isImage = false
-				matchStart = fullStart + 1
+	var pairs []bracketPair
+	var stack []int
+	for i := 0; i < len(seg); i++ {
+		switch seg[i] {
+		case '\\':
+			i++
+		case '[':
+			stack = append(stack, len(pairs))
+			pairs = append(pairs, bracketPair{open: i, close: -1})
+		case ']':
+			if len(stack) == 0 {
+				continue
 			}
-		} else if countPrecedingBackslashes(s, fullStart)%2 == 1 {
-			// Escaped `[` is literal text; advance past the label and continue.
-			pos = uuidStart
+			idx := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			pairs[idx].close = i
+			if len(stack) > 0 && (pairs[idx].hasInnerLink || (i+1 < len(seg) && seg[i+1] == '(')) {
+				pairs[stack[len(stack)-1]].hasInnerLink = true
+			}
+		}
+	}
+
+	acceptedEnd := 0
+	for _, p := range pairs {
+		if p.close < 0 || p.open < acceptedEnd || p.hasInnerLink {
+			continue
+		}
+		destStart := p.close + 1
+		if destStart >= len(seg) || seg[destStart] != '(' {
+			continue
+		}
+		loc := attachmentDestRE.FindStringSubmatchIndex(seg[destStart:])
+		if loc == nil {
 			continue
 		}
 
-		label := s[labelStart:labelEnd]
-		if hasBlankLine(label) {
-			pos = uuidStart
-			continue
+		isImage := false
+		matchStart := p.open
+		if p.open > 0 && seg[p.open-1] == '!' && countPrecedingBackslashes(seg, p.open-1)%2 == 0 {
+			isImage = true
+			matchStart = p.open - 1
 		}
 
+		end := destStart + loc[1]
 		matches = append(matches, attachmentRefMatch{
-			start:   matchStart,
-			end:     fullEnd,
+			start:   segStart + matchStart,
+			end:     segStart + end,
 			isImage: isImage,
-			label:   label,
-			uuid:    strings.TrimSpace(s[uuidStart:uuidEnd]),
+			label:   seg[p.open+1 : p.close],
+			uuid:    strings.TrimSpace(seg[destStart+loc[2] : destStart+loc[3]]),
 		})
-		pos = fullEnd
+		acceptedEnd = end
 	}
 	return matches
 }

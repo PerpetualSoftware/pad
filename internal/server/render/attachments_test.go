@@ -794,3 +794,189 @@ func TestRenderAttachment_ParityWithTypeScript(t *testing.T) {
 		}
 	}
 }
+
+func TestAttachmentRefs_BalancedBrackets(t *testing.T) {
+	pdfResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "application/pdf", Filename: uuid + ".pdf", SizeBytes: 1}
+	}
+	imgResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "image/png", Filename: uuid + ".png", SizeBytes: 1}
+	}
+
+	chip := func(resolver AttachmentResolver, uuid, label string) string {
+		return ResolveAttachmentLink("pad-attachment:"+uuid, label, "ws", resolver)
+	}
+	img := func(resolver AttachmentResolver, uuid, alt string) string {
+		return ResolveAttachmentImage("pad-attachment:"+uuid, alt, "ws", resolver)
+	}
+
+	cases := []struct {
+		name         string
+		in           string
+		useImgMeta   bool
+		wantResolved string
+		wantRefs     []string
+	}{
+		{
+			name:         "single inner bracket pair",
+			in:           `[a [b] c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner bracket pair at end",
+			in:           `[outer [inner]](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "outer [inner]"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "deep nesting",
+			in:           `[a [b [c] d] e](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b [c] d] e"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "multiple sibling inner pairs",
+			in:           `[a [b] [c] d](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] [c] d"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "empty inner brackets",
+			in:           `[a [] c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "image with inner brackets",
+			in:           `![a [b] c](pad-attachment:x)`,
+			useImgMeta:   true,
+			wantResolved: img(imgResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "stray leading open bracket",
+			in:           `[stray [a](pad-attachment:x)`,
+			wantResolved: `[stray ` + chip(pdfResolver, "x", "a"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner pair plus escaped close bracket",
+			in:           `[a [b] c\]](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c]"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "escaped open bracket inside label",
+			in:           `[a \[b c](pad-attachment:x)`,
+			wantResolved: chip(pdfResolver, "x", "a [b c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "inner external link rejects outer attachment link",
+			in:           `[a [b](https://y) c](pad-attachment:x)`,
+			wantResolved: `[a [b](https://y) c](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "deeply nested inner link rejects outer attachment link",
+			in:           `[a [b [c](https://y) d] e](pad-attachment:x)`,
+			wantResolved: `[a [b [c](https://y) d] e](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "nested image keeps inner image and leaves outer literal",
+			in:           `[![i](pad-attachment:a)](pad-attachment:b)`,
+			useImgMeta:   true,
+			wantResolved: `[` + img(imgResolver, "a", "i") + `](pad-attachment:b)`,
+			wantRefs:     []string{"a"},
+		},
+		{
+			name:         "blank line inside inner pair does not match",
+			in:           "[a [b\n\nc] d](pad-attachment:x)",
+			wantResolved: "[a [b\n\nc] d](pad-attachment:x)",
+			wantRefs:     nil,
+		},
+		{
+			name:         "crlf blank line inside inner pair does not match",
+			in:           "[a [b\r\n\r\nc] d](pad-attachment:x)",
+			wantResolved: "[a [b\r\n\r\nc] d](pad-attachment:x)",
+			wantRefs:     nil,
+		},
+		{
+			name:         "single newline inside nested label matches",
+			in:           "[a [b\nc] d](pad-attachment:x)",
+			wantResolved: chip(pdfResolver, "x", "a [b\nc] d"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "escaped outer opener produces no match",
+			in:           `\[a [b] c](pad-attachment:x)`,
+			wantResolved: `\[a [b] c](pad-attachment:x)`,
+			wantRefs:     nil,
+		},
+		{
+			name:         "escaped bang renders link chip not image",
+			in:           `\![a [b] c](pad-attachment:x)`,
+			useImgMeta:   true,
+			wantResolved: `\!` + chip(imgResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "unbalanced outer open matches inner pair only",
+			in:           `[a [b c](pad-attachment:x)`,
+			wantResolved: `[a ` + chip(pdfResolver, "x", "b c"),
+			wantRefs:     []string{"x"},
+		},
+		{
+			name:         "adjacent balanced bracket references",
+			in:           `[a [b]](pad-attachment:x)[c [d]](pad-attachment:y)`,
+			wantResolved: chip(pdfResolver, "x", "a [b]") + chip(pdfResolver, "y", "c [d]"),
+			wantRefs:     []string{"x", "y"},
+		},
+		{
+			name:         "balanced brackets with title suffix",
+			in:           `[a [b] c](pad-attachment:x "Title")`,
+			wantResolved: chip(pdfResolver, "x", "a [b] c"),
+			wantRefs:     []string{"x"},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			resolver := pdfResolver
+			if c.useImgMeta {
+				resolver = imgResolver
+			}
+			gotResolved := ResolveAttachmentReferences(c.in, "ws", resolver)
+			if gotResolved != c.wantResolved {
+				t.Errorf("ResolveAttachmentReferences(%q)\n got:  %q\n want: %q", c.in, gotResolved, c.wantResolved)
+			}
+			gotRefs := ExtractAttachmentRefs(c.in)
+			if len(gotRefs) != len(c.wantRefs) {
+				t.Fatalf("ExtractAttachmentRefs(%q) = %v, want %v", c.in, gotRefs, c.wantRefs)
+			}
+			for i := range c.wantRefs {
+				if gotRefs[i] != c.wantRefs[i] {
+					t.Errorf("ExtractAttachmentRefs(%q)[%d] = %q, want %q (full: %v)", c.in, i, gotRefs[i], c.wantRefs[i], gotRefs)
+				}
+			}
+		})
+	}
+}
+
+func TestAttachmentRefs_BalancedBrackets_PerformanceGuard(t *testing.T) {
+	prefix := strings.Repeat("[", 200000)
+	in := prefix + `[a](pad-attachment:x)`
+	gotRefs := ExtractAttachmentRefs(in)
+	if len(gotRefs) != 1 || gotRefs[0] != "x" {
+		t.Fatalf("ExtractAttachmentRefs = %v, want [x]", gotRefs)
+	}
+	pdfResolver := func(uuid string) *AttachmentMeta {
+		return &AttachmentMeta{ID: uuid, MimeType: "application/pdf", Filename: uuid + ".pdf", SizeBytes: 1}
+	}
+	wantResolved := prefix + ResolveAttachmentLink("pad-attachment:x", "a", "ws", pdfResolver)
+	if got := ResolveAttachmentReferences(in, "ws", pdfResolver); got != wantResolved {
+		t.Errorf("ResolveAttachmentReferences did not match expected output (len got=%d, want=%d)", len(got), len(wantResolved))
+	}
+}
