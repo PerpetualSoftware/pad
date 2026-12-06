@@ -26,21 +26,21 @@ func TestACursorAtTheDiscardedPeakIsRefusedAfterTheClimb(t *testing.T) {
 
 	b.fanOutFromRedis(gen, 3, Event{ID: 200, Type: ItemUpdated, WorkspaceID: "ws-1"})
 	b.fanOutFromRedis(gen, 0, Event{ID: 150, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if b.discardedHighWater != 200 {
-		t.Fatalf("fixture: the counter-backwards reset should raise the floor to 200, got %d", b.discardedHighWater)
+	if b.discardedHighWater != int64(3)<<31+200 {
+		t.Fatalf("fixture: the counter-backwards reset should raise the floor to %d, got %d", int64(3)<<31+200, b.discardedHighWater)
 	}
 	for id := int64(151); id <= 202; id++ {
 		b.fanOutFromRedis(gen, 0, Event{ID: id, Type: ItemUpdated, WorkspaceID: "ws-1"})
 	}
 
-	if got := b.EventsSince("ws-1", 200); got != nil {
-		t.Fatalf("cursor 200 is the discarded peak — the old space reached it and the new one overlaps it — and must be refused; got %v", eventIDs(got))
+	if got := b.EventsSince("ws-1", int64(3)<<31+200); got != nil {
+		t.Fatalf("cursor 3<<31+200 is the discarded peak — the old space reached it and the new one overlaps it — and must be refused; got %v", eventIDs(got))
 	}
 	// THE CONTROL: one above the peak is unambiguous and served exactly what
 	// follows it. Without this leg, refusing everything would pass.
-	got := b.EventsSince("ws-1", 201)
-	if len(got) != 1 || got[0].ID != 202 {
-		t.Fatalf("cursor 201 is above the discarded peak and must be served [202]; got %v", eventIDs(got))
+	got := b.EventsSince("ws-1", int64(3)<<31+201)
+	if len(got) != 1 || got[0].ID != int64(3)<<31+202 {
+		t.Fatalf("cursor 3<<31+201 is above the discarded peak and must be served [%d]; got %v", int64(3)<<31+202, eventIDs(got))
 	}
 }
 
@@ -56,7 +56,7 @@ func TestTheActivityResumePathRefusesTheDiscardedPeak(t *testing.T) {
 		b.fanOutFromRedis(gen, 0, Event{ID: id, Type: ItemUpdated, WorkspaceID: "ws-1"})
 	}
 
-	ch, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), "ws-1", 200, 0)
+	ch, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), "ws-1", int64(3)<<31+200, 0)
 	if ch != nil {
 		defer b.Unsubscribe(ch)
 	}
@@ -79,8 +79,8 @@ func TestAnEpochChangeStillDeclinesTheFloorAfterBUG3206(t *testing.T) {
 	if b.discardedHighWater != 0 {
 		t.Fatalf("fixture: an epoch change clears the floor, got %d", b.discardedHighWater)
 	}
-	got := b.EventsSince("ws-1", 2)
-	if len(got) != 1 || got[0].ID != 3 {
+	got := b.EventsSince("ws-1", int64(4)<<31+2)
+	if len(got) != 1 || got[0].ID != int64(4)<<31+3 {
 		t.Fatalf("after an epoch change a cursor inside the new space is served as before; got %v", eventIDs(got))
 	}
 }

@@ -260,7 +260,7 @@ func TestUnclaimed_OAuthAuthorizeRefused(t *testing.T) {
 		"scope":                 {"pad:read"},
 		"code_challenge":        {s256Challenge("verifier-the-quick-brown-fox-1234567890-abcdef-1234")},
 		"code_challenge_method": {"S256"},
-		"audience":              {testCanonicalAudience},
+		"resource":              {testCanonicalAudience},
 		"state":                 {"unclaimed-state-12345"},
 	}
 	assertUnclaimedRefused(t, doAuthedRequest(srv, "GET", "/oauth/authorize?"+q.Encode(), nil, tok), "authorize")

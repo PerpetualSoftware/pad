@@ -320,29 +320,127 @@ func ResolveAttachmentLink(href, text, workspaceSlug string, resolve AttachmentR
 	return RenderAttachmentChip(meta, text, workspaceSlug)
 }
 
-// markdownAttachmentRefRE matches both image and link forms of a
+// markdownAttachmentRefRE matches candidate image and link forms of a
 // pad-attachment reference in source markdown:
 //
 //	![alt](pad-attachment:UUID)
 //	[text](pad-attachment:UUID)
 //
-// The leading `!?` captures whether the form is image or link. The
-// alt/text capture accepts CommonMark escape sequences (`\]`, `\\`, etc.)
-// so labels containing literal brackets — e.g. `[Q1 \] report](pad-…)` —
-// match the same way marked does on the TS side; without this, the two
-// renderers disagree on edge-case labels and the lock-step contract
-// breaks. Captured escapes are unwound in unescapeMarkdownText before the
-// label reaches the render helpers. The UUID capture rejects whitespace
-// and `)` so it stops at the closing paren. Markdown's optional " title"
-// suffix on a link destination is handled — anything between the UUID
-// and `)` after a space matches the title group we currently ignore
-// (our HTML output doesn't surface the title attribute today).
+// The leading `!?` captures whether the candidate is an image or a link.
+// The label group allows empty labels (common for images such as
+// `![](pad-attachment:UUID)`), accepts backslash escape sequences (`\]`,
+// `\[`, `\\`, etc.), and excludes unescaped `[` so an earlier stray bracket
+// cannot be pulled into a later reference's label. Captured escapes are
+// unwound in unescapeMarkdownText before reaching the render helpers.
+// The destination UUID rejects whitespace and `)`, and an optional quoted
+// `" title"` suffix after whitespace is accepted and ignored.
 //
-// References inside fenced code blocks must be skipped — that's done
-// by ResolveAttachmentReferences's caller via splitCodeFences.
+// Two additional boundary rules cannot be expressed with lookaround in this
+// regular expression and are enforced by findAttachmentRefMatches:
+//
+//  1. Opening escapes: a `[` preceded by an odd number of consecutive
+//     backslashes is literal text, not a link opener. A `!` preceded by an
+//     odd number of consecutive backslashes stays literal text and the
+//     reference downgrades to the link form starting at `[`.
+//  2. Blank lines: a label cannot cross a blank line (a newline, optional
+//     spaces or tabs, and another newline); a single newline inside a label
+//     remains allowed.
+//
+// References inside fenced code blocks are skipped by splitCodeFences.
 var markdownAttachmentRefRE = regexp.MustCompile(
-	`(!?)\[((?:\\.|[^\]\\])*)\]\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
+	`(!?)\[((?:\\.|[^[\]\\])*)\]\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`,
 )
+
+// attachmentRefMatch represents a validated pad-attachment reference within a
+// non-fenced markdown chunk.
+type attachmentRefMatch struct {
+	start   int
+	end     int
+	isImage bool
+	label   string
+	uuid    string
+}
+
+// countPrecedingBackslashes returns the length of the consecutive backslash
+// run immediately before byte index idx in s.
+func countPrecedingBackslashes(s string, idx int) int {
+	n := 0
+	for idx-1-n >= 0 && s[idx-1-n] == '\\' {
+		n++
+	}
+	return n
+}
+
+// hasBlankLine reports whether s contains a blank line: a newline, zero or
+// more spaces or tabs, and another newline (handling both LF and CRLF).
+func hasBlankLine(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\n' {
+			continue
+		}
+		j := i + 1
+		for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
+			j++
+		}
+		if j < len(s) && s[j] == '\r' {
+			j++
+		}
+		if j < len(s) && s[j] == '\n' {
+			return true
+		}
+		i = j - 1
+	}
+	return false
+}
+
+// findAttachmentRefMatches returns all valid pad-attachment references in a
+// non-fenced markdown chunk, enforcing opening-escape and blank-line boundary
+// rules without consuming preceding characters.
+func findAttachmentRefMatches(s string) []attachmentRefMatch {
+	var matches []attachmentRefMatch
+	for pos := 0; pos < len(s); {
+		loc := markdownAttachmentRefRE.FindStringSubmatchIndex(s[pos:])
+		if loc == nil {
+			break
+		}
+		fullStart := pos + loc[0]
+		fullEnd := pos + loc[1]
+		bangStart, bangEnd := pos+loc[2], pos+loc[3]
+		labelStart, labelEnd := pos+loc[4], pos+loc[5]
+		uuidStart, uuidEnd := pos+loc[6], pos+loc[7]
+
+		isImage := bangEnd > bangStart
+		matchStart := fullStart
+		if isImage {
+			if countPrecedingBackslashes(s, fullStart)%2 == 1 {
+				// Escaped `!` stays literal text; the reference starts at `[`
+				// as a link rather than an image.
+				isImage = false
+				matchStart = fullStart + 1
+			}
+		} else if countPrecedingBackslashes(s, fullStart)%2 == 1 {
+			// Escaped `[` is literal text; advance past the label and continue.
+			pos = uuidStart
+			continue
+		}
+
+		label := s[labelStart:labelEnd]
+		if hasBlankLine(label) {
+			pos = uuidStart
+			continue
+		}
+
+		matches = append(matches, attachmentRefMatch{
+			start:   matchStart,
+			end:     fullEnd,
+			isImage: isImage,
+			label:   label,
+			uuid:    strings.TrimSpace(s[uuidStart:uuidEnd]),
+		})
+		pos = fullEnd
+	}
+	return matches
+}
 
 // unescapeMarkdownText reverses CommonMark escape sequences in a captured
 // label. Marked's tokenizer drops the backslash and emits the literal
@@ -403,20 +501,24 @@ func ResolveAttachmentReferences(markdown, workspaceSlug string, resolve Attachm
 			b.WriteString(c.text)
 			continue
 		}
-		b.WriteString(markdownAttachmentRefRE.ReplaceAllStringFunc(c.text, func(match string) string {
-			sub := markdownAttachmentRefRE.FindStringSubmatch(match)
-			if sub == nil {
-				return match
+		matches := findAttachmentRefMatches(c.text)
+		if len(matches) == 0 {
+			b.WriteString(c.text)
+			continue
+		}
+		last := 0
+		for _, m := range matches {
+			b.WriteString(c.text[last:m.start])
+			altOrText := unescapeMarkdownText(m.label)
+			href := attachmentRefPrefix + m.uuid
+			if m.isImage {
+				b.WriteString(ResolveAttachmentImage(href, altOrText, workspaceSlug, resolve))
+			} else {
+				b.WriteString(ResolveAttachmentLink(href, altOrText, workspaceSlug, resolve))
 			}
-			isImage := sub[1] == "!"
-			altOrText := unescapeMarkdownText(sub[2])
-			uuid := strings.TrimSpace(sub[3])
-			href := attachmentRefPrefix + uuid
-			if isImage {
-				return ResolveAttachmentImage(href, altOrText, workspaceSlug, resolve)
-			}
-			return ResolveAttachmentLink(href, altOrText, workspaceSlug, resolve)
-		}))
+			last = m.end
+		}
+		b.WriteString(c.text[last:])
 	}
 	return b.String()
 }
@@ -437,16 +539,15 @@ func ExtractAttachmentRefs(markdown string) []string {
 		if c.fenced {
 			continue
 		}
-		for _, m := range markdownAttachmentRefRE.FindAllStringSubmatch(c.text, -1) {
-			uuid := strings.TrimSpace(m[3])
-			if uuid == "" {
+		for _, m := range findAttachmentRefMatches(c.text) {
+			if m.uuid == "" {
 				continue
 			}
-			if _, ok := seen[uuid]; ok {
+			if _, ok := seen[m.uuid]; ok {
 				continue
 			}
-			seen[uuid] = struct{}{}
-			out = append(out, uuid)
+			seen[m.uuid] = struct{}{}
+			out = append(out, m.uuid)
 		}
 	}
 	return out

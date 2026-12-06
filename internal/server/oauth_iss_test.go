@@ -52,7 +52,7 @@ func TestOAuth_AuthorizeRedirectsCarryIss(t *testing.T) {
 			"scope":                 {"pad:read"},
 			"code_challenge":        {s256Challenge("abc-12345-the-quick-brown-fox-1234567890")},
 			"code_challenge_method": {"S256"},
-			"audience":              {testCanonicalAudience},
+			"resource":              {testCanonicalAudience},
 			"state":                 {"state-" + decision},
 			"decision":              {decision},
 			"csrf_token":            {csrfTok},
@@ -95,7 +95,7 @@ func TestOAuth_AuthorizeRedirectsCarryIss(t *testing.T) {
 			"scope":                 {"pad:read"},
 			"code_challenge":        {s256Challenge("abc-12345-the-quick-brown-fox-1234567890")},
 			"code_challenge_method": {"S256"},
-			"audience":              {testCanonicalAudience},
+			"resource":              {testCanonicalAudience},
 			"state":                 {"state-err"},
 		}
 		rr := doRequestWithCookie(srv, "GET", "/oauth/authorize?"+q.Encode(), nil, sessionToken)
@@ -128,7 +128,7 @@ func TestOAuth_AuthorizeRefusesFormPost(t *testing.T) {
 		"scope":                 {"pad:read"},
 		"code_challenge":        {s256Challenge("abc-12345-the-quick-brown-fox-1234567890")},
 		"code_challenge_method": {"S256"},
-		"audience":              {testCanonicalAudience},
+		"resource":              {testCanonicalAudience},
 		"state":                 {"state-form-post"},
 	}
 	rr := doRequestWithCookie(srv, "GET", "/oauth/authorize?"+params.Encode(), nil, sessionToken)

@@ -53,6 +53,7 @@ func newFlippedRedisBus(t *testing.T) (*RedisBus, *miniredis.Miniredis) {
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
 	b := NewRedisBusWithKeys(client, redisns.Default, true, false)
+	b.nowUnix = func() int64 { return fixedSeed }
 	t.Cleanup(b.Close)
 	return b, mr
 }
@@ -281,8 +282,8 @@ func TestAdoptingAnEpochOntoEmptyBuffersIsNotAReset(t *testing.T) {
 	if _, resets := obs.snapshot(); len(resets) != 0 {
 		t.Fatalf("learning an epoch on an empty bus must not report a reset, got %v", resets)
 	}
-	// And coverage is established from that first id.
-	if got := b.EventsSince("ws-1", 10); got == nil {
+	// And coverage is established from that first composed id.
+	if got := b.EventsSince("ws-1", int64(1)<<31+10); got == nil {
 		t.Fatal("the adopting message must establish coverage")
 	}
 }
@@ -314,7 +315,7 @@ func TestAdoptingAnEpochOntoBufferedEventsIsAReset(t *testing.T) {
 		t.Fatalf("a cursor from the discarded space must be a gap, got %d events", len(got))
 	}
 	// Control: a cursor at the new space's first id is served.
-	if got := b.EventsSince("ws-1", 6); got == nil {
+	if got := b.EventsSince("ws-1", int64(1)<<31+6); got == nil {
 		t.Fatal("a cursor at the new space's first id must be served")
 	}
 
@@ -327,7 +328,7 @@ func TestAdoptingAnEpochOntoBufferedEventsIsAReset(t *testing.T) {
 	if _, resets := obs.snapshot(); len(resets) != 1 {
 		t.Fatalf("later messages in the same generation must not drop again; resets are now %v", resets)
 	}
-	if got := b.EventsSince("ws-1", 6); got == nil || len(got) != 2 {
+	if got := b.EventsSince("ws-1", int64(1)<<31+6); got == nil || len(got) != 2 {
 		t.Fatalf("coverage must extend across the rest of the generation, got %v", got)
 	}
 }
@@ -343,10 +344,10 @@ func TestAnEpochChangeDropsEveryWorkspaceAndClearsTheFloor(t *testing.T) {
 	b.fanOutFromRedis(gen1, 1, Event{ID: 100, Type: ItemUpdated, WorkspaceID: "ws-1"})
 	b.fanOutFromRedis(gen2, 1, Event{ID: 101, Type: ItemUpdated, WorkspaceID: "ws-2"})
 
-	// A backwards id inside epoch-a raises the floor to 101.
+	// A backwards id inside generation 1 raises the floor to 1<<31 + 101.
 	b.fanOutFromRedis(gen1, 1, Event{ID: 50, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if b.discardedHighWater != 101 {
-		t.Fatalf("fixture: floor should stand at 101, got %d", b.discardedHighWater)
+	if b.discardedHighWater != int64(1)<<31+101 {
+		t.Fatalf("fixture: floor should stand at %d, got %d", int64(1)<<31+101, b.discardedHighWater)
 	}
 
 	// Now the space itself changes.
@@ -358,10 +359,8 @@ func TestAnEpochChangeDropsEveryWorkspaceAndClearsTheFloor(t *testing.T) {
 	if _, ok := b.replayBuffers["ws-2"]; ok {
 		t.Fatal("an epoch change must drop every workspace's buffer, not just the arriving one")
 	}
-	// The new space's first id is servable — which it would NOT be if the
-	// floor had survived, because 1 is far below 101. That is the resync loop
-	// this clears.
-	if got := b.EventsSince("ws-1", 1); got == nil {
+	// The new space's first id is servable.
+	if got := b.EventsSince("ws-1", int64(2)<<31+1); got == nil {
 		t.Fatal("the new space's first id must be servable; a surviving floor is a resync loop")
 	}
 }
@@ -386,15 +385,15 @@ func TestACounterGoingBackwardsRaisesTheFloor(t *testing.T) {
 	if len(resets) != 1 || resets[0] != ResetReasonCounterBackward {
 		t.Fatalf("want one %s, got %v", ResetReasonCounterBackward, resets)
 	}
-	for _, cursor := range []int64{149, 150, 199, 200} {
+	for _, cursor := range []int64{int64(3)<<31 + 149, int64(3)<<31 + 150, int64(3)<<31 + 199, int64(3)<<31 + 200} {
 		if got := b.EventsSince("ws-1", cursor); got != nil {
-			t.Fatalf("cursor %d is at or below the discarded high-water mark 200 and must be a gap, got %d events", cursor, len(got))
+			t.Fatalf("cursor %d is at or below the discarded high-water mark %d and must be a gap, got %d events", cursor, int64(3)<<31+200, len(got))
 		}
 	}
 	// Control: once the sequence climbs past the discarded mark, resumes work
 	// again — the refusal is bounded, not permanent.
 	b.fanOutFromRedis(gen, 0, Event{ID: 201, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if got := b.EventsSince("ws-1", 201); got == nil {
+	if got := b.EventsSince("ws-1", int64(3)<<31+201); got == nil {
 		t.Fatal("a cursor above the discarded high-water mark must be served")
 	}
 }
@@ -471,7 +470,7 @@ func TestABarePayloadAfterAdoptionLeavesTheEpochAlone(t *testing.T) {
 	if _, resets := obs.snapshot(); len(resets) != 0 {
 		t.Fatalf("a mixed-format stream inside one epoch must report no resets, got %v", resets)
 	}
-	if got := b.EventsSince("ws-1", 10); got == nil || len(got) != 2 {
+	if got := b.EventsSince("ws-1", int64(1)<<31+10); got == nil || len(got) != 2 {
 		t.Fatalf("coverage must span the mixed-format run, got %v", got)
 	}
 	if b.epoch != 1 {
@@ -588,14 +587,14 @@ func TestAStragglerFromAnAbandonedIDSpaceIsDiscarded(t *testing.T) {
 	if len(resets) != 2 || resets[1] != ResetReasonEpochRegressed {
 		t.Fatalf("a lower generation must end coverage and be reported as %s, got %v", ResetReasonEpochRegressed, resets)
 	}
-	if got := b.EventsSince("ws-b", 1); got != nil {
+	if got := b.EventsSince("ws-b", int64(2)<<31+1); got != nil {
 		t.Fatalf("coverage must have ended while the generation is in doubt, got %d events", len(got))
 	}
 
 	// Control: the live generation re-establishes coverage immediately, so the
 	// end of coverage is a resync and not a dead bus.
 	b.fanOutFromRedis(genA, 2, Event{ID: 2, Type: ItemUpdated, WorkspaceID: "ws-a"})
-	if got := b.EventsSince("ws-a", 2); got == nil {
+	if got := b.EventsSince("ws-a", int64(2)<<31+2); got == nil {
 		t.Fatal("a message in the live generation must establish coverage again")
 	}
 }
@@ -686,11 +685,10 @@ func TestAPrefixedPayloadReachesReconciliationThroughTheRealReceivePath(t *testi
 		t.Fatal("the published event never came back through Redis")
 	}
 
-	// The id came from the PREFIX, not the body — the body was marshalled
-	// before the id existed, so a receive path that ignored the prefix would
-	// deliver 0 here.
-	if received.ID != 1 {
-		t.Fatalf("the id must come from the prefix; got %d", received.ID)
+	// The id came from the PREFIX and was composed with the adopted generation
+	// (fixedSeed<<31 + 1), not from the body (which was marshalled with ID 0).
+	if want := fixedSeed<<31 + 1; received.ID != want {
+		t.Fatalf("the id must be composed from prefix generation and sequence; want %d, got %d", want, received.ID)
 	}
 	if received.ItemID != "item-7" {
 		t.Fatalf("the body must survive the round trip, got %+v", received)
@@ -844,7 +842,7 @@ func TestAPersistentlyRegressedGenerationIsAcceptedAsANewSpace(t *testing.T) {
 	// And delivery RESUMES: the regressed space's next message is buffered, so
 	// clients are served again rather than starved.
 	b.fanOutFromRedis(gen, 4, Event{ID: 12, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if got := b.EventsSince("ws-1", 12); got == nil {
+	if got := b.EventsSince("ws-1", int64(4)<<31+12); got == nil {
 		t.Fatal("after accepting the regression the bus must serve the new space again")
 	}
 }
@@ -1111,20 +1109,12 @@ func TestARepeatedIDIsTreatedAsBackwards(t *testing.T) {
 }
 
 func TestAColdJoinAcceptsTheAdjacentCursor(t *testing.T) {
-	// CHARACTERIZATION of the residual this unit deliberately leaves open, so
-	// it is executable rather than only described.
-	//
 	// A bus with EMPTY buffers adopts an epoch without dropping anything, so
-	// its first buffer starts at exactly the first id it sees — and a client
-	// holding the id one below that, from a space this process never saw, is
-	// SERVED. Closing it locally means refusing the adjacent cursor forever,
-	// which trades a rare silent skip for a common extra resync: a client
-	// legitimately holds 149 from replica A and reconnects to replica B whose
-	// first id is 150, routinely.
-	//
-	// If this test starts failing because someone made the adjacent cursor
-	// refuse, that is not necessarily wrong — but it is the load trade above,
-	// and it should be a decision rather than a side effect.
+	// its first buffer starts at the first composed ID it sees (9<<31 + 150).
+	// A client legitimately holding the adjacent cursor in the SAME space
+	// (9<<31 + 149) is served, while cursors from an earlier space — a raw
+	// uncomposed ID (149) or the highest possible ID of generation 8 — sit
+	// below knownFrom and are refused (BUG-3762).
 	b := newTestRedisBus(t)
 	obs := &recordingObserver{}
 	b.SetObserver(obs)
@@ -1135,13 +1125,21 @@ func TestAColdJoinAcceptsTheAdjacentCursor(t *testing.T) {
 	if _, resets := obs.snapshot(); len(resets) != 0 {
 		t.Fatalf("a cold join must not report a reset — that would give the metric a per-deploy baseline; got %v", resets)
 	}
-	if got := b.EventsSince("ws-1", 149); got == nil {
-		t.Fatal("the adjacent cursor is ACCEPTED today; see this test's comment before changing that")
+	got := b.EventsSince("ws-1", int64(9)<<31+149)
+	if len(got) != 1 || got[0].ID != int64(9)<<31+150 {
+		t.Fatalf("the same-space adjacent cursor must be served [%d], got %v", int64(9)<<31+150, eventIDs(got))
 	}
-	// The boundary, so the characterization is exact rather than approximate:
-	// one lower than adjacent leaves room for a missed event and IS refused.
-	if got := b.EventsSince("ws-1", 148); got != nil {
-		t.Fatalf("a cursor with room for a missed event must be a gap, got %d events", len(got))
+	// One lower than adjacent in the same space leaves room for a missed event
+	// and is refused.
+	if got := b.EventsSince("ws-1", int64(9)<<31+148); got != nil {
+		t.Fatalf("a same-space cursor with room for a missed event must be a gap, got %v", eventIDs(got))
+	}
+	// Earlier-space cursors — raw 149 and generation 8's ceiling — are refused.
+	if got := b.EventsSince("ws-1", 149); got != nil {
+		t.Fatalf("a raw cursor must be refused after adopting generation 9, got %v", eventIDs(got))
+	}
+	if got := b.EventsSince("ws-1", int64(8)<<31+(1<<31-1)); got != nil {
+		t.Fatalf("a cursor at generation 8's ceiling must be refused after adopting generation 9, got %v", eventIDs(got))
 	}
 }
 
@@ -1255,7 +1253,7 @@ func TestAStragglerFromBeforeAResetIsBoundedByTheNextNewSpaceEvent(t *testing.T)
 	}
 	// And the buffer that held the straggler is gone, so nothing is replayed
 	// across the boundary after this point.
-	if got := b.EventsSince("ws-1", 1); got != nil {
+	if got := b.EventsSince("ws-1", int64(4)<<31+1); got != nil {
 		t.Fatalf("a cursor inside the window must be refused once it closes, got %d events", len(got))
 	}
 }
@@ -1291,7 +1289,7 @@ func TestTheStragglerWindowDoesNotCloseWhenOtherWorkspacesCarryTheCounter(t *tes
 	if _, resets := obs.snapshot(); len(resets) != 0 {
 		t.Fatalf("today nothing detects this; a reset here means a global check was added — see this test's comment, got %v", resets)
 	}
-	if got := b.EventsSince("ws-a", 99); got == nil {
+	if got := b.EventsSince("ws-a", int64(4)<<31+99); got == nil {
 		t.Fatal("today the dead-space id is served; a gap here means a global check was added")
 	}
 }
@@ -1312,21 +1310,21 @@ func TestAStragglerDoesNotEraseTheCounterBackwardsFloor(t *testing.T) {
 
 	b.fanOutFromRedis(gen, 5, Event{ID: 100, Type: ItemUpdated, WorkspaceID: "ws-1"})
 	b.fanOutFromRedis(gen, 5, Event{ID: 60, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if b.discardedHighWater != 100 {
-		t.Fatalf("fixture: the counter-backwards reset should have raised the floor to 100, got %d", b.discardedHighWater)
+	if b.discardedHighWater != int64(5)<<31+100 {
+		t.Fatalf("fixture: the counter-backwards reset should have raised the floor to %d, got %d", int64(5)<<31+100, b.discardedHighWater)
 	}
 
 	// The straggler, inside the window.
 	b.fanOutFromRedis(gen, 4, Event{ID: 900, Type: ItemUpdated, WorkspaceID: "ws-1"})
 
-	if b.discardedHighWater != 100 {
+	if b.discardedHighWater != int64(5)<<31+100 {
 		t.Fatalf("a straggler must not clear a floor it cannot know is obsolete; it became %d", b.discardedHighWater)
 	}
 
 	// The consequence, asserted rather than inferred: traffic below the mark
 	// repopulates the buffer, and a cursor below the mark is still refused.
 	b.fanOutFromRedis(gen, 5, Event{ID: 51, Type: ItemUpdated, WorkspaceID: "ws-1"})
-	if got := b.EventsSince("ws-1", 99); got != nil {
+	if got := b.EventsSince("ws-1", int64(5)<<31+99); got != nil {
 		t.Fatalf("a cursor below the discarded high-water mark must still be a gap, got %d events", len(got))
 	}
 	// Control: a genuine epoch change DOES clear it, or the floor becomes
@@ -1393,7 +1391,8 @@ func TestAWrongTypedEpochKeyIsRecoveredToo(t *testing.T) {
 // assigned (0 when the dedupe token declined it). Since BUG-2744 the reply is
 // {id, repair shape, type, length}, read the way the bus reads it.
 func runPublishScriptID(b *RedisBus, keys []string, body string) (int64, error) {
-	res, err := publishScript.Run(b.ctx, b.client, keys, body, redisDedupeTTLSeconds).Slice()
+	res, err := publishScript.Run(b.ctx, b.client, keys, body, redisDedupeTTLSeconds,
+		b.generationRestartSeed(), strconv.FormatInt(redisMaxSeq, 10), strconv.FormatInt(redisMaxGeneration, 10)).Slice()
 	if err != nil {
 		return 0, err
 	}

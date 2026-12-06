@@ -813,7 +813,7 @@ func TestChatNotificationSurvivesRedisRoundTrip(t *testing.T) {
 	if err := b.Publish(want); err != nil {
 		t.Fatal(err)
 	}
-	want.ID = 1
+	want.ID = wid(1)
 	select {
 	case got := <-ch:
 		if !reflect.DeepEqual(got, want) {

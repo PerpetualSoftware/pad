@@ -28,10 +28,14 @@ import (
 //     so no fragile URL allowlist is needed for those (DR-4 core rule).
 //     It is also why legacy workspace-scoped API tokens with no
 //     currentUser (middleware_auth.go) are intentionally NOT gated:
-//     currentUser==nil → false. That's acceptable per DR-4 (pre-existing
-//     token owners are backfilled verified; unverified users cannot mint
-//     tokens because token-create is blocked below; MCP PAT auth already
-//     rejects legacy no-user workspace tokens in middleware_mcp_auth.go).
+//     currentUser==nil → false. Pre-existing legacy tokens predate
+//     mandatory verification, and MCP PAT auth already rejects legacy
+//     no-user workspace tokens in middleware_mcp_auth.go. Unverified
+//     users cannot mint new tokens (token-create is blocked below),
+//     though an unverified user can hold a user-owned, workspace-pinned
+//     token kept when claiming an agent signup; TokenAuth resolves
+//     apiToken.UserID to currentUser per request, so that kept token
+//     stays gated until the user verifies.
 //
 // Shared by the RequireVerifiedEmail middleware (the /api/v1 method
 // gate), the collab WebSocket upgrade check (a GET the method gate
@@ -73,15 +77,23 @@ func isMutatingMethod(method string) bool {
 //     invitee (they could never join a workspace). Per DR-1, accepting
 //     an email-bound invitation VERIFIES the account, so this is also
 //     an escape hatch OUT of the unverified state.
+//   - POST /api/v1/activate/claim and POST /api/v1/activate/lookup —
+//     an unverified account may look up and claim an agent signup's
+//     workspace. Claiming moves ownership and stops expiry only; it
+//     never verifies the account, so both the session and any kept
+//     agent token stay gated until the account verifies. handleActivate
+//     still returns email_not_verified for CLI device codes and any
+//     non-agent-claim request on /api/v1/activate/lookup, while
+//     /api/v1/activate/approve and /api/v1/activate/deny remain gated
+//     here.
 //   - The account-lifecycle /auth/ mutations an unverified user must be
 //     able to run: logout (end the session), verify-email +
-//     resend-verification (the routes that clear the unverified state —
-//     they land in Wave 3b; allowlisting them now is harmless because
-//     they aren't routed yet), and delete-account (removing your own
-//     unverified account is harmless).
+//     resend-verification (the routes that clear the unverified state),
+//     and delete-account (removing your own unverified account is
+//     harmless).
 //
 // Everything else — token create/rotate/delete, PATCH /me, 2FA
-// setup/disable, OAuth link/unlink, CLI-session approve, and every
+// setup/disable, OAuth link/unlink, CLI-session approve/deny, and every
 // workspace/content mutation — is intentionally NOT here, so it gets
 // the 403. The mutating auth routes that are unauthenticated (login,
 // register, forgot/reset-password, bootstrap, 2fa/login-verify,
@@ -106,7 +118,9 @@ func verifiedEmailExemptPath(path string) bool {
 		"/api/v1/auth/verify-email",
 		"/api/v1/auth/verify-email/claim",
 		"/api/v1/auth/resend-verification",
-		"/api/v1/auth/delete-account":
+		"/api/v1/auth/delete-account",
+		"/api/v1/activate/claim",
+		"/api/v1/activate/lookup":
 		return true
 	}
 	return false

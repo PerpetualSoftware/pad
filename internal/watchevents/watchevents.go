@@ -478,13 +478,14 @@ type MemoryBus struct {
 	mu          sync.Mutex
 	subscribers map[chan Notification]*subscriber
 	// seq counts up from base, which identifies THIS incarnation of the
-	// counter (BUG-2736). The asymmetry with this package's RedisBus — a
-	// numeric base here, an opaque epoch key there — is deliberate; see
-	// internal/idspace's package comment. Before it, seq restarted at 1 on every process
-	// start and a client resuming with a cursor from a previous incarnation
-	// was replayed the NEW space's notifications as though they followed the
-	// OLD space's — the same defect internal/events carried, for the same
-	// reason, and closed the same way. See internal/idspace.
+	// counter (BUG-2736). RedisBus achieves the same cross-incarnation
+	// separation by composing each client-visible ID from its Redis-stored
+	// clock-seeded generation (gen<<31 | n); see internal/idspace's package
+	// comment. Before this, seq restarted at 1 on every process start and a
+	// client resuming with a cursor from a previous incarnation was replayed
+	// the NEW space's notifications as though they followed the OLD space's —
+	// the same defect internal/events carried, for the same reason, and closed
+	// the same way. See internal/idspace.
 	seq    int64
 	base   int64
 	replay *replayBuffer

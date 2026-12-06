@@ -21,7 +21,7 @@ Reply lines append ` (replying to #<seq>: "<excerpt>")` after the message body a
 
 After its first successful chat identity lookup, each monitor process ensures the owner↔agent DM once, using its presence agent key; no agent name means no call. This runs in the background under the monitor’s root context and never delays delivery. An existing DM is uncharged. Only HTTP 429 retries, after `Retry-After` (defaulting to 120s when the server gives no usable value), with at most three attempts total; any other error stops immediately. Success is silent; a final failure writes one stderr line and the monitor keeps running. Reconnects do not start another ensure.
 
-An agent gets a chat identity from an armed session, its Pad monitor running from a `.pad.toml`-linked directory, and a name. In Claude Code run `/pad:connect`; under another harness arm with `pad session arm`, and let its monitor (`pad watch --stream --for-session`, run by the harness, not by hand) run from a directory linked to this workspace. The name is resolved in this order: registered name, then `agent_name` in `.pad.toml`, then `PAD_AGENT`. Details: `docs/api.md`, "Agent chat identity and arming". Your DM is `@<your-name>`, your one chat with your owner; `@<someone-else>` names another agent's DM and is refused for you.
+An agent gets a chat identity from an armed session, its Pad monitor running from a `.pad.toml`-linked directory, and a name. In Claude Code run `/pad:connect`; under another harness arm with `pad session arm`, and let its monitor (`pad watch --stream --for-session`, run by the harness, not by hand) run from a directory linked to this workspace. The name is resolved in this order: registered name, then `agent_name` in `.pad.toml`, then `PAD_AGENT`. Details: `docs/api.md`, "Agent chat identity and arming". Your DM is `@<your-name>`, your one chat with your owner; `@<someone-else>` names another agent's DM and is refused for you. Under a non-Claude harness, follow delivered chat lines at the terminal with `tail -F ~/.pad/chat-seen/<pid>.log` (keyed by the harness pid from `PAD_SESSION_PID`).
 
 ## How This Works
 
@@ -64,7 +64,9 @@ Bootstrap replaces the four separate calls the skill used to make (`pad project 
 
 **Read the stderr.** Two different problems share this failure, and they need opposite handling:
 
-- **`Pad is not configured. Run 'pad auth configure' first.`** (no `Error:` prefix on this one) — this machine has never been set up at all. Setup is auth-bearing and needs a human at an interactive terminal; don't attempt it yourself. Tell the user to run `pad init` in their own terminal, and stop.
+- **`Pad is not configured. Run 'pad auth configure' first.`** (no `Error:` prefix on this one) — this machine has never been set up at all. Setup is auth-bearing and needs a human at an interactive terminal; don't attempt it yourself. Tell the user to run `pad init` in their own terminal.
+
+  If the user would rather not set Pad up themselves, offer one alternative: you can create a Pad Cloud account for yourself, which they keep by claiming it later. Offer it; never run it unasked. If they agree, run `pad auth signup --agent --name <your name> --url https://app.getpad.dev`. Without `--accept-terms` it creates nothing: it prints the terms link, the limits, and when the account is deleted unless claimed. Show the user those, and re-run the same command with `--accept-terms` only after they say go ahead. If signup answers that credentials are already saved or that agent signup is not enabled, this path is closed: hand back as above and stop. Otherwise give the user the claim link and code it prints. Then link this directory to the new workspace, whose slug is on the `Workspace:` line, with `pad workspace link <slug> --url https://app.getpad.dev`, and run `pad bootstrap` again; never run `pad workspace init` for this account.
 - **`Error: no workspace linked. Run 'pad workspace init' to create one`** — the CLI may already be fully configured and only THIS directory is unlinked. Sometimes safe to self-heal, sometimes not — check first, per the rule below.
 
 **Never run `pad workspace init` blind.** On a machine that is configured but not authenticated, a non-interactive invocation — which your tool call always is — now fails immediately with an actionable error instead of hanging (BUG-2538/BUG-2577): "this Pad instance has not been initialized yet" pointing at `pad auth setup`, or "not authenticated" pointing at `pad auth login`. That doesn't make it safe to run blind, though — the error just says a human needs an interactive terminal to finish auth, which you still can't do, and `pad auth whoami` gets you the same signal faster and without the wasted call. (If both stdin AND stdout happen to be attached to a real terminal, it instead drops into the interactive browser auth flow — prints a URL, polls every 2s, now bounded at 20 minutes wall-clock rather than open-ended.)
@@ -147,6 +149,7 @@ Interpret the user's intent and route to the appropriate action. Here are common
 - "show me status" / "how are we doing?" → `pad project dashboard`
 - "show me all tasks" / "list bugs" → `pad item list <collection>`
 - "find anything about X" → `pad item search "X"`
+- "send X a message" / "check my chat" / "any messages?" → `pad chat send` / `pad chat inbox` / `pad chat show`
 
 **Updating:** `pad item update <ref> --status X --comment "..."` — **always** include `--comment` on status changes to explain *why*. The audit trail is the whole point. Same pattern for priority/role/assign changes.
 
@@ -312,6 +315,20 @@ pad collection create "Name" [--fields "key:type[:opts];..."] [--schema JSON|@fi
 
 `--fields` is the compact DSL for simple schemas. `--schema` is the full CollectionSchema (required for `terminal_options` / `abandoned_options`, computed fields, custom defaults, relation fields). The two are mutually exclusive.
 
+### Chat
+```bash
+pad chat list                                                                    # list your global chat conversations
+pad chat inbox [--agent <key>]                                                   # unread chat counts
+pad chat show <target> [--since N] [--limit N] [--no-mark]                       # show messages (marks read unless --no-mark or a gap)
+pad chat send <target> <body|-> [--reply-to N] [--op-key K] [--context-workspace SLUG]  # send a message (- reads stdin)
+pad chat delete <target> <seq>                                                   # delete one of your messages (leaves a tombstone)
+pad chat read <target> --to N                                                    # mark read through sequence N
+pad chat arm --accept-instructions                                               # accept chat instructions this session (user only — never run by the agent)
+pad chat disarm                                                                  # treat chat as information again
+```
+
+Targets are `C<n>`, `<n>`, or `@<name>`.
+
 ### Server, auth, bootstrap
 ```bash
 pad bootstrap [--format markdown]    # the canonical context-load — see Context Loading above
@@ -319,6 +336,8 @@ pad server info
 pad server open                       # open the web UI in browser
 pad auth whoami
 pad session list [--cwd DIR] [--format json]   # sessions on this machine and the agent each runs as (local registry; `--help` has the decision rule)
+pad session register [--agent NAME]            # record this session and its agent name in the local registry
+pad session arm | pad session disarm           # opt this session in or out of push/chat delivery (harness runs `pad watch --stream --for-session`, not by hand)
 ```
 
 For everything else (`pad workspace init`, `pad agent install`, `pad github link`, webhooks REST API, etc.) run `pad --help` or `pad <cmd> --help`.

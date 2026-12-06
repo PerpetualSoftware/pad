@@ -154,12 +154,14 @@ func TestACorruptedGenerationCounterIsRepairedRatherThanFatal(t *testing.T) {
 	}
 }
 
-// The control: a HEALTHY generation counter is incremented, not replaced by
-// the seed. Without this leg the table above passes against a guard that
-// repairs unconditionally — which would restart the generation on every
-// rotation and make the counter meaningless.
+// The control: a HEALTHY generation counter advances to max(current+1, seed),
+// rather than being reseeded backwards or repeated on the same second. Without
+// this leg the repair table above passes against a guard that always writes the
+// seed — which would repeat the same generation on every same-second rotation.
 func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 	b, _ := newSeededFlippedBus(t)
+	now := fixedSeed
+	b.nowUnix = func() int64 { return now }
 	epochKey := redisns.Default.Name(redisEpochSuffix)
 	next := listen(t, b.client, redisns.Default.Name(redisChannelSuffix)+"ws-1")
 	ctx := context.Background()
@@ -169,11 +171,12 @@ func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first publish: %v", err)
 	}
-	if first != 1 {
-		t.Fatalf("a fresh installation's first generation must be 1, got %d", first)
+	if first != fixedSeed {
+		t.Fatalf("a fresh installation's first generation must be the seed %d, got %d", fixedSeed, first)
 	}
 
-	// Force another rotation with the counter intact.
+	// Force another rotation at the same second with the counter intact:
+	// max(current+1, seed) = fixedSeed + 1.
 	if err := b.client.Del(ctx, epochKey).Err(); err != nil {
 		t.Fatalf("clear the epoch: %v", err)
 	}
@@ -183,11 +186,23 @@ func TestAHealthyGenerationCounterIsIncrementedNotReseeded(t *testing.T) {
 		t.Fatalf("second publish: %v", err)
 	}
 
-	if second != 2 {
-		t.Fatalf("a healthy counter must INCREMENT: want generation 2, got %d", second)
+	if second != fixedSeed+1 {
+		t.Fatalf("a healthy counter at the same second must INCREMENT: want generation %d, got %d", fixedSeed+1, second)
 	}
-	if second == fixedSeed {
-		t.Fatalf("a healthy counter was reseeded to the wall-clock value %d", fixedSeed)
+
+	// Advance the clock past current+1 and rotate again:
+	// max(current+1, seed) = fixedSeed + 10.
+	now = fixedSeed + 10
+	if err := b.client.Del(ctx, epochKey).Err(); err != nil {
+		t.Fatalf("clear the epoch: %v", err)
+	}
+	b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "item-3"})
+	_, third, _, err := decodePayload(next())
+	if err != nil {
+		t.Fatalf("third publish: %v", err)
+	}
+	if third != fixedSeed+10 {
+		t.Fatalf("a rotation after the clock advances must adopt the seed: want generation %d, got %d", fixedSeed+10, third)
 	}
 }
 
@@ -291,23 +306,10 @@ func TestEveryRotationBranchGuardsTheGenerationCounter(t *testing.T) {
 	}
 }
 
-// The generation reaching the wire must be the one in the key, at every
-// magnitude the guard admits (BUG-2740).
-//
-// Redis hands an integer reply to Lua as a NUMBER, and Lua 5.1 numbers are
-// doubles printed with %.14g — so tostring() stops being faithful BELOW the
-// 18 digits this guard accepts. Measured at the boundary rather than reasoned
-// about: a counter at 999999999999999998 increments to 999999999999999999,
-// and tostring() renders that 1000000000000000000 while GET returns it
-// exactly. The published epoch and the stored generation would disagree, and
-// the receiver would adopt a generation the publisher does not hold.
-//
-// Divergence starts at 2^53, not at the guard's digit ceiling — doubles are
-// exact only to 9007199254740992 — so this is live for a large part of the
-// range the guard admits, not just at its edge. And such a magnitude is not
-// one a generation counter reaches by counting: it is what a HAND-EDITED or
-// collided key arrives at, which is the same class of event this whole guard
-// exists for.
+// The generation reaching the wire must match the one stored in the key at the
+// top of the usable 32-bit range (BUG-2740, BUG-3762). Reading the value back
+// with GET rather than stringifying the INCR reply ensures the published epoch
+// and the stored counter always agree.
 func TestThePublishedGenerationMatchesTheStoredOneAboveExactDoubleRange(t *testing.T) {
 	b, _ := newSeededFlippedBus(t)
 	genKey := redisns.Default.Name(redisEpochGenSuffix)
@@ -320,15 +322,10 @@ func TestThePublishedGenerationMatchesTheStoredOneAboveExactDoubleRange(t *testi
 		t.Fatalf("fixture: the first publish must succeed, got %v", err)
 	}
 
-	// A valid generation INSIDE the guard, so it is INCREMENTED rather than
-	// repaired — which is the path where the stringification happens.
-	//
-	// The magnitude is chosen, not arbitrary: doubles represent integers
-	// exactly only to 2^53 (9007199254740992, 16 digits), so divergence
-	// begins well below the 17-digit ceiling. Measured — this value
-	// increments to 99999999999999999 in the key while tostring() renders it
-	// 100000000000000000.
-	const nearLimit = "99999999999999998"
+	// The largest usable generation inside the 32-bit composition bound
+	// (redisMaxGeneration = 4294967295), so it is incremented rather than
+	// repaired.
+	const nearLimit = "4294967294"
 	if err := b.client.Set(ctx, genKey, nearLimit, 0).Err(); err != nil {
 		t.Fatalf("seed the generation: %v", err)
 	}
@@ -347,29 +344,21 @@ func TestThePublishedGenerationMatchesTheStoredOneAboveExactDoubleRange(t *testi
 		t.Fatalf("read the generation back: %v", err)
 	}
 	if strconv.FormatInt(published, 10) != stored {
-		t.Fatalf("the published generation %d must equal the stored one %s — "+
-			"tostring() of the INCR result loses precision at this magnitude; read the value back with GET",
-			published, stored)
+		t.Fatalf("the published generation %d must equal the stored one %s", published, stored)
 	}
-	if stored != "99999999999999999" {
+	if stored != "4294967295" {
 		t.Fatalf("the counter must have incremented exactly once, it holds %s", stored)
 	}
 }
 
-// A generation at or above the guard's ceiling is repaired ONCE, not rotated
-// twice inside one publish (BUG-2740).
+// A generation at or above the 32-bit composition ceiling (4294967295) is
+// repaired ONCE, not rotated twice inside one publish (BUG-2740, BUG-3762).
 //
-// The two ceilings interact, and that is the whole point of this case. The
-// value next_gen accepts is about to be INCREMENTED and the result becomes the
-// EPOCH — and the epoch guard further down rejects anything over 18 digits. So
-// a generation ceiling of 18 lets a counter at 999999999999999999 increment
-// into a 19-digit epoch, the epoch guard fires, and the script rotates a
-// SECOND time within one publish: it finds a 19-digit generation, repairs it
-// to the wall-clock seed, and publishes a generation far BELOW the one
-// receivers hold.
-//
-// The ceiling for what is USABLE therefore has to sit one digit under the
-// ceiling for what is PUBLISHABLE. This pins both sides of that boundary.
+// The value next_gen accepts is about to be INCREMENTED and the result becomes
+// the EPOCH, which the epoch guard rejects above 4294967295 (the 32-bit width
+// composeRedisID shifts left 31 bits into an int64). So the ceiling for what
+// is USABLE sits strictly under 4294967295 (max usable: 4294967294). This pins
+// both sides of that boundary.
 func TestTheGenerationCeilingIsOneUnderTheEpochCeiling(t *testing.T) {
 	genKey := redisns.Default.Name(redisEpochGenSuffix)
 	epochKey := redisns.Default.Name(redisEpochSuffix)
@@ -380,18 +369,9 @@ func TestTheGenerationCeilingIsOneUnderTheEpochCeiling(t *testing.T) {
 		want     string
 		repaired bool
 	}{
-		{"at the ceiling, incremented", "99999999999999997", "99999999999999998", false},
-		{"over the ceiling, repaired once", "999999999999999999", strconv.FormatInt(fixedSeed, 10), true},
-		// THE CASE THAT DISCRIMINATES THE CEILING ITSELF, and the reason the
-		// two above do not: an 18-digit value whose increment STAYS 18
-		// digits. With the ceiling at 17 it is over the line and repaired to
-		// the seed; with the ceiling wrongly at 18 it is accepted and simply
-		// incremented, and no second rotation occurs to bring it back to the
-		// seed — so the two settings produce different published values here,
-		// where for 999999999999999999 they produce the same one by different
-		// routes. Found by mutation: without this row, moving the ceiling
-		// back to 18 passes the whole suite.
-		{"just over the ceiling, increment would be clean", "100000000000000000", strconv.FormatInt(fixedSeed, 10), true},
+		{"at the ceiling, incremented", "4294967294", "4294967295", false},
+		{"at the epoch ceiling, repaired once", "4294967295", strconv.FormatInt(fixedSeed, 10), true},
+		{"over the ceiling, 11 digits repaired once", "10000000000", strconv.FormatInt(fixedSeed, 10), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, _ := newSeededFlippedBus(t)
@@ -516,7 +496,7 @@ func TestACollidingRepairIsCaughtBySequenceRatherThanEpoch(t *testing.T) {
 		t.Fatalf("control: a repaired-but-consistent space must report no reset, got %v", resets)
 	}
 	// Control: the buffer vouches for this span right now.
-	if b.EventsSince("ws-1", 1) == nil {
+	if b.EventsSince("ws-1", fixedSeed<<31+1) == nil {
 		t.Fatal("control: a cursor inside space A must be served before the collision")
 	}
 
@@ -561,7 +541,7 @@ func TestACollidingRepairIsCaughtBySequenceRatherThanEpoch(t *testing.T) {
 
 	// And the consequence, not just the report: the old cursor is refused
 	// rather than replayed the new space's events.
-	if got := b.EventsSince("ws-1", 1); got != nil {
+	if got := b.EventsSince("ws-1", fixedSeed<<31+1); got != nil {
 		t.Fatalf("a cursor from the abandoned space must be refused, got %d events", len(got))
 	}
 }
@@ -594,7 +574,7 @@ func TestClampGenerationSeed(t *testing.T) {
 		{"negative", -86400, "1"},
 		{"one", 1, "1"},
 		{"ordinary", 1700000000, "1700000000"},
-		{"absurdly far future", 1 << 62, "99999999999999999"},
+		{"absurdly far future", 1 << 62, "4294967295"},
 	} {
 		if got := clampGenerationSeed(tc.unix); got != tc.want {
 			t.Errorf("clampGenerationSeed(%d) = %s, want %s (%s)", tc.unix, got, tc.want, tc.name)

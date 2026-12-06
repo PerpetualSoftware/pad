@@ -8,27 +8,26 @@
 // helper in each package, which is how a CAS invariant ends up correct in one
 // place and quietly wrong in the other.
 //
-// IT DELIBERATELY DOES NOT COVER THE REDIS-BACKED BUSES, and this is the
-// canonical statement of that asymmetry — the four sites that live with it
-// point here rather than restating it.
+// New() DELIBERATELY DOES NOT COVER THE REDIS-BACKED BUSES. An in-memory bus is
+// the sole publisher into its space, so it can derive a numeric base from its
+// own startup clock and put it in the ID's value. A Redis-backed bus shares
+// its counter across processes, so receivers never read a clock to derive an ID
+// space — one publisher, inside an atomic Lua script, writes a clock-seeded
+// generation that Redis stores, and every replica composes the identical
+// client-visible ID from that travelling generation and sequence number.
 //
-// An in-memory bus is the SOLE publisher into its space, so it can compute an
-// identity at startup and put it in the ID's VALUE, which makes a
-// cross-incarnation cursor numerically refusable for free. A Redis-backed bus
-// shares its counter ACROSS processes: no instance can compute an identity the
-// others would agree with, so the identity has to travel WITH each message
-// instead — an epoch. They are not two spellings of one idea and must not be
-// symmetrized into one.
+// Both Redis-backed buses share the composition constants and helpers in
+// redis.go (ComposeRedisID, ClampGenerationSeed, RedisSeqShift, RedisMaxSeq,
+// RedisMaxGeneration) so the bit layout and bounds cannot drift between them:
 //
-// A numeric base for the Redis counter would close MORE than its epoch can
-// (it would refuse cross-incarnation cursors, which an epoch cannot: a cursor
-// carries no epoch). It was weighed and deferred rather than rejected. At
-// BUG-2736's phase-2 flip, IDs would jump from small to ~1.8e18 in one step,
-// so every publish from an un-flipped instance would read as a massive
-// backwards jump and drop every buffer — a resync storm spanning the whole
-// roll. It is a candidate follow-on once the flip has shipped and soaked, when
-// no un-flipped publisher remains to misread the jump. BUG-2736's trail
-// carries the reasoning.
+//   - internal/events' RedisBus stores the generation in event_epoch /
+//     event_epoch_gen and composes each client-visible ID on receive as
+//     gen<<31 | n (BUG-3762), rotating with max(current+1, seed) so a FLUSH
+//     that wipes Redis still moves to a distinct numeric space.
+//   - internal/watchevents' RedisBus stores the clock-seeded generation in
+//     watchevents_epoch and composes each client-visible ID on receive as
+//     gen<<31 | n, keeping raw IDs only for legacy UUID epochs from older
+//     binaries during a roll.
 package idspace
 
 import (

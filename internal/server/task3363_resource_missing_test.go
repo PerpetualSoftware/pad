@@ -227,18 +227,18 @@ func resourceMissingCount(t *testing.T, m *metrics.Metrics, label string) float6
 	return pb.GetCounter().GetValue()
 }
 
-// TASK-3363 phase 2: audience= without resource= is NOT yet
-// refused (phase 1 never counted it). It is served, counted under its own
-// label, and enforced the release after v0.20.0.
-func TestTASK3363_AudienceOnlyIsServedAndCountedUnderItsOwnLabel(t *testing.T) {
+// TASK-4268: audience= without resource= is refused with invalid_target at
+// both /oauth/authorize and /oauth/authorize/decide, and counted under its
+// own label. A request with resource= is still served.
+func TestTASK4268_AudienceOnlyIsRefusedAndCounted(t *testing.T) {
 	srv := twoResourceOAuthServer(t)
 	m := metrics.New()
 	srv.SetMetrics(m)
 	sess := newOAuthSession(t, srv)
 
 	q := decideTarget(t, srv, sess, "audience", testCanonicalAudience)
-	if q.Get("code") == "" {
-		t.Fatalf("decide with audience= only was not served: %v", q)
+	if q.Get("code") != "" || q.Get("error") != "invalid_target" {
+		t.Fatalf("decide with audience= only: got %v, want no code and error=invalid_target", q)
 	}
 	if got := resourceMissingCount(t, m, "decide_audience_only"); got != 1 {
 		t.Fatalf("decide_audience_only = %v, want 1", got)
@@ -247,24 +247,29 @@ func TestTASK3363_AudienceOnlyIsServedAndCountedUnderItsOwnLabel(t *testing.T) {
 		t.Fatalf("an audience-only request was counted as a neither-key omission: decide = %v", got)
 	}
 
-	// The authorize step is counted too, and is not refused with invalid_target.
+	// The authorize step is refused at the registered redirect_uri and counted.
 	aq := url.Values{
 		"client_id": {sess.clientID}, "response_type": {"code"}, "redirect_uri": {"https://app.test/cb"},
 		"scope": {"pad:read"}, "code_challenge": {s256Challenge("verifier-3363-abcdefghijklmnopqrstuvwxyz0123456789")},
 		"code_challenge_method": {"S256"}, "state": {"state-3363-02"}, "audience": {testCanonicalAudience},
 	}
-	// newOAuthSession already hit /oauth/authorize with audience= to read the
-	// CSRF cookie, so count the delta.
 	before := resourceMissingCount(t, m, "authorize_audience_only")
 	rr := doRequestWithCookie(srv, "GET", "/oauth/authorize?"+aq.Encode(), nil, sess.sessionToken)
-	if loc, _ := url.Parse(rr.Header().Get("Location")); loc != nil && loc.Query().Get("error") == "invalid_target" {
-		t.Fatalf("authorize with audience= only was refused with invalid_target; that is the next release: %s", rr.Header().Get("Location"))
+	loc, err := url.Parse(rr.Header().Get("Location"))
+	if (rr.Code != http.StatusSeeOther && rr.Code != http.StatusFound) || err != nil || loc == nil {
+		t.Fatalf("authorize with audience= only: status=%d location=%q, want 302/303 redirect", rr.Code, rr.Header().Get("Location"))
+	}
+	if got := loc.Scheme + "://" + loc.Host + loc.Path; got != "https://app.test/cb" {
+		t.Fatalf("authorize with audience= only redirected to %q, want https://app.test/cb", got)
+	}
+	if got := loc.Query(); got.Get("error") != "invalid_target" || got.Get("code") != "" {
+		t.Fatalf("authorize with audience= only query = %v, want error=invalid_target and no code", got)
 	}
 	if got := resourceMissingCount(t, m, "authorize_audience_only") - before; got != 1 {
 		t.Fatalf("authorize_audience_only rose by %v, want 1", got)
 	}
 
-	// A request that names resource= is not an audience-only request.
+	// Control: a request that names resource= is served and not counted as audience-only.
 	if q := decideTarget(t, srv, sess, "resource", testCanonicalAudience); q.Get("code") == "" {
 		t.Fatalf("decide with resource= was not served: %v", q)
 	}
@@ -273,9 +278,9 @@ func TestTASK3363_AudienceOnlyIsServedAndCountedUnderItsOwnLabel(t *testing.T) {
 	}
 }
 
-// The condition on that behavior: audience= is held to the same allowed set as
-// resource=. A value resource= refuses, audience= refuses.
-func TestTASK3363_AudienceIsValidatedLikeResource(t *testing.T) {
+// Disallowed target values are refused with an error and no code whether sent
+// as resource= or as audience= (fosite's audience matching rejects both).
+func TestTASK3363_DisallowedAudienceAndResourceAreRefused(t *testing.T) {
 	srv := twoResourceOAuthServer(t)
 	sess := newOAuthSession(t, srv)
 	for _, bad := range []string{"https://evil.example/mcp", testCanonicalAudience + "/other", "not a url"} {
@@ -342,7 +347,7 @@ func TestTASK3363_AudienceOnlyNoteNamesTheClientAndBoundsTheID(t *testing.T) {
 		c.build(req)
 		srv.noteAudienceOnly(req, "authorize")
 		line := buf.String()
-		for _, want := range []string{"endpoint=authorize_audience_only", "client_id=" + clientID} {
+		for _, want := range []string{"endpoint=authorize_audience_only", "client_id=" + clientID, "refused with invalid_target"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("%s: log %q lacks %q", c.name, line, want)
 			}

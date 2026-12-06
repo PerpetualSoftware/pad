@@ -28,6 +28,7 @@ func newSeqGuardBus(t *testing.T, publishEpoch bool) (*RedisBus, *recordingObser
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
 	b := NewRedisBusWithKeys(client, redisns.Default, publishEpoch, false)
+	b.nowUnix = func() int64 { return fixedSeed }
 	obs := &recordingObserver{}
 	b.SetObserver(obs)
 	t.Cleanup(b.Close)
@@ -126,8 +127,8 @@ func TestACorruptedSequenceCounterHealsVisiblyIntoANewSpace(t *testing.T) {
 				t.Fatalf("the publish must survive a %s counter: %v", tc.name, err)
 			}
 			ev := receiveN(t, ch, 1)[0]
-			if ev.ItemID != "b1" || ev.ID != 1 {
-				t.Fatalf("want b1 at id 1, the first id of a new space; got %+v", ev)
+			if wantID := (fixedSeed+1)<<31 + 1; ev.ItemID != "b1" || ev.ID != wantID {
+				t.Fatalf("want b1 at id %d (gen %d, seq 1), the first id of a new space; got %+v", wantID, fixedSeed+1, ev)
 			}
 
 			if got := obs.seqRepairList(); len(got) != 1 || got[0] != tc.shape {
@@ -237,7 +238,15 @@ func TestTheIDOnTheWireIsTheStoredOneAboveExactDoubleRange(t *testing.T) {
 			if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "b1"}); err != nil {
 				t.Fatalf("publish: %v", err)
 			}
-			if ev := receiveN(t, ch, 1)[0]; ev.ID != want {
+			ev := receiveN(t, ch, 1)[0]
+			if phase2 {
+				// On phase 2, a counter >= 2^31-1 rolls over cleanly into the
+				// next generation at seq 1 (no corruption repair reported).
+				if wantP2 := (fixedSeed+1)<<31 + 1; ev.ID != wantP2 {
+					t.Fatalf("phase 2 rollover: want %d, got %d", wantP2, ev.ID)
+				}
+				obs.awaitReset(t, ResetReasonEpochChange, 3*time.Second)
+			} else if ev.ID != want {
 				t.Fatalf("the id on the wire is %d, want the stored %d", ev.ID, want)
 			}
 			if got := obs.seqRepairList(); len(got) != 0 {
