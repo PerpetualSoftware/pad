@@ -115,8 +115,10 @@ func TestChatGPTScopeDenied_CarriesTokenScopeReasonAndAuditsDenied(t *testing.T)
 	if env.Error.Message != wantMsg {
 		t.Errorf("message = %q, want %q", env.Error.Message, wantMsg)
 	}
-	if env.Error.Hint != PermissionTokenScopeHint {
-		t.Errorf("hint = %q, want %q", env.Error.Hint, PermissionTokenScopeHint)
+	// No hint: the token-scope hint advises creating an API token, which is
+	// wrong for an OAuth grant; the message already says to reconnect.
+	if env.Error.Hint != "" {
+		t.Errorf("hint = %q, want none", env.Error.Hint)
 	}
 	var details struct {
 		Reason string `json:"reason"`
@@ -138,7 +140,7 @@ func TestChatGPTScopeDenied_CarriesTokenScopeReasonAndAuditsDenied(t *testing.T)
 		t.Errorf("off-mount Meta = %#v, want nil", plain.Meta)
 	}
 	plainEnv := decodeEnvelope(t, plain)
-	if plainEnv.Error.Code != ErrPermissionDenied || plainEnv.Error.Message != wantMsg || plainEnv.Error.Hint != PermissionTokenScopeHint {
+	if plainEnv.Error.Code != ErrPermissionDenied || plainEnv.Error.Message != wantMsg || plainEnv.Error.Hint != "" || string(plainEnv.Error.Details) != string(env.Error.Details) {
 		t.Errorf("off-mount payload = %+v, want token_scope payload", plainEnv.Error)
 	}
 
