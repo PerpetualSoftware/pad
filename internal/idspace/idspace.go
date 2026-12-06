@@ -8,24 +8,26 @@
 // helper in each package, which is how a CAS invariant ends up correct in one
 // place and quietly wrong in the other.
 //
-// IT DELIBERATELY DOES NOT COVER THE REDIS-BACKED BUSES. An in-memory bus is
+// New() DELIBERATELY DOES NOT COVER THE REDIS-BACKED BUSES. An in-memory bus is
 // the sole publisher into its space, so it can derive a numeric base from its
 // own startup clock and put it in the ID's value. A Redis-backed bus shares
-// its counter across processes, so no instance can compute a clock-based base
-// the others would agree with — the identity has to come from Redis and travel
-// with each message instead.
+// its counter across processes, so receivers never read a clock to derive an ID
+// space — one publisher, inside an atomic Lua script, writes a clock-seeded
+// generation that Redis stores, and every replica composes the identical
+// client-visible ID from that travelling generation and sequence number.
 //
-// The two Redis-backed buses handle that differently:
+// Both Redis-backed buses share the composition constants and helpers in
+// redis.go (ComposeRedisID, ClampGenerationSeed, RedisSeqShift, RedisMaxSeq,
+// RedisMaxGeneration) so the bit layout and bounds cannot drift between them:
 //
-//   - internal/events' RedisBus mints a monotonic generation in Redis and
-//     composes each client-visible ID on receive as gen<<31 | n (BUG-3762),
-//     carrying a generation-derived numeric base that every replica computes
-//     identically with no clock involved, so cross-incarnation cursors are
-//     refused.
-//   - internal/watchevents' RedisBus still uses an opaque travelling epoch
-//     without a numeric base, so it drops mixed buffers across resets while
-//     keeping the residual where an old-space cursor can match a reissued
-//     number in the new space.
+//   - internal/events' RedisBus stores the generation in event_epoch /
+//     event_epoch_gen and composes each client-visible ID on receive as
+//     gen<<31 | n (BUG-3762), rotating with max(current+1, seed) so a FLUSH
+//     that wipes Redis still moves to a distinct numeric space.
+//   - internal/watchevents' RedisBus stores the clock-seeded generation in
+//     watchevents_epoch and composes each client-visible ID on receive as
+//     gen<<31 | n, keeping raw IDs only for legacy UUID epochs from older
+//     binaries during a roll.
 package idspace
 
 import (
