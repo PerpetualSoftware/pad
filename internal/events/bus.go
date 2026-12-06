@@ -379,18 +379,15 @@ type replayBuffer struct {
 	// read against the shared counter) and the load arithmetic that ruled
 	// the second one out.
 	//
-	// THE ID SPACE'S IDENTITY IS STILL NOT HERE, and after BUG-2736 that is a
-	// division of labour rather than a gap. This buffer can say where its
-	// coverage started; it cannot say which INCARNATION of the counter that ID
-	// belongs to. The question is answered ABOVE this type, by whichever bus
-	// owns the ID space: MemoryBus compares the cursor against its own
-	// incarnation base (see internal/idspace), which it can do because it is
-	// the sole publisher into that space.
-	//
-	// RedisBus cannot compute one — its counter is shared across processes —
-	// so its ID space is identified by an epoch GENERATION travelling with
-	// each message, reconciled in RedisBus.fanOut before anything reaches this
-	// buffer. Same question, two answers, for reasons redis_bus.go records.
+	// THE ID SPACE'S IDENTITY IS STILL NOT HERE, and that is a division of
+	// labour rather than a gap. This buffer can say where its coverage started;
+	// it does not know how its IDs were assigned. The bus above this type owns
+	// the ID space: MemoryBus embeds a startup-derived incarnation base (see
+	// internal/idspace), and RedisBus reconciles the travelling generation in
+	// fanOut and composes each client-visible ID as gen<<31 | n (BUG-3762)
+	// before appending here. In both cases, cross-incarnation cursors sit
+	// outside the buffer's numeric span and fail the ordinary coverage or
+	// foreign-ID checks.
 	//
 	// Invalidated only by lifecycle facts this instance can actually
 	// observe — today, losing the workspace's subscription (it stopping, or
@@ -684,10 +681,10 @@ type MemoryBus struct {
 	// A zero base is the pre-BUG-2736 behaviour (IDs from 1) and is
 	// deliberately unreachable through any constructor.
 	//
-	// A NUMERIC BASE HERE, A TRAVELLING EPOCH ON RedisBus. They are not two
-	// spellings of one idea and must not be symmetrized into one; the reason,
-	// and why a numeric base for Redis is a deferred follow-on rather than an
-	// oversight, is stated once in internal/idspace's package comment.
+	// MemoryBus derives its numeric base from process start time (see
+	// internal/idspace), while RedisBus derives its numeric base (gen<<31 | n,
+	// BUG-3762) from the Redis-minted generation travelling with each message
+	// so every replica computes the same space without relying on clocks.
 	base int64
 
 	// afterSubscribeRegister is a TEST SEAM, nil in production. It runs
