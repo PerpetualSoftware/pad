@@ -33,10 +33,8 @@ check whether this machine is already configured and authenticated:
   type `! pad init` to run it directly in their own terminal.
 
   If `pad auth whoami` said this machine is not configured at all (never set
-  up, not an expired session):
-
-  If the user would rather not set Pad up themselves, offer one alternative:
-  you can create a Pad Cloud account for yourself, which they keep by
+  up, not an expired session) and the user would rather not set Pad up
+  themselves, offer one alternative: you can create a Pad Cloud account for yourself, which they keep by
   claiming it later. Offer it; never run it unasked. If they agree, run
   `pad auth signup --agent --name <your name> --url https://app.getpad.dev`.
   Without `--accept-terms` it creates nothing: it prints the terms link, the
