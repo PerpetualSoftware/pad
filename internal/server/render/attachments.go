@@ -12,7 +12,9 @@ package render
 
 import (
 	"fmt"
+	"math"
 	"net/url"
+	"sort"
 	"strings"
 )
 
@@ -327,47 +329,80 @@ func isDestSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
 }
 
-// destIndex holds per-segment lookup tables so each destination is matched in
-// constant time. Without them, many bracket pairs whose destinations share one
-// long UUID or title run rescan that run once per pair, which is quadratic in
-// the segment length. Each table has len(seg)+1 entries; len(seg) means "none".
+// destIndex holds the destination match for every `(pad-attachment:` in one
+// segment, in ascending position order. Without it, many bracket pairs whose
+// destinations share one long UUID or title run rescan that run once per pair,
+// which is quadratic in the segment length. Memory is per occurrence of the
+// destination prefix, not per input byte.
 type destIndex struct {
-	runEnd    []int // first j >= i with seg[j] in `\s` or `)`
-	spaceEnd  []int // first j >= i with seg[j] not in `\s`
-	nextQuote []int // first j >= i with seg[j] == '"'
+	dests []destMatch
 }
 
-// newDestIndex builds the tables in one backward pass over seg.
+// destMatch is the destination grammar's answer at one `(pad-attachment:`.
+type destMatch struct {
+	at, end, uuidStart, uuidEnd int
+	ok                          bool
+}
+
+// newDestIndex matches every destination in seg in one forward pass. Each
+// answer it needs (end of the UUID run, end of the following whitespace, next
+// quote) is nondecreasing across occurrences in position order, so three
+// pointers that only move forward find them all in linear time.
 func newDestIndex(seg string) *destIndex {
 	n := len(seg)
-	idx := &destIndex{
-		runEnd:    make([]int, n+1),
-		spaceEnd:  make([]int, n+1),
-		nextQuote: make([]int, n+1),
-	}
-	idx.runEnd[n], idx.spaceEnd[n], idx.nextQuote[n] = n, n, n
-	for i := n - 1; i >= 0; i-- {
-		c := seg[i]
-		if isDestSpace(c) || c == ')' {
-			idx.runEnd[i] = i
-		} else {
-			idx.runEnd[i] = idx.runEnd[i+1]
+	idx := &destIndex{dests: make([]destMatch, 0, strings.Count(seg, attachmentDestPrefix))}
+	runPtr, spacePtr, quotePtr := 0, 0, 0
+	for from := 0; from < n; {
+		k := strings.Index(seg[from:], attachmentDestPrefix)
+		if k < 0 {
+			break
 		}
-		if isDestSpace(c) {
-			idx.spaceEnd[i] = idx.spaceEnd[i+1]
-		} else {
-			idx.spaceEnd[i] = i
+		at := from + k
+		from = at + 1
+		d := destMatch{at: at}
+		us := at + len(attachmentDestPrefix)
+
+		// UUID: a non-empty run without whitespace or `)`.
+		if runPtr < us {
+			runPtr = us
 		}
-		if c == '"' {
-			idx.nextQuote[i] = i
-		} else {
-			idx.nextQuote[i] = idx.nextQuote[i+1]
+		for runPtr < n && !isDestSpace(seg[runPtr]) && seg[runPtr] != ')' {
+			runPtr++
 		}
+		ue := runPtr
+		switch {
+		case ue == us || ue == n:
+			// no UUID, or no closing `)`
+		case seg[ue] == ')':
+			d.end, d.uuidStart, d.uuidEnd, d.ok = ue+1, us, ue, true
+		default:
+			// seg[ue] is whitespace: only a quoted title, then `)`, may follow.
+			if spacePtr < ue {
+				spacePtr = ue
+			}
+			for spacePtr < n && isDestSpace(seg[spacePtr]) {
+				spacePtr++
+			}
+			q := spacePtr
+			if q < n && seg[q] == '"' {
+				if quotePtr < q+1 {
+					quotePtr = q + 1
+				}
+				for quotePtr < n && seg[quotePtr] != '"' {
+					quotePtr++
+				}
+				closeQ := quotePtr
+				if closeQ+1 < n && seg[closeQ+1] == ')' {
+					d.end, d.uuidStart, d.uuidEnd, d.ok = closeQ+2, us, ue, true
+				}
+			}
+		}
+		idx.dests = append(idx.dests, d)
 	}
 	return idx
 }
 
-// matchAttachmentDest matches the destination of a pad-attachment reference
+// matchAttachmentDest reports the destination of a pad-attachment reference
 // starting at seg[i], which must be the `(` right after a label's closing `]`:
 //
 //	(pad-attachment:UUID)
@@ -376,30 +411,14 @@ func newDestIndex(seg string) *destIndex {
 // It accepts exactly the grammar `\(pad-attachment:([^\s)]+)(?:\s+"[^"]*")?\)`:
 // the UUID is a non-empty run without whitespace or `)`, and an optional quoted
 // title after whitespace is accepted and ignored. It returns the end of the
-// destination (after `)`) and the UUID span, in constant time given idx.
+// destination (after `)`) and the UUID span, by binary search in idx.
 func matchAttachmentDest(seg string, i int, idx *destIndex) (end, uuidStart, uuidEnd int, ok bool) {
-	if !strings.HasPrefix(seg[i:], attachmentDestPrefix) {
+	j := sort.Search(len(idx.dests), func(k int) bool { return idx.dests[k].at >= i })
+	if j == len(idx.dests) || idx.dests[j].at != i || !idx.dests[j].ok {
 		return 0, 0, 0, false
 	}
-	n := len(seg)
-	us := i + len(attachmentDestPrefix)
-	ue := idx.runEnd[us]
-	if ue == us || ue == n {
-		return 0, 0, 0, false
-	}
-	if seg[ue] == ')' {
-		return ue + 1, us, ue, true
-	}
-	// seg[ue] is whitespace: only a quoted title, then `)`, may follow.
-	q := idx.spaceEnd[ue]
-	if q == n || seg[q] != '"' {
-		return 0, 0, 0, false
-	}
-	closeQ := idx.nextQuote[q+1]
-	if closeQ == n || closeQ+1 == n || seg[closeQ+1] != ')' {
-		return 0, 0, 0, false
-	}
-	return closeQ + 2, us, ue, true
+	d := idx.dests[j]
+	return d.end, d.uuidStart, d.uuidEnd, true
 }
 
 // attachmentRefMatch represents a validated pad-attachment reference within a
@@ -412,10 +431,15 @@ type attachmentRefMatch struct {
 	uuid    string
 }
 
-type bracketPair struct {
-	open         int
-	close        int
-	hasInnerLink bool
+// The pairing stack holds one uint32 per unclosed `[`: its position, with
+// innerLinkBit set once a pair closed inside it is followed by `(` (so it
+// cannot be a reference). Positions fit in 31 bits: larger segments are skipped.
+const innerLinkBit = uint32(1) << 31
+
+// labelSpan is a closed `[...]` pair followed by `(` with no inner link: the
+// only pairs that can open a reference.
+type labelSpan struct {
+	open, close int32
 }
 
 // countPrecedingBackslashes returns the length of the consecutive backslash
@@ -440,7 +464,7 @@ func countPrecedingBackslashes(s string, idx int) int {
 // parser). Captured escapes stay raw in attachmentRefMatch.label and are
 // unwound in unescapeMarkdownText by the callers.
 //
-// The scanner runs in linear time:
+// The scanner runs in linear time, plus one binary search per candidate:
 //
 //  1. Paragraph segments: s is split at blank lines (a newline, optional
 //     spaces or tabs, optional `\r`, and another newline) so no label crosses
@@ -449,11 +473,13 @@ func countPrecedingBackslashes(s string, idx int) int {
 //     pairs unescaped `[` and `]` (a backslash escapes the next byte, so any
 //     `[` preceded by an odd run of backslashes is treated as literal text).
 //     Unmatched brackets pair with nothing.
-//  3. Candidate acceptance: openers are walked in ascending order, skipping
-//     any opener inside an already-accepted match. A paired `[...]` is
-//     accepted when matchAttachmentDest matches at close+1 (constant time per
-//     pair, through the segment's destIndex) and no recorded pair
-//     strictly inside it (open < o2 && c2 < close) has `(` at c2+1. Rejecting
+//  3. Candidate acceptance: a paired `[...]` is a candidate when `(` follows
+//     its close and no pair strictly inside it (open < o2 && c2 < close) has
+//     `(` at c2+1; only candidates are kept, so memory grows with them, not
+//     with every bracket. Candidates are walked in ascending order, skipping
+//     any inside an already-accepted match, and accepted when
+//     matchAttachmentDest matches at close+1 (one forward pass per segment
+//     builds every destination answer; each lookup is a binary search). Rejecting
 //     any inner pair followed by `(` mirrors CommonMark's "a link cannot
 //     contain a link" rule and deliberately also rejects a nested image such
 //     as `[![i](pad-attachment:a)](pad-attachment:b)`, so the inner image is
@@ -502,38 +528,49 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 		return matches
 	}
 
-	var pairs []bracketPair
-	var stack []int
+	if len(seg) > math.MaxInt32 {
+		return matches
+	}
+
+	// One pairing pass. Only pairs that can open a reference are kept. Such a
+	// pair holds no other kept pair (an inner pair followed by `(` marks every
+	// enclosing pair), so kept labels are disjoint and closing order is also
+	// opening order.
+	// Each slice is allocated once at its exact upper bound, so bracket-heavy
+	// input costs one 4-byte stack slot per `[` and no regrowth.
+	spans := make([]labelSpan, 0, strings.Count(seg, "]("))
+	stack := make([]uint32, 0, strings.Count(seg, "["))
 	for i := 0; i < len(seg); i++ {
 		switch seg[i] {
 		case '\\':
 			i++
 		case '[':
-			stack = append(stack, len(pairs))
-			pairs = append(pairs, bracketPair{open: i, close: -1})
+			stack = append(stack, uint32(i))
 		case ']':
 			if len(stack) == 0 {
 				continue
 			}
-			idx := stack[len(stack)-1]
+			top := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
-			pairs[idx].close = i
-			if len(stack) > 0 && (pairs[idx].hasInnerLink || (i+1 < len(seg) && seg[i+1] == '(')) {
-				pairs[stack[len(stack)-1]].hasInnerLink = true
+			innerLink := top&innerLinkBit != 0
+			followedByParen := i+1 < len(seg) && seg[i+1] == '('
+			if followedByParen && !innerLink {
+				spans = append(spans, labelSpan{open: int32(top), close: int32(i)})
+			}
+			if len(stack) > 0 && (innerLink || followedByParen) {
+				stack[len(stack)-1] |= innerLinkBit
 			}
 		}
 	}
 
 	acceptedEnd := 0
 	var dest *destIndex // built on the first candidate destination
-	for _, p := range pairs {
-		if p.close < 0 || p.open < acceptedEnd || p.hasInnerLink {
+	for _, sp := range spans {
+		open, closeIdx := int(sp.open), int(sp.close)
+		if open < acceptedEnd {
 			continue
 		}
-		destStart := p.close + 1
-		if destStart >= len(seg) || seg[destStart] != '(' {
-			continue
-		}
+		destStart := closeIdx + 1
 		if dest == nil {
 			dest = newDestIndex(seg)
 		}
@@ -543,17 +580,17 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 		}
 
 		isImage := false
-		matchStart := p.open
-		if p.open > 0 && seg[p.open-1] == '!' && countPrecedingBackslashes(seg, p.open-1)%2 == 0 {
+		matchStart := open
+		if open > 0 && seg[open-1] == '!' && countPrecedingBackslashes(seg, open-1)%2 == 0 {
 			isImage = true
-			matchStart = p.open - 1
+			matchStart = open - 1
 		}
 
 		matches = append(matches, attachmentRefMatch{
 			start:   segStart + matchStart,
 			end:     segStart + end,
 			isImage: isImage,
-			label:   seg[p.open+1 : p.close],
+			label:   seg[open+1 : closeIdx],
 			uuid:    strings.TrimSpace(seg[uuidStart:uuidEnd]),
 		})
 		acceptedEnd = end

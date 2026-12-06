@@ -1076,4 +1076,29 @@ func TestMatchAttachmentDest_AgreesWithGrammar(t *testing.T) {
 			t.Fatalf("%q: grammar end=%d uuid=[%d,%d], matcher end=%d uuid=[%d,%d]", in, loc[1], loc[2], loc[3], end, us, ue)
 		}
 	}
+
+	// Several destinations per string share runs, whitespace and quotes, so
+	// the index's forward-only pointers are exercised across occurrences.
+	tokens := []string{"(pad-attachment:", "x", " ", "\t", "\"", ")", "\n", "a", "["}
+	for n := 0; n < 5000; n++ {
+		var b strings.Builder
+		size := 4 + n%14
+		for i := 0; i < size; i++ {
+			state = state*1664525 + 1013904223
+			b.WriteString(tokens[(state>>16)%uint32(len(tokens))])
+		}
+		in := b.String()
+		idx := newDestIndex(in)
+		for at := 0; at < len(in); at++ {
+			loc := grammar.FindStringSubmatchIndex(in[at:])
+			end, us, ue, ok := matchAttachmentDest(in, at, idx)
+			if (loc != nil) != ok {
+				t.Fatalf("%q at %d: grammar match=%v, matcher ok=%v", in, at, loc != nil, ok)
+			}
+			if ok && (end != at+loc[1] || us != at+loc[2] || ue != at+loc[3]) {
+				t.Fatalf("%q at %d: grammar end=%d uuid=[%d,%d], matcher end=%d uuid=[%d,%d]",
+					in, at, at+loc[1], at+loc[2], at+loc[3], end, us, ue)
+			}
+		}
+	}
 }
