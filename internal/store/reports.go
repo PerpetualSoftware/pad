@@ -820,7 +820,7 @@ func (s *Store) reportCompletedBuckets(workspaceID string, colls []reportCollect
 
 // positiveTerminalExpr builds the "this transition is a positive completion"
 // boolean: OR over collections of
-// (st.collection_id = ? AND st.field_key = ? AND LOWER(st.to_status) IN (...)).
+// (st.collection_id = ? AND st.field_key = ? AND <LowerText>(st.to_status) IN (...)).
 // Returns "" (no args) when no collection has any positive terminal value.
 func (s *Store) positiveTerminalExpr(colls []reportCollection) (string, []any) {
 	var clauses []string

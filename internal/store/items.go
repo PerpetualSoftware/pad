@@ -5410,8 +5410,11 @@ func (f collectionDoneFilter) closeOptions() []string {
 //
 // Expression shape:
 //
-//	((<alias>.collection_id = ? AND LOWER(COALESCE(<field_A>, '')) IN (?,?)) OR
-//	 (<alias>.collection_id = ? AND LOWER(COALESCE(<field_B>, '')) IN (?,?)))
+//	((<alias>.collection_id = ? AND <lower>(COALESCE(<field_A>, '')) IN (?,?)) OR
+//	 (<alias>.collection_id = ? AND <lower>(COALESCE(<field_B>, '')) IN (?,?)))
+//
+// <lower> is Dialect.LowerText: LOWER on Postgres, the Unicode-folding
+// pad_lower on SQLite, to match the Go-lowered option args.
 //
 // The `<field_X>` JSON extract uses scalar text extraction; this works
 // because DoneFieldKey in the models package only resolves done fields to

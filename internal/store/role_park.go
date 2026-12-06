@@ -394,7 +394,7 @@ func (s *Store) LoadWorkspaceRoleLanesQ(q Queryer, workspaceID string) (map[stri
 
 // FinishedCollectionFilter identifies one work-tracking collection's done field
 // and its allowed completed-work to_status spellings (including schema option
-// spellings so SQLite's ASCII-only LOWER does not miss non-ASCII case variants).
+// spellings; the query also compares case-insensitively through LowerText).
 type FinishedCollectionFilter struct {
 	CollectionID string
 	FieldKey     string

@@ -99,7 +99,7 @@ func (s *Store) replaceWikiLinksScoped(tx *sql.Tx, sourceItemID, workspaceID, co
 	// Same caching story for title resolution — a doc mentioning
 	// `[[Project Goals]]` six times only hits the DB once. Key is
 	// the verbatim target_title (case-preserved) because
-	// resolveTitleTx already collapses case at SQL time via LOWER();
+	// resolveTitleTx already collapses case at SQL time via LowerText;
 	// caching by lowercase would also work but slightly mismatches
 	// the verbatim-storage contract that the rename hook relies on.
 	resolvedTitles := map[string]sql.NullString{}
@@ -433,15 +433,10 @@ func resolveRefTx(tx *sql.Tx, s *Store, workspaceID, prefix string, number int, 
 // future broken-links report uses them and the rename hook can
 // flip them to resolved as items appear / get renamed.
 //
-// LOWER() is portable across SQLite and Postgres for ASCII case
-// folding. For non-ASCII titles both engines fall back to bytewise
-// behavior — matching the renderer's `.toLowerCase()`, which is
-// also locale-naive (JS default-locale toLowerCase on the V8
-// runtime in production targets is effectively ASCII for our
-// data). If a future requirement demands Unicode-aware folding,
-// it lands as a single helper change here + a matching renderer
-// fix; the cross-engine baseline doesn't pretend to do more than
-// it does.
+// Titles compare through Dialect.LowerText, which folds Unicode on
+// both engines (SQLite's built-in LOWER folds ASCII only), so a
+// non-ASCII case variant resolves here exactly as it does in
+// resolveBrokenTitleLinks and in the renderer's `.toLowerCase()`.
 func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkScope) sql.NullString {
 	// Stage 1: full-key exact match. LIMIT 1 because the renderer
 	// uses Array.find() (first match wins) — we mirror that
