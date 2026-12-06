@@ -1084,28 +1084,6 @@ func classifyHTTPStatus(ctx context.Context, cmdKey string, status int, body []b
 	return classifyHTTPStatusKind(ctx, cmdKey, "", status, body, lookup, ResourceUnknown, "")
 }
 
-// classifyHTTPStatusKind turns an HTTP error response into a structured
-// envelope, using the dispatcher's known resource context to emit the
-// right error code and an actionable hint (TASK-1078 / TASK-1079).
-//
-// Parameters:
-//
-//   - ctx, cmdKey, lookup — same as classifyHTTPStatus.
-//   - route — the URL path the dispatcher hit, e.g.
-//     "/api/v1/workspaces/foo/items/TASK-7". Used in hint text so
-//     agents know which path failed without parsing the message.
-//     May be empty when the caller doesn't have a route handy
-//     (legacy classifyHTTPStatus path).
-//   - status, body — same as classifyHTTPStatus.
-//   - kind — what shape of resource was being read. Drives both
-//     the code selection (404 splits item_not_found / unknown_workspace
-//     / not_found) and the hint text per code.
-//   - refOrSlug — the specific identifier the dispatcher was looking
-//     up (a TASK-N ref for items, a workspace slug for workspaces,
-//     etc.). Used in the hint so an agent reading "Item ref TASK-7
-//     not found in workspace foo" knows exactly what to fix. May be
-//     empty.
-//
 // classifyCommitmentHTTPStatus lifts commitment-graph error envelopes on the
 // HTTP statuses that can carry them. Shared by classifyHTTPRefusal (for 403)
 // and classifyHTTPStatusKind (for the remaining statuses).
@@ -1194,6 +1172,27 @@ func classifyHTTPRefusal(cmdKey, route string, status int, body []byte) *CallToo
 	return nil
 }
 
+// classifyHTTPStatusKind turns an HTTP error response into a structured
+// envelope, using the dispatcher's known resource context to emit the
+// right error code and an actionable hint (TASK-1078 / TASK-1079).
+//
+// Parameters:
+//
+//   - ctx, cmdKey, lookup — same as classifyHTTPStatus.
+//   - route — the URL path the dispatcher hit, e.g.
+//     "/api/v1/workspaces/foo/items/TASK-7". Used in hint text so
+//     agents know which path failed without parsing the message.
+//     May be empty when the caller doesn't have a route handy
+//     (legacy classifyHTTPStatus path).
+//   - status, body — same as classifyHTTPStatus.
+//   - kind — what shape of resource was being read. Drives both
+//     the code selection (404 splits item_not_found / unknown_workspace
+//     / not_found) and the hint text per code.
+//   - refOrSlug — the specific identifier the dispatcher was looking
+//     up (a TASK-N ref for items, a workspace slug for workspaces,
+//     etc.). Used in the hint so an agent reading "Item ref TASK-7
+//     not found in workspace foo" knows exactly what to fix. May be
+//     empty.
 func classifyHTTPStatusKind(
 	ctx context.Context,
 	cmdKey, route string,

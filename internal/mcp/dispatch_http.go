@@ -625,6 +625,13 @@ func buildRequestErrorResult(cmdKey string, err error) *CallToolResult {
 // dispatch_http_project.go's bulk-update path (PATCH issued
 // directly via buildAuthedRequest + ServeHTTP, bypassing
 // executeRequest's previous scope check).
+// tokenScopeDeniedPayload is buildAuthedRequest's scope refusal. That check
+// mirrors the server's own token-scope gate, so it reports what the server
+// would have (BUG-3864): permission_denied with reason token_scope.
+func tokenScopeDeniedPayload(cmdKey string, err error) ErrorPayload {
+	return permissionDeniedPayload(cmdKey+": "+err.Error(), "token_scope")
+}
+
 // tokenScopeDeniedError is returned by buildAuthedRequest when the caller's
 // token scopes do not allow the synthesized HTTP method. Keeping it typed lets
 // recordJSONRPCError classify a token-scope refusal on resources/read the same
@@ -635,13 +642,6 @@ type tokenScopeDeniedError struct {
 
 func (e *tokenScopeDeniedError) Error() string {
 	return fmt.Sprintf("permission_denied: token scope does not permit %s on this resource", e.method)
-}
-
-// tokenScopeDeniedPayload is buildAuthedRequest's scope refusal. That check
-// mirrors the server's own token-scope gate, so it reports what the server
-// would have (BUG-3864): permission_denied with reason token_scope.
-func tokenScopeDeniedPayload(cmdKey string, err error) ErrorPayload {
-	return permissionDeniedPayload(cmdKey+": "+err.Error(), "token_scope")
 }
 
 // errEmailNotVerifiedPrefix tags the build-request error the
