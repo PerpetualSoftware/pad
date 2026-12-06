@@ -984,7 +984,7 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 		WHERE target_kind = 'title'
 		  AND target_workspace_id IS NULL
 		  AND `+brokenPredicate+`
-		  AND LOWER(target_title) = ?
+		  AND `+s.dialect.LowerText("target_title")+` = ?
 		  AND source_item_id IN (
 		      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 		  )
@@ -999,7 +999,7 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 		WHERE target_kind = 'title'
 		  AND target_workspace_id IS NULL
 		  AND `+brokenPredicate+`
-		  AND LOWER(target_title) = ?
+		  AND `+s.dialect.LowerText("target_title")+` = ?
 		  AND source_item_id IN (
 		      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 		  )
@@ -1032,14 +1032,14 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 			  AND target_workspace_id IS NULL
 			  AND target_item_id IS NOT NULL
 			  AND target_item_id != ?
-			  AND LOWER(target_title) = ?
+			  AND `+s.dialect.LowerText("target_title")+` = ?
 			  AND source_item_id IN (
 			      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 			  )
 			  AND EXISTS (
 			      SELECT 1 FROM items t
 			      WHERE t.id = item_wiki_links.target_item_id
-			        AND LOWER(t.title) != ?
+			        AND `+s.dialect.LowerText("t.title")+` != ?
 			  )
 		`), itemID, itemID, plainTitleNorm, workspaceID, plainTitleNorm); err != nil {
 			return fmt.Errorf("retarget qualified-fallback to literal: %w", err)

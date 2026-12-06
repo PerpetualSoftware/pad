@@ -530,7 +530,7 @@ func (s *Store) ListWorkspaceRoleFinishedItemsQ(
 			continue
 		}
 		clause := "(i.collection_id = ? AND st.field_key = ? AND (TRIM(st.to_status) IN (" +
-			placeholders(len(trimmed)) + ") OR LOWER(TRIM(st.to_status)) IN (" +
+			placeholders(len(trimmed)) + ") OR " + s.dialect.LowerText("TRIM(st.to_status)") + " IN (" +
 			placeholders(len(lowered)) + "))"
 		args = append(args, f.CollectionID, f.FieldKey)
 		for _, v := range trimmed {
@@ -541,7 +541,7 @@ func (s *Store) ListWorkspaceRoleFinishedItemsQ(
 		}
 		if isValidFieldKey(f.FieldKey) {
 			curVal := "TRIM(" + s.dialect.JSONExtractText("i.fields", f.FieldKey) + ")"
-			clause += " AND (" + curVal + " = TRIM(st.to_status) OR LOWER(" + curVal + ") = LOWER(TRIM(st.to_status)))"
+			clause += " AND (" + curVal + " = TRIM(st.to_status) OR " + s.dialect.LowerText(curVal) + " = " + s.dialect.LowerText("TRIM(st.to_status)") + ")"
 		}
 		clause += ")"
 		filterClauses = append(filterClauses, clause)

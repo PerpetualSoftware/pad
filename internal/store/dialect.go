@@ -183,6 +183,13 @@ type Dialect interface {
 	// SQLite: "" (single-writer transactions; FOR UPDATE is a syntax error)
 	// PostgreSQL: " FOR UPDATE"
 	ForUpdate() string
+
+	// LowerText returns SQL that lowercases expr with Unicode case folding so
+	// comparisons against Go strings.ToLower arguments match identically on
+	// SQLite and PostgreSQL.
+	// SQLite: pad_lower(expr) (built-in LOWER folds ASCII only)
+	// PostgreSQL: LOWER(expr)
+	LowerText(expr string) string
 }
 
 // ---------- SQLite dialect ----------
@@ -441,6 +448,10 @@ func (d *sqliteDialect) ForUpdate() string {
 	return ""
 }
 
+func (d *sqliteDialect) LowerText(expr string) string {
+	return fmt.Sprintf("pad_lower(%s)", expr)
+}
+
 // pgRFC3339Pattern is the shape the Postgres EpochSeconds accepts. It sits
 // inside a single-quoted literal, so rebindQuery copies its "?" unchanged.
 const pgRFC3339Pattern = `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`
@@ -451,6 +462,10 @@ func (d *postgresDialect) EpochSeconds(column string) string {
 
 func (d *postgresDialect) ForUpdate() string {
 	return " FOR UPDATE"
+}
+
+func (d *postgresDialect) LowerText(expr string) string {
+	return fmt.Sprintf("LOWER(%s)", expr)
 }
 
 // ---------- Helper ----------

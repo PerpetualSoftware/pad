@@ -634,7 +634,11 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 
 	if params.Query != "" {
 		q := "%" + strings.ToLower(params.Query) + "%"
-		where = append(where, "(LOWER(u.email) LIKE ? OR LOWER(u.name) LIKE ? OR LOWER(u.username) LIKE ?)")
+		where = append(where, fmt.Sprintf("(%s LIKE ? OR %s LIKE ? OR %s LIKE ?)",
+			s.dialect.LowerText("u.email"),
+			s.dialect.LowerText("u.name"),
+			s.dialect.LowerText("u.username"),
+		))
 		args = append(args, q, q, q)
 	}
 	if params.Plan != "" {

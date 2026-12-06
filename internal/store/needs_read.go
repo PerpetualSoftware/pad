@@ -191,7 +191,7 @@ func (s *Store) NeedsCandidateItems(workspaceID string, scope CatchUpScope, p Ne
 		// capital is found on SQLite too, whose LOWER folds ASCII only; the
 		// lowered form catches case variants (all of them on Postgres).
 		val := "TRIM(" + s.dialect.JSONExtractText("i.fields", a.Key) + ")"
-		src = append(src, "(i.collection_id = ? AND ("+val+" IN ("+placeholders(len(a.Values))+") OR LOWER("+val+") IN ("+placeholders(len(a.Values))+")))")
+		src = append(src, "(i.collection_id = ? AND ("+val+" IN ("+placeholders(len(a.Values))+") OR "+s.dialect.LowerText(val)+" IN ("+placeholders(len(a.Values))+")))")
 		args = append(args, a.CollectionID)
 		for _, v := range a.Values {
 			args = append(args, strings.TrimSpace(v))
