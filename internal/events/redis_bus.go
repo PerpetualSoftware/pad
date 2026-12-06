@@ -79,7 +79,16 @@ const (
 	// with backoff measured in milliseconds — so a minute is generous, and the
 	// keys are small and expire on their own.
 	redisDedupeTTLSeconds = 60
+
+	redisSeqShift      = 31
+	redisMaxSeq        = 1<<31 - 1 // 2147483647
+	redisMaxGeneration = 1<<32 - 1 // 4294967295
 )
+
+// composeRedisID packs a generation and sequence counter into a single int64
+// client-visible SSE event ID (gen<<31 | n). The largest composed value,
+// composeRedisID(redisMaxGeneration, redisMaxSeq), is exactly math.MaxInt64.
+func composeRedisID(gen, n int64) int64 { return gen<<redisSeqShift | n }
 
 // DEPLOYMENT SCOPING (BUG-2724). Every name above carries the installation's
 // PAD_REDIS_NAMESPACE when one is set — see internal/redisns — and is
@@ -209,7 +218,7 @@ func (b *RedisBus) generationRestartSeed() string {
 }
 
 // clampGenerationSeed forces the seed into the shape publishScript's guards
-// accept: a positive integer of at most 17 digits.
+// accept: a positive integer at most redisMaxGeneration (4294967295).
 //
 // THE CLOCK IS AN INPUT, AND A BROKEN ONE WAS FATAL (BUG-2740). An unset or
 // misconfigured host clock can report zero or a negative
@@ -221,25 +230,24 @@ func (b *RedisBus) generationRestartSeed() string {
 // silent, unrecoverable drop the epoch guard exists to prevent, reached
 // through the thing that was supposed to fix it.
 //
-// The floor is 1 rather than anything cleverer. It gives up the ruling's
-// property — a seed above any counted history — because a broken clock cannot
-// deliver that property at all, and the choice is then between a value that
-// is merely LOW and one that is FATAL. A low generation is detected
+// The floor is 1 rather than anything cleverer. A broken clock cannot provide
+// a seed above any counted history, and the choice is then between a value
+// that is merely LOW and one that is FATAL. A low generation is detected
 // (epoch_regressed) and costs a round of resyncs; an invalid one drops every
 // event until a human intervenes.
 //
-// The ceiling exists for the same reason as next_gen's: a value over 17
-// digits is not usable as a generation, so seeding one would repair the key
-// into a state the very next rotation rejects. Unix seconds cannot reach it
-// by elapsing, but a misconfigured clock is exactly what this function exists
-// to survive.
+// The ceiling is redisMaxGeneration (2^32-1, 4294967295) because receivers
+// shift the generation left 31 bits into an int64 (composeRedisID), so it must
+// fit in 32 bits; every valid generation is also far below 2^53, where Lua
+// doubles are exact. Unix seconds stay below this ceiling until 2106, so a
+// healthy clock does not reach it, while a misconfigured far-future clock is
+// clamped instead of seeding a value the epoch guard would immediately reject.
 func clampGenerationSeed(unix int64) string {
-	const maxSeed = 99999999999999999 // 17 digits, next_gen's ceiling
 	switch {
 	case unix < 1:
 		return "1"
-	case unix > maxSeed:
-		return strconv.FormatInt(maxSeed, 10)
+	case unix > redisMaxGeneration:
+		return strconv.FormatInt(redisMaxGeneration, 10)
 	default:
 		return strconv.FormatInt(unix, 10)
 	}
@@ -337,9 +345,10 @@ var publishScript = redis.NewScript(seqGuardLua + `
 --   string '9223372036854775807' -> ERR increment or decrement would overflow
 --
 -- So a TYPE check alone would have covered half of them. The value has to be
--- validated too, on exactly the terms the epoch key's guard uses next to it:
--- a positive integer of at most 18 digits, which is what the RECEIVER's
--- strconv.ParseInt can read back.
+-- validated too, on the same 32-bit bound the epoch guard uses next to it:
+-- receivers shift the generation left 31 bits into an int64 (composeRedisID),
+-- so it must fit in 32 bits (at most ARGV[5] = 4294967295). Values within that
+-- bound are also far below 2^53, so Lua doubles represent them exactly.
 --
 -- REPAIR IS SET, NOT DEL: SET replaces a key of any type (measured), and
 -- BUG-2736's mutation matrix already established here that a DEL is
@@ -351,20 +360,14 @@ local function next_gen()
     usable = true
   elseif t == 'string' then
     local v = redis.call('GET', KEYS[5])
-    -- 17, NOT 18, and the difference is derived rather than chosen (codex
-    -- round 4). This value is about to be INCREMENTED and the result becomes
-    -- the EPOCH, which the guard further down rejects above 18 digits. Accept
-    -- 18 here and a counter at 999999999999999999 increments to a 19-digit
-    -- epoch, that guard fires, and the script rotates a SECOND time inside
-    -- one publish — finding a 19-digit generation, repairing it to the
-    -- wall-clock seed, and publishing a generation far BELOW the one
-    -- receivers hold. Measured: seeded at 18 digits the published epoch came
-    -- back as the seed; at 17 digits it came back as the ordinary increment.
-    --
-    -- So the ceiling for what is USABLE is one digit under the ceiling for
-    -- what is PUBLISHABLE. A value at or above it is treated as corrupted and
-    -- repaired once, which is a single detected rotation instead of two.
-    if string.match(v, '^[1-9][0-9]*$') and #v <= 17 then
+    -- Strictly below ARGV[5] (redisMaxGeneration = 4294967295), because this
+    -- value is about to be INCREMENTED and the result becomes the EPOCH, which
+    -- must fit in 32 bits so gen<<31 | n stays within int64. Checking #v <= 10
+    -- first keeps tonumber() inside safe integer range (far below 2^53, where
+    -- Lua doubles are exact). Anything at or above ARGV[5] is repaired once to
+    -- the seed (ARGV[3]) rather than incrementing past the epoch guard and
+    -- rotating a second time inside one publish.
+    if string.match(v, '^[1-9][0-9]*$') and #v <= 10 and tonumber(v) < tonumber(ARGV[5]) then
       usable = true
     end
   end
@@ -426,6 +429,13 @@ if redis.call('EXISTS', KEYS[4]) == 1 then
   return seq_result('0', nil)
 end
 local repair = repair_seq(KEYS[1])
+-- Roll the sequence over before it exceeds the 31-bit composition width
+-- (ARGV[4] = redisMaxSeq = 2147483647). Deleting the key causes the INCR below
+-- to return 1 and take the existing id == 1 generation-rotation branch.
+local cur = redis.call('GET', KEYS[1])
+if cur and tonumber(cur) >= tonumber(ARGV[4]) then
+  redis.call('DEL', KEYS[1])
+end
 local id = redis.call('INCR', KEYS[1])
 local id_str = redis.call('GET', KEYS[1])
 if id == 1 then
@@ -449,28 +459,27 @@ local epoch = false
 if redis.call('TYPE', KEYS[3])['ok'] == 'string' then
   epoch = redis.call('GET', KEYS[3])
 end
-if not epoch or not string.match(epoch, '^[1-9][0-9]*$') or #epoch > 18 then
-  -- The epoch key holds something that is not a positive generation --
+if not epoch or not string.match(epoch, '^[1-9][0-9]*$') or #epoch > 10 or tonumber(epoch) > tonumber(ARGV[5]) then
+  -- The epoch key holds something that is not a valid 32-bit generation --
   -- corrupted, hand-edited, or written by another installation sharing this
   -- keyspace. Emitting it would make every receiver reject the payload and
   -- drop the event, forever and for every publisher. Rotating instead makes
   -- the state self-healing: one generation change, one round of resyncs, and
   -- the space is identifiable again.
   --
-  -- The TYPE CHECK is part of the same guard for the same reason (codex round
-  -- 20): a bare GET on a key holding a list or a hash raises WRONGTYPE, which
-  -- aborts the script before this branch can run — so the recovery written to
-  -- handle a corrupted epoch was unreachable for one of the ways an epoch gets
+  -- The TYPE CHECK is part of the same guard for the same reason: a bare GET
+  -- on a key holding a list or a hash raises WRONGTYPE, which aborts the
+  -- script before this branch can run — so the recovery written to handle a
+  -- corrupted epoch was unreachable for one of the ways an epoch gets
   -- corrupted. No DEL is needed to clear it: SET replaces a key of any type,
   -- which the mutation matrix established by finding that a DEL here could be
   -- removed without any test noticing.
   --
-  -- The LENGTH cap is part of the same guard, not a separate nicety: the
-  -- receiver parses this with Go's strconv.ParseInt, so a value that is all
-  -- digits but overflows int64 fails there while passing a pattern match here
-  -- -- the same total, silent, unrecoverable drop by a different route. Any
-  -- 18-digit number fits in an int64, and a generation counts installations'
-  -- id-space resets, so 18 digits is not a bound anything real approaches.
+  -- The 32-bit BOUND (#epoch > 10 or tonumber(epoch) > ARGV[5]) matches the
+  -- receiver's composeRedisID width: the generation is shifted left 31 bits
+  -- into an int64, so anything above 4294967295 overflows the composition and
+  -- is rejected by decodePayload. Checking #epoch > 10 first keeps tonumber()
+  -- well below 2^53, where Lua doubles are exact.
   local g = next_gen()
   redis.call('SET', KEYS[3], g)
   epoch = g
@@ -732,17 +741,17 @@ type RedisBus struct {
 
 	// epoch is the GENERATION of the ID space this instance has adopted,
 	// learned from arriving messages rather than read at startup. Zero until a
-	// prefixed message arrives, which on a phase-1 deployment is never.
-	// Guarded by mu, and MONOTONIC — it only ever moves up; see the adoption
-	// rule in fanOut and redisEpochGenSuffix for what an unordered token could
-	// not do.
+	// prefixed message arrives, which on an opt-out (phase-1) deployment is
+	// never. Guarded by mu, and MONOTONIC — it only ever moves up; see the
+	// adoption rule in fanOut and redisEpochGenSuffix for what an unordered
+	// token could not do.
 	//
-	// A TRAVELLING GENERATION, NOT A NUMERIC ID BASE, and the asymmetry with
-	// MemoryBus is deliberate rather than drift — stated once in
-	// internal/idspace's package comment. Its cost, which belongs here: a
-	// CURSOR still carries no space of its own, so an old and a new ID of the
-	// same value remain indistinguishable to a resume even though this bus's
-	// buffers can no longer mix them.
+	// Once adopted, fanOut composes every client-visible event ID as
+	// composeRedisID(epoch, n) (gen<<31 | n, BUG-3762). Because the base is a
+	// pure function of the Redis-minted generation, every replica computes the
+	// same numeric space without relying on clocks, and a cursor from an
+	// earlier generation sits outside the new buffer's range and is refused on
+	// resume. With epoch == 0 (opt-out), IDs remain raw.
 	//
 	// LEARNED, NOT FETCHED, deliberately: reading the key at construction
 	// would make an instance believe it belongs to a space whose events it has
@@ -1485,7 +1494,8 @@ func (b *RedisBus) publishWithEpoch(channel string, event Event) error {
 			b.keys.Name(redisSeqSuffix), channel, b.keys.Name(redisEpochSuffix),
 			dedupeKey, b.keys.Name(redisEpochGenSuffix),
 		},
-		string(data), redisDedupeTTLSeconds, b.generationRestartSeed()).Slice()
+		string(data), redisDedupeTTLSeconds, b.generationRestartSeed(),
+		strconv.FormatInt(redisMaxSeq, 10), strconv.FormatInt(redisMaxGeneration, 10)).Slice()
 	if err != nil {
 		// NO LOCAL-COUNTER FALLBACK, for the same reason the phase-1 path has
 		// none (BUG-2731): an ID minted locally belongs to a different space,
@@ -2499,14 +2509,13 @@ func (b *RedisBus) newBuffer() *replayBuffer {
 //     family chooses loud every time. Phase 2 removes the case entirely: a
 //     genuine restart there rotates the generation and takes the branch below.
 //
-//   - EPOCH CHANGE: a genuinely NEW space, typically restarting from 1 while
-//     the dead space had climbed high. Raising the floor there would refuse
-//     every cursor until the new counter passed the old high-water mark — and
-//     since each refusal hands the client a FRESH low cursor that is refused
-//     again, that is a loop, not one resync. The ambiguity between an old and
-//     a new ID of the same value is accepted instead, exactly as
-//     internal/watchevents accepts it; see BUG-2736's trail for the numeric
-//     base that would close it and why it is not this unit.
+//   - EPOCH CHANGE: a genuinely NEW space whose composed IDs (gen<<31 | n,
+//     BUG-3762) are numerically disjoint from the abandoned space. Raising a
+//     standing floor here is unnecessary — cursors from the old space already
+//     fail the ordinary coverage and foreign-ID checks against the new buffer
+//     — and if a generation ever regressed to a lower number, a surviving floor
+//     from the higher generation would refuse every new cursor in a resync
+//     loop.
 //
 // An epoch change also CLEARS any standing floor, which is not the same as
 // declining to raise one. The floor is a same-space device: it names IDs whose
@@ -2625,6 +2634,9 @@ func decodePayload(payload string) (payloadKind, int64, Event, error) {
 			// while looking perfectly healthy.
 			return payloadEvent, 0, Event{}, fmt.Errorf("payload epoch prefix %d is not a positive generation", epoch)
 		}
+		if epoch > redisMaxGeneration {
+			return payloadEvent, 0, Event{}, fmt.Errorf("payload epoch prefix %d exceeds maximum generation %d", epoch, redisMaxGeneration)
+		}
 		id, err := strconv.ParseInt(idPart, 10, 64)
 		if err != nil {
 			return payloadEvent, 0, Event{}, fmt.Errorf("payload id prefix %q is not an integer: %w", idPart, err)
@@ -2636,6 +2648,9 @@ func decodePayload(payload string) (payloadKind, int64, Event, error) {
 		event.ID = id
 		if err := requirePositiveID(event.ID); err != nil {
 			return payloadEvent, 0, Event{}, err
+		}
+		if event.ID > redisMaxSeq {
+			return payloadEvent, 0, Event{}, fmt.Errorf("payload id prefix %d exceeds maximum sequence %d", event.ID, redisMaxSeq)
 		}
 		return payloadEvent, epoch, event, nil
 	}
@@ -2914,34 +2929,14 @@ func (b *RedisBus) fanOut(gen, epoch int64, event Event) {
 		// Costs at most ONE drop per instance per roll: once adopted, later
 		// bare messages leave the epoch alone and later prefixed ones match.
 		//
-		// WHAT THIS DELIBERATELY DOES NOT COVER: a bus whose buffers are
-		// EMPTY adopts without dropping, so its first buffer starts at exactly
-		// the first ID it sees. A client holding the ID one below that — from
-		// a space this process never saw, because it started through a
-		// cutover — is then served. Closing it locally means every bus
-		// refusing the adjacent cursor forever, which trades a RARE silent
-		// skip for a COMMON extra resync: on a multi-instance deployment a
-		// client legitimately holds ID 149 from replica A and reconnects to
-		// replica B whose first ID for that workspace is 150, and consecutive
-		// global IDs land in the same busy workspace routinely. BUG-2736's
-		// trail names the numeric-base design that closes it with neither
-		// cost, and why it is a follow-on rather than this unit.
-		if b.epoch == 0 && !b.buffersHoldEvents() {
-			// ADOPTING COLD. No buffers to invalidate, so no reset is
-			// reported — deliberately, since otherwise every replica would
-			// count one at startup and the reset metric would grow a
-			// per-deploy baseline instead of meaning something.
-			//
-			// It is logged rather than counted because it is
-			// the moment the documented residual becomes possible on this
-			// replica: from here its first buffer starts at the first ID it
-			// sees, so a client holding the ID one below that — from a space
-			// this process never saw — is served. An operator correlating
-			// "clients reported missing events" against "which replica joined
-			// a space cold, and when" has nothing else to go on.
-			slog.Info("events: adopting an ID space with no buffered history; resumes adjacent to this instance's first id cannot be checked against the previous space",
-				"epoch", epoch, "id", event.ID, "workspace", event.WorkspaceID)
-		}
+		// A bus whose buffers are EMPTY adopts cold without reporting a reset,
+		// so the reset metric does not grow a per-deploy baseline at startup.
+		// Its first buffer starts at the first composed ID it sees
+		// (gen<<31 | n): a client legitimately holding the adjacent cursor in
+		// the SAME generation (gen<<31 | (n-1)) is served without an extra
+		// resync, while any cursor from an earlier generation sits below
+		// gen<<31 + 1 (because sequences start at 1) and is refused by the
+		// ordinary coverage check (BUG-3762).
 		if b.epoch != 0 || b.buffersHoldEvents() {
 			slog.Warn("event ID space changed; dropping replay buffers, resumes spanning the change will report sync_required",
 				"previous_epoch", b.epoch, "new_epoch", epoch, "id", event.ID)
@@ -2950,6 +2945,27 @@ func (b *RedisBus) fanOut(gen, epoch int64, event Event) {
 		}
 		b.epoch = epoch
 		b.epochAdoptedAt = time.Now()
+	}
+
+	if b.epoch != 0 {
+		if event.ID > redisMaxSeq {
+			// Only a bare, unprefixed message can reach here (decodePayload
+			// rejects out-of-range sequence values on prefixed frames). End
+			// this workspace's coverage exactly as the undecodable path does
+			// and refuse delivery rather than overflowing into the next
+			// generation's numeric range.
+			slog.Error("Redis event sequence id exceeds composition width; ending this workspace's replay coverage",
+				"workspace", event.WorkspaceID, "epoch", b.epoch, "id", event.ID)
+			reset = b.dropWorkspaceCoverageLocked(event.WorkspaceID, ResetReasonUndecodableMessage, sub.gen)
+			return
+		}
+		// Compose the client-visible ID as gen<<31 | n (BUG-3762). No separate
+		// sinceID <= base check is needed: every buffer built under generation
+		// G holds only IDs in (G<<31, (G+1)<<31), and adopting a new generation
+		// drops non-empty buffers, so an older-space cursor fails the coverage
+		// check (sinceID+1 < knownFrom) and a higher-space cursor fails the
+		// foreign-ID check (sinceID > newestID).
+		event.ID = composeRedisID(b.epoch, event.ID)
 	}
 
 	// Store in replay buffer for reconnect replay.

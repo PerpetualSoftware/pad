@@ -938,16 +938,29 @@ event that workspace receives is lower than the straggler's ID, which trips
 — the sequence counter is shared across workspaces while that check is per
 workspace, so if other workspaces carry the counter past the straggler's value
 first, nothing fires and the dead-space ID stays in that workspace's buffer.
-Closing that needs the same thing the residual below needs.
+The window ends once every replica publishes the epoch form.
 
-**What this migration does not fix.** A client's `Last-Event-ID` is still a
-bare integer with no epoch in it, and that is deliberate — every deployed
-browser speaks that format, and `EventSource` echoes the header with no
-application code in the path to translate it. So an old ID and a new ID of the
-same numeric value remain indistinguishable **to a resume**, even though the
-replica's buffers can no longer mix them. The exposure is a client that
-reconnects with a cursor whose number the new sequence has already reached.
-Tracked on BUG-2736.
+**Client resume cursors across counter resets.** With the epoch form on
+(`PAD_EVENTS_PUBLISH_EPOCH` unset or `true`), the client-visible SSE event ID
+is the Redis generation shifted left 31 bits OR'd with the sequence counter
+(`gen<<31 | n`). Because each counter reset or rollover advances the
+generation, a client reconnecting with a `Last-Event-ID` from an earlier ID
+space sits outside the new buffer's numeric range and is refused
+(`sync_required` so the client resyncs) instead of being served from the wrong
+position. With every replica opted out (`PAD_EVENTS_PUBLISH_EPOCH=false`), IDs
+stay raw and an old-space cursor whose number the new counter has already
+reached remains indistinguishable to a resume.
+
+**Upgrade note for composed IDs.** Multi-instance Redis deployments must have
+every replica on v0.22.0 or later with the epoch form on
+(`PAD_EVENTS_PUBLISH_EPOCH` unset or `true`) before any replica runs this
+release — or every replica opted out (`PAD_EVENTS_PUBLISH_EPOCH=false`). During
+a rolling upgrade onto this release, a resuming API client may receive one
+`sync_required` per reconnect that crosses between an old replica (raw IDs) and
+a new replica (composed IDs). If `<namespace>event_seq` is already at or above
+`2147483647`, the first publish from a new binary rolls it over to `1` in the
+next generation, costing one round of resyncs. Single-instance installs need
+nothing.
 
 Single-process deployments (no `PAD_REDIS_URL`) need none of this and ignore
 the variable: that bus owns its counter, so it identifies its own ID space

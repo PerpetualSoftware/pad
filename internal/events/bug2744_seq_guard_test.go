@@ -126,8 +126,8 @@ func TestACorruptedSequenceCounterHealsVisiblyIntoANewSpace(t *testing.T) {
 				t.Fatalf("the publish must survive a %s counter: %v", tc.name, err)
 			}
 			ev := receiveN(t, ch, 1)[0]
-			if ev.ItemID != "b1" || ev.ID != 1 {
-				t.Fatalf("want b1 at id 1, the first id of a new space; got %+v", ev)
+			if ev.ItemID != "b1" || ev.ID != int64(2)<<31+1 {
+				t.Fatalf("want b1 at id %d (gen 2, seq 1), the first id of a new space; got %+v", int64(2)<<31+1, ev)
 			}
 
 			if got := obs.seqRepairList(); len(got) != 1 || got[0] != tc.shape {
@@ -237,7 +237,15 @@ func TestTheIDOnTheWireIsTheStoredOneAboveExactDoubleRange(t *testing.T) {
 			if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "b1"}); err != nil {
 				t.Fatalf("publish: %v", err)
 			}
-			if ev := receiveN(t, ch, 1)[0]; ev.ID != want {
+			ev := receiveN(t, ch, 1)[0]
+			if phase2 {
+				// On phase 2, a counter >= 2^31-1 rolls over cleanly into the
+				// next generation at seq 1 (no corruption repair reported).
+				if wantP2 := int64(2)<<31 + 1; ev.ID != wantP2 {
+					t.Fatalf("phase 2 rollover: want %d, got %d", wantP2, ev.ID)
+				}
+				obs.awaitReset(t, ResetReasonEpochChange, 3*time.Second)
+			} else if ev.ID != want {
 				t.Fatalf("the id on the wire is %d, want the stored %d", ev.ID, want)
 			}
 			if got := obs.seqRepairList(); len(got) != 0 {
