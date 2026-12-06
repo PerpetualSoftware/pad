@@ -712,3 +712,57 @@ func TestAuthSignupConfigureValuesForBaseURL(t *testing.T) {
 		})
 	}
 }
+
+// A server chosen only by the directory's .pad.toml must not become the
+// global default: PAD_TOKEN is withheld only from .pad.toml overrides, so
+// promoting the URL into config.toml would send the env token there.
+func TestAuthSignupAgent_PadTomlURLNotPersisted(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			stub, home := setupAgentSignupFreshConfig(t)
+			t.Chdir(t.TempDir())
+			writePadTomlURL(t, stub.URL)
+			out, _, err := runAgentSignup(t, format, "--agent", "--name", "Claude", "--accept-terms")
+			if err != nil {
+				t.Fatalf("signup: %v", err)
+			}
+			if stub.posts != 1 {
+				t.Fatalf("signup did not reach the .pad.toml server (%d posts)", stub.posts)
+			}
+			if _, err := os.Stat(filepath.Join(home, ".pad", "config.toml")); !os.IsNotExist(err) {
+				t.Fatalf("config.toml written from a .pad.toml URL (stat err = %v)", err)
+			}
+			if format == "json" {
+				var got map[string]any
+				if err := json.Unmarshal([]byte(out), &got); err != nil {
+					t.Fatalf("not JSON: %v\n%s", err, out)
+				}
+				if got["config_saved"] != false {
+					t.Errorf("config_saved = %v, want false", got["config_saved"])
+				}
+				return
+			}
+			if want := "Next: pad bootstrap --url " + stub.URL + " --workspace claude-workspace"; !strings.Contains(out, want) {
+				t.Errorf("output lacks %q:\n%s", want, out)
+			}
+		})
+	}
+}
+
+func TestAgentSignupNextCommand_QuotesUnsafe(t *testing.T) {
+	cases := []struct {
+		base, slug string
+		resolves   bool
+		want       string
+	}{
+		{"https://app.getpad.dev", "w-1", true, "pad bootstrap --workspace w-1"},
+		{"https://pad.example.com:8443/", "w", false, "pad bootstrap --url https://pad.example.com:8443 --workspace w"},
+		{"https://x.test/$(touch pwned)", "w", false, `pad bootstrap --url 'https://x.test/$(touch pwned)' --workspace w`},
+		{"https://x.test/a'b", "w;rm", false, `pad bootstrap --url 'https://x.test/a'\''b' --workspace 'w;rm'`},
+	}
+	for _, c := range cases {
+		if got := agentSignupNextCommand(c.base, c.slug, c.resolves); got != c.want {
+			t.Errorf("agentSignupNextCommand(%q, %q, %v) = %q, want %q", c.base, c.slug, c.resolves, got, c.want)
+		}
+	}
+}

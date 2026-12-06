@@ -1297,7 +1297,7 @@ The server must have agent signup switched on; otherwise it answers 404.`,
 				})
 			}
 
-			configSaved, resolvesToBase := persistAgentSignupClientConfig(base, os.Stderr)
+			configSaved, resolvesToBase := persistAgentSignupClientConfig(base, urlFlag != "", os.Stderr)
 
 			if formatFlag == "json" {
 				out, err := agentSignupJSON(res, configSaved)
@@ -1367,16 +1367,19 @@ var saveAgentSignupConfigFile = func(cfg *config.Config) error {
 }
 
 // persistAgentSignupClientConfig writes a client config pointing at base when
-// no config file or environment config exists yet. Existing file or env config
-// is left untouched, and a failure to save prints one warning line to stderr
-// rather than failing the signup.
-func persistAgentSignupClientConfig(base string, stderr io.Writer) (configSaved bool, resolvesToBase bool) {
+// no config file or environment config exists yet and base came from an
+// explicit --url (fromFlag). A server chosen only by a directory's .pad.toml
+// is never promoted to the global default: that would make it a server the
+// user chose, and PAD_TOKEN is withheld only from .pad.toml overrides.
+// Existing file or env config is left untouched, and a failure to save prints
+// one warning line to stderr rather than failing the signup.
+func persistAgentSignupClientConfig(base string, fromFlag bool, stderr io.Writer) (configSaved bool, resolvesToBase bool) {
 	persisted, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
 		return false, false
 	}
-	if !persisted.LoadedFromFile && !persisted.LoadedFromEnv {
+	if fromFlag && !persisted.LoadedFromFile && !persisted.LoadedFromEnv {
 		values, err := configureValuesForBaseURL(base)
 		if err != nil {
 			fmt.Fprintf(stderr, "Warning: could not save client config (%v). Run 'pad auth configure' to set this server as default.\n", err)
@@ -1397,11 +1400,31 @@ func persistAgentSignupClientConfig(base string, stderr io.Writer) (configSaved 
 	return configSaved, resolvesToBase
 }
 
+// agentSignupNextCommand is the command an agent is told to run next. The
+// URL can come from a committed .pad.toml and the slug from the server, so
+// each is shell-quoted unless it is plainly safe to paste.
 func agentSignupNextCommand(base, workspaceSlug string, resolvesToBase bool) string {
 	if resolvesToBase {
-		return fmt.Sprintf("pad bootstrap --workspace %s", workspaceSlug)
+		return fmt.Sprintf("pad bootstrap --workspace %s", shellArg(workspaceSlug))
 	}
-	return fmt.Sprintf("pad bootstrap --url %s --workspace %s", strings.TrimRight(base, "/"), workspaceSlug)
+	return fmt.Sprintf("pad bootstrap --url %s --workspace %s", shellArg(strings.TrimRight(base, "/")), shellArg(workspaceSlug))
+}
+
+// shellArg returns s unchanged when every byte is shell-inert, else s in
+// single quotes.
+func shellArg(s string) string {
+	if s == "" {
+		return "''"
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("-_./:@%+=,", r):
+		default:
+			return shellQuote(s)
+		}
+	}
+	return s
 }
 
 // agentSignupJSON is the signup answer for --format json: everything but
