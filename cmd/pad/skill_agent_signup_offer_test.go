@@ -17,6 +17,8 @@ func TestSkillsOfferCloudAgentSignupWhenUnconfigured(t *testing.T) {
 		"--accept-terms",
 		"never run it unasked",
 		"claim link",
+		"pad workspace link <slug> --url https://app.getpad.dev",
+		"never run `pad workspace init` for this account",
 	}
 
 	for _, rel := range files {
