@@ -415,12 +415,11 @@ local function next_gen()
   end
   -- READ THE VALUE BACK rather than stringifying the INCR result. Redis
   -- returns an integer reply to Lua as a NUMBER, and Lua 5.1 numbers are
-  -- doubles printed with %.14g — so tostring() stops being faithful before
-  -- the 18 digits this guard admits. Measured at the boundary: a counter at
-  -- 999999999999999998 increments to 999999999999999999, and tostring()
-  -- renders it 1000000000000000000 while GET returns it exactly. Publishing
-  -- the stringified form would put a generation on the wire that does not
-  -- match the one in the key.
+  -- doubles printed with %.14g. Within the 32-bit bound above (at most 10
+  -- digits) tostring() would render the value exactly, so this is not
+  -- load-bearing today; reading the key back keeps the published generation
+  -- byte-identical to the stored one without depending on that bound, which
+  -- an earlier, wider bound (18 digits) did not satisfy.
   redis.call('INCR', KEYS[5])
   return redis.call('GET', KEYS[5])
 end
