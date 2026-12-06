@@ -181,13 +181,12 @@ func (s *Store) claimAgentSignupOnce(in AgentClaimInput, injected *int) (*AgentC
 	if disabled != 0 || unclaimed == "" || kind != models.UserKindHuman {
 		return nil, ErrAgentClaimNotFound
 	}
-	q = `SELECT CASE WHEN disabled_at IS NULL THEN 0 ELSE 1 END,kind,credential_epoch,COALESCE(email_verified_at,''),COALESCE(unclaimed_until,'') FROM users WHERE id=?`
+	q = `SELECT CASE WHEN disabled_at IS NULL THEN 0 ELSE 1 END,kind,credential_epoch,COALESCE(unclaimed_until,'') FROM users WHERE id=?`
 	if pg {
 		q += ` FOR NO KEY UPDATE`
 	}
 	var epoch int64
-	var verified string
-	err = tx.QueryRow(s.q(q), in.ClaimerID).Scan(&disabled, &kind, &epoch, &verified, &unclaimed)
+	err = tx.QueryRow(s.q(q), in.ClaimerID).Scan(&disabled, &kind, &epoch, &unclaimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUserDisabled
 	}
@@ -200,7 +199,7 @@ func (s *Store) claimAgentSignupOnce(in AgentClaimInput, injected *int) (*AgentC
 	if epoch != in.ClaimerEpoch {
 		return nil, ErrCredentialsChanged
 	}
-	if kind != models.UserKindHuman || unclaimed != "" || verified == "" || in.ClaimerID == prov {
+	if kind != models.UserKindHuman || unclaimed != "" || in.ClaimerID == prov {
 		return nil, ErrAgentClaimIneligible
 	}
 	ts := now()
