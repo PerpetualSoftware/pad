@@ -434,7 +434,7 @@ reading the metrics below, and for anyone writing a third-party consumer:
   an instance that saw the reset still refuses cursors at or below the old
   space's observed high-water mark (`ambiguousThrough`); see *Client resume
   cursors across counter resets* below for the remaining same-epoch
-  stale-snapshot residual and same-second `FLUSH` caveat shared by both buses.
+  stale-snapshot residual and the `FLUSH` caveat shared by both buses.
 
   A RECONNECTING client is largely covered on the watch stream anyway, because
   a resume consults the shared counter rather than local state alone. Not
@@ -949,11 +949,16 @@ buffer's numeric range and is refused (`sync_required` so the client resyncs)
 even on a fresh replica, instead of being served from the wrong position. Two
 residuals apply to both buses:
 
-- **Same-second `FLUSH`.** Because a full `FLUSH` (or failover that loses all
-  keys) wipes the stored generation key, the first publish afterwards lands in
-  a distinct generation only if it occurs in a different wall-clock second from
-  the previous rotation. A clock step backwards is safe: it produces a lower
-  generation whose numeric range is still disjoint from the old one.
+- **A `FLUSH` that lands on the lost generation's second.** A full `FLUSH`
+  (or a failover that loses all keys) wipes the stored generation key, so the
+  first publish afterwards takes the current unix second as the generation.
+  That repeats the lost generation, and old cursors can overlap new IDs, when
+  the current second equals it. The lost generation is not always the second
+  of the last rotation: rotations take `current+1`, so several within one
+  second run the generation ahead of the clock, and a wipe in any later second
+  the generation had already reached repeats it. A clock behind the lost
+  generation gives a lower generation, which receivers treat as a change of
+  space rather than a continuation.
 - **Same-epoch stale snapshot.** Restoring Redis from a stale snapshot that
   brings back the **same** generation with a lower sequence counter leaves both
   spaces under the identical generation. Replicas that already observed the

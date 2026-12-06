@@ -317,9 +317,11 @@ var publishScript = redis.NewScript(seqGuardLua + `
 -- While KEYS[5] is usable the result is current + 1 or more, so a host clock
 -- that lags or steps backwards cannot lower the generation. Only a missing or
 -- repaired key starts from the seed alone, and two limits remain there: a
--- second wipe within the same second as the previous seed repeats it, and a
--- seed below the generation receivers hold is a regression. Receivers detect
--- a regression rather than merge the two spaces, at the cost of one resync.
+-- seed equal to the lost generation repeats it (rotations take current + 1,
+-- so several in one second run the generation ahead of the clock, and a wipe
+-- in any second it had already reached lands on it), and a seed below the
+-- generation receivers hold is a regression. Receivers detect a regression
+-- rather than merge the two spaces, at the cost of one resync.
 --
 -- THE KEY IS VALIDATED BEFORE INCR, because an INCR against a corrupted key
 -- ABORTS THE SCRIPT after the INCR of KEYS[1] has already advanced the
