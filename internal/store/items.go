@@ -2637,7 +2637,7 @@ func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, 
 			ph[i] = "?"
 			curArgs = append(curArgs, strings.ToLower(v))
 		}
-		cur = append(cur, "(i.collection_id = ? AND LOWER("+s.dialect.JSONExtractText("i.fields", rc.doneKey)+") IN ("+strings.Join(ph, ",")+"))")
+		cur = append(cur, "(i.collection_id = ? AND "+s.dialect.LowerText(s.dialect.JSONExtractText("i.fields", rc.doneKey))+" IN ("+strings.Join(ph, ",")+"))")
 	}
 	posExpr, posArgs := s.positiveTerminalExpr(rcs)
 	if posExpr == "" {
@@ -5410,8 +5410,11 @@ func (f collectionDoneFilter) closeOptions() []string {
 //
 // Expression shape:
 //
-//	((<alias>.collection_id = ? AND LOWER(COALESCE(<field_A>, '')) IN (?,?)) OR
-//	 (<alias>.collection_id = ? AND LOWER(COALESCE(<field_B>, '')) IN (?,?)))
+//	((<alias>.collection_id = ? AND <lower>(COALESCE(<field_A>, '')) IN (?,?)) OR
+//	 (<alias>.collection_id = ? AND <lower>(COALESCE(<field_B>, '')) IN (?,?)))
+//
+// <lower> is Dialect.LowerText: LOWER on Postgres, the Unicode-folding
+// pad_lower on SQLite, to match the Go-lowered option args.
 //
 // The `<field_X>` JSON extract uses scalar text extraction; this works
 // because DoneFieldKey in the models package only resolves done fields to
@@ -5427,7 +5430,7 @@ func (s *Store) buildChildrenDoneExpr(filters []collectionDoneFilter, itemAlias 
 	if len(filters) == 0 {
 		statusExpr := s.dialect.JSONFieldText(itemAlias+".fields", "status")
 		placeholders, args := models.DefaultTerminalStatusPlaceholders()
-		return fmt.Sprintf("LOWER(COALESCE(%s, '')) IN (%s)", statusExpr, placeholders), args
+		return fmt.Sprintf("%s IN (%s)", s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", statusExpr)), placeholders), args
 	}
 	clauses := make([]string, 0, len(filters))
 	args := make([]any, 0, len(filters)*4)
@@ -5440,8 +5443,8 @@ func (s *Store) buildChildrenDoneExpr(filters []collectionDoneFilter, itemAlias 
 			args = append(args, strings.ToLower(v))
 		}
 		clauses = append(clauses, fmt.Sprintf(
-			"(%s.collection_id = ? AND LOWER(COALESCE(%s, '')) IN (%s))",
-			itemAlias, fieldExpr, strings.Join(placeholders, ","),
+			"(%s.collection_id = ? AND %s IN (%s))",
+			itemAlias, s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)), strings.Join(placeholders, ","),
 		))
 	}
 	return "(" + strings.Join(clauses, " OR ") + ")", args
@@ -5463,8 +5466,8 @@ func (s *Store) buildSearchStatusExprs(filters []collectionDoneFilter, alias str
 				abandonedArgs = append(abandonedArgs, strings.ToLower(v))
 			}
 			abandonedClauses = append(abandonedClauses, fmt.Sprintf(
-				"(%s.collection_id = ? AND LOWER(COALESCE(%s, '')) IN (%s))",
-				alias, fieldExpr, strings.Join(ph, ","),
+				"(%s.collection_id = ? AND %s IN (%s))",
+				alias, s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)), strings.Join(ph, ","),
 			))
 		}
 		if len(f.values) > 0 {
@@ -5475,8 +5478,8 @@ func (s *Store) buildSearchStatusExprs(filters []collectionDoneFilter, alias str
 				terminalArgs = append(terminalArgs, strings.ToLower(v))
 			}
 			terminalClauses = append(terminalClauses, fmt.Sprintf(
-				"(%s.collection_id = ? AND LOWER(COALESCE(%s, '')) IN (%s))",
-				alias, fieldExpr, strings.Join(ph, ","),
+				"(%s.collection_id = ? AND %s IN (%s))",
+				alias, s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)), strings.Join(ph, ","),
 			))
 		}
 	}
@@ -5512,7 +5515,7 @@ func (s *Store) buildChildrenUncountedExpr(filters []collectionDoneFilter, itemA
 			placeholders[i] = "?"
 			args[i] = strings.ToLower(v)
 		}
-		return fmt.Sprintf("(LOWER(COALESCE(%s, '')) IN (%s))", statusExpr, strings.Join(placeholders, ",")), args
+		return fmt.Sprintf("(%s IN (%s))", s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", statusExpr)), strings.Join(placeholders, ",")), args
 	}
 	var clauses []string
 	var args []any
@@ -5533,8 +5536,8 @@ func (s *Store) buildChildrenUncountedExpr(filters []collectionDoneFilter, itemA
 			args = append(args, strings.ToLower(v))
 		}
 		clauses = append(clauses, fmt.Sprintf(
-			"(%s.collection_id = ? AND LOWER(COALESCE(%s, '')) IN (%s))",
-			itemAlias, fieldExpr, strings.Join(placeholders, ","),
+			"(%s.collection_id = ? AND %s IN (%s))",
+			itemAlias, s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)), strings.Join(placeholders, ","),
 		))
 	}
 	if len(clauses) == 0 {

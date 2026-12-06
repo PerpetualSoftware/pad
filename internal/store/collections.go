@@ -521,12 +521,12 @@ func (s *Store) ListCollectionsQ(q Queryer, workspaceID string) ([]models.Collec
 			_ = json.Unmarshal([]byte(c.Settings), &settings)
 		}
 		doneKey, termPlaceholders, termArgs := models.TerminalPlaceholdersForDoneField(schema, settings)
-		jsonExtractDone := s.dialect.JSONFieldText("i.fields", doneKey)
+		jsonExtractDone := s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", s.dialect.JSONFieldText("i.fields", doneKey)))
 		args := append([]any{c.ID}, termArgs...)
 		err := q.QueryRow(s.q(fmt.Sprintf(`
 			SELECT COUNT(*) FROM items i
 			WHERE i.collection_id = ? AND i.deleted_at IS NULL
-			AND LOWER(COALESCE(%s, '')) NOT IN (%s)
+			AND %s NOT IN (%s)
 		`, jsonExtractDone, termPlaceholders)), args...).Scan(&c.ActiveItemCount)
 		if err != nil {
 			return nil, fmt.Errorf("count active items for collection %s: %w", c.Slug, err)

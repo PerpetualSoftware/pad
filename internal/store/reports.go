@@ -615,7 +615,7 @@ func (s *Store) reportWIP(workspaceID string, colls []reportCollection, now time
 				ph[i] = "?"
 				args = append(args, strings.ToLower(v))
 			}
-			notTerminal = fmt.Sprintf("LOWER(COALESCE(%s, '')) NOT IN (%s)", fieldExpr, strings.Join(ph, ","))
+			notTerminal = fmt.Sprintf("%s NOT IN (%s)", s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)), strings.Join(ph, ","))
 		} else {
 			notTerminal = "1=1"
 		}
@@ -820,7 +820,7 @@ func (s *Store) reportCompletedBuckets(workspaceID string, colls []reportCollect
 
 // positiveTerminalExpr builds the "this transition is a positive completion"
 // boolean: OR over collections of
-// (st.collection_id = ? AND st.field_key = ? AND LOWER(st.to_status) IN (...)).
+// (st.collection_id = ? AND st.field_key = ? AND <LowerText>(st.to_status) IN (...)).
 // Returns "" (no args) when no collection has any positive terminal value.
 func (s *Store) positiveTerminalExpr(colls []reportCollection) (string, []any) {
 	var clauses []string
@@ -836,8 +836,8 @@ func (s *Store) positiveTerminalExpr(colls []reportCollection) (string, []any) {
 			args = append(args, strings.ToLower(v))
 		}
 		clauses = append(clauses, fmt.Sprintf(
-			"(st.collection_id = ? AND st.field_key = ? AND LOWER(st.to_status) IN (%s))",
-			strings.Join(ph, ","),
+			"(st.collection_id = ? AND st.field_key = ? AND %s IN (%s))",
+			s.dialect.LowerText("st.to_status"), strings.Join(ph, ","),
 		))
 	}
 	if len(clauses) == 0 {
@@ -855,11 +855,11 @@ func (s *Store) reportStatusDistribution(workspaceID string, colls []reportColle
 	for _, c := range colls {
 		fieldExpr := s.dialect.JSONFieldText("fields", c.doneKey)
 		query := fmt.Sprintf(`
-			SELECT LOWER(COALESCE(%s, '')) AS st, COUNT(*)
+			SELECT %s AS st, COUNT(*)
 			FROM items
 			WHERE workspace_id = ? AND collection_id = ? AND deleted_at IS NULL
 			GROUP BY st
-		`, fieldExpr)
+		`, s.dialect.LowerText(fmt.Sprintf("COALESCE(%s, '')", fieldExpr)))
 		rows, err := s.db.Query(s.q(query), workspaceID, c.id)
 		if err != nil {
 			return nil, fmt.Errorf("report status distribution: %w", err)
