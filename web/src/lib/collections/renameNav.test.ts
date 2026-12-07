@@ -186,6 +186,46 @@ describe('resolveSyncRenameTarget', () => {
 		// A failed/empty list must never navigate anywhere.
 		expect(resolveSyncRenameTarget(syncInput({ collections: [] }))).toBeNull();
 	});
+
+	// BUG-5060: a heal that adopted the renamed snapshot (slug = new) and then did
+	// not commit leaves the route on the dead from-slug. The caller records the
+	// slug that heal was renamed FROM and passes it while the route is still there.
+	it('heals a route left on the from-slug after a heal adopted the renamed snapshot and did not commit', () => {
+		expect(
+			resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: 'old' })),
+		).toBe('new');
+	});
+
+	it('PIN: without the from-slug the same strand is skipped (the slug check is not loosened)', () => {
+		expect(resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old' }))).toBeNull();
+		expect(
+			resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: null })),
+		).toBeNull();
+	});
+
+	it('PIN: a from-slug that is not the route admits nothing (a navigation to another dead slug is not bounced back)', () => {
+		expect(
+			resolveSyncRenameTarget(
+				syncInput({ loadedCollectionSlug: 'new', routeSlug: 'other-dead', renamedFromSlug: 'old' }),
+			),
+		).toBeNull();
+	});
+
+	it('PIN: the from-slug relaxes only the snapshot check; every other skip still holds', () => {
+		const stranded = { loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: 'old' };
+		// Reused slug: the route slug is live again under another collection.
+		expect(
+			resolveSyncRenameTarget(
+				syncInput({ ...stranded, collections: [{ id: 'id-2', slug: 'old' }, { id: 'id-1', slug: 'new' }] }),
+			),
+		).toBeNull();
+		// Deleted: the id is gone.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, collections: [{ id: 'id-9', slug: 'x' }] }))).toBeNull();
+		// A rename goto to another slug is in flight.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, renameNav: 'elsewhere' }))).toBeNull();
+		// Nothing loaded.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, collectionId: null }))).toBeNull();
+	});
 });
 
 describe('createRenameHealGate (BUG-4378)', () => {

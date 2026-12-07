@@ -101,6 +101,27 @@ export interface SyncRenameInput {
 	collections: Array<{ id: string; slug: string }>;
 	/** The synchronous pending-rename tracker (slug we last goto'd), or null. */
 	renameNav: string | null;
+	/**
+	 * BUG-5060: the slug a heal of THIS collection was renamed FROM, when that
+	 * heal adopted the renamed snapshot (so `loadedCollectionSlug` is already the
+	 * new slug) and its navigation did not commit, leaving the route on the dead
+	 * from-slug. Equal to `routeSlug`, it stands in for the snapshot check; any
+	 * other value (or none) admits nothing. The caller records it per heal and
+	 * passes it only while the snapshot is still that collection.
+	 */
+	renamedFromSlug?: string | null;
+}
+
+/**
+ * A heal that adopted the renamed snapshot and did not commit (BUG-5060): the
+ * collection it healed and the slug it left the route on. A heal site records
+ * it when its navigation settles without committing, clears it when a heal
+ * claims, and passes `from` as `renamedFromSlug` while the route and the
+ * snapshot are still those.
+ */
+export interface RenameHealStrand {
+	collectionId: string;
+	from: string;
 }
 
 /**
@@ -114,6 +135,9 @@ export interface SyncRenameInput {
  *     routeSlug`): mid-navigation the snapshot is briefly the previous
  *     collection's, and its id must not steer this route. The legitimate
  *     missed-SSE strand satisfies this — both slugs are the dead one.
+ *     Or the route is the slug a heal of this collection was renamed from
+ *     (`renamedFromSlug === routeSlug`): that heal adopted the renamed
+ *     snapshot and did not commit (BUG-5060).
  *   - No rename goto is already in flight (`renameNav` null or caught up to
  *     the route): the SSE / reorder-404 paths own their own navigation, and
  *     dueling gotos must not race.
@@ -125,9 +149,9 @@ export interface SyncRenameInput {
  *     means DELETED, not renamed — the not-found flows own that.
  */
 export function resolveSyncRenameTarget(input: SyncRenameInput): string | null {
-	const { collectionId, loadedCollectionSlug, routeSlug, collections, renameNav } = input;
+	const { collectionId, loadedCollectionSlug, routeSlug, collections, renameNav, renamedFromSlug } = input;
 	if (!collectionId) return null;
-	if (loadedCollectionSlug !== routeSlug) return null;
+	if (loadedCollectionSlug !== routeSlug && renamedFromSlug !== routeSlug) return null;
 	if (renameNav !== null && renameNav !== routeSlug) return null;
 	if (collections.some((c) => c.slug === routeSlug)) return null;
 	const fresh = collections.find((c) => c.id === collectionId);

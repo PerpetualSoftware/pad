@@ -44,7 +44,7 @@
 	import { currentHref, currentSearch } from '$lib/utils/pageLocation';
 	import { createBurstDirty } from '$lib/items/editorBurstDirty';
 	import { createChangeContext } from '$lib/timeline/changeContext';
-	import { resolveSyncRenameTarget } from '$lib/collections/renameNav';
+	import { createRenameHealGate, resolveSyncRenameTarget, type RenameHealStrand } from '$lib/collections/renameNav';
 	import { shouldAdoptCollection } from '$lib/items/adoptCollection';
 	import { syncService } from '$lib/services/sync.svelte';
 	import { sseService } from '$lib/services/sse.svelte';
@@ -572,6 +572,17 @@
 		}
 	});
 
+	// BUG-5059: both heals track their navigation here, so the ?new=1 strip made
+	// while one is in flight waits for it (holdStripForHeal) instead of
+	// superseding it from the dead slug.
+	const renameHeal = createRenameHealGate();
+	// BUG-5060: the last heal that installed the renamed snapshot and did not
+	// commit, by the collection and the slug it left the route on. The snapshot
+	// then names the new slug while the route is on the dead one, so the sync
+	// reconcile passes `from` as resolveSyncRenameTarget's renamedFromSlug. A
+	// plain let: no effect reads it. Cleared when a heal claims.
+	let healStrand: RenameHealStrand | null = null;
+
 	/**
 	 * BUG-2601: sync-pass fallback for a MISSED collection-rename SSE on
 	 * the FULL-PAGE item route — the bug body's own example
@@ -607,21 +618,27 @@
 			if (!identityHeld(identity)) return;
 			if (ws !== wsSlug || routeColl !== collSlug || itemRef !== itemSlug) return;
 			if (!collection || collection.id !== snap.id) return;
+			// A heal of this collection left the route here without committing (BUG-5060).
+			const stranded = healStrand?.collectionId === snap.id && healStrand.from === routeColl;
 			const target = resolveSyncRenameTarget({
 				collectionId: snap.id,
 				loadedCollectionSlug: snap.slug,
 				// `believed` folds in a pending renameOverride: mid-goto the
 				// target slug is live in the list, so the helper skips —
 				// same no-dueling property renameNav gives the list route.
-				routeSlug: believed,
+				// A stranded route is the dead slug itself: the bridge kept
+				// by a cancelled SSE heal names a slug the route never reached.
+				routeSlug: stranded ? routeColl : believed,
 				collections: list,
 				renameNav: null,
+				renamedFromSlug: stranded ? routeColl : null,
 			});
 			if (!target) return;
 			// A user navigation already in flight would be ABORTED by our
 			// goto (route props lag until commit).
 			if (navigating.to) return;
 			renameOverride = { collectionId: snap.id, from: routeColl, to: target };
+			healStrand = null;
 			// Read back the installed value: `renameOverride` is $state, so
 			// the assignment wraps the literal in a reactive proxy — the raw
 			// object would never compare === to it. The
@@ -639,7 +656,7 @@
 			// A dead slug cannot wait: with Chat open this closes it first (never dropped).
 			chatSurface.runAfterClose(() => {
 				if (!identityHeld(identity)) return false;
-				return navigated(
+				return renameHeal.track(target, navigated(
 					goto(`/${username}/${ws}/${target}/${itemRef}${chatSurface.searchForHeal(currentSearch())}`, {
 						replaceState: true,
 						reset: false,
@@ -649,9 +666,14 @@
 					// must not leave the override bridging to a URL we never reached.
 					// Identity compare (this heal's own bridge object) so a cancelled
 					// older navigation can't clear a newer bridge to the same slug.
-					if (!ok && renameOverride === bridge) renameOverride = null;
+					// The snapshot adopted above already names the new slug, so the
+					// strand is recorded for the next sync pass (BUG-5060).
+					if (!ok && renameOverride === bridge) {
+						renameOverride = null;
+						healStrand = { collectionId: snap.id, from: routeColl };
+					}
 					return ok;
-				});
+				}));
 			});
 		} catch {
 			// Best-effort heal — the next sync pass retries.
@@ -1599,6 +1621,7 @@
 						// The installed (proxied) value, as in reconcileCollectionSegment: the
 						// token the cleanups below compare, so they never clear a newer bridge.
 						const bridge = renameOverride;
+						healStrand = null;
 						// was noScroll alone: kit 3 has no scroll-only option (TASK-3423)
 						// A dead slug cannot wait: with Chat open this closes it first (never dropped).
 						chatSurface.runAfterClose(() => {
@@ -1607,14 +1630,20 @@
 							// bridge is what keeps effectiveCollSlug on the live slug.
 							if (callbackGen !== loadGeneration) {
 								if (!adopted && renameOverride === bridge) renameOverride = null;
+								// Kept with the renamed snapshot, the route stays on the dead slug (BUG-5060).
+								if (adopted && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from };
 								return false;
 							}
-							return navigated(
+							return renameHeal.track(bridge.to, navigated(
 								goto(`/${username}/${wsSlug}/${event.new_slug}/${itemSlug}${chatSurface.searchForHeal(currentSearch())}`, {
 									replaceState: true,
 									reset: false,
 								})
-							);
+							).then((ok) => {
+								// A guard cancelled it (Stay): the bridge is kept, the route stays on the dead slug (BUG-5060).
+								if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from };
+								return ok;
+							}));
 						});
 					}
 				}
@@ -1991,6 +2020,8 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		// A held strip must not run for the unmounted instance when a heal settles.
+		renameHeal.reset();
 		linksRetry.cancel();
 		unsubscribeSync?.();
 		unsubscribeSSE?.();
@@ -3587,10 +3618,30 @@
 			// was noScroll alone: kit 3 has no scroll-only option (TASK-3423)
 			// The strip is only the address; it waits while Chat is open.
 			const stripNew = () => goto(`/${username}/${wsSlug}/${collSlug}/${itemSlug}`, { replaceState: true, reset: false });
-			if (!untrack(() => chatSurface.deferPageWrite(STRIP_NEW_KEY, stripNew))) void stripNew();
+			// And it waits for an in-flight rename heal (BUG-5059).
+			const writeStrip = () => (holdStripForHeal(writeStrip) ? undefined : stripNew());
+			if (!untrack(() => chatSurface.deferPageWrite(STRIP_NEW_KEY, writeStrip))) void writeStrip();
 			startEditTitle();
 		}
 	});
+
+	// While a rename heal is in flight collSlug still names the dead slug, and the
+	// strip built from it would supersede the heal (BUG-5059). Hold it until the
+	// heal settles, then write it again, live: on the new slug when the heal
+	// committed, on the same route when it did not. Dropped if this instance is
+	// gone or the identity, the workspace, the item or the collection moved
+	// anywhere else meanwhile (mirrors the collection page's holdWriteForHeal).
+	function holdStripForHeal(rerun: () => void | Promise<unknown>): boolean {
+		const ws = wsSlug;
+		const slug = collSlug;
+		const ref = itemSlug;
+		const identity = captureIdentity();
+		return renameHeal.hold((committed) => {
+			if (destroyed || !identityHeld(identity) || ws !== wsSlug || ref !== itemSlug) return;
+			if (collSlug !== slug && collSlug !== committed) return;
+			if (!chatSurface.deferPageWrite(STRIP_NEW_KEY, rerun)) void rerun();
+		});
+	}
 
 	async function startEditTitle() {
 		if (!item || !canEdit) return;
