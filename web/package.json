@@ -28,7 +28,7 @@
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.4.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.2",
-		"@testing-library/jest-dom": "^7.0.1",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/svelte": "^5.2.8",
 		"@types/d3-scale": "4.0.9",
 		"@types/qrcode": "^1.5.6",
