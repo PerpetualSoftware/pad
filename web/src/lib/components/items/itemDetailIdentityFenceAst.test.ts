@@ -258,8 +258,22 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 
 /** Async functions that are not top-level declarations, in the script. */
 const NESTED: SignedRow[] = [
-	{ body: /event\.type === 'collection_updated'/, why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'ff2f3cb32725' },
-	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'ea16023fb62c' },
+	// BUG-4377: re-reviewed. The rename heal reads back the bridge it installed (synchronously, before any
+	// await); a heal skipped by callbackGen releases it unless this event's fetch already adopted the renamed
+	// snapshot (a local flag, set after the existing callbackGen fence). No await or fence moved.
+	{
+		body: /event\.type === 'collection_updated'/,
+		why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await',
+		reviewed: 'c5f01ed3e93d',
+		callbacks: {
+			'chatSurface.runAfterClose(…)': {
+				may: ['renameOverride'],
+				why: 'the rename heal skipped because its load is gone (callbackGen) releases the bridge it installed, by identity (renameOverride === bridge) so it never clears a newer one, and only when this event did not adopt the renamed snapshot; a release of its own claim, not a commit for the new load',
+			},
+		},
+	},
+	// BUG-4377: body unchanged; re-hashed because the enclosing onMount it covers holds the SSE unit above, which changed.
+	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'd7b05165ff47' },
 	{
 		body: /flushCollabContent\(/,
 		in: '(top level)',

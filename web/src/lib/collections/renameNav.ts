@@ -134,3 +134,74 @@ export function resolveSyncRenameTarget(input: SyncRenameInput): string | null {
 	if (!fresh || fresh.slug === routeSlug) return null;
 	return fresh.slug;
 }
+
+// --- Page writes during an in-flight heal (BUG-4378) ---
+//
+// A rename heal is a navigation to the new slug. Until it commits, the route
+// (and every URL the page builds from it) still names the DEAD slug, so a
+// page-owned URL write made in that window (a filter or search change) would
+// goto the dead slug and supersede the heal. The gate makes such a write wait:
+// the heal's navigation is tracked, a write made while it is in flight is held
+// (last write wins), and the held write runs once the heal settles, by any
+// path: committed, cancelled (a beforeNavigate guard), failed or rejected.
+// The write reads live state when it runs, so it lands on the new slug when
+// the heal committed and on the unchanged route when it did not; either way
+// the user's change is kept.
+
+export interface RenameHealGate {
+	/**
+	 * Track a heal navigation to `slug`; returns `nav` unchanged. A newer track
+	 * replaces the older one: only the latest heal releases the held write.
+	 */
+	track(slug: string, nav: Promise<boolean>): Promise<boolean>;
+	/**
+	 * Hold `run` while a heal is in flight: true when held (the caller returns),
+	 * false to run now. `run` receives the slug the heal committed to, or null
+	 * when it did not commit.
+	 */
+	hold(run: (committed: string | null) => void): boolean;
+	/** Forget the tracked heal and the held write without running it. */
+	reset(): void;
+}
+
+export function createRenameHealGate(): RenameHealGate {
+	let inFlight: { slug: string } | null = null;
+	let held: ((committed: string | null) => void) | null = null;
+	return {
+		track(slug, nav) {
+			const mark = { slug };
+			inFlight = mark;
+			const release = (ok: boolean) => {
+				if (inFlight !== mark) return;
+				inFlight = null;
+				const run = held;
+				held = null;
+				try {
+					run?.(ok ? slug : null);
+				} catch (e) {
+					// The heal's outcome stands; a failing write must not turn it into a rejection.
+					console.error('[renameNav] held write failed', e);
+				}
+			};
+			return nav.then(
+				(ok) => {
+					release(ok);
+					return ok;
+				},
+				(e) => {
+					release(false);
+					throw e;
+				}
+			);
+		},
+		hold(run) {
+			if (!inFlight) return false;
+			held = run;
+			return true;
+		},
+		reset() {
+			inFlight = null;
+			held = null;
+		},
+	};
+}
