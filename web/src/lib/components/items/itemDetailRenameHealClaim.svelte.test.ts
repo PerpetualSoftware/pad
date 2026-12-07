@@ -32,6 +32,8 @@ const nav = vi.hoisted(() => ({
 	// When set, a goto no guard cancelled waits for the test before the URL moves.
 	holdGoto: null as null | Array<() => void>,
 	sync: [] as Array<(r: unknown) => unknown>,
+	// Called when a goto lands: the route wrapper's collSlug prop follows page.params, as in Kit.
+	onLand: null as null | ((url: URL) => void),
 }));
 // Like Kit: the URL moves after the call returns, and only if no guard cancelled.
 vi.mock('$app/navigation', async () => {
@@ -50,6 +52,7 @@ vi.mock('$app/navigation', async () => {
 			const held = nav.holdGoto;
 			if (held) await new Promise<void>((r) => held.push(r));
 			page.url = new URL(url, page.url);
+			nav.onLand?.(page.url);
 		}),
 		invalidate: () => Promise.resolve(),
 		invalidateAll: () => Promise.resolve(),
@@ -197,6 +200,7 @@ beforeEach(() => {
 	nav.holdProgress = null;
 	nav.holdGoto = null;
 	nav.sync.length = 0;
+	nav.onLand = null;
 	page.params = { username: 'u', workspace: 'ws', collection: 'tasks' };
 	page.url = new URL('http://localhost/u/ws/tasks/i1');
 	__resetChatSurfaceForTests();
@@ -360,6 +364,7 @@ describe('BUG-5059: the ?new=1 strip and an in-flight rename heal', () => {
 		nav.holdProgress = [];
 		nav.holdGoto = [];
 		const r = render(ItemDetail, { props: PROPS });
+		nav.onLand = (u) => r.rerender({ ...PROPS, collSlug: u.pathname.split('/')[3]! });
 		// The load has installed its collection and waits on its progress read.
 		await waitFor(() => expect(nav.holdProgress!.length).toBe(1));
 		nav.sse[0]!(RENAME);
