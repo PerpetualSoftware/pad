@@ -1084,50 +1084,41 @@ func classifyHTTPStatus(ctx context.Context, cmdKey string, status int, body []b
 	return classifyHTTPStatusKind(ctx, cmdKey, "", status, body, lookup, ResourceUnknown, "")
 }
 
-// classifyHTTPStatusKind turns an HTTP error response into a structured
-// envelope, using the dispatcher's known resource context to emit the
-// right error code and an actionable hint (TASK-1078 / TASK-1079).
-//
-// Parameters:
-//
-//   - ctx, cmdKey, lookup — same as classifyHTTPStatus.
-//   - route — the URL path the dispatcher hit, e.g.
-//     "/api/v1/workspaces/foo/items/TASK-7". Used in hint text so
-//     agents know which path failed without parsing the message.
-//     May be empty when the caller doesn't have a route handy
-//     (legacy classifyHTTPStatus path).
-//   - status, body — same as classifyHTTPStatus.
-//   - kind — what shape of resource was being read. Drives both
-//     the code selection (404 splits item_not_found / unknown_workspace
-//     / not_found) and the hint text per code.
-//   - refOrSlug — the specific identifier the dispatcher was looking
-//     up (a TASK-N ref for items, a workspace slug for workspaces,
-//     etc.). Used in the hint so an agent reading "Item ref TASK-7
-//     not found in workspace foo" knows exactly what to fix. May be
-//     empty.
-func classifyHTTPStatusKind(
-	ctx context.Context,
-	cmdKey, route string,
-	status int,
-	body []byte,
-	lookup WorkspaceLister,
-	kind ResourceKind,
-	refOrSlug string,
-) *CallToolResult {
+// classifyCommitmentHTTPStatus lifts commitment-graph error envelopes on the
+// HTTP statuses that can carry them. Shared by classifyHTTPRefusal (for 403)
+// and classifyHTTPStatusKind (for the remaining statuses).
+func classifyCommitmentHTTPStatus(route string, status int, bodyText string) *CallToolResult {
+	if status != 400 && status != 403 && status != 404 && status != 409 && status != 503 {
+		return nil
+	}
+	up := extractUpstreamErrorEnvelope(bodyText)
+	if commitmentGraphCode(up.Code, route) || (up.Code == "validation_error" && commitmentValidationDetails(up.Details)) {
+		hint := ""
+		if up.Code == string(ErrCommitmentChanged) {
+			hint = conflictHintFor(up.Message, route)
+		}
+		return NewErrorResult(ErrorPayload{Code: ErrorCode(up.Code), Message: up.Message, Details: up.Details, Hint: hint})
+	}
+	return nil
+}
+
+// classifyHTTPRefusal classifies the HTTP statuses that can carry an
+// auth/permission/rate-limit refusal (401, 403, 429). Used by both
+// classifyHTTPStatusKind (tools/call) and recordJSONRPCError (resources/read,
+// BUG-3894) so the two cannot drift. Returns nil for any other status and
+// never touches WorkspaceLister or 404 classification.
+func classifyHTTPRefusal(cmdKey, route string, status int, body []byte) *CallToolResult {
+	if status != http.StatusUnauthorized && status != http.StatusForbidden && status != http.StatusTooManyRequests {
+		return nil
+	}
 	bodyText := strings.TrimSpace(string(body))
 	bodyMessage := extractUpstreamMessage(bodyText)
 	if bodyText == "" {
 		bodyText = http.StatusText(status)
 	}
-
-	if status == 400 || status == 403 || status == 404 || status == 409 || status == 503 {
-		up := extractUpstreamErrorEnvelope(bodyText)
-		if commitmentGraphCode(up.Code, route) || (up.Code == "validation_error" && commitmentValidationDetails(up.Details)) {
-			hint := ""
-			if up.Code == string(ErrCommitmentChanged) {
-				hint = conflictHintFor(up.Message, route)
-			}
-			return NewErrorResult(ErrorPayload{Code: ErrorCode(up.Code), Message: up.Message, Details: up.Details, Hint: hint})
+	if status == http.StatusForbidden {
+		if res := classifyCommitmentHTTPStatus(route, status, bodyText); res != nil {
+			return res
 		}
 	}
 	switch status {
@@ -1160,6 +1151,70 @@ func classifyHTTPStatusKind(
 			})
 		}
 		return NewErrorResult(permissionDeniedPayload(bodyMessage, permissionReasonIn(upstream403.Details)))
+	case http.StatusTooManyRequests:
+		// BUG-1430: pre-existing behavior collapsed 429 into the
+		// generic ErrServerError "other 4xx" bucket, which led
+		// the triggering agent to report a parallel-write burst
+		// as "backend 500s." Surface 429 as a first-class
+		// ErrRateLimited so agents can implement code-based
+		// backoff instead of parsing free-form text. The hint
+		// mentions the Retry-After header (set on the response
+		// by writeRateLimitResponse / writeMCPRateLimit) since
+		// the dispatcher's body-only signature loses the headers
+		// — a future enhancement could surface the parsed value
+		// directly in the envelope.
+		return NewErrorResult(ErrorPayload{
+			Code:    ErrRateLimited,
+			Message: fmt.Sprintf("pad %s rate-limited (HTTP 429)", cmdKey),
+			Hint:    rateLimitHintFor(bodyMessage, route),
+		})
+	}
+	return nil
+}
+
+// classifyHTTPStatusKind turns an HTTP error response into a structured
+// envelope, using the dispatcher's known resource context to emit the
+// right error code and an actionable hint (TASK-1078 / TASK-1079).
+//
+// Parameters:
+//
+//   - ctx, cmdKey, lookup — same as classifyHTTPStatus.
+//   - route — the URL path the dispatcher hit, e.g.
+//     "/api/v1/workspaces/foo/items/TASK-7". Used in hint text so
+//     agents know which path failed without parsing the message.
+//     May be empty when the caller doesn't have a route handy
+//     (legacy classifyHTTPStatus path).
+//   - status, body — same as classifyHTTPStatus.
+//   - kind — what shape of resource was being read. Drives both
+//     the code selection (404 splits item_not_found / unknown_workspace
+//     / not_found) and the hint text per code.
+//   - refOrSlug — the specific identifier the dispatcher was looking
+//     up (a TASK-N ref for items, a workspace slug for workspaces,
+//     etc.). Used in the hint so an agent reading "Item ref TASK-7
+//     not found in workspace foo" knows exactly what to fix. May be
+//     empty.
+func classifyHTTPStatusKind(
+	ctx context.Context,
+	cmdKey, route string,
+	status int,
+	body []byte,
+	lookup WorkspaceLister,
+	kind ResourceKind,
+	refOrSlug string,
+) *CallToolResult {
+	if res := classifyHTTPRefusal(cmdKey, route, status, body); res != nil {
+		return res
+	}
+	bodyText := strings.TrimSpace(string(body))
+	bodyMessage := extractUpstreamMessage(bodyText)
+	if bodyText == "" {
+		bodyText = http.StatusText(status)
+	}
+
+	if res := classifyCommitmentHTTPStatus(route, status, bodyText); res != nil {
+		return res
+	}
+	switch status {
 	case http.StatusNotFound:
 		// PLAN-3578 step 3: an undo naming a patch this item does not have is
 		// a 404 about the PATCH, not the item; the generic classifier would
@@ -1277,23 +1332,6 @@ func classifyHTTPStatusKind(
 			// TASK-4937: same code and details as the stdio marker carries.
 			return NewErrorResult(ErrorPayload{Code: ErrAttachmentExpired, Message: upstream.Message, Details: upstream.Details})
 		}
-	case http.StatusTooManyRequests:
-		// BUG-1430: pre-existing behavior collapsed 429 into the
-		// generic ErrServerError "other 4xx" bucket, which led
-		// the triggering agent to report a parallel-write burst
-		// as "backend 500s." Surface 429 as a first-class
-		// ErrRateLimited so agents can implement code-based
-		// backoff instead of parsing free-form text. The hint
-		// mentions the Retry-After header (set on the response
-		// by writeRateLimitResponse / writeMCPRateLimit) since
-		// the dispatcher's body-only signature loses the headers
-		// — a future enhancement could surface the parsed value
-		// directly in the envelope.
-		return NewErrorResult(ErrorPayload{
-			Code:    ErrRateLimited,
-			Message: fmt.Sprintf("pad %s rate-limited (HTTP 429)", cmdKey),
-			Hint:    rateLimitHintFor(bodyMessage, route),
-		})
 	}
 
 	if status == http.StatusRequestEntityTooLarge {

@@ -332,17 +332,31 @@ func attachmentVariantPath(ws, id, variant string) string {
 	return p
 }
 
-// resourceHTTPError renders a non-2xx in-process response as a Go error,
-// trimming the body so an oversized error page can't blow up the message.
-func resourceHTTPError(urlPath string, status int, body []byte) error {
-	msg := strings.TrimSpace(string(body))
+// resourceUpstreamError is a non-2xx in-process HTTP response from a resource
+// fetch (BUG-3894). Keeping the route, status, and body structured lets
+// recordJSONRPCError classify refusals (401/403/429) through the same path as
+// tool calls while Error() preserves the exact client-visible error string.
+type resourceUpstreamError struct {
+	Route  string
+	Status int
+	Body   []byte
+}
+
+func (e *resourceUpstreamError) Error() string {
+	msg := strings.TrimSpace(string(e.Body))
 	if len(msg) > 500 {
 		msg = msg[:500] + "…"
 	}
 	if msg == "" {
-		msg = http.StatusText(status)
+		msg = http.StatusText(e.Status)
 	}
-	return fmt.Errorf("GET %s: HTTP %d: %s", urlPath, status, msg)
+	return fmt.Sprintf("GET %s: HTTP %d: %s", e.Route, e.Status, msg)
+}
+
+// resourceHTTPError renders a non-2xx in-process response as a Go error,
+// trimming the body so an oversized error page can't blow up the message.
+func resourceHTTPError(urlPath string, status int, body []byte) error {
+	return &resourceUpstreamError{Route: urlPath, Status: status, Body: body}
 }
 
 // resourceCmdKey identifies the pad command from the positional tokens of

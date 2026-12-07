@@ -2,11 +2,18 @@ package mcp
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
+	padserver "github.com/PerpetualSoftware/pad/internal/server"
 )
 
 // TASK-3321 U2c: WithChatGPTToolSchemes rewrites exactly one thing, a
@@ -77,5 +84,76 @@ func TestWithChatGPTToolSchemes_PassesEverythingElseThrough(t *testing.T) {
 func TestBufferedResponseCannotStream(t *testing.T) {
 	if _, ok := any(&bufferedResponse{}).(http.Flusher); ok {
 		t.Fatal("bufferedResponse implements http.Flusher, so tools/list could be answered as an event stream")
+	}
+}
+
+// BUG-3894 / BUG-3864: chatGPTScopeDenied carries details.reason=token_scope
+// and the token_scope hint while preserving its message and www_authenticate
+// challenge meta, and audits through recordToolOutcome as denied /
+// permission_denied:token_scope.
+func TestChatGPTScopeDenied_CarriesTokenScopeReasonAndAuditsDenied(t *testing.T) {
+	const (
+		wantMsg     = "Pad needs permission to make changes. Reconnect Pad and allow it to edit your workspaces."
+		resource    = "https://mcp.example.test/mcp/chatgpt"
+		wantMetaURL = "https://mcp.example.test/.well-known/oauth-protected-resource/mcp/chatgpt"
+		wantChall   = `Bearer resource_metadata="` + wantMetaURL + `", error="insufficient_scope", scope="pad:read pad:write", error_description="` + wantMsg + `"`
+	)
+
+	var mountCtx context.Context
+	padserver.WithMCPResource(resource)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mountCtx = r.Context()
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp/chatgpt", nil))
+
+	res := chatGPTScopeDenied(mountCtx)
+	if !res.IsError {
+		t.Fatal("expected IsError=true")
+	}
+	env := decodeEnvelope(t, res)
+	if env.Error.Code != ErrPermissionDenied {
+		t.Errorf("code = %q, want %q", env.Error.Code, ErrPermissionDenied)
+	}
+	if env.Error.Message != wantMsg {
+		t.Errorf("message = %q, want %q", env.Error.Message, wantMsg)
+	}
+	// No hint: the token-scope hint advises creating an API token, which is
+	// wrong for an OAuth grant; the message already says to reconnect.
+	if env.Error.Hint != "" {
+		t.Errorf("hint = %q, want none", env.Error.Hint)
+	}
+	var details struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(env.Error.Details, &details); err != nil || details.Reason != "token_scope" {
+		t.Errorf("details = %s (err=%v), want reason=token_scope", env.Error.Details, err)
+	}
+	if res.Meta == nil {
+		t.Fatal("expected Meta with mcp/www_authenticate challenge")
+	}
+	gotChall, _ := res.Meta.AdditionalFields["mcp/www_authenticate"].([]string)
+	if len(gotChall) != 1 || gotChall[0] != wantChall {
+		t.Errorf("mcp/www_authenticate = %#v, want [%q]", gotChall, wantChall)
+	}
+
+	// Without resource metadata on ctx: no challenge meta, same error payload.
+	plain := chatGPTScopeDenied(context.Background())
+	if plain.Meta != nil {
+		t.Errorf("off-mount Meta = %#v, want nil", plain.Meta)
+	}
+	plainEnv := decodeEnvelope(t, plain)
+	if plainEnv.Error.Code != ErrPermissionDenied || plainEnv.Error.Message != wantMsg || plainEnv.Error.Hint != "" || string(plainEnv.Error.Details) != string(env.Error.Details) {
+		t.Errorf("off-mount payload = %+v, want token_scope payload", plainEnv.Error)
+	}
+
+	// Through recordToolOutcome: audits as denied / permission_denied:token_scope.
+	ctx, sink := padserver.WithMCPToolOutcomeSink(mountCtx)
+	wrapped := recordToolOutcome(func(ctx context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return chatGPTScopeDenied(ctx), nil
+	})
+	if _, err := wrapped(ctx, mcp.CallToolRequest{}); err != nil {
+		t.Fatalf("wrapped handler: %v", err)
+	}
+	status, kind, failed := sink.Outcome()
+	if !failed || status != models.MCPAuditResultDenied || kind != "permission_denied:token_scope" {
+		t.Errorf("audit outcome = (%q, %q, failed=%v), want (denied, permission_denied:token_scope)", status, kind, failed)
 	}
 }

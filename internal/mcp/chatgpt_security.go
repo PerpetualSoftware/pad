@@ -60,7 +60,11 @@ func chatGPTScopeAllowed(ctx context.Context, t ChatGPTTool) bool {
 // a sign-in.
 func chatGPTScopeDenied(ctx context.Context) *CallToolResult {
 	const description = "Pad needs permission to make changes. Reconnect Pad and allow it to edit your workspaces."
-	res := NewErrorResult(ErrorPayload{Code: ErrPermissionDenied, Message: description})
+	// details.reason names the gate (token_scope) for the audit row, but no
+	// hint: the token-scope hint tells the caller to create an API token,
+	// and this caller holds an OAuth grant whose fix is the reconnect the
+	// message already asks for.
+	res := NewErrorResult(ErrorPayload{Code: ErrPermissionDenied, Message: description, Details: json.RawMessage(`{"reason":"token_scope"}`)})
 	meta := padserver.MCPResourceMetadataURLFromContext(ctx)
 	if meta == "" {
 		return res
