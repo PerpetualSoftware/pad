@@ -70,6 +70,13 @@ export interface PaneControllerDeps {
 	 */
 	setBypassNavGuard: (bypass: boolean) => void;
 	/**
+	 * Register the collection-rename away-nav with the host's rename heal gate
+	 * (BUG-5059): `slug` is the new slug it navigates to, `nav` its outcome.
+	 * Returns `nav` (as the gate's `track` does), so a page write the gate holds
+	 * waits for this heal. Unset on hosts with no gate.
+	 */
+	trackRenameHeal?: (slug: string, nav: Promise<boolean>) => Promise<boolean>;
+	/**
 	 * A query param that travels with `?item=` (home's `item_in`, TASK-4902).
 	 * `openItemPaneByRef(ref, companion)` writes it beside `item` on every
 	 * open, re-target and reset; a close that deletes `item` in place deletes
@@ -418,8 +425,12 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 	//    to fire, and there is no pane to stamp.
 	function handlePaneNavigateAway(url: string) {
 		let keepsPane = false;
+		// The collection segment of `/user/ws/SLUG?item=…`: the slug the heal goes to.
+		let slug = '';
 		try {
-			keepsPane = new URL(url, 'http://pad.invalid').searchParams.has('item');
+			const u = new URL(url, 'http://pad.invalid');
+			keepsPane = u.searchParams.has('item');
+			slug = decodeURIComponent(u.pathname.split('/')[3] ?? '');
 		} catch {
 			keepsPane = false;
 		}
@@ -433,9 +444,10 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 		// guard for the committed, component-reusing pathname change.
 		// A dead slug cannot wait: with Chat open this closes it first (never dropped),
 		// and the bypass is claimed only while the navigation it covers is in flight.
+		// It is a heal: registered with the host's gate so a page write made meanwhile waits for it.
 		chatSurface.runAfterClose(() => {
 			deps.setBypassNavGuard(true);
-			return navigated(
+			const nav = navigated(
 				goto(url, {
 					replaceState: true,
 					reset: false,
@@ -444,6 +456,7 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 					deps.setBypassNavGuard(false);
 				})
 			);
+			return deps.trackRenameHeal?.(slug, nav) ?? nav;
 		});
 	}
 

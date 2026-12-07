@@ -120,7 +120,10 @@ const COLLAB_SAVE_CODE =
 const ASYNC_FUNCTIONS: Record<string, Row> = {
 	adoptOrConvergeToLiveCollection: { reviewed: 'e0c289c82bdd', why: 'myGen against loadGeneration before adopting' },
 	// TASK-4315: re-reviewed. The heal's goto moved into chatSurface.runAfterClose (runs at once with Chat closed, else after Chat closes); the identity checks and the renameOverride claim still precede it.
-	reconcileCollectionSegment: { reviewed: 'b8d413b4e387', why: 'identityHeld after the list fetch; retags and navigates only under it' },
+	// BUG-5059/BUG-5060: re-reviewed. After the existing identity, route and snapshot checks it reads healStrand
+	// (a plain let) to pick the slug it hands resolveSyncRenameTarget, clears it beside the renameOverride claim,
+	// and its navigation is tracked by renameHeal.track inside the same runAfterClose callback. No await or fence moved.
+	reconcileCollectionSegment: { reviewed: '2b3d0a7356ed', why: 'identityHeld after the list fetch; retags and navigates only under it' },
 	jumpToSection: { reviewed: '761928f83944', why: 'switches this instance\'s tab and scrolls to an anchor', may: ['document.getElementById', 'document.getElementById(anchorId).scrollIntoView'] },
 	ensureGraphComp: { reviewed: 'c1565cfb8a18', why: 'lazy-loads a component module into this instance', may: ['ItemGraphComp', 'graphLoadError'] },
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
@@ -261,19 +264,23 @@ const NESTED: SignedRow[] = [
 	// BUG-4377: re-reviewed. The rename heal reads back the bridge it installed (synchronously, before any
 	// await); a heal skipped by callbackGen releases it unless this event's fetch already adopted the renamed
 	// snapshot (a local flag, set after the existing callbackGen fence). No await or fence moved.
+	// BUG-5059/BUG-5060: re-reviewed. The claim also clears healStrand (synchronously, before any await); the
+	// navigation is tracked by renameHeal.track inside the same callback; a skipped heal that keeps the bridge
+	// records healStrand, by the same bridge identity. No await or fence moved.
 	{
 		body: /event\.type === 'collection_updated'/,
 		why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await',
-		reviewed: 'c5f01ed3e93d',
+		reviewed: '33be8ed20971',
 		callbacks: {
 			'chatSurface.runAfterClose(…)': {
-				may: ['renameOverride'],
-				why: 'the rename heal skipped because its load is gone (callbackGen) releases the bridge it installed, by identity (renameOverride === bridge) so it never clears a newer one, and only when this event did not adopt the renamed snapshot; a release of its own claim, not a commit for the new load',
+				may: ['renameOverride', 'healStrand'],
+				why: 'the rename heal skipped because its load is gone (callbackGen) releases the bridge it installed, by identity (renameOverride === bridge) so it never clears a newer one, and only when this event did not adopt the renamed snapshot; when it did, it keeps the bridge and records the strand (healStrand) for the next sync pass (BUG-5060); its own claim, not a commit for the new load',
 			},
 		},
 	},
 	// BUG-4377: body unchanged; re-hashed because the enclosing onMount it covers holds the SSE unit above, which changed.
-	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'd7b05165ff47' },
+	// BUG-5059/BUG-5060: body unchanged; re-hashed for the same reason (the SSE unit above changed).
+	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: '0141c204f106' },
 	{
 		body: /flushCollabContent\(/,
 		in: '(top level)',
@@ -305,10 +312,22 @@ const CONTINUATIONS: SignedRow[] = [
 		call: /\$\{itemRef\}\$\{chatSurface\.searchForHeal\(currentSearch\(\)\)\}`, \{ replaceState: true, reset: false, \}\)\s*\)\.then\($/,
 		body: /renameOverride = null/,
 		in: 'chatSurface.runAfterClose(…)',
-		code: '(ok) => { if (!ok && renameOverride === bridge) renameOverride = null; return ok; }',
-		why: 'rename heal outcome: when the navigation did not commit (failed, or a guard cancelled it), clears only the bridge object this heal installed; reports the outcome to the surface',
-		reviewed: '06f4366e6515',
-		may: ['renameOverride'],
+		code: '(ok) => { if (!ok && renameOverride === bridge) { renameOverride = null; healStrand = { collectionId: snap.id, from: routeColl }; } return ok; }',
+		why: 'rename heal outcome: when the navigation did not commit (failed, or a guard cancelled it), clears only the bridge object this heal installed and records the strand (healStrand) for the next sync pass (BUG-5060); reports the outcome to the surface',
+		// BUG-5060: re-reviewed. The call is now the argument of renameHeal.track (BUG-5059); the body adds the
+		// healStrand record beside the bridge release, under the same bridge-identity check.
+		reviewed: '2fbd5fc6497e',
+		may: ['renameOverride', 'healStrand'],
+	},
+	{
+		// BUG-5060: the SSE rename heal's outcome.
+		call: /\$\{itemSlug\}\$\{chatSurface\.searchForHeal\(currentSearch\(\)\)\}`, \{ replaceState: true, reset: false, \}\)\s*\)\.then\($/,
+		body: /healStrand = /,
+		in: 'chatSurface.runAfterClose(…)',
+		code: '(ok) => { if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from }; return ok; }',
+		why: 'SSE rename heal outcome: when the navigation did not commit, keeps the bridge (the renamed snapshot may be installed) and records the strand (healStrand) for the next sync pass, only while this heal\'s bridge is still the installed one; reports the outcome to the surface',
+		reviewed: '13b875314d79',
+		may: ['healStrand'],
 	},
 	// TASK-3537: re-reviewed; this continuation's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	{ call: /^setTimeout\($/, body: /copied = false/, why: 'copy-flag reset: switchedAway', reviewed: 'ae1b50ad6010' },
@@ -815,15 +834,18 @@ describe('ItemDetail AST guard: every edit in the first fixture set is refused',
 		// a row could re-point by a move.
 		{
 			id: 'the rename heal clears the override without its bridge compare',
-			subs: [['\t\t\t\t\tif (!ok && renameOverride === bridge) renameOverride = null;\n', '\t\t\t\t\tif (!ok) renameOverride = null;\n']],
+			// BUG-5060: re-anchored on the block form the strand record gave this line.
+			subs: [['\t\t\t\t\tif (!ok && renameOverride === bridge) {\n\t\t\t\t\t\trenameOverride = null;\n', '\t\t\t\t\tif (!ok) {\n\t\t\t\t\t\trenameOverride = null;\n']],
 			refuses: ['matches 0 table rows'],
 		},
 		{
 			id: "the rename heal's catch moves onto the SSE rename navigation",
+			// BUG-5059/BUG-5060: re-anchored on the reconcile heal as it now reads (tracked by renameHeal.track,
+			// recording healStrand); the mutant still drops its outcome continuation.
 			subs: [
 				[
-					"\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t).then((ok) => {\n\t\t\t\t\t// A failed/cancelled navigation (a guard cancels without rejecting)\n\t\t\t\t\t// must not leave the override bridging to a URL we never reached.\n\t\t\t\t\t// Identity compare (this heal's own bridge object) so a cancelled\n\t\t\t\t\t// older navigation can't clear a newer bridge to the same slug.\n\t\t\t\t\tif (!ok && renameOverride === bridge) renameOverride = null;\n\t\t\t\t\treturn ok;\n\t\t\t\t});\n",
-					'\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t);\n',
+					"\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t).then((ok) => {\n\t\t\t\t\t// A failed/cancelled navigation (a guard cancels without rejecting)\n\t\t\t\t\t// must not leave the override bridging to a URL we never reached.\n\t\t\t\t\t// Identity compare (this heal's own bridge object) so a cancelled\n\t\t\t\t\t// older navigation can't clear a newer bridge to the same slug.\n\t\t\t\t\t// The snapshot adopted above already names the new slug, so the\n\t\t\t\t\t// strand is recorded for the next sync pass (BUG-5060).\n\t\t\t\t\tif (!ok && renameOverride === bridge) {\n\t\t\t\t\t\trenameOverride = null;\n\t\t\t\t\t\thealStrand = { collectionId: snap.id, from: routeColl };\n\t\t\t\t\t}\n\t\t\t\t\treturn ok;\n\t\t\t\t}));\n",
+					'\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t));\n',
 				],
 				[
 					'\t\t\t\t\t\t\t\t\treset: false,\n\t\t\t\t\t\t\t\t})\n',

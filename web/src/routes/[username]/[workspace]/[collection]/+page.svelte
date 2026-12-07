@@ -15,6 +15,7 @@
 	import { parseStoredSchema } from '$lib/types';
 	import { plansProgressToMap, fetchCollectionProgress } from '$lib/collections/progressMerge';
 	import { createRenameHealGate, resolveRenameNavTarget, resolveSyncRenameTarget } from '$lib/collections/renameNav';
+	import type { RenameHealStrand } from '$lib/collections/renameNav';
 	import { laneWriteValue, laneWriteRefusalMessage } from '$lib/collections/laneWriteValue';
 	import { summarizeBulkFailures, bulkToastMessage } from '$lib/collections/bulkFailureReason';
 	import { createDefaultFields } from '$lib/collections/createDefaults';
@@ -767,6 +768,8 @@
 		setBypassNavGuard: (bypass) => {
 			bypassNavGuard = bypass;
 		},
+		// The pane's collection-rename heal waits like the page's own (BUG-5059).
+		trackRenameHeal: (s, n) => renameHeal.track(s, n),
 	});
 	// Destructured with the SAME names the markup/handlers/test-hook already use
 	// (`onItemOpen={openItemPane}`, `onClose={closeItemPane}`, the depth-aware ESC
@@ -1257,6 +1260,13 @@
 	// BUG-4378: a page write made while a heal navigation is in flight waits for
 	// it (see createRenameHealGate and updateUrlFilters).
 	const renameHeal = createRenameHealGate();
+	// BUG-5060: the last heal that did not commit, recorded by the collection and
+	// the slug it left the route on. The reorder retarget adopts the renamed
+	// snapshot before it heals, so after a cancelled heal the snapshot names the
+	// new slug while the route stays on the dead one; the sync reconcile passes
+	// `from` as resolveSyncRenameTarget's renamedFromSlug. A plain let: no effect
+	// reads it. Cleared when a heal claims.
+	let healStrand: RenameHealStrand | null = null;
 
 	/**
 	 * The one rename heal: claim `target` in renameNav, then navigate there (with
@@ -1273,11 +1283,16 @@
 	 */
 	function healRoute(target: string, replace = false): void {
 		renameNav = target;
+		healStrand = null;
+		const strand = collection ? { collectionId: collection.id, from: collSlug } : null;
 		chatSurface.runAfterClose(() => {
 			const healed = renameHeal.track(
 				target,
 				navigated(goto(`/${username}/${wsSlug}/${target}${healSearch()}`, { replaceState: replace })).then((ok) => {
-					if (!ok && renameNav === target) renameNav = null;
+					if (!ok && renameNav === target) {
+						renameNav = null;
+						healStrand = strand;
+					}
 					return ok;
 				})
 			);
@@ -1525,6 +1540,7 @@
 				routeSlug: slug,
 				collections: list,
 				renameNav,
+				renamedFromSlug: healStrand?.collectionId === baseId && healStrand.from === slug ? slug : null,
 			});
 			if (!target) return;
 			// A user navigation already in flight would be ABORTED by our
