@@ -1565,6 +1565,8 @@
 				}
 				if (event.collection_id !== snap.id) return;
 				const slug = snap.slug;
+				// Set once this event's fetch below installs the renamed snapshot.
+				let adopted = false;
 				// BUG-2272: on the FULL-PAGE item route, retarget the URL +
 				// breadcrumb to the collection's NEW slug on a remote rename.
 				// `collSlug` (page.params.collection) is frozen at the dead old
@@ -1594,10 +1596,19 @@
 							from: collSlug,
 							to: event.new_slug,
 						};
+						// The installed (proxied) value, as in reconcileCollectionSegment: the
+						// token the cleanups below compare, so they never clear a newer bridge.
+						const bridge = renameOverride;
 						// was noScroll alone: kit 3 has no scroll-only option (TASK-3423)
 						// A dead slug cannot wait: with Chat open this closes it first (never dropped).
 						chatSurface.runAfterClose(() => {
-							if (callbackGen !== loadGeneration) return false;
+							// Skipped because its load is gone: release the bridge (BUG-4377),
+							// unless this event already installed the renamed snapshot. Then the
+							// bridge is what keeps effectiveCollSlug on the live slug.
+							if (callbackGen !== loadGeneration) {
+								if (!adopted && renameOverride === bridge) renameOverride = null;
+								return false;
+							}
 							return navigated(
 								goto(`/${username}/${wsSlug}/${event.new_slug}/${itemSlug}${chatSurface.searchForHeal(currentSearch())}`, {
 									replaceState: true,
@@ -1632,7 +1643,7 @@
 					// snapshot itself being foreign (a reused targetSlug after a
 					// rename returns a different collection — BUG-2602).
 					if (collection && collection.id === snap.id) {
-						adoptCollection(fresh, collGen);
+						adopted = adoptCollection(fresh, collGen);
 					}
 				} catch {
 					// Best-effort — a stale snapshot just means the next save

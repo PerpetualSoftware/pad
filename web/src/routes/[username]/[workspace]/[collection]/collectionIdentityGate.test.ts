@@ -14,9 +14,11 @@ identityGateSuite({
 	source: new URL('./+page.svelte', import.meta.url),
 	table: {
 		asyncFunctions: {
+			// BUG-4377: re-reviewed. The claim and the goto moved into healRoute (a helper below); the route,
+			// identity, collection-id and navigating.to checks still precede the retag, the sidebar refresh and that call.
 			reconcileRouteCollectionSlug: {
-				reviewed: '759629cd7cca',
-				why: 'the route (ws, slug), then identityHeld(epochAtEntry), then the collection id and navigating.to, before the retag, the sidebar refresh and the goto',
+				reviewed: '7f3e76d4040c',
+				why: 'the route (ws, slug), then identityHeld(epochAtEntry), then the collection id and navigating.to, before the retag, the sidebar refresh and the heal (healRoute)',
 			},
 			deltaSync: { reviewed: '411fdaffa22b', why: 'identityHeld(epochAtEntry) after the reconcile; the page commits nothing itself' },
 			refreshProgress: { reviewed: 'db4bab6d2f71', why: `${ENTRY}, on both arms` },
@@ -33,8 +35,10 @@ identityGateSuite({
 				why: `${ENTRY}; the closing-guard confirm (open_children or schedule_active, TASK-4538) gets identityHeld as its re-check, and the forced re-send checks again; the rethrows stay unfenced so BoardView can undo its optimistic move`,
 			},
 			handleReorder: { reviewed: '6b5001d2be7c', why: 'optimistic upserts before any await (persistReorder applies them before its one request); identityHeld(epochAtEntry) after the request, before each settle, and before a refusal restores the original rows (BUG-3259, TASK-3517). TASK-3525: the moved card id is passed to the synchronous planner; no await or check moved. BUG-3699/3700 rework: each card carries the token of the reorder that wrote it; a settle, rollback or final restore touches only a card still holding it, never writes a landed write without a seq, and never over a row at or past the landed seq; after the request it returns unless identityHeld(epochAtEntry), reads every written card back on a bounded retry, re-checks identityHeld(epochAtEntry) after the reads, restores an unconfirmed card to its last stamped row (kept across overlapping reorders in lastConfirmed) and marks the scope stale; writes every card another reorder still holds, at its visible value' },
+			// BUG-4377: re-reviewed. The retarget's claim and goto are now one healRoute call, still inside the
+			// same collGen, route and identityHeld(epochAtEntry) checks; no await or fence moved.
 			handleGroupReorder: {
-				reviewed: 'c985c8e6e4b7',
+				reviewed: '93729bebb649',
 				why: 'collGen, the route, then identityHeld(epochAtEntry) before the collection write; the conflict path checks identity BEFORE its re-read request (BUG-3238) and after it, before the reseed and navigation; both toasts fenced. TASK-3539: the schema it writes back is parseStoredSchema (the stored form), not the render-normalised one; no await or check moved',
 			},
 			createNewItem: { reviewed: 'fd2027bde6ed', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
@@ -49,14 +53,17 @@ identityGateSuite({
 			deleteView: { reviewed: '7eb2057eabec', why: ENTRY },
 		},
 		nested: [
-			{ body: /event\.type === 'collection_updated'/, why: "SSE item events: pageIdentityHeld() at entry; the refresh arm checks collGen, the slug, then identityHeld(epochAtEntry) before its write", reviewed: '93fe8835b650' },
+			// BUG-4377: re-reviewed. The rename arm's claim and goto are now one healRoute call; it runs after
+			// pageIdentityHeld() and before any await, as the inline goto did.
+			{ body: /event\.type === 'collection_updated'/, why: "SSE item events: pageIdentityHeld() at entry; the refresh arm checks collGen, the slug, then identityHeld(epochAtEntry) before its write", reviewed: '6c3491d95973' },
 			{ body: /result\.workspace !== wsSlug/, why: 'sync results: pageIdentityHeld() at entry, identityHeld(epochAtEntry) after the progress refresh', reviewed: '9fdbdcd835e5' },
 			{ body: /BODY_SEARCH_PAGE/, why: 'search timer, as an async function: identityHeld(epochAtSchedule) at fire time and after EVERY page of the search, with the query, route and archived-flag snapshots (TASK-2864) and the timer it fired under (a newer run of the effect supersedes it), on the success AND catch arms; one commit after the walk (BUG-3710); the cap flag commits beside the rank map under the same fence', reviewed: '0a4e19e8c85e' },
 			{ body: /REORDER_READBACK_DELAYS_MS/, why: 'reorder read-back per card (BUG-3699/3700, landed or refused): identityHeld(epochAtEntry) after every wait and after the read, before the upsert, which the scope epoch and the seq guard also fence; a failed read commits nothing and retries on the bounded schedule; a refused card always reads back, a landed one stops once a stamped row at or past its seq is held, and a read older than its write is retried; a read for a card a later reorder holds optimistically is not applied, over a stamped row the seq guard decides', reviewed: '4f0b499f34d7' },
 		],
 		markup: [],
 		continuations: [
-			{ call: /replaceState: true \}\)\)\.then\($/, body: /renameNav = null/, in: 'chatSurface.runAfterClose(…)', why: 'rename navigation outcome: when it did not commit (failed, or a guard cancelled it) clears renameNav only if it still holds this target; reports the outcome to the surface', reviewed: 'fbd3c8f94338' },
+			// BUG-4377: moved into healRoute, the one heal for the SSE, reorder and sync paths; same body.
+			{ call: /replaceState: replace \}\)\)\.then\($/, body: /renameNav = null/, in: 'chatSurface.runAfterClose(…)', why: 'rename navigation outcome: when it did not commit (failed, or a guard cancelled it) clears renameNav only if it still holds this target; reports the outcome to the surface', reviewed: 'e6b9185f9753' },
 			{ call: /plansProgress\(ws\)\.catch\($/, body: /./, why: 'refreshProgress fetch: a failure reads as none; commits nothing', reviewed: 'd4d3603af105' },
 			{ call: /api\.views\.list\(ws, coll\)\.catch\($/, body: /./, why: 'loadCollection views fetch: a failure reads as none; commits nothing', reviewed: '9774cef2bfa9' },
 			{ call: /handleStatusChange\(item, value, 'priority'\)\.catch\($/, body: /./, why: 'card priority write (TASK-2214): the rejection was already toasted inside handleStatusChange, which fences its own commits; the catch commits nothing', reviewed: '8405d65b80af' },
@@ -91,6 +98,13 @@ identityGateSuite({
 			formatLabel: 'a65fe92ea9fc',
 			// TASK-4315: pure read (query string a heal carries); reads page.url and local state, writes nothing.
 			healSearch: '6d2696853158',
+			// BUG-4377: the one rename heal. Synchronous: claims renameNav, then hands the navigation to
+			// chatSurface.runAfterClose; its outcome continuation is the continuation row above. Callers fence
+			// before calling it; it adds no await of its own.
+			healRoute: '5959426e21c0',
+			// BUG-4378: holds a filter/search write behind an in-flight heal. The held write re-checks
+			// identityHeld(epochAtHold), the workspace and the collection before it runs updateUrlFilters.
+			holdWriteForHeal: '49c89a6f772a',
 			identityHeld: 'e4fd3989a707',
 			// TASK-3423 rebase: re-reviewed; only kit 3 API swaps reach it (page.url.href, goto reset:false), no await or fence moved.
 			installPaneTestHook: 'd5097f0db3e6',
@@ -104,7 +118,9 @@ identityGateSuite({
 			// TASK-4315: re-reviewed. It now holds itself behind chatSurface.deferPageWrite while Chat is open (the entry
 			// carries its own authStore.identityFence(), checked when it runs), and its query comes from liveFilterQuery().
 			// No await, commit or fence of this page moved.
-			updateUrlFilters: '2ec6c983aff2',
+			// BUG-4378: re-reviewed. After the Chat hold it now also holds behind an in-flight rename heal
+			// (holdWriteForHeal, which fences the held write itself). No await, commit or fence moved.
+			updateUrlFilters: '55cf194f829d',
 			writeDefaultViewId: '79d9180fa119',
 		},
 		// TASK-3423: the restore-skip release used to be handed to
