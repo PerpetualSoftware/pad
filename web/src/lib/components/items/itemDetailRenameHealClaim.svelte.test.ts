@@ -6,8 +6,15 @@
  * releases that claim, unless the same event already installed the renamed
  * collection snapshot. A heal the beforeNavigate guard cancels keeps it: the
  * snapshot is already the renamed one, so the bridge is what keeps the
- * breadcrumb and a chained rename on the live slug (the strand that leaves
- * the route on the dead slug there is tracked separately).
+ * breadcrumb and a chained rename on the live slug.
+ *
+ * BUG-5060: a heal that installed the renamed snapshot and then did not commit
+ * leaves the route on the dead slug; the next sync pass heals it (the from-slug
+ * fence of resolveSyncRenameTarget).
+ *
+ * BUG-5059: the ?new=1 strip is built from the route's collection slug, so while
+ * a rename heal is in flight it would name the dead slug and supersede the heal.
+ * It waits for the heal and then writes on the slug the heal committed to.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/svelte';
@@ -20,6 +27,11 @@ const nav = vi.hoisted(() => ({
 	sse: [] as Array<(e: unknown) => unknown>,
 	// When set, the fetch of the renamed slug waits for the test.
 	holdJobs: null as null | Array<() => void>,
+	// When set, a load's progress read waits (the load is still in flight, its collection installed).
+	holdProgress: null as null | Array<() => void>,
+	// When set, a goto no guard cancelled waits for the test before the URL moves.
+	holdGoto: null as null | Array<() => void>,
+	sync: [] as Array<(r: unknown) => unknown>,
 }));
 // Like Kit: the URL moves after the call returns, and only if no guard cancelled.
 vi.mock('$app/navigation', async () => {
@@ -34,7 +46,10 @@ vi.mock('$app/navigation', async () => {
 			await Promise.resolve();
 			let cancelled = false;
 			for (const g of nav.guards) g({ type: 'goto', shallow: false, cancel: () => (cancelled = true) });
-			if (!cancelled) page.url = new URL(url, page.url);
+			if (cancelled) return;
+			const held = nav.holdGoto;
+			if (held) await new Promise<void>((r) => held.push(r));
+			page.url = new URL(url, page.url);
 		}),
 		invalidate: () => Promise.resolve(),
 		invalidateAll: () => Promise.resolve(),
@@ -103,7 +118,11 @@ vi.mock('$lib/api/client', () => ({
 			get: vi.fn(async (_ws: string, slug: string) => itemFor(slug)),
 			update: vi.fn(async (_ws: string, id: string) => itemFor(id)),
 			flushCollabContent: vi.fn(async (_ws: string, id: string) => itemFor(id)),
-			progress: vi.fn(async () => ({ total: 0, done: 0, percentage: 0 })),
+			progress: vi.fn(async () => {
+				const held = nav.holdProgress;
+				if (held) await new Promise<void>((r) => held.push(r));
+				return { total: 0, done: 0, percentage: 0 };
+			}),
 		},
 		collections: {
 			get: vi.fn(async (_ws: string, slug: string) => {
@@ -131,7 +150,13 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 vi.mock('$lib/services/sync.svelte', () => ({
-	syncService: { onSync: () => () => {}, markSynced: vi.fn() },
+	syncService: {
+		onSync: (fn: (r: unknown) => unknown) => {
+			nav.sync.push(fn);
+			return () => {};
+		},
+		markSynced: vi.fn(),
+	},
 }));
 vi.mock('$lib/stores/localIndex.svelte', () => ({
 	localIndex: { bootstrap: vi.fn(async () => {}), getAll: () => [], retagCollection: vi.fn(), bootstrapStateFor: () => 'ready' },
@@ -169,6 +194,9 @@ beforeEach(() => {
 	nav.gotos.length = 0;
 	nav.sse.length = 0;
 	nav.holdJobs = null;
+	nav.holdProgress = null;
+	nav.holdGoto = null;
+	nav.sync.length = 0;
 	page.params = { username: 'u', workspace: 'ws', collection: 'tasks' };
 	page.url = new URL('http://localhost/u/ws/tasks/i1');
 	__resetChatSurfaceForTests();
@@ -187,6 +215,12 @@ async function mount() {
 	await waitFor(() => expect(r.container.textContent).toContain('Item i1'));
 	await waitFor(() => expect(crumb(r.container)).toBe('/u/ws/tasks'));
 	return r;
+}
+
+/** A sync pass with nothing to apply: the one that runs the collection-segment reconcile. */
+async function syncPass() {
+	await nav.sync.at(-1)!({ type: 'caught_up', workspace: 'ws' });
+	await flush();
 }
 
 /** Chat open over the item: a heal queues until Close. */
@@ -258,5 +292,92 @@ describe('BUG-4377: ItemDetail SSE rename heal and its renameOverride claim', ()
 		await flush();
 		expect(nav.gotos).toEqual([]);
 		expect(crumb(r.container)).toBe('/u/ws/jobs');
+	});
+});
+
+describe('BUG-5060: a heal that installed the renamed snapshot and did not commit is healed by the next sync pass', () => {
+	it('sync reconcile cancelled by the guard (Stay): the next sync pass heals to the new slug', async () => {
+		const r = await mount();
+		const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+		await syncPass();
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i1']);
+		expect(ask, 'the guard never asked, so the cancel is unproven').toHaveBeenCalled();
+		expect(page.url.pathname).toBe('/u/ws/tasks/i1');
+		// The released claim puts the breadcrumb back on the route.
+		expect(crumb(r.container)).toBe('/u/ws/tasks');
+		ask.mockReturnValue(true);
+		await syncPass();
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i1', '/u/ws/jobs/i1']);
+		expect(page.url.pathname).toBe('/u/ws/jobs/i1');
+	});
+
+	it('SSE heal cancelled by the guard (Stay): the claim is kept and the next sync pass heals', async () => {
+		const r = await mount();
+		const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+		nav.sse[0]!(RENAME);
+		await flush();
+		expect(page.url.pathname).toBe('/u/ws/tasks/i1');
+		expect(crumb(r.container)).toBe('/u/ws/jobs');
+		ask.mockReturnValue(true);
+		await syncPass();
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i1', '/u/ws/jobs/i1']);
+		expect(page.url.pathname).toBe('/u/ws/jobs/i1');
+	});
+
+	it('a heal skipped after the same event installed the renamed snapshot: the next sync pass heals', async () => {
+		const r = await mount();
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		openChat();
+		nav.sse[0]!(RENAME);
+		await flush();
+		await r.rerender({ ...PROPS, ref: 'i2' });
+		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
+		landOnItem();
+		await flush();
+		expect(nav.gotos).toEqual([]);
+		await syncPass();
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i2']);
+	});
+});
+
+describe('BUG-5059: the ?new=1 strip and an in-flight rename heal', () => {
+	/** The ?new=1 flow opens the title editor in the same step as the strip. */
+	const titleEditor = (c: HTMLElement) => c.querySelector('textarea')?.value;
+
+	it('CONTROL: with no heal in flight the strip writes the route at once', async () => {
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		page.url = new URL('http://localhost/u/ws/tasks/i1?new=1');
+		const r = render(ItemDetail, { props: PROPS });
+		await waitFor(() => expect(titleEditor(r.container)).toBe('Item i1'));
+		await flush();
+		expect(nav.gotos).toEqual(['/u/ws/tasks/i1']);
+		expect(page.url.search).toBe('');
+	});
+
+	it('the strip waits for the heal instead of superseding it from the dead slug, then lands on the new slug', async () => {
+		vi.spyOn(window, 'confirm').mockReturnValue(true);
+		page.url = new URL('http://localhost/u/ws/tasks/i1?new=1');
+		nav.holdProgress = [];
+		nav.holdGoto = [];
+		const r = render(ItemDetail, { props: PROPS });
+		// The load has installed its collection and waits on its progress read.
+		await waitFor(() => expect(nav.holdProgress!.length).toBe(1));
+		nav.sse[0]!(RENAME);
+		await flush();
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i1']);
+		// The load finishes while the heal is in flight: the strip is due now.
+		for (const go of nav.holdProgress!) go();
+		await waitFor(() => expect(titleEditor(r.container)).toBe('Item i1'));
+		await flush();
+		expect(nav.gotos, 'the strip went to the dead slug while the heal was in flight').toEqual(['/u/ws/jobs/i1']);
+		const commits = nav.holdGoto!;
+		nav.holdGoto = null;
+		for (const go of commits) go();
+		await flush();
+		await flush();
+		// The heal, then the strip on the slug it committed to; never the dead one.
+		expect(nav.gotos).toEqual(['/u/ws/jobs/i1', '/u/ws/jobs/i1']);
+		expect(page.url.pathname).toBe('/u/ws/jobs/i1');
+		expect(page.url.search).toBe('');
 	});
 });

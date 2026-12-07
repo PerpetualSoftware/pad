@@ -729,10 +729,8 @@ describe('rename heal: a claim that did not commit is released, page writes wait
 		expect(gotos[1]).toContain('q=zy');
 	});
 
-	// The reorder retarget goes through the same heal, so it releases its claim when the guard cancels it.
-	// That release is not observable here: the retarget adopts the renamed snapshot first, which keeps the
-	// next sync heal from firing either way (that strand is tracked separately). What this pins is that
-	// its navigation is a tracked heal, so a write made meanwhile waits for it.
+	// The reorder retarget goes through the same heal. What this pins is that its navigation is a tracked
+	// heal, so a write made meanwhile waits for it.
 	it('reorder 404 retarget: a filter change while its heal is in flight waits, then lands on the new slug', async () => {
 		await mountPage();
 		const onFilter = await prop<(f: Record<string, string>) => void>('onFilterChange');
@@ -775,6 +773,89 @@ describe('rename heal: a claim that did not commit is released, page writes wait
 		await flush();
 		expect(page.url.pathname).toBe('/dave/ws/tasks');
 		expect(gotos.at(-1)).toMatch(/^\/dave\/ws\/tasks\?/);
+		expect(gotos.at(-1)).toContain('done');
+	});
+
+	// BUG-5060: the reorder retarget adopts the renamed snapshot (slug = new) before its heal. When the guard
+	// cancels that heal the route stays on the dead slug with a snapshot that already names the new one; the
+	// from-slug the heal recorded lets the next sync pass heal it.
+	it('reorder 404 retarget cancelled by the draft guard: the next sync pass heals to the new slug', async () => {
+		await mountPage();
+		draft()['open'] = 'unsaved words';
+		await tick();
+		reorderConflict.on = true;
+		reorderConflict.updates.length = 0;
+		reorderConflict.list = [{ ...COLLECTION, slug: 'jobs' }];
+		gotos.length = 0;
+		const call = findProp<(order: string[]) => Promise<void>>('onGroupReorder')!(['done', 'open']);
+		const d = await waitFor(() => {
+			if (reorderConflict.updates.length === 0) throw new Error('no schema update yet');
+			return reorderConflict.updates[0]!;
+		});
+		d.reject(new Error('not found'));
+		await call;
+		await flush();
+		reorderConflict.on = false;
+		expect(gotos).toEqual(['/dave/ws/jobs']);
+		expect(page.url.pathname, 'the draft guard did not cancel the heal').toBe('/dave/ws/tasks');
+		delete draft()['open'];
+		await tick();
+		await syncPass();
+		expect(page.url.pathname).toBe('/dave/ws/jobs');
+	});
+
+	it('PIN: a later navigation to another dead slug is not bounced back by the recorded heal', async () => {
+		await mountPage();
+		draft()['open'] = 'unsaved words';
+		await tick();
+		reorderConflict.on = true;
+		reorderConflict.updates.length = 0;
+		reorderConflict.list = [{ ...COLLECTION, slug: 'jobs' }];
+		const call = findProp<(order: string[]) => Promise<void>>('onGroupReorder')!(['done', 'open']);
+		const d = await waitFor(() => {
+			if (reorderConflict.updates.length === 0) throw new Error('no schema update yet');
+			return reorderConflict.updates[0]!;
+		});
+		d.reject(new Error('not found'));
+		await call;
+		await flush();
+		reorderConflict.on = false;
+		delete draft()['open'];
+		await tick();
+		// The user goes to another slug that is dead too (its snapshot has not loaded).
+		page.params = { username: 'dave', workspace: 'ws', collection: 'gone' };
+		page.url = new URL('http://localhost/dave/ws/gone');
+		await flush();
+		gotos.length = 0;
+		await syncPass();
+		expect(gotos).toEqual([]);
+		expect(page.url.pathname).toBe('/dave/ws/gone');
+	});
+
+	// BUG-5059: the pane's collection-rename heal (paneHostController) is a heal navigation too.
+	it('pane rename heal: a filter change while it is in flight waits, then lands on the new slug', async () => {
+		await mountPage();
+		const onFilter = await prop<(f: Record<string, string>) => void>('onFilterChange');
+		page.url = new URL('http://localhost/dave/ws/tasks?item=i1');
+		const away = await waitFor(() => {
+			const fn = findProp<(url: string) => void>('onNavigateAway');
+			if (!fn) throw new Error('pane not rendered yet');
+			return fn;
+		});
+		nav.hold = true;
+		gotos.length = 0;
+		away('/dave/ws/jobs?item=i1');
+		await flush();
+		expect(nav.pending.map((p) => p.url)).toEqual(['/dave/ws/jobs?item=i1']);
+		onFilter({ status: 'done' });
+		await flush();
+		expect(gotos.filter((g) => g.startsWith('/dave/ws/tasks')), 'the write went to the dead slug').toEqual([]);
+		nav.hold = false;
+		nav.pending[0]!.commit();
+		await flush();
+		expect(page.url.pathname).toBe('/dave/ws/jobs');
+		expect(gotos.filter((g) => g.startsWith('/dave/ws/tasks'))).toEqual([]);
+		expect(gotos.at(-1)).toMatch(/^\/dave\/ws\/jobs\?/);
 		expect(gotos.at(-1)).toContain('done');
 	});
 });
