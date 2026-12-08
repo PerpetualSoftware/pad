@@ -881,8 +881,8 @@ func TestSkipCommitmentChangedHasItsOwnText(t *testing.T) {
 
 // BUG-5062: a new schedule on a closed item would never fire or reach an
 // agenda, so POST .../commitment refuses it with 409 item_closed and writes
-// nothing. An open item still creates, and the one-shot reminder door still
-// arms on the closed item.
+// nothing. The one-shot reminder door is refused the same way, since its alarm
+// is a managed reminder too. An open item still creates.
 func TestCommitmentCreateRefusesClosedItem(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{"done", "cancelled"} {
@@ -909,9 +909,10 @@ func TestCommitmentCreateRefusesClosedItem(t *testing.T) {
 			}
 			f.expectErr(commitmentCall(f, "GET", nil), 404, "not_found", "")
 			rr := f.as(f.token(f.owner, ""), "POST", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.item.Slug+"/reminders", map[string]any{"remind_at": "2099-01-01T00:00:00Z"})
-			if rr.Code != 201 {
+			if rr.Code != 409 || !strings.Contains(rr.Body.String(), `"code":"item_closed"`) {
 				t.Fatalf("one-shot reminder on a closed item: %d %s", rr.Code, rr.Body.String())
 			}
+			f.nothingStored()
 		})
 	}
 	t.Run("open", func(t *testing.T) {

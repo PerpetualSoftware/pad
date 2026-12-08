@@ -479,9 +479,10 @@ type scheduleCreateOptions struct {
 	AllowPastSingleOccurrence bool
 	// ReuseEndedSimple is set only by the reminder-entry create adapter.
 	ReuseEndedSimple bool
-	// RefuseClosed is set only by CreateCommitmentSchedule: a new schedule on a
-	// closed item is ErrItemClosed. The one-shot reminder door leaves it unset,
-	// because a one-shot reminder fires on a closed item (BUG-5062).
+	// RefuseClosed makes a new schedule on a closed item ErrItemClosed. Both
+	// create doors set it (CreateCommitmentSchedule and the one-shot reminder
+	// door): either alarm is a managed reminder, which never fires on a closed
+	// item (BUG-5062). Carry paths leave it unset, since closing keeps a schedule.
 	RefuseClosed bool
 	Reminder     *models.Reminder
 	Reused       bool

@@ -148,8 +148,8 @@ func writeScheduleRequired(w http.ResponseWriter, field string) {
 }
 
 // itemClosedMessage answers a new schedule on a closed item (BUG-5062).
-const itemClosedMessage = "The item is closed, so a schedule on it would never fire or appear on the agenda. " +
-	"Reopen the item first, or set a one-shot reminder, which fires on a closed item."
+const itemClosedMessage = "The item is closed, so a reminder or schedule on it would never fire or appear on the agenda. " +
+	"Reopen the item first."
 
 // writeScheduleError maps a store error from a schedule write onto the API and
 // reports whether it handled err. Nothing is persisted on any of these.

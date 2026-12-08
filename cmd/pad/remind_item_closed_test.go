@@ -8,7 +8,7 @@ import (
 // BUG-5062: pad remind --start on a closed item prints the server's refusal,
 // exits non-zero, and keeps the structured item_closed envelope for stdio MCP.
 func TestRemindScheduleCreateItemClosed(t *testing.T) {
-	const msg = "The item is closed, so a schedule on it would never fire or appear on the agenda. Reopen the item first, or set a one-shot reminder, which fires on a closed item."
+	const msg = "The item is closed, so a reminder or schedule on it would never fire or appear on the agenda. Reopen the item first."
 	_, _, err, calls := runSched(t, apiError(409, "item_closed", msg, `{"done_field":"status","item_status":"done"}`), "", "item", "remind", "TASK-5", "--start", "2026-11-09T09:00")
 	if err == nil || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("err=%v", err)

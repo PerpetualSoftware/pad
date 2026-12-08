@@ -85,13 +85,25 @@ func TestCreateCommitmentScheduleNoTerminalDoneField(t *testing.T) {
 	}
 }
 
-// The one-shot reminder door creates its carrier schedule on a closed item:
-// a one-shot reminder fires there.
-func TestReminderCreateOnClosedItemUnchanged(t *testing.T) {
+// The one-shot reminder door creates a run-once commitment whose alarm is a
+// managed reminder, which never fires on a closed item (reminders.go fire
+// scan), so it is refused the same way and writes nothing.
+func TestReminderCreateRefusesClosedItem(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t)
 	f.exec(t, `UPDATE items SET fields=? WHERE id=?`, `{"status":"done"}`, f.item.ID)
-	if _, err := f.s.CreateReminder(f.ws.ID, f.item.ID, "2030-03-04T09:00:00Z"); err != nil {
-		t.Fatalf("one-shot reminder on a closed item: %v", err)
+	_, err := f.s.CreateReminder(f.ws.ID, f.item.ID, "2030-03-04T09:00:00Z")
+	var closed *ErrItemClosed
+	if !errors.As(err, &closed) {
+		t.Fatalf("one-shot reminder on a closed item = %v, want ErrItemClosed", err)
+	}
+	for _, table := range []string{"item_schedules", "item_reminders"} {
+		var n int
+		if err := f.s.db.QueryRow(f.s.q(`SELECT COUNT(*) FROM `+table+` WHERE item_id=?`), f.item.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 {
+			t.Fatalf("%s rows = %d, want 0", table, n)
+		}
 	}
 }
