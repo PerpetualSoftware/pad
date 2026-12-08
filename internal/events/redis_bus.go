@@ -323,6 +323,13 @@ var publishScript = redis.NewScript(seqGuardLua + `
 -- generation receivers hold is a regression. Receivers detect a regression
 -- rather than merge the two spaces, at the cost of one resync.
 --
+-- THE REPAIR DOES NOT TAKE max(seed, epoch + 1), though the epoch key
+-- (KEYS[3]) is a second witness to the generation in use. A repair that
+-- reads a neighbouring shared key to compute its value depends on that key
+-- in exactly the state where shared keys are suspect, and it cannot help in
+-- the branch below that runs because the epoch key is missing. The seed
+-- alone keeps the repair independent of every other key.
+--
 -- THE KEY IS VALIDATED BEFORE INCR, because an INCR against a corrupted key
 -- ABORTS THE SCRIPT after the INCR of KEYS[1] has already advanced the
 -- sequence. Redis does not roll back a script's earlier writes on an error,
