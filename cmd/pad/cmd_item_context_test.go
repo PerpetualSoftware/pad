@@ -17,7 +17,9 @@ func TestRenderItemContextMarkdown(t *testing.T) {
 	  "item": {"ref": "TASK-5", "title": "Do it", "seq": 7, "content": "task body\n"},
 	  "parents": [
 	    {"ref": "PLAN-2", "title": "The plan", "seq": 3, "status": "active", "content": "line one\nline two",
-	     "acceptance_criteria": {"criteria": [{"id": "AC-1", "text": "names its parent"}], "placeholders": ["AC-2"]}},
+	     "acceptance_criteria": {"criteria": [{"id": "AC-1", "text": "names its parent"}, {"id": "AC-3", "text": "not yet verified"}, {"id": "AC-4", "text": "verified without a revision"}], "placeholders": ["AC-2"]},
+	     "verification": [{"id": "AC-1", "verdict": "pass", "state": "current", "code_revision": "abc123def456", "at": "2026-12-08T10:00:00Z"},
+	                      {"id": "AC-4", "verdict": "fail", "state": "criterion_changed", "at": "2026-12-08T10:00:00Z"}]},
 	    {"ref": "IDEA-1", "title": "The idea", "seq": 1, "status": "", "content": "not shown"}
 	  ],
 	  "conventions": [{"ref": "CONVE-4", "title": "Test first", "seq": 2, "trigger": "on-implement", "priority": "must", "role": "implementer", "content": "write the test\n"}],
@@ -41,7 +43,7 @@ func TestRenderItemContextMarkdown(t *testing.T) {
 		"# TASK-5: Do it (seq 7)\n\n",
 		"Intent: implement (triggers: always, on-implement); role: implementer; 1234 of 40000 characters\n\n",
 		"task body\n\n## Parents\n\n",
-		"- PLAN-2 The plan (active, seq 3)\n  - AC-1: names its parent\n  - (1 placeholder criteria not counted)\n",
+		"- PLAN-2 The plan (active, seq 3)\n  - AC-1: names its parent [pass, current @abc123def456]\n  - AC-3: not yet verified\n  - AC-4: verified without a revision [fail, criterion_changed]\n  - (1 placeholder criteria not counted)\n",
 		"  > line one\n  > line two\n",
 		"- IDEA-1 The idea (-, seq 1)\n",
 		"### CONVE-4 Test first (on-implement, must, role implementer)\n\nwrite the test\n\n",
