@@ -473,9 +473,10 @@ const (
 	//
 	// THE RECEIPT: 10x the window, so the common shape — a handful of finished
 	// items among live ones — fills the window on the first page, and the
-	// pathological shape (hundreds of completed items with reminders, which the
-	// documented "arm it to fire after the work is done" pattern actually
-	// produces) still terminates in a fixed number of indexed reads. When the
+	// pathological shape (hundreds of completed items whose reminders were armed
+	// while they were open; a closed item's reminder never fires, and a closed
+	// item cannot take a new one) still terminates in a fixed number of indexed
+	// reads. When the
 	// scan bound stops us, the result is reported as truncated, which is
 	// honest: there may be more, and we did not look further.
 	pendingReminderMaxScan = 500

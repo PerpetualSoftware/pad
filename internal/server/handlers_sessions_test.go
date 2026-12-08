@@ -88,6 +88,84 @@ func TestListSessions_EmptyWhenNothingConnected(t *testing.T) {
 	}
 }
 
+func TestListSessions_OmitsUnarmedCookieStream(t *testing.T) {
+	t.Parallel()
+	srv := testServerWithPresence(t)
+	_, _, tok, user := setupWatchTestUser(t, srv)
+	cookieToken, err := srv.store.CreateSession(user.ID, "web", "", "", time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cookie := connectWatchStreamWithHeadersAndQuery(ctx, t, ts.URL, "", map[string]string{
+		"Cookie": "pad_session=" + cookieToken,
+	}, "access=true")
+	if ev := waitForWatchEvent(t, cookie, 3*time.Second); ev.Type != "connected" {
+		t.Fatalf("expected cookie stream 'connected', got %q", ev.Type)
+	}
+
+	// With only the browser's own stream open, the dialog must see no agents.
+	rr := doRequestWithCookie(srv, http.MethodGet, "/api/v1/sessions", nil, cookieToken)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected cookie GET 200, got %d", rr.Code)
+	}
+	var cookieBody sessionsResponse
+	parseJSON(t, rr, &cookieBody)
+	if cookieBody.Count != 0 || len(cookieBody.Sessions) != 0 {
+		t.Errorf("cookie GET: expected count=0 sessions=0, got count=%d sessions=%d", cookieBody.Count, len(cookieBody.Sessions))
+	}
+
+	bearer := connectWatchStream(ctx, t, ts.URL, tok.Token)
+	if ev := waitForWatchEvent(t, bearer, 3*time.Second); ev.Type != "connected" {
+		t.Fatalf("expected bearer stream 'connected', got %q", ev.Type)
+	}
+	status, body := getSessions(t, ts.URL, tok.Token)
+	if status != http.StatusOK {
+		t.Fatalf("expected bearer GET 200, got %d", status)
+	}
+	if body.Count != 1 || len(body.Sessions) != 1 {
+		t.Fatalf("bearer GET: expected count=1 sessions=1, got count=%d sessions=%d", body.Count, len(body.Sessions))
+	}
+	if !body.Sessions[0].BearerAuth {
+		t.Fatal("expected only the bearer stream to be listed")
+	}
+}
+
+func TestListSessions_KeepsArmedCookieStream(t *testing.T) {
+	t.Parallel()
+	srv := testServerWithPresence(t)
+	_, _, tok, user := setupWatchTestUser(t, srv)
+	cookieToken, err := srv.store.CreateSession(user.ID, "web", "", "", time.Hour)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cookie := connectWatchStreamWithHeadersAndQuery(ctx, t, ts.URL, "", map[string]string{
+		"Cookie": "pad_session=" + cookieToken,
+	}, "access=true&"+sessionArmedQueryParam+"=true")
+	if ev := waitForWatchEvent(t, cookie, 3*time.Second); ev.Type != "connected" {
+		t.Fatalf("expected cookie stream 'connected', got %q", ev.Type)
+	}
+	status, body := getSessions(t, ts.URL, tok.Token)
+	if status != http.StatusOK {
+		t.Fatalf("expected 200, got %d", status)
+	}
+	if body.Count != 1 || len(body.Sessions) != 1 {
+		t.Fatalf("expected exactly 1 armed cookie session, got count=%d sessions=%d", body.Count, len(body.Sessions))
+	}
+	if !body.Sessions[0].Armed || body.Sessions[0].BearerAuth {
+		t.Fatalf("expected armed=true bearer_auth=false, got %+v", body.Sessions[0])
+	}
+}
+
 // TestListSessions_IsNotCacheable pins the Cache-Control header.
 // The response is both per-user sensitive and short-lived
 // by nature, so a cached copy is wrong in two independent ways — see

@@ -2423,7 +2423,10 @@ const CmdhelpVersion = "0.1"
 // false). New structured code account_not_unclaimed, the same on both
 // transports. The pad_meta line in the instructions lists claim-link; an
 // unclaimed caller is told to use it by the bootstrap account directive.
-const ToolSurfaceVersion = "0.139"
+// v0.140 — TASK-5026: additive bool param deleted on pad_attachment list,
+// routed to GET /deleted-attachments remotely and `pad attachment list
+// --deleted` on stdio. No name, enum or annotation moved.
+const ToolSurfaceVersion = "0.140"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

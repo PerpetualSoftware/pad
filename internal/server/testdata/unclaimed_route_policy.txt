@@ -184,6 +184,7 @@ allow DELETE /api/v1/workspaces/{slug}/items/{itemSlug}/needs/snooze
 allow PUT /api/v1/workspaces/{slug}/items/{itemSlug}/needs/snooze
 allow POST /api/v1/workspaces/{slug}/items/{itemSlug}/patch
 refuse POST /api/v1/workspaces/{slug}/items/{itemSlug}/push
+refuse POST /api/v1/workspaces/{slug}/items/{itemSlug}/redact
 allow POST /api/v1/workspaces/{slug}/items/{itemSlug}/release
 allow POST /api/v1/workspaces/{slug}/items/{itemSlug}/reminders
 allow POST /api/v1/workspaces/{slug}/items/{itemSlug}/reminders/ack

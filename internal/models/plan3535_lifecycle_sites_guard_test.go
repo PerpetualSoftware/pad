@@ -71,6 +71,7 @@ var lifecycleSites = map[string]string{
 
 	"internal/store/schedule_reopen.go::validateReopenDeadlineQ::buildChildrenDoneExpr": "keep: uses the evaluator terminal rule for an explicitly scheduled item, including reference items (TASK-4539)",
 	"internal/store/schedule_resolve.go::closeOccurrenceTx::buildChildrenDoneExpr":      "keep: checks the close state of an explicitly scheduled item; a reference item with a writable terminal value still needs consent to end its schedule (TASK-4537)",
+	"internal/store/schedules.go::refuseClosedItemTx::buildChildrenDoneExpr":            "keep: checks the close state of the one item a new schedule is created on; it counts nothing, and a closed reference item's schedule would never fire either (BUG-5062)",
 
 	// Progress.
 	"internal/store/items.go::GetItemProgress::buildChildrenDoneExpr":                   "exclude: counted only where buildChildrenUncountedExpr is false",

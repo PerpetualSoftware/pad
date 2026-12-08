@@ -360,8 +360,13 @@ func TestABlockerWhoseCommitmentHadEndedIsJudgedByItsStatus(t *testing.T) {
 		t.Run(c.status, func(t *testing.T) {
 			t.Parallel()
 			f := newLinkFix(t, 1)
-			build := f.buildItem(t, c.status)
+			// A closed item takes no new schedule (BUG-5062): schedule it while
+			// open, then write the status the case judges.
+			build := f.buildItem(t, "open")
 			f.native(t, build, "2030-03-09T09:00", models.CommitmentRolesInput{})
+			if _, err := f.s.db.Exec(f.s.q(`UPDATE items SET fields = ? WHERE id = ?`), `{"status":"`+c.status+`"}`, build.ID); err != nil {
+				t.Fatal(err)
+			}
 			bsc := f.reload(t, build.ID)
 			// A one-off already done: its schedule has ended.
 			f.resolve2(t, build, bsc, "done")

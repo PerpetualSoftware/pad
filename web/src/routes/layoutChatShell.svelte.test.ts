@@ -188,7 +188,7 @@ describe('the Chat host in the root layout', () => {
 		vp.mobile = true;
 		await mountAt('/alice/ws/tasks', { username: 'alice', workspace: 'ws' });
 		expect(document.querySelector('[data-chat-host]')).toBeNull();
-		expect(document.querySelector('a[aria-label^="Chat"].chat-button')).toBeNull();
+		expect(document.querySelector('header.topbar a[href^="/messages"]')).toBeNull();
 	});
 });
 

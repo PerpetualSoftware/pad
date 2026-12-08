@@ -39,6 +39,11 @@
 #
 # Silent by construction (DOC-2479): it prints nothing on its own; only the
 # monitored stream emits lines, and only when there is something to say.
+#
+# The stream this wrapper runs (`pad watch --stream --for-session`) also
+# delivers chat lines. The CLI appends each printed chat line to
+# `~/.pad/chat-seen/<pid>.log` (keyed by the harness pid), which the plugin
+# reads to show those lines to the person at the terminal.
 
 set -u
 

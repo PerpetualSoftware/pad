@@ -127,6 +127,9 @@ import type {
 	ItemPushResult,
 	WorkspaceStorageInfo,
 	AttachmentListFilters,
+	DeletedAttachmentListFilters,
+	DeletedAttachmentListResult,
+	DeletedAttachmentListResponse,
 	Attachment,
 	AttachmentListResponse,
 	ConnectedApp,
@@ -3808,19 +3811,27 @@ export const api = {
 			workspaceSlug: string,
 			filters: AttachmentListFilters = {}
 		): Promise<AttachmentListResponse> {
-			const params = new URLSearchParams();
-			if (filters.category) params.set('category', filters.category);
-			if (filters.item) params.set('item', filters.item);
-			if (filters.item_id) params.set('item_id', filters.item_id);
-			if (filters.collection) params.set('collection', filters.collection);
-			if (filters.sort) params.set('sort', filters.sort);
-			if (filters.limit !== undefined) params.set('limit', String(filters.limit));
-			if (filters.offset !== undefined) params.set('offset', String(filters.offset));
-			const qs = params.toString();
-			const suffix = qs ? `?${qs}` : '';
+			const suffix = attachmentListQuery(filters);
 			return request<AttachmentListResponse>(
 				`/workspaces/${workspaceSlug}/attachments${suffix}`
 			);
+		},
+
+		async listDeleted(
+			workspaceSlug: string,
+			filters: DeletedAttachmentListFilters = {}
+		): Promise<DeletedAttachmentListResult> {
+			try {
+				const body = await request<DeletedAttachmentListResponse>(
+					`/workspaces/${workspaceSlug}/deleted-attachments${attachmentListQuery(filters)}`
+				);
+				return { available: true, ...body };
+			} catch (err) {
+				if (err instanceof Error && !(err instanceof PadApiError) && err.message === 'API error: 404') {
+					return { available: false };
+				}
+				throw err;
+			}
 		},
 
 		/**
@@ -4230,6 +4241,7 @@ export const api = {
 		 * predates it. The caller checks it (decideCheckout) before doing
 		 * `window.location.href = url`. A refusal throws BillingCheckoutError
 		 * carrying the HTTP status; 503 also means "this interval is not sold".
+		 * A 409 payment_due carries the hosted invoice url when the sidecar has one.
 		 * Returns HTTP 503 with `{ error: string }` when Stripe is not
 		 * configured (PAD_BILLING_AVAILABLE not yet set on the sidecar).
 		 *
@@ -4261,9 +4273,13 @@ export const api = {
 				});
 				if (!r.ok) {
 					const body = await r.json().catch(() => ({}));
+					const code = typeof body.code === 'string' && body.code !== '' ? body.code : undefined;
+					const url = typeof body.url === 'string' && body.url !== '' ? body.url : undefined;
 					throw new BillingCheckoutError(
 						(body as { error?: string }).error || `Checkout request failed (${r.status})`,
-						r.status
+						r.status,
+						code,
+						url
 					);
 				}
 				// `interval` is the one the sidecar priced (TASK-3468); a sidecar
@@ -4296,13 +4312,17 @@ export interface BillingOffer {
 	trial_days: number;
 }
 
-/** A refused checkout, carrying the sidecar's HTTP status (TASK-3468). */
+/** A refused checkout, carrying the sidecar's HTTP status, optional code and invoice URL. */
 export class BillingCheckoutError extends Error {
 	readonly status: number;
-	constructor(message: string, status: number) {
+	readonly code?: string;
+	readonly url?: string;
+	constructor(message: string, status: number, code?: string, url?: string) {
 		super(message);
 		this.name = 'BillingCheckoutError';
 		this.status = status;
+		this.code = code;
+		this.url = url;
 	}
 }
 
@@ -4319,3 +4339,16 @@ export {
 	isNotFoundError,
 	isConflictOrNotFound
 };
+
+function attachmentListQuery(filters: DeletedAttachmentListFilters): string {
+	const params = new URLSearchParams();
+	if (filters.category) params.set('category', filters.category);
+	if (filters.item) params.set('item', filters.item);
+	if (filters.item_id) params.set('item_id', filters.item_id);
+	if (filters.collection) params.set('collection', filters.collection);
+	if (filters.sort) params.set('sort', filters.sort);
+	if (filters.limit !== undefined) params.set('limit', String(filters.limit));
+	if (filters.offset !== undefined) params.set('offset', String(filters.offset));
+	const qs = params.toString();
+	return qs ? `?${qs}` : '';
+}

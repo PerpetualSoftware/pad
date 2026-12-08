@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -21,17 +20,27 @@ import (
 
 const decisionTestKey = "tsk-live-0123456789-SECRETKEYBODY-abcdef"
 
-// decisionKeyPrefix fronts randomDecisionKey's random hex body. The prefix
-// is excluded from leak checks; the body's 4-byte windows are what they scan.
-const decisionKeyPrefix = "tsk_"
+// decisionKeyPrefix fronts randomDecisionKey's random body. The prefix is
+// excluded from leak checks; the body's 4-byte windows are what they scan.
+// The body draws from decisionKeyAlphabet — uppercase consonants excluding T
+// and Z — so a random 4-byte window cannot collide with lowercase JSON keys
+// (e.g. "effe" in "effective"), digits, or RFC 3339 timestamp letters (T/Z)
+// in the response bodies.
+const (
+	decisionKeyPrefix   = "tsk_"
+	decisionKeyAlphabet = "BCDFGHJKMNPQRSVWXY"
+)
 
 func randomDecisionKey(t *testing.T) string {
 	t.Helper()
-	b := make([]byte, 16)
+	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		t.Fatal(err)
 	}
-	return decisionKeyPrefix + hex.EncodeToString(b)
+	for i, v := range b {
+		b[i] = decisionKeyAlphabet[int(v)%len(decisionKeyAlphabet)]
+	}
+	return decisionKeyPrefix + string(b)
 }
 
 func clearDecisionEnv(t *testing.T) {
@@ -137,6 +146,25 @@ func TestDecisionSettings_KeyNeverReturnedAndEncryptedAtRest(t *testing.T) {
 	}
 	if got, err := srv.store.GetSecretPlatformSetting(settingDecisionAPIKey); err != nil || got != key {
 		t.Errorf("round trip = %q, %v; want the saved key", got, err)
+	}
+}
+
+func TestRandomDecisionKeyCannotCollideWithJSON(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		key := randomDecisionKey(t)
+		if !strings.HasPrefix(key, decisionKeyPrefix) {
+			t.Fatalf("key %d = %q does not start with %q", i, key, decisionKeyPrefix)
+		}
+		body := strings.TrimPrefix(key, decisionKeyPrefix)
+		if len(body) != 32 {
+			t.Fatalf("key %d body length = %d, want 32", i, len(body))
+		}
+		for j := 0; j < len(body); j++ {
+			c := body[j]
+			if c < 'A' || c > 'Z' || c == 'T' || c == 'Z' {
+				t.Fatalf("key %d body[%d] = %q (%q): want uppercase ASCII letter other than T or Z", i, j, c, body)
+			}
+		}
 	}
 }
 

@@ -16,9 +16,11 @@ package watchevents
 // pass is good evidence rather than proof.
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/PerpetualSoftware/pad/internal/idspace"
 	"github.com/PerpetualSoftware/pad/internal/redisns"
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -31,6 +33,7 @@ func newMiniredisBus(t *testing.T, size int) (*RedisBus, *miniredis.Miniredis) {
 	t.Cleanup(func() { _ = client.Close() })
 
 	b := NewRedisBusWithReplaySize(client, size)
+	b.nowUnix = func() int64 { return testWatchSeed }
 	t.Cleanup(b.Close)
 	return b, mr
 }
@@ -67,8 +70,8 @@ func TestRedisBusRoundTripDeliversToTheSameInstance(t *testing.T) {
 		if n.ItemRef != "TASK-1" || n.Summary != "hello" {
 			t.Errorf("payload did not survive the round trip: %+v", n)
 		}
-		if n.ID != 1 {
-			t.Errorf("id: got %d, want 1 — the script assigns it from the shared counter", n.ID)
+		if n.ID != wid(1) {
+			t.Errorf("id: got %d, want %d — the script assigns it from the shared counter", n.ID, wid(1))
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("notification never came back through Redis; check the channel name and the receive goroutine")
@@ -84,6 +87,7 @@ func TestRedisBusRoundTripCrossInstance(t *testing.T) {
 	clientB := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = clientB.Close() })
 	busB := NewRedisBusWithReplaySize(clientB, 64)
+	busB.nowUnix = a.nowUnix
 	t.Cleanup(busB.Close)
 
 	chB, _, _ := busB.Subscribe()
@@ -111,6 +115,7 @@ func TestRedisBusIDsAreSharedAcrossInstances(t *testing.T) {
 	clientB := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = clientB.Close() })
 	busB := NewRedisBusWithReplaySize(clientB, 64)
+	busB.nowUnix = a.nowUnix
 	t.Cleanup(busB.Close)
 
 	ch, _, _ := a.Subscribe()
@@ -128,10 +133,10 @@ func TestRedisBusIDsAreSharedAcrossInstances(t *testing.T) {
 			t.Fatalf("only received %d of 3 notifications: %v", len(ids), ids)
 		}
 	}
-	for i, want := range []int64{1, 2, 3} {
+	for i, want := range []int64{wid(1), wid(2), wid(3)} {
 		if ids[i] != want {
-			t.Fatalf("ids %v — want 1,2,3 in order; a per-instance counter would repeat, "+
-				"and a non-atomic assign could reorder", ids)
+			t.Fatalf("ids %v — want %v in order; a per-instance counter would repeat, "+
+				"and a non-atomic assign could reorder", ids, []int64{wid(1), wid(2), wid(3)})
 		}
 	}
 }
@@ -150,9 +155,11 @@ func TestRedisBusPublishIsIdempotentUnderRetry(t *testing.T) {
 	token := redisns.Default.Name(redisWatchDedupeSuffix) + "fixed-token-for-this-test"
 	keys := []string{redisns.Default.Name(redisWatchSeqSuffix), redisns.Default.Name(redisWatchChannelSuffix), token, redisns.Default.Name(redisWatchEpochSuffix)}
 	payload := `{"ItemRef":"TASK-1","Kind":"comment"}`
-	const epochCandidate = "epoch-for-this-test"
+	seed := strconv.FormatInt(testWatchSeed, 10)
+	maxSeq := strconv.FormatInt(idspace.RedisMaxSeq, 10)
+	maxGen := strconv.FormatInt(idspace.RedisMaxGeneration, 10)
 
-	first, err := publishScript.Run(b.ctx, b.client, keys, payload, redisWatchDedupeTTLSeconds, epochCandidate).Int64()
+	first, err := publishScript.Run(b.ctx, b.client, keys, payload, redisWatchDedupeTTLSeconds, seed, maxSeq, maxGen).Int64()
 	if err != nil {
 		t.Fatalf("first run: %v", err)
 	}
@@ -160,7 +167,7 @@ func TestRedisBusPublishIsIdempotentUnderRetry(t *testing.T) {
 		t.Fatalf("first run returned id %d, want 1", first)
 	}
 
-	second, err := publishScript.Run(b.ctx, b.client, keys, payload, redisWatchDedupeTTLSeconds, epochCandidate).Int64()
+	second, err := publishScript.Run(b.ctx, b.client, keys, payload, redisWatchDedupeTTLSeconds, seed, maxSeq, maxGen).Int64()
 	if err != nil {
 		t.Fatalf("second run: %v", err)
 	}

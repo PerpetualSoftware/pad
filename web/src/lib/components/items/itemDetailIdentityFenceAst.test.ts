@@ -114,13 +114,21 @@ const COLLAB_SAVE_CODE =
 // noteRawSend synchronously flags the base and notifies existing keeper listeners;
 // keepalive notifies before its one-shot draft. No await or identity fence moved.
 // Other changed hashes follow these bodies and the rawBase import in coverage.
+// TASK-3855: applyRefusedDraftChanges and restoreRefusedDraft re-reviewed (notes
+// on their rows): a stale rich draft reads the live document synchronously and
+// reconciles against it, and the answer is checked against that read. No other
+// row re-hashed. applyRefusedDraftChanges was re-pinned once more for a
+// comment-only rewording of what the answer check catches (no code change).
 // BUG-4996: adoptServerItem additionally reads rawMode, rawSeedMarkdown and
 // pending to adopt a clean raw editor's received row; withInflightTags still
 // guards snapshot order. No await or identity write was added.
 const ASYNC_FUNCTIONS: Record<string, Row> = {
 	adoptOrConvergeToLiveCollection: { reviewed: 'e0c289c82bdd', why: 'myGen against loadGeneration before adopting' },
 	// TASK-4315: re-reviewed. The heal's goto moved into chatSurface.runAfterClose (runs at once with Chat closed, else after Chat closes); the identity checks and the renameOverride claim still precede it.
-	reconcileCollectionSegment: { reviewed: 'b8d413b4e387', why: 'identityHeld after the list fetch; retags and navigates only under it' },
+	// BUG-5059/BUG-5060: re-reviewed. After the existing identity, route and snapshot checks it reads healStrand
+	// (a plain let) to pick the slug it hands resolveSyncRenameTarget, clears it beside the renameOverride claim,
+	// and its navigation is tracked by renameHeal.track inside the same runAfterClose callback. No await or fence moved.
+	reconcileCollectionSegment: { reviewed: '2b3d0a7356ed', why: 'identityHeld after the list fetch; retags and navigates only under it' },
 	jumpToSection: { reviewed: '761928f83944', why: 'switches this instance\'s tab and scrolls to an anchor', may: ['document.getElementById', 'document.getElementById(anchorId).scrollIntoView'] },
 	ensureGraphComp: { reviewed: 'c1565cfb8a18', why: 'lazy-loads a component module into this instance', may: ['ItemGraphComp', 'graphLoadError'] },
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
@@ -242,15 +250,15 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// BUG-3540: the restore sends the shown row's seq; a conflict refetches
 	// (fenced) and keeps the draft.
 	restoreRefusedDraft: {
-		reviewed: '4328ac1dc299',
-		why: 'item id, gen against loadGeneration, and the captured identity (TASK-3607) after every await; the finally clears this pane\'s own busy flag; a draft the item moved on from is handed to applyRefusedDraftChanges, awaited last, with nothing committed after it (TASK-3607). BUG-3850: before that hand-off, a synchronous return while restoreBlocked (a $derived read, no await, no write). BUG-3850: its body is unchanged; restoreBlocked gained a synchronous !refusedDraft.baseStale read, still no await and no write. TASK-3856: it first re-reads the stored draft, a synchronous localStorage read, and when that copy has the same markdown and is now baseStale it assigns refusedDraft and returns; no await precedes that write, and nothing after it changed. TASK-3856: that condition also requires draftAppliesAsPatch(shown, item.seq), a pure synchronous read, so a whole-body restore goes ahead; still no await before the write. BUG-3863: the TASK-3856 guard re-reads the slot the shown draft is stored in (refusedDraftSlot, a plain component-level let, read synchronously before any await), and the success clear calls resolveKeptDraft (both slots, onlyIf-guarded, synchronous) at the same place behind the same fence; no new await. BUG-3854: draftAppliesAsPatch moved from a local helper to the draftPatch import, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports.',
+		reviewed: '94517fcb2c4e',
+		why: 'item id, gen against loadGeneration, and the captured identity (TASK-3607) after every await; the finally clears this pane\'s own busy flag; a draft the item moved on from is handed to applyRefusedDraftChanges, awaited last, with nothing committed after it (TASK-3607). BUG-3850: before that hand-off, a synchronous return while restoreBlocked (a $derived read, no await, no write). BUG-3850: its body is unchanged; restoreBlocked gained a synchronous !refusedDraft.baseStale read, still no await and no write. TASK-3856: it first re-reads the stored draft, a synchronous localStorage read, and when that copy has the same markdown and is now baseStale it assigns refusedDraft and returns; no await precedes that write, and nothing after it changed. TASK-3856: that condition also requires draftAppliesAsPatch(shown, item.seq), a pure synchronous read, so a whole-body restore goes ahead; still no await before the write. BUG-3863: the TASK-3856 guard re-reads the slot the shown draft is stored in (refusedDraftSlot, a plain component-level let, read synchronously before any await), and the success clear calls resolveKeptDraft (both slots, onlyIf-guarded, synchronous) at the same place behind the same fence; no new await. BUG-3854: draftAppliesAsPatch moved from a local helper to the draftPatch import, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: the TASK-3856 guard, after its synchronous refusedDraft = stored, goes ahead with the stored copy (a local `let d`) instead of returning when that copy reconciles against the live document (restoreReadsLive, rawMode, restoreWaitsForEditor and the activeCollabContext checks, all synchronous reads); no await precedes the write, and the hand-off to applyRefusedDraftChanges is unchanged.',
 		may: ['refusedDraftBusy'],
 	},
 	// TASK-3607: a crash draft's own changes go as a patch; the conflict and
 	// result states are keyed to the item they were computed for.
 	applyRefusedDraftChanges: {
-		reviewed: '3ff016807406',
-		why: 'commits before the first await are synchronous (BUG-3850: the edits come from restoreEdits(d), a pure synchronous call before the first await, null for a stale base so it takes the existing conflict branch); after the patch and after the refetch, stale() (item id, gen against loadGeneration, captured identity) before any commit or toast, both catches included (a failed refetch after a landed patch says so); the pending-flush branch only drops the raw seed, after the fenced patch await; the finally clears this pane\'s own busy flag. BUG-3863: the two clears of the shown draft (nothing to restore, and after the patch landed) now call resolveKeptDraft, which removes that same text from the held slot and then the pending one, each onlyIf-guarded; synchronous localStorage writes at the same places, behind the same fences; no new await and no new write to component state. BUG-3854: body unchanged, re-hashed by the draftPatch import line gaining draftAppliesAsPatch, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports.',
+		reviewed: '89edefaf593f',
+		why: 'commits before the first await are synchronous (BUG-3850: the edits come from restoreEdits(d), a pure synchronous call before the first await, null for a stale base so it takes the existing conflict branch); after the patch and after the refetch, stale() (item id, gen against loadGeneration, captured identity) before any commit or toast, both catches included (a failed refetch after a landed patch says so); the pending-flush branch only drops the raw seed, after the fenced patch await; the finally clears this pane\'s own busy flag. BUG-3863: the two clears of the shown draft (nothing to restore, and after the patch landed) now call resolveKeptDraft, which removes that same text from the held slot and then the pending one, each onlyIf-guarded; synchronous localStorage writes at the same places, behind the same fences; no new await and no new write to component state. BUG-3854: body unchanged, re-hashed by the draftPatch import line gaining draftAppliesAsPatch, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: before the first await it reads activeCollabContext and, for a stale rich draft with a synced editor on this item, the live document (collabFlusher.snapshot, synchronous) and passes it to restoreEdits; a live body that already holds the draft resolves it (resolveKeptDraft, refusedDraft = null, a toast) before any await, like the existing nothing-to-restore branch. After the patch await, behind the same stale() fence, restoreOutcome (pure) decides between the existing clear-and-success commits and keeping the draft with restoredDraftResult and an info toast; the catch adds idempotency_key_reused to the conflict branch behind its existing stale() fence. No new await.',
 		may: ['refusedDraftBusy'],
 	},
 };
@@ -258,8 +266,26 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 
 /** Async functions that are not top-level declarations, in the script. */
 const NESTED: SignedRow[] = [
-	{ body: /event\.type === 'collection_updated'/, why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'ff2f3cb32725' },
-	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'ea16023fb62c' },
+	// BUG-4377: re-reviewed. The rename heal reads back the bridge it installed (synchronously, before any
+	// await); a heal skipped by callbackGen releases it unless this event's fetch already adopted the renamed
+	// snapshot (a local flag, set after the existing callbackGen fence). No await or fence moved.
+	// BUG-5059/BUG-5060: re-reviewed. The claim also clears healStrand (synchronously, before any await); the
+	// navigation is tracked by renameHeal.track inside the same callback; a skipped heal that keeps the bridge
+	// records healStrand, by the same bridge identity. No await or fence moved.
+	{
+		body: /event\.type === 'collection_updated'/,
+		why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await',
+		reviewed: '33be8ed20971',
+		callbacks: {
+			'chatSurface.runAfterClose(…)': {
+				may: ['renameOverride', 'healStrand'],
+				why: 'the rename heal skipped because its load is gone (callbackGen) releases the bridge it installed, by identity (renameOverride === bridge) so it never clears a newer one, and only when this event did not adopt the renamed snapshot; when it did, it keeps the bridge and records the strand (healStrand) for the next sync pass (BUG-5060); its own claim, not a commit for the new load',
+			},
+		},
+	},
+	// BUG-4377: body unchanged; re-hashed because the enclosing onMount it covers holds the SSE unit above, which changed.
+	// BUG-5059/BUG-5060: body unchanged; re-hashed for the same reason (the SSE unit above changed).
+	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: '0141c204f106' },
 	{
 		body: /flushCollabContent\(/,
 		in: '(top level)',
@@ -291,10 +317,22 @@ const CONTINUATIONS: SignedRow[] = [
 		call: /\$\{itemRef\}\$\{chatSurface\.searchForHeal\(currentSearch\(\)\)\}`, \{ replaceState: true, reset: false, \}\)\s*\)\.then\($/,
 		body: /renameOverride = null/,
 		in: 'chatSurface.runAfterClose(…)',
-		code: '(ok) => { if (!ok && renameOverride === bridge) renameOverride = null; return ok; }',
-		why: 'rename heal outcome: when the navigation did not commit (failed, or a guard cancelled it), clears only the bridge object this heal installed; reports the outcome to the surface',
-		reviewed: '06f4366e6515',
-		may: ['renameOverride'],
+		code: '(ok) => { if (!ok && renameOverride === bridge) { renameOverride = null; healStrand = { collectionId: snap.id, from: routeColl }; } return ok; }',
+		why: 'rename heal outcome: when the navigation did not commit (failed, or a guard cancelled it), clears only the bridge object this heal installed and records the strand (healStrand) for the next sync pass (BUG-5060); reports the outcome to the surface',
+		// BUG-5060: re-reviewed. The call is now the argument of renameHeal.track (BUG-5059); the body adds the
+		// healStrand record beside the bridge release, under the same bridge-identity check.
+		reviewed: '2fbd5fc6497e',
+		may: ['renameOverride', 'healStrand'],
+	},
+	{
+		// BUG-5060: the SSE rename heal's outcome.
+		call: /\$\{itemSlug\}\$\{chatSurface\.searchForHeal\(currentSearch\(\)\)\}`, \{ replaceState: true, reset: false, \}\)\s*\)\.then\($/,
+		body: /healStrand = /,
+		in: 'chatSurface.runAfterClose(…)',
+		code: '(ok) => { if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from }; return ok; }',
+		why: 'SSE rename heal outcome: when the navigation did not commit, keeps the bridge (the renamed snapshot may be installed) and records the strand (healStrand) for the next sync pass, only while this heal\'s bridge is still the installed one; reports the outcome to the surface',
+		reviewed: '13b875314d79',
+		may: ['healStrand'],
 	},
 	// TASK-3537: re-reviewed; this continuation's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	{ call: /^setTimeout\($/, body: /copied = false/, why: 'copy-flag reset: switchedAway', reviewed: 'ae1b50ad6010' },
@@ -329,6 +367,8 @@ const CONTINUATIONS: SignedRow[] = [
 	},
 	{ call: /^queueMicrotask\($/, body: /./, why: 'collab lazy seed: refuses a retired or re-identified context first. BUG-3582: seedMd above it is now computed by toEditorMarkdown, the same value as the inline conversion it replaced; the microtask is unchanged. BUG-4447: it also resets seedFlat and legacyFlat on the context it just checked, synchronously, with no await. BUG-5006: seeding is wrapped in a synchronous try/finally guard and marks seededHere only on the active context; the identity check still precedes every write.', reviewed: '639e9d5565e4' },
 	{ call: /^tick\(\)\.then\($/, body: /./, why: 'schedules a focus frame; commits nothing itself', reviewed: '5e6c58358fa7' },
+	// TASK-5031: the ?comment= jump's outcome. The toast is behind identityHeld on the identity captured before the call, and the item it was asked for.
+	{ call: /\.revealComment\(id\)\.then\($/, body: /Couldn't find that comment/, why: 'comment-jump outcome: returns unless identityHeld(identity) holds and the item is still the one the jump was for; commits nothing else', reviewed: '2d5262ec2ab7' },
 	{
 		call: /^requestAnimationFrame\($/,
 		body: /./,
@@ -801,15 +841,18 @@ describe('ItemDetail AST guard: every edit in the first fixture set is refused',
 		// a row could re-point by a move.
 		{
 			id: 'the rename heal clears the override without its bridge compare',
-			subs: [['\t\t\t\t\tif (!ok && renameOverride === bridge) renameOverride = null;\n', '\t\t\t\t\tif (!ok) renameOverride = null;\n']],
+			// BUG-5060: re-anchored on the block form the strand record gave this line.
+			subs: [['\t\t\t\t\tif (!ok && renameOverride === bridge) {\n\t\t\t\t\t\trenameOverride = null;\n', '\t\t\t\t\tif (!ok) {\n\t\t\t\t\t\trenameOverride = null;\n']],
 			refuses: ['matches 0 table rows'],
 		},
 		{
 			id: "the rename heal's catch moves onto the SSE rename navigation",
+			// BUG-5059/BUG-5060: re-anchored on the reconcile heal as it now reads (tracked by renameHeal.track,
+			// recording healStrand); the mutant still drops its outcome continuation.
 			subs: [
 				[
-					"\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t).then((ok) => {\n\t\t\t\t\t// A failed/cancelled navigation (a guard cancels without rejecting)\n\t\t\t\t\t// must not leave the override bridging to a URL we never reached.\n\t\t\t\t\t// Identity compare (this heal's own bridge object) so a cancelled\n\t\t\t\t\t// older navigation can't clear a newer bridge to the same slug.\n\t\t\t\t\tif (!ok && renameOverride === bridge) renameOverride = null;\n\t\t\t\t\treturn ok;\n\t\t\t\t});\n",
-					'\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t);\n',
+					"\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t).then((ok) => {\n\t\t\t\t\t// A failed/cancelled navigation (a guard cancels without rejecting)\n\t\t\t\t\t// must not leave the override bridging to a URL we never reached.\n\t\t\t\t\t// Identity compare (this heal's own bridge object) so a cancelled\n\t\t\t\t\t// older navigation can't clear a newer bridge to the same slug.\n\t\t\t\t\t// The snapshot adopted above already names the new slug, so the\n\t\t\t\t\t// strand is recorded for the next sync pass (BUG-5060).\n\t\t\t\t\tif (!ok && renameOverride === bridge) {\n\t\t\t\t\t\trenameOverride = null;\n\t\t\t\t\t\thealStrand = { collectionId: snap.id, from: routeColl };\n\t\t\t\t\t}\n\t\t\t\t\treturn ok;\n\t\t\t\t}));\n",
+					'\t\t\t\t\t\treset: false,\n\t\t\t\t\t})\n\t\t\t\t));\n',
 				],
 				[
 					'\t\t\t\t\t\t\t\t\treset: false,\n\t\t\t\t\t\t\t\t})\n',

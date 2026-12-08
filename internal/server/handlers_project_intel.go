@@ -574,9 +574,17 @@ func (s *Server) handleGetProjectChangelog(w http.ResponseWriter, r *http.Reques
 		periodLabel += " (parent: " + parent + ")"
 	}
 
+	// since is a calendar day: an explicit one as given (it parsed as UTC
+	// midnight, so a zone would shift it), else the cutoff's day in the
+	// viewer's zone, not the process's.
+	sinceDay := since
+	if sinceDay == "" {
+		sinceDay = cutoff.In(viewerZone(r).Loc).Format("2006-01-02")
+	}
+
 	resp := ChangelogResponse{
 		Period: periodLabel,
-		Since:  cutoff.Format("2006-01-02"),
+		Since:  sinceDay,
 		Total:  len(items),
 		Groups: make([]ChangelogGroup, 0, len(groupOrder)),
 	}

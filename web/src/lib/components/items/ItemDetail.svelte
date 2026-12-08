@@ -44,7 +44,7 @@
 	import { currentHref, currentSearch } from '$lib/utils/pageLocation';
 	import { createBurstDirty } from '$lib/items/editorBurstDirty';
 	import { createChangeContext } from '$lib/timeline/changeContext';
-	import { resolveSyncRenameTarget } from '$lib/collections/renameNav';
+	import { createRenameHealGate, resolveSyncRenameTarget, type RenameHealStrand } from '$lib/collections/renameNav';
 	import { shouldAdoptCollection } from '$lib/items/adoptCollection';
 	import { syncService } from '$lib/services/sync.svelte';
 	import { sseService } from '$lib/services/sse.svelte';
@@ -53,7 +53,7 @@
 	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
 	import RefusedRawDraftNotice from './RefusedRawDraftNotice.svelte';
 	import RestoredDraftResult from './RestoredDraftResult.svelte';
-	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere } from '$lib/items/draftPatch';
+	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere, restoreReadsLive, restoreOutcome } from '$lib/items/draftPatch';
 	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '$lib/items/confirmedBase';
 	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
 	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
@@ -89,6 +89,7 @@
 	import { planPatch, patchTransaction } from '$lib/collab/patchApply';
 	import { canonicalEditorMarkdown } from '$lib/collab/canonicalMarkdown';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { commentTargetFromUrl } from '$lib/items/commentTarget';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import SaveSyncStatus from './SaveSyncStatus.svelte';
 	import { titleEditError, titleLengthState } from '$lib/items/titleLimit';
@@ -572,6 +573,17 @@
 		}
 	});
 
+	// BUG-5059: both heals track their navigation here, so the ?new=1 strip made
+	// while one is in flight waits for it (holdStripForHeal) instead of
+	// superseding it from the dead slug.
+	const renameHeal = createRenameHealGate();
+	// BUG-5060: the last heal that installed the renamed snapshot and did not
+	// commit, by the collection and the slug it left the route on. The snapshot
+	// then names the new slug while the route is on the dead one, so the sync
+	// reconcile passes `from` as resolveSyncRenameTarget's renamedFromSlug. A
+	// plain let: no effect reads it. Cleared when a heal claims.
+	let healStrand: RenameHealStrand | null = null;
+
 	/**
 	 * BUG-2601: sync-pass fallback for a MISSED collection-rename SSE on
 	 * the FULL-PAGE item route — the bug body's own example
@@ -607,21 +619,27 @@
 			if (!identityHeld(identity)) return;
 			if (ws !== wsSlug || routeColl !== collSlug || itemRef !== itemSlug) return;
 			if (!collection || collection.id !== snap.id) return;
+			// A heal of this collection left the route here without committing (BUG-5060).
+			const stranded = healStrand?.collectionId === snap.id && healStrand.from === routeColl;
 			const target = resolveSyncRenameTarget({
 				collectionId: snap.id,
 				loadedCollectionSlug: snap.slug,
 				// `believed` folds in a pending renameOverride: mid-goto the
 				// target slug is live in the list, so the helper skips —
 				// same no-dueling property renameNav gives the list route.
-				routeSlug: believed,
+				// A stranded route is the dead slug itself: the bridge kept
+				// by a cancelled SSE heal names a slug the route never reached.
+				routeSlug: stranded ? routeColl : believed,
 				collections: list,
 				renameNav: null,
+				renamedFromSlug: stranded ? routeColl : null,
 			});
 			if (!target) return;
 			// A user navigation already in flight would be ABORTED by our
 			// goto (route props lag until commit).
 			if (navigating.to) return;
 			renameOverride = { collectionId: snap.id, from: routeColl, to: target };
+			healStrand = null;
 			// Read back the installed value: `renameOverride` is $state, so
 			// the assignment wraps the literal in a reactive proxy — the raw
 			// object would never compare === to it. The
@@ -639,7 +657,7 @@
 			// A dead slug cannot wait: with Chat open this closes it first (never dropped).
 			chatSurface.runAfterClose(() => {
 				if (!identityHeld(identity)) return false;
-				return navigated(
+				return renameHeal.track(target, navigated(
 					goto(`/${username}/${ws}/${target}/${itemRef}${chatSurface.searchForHeal(currentSearch())}`, {
 						replaceState: true,
 						reset: false,
@@ -649,9 +667,14 @@
 					// must not leave the override bridging to a URL we never reached.
 					// Identity compare (this heal's own bridge object) so a cancelled
 					// older navigation can't clear a newer bridge to the same slug.
-					if (!ok && renameOverride === bridge) renameOverride = null;
+					// The snapshot adopted above already names the new slug, so the
+					// strand is recorded for the next sync pass (BUG-5060).
+					if (!ok && renameOverride === bridge) {
+						renameOverride = null;
+						healStrand = { collectionId: snap.id, from: routeColl };
+					}
 					return ok;
-				});
+				}));
 			});
 		} catch {
 			// Best-effort heal — the next sync pass retries.
@@ -902,7 +925,13 @@
 	// composer (IDEA-2843). Rebinds on the comments section's {#key itemSlug}
 	// remount, which is what keeps a quote from landing in the previous item's
 	// composer after a switch.
-	let timelineRef = $state<{ quoteIntoComposer: (markdown: string) => boolean } | undefined>();
+	let timelineRef = $state<
+		| {
+				quoteIntoComposer: (markdown: string) => boolean;
+				revealComment: (id: string) => Promise<'found' | 'missing' | 'aborted'>;
+		  }
+		| undefined
+	>();
 
 	let shareDialogOpen = $state(false);
 	let editCollectionOpen = $state(false);
@@ -989,6 +1018,38 @@
 		} else {
 			showGraph = false;
 		}
+	});
+	// ?comment=<id> (TASK-5031): a Needs You mention link. Once the item and
+	// its comments timeline are up, switch to Details and reveal the comment.
+	// Full-page only, like ?graph above. Keyed per item+comment in a plain let
+	// so each target is jumped to once per visit; a URL without a target
+	// clears it, so coming back to the same link jumps again. Never reads
+	// activeTab (it writes it, and reading it here would self-invalidate the
+	// effect).
+	const commentTarget = $derived(embedded ? null : commentTargetFromUrl(page.url));
+	let lastCommentJump = '';
+	$effect(() => {
+		const id = commentTarget;
+		if (!id) {
+			lastCommentJump = '';
+			return;
+		}
+		const ref = timelineRef;
+		const matched = itemMatchesRef;
+		const jumpItem = item;
+		if (!id || !ref || !matched || !jumpItem) return;
+		const key = `${jumpItem.id}:${id}`;
+		if (key === lastCommentJump) return;
+		lastCommentJump = key;
+		untrack(() => {
+			activeTab = 'details';
+			const itemId = jumpItem.id;
+			const identity = captureIdentity();
+			void ref.revealComment(id).then((result) => {
+				if (!identityHeld(identity) || item?.id !== itemId) return;
+				if (result === 'missing') toastStore.show("Couldn't find that comment. It may have been deleted.", 'info');
+			});
+		});
 	});
 	// Toggle the drawer by changing the param; the effect above reflects it.
 	// Uses replaceState — an ephemeral drawer toggle deliberately doesn't push a
@@ -1565,6 +1626,8 @@
 				}
 				if (event.collection_id !== snap.id) return;
 				const slug = snap.slug;
+				// Set once this event's fetch below installs the renamed snapshot.
+				let adopted = false;
 				// BUG-2272: on the FULL-PAGE item route, retarget the URL +
 				// breadcrumb to the collection's NEW slug on a remote rename.
 				// `collSlug` (page.params.collection) is frozen at the dead old
@@ -1594,16 +1657,32 @@
 							from: collSlug,
 							to: event.new_slug,
 						};
+						// The installed (proxied) value, as in reconcileCollectionSegment: the
+						// token the cleanups below compare, so they never clear a newer bridge.
+						const bridge = renameOverride;
+						healStrand = null;
 						// was noScroll alone: kit 3 has no scroll-only option (TASK-3423)
 						// A dead slug cannot wait: with Chat open this closes it first (never dropped).
 						chatSurface.runAfterClose(() => {
-							if (callbackGen !== loadGeneration) return false;
-							return navigated(
+							// Skipped because its load is gone: release the bridge (BUG-4377),
+							// unless this event already installed the renamed snapshot. Then the
+							// bridge is what keeps effectiveCollSlug on the live slug.
+							if (callbackGen !== loadGeneration) {
+								if (!adopted && renameOverride === bridge) renameOverride = null;
+								// Kept with the renamed snapshot, the route stays on the dead slug (BUG-5060).
+								if (adopted && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from };
+								return false;
+							}
+							return renameHeal.track(bridge.to, navigated(
 								goto(`/${username}/${wsSlug}/${event.new_slug}/${itemSlug}${chatSurface.searchForHeal(currentSearch())}`, {
 									replaceState: true,
 									reset: false,
 								})
-							);
+							).then((ok) => {
+								// A guard cancelled it (Stay): the bridge is kept, the route stays on the dead slug (BUG-5060).
+								if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from };
+								return ok;
+							}));
 						});
 					}
 				}
@@ -1632,7 +1711,7 @@
 					// snapshot itself being foreign (a reused targetSlug after a
 					// rename returns a different collection — BUG-2602).
 					if (collection && collection.id === snap.id) {
-						adoptCollection(fresh, collGen);
+						adopted = adoptCollection(fresh, collGen);
 					}
 				} catch {
 					// Best-effort — a stale snapshot just means the next save
@@ -1980,6 +2059,8 @@
 
 	onDestroy(() => {
 		destroyed = true;
+		// A held strip must not run for the unmounted instance when a heal settles.
+		renameHeal.reset();
 		linksRetry.cancel();
 		unsubscribeSync?.();
 		unsubscribeSSE?.();
@@ -3576,10 +3657,30 @@
 			// was noScroll alone: kit 3 has no scroll-only option (TASK-3423)
 			// The strip is only the address; it waits while Chat is open.
 			const stripNew = () => goto(`/${username}/${wsSlug}/${collSlug}/${itemSlug}`, { replaceState: true, reset: false });
-			if (!untrack(() => chatSurface.deferPageWrite(STRIP_NEW_KEY, stripNew))) void stripNew();
+			// And it waits for an in-flight rename heal (BUG-5059).
+			const writeStrip = () => (holdStripForHeal(writeStrip) ? undefined : stripNew());
+			if (!untrack(() => chatSurface.deferPageWrite(STRIP_NEW_KEY, writeStrip))) void writeStrip();
 			startEditTitle();
 		}
 	});
+
+	// While a rename heal is in flight collSlug still names the dead slug, and the
+	// strip built from it would supersede the heal (BUG-5059). Hold it until the
+	// heal settles, then write it again, live: on the new slug when the heal
+	// committed, on the same route when it did not. Dropped if this instance is
+	// gone or the identity, the workspace, the item or the collection moved
+	// anywhere else meanwhile (mirrors the collection page's holdWriteForHeal).
+	function holdStripForHeal(rerun: () => void | Promise<unknown>): boolean {
+		const ws = wsSlug;
+		const slug = collSlug;
+		const ref = itemSlug;
+		const identity = captureIdentity();
+		return renameHeal.hold((committed) => {
+			if (destroyed || !identityHeld(identity) || ws !== wsSlug || ref !== itemSlug) return;
+			if (collSlug !== slug && collSlug !== committed) return;
+			if (!chatSurface.deferPageWrite(STRIP_NEW_KEY, rerun)) void rerun();
+		});
+	}
 
 	async function startEditTitle() {
 		if (!item || !canEdit) return;
@@ -5271,9 +5372,10 @@
 	// trailing newline, underscore emphasis) the anchors miss. So the patch
 	// restore waits until this tab's editor is mounted and its CURRENT
 	// connection is synced, and says why. Copy is always offered. A stale base
-	// never patches, so it goes straight to the conflict notice.
+	// patches only against the live document (TASK-3855), so it waits for the
+	// same editor; any other stale base goes straight to the conflict notice.
 	let restoreBlocked = $derived(
-		refusedDraft && !refusedDraft.baseStale && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
+		refusedDraft && (!refusedDraft.baseStale || restoreReadsLive(refusedDraft, item?.seq ?? 0)) && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
 			? RESTORE_WAITS_FOR_EDITOR
 			: null,
 	);
@@ -5292,10 +5394,25 @@
 		const identity = captureIdentity();
 		const stale = () => !item || item.id !== reqItemId || gen !== loadGeneration || !identityHeld(identity);
 		// BUG-3850 (decision baa63dc3): a base that predates a remote update
-		// takes the conflict notice, never the patch.
-		const edits = restoreEdits(d);
+		// never patches from itself. TASK-3855: it reconciles against the live
+		// document, read here synchronously from this item's synced editor, and
+		// takes the conflict notice when the server holds anything the draft's
+		// own changes do not explain.
+		const ctx = activeCollabContext;
+		const live =
+			restoreReadsLive(d, item.seq ?? 0) && !rawMode && !restoreWaitsForEditor(collabProvider, !!editorInstance) && ctx && !ctx.retired && ctx.itemId === item.id
+				? collabFlusher.snapshot(ctx)
+				: null;
+		const edits = restoreEdits(d, live);
 		if (edits === null) {
 			refusedDraftConflict = { itemId: reqItemId, savedAt: d.savedAt, base: d.baseBody };
+			return;
+		}
+		if (edits.length === 0 && live !== null) {
+			// The live document already holds the draft.
+			resolveKeptDraft(userId, reqItemId, d.markdown);
+			refusedDraft = null;
+			toastStore.show('Nothing to restore: the item already has these changes', 'info');
 			return;
 		}
 		if (edits.length === 0) {
@@ -5312,10 +5429,20 @@
 			const opKey = `restore-${reqItemId}-${d.savedAt}`;
 			const res = await api.items.patch(wsSlug, reqItemId, { edits, expected_seq: d.baseSeq, op_key: opKey });
 			if (stale()) return;
-			resolveKeptDraft(userId, reqItemId, d.markdown);
-			refusedDraft = null;
-			restoredDraftResult = { itemId: reqItemId, diff: res.diff };
-			toastStore.show('Applied your kept changes', 'success');
+			// TASK-3855: the edits were computed on the live read; a change that
+			// moved the patched region (or its line numbers) between that read
+			// and the apply shows in the diff, and then the draft is kept. The
+			// patch has landed either way.
+			const outcome = live === null ? 'clean' : restoreOutcome(res, live, d.markdown);
+			if (outcome === 'clean') {
+				resolveKeptDraft(userId, reqItemId, d.markdown);
+				refusedDraft = null;
+				restoredDraftResult = { itemId: reqItemId, diff: res.diff };
+				toastStore.show('Applied your kept changes', 'success');
+			} else {
+				restoredDraftResult = { itemId: reqItemId, diff: res.diff };
+				toastStore.show('Your kept changes were applied, but the item changed at the same moment. Check the result below; your kept text is still here.', 'info');
+			}
 			if (res.content_state !== 'applied_pending_flush') {
 				// No editor: the row has it now. The patch has landed whatever this
 				// read does, so its failure is not the restore's.
@@ -5341,7 +5468,10 @@
 			if (rawMode && rawContentSaver.pending === null) rawSeedMarkdown = null;
 		} catch (e) {
 			if (stale()) return;
-			if (e instanceof PadApiError && (e.code === 'patch_anchor_missing' || e.code === 'patch_anchor_ambiguous')) {
+			// TASK-3855: a reused op_key means an earlier attempt for this draft
+			// sent other edits (the live body moved since); its outcome is not
+			// this one's.
+			if (e instanceof PadApiError && (e.code === 'patch_anchor_missing' || e.code === 'patch_anchor_ambiguous' || e.code === 'idempotency_key_reused')) {
 				refusedDraftConflict = { itemId: reqItemId, savedAt: d.savedAt, base: d.baseBody };
 				return;
 			}
@@ -5367,12 +5497,19 @@
 		// shown here. For a patch restore the stored one decides; a stale one
 		// re-renders the notice without Restore, and nothing is written. A
 		// whole-body restore does not read the base, so it goes ahead.
+		// TASK-3855: so does a rich one that now reconciles against the live
+		// document, when that document can be read.
 		const stored = readRefusedRawDraft(authStore.userId, item.id, Date.now(), refusedDraftSlot);
+		let d = shown;
 		if (stored && stored.markdown === shown.markdown && stored.baseStale && !shown.baseStale && draftAppliesAsPatch(shown, item.seq ?? 0)) {
 			refusedDraft = stored;
-			return;
+			const ctx = activeCollabContext;
+			if (stored.patchOnly && restoreReadsLive(stored, item.seq ?? 0) && !rawMode && !restoreWaitsForEditor(collabProvider, !!editorInstance) && ctx && !ctx.retired && ctx.itemId === item.id) {
+				d = stored;
+			} else {
+				return;
+			}
 		}
-		const d = shown;
 		if (rawMode && rawContentSaver.pending !== null) {
 			toastStore.show('Wait for your current edits to save, then restore.', 'info');
 			return;
@@ -7685,8 +7822,9 @@
 						restoreBlocked={restoreBlocked}
 						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
-						baseStale={refusedDraft.baseStale === true}
+						baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}
 						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
+						partlyLanded={!rawMode && restoreReadsLive(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }
 							: null}

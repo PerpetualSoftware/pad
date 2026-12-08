@@ -8,9 +8,13 @@ const h = vi.hoisted(() => ({
 	chatOn: true,
 	opened: [] as string[]
 }));
-vi.mock('$lib/stores/chatSurface.svelte', () => ({
+vi.mock('$lib/stores/chatSurface.svelte', async (importOriginal) => ({
+	// The You-group Chat link asks the real pure helper whether to close (TASK-5030).
+	closesFromList: (await importOriginal<typeof import('$lib/stores/chatSurface.svelte')>()).closesFromList,
 	chatSurface: {
 		isOpen: false,
+		target: null,
+		routeMode: false,
 		handleLinkClick: (e: MouseEvent, href: string) => {
 			if (e.ctrlKey) return;
 			e.preventDefault();

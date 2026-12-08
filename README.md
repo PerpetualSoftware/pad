@@ -414,7 +414,7 @@ directory for `claude-code`, and an `[mcp_servers.pad]` table in
 project-scoped, it's install-on-request only — `--all` and `pad mcp status` cover
 the per-user clients (including Codex) and skip it.
 
-**Tool catalog (v0.139)** — twelve resource × action tools plus `pad_set_workspace`, and `pad_board` on remote HTTP with Apps enabled. Undeclared input keys are rejected with a structured error rather than silently dropped, and field values are typed against the collection schema on the server:
+**Tool catalog (v0.140)** — twelve resource × action tools plus `pad_set_workspace`, and `pad_board` on remote HTTP with Apps enabled. Undeclared input keys are rejected with a structured error rather than silently dropped, and field values are typed against the collection schema on the server:
 
 | Tool | Actions |
 |---|---|
@@ -441,7 +441,7 @@ Plus resources at `pad://workspaces`, `pad://workspace/{ws}/dashboard`,
 and `pad://_meta/version`.
 
 **Stability contract.** The catalog is versioned
-(`tool_surface_version: "0.139"`) and advertised in the initialize handshake and at
+(`tool_surface_version: "0.140"`) and advertised in the initialize handshake and at
 `pad://_meta/version`, so external agents can pin against it; the per-version
 changelog lives in [`internal/mcp/version.go`](internal/mcp/version.go). Errors
 come back as structured envelopes (`{error: {code, message, hint, ...}}`) from a
@@ -542,9 +542,12 @@ pad github unlink <item-ref>          Remove PR link from item
 pad webhook list             List workspace webhooks
 pad webhook create <url>     Create webhook
 
+pad chat ...                 Global chat with agents across workspaces (list, inbox, show, send, delete, read, arm, disarm)
+
 pad session register         Record this session (harness pid + agent name) locally
 pad session list             Registered sessions on this machine, with liveness
 pad session prune            Remove records of sessions that are dead
+pad session arm|disarm       Opt this session in or out of push and chat delivery
 ```
 
 All commands accept `--format json` for machine-readable output and `--workspace` to target a specific workspace.

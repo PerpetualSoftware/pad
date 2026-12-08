@@ -123,6 +123,22 @@ describe('CatchUpCard (TASK-3615)', () => {
 		expect(group?.textContent).toContain('14 changes across 5 items');
 	});
 
+	it('a comment line links to its comment; a line without comment_id keeps the bare path (TASK-5067)', async () => {
+		const r = render(CatchUpCard, { props: { username: 'dave', wsSlug: 'pad' } });
+		(await nextGet(0)).resolve(
+			digest({
+				finished: { total: 1, lines: [line('TASK-2', 'shipped', 'finished')] },
+				comments: { total: 1, lines: [{ ...line('TASK-1', 'talked about', 'commented'), comment_id: 'c-1' }] },
+			})
+		);
+		await flush();
+		const c = r.getByTestId('catch-up-section-comments');
+		expect(c.querySelector('a.line-ref')?.getAttribute('href')).toBe('/dave/pad/tasks/TASK-1?comment=c-1');
+		expect(c.querySelector('a.line-title')?.getAttribute('href')).toBe('/dave/pad/tasks/TASK-1?comment=c-1');
+		const f = r.getByTestId('catch-up-section-finished');
+		expect(f.querySelector('a.line-ref')?.getAttribute('href')).toBe('/dave/pad/tasks/TASK-2');
+	});
+
 	it('an empty digest is one caught-up line, and the no-cursor form names the 14-day window', async () => {
 		const r = render(CatchUpCard, { props: { username: 'dave', wsSlug: 'pad' } });
 		(await nextGet(0)).resolve(digest());

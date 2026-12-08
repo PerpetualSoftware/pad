@@ -14,7 +14,8 @@
 	import { parseSettings, parseFields, parseSchema, parseTags, getStatusOptions, itemUrlId, formatItemRef } from '$lib/types';
 	import { parseStoredSchema } from '$lib/types';
 	import { plansProgressToMap, fetchCollectionProgress } from '$lib/collections/progressMerge';
-	import { resolveRenameNavTarget, resolveSyncRenameTarget } from '$lib/collections/renameNav';
+	import { createRenameHealGate, resolveRenameNavTarget, resolveSyncRenameTarget } from '$lib/collections/renameNav';
+	import type { RenameHealStrand } from '$lib/collections/renameNav';
 	import { laneWriteValue, laneWriteRefusalMessage } from '$lib/collections/laneWriteValue';
 	import { summarizeBulkFailures, bulkToastMessage } from '$lib/collections/bulkFailureReason';
 	import { createDefaultFields } from '$lib/collections/createDefaults';
@@ -679,6 +680,8 @@
 		if (!collSlug || !wsSlug) return;
 		// Runs again, live, once Chat has closed (chatSurface.deferPageWrite).
 		if (chatSurface.deferPageWrite(filtersWriteKey(), updateUrlFilters)) return;
+		// Runs again once an in-flight rename heal settles (BUG-4378).
+		if (holdWriteForHeal()) return;
 		const qs = liveFilterQuery();
 		const newUrl = `/${username}/${wsSlug}/${collSlug}${qs ? '?' + qs : ''}`;
 		// This same-page `goto` PRESERVES `?item=` (via buildCollectionUrlParams),
@@ -690,6 +693,21 @@
 			replaceState: true,
 			reset: false,
 			state: currentPaneState(),
+		});
+	}
+	// While a rename heal is in flight collSlug still names the dead slug, and a
+	// write built from it would supersede the heal. Hold it (last write wins)
+	// until the heal settles, then write the live state: on the new slug when the
+	// heal committed, on the same route when it did not. Dropped if the identity,
+	// the workspace or the collection moved anywhere else meanwhile.
+	function holdWriteForHeal(): boolean {
+		const ws = wsSlug;
+		const slug = collSlug;
+		const epochAtHold = captureIdentity();
+		return renameHeal.hold((committed) => {
+			if (!identityHeld(epochAtHold) || ws !== wsSlug) return;
+			if (collSlug !== slug && collSlug !== committed) return;
+			void updateUrlFilters();
 		});
 	}
 
@@ -750,6 +768,14 @@
 		setBypassNavGuard: (bypass) => {
 			bypassNavGuard = bypass;
 		},
+		// The pane's collection-rename heal waits like the page's own (BUG-5059),
+		// and carries the same query (BUG-5061).
+		trackRenameHeal: (s, n) => {
+			const healed = renameHeal.track(s, n);
+			holdSearchSyncForHeal();
+			return healed;
+		},
+		healSearch: () => healSearch(),
 	});
 	// Destructured with the SAME names the markup/handlers/test-hook already use
 	// (`onItemOpen={openItemPane}`, `onClose={closeItemPane}`, the depth-aware ESC
@@ -1237,6 +1263,57 @@
 	// event retargets from where we're actually headed. Reset at re-subscribe
 	// when a real navigation lands on a slug that isn't the pending target.
 	let renameNav: string | null = null;
+	// BUG-4378: a page write made while a heal navigation is in flight waits for
+	// it (see createRenameHealGate and updateUrlFilters).
+	const renameHeal = createRenameHealGate();
+	// BUG-5060: the last heal that did not commit, recorded by the collection and
+	// the slug it left the route on. The reorder retarget adopts the renamed
+	// snapshot before it heals, so after a cancelled heal the snapshot names the
+	// new slug while the route stays on the dead one; the sync reconcile passes
+	// `from` as resolveSyncRenameTarget's renamedFromSlug. A plain let: no effect
+	// reads it. Cleared when a heal claims.
+	let healStrand: RenameHealStrand | null = null;
+
+	/**
+	 * The one rename heal: claim `target` in renameNav, then navigate there (with
+	 * Chat open, after it closes). A navigation that does not commit (a
+	 * beforeNavigate guard cancels without rejecting, a racing navigation, a
+	 * failure) releases the claim if it is still ours, so a later sync heal is
+	 * not vetoed by a slug the page never reached (BUG-4377). (A chained rename
+	 * of that unreached slug then matches nothing; the next sync pass heals to
+	 * the final slug.) The navigation is
+	 * tracked by renameHeal, so a filter or search write made meanwhile waits
+	 * for it instead of superseding it from the dead slug; a search sync still
+	 * on its debounce becomes such a held write. `replace`: replace the current
+	 * history entry instead of pushing one.
+	 */
+	function healRoute(target: string, replace = false): void {
+		renameNav = target;
+		healStrand = null;
+		const strand = collection ? { collectionId: collection.id, from: collSlug } : null;
+		chatSurface.runAfterClose(() => {
+			const healed = renameHeal.track(
+				target,
+				navigated(goto(`/${username}/${wsSlug}/${target}${healSearch()}`, { replaceState: replace })).then((ok) => {
+					if (!ok && renameNav === target) {
+						renameNav = null;
+						healStrand = strand;
+					}
+					return ok;
+				})
+			);
+			holdSearchSyncForHeal();
+			return healed;
+		});
+	}
+	// A search sync still on its debounce would be dropped once the page leaves
+	// the old slug; hand it to the heal gate, which writes it on the new one.
+	function holdSearchSyncForHeal(): void {
+		if (searchUrlSyncTimer === undefined) return;
+		clearTimeout(searchUrlSyncTimer);
+		searchUrlSyncTimer = undefined;
+		holdWriteForHeal();
+	}
 
 	$effect(() => {
 		// Clean up previous subscription
@@ -1314,10 +1391,9 @@
 						renameNav,
 					});
 					if (target) {
-						renameNav = target;
 						void collectionStore.loadCollections(ws);
 						// A dead slug cannot wait: with Chat open this closes it first (never dropped).
-						chatSurface.runAfterClose(() => navigated(goto(`/${username}/${wsSlug}/${target}${healSearch()}`)));
+						healRoute(target);
 					}
 					return;
 				}
@@ -1415,6 +1491,8 @@
 	onDestroy(() => {
 		unsubscribeSSE?.();
 		unsubscribeSync?.();
+		// A held page write must not run on the unmounted page when a heal settles.
+		renameHeal.reset();
 		removePaneTestHook();
 		// Drop any pending j/k pane-follow so a late timer can't call goto on
 		// the unmounted page (PLAN-2105 / TASK-2119).
@@ -1472,6 +1550,7 @@
 				routeSlug: slug,
 				collections: list,
 				renameNav,
+				renamedFromSlug: healStrand?.collectionId === baseId && healStrand.from === slug ? slug : null,
 			});
 			if (!target) return;
 			// A user navigation already in flight would be ABORTED by our
@@ -1479,7 +1558,6 @@
 			// above can't see it. Yield; the next sync
 			// pass retries if the strand persists.
 			if (navigating.to) return;
-			renameNav = target;
 			// The missed SSE also means the layout's global retag never
 			// ran — re-stamp the cached rows' collection_slug by stable id
 			// or the healed route renders an empty board (the rows still
@@ -1491,18 +1569,7 @@
 			// replaceState: the healed-away slug is DEAD — Back must not
 			// return to a URL that 404s (the item-route
 			// healer already replaces). With Chat open it closes first, then replaces.
-			chatSurface.runAfterClose(() => {
-				return navigated(goto(`/${username}/${ws}/${target}${healSearch()}`, { replaceState: true })).then((ok) => {
-					// A cancelled/failed navigation (navigate-away guard, a
-					// racing nav; a guard cancels without rejecting) must not
-					// leave renameNav pointing at a slug we never reached — a
-					// poisoned tracker would veto every future sync heal.
-					// Reset only if it is still ours; a newer rename may have
-					// re-aimed it.
-					if (!ok && renameNav === target) renameNav = null;
-					return ok;
-				});
-			});
+			healRoute(target, true);
 		} catch {
 			// Best-effort heal — the next sync pass retries.
 		}
@@ -2647,9 +2714,8 @@
 						// edit, no rename) leaves fresh.slug === collSlug, so this is a
 						// no-op there.
 						if (fresh.slug !== collSlug) {
-							renameNav = fresh.slug;
 							void collectionStore.loadCollections(ws);
-							chatSurface.runAfterClose(() => navigated(goto(`/${username}/${wsSlug}/${fresh.slug}${healSearch()}`)));
+							healRoute(fresh.slug);
 						}
 					}
 				} catch {

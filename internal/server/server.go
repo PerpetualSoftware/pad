@@ -2456,6 +2456,7 @@ func (s *Server) setupRouter() {
 						r.Patch("/", s.handleUpdateItem)
 						// PLAN-3578: content-anchored patch writes.
 						r.Post("/patch", s.handlePatchItem)
+						r.Post("/redact", s.handleRedactItem)
 						r.Delete("/", s.handleDeleteItem)
 						r.Post("/restore", s.handleRestoreItem)
 						r.Post("/move", s.handleMoveItem)
@@ -2626,6 +2627,8 @@ func (s *Server) setupRouter() {
 
 					// Attachments
 					//   POST   /attachments                          — upload (TASK-871)
+					//   GET    /attachments                          — live metadata list
+					//   GET    /deleted-attachments                  — restorable deleted metadata list
 					//   GET    /attachments/{attachmentID}           — serve blob (TASK-872, supports ?variant=)
 					//   HEAD   /attachments/{attachmentID}           — metadata only (TASK-877 file-chip enrichment)
 					//   POST   /attachments/{attachmentID}/transform — server-side rotate/crop (TASK-879/880)
@@ -2639,6 +2642,7 @@ func (s *Server) setupRouter() {
 					// on the seekable path.
 					r.Post("/attachments", s.handleUploadAttachment)
 					r.Get("/attachments", s.handleListWorkspaceAttachments)
+					r.Get("/deleted-attachments", s.handleListDeletedAttachments)
 					r.Get("/attachments/{attachmentID}", s.handleGetAttachment)
 					r.Head("/attachments/{attachmentID}", s.handleGetAttachment)
 					r.Post("/attachments/{attachmentID}/transform", s.handleTransformAttachment)

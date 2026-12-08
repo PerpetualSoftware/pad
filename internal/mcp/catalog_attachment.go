@@ -37,6 +37,11 @@ var padAttachmentTool = ToolDef{
 		Params: []ParamDef{
 			// list filters
 			{
+				Name:        "deleted",
+				Type:        "bool",
+				Description: "List deleted attachments still inside the restore window instead of live ones (each row carries deleted_at, can_restore, restore_blocked_reason, restore_until, purge_at). Optional for action=list. Combine with the other list filters; restore one with action=restore.",
+			},
+			{
 				Name:        "item",
 				Type:        "string",
 				Description: "Filter to attachments on this item ref (e.g. TASK-5) or slug. Optional for action=list. Resolved to a UUID before querying.",
@@ -115,7 +120,9 @@ Actions:
   list  — List attachments in the workspace with optional filters.
           Required: workspace.
           Optional: item (ref/slug), category, collection (collection
-          UUID, not slug), attached, unattached, sort, limit, offset.
+          UUID, not slug), attached, unattached, deleted, sort, limit, offset.
+          deleted lists attachments inside the restore window; also accepts
+          sort=deleted_at|deleted_at_desc (default deleted_at_desc).
           (attached / unattached are mutually exclusive; item and
           unattached are mutually exclusive.)
   show  — Inspect one attachment's metadata (MIME, size, filename, ETag,

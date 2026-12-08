@@ -64,6 +64,9 @@
 
 	let canGive = $derived(!!onnotmine && !!ongive && row.can_edit === true);
 
+	let mentionCommentId = $derived(row.why.rule === 'mentioned' && row.why.comment_id ? row.why.comment_id : '');
+	let moreMentions = $derived((row.because ?? []).filter((b) => b.kind === 'mention').length - 1);
+
 	// The path carries the item slug; the pane takes the ref, so the target is built from the fields.
 	function openTitle(e: MouseEvent) {
 		if (compact || !onopenitem || !shouldOpenInPane(e, true)) return;
@@ -112,7 +115,12 @@
 			{#if row.item.status}<Chip size="sm">{row.item.status}</Chip>{/if}
 			<span class="wait" title={row.waiting_since}>waiting {ago(row.waiting_since)}</span>
 		</div>
-		<p class="why">{row.why.text}{#if row.why.by}{' '}<span class="by">({row.why.by})</span>{/if}</p>
+		{#if mentionCommentId}
+			<!-- TASK-5031: a mention links to the comment. A plain link, never the pane: the item page scrolls to it. -->
+			<p class="why">{#if row.why.by}Mentioned by <bdi>{row.why.by}</bdi>{' in '}{:else}{'Mentioned in '}{/if}{#if row.item.path}<a class="why-link" href={`${row.item.path}?comment=${encodeURIComponent(mentionCommentId)}`} aria-label={`Open the comment mentioning you on ${row.item.ref}`}>a comment</a>{:else}a comment{/if}{#if moreMentions > 0}{` (+${moreMentions} more)`}{/if}</p>
+		{:else}
+			<p class="why">{row.why.text}{#if row.why.by}{' '}<span class="by">({row.why.by})</span>{/if}</p>
+		{/if}
 		{#if view === 'hidden' && snoozeNote}<p class="snooze">{snoozeNote}</p>{/if}
 	</div>
 	<div class="actions">
@@ -248,6 +256,9 @@
 	}
 	.by {
 		color: var(--text-muted);
+	}
+	.why-link {
+		color: var(--accent-primary);
 	}
 	.actions {
 		display: flex;

@@ -1047,6 +1047,15 @@
 		height: calc(100dvh - var(--topbar-height));
 		box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
 	}
+	/*
+		The bottom nav is fixed to the viewport bottom above this drawer, and the
+		footer is pinned (only the collection list scrolls), so end the drawer at
+		the top of the nav or the nav covers the footer user row.
+	*/
+	:global(body.has-bottom-nav) .sidebar.mobile {
+		height: calc(100vh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
+		height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
+	}
 	.sidebar.mobile.collapsed {
 		box-shadow: none;
 	}
@@ -1079,17 +1088,22 @@
 		min-height: 0;
 	}
 	/* When the nav overflows (audit C116: at 1440x900 it overflowed right
-	   after the Agent header, which then read as an empty section), a fade
-	   sticks to its bottom edge to say there is more below. When it does not
-	   overflow, the fade sits after the last row and covers nothing. */
+	   after the Agent header, which then read as an empty section), a short
+	   fade sticks to its bottom edge to say there is more below. It is 12px
+	   tall and only partly opaque (70% of --bg-secondary at its bottom), so
+	   the row the scroll edge cuts stays legible through it: a fully opaque
+	   fade painted over that label and made the row look covered by the
+	   button below (BUG-5064). When the nav does not overflow, or is scrolled
+	   to the end, the fade sits in the space after the last row and covers
+	   nothing. */
 	.collection-nav::after {
 		content: '';
 		position: sticky;
 		bottom: 0;
 		flex-shrink: 0;
-		height: 20px;
-		margin-top: -8px;
+		height: 12px;
 		background: linear-gradient(to bottom, transparent, var(--bg-secondary));
+		opacity: 0.7;
 		pointer-events: none;
 	}
 	.section-header {

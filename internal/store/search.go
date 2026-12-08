@@ -765,8 +765,8 @@ func sanitizeFTSQuery(q string) string {
 	return strings.Join(tokens, " ")
 }
 
-// maxFTSPrefixBytes is the smallest operand, in bytes, that a Postgres
-// tsquery refuses.
+// maxFTSPrefixBytes is the exclusive byte bound for every Postgres tsquery
+// operand (whole words and prefixes), including its lowercased form.
 const maxFTSPrefixBytes = 2047
 
 // splitFTSPrefix separates the final alphanumeric part from the whole-word
@@ -787,14 +787,32 @@ func splitFTSPrefix(q string) (head, part string) {
 		return "", ""
 	}
 	part = parts[len(parts)-1]
-	// Postgres rejects a tsquery operand of maxFTSPrefixBytes or more with
-	// an error, and never indexes a word that long, so such a prefix could
-	// match nothing. Both engines skip it to keep their behaviour the same.
-	if utf8.RuneCountInString(part) < 2 || len(part) >= maxFTSPrefixBytes {
+	// Postgres rejects a tsquery operand of maxFTSPrefixBytes or more,
+	// including in its lowercased form, and never indexes a word that long,
+	// so such a prefix could match nothing. Both engines skip it to keep
+	// their behaviour the same.
+	if utf8.RuneCountInString(part) < 2 || len(part) >= maxFTSPrefixBytes || len(strings.ToLower(part)) >= maxFTSPrefixBytes {
 		return "", ""
 	}
 	head = strings.Join(append(words[:len(words)-1], parts[:len(parts)-1]...), " ")
 	return head, part
+}
+
+// dropOverlongFTSWords removes words that cannot fit in a Postgres tsquery,
+// preserving the original whitespace when no word is dropped.
+func dropOverlongFTSWords(q string) string {
+	words := strings.Fields(q)
+	kept := words[:0]
+	for _, word := range words {
+		if len(word) >= maxFTSPrefixBytes || len(strings.ToLower(word)) >= maxFTSPrefixBytes {
+			continue
+		}
+		kept = append(kept, word)
+	}
+	if len(kept) == len(words) {
+		return q
+	}
+	return strings.Join(kept, " ")
 }
 
 // sanitizePGFTSQuery returns a copy of q with hyphens replaced by spaces.

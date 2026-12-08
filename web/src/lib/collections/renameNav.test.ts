@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
+	createRenameHealGate,
 	resolveRenameNavTarget,
 	resolveSyncRenameTarget,
 	type RenameNavInput,
@@ -184,5 +185,143 @@ describe('resolveSyncRenameTarget', () => {
 	it('empty collections list: treated as dead-slug + missing id → skip (not a heal)', () => {
 		// A failed/empty list must never navigate anywhere.
 		expect(resolveSyncRenameTarget(syncInput({ collections: [] }))).toBeNull();
+	});
+
+	// BUG-5060: a heal that adopted the renamed snapshot (slug = new) and then did
+	// not commit leaves the route on the dead from-slug. The caller records the
+	// slug that heal was renamed FROM and passes it while the route is still there.
+	it('heals a route left on the from-slug after a heal adopted the renamed snapshot and did not commit', () => {
+		expect(
+			resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: 'old' })),
+		).toBe('new');
+	});
+
+	it('PIN: without the from-slug the same strand is skipped (the slug check is not loosened)', () => {
+		expect(resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old' }))).toBeNull();
+		expect(
+			resolveSyncRenameTarget(syncInput({ loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: null })),
+		).toBeNull();
+	});
+
+	it('PIN: a from-slug that is not the route admits nothing (a navigation to another dead slug is not bounced back)', () => {
+		expect(
+			resolveSyncRenameTarget(
+				syncInput({ loadedCollectionSlug: 'new', routeSlug: 'other-dead', renamedFromSlug: 'old' }),
+			),
+		).toBeNull();
+	});
+
+	it('PIN: the from-slug relaxes only the snapshot check; every other skip still holds', () => {
+		const stranded = { loadedCollectionSlug: 'new', routeSlug: 'old', renamedFromSlug: 'old' };
+		// Reused slug: the route slug is live again under another collection.
+		expect(
+			resolveSyncRenameTarget(
+				syncInput({ ...stranded, collections: [{ id: 'id-2', slug: 'old' }, { id: 'id-1', slug: 'new' }] }),
+			),
+		).toBeNull();
+		// Deleted: the id is gone.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, collections: [{ id: 'id-9', slug: 'x' }] }))).toBeNull();
+		// A rename goto to another slug is in flight.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, renameNav: 'elsewhere' }))).toBeNull();
+		// Nothing loaded.
+		expect(resolveSyncRenameTarget(syncInput({ ...stranded, collectionId: null }))).toBeNull();
+	});
+});
+
+describe('createRenameHealGate (BUG-4378)', () => {
+	function deferred<T>() {
+		let resolve!: (v: T) => void;
+		let reject!: (e: unknown) => void;
+		const promise = new Promise<T>((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		return { promise, resolve, reject };
+	}
+
+	it('holds nothing while no heal is in flight', () => {
+		expect(createRenameHealGate().hold(() => {})).toBe(false);
+	});
+
+	it('holds a write during a heal and runs the LAST one once, with the slug the heal committed to', async () => {
+		const gate = createRenameHealGate();
+		const nav = deferred<boolean>();
+		const tracked = gate.track('jobs', nav.promise);
+		const first = vi.fn();
+		const last = vi.fn();
+		expect(gate.hold(first)).toBe(true);
+		expect(gate.hold(last)).toBe(true);
+		nav.resolve(true);
+		await expect(tracked).resolves.toBe(true);
+		expect(first).not.toHaveBeenCalled();
+		expect(last).toHaveBeenCalledOnce();
+		expect(last).toHaveBeenCalledWith('jobs');
+		expect(gate.hold(() => {}), 'released after the heal settled').toBe(false);
+	});
+
+	it('a heal that did not commit (a guard cancelled it) still releases the write, with null', async () => {
+		const gate = createRenameHealGate();
+		const nav = deferred<boolean>();
+		void gate.track('jobs', nav.promise);
+		const run = vi.fn();
+		gate.hold(run);
+		nav.resolve(false);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(run).toHaveBeenCalledWith(null);
+	});
+
+	it('a rejected heal releases the write too, and the rejection passes through', async () => {
+		const gate = createRenameHealGate();
+		const nav = deferred<boolean>();
+		const tracked = gate.track('jobs', nav.promise);
+		const run = vi.fn();
+		gate.hold(run);
+		nav.reject(new Error('boom'));
+		await expect(tracked).rejects.toThrow('boom');
+		expect(run).toHaveBeenCalledWith(null);
+	});
+
+	it('only the latest heal releases: an older one settling leaves the write held', async () => {
+		const gate = createRenameHealGate();
+		const older = deferred<boolean>();
+		const newer = deferred<boolean>();
+		const olderTracked = gate.track('b', older.promise);
+		const newerTracked = gate.track('c', newer.promise);
+		const run = vi.fn();
+		gate.hold(run);
+		older.resolve(false);
+		await olderTracked;
+		expect(run).not.toHaveBeenCalled();
+		newer.resolve(true);
+		await newerTracked;
+		expect(run).toHaveBeenCalledWith('c');
+	});
+
+	it('a throwing write does not turn the heal outcome into a rejection', async () => {
+		const gate = createRenameHealGate();
+		const nav = deferred<boolean>();
+		const tracked = gate.track('jobs', nav.promise);
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		gate.hold(() => {
+			throw new Error('write');
+		});
+		nav.resolve(true);
+		await expect(tracked).resolves.toBe(true);
+		expect(err).toHaveBeenCalled();
+		err.mockRestore();
+	});
+
+	it('reset forgets the heal and drops the held write', async () => {
+		const gate = createRenameHealGate();
+		const nav = deferred<boolean>();
+		const tracked = gate.track('jobs', nav.promise);
+		const run = vi.fn();
+		gate.hold(run);
+		gate.reset();
+		expect(gate.hold(() => {})).toBe(false);
+		nav.resolve(true);
+		await tracked;
+		expect(run).not.toHaveBeenCalled();
 	});
 });

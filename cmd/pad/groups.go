@@ -136,6 +136,7 @@ func itemCmd() *cobra.Command {
 		itemOpenCmd(),
 		updateCmd(),
 		itemPatchCmd(),
+		itemRedactCmd(),
 		historyCmd(),
 		deleteCmd(),
 		restoreCmd(),

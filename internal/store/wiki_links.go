@@ -99,7 +99,7 @@ func (s *Store) replaceWikiLinksScoped(tx *sql.Tx, sourceItemID, workspaceID, co
 	// Same caching story for title resolution — a doc mentioning
 	// `[[Project Goals]]` six times only hits the DB once. Key is
 	// the verbatim target_title (case-preserved) because
-	// resolveTitleTx already collapses case at SQL time via LOWER();
+	// resolveTitleTx already collapses case at SQL time via LowerText;
 	// caching by lowercase would also work but slightly mismatches
 	// the verbatim-storage contract that the rename hook relies on.
 	resolvedTitles := map[string]sql.NullString{}
@@ -433,15 +433,10 @@ func resolveRefTx(tx *sql.Tx, s *Store, workspaceID, prefix string, number int, 
 // future broken-links report uses them and the rename hook can
 // flip them to resolved as items appear / get renamed.
 //
-// LOWER() is portable across SQLite and Postgres for ASCII case
-// folding. For non-ASCII titles both engines fall back to bytewise
-// behavior — matching the renderer's `.toLowerCase()`, which is
-// also locale-naive (JS default-locale toLowerCase on the V8
-// runtime in production targets is effectively ASCII for our
-// data). If a future requirement demands Unicode-aware folding,
-// it lands as a single helper change here + a matching renderer
-// fix; the cross-engine baseline doesn't pretend to do more than
-// it does.
+// Titles compare through Dialect.LowerText, which folds Unicode on
+// both engines (SQLite's built-in LOWER folds ASCII only), so a
+// non-ASCII case variant resolves here exactly as it does in
+// resolveBrokenTitleLinks and in the renderer's `.toLowerCase()`.
 func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkScope) sql.NullString {
 	// Stage 1: full-key exact match. LIMIT 1 because the renderer
 	// uses Array.find() (first match wins) — we mirror that
@@ -452,7 +447,7 @@ func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkS
 		SELECT id FROM items
 		WHERE workspace_id = ?
 		  AND deleted_at IS NULL
-		  AND LOWER(title) = LOWER(?)`+restrict+`
+		  AND `+s.dialect.LowerText("title")+` = `+s.dialect.LowerText("?")+``+restrict+`
 		LIMIT 1
 	`), append([]any{workspaceID, title}, scopeArgs...)...).Scan(&id)
 	if err == nil {
@@ -484,7 +479,7 @@ func resolveTitleTx(tx *sql.Tx, s *Store, workspaceID, title string, scope linkS
 		WHERE i.workspace_id = ?
 		  AND c.slug = ?
 		  AND i.deleted_at IS NULL
-		  AND LOWER(i.title) = LOWER(?)`+restrictI+`
+		  AND `+s.dialect.LowerText("i.title")+` = `+s.dialect.LowerText("?")+``+restrictI+`
 		LIMIT 1
 	`), append([]any{workspaceID, collSlug, titleRest}, scopeArgs...)...).Scan(&id)
 	if err != nil {
@@ -984,7 +979,7 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 		WHERE target_kind = 'title'
 		  AND target_workspace_id IS NULL
 		  AND `+brokenPredicate+`
-		  AND LOWER(target_title) = ?
+		  AND `+s.dialect.LowerText("target_title")+` = ?
 		  AND source_item_id IN (
 		      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 		  )
@@ -999,7 +994,7 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 		WHERE target_kind = 'title'
 		  AND target_workspace_id IS NULL
 		  AND `+brokenPredicate+`
-		  AND LOWER(target_title) = ?
+		  AND `+s.dialect.LowerText("target_title")+` = ?
 		  AND source_item_id IN (
 		      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 		  )
@@ -1032,14 +1027,14 @@ func (s *Store) resolveBrokenTitleLinks(tx *sql.Tx, itemID, workspaceID, collSlu
 			  AND target_workspace_id IS NULL
 			  AND target_item_id IS NOT NULL
 			  AND target_item_id != ?
-			  AND LOWER(target_title) = ?
+			  AND `+s.dialect.LowerText("target_title")+` = ?
 			  AND source_item_id IN (
 			      SELECT id FROM items WHERE workspace_id = ? AND deleted_at IS NULL
 			  )
 			  AND EXISTS (
 			      SELECT 1 FROM items t
 			      WHERE t.id = item_wiki_links.target_item_id
-			        AND LOWER(t.title) != ?
+			        AND `+s.dialect.LowerText("t.title")+` != ?
 			  )
 		`), itemID, itemID, plainTitleNorm, workspaceID, plainTitleNorm); err != nil {
 			return fmt.Errorf("retarget qualified-fallback to literal: %w", err)

@@ -68,3 +68,60 @@ describe('NeedsRow pane open', () => {
 		expect(screen.getByText('Fix the thing')).toBeTruthy();
 	});
 });
+
+// TASK-5031: a mention row says who mentioned the viewer and links to the comment.
+const mentionRow = (opts: { path?: string; by?: string; mentions?: number; id?: string } = {}): Row => {
+	const id = opts.id ?? 'c-1';
+	const n = opts.mentions ?? 1;
+	return {
+		...row(opts.path ?? '/dave/northwind/tasks/fix-the-thing'),
+		why: { rule: 'mentioned', text: 'You were @-mentioned and have not replied.', comment_id: id, ...(opts.by ? { by: opts.by } : {}) },
+		because: Array.from({ length: n }, (_, i) => ({ kind: 'mention', at: '2026-11-12T10:00:00Z', comment_id: i ? `c-${i + 1}` : id })),
+		waiting_on: { kind: 'person', rule: 'mentioned' }
+	};
+};
+const why = (c: HTMLElement) => c.querySelector('.why')?.textContent ?? '';
+
+describe('NeedsRow mention link', () => {
+	it('names who mentioned the viewer and links to the comment', () => {
+		const { container } = mount({}, mentionRow({ by: 'Bea Smith', id: 'c 1/x' }));
+		expect(why(container)).toBe('Mentioned by Bea Smith in a comment');
+		const link = screen.getByRole('link', { name: 'Open the comment mentioning you on TASK-7' });
+		expect(link).toHaveTextContent('a comment');
+		expect(link).toHaveAttribute('href', '/dave/northwind/tasks/fix-the-thing?comment=c%201%2Fx');
+		expect(container.querySelector('.why bdi')?.textContent).toBe('Bea Smith');
+	});
+
+	it('counts the other open mentions', () => {
+		const { container } = mount({}, mentionRow({ by: 'Bea', mentions: 3 }));
+		expect(why(container)).toBe('Mentioned by Bea in a comment (+2 more)');
+	});
+
+	it('no by: "Mentioned in a comment"', () => {
+		const { container } = mount({}, mentionRow());
+		expect(why(container)).toBe('Mentioned in a comment');
+		expect(screen.getByRole('link', { name: /Open the comment/ })).toBeTruthy();
+	});
+
+	it('an empty path: the same text, no link', () => {
+		const { container } = mount({}, mentionRow({ path: '', by: 'Bea' }));
+		expect(why(container)).toBe('Mentioned by Bea in a comment');
+		expect(screen.queryByRole('link')).toBeNull();
+	});
+
+	it('another rule renders exactly as before', () => {
+		const r: Row = { ...row(), why: { rule: 'assigned', text: 'Assigned to you', by: 'Bea' }, because: [{ kind: 'mention', at: '2026-11-12T10:00:00Z', comment_id: 'c-9' }] };
+		const { container } = mount({}, r);
+		expect(why(container)).toBe('Assigned to you (Bea)');
+		expect(container.querySelector('.why-link')).toBeNull();
+	});
+
+	it('a click on the comment link is not intercepted by onopenitem', () => {
+		const seen = trapNavigation();
+		const onopenitem = vi.fn();
+		mount({ onopenitem }, mentionRow({ by: 'Bea' }));
+		click(screen.getByRole('link', { name: /Open the comment/ }));
+		expect(seen).toEqual([false]);
+		expect(onopenitem).not.toHaveBeenCalled();
+	});
+});

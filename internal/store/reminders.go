@@ -154,7 +154,7 @@ func (s *Store) CreateReminderWithReuse(workspaceID, itemID, remindAt string) (*
 	if err != nil {
 		return nil, false, err
 	}
-	options := &scheduleCreateOptions{AllowPastSingleOccurrence: true, ReuseEndedSimple: true}
+	options := &scheduleCreateOptions{AllowPastSingleOccurrence: true, ReuseEndedSimple: true, RefuseClosed: true}
 	_, err = s.createScheduleRolesOptionsAt(workspaceID, itemID, models.ScheduleCreate{
 		Dtstart: at[:len(at)-1], Tz: "UTC", Anchor: "calendar", Audience: "both",
 	}, &scheduleRoles{Origin: "native"}, time.Now(), options)

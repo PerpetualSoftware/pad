@@ -286,8 +286,13 @@ test.describe('item attachment strip', () => {
 		await confirmMenu.getByRole('menuitem', { name: 'Delete file' }).click();
 
 		await expect(page.locator(TILE)).toHaveCount(0);
-		// ...and the strip disappears entirely once empty.
-		await expect(page.locator(STRIP)).toHaveCount(0);
+		// ...and, with no live files left, the strip holds only the restore
+		// disclosure for the file just deleted (TASK-5025). An item that never
+		// had a file still renders no strip (asserted above, before the drop).
+		await expect(page.locator(STRIP)).toHaveCount(1);
+		await expect(
+			page.locator(STRIP).getByRole('button', { name: '1 deleted', exact: true })
+		).toBeVisible();
 
 		// The editor's inline image degrades to the missing placeholder without
 		// a reload — the deletion bus reaching the live NodeView.

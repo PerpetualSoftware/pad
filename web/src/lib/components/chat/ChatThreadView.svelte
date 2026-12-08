@@ -17,6 +17,7 @@
 	import { canDeleteMessage } from '$lib/chat/deletePolicy';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import type { ChatMessage } from '$lib/types';
 
 	// The thread (TASK-4044 PR 3a and 3b, decisions 4cf4d4b9 and 2de240d9). The
@@ -64,6 +65,32 @@
 			void thread.open(target);
 		});
 	});
+
+	// A desktop reader can type at once (TASK-5030): the composer takes focus once
+	// per opened conversation, when its window is ready and the composer is there.
+	// Never on a coarse primary pointer (a phone or tablet keyboard would cover the
+	// thread), nor while the host is covered by another overlay. Declared after the
+	// load effect, which marks a new conversation loading before this one reads it.
+	// A plain `let`, so later renders and new messages leave focus where it is.
+	let focusedFor: number | null = null;
+	$effect(() => {
+		const target = n;
+		const c = composer;
+		if (target === null || !c || !active || thread.status !== 'ready' || viewport.isCoarsePointer) return;
+		if (target === focusedFor) return;
+		focusedFor = target;
+		void tick().then(() => {
+			if (focusIsFree()) composer?.focus();
+		});
+	});
+
+	// Like the host's own rule: focus that fell to <body> (the clicked link is gone)
+	// or sits in this Chat host may move in; focus the reader put elsewhere stays.
+	function focusIsFree(): boolean {
+		const at = document.activeElement;
+		if (!at || at === document.body || !at.isConnected) return true;
+		return !!scroller?.closest('[data-chat-host]')?.contains(at);
+	}
 
 	// First paint of a window: at the "N new" divider when there is one, else the end.
 	$effect(() => {

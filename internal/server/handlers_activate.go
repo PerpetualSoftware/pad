@@ -81,19 +81,32 @@ func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	blocked := s.emailUnverifiedBlocked(user)
 	var body agentClaimBody
 	if err := decodeJSON(r, &body); err != nil {
+		if blocked {
+			writeEmailNotVerified(w)
+			return
+		}
 		writeActivationNotFound(w)
 		return
 	}
 
 	if body.Code.IsZero() == body.ClaimToken.IsZero() {
+		if blocked {
+			writeEmailNotVerified(w)
+			return
+		}
 		writeActivationNotFound(w)
 		return
 	}
 	code := store.NormaliseUserCode(body.Code.Reveal())
 	if !body.ClaimToken.IsZero() || len(code) == 12 {
 		if r.URL.Path != "/api/v1/activate/lookup" {
+			if blocked {
+				writeEmailNotVerified(w)
+				return
+			}
 			writeActivationNotFound(w)
 			return
 		}
@@ -106,6 +119,10 @@ func (s *Server) handleActivate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.lookupAgentClaim(w, hash, byCode)
+		return
+	}
+	if blocked {
+		writeEmailNotVerified(w)
 		return
 	}
 

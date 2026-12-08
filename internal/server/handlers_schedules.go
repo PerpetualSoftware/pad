@@ -147,15 +147,23 @@ func writeScheduleRequired(w http.ResponseWriter, field string) {
 		map[string]interface{}{"field": field, "code": "required"})
 }
 
+// itemClosedMessage answers a new schedule on a closed item (BUG-5062).
+const itemClosedMessage = "The item is closed, so a reminder or schedule on it would never fire or appear on the agenda. " +
+	"Reopen the item first."
+
 // writeScheduleError maps a store error from a schedule write onto the API and
 // reports whether it handled err. Nothing is persisted on any of these.
 func writeScheduleError(w http.ResponseWriter, err error) bool {
 	var mal *schedule.MalformedError
 	var capErr *schedule.CapError
 	var fld *store.ScheduleFieldError
+	var closed *store.ErrItemClosed
 	switch {
 	case err == nil:
 		return false
+	case errors.As(err, &closed):
+		writeError2(w, http.StatusConflict, "item_closed", itemClosedMessage,
+			map[string]interface{}{"done_field": closed.DoneField, "item_status": closed.ItemStatus})
 	case errors.As(err, &mal):
 		writeError2(w, http.StatusBadRequest, "validation_error", mal.Error(),
 			map[string]interface{}{"code": string(mal.Code), "part": mal.Part, "value": mal.Value})

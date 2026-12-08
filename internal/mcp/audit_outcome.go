@@ -36,18 +36,35 @@ func recordToolOutcome(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 }
 
 // recordJSONRPCError is the OnError hook that records a JSON-RPC error
-// response (BUG-3879). mcp-go refuses an unknown tool, and
-// answers a missing resource or prompt, before the tool-handler middleware
-// is applied, with a JSON-RPC error inside a 200. A tool handler's own Go
-// error reaches this hook too, after recordToolOutcome has recorded it;
-// the sink keeps the first, so the row is unchanged. None of these is a
-// refusal, so every code here audits as error. It fires for every method,
-// not only tools/call: a failed initialize or tools/list did not succeed
-// either (BUG-3879). It does NOT see a message mcp-go
-// rejects before dispatching it to a method (an unknown method, a bad
-// jsonrpc version, a failed request-init): those still audit as ok, and no
-// tool runs on them.
+// response (BUG-3879, BUG-3894). mcp-go refuses an unknown tool, answers a
+// missing resource or prompt, and turns any resource handler's Go error into a
+// JSON-RPC error inside a 200 without running the tool-handler middleware. A
+// tool handler's own Go error reaches this hook too, after recordToolOutcome
+// has recorded it; the sink keeps the first (unless a refusal outranks a plain
+// error). When the wrapped error is an inner 401/403/429 resource response
+// (*resourceUpstreamError) or a pre-dispatch token-scope refusal
+// (*tokenScopeDeniedError), it is classified through the same path as a tool
+// call so refusals audit as denied with their structured code[:reason]; every
+// other JSON-RPC error audits as error. It fires for every method, not only
+// tools/call: a failed initialize or tools/list did not succeed either
+// (BUG-3879). It does NOT see a message mcp-go rejects before dispatching it
+// to a method (an unknown method, a bad jsonrpc version, a failed
+// request-init): those still audit as ok, and no tool runs on them.
 func recordJSONRPCError(ctx context.Context, _ any, _ mcp.MCPMethod, _ any, err error) {
+	var upstreamErr *resourceUpstreamError
+	if errors.As(err, &upstreamErr) {
+		if res := classifyHTTPRefusal("resources/read", upstreamErr.Route, upstreamErr.Status, upstreamErr.Body); res != nil {
+			code, reason := toolErrorCode(res)
+			padserver.RecordMCPToolOutcome(ctx, code, reason)
+			return
+		}
+	}
+	var scopeErr *tokenScopeDeniedError
+	if errors.As(err, &scopeErr) {
+		code, reason := toolErrorCode(NewErrorResult(tokenScopeDeniedPayload("resources/read", scopeErr)))
+		padserver.RecordMCPToolOutcome(ctx, code, reason)
+		return
+	}
 	code := "jsonrpc_error"
 	switch {
 	case errors.Is(err, server.ErrToolNotFound):

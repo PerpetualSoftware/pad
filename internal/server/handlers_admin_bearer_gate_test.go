@@ -192,7 +192,7 @@ func TestComputeSSEVisibility_AdminBearer_GetsFilter(t *testing.T) {
 
 // TestAuthorizeCollabAccess_AdminBearer_DeniedOnNonMember pins the
 // WebSocket-collab entry gate. Bearer-admin on a non-member workspace's
-// item → forbidden. Cookie-admin → allowed (web UI preserves the
+// item → item not found. Cookie-admin → allowed (web UI preserves the
 // global-admin affordance).
 func TestAuthorizeCollabAccess_AdminBearer_DeniedOnNonMember(t *testing.T) {
 	t.Parallel()
@@ -241,7 +241,7 @@ func TestAuthorizeCollabAccess_AdminBearer_DeniedOnNonMember(t *testing.T) {
 		t.Error("cookie-session admin should be admitted with write access (canWrite=true)")
 	}
 
-	// Bearer admin — bypass suppressed, no membership → 403.
+	// Bearer admin — bypass suppressed, no membership → item 404.
 	_, err = srv.authorizeCollabAccess(
 		mkAdminBearerReq(t, "/api/v1/collab/"+item.ID, admin), item,
 	)
@@ -250,7 +250,7 @@ func TestAuthorizeCollabAccess_AdminBearer_DeniedOnNonMember(t *testing.T) {
 	}
 	if se, ok := err.(*statusError); !ok {
 		t.Errorf("expected *statusError, got %T: %v", err, err)
-	} else if se.code != http.StatusForbidden {
-		t.Errorf("expected 403, got %d (msg=%s)", se.code, se.Error())
+	} else if se.code != http.StatusNotFound {
+		t.Errorf("expected 404, got %d (msg=%s)", se.code, se.Error())
 	}
 }

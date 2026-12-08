@@ -3,6 +3,8 @@ package watchevents
 import (
 	"testing"
 	"time"
+
+	"github.com/PerpetualSoftware/pad/internal/idspace"
 )
 
 // BUG-2741: Close cancels the receive loop's context AND closes its pubsub,
@@ -49,8 +51,9 @@ func TestBUG2741_FanOutFromRedisAfterCloseRecordsNothing(t *testing.T) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.epoch != "1" || b.lastAppendedID != 1 {
-		t.Fatalf("a frame after Close rewrote the bus: epoch %q lastAppendedID %d, want 1 / 1", b.epoch, b.lastAppendedID)
+	wantID := idspace.ComposeRedisID(1, 1)
+	if b.epoch != "1" || b.lastAppendedID != wantID {
+		t.Fatalf("a frame after Close rewrote the bus: epoch %q lastAppendedID %d, want 1 / %d", b.epoch, b.lastAppendedID, wantID)
 	}
 }
 

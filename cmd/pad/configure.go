@@ -337,6 +337,17 @@ func promptForValue(label, defaultValue string) (string, error) {
 	return value, nil
 }
 
+func configureValuesForBaseURL(base string) (configureValues, error) {
+	normalized, err := normalizeBaseURL(base)
+	if err != nil {
+		return configureValues{}, err
+	}
+	if normalized == strings.TrimRight(config.CloudBaseURL, "/") {
+		return configureValues{Mode: config.ModeCloud}, nil
+	}
+	return configureValues{Mode: config.ModeRemote, URL: normalized}, nil
+}
+
 func normalizeBaseURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

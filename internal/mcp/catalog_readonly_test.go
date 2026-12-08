@@ -1117,6 +1117,7 @@ func liveCmdhelpDoc(t *testing.T) *cmdhelp.Document {
 					"category":   {Type: "string"},
 					"collection": {Type: "string"},
 					"attached":   {Type: "bool"},
+					"deleted":    {Type: "bool"},
 					"unattached": {Type: "bool"},
 					"sort":       {Type: "string"},
 					"limit":      {Type: "int"},

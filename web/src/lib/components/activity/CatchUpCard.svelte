@@ -165,8 +165,10 @@
 		return `${changes} ${changes === 1 ? 'change' : 'changes'} across ${items} ${items === 1 ? 'item' : 'items'}`;
 	}
 
+	// A comments line opens the item at the comment it shows (TASK-5067).
 	function itemHref(line: CatchUpLine): string {
-		return `/${username}/${wsSlug}/${line.collection}/${line.ref}`;
+		const path = `/${username}/${wsSlug}/${line.collection}/${line.ref}`;
+		return line.comment_id ? `${path}?comment=${encodeURIComponent(line.comment_id)}` : path;
 	}
 </script>
 

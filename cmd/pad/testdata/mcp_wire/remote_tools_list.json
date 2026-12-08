@@ -7,7 +7,7 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Attachment metadata, delete and restore.\n\nActions:\n  list  — List attachments in the workspace with optional filters.\n    Required: workspace.\n    Optional: item (ref/slug), category, collection (collection UUID, not slug), attached, unattached, sort, limit, offset. (attached / unattached are mutually exclusive; item and unattached are mutually exclusive.)\n  show  — Inspect one attachment's metadata (MIME, size, filename, ETag, last-modified) via a HEAD request — no bytes transferred.\n    Required: workspace, attachment_id.\n    Optional: variant (thumb-sm | thumb-md).\n  delete  — Delete an attachment and its thumbnails. Recoverable with restore until the restore window closes: the orphan GC grace (30 days by default) less 15 minutes.\n    Required: workspace, attachment_id. A thumbnail id is refused: delete the original.\n  restore — Undo a delete. Returns the attachment; one that is not deleted is returned unchanged. Refused as attachment_expired (details.restore_window_seconds) past the window, and as plan_limit_exceeded when it no longer fits the storage limit.\n    Required: workspace, attachment_id.\n\nUpload, download and raw bytes are CLI-only; fetch bytes from the\nattachment URL.",
+      "description": "Attachment metadata, delete and restore.\n\nActions:\n  list  — List attachments in the workspace with optional filters.\n    Required: workspace.\n    Optional: item (ref/slug), category, collection (collection UUID, not slug), attached, unattached, deleted, sort, limit, offset. deleted lists attachments inside the restore window; also accepts sort=deleted_at|deleted_at_desc (default deleted_at_desc). (attached / unattached are mutually exclusive; item and unattached are mutually exclusive.)\n  show  — Inspect one attachment's metadata (MIME, size, filename, ETag, last-modified) via a HEAD request — no bytes transferred.\n    Required: workspace, attachment_id.\n    Optional: variant (thumb-sm | thumb-md).\n  delete  — Delete an attachment and its thumbnails. Recoverable with restore until the restore window closes: the orphan GC grace (30 days by default) less 15 minutes.\n    Required: workspace, attachment_id. A thumbnail id is refused: delete the original.\n  restore — Undo a delete. Returns the attachment; one that is not deleted is returned unchanged. Refused as attachment_expired (details.restore_window_seconds) past the window, and as plan_limit_exceeded when it no longer fits the storage limit.\n    Required: workspace, attachment_id.\n\nUpload, download and raw bytes are CLI-only; fetch bytes from the\nattachment URL.",
       "inputSchema": {
         "properties": {
           "action": {
@@ -35,6 +35,10 @@
           "collection": {
             "description": "Filter to attachments on items in this collection, by collection UUID (NOT slug — the value is matched against the raw collection_id). Optional for action=list.",
             "type": "string"
+          },
+          "deleted": {
+            "description": "List deleted attachments still inside the restore window instead of live ones (each row carries deleted_at, can_restore, restore_blocked_reason, restore_until, purge_at). Optional for action=list. Combine with the other list filters; restore one with action=restore.",
+            "type": "boolean"
           },
           "item": {
             "description": "Filter to attachments on this item ref (e.g. TASK-5) or slug. Optional for action=list. Resolved to a UUID before querying.",

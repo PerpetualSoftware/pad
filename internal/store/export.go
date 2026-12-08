@@ -824,11 +824,15 @@ const (
 )
 
 func (s *Store) importWorkspace(data *models.WorkspaceExport, newName string, ownerID string, source string, report *ImportReport, opts ...MintOption) (*models.Workspace, error) {
+	// Both refusals are about the bundle the caller supplied, so they are
+	// validation errors: the doors answer them as a 400 the caller can act
+	// on, never as a server fault a client would retry.
 	if data.Version < models.WorkspaceExportVersion1 || data.Version > models.WorkspaceExportVersion {
-		return nil, fmt.Errorf("unsupported export version: %d", data.Version)
+		return nil, invalidf("unsupported export version: %d (this server imports versions %d to %d)",
+			data.Version, models.WorkspaceExportVersion1, models.WorkspaceExportVersion)
 	}
 	if data.Version == models.WorkspaceExportVersion1 && data.HasV2ScheduleMembers() {
-		return nil, fmt.Errorf("export version 1 contains version 2 schedule members")
+		return nil, invalidf("export version 1 contains version 2 schedule members")
 	}
 	// Links are a version 3 member: an older bundle that carries them was not
 	// written by an exporter that knew them, and is refused rather than read

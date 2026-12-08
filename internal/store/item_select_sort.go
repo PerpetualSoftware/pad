@@ -146,7 +146,7 @@ func optionRanks(f models.FieldDef) map[string]int {
 // orderBy is the ORDER BY term for key: group (known 0, unknown 1, no value
 // 2) ascending in both directions, then the rank in dir, then the raw value.
 func (r selectSortRank) orderBy(d Dialect, key, dir string) (string, []any) {
-	text := "LOWER(" + d.JSONFieldText("i.fields", key) + ")"
+	text := d.LowerText(d.JSONFieldText("i.fields", key))
 	var args []any
 	var group, rank strings.Builder
 	group.WriteString("(CASE WHEN " + text + " IS NULL OR " + text + " = '' THEN 2")

@@ -114,6 +114,8 @@ describe('BUG-3850: a send after the base flags it stale', () => {
 		expect(applyDraftEdits('p1\n\nA U1', draftEdits(d.baseBody, d.markdown)!)).toBe('p1\n\nA U1 U2 U1');
 		expect(d.baseStale).toBe(true);
 		expect(restoreEdits(d)).toBeNull();
+		// TASK-3855: with the live body read, restore sends only what is missing.
+		expect(applyDraftEdits('p1\n\nA U1', restoreEdits(d, 'p1\n\nA U1')!)).toBe('p1\n\nA U1 U2');
 	});
 
 	it('own new paragraph at the end: flagged, so restore takes the conflict path', () => {
@@ -125,6 +127,7 @@ describe('BUG-3850: a send after the base flags it stale', () => {
 		expect(applyDraftEdits('p1\n\nA\n\nU1', draftEdits(d.baseBody, d.markdown)!)).toBe('p1\n\nA\n\nU1\n\nU2\n\nU1');
 		expect(d.baseStale).toBe(true);
 		expect(restoreEdits(d)).toBeNull();
+		expect(applyDraftEdits('p1\n\nA\n\nU1', restoreEdits(d, 'p1\n\nA\n\nU1')!)).toBe('p1\n\nA\n\nU1\n\nU2');
 	});
 
 	it('applier patch text landed: the applier\'s transaction is sent like typing, so the base is flagged', () => {
@@ -138,6 +141,9 @@ describe('BUG-3850: a send after the base flags it stale', () => {
 		expect(applyDraftEdits('p1\n\nA X', draftEdits(d.baseBody, d.markdown)!)).toBe('p1\n\nA X U X');
 		expect(d.baseStale).toBe(true);
 		expect(restoreEdits(d)).toBeNull();
+		expect(applyDraftEdits('p1\n\nA X', restoreEdits(d, 'p1\n\nA X')!)).toBe('p1\n\nA X U');
+		// The live body is the editor's own document, which holds the draft: nothing to send.
+		expect(restoreEdits(d, md(h.editor))).toEqual([]);
 	});
 
 	it('applier whole-body request: setContent is sent like typing, so the base is flagged', () => {

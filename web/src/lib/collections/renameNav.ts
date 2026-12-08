@@ -101,6 +101,27 @@ export interface SyncRenameInput {
 	collections: Array<{ id: string; slug: string }>;
 	/** The synchronous pending-rename tracker (slug we last goto'd), or null. */
 	renameNav: string | null;
+	/**
+	 * BUG-5060: the slug a heal of THIS collection was renamed FROM, when that
+	 * heal adopted the renamed snapshot (so `loadedCollectionSlug` is already the
+	 * new slug) and its navigation did not commit, leaving the route on the dead
+	 * from-slug. Equal to `routeSlug`, it stands in for the snapshot check; any
+	 * other value (or none) admits nothing. The caller records it per heal and
+	 * passes it only while the snapshot is still that collection.
+	 */
+	renamedFromSlug?: string | null;
+}
+
+/**
+ * A heal that adopted the renamed snapshot and did not commit (BUG-5060): the
+ * collection it healed and the slug it left the route on. A heal site records
+ * it when its navigation settles without committing, clears it when a heal
+ * claims, and passes `from` as `renamedFromSlug` while the route and the
+ * snapshot are still those.
+ */
+export interface RenameHealStrand {
+	collectionId: string;
+	from: string;
 }
 
 /**
@@ -114,6 +135,9 @@ export interface SyncRenameInput {
  *     routeSlug`): mid-navigation the snapshot is briefly the previous
  *     collection's, and its id must not steer this route. The legitimate
  *     missed-SSE strand satisfies this — both slugs are the dead one.
+ *     Or the route is the slug a heal of this collection was renamed from
+ *     (`renamedFromSlug === routeSlug`): that heal adopted the renamed
+ *     snapshot and did not commit (BUG-5060).
  *   - No rename goto is already in flight (`renameNav` null or caught up to
  *     the route): the SSE / reorder-404 paths own their own navigation, and
  *     dueling gotos must not race.
@@ -125,12 +149,83 @@ export interface SyncRenameInput {
  *     means DELETED, not renamed — the not-found flows own that.
  */
 export function resolveSyncRenameTarget(input: SyncRenameInput): string | null {
-	const { collectionId, loadedCollectionSlug, routeSlug, collections, renameNav } = input;
+	const { collectionId, loadedCollectionSlug, routeSlug, collections, renameNav, renamedFromSlug } = input;
 	if (!collectionId) return null;
-	if (loadedCollectionSlug !== routeSlug) return null;
+	if (loadedCollectionSlug !== routeSlug && renamedFromSlug !== routeSlug) return null;
 	if (renameNav !== null && renameNav !== routeSlug) return null;
 	if (collections.some((c) => c.slug === routeSlug)) return null;
 	const fresh = collections.find((c) => c.id === collectionId);
 	if (!fresh || fresh.slug === routeSlug) return null;
 	return fresh.slug;
+}
+
+// --- Page writes during an in-flight heal (BUG-4378) ---
+//
+// A rename heal is a navigation to the new slug. Until it commits, the route
+// (and every URL the page builds from it) still names the DEAD slug, so a
+// page-owned URL write made in that window (a filter or search change) would
+// goto the dead slug and supersede the heal. The gate makes such a write wait:
+// the heal's navigation is tracked, a write made while it is in flight is held
+// (last write wins), and the held write runs once the heal settles, by any
+// path: committed, cancelled (a beforeNavigate guard), failed or rejected.
+// The write reads live state when it runs, so it lands on the new slug when
+// the heal committed and on the unchanged route when it did not; either way
+// the user's change is kept.
+
+export interface RenameHealGate {
+	/**
+	 * Track a heal navigation to `slug`; returns `nav` unchanged. A newer track
+	 * replaces the older one: only the latest heal releases the held write.
+	 */
+	track(slug: string, nav: Promise<boolean>): Promise<boolean>;
+	/**
+	 * Hold `run` while a heal is in flight: true when held (the caller returns),
+	 * false to run now. `run` receives the slug the heal committed to, or null
+	 * when it did not commit.
+	 */
+	hold(run: (committed: string | null) => void): boolean;
+	/** Forget the tracked heal and the held write without running it. */
+	reset(): void;
+}
+
+export function createRenameHealGate(): RenameHealGate {
+	let inFlight: { slug: string } | null = null;
+	let held: ((committed: string | null) => void) | null = null;
+	return {
+		track(slug, nav) {
+			const mark = { slug };
+			inFlight = mark;
+			const release = (ok: boolean) => {
+				if (inFlight !== mark) return;
+				inFlight = null;
+				const run = held;
+				held = null;
+				try {
+					run?.(ok ? slug : null);
+				} catch (e) {
+					// The heal's outcome stands; a failing write must not turn it into a rejection.
+					console.error('[renameNav] held write failed', e);
+				}
+			};
+			return nav.then(
+				(ok) => {
+					release(ok);
+					return ok;
+				},
+				(e) => {
+					release(false);
+					throw e;
+				}
+			);
+		},
+		hold(run) {
+			if (!inFlight) return false;
+			held = run;
+			return true;
+		},
+		reset() {
+			inFlight = null;
+			held = null;
+		},
+	};
 }

@@ -1,12 +1,17 @@
 package billing
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -139,6 +144,181 @@ func TestOfferCache_DropsDuplicateAndBadIntervalsButKeepsGoodOnes(t *testing.T) 
 	got := c.Current()
 	if !got.Available || len(got.Intervals) != 1 || got.Intervals[0].UnitAmount != 800 || got.TrialDays != 0 {
 		t.Fatalf("Current = %+v", got)
+	}
+}
+
+type offerWarning struct {
+	Level     string   `json:"level"`
+	Message   string   `json:"msg"`
+	Rejected  []string `json:"rejected"`
+	Accepted  []string `json:"accepted"`
+	Available *bool    `json:"available"`
+}
+
+// Tests capturing the default logger must not run in parallel.
+func captureOfferWarnings(t *testing.T) func() []offerWarning {
+	t.Helper()
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return func() []offerWarning {
+		t.Helper()
+		var warnings []offerWarning
+		decoder := json.NewDecoder(bytes.NewReader(buf.Bytes()))
+		for decoder.More() {
+			var record offerWarning
+			if err := decoder.Decode(&record); err != nil {
+				t.Fatalf("decode log: %v", err)
+			}
+			if record.Level == "WARN" {
+				warnings = append(warnings, record)
+			}
+		}
+		return warnings
+	}
+}
+
+func TestOfferCache_WarnsNamingEachRejectedInterval(t *testing.T) {
+	warnings := captureOfferWarnings(t)
+	c := NewOfferCache(fetchFunc(func(context.Context) (*BillingConfig, error) {
+		return &BillingConfig{Available: true, Intervals: []OfferInterval{
+			{Interval: "month", UnitAmount: 800, Currency: "usd"},
+			{Interval: "year", UnitAmount: 8000, Currency: "usd"},
+		}}, nil
+	}))
+	c.Refresh(context.Background())
+	if got := c.Current(); got.Available || len(got.Intervals) != 0 {
+		t.Fatalf("Current = %+v, want unavailable", got)
+	}
+	logs := warnings()
+	if len(logs) != 1 {
+		t.Fatalf("got %d warnings, want 1", len(logs))
+	}
+	want := []string{`interval "month" is not one checkout sells`, `interval "year" is not one checkout sells`}
+	if !slices.Equal(logs[0].Rejected, want) {
+		t.Errorf("rejected = %q, want %q", logs[0].Rejected, want)
+	}
+	if !slices.Equal(logs[0].Accepted, []string{"annual", "monthly"}) {
+		t.Errorf("accepted = %q, want [annual monthly]", logs[0].Accepted)
+	}
+	if logs[0].Available == nil || *logs[0].Available {
+		t.Errorf("warning must report available=false: %+v", logs[0])
+	}
+	if !strings.Contains(logs[0].Message, "billing is not offered") {
+		t.Errorf("warning must explain billing is not offered: %q", logs[0].Message)
+	}
+}
+
+func TestOfferCache_WarnsWhenSomeIntervalsAreDropped(t *testing.T) {
+	warnings := captureOfferWarnings(t)
+	c := NewOfferCache(fetchFunc(func(context.Context) (*BillingConfig, error) {
+		return &BillingConfig{Available: true, Intervals: []OfferInterval{
+			{Interval: "monthly", UnitAmount: 800, Currency: "usd"},
+			{Interval: "weekly", UnitAmount: 200, Currency: "usd"},
+			{Interval: "monthly", UnitAmount: 1, Currency: "usd"},
+			{Interval: "annual", UnitAmount: 0, Currency: "usd"},
+		}}, nil
+	}))
+	c.Refresh(context.Background())
+	if got := c.Current(); !got.Available || len(got.Intervals) != 1 || got.Intervals[0].Interval != "monthly" || got.Intervals[0].UnitAmount != 800 {
+		t.Fatalf("Current = %+v, want only the good monthly interval", got)
+	}
+	logs := warnings()
+	if len(logs) != 1 {
+		t.Fatalf("got %d warnings, want 1", len(logs))
+	}
+	want := []string{
+		`interval "weekly" is not one checkout sells`,
+		`interval "monthly" is a duplicate interval`,
+		`interval "annual" has non-positive unit_amount`,
+	}
+	if !slices.Equal(logs[0].Rejected, want) {
+		t.Errorf("rejected = %q, want %q", logs[0].Rejected, want)
+	}
+	if !slices.Equal(logs[0].Accepted, []string{"annual", "monthly"}) {
+		t.Errorf("accepted = %q, want [annual monthly]", logs[0].Accepted)
+	}
+	if logs[0].Available == nil || !*logs[0].Available {
+		t.Errorf("warning must report available=true: %+v", logs[0])
+	}
+}
+
+func TestOfferCache_DoesNotRepeatTheSameWarning(t *testing.T) {
+	warnings := captureOfferWarnings(t)
+	bad := &BillingConfig{Available: true, Intervals: []OfferInterval{{Interval: "month", UnitAmount: 800, Currency: "usd"}}}
+	cfg := bad
+	var fetchErr error
+	c := NewOfferCache(fetchFunc(func(context.Context) (*BillingConfig, error) { return cfg, fetchErr }))
+	for range 3 {
+		c.Refresh(context.Background())
+	}
+	if got := len(warnings()); got != 1 {
+		t.Fatalf("after repeated bad answers: got %d warnings, want 1", got)
+	}
+	// A fetch error warns separately, but must not reset rejection deduplication.
+	cfg, fetchErr = nil, errors.New("sidecar down")
+	c.Refresh(context.Background())
+	if logs := warnings(); len(logs) != 2 || len(logs[1].Rejected) != 0 {
+		t.Fatalf("after fetch error: warnings = %+v, want rejection then fetch warning", logs)
+	}
+	cfg, fetchErr = bad, nil
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 2 {
+		t.Fatalf("after error then same bad answer: got %d warnings, want 2", got)
+	}
+	cfg = served
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 2 {
+		t.Fatalf("after clean answer: got %d warnings, want 2", got)
+	}
+	cfg = bad
+	c.Refresh(context.Background())
+	if logs := warnings(); len(logs) != 3 || !slices.Equal(logs[0].Rejected, logs[2].Rejected) {
+		t.Fatalf("after recurrence: warnings = %+v, want two rejection warnings and one fetch warning", logs)
+	}
+}
+
+func TestOfferCache_WarnsAgainWhenTheRejectionsChange(t *testing.T) {
+	warnings := captureOfferWarnings(t)
+	cfg := &BillingConfig{Available: true, Intervals: []OfferInterval{{Interval: "month", UnitAmount: 800, Currency: "usd"}}}
+	c := NewOfferCache(fetchFunc(func(context.Context) (*BillingConfig, error) { return cfg, nil }))
+	c.Refresh(context.Background())
+	cfg = &BillingConfig{Available: true, Intervals: []OfferInterval{{Interval: "monthly", UnitAmount: 800, Currency: " \t"}}}
+	c.Refresh(context.Background())
+	logs := warnings()
+	if len(logs) != 2 {
+		t.Fatalf("got %d warnings, want 2", len(logs))
+	}
+	if !slices.Equal(logs[0].Rejected, []string{`interval "month" is not one checkout sells`}) ||
+		!slices.Equal(logs[1].Rejected, []string{`interval "monthly" has empty currency`}) {
+		t.Errorf("warnings must describe each changed rejection: %+v", logs)
+	}
+}
+
+func TestOfferCache_UnavailableAnswerWarnsNothing(t *testing.T) {
+	warnings := captureOfferWarnings(t)
+	cfg := &BillingConfig{Available: false, Intervals: []OfferInterval{{Interval: "month", UnitAmount: 800, Currency: "usd"}}}
+	c := NewOfferCache(fetchFunc(func(context.Context) (*BillingConfig, error) { return cfg, nil }))
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 0 {
+		t.Fatalf("unavailable answer: got %d warnings, want 0", got)
+	}
+	// Positive control: only the sidecar's availability flag changes.
+	cfg.Available = true
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 1 {
+		t.Fatalf("available answer with the same bad intervals: got %d warnings, want 1", got)
+	}
+	cfg.Available = false
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 1 {
+		t.Fatalf("unavailable answer after rejection: got %d warnings, want 1", got)
+	}
+	cfg.Available = true
+	c.Refresh(context.Background())
+	if got := len(warnings()); got != 2 {
+		t.Fatalf("recurrence after unavailable answer: got %d warnings, want 2", got)
 	}
 }
 

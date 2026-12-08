@@ -632,6 +632,18 @@ func tokenScopeDeniedPayload(cmdKey string, err error) ErrorPayload {
 	return permissionDeniedPayload(cmdKey+": "+err.Error(), "token_scope")
 }
 
+// tokenScopeDeniedError is returned by buildAuthedRequest when the caller's
+// token scopes do not allow the synthesized HTTP method. Keeping it typed lets
+// recordJSONRPCError classify a token-scope refusal on resources/read the same
+// way a tool call does (BUG-3894) while preserving the exact error string.
+type tokenScopeDeniedError struct {
+	method string
+}
+
+func (e *tokenScopeDeniedError) Error() string {
+	return fmt.Sprintf("permission_denied: token scope does not permit %s on this resource", e.method)
+}
+
 // errEmailNotVerifiedPrefix tags the build-request error the
 // RequireVerifiedEmail gate returns so executeRequest can map it to a
 // clean permission_denied envelope (mirrors the "permission_denied:"
@@ -668,7 +680,7 @@ func (d *HTTPHandlerDispatcher) buildAuthedRequest(
 		if d.OnScopeDenied != nil {
 			d.OnScopeDenied(method, urlPath)
 		}
-		return nil, fmt.Errorf("permission_denied: token scope does not permit %s on this resource", method)
+		return nil, &tokenScopeDeniedError{method: method}
 	}
 	// PLAN-1933 DR-4: block the remote MCP write path for an unverified
 	// cloud user. Only mutating methods are gated — the read prefetches

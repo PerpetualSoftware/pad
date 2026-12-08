@@ -1,5 +1,10 @@
 /**
- * Undo for an attachment delete.
+ * Undo for an attachment delete, and the one restore path every surface uses.
+ *
+ * `restoreAttachmentInPlace` is that path: the toast's Undo calls it, and so
+ * do the Recently deleted lists (Settings → Storage, the item strip), which
+ * use its result to drop or refetch their row. Everything below about the
+ * identity fence and the announce applies to every caller.
  *
  * Every delete point (the item strip, the attachment panel / viewer, Settings →
  * Storage) calls `offerAttachmentUndo` after the server confirmed the delete,
@@ -53,28 +58,31 @@ export function offerAttachmentUndo(opts: AttachmentUndoOptions): void {
 			onAction: () => {
 				if (used) return;
 				used = true;
-				void restoreAttachment(target);
+				void restoreAttachmentInPlace(target);
 			},
 		}
 	);
 }
 
-async function restoreAttachment(target: AttachmentUndoOptions): Promise<void> {
+export async function restoreAttachmentInPlace(
+	target: AttachmentUndoOptions
+): Promise<'restored' | 'failed' | 'fenced'> {
 	const { workspaceSlug, attachmentId, isSameIdentity } = target;
 	const name = displayFilenameIsolated(target.filename);
-	if (!isSameIdentity()) return;
+	if (!isSameIdentity()) return 'fenced';
 	let itemId: string | null = null;
 	try {
 		const row = await api.attachments.restore(workspaceSlug, attachmentId);
 		itemId = row?.item_id ?? null;
 	} catch (err) {
-		if (!isSameIdentity()) return;
+		if (!isSameIdentity()) return 'fenced';
 		toastStore.show(restoreErrorMessage(err, name), 'error');
-		return;
+		return 'failed';
 	}
-	if (!isSameIdentity()) return;
+	if (!isSameIdentity()) return 'fenced';
 	announceAttachmentRestored(workspaceSlug, attachmentId, itemId);
 	toastStore.show(`Restored ${name}`, 'success');
+	return 'restored';
 }
 
 function restoreErrorMessage(err: unknown, name: string): string {

@@ -1776,7 +1776,10 @@ func (s *Store) ListPendingInvitationsAdmin(query string) ([]AdminInvitation, er
 
 	if query != "" {
 		q := "%" + strings.ToLower(query) + "%"
-		where = append(where, "(LOWER(i.email) LIKE ? OR LOWER(w.name) LIKE ?)")
+		where = append(where, fmt.Sprintf("(%s LIKE ? OR %s LIKE ?)",
+			s.dialect.LowerText("i.email"),
+			s.dialect.LowerText("w.name"),
+		))
 		args = append(args, q, q)
 	}
 
@@ -1880,7 +1883,7 @@ func (s *Store) adminOpenItemsCountClause() (clause string, args []interface{}) 
 		placeholders[i] = "?"
 		args[i] = strings.ToLower(v)
 	}
-	expr := "LOWER(COALESCE(" + s.dialect.JSONFieldText("i.fields", "status") + ", ''))"
+	expr := s.dialect.LowerText("COALESCE(" + s.dialect.JSONFieldText("i.fields", "status") + ", '')")
 	return expr + " NOT IN (" + strings.Join(placeholders, ", ") + ")", args
 }
 

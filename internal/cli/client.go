@@ -65,6 +65,7 @@ type serverCapabilityFlags struct {
 	ItemScopedCommentWrites    bool `json:"item_scoped_comment_writes"`
 	AttachmentAttach           bool `json:"attachment_attach"`
 	AttachmentRestore          bool `json:"attachment_restore"`
+	AttachmentDeletedList      bool `json:"attachment_deleted_list"`
 	LibraryActivate            bool `json:"library_activate"`
 	BuiltinUpdate              bool `json:"builtin_update"`
 	ItemPatch                  bool `json:"item_patch"`
@@ -1291,6 +1292,13 @@ func (c *Client) ServerSupportsAttachmentAttach() bool {
 func (c *Client) ServerSupportsAttachmentRestore() bool {
 	caps, definitive := c.serverCapabilities()
 	return definitive && caps.AttachmentRestore
+}
+
+// ServerSupportsAttachmentDeletedList reports whether the server advertises
+// GET /deleted-attachments. An indeterminate probe answers false.
+func (c *Client) ServerSupportsAttachmentDeletedList() bool {
+	caps, definitive := c.serverCapabilities()
+	return definitive && caps.AttachmentDeletedList
 }
 
 // ServerSupportsLibraryActivate reports whether this server activates a
@@ -3475,6 +3483,7 @@ type AttachmentListParams struct {
 	// the given collection UUID.
 	CollectionID string
 	// Sort accepts: size|size_desc|filename|filename_desc|created_at|created_at_desc.
+	// Deleted lists also accept deleted_at|deleted_at_desc (default deleted_at_desc).
 	Sort   string
 	Limit  int
 	Offset int
@@ -3486,16 +3495,26 @@ type AttachmentListParams struct {
 // joined item title / slug / collection slug) without re-declaring the
 // store.AttachmentListItem struct here.
 type AttachmentListResponse struct {
-	Attachments []json.RawMessage `json:"attachments"`
-	Total       int               `json:"total"`
-	Limit       int               `json:"limit"`
-	Offset      int               `json:"offset"`
+	Attachments          []json.RawMessage `json:"attachments"`
+	Total                int               `json:"total"`
+	Limit                int               `json:"limit"`
+	Offset               int               `json:"offset"`
+	RestoreWindowSeconds int64             `json:"restore_window_seconds,omitempty"`
 }
 
 // ListAttachments returns a page of attachments in the workspace,
 // applying any filters set on params. Empty fields are omitted from
 // the query string so the server's defaults take over.
 func (c *Client) ListAttachments(wsSlug string, params AttachmentListParams) (*AttachmentListResponse, error) {
+	return c.listAttachments(wsSlug, "attachments", params)
+}
+
+// ListDeletedAttachments returns attachments still inside the restore window.
+func (c *Client) ListDeletedAttachments(wsSlug string, params AttachmentListParams) (*AttachmentListResponse, error) {
+	return c.listAttachments(wsSlug, "deleted-attachments", params)
+}
+
+func attachmentListQuery(params AttachmentListParams) string {
 	q := url.Values{}
 	if params.ItemID != "" {
 		q.Set("item_id", params.ItemID)
@@ -3518,8 +3537,12 @@ func (c *Client) ListAttachments(wsSlug string, params AttachmentListParams) (*A
 	if params.Offset > 0 {
 		q.Set("offset", strconv.Itoa(params.Offset))
 	}
-	path := "/workspaces/" + url.PathEscape(wsSlug) + "/attachments"
-	if encoded := q.Encode(); encoded != "" {
+	return q.Encode()
+}
+
+func (c *Client) listAttachments(wsSlug, endpoint string, params AttachmentListParams) (*AttachmentListResponse, error) {
+	path := "/workspaces/" + url.PathEscape(wsSlug) + "/" + endpoint
+	if encoded := attachmentListQuery(params); encoded != "" {
 		path += "?" + encoded
 	}
 	var result AttachmentListResponse
@@ -4259,4 +4282,14 @@ func writeNextOccurrence(w io.Writer, nextAt *string) {
 		next = *nextAt
 	}
 	fmt.Fprintf(w, "Next occurrence: %s\n", next)
+}
+
+// RedactItem sends a transient match in the body, without an idempotency key.
+func (c *Client) RedactItem(wsSlug, itemRef string, body models.RedactRequest) (*models.RedactResult, error) {
+	var result models.RedactResult
+	err := c.post("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemRef)+"/redact", body, &result)
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
 }

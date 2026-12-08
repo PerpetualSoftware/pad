@@ -288,7 +288,7 @@
 								? 'The body as this item was created.'
 								: 'This edit only, not a comparison with the current body.'}
 					</p>
-					<DiffView oldContent={diffPair.before} newContent={diffPair.after} {oldLabel} {newLabel} />
+					<DiffView oldContent={diffPair.before} newContent={diffPair.after} {oldLabel} {newLabel} highlightSelf={authStore.user?.username ?? ''} />
 				{/if}
 			</div>
 

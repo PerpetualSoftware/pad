@@ -770,3 +770,332 @@ func TestRunner_RefusedFailureMessageStillCountsAndDrops(t *testing.T) {
 		t.Fatalf("a permanently refused job was kept after %d attempts: %+v", maxDecisionAttempts, j)
 	}
 }
+
+// respondBadRequest makes the fixture's fake server answer 400 (a permanent
+// refusal) while still recording each request so fx.called() stays accurate.
+func respondBadRequest(fx *runnerFixture) {
+	fx.f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fx.f.requests = append(fx.f.requests, wireRequest{})
+		http.Error(w, `{"detail":"bad request"}`, http.StatusBadRequest)
+	})
+}
+
+// BUG-4030: when DropDecisionJob fails after an exhausted permanent refusal,
+// subsequent claims of the same (generation, attempts) replay the drop instead
+// of making another paid provider call.
+func TestRunner_UnrecordedDropIsNotReasked(t *testing.T) {
+	fx := newRunnerFixture(t)
+	respondBadRequest(fx)
+	run := func() {
+		t.Helper()
+		expireDecisionBackoff(t, fx)
+		if _, err := fx.r.RunOnce(context.Background(), "tick", 10, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < maxDecisionAttempts-1; i++ {
+		run()
+	}
+	j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Attempts != maxDecisionAttempts-1 {
+		t.Fatalf("precondition: job = %+v; want attempts=%d", j, maxDecisionAttempts-1)
+	}
+	before := fx.called()
+
+	if _, err := fx.s.DB().Exec(`CREATE TRIGGER decision_jobs_poison_delete BEFORE DELETE ON decision_jobs
+		BEGIN SELECT RAISE(ABORT, 'poisoned decision_jobs delete'); END`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if fx.called() != before+1 {
+		t.Fatalf("after poisoned drop, provider called %d times; want %d", fx.called(), before+1)
+	}
+	if j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet); j == nil {
+		t.Fatal("precondition: poisoned delete still removed the job")
+	}
+
+	for i := 0; i < 2; i++ {
+		run()
+		if fx.called() != before+1 {
+			t.Fatalf("pass %d after poisoned drop: provider called %d times; want %d", i+1, fx.called(), before+1)
+		}
+		if j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet); j == nil {
+			t.Fatalf("pass %d after poisoned drop: job vanished while trigger active", i+1)
+		}
+	}
+
+	if _, err := fx.s.DB().Exec(`DROP TRIGGER decision_jobs_poison_delete`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet); j != nil {
+		t.Fatalf("after dropping trigger, job is still present: %+v", j)
+	}
+	if fx.called() != before+1 {
+		t.Fatalf("replaying the drop called the provider: got %d calls; want %d", fx.called(), before+1)
+	}
+}
+
+// BUG-4030: when FailDecisionJob fails completely (attempt not counted),
+// subsequent claims of the same (generation, attempts) replay the failure write
+// instead of re-asking the provider. Once the write succeeds, normal retries resume.
+func TestRunner_UnrecordedFailureIsNotReasked(t *testing.T) {
+	fx := newRunnerFixture(t)
+	respondBadRequest(fx)
+	if _, err := fx.s.DB().Exec(`CREATE TRIGGER decision_jobs_poison_update BEFORE UPDATE ON decision_jobs
+		FOR EACH ROW WHEN NEW.attempts > OLD.attempts
+		BEGIN SELECT RAISE(ABORT, 'poisoned decision_jobs update'); END`); err != nil {
+		t.Fatal(err)
+	}
+	run := func() {
+		t.Helper()
+		expireDecisionBackoff(t, fx)
+		if _, err := fx.r.RunOnce(context.Background(), "tick", 10, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run()
+	if fx.called() != 1 {
+		t.Fatalf("after first pass, provider called %d times; want 1", fx.called())
+	}
+	j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Attempts != 0 {
+		t.Fatalf("after poisoned failure write, job = %+v; want attempts=0", j)
+	}
+
+	for i := 0; i < 2; i++ {
+		run()
+		if fx.called() != 1 {
+			t.Fatalf("pass %d after poisoned failure: provider called %d times; want 1", i+1, fx.called())
+		}
+		j, _ = fx.s.GetDecisionJob(fx.item.ID, triageSet)
+		if j == nil || j.Attempts != 0 {
+			t.Fatalf("pass %d after poisoned failure: job = %+v; want attempts=0", i+1, j)
+		}
+	}
+
+	if _, err := fx.s.DB().Exec(`DROP TRIGGER decision_jobs_poison_update`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	j, _ = fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Attempts != 1 {
+		t.Fatalf("after replay succeeds, job = %+v; want attempts=1", j)
+	}
+	if fx.called() != 1 {
+		t.Fatalf("replaying the failure called the provider: got %d calls; want 1", fx.called())
+	}
+
+	run()
+	if fx.called() != 2 {
+		t.Fatalf("after normal retry resumes, provider called %d times; want 2", fx.called())
+	}
+}
+
+// BUG-4030: a memoised unrecorded outcome applies only to the generation and
+// attempt count it came from; a newer generation (re-enqueued write) discards
+// the memo and evaluates the new work.
+func TestRunner_UnrecordedOutcomeIsDiscardedForANewerGeneration(t *testing.T) {
+	fx := newRunnerFixture(t)
+	respondBadRequest(fx)
+	run := func() {
+		t.Helper()
+		expireDecisionBackoff(t, fx)
+		if _, err := fx.r.RunOnce(context.Background(), "tick", 10, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < maxDecisionAttempts-1; i++ {
+		run()
+	}
+	before := fx.called()
+
+	if _, err := fx.s.DB().Exec(`CREATE TRIGGER decision_jobs_poison_delete BEFORE DELETE ON decision_jobs
+		BEGIN SELECT RAISE(ABORT, 'poisoned decision_jobs delete'); END`); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if fx.called() != before+1 {
+		t.Fatalf("after poisoned drop, provider called %d times; want %d", fx.called(), before+1)
+	}
+	if j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet); j == nil {
+		t.Fatal("precondition: poisoned delete still removed the job")
+	}
+
+	if _, err := fx.s.DB().Exec(`DROP TRIGGER decision_jobs_poison_delete`); err != nil {
+		t.Fatal(err)
+	}
+	title := "Re-enqueued after poisoned drop"
+	if _, err := fx.s.UpdateItem(fx.item.ID, models.ItemUpdate{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Generation <= 1 || j.Attempts != 0 {
+		t.Fatalf("precondition: after re-enqueue job = %+v; want generation>1 and attempts=0", j)
+	}
+
+	run()
+	if fx.called() != before+2 {
+		t.Fatalf("newer generation was not evaluated: provider called %d times; want %d", fx.called(), before+2)
+	}
+	j, _ = fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Attempts != 1 {
+		t.Fatalf("after evaluating newer generation, job = %+v; want present with attempts=1", j)
+	}
+}
+
+// BUG-4030: a memoised unrecorded outcome applies only to the row instance
+// (enqueued_at) it came from; a deleted and re-enqueued row starts again at
+// generation 1, attempts 0 and must not inherit an old outcome.
+func TestRunner_UnrecordedOutcomeIsDiscardedForANewRowInstance(t *testing.T) {
+	fx := newRunnerFixture(t)
+	respondBadRequest(fx)
+	if _, err := fx.s.DB().Exec(`CREATE TRIGGER decision_jobs_poison_update BEFORE UPDATE ON decision_jobs
+		FOR EACH ROW WHEN NEW.attempts > OLD.attempts
+		BEGIN SELECT RAISE(ABORT, 'poisoned decision_jobs update'); END`); err != nil {
+		t.Fatal(err)
+	}
+	run := func() {
+		t.Helper()
+		expireDecisionBackoff(t, fx)
+		if _, err := fx.r.RunOnce(context.Background(), "tick", 10, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run()
+	if fx.called() != 1 {
+		t.Fatalf("after first pass, provider called %d times; want 1", fx.called())
+	}
+	j, _ := fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Generation != 1 || j.Attempts != 0 {
+		t.Fatalf("after poisoned failure write, job = %+v; want generation=1 and attempts=0", j)
+	}
+
+	if _, err := fx.s.DB().Exec(`DROP TRIGGER decision_jobs_poison_update`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.s.DB().Exec(`DELETE FROM decision_jobs WHERE item_id = ?`, fx.item.ID); err != nil {
+		t.Fatal(err)
+	}
+	title := "Re-enqueued as a new row instance"
+	if _, err := fx.s.UpdateItem(fx.item.ID, models.ItemUpdate{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	j, _ = fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Generation != 1 || j.Attempts != 0 {
+		t.Fatalf("precondition: after delete and re-enqueue job = %+v; want generation=1 and attempts=0", j)
+	}
+
+	run()
+	if fx.called() != 2 {
+		t.Fatalf("new row instance was not evaluated: provider called %d times; want 2", fx.called())
+	}
+	j, _ = fx.s.GetDecisionJob(fx.item.ID, triageSet)
+	if j == nil || j.Attempts != 1 {
+		t.Fatalf("after evaluating new row instance, job = %+v; want present with attempts=1", j)
+	}
+}
+
+// BUG-4030: a memoised unrecorded outcome expires after unrecordedOutcomeTTL
+// without a replay, while a failing replay refreshes its touched timestamp so
+// the entry stays live while the store keeps refusing.
+func TestRunner_UnrecordedOutcomeExpires(t *testing.T) {
+	fx := newRunnerFixture(t)
+	respondBadRequest(fx)
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fx.r.now = func() time.Time { return now }
+	if _, err := fx.s.DB().Exec(`CREATE TRIGGER decision_jobs_poison_update BEFORE UPDATE ON decision_jobs
+		FOR EACH ROW WHEN NEW.attempts > OLD.attempts
+		BEGIN SELECT RAISE(ABORT, 'poisoned decision_jobs update'); END`); err != nil {
+		t.Fatal(err)
+	}
+	run := func() {
+		t.Helper()
+		expireDecisionBackoff(t, fx)
+		if _, err := fx.r.RunOnce(context.Background(), "tick", 10, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run()
+	if fx.called() != 1 {
+		t.Fatalf("after first pass, provider called %d times; want 1", fx.called())
+	}
+
+	// Replay before TTL fails again and refreshes touched.
+	now = now.Add(unrecordedOutcomeTTL / 2)
+	run()
+	if fx.called() != 1 {
+		t.Fatalf("replay before TTL called provider: got %d calls; want 1", fx.called())
+	}
+	// Past original TTL, but within TTL of the refreshed replay.
+	now = now.Add(unrecordedOutcomeTTL/2 + time.Minute)
+	run()
+	if fx.called() != 1 {
+		t.Fatalf("failing replay did not refresh touched: got %d calls; want 1", fx.called())
+	}
+
+	// Advance past TTL since the last touch: entry expires and provider is called again.
+	now = now.Add(unrecordedOutcomeTTL + time.Minute)
+	run()
+	if fx.called() != 2 {
+		t.Fatalf("after TTL expired, provider called %d times; want 2", fx.called())
+	}
+}
+
+// BUG-4030: expired entries are pruned before the cap check so orphaned
+// entries cannot wedge the memo at maxUnrecordedOutcomes.
+func TestRunner_UnrecordedMemoPrunesExpiredEntriesAtCap(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var r Runner
+	r.now = func() time.Time { return now }
+	cause := errors.New("refused")
+	for i := 0; i < maxUnrecordedOutcomes; i++ {
+		r.memoUnrecordedOutcome(
+			jobKey{itemID: fmt.Sprintf("item-%d", i), questionSet: triageSet},
+			unrecordedOutcome{enqueuedAt: "2026-01-01T00:00:00.000000000Z", generation: 1, attempts: 0, cause: cause},
+		)
+	}
+	if len(r.unrecorded) != maxUnrecordedOutcomes {
+		t.Fatalf("precondition: len(r.unrecorded) = %d; want %d", len(r.unrecorded), maxUnrecordedOutcomes)
+	}
+
+	now = now.Add(unrecordedOutcomeTTL + time.Second)
+	freshKey := jobKey{itemID: "item-fresh", questionSet: triageSet}
+	r.memoUnrecordedOutcome(
+		freshKey,
+		unrecordedOutcome{enqueuedAt: "2026-01-01T01:00:01.000000000Z", generation: 1, attempts: 0, cause: cause},
+	)
+	if len(r.unrecorded) != 1 {
+		t.Fatalf("len(r.unrecorded) = %d; want 1", len(r.unrecorded))
+	}
+	if _, ok := r.unrecorded[freshKey]; !ok {
+		t.Fatal("fresh entry was not stored after pruning expired entries")
+	}
+}
+
+// BUG-4030: the in-process unrecorded-outcome memo is capped at
+// maxUnrecordedOutcomes live entries and refuses overflow without evicting.
+func TestRunner_UnrecordedMemoIsCapped(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var r Runner
+	r.now = func() time.Time { return now }
+	cause := errors.New("refused")
+	for i := 0; i < maxUnrecordedOutcomes+10; i++ {
+		r.memoUnrecordedOutcome(
+			jobKey{itemID: fmt.Sprintf("item-%d", i), questionSet: triageSet},
+			unrecordedOutcome{enqueuedAt: "2026-01-01T00:00:00.000000000Z", generation: 1, attempts: 0, cause: cause},
+		)
+	}
+	if len(r.unrecorded) != maxUnrecordedOutcomes {
+		t.Fatalf("len(r.unrecorded) = %d; want %d", len(r.unrecorded), maxUnrecordedOutcomes)
+	}
+	if _, ok := r.unrecorded[jobKey{itemID: "item-0", questionSet: triageSet}]; !ok {
+		t.Fatal("first entry was evicted when memo reached cap")
+	}
+	if _, ok := r.unrecorded[jobKey{itemID: fmt.Sprintf("item-%d", maxUnrecordedOutcomes), questionSet: triageSet}]; ok {
+		t.Fatal("overflow entry was added past maxUnrecordedOutcomes")
+	}
+}

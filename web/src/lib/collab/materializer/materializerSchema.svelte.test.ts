@@ -40,7 +40,9 @@ const { page } = await import('$app/state');
 // Registered by Editor.svelte only because a Y.Doc (and awareness) is
 // supplied. Neither contributes a node or mark — the node/mark comparison
 // below is over the whole schema and would show it if one did.
-const LIVE_ONLY = new Set(['extension:collaboration', 'extension:collaborationCaret']);
+// selfMentionHighlight (TASK-5031) is a viewer-specific decoration: no node,
+// no mark, nothing the materializer could reproduce or needs to.
+const LIVE_ONLY = new Set(['extension:collaboration', 'extension:collaborationCaret', 'extension:selfMentionHighlight']);
 
 describe('materializer schema parity (TASK-2198)', () => {
 	let target: HTMLElement | null = null;

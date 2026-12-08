@@ -185,7 +185,7 @@ func TestBUG3982_SSEAndCollabRefuseOtherWorkspace(t *testing.T) {
 	if err != nil || len(items) == 0 {
 		t.Fatalf("B items: %v %d", err, len(items))
 	}
-	f.mustBePinDenial(f.do("GET", "/api/v1/collab/"+items[0].ID, f.pinned, nil), "pinned collab on a B item")
+	f.must(f.do("GET", "/api/v1/collab/"+items[0].ID, f.pinned, nil), http.StatusNotFound, "pinned collab on a B item")
 }
 
 func TestBUG3982_RefResolver404sOtherWorkspace(t *testing.T) {
@@ -771,8 +771,9 @@ func TestBUG3982_CollabComparesThePinByID(t *testing.T) {
 	if err != nil || len(items) == 0 {
 		t.Fatalf("B items: %v %d", err, len(items))
 	}
-	if _, err := f.srv.authorizeCollabAccess(f.pinnedReq(&tokenPin{ID: f.wsID, Slug: f.bSlug}), &items[0]); err == nil || !strings.Contains(err.Error(), "limited to workspace") {
-		t.Fatalf("a pin for A's ID, naming B's slug, on a B item: err %v, want the pin refusal", err)
+	_, err = f.srv.authorizeCollabAccess(f.pinnedReq(&tokenPin{ID: f.wsID, Slug: f.bSlug}), &items[0])
+	if se, ok := err.(*statusError); !ok || se.code != http.StatusNotFound || se.kind != "not_found" || se.message != "Item not found" || se.details != nil {
+		t.Fatalf("a pin for A's ID, naming B's slug, on a B item: err %v, want the item 404 without details", err)
 	}
 	// Control: the pin's own ID is admitted.
 	if _, err := f.srv.authorizeCollabAccess(f.pinnedReq(&tokenPin{ID: f.bID, Slug: f.bSlug}), &items[0]); err != nil {

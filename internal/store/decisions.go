@@ -239,6 +239,9 @@ type DecisionJob struct {
 	// Generation is the generation this claim covers. Completing the job
 	// deletes it only if the row still carries this generation.
 	Generation int64
+	// EnqueuedAt is the row instance's insert time, unchanged by re-enqueue
+	// bumps; identifies the row across generations.
+	EnqueuedAt string
 	Attempts   int
 	ClaimedBy  string
 }
@@ -274,7 +277,7 @@ func (s *Store) ClaimDecisionJobs(runner string, limit int, lease time.Duration)
 	until := decisionTime(nowT.Add(lease))
 
 	rows, err := s.db.Query(s.q(`
-		SELECT item_id, workspace_id, question_set, generation, attempts
+		SELECT item_id, workspace_id, question_set, generation, enqueued_at, attempts
 		FROM decision_jobs
 		WHERE `+decisionJobClaimable+`
 		ORDER BY enqueued_at, item_id, question_set
@@ -285,7 +288,7 @@ func (s *Store) ClaimDecisionJobs(runner string, limit int, lease time.Duration)
 	var candidates []DecisionJob
 	for rows.Next() {
 		var j DecisionJob
-		if err := rows.Scan(&j.ItemID, &j.WorkspaceID, &j.QuestionSet, &j.Generation, &j.Attempts); err != nil {
+		if err := rows.Scan(&j.ItemID, &j.WorkspaceID, &j.QuestionSet, &j.Generation, &j.EnqueuedAt, &j.Attempts); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan decision job: %w", err)
 		}
