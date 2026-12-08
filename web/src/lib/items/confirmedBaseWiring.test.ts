@@ -121,6 +121,10 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 			expect(src).toContain('baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}');
 		});
 
+		it('a draft that restores against the live body says its text may not all have reached the server', () => {
+			expect(src).toContain('partlyLanded={!rawMode && restoreReadsLive(refusedDraft, item?.seq ?? 0)}');
+		});
+
 		it('imports the helpers from draftPatch', () => {
 			expect(src).toMatch(/import \{[^}]*\brestoreReadsLive\b[^}]*\brestoreOutcome\b[^}]*\} from '\$lib\/items\/draftPatch';/);
 		});

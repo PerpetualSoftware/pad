@@ -7785,6 +7785,7 @@
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
 						baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}
 						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
+						partlyLanded={!rawMode && restoreReadsLive(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }
 							: null}

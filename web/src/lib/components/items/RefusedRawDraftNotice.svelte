@@ -44,6 +44,12 @@
 		 * and the notice warns before restoring.
 		 */
 		mayReplaceElsewhere?: boolean;
+		/**
+		 * The draft's base is stale even though it restores against the live
+		 * document (TASK-3855): some of its text may already have landed, so
+		 * the first line says so as it does for a draft that cannot apply.
+		 */
+		partlyLanded?: boolean;
 	}
 
 	let {
@@ -57,7 +63,8 @@
 		conflict = null,
 		restoreBlocked = null,
 		baseStale = false,
-		mayReplaceElsewhere = false
+		mayReplaceElsewhere = false,
+		partlyLanded = false
 	}: Props = $props();
 
 	let cannotApply = $derived(conflict === null && newer && appliesChanges && baseStale);
@@ -72,7 +79,7 @@
 	     the server confirmed (TASK-3606). -->
 	<p>
 		Changes you made here at <time datetime={new Date(savedAt).toISOString()}>{when}</time>
-		{cannotApply ? 'may not all have reached' : 'did not reach'} the server. They are kept in this browser.
+		{cannotApply || partlyLanded ? 'may not all have reached' : 'did not reach'} the server. They are kept in this browser.
 	</p>
 	{#if conflict}
 		<p class="newer" data-testid="refused-raw-draft-conflict">
