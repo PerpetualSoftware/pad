@@ -30,7 +30,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { chatSurface, navigated, STRIP_NEW_KEY, parseChatPath, parseThreadNumber, __resetChatSurfaceForTests, __checkChatSurfaceForTests } from './chatSurface.svelte';
+import { chatSurface, closesFromList, navigated, STRIP_NEW_KEY, parseChatPath, parseThreadNumber, __resetChatSurfaceForTests, __checkChatSurfaceForTests } from './chatSurface.svelte';
 
 const gotoMock = vi.mocked(goto);
 const asShallow = (path: string) =>
@@ -1156,6 +1156,44 @@ describe('handleLinkClick', () => {
 		e.preventDefault();
 		chatSurface.handleLinkClick(e, '/messages/9');
 		expect(gotoMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('closesFromList: a Chat entry toggles Chat closed from the conversation list (TASK-5030)', () => {
+	const inbox = { kind: 'inbox' } as const;
+	const thread = { kind: 'thread', n: 4 } as const;
+
+	it('a plain left click on the open inbox closes', () => {
+		expect(closesFromList(click(), { target: inbox, routeMode: false })).toBe(true);
+	});
+
+	it('an open thread, or a closed surface, is the link', () => {
+		expect(closesFromList(click(), { target: thread, routeMode: false })).toBe(false);
+		expect(closesFromList(click(), { target: null, routeMode: false })).toBe(false);
+		expect(closesFromList(click(), { target: { kind: 'notFound' }, routeMode: false })).toBe(false);
+	});
+
+	it.each([
+		['ctrl', { ctrlKey: true }],
+		['meta', { metaKey: true }],
+		['shift', { shiftKey: true }],
+		['alt', { altKey: true }],
+		['middle', { button: 1 }]
+	])('a %s click on the open inbox is the link', (_n, init) => {
+		expect(closesFromList(click(init as MouseEventInit), { target: inbox, routeMode: false })).toBe(false);
+	});
+
+	it('route mode is the link, and an already-handled click is left alone', () => {
+		expect(closesFromList(click(), { target: inbox, routeMode: true })).toBe(false);
+		const e = click();
+		e.preventDefault();
+		expect(closesFromList(e, { target: inbox, routeMode: false })).toBe(false);
+	});
+
+	it('reads only its arguments, not the live surface', () => {
+		// The live surface is closed (page.shallow is null) while the argument says inbox.
+		expect(chatSurface.isOpen).toBe(false);
+		expect(closesFromList(click(), { target: inbox, routeMode: false })).toBe(true);
 	});
 });
 

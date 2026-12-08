@@ -55,6 +55,20 @@ function plainLeftClick(e: MouseEvent): boolean {
 	return true;
 }
 
+/**
+ * A click on a Chat entry that toggles Chat closed from the conversation list
+ * (TASK-5030): a plain left click while the surface is open on the inbox. A
+ * thread, a closed surface, a modified or middle click, and route mode (the page
+ * is /messages*) are all the ordinary link. Pure over its arguments.
+ */
+export function closesFromList(
+	e: MouseEvent,
+	surface: { target: ChatTarget | null; routeMode: boolean }
+): boolean {
+	if (!plainLeftClick(e) || surface.routeMode) return false;
+	return surface.target?.kind === 'inbox';
+}
+
 // history.go has no completion promise, so a second Close or Back issued before
 // the first one's popstate lands would pop past the opener. A traversal we issue
 // latches until it has SETTLED: its popstate has fired AND the surface state has

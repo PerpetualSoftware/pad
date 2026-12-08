@@ -27,7 +27,8 @@ const h = vi.hoisted(() => ({
 	identityGen: 0,
 	chat: { unreadByNumber: {} as Record<number, number> },
 	resync: vi.fn(),
-	setChat: vi.fn()
+	setChat: vi.fn(),
+	coarse: false
 }));
 
 class NotFound extends Error {
@@ -37,6 +38,15 @@ class ReplyDeleted extends Error {
 	code = 'reply_target_deleted';
 }
 
+// A fine pointer by default, so the thread focuses its composer on open (TASK-5030).
+vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/stores/breakpoint.svelte')>()),
+	viewport: {
+		get isMobile() { return false; },
+		get isCoarsePointer() { return h.coarse; },
+		get dragDisabled() { return h.coarse; }
+	}
+}));
 vi.mock('$lib/api/client', () => ({
 	api: {
 		chat: {
@@ -181,6 +191,7 @@ const conv = (n: number, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
 	for (const f of Object.values(h)) if (typeof f === 'function' && 'mockReset' in f) (f as ReturnType<typeof vi.fn>).mockReset();
 	h.authenticated = true;
+	h.coarse = false;
 	live.chatOn = true;
 	h.chat.unreadByNumber = {};
 	h.load.mockResolvedValue({ authenticated: true });
@@ -574,6 +585,9 @@ describe('presence ref count across a navigation (TASK-4044 2b-ii)', () => {
 		['start before stop', true],
 		['stop before start', false]
 	])('/messages to /messages/[n], %s: one timer, one poll per tick', async (_n, startFirst) => {
+		// Counts the presence timer only: on a fine pointer the thread focuses its
+		// composer, and a focus change arms jsdom's own rendering-update timer.
+		h.coarse = true;
 		vi.useFakeTimers();
 		page.params = { n: '3' };
 		const list = render(MessagesPage);

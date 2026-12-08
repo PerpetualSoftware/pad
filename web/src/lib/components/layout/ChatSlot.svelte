@@ -2,7 +2,9 @@
 	ChatSlot — the Chat slot shared by the phone bottom bars (TASK-4315 PR 4):
 	BottomNav inside a workspace and GlobalBottomBar outside one. A button, not a
 	link: it opens the Chat sheet (a dialog above the bar) through chatSurface, lit
-	while that sheet is open, and carries the unread badge.
+	while that sheet is open, and carries the unread badge. Like the bar's other
+	slots it is a toggle: a tap with the sheet open closes it (BUG-4386); the sheet
+	has its own Back from a thread to the list.
 -->
 <script lang="ts">
 	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
@@ -10,7 +12,7 @@
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
 
-	// `onopen` runs first: the bar closes its own sheets so only one surface is up.
+	// `onopen` runs first when opening: the bar closes its own sheets so only one surface is up.
 	let { onopen }: { onopen?: () => void } = $props();
 
 	// A user who turned Chat off sees no count anywhere (TASK-4315).
@@ -26,6 +28,10 @@
 	aria-expanded={chatSurface.isOpen}
 	aria-label={unread > 0 ? `Chat, ${unread} unread` : 'Chat'}
 	onclick={() => {
+		if (chatSurface.isOpen) {
+			chatSurface.close();
+			return;
+		}
 		onopen?.();
 		void chatSurface.open('/messages');
 	}}
