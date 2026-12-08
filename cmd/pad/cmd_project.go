@@ -894,9 +894,17 @@ func changelogCmd() *cobra.Command {
 					Groups []changelogGroup `json:"groups"`
 				}
 
+				// since is a calendar day: an explicit --since as given (it
+				// parsed as UTC midnight, so a zone would shift it), else the
+				// cutoff's day in the user's zone, not the machine's.
+				sinceDay := since
+				if sinceDay == "" {
+					sinceDay = cli.FormatInstant(cutoff, "2006-01-02")
+				}
+
 				output := changelogJSON{
 					Period: periodLabel,
-					Since:  cutoff.Format("2006-01-02"),
+					Since:  sinceDay,
 					Total:  len(allItems),
 					Groups: []changelogGroup{},
 				}
