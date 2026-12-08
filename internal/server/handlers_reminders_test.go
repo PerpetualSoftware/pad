@@ -680,21 +680,14 @@ func TestSuggestedNextSurvivesWithNoTaskCandidates(t *testing.T) {
 	srv := testServer(t)
 	slug := createWSWithCollections(t, srv)
 	item := createItem(t, srv, slug, "tasks", map[string]interface{}{
-		"title": "Only a reminder", "fields": `{"status":"done"}`,
+		"title": "Only a reminder", "fields": `{"status":"open"}`,
 	})
+	// The item is open: a closed item cannot take a reminder (409 item_closed)
+	// and would filter out of both surfaces anyway.
 	armViaAPI(t, srv, slug, item, pastInstant)
 	srv.runReminderTick()
 
 	resp := getDashboard(t, srv, slug)
-	// The item is done, so it filters out of BOTH surfaces — which makes this
-	// the wrong fixture for the property. Re-open it and re-read.
-	rr := doRequest(srv, "PATCH", "/api/v1/workspaces/"+slug+"/items/"+item.Slug,
-		map[string]interface{}{"fields": `{"status":"open"}`})
-	if rr.Code != http.StatusOK {
-		t.Fatalf("reopen: %d", rr.Code)
-	}
-	srv.runReminderTick()
-	resp = getDashboard(t, srv, slug)
 	if len(resp.SuggestedNext) != 1 {
 		t.Fatalf("a workspace whose only entry is a reminder returned %d suggestions, want 1", len(resp.SuggestedNext))
 	}
