@@ -151,6 +151,7 @@ type notifBody struct {
 	ActorName string            `json:"actor_name"`
 	Excerpt   string            `json:"excerpt"`
 	Path      string            `json:"path"`
+	CommentID string            `json:"comment_id"`
 }
 
 func TestNotificationEnrichment_ShapeForEachKind(t *testing.T) {
@@ -167,9 +168,20 @@ func TestNotificationEnrichment_ShapeForEachKind(t *testing.T) {
 				if err := json.Unmarshal(rr.Body.Bytes(), &b); err != nil {
 					t.Fatal(err)
 				}
-				wantExcerpt := ""
+				// The key is present for every kind (TASK-5068).
+				var raw map[string]any
+				if err := json.Unmarshal(rr.Body.Bytes(), &raw); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := raw["comment_id"]; !ok {
+					t.Fatalf("comment_id key missing: %s", rr.Body.String())
+				}
+				wantExcerpt, wantCommentID := "", ""
 				if kind == "comment" || kind == "reply" || kind == "mention" {
-					wantExcerpt = "SECRET-COMMENT"
+					wantExcerpt, wantCommentID = "SECRET-COMMENT", f.comment.ID
+				}
+				if b.CommentID != wantCommentID {
+					t.Fatalf("comment_id = %q, want %q", b.CommentID, wantCommentID)
 				}
 				if b.ID != id || b.Kind != kind || b.Workspace["slug"] != f.ws.Slug || b.Workspace["name"] != f.ws.Name ||
 					b.Item["title"] != "SECRET-ITEM-TITLE" || b.Item["ref"] == "" ||
@@ -183,6 +195,27 @@ func TestNotificationEnrichment_ShapeForEachKind(t *testing.T) {
 			})
 		}
 	})
+}
+
+// A kind that is not about a comment never names one, even when its row happens
+// to carry a comment_id (TASK-5068): the key is present and empty.
+func TestNotificationEnrichment_CommentIDEmptyForNonCommentKinds(t *testing.T) {
+	f := newPdx(t, testServer(t))
+	tok := f.bobSession()
+	for _, kind := range []string{"assigned", "reminder"} {
+		id := f.row(kind, func(o *rowOpt) { o.comment = "default" })
+		rr := getNotif(f.srv, tok, id)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", kind, rr.Code, rr.Body.String())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &raw); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := raw["comment_id"]; !ok || v != "" {
+			t.Fatalf("%s: comment_id = %#v (present=%v), want empty string: %s", kind, v, ok, rr.Body.String())
+		}
+	}
 }
 
 // The path is a route of the web app: one leading slash and the four segments
