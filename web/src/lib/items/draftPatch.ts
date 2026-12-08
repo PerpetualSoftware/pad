@@ -172,7 +172,10 @@ export function reconcileEdits(base: string, draft: string, live: string): Draft
 		base[base.length - 1 - suf] === live[live.length - 1 - suf]
 	)
 		suf++;
-	if (suf > 0) suf = base.length - safeCut(base, base.length - suf);
+	// A suffix that starts on the low half of a surrogate pair gives that half
+	// back to the middles: the high half before it was not compared across the
+	// three, so the suffix must not grow over it.
+	if (suf > 0 && safeCut(base, base.length - suf) !== base.length - suf) suf--;
 	const b = base.slice(pre, base.length - suf);
 	const d = draft.slice(pre, draft.length - suf);
 	const s = live.slice(pre, live.length - suf);

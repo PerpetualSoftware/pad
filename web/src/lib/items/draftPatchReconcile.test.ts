@@ -98,6 +98,12 @@ describe('reconcileEdits (TASK-3855)', () => {
 		expect(restored('A', 'A \u{1F600} U', 'A \u{1F600}')).toBe('A \u{1F600} U');
 	});
 
+	it('pairs sharing only their low surrogate are not a common suffix: a collaborator change there is a conflict', () => {
+		// U+1F200, U+1F600 and U+1FA00 all end in the low surrogate DE00.
+		expect(reconcileEdits('\u{1F200}', '\u{1F600}', '\u{1FA00}')).toBeNull();
+		expect(reconcileEdits('x\u{1F200}', 'x\u{1F600}', 'x\u{1FA00}')).toBeNull();
+	});
+
 	it('a difference too large to diff within the bound: conflict, not a hang', () => {
 		const base = 'p\n' + 'x'.repeat(6000);
 		const draft = 'p\n' + 'y'.repeat(6000);
