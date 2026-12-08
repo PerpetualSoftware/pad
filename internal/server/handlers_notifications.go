@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/PerpetualSoftware/pad/internal/notify"
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
@@ -101,9 +102,16 @@ func (s *Server) handleGetMyNotification(w http.ResponseWriter, r *http.Request)
 	}
 	// The gate loaded the live comment for the comment kinds; nothing is read
 	// or shown from it before the gate has passed.
-	excerpt := ""
+	// comment_id is the gate-validated comment of a comment, reply or mention
+	// push (TASK-5068); every other kind answers "" even if its row carries a
+	// comment id.
+	excerpt, commentID := "", ""
 	if cm := cache.comments[n.CommentID]; cm != nil && n.CommentID != "" {
 		excerpt = notificationExcerpt(cm.Body)
+		switch n.Kind {
+		case notify.KindComment, notify.KindReply, notify.KindMention:
+			commentID = cm.ID
+		}
 	}
 	// A workspace whose owner no longer resolves to a user has no route to
 	// link to: "/" + "" + "/" + slug would be "//<slug>/...", a network-path
@@ -122,6 +130,7 @@ func (s *Server) handleGetMyNotification(w http.ResponseWriter, r *http.Request)
 		"actor_name": actor,
 		"excerpt":    excerpt,
 		"path":       path,
+		"comment_id": commentID,
 	})
 }
 
