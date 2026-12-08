@@ -15,14 +15,13 @@
 		return surface.target?.kind === 'inbox' ? 'close' : 'link';
 	}
 
-	function onChatButtonClick(e: MouseEvent) {
-		if (chatButtonAction(e, chatSurface) === 'close') {
-			e.preventDefault();
-			// close() itself no-ops while a Chat traversal is still settling.
-			chatSurface.close();
-			return;
-		}
-		chatSurface.handleLinkClick(e, '/messages');
+	/** Close Chat when the click asks for it; true means the click is handled. */
+	function closedFromList(e: MouseEvent): boolean {
+		if (chatButtonAction(e, chatSurface) !== 'close') return false;
+		e.preventDefault();
+		// close() itself no-ops while a Chat traversal is still settling.
+		chatSurface.close();
+		return true;
 	}
 </script>
 
@@ -49,7 +48,7 @@
 		class:compact
 		aria-label={count > 0 ? `Chat, ${count} unread` : 'Chat'}
 		aria-current={chatSurface.isOpen ? 'true' : undefined}
-		onclick={onChatButtonClick}
+		onclick={(e) => closedFromList(e) || chatSurface.handleLinkClick(e, '/messages')}
 	>
 		<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 			<path
