@@ -427,28 +427,41 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 		let keepsPane = false;
 		// The collection segment of `/user/ws/SLUG?item=…`: the slug the heal goes to.
 		let slug = '';
+		let target: URL | null = null;
 		try {
-			const u = new URL(url, 'http://pad.invalid');
-			keepsPane = u.searchParams.has('item');
-			slug = decodeURIComponent(u.pathname.split('/')[3] ?? '');
+			target = new URL(url, 'http://pad.invalid');
+			keepsPane = target.searchParams.has('item');
+			slug = decodeURIComponent(target.pathname.split('/')[3] ?? '');
 		} catch {
 			keepsPane = false;
 		}
-		if (!keepsPane) {
+		if (!keepsPane || !target) {
 			// Item move (or any away-nav that drops the pane) — original behavior:
 			// a guarded navigation so the unsaved-draft prompt still fires.
 			void goto(url);
 			return;
 		}
+		const renamed = target;
 		// Collection rename — rebase ownership + bypass the (now-spurious) draft
 		// guard for the committed, component-reusing pathname change.
 		// A dead slug cannot wait: with Chat open this closes it first (never dropped),
 		// and the bypass is claimed only while the navigation it covers is in flight.
 		// It is a heal: registered with the host's gate so a page write made meanwhile waits for it.
 		chatSurface.runAfterClose(() => {
+			// The rename URL carries only `?item=`. Keep the page's own query
+			// (filters, sort, view, search) on the new slug, read once Chat has
+			// closed, with the rename URL's params winning: the page re-reads its
+			// filters from the URL it lands on, so dropping them would clear them.
+			const params = new URLSearchParams(page.url.search);
+			for (const key of new Set(renamed.searchParams.keys())) {
+				params.delete(key);
+				for (const v of renamed.searchParams.getAll(key)) params.append(key, v);
+			}
+			const qs = params.toString();
+			const healUrl = `${renamed.pathname}${qs ? `?${qs}` : ''}${renamed.hash}`;
 			deps.setBypassNavGuard(true);
 			const nav = navigated(
-				goto(url, {
+				goto(healUrl, {
 					replaceState: true,
 					reset: false,
 					state: { paneDepth: 0, paneOwned: false },
