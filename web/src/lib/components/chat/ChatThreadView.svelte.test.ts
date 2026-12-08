@@ -221,20 +221,39 @@ describe('composer focus on open (TASK-5030)', () => {
 	it('switching to another conversation focuses the composer again', async () => {
 		const r = render(ChatThreadView, { n: 1 });
 		await settle();
-		const other = elsewhere();
-		expect(other).toHaveFocus();
+		box().blur(); // the link that switched is gone: focus fell to <body>
+		expect(document.body).toHaveFocus();
 		await r.rerender({ n: 2 });
 		await settle();
 		expect(box()).toHaveFocus();
 	});
-	it('a re-render or new message on the same thread leaves focus where the reader put it', async () => {
+	it('a re-render or new message on the same thread does not focus the composer again', async () => {
 		const r = render(ChatThreadView, { n: 1 });
 		await settle();
-		const other = elsewhere();
+		box().blur();
 		h.thread.conversation = { ...h.thread.conversation!, last_seq: 6, title: 'renamed' };
 		await r.rerender({ n: 1, variant: 'route', active: true });
 		await settle();
+		expect(document.body).toHaveFocus();
+	});
+	it('focus the reader put outside Chat stays there when a conversation opens', async () => {
+		const r = render(ChatThreadView, { n: 1 });
+		await settle();
+		const other = elsewhere();
+		await r.rerender({ n: 2 });
+		await settle();
 		expect(other).toHaveFocus();
+	});
+	it('focus inside the Chat host moves to the composer', async () => {
+		const host = document.createElement('div');
+		host.setAttribute('data-chat-host', '');
+		host.tabIndex = -1;
+		document.body.appendChild(host);
+		host.focus();
+		render(ChatThreadView, { target: host, props: { n: 1, variant: 'host' } });
+		await settle();
+		expect(box()).toHaveFocus();
+		host.remove();
 	});
 	it('a covered host (inactive) does not take focus; it does once uncovered', async () => {
 		const r = render(ChatThreadView, { n: 1, variant: 'host', active: false });

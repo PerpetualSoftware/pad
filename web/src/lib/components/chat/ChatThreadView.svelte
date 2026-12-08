@@ -79,8 +79,18 @@
 		if (target === null || !c || !active || thread.status !== 'ready' || viewport.isCoarsePointer) return;
 		if (target === focusedFor) return;
 		focusedFor = target;
-		void tick().then(() => composer?.focus());
+		void tick().then(() => {
+			if (focusIsFree()) composer?.focus();
+		});
 	});
+
+	// Like the host's own rule: focus that fell to <body> (the clicked link is gone)
+	// or sits in this Chat host may move in; focus the reader put elsewhere stays.
+	function focusIsFree(): boolean {
+		const at = document.activeElement;
+		if (!at || at === document.body || !at.isConnected) return true;
+		return !!scroller?.closest('[data-chat-host]')?.contains(at);
+	}
 
 	// First paint of a window: at the "N new" divider when there is one, else the end.
 	$effect(() => {
