@@ -441,45 +441,59 @@
 				return;
 			}
 
-			applyAttachmentRefs(data);
-			if (data.type === 'item') {
-				shareType = 'item';
-				let fields: Record<string, any> = {};
-				if (data.item?.fields) {
-					try {
-						fields = typeof data.item.fields === 'string' ? JSON.parse(data.item.fields) : data.item.fields;
-					} catch {
-						fields = {};
-					}
-				}
-				itemData = {
-					title: data.item?.title ?? 'Untitled',
-					fields,
-					content: data.item?.content ?? '',
-					contentStale: isBodyStale(data.item),
-					collection_name: data.item?.collection_name,
-					collection_icon: data.item?.collection_icon,
-					item_ref: data.item?.ref ?? data.item?.item_ref,
-					fieldDefs: Array.isArray(data.field_defs) ? data.field_defs : []
-				};
-			} else if (data.type === 'collection') {
-				shareType = 'collection';
-				collectionData = {
-					collection: data.collection ?? { name: 'Collection' },
-					items: data.items ?? []
-				};
-				initSelection();
-			} else {
-				failure = { title: "Couldn't open this link", message: 'This kind of shared content is not supported here.', retryable: false };
-			}
-		} catch (e: any) {
-			if (e?.code === 'unauthorized' || e?.code === 'auth_required') {
-				requireAuth = true;
-			} else {
-				failure = shareLoadFailure(e);
-			}
+			showShare(data);
+		} catch (e: unknown) {
+			showLoadError(e);
 		} finally {
 			loading = false;
+		}
+	}
+
+	// Render a resolved share payload. The one place both the first load and the
+	// password retry turn a payload into page state, so the two cannot drift
+	// (BUG-3800).
+	function showShare(data: SharePayload) {
+		applyAttachmentRefs(data);
+		if (data.type === 'item') {
+			shareType = 'item';
+			let fields: Record<string, any> = {};
+			if (data.item?.fields) {
+				try {
+					fields = typeof data.item.fields === 'string' ? JSON.parse(data.item.fields) : data.item.fields;
+				} catch {
+					fields = {};
+				}
+			}
+			itemData = {
+				title: data.item?.title ?? 'Untitled',
+				fields,
+				content: data.item?.content ?? '',
+				contentStale: isBodyStale(data.item),
+				collection_name: data.item?.collection_name,
+				collection_icon: data.item?.collection_icon,
+				item_ref: data.item?.ref ?? data.item?.item_ref,
+				fieldDefs: Array.isArray(data.field_defs) ? data.field_defs : []
+			};
+		} else if (data.type === 'collection') {
+			shareType = 'collection';
+			collectionData = {
+				collection: data.collection ?? { name: 'Collection' },
+				items: data.items ?? []
+			};
+			initSelection();
+		} else {
+			failure = { title: "Couldn't open this link", message: 'This kind of shared content is not supported here.', retryable: false };
+		}
+	}
+
+	// Route a failed share load to the sign-in state or the load-failure state
+	// (BUG-3800: shared by the first load and the password retry).
+	function showLoadError(e: unknown) {
+		const code = (e as { code?: unknown } | null | undefined)?.code;
+		if (code === 'unauthorized' || code === 'auth_required') {
+			requireAuth = true;
+		} else {
+			failure = shareLoadFailure(e);
 		}
 	}
 
@@ -501,51 +515,30 @@
 			// Through the share loader, so a collection past one page arrives
 			// whole (BUG-3792); each page is under the API deadline
 			// (BUG-3216), and `passwordLoading` is held across them.
-			let data: SharePayload;
-			try {
-				data = await api.share.get(token, passwordInput);
-			} catch (e: any) {
-				if (e instanceof PadApiError) {
-					passwordError = e.message || 'Incorrect password';
-					return;
-				}
-				throw e;
-			}
+			const data: SharePayload = await api.share.get(token, passwordInput);
 			if (data.require_password) {
 				passwordError = 'Incorrect password';
 				return;
 			}
-			// Re-process the data exactly like onMount does
 			requirePassword = false;
-			applyAttachmentRefs(data);
-			if (data.type === 'item') {
-				shareType = 'item';
-				let fields: Record<string, any> = {};
-				if (data.item?.fields) {
-					try {
-						fields = typeof data.item.fields === 'string' ? JSON.parse(data.item.fields) : data.item.fields;
-					} catch { fields = {}; }
-				}
-				itemData = {
-					title: data.item?.title ?? 'Untitled',
-					fields,
-					content: data.item?.content ?? '',
-					contentStale: isBodyStale(data.item),
-					collection_name: data.item?.collection_name,
-					collection_icon: data.item?.collection_icon,
-					item_ref: data.item?.ref ?? data.item?.item_ref,
-					fieldDefs: Array.isArray(data.field_defs) ? data.field_defs : []
-				};
-			} else if (data.type === 'collection') {
-				shareType = 'collection';
-				collectionData = {
-					collection: data.collection ?? { name: 'Collection' },
-					items: data.items ?? []
-				};
-				initSelection();
+			if (data.require_auth) {
+				requireAuth = true;
+				return;
 			}
-		} catch (e: any) {
-			passwordError = e.message ?? 'Failed to verify password';
+			showShare(data);
+		} catch (e: unknown) {
+			// Only a 403 `forbidden` is the server refusing the password
+			// ("Incorrect password", internal/server/handlers_share_links.go:615).
+			// Anything else (a gone link's 404 `not_found`, a 429 `rate_limited`
+			// from middleware_ratelimit.go:1221, a network failure, the share
+			// walk's page bound) is a load failure, not a wrong password
+			// (BUG-3800): leave the form and show the failure state.
+			if (e instanceof PadApiError && e.code === 'forbidden') {
+				passwordError = e.message || 'Incorrect password';
+				return;
+			}
+			requirePassword = false;
+			showLoadError(e);
 		} finally {
 			passwordLoading = false;
 		}
