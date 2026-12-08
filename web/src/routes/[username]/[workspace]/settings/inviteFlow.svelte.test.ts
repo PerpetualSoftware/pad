@@ -429,6 +429,8 @@ describe('BUG-4335: invitation creation and clipboard feedback', () => {
 		await invite();
 		await waitFor(() => expect(api.members.list).toHaveBeenCalledTimes(2));
 		vi.mocked(api.members.invite).mockResolvedValueOnce({ email: 'b@x.test', role: 'editor', join_url: URL });
+		// The reload after the second invite lists it, as the server does (BUG-4343 reconciles the link with it).
+		vi.mocked(api.members.list).mockResolvedValue({ members: [], invitations: [pending, { ...pending, id: 'inv2', email: 'b@x.test' }] });
 		await invite('b@x.test');
 		await screen.findByText('Invitation created for b@x.test. Link copied');
 		firstCopy.resolve(false);
@@ -512,6 +514,8 @@ describe('BUG-4335: invitation creation and clipboard feedback', () => {
 		await tick();
 		await screen.findByRole('textbox', { name: 'Email address to invite' });
 		vi.mocked(api.members.invite).mockResolvedValueOnce({ email: 'b@x.test', role: 'editor', join_url: 'https://pad.test/join/newer' });
+		// The reload after the newer invite lists it, as the server does (BUG-4343 reconciles the link with it).
+		vi.mocked(api.members.list).mockResolvedValue({ members: [], invitations: [pending, { ...pending, id: 'inv2', email: 'b@x.test' }] });
 		await invite('b@x.test');
 		await screen.findByText('Invitation created for b@x.test. Link copied');
 		first.resolve({ email: EMAIL, role: 'editor', join_url: URL });
