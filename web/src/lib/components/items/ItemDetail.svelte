@@ -53,7 +53,7 @@
 	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
 	import RefusedRawDraftNotice from './RefusedRawDraftNotice.svelte';
 	import RestoredDraftResult from './RestoredDraftResult.svelte';
-	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere } from '$lib/items/draftPatch';
+	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere, restoreReadsLive, restoreOutcome } from '$lib/items/draftPatch';
 	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '$lib/items/confirmedBase';
 	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
 	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
@@ -5333,9 +5333,10 @@
 	// trailing newline, underscore emphasis) the anchors miss. So the patch
 	// restore waits until this tab's editor is mounted and its CURRENT
 	// connection is synced, and says why. Copy is always offered. A stale base
-	// never patches, so it goes straight to the conflict notice.
+	// patches only against the live document (TASK-3855), so it waits for the
+	// same editor; any other stale base goes straight to the conflict notice.
 	let restoreBlocked = $derived(
-		refusedDraft && !refusedDraft.baseStale && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
+		refusedDraft && (!refusedDraft.baseStale || restoreReadsLive(refusedDraft, item?.seq ?? 0)) && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
 			? RESTORE_WAITS_FOR_EDITOR
 			: null,
 	);
@@ -5354,10 +5355,25 @@
 		const identity = captureIdentity();
 		const stale = () => !item || item.id !== reqItemId || gen !== loadGeneration || !identityHeld(identity);
 		// BUG-3850 (decision baa63dc3): a base that predates a remote update
-		// takes the conflict notice, never the patch.
-		const edits = restoreEdits(d);
+		// never patches from itself. TASK-3855: it reconciles against the live
+		// document, read here synchronously from this item's synced editor, and
+		// takes the conflict notice when the server holds anything the draft's
+		// own changes do not explain.
+		const ctx = activeCollabContext;
+		const live =
+			restoreReadsLive(d, item.seq ?? 0) && !rawMode && !restoreWaitsForEditor(collabProvider, !!editorInstance) && ctx && !ctx.retired && ctx.itemId === item.id
+				? collabFlusher.snapshot(ctx)
+				: null;
+		const edits = restoreEdits(d, live);
 		if (edits === null) {
 			refusedDraftConflict = { itemId: reqItemId, savedAt: d.savedAt, base: d.baseBody };
+			return;
+		}
+		if (edits.length === 0 && live !== null) {
+			// The live document already holds the draft.
+			resolveKeptDraft(userId, reqItemId, d.markdown);
+			refusedDraft = null;
+			toastStore.show('Nothing to restore: the item already has these changes', 'info');
 			return;
 		}
 		if (edits.length === 0) {
@@ -5374,10 +5390,19 @@
 			const opKey = `restore-${reqItemId}-${d.savedAt}`;
 			const res = await api.items.patch(wsSlug, reqItemId, { edits, expected_seq: d.baseSeq, op_key: opKey });
 			if (stale()) return;
-			resolveKeptDraft(userId, reqItemId, d.markdown);
-			refusedDraft = null;
-			restoredDraftResult = { itemId: reqItemId, diff: res.diff };
-			toastStore.show('Applied your kept changes', 'success');
+			// TASK-3855: the edits were computed on the live read; anything that
+			// moved the body between that read and the apply shows in the diff.
+			// The patch has landed either way, but then the draft is kept.
+			const outcome = live === null ? 'clean' : restoreOutcome(res, live, d.markdown);
+			if (outcome === 'clean') {
+				resolveKeptDraft(userId, reqItemId, d.markdown);
+				refusedDraft = null;
+				restoredDraftResult = { itemId: reqItemId, diff: res.diff };
+				toastStore.show('Applied your kept changes', 'success');
+			} else {
+				restoredDraftResult = { itemId: reqItemId, diff: res.diff };
+				toastStore.show('Your kept changes were applied, but the item changed at the same moment. Check the result below; your kept text is still here.', 'info');
+			}
 			if (res.content_state !== 'applied_pending_flush') {
 				// No editor: the row has it now. The patch has landed whatever this
 				// read does, so its failure is not the restore's.
@@ -5403,7 +5428,10 @@
 			if (rawMode && rawContentSaver.pending === null) rawSeedMarkdown = null;
 		} catch (e) {
 			if (stale()) return;
-			if (e instanceof PadApiError && (e.code === 'patch_anchor_missing' || e.code === 'patch_anchor_ambiguous')) {
+			// TASK-3855: a reused op_key means an earlier attempt for this draft
+			// sent other edits (the live body moved since); its outcome is not
+			// this one's.
+			if (e instanceof PadApiError && (e.code === 'patch_anchor_missing' || e.code === 'patch_anchor_ambiguous' || e.code === 'idempotency_key_reused')) {
 				refusedDraftConflict = { itemId: reqItemId, savedAt: d.savedAt, base: d.baseBody };
 				return;
 			}
@@ -5429,12 +5457,19 @@
 		// shown here. For a patch restore the stored one decides; a stale one
 		// re-renders the notice without Restore, and nothing is written. A
 		// whole-body restore does not read the base, so it goes ahead.
+		// TASK-3855: so does a rich one that now reconciles against the live
+		// document, when that document can be read.
 		const stored = readRefusedRawDraft(authStore.userId, item.id, Date.now(), refusedDraftSlot);
+		let d = shown;
 		if (stored && stored.markdown === shown.markdown && stored.baseStale && !shown.baseStale && draftAppliesAsPatch(shown, item.seq ?? 0)) {
 			refusedDraft = stored;
-			return;
+			const ctx = activeCollabContext;
+			if (stored.patchOnly && restoreReadsLive(stored, item.seq ?? 0) && !rawMode && !restoreWaitsForEditor(collabProvider, !!editorInstance) && ctx && !ctx.retired && ctx.itemId === item.id) {
+				d = stored;
+			} else {
+				return;
+			}
 		}
-		const d = shown;
 		if (rawMode && rawContentSaver.pending !== null) {
 			toastStore.show('Wait for your current edits to save, then restore.', 'info');
 			return;
@@ -7747,7 +7782,7 @@
 						restoreBlocked={restoreBlocked}
 						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
-						baseStale={refusedDraft.baseStale === true}
+						baseStale={refusedDraft.baseStale === true && (refusedDraft.patchOnly !== true || rawMode)}
 						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }
