@@ -77,6 +77,12 @@ export interface PaneControllerDeps {
 	 */
 	trackRenameHeal?: (slug: string, nav: Promise<boolean>) => Promise<boolean>;
 	/**
+	 * The query string (`?…` or empty) a rename heal carries onto the new slug.
+	 * The collection page passes its live filter query when a filter write is
+	 * still held for Chat; unset hosts use the page's address.
+	 */
+	healSearch?: () => string;
+	/**
 	 * A query param that travels with `?item=` (home's `item_in`, TASK-4902).
 	 * `openItemPaneByRef(ref, companion)` writes it beside `item` on every
 	 * open, re-target and reset; a close that deletes `item` in place deletes
@@ -452,7 +458,8 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 			// (filters, sort, view, search) on the new slug, read once Chat has
 			// closed, with the rename URL's params winning: the page re-reads its
 			// filters from the URL it lands on, so dropping them would clear them.
-			const params = new URLSearchParams(page.url.search);
+			// The host's healSearch includes a filter write still held for Chat.
+			const params = new URLSearchParams(deps.healSearch?.() ?? page.url.search);
 			for (const key of new Set(renamed.searchParams.keys())) {
 				params.delete(key);
 				for (const v of renamed.searchParams.getAll(key)) params.append(key, v);

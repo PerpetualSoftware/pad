@@ -46,7 +46,8 @@ identityGateSuite({
 			},
 			createNewItem: { reviewed: 'fd2027bde6ed', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
-			quickCreateInColumn: { reviewed: 'e50afd67e6e4', why: `${ENTRY}; answers null on a lost identity; the rethrow is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
+			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
+			quickCreateInColumn: { reviewed: '8e568e8fd211', why: `${ENTRY}; answers null on a lost identity; the rethrow is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
 			leaveSaveAll: {
 				reviewed: '9dadc120df0f',
 				why: 'saveAllDrafts re-checks identityHeld after each create and answers identity_moved; runPendingNav is gated on its own identityHeld(epochAtEntry) return as well, so a no-draft Save all cannot run a pending navigation the NEW user set up (BUG-3238)',
@@ -69,7 +70,9 @@ identityGateSuite({
 			// BUG-4377: moved into healRoute, the one heal for the SSE, reorder and sync paths; same body.
 			// BUG-5060: re-reviewed. When it releases renameNav it also records healStrand (the strand captured at
 			// the claim), synchronously, under the same renameNav === target check.
-			{ call: /replaceState: replace \}\)\)\.then\($/, body: /renameNav = null/, in: 'chatSurface.runAfterClose(…)', why: 'rename navigation outcome: when it did not commit (failed, or a guard cancelled it) clears renameNav only if it still holds this target; reports the outcome to the surface', reviewed: '39515c3a2132' },
+			// BUG-5061: body unchanged; re-hashed because healRoute, which it covers, now hands a pending search
+			// sync to the heal gate through holdSearchSyncForHeal (the same inline code, factored out).
+			{ call: /replaceState: replace \}\)\)\.then\($/, body: /renameNav = null/, in: 'chatSurface.runAfterClose(…)', why: 'rename navigation outcome: when it did not commit (failed, or a guard cancelled it) clears renameNav only if it still holds this target; reports the outcome to the surface', reviewed: '59714c584e5f' },
 			{ call: /plansProgress\(ws\)\.catch\($/, body: /./, why: 'refreshProgress fetch: a failure reads as none; commits nothing', reviewed: 'd4d3603af105' },
 			{ call: /api\.views\.list\(ws, coll\)\.catch\($/, body: /./, why: 'loadCollection views fetch: a failure reads as none; commits nothing', reviewed: '9774cef2bfa9' },
 			{ call: /handleStatusChange\(item, value, 'priority'\)\.catch\($/, body: /./, why: 'card priority write (TASK-2214): the rejection was already toasted inside handleStatusChange, which fences its own commits; the catch commits nothing', reviewed: '8405d65b80af' },
@@ -87,9 +90,11 @@ identityGateSuite({
 			// TASK-2232: the search box's debounced URL sync.
 			{ call: /^setTimeout\($/, body: /searchUrlSyncTimer = undefined/, in: 'scheduleSearchUrlSync', why: 'search URL sync: identityHeld(epochAtSchedule), then the workspace and collection it was scheduled for, before updateUrlFilters', reviewed: '51262d7455ca' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
-			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: '4ac7098e1063' },
+			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
+			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: 'd5c2a91e7bc5' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
-			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: 'c553f61695df' },
+			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
+			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: 'c966fe904230' },
 			{ call: /^requestAnimationFrame\($/, body: /./, in: 'scrollFocusedIntoView', why: 'scrolls the focused row into view; writes no state', reviewed: '0cb35a902c5e' },
 			{ call: /^requestAnimationFrame\($/, body: /saveViewInput/, in: 'openSaveView', why: FOCUS, reviewed: '05df866d1a2e' },
 		],
@@ -111,14 +116,19 @@ identityGateSuite({
 			// before calling it; it adds no await of its own.
 			// BUG-5060: re-reviewed. It also clears healStrand at the claim and captures the strand it would
 			// record (the collection id and the route slug), synchronously; the record is written by its outcome continuation.
-			healRoute: 'cb93048e47c4',
+			// BUG-5061: re-reviewed. Its inline pending-search hand-off is now the holdSearchSyncForHeal call; same behaviour.
+			healRoute: '7afb8584f6cd',
+			// BUG-5061: synchronous. Clears a pending debounced search sync and hands it to holdWriteForHeal, which
+			// fences the held write itself. Called by healRoute and the pane controller's trackRenameHeal.
+			holdSearchSyncForHeal: 'b0a10981745e',
 			// BUG-4378: holds a filter/search write behind an in-flight heal. The held write re-checks
 			// identityHeld(epochAtHold), the workspace and the collection before it runs updateUrlFilters.
 			holdWriteForHeal: '49c89a6f772a',
 			identityHeld: 'e4fd3989a707',
 			// TASK-3423 rebase: re-reviewed; only kit 3 API swaps reach it (page.url.href, goto reset:false), no await or fence moved.
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
-			installPaneTestHook: '779d8c705837',
+			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
+			installPaneTestHook: '08a92a467ec2',
 			// TASK-4240: re-reviewed; the calendar_date/calendar_end branch now calls the synchronous applyCalendarUrlParam (empty value ignored). No await, fence or state write moved.
 			loadUrlFilters: 'c371dfd4e69d',
 			// TASK-4315: the query updateUrlFilters writes, factored out; pure read of local state and page.url.
@@ -132,7 +142,8 @@ identityGateSuite({
 			// BUG-4378: re-reviewed. After the Chat hold it now also holds behind an in-flight rename heal
 			// (holdWriteForHeal, which fences the held write itself). No await, commit or fence moved.
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
-			updateUrlFilters: '72d005e5e187',
+			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
+			updateUrlFilters: '7ca667ddde28',
 			writeDefaultViewId: '79d9180fa119',
 		},
 		// TASK-3423: the restore-skip release used to be handed to

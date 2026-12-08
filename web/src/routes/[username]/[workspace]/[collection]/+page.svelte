@@ -768,8 +768,14 @@
 		setBypassNavGuard: (bypass) => {
 			bypassNavGuard = bypass;
 		},
-		// The pane's collection-rename heal waits like the page's own (BUG-5059).
-		trackRenameHeal: (s, n) => renameHeal.track(s, n),
+		// The pane's collection-rename heal waits like the page's own (BUG-5059),
+		// and carries the same query (BUG-5061).
+		trackRenameHeal: (s, n) => {
+			const healed = renameHeal.track(s, n);
+			holdSearchSyncForHeal();
+			return healed;
+		},
+		healSearch: () => healSearch(),
 	});
 	// Destructured with the SAME names the markup/handlers/test-hook already use
 	// (`onItemOpen={openItemPane}`, `onClose={closeItemPane}`, the depth-aware ESC
@@ -1296,13 +1302,17 @@
 					return ok;
 				})
 			);
-			if (searchUrlSyncTimer !== undefined) {
-				clearTimeout(searchUrlSyncTimer);
-				searchUrlSyncTimer = undefined;
-				holdWriteForHeal();
-			}
+			holdSearchSyncForHeal();
 			return healed;
 		});
+	}
+	// A search sync still on its debounce would be dropped once the page leaves
+	// the old slug; hand it to the heal gate, which writes it on the new one.
+	function holdSearchSyncForHeal(): void {
+		if (searchUrlSyncTimer === undefined) return;
+		clearTimeout(searchUrlSyncTimer);
+		searchUrlSyncTimer = undefined;
+		holdWriteForHeal();
 	}
 
 	$effect(() => {
