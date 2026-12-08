@@ -426,6 +426,20 @@ func (s *Store) writeNativeRolesTx(tx *sql.Tx, sc *models.ItemSchedule, r schedu
 	return nil
 }
 
+// ErrItemClosed refuses a new schedule on an item whose done field holds a
+// terminal value (delivering or abandoned): a closed item's schedule is left
+// out of every agenda and deadline evaluation and its managed reminder never
+// fires (BUG-5062). It carries the done field and its stored value as read
+// under the create's item lock.
+type ErrItemClosed struct {
+	DoneField  string
+	ItemStatus string
+}
+
+func (e *ErrItemClosed) Error() string {
+	return "the item is closed, so a new schedule on it would never fire"
+}
+
 // CreateCommitmentSchedule creates an item's schedule with native roles: the one
 // create path that stores roles_origin 'native'.
 func (s *Store) CreateCommitmentSchedule(workspaceID, itemID string, in models.ScheduleCreate, roles models.CommitmentRolesInput) (*models.ItemSchedule, error) {
@@ -433,7 +447,7 @@ func (s *Store) CreateCommitmentSchedule(workspaceID, itemID string, in models.S
 	if err != nil {
 		return nil, err
 	}
-	return s.createScheduleRolesAt(workspaceID, itemID, in, &r, time.Now())
+	return s.createScheduleRolesOptionsAt(workspaceID, itemID, in, &r, time.Now(), &scheduleCreateOptions{RefuseClosed: true})
 }
 
 // sameDeadline reports whether two role sets carry the same deadline offset and

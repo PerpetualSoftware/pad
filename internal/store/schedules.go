@@ -479,8 +479,12 @@ type scheduleCreateOptions struct {
 	AllowPastSingleOccurrence bool
 	// ReuseEndedSimple is set only by the reminder-entry create adapter.
 	ReuseEndedSimple bool
-	Reminder         *models.Reminder
-	Reused           bool
+	// RefuseClosed is set only by CreateCommitmentSchedule: a new schedule on a
+	// closed item is ErrItemClosed. The one-shot reminder door leaves it unset,
+	// because a one-shot reminder fires on a closed item (BUG-5062).
+	RefuseClosed bool
+	Reminder     *models.Reminder
+	Reused       bool
 }
 
 // createScheduleRolesAt creates the schedule with the legacy roles derived from
@@ -592,6 +596,11 @@ func (s *Store) createScheduleRolesOptionsAt(workspaceID, itemID string, in mode
 	if err := s.requireLiveItemTx(tx, workspaceID, itemID); err != nil {
 		return nil, err
 	}
+	if options.RefuseClosed {
+		if err := s.refuseClosedItemTx(tx, itemID); err != nil {
+			return nil, err
+		}
+	}
 	if s.afterScheduleLiveCheck != nil {
 		s.afterScheduleLiveCheck(tx)
 	}
@@ -689,6 +698,31 @@ func (s *Store) requireLiveItemTx(tx *sql.Tx, workspaceID, itemID string) error 
 	}
 	if err != nil {
 		return fmt.Errorf("check schedule item: %w", err)
+	}
+	return nil
+}
+
+// refuseClosedItemTx is ErrItemClosed when the item's resolved done field holds
+// a terminal value. It runs under requireLiveItemTx's item lock, so a close
+// that committed first refuses. A done field that cannot hold any terminal
+// value never closes an item, as in the last-occurrence guard.
+func (s *Store) refuseClosedItemTx(tx *sql.Tx, itemID string) error {
+	filter, err := s.itemDoneFilterTx(tx, itemID)
+	if err != nil {
+		return err
+	}
+	if len(filter.writableTerminals) == 0 {
+		return nil
+	}
+	doneExpr, args := s.buildChildrenDoneExpr([]collectionDoneFilter{filter}, "i")
+	statusExpr := s.dialect.JSONFieldText("i.fields", filter.doneKey)
+	var closed bool
+	var status sql.NullString
+	if err := tx.QueryRow(s.q(`SELECT `+doneExpr+`, `+statusExpr+` FROM items i WHERE i.id=?`), append(args, itemID)...).Scan(&closed, &status); err != nil {
+		return fmt.Errorf("item closed check: %w", err)
+	}
+	if closed {
+		return &ErrItemClosed{DoneField: filter.doneKey, ItemStatus: status.String}
 	}
 	return nil
 }
