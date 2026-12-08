@@ -314,8 +314,9 @@
 
 	function switchTab(tabId: string) {
 		activeTab = tabId;
-		// A raw replaceState under Chat would blank Chat's entry state; it waits (tab is already shown).
-		const writeHash = () => history.replaceState(null, '', `#${tabId}`);
+		// Under an open Chat the current entry is Chat's, so the raw write waits (tab is already shown).
+		// It passes history.state through: null would blank SvelteKit's history/navigation index and page.state.
+		const writeHash = () => history.replaceState(history.state, '', `#${tabId}`);
 		if (!chatSurface.deferPageWrite(`${page.url.pathname}#tab`, writeHash)) writeHash();
 	}
 
