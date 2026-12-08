@@ -413,3 +413,47 @@ func TestTASK3964_VerificationsAnnotates(t *testing.T) {
 		t.Errorf("annotated outside a git checkout:\n%s", out)
 	}
 }
+
+// A recorded revision that is not in HEAD's history (ahead of HEAD, or on a
+// sibling branch) is not "behind" by any count: rev..HEAD would read 0 for a
+// revision ahead of HEAD.
+func TestTASK3964_VerificationsNotAncestor(t *testing.T) {
+	dir, shas := repo3964(t, 3)
+	git3964(t, dir, "checkout", "-q", "--detach", shas[1])
+	list := `{"ref":"PLAN-3","criteria":["AC-1","AC-2"],"verifications":[
+	  {"id":"v1","criterion":"AC-1","verdict":"pass","state":"current","code_revision":"` + shas[2] + `","created_by":"agent","created_at":"2026-12-08T10:00:00Z","run_id":"r"},
+	  {"id":"v2","criterion":"AC-2","verdict":"pass","state":"current","code_revision":"` + shas[1] + `","created_by":"agent","created_at":"2026-12-08T10:00:00Z","run_id":"r"}]}`
+	s := newVerify3964Server(t, list)
+	t.Chdir(dir)
+
+	formatFlag = "json"
+	out, err := runVerifications3964(t, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Verifications []map[string]any `json:"verifications"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	ahead, atHead := got.Verifications[0], got.Verifications[1]
+	if ahead["not_in_head_history"] != true || ahead["code_behind"] != nil {
+		t.Errorf("a revision ahead of HEAD = %+v, want not_in_head_history and no code_behind", ahead)
+	}
+	if atHead["code_behind"] != float64(0) || atHead["not_in_head_history"] != nil {
+		t.Errorf("HEAD's own revision = %+v, want code_behind 0", atHead)
+	}
+
+	formatFlag = ""
+	out, err = runVerifications3964(t, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "not in HEAD's history") {
+		t.Errorf("table does not flag the revision ahead of HEAD:\n%s", out)
+	}
+	if strings.Count(out, "at HEAD") != 1 {
+		t.Errorf("want exactly one row at HEAD:\n%s", out)
+	}
+}

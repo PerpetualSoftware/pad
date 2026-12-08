@@ -246,9 +246,10 @@ func shortRev(rev string) string {
 // revAnnotation is what the local checkout says about a recorded revision.
 // It is computed client-side and never sent anywhere.
 type revAnnotation struct {
-	behind  int
-	known   bool // behind is set
-	unknown bool // the revision is not in local history
+	behind      int
+	known       bool // behind is set
+	unknown     bool // the revision is not in local history
+	notAncestor bool // the revision is known but not in HEAD's history
 }
 
 // annotateRevisions looks each revision up in the current checkout. It
@@ -267,6 +268,13 @@ func annotateRevisions(revs []string) map[string]revAnnotation {
 		}
 		if _, err := gitOutput("cat-file", "-e", rev+"^{commit}"); err != nil {
 			out[rev] = revAnnotation{unknown: true}
+			continue
+		}
+		// rev..HEAD counts only HEAD's side, so a revision ahead of HEAD
+		// or on a sibling branch would read as 0 or N behind. Only an
+		// ancestor of HEAD is behind it by a count.
+		if _, err := gitOutput("merge-base", "--is-ancestor", rev, "HEAD"); err != nil {
+			out[rev] = revAnnotation{notAncestor: true}
 			continue
 		}
 		n, err := gitOutput("rev-list", "--count", rev+"..HEAD")
@@ -297,9 +305,11 @@ with --all, each with its state (current, criterion_changed,
 criterion_removed, superseded) and the server's advisory possibly_stale hint.
 
 Inside a git checkout, each recorded code revision is looked up locally:
-code_behind is how many commits HEAD is ahead of it, and unknown_revision
-says it is not in local history. --format json prints the server's answer
-with only those two keys added, where they can be computed.`,
+code_behind is how many commits HEAD is ahead of it (only when it is in
+HEAD's history), not_in_head_history says it is a local commit HEAD does not
+contain (ahead of HEAD or on another branch), and unknown_revision says it is
+not in local history. --format json prints the server's answer with only
+those keys added, where they can be computed.`,
 		Example: `  pad item verifications PLAN-3
   pad item verifications PLAN-3 --all --format json`,
 		Args: cobra.ExactArgs(1),
@@ -344,6 +354,8 @@ with only those two keys added, where they can be computed.`,
 					switch {
 					case a.unknown:
 						local = "unknown revision"
+					case a.notAncestor:
+						local = "not in HEAD's history"
 					case a.behind == 0:
 						local = "at HEAD"
 					default:
@@ -393,6 +405,8 @@ func printAnnotatedVerifications(raw []byte, revs []string, notes map[string]rev
 		case !ok:
 		case a.unknown:
 			row["unknown_revision"] = true
+		case a.notAncestor:
+			row["not_in_head_history"] = true
 		case a.known:
 			row["code_behind"] = a.behind
 		}
