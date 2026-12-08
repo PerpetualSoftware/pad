@@ -1047,6 +1047,15 @@
 		height: calc(100dvh - var(--topbar-height));
 		box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
 	}
+	/*
+		The bottom nav is fixed to the viewport bottom above this drawer, and the
+		footer is pinned (only the collection list scrolls), so end the drawer at
+		the top of the nav or the nav covers the footer user row.
+	*/
+	:global(body.has-bottom-nav) .sidebar.mobile {
+		height: calc(100vh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
+		height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
+	}
 	.sidebar.mobile.collapsed {
 		box-shadow: none;
 	}
