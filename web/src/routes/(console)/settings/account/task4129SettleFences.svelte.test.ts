@@ -11,14 +11,14 @@ it('BUG-4337: export belongs to a neutral Your data card directly before Danger 
 	expect(data).toMatch(/^<section class="card" id="your-data">/);
 	expect(data).not.toContain('danger-');
 	expect(data).toContain('Download a JSON copy of your account data. Your data stays in Pad.');
-	expect(data).toContain('<Button variant="secondary" onclick={exportData} disabled={exportSaving}>');
+	expect(data).toContain('<Button variant="secondary" onclick={() => exportData(\'card\')} disabled={exportSaving}>');
 	expect(data).toContain("{exportSaving ? 'Exporting...' : 'Export my data'}");
 	expect(data).toContain('<p class="success" role="status" aria-live="polite">{exportMsg}</p>');
 	expect(data).toContain('<p class="error" role="alert" aria-live="assertive">{exportError}</p>');
 	const danger = cards[dangerIndex];
-	expect(danger).not.toMatch(/<Button\b[^>]*onclick=\{exportData\}/);
+	expect(danger).not.toMatch(/<Button\b[^\n]*exportData/);
 	expect(danger).not.toContain('danger-divider');
-	expect(danger).toContain('class="inline-export-link" onclick={exportData} disabled={exportSaving || deleteSaving}');
+	expect(danger).toContain('class="inline-export-link" onclick={() => exportData(\'nudge\')} disabled={exportSaving || deleteSaving}');
 });
 
 /**
@@ -734,6 +734,50 @@ describe('token and danger-zone writers', () => {
 		expect(button('Exporting...')).toBeDisabled();
 		b.resolve(EXPORT);
 		await screen.findByText('Your data export has downloaded.');
+	});
+
+	describe('BUG-4361: the export result shows where the export started', () => {
+		const confirmBlock = () => document.querySelector<HTMLElement>('.disable-confirm')!;
+		const dataCard = () => document.getElementById('your-data')!;
+		async function exportFromNudge() {
+			await fireEvent.click(button('Delete my account'));
+			await fireEvent.click(within(confirmBlock()).getByRole('button', { name: 'Export my data' }));
+		}
+		it('a failed export started from the delete confirm shows its error inside the confirm, once', async () => {
+			state.exportData.mockRejectedValueOnce(new Error('Export failed in nudge'));
+			await ready();
+			await exportFromNudge();
+			await within(confirmBlock()).findByText('Export failed in nudge');
+			expect(screen.getAllByText('Export failed in nudge')).toHaveLength(1);
+			expect(within(dataCard()).queryByText('Export failed in nudge')).toBeNull();
+		});
+		it('a successful export started from the delete confirm shows its message inside the confirm, once', async () => {
+			state.exportData.mockResolvedValueOnce(EXPORT);
+			await ready();
+			await exportFromNudge();
+			await within(confirmBlock()).findByText('Your data export has downloaded.');
+			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
+			expect(within(dataCard()).queryByText('Your data export has downloaded.')).toBeNull();
+		});
+		it('cancelling the confirm moves a nudge export error back to the Your data card, once', async () => {
+			state.exportData.mockRejectedValueOnce(new Error('Export failed in nudge'));
+			await ready();
+			await exportFromNudge();
+			await within(confirmBlock()).findByText('Export failed in nudge');
+			await fireEvent.click(within(confirmBlock()).getByRole('button', { name: 'Cancel' }));
+			expect(document.querySelector('.disable-confirm')).toBeNull();
+			expect(screen.getAllByText('Export failed in nudge')).toHaveLength(1);
+			expect(within(dataCard()).getByText('Export failed in nudge')).toBeInTheDocument();
+		});
+		it('a card export with the confirm open shows its result in the Your data card, not the confirm', async () => {
+			state.exportData.mockResolvedValueOnce(EXPORT);
+			await ready();
+			await fireEvent.click(button('Delete my account'));
+			await fireEvent.click(within(dataCard()).getByRole('button', { name: 'Export my data' }));
+			await within(dataCard()).findByText('Your data export has downloaded.');
+			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
+			expect(within(confirmBlock()).queryByText('Your data export has downloaded.')).toBeNull();
+		});
 	});
 });
 
