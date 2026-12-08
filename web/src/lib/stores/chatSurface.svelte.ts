@@ -46,7 +46,8 @@ function sameTarget(a: ChatTarget | null, b: ChatTarget | null): boolean {
 	return a.kind !== 'thread' || a.n === (b as { n: number }).n;
 }
 
-function plainLeftClick(e: MouseEvent): boolean {
+/** A plain left click on a link: no modifier, no middle button, no other target, no download. */
+export function plainLeftClick(e: MouseEvent): boolean {
 	if (e.defaultPrevented || e.button !== 0) return false;
 	if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
 	const a = (e.currentTarget as Element | null)?.closest?.('a');
