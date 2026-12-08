@@ -368,7 +368,7 @@ const CONTINUATIONS: SignedRow[] = [
 	{ call: /^queueMicrotask\($/, body: /./, why: 'collab lazy seed: refuses a retired or re-identified context first. BUG-3582: seedMd above it is now computed by toEditorMarkdown, the same value as the inline conversion it replaced; the microtask is unchanged. BUG-4447: it also resets seedFlat and legacyFlat on the context it just checked, synchronously, with no await. BUG-5006: seeding is wrapped in a synchronous try/finally guard and marks seededHere only on the active context; the identity check still precedes every write.', reviewed: '639e9d5565e4' },
 	{ call: /^tick\(\)\.then\($/, body: /./, why: 'schedules a focus frame; commits nothing itself', reviewed: '5e6c58358fa7' },
 	// TASK-5031: the ?comment= jump's outcome. The toast is behind identityHeld on the identity captured before the call, and the item it was asked for.
-	{ call: /\.revealComment\(id\)\.then\($/, body: /Couldn't find that comment/, why: 'comment-jump outcome: returns unless identityHeld(identity) holds and the item is still the one the jump was for; commits nothing else', reviewed: 'a86c193530db' },
+	{ call: /\.revealComment\(id\)\.then\($/, body: /Couldn't find that comment/, why: 'comment-jump outcome: returns unless identityHeld(identity) holds and the item is still the one the jump was for; commits nothing else', reviewed: '2d5262ec2ab7' },
 	{
 		call: /^requestAnimationFrame\($/,
 		body: /./,

@@ -1022,12 +1022,18 @@
 	// ?comment=<id> (TASK-5031): a Needs You mention link. Once the item and
 	// its comments timeline are up, switch to Details and reveal the comment.
 	// Full-page only, like ?graph above. Keyed per item+comment in a plain let
-	// so each target is jumped to once; never reads activeTab (it writes it,
-	// and reading it here would self-invalidate the effect).
+	// so each target is jumped to once per visit; a URL without a target
+	// clears it, so coming back to the same link jumps again. Never reads
+	// activeTab (it writes it, and reading it here would self-invalidate the
+	// effect).
 	const commentTarget = $derived(embedded ? null : commentTargetFromUrl(page.url));
 	let lastCommentJump = '';
 	$effect(() => {
 		const id = commentTarget;
+		if (!id) {
+			lastCommentJump = '';
+			return;
+		}
 		const ref = timelineRef;
 		const matched = itemMatchesRef;
 		const jumpItem = item;

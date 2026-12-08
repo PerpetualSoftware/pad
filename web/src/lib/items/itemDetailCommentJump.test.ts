@@ -35,6 +35,10 @@ describe('ItemDetail ?comment= jump', () => {
 		expect(detail).toMatch(/let lastCommentJump = '';/);
 	});
 
+	it('forgets the last jump when the target clears, so revisiting the same ?comment= URL jumps again', () => {
+		expect(jumpEffect()).toMatch(/if \(!id\) \{\s*lastCommentJump = '';\s*return;\s*\}/);
+	});
+
 	it('toasts when the comment is missing', () => {
 		expect(detail).toContain("Couldn't find that comment. It may have been deleted.");
 	});
