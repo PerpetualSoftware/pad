@@ -164,6 +164,8 @@ func itemCmd() *cobra.Command {
 		blockedByCmd(),
 		depsCmd(),
 		contextCmd(),
+		verifyCmd(),
+		verificationsCmd(),
 		unblockCmd(),
 		splitFromCmd(),
 		supersedesCmd(),

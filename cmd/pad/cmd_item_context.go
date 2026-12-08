@@ -38,6 +38,12 @@ type itemContextView struct {
 			} `json:"criteria"`
 			Placeholders []string `json:"placeholders"`
 		} `json:"acceptance_criteria"`
+		Verification []struct {
+			ID           string `json:"id"`
+			Verdict      string `json:"verdict"`
+			State        string `json:"state"`
+			CodeRevision string `json:"code_revision"`
+		} `json:"verification"`
 	} `json:"parents"`
 	Conventions []struct {
 		Ref      string `json:"ref"`
@@ -89,7 +95,8 @@ func contextCmd() *cobra.Command {
 		Use:   "context <ref>",
 		Short: "Everything an agent needs before working an item, in one brief",
 		Long: `Fetch one deterministic brief for working an item (PLAN-3598): the item
-with its seq, its parent chain with parsed acceptance criteria, the bodies
+with its seq, its parent chain with parsed acceptance criteria and their
+latest verdicts, the bodies
 of the conventions whose trigger matches the intent (plus the always-on
 ones), matching playbooks, dependencies with statuses, the typed decisions
 Pad would surface (the rest are only counted), linked items, and the sections that say what was left out for size and
@@ -146,7 +153,20 @@ func renderItemContextMarkdown(w io.Writer, v *itemContextView) {
 			p("- %s %s (%s, seq %d)\n", a.Ref, a.Title, orDash(a.Status), a.Seq)
 			if a.AcceptanceCriteria != nil {
 				for _, c := range a.AcceptanceCriteria.Criteria {
-					p("  - %s: %s\n", c.ID, c.Text)
+					p("  - %s: %s", c.ID, c.Text)
+					// The criterion's latest verdict (TASK-3964).
+					for _, v := range a.Verification {
+						if v.ID != c.ID {
+							continue
+						}
+						p(" [%s, %s", v.Verdict, v.State)
+						if v.CodeRevision != "" {
+							p(" @%s", v.CodeRevision)
+						}
+						p("]")
+						break
+					}
+					p("\n")
 				}
 				if n := len(a.AcceptanceCriteria.Placeholders); n > 0 {
 					p("  - (%d placeholder criteria not counted)\n", n)

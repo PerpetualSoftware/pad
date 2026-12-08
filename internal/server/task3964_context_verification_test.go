@@ -60,10 +60,11 @@ func TestTASK3964_ContextParentCarriesLatestVerification(t *testing.T) {
 		spec := f.itemIn("plans", map[string]any{"title": "Verified plan", "content": task3964Spec})
 		child := f.task3964Child(spec)
 		rev := strings.Repeat("ab", 20)
-		f.task3964Verify(spec, "", map[string]any{"criterion": "AC-1", "verdict": "fail", "evidence": "SECRET-EVIDENCE-OLD"})
-		f.task3964Verify(spec, rev,
-			map[string]any{"criterion": "AC-1", "verdict": "pass", "evidence": "SECRET-EVIDENCE-NEW", "evidence_url": "https://ci.example/run/1"},
+		f.task3964Verify(spec, "",
+			map[string]any{"criterion": "AC-1", "verdict": "fail", "evidence": "SECRET-EVIDENCE-OLD"},
 			map[string]any{"criterion": "AC-2", "verdict": "cant_tell"})
+		f.task3964Verify(spec, rev,
+			map[string]any{"criterion": "AC-1", "verdict": "pass", "evidence": "SECRET-EVIDENCE-NEW", "evidence_url": "https://ci.example/run/1"})
 
 		resp, raw := f.task3964Context(child.Ref, "?intent=implement")
 		if len(resp.Parents) != 1 || resp.Parents[0].Ref != spec.Ref {

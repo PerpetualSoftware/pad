@@ -13,6 +13,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/artifact"
 	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/verification"
 )
 
 // GET /workspaces/{ws}/items/{ref}/context?intent=&role=&budget= (PLAN-3598
@@ -59,6 +60,20 @@ type itemContextParent struct {
 	AcceptanceCriteria *acceptance.Section `json:"acceptance_criteria"`
 	// Content is shipped for the nearest ancestor only; the rest are named.
 	Content string `json:"content,omitempty"`
+	// Verification is the latest verdict per criterion (TASK-3964), only
+	// on a parent that carries acceptance criteria and has verdicts. It is
+	// part of the parent: admitted or omitted with it.
+	Verification []itemContextVerification `json:"verification,omitempty"`
+}
+
+// itemContextVerification is one criterion's latest verdict, without its
+// evidence: enough to tell whether the criterion is known good.
+type itemContextVerification struct {
+	ID           string `json:"id"`
+	Verdict      string `json:"verdict"`
+	State        string `json:"state"`
+	CodeRevision string `json:"code_revision,omitempty"`
+	At           string `json:"at"`
 }
 
 type itemContextConvention struct {
@@ -257,6 +272,15 @@ func (s *Server) handleGetItemContext(w http.ResponseWriter, r *http.Request) {
 		p := itemContextParent{Ref: a.Ref, Title: a.Title, Collection: a.CollectionSlug, Seq: a.Seq, Status: contextFieldString(a.Fields, "status")}
 		if ac := acceptance.Parse(a.Content); ac.Found {
 			p.AcceptanceCriteria = &ac
+			ver, err := s.contextVerification(workspaceID, a.ID, ac)
+			if err != nil {
+				writeInternalError(w, err)
+				return
+			}
+			p.Verification = ver
+			// Like stale_decision, the conflict is reported whether or
+			// not the parent fits the budget.
+			resp.Conflicts = append(resp.Conflicts, verificationConflicts(a.Ref, ver)...)
 		}
 		if i == 0 {
 			p.Content = a.Content
@@ -381,6 +405,44 @@ func (s *Server) handleGetItemContext(w http.ResponseWriter, r *http.Request) {
 
 	resp.Used = b.used
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// contextVerification is a parent's latest verdict per criterion, judged
+// against its current criteria and in body order. The parent has already
+// passed the brief's per-row visibility check. A criterion removed since its
+// verdict keeps its entry, which reads criterion_removed.
+func (s *Server) contextVerification(workspaceID, parentID string, ac acceptance.Section) ([]itemContextVerification, error) {
+	rows, err := s.store.ListItemVerifications(workspaceID, parentID, true)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	crit := verification.Index(ac)
+	verification.Judge(rows, crit, nil)
+	verification.SortByCriteria(rows, crit)
+	out := make([]itemContextVerification, len(rows))
+	for i, v := range rows {
+		rev := v.CodeRevision
+		if len(rev) > 12 {
+			rev = rev[:12]
+		}
+		out[i] = itemContextVerification{ID: v.CriterionID, Verdict: v.Verdict, State: v.State, CodeRevision: rev, At: v.CreatedAt}
+	}
+	return out, nil
+}
+
+// verificationConflicts is one stale_verification conflict per criterion
+// whose latest verdict is a fail or is no longer current. A criterion with no
+// verdict is not a conflict: nothing was claimed about it.
+func verificationConflicts(ref string, ver []itemContextVerification) []itemContextConflict {
+	var out []itemContextConflict
+	for _, v := range ver {
+		if v.Verdict != models.VerdictFail && v.State == models.VerificationCurrent {
+			continue
+		}
+		out = append(out, itemContextConflict{Kind: "stale_verification", Refs: []string{ref},
+			Detail: v.ID + " on " + ref + ": latest verdict " + v.Verdict + " (" + v.State + ")"})
+	}
+	return out
 }
 
 // contextRelatedVisible is the per-row check for every item the brief names
