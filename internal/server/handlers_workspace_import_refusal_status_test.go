@@ -72,12 +72,25 @@ func TestImportWorkspace_UnimportablePrefixIs400WithTheReason(t *testing.T) {
 	}
 }
 
-// TestImportWorkspace_RealFailuresStayA500 is the counterfactual. Mapping the
-// caller-input refusal to 400 must not turn every import failure into one — a
-// server-side fault under a 4xx tells the caller to fix input that was fine.
-// Version 0 is refused inside ImportWorkspace as an unsupported export, which
-// is not a ValidationError, so it must still surface as a 500.
-func TestImportWorkspace_RealFailuresStayA500(t *testing.T) {
+// importErrorEnvelope decodes the error envelope of an import response.
+func importErrorEnvelope(t *testing.T, body []byte) (code, message string) {
+	t.Helper()
+	var env struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		t.Fatalf("decode error envelope: %v (body=%s)", err, body)
+	}
+	return env.Error.Code, env.Error.Message
+}
+
+// TestImportWorkspace_UnsupportedVersionIs400 pins that an export of a version
+// this server does not read is the caller's mistake, not a server fault: a 500
+// would tell an automated client to retry a request that can never succeed.
+func TestImportWorkspace_UnsupportedVersionIs400(t *testing.T) {
 	t.Parallel()
 	srv, user := importLimitFixture(t, 0)
 
@@ -90,9 +103,103 @@ func TestImportWorkspace_RealFailuresStayA500(t *testing.T) {
 
 	rr := importRequest(t, srv, user, "application/json", body)
 
-	if rr.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500 for a non-validation import failure; body = %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for an unsupported export version; body = %s", rr.Code, rr.Body.String())
 	}
+	code, msg := importErrorEnvelope(t, rr.Body.Bytes())
+	if code != "import_failed" {
+		t.Errorf("code = %q, want import_failed", code)
+	}
+	if !strings.Contains(msg, "unsupported export version: 0") {
+		t.Errorf("message = %q, want it to name the unsupported version", msg)
+	}
+	if strings.Contains(msg, "store: validation") {
+		t.Errorf("message leaks the internal sentinel prefix: %q", msg)
+	}
+}
+
+// TestImportWorkspace_V1WithV2MembersIs400 pins the mixed-version refusal: a
+// version 1 export that carries a version 2 schedule member (here an explicit
+// empty journal, which only a version 2 writer emits) is malformed input.
+func TestImportWorkspace_V1WithV2MembersIs400(t *testing.T) {
+	t.Parallel()
+	srv, user := importLimitFixture(t, 0)
+
+	body := []byte(`{"version":1,"workspace":{"name":"Imported","slug":"imported"},"schedule_changes":[]}`)
+
+	rr := importRequest(t, srv, user, "application/json", body)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for a mixed-version export; body = %s", rr.Code, rr.Body.String())
+	}
+	code, msg := importErrorEnvelope(t, rr.Body.Bytes())
+	if code != "import_failed" {
+		t.Errorf("code = %q, want import_failed", code)
+	}
+	if !strings.Contains(msg, "export version 1 contains version 2 schedule members") {
+		t.Errorf("message = %q, want the mixed-version reason", msg)
+	}
+	if strings.Contains(msg, "store: validation") {
+		t.Errorf("message leaks the internal sentinel prefix: %q", msg)
+	}
+}
+
+// TestImportBundle_UnsupportedVersionIsBadBundle is the same refusal through
+// the tar.gz door, which renders a bundle the store refuses as bad_bundle.
+func TestImportBundle_UnsupportedVersionIsBadBundle(t *testing.T) {
+	t.Parallel()
+	srv, _ := testServerWithAttachments(t)
+	user, uerr := srv.store.CreateUser(models.UserCreate{
+		Email: "bundle-version@example.com", Name: "Importer",
+		Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if uerr != nil {
+		t.Fatalf("create user: %v", uerr)
+	}
+
+	exportJSON, err := json.Marshal(models.WorkspaceExport{
+		Workspace: models.WorkspaceExportMeta{Name: "Bundled", Slug: "bundled"},
+	})
+	if err != nil {
+		t.Fatalf("marshal export: %v", err)
+	}
+
+	rr := importRequest(t, srv, user, "application/gzip", tarGzipOneFile(t, "pad-export.json", exportJSON))
+
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", rr.Code, rr.Body.String())
+	}
+	code, msg := importErrorEnvelope(t, rr.Body.Bytes())
+	if code != "bad_bundle" {
+		t.Errorf("code = %q, want bad_bundle", code)
+	}
+	if !strings.Contains(msg, "unsupported export version: 0") {
+		t.Errorf("message = %q, want it to name the unsupported version", msg)
+	}
+	if strings.Contains(msg, "store: validation") {
+		t.Errorf("message leaks the internal sentinel prefix: %q", msg)
+	}
+}
+
+// tarGzipOneFile builds a gzipped tar holding one file.
+func tarGzipOneFile(t *testing.T, name string, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(data))}); err != nil {
+		t.Fatalf("tar header: %v", err)
+	}
+	if _, err := tw.Write(data); err != nil {
+		t.Fatalf("tar write: %v", err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatalf("tar close: %v", err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	return buf.Bytes()
 }
 
 // TestImportBundle_UnimportablePrefixKeepsTheReasonClean is the consumer:
