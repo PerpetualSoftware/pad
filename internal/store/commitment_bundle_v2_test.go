@@ -471,7 +471,8 @@ func TestImportRefusesUnsupportedVersions(t *testing.T) {
 			b.Version = v
 			n := f.count(t, `SELECT COUNT(*) FROM workspaces`)
 			_, _, err := f.s.ImportWorkspaceWithReport(b, "Refused", "", "api")
-			if err == nil || err.Error() != fmt.Sprintf("unsupported export version: %d", v) {
+			ve, ok := AsValidationError(err)
+			if !ok || !strings.HasPrefix(ve.Reason, fmt.Sprintf("unsupported export version: %d ", v)) {
 				t.Fatal(err)
 			}
 			if f.count(t, `SELECT COUNT(*) FROM workspaces`) != n {
