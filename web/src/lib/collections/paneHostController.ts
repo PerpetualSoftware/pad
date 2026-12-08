@@ -77,6 +77,12 @@ export interface PaneControllerDeps {
 	 */
 	trackRenameHeal?: (slug: string, nav: Promise<boolean>) => Promise<boolean>;
 	/**
+	 * The query string (`?…` or empty) a rename heal carries onto the new slug.
+	 * The collection page passes its live filter query when a filter write is
+	 * still held for Chat; unset hosts use the page's address.
+	 */
+	healSearch?: () => string;
+	/**
 	 * A query param that travels with `?item=` (home's `item_in`, TASK-4902).
 	 * `openItemPaneByRef(ref, companion)` writes it beside `item` on every
 	 * open, re-target and reset; a close that deletes `item` in place deletes
@@ -427,28 +433,42 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 		let keepsPane = false;
 		// The collection segment of `/user/ws/SLUG?item=…`: the slug the heal goes to.
 		let slug = '';
+		let target: URL | null = null;
 		try {
-			const u = new URL(url, 'http://pad.invalid');
-			keepsPane = u.searchParams.has('item');
-			slug = decodeURIComponent(u.pathname.split('/')[3] ?? '');
+			target = new URL(url, 'http://pad.invalid');
+			keepsPane = target.searchParams.has('item');
+			slug = decodeURIComponent(target.pathname.split('/')[3] ?? '');
 		} catch {
 			keepsPane = false;
 		}
-		if (!keepsPane) {
+		if (!keepsPane || !target) {
 			// Item move (or any away-nav that drops the pane) — original behavior:
 			// a guarded navigation so the unsaved-draft prompt still fires.
 			void goto(url);
 			return;
 		}
+		const renamed = target;
 		// Collection rename — rebase ownership + bypass the (now-spurious) draft
 		// guard for the committed, component-reusing pathname change.
 		// A dead slug cannot wait: with Chat open this closes it first (never dropped),
 		// and the bypass is claimed only while the navigation it covers is in flight.
 		// It is a heal: registered with the host's gate so a page write made meanwhile waits for it.
 		chatSurface.runAfterClose(() => {
+			// The rename URL carries only `?item=`. Keep the page's own query
+			// (filters, sort, view, search) on the new slug, read once Chat has
+			// closed, with the rename URL's params winning: the page re-reads its
+			// filters from the URL it lands on, so dropping them would clear them.
+			// The host's healSearch includes a filter write still held for Chat.
+			const params = new URLSearchParams(deps.healSearch?.() ?? page.url.search);
+			for (const key of new Set(renamed.searchParams.keys())) {
+				params.delete(key);
+				for (const v of renamed.searchParams.getAll(key)) params.append(key, v);
+			}
+			const qs = params.toString();
+			const healUrl = `${renamed.pathname}${qs ? `?${qs}` : ''}${renamed.hash}`;
 			deps.setBypassNavGuard(true);
 			const nav = navigated(
-				goto(url, {
+				goto(healUrl, {
 					replaceState: true,
 					reset: false,
 					state: { paneDepth: 0, paneOwned: false },

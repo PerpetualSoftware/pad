@@ -558,6 +558,30 @@ describe('board filter, search and view writes under an open Chat', () => {
 		expect(gotos[0]).toContain('done');
 	});
 
+	// BUG-5061: the pane's rename heal carries the page's query, including a filter write held for Chat.
+	it('pane rename heal under Chat: the held filter write and the pane land on the new slug', async () => {
+		await mountPage();
+		const onFilter = await prop<(f: Record<string, string>) => void>('onFilterChange');
+		page.url = new URL('http://localhost/dave/ws/tasks?item=i1');
+		const away = await waitFor(() => {
+			const fn = findProp<(url: string) => void>('onNavigateAway');
+			if (!fn) throw new Error('pane not rendered yet');
+			return fn;
+		});
+		gotos.length = 0;
+		openChat();
+		onFilter({ status: 'done' });
+		away('/dave/ws/jobs?item=i1');
+		await tick();
+		expect(gotos).toEqual([]);
+		landOnBoard();
+		expect(gotos.filter((g) => g.startsWith('/dave/ws/tasks'))).toEqual([]);
+		expect(gotos).toHaveLength(1);
+		expect(gotos[0]).toMatch(/^\/dave\/ws\/jobs\?/);
+		expect(gotos[0]).toContain('done');
+		expect(new URL(gotos[0]!, 'http://localhost').searchParams.getAll('item')).toEqual(['i1']);
+	});
+
 	it('a rename heal queued under Chat does not override a navigation that committed before Close landed', async () => {
 		await mountPage();
 		gotos.length = 0;
@@ -857,5 +881,34 @@ describe('rename heal: a claim that did not commit is released, page writes wait
 		expect(gotos.filter((g) => g.startsWith('/dave/ws/tasks'))).toEqual([]);
 		expect(gotos.at(-1)).toMatch(/^\/dave\/ws\/jobs\?/);
 		expect(gotos.at(-1)).toContain('done');
+	});
+
+	// BUG-5061: as the page's own heal, a search still on its debounce is handed to the heal gate.
+	it('pane rename heal: a search still on its debounce is written once, on the new slug', async () => {
+		await mountPage();
+		const onSearch = await prop<(q: string) => void>('onSearchChange');
+		page.url = new URL('http://localhost/dave/ws/tasks?item=i1');
+		const away = await waitFor(() => {
+			const fn = findProp<(url: string) => void>('onNavigateAway');
+			if (!fn) throw new Error('pane not rendered yet');
+			return fn;
+		});
+		nav.hold = true;
+		gotos.length = 0;
+		onSearch('zy');
+		away('/dave/ws/jobs?item=i1');
+		await flush();
+		expect(nav.pending.map((p) => p.url)).toEqual(['/dave/ws/jobs?item=i1']);
+		// The heal commits before the debounce would have fired: a timer left
+		// running then finds the page off the old slug and drops the search.
+		nav.hold = false;
+		nav.pending[0]!.commit();
+		await flush();
+		await new Promise((r) => setTimeout(r, 400));
+		await flush();
+		expect(gotos.filter((g) => g.startsWith('/dave/ws/tasks')), 'the search went to the dead slug').toEqual([]);
+		expect(page.url.pathname).toBe('/dave/ws/jobs');
+		expect(gotos.at(-1)).toMatch(/^\/dave\/ws\/jobs\?/);
+		expect(gotos.at(-1)).toContain('q=zy');
 	});
 });

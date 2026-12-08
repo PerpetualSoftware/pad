@@ -46,6 +46,29 @@ describe('pane collection-rename heal and the rename heal gate', () => {
 		await expect(track.mock.calls[0]![1]).resolves.toBe(false);
 	});
 
+	it("keeps the collection page's filter, sort and view params on the new slug", () => {
+		page.url = new URL('http://localhost/alice/ws/tasks?status=open&sort=priority%3Adesc&view=table&q=deep%20link&item=TASK-1');
+		const track = vi.fn((_slug: string, nav: Promise<boolean>) => nav);
+		controller(track).handlePaneNavigateAway('/alice/ws/jobs?item=TASK-1');
+		expect(goto).toHaveBeenCalledTimes(1);
+		const target = new URL(vi.mocked(goto).mock.calls[0]![0] as string, 'http://localhost');
+		expect(target.pathname).toBe('/alice/ws/jobs');
+		expect(target.searchParams.get('status')).toBe('open');
+		expect(target.searchParams.get('sort')).toBe('priority:desc');
+		expect(target.searchParams.get('view')).toBe('table');
+		expect(target.searchParams.get('q')).toBe('deep link');
+		expect(target.searchParams.getAll('item')).toEqual(['TASK-1']);
+	});
+
+	it("the rename URL's own item wins over the page's", () => {
+		page.url = new URL('http://localhost/alice/ws/tasks?status=open&item=old-slug');
+		const track = vi.fn((_slug: string, nav: Promise<boolean>) => nav);
+		controller(track).handlePaneNavigateAway('/alice/ws/jobs?item=new-slug');
+		const target = new URL(vi.mocked(goto).mock.calls[0]![0] as string, 'http://localhost');
+		expect(target.searchParams.getAll('item')).toEqual(['new-slug']);
+		expect(target.searchParams.get('status')).toBe('open');
+	});
+
 	it('an item move (no ?item=) is not a heal and is not registered', () => {
 		const track = vi.fn((_slug: string, nav: Promise<boolean>) => nav);
 		controller(track).handlePaneNavigateAway('/alice/ws/jobs/TASK-1');
