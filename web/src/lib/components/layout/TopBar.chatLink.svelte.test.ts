@@ -78,7 +78,7 @@ describe('desktop TopBar (TASK-4545)', () => {
 		render(TopBar);
 		await settle();
 		expect(document.querySelector('.workspace-add')).toBeNull();
-		expect(document.querySelector('.chat-button')).toBeNull();
+		expect(document.querySelector('header.topbar a[href^="/messages"]')).toBeNull();
 		trigger().click(); await settle();
 		expect(row()).toBeNull();
 		const labels = [...document.querySelectorAll('[role="menuitem"]')].map(el => el.textContent?.trim());
@@ -96,7 +96,7 @@ describe('desktop TopBar (TASK-4545)', () => {
 it('the phone bar is unchanged: no Chat button', async () => {
 	render(TopBar, { props: { mobile: true } });
 	await settle();
-	expect(document.querySelector('header.topbar a.chat-button')).toBeNull();
+	expect(document.querySelector('header.topbar a[href^="/messages"]')).toBeNull();
 });
 
 if (!('animate' in Element.prototype)) {

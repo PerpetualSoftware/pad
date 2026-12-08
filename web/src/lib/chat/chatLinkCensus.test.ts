@@ -65,7 +65,7 @@ describe('chat link census', () => {
 		const have = new Set(sites.map((s) => s.file));
 		for (const want of [
 			'lib/components/chat/ChatLink.svelte',
-			'lib/components/chat/ChatButton.svelte',
+			'lib/components/layout/YouNav.svelte',
 			'lib/components/chat/ConversationList.svelte',
 			'lib/components/chat/RosterRow.svelte',
 			'lib/components/chat/ChatHeader.svelte',
