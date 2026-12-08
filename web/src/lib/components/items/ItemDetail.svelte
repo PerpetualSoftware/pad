@@ -5390,9 +5390,10 @@
 			const opKey = `restore-${reqItemId}-${d.savedAt}`;
 			const res = await api.items.patch(wsSlug, reqItemId, { edits, expected_seq: d.baseSeq, op_key: opKey });
 			if (stale()) return;
-			// TASK-3855: the edits were computed on the live read; anything that
-			// moved the body between that read and the apply shows in the diff.
-			// The patch has landed either way, but then the draft is kept.
+			// TASK-3855: the edits were computed on the live read; a change that
+			// moved the patched region (or its line numbers) between that read
+			// and the apply shows in the diff, and then the draft is kept. The
+			// patch has landed either way.
 			const outcome = live === null ? 'clean' : restoreOutcome(res, live, d.markdown);
 			if (outcome === 'clean') {
 				resolveKeptDraft(userId, reqItemId, d.markdown);
@@ -7782,7 +7783,7 @@
 						restoreBlocked={restoreBlocked}
 						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
-						baseStale={refusedDraft.baseStale === true && (refusedDraft.patchOnly !== true || rawMode)}
+						baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}
 						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }

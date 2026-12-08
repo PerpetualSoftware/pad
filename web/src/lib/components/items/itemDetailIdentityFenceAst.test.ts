@@ -117,7 +117,8 @@ const COLLAB_SAVE_CODE =
 // TASK-3855: applyRefusedDraftChanges and restoreRefusedDraft re-reviewed (notes
 // on their rows): a stale rich draft reads the live document synchronously and
 // reconciles against it, and the answer is checked against that read. No other
-// row re-hashed.
+// row re-hashed. applyRefusedDraftChanges was re-pinned once more for a
+// comment-only rewording of what the answer check catches (no code change).
 // BUG-4996: adoptServerItem additionally reads rawMode, rawSeedMarkdown and
 // pending to adopt a clean raw editor's received row; withInflightTags still
 // guards snapshot order. No await or identity write was added.
@@ -256,7 +257,7 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// TASK-3607: a crash draft's own changes go as a patch; the conflict and
 	// result states are keyed to the item they were computed for.
 	applyRefusedDraftChanges: {
-		reviewed: '78b6a6b6c089',
+		reviewed: '89edefaf593f',
 		why: 'commits before the first await are synchronous (BUG-3850: the edits come from restoreEdits(d), a pure synchronous call before the first await, null for a stale base so it takes the existing conflict branch); after the patch and after the refetch, stale() (item id, gen against loadGeneration, captured identity) before any commit or toast, both catches included (a failed refetch after a landed patch says so); the pending-flush branch only drops the raw seed, after the fenced patch await; the finally clears this pane\'s own busy flag. BUG-3863: the two clears of the shown draft (nothing to restore, and after the patch landed) now call resolveKeptDraft, which removes that same text from the held slot and then the pending one, each onlyIf-guarded; synchronous localStorage writes at the same places, behind the same fences; no new await and no new write to component state. BUG-3854: body unchanged, re-hashed by the draftPatch import line gaining draftAppliesAsPatch, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: before the first await it reads activeCollabContext and, for a stale rich draft with a synced editor on this item, the live document (collabFlusher.snapshot, synchronous) and passes it to restoreEdits; a live body that already holds the draft resolves it (resolveKeptDraft, refusedDraft = null, a toast) before any await, like the existing nothing-to-restore branch. After the patch await, behind the same stale() fence, restoreOutcome (pure) decides between the existing clear-and-success commits and keeping the draft with restoredDraftResult and an info toast; the catch adds idempotency_key_reused to the conflict branch behind its existing stale() fence. No new await.',
 		may: ['refusedDraftBusy'],
 	},

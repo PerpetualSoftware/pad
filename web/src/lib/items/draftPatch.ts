@@ -246,9 +246,12 @@ export function restoreEdits(
  * Whether restoring `d` reads the live body (TASK-3855): a rich crash draft
  * whose base is stale, on the patch path. The restore then waits for the
  * synced editor like a fresh one does, and reconciles against its document.
+ * Only the rich crash keeper's drafts (they carry `keeper`): a one-shot draft
+ * (keepOneShotDraft) can hold raw-editor text whose form differs from the
+ * editor's, and keeps offering Copy only at a newer seq.
  */
 export function restoreReadsLive(d: RefusedRawDraft, seq: number): boolean {
-	return d.baseStale === true && d.patchOnly === true && draftAppliesAsPatch(d, seq);
+	return d.baseStale === true && d.patchOnly === true && typeof d.keeper === 'string' && d.keeper !== '' && draftAppliesAsPatch(d, seq);
 }
 
 function splitKeepEnd(text: string): string[] {
@@ -301,8 +304,11 @@ function parseUnified(diff: string): Hunk[] | null {
  * Whether a patch answer's diff is exactly the change from the body read
  * before the send to the draft (TASK-3855): it parses, every hunk's before
  * side is the read's text at the lines it names, and applying the hunks to
- * the read gives the draft. False when anything else moved the body between
- * the read and the apply, or the answer is a replay of an earlier attempt.
+ * the read gives the draft. False when another change moved the region the
+ * patch touched (or shifted its line numbers) between the read and the apply,
+ * or the answer is a replay of an earlier attempt. A change elsewhere, past
+ * the hunks' context, does not show in the diff: it is another writer's text,
+ * merged as usual, and the user's own edits are still checked.
  */
 export function patchMatchesRead(diff: string | undefined | null, live: string, draft: string): boolean {
 	if (typeof diff !== 'string' || diff === '') return false;

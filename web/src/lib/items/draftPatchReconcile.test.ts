@@ -238,7 +238,7 @@ describe('restoreEdits with a live body (TASK-3855)', () => {
 });
 
 describe('restoreReadsLive (TASK-3855)', () => {
-	const d = { markdown: 'p1\n\nA U', savedAt: 1, baseSeq: 3, baseBody: 'p1\n\nA' };
+	const d = { markdown: 'p1\n\nA U', savedAt: 1, baseSeq: 3, baseBody: 'p1\n\nA', keeper: 'k1' };
 	it('a stale rich draft the item moved on from reads the live body', () => {
 		expect(restoreReadsLive({ ...d, baseStale: true, patchOnly: true }, 4)).toBe(true);
 	});
@@ -246,6 +246,11 @@ describe('restoreReadsLive (TASK-3855)', () => {
 		expect(restoreReadsLive({ ...d, baseStale: true, patchOnly: true }, 3)).toBe(false);
 		expect(restoreReadsLive({ ...d, baseStale: true }, 4)).toBe(false);
 		expect(restoreReadsLive({ ...d, patchOnly: true }, 4)).toBe(false);
+	});
+	it('not for a one-shot draft (no crash keeper): it keeps offering Copy only at a newer seq', () => {
+		const { keeper: _k, ...oneShot } = d;
+		expect(restoreReadsLive({ ...oneShot, baseStale: true, patchOnly: true }, 4)).toBe(false);
+		expect(restoreReadsLive({ ...oneShot, baseStale: true, patchOnly: true, keeper: '' }, 4)).toBe(false);
 	});
 });
 

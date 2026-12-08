@@ -117,8 +117,8 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 			expect(restoreBody).toMatch(/const ctx = activeCollabContext;\s*if \(stored\.patchOnly && restoreReadsLive\(stored, item\.seq \?\? 0\) && !rawMode && !restoreWaitsForEditor\(collabProvider, !!editorInstance\) && ctx && !ctx\.retired && ctx\.itemId === item\.id\) \{\s*d = stored;\s*\} else \{\s*return;\s*\}/);
 		});
 
-		it('the notice shows a stale rich draft as blocked only in raw mode', () => {
-			expect(src).toContain('baseStale={refusedDraft.baseStale === true && (refusedDraft.patchOnly !== true || rawMode)}');
+		it('the notice shows a stale draft as blocked unless it restores against the live body (raw mode always blocked)', () => {
+			expect(src).toContain('baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}');
 		});
 
 		it('imports the helpers from draftPatch', () => {
