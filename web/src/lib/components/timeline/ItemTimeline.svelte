@@ -717,9 +717,8 @@
 	let currentUserId = $derived(authStore.userId);
 	let isAdmin = $derived(authStore.user?.role === 'admin');
 
-	// revealComment waits on the load in flight (TASK-5031). Plain lets: no
-	// effect reads them, and a $state here would only invite self-invalidation.
-	let loadWaiters: Array<() => void> = [];
+	// Whether this mount has issued its first load; revealComment (TASK-5031)
+	// waits for it. Plain let: no effect reads it.
 	let loadStarted = false;
 
 	async function loadTimeline() {
@@ -789,9 +788,6 @@
 			if (reqSlug === itemSlug && reqWs === wsSlug && (owned || ticket > viewApplied)) {
 				loading = false;
 			}
-			const waiters = loadWaiters;
-			loadWaiters = [];
-			for (const w of waiters) w();
 		}
 	}
 
@@ -1327,8 +1323,10 @@
 			if (changed()) return 'aborted';
 			if (Date.now() >= deadline) return 'missing';
 			if (loading || !loadStarted) {
-				// Bounded: a load that never starts or never settles cannot hold this past the budget.
-				await Promise.race([new Promise<void>((r) => loadWaiters.push(r)), sleep(Math.min(250, deadline - Date.now()))]);
+				// Polled rather than woken from loadTimeline's finally: a wake-up
+				// there is a call past its await with no identity fence, which the
+				// BUG-3095 population guard refuses. The budget bounds the wait.
+				await sleep(50);
 				continue;
 			}
 			if (holdsComment(id)) break;

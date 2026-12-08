@@ -1030,19 +1030,18 @@
 		const id = commentTarget;
 		const ref = timelineRef;
 		const matched = itemMatchesRef;
-		const current = item;
-		if (!id || !ref || !matched || !current) return;
-		const key = `${current.id}:${id}`;
+		const jumpItem = item;
+		if (!id || !ref || !matched || !jumpItem) return;
+		const key = `${jumpItem.id}:${id}`;
 		if (key === lastCommentJump) return;
 		lastCommentJump = key;
 		untrack(() => {
 			activeTab = 'details';
-			const itemId = current.id;
-			const isSameIdentity = authStore.identityFence();
+			const itemId = jumpItem.id;
+			const identity = captureIdentity();
 			void ref.revealComment(id).then((result) => {
-				if (result === 'missing' && isSameIdentity() && item?.id === itemId) {
-					toastStore.show("Couldn't find that comment. It may have been deleted.", 'info');
-				}
+				if (!identityHeld(identity) || item?.id !== itemId) return;
+				if (result === 'missing') toastStore.show("Couldn't find that comment. It may have been deleted.", 'info');
 			});
 		});
 	});
