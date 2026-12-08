@@ -60,6 +60,7 @@ const (
 	ErrScheduleBusy              ErrorCode = "schedule_busy"
 	ErrItemStillOpen             ErrorCode = "item_still_open" // TASK-4537: a done or skip would end an open item's schedule
 	ErrNotEnded                  ErrorCode = "not_ended"       // TASK-4537: dismiss-ended on a live schedule
+	ErrItemClosed                ErrorCode = "item_closed"     // BUG-5062: a new schedule on a closed item
 	ErrScheduleLinked            ErrorCode = "schedule_linked"
 	ErrDeadlineApprovalRequired  ErrorCode = "deadline_approval_required"
 	ErrTargetAfterDeadline       ErrorCode = "target_after_deadline"
@@ -572,6 +573,7 @@ var allowedStructuredErrorCodes = map[string]struct{}{
 	"reopen_unavailable":          {}, "reopen_not_supported": {}, "reopen_conflict": {}, "reopen_dependency": {}, "reopen_deadline_passed": {},
 	"not_fired": {}, "stale": {}, "schedule_error": {}, "schedule_busy": {},
 	"item_still_open": {}, "not_ended": {}, // TASK-4537
+	"item_closed": {}, // BUG-5062
 
 	"hard_deadline":           {},
 	"deadline_owner_required": {},
@@ -2033,7 +2035,7 @@ func commitmentGraphCode(code, route string) bool {
 	switch ErrorCode(code) {
 	case ErrInvalidBody:
 		return cli.IsCommitmentRoute(route)
-	case ErrTargetAfterDeadline, ErrReopenUnavailable, ErrReopenNotSupported, ErrReopenConflict, ErrReopenDependency, ErrReopenDeadlinePassed, ErrOccurrenceNotFired, ErrStaleOccurrence, ErrScheduleBroken, ErrScheduleBusy, ErrScheduleLinked, ErrDeadlineApprovalRequired, ErrLinkViolationAck, ErrCommitmentChanged, ErrLinkBudget, ErrLinkEditRequired, ErrScheduleLinkNotFound, ErrLinkCycle, ErrLinkSelf, ErrLinkDuplicateIncoming, ErrLinkLimit, ErrLinkInvalid, ErrGateDuplicate, ErrCommitmentPreviewRequired, ErrItemStillOpen, ErrNotEnded:
+	case ErrTargetAfterDeadline, ErrReopenUnavailable, ErrReopenNotSupported, ErrReopenConflict, ErrReopenDependency, ErrReopenDeadlinePassed, ErrOccurrenceNotFired, ErrStaleOccurrence, ErrScheduleBroken, ErrScheduleBusy, ErrScheduleLinked, ErrDeadlineApprovalRequired, ErrLinkViolationAck, ErrCommitmentChanged, ErrLinkBudget, ErrLinkEditRequired, ErrScheduleLinkNotFound, ErrLinkCycle, ErrLinkSelf, ErrLinkDuplicateIncoming, ErrLinkLimit, ErrLinkInvalid, ErrGateDuplicate, ErrCommitmentPreviewRequired, ErrItemStillOpen, ErrNotEnded, ErrItemClosed:
 		return true
 	}
 	return false

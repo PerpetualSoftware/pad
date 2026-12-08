@@ -479,8 +479,13 @@ type scheduleCreateOptions struct {
 	AllowPastSingleOccurrence bool
 	// ReuseEndedSimple is set only by the reminder-entry create adapter.
 	ReuseEndedSimple bool
-	Reminder         *models.Reminder
-	Reused           bool
+	// RefuseClosed makes a new schedule on a closed item ErrItemClosed. Both
+	// create doors set it (CreateCommitmentSchedule and the one-shot reminder
+	// door): either alarm is a managed reminder, which never fires on a closed
+	// item (BUG-5062). Carry paths leave it unset, since closing keeps a schedule.
+	RefuseClosed bool
+	Reminder     *models.Reminder
+	Reused       bool
 }
 
 // createScheduleRolesAt creates the schedule with the legacy roles derived from
@@ -562,6 +567,14 @@ func (s *Store) createScheduleRolesOptionsAt(workspaceID, itemID string, in mode
 			return nil, err
 		}
 		if err == nil {
+			// The reuse commits here, before the fresh-create check below, so
+			// it refuses a closed item itself (BUG-5062), ahead of the
+			// reusable test as the fresh path refuses ahead of its insert.
+			if options.RefuseClosed {
+				if err := s.refuseClosedItemTx(tx, itemID); err != nil {
+					return nil, err
+				}
+			}
 			existing, err := s.getScheduleQ(tx, workspaceID, itemID, false)
 			if err != nil {
 				return nil, err
@@ -591,6 +604,11 @@ func (s *Store) createScheduleRolesOptionsAt(workspaceID, itemID string, in mode
 
 	if err := s.requireLiveItemTx(tx, workspaceID, itemID); err != nil {
 		return nil, err
+	}
+	if options.RefuseClosed {
+		if err := s.refuseClosedItemTx(tx, itemID); err != nil {
+			return nil, err
+		}
 	}
 	if s.afterScheduleLiveCheck != nil {
 		s.afterScheduleLiveCheck(tx)
@@ -689,6 +707,32 @@ func (s *Store) requireLiveItemTx(tx *sql.Tx, workspaceID, itemID string) error 
 	}
 	if err != nil {
 		return fmt.Errorf("check schedule item: %w", err)
+	}
+	return nil
+}
+
+// refuseClosedItemTx is ErrItemClosed when the item's resolved done field holds
+// a terminal value. It runs under an item lock (requireLiveItemTx on a fresh
+// create, pinScheduleTx on the one-shot door's reuse), so a close that
+// committed first refuses. A done field that cannot hold any terminal
+// value never closes an item, as in the last-occurrence guard.
+func (s *Store) refuseClosedItemTx(tx *sql.Tx, itemID string) error {
+	filter, err := s.itemDoneFilterTx(tx, itemID)
+	if err != nil {
+		return err
+	}
+	if len(filter.writableTerminals) == 0 {
+		return nil
+	}
+	doneExpr, args := s.buildChildrenDoneExpr([]collectionDoneFilter{filter}, "i")
+	statusExpr := s.dialect.JSONFieldText("i.fields", filter.doneKey)
+	var closed bool
+	var status sql.NullString
+	if err := tx.QueryRow(s.q(`SELECT `+doneExpr+`, `+statusExpr+` FROM items i WHERE i.id=?`), append(args, itemID)...).Scan(&closed, &status); err != nil {
+		return fmt.Errorf("item closed check: %w", err)
+	}
+	if closed {
+		return &ErrItemClosed{DoneField: filter.doneKey, ItemStatus: status.String}
 	}
 	return nil
 }

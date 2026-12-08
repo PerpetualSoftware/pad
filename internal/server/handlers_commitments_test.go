@@ -878,3 +878,49 @@ func TestSkipCommitmentChangedHasItsOwnText(t *testing.T) {
 		t.Fatalf("message: %s", rr.Body.String())
 	}
 }
+
+// BUG-5062: a new schedule on a closed item would never fire or reach an
+// agenda, so POST .../commitment refuses it with 409 item_closed and writes
+// nothing. The one-shot reminder door is refused the same way, since its alarm
+// is a managed reminder too. An open item still creates.
+func TestCommitmentCreateRefusesClosedItem(t *testing.T) {
+	t.Parallel()
+	for _, status := range []string{"done", "cancelled"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			f := newSchedHTTP(t)
+			db := f.srv.store.DB()
+			if _, err := db.Exec(f.srv.store.D().Rebind(`UPDATE collections SET schema = ? WHERE id = ?`), `{"fields":[{"key":"status","type":"select","options":["open","done","cancelled"]}]}`, f.coll.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(f.srv.store.D().Rebind(`UPDATE items SET fields = ? WHERE id = ?`), `{"status":"`+status+`"}`, f.item.ID); err != nil {
+				t.Fatal(err)
+			}
+			d := f.expectErr(commitmentCall(f, "POST", commitmentBody()), 409, "item_closed", "")
+			if d["done_field"] != "status" || d["item_status"] != status {
+				t.Fatalf("details = %v", d)
+			}
+			f.nothingStored()
+			if n := f.count(`SELECT COUNT(*) FROM schedule_changes WHERE item_id = ?`, f.item.ID); n != 0 {
+				t.Fatalf("journal rows = %d", n)
+			}
+			if n := f.count(`SELECT COUNT(*) FROM activities WHERE document_id = ? AND action = 'schedule_created'`, f.item.ID); n != 0 {
+				t.Fatalf("activity rows = %d", n)
+			}
+			f.expectErr(commitmentCall(f, "GET", nil), 404, "not_found", "")
+			rr := f.as(f.token(f.owner, ""), "POST", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.item.Slug+"/reminders", map[string]any{"remind_at": "2099-01-01T00:00:00Z"})
+			if rr.Code != 409 || !strings.Contains(rr.Body.String(), `"code":"item_closed"`) {
+				t.Fatalf("one-shot reminder on a closed item: %d %s", rr.Code, rr.Body.String())
+			}
+			f.nothingStored()
+		})
+	}
+	t.Run("open", func(t *testing.T) {
+		t.Parallel()
+		f := newSchedHTTP(t)
+		if _, err := f.srv.store.DB().Exec(f.srv.store.D().Rebind(`UPDATE items SET fields = ? WHERE id = ?`), `{"status":"open"}`, f.item.ID); err != nil {
+			t.Fatal(err)
+		}
+		readCommitment(t, commitmentCall(f, "POST", commitmentBody()), 201)
+	})
+}
