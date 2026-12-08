@@ -1,19 +1,23 @@
 <script lang="ts">
 	import { diffLines, type Change } from 'diff';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { findSelfMentionsInMarkdown, selfMentionSegments, type SelfMentionSegment } from '$lib/mentions/selfMention';
 
 	interface Props {
 		oldContent: string;
 		newContent: string;
 		oldLabel?: string;
 		newLabel?: string;
+		/** The viewer's username: their @mentions are marked (TASK-5067). Empty is off. */
+		highlightSelf?: string;
 	}
 
 	let {
 		oldContent,
 		newContent,
 		oldLabel = 'Previous',
-		newLabel = 'Current'
+		newLabel = 'Current',
+		highlightSelf = ''
 	}: Props = $props();
 
 	const CONTEXT_LINES = 3;
@@ -249,6 +253,40 @@
 	let chunkedEntries = $derived(chunkHtmlBlocks(diffLineEntries, oldBlockLines, newBlockLines));
 	let displayEntries = $derived(collapseContext(chunkedEntries));
 
+	/**
+	 * The viewer's mentions on one side, as line-local ranges keyed by the
+	 * 1-indexed line number. Found over the whole side so fence state crosses
+	 * lines (TASK-5067); a mention never spans a newline.
+	 */
+	function selfMentionLines(content: string, username: string): Map<number, Array<[number, number]>> {
+		const byLine = new Map<number, Array<[number, number]>>();
+		const ranges = findSelfMentionsInMarkdown(content, username);
+		let lineNum = 1;
+		let lineStart = 0;
+		for (const [s, e] of ranges) {
+			for (let nl = content.indexOf('\n', lineStart); nl >= 0 && nl < s; nl = content.indexOf('\n', lineStart)) {
+				lineNum++;
+				lineStart = nl + 1;
+			}
+			const list = byLine.get(lineNum) ?? [];
+			list.push([s - lineStart, e - lineStart]);
+			byLine.set(lineNum, list);
+		}
+		return byLine;
+	}
+
+	let oldSelfLines = $derived(highlightSelf ? selfMentionLines(oldContent, highlightSelf) : null);
+	let newSelfLines = $derived(highlightSelf ? selfMentionLines(newContent, highlightSelf) : null);
+
+	/** The line split around the viewer's mentions, or null when it has none. */
+	function selfSegments(line: DiffLine): SelfMentionSegment[] | null {
+		const ranges =
+			line.type === 'removed'
+				? line.oldLineNum !== null ? oldSelfLines?.get(line.oldLineNum) : undefined
+				: line.newLineNum !== null ? newSelfLines?.get(line.newLineNum) : undefined;
+		return ranges ? selfMentionSegments(line.text, ranges) : null;
+	}
+
 	const expandedBlocks = new SvelteSet<number>();
 
 	function toggleBlock(idx: number) {
@@ -266,6 +304,8 @@
 		return { added, removed };
 	});
 </script>
+
+{#snippet segments(segs: SelfMentionSegment[])}{#each segs as seg}{#if seg.self}<mark class="mention-self">{seg.text}</mark>{:else}{seg.text}{/if}{/each}{/snippet}
 
 <div class="diff-view">
 	<div class="diff-header">
@@ -317,22 +357,24 @@
 					{#if expandedBlocks.has(idx)}
 						<div class="html-block-chunk-lines">
 							{#each entry.lines as innerLine (`${idx}-${innerLine.oldLineNum ?? 'n'}-${innerLine.newLineNum ?? 'n'}-${innerLine.type}`)}
+								{@const innerSegs = selfSegments(innerLine)}
 								<div class="diff-line {innerLine.type}">
 									<span class="line-num old-num">{innerLine.oldLineNum ?? ''}</span>
 									<span class="line-num new-num">{innerLine.newLineNum ?? ''}</span>
 									<span class="line-prefix">{innerLine.type === 'added' ? '+' : innerLine.type === 'removed' ? '-' : ' '}</span>
-									<span class="line-content">{innerLine.text}</span>
+									<span class="line-content">{#if innerSegs}{@render segments(innerSegs)}{:else}{innerLine.text}{/if}</span>
 								</div>
 							{/each}
 						</div>
 					{/if}
 				</div>
 			{:else if entry.line}
+				{@const lineSegs = selfSegments(entry.line)}
 				<div class="diff-line {entry.line.type}">
 					<span class="line-num old-num">{entry.line.oldLineNum ?? ''}</span>
 					<span class="line-num new-num">{entry.line.newLineNum ?? ''}</span>
 					<span class="line-prefix">{entry.line.type === 'added' ? '+' : entry.line.type === 'removed' ? '-' : ' '}</span>
-					<span class="line-content">{entry.line.text}</span>
+					<span class="line-content">{#if lineSegs}{@render segments(lineSegs)}{:else}{entry.line.text}{/if}</span>
 				</div>
 			{/if}
 		{/each}
