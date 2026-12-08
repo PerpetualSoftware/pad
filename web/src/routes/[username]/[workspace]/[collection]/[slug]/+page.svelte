@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { page, navigating } from '$app/state';
 	import { chatSurface, navigated } from '$lib/stores/chatSurface.svelte';
-	import { goto, afterNavigate } from '$app/navigation';
+	import { goto, afterNavigate, beforeNavigate } from '$app/navigation';
+	import { commentTargetFromUrl } from '$lib/items/commentTarget';
 	import { browser } from '$app/env';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import ItemDetail from '$lib/components/items/ItemDetail.svelte';
@@ -84,11 +85,30 @@
 	// retries per frame).
 	const scrollRestoration = createScrollRestoration({
 		ready: () => scrollReady,
+		// A ?comment= link (TASK-5031) positions the page on that comment, so
+		// neither the saved offset nor this visit's offset is the page's own.
 		persistKey: () =>
-			wsSlug ? `pad-last-scroll-${wsSlug}-${page.url.pathname}` : null,
+			wsSlug && !commentTargetFromUrl(page.url) ? `pad-last-scroll-${wsSlug}-${page.url.pathname}` : null,
 		scrollTarget: () => itemPageEl,
 	});
 	export const snapshot = scrollRestoration.snapshot;
+
+	// A navigation to a ?comment= target drops the snapshot restore that would
+	// fight the comment scroll (TASK-5031). Released when the next navigation
+	// starts, so a navigation that restores nothing cannot leave it armed. The
+	// param stays in the URL.
+	let releaseCommentRestoreSkip: (() => void) | null = null;
+	beforeNavigate((nav) => {
+		if (nav.shallow) return;
+		releaseCommentRestoreSkip?.();
+		releaseCommentRestoreSkip = null;
+	});
+	afterNavigate((nav) => {
+		if (nav.shallow || !nav.to) return;
+		if (!commentTargetFromUrl(nav.to.url)) return;
+		releaseCommentRestoreSkip?.();
+		releaseCommentRestoreSkip = scrollRestoration.skipNextRestore();
+	});
 
 	// ── Provider-mint settle (PLAN-2154 Architecture D / TASK-2166) ────────
 	// Replicated verbatim from the collection host. `openItemRef` is the immediate

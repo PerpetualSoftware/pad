@@ -38,6 +38,7 @@
 	} from '@tiptap/pm/tables';
 	import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 	import { InlineAtomNoMarks } from './extensions/inlineAtomNoMarks';
+	import { SelfMentionHighlight, selfMentionKey } from './extensions/selfMentionHighlight';
 	import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from './extensions/padCodeBlock';
 	import { PAD_TABLE_OPTIONS } from './extensions/padTable';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -1092,6 +1093,8 @@
 			TableHeader,
 			SafeLink.configure(SAFE_LINK_OPTIONS),
 			InlineAtomNoMarks, // BUG-3568
+			// Decoration-only highlight of the viewer's own @mentions (TASK-5031): no node, no mark, no schema change.
+			SelfMentionHighlight.configure({ getUsername: () => authStore.user?.username ?? '' }),
 			Placeholder.configure({
 				placeholder: viewport.isMobile ? 'Start writing...' : 'Type / for commands...',
 			}),
@@ -1491,6 +1494,18 @@
 		if (isEditable) dom.removeAttribute('aria-readonly');
 		else dom.setAttribute('aria-readonly', 'true');
 	}
+
+	// A viewer change is not a doc change: nudge the self-mention decorations
+	// to rebuild (TASK-5031). Reads only the username and the editor.
+	$effect(() => {
+		const _username = authStore.user?.username;
+		const ed = editor;
+		void _username;
+		if (!ed) return;
+		untrack(() => {
+			if (!ed.isDestroyed) ed.view.dispatch(ed.state.tr.setMeta(selfMentionKey, true));
+		});
+	});
 
 	$effect(() => {
 		// Only react to editable prop changes, not editor state changes

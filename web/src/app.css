@@ -1200,3 +1200,37 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	margin: 0;
 	accent-color: var(--accent-primary);
 }
+
+/* The viewer's own @mentions (TASK-5031), in comment bodies (a <mark>) and
+   the item body editor (a decoration span). An accent tint under the theme's
+   own text colour, so it reads in light and dark. */
+.mention-self {
+	background: color-mix(in srgb, var(--accent-primary) 22%, transparent);
+	color: inherit;
+	border-radius: 3px;
+	padding: 0 2px;
+	font-weight: 600;
+}
+
+/* A comment reached from a Needs You mention link (TASK-5031): a 2.5s fade
+   from an accent tint; a static outline when motion is reduced. */
+@keyframes comment-flash-fade {
+	from {
+		background-color: color-mix(in srgb, var(--accent-primary) 28%, transparent);
+	}
+	to {
+		background-color: transparent;
+	}
+}
+
+.comment-flash {
+	animation: comment-flash-fade 2.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.comment-flash {
+		animation: none;
+		outline: 2px solid var(--accent-primary);
+		outline-offset: 2px;
+	}
+}

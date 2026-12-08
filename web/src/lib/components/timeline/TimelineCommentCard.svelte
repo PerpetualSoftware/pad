@@ -7,6 +7,8 @@
 	import CommentEditor from '$lib/components/CommentEditor.svelte';
 	import ReactionPicker from './ReactionPicker.svelte';
 	import { agentNameOfComment } from '$lib/utils/agentActor';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { highlightSelfMentionsHtml } from '$lib/mentions/selfMention';
 
 	interface Props {
 		comment: Comment;
@@ -207,7 +209,7 @@
 	const reactionGroups = $derived(groupReactions(comment.reactions));
 </script>
 
-<div class="comment-card {getBorderClass(comment.created_by)}">
+<div class="comment-card {getBorderClass(comment.created_by)}" data-comment-id={comment.id}>
 	<div class="comment-header">
 		<!-- The label clips (see .actor-label), so it carries its full value in
 		     a title. <bdi> isolates a self-declared name so a bidi control in it
@@ -278,7 +280,7 @@
 		<div class="comment-body comment-deleted">This comment was deleted.</div>
 	{:else}
 		<div class="comment-body prose">
-			{@html renderMarkdown(comment.body, items, wsSlug, username, undefined, attachmentResolver, 'thumb-sm')}
+			{@html highlightSelfMentionsHtml(renderMarkdown(comment.body, items, wsSlug, username, undefined, attachmentResolver, 'thumb-sm'), authStore.user?.username ?? '')}
 		</div>
 	{/if}
 
@@ -336,7 +338,7 @@
 		<div class="replies">
 			{#each comment.replies as reply (reply.id)}
 				{@const replyReactionGroups = groupReactions(reply.reactions)}
-				<div class="reply-card {getBorderClass(reply.created_by)}">
+				<div class="reply-card {getBorderClass(reply.created_by)}" data-comment-id={reply.id}>
 					<div class="reply-header">
 						<span class="author-badge {getActorBadgeClass(reply.created_by)}" class:author-named={isNamedAgent(reply)}
 							><bdi class="actor-label" title={getActorLabel(reply)}>{getActorLabel(reply)}</bdi></span
@@ -399,7 +401,7 @@
 						<div class="reply-body comment-deleted">This comment was deleted.</div>
 					{:else}
 						<div class="reply-body prose">
-							{@html renderMarkdown(reply.body, items, wsSlug, username, undefined, attachmentResolver, 'thumb-sm')}
+							{@html highlightSelfMentionsHtml(renderMarkdown(reply.body, items, wsSlug, username, undefined, attachmentResolver, 'thumb-sm'), authStore.user?.username ?? '')}
 						</div>
 					{/if}
 
