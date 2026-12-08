@@ -107,3 +107,26 @@ func TestReminderCreateRefusesClosedItem(t *testing.T) {
 		}
 	}
 }
+
+// The one-shot door's reuse branch re-arms an ended simple carrier in place.
+// On a closed item it is refused the same way, and the carrier stays ended
+// with no alarm (BUG-5062).
+func TestReminderReuseRefusesClosedItem(t *testing.T) {
+	t.Parallel()
+	f := newSchedFixture(t)
+	sc, err := f.s.CreateCommitmentSchedule(f.ws.ID, f.item.ID, models.ScheduleCreate{Dtstart: "2099-01-01T00:00:00", Tz: "UTC"}, models.CommitmentRolesInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `DELETE FROM item_reminders WHERE schedule_id=?`, sc.ID)
+	f.exec(t, `UPDATE item_schedules SET next_at=NULL,next_wall=NULL,ended_at=? WHERE id=?`, past, sc.ID)
+	f.exec(t, `UPDATE items SET fields=? WHERE id=?`, `{"status":"done"}`, f.item.ID)
+	_, err = f.s.CreateReminder(f.ws.ID, f.item.ID, "2099-03-01T00:00:00Z")
+	var closed *ErrItemClosed
+	if !errors.As(err, &closed) {
+		t.Fatalf("reuse on a closed item = %v, want ErrItemClosed", err)
+	}
+	if after := f.reload(t, f.item.ID); after.EndedAt == nil || after.ReminderID != nil {
+		t.Fatalf("refusal revived the carrier: %+v", after)
+	}
+}

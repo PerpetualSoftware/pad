@@ -567,6 +567,14 @@ func (s *Store) createScheduleRolesOptionsAt(workspaceID, itemID string, in mode
 			return nil, err
 		}
 		if err == nil {
+			// The reuse commits here, before the fresh-create check below, so
+			// it refuses a closed item itself (BUG-5062), ahead of the
+			// reusable test as the fresh path refuses ahead of its insert.
+			if options.RefuseClosed {
+				if err := s.refuseClosedItemTx(tx, itemID); err != nil {
+					return nil, err
+				}
+			}
 			existing, err := s.getScheduleQ(tx, workspaceID, itemID, false)
 			if err != nil {
 				return nil, err
@@ -704,8 +712,9 @@ func (s *Store) requireLiveItemTx(tx *sql.Tx, workspaceID, itemID string) error 
 }
 
 // refuseClosedItemTx is ErrItemClosed when the item's resolved done field holds
-// a terminal value. It runs under requireLiveItemTx's item lock, so a close
-// that committed first refuses. A done field that cannot hold any terminal
+// a terminal value. It runs under an item lock (requireLiveItemTx on a fresh
+// create, pinScheduleTx on the one-shot door's reuse), so a close that
+// committed first refuses. A done field that cannot hold any terminal
 // value never closes an item, as in the last-occurrence guard.
 func (s *Store) refuseClosedItemTx(tx *sql.Tx, itemID string) error {
 	filter, err := s.itemDoneFilterTx(tx, itemID)
