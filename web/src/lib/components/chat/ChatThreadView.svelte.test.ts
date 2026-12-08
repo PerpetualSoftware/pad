@@ -4,13 +4,17 @@ import { tick } from 'svelte';
 import type { ChatConversation, ChatMessage } from '$lib/types';
 
 const h = vi.hoisted(() => ({
-	userId: 'user-1', emailVerified: true, request: vi.fn(), remove: vi.fn(), toast: vi.fn(), dividerIndex: -1,
+	userId: 'user-1', emailVerified: true, request: vi.fn(), remove: vi.fn(), toast: vi.fn(), dividerIndex: -1, coarse: false,
 	thread: null as unknown as { conversation: ChatConversation | null }
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
 	get userId() { return h.userId; }, get emailVerified() { return h.emailVerified; },
 	onIdentityChange: () => () => {}
 } }));
+vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$lib/stores/breakpoint.svelte')>()),
+	viewport: { get isMobile() { return false; }, get isCoarsePointer() { return h.coarse; }, get dragDisabled() { return h.coarse; } }
+}));
 vi.mock('$lib/stores/confirmDialog.svelte', () => ({ confirmDialog: { request: h.request } }));
 vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: h.toast } }));
 vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [] } }));
@@ -29,7 +33,7 @@ vi.mock('$lib/stores/chatThread.svelte', () => ({ ChatThread: class {
 import ChatThreadView from './ChatThreadView.svelte';
 
 beforeEach(() => {
-	h.userId = 'user-1'; h.emailVerified = true; h.dividerIndex = -1;
+	h.userId = 'user-1'; h.emailVerified = true; h.dividerIndex = -1; h.coarse = false;
 	h.request.mockReset(); h.remove.mockReset(); h.toast.mockReset();
 	h.remove.mockResolvedValue({ ok: true });
 });
@@ -184,5 +188,67 @@ describe('Jump to unread without IntersectionObserver (TASK-4515)', () => {
 		await tick();
 		expect(screen.getByRole('button', { name: 'Jump to unread' })).toBeTruthy();
 		vi.unstubAllGlobals();
+	});
+});
+
+// TASK-5030: on a desktop (fine primary pointer) the composer takes focus when a thread opens.
+describe('composer focus on open (TASK-5030)', () => {
+	const box = () => screen.getByRole('textbox', { name: 'Message' });
+	async function settle() {
+		await tick();
+		await tick();
+	}
+	function elsewhere() {
+		const b = document.createElement('button');
+		b.textContent = 'elsewhere';
+		document.body.appendChild(b);
+		b.focus();
+		return b;
+	}
+	afterEach(() => document.querySelectorAll('body > button').forEach((b) => b.remove()));
+
+	it('fine pointer: the composer is focused once the thread opens', async () => {
+		render(ChatThreadView, { n: 1, variant: 'host' });
+		await settle();
+		expect(box()).toHaveFocus();
+	});
+	it('coarse pointer: the composer is not focused', async () => {
+		h.coarse = true;
+		render(ChatThreadView, { n: 1, variant: 'host' });
+		await settle();
+		expect(box()).not.toHaveFocus();
+	});
+	it('switching to another conversation focuses the composer again', async () => {
+		const r = render(ChatThreadView, { n: 1 });
+		await settle();
+		const other = elsewhere();
+		expect(other).toHaveFocus();
+		await r.rerender({ n: 2 });
+		await settle();
+		expect(box()).toHaveFocus();
+	});
+	it('a re-render or new message on the same thread leaves focus where the reader put it', async () => {
+		const r = render(ChatThreadView, { n: 1 });
+		await settle();
+		const other = elsewhere();
+		h.thread.conversation = { ...h.thread.conversation!, last_seq: 6, title: 'renamed' };
+		await r.rerender({ n: 1, variant: 'route', active: true });
+		await settle();
+		expect(other).toHaveFocus();
+	});
+	it('a covered host (inactive) does not take focus; it does once uncovered', async () => {
+		const r = render(ChatThreadView, { n: 1, variant: 'host', active: false });
+		await settle();
+		expect(box()).not.toHaveFocus();
+		await r.rerender({ n: 1, variant: 'host', active: true });
+		await settle();
+		expect(box()).toHaveFocus();
+	});
+	it('no composer rendered: nothing throws, nothing is focused', async () => {
+		const other = elsewhere();
+		render(ChatThreadView, { n: null, variant: 'host' });
+		await settle();
+		expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+		expect(other).toHaveFocus();
 	});
 });
