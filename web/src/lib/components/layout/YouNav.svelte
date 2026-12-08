@@ -5,9 +5,18 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
+	import { chatSurface, closesFromList } from '$lib/stores/chatSurface.svelte';
 	import { homeOverview } from '$lib/stores/homeOverview.svelte';
 	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
+	// The desktop Chat entry toggles: open on the conversation list, a plain click
+	// closes Chat; true means the click is handled (TASK-5030).
+	function closeFromList(e: MouseEvent): boolean {
+		if (!closesFromList(e, chatSurface)) return false;
+		e.preventDefault();
+		// close() itself no-ops while a Chat traversal is still settling.
+		chatSurface.close();
+		return true;
+	}
 	const todayCount = $derived(homeOverview.agenda?.entries.filter(e => e.day === homeOverview.today && (e.type === 'schedule' || e.type === 'date')).length);
 	// Refresh the counts on arrival at a You page; elsewhere load once, so
 	// navigating inside a workspace does not refetch needs and the agenda.
@@ -37,7 +46,7 @@
 		</a>
 	{/each}
 	{#if authStore.authenticated && chatSetting.enabled}
-		<a href="/messages" class:active={page.url.pathname.startsWith('/messages') || chatSurface.isOpen} aria-current={page.url.pathname.startsWith('/messages') ? 'page' : undefined} aria-label={chatStore.unreadTotal > 0 ? `Chat, ${chatStore.unreadTotal} unread` : 'Chat'} onclick={e => chatSurface.handleLinkClick(e, '/messages')}>
+		<a href="/messages" class:active={page.url.pathname.startsWith('/messages') || chatSurface.isOpen} aria-current={page.url.pathname.startsWith('/messages') ? 'page' : undefined} aria-label={chatStore.unreadTotal > 0 ? `Chat, ${chatStore.unreadTotal} unread` : 'Chat'} onclick={e => closeFromList(e) || chatSurface.handleLinkClick(e, '/messages')}>
 			<span aria-hidden="true">💬</span><span class="label">Chat</span><UnreadBadge count={chatStore.unreadTotal} />
 		</a>
 	{/if}
