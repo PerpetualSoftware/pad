@@ -25,6 +25,13 @@ import (
 // /items/{ref}/verifications.
 
 func verifyCmd() *cobra.Command {
+	return verifyCmdWithClient(func() *cli.Client {
+		client, _ := getClient()
+		return client
+	})
+}
+
+func verifyCmdWithClient(clientFor func() *cli.Client) *cobra.Command {
 	var evidence, evidenceURL, codeRev, via, runID string
 	var allowDirty, useStdin bool
 	cmd := &cobra.Command{
@@ -112,7 +119,7 @@ records the verdicts again, which reads the same.`,
 				in.RunID = uuid.NewString()
 			}
 
-			client, _ := getClient()
+			client := clientFor()
 			ws := getWorkspace()
 			raw, err := client.CreateItemVerifications(ws, args[0], in)
 			if err != nil {
@@ -274,6 +281,13 @@ func annotateRevisions(revs []string) map[string]revAnnotation {
 }
 
 func verificationsCmd() *cobra.Command {
+	return verificationsCmdWithClient(func() *cli.Client {
+		client, _ := getClient()
+		return client
+	})
+}
+
+func verificationsCmdWithClient(clientFor func() *cli.Client) *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
 		Use:   "verifications <ref>",
@@ -290,7 +304,7 @@ with only those two keys added, where they can be computed.`,
   pad item verifications PLAN-3 --all --format json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, _ := getClient()
+			client := clientFor()
 			ws := getWorkspace()
 			raw, err := client.ListItemVerifications(ws, args[0], all)
 			if err != nil {

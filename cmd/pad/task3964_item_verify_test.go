@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/PerpetualSoftware/pad/internal/cli"
 )
 
 // TASK-3964: `pad item verify` and `pad item verifications`.
@@ -22,6 +24,7 @@ type verify3964Server struct {
 	posts    []map[string]any
 	listBody string
 	listPath string
+	client   *cli.Client
 }
 
 func newVerify3964Server(t *testing.T, listBody string) *verify3964Server {
@@ -50,8 +53,8 @@ func newVerify3964Server(t *testing.T, listBody string) *verify3964Server {
 	}))
 	t.Cleanup(srv.Close)
 	setTempHomeMain(t)
-	t.Setenv("PAD_URL", srv.URL)
-	t.Setenv("PAD_TOKEN", "pad_testtoken")
+	s.client = cli.NewClientFromURLWithAgentName(srv.URL, "")
+	s.client.SetHTTPClient(srv.Client())
 	origWS, origFormat := workspaceFlag, formatFlag
 	t.Cleanup(func() { workspaceFlag, formatFlag = origWS, origFormat })
 	workspaceFlag, formatFlag = "ws", ""
@@ -74,9 +77,11 @@ func (s *verify3964Server) postCount() int {
 	return len(s.posts)
 }
 
-func runVerify3964(t *testing.T, stdin string, args ...string) (string, error) {
+func (s *verify3964Server) clientFor() *cli.Client { return s.client }
+
+func runVerify3964(t *testing.T, s *verify3964Server, stdin string, args ...string) (string, error) {
 	t.Helper()
-	cmd := verifyCmd()
+	cmd := verifyCmdWithClient(s.clientFor)
 	cmd.SetArgs(append([]string{"PLAN-3"}, args...))
 	cmd.SetIn(strings.NewReader(stdin))
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
@@ -85,9 +90,9 @@ func runVerify3964(t *testing.T, stdin string, args ...string) (string, error) {
 	return out, err
 }
 
-func runVerifications3964(t *testing.T, args ...string) (string, error) {
+func runVerifications3964(t *testing.T, s *verify3964Server, args ...string) (string, error) {
 	t.Helper()
-	cmd := verificationsCmd()
+	cmd := verificationsCmdWithClient(s.clientFor)
 	cmd.SetArgs(append([]string{"PLAN-3"}, args...))
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
 	var err error
@@ -141,7 +146,7 @@ func outsideGit3964(t *testing.T) {
 func TestTASK3964_VerifyParsesPairs(t *testing.T) {
 	s := newVerify3964Server(t, "")
 	outsideGit3964(t)
-	out, err := runVerify3964(t, "", "AC-1=pass", "AC-2=fail", "AC-3=cant_tell",
+	out, err := runVerify3964(t, s, "", "AC-1=pass", "AC-2=fail", "AC-3=cant_tell",
 		"--evidence", "TestList", "--evidence-url", "https://ci.example/1", "--via", "TASK-9")
 	if err != nil {
 		t.Fatalf("verify: %v", err)
@@ -179,7 +184,7 @@ func TestTASK3964_VerifyRefusesBadPair(t *testing.T) {
 		{"AC-1=pass", "AC-1=fail"},
 		{},
 	} {
-		if _, err := runVerify3964(t, "", args...); err == nil {
+		if _, err := runVerify3964(t, s, "", args...); err == nil {
 			t.Errorf("verify %v was accepted", args)
 		}
 	}
@@ -197,7 +202,7 @@ func TestTASK3964_VerifyRefusesStdinWithPairs(t *testing.T) {
 		{"--stdin", "--evidence", "x"},
 		{"--stdin", "--evidence-url", "https://ci.example/1"},
 	} {
-		_, err := runVerify3964(t, batch, args...)
+		_, err := runVerify3964(t, s, batch, args...)
 		if err == nil {
 			t.Errorf("verify %v was accepted", args)
 		}
@@ -215,14 +220,14 @@ func TestTASK3964_VerifyRefusesDirtyUnderAuto(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("u"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runVerify3964(t, "", "AC-1=pass"); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass"); err != nil {
 		t.Fatalf("an untracked file refused the verify: %v", err)
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("changed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := runVerify3964(t, "", "AC-1=pass")
+	_, err := runVerify3964(t, s, "", "AC-1=pass")
 	if err == nil || !strings.Contains(err.Error(), "--allow-dirty") {
 		t.Fatalf("a dirty tree under auto: err = %v", err)
 	}
@@ -230,7 +235,7 @@ func TestTASK3964_VerifyRefusesDirtyUnderAuto(t *testing.T) {
 		t.Fatalf("the dirty refusal reached the server: %d POSTs", n)
 	}
 
-	if _, err := runVerify3964(t, "", "AC-1=pass", "--allow-dirty"); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass", "--allow-dirty"); err != nil {
 		t.Fatalf("--allow-dirty: %v", err)
 	}
 	s.mu.Lock()
@@ -244,7 +249,7 @@ func TestTASK3964_VerifyRefusesDirtyUnderAuto(t *testing.T) {
 func TestTASK3964_VerifyAutoSendsHead(t *testing.T) {
 	s := newVerify3964Server(t, "")
 	_, shas := repo3964(t, 2)
-	if _, err := runVerify3964(t, "", "AC-1=pass"); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass"); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.onlyPost(t)["code_revision"]; got != shas[1] {
@@ -256,7 +261,7 @@ func TestTASK3964_VerifyLiteralSHASentAsGiven(t *testing.T) {
 	s := newVerify3964Server(t, "")
 	outsideGit3964(t)
 	sha := strings.Repeat("ef", 20)
-	if _, err := runVerify3964(t, "", "AC-1=pass", "--code-rev", sha); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass", "--code-rev", sha); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.onlyPost(t)["code_revision"]; got != sha {
@@ -271,7 +276,7 @@ func TestTASK3964_VerifyNoneSendsNothing(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("changed"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runVerify3964(t, "", "AC-1=pass", "--code-rev", "none"); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass", "--code-rev", "none"); err != nil {
 		t.Fatal(err)
 	}
 	if v, ok := s.onlyPost(t)["code_revision"]; ok {
@@ -282,7 +287,7 @@ func TestTASK3964_VerifyNoneSendsNothing(t *testing.T) {
 func TestTASK3964_VerifyOutsideGitSendsNothing(t *testing.T) {
 	s := newVerify3964Server(t, "")
 	outsideGit3964(t)
-	if _, err := runVerify3964(t, "", "AC-1=pass"); err != nil {
+	if _, err := runVerify3964(t, s, "", "AC-1=pass"); err != nil {
 		t.Fatal(err)
 	}
 	if v, ok := s.onlyPost(t)["code_revision"]; ok {
@@ -296,7 +301,7 @@ func TestTASK3964_VerifyStdinBatch(t *testing.T) {
 	batch := `{"via":"TASK-9","results":[
 	  {"criterion":"AC-1","verdict":"pass","evidence":"TestOne"},
 	  {"criterion":"AC-2","verdict":"fail","evidence":"broken","evidence_url":"https://ci.example/2"}]}`
-	if _, err := runVerify3964(t, batch, "--stdin"); err != nil {
+	if _, err := runVerify3964(t, s, batch, "--stdin"); err != nil {
 		t.Fatal(err)
 	}
 	body := s.onlyPost(t)
@@ -316,10 +321,10 @@ func TestTASK3964_VerifyStdinBatch(t *testing.T) {
 	}
 
 	// A flag that disagrees with the batch is refused; one that agrees is fine.
-	if _, err := runVerify3964(t, batch, "--stdin", "--via", "TASK-10"); err == nil {
+	if _, err := runVerify3964(t, s, batch, "--stdin", "--via", "TASK-10"); err == nil {
 		t.Error("--via disagreeing with the batch was accepted")
 	}
-	if _, err := runVerify3964(t, batch, "--stdin", "--via", "TASK-9", "--code-rev", "none"); err != nil {
+	if _, err := runVerify3964(t, s, batch, "--stdin", "--via", "TASK-9", "--code-rev", "none"); err != nil {
 		t.Errorf("an agreeing --via was refused: %v", err)
 	}
 	if n := s.postCount(); n != 2 {
@@ -328,7 +333,7 @@ func TestTASK3964_VerifyStdinBatch(t *testing.T) {
 	// A batch's own run id is kept.
 	rid := uuid.NewString()
 	withRun := `{"run_id":"` + rid + `","results":[{"criterion":"AC-1","verdict":"pass"}]}`
-	if _, err := runVerify3964(t, withRun, "--stdin", "--code-rev", "none"); err != nil {
+	if _, err := runVerify3964(t, s, withRun, "--stdin", "--code-rev", "none"); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -351,7 +356,7 @@ func TestTASK3964_VerificationsAnnotates(t *testing.T) {
 	t.Chdir(dir) // newVerify3964Server moved the cwd
 
 	formatFlag = "json"
-	out, err := runVerifications3964(t, "--all")
+	out, err := runVerifications3964(t, s, "--all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +389,7 @@ func TestTASK3964_VerificationsAnnotates(t *testing.T) {
 	}
 
 	formatFlag = ""
-	out, err = runVerifications3964(t)
+	out, err = runVerifications3964(t, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +405,7 @@ func TestTASK3964_VerificationsAnnotates(t *testing.T) {
 	// Outside a git checkout nothing is annotated.
 	outsideGit3964(t)
 	formatFlag = "json"
-	out, err = runVerifications3964(t)
+	out, err = runVerifications3964(t, s)
 	if err != nil {
 		t.Fatal(err)
 	}
