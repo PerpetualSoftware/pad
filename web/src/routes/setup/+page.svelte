@@ -93,8 +93,9 @@
 			// or screenshots (F10). replaceState keeps the navigation
 			// entry — we just rewrite its URL. Preserve next= so a reload
 			// (or the post-bootstrap redirect) still has its handoff target.
+			// history.state passes through: {} would blank SvelteKit's history/navigation index.
 			const scrubbed = nextPath ? `/setup?next=${encodeURIComponent(nextPath)}` : '/setup';
-			history.replaceState({}, '', scrubbed);
+			history.replaceState(history.state, '', scrubbed);
 		}
 	}
 

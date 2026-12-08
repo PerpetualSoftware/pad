@@ -68,12 +68,13 @@
 
 	function writeHashTab(t: UserModalTab) {
 		if (typeof window === 'undefined') return;
-		// A raw replaceState under Chat would blank Chat's entry state; the tab is already shown, the hash waits.
+		// Under an open Chat the current entry is Chat's; the tab is already shown, the hash waits.
 		if (chatSurface.deferPageWrite('user-modal#tab', () => writeHashTab(t))) return;
 		const params = readHashParams();
 		params.set('tab', t);
 		const next = '#' + params.toString();
-		history.replaceState(null, '', window.location.pathname + window.location.search + next);
+		// history.state passes through: null would blank SvelteKit's history/navigation index and page.state.
+		history.replaceState(history.state, '', window.location.pathname + window.location.search + next);
 	}
 
 	function selectTab(t: UserModalTab) {

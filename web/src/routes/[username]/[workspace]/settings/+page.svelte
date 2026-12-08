@@ -314,8 +314,9 @@
 
 	function switchTab(tabId: string) {
 		activeTab = tabId;
-		// A raw replaceState under Chat would blank Chat's entry state; it waits (tab is already shown).
-		const writeHash = () => history.replaceState(null, '', `#${tabId}`);
+		// Under an open Chat the current entry is Chat's, so the raw write waits (tab is already shown).
+		// It passes history.state through: null would blank SvelteKit's history/navigation index and page.state.
+		const writeHash = () => history.replaceState(history.state, '', `#${tabId}`);
 		if (!chatSurface.deferPageWrite(`${page.url.pathname}#tab`, writeHash)) writeHash();
 	}
 
@@ -524,7 +525,7 @@
 				const memberData = await api.members.list(slug);
 				if (myLoad !== loadGen) return;
 				members = memberData.members ?? [];
-				invitations = memberData.invitations ?? [];
+				applyInvitations(memberData.invitations ?? []);
 				workspaceApps = memberData.apps ?? [];
 				membersError = null;
 				// Note: current-user role no longer derived here. workspaceStore.setCurrent
@@ -677,6 +678,15 @@
 		if (!identityHeld(epochAtEntry)) return;
 		collectionStore.loadCollections(wsSlug);
 	}
+	// BUG-4343: replace `invitations` from a SUCCESSFUL members-list response, and drop the
+	// retained join link once its email is no longer pending there (accepted, expired or revoked
+	// elsewhere). A failed load never calls this, so a network blip keeps the link.
+	function applyInvitations(next: typeof invitations) {
+		invitations = next;
+		if (!createdInvite) return;
+		const email = createdInvite.email.trim().toLowerCase();
+		if (!next.some((inv) => inv.email.trim().toLowerCase() === email)) createdInvite = null;
+	}
 	async function handleInvite() {
 		if (!inviteEmail.trim() || inviting) return;
 		// Captured at ENTRY, before any await: the only epoch that cannot be
@@ -689,6 +699,7 @@
 		inviting = true;
 		inviteResult = null;
 		createdInvite = null;
+		let myInvite: { email: string; url: string } | null = null;
 		try {
 			const result = await api.members.invite(reqWs, inviteEmail.trim(), inviteRole);
 			// The invite response writes the page, and one
@@ -700,6 +711,8 @@
 				inviteResult = { message: `Added ${result.name || result.email} as ${result.role}`, type: 'success' };
 			} else {
 				createdInvite = result.join_url ? { email: result.email, url: result.join_url } : null;
+				// Read back (the stored proxy), so the copy outcome below can tell its invitation is still the shown one.
+				myInvite = createdInvite;
 				inviteResult = {
 					message: `Invitation created for ${result.email}.` + (!result.join_url && result.code ? ` Join code: ${result.code}` : ''),
 					type: 'success'
@@ -719,7 +732,7 @@
 				// easily as during the first, and this commit is member state.
 				if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
 				members = memberData.members ?? [];
-				invitations = memberData.invitations ?? [];
+				applyInvitations(memberData.invitations ?? []);
 				workspaceApps = memberData.apps ?? [];
 			} catch {
 				if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
@@ -729,6 +742,8 @@
 				if (mySeq === inviteSeq) inviting = false;
 				const ok = await copying;
 				if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
+				// Cancelled, or dropped by a refreshed list, while the write was pending: no outcome for it.
+				if (!myInvite || createdInvite !== myInvite) return;
 				inviteResult = {
 					message: `Invitation created for ${result.email}. ` + (ok ? 'Link copied' : 'Couldn’t copy the invitation link. Copy it below and send it to the invitee.'),
 					type: ok ? 'success' : 'error'
