@@ -6,7 +6,8 @@
  * bad-follower checks and the same username shape. It runs over plain text
  * (a DOM text node or a ProseMirror text node), so the code-range skipping the
  * Go parser does on raw markdown is done by the callers, which skip code
- * elements and code marks instead.
+ * elements and code marks instead; findSelfMentionsInMarkdown does it on raw
+ * markdown (TASK-5067).
  *
  * Match the viewer by USERNAME only, case-insensitively, never display name:
  * that is what the server indexes (internal/store/comment_mentions.go).
@@ -90,6 +91,48 @@ function badFollower(text: string, end: number): boolean {
  * legacy (under 3 characters) username.
  */
 export function findSelfMentions(text: string, username: string): Array<[number, number]> {
+	return scanSelfMentions(text, username, null);
+}
+
+/**
+ * Like findSelfMentions, over a whole raw markdown document (TASK-5067):
+ * a mention inside fenced code (``` or ~~~, an unclosed fence running to the
+ * end) or an inline code span is skipped, as ExtractMentions does on the
+ * server (internal/links/mentions.go). Offsets are into `md`.
+ */
+export function findSelfMentionsInMarkdown(md: string, username: string): Array<[number, number]> {
+	const want = (username ?? '').toLowerCase();
+	if (want.length < MENTION_MIN_LEN || !md || !md.includes('@')) return [];
+	const fenced = fencedCodeRanges(md);
+	const inline = inlineCodeRanges(md, fenced);
+	const fc = new RangeCursor(fenced);
+	const ic = new RangeCursor(inline);
+	return scanSelfMentions(md, username, (at) => fc.contains(at) || ic.contains(at));
+}
+
+/** A run of text, and whether it is one of the viewer's mentions. */
+export interface SelfMentionSegment {
+	text: string;
+	self: boolean;
+}
+
+/**
+ * Splits `text` at sorted, non-overlapping [start, end) `ranges` into
+ * segments; no segment is empty.
+ */
+export function selfMentionSegments(text: string, ranges: Array<[number, number]>): SelfMentionSegment[] {
+	const out: SelfMentionSegment[] = [];
+	let pos = 0;
+	for (const [s, e] of ranges) {
+		if (s > pos) out.push({ text: text.slice(pos, s), self: false });
+		if (e > s) out.push({ text: text.slice(s, e), self: true });
+		pos = e;
+	}
+	if (pos < text.length || out.length === 0) out.push({ text: text.slice(pos), self: false });
+	return out;
+}
+
+function scanSelfMentions(text: string, username: string, skip: ((at: number) => boolean) | null): Array<[number, number]> {
 	const want = (username ?? '').toLowerCase();
 	if (want.length < MENTION_MIN_LEN || !text || !text.includes('@')) return [];
 	const out: Array<[number, number]> = [];
@@ -100,6 +143,7 @@ export function findSelfMentions(text: string, username: string): Array<[number,
 		const at = m.index;
 		const runEnd = at + m[0].length;
 		u.advance(text, at);
+		if (skip && skip(at)) continue;
 		if (at > 0 && badPrefix(text, at, u)) continue;
 		if (badFollower(text, runEnd)) continue;
 		const raw = m[1].replace(/-+$/, '');
@@ -108,6 +152,168 @@ export function findSelfMentions(text: string, username: string): Array<[number,
 		out.push([at, at + 1 + raw.length]);
 	}
 	return out;
+}
+
+/**
+ * Answers "is this offset inside one of the ranges" for offsets asked in
+ * increasing order, walking the sorted ranges once (the Go rangeCursor).
+ */
+class RangeCursor {
+	private i = 0;
+	constructor(private ranges: Array<[number, number]>) {}
+
+	contains(at: number): boolean {
+		while (this.i < this.ranges.length && this.ranges[this.i][1] <= at) this.i++;
+		return this.i < this.ranges.length && this.ranges[this.i][0] <= at;
+	}
+}
+
+/** The index just past the next newline at or after `from`, or -1. */
+function nextLine(md: string, from: number): number {
+	const nl = md.indexOf('\n', from);
+	return nl < 0 ? -1 : nl + 1;
+}
+
+/**
+ * The [start, end) ranges of fenced code blocks, a port of Go
+ * fencedCodeRanges (internal/links/extract.go): an opener is 0-3 spaces then
+ * 3+ backticks or tildes at a line start (a backtick fence with a backtick in
+ * its info string is not one); the closer is the same character, at least as
+ * long, 0-3 spaces of indent and only spaces after it. No closer runs to the
+ * end of the document.
+ */
+function fencedCodeRanges(md: string): Array<[number, number]> {
+	const ranges: Array<[number, number]> = [];
+	const n = md.length;
+	let i = 0;
+	while (i < n) {
+		if (i > 0 && md[i - 1] !== '\n') {
+			i = nextLine(md, i);
+			if (i < 0) return ranges;
+			continue;
+		}
+		let fenceStart = i;
+		let spaces = 0;
+		while (spaces < 4 && fenceStart < n && md[fenceStart] === ' ') {
+			fenceStart++;
+			spaces++;
+		}
+		const fenceChar = spaces < 4 && (md[fenceStart] === '`' || md[fenceStart] === '~') ? md[fenceStart] : '';
+		let j = fenceStart;
+		while (fenceChar && j < n && md[j] === fenceChar) j++;
+		const runLen = j - fenceStart;
+		let opener = fenceChar !== '' && runLen >= 3;
+		if (opener && fenceChar === '`') {
+			const eol = md.indexOf('\n', j);
+			if (md.slice(j, eol < 0 ? n : eol).includes('`')) opener = false;
+		}
+		if (!opener) {
+			i = nextLine(md, i);
+			if (i < 0) return ranges;
+			continue;
+		}
+		const closer = findFenceCloser(md, j, runLen, fenceChar);
+		if (closer < 0) {
+			ranges.push([fenceStart, n]);
+			return ranges;
+		}
+		let k = closer;
+		while (k < n && md[k] === fenceChar) k++;
+		ranges.push([fenceStart, k]);
+		i = k;
+	}
+	return ranges;
+}
+
+function findFenceCloser(md: string, start: number, runLen: number, fenceChar: string): number {
+	const n = md.length;
+	let i = start;
+	while (i < n) {
+		const lineStart = nextLine(md, i);
+		if (lineStart < 0 || lineStart >= n) return -1;
+		let c = lineStart;
+		let spaces = 0;
+		while (spaces < 4 && c < n && md[c] === ' ') {
+			c++;
+			spaces++;
+		}
+		if (spaces < 4) {
+			let j = c;
+			while (j < n && md[j] === fenceChar) j++;
+			if (j - c >= runLen) {
+				let rest = j;
+				while (rest < n && md[rest] === ' ') rest++;
+				if (rest >= n || md[rest] === '\n') return c;
+			}
+		}
+		i = lineStart;
+	}
+	return -1;
+}
+
+function isBlankLineAt(md: string, pos: number): boolean {
+	for (let i = pos; i < md.length; i++) {
+		const c = md[i];
+		if (c === '\n') return true;
+		if (c !== ' ' && c !== '\t') return false;
+	}
+	return true;
+}
+
+/**
+ * The [start, end) ranges of inline code spans outside `fenced`, a port of Go
+ * inlineCodeRanges: a run of N backticks is closed by the next run of exactly
+ * N, across single newlines but not a blank line; an unclosed run is literal.
+ */
+function inlineCodeRanges(md: string, fenced: Array<[number, number]>): Array<[number, number]> {
+	const ranges: Array<[number, number]> = [];
+	const n = md.length;
+	let i = 0;
+	let fi = 0;
+	while (i < n) {
+		while (fi < fenced.length && fenced[fi][1] <= i) fi++;
+		if (fi < fenced.length && fenced[fi][0] <= i) {
+			i = fenced[fi][1];
+			fi++;
+			continue;
+		}
+		const openStart = md.indexOf('`', i);
+		if (openStart < 0) return ranges;
+		if (fi < fenced.length && fenced[fi][0] <= openStart && openStart < fenced[fi][1]) {
+			i = fenced[fi][1];
+			fi++;
+			continue;
+		}
+		let j = openStart + 1;
+		while (j < n && md[j] === '`') j++;
+		const openLen = j - openStart;
+		let closerEnd = -1;
+		let k = j;
+		while (k < n) {
+			if (md[k] === '\n') {
+				if (isBlankLineAt(md, k + 1)) break;
+				k++;
+				continue;
+			}
+			if (md[k] !== '`') {
+				k++;
+				continue;
+			}
+			const runStart = k;
+			while (k < n && md[k] === '`') k++;
+			if (k - runStart === openLen) {
+				closerEnd = k;
+				break;
+			}
+		}
+		if (closerEnd < 0) {
+			i = openStart + 1;
+			continue;
+		}
+		ranges.push([openStart, closerEnd]);
+		i = closerEnd;
+	}
+	return ranges;
 }
 
 const SKIP_TAGS = new Set(['CODE', 'PRE', 'A', 'MARK']);
