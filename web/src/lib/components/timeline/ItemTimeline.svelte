@@ -1296,7 +1296,9 @@
 
 	const MAX_REVEAL_PAGES = 20;
 	const REVEAL_BUDGET_MS = 15000;
-	const FLASH_MS = 2500;
+	// Matches the 4s comment-flash animation in app.css; removing the class
+	// earlier would cut the fade short.
+	const FLASH_MS = 4000;
 
 	function holdsComment(id: string): boolean {
 		return entries.some(

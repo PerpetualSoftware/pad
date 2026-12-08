@@ -1212,19 +1212,22 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	font-weight: 600;
 }
 
-/* A comment reached from a Needs You mention link (TASK-5031): a 2.5s fade
-   from an accent tint; a static outline when motion is reduced. */
+/* A comment reached from a Needs You mention link (TASK-5031): the accent
+   tint holds for the first 40% (1.6s, long enough for a smooth scroll to a
+   comment far down to settle), then fades out; a static outline when motion
+   is reduced. ItemTimeline's FLASH_MS must stay >= this duration. */
 @keyframes comment-flash-fade {
-	from {
+	0%,
+	40% {
 		background-color: color-mix(in srgb, var(--accent-primary) 28%, transparent);
 	}
-	to {
+	100% {
 		background-color: transparent;
 	}
 }
 
 .comment-flash {
-	animation: comment-flash-fade 2.5s ease-out;
+	animation: comment-flash-fade 4s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
