@@ -89,6 +89,7 @@
 	import { planPatch, patchTransaction } from '$lib/collab/patchApply';
 	import { canonicalEditorMarkdown } from '$lib/collab/canonicalMarkdown';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { commentTargetFromUrl } from '$lib/items/commentTarget';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import SaveSyncStatus from './SaveSyncStatus.svelte';
 	import { titleEditError, titleLengthState } from '$lib/items/titleLimit';
@@ -924,7 +925,13 @@
 	// composer (IDEA-2843). Rebinds on the comments section's {#key itemSlug}
 	// remount, which is what keeps a quote from landing in the previous item's
 	// composer after a switch.
-	let timelineRef = $state<{ quoteIntoComposer: (markdown: string) => boolean } | undefined>();
+	let timelineRef = $state<
+		| {
+				quoteIntoComposer: (markdown: string) => boolean;
+				revealComment: (id: string) => Promise<'found' | 'missing' | 'aborted'>;
+		  }
+		| undefined
+	>();
 
 	let shareDialogOpen = $state(false);
 	let editCollectionOpen = $state(false);
@@ -1011,6 +1018,38 @@
 		} else {
 			showGraph = false;
 		}
+	});
+	// ?comment=<id> (TASK-5031): a Needs You mention link. Once the item and
+	// its comments timeline are up, switch to Details and reveal the comment.
+	// Full-page only, like ?graph above. Keyed per item+comment in a plain let
+	// so each target is jumped to once per visit; a URL without a target
+	// clears it, so coming back to the same link jumps again. Never reads
+	// activeTab (it writes it, and reading it here would self-invalidate the
+	// effect).
+	const commentTarget = $derived(embedded ? null : commentTargetFromUrl(page.url));
+	let lastCommentJump = '';
+	$effect(() => {
+		const id = commentTarget;
+		if (!id) {
+			lastCommentJump = '';
+			return;
+		}
+		const ref = timelineRef;
+		const matched = itemMatchesRef;
+		const jumpItem = item;
+		if (!id || !ref || !matched || !jumpItem) return;
+		const key = `${jumpItem.id}:${id}`;
+		if (key === lastCommentJump) return;
+		lastCommentJump = key;
+		untrack(() => {
+			activeTab = 'details';
+			const itemId = jumpItem.id;
+			const identity = captureIdentity();
+			void ref.revealComment(id).then((result) => {
+				if (!identityHeld(identity) || item?.id !== itemId) return;
+				if (result === 'missing') toastStore.show("Couldn't find that comment. It may have been deleted.", 'info');
+			});
+		});
 	});
 	// Toggle the drawer by changing the param; the effect above reflects it.
 	// Uses replaceState — an ephemeral drawer toggle deliberately doesn't push a

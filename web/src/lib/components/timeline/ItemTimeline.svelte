@@ -482,6 +482,8 @@
 	});
 
 	let entryListEl: HTMLElement | undefined = $state();
+	// The rendered section, searched by revealComment (TASK-5031).
+	let sectionEl: HTMLElement | undefined = $state();
 
 	// STALE-ACTIVATION FENCE (T4a, TASK-2489). The timeline is reused across a
 	// no-`{#key}` item / workspace switch, so a thumbnail activated after a switch
@@ -715,7 +717,12 @@
 	let currentUserId = $derived(authStore.userId);
 	let isAdmin = $derived(authStore.user?.role === 'admin');
 
+	// Whether this mount has issued its first load; revealComment (TASK-5031)
+	// waits for it. Plain let: no effect reads it.
+	let loadStarted = false;
+
 	async function loadTimeline() {
+		loadStarted = true;
 		// Capture the request identity (item + workspace) BEFORE the await.
 		// ItemDetail reuses this panel across a no-{#key} item switch (its
 		// itemSlug/wsSlug props just change), so a slower A load must NOT
@@ -1287,6 +1294,76 @@
 		return composerRef?.appendMarkdown(markdown) ?? false;
 	}
 
+	const MAX_REVEAL_PAGES = 20;
+	const REVEAL_BUDGET_MS = 15000;
+	// Matches the 4s comment-flash animation in app.css; removing the class
+	// earlier would cut the fade short.
+	const FLASH_MS = 4000;
+
+	function holdsComment(id: string): boolean {
+		return entries.some(
+			(e) => e.kind === 'comment' && !!e.comment && (e.comment.id === id || !!e.comment.replies?.some((r) => r.id === id))
+		);
+	}
+
+	/**
+	 * Pages back until the comment (or reply) `id` is loaded, then scrolls it
+	 * into view, flashes it and focuses it (TASK-5031, the Needs You mention
+	 * link). 'aborted' when the item, workspace or signed-in identity changes
+	 * mid-search, or a page fails; 'missing' when the feed runs out, the page
+	 * bound or the time budget is hit, or the element never renders.
+	 */
+	export async function revealComment(id: string): Promise<'found' | 'missing' | 'aborted'> {
+		const reqSlug = itemSlug;
+		const reqWs = wsSlug;
+		const isSameIdentity = authStore.identityFence();
+		const changed = () => reqSlug !== itemSlug || reqWs !== wsSlug || !isSameIdentity();
+		const deadline = Date.now() + REVEAL_BUDGET_MS;
+		const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+		let pages = 0;
+		for (;;) {
+			if (changed()) return 'aborted';
+			if (Date.now() >= deadline) return 'missing';
+			if (loading || !loadStarted) {
+				// Polled rather than woken from loadTimeline's finally: a wake-up
+				// there is a call past its await with no identity fence, which the
+				// BUG-3095 population guard refuses. The budget bounds the wait.
+				await sleep(50);
+				continue;
+			}
+			if (holdsComment(id)) break;
+			if (error) return 'aborted';
+			if (!nextCursor || pages >= MAX_REVEAL_PAGES) return 'missing';
+			if (loadingMore) {
+				await sleep(100);
+				continue;
+			}
+			pages++;
+			await loadMore(['comment']);
+			if (changed()) return 'aborted';
+			if (error) return 'aborted';
+		}
+		await tick();
+		if (changed()) return 'aborted';
+		// Compared through dataset, never built into a selector from the id.
+		let el: HTMLElement | null = null;
+		for (const c of sectionEl?.querySelectorAll<HTMLElement>('[data-comment-id]') ?? []) {
+			if (c.dataset.commentId === id) {
+				el = c;
+				break;
+			}
+		}
+		if (!el) return 'missing';
+		const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+		el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+		el.classList.add('comment-flash');
+		const flashed = el;
+		setTimeout(() => flashed.classList.remove('comment-flash'), FLASH_MS);
+		el.setAttribute('tabindex', '-1');
+		el.focus({ preventScroll: true });
+		return 'found';
+	}
+
 	let submitting: boolean = $state(false);
 
 	// Posts a new comment. Throws on failure so CommentEditor preserves the
@@ -1438,7 +1515,7 @@
 </script>
 
 {#if !headless}
-<section class="timeline">
+<section class="timeline" bind:this={sectionEl}>
 	<header class="timeline-header">
 		<!-- Title and count describe what this view RENDERS, not the whole feed
 		     (IDEA-2843). The one feed is now split across views;
