@@ -62,6 +62,9 @@ type CatchUpLine struct {
 	Actor string `json:"actor,omitempty"`
 	Agent string `json:"agent,omitempty"`
 	At    string `json:"at,omitempty"`
+	// CommentID is set on comments-section lines only: the newest qualifying
+	// comment on the item, the one the line shows (TASK-5067).
+	CommentID string `json:"comment_id,omitempty"`
 
 	itemID string
 }
@@ -350,12 +353,13 @@ func mergeNewAndReopened(created, reopened []CatchUpLine) []CatchUpLine {
 
 // catchUpComments returns comments by others in the window on items the
 // viewer created or is assigned to, one line per item at its
-// newest such comment. Deleted comments are left out.
+// newest such comment, whose id the line carries (TASK-5067: the first row
+// per item in the created_at DESC order). Deleted comments are left out.
 func (s *Store) catchUpComments(workspaceID, viewerID, sinceStr, untilStr string, scope CatchUpScope) ([]CatchUpLine, error) {
 	scopeSQL, scopeArgs := scope.clause("i")
 	args := append([]any{workspaceID, sinceStr, untilStr, viewerID, viewerID, viewerID}, scopeArgs...)
 	rows, err := s.db.Query(s.q(`
-		SELECT i.id, c.prefix, i.item_number, i.title, c.slug, cm.created_at, COALESCE(u.name, cm.author, '')
+		SELECT i.id, c.prefix, i.item_number, i.title, c.slug, cm.created_at, COALESCE(u.name, cm.author, ''), cm.id
 		FROM comments cm
 		JOIN items i ON i.id = cm.item_id AND i.deleted_at IS NULL
 		JOIN collections c ON c.id = i.collection_id AND c.deleted_at IS NULL
@@ -375,7 +379,7 @@ func (s *Store) catchUpComments(workspaceID, viewerID, sinceStr, untilStr string
 		var l CatchUpLine
 		var num int
 		var prefix string
-		if err := rows.Scan(&l.itemID, &prefix, &num, &l.Title, &l.Collection, &l.At, &l.Actor); err != nil {
+		if err := rows.Scan(&l.itemID, &prefix, &num, &l.Title, &l.Collection, &l.At, &l.Actor, &l.CommentID); err != nil {
 			return nil, fmt.Errorf("scan catch-up comment: %w", err)
 		}
 		if seen[l.itemID] {

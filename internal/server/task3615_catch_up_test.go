@@ -541,3 +541,66 @@ func TestCatchUpNeedsYouNoJudge(t *testing.T) {
 		t.Errorf("a failing provider degraded catch-up: %v", got.Degraded)
 	}
 }
+
+// TASK-5067: a comments-section line carries the id of the comment it shows,
+// the newest qualifying one on the item, so the card can link to it. The two
+// comments get distinct seconds by direct SQL (pin would make them equal).
+func TestTASK5067_CatchUpCommentLineCarriesNewestCommentID(t *testing.T) {
+	t.Parallel()
+	bothBackends(t, func(t *testing.T, srv *Server) {
+		f := newTask3615Fixture(t, srv)
+		mine := f.create(t, f.aliceTok, "tasks", "Alice's task")
+		post := func(body string) string {
+			t.Helper()
+			rr := doRequestWithCookie(f.srv, "POST", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+mine.Slug+"/comments", map[string]any{"body": body}, f.bobTok)
+			if rr.Code != http.StatusCreated {
+				t.Fatalf("comment: %d %s", rr.Code, rr.Body.String())
+			}
+			var c models.Comment
+			parseJSON(t, rr, &c)
+			return c.ID
+		}
+		first := post("first from bob")
+		second := post("second from bob")
+
+		// Other sections, so their empty comment_id is asserted on real lines.
+		done := f.create(t, f.bobTok, "tasks", "Bob finished")
+		f.status(t, f.bobTok, done, "done")
+		if _, err := srv.store.CreateActivity(models.Activity{WorkspaceID: f.ws.ID, DocumentID: done.ID, Action: "updated", Actor: "agent", Source: "cli", Metadata: `{"agent":"wren"}`, UserID: f.bob.ID}); err != nil {
+			t.Fatalf("CreateActivity: %v", err)
+		}
+
+		f.pin(t, task3615At)
+		for id, at := range map[string]time.Time{first: task3615At, second: task3615At.Add(time.Second)} {
+			ts := at.UTC().Format(time.RFC3339)
+			if _, err := srv.store.DB().Exec(fmt.Sprintf("UPDATE comments SET created_at = '%s' WHERE id = '%s'", ts, id)); err != nil {
+				t.Fatalf("set comment time: %v", err)
+			}
+		}
+		if _, err := srv.store.MarkCaughtUp(f.alice.ID, f.ws.ID, task3615At.Add(-time.Hour)); err != nil {
+			t.Fatalf("MarkCaughtUp: %v", err)
+		}
+
+		got := f.catchUp(t, f.aliceTok)
+		if len(got.Comments.Lines) != 1 {
+			t.Fatalf("comments lines %+v, want one", got.Comments.Lines)
+		}
+		if id := got.Comments.Lines[0].CommentID; id != second {
+			t.Errorf("comment line comment_id %q, want the newest %q (first was %q)", id, second, first)
+		}
+		others := map[string][]store.CatchUpLine{"finished": got.Finished.Lines, "new_and_reopened": got.NewAndReopened.Lines}
+		for _, g := range got.Agents.Groups {
+			others["agents "+g.Agent] = append(others["agents "+g.Agent], g.Lines...)
+		}
+		for name, lines := range others {
+			if len(lines) == 0 {
+				t.Errorf("%s: no lines; the empty comment_id check would be vacuous", name)
+			}
+			for _, l := range lines {
+				if l.CommentID != "" {
+					t.Errorf("%s %q: comment_id %q, want empty", name, l.Title, l.CommentID)
+				}
+			}
+		}
+	})
+}

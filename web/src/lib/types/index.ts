@@ -2232,6 +2232,8 @@ export interface CatchUpLine {
 	actor?: string;
 	agent?: string;
 	at?: string;
+	/** Comments-section lines only: the newest qualifying comment (TASK-5067). */
+	comment_id?: string;
 }
 
 /** A catch-up section: at most 5 lines, and the total the lines were cut from. */
