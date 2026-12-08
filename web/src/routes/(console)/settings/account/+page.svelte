@@ -235,10 +235,15 @@
 	let exportSaving = $state(false);
 	let exportMsg = $state('');
 	let exportError = $state('');
+	// Where the running/last export started (BUG-4361): its result renders in the
+	// delete confirm while that confirm is open, otherwise in the Your data card.
+	let exportOrigin = $state<'card' | 'nudge'>('card');
 
 	// Danger Zone — delete my account (TASK-1962). Own $state trio, distinct from
 	// the export trio above (per-action state, mirroring the file's convention).
 	let showDeleteConfirm = $state(false);
+	// One home for the export result: the confirm while it is open for a nudge export, else the card.
+	const exportResultInNudge = $derived(exportOrigin === 'nudge' && showDeleteConfirm);
 	let deletePassword = $state('');
 	let deleteConfirmText = $state('');
 	let deleteTotpCode = $state('');
@@ -388,6 +393,7 @@
 		exportSaving = false;
 		exportMsg = '';
 		exportError = '';
+		exportOrigin = 'card';
 		showDeleteConfirm = false;
 		deletePassword = '';
 		deleteConfirmText = '';
@@ -900,9 +906,10 @@
 	// exportSaving true for the whole request to hold the button disabled +
 	// in-flight. Surfaces the restricted-owner 403 (PadApiError.message) and
 	// network/timeout failures inline.
-	async function exportData() {
+	async function exportData(origin: 'card' | 'nudge') {
 		exportError = '';
 		exportMsg = '';
+		exportOrigin = origin;
 		const isSameIdentity = authStore.identityFence();
 		exportSaving = true;
 		try {
@@ -1570,14 +1577,14 @@
 							Download a JSON copy of your account data. Your data stays in Pad.
 						</p>
 					</div>
-					<Button variant="secondary" onclick={exportData} disabled={exportSaving}>
+					<Button variant="secondary" onclick={() => exportData('card')} disabled={exportSaving}>
 						{exportSaving ? 'Exporting...' : 'Export my data'}
 					</Button>
 				</div>
-				{#if exportMsg}
+				{#if exportMsg && !exportResultInNudge}
 					<p class="success" role="status" aria-live="polite">{exportMsg}</p>
 				{/if}
-				{#if exportError}
+				{#if exportError && !exportResultInNudge}
 					<p class="error" role="alert" aria-live="assertive">{exportError}</p>
 				{/if}
 			</div>
@@ -1612,11 +1619,17 @@
 						</ul>
 						<p class="section-desc">
 							Want a copy first? Use the
-							<button type="button" class="inline-export-link" onclick={exportData} disabled={exportSaving || deleteSaving}>
+							<button type="button" class="inline-export-link" onclick={() => exportData('nudge')} disabled={exportSaving || deleteSaving}>
 								{exportSaving ? 'exporting your data…' : 'Export my data'}
 							</button>
 							button above before you delete.
 						</p>
+						{#if exportMsg && exportResultInNudge}
+							<p class="success" role="status" aria-live="polite">{exportMsg}</p>
+						{/if}
+						{#if exportError && exportResultInNudge}
+							<p class="error" role="alert" aria-live="assertive">{exportError}</p>
+						{/if}
 
 						{#if usePasswordBranch}
 							<div class="field">
