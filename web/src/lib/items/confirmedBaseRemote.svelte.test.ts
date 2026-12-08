@@ -147,6 +147,8 @@ describe('BUG-3850: the base is refreshed before the first local change after a 
 		expect(draft).toBe('A C U');
 		expect(applyDraftEdits('A C', draftEdits(base.markdown, draft)!), "premise: a patch from it duplicates the collaborator's text").toBe('A C U C');
 		expect(restoreEdits({ markdown: draft, baseBody: base.markdown, baseStale: true })).toBeNull();
+		// TASK-3855: against the server's body, read live, only the typing is sent.
+		expect(applyDraftEdits('A C', restoreEdits({ markdown: draft, baseBody: base.markdown, baseStale: true }, 'A C')!)).toBe('A C U');
 		h.stop();
 	});
 

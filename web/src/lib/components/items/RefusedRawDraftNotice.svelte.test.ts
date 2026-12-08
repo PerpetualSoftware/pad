@@ -73,6 +73,15 @@ describe('RefusedRawDraftNotice: the wording and buttons match what Restore does
 		expect(names()).toEqual(['Copy it', 'Discard']);
 	});
 
+	it('stale base restored against the live document (partlyLanded): may not all have reached, Restore leads', () => {
+		render(Notice, { props: props({ partlyLanded: true }) });
+		expect(screen.getByTestId('refused-raw-draft').textContent).toContain('may not all have reached the server');
+		expect(screen.getByTestId('refused-raw-draft').textContent).not.toContain('did not reach');
+		expect(screen.getByText(/restoring applies only your changes and keeps the newer version/)).toBeTruthy();
+		expect(screen.queryByTestId('refused-raw-draft-stale')).toBeNull();
+		expect(names()).toEqual(['Restore it', 'Copy it', 'Discard']);
+	});
+
 	it('not stale, seq moved: promises a patch, Restore leads', () => {
 		render(Notice, { props: props() });
 		expect(screen.getByText(/restoring applies only your changes and keeps the newer version/)).toBeTruthy();
