@@ -873,6 +873,57 @@ endpoint is absent or verification fails, the command still succeeds, omits the
 fingerprint, and reports `Server identity could not be verified` through
 `connection.identity_error` and the table.
 
+### Exposed API key revocation (TASK-3868)
+
+`POST /api/v1/credentials/revoke` lets anyone who finds a leaked `pad_` API key
+revoke it. The posted key is the only authority: the route is mounted outside
+CORS, token auth, session auth and CSRF, reads no credential or cookie of the
+caller's, and sets no cookie. No cross-origin browser call can read its answer.
+
+```bash
+curl -X POST https://<host>/api/v1/credentials/revoke \
+  -H 'Content-Type: application/json' \
+  -d '{"keys":["pad_<64 lowercase hex>"]}'
+```
+
+The body is at most 8 KiB and holds exactly one member, `keys`: 1 to 20
+strings. Unknown members, repeated members and trailing data are refused. Each
+key is trimmed of surrounding whitespace and must then match
+`^pad_[0-9a-f]{64}$` exactly (no case folding). Duplicates count once. A
+refused request revokes nothing, even when it holds a live key.
+
+Every accepted request answers the same way whether or not any key was live:
+
+```json
+{"received":1,"message":"Any live key among these has been revoked."}
+```
+
+`received` is the number of distinct keys in the request. The response has
+`Cache-Control: no-store` and takes at least 500 ms, so neither its content nor
+its timing says whether a key was live. Keys that are unknown, expired,
+already revoked, rotated away or owned by an app are no-ops.
+
+For each live key, before the response: the token is deleted, and its owner's
+live connections (SSE, watch, collab, MCP streams) are closed on every
+instance; for a legacy token with no user, every connection on its workspace.
+After the response: a `token_revoked` activity row (actor and source `system`,
+metadata `token_id`, `name`, `prefix`, `via: "exposure_report"`, never the
+secret) and, when email is configured and the owner has an address, an email
+naming the key and its prefix. A legacy token with no user writes a workspace
+row and sends no email. The reporter's address and user agent are kept only in
+the row's admin-only audit columns.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 200 | — | Accepted; body as above. |
+| 400 | `invalid_body` | Not JSON, over 8 KiB, an unknown or repeated member, a key that is neither a string nor `null`, or trailing data. |
+| 400 | `validation_error` | `details.field` is `keys`; `details.code` is `required` (missing or empty), `range` (more than 20) or `format` (a key that is not a `pad_` key, `null` included; `details.index` names it). |
+| 429 | `rate_limited` | Per-address limits, both keyed by the resolved client address (IPv6 /64): 10 requests a minute (burst 10), charged before the body is read; and 100 keys an hour (burst 100), charged for the request's distinct keys after validation and before any lookup. `Retry-After` is set. |
+| 500 | `internal_error` | A store failure, answered after the floor (`503 database_busy` when the database was too busy). |
+
+Limits are per instance. Per-address limits rely on `PAD_TRUSTED_PROXIES` being
+set correctly behind a proxy.
+
 ### Reopen the last schedule resolution (TASK-4539)
 
 `POST /api/v1/workspaces/{ws}/items/{ref}/commitment/reopen` accepts the strict

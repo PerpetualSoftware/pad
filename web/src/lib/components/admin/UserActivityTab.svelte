@@ -213,6 +213,16 @@
 		}
 	}
 
+	// viaOf reads metadata.via, or '' when the row has none or it does not parse.
+	function viaOf(ev: ActivityEvent): string {
+		try {
+			const via = ev.metadata ? JSON.parse(ev.metadata)?.via : undefined;
+			return typeof via === 'string' ? via : '';
+		} catch {
+			return '';
+		}
+	}
+
 	function describe(ev: ActivityEvent): string {
 		switch (ev.action) {
 			case 'created':
@@ -244,6 +254,9 @@
 			case 'token_created':
 				return 'Created an API token';
 			case 'token_revoked':
+				// A key someone reported as exposed is revoked by the server,
+				// not by this user (TASK-3868).
+				if (viaOf(ev) === 'exposure_report') return 'API key revoked after an exposure report';
 				return 'Revoked an API token';
 			case 'token_rotated':
 				return 'Rotated an API token';

@@ -930,8 +930,11 @@ func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 	// binds nothing to a column, like fromNativeShell.
 	// The ninth is the agent signup row (TASK-4930): the sanitised header,
 	// capped at 200 runes, into agent_signups.user_agent.
-	if safeUAUses != 10 {
-		t.Errorf("requestUserAgent occurrences = %d, want 10 (1 declaration + 9 call sites); "+
+	// The tenth is the exposed-key revocation's reporter (TASK-3868): the
+	// sanitised header, copied out of the request before the response, into
+	// the token_revoked row's activities.user_agent.
+	if safeUAUses != 11 {
+		t.Errorf("requestUserAgent occurrences = %d, want 11 (1 declaration + 10 call sites); "+
 			"a site was added or removed — re-justify and re-pin", safeUAUses)
 	}
 }

@@ -341,15 +341,33 @@ func (s *Store) ValidateTokenForLiveness(token string) (*models.APIToken, error)
 // validateToken is the shared read. `touch` controls the `last_used_at` write
 // so the two doors above cannot drift in what they consider valid.
 func (s *Store) validateToken(token string, touch bool) (*models.APIToken, error) {
-	hash := sha256.Sum256([]byte(token))
-	tokenHash := hex.EncodeToString(hash[:])
+	t, err := s.lookupValidTokenQ(s.db, token)
+	if err != nil || t == nil {
+		return t, err
+	}
+	// Update last_used_at
+	if touch {
+		ts := now()
+		_, _ = s.db.Exec(s.q("UPDATE api_tokens SET last_used_at = ? WHERE id = ?"), ts, t.ID)
+	}
+	return t, nil
+}
+
+// lookupValidTokenQ resolves a plaintext pad_ key to the token it
+// authenticates as, or nil when it authenticates as nothing: no row with its
+// hash, a row owned by an app principal, or an expired row. It writes
+// nothing. validateToken and RevokeAPITokenByPlaintext share it, so a key
+// that could not sign a request cannot be revoked through its plaintext
+// either (TASK-3868).
+func (s *Store) lookupValidTokenQ(q Queryer, token string) (*models.APIToken, error) {
+	tokenHash := hashAPITokenPlaintext(token)
 
 	var t models.APIToken
 	var expiresAt, lastUsedAt, userID *string
 	var workspaceID *string
 	var createdAt, ownerKind string
 
-	err := s.db.QueryRow(s.q(`
+	err := q.QueryRow(s.q(`
 		SELECT t.id, t.workspace_id, t.user_id, t.name, t.prefix, t.scopes, t.expires_at, t.last_used_at, t.created_at,
 		       COALESCE(u.kind, 'human')
 		FROM api_tokens t
@@ -385,14 +403,39 @@ func (s *Store) validateToken(token string, touch bool) (*models.APIToken, error
 	if t.ExpiresAt != nil && t.ExpiresAt.Before(parseTime(now())) {
 		return nil, nil
 	}
-
-	// Update last_used_at
-	if touch {
-		ts := now()
-		_, _ = s.db.Exec(s.q("UPDATE api_tokens SET last_used_at = ? WHERE id = ?"), ts, t.ID)
-	}
-
 	return &t, nil
+}
+
+// hashAPITokenPlaintext is the token_hash a plaintext key is stored under.
+func hashAPITokenPlaintext(token string) string {
+	hash := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(hash[:])
+}
+
+// RevokeAPITokenByPlaintext deletes the token a plaintext pad_ key
+// authenticates as, and returns it (TASK-3868). It answers nil, nil for a key
+// that authenticates as nothing (see lookupValidTokenQ) and for a token
+// deleted or rotated between the lookup and the delete: the delete names the
+// row by id AND the hash that was looked up, so a concurrent rotation, which
+// replaces the hash, leaves the rotated token alone. The match is exact, with
+// no case folding, because the hash is of the exact bytes.
+func (s *Store) RevokeAPITokenByPlaintext(plaintext string) (*models.APIToken, error) {
+	t, err := s.lookupValidTokenQ(s.db, plaintext)
+	if err != nil || t == nil {
+		return nil, err
+	}
+	res, err := s.db.Exec(s.q("DELETE FROM api_tokens WHERE id = ? AND token_hash = ?"), t.ID, hashAPITokenPlaintext(plaintext))
+	if err != nil {
+		return nil, fmt.Errorf("revoke api token by plaintext: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("revoke api token by plaintext: %w", err)
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	return t, nil
 }
 
 // getAPIToken retrieves a single API token by ID.

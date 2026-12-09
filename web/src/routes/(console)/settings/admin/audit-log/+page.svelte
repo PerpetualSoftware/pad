@@ -171,8 +171,15 @@
 					if (data.setting) return data.setting;
 					if (data.keys) return Array.isArray(data.keys) ? data.keys.join(', ') : String(data.keys);
 					break;
-				case 'token_created':
 				case 'token_revoked':
+					// A key revoked because someone reported it as exposed (TASK-3868).
+					if (data.via === 'exposure_report') {
+						const label = 'API key revoked after an exposure report';
+						return data.name ? `${label}: ${data.name}` : label;
+					}
+					if (data.name) return data.name;
+					break;
+				case 'token_created':
 					if (data.name) return data.name;
 					break;
 				case 'login_failed':

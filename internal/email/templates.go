@@ -388,3 +388,30 @@ func (s *Sender) SendStepUpCode(ctx context.Context, to, code string) error {
 	cloud := s.CloudMode()
 	return s.Send(ctx, to, "", "Verify your API key access change", buildHTMLShell(body, note, cloud), buildPlainShell(fmt.Sprintf("Your verification code is: %s\n\nThis code expires in 10 minutes and can be used once.", code), note, cloud))
 }
+
+// SendAPIKeyRevoked tells a key's owner that the key was revoked because
+// someone reported it as exposed (TASK-3868). It names the key by its name and
+// prefix only: the caller never has the secret to pass, and the reporter is
+// not named.
+func (s *Sender) SendAPIKeyRevoked(ctx context.Context, to, name, keyName, keyPrefix string, at time.Time) error {
+	subject := "A Pad API key was revoked"
+	cloudMode := s.CloudMode()
+
+	when := at.UTC().Format("January 2, 2006 at 15:04 UTC")
+	greeting := "Hi,"
+	if name != "" {
+		greeting = "Hi " + name + ","
+	}
+	intro := fmt.Sprintf("your Pad API key \"%s\" (%s…) was revoked on %s because it was reported as exposed. It no longer works.",
+		keyName, keyPrefix, when)
+	advice := "Create a new key to replace it wherever it was used, and remove the leaked copy from where it was found, such as a repository, log or paste."
+
+	bodyHTML := `  <p style="font-size: 16px; line-height: 1.5;">` + html.EscapeString(greeting+" "+intro) + "</p>\n" +
+		`  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(advice) + "</p>\n"
+	bodyPlain := greeting + " " + intro + "\n\n" + advice
+
+	footer := "You received this because an API key on your Pad account was revoked."
+	htmlBody := buildHTMLShell(bodyHTML, footer, cloudMode)
+	plainBody := buildPlainShell(bodyPlain, footer, cloudMode)
+	return s.Send(ctx, to, name, subject, htmlBody, plainBody)
+}

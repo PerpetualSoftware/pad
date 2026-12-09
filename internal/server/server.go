@@ -761,6 +761,11 @@ type Server struct {
 	// Set before the server serves.
 	mcpCredentialRevalOverride time.Duration
 
+	// credentialRevokeFloor is the least time POST /api/v1/credentials/revoke
+	// takes to answer (TASK-3868). Zero means credentialRevokeDefaultFloor;
+	// tests set a shorter one before serving.
+	credentialRevokeFloor time.Duration
+
 	// In-app tutorials (TASK-3452): the catalog and posters fetched from
 	// getpad.dev on Pad Cloud, and the client tests swap in.
 	tutorials     tutorialsCache
@@ -1890,6 +1895,12 @@ func (s *Server) setupRouter() {
 
 	// Identity proofs precede credentials and bypass the auth and CORS stack.
 	r.Get("/api/v1/server/identity", s.handleServerIdentity)
+
+	// Exposed-key revocation (TASK-3868): the posted pad_ key is the only
+	// authority, so the route bypasses CORS and every auth middleware and
+	// reads no credential of the caller's. The handler caps its own body
+	// and charges its own limiters (CredentialRevokeAddr, CredentialRevokeKeys).
+	r.Post("/api/v1/credentials/revoke", s.handleCredentialRevoke)
 
 	// Public feed URLs authenticate with their path credential alone.
 	r.Group(func(r chi.Router) {

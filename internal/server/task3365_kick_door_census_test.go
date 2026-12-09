@@ -51,6 +51,7 @@ var kickWatchedStoreMethods = map[string]bool{
 	"DeleteUserAPIToken":         true,
 	"RotateAPIToken":             true,
 	"DeleteAPITokenScoped":       true,
+	"RevokeAPITokenByPlaintext":  true, // exposed-key revocation (TASK-3868)
 	"RevokeUserOAuthConnection":  true,
 	"RemoveConnectionWorkspace":  true,
 	"DisableUserAndRevokeAccess": true,
