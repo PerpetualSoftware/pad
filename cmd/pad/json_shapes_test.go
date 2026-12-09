@@ -409,6 +409,8 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 				{"role", "list"},
 				{"playbook", "list"},
 				{"github", "status"},
+				{"github", "link", a, "--pr-number", "7", "--pr-url", "https://github.com/example/repo/pull/7"},
+				{"github", "status", a},
 				{"attachment", "list"},
 				{"chat", "list"},
 				{"chat", "inbox"},

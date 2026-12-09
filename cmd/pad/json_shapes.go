@@ -121,7 +121,7 @@ func buildCLIJSONShapes() map[string]jsonShape {
 
 		// github
 		"github link":   obj("the item"),
-		"github status": {Kind: jsonArray, Row: "{ref, title, github_pr}", Note: "with a ref argument, prints that item as text"},
+		"github status": {Kind: jsonArray, Row: "{ref, title, github_pr}", Note: "with a ref argument, that item's one row"},
 		"github unlink": obj("the item"),
 
 		"init": text(""),

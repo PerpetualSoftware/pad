@@ -99,7 +99,7 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad db restore` | text |  |  |
 | `pad db scan-nul` | text |  |  |
 | `pad github link` | object |  | the item |
-| `pad github status` | array | {ref, title, github_pr} | with a ref argument, prints that item as text |
+| `pad github status` | array | {ref, title, github_pr} | with a ref argument, that item's one row |
 | `pad github unlink` | object |  | the item |
 | `pad init` | text |  |  |
 | `pad item ack` | object |  | the reminder |
