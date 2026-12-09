@@ -64,13 +64,15 @@ function stamp(value: unknown, itemId: string, name = APP): void {
  * (Playwright maps the closed target to that message), and the throw was
  * reported against a test whose assertions had all passed: CI runs
  * 37315527477 and 37409948924. Reproduced by closing the context while a
- * handler holds a fetched response. Nobody is waiting for that request, so
- * the handler drops it. Only those two messages: "Route is already handled"
+ * handler holds a fetched response. A handler still inside `route.fetch()`
+ * when the test ends gets "Test ended" instead (CI run 48398886484). Nobody
+ * is waiting for that request, so the handler drops it. Only those three
+ * messages: "Route is already handled"
  * would mean two handlers raced for one route, a real defect, so it and any
  * other error still fail the test.
  */
 function requestAbandoned(err: unknown): boolean {
-	return /Response has been disposed|Target page, context or browser has been closed/.test(
+	return /Response has been disposed|Target page, context or browser has been closed|Test ended/.test(
 		String((err as Error)?.message ?? err)
 	);
 }
