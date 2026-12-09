@@ -2433,7 +2433,8 @@ const CmdhelpVersion = "0.1"
 // delete and pad_workspace invite. They now print the object the remote
 // transport returns: move the moved item with warnings (so
 // warnings.not_unique, which the server instructions promise, now reaches
-// stdio), import {ref, slug, warnings}, role delete {status: "deleted"} and
+// stdio), import {ref, slug, warnings} (stdio prints warnings [] when there
+// are none; remote passes the server's null through), role delete {status: "deleted"} and
 // invite the server's {invited, code, email, role, join_url?}. Remote
 // collection delete returned the server's 204 as empty text; it now returns
 // {slug, archived: true}, which stdio also prints. No tool name, action enum,
