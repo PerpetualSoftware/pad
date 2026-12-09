@@ -1212,6 +1212,52 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	font-weight: 600;
 }
 
+/* Verdict chips after an acceptance criterion's AC-N: label (TASK-5074).
+   Editor decorations, not document content: never selected or edited. The
+   accent tokens switch with the theme, and the text stays the primary text
+   colour, so each verdict reads in light and dark. Muted = the row is not
+   current (its title says why); the stale dot is a hint only. */
+.ac-verdict {
+	--ac-verdict-accent: var(--accent-amber);
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	margin: 0 4px;
+	padding: 0 6px;
+	border: 1px solid var(--ac-verdict-accent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--ac-verdict-accent) 16%, transparent);
+	color: var(--text-primary);
+	font-size: 0.75em;
+	font-weight: 600;
+	line-height: 1.5;
+	vertical-align: 0.1em;
+	white-space: nowrap;
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: default;
+}
+.ac-verdict--pass {
+	--ac-verdict-accent: var(--accent-green);
+}
+.ac-verdict--fail {
+	--ac-verdict-accent: var(--accent-red);
+}
+.ac-verdict--cant_tell {
+	--ac-verdict-accent: var(--accent-amber);
+}
+.ac-verdict--muted {
+	border-style: dashed;
+	background: transparent;
+	color: var(--text-muted);
+	opacity: 0.7;
+}
+.ac-verdict-stale {
+	color: var(--accent-orange);
+	font-size: 1.1em;
+	line-height: 1;
+}
+
 /* A comment reached from a Needs You mention link (TASK-5031): the accent
    tint holds for the first 40% (1.6s, long enough for a smooth scroll to a
    comment far down to settle), then fades out; a static outline when motion

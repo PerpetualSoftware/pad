@@ -809,3 +809,26 @@ describe('attachments.listDeleted', () => {
 		await expect(api.attachments.listDeleted('ws')).rejects.toMatchObject({ code: 'network_unreachable' });
 	});
 });
+
+
+describe('items.verifications (TASK-5074)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('GETs the latest verdicts (no ?all) and returns the body as sent', async () => {
+		const body = {
+			ref: 'TASK-1',
+			criteria: ['AC-1', 'AC-2'],
+			verifications: [
+				{
+					id: 'v1', item_id: 'i1', criterion: 'AC-1', criterion_hash: 'h', spec_seq: 4, verdict: 'pass',
+					run_id: 'r1', created_at: '2026-12-01T00:00:00Z', state: 'current',
+					possibly_stale: { via: 'TASK-2', merged_sha: 'abc' },
+				},
+			],
+		};
+		mockFetchOnce(200, body);
+		expect(await api.items.verifications('ws', 'item-id')).toEqual(body);
+		const [url, init] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit | undefined];
+		expect(url).toBe('/api/v1/workspaces/ws/items/item-id/verifications');
+		expect((init?.method ?? 'GET').toUpperCase()).toBe('GET');
+	});
+});

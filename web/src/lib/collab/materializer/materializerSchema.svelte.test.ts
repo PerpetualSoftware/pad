@@ -42,7 +42,13 @@ const { page } = await import('$app/state');
 // below is over the whole schema and would show it if one did.
 // selfMentionHighlight (TASK-5031) is a viewer-specific decoration: no node,
 // no mark, nothing the materializer could reproduce or needs to.
-const LIVE_ONLY = new Set(['extension:collaboration', 'extension:collaborationCaret', 'extension:selfMentionHighlight']);
+// acceptanceVerdicts (TASK-5074) likewise: verdict chips drawn as widgets.
+const LIVE_ONLY = new Set([
+	'extension:collaboration',
+	'extension:collaborationCaret',
+	'extension:selfMentionHighlight',
+	'extension:acceptanceVerdicts'
+]);
 
 describe('materializer schema parity (TASK-2198)', () => {
 	let target: HTMLElement | null = null;

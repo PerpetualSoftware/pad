@@ -175,6 +175,9 @@ const POPULATION: string[] = [
 	'lib/components/items/ItemPicker.svelte',
 	'lib/components/items/ItemAttachmentStrip.svelte',
 	'lib/components/items/DecisionChips.svelte',
+	// TASK-5074: renderless; its read's continuations check the request token
+	// and an identityFence() captured before the request.
+	'lib/components/items/AcceptanceVerdictFeed.svelte',
 	'lib/components/items/BuiltinUpdateNotice.svelte',
 	// TASK-2199: no requests; its one await is the clipboard write, and the
 	// callbacks it fires after it are fenced on the parent side (class C).
@@ -294,6 +297,10 @@ const KNOWN_CONTINUATIONS: Record<string, string> = {
 	'lib/components/items/DecisionChips.svelte::<callback of $effect>::api.items.decisions.then':
 		'fenced: identityFence() captured in the effect, checked with the latest-token (BUG-3130)',
 	'lib/components/items/DecisionChips.svelte::<callback of $effect>::api.items.decisions.catch': 'log: console.warn only',
+	'lib/components/items/AcceptanceVerdictFeed.svelte::load::api.items.verifications.then':
+		'fenced: identityFence() captured in load before the request, checked with the latest-token and disposed (TASK-5074)',
+	'lib/components/items/AcceptanceVerdictFeed.svelte::load::api.items.verifications.catch':
+		'fenced: clears the rows only under the same token, disposed and identityFence() checks; logs with console.warn (TASK-5074)',
 	'lib/components/timeline/ItemTimeline.svelte::probeAttachment::probe.then':
 		'fenced: identityFence() captured in probeAttachment (BUG-3105 PR B)',
 	'lib/components/timeline/ItemTimeline.svelte::<callback of registerAttachmentRestoredListener>::revalidateAttachmentMetadata.then':

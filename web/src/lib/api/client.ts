@@ -39,6 +39,7 @@ import type {
 	Backlink,
 	RelationBacklinksPage,
 	ItemDecisionsResponse,
+	ItemVerificationsResponse,
 	Item,
 	BulkItemsRequest,
 	BulkItemsResponse,
@@ -2521,6 +2522,13 @@ export const api = {
 		 */
 		decisions: (ws: string, slug: string) =>
 			request<ItemDecisionsResponse>(`/workspaces/${ws}/items/${slug}/decisions`),
+
+		/**
+		 * The newest verdict per acceptance criterion (TASK-5074), in body
+		 * order. Latest only: the history (`?all=1`) is not read here.
+		 */
+		verifications: (ws: string, slug: string) =>
+			request<ItemVerificationsResponse>(`/workspaces/${ws}/items/${slug}/verifications`),
 
 		/**
 		 * Inbound `relation` FIELD references to an item — the "Referenced
