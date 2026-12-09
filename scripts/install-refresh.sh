@@ -145,7 +145,13 @@ refuse_relative_data_dir() {
 		return 0
 	fi
 	case "$value" in /*) return 0 ;; esac
-	msg="$name must be an absolute path, got \"$value\" (from this directory it would be $(normalize_path "$PWD/$value"))"
+	# A value adopted from the running server resolved against that server's
+	# directory, so that is the path to name (the data it is using now).
+	if [ "${1:-caller}" = server ] && [ -n "${SERVER_CWD:-}" ]; then
+		msg="$name must be an absolute path, got \"$value\" (the running server resolves it to $(normalize_path "$SERVER_CWD/$value"))"
+	else
+		msg="$name must be an absolute path, got \"$value\" (from this directory it would be $(normalize_path "$PWD/$value"))"
+	fi
 	case "$value" in "~"*) msg="$msg The leading ~ was not expanded by your shell; use \$HOME or the full path." ;; esac
 	if [ "${1:-caller}" = server ]; then
 		msg="$msg

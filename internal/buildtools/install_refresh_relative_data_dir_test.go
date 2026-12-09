@@ -69,7 +69,12 @@ func TestInstallRefresh_RefusesARelativeDataDirBeforeStopping(t *testing.T) {
 			if res.err == nil {
 				t.Fatalf("refresh succeeded with a relative %s\nstdout=%s\nstderr=%s", tc.varName, res.stdout, res.stderr)
 			}
+			// A value adopted from the server is named where that server
+			// resolves it, not where the caller would.
 			want := tc.varName + ` must be an absolute path, got "` + tc.value + `" (from this directory it would be ` + filepath.Join(callerDir, tc.value) + `)`
+			if tc.serverOnly {
+				want = tc.varName + ` must be an absolute path, got "` + tc.value + `" (the running server resolves it to ` + filepath.Join(serverDir, tc.value) + `)`
+			}
 			if !strings.Contains(res.stderr, want) {
 				t.Errorf("stderr does not carry the refusal %q:\n%s", want, res.stderr)
 			}
