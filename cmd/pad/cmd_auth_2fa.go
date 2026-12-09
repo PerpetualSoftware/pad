@@ -46,6 +46,9 @@ for a code from the app, and then prints your recovery codes. The recovery
 codes are shown once: store them somewhere safe.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if formatFlag == "json" {
+				return fmt.Errorf("pad auth 2fa setup asks for a code from your authenticator app and has no --format json output; run it without --format json")
+			}
 			client, _ := getClient()
 			return runTwoFactorSetup(client, bufio.NewReader(os.Stdin), cmd.OutOrStdout())
 		},
@@ -65,6 +68,9 @@ authenticator app or a recovery code. Turning 2FA off signs out your other
 sessions; this one is kept.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if formatFlag == "json" {
+				return fmt.Errorf("pad auth 2fa disable asks for your password or a code and has no --format json output; run it without --format json")
+			}
 			client, cfg := getClient()
 			return runTwoFactorDisable(client, bufio.NewReader(os.Stdin), cmd.OutOrStdout(), func(token string) error {
 				return replaceSessionToken(cfg, token)
