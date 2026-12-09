@@ -162,6 +162,14 @@ describe('AcceptanceVerdicts', () => {
 		expect(chips(e)).toHaveLength(2);
 	});
 
+	it('a label carrying inline formatting is not a criterion line, as the server reads the raw markdown', () => {
+		const e = mount(
+			{ list: [row('AC-1'), row('AC-2'), row('AC-3'), row('AC-4')] },
+			'## Acceptance criteria\n\n- `AC-1:` code\n- **AC-2:** bold\n- *AC-3*: italic id\n- AC-4: plain, **bold after the label**'
+		);
+		expect(chips(e).map((c) => c.dataset.criterion)).toEqual(['AC-4']);
+	});
+
 	it('only the first Acceptance criteria heading opens a section', () => {
 		const e = mount(
 			{ list: [row('AC-1'), row('AC-2')] },

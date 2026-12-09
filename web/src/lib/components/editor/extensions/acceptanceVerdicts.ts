@@ -100,9 +100,11 @@ function renderChip(row: ItemVerification): HTMLElement {
 
 /**
  * The criterion id and the document position just after the `AC-N:` label
- * in `para`, or null when the paragraph is not a criterion line. Only text
- * nodes may precede the end of the label, so a text offset is a position
- * offset.
+ * in `para`, or null when the paragraph is not a criterion line. Only
+ * unmarked text nodes may precede the end of the label, so a text offset is
+ * a position offset. A mark there (code, bold, italic, link) puts markdown
+ * syntax before or inside `AC-N:` in the stored body, which the server's
+ * parser reads as not a criterion, so it gets no chip either.
  */
 function labelEnd(para: PMNode, paraPos: number): { id: string; pos: number } | null {
 	const m = criterionRe.exec(para.textContent);
@@ -111,7 +113,7 @@ function labelEnd(para: PMNode, paraPos: number): { id: string; pos: number } | 
 	let seen = 0;
 	for (let i = 0; i < para.childCount && seen < labelLen; i++) {
 		const child = para.child(i);
-		if (!child.isText) return null;
+		if (!child.isText || child.marks.length > 0) return null;
 		seen += child.text?.length ?? 0;
 	}
 	if (seen < labelLen) return null;
