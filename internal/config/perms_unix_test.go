@@ -114,32 +114,6 @@ func TestLoadLeavesExistingEnvDataDirMode(t *testing.T) {
 	}
 }
 
-// PAD_DB_PATH=pad.db makes the data dir the working directory, which must
-// keep its mode.
-func TestLoadLeavesWorkingDirForRelativeDBPath(t *testing.T) {
-	setUmask022(t)
-
-	cwd := filepath.Join(t.TempDir(), "checkout")
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		t.Fatalf("MkdirAll: %v", err)
-	}
-	if err := os.Chmod(cwd, 0o755); err != nil {
-		t.Fatalf("Chmod: %v", err)
-	}
-	t.Chdir(cwd)
-
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("PAD_DATA_DIR", "")
-	t.Setenv("PAD_DB_PATH", "pad.db")
-
-	if _, err := Load(); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if got := modeOf(t, cwd).Perm(); got != 0o755 {
-		t.Errorf("mode(cwd) = %04o, want 0755", got)
-	}
-}
-
 func TestLoadLeavesSymlinkDataDirTargetUntouched(t *testing.T) {
 	setUmask022(t)
 

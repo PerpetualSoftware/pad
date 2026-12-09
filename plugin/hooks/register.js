@@ -83,6 +83,22 @@ const arr = (x, ...keys) => {
   return []
 }
 
+// firstErrorLine picks the line that says why a process failed. Leading
+// `Warning:` lines are skipped, so the error under them is what is shown; with
+// nothing else on stderr the whole of it is used, then stdout, then fallback.
+export function firstErrorLine(r, fallback) {
+  for (const out of [r?.stderr, r?.stdout]) {
+    const text = String(out || '').trim()
+    if (!text) continue
+    const lines = text.split('\n').map((l) => l.trim())
+    let i = 0
+    while (i < lines.length && (!lines[i] || lines[i].startsWith('Warning:'))) i++
+    const line = lines.slice(i).find((l) => l)
+    return line || text
+  }
+  return fallback
+}
+
 function makeClient($, settings, toml) {
   let transport = null // 'cli' | 'mcp'
   let mcpServer = null
@@ -90,7 +106,7 @@ function makeClient($, settings, toml) {
 
   async function cli(args) {
     const r = await $.process.run(['pad', ...args, '--format', 'json'], { timeoutMs: 20000 })
-    if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout || 'pad failed').trim().split('\n')[0])
+    if (r.exitCode !== 0) throw new Error(firstErrorLine(r, 'pad failed'))
     return JSON.parse(r.stdout)
   }
 
@@ -362,7 +378,7 @@ async function checkSetup($) {
 async function addPadCloud($) {
   try {
     const r = await $.process.run(['claude', 'mcp', 'add', '--scope', 'user', '--transport', 'http', 'pad', PAD_CLOUD_MCP], { timeoutMs: 20000 })
-    if (r.exitCode !== 0) throw new Error((r.stderr || r.stdout || 'claude mcp add failed').trim().split('\n')[0])
+    if (r.exitCode !== 0) throw new Error(firstErrorLine(r, 'claude mcp add failed'))
     cloudStep = 'added'
     cloudError = null
     settings = { ...settings, transport: 'auto' }
