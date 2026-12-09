@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -14,7 +15,8 @@ import (
 )
 
 type chatSink interface {
-	conversationFloor(ctx context.Context, number int) (int64, error)
+	conversationFloor(ctx context.Context, number int) (floor int64, id string, err error)
+	conversationHeads(ctx context.Context) ([]chatHead, error)
 	messagesAfter(ctx context.Context, number int, after int64, limit int) ([]monitorChatMessage, error)
 	delivered(ctx context.Context, number int, seq int64, received []int64) error
 	unread(ctx context.Context, agent string) (monitorChatUnread, error)
@@ -33,6 +35,13 @@ type monitorChatMessage struct {
 	Conversation   int                       `json:"-"`
 }
 
+// chatHead is one conversation's id and newest sequence.
+type chatHead struct {
+	Number int    `json:"number"`
+	ID     string `json:"id"`
+	Seq    int64  `json:"last_seq"`
+}
+
 type httpChatSink struct{ client *cli.Client }
 
 func (s httpChatSink) messagesAfter(ctx context.Context, number int, after int64, limit int) ([]monitorChatMessage, error) {
@@ -48,21 +57,36 @@ func (s httpChatSink) messagesAfter(ctx context.Context, number int, after int64
 	}
 	return out.Messages, nil
 }
-func (s httpChatSink) conversationFloor(ctx context.Context, number int) (int64, error) {
+func (s httpChatSink) conversationFloor(ctx context.Context, number int) (int64, string, error) {
 	data, err := s.client.ChatConversationContext(ctx, number)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	var out struct {
+		ID           string `json:"id"`
 		DeliveredSeq *int64 `json:"delivered_seq"`
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if out.DeliveredSeq == nil || *out.DeliveredSeq < 0 {
-		return 0, fmt.Errorf("conversation C%d has no valid delivered_seq", number)
+		return 0, "", fmt.Errorf("conversation C%d has no valid delivered_seq", number)
 	}
-	return *out.DeliveredSeq, nil
+	return *out.DeliveredSeq, out.ID, nil
+}
+
+func (s httpChatSink) conversationHeads(ctx context.Context) ([]chatHead, error) {
+	data, err := s.client.ListChatConversationsContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Conversations []chatHead `json:"conversations"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, err
+	}
+	return out.Conversations, nil
 }
 
 func (s httpChatSink) delivered(ctx context.Context, number int, seq int64, received []int64) error {
@@ -140,7 +164,17 @@ type monitorChat struct {
 	unread     *recentSet      // the last unread summary line; its own set so message ids cannot evict it
 	printedIDs map[string]bool // True until its retraction is written; retain every id.
 	last       map[int]int64
-	delivered  map[int]int64
+	// cursor, when set, is this session's own delivery position: a session
+	// with a worker id starts each conversation from it instead of the
+	// shared delivered floor, so a sibling session's acknowledgement never
+	// moves this session's start. Its values come only from delivered.
+	cursor       *cli.ChatCursor
+	cursorWorker string
+	cursorDirty  bool // an advance has not reached the file yet
+	cursorWarn   io.Writer
+	warnedCursor bool
+	warnedSave   bool
+	delivered    map[int]int64
 	// receipts holds, per conversation, the seqs whose line this process
 	// printed and has not yet acknowledged (TASK-4317). Only an emitted
 	// message line records one: never a Mine row, a tombstone or a
@@ -195,6 +229,7 @@ func (c *monitorChat) setIdentity(baseURL, userID string) {
 		return
 	}
 	c.identity = identity
+	c.cursor, c.cursorDirty = nil, false
 	clear(c.retryAfter)
 	c.identityRetryAfter = time.Time{}
 	c.summaryRetryAfter = time.Time{}
@@ -279,6 +314,7 @@ func (c *monitorChat) handle(w io.Writer, p watchStreamPayload) {
 		if p.MessageSeq == c.last[p.Conversation]+1 {
 			c.last[p.Conversation] = p.MessageSeq
 			c.delivered[p.Conversation] = max(c.delivered[p.Conversation], p.MessageSeq)
+			c.persistCursor(p.Conversation)
 			c.acknowledge(p.Conversation)
 		}
 		return
@@ -286,6 +322,7 @@ func (c *monitorChat) handle(w io.Writer, p watchStreamPayload) {
 	if p.MessageSeq <= c.delivered[p.Conversation] || c.printed.contains(p.MessageID) {
 		// The previous acknowledgement may have failed after printing.
 		// Neither cache expiry nor a cursor seed can change local delivery.
+		c.persistCursor(p.Conversation)
 		c.acknowledge(p.Conversation)
 		return
 	}
@@ -296,6 +333,7 @@ func (c *monitorChat) handle(w io.Writer, p watchStreamPayload) {
 	var highest int64
 	defer func() {
 		if highest > 0 {
+			c.persistCursor(p.Conversation)
 			c.acknowledge(p.Conversation)
 		}
 	}()
@@ -391,10 +429,21 @@ func (c *monitorChat) attemptFloor(number int) bool {
 		c.retryAfter[number] = c.now().Add(monitorChatFloorBackoff)
 		return false
 	}
-	floor, err := c.sink.conversationFloor(ctx, number)
+	floor, id, err := c.sink.conversationFloor(ctx, number)
 	if err != nil || ctx.Err() != nil {
 		c.retryAfter[number] = c.now().Add(monitorChatFloorBackoff)
 		return false
+	}
+	if c.cursor != nil {
+		// The shared floor is ignored: it holds whatever any session of this
+		// agent acknowledged. Only the conversation id is taken from it.
+		if id == "" {
+			c.retryAfter[number] = c.now().Add(monitorChatFloorBackoff)
+			return false
+		}
+		delete(c.retryAfter, number)
+		c.last[number] = max(c.cursorStart(number, id), c.delivered[number])
+		return true
 	}
 	delete(c.retryAfter, number)
 	c.last[number] = max(floor, c.delivered[number])
@@ -478,3 +527,115 @@ func (c *monitorChat) applySummary(w io.Writer, result monitorChatSummary) bool 
 
 // monitorUnreadWindow is how long one summary line stays quiet.
 const monitorUnreadWindow = 10 * time.Minute
+
+// cursorStart is where this session resumes a conversation: its stored
+// position when the stored conversation id is the server's, else zero (a
+// conversation created after the cursor was seeded, or a reused number).
+func (c *monitorChat) cursorStart(number int, id string) int64 {
+	if e, ok := c.cursor.Conversations[number]; ok && e.ID == id {
+		return e.Seq
+	}
+	c.cursor.Conversations[number] = cli.ChatCursorEntry{ID: id}
+	return 0
+}
+
+// persistCursor records what this process has handled in a conversation and
+// writes the cursor when anything is unsaved. The value is c.delivered, never
+// c.last: the cursor cannot run ahead of what was printed or handled here. A
+// failed write blocks nothing, is reported once, and is retried by the next
+// call.
+func (c *monitorChat) persistCursor(number int) {
+	if c.cursor == nil {
+		return
+	}
+	if e, ok := c.cursor.Conversations[number]; ok && c.delivered[number] > e.Seq {
+		e.Seq = c.delivered[number]
+		c.cursor.Conversations[number] = e
+		c.cursorDirty = true
+	}
+	if !c.cursorDirty {
+		return
+	}
+	if err := c.cursor.Save(c.cursorWorker); err != nil {
+		if !c.warnedSave && c.cursorWarn != nil {
+			c.warnedSave = true
+			fmt.Fprintf(c.cursorWarn, "pad: chat cursor not saved, will retry: %v\n", err)
+		}
+		return
+	}
+	c.cursorDirty = false
+}
+
+// chatCursorTransient reports whether a failed call may succeed on retry: a
+// network error, a timeout, a 429 or a 5xx. Any other answer from the server
+// (4xx, or a body that is not what was asked for) will not change by waiting.
+func chatCursorTransient(err error) bool {
+	var apiErr *cli.APIError
+	var statusErr *cli.StatusError
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &apiErr):
+		return apiErr.Status >= 500 || apiErr.Status == 429
+	case errors.As(err, &statusErr):
+		return statusErr.Status >= 500 || statusErr.Status == 429
+	case errors.As(err, &syntaxErr), errors.As(err, &typeErr):
+		return false
+	}
+	return true
+}
+
+// prepareCursor gives a session with a worker id its own cursor before the
+// stream opens. A session with no worker id keeps the shared floor. An
+// existing file for this server and account is resumed; otherwise the cursor
+// is seeded at every conversation's current head, so a session that has never
+// connected does not replay history. retry is true for a transient failure:
+// the caller backs off and tries again. Any other failure (a 4xx, or an
+// unreadable or unwritable file) falls back to the shared floor with one line
+// on warn.
+func (c *monitorChat) prepareCursor(ctx context.Context, worker string, resolve func(context.Context) (monitorChatIdentity, error), sink chatSink, warn io.Writer) (retry bool) {
+	if worker == "" {
+		c.cursor, c.cursorDirty = nil, false
+		return false
+	}
+	if c.cursor != nil && c.cursorWorker == worker {
+		return false
+	}
+	c.cursor, c.cursorDirty = nil, false
+	fallback := func(err error) bool {
+		if !c.warnedCursor && warn != nil {
+			c.warnedCursor = true
+			fmt.Fprintf(warn, "pad: chat cursor unavailable, using the shared delivery floor: %v\n", err)
+		}
+		return false
+	}
+	fail := func(err error) bool { // a server call failed
+		return chatCursorTransient(err) || fallback(err)
+	}
+	identity, err := resolve(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	c.setIdentity(identity.baseURL, identity.userID)
+	cur, err := cli.LoadChatCursor(worker)
+	if err != nil {
+		return fallback(fmt.Errorf("read chat cursor: %w", err))
+	}
+	if !cur.Matches(identity.baseURL, identity.userID) {
+		heads, err := sink.conversationHeads(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		cur = cli.NewChatCursor(identity.baseURL, identity.userID)
+		for _, h := range heads {
+			if h.Number > 0 && h.ID != "" {
+				cur.Conversations[h.Number] = cli.ChatCursorEntry{ID: h.ID, Seq: h.Seq}
+			}
+		}
+		if err := cur.Save(worker); err != nil {
+			return fallback(fmt.Errorf("save chat cursor: %w", err))
+		}
+	}
+	c.cursor, c.cursorWorker, c.cursorWarn = cur, worker, warn
+	return false
+}

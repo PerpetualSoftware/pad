@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -283,6 +284,19 @@ pad watch --stream --for-session
     there is no log, and the first chat line writes one stderr line saying
     so. The log holds 256 KiB, then moves
     to <pid>.log.1; pad session prune removes both with the session.
+
+    A session with a worker id (PAD_WORKER_ID, or its registry record) keeps
+    its own chat delivery cursor in ~/.pad/chat-cursor/<worker id>.json
+    (0600), so a sibling session of the same agent acknowledging a message
+    never makes this one skip it. A session that has not connected before
+    starts at each conversation's current head; one restarted under the same
+    worker id (after /clear) resumes where it left off. pad session prune
+    removes the file with the session; a file for a PAD_WORKER_ID with no
+    registry record is never pruned. A session with no worker id uses the
+    agent's shared delivered floor. If the cursor cannot be set up for a
+    reason retrying will not fix, one stderr line says so and the shared
+    floor is used; a transient failure (network, timeout, 5xx, 429) delays
+    the connection and retries on the usual backoff.
 
     Silent on startup in three cases, and silence does not distinguish
     them: no workspace linked (retries hourly), padd unreachable
@@ -595,6 +609,7 @@ func runWatchMonitor(ctx context.Context) error {
 			// Keep chat closed until its identity is known; pushes still
 			// flow. A failed lookup can retry on the next chat reference.
 			chat.sink = nil
+			baseURL := req.URL.Scheme + "://" + req.URL.Host + strings.TrimSuffix(req.URL.EscapedPath(), "/api/v1/events/stream")
 			chat.resolveIdentity = func(ctx context.Context) (monitorChatIdentity, chatSink) {
 				user, identityErr := client.GetCurrentUserContext(ctx)
 				if identityErr != nil || user.ID == "" {
@@ -604,8 +619,33 @@ func runWatchMonitor(ctx context.Context) error {
 					_, err := client.EnsureChatDMContext(ctx, agent)
 					return err
 				})
-				baseURL := req.URL.Scheme + "://" + req.URL.Host + strings.TrimSuffix(req.URL.EscapedPath(), "/api/v1/events/stream")
 				return monitorChatIdentity{baseURL, user.ID}, httpChatSink{client: client}
+			}
+			// A session with a worker id keeps its own chat cursor. A
+			// transient failure to prepare it holds the connection back and
+			// retries on the usual backoff; anything else uses the shared floor.
+			prepCtx, cancelPrep := context.WithTimeout(sigCtx, 2*monitorChatFloorTimeout)
+			retry := chat.prepareCursor(prepCtx, client.WorkerID(), func(ctx context.Context) (monitorChatIdentity, error) {
+				user, err := client.GetCurrentUserContext(ctx)
+				if err != nil {
+					return monitorChatIdentity{}, err
+				}
+				if user.ID == "" {
+					return monitorChatIdentity{}, errors.New("current user has no id")
+				}
+				return monitorChatIdentity{baseURL, user.ID}, nil
+			}, httpChatSink{client: client}, os.Stderr)
+			cancelPrep()
+			if retry {
+				cancelStream()
+				if sigCtx.Err() != nil {
+					return nil
+				}
+				attempt++
+				if !sleepOrDone(sigCtx, padddBackoff(attempt)) {
+					return nil
+				}
+				continue
 			}
 		}
 		if err != nil {

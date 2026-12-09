@@ -20,8 +20,9 @@ type boundedFloorSink struct {
 	read func(context.Context, int) (int64, error)
 }
 
-func (f *boundedFloorSink) conversationFloor(ctx context.Context, n int) (int64, error) {
-	return f.read(ctx, n)
+func (f *boundedFloorSink) conversationFloor(ctx context.Context, n int) (int64, string, error) {
+	floor, err := f.read(ctx, n)
+	return floor, fakeConversationID(n), err
 }
 
 func floorEvent(n int, seq int64) watchStreamPayload {

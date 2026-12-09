@@ -562,8 +562,15 @@ func pruneLocked(olderThan time.Duration, now time.Time) (PruneReport, error) {
 			rep.Kept++
 			continue // re-registered under us — leave it
 		}
+		worker := registeredWorkerID(rec.Path)
 		if err := os.Remove(rec.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return rep, fmt.Errorf("remove %s: %w", rec.Path, err)
+		}
+		// The session's chat cursor goes with its record too. Best effort: a
+		// cursor left behind is a tiny local file, not a reason to fail the
+		// prune. The directory lock is already held here.
+		if worker != "" {
+			_ = RemoveChatCursor(worker)
 		}
 		// The session's chat-seen log goes with its record (TASK-4071).
 		// Best effort: a log left behind is display state, not a reason to

@@ -115,3 +115,10 @@ func (c *Client) SetWorkerID(id string) error {
 	c.workerID = id
 	return nil
 }
+
+// WorkerID is the worker id this client sends as X-Pad-Worker, resolving it
+// the first time as a request would. "" when the session has none.
+func (c *Client) WorkerID() string {
+	c.workerOnce.Do(func() { c.workerID = ResolveWorkerID() })
+	return c.workerID
+}
