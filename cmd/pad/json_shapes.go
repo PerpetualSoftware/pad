@@ -261,36 +261,39 @@ func buildCLIJSONShapes() map[string]jsonShape {
 		// watch
 		"watch":        obj("the watch"),
 		"watch list":   arr("watch"),
-		"watch remove": text(""),
+		"watch remove": obj("the server result: {ref, watched: false}"),
 
 		// webhook
 		"webhook create": obj("the webhook"),
-		"webhook delete": text(""),
+		"webhook delete": obj("{id, deleted: true}"),
 		"webhook list":   arr("webhook"),
-		"webhook test":   text(""),
+		"webhook test":   obj("the server result: {status, message}"),
 
 		// workspace
-		"workspace accept":      text(""),
+		"workspace accept":      obj("the server result: {workspace_id, role, workspace_slug, owner_username, accepted}"),
 		"workspace audit-log":   arr("audit entry"),
 		"workspace claim":       obj(""),
 		"workspace context":     obj("the workspace context, {} when unset"),
 		"workspace context set": obj("the workspace context"),
 		"workspace create":      obj("the workspace"),
-		"workspace decline":     text(""),
+		"workspace decline":     obj("{id, declined: true}"),
 		"workspace deleted":     arr("deleted workspace"),
 		"workspace export":      text("writes a bundle"),
-		"workspace import":      text(""),
-		"workspace init":        text(""),
+		"workspace import": obj("the workspace plus import_summary, dropped_unique_values and dropped_schedules ([] when none), " +
+			"stale_bodies when the server reports any, and with --repair-nul nul_repaired (null when the server does not report it); " +
+			"when the answer was lost and the server reports the import complete, {slug, name, owner_username, answer_lost: true}"),
+		"workspace init": obj("{slug, name, created, already_linked, template, path, skills_installed: [{tool, path}]}; " +
+			"template only when created, path only when .pad.toml was written; never prompts; --list-templates prints text"),
 		"workspace invitations": env("invitations", "invitation", "plus email_verified"),
 		"workspace invite":      obj("the server result: {invited, code, email, role, join_url}"),
-		"workspace join":        text(""),
-		"workspace link":        text(""),
+		"workspace join":        obj("the server result: {workspace_id, role, workspace_slug, owner_username, accepted}, {} when it sends none"),
+		"workspace link":        obj("{slug, name, already_linked, server, path, skills_installed: [{tool, path}]}; server \"\" is the local server, path only when .pad.toml was written; never prompts"),
 		"workspace list":        arr("{slug, name, updated_at, default}"),
 		"workspace members":     env("members", "member", "plus invitations"),
 		"workspace rename":      obj("the workspace"),
 		"workspace restore":     obj("the workspace"),
 		"workspace storage":     obj(""),
-		"workspace switch":      text(""),
+		"workspace switch":      obj("{slug, name, path}"),
 	}
 
 	// `pad remind ...` and `pad item remind ...` are one constructor built

@@ -22,11 +22,13 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/store/storetest"
 )
 
-// jsonContractEnv is a real server over a real store with two seeded tasks.
+// jsonContractEnv is a real server over a real store with two seeded tasks
+// and one webhook.
 type jsonContractEnv struct {
-	url  string
-	refA string
-	refB string
+	url       string
+	refA      string
+	refB      string
+	webhookID string
 }
 
 func newJSONContractEnv(t *testing.T, open func(*testing.T) *store.Store) *jsonContractEnv {
@@ -66,6 +68,11 @@ func newJSONContractEnv(t *testing.T, open func(*testing.T) *store.Store) *jsonC
 		return fmt.Sprintf("%s-%d", tasks.Prefix, *it.ItemNumber)
 	}
 	env := &jsonContractEnv{refA: ref("Task A"), refB: ref("Task B")}
+	hook, err := s.CreateWebhook(ws.ID, models.WebhookCreate{URL: "https://hooks.example.com/pad"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.webhookID = hook.ID
 	srv := setupFormatRoutingTest(t, api)
 	tok, err := s.CreateAPIToken(u.ID, models.APITokenCreate{Name: "contract"}, 0, 0)
 	if err != nil {
@@ -437,6 +444,17 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 				{"role", "create", "scratch-role"},
 				{"role", "delete", "scratch-role"},
 				{"item", "move", bb, "ideas", "--field", "status=new"},
+
+				// TASK-5080. The env server has no webhook dispatcher, so the
+				// test delivery goes nowhere. accept, join and decline need an
+				// invitation addressed to a second account; init, link and
+				// switch write .pad.toml into the working directory; import
+				// needs an export file. Those seven are pinned against stubs in
+				// task5080_admin_writes_json_test.go.
+				{"watch", a},
+				{"watch", "remove", a},
+				{"webhook", "test", env.webhookID},
+				{"webhook", "delete", env.webhookID},
 			}
 			ran := map[string]bool{}
 			for _, args := range cases {
@@ -459,7 +477,9 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 
 			// The five write results that were text (TASK-5078) must each have
 			// run above, as an object.
-			for _, path := range []string{"collection delete", "item import", "item move", "role delete", "workspace invite"} {
+			for _, path := range []string{"collection delete", "item import", "item move", "role delete", "workspace invite",
+				// TASK-5080
+				"watch remove", "webhook test", "webhook delete"} {
 				if !ran[path] {
 					t.Errorf("%s: the contract test never ran it", path)
 				}

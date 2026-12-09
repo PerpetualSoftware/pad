@@ -262,30 +262,30 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad token rotate` | object |  | the token, secret shown once |
 | `pad watch` | object |  | the watch |
 | `pad watch list` | array | watch |  |
-| `pad watch remove` | text |  |  |
+| `pad watch remove` | object |  | the server result: {ref, watched: false} |
 | `pad webhook create` | object |  | the webhook |
-| `pad webhook delete` | text |  |  |
+| `pad webhook delete` | object |  | {id, deleted: true} |
 | `pad webhook list` | array | webhook |  |
-| `pad webhook test` | text |  |  |
-| `pad workspace accept` | text |  |  |
+| `pad webhook test` | object |  | the server result: {status, message} |
+| `pad workspace accept` | object |  | the server result: {workspace_id, role, workspace_slug, owner_username, accepted} |
 | `pad workspace audit-log` | array | audit entry |  |
 | `pad workspace claim` | object |  |  |
 | `pad workspace context` | object |  | the workspace context, {} when unset |
 | `pad workspace context set` | object |  | the workspace context |
 | `pad workspace create` | object |  | the workspace |
-| `pad workspace decline` | text |  |  |
+| `pad workspace decline` | object |  | {id, declined: true} |
 | `pad workspace deleted` | array | deleted workspace |  |
 | `pad workspace export` | text |  | writes a bundle |
-| `pad workspace import` | text |  |  |
-| `pad workspace init` | text |  |  |
+| `pad workspace import` | object |  | the workspace plus import_summary, dropped_unique_values and dropped_schedules ([] when none), stale_bodies when the server reports any, and with --repair-nul nul_repaired (null when the server does not report it); when the answer was lost and the server reports the import complete, {slug, name, owner_username, answer_lost: true} |
+| `pad workspace init` | object |  | {slug, name, created, already_linked, template, path, skills_installed: [{tool, path}]}; template only when created, path only when .pad.toml was written; never prompts; --list-templates prints text |
 | `pad workspace invitations` | envelope | `invitations`: invitation | plus email_verified |
 | `pad workspace invite` | object |  | the server result: {invited, code, email, role, join_url} |
-| `pad workspace join` | text |  |  |
-| `pad workspace link` | text |  |  |
+| `pad workspace join` | object |  | the server result: {workspace_id, role, workspace_slug, owner_username, accepted}, {} when it sends none |
+| `pad workspace link` | object |  | {slug, name, already_linked, server, path, skills_installed: [{tool, path}]}; server "" is the local server, path only when .pad.toml was written; never prompts |
 | `pad workspace list` | array | {slug, name, updated_at, default} |  |
 | `pad workspace members` | envelope | `members`: member | plus invitations |
 | `pad workspace rename` | object |  | the workspace |
 | `pad workspace restore` | object |  | the workspace |
 | `pad workspace storage` | object |  |  |
-| `pad workspace switch` | text |  |  |
+| `pad workspace switch` | object |  | {slug, name, path} |
 <!-- END GENERATED: cli-json-shapes -->

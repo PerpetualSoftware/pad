@@ -195,6 +195,9 @@ func webhooksDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]any{"id": args[0], "deleted": true})
+			}
 
 			green := color.New(color.FgGreen)
 			fmt.Printf("%s Webhook %s deleted\n", green.Sprint("✓"), args[0])
@@ -213,9 +216,12 @@ func webhooksTestCmd() *cobra.Command {
 			client, _ := getClient()
 			ws := getWorkspace()
 
-			err := client.TestWebhook(ws, args[0])
+			result, err := client.TestWebhook(ws, args[0])
 			if err != nil {
 				return err
+			}
+			if formatFlag == "json" {
+				return cli.PrintJSON(result)
 			}
 
 			green := color.New(color.FgGreen)

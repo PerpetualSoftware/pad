@@ -385,8 +385,12 @@ func watchRemoveCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, _ := getClient()
 			ws := getWorkspace()
-			if err := client.DeleteWatch(ws, args[0]); err != nil {
+			result, err := client.DeleteWatch(ws, args[0])
+			if err != nil {
 				return err
+			}
+			if formatFlag == "json" {
+				return cli.PrintJSON(result)
 			}
 			fmt.Printf("Stopped watching %s\n", args[0])
 			return nil

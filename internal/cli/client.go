@@ -847,9 +847,14 @@ func (c *Client) CreateWatch(wsSlug, itemSlug, predicate string) (*models.Watch,
 	return &result, c.post("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemSlug)+"/watch", body, &result)
 }
 
-// DeleteWatch removes the current user's watch on an item.
-func (c *Client) DeleteWatch(wsSlug, itemSlug string) error {
-	return c.delete("/workspaces/" + url.PathEscape(wsSlug) + "/items/" + url.PathEscape(itemSlug) + "/watch")
+// DeleteWatch removes the current user's watch on an item and returns the
+// server's result ({ref, watched: false}).
+func (c *Client) DeleteWatch(wsSlug, itemSlug string) (map[string]any, error) {
+	var result map[string]any
+	if err := c.deleteWithResult("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemSlug)+"/watch", &result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // PushResult is the response body of a successful pad push, mirroring
@@ -1961,9 +1966,14 @@ func (c *Client) DeleteWebhook(wsSlug, webhookID string) error {
 	return c.delete("/workspaces/" + url.PathEscape(wsSlug) + "/webhooks/" + url.PathEscape(webhookID))
 }
 
-// TestWebhook sends a test payload to a webhook.
-func (c *Client) TestWebhook(wsSlug, webhookID string) error {
-	return c.post("/workspaces/"+url.PathEscape(wsSlug)+"/webhooks/"+url.PathEscape(webhookID)+"/test", nil, nil)
+// TestWebhook sends a test payload to a webhook and returns the server's
+// result ({status, message}).
+func (c *Client) TestWebhook(wsSlug, webhookID string) (map[string]any, error) {
+	var result map[string]any
+	if err := c.post("/workspaces/"+url.PathEscape(wsSlug)+"/webhooks/"+url.PathEscape(webhookID)+"/test", nil, &result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // --- Workspace Members ---
@@ -4090,17 +4100,15 @@ func (c *Client) ListMyInvitations() ([]MyInvitation, bool, error) {
 	return body.Invitations, body.EmailVerified, nil
 }
 
-// AcceptMyInvitation accepts a pending invitation by id and returns the role
-// held and the workspace slug.
-func (c *Client) AcceptMyInvitation(id string) (role, workspaceSlug string, err error) {
-	var body struct {
-		Role          string `json:"role"`
-		WorkspaceSlug string `json:"workspace_slug"`
-	}
+// AcceptMyInvitation accepts a pending invitation by id and returns the
+// server's result: {workspace_id, role, workspace_slug, owner_username,
+// accepted}.
+func (c *Client) AcceptMyInvitation(id string) (map[string]any, error) {
+	var body map[string]any
 	if err := c.post("/me/invitations/"+url.PathEscape(id)+"/accept", nil, &body); err != nil {
-		return "", "", err
+		return nil, err
 	}
-	return body.Role, body.WorkspaceSlug, nil
+	return body, nil
 }
 
 // DeclineMyInvitation declines (deletes) a pending invitation by id.
