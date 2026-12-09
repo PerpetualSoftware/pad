@@ -109,7 +109,7 @@ func TestFormatJSONNoPrompt_AuthConfigure(t *testing.T) {
 	if r.stdout != "" {
 		t.Fatalf("stdout is not empty:\n%q\nstderr:\n%s", r.stdout, r.stderr)
 	}
-	if !strings.Contains(r.stderr, "missing --mode and no interactive terminal is available") {
+	if !strings.Contains(r.stderr, "missing --mode: pass --mode, or run in an interactive terminal without --format json") {
 		t.Fatalf("stderr lacks expected non-interactive error:\n%s", r.stderr)
 	}
 }
@@ -160,6 +160,33 @@ func TestFormatJSONNoPrompt_AuthLogin(t *testing.T) {
 			}
 			if !strings.Contains(r.stderr, "has no --format json output") {
 				t.Fatalf("stderr lacks expected json refusal:\n%s", r.stderr)
+			}
+		})
+	}
+}
+
+// Without the headless flags, pad auth setup would start the browser or
+// --cli-prompt bootstrap; under --format json it points at the headless form
+// instead, before reaching any server.
+func TestFormatJSONNoPrompt_AuthSetup(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "browser", args: []string{"auth", "setup", "--format", "json"}},
+		{name: "cli-prompt", args: []string{"auth", "setup", "--cli-prompt", "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runFormatJSONNoPromptChild(t, tc.args...)
+			if r.code == 0 {
+				t.Fatalf("exit 0; want non-zero\nstdout:\n%s\nstderr:\n%s", r.stdout, r.stderr)
+			}
+			if r.stdout != "" {
+				t.Fatalf("stdout is not empty:\n%q\nstderr:\n%s", r.stdout, r.stderr)
+			}
+			if !strings.Contains(r.stderr, "pad auth setup needs --email, --name and --password under --format json") {
+				t.Fatalf("stderr lacks the headless hint:\n%s", r.stderr)
 			}
 		})
 	}

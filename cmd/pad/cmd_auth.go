@@ -86,6 +86,13 @@ legacy in-terminal email/name/password prompts, or supply --email/--name/
 				return runHeadlessSetup(cfg, client, headlessEmail, headlessName, headlessPassword)
 			}
 
+			// The browser and --cli-prompt paths need a person and print
+			// human text; a --format json caller gets the headless form.
+			if formatFlag == "json" {
+				return fmt.Errorf("pad auth setup needs --email, --name and --password under --format json:\n" +
+					"  pad auth setup --email you@example.com --name \"Your Name\" --password <pass>")
+			}
+
 			// Non-headless paths (browser / --cli-prompt) only work when the
 			// operator is running locally — a remote browser flow would need
 			// the browser on the remote host, and the --cli-prompt path needs

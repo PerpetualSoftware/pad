@@ -89,7 +89,7 @@ your current status.`,
 			applyPadTomlOverride(cfg)
 			if !cfg.IsConfigured() {
 				if !canPromptForConfig() {
-					return fmt.Errorf("Pad is not configured. Run 'pad auth configure' first, or run 'pad init' in an interactive terminal")
+					return fmt.Errorf("Pad is not configured. Run 'pad auth configure' first, or run 'pad init' in an interactive terminal without --format json")
 				}
 				fmt.Println("Welcome to Pad! Let's get you set up.")
 				fmt.Println()

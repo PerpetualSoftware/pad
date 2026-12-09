@@ -108,7 +108,7 @@ func getConfiguredConfig() *config.Config {
 func runConfigureFlow(cfg *config.Config, values configureValues) error {
 	if values.Mode == "" {
 		if !canPromptForConfig() {
-			return fmt.Errorf("missing --mode and no interactive terminal is available")
+			return fmt.Errorf("missing --mode: pass --mode, or run in an interactive terminal without --format json")
 		}
 
 		mode, err := promptForMode()
