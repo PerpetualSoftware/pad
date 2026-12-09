@@ -346,7 +346,8 @@ func sessionPruneCmd() *cobra.Command {
 		Short:   "Remove dead sessions' records from the local session registry",
 		Example: `  pad session prune --older-than 72h`,
 		Long: `Deletes registry records whose session is dead, with each one's chat-seen
-log (~/.pad/chat-seen/<pid>.log and .log.1). Never deletes a record it can
+log (~/.pad/chat-seen/<pid>.log and .log.1) and chat cursor
+(~/.pad/chat-cursor/<worker id>.json). Never deletes a record it can
 see is alive.
 
 Records whose liveness is unknown (this platform cannot probe the owner,

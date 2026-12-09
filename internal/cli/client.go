@@ -4131,6 +4131,13 @@ func (c *Client) ListChatConversations() (json.RawMessage, error) {
 	return result, err
 }
 
+// ListChatConversationsContext is ListChatConversations bounded by ctx.
+func (c *Client) ListChatConversationsContext(ctx context.Context) (json.RawMessage, error) {
+	var result json.RawMessage
+	err := c.getContext(ctx, "/me/conversations", &result)
+	return result, err
+}
+
 func (c *Client) ChatConversation(number int) (json.RawMessage, error) {
 	return c.ChatConversationContext(context.Background(), number)
 }

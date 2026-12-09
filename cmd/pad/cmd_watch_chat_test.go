@@ -39,11 +39,19 @@ type fakeChatSink struct {
 	summaryRows           []models.ConversationUnread
 	unreadErr             error
 	received              [][]int64 // TASK-4317: the received list of each ack
+	heads                 []chatHead
+	headsErr              error
 }
 
-func (f *fakeChatSink) conversationFloor(context.Context, int) (int64, error) {
+func (f *fakeChatSink) conversationFloor(_ context.Context, n int) (int64, string, error) {
 	f.floorReads.Add(1)
-	return f.floor, f.floorErr
+	return f.floor, fakeConversationID(n), f.floorErr
+}
+
+func fakeConversationID(n int) string { return fmt.Sprintf("conv-%d", n) }
+
+func (f *fakeChatSink) conversationHeads(context.Context) ([]chatHead, error) {
+	return f.heads, f.headsErr
 }
 
 func (f *fakeChatSink) messagesAfter(_ context.Context, n int, after int64, limit int) ([]monitorChatMessage, error) {

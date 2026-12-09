@@ -284,6 +284,24 @@ pad watch --stream --for-session
     so. The log holds 256 KiB, then moves
     to <pid>.log.1; pad session prune removes both with the session.
 
+    A session with a worker id (PAD_WORKER_ID, or its registry record) keeps
+    its own chat delivery cursor in ~/.pad/chat-cursor/<worker id>.json
+    (0600), so a sibling session of the same agent acknowledging a message
+    never makes this one skip it. A session that has not connected before
+    starts at each conversation's current head; one restarted under the same
+    worker id (after /clear) resumes where it left off. pad session prune
+    removes the file with the session; a file for a PAD_WORKER_ID with no
+    registry record is never pruned. A session with no worker id uses the
+    agent's shared delivered floor. If the cursor cannot be set up for a
+    reason retrying will not fix, one stderr line says so and the shared
+    floor is used. A transient failure (network, timeout, 5xx, 429) holds
+    the connection back for at most three bounded attempts on the usual
+    backoff; after that the stream opens on the shared floor for that
+    connection, with one stderr line, and the next connection tries the
+    cursor again. Item and push notifications are never held longer than
+    that. If the account changes while connected, the connection is dropped
+    and reconnects with the cursor for the new account.
+
     Silent on startup in three cases, and silence does not distinguish
     them: no workspace linked (retries hourly), padd unreachable
     (backoff from 5s, capped at 5min), and the server refusing the
@@ -523,6 +541,7 @@ func runWatchMonitor(ctx context.Context) error {
 	owner, ownerErr := cli.CaptureSessionOwner()
 	chat.seen = cli.OpenChatSeen(owner, ownerErr, os.Stderr)
 	ensureDM := newMonitorEnsureDM(os.Stderr)
+	var prepareBudget cursorPrepareBudget
 
 	for {
 		if sigCtx.Err() != nil {
@@ -595,6 +614,7 @@ func runWatchMonitor(ctx context.Context) error {
 			// Keep chat closed until its identity is known; pushes still
 			// flow. A failed lookup can retry on the next chat reference.
 			chat.sink = nil
+			baseURL := req.URL.Scheme + "://" + req.URL.Host + strings.TrimSuffix(req.URL.EscapedPath(), "/api/v1/events/stream")
 			chat.resolveIdentity = func(ctx context.Context) (monitorChatIdentity, chatSink) {
 				user, identityErr := client.GetCurrentUserContext(ctx)
 				if identityErr != nil || user.ID == "" {
@@ -604,8 +624,28 @@ func runWatchMonitor(ctx context.Context) error {
 					_, err := client.EnsureChatDMContext(ctx, agent)
 					return err
 				})
-				baseURL := req.URL.Scheme + "://" + req.URL.Host + strings.TrimSuffix(req.URL.EscapedPath(), "/api/v1/events/stream")
 				return monitorChatIdentity{baseURL, user.ID}, httpChatSink{client: client}
+			}
+			// A session with a worker id keeps its own chat cursor. A
+			// transient failure to prepare it holds the connection back for
+			// at most chatCursorPrepareAttempts bounded attempts; after that
+			// (and for any other failure) the stream opens on the shared
+			// floor, so item and push notifications are never held for chat.
+			chat.requestReconnect = cancelStream
+			prepCtx, cancelPrep := context.WithTimeout(sigCtx, 2*monitorChatFloorTimeout)
+			retry := chat.prepareCursor(prepCtx, client.WorkerID(), cursorIdentityResolver(baseURL, client.GetCurrentUserContext), httpChatSink{client: client}, os.Stderr)
+			cancelPrep()
+			retry = prepareBudget.holdBack(retry, os.Stderr)
+			if retry {
+				cancelStream()
+				if sigCtx.Err() != nil {
+					return nil
+				}
+				attempt++
+				if !sleepOrDone(sigCtx, padddBackoff(attempt)) {
+					return nil
+				}
+				continue
 			}
 		}
 		if err != nil {

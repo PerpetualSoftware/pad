@@ -147,7 +147,7 @@ func TestMonitorChatAdapterQueryShape(t *testing.T) {
 		if strings.HasSuffix(r.URL.Path, "/messages") {
 			io.WriteString(w, `{"messages":[{"id":"m","seq":8}]}`)
 		} else if strings.HasSuffix(r.URL.Path, "/12") {
-			io.WriteString(w, `{"delivered_seq":7}`)
+			io.WriteString(w, `{"id":"conv-12","delivered_seq":7}`)
 		} else {
 			io.WriteString(w, `{"total":1,"conversations":[{"number":12,"delivered_seq":7}]}`)
 		}
@@ -163,9 +163,9 @@ func TestMonitorChatAdapterQueryShape(t *testing.T) {
 			t.Fatalf("messages=%v err=%v", messages, err)
 		}
 	}
-	floor, err := sink.conversationFloor(context.Background(), 12)
-	if err != nil || floor != 7 {
-		t.Fatalf("floor=%d err=%v", floor, err)
+	floor, id, err := sink.conversationFloor(context.Background(), 12)
+	if err != nil || floor != 7 || id != "conv-12" {
+		t.Fatalf("floor=%d id=%q err=%v", floor, id, err)
 	}
 	summary, err := sink.unread(context.Background(), "seat +&/name")
 	if err != nil || summary.Total != 1 || len(summary.Conversations) != 1 || summary.Conversations[0].DeliveredSeq != 7 {
