@@ -97,7 +97,7 @@ func assertVerificationsArrived(t *testing.T, dst *store.Store, dstWS *models.Wo
 			t.Errorf("%s: via %q, want the imported task %q", w.CriterionID, g.ViaItemID, task.ID)
 		}
 	}
-	verification.Judge(got, verification.Index(acceptance.Parse(spec.Content)), nil)
+	verification.Judge(got, verification.Index(acceptance.Parse(spec.Content)), verification.LinkedPRs{})
 	for _, g := range got {
 		if g.State != models.VerificationCurrent {
 			t.Errorf("%s reads %s after the move, want current", g.CriterionID, g.State)

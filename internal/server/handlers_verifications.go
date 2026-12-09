@@ -321,12 +321,12 @@ func validateVerificationInput(in *verificationWriteInput) string {
 }
 
 // judgeVerifications sets state and possibly_stale on rows, and fills via
-// refs the caller may see. The PRs considered are the item's own github_pr
-// and each visible via item's.
+// refs the caller may see. A row is judged against the item's own github_pr
+// and its own via item's, when visible; never another row's via (BUG-5075).
 func (s *Server) judgeVerifications(r *http.Request, workspaceID string, item *models.Item, rows []models.ItemVerification) ([]models.ItemVerification, error) {
-	var prs []verification.LinkedPR
+	prs := verification.LinkedPRs{ByVia: map[string][]verification.LinkedPR{}}
 	if pr := mergedPR(item); pr != nil {
-		prs = append(prs, *pr)
+		prs.Own = append(prs.Own, *pr)
 	}
 	viaRefs := map[string]string{}
 	for _, v := range rows {
@@ -350,7 +350,7 @@ func (s *Server) judgeVerifications(r *http.Request, workspaceID string, item *m
 		}
 		viaRefs[v.ViaItemID] = vi.Ref
 		if pr := mergedPR(vi); pr != nil {
-			prs = append(prs, *pr)
+			prs.ByVia[v.ViaItemID] = []verification.LinkedPR{*pr}
 		}
 	}
 	for i := range rows {
