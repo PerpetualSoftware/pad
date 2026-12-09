@@ -73,11 +73,11 @@ func (s *boundedStreamSink) messagesAfter(ctx context.Context, n int, after int6
 	}
 	return s.fakeChatSink.messagesAfter(ctx, n, after, limit)
 }
-func (s *boundedStreamSink) delivered(ctx context.Context, n int, seq int64) error {
+func (s *boundedStreamSink) delivered(ctx context.Context, n int, seq int64, received []int64) error {
 	if s.ack != nil {
 		return s.ack(ctx, n, seq)
 	}
-	return s.fakeChatSink.delivered(ctx, n, seq)
+	return s.fakeChatSink.delivered(ctx, n, seq, received)
 }
 
 func TestMonitorChatSummarySharedDeadline(t *testing.T) {
@@ -141,7 +141,7 @@ func TestMonitorChatFillAndAckTimeoutBackoff(t *testing.T) {
 						if err := wait(ctx); err != nil {
 							return err
 						}
-						return f.fakeChatSink.delivered(ctx, n, seq)
+						return f.fakeChatSink.delivered(ctx, n, seq, nil)
 					}
 				}
 				c := newMonitorChat(f, newRecentSet(256, time.Minute))

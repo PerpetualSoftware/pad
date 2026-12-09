@@ -38,6 +38,7 @@ type fakeChatSink struct {
 	ackSeqs               []int64
 	summaryRows           []models.ConversationUnread
 	unreadErr             error
+	received              [][]int64 // TASK-4317: the received list of each ack
 }
 
 func (f *fakeChatSink) conversationFloor(context.Context, int) (int64, error) {
@@ -67,10 +68,11 @@ func (f *fakeChatSink) messagesAfter(_ context.Context, n int, after int64, limi
 	}
 	return out, nil
 }
-func (f *fakeChatSink) delivered(_ context.Context, n int, seq int64) error {
+func (f *fakeChatSink) delivered(_ context.Context, n int, seq int64, received []int64) error {
 	f.acks++
 	f.seq = seq
 	f.ackSeqs = append(f.ackSeqs, seq)
+	f.received = append(f.received, slices.Clone(received))
 	if f.failAck {
 		f.failAck = false
 		return errors.New("ack")
