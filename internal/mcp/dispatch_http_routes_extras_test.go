@@ -1070,3 +1070,67 @@ func TestHTTPHandlerDispatcher_Integration_StarsRolesWebhooksWhoami(t *testing.T
 		t.Fatalf("webhook delete: err=%v IsError=%v: %#v", err, delHookRes != nil && delHookRes.IsError, delHookRes)
 	}
 }
+
+// TASK-5078: the remote collection delete returned the server's 204 as an
+// empty text block, while the CLI under --format json returns
+// {slug, archived: true}. The dispatcher now answers with that object, and a
+// refusal (here: a default collection) still comes back as an error, unchanged.
+func TestTASK5078_CollectionDeleteReturnsStructuredResult(t *testing.T) {
+	srv, st := newPadServer(t)
+
+	wsRec := doJSONReq(t, srv, http.MethodPost, "/api/v1/workspaces", map[string]any{"name": "DocApp"})
+	if wsRec.Code != http.StatusCreated {
+		t.Fatalf("create workspace: %d %s", wsRec.Code, wsRec.Body.String())
+	}
+	var ws models.Workspace
+	if err := json.Unmarshal(wsRec.Body.Bytes(), &ws); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := st.CreateUser(models.UserCreate{Email: "dave@example.com", Name: "Dave", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCollection(ws.ID, models.CollectionCreate{Name: "Scratchpad", Schema: `{"fields":[]}`}); err != nil {
+		t.Fatalf("create collection: %v", err)
+	}
+
+	d := &HTTPHandlerDispatcher{Handler: srv, UserResolver: fixedUserResolver(owner)}
+	del := func(slug string) *CallToolResult {
+		t.Helper()
+		res, err := d.Dispatch(
+			WithDispatchInput(context.Background(), map[string]any{"workspace": ws.Slug, "slug": slug}),
+			[]string{"collection", "delete"}, nil)
+		if err != nil {
+			t.Fatalf("Dispatch: %v", err)
+		}
+		return res
+	}
+
+	res := del("scratchpad")
+	if res.IsError {
+		t.Fatalf("collection delete is an error: %#v", res)
+	}
+	sc, ok := res.StructuredContent.(map[string]any)
+	if !ok || sc["slug"] != "scratchpad" || sc["archived"] != true || len(sc) != 2 {
+		t.Fatalf("structuredContent = %#v, want {slug: scratchpad, archived: true}", res.StructuredContent)
+	}
+	if !containsToolText(res, `"archived":true`) {
+		t.Errorf("text content lacks the JSON result: %#v", res.Content)
+	}
+	// The collection is archived, not gone.
+	if got, _ := st.GetCollectionBySlug(ws.ID, "scratchpad"); got != nil {
+		t.Errorf("scratchpad is still live after the delete")
+	}
+
+	// A refusal passes through unchanged and carries no success object.
+	refused := del("tasks")
+	if !refused.IsError {
+		t.Fatalf("deleting a default collection must be an error: %#v", refused)
+	}
+	if m, ok := refused.StructuredContent.(map[string]any); ok && m["archived"] == true {
+		t.Errorf("a refusal carries the success object: %#v", m)
+	}
+}

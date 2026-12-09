@@ -2426,6 +2426,18 @@ const CmdhelpVersion = "0.1"
 // v0.140 — TASK-5026: additive bool param deleted on pad_attachment list,
 // routed to GET /deleted-attachments remotely and `pad attachment list
 // --deleted` on stdio. No name, enum or annotation moved.
+//
+// Post-0.140, deliberately NO bump (TASK-5078): five commands printed text
+// under --format json, so on stdio their result was a text line, not an
+// object: pad_item move, pad_item import, pad_collection delete, pad_role
+// delete and pad_workspace invite. They now print the object the remote
+// transport returns: move the moved item with warnings (so
+// warnings.not_unique, which the server instructions promise, now reaches
+// stdio), import {ref, slug, warnings}, role delete {status: "deleted"} and
+// invite the server's {invited, code, email, role, join_url?}. Remote
+// collection delete returned the server's 204 as empty text; it now returns
+// {slug, archived: true}, which stdio also prints. No tool name, action enum,
+// parameter or annotation moved, and the wire goldens are unchanged.
 const ToolSurfaceVersion = "0.140"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

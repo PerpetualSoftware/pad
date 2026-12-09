@@ -41,7 +41,7 @@ The same document carries the referenced fragment under `schemas`.
    ignore `--format json` (it is accepted, so callers that always pass it keep
    working).
 8. **Item objects carry native `fields` and `tags`** wherever an item is
-   printed whole (create, update, show, `item list --full`, starred).
+   printed whole (create, update, show, `item list --full`, starred, move).
 
 `project next` prints a bare array while `project ready` and `project stale`
 print `{count, results}`; both are kept as they are. With `--role`, `ready`
@@ -87,7 +87,7 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad chat show` | envelope | `messages`: message | plus mark (the read-marker outcome) |
 | `pad collection archived` | array | collection |  |
 | `pad collection create` | object |  | the collection |
-| `pad collection delete` | text |  |  |
+| `pad collection delete` | object |  | {slug, archived} |
 | `pad collection list` | array | collection |  |
 | `pad collection restore` | object |  | the collection |
 | `pad collection update` | object |  | the collection |
@@ -125,10 +125,10 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad item history --full` | array | version with content |  |
 | `pad item implemented-by` | envelope | `results`: implementing item | plus item_ref, item_title, count |
 | `pad item implements` | object |  | the link |
-| `pad item import` | text |  |  |
+| `pad item import` | object |  | {ref, slug, warnings}; warnings is [] when there are none |
 | `pad item list` | array | item summary |  |
 | `pad item list --full` | array | item, native fields and tags, with content |  |
-| `pad item move` | text |  |  |
+| `pad item move` | object |  | the moved item, native fields and tags, plus warnings |
 | `pad item note` | object |  |  |
 | `pad item open` | text |  |  |
 | `pad item patch` | object |  | the patch answer with its diff |
@@ -237,7 +237,7 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad remind skip` | object |  |  |
 | `pad remind snooze` | object |  |  |
 | `pad role create` | object |  | the role |
-| `pad role delete` | text |  |  |
+| `pad role delete` | object |  | {status: deleted} |
 | `pad role list` | array | role |  |
 | `pad role park` | object |  |  |
 | `pad role unpark` | object |  |  |
@@ -279,7 +279,7 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad workspace import` | text |  |  |
 | `pad workspace init` | text |  |  |
 | `pad workspace invitations` | envelope | `invitations`: invitation | plus email_verified |
-| `pad workspace invite` | text |  |  |
+| `pad workspace invite` | object |  | the server result: {invited, code, email, role, join_url} |
 | `pad workspace join` | text |  |  |
 | `pad workspace link` | text |  |  |
 | `pad workspace list` | array | {slug, name, updated_at, default} |  |

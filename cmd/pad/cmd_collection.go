@@ -476,6 +476,12 @@ Constraints:
 			if err := client.DeleteCollection(ws, collSlug); err != nil {
 				return err
 			}
+			// TASK-5078: the same {slug, archived} the remote MCP transport
+			// returns. `archived` rather than a status, as item delete does:
+			// the collection is soft-deleted and can be restored.
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]any{"slug": collSlug, "archived": true})
+			}
 			fmt.Printf("Archived collection %s (restore with: pad collection restore %s)\n", collSlug, collSlug)
 			return nil
 		},

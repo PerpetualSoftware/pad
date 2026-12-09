@@ -508,6 +508,7 @@ func (d *HTTPHandlerDispatcher) buildSpecialRoutes() map[string]specialDispatchF
 		"github unlink":       d.dispatchGitHubUnlink,
 		"item decide":         d.dispatchItemDecide,
 		"item import":         d.dispatchItemImport,
+		"collection delete":   d.dispatchCollectionDelete,
 		"item comment-delete": d.dispatchItemCommentDelete,
 		"project ready":       d.dispatchProjectReady,
 		"project stale":       d.dispatchProjectStale,

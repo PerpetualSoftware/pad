@@ -221,6 +221,11 @@ func roleDeleteCmd() *cobra.Command {
 			if err := client.DeleteAgentRole(ws, args[0]); err != nil {
 				return err
 			}
+			// TASK-5078: byte-for-byte what the server and the remote MCP
+			// transport answer.
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]string{"status": "deleted"})
+			}
 			fmt.Printf("Deleted role %s\n", args[0])
 			return nil
 		},
