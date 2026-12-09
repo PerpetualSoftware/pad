@@ -92,7 +92,6 @@ func (f *ExecResourceFetcher) run(ctx context.Context, args []string, limit int6
 		limit = defaultResponseMaxBytes
 	}
 	cmd := exec.CommandContext(ctx, f.Binary, args...)
-	cmd.Env = dispatchChildEnv()
 	stdout, stderr, exceeded, err := runCapped(cmd, limit)
 	if exceeded {
 		return nil, fmt.Errorf("pad %s: output exceeded %d-byte cap", strings.Join(args, " "), limit)
@@ -135,7 +134,6 @@ func (f *ExecBootstrapFetcher) Bootstrap(ctx context.Context, workspace string) 
 	}
 	args := append([]string{"bootstrap", "--workspace", workspace, "--format", "json"}, f.RootArgs...)
 	cmd := exec.CommandContext(ctx, f.Binary, args...)
-	cmd.Env = dispatchChildEnv()
 	stdout, stderr, exceeded, err := runCapped(cmd, defaultResponseMaxBytes)
 	if exceeded {
 		return nil, fmt.Errorf("pad bootstrap: output exceeded %d-byte cap", defaultResponseMaxBytes)

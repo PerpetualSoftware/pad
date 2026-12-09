@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -11,7 +12,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -344,25 +344,54 @@ func (c *Config) PushAutoArm() *bool {
 
 // userConfigPath resolves the user's config.toml path with the SAME
 // precedence Load() uses (PAD_DATA_DIR, then PAD_DB_PATH's directory,
-// overriding), so a strict reader lands on exactly the file Load would.
-func userConfigPath() string {
-	if dir, _, set := envDataDir(); set {
-		return filepath.Join(dir, "config.toml")
+// overriding), so a strict reader lands on exactly the file Load would. It
+// refuses a relative data dir exactly as Load does.
+func userConfigPath() (string, error) {
+	dir, _, set, err := envDataDir()
+	if err != nil {
+		return "", err
+	}
+	if set {
+		return filepath.Join(dir, "config.toml"), nil
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".pad", "config.toml")
+	return filepath.Join(home, ".pad", "config.toml"), nil
 }
+
+// ErrRelativeDataDir is the sentinel every refusal of a relative PAD_DATA_DIR
+// or PAD_DB_PATH matches with errors.Is. A relative value resolves against
+// each process's own working directory, so a CLI and a server started in
+// different directories would silently use different data.
+var ErrRelativeDataDir = errors.New("relative data directory")
+
+// RelativeDataDirError names the variable that made the data dir relative
+// and the value it held.
+type RelativeDataDirError struct {
+	Name  string // PAD_DATA_DIR or PAD_DB_PATH
+	Value string
+}
+
+func (e *RelativeDataDirError) Error() string {
+	msg := fmt.Sprintf("%s must be an absolute path, got %q", e.Name, e.Value)
+	if abs, err := filepath.Abs(e.Value); err == nil {
+		msg += fmt.Sprintf(" (from this directory it would be %s)", abs)
+	}
+	if strings.HasPrefix(e.Value, "~") {
+		msg += " The leading ~ was not expanded by your shell; use $HOME or the full path."
+	}
+	return msg
+}
+
+func (e *RelativeDataDirError) Is(target error) bool { return target == ErrRelativeDataDir }
 
 // envDataDir is the ONE reader of PAD_DATA_DIR and PAD_DB_PATH (Load and
 // userConfigPath both call it): PAD_DATA_DIR sets the data dir and its
 // pad.db; PAD_DB_PATH, applied second, wins, and its directory is the data
 // dir. set is false when neither is set.
 //
-// BUG-4066 phase 1 (decision 4b4cb4ff): a relative value still resolves
-// verbatim, against this process's own cwd, exactly as before. Because a CLI
-// and a server in different directories then use different data, the
-// process warns once (warnRelativeDataDir). Phase 2 (TASK-4072) refuses it.
-func envDataDir() (dataDir, dbPath string, set bool) {
+// A data dir that is not absolute is refused with a *RelativeDataDirError
+// naming the variable it came from.
+func envDataDir() (dataDir, dbPath string, set bool, err error) {
 	var name, value string
 	if v := os.Getenv("PAD_DATA_DIR"); v != "" {
 		dataDir, dbPath, set = v, filepath.Join(v, "pad.db"), true
@@ -375,73 +404,17 @@ func envDataDir() (dataDir, dbPath string, set bool) {
 	// The data dir is what decides the database, the attachments and the key;
 	// an absolute PAD_DB_PATH makes a relative PAD_DATA_DIR irrelevant.
 	if set && !filepath.IsAbs(dataDir) {
-		warnRelativeDataDir(name, value)
+		return "", "", false, &RelativeDataDirError{Name: name, Value: value}
 	}
-	return dataDir, dbPath, set
+	return dataDir, dbPath, set, nil
 }
 
-// InternalNoDataDirWarningEnv, set to "1", silences the relative data-dir
-// warning in a process. It is set ONLY by the MCP stdio dispatcher on the
-// `pad` children it execs per tool call: their stderr is folded into the
-// agent-facing error text, and `pad mcp serve` has already warned once on its
-// own stderr. It is deliberately NOT a user setting and is not documented
-// for users, so the deprecation cannot be silenced before phase 2 (TASK-4072).
-const InternalNoDataDirWarningEnv = "PAD_INTERNAL_NO_DATA_DIR_WARNING"
-
-// WarnOnRelativeDataDir runs the relative data-dir check without loading the
-// config, for a process that never calls Load (`pad mcp serve`).
-func WarnOnRelativeDataDir() {
-	envDataDir()
-}
-
-var (
-	relativeDataDirMu     sync.Mutex
-	relativeDataDirWarned bool
-	// relativeDataDirSink receives the warning; nil writes it to stderr.
-	relativeDataDirSink func(msg string)
-)
-
-// SetRelativeDataDirWarningSink routes the relative data-dir warning: the
-// server sets it so the line goes through slog; a machine-read stream (the
-// plugin monitor's `pad watch --stream`) sets a no-op so nothing reaches it.
-// Call it before the first Load.
-func SetRelativeDataDirWarningSink(fn func(msg string)) {
-	relativeDataDirMu.Lock()
-	defer relativeDataDirMu.Unlock()
-	relativeDataDirSink = fn
-}
-
-// warnRelativeDataDir emits the warning once per process, naming the
-// absolute path this process resolved, however many times config is read.
-func warnRelativeDataDir(name, value string) {
-	relativeDataDirMu.Lock()
-	defer relativeDataDirMu.Unlock()
-	if relativeDataDirWarned {
-		return
-	}
-	relativeDataDirWarned = true
-	if os.Getenv(InternalNoDataDirWarningEnv) == "1" {
-		return
-	}
-	// The data dir is what splits (config, attachments, key), so a relative
-	// PAD_DB_PATH names the directory of the file, not the file.
-	target, what := value, "it"
-	if name == "PAD_DB_PATH" {
-		target, what = filepath.Dir(value), "the data dir"
-	}
-	abs, err := filepath.Abs(target)
-	if err != nil {
-		abs = target
-	}
-	msg := fmt.Sprintf("%s is relative (%s); this process resolves %s to %s. A CLI and a server in different directories will use different data. Set an absolute path; relative values will be refused in a future release.", name, value, what, abs)
-	if strings.HasPrefix(value, "~") {
-		msg += " The leading ~ was not expanded by your shell, so it names a directory literally called ~."
-	}
-	if relativeDataDirSink != nil {
-		relativeDataDirSink(msg)
-		return
-	}
-	fmt.Fprintln(os.Stderr, "Warning: "+msg)
+// CheckDataDir applies Load's data-dir rule without loading the config, for
+// a process that never calls Load (`pad mcp serve`) or must fail before it
+// does.
+func CheckDataDir() error {
+	_, _, _, err := envDataDir()
+	return err
 }
 
 // LoadPushConfigAutoArm reads ONLY the [push] auto_arm value from the
@@ -460,7 +433,10 @@ func warnRelativeDataDir(name, value string) {
 // The last case exists so that a malformed
 // config.toml in a repo that opted into auto_arm cannot arm.
 func LoadPushConfigAutoArm() (*bool, error) {
-	path := userConfigPath()
+	path, err := userConfigPath()
+	if err != nil {
+		return nil, err
+	}
 	if _, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil // genuinely absent — no opinion
@@ -518,7 +494,10 @@ func Load() (*Config, error) {
 	cfg := DefaultConfig()
 
 	// Data-dir overrides affect where config.toml lives, so apply them first.
-	dir, db, dataDirFromEnv := envDataDir()
+	dir, db, dataDirFromEnv, err := envDataDir()
+	if err != nil {
+		return nil, err
+	}
 	if dataDirFromEnv {
 		cfg.DataDir = dir
 		cfg.DBPath = db
@@ -538,8 +517,8 @@ func Load() (*Config, error) {
 
 	// Tighten an existing permissive data dir only when it is Pad's own
 	// default location. A directory named through PAD_DATA_DIR or PAD_DB_PATH
-	// may be shared or not Pad's at all (PAD_DB_PATH=pad.db makes it the
-	// working directory), so it keeps its mode; the database files inside
+	// may be shared or not Pad's at all (PAD_DB_PATH=/srv/pad.db makes it
+	// /srv), so it keeps its mode; the database files inside
 	// are still owner-only (store.New).
 	// A symlinked default dir points somewhere Pad does not own, so neither it
 	// nor the logs dir reached through it is touched.

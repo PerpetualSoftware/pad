@@ -179,9 +179,10 @@ func scriptEnvHazard(env []string, dir string, scope tempScope) error {
 	}
 	port := get("PAD_PORT")
 	if !numeric(port) && relativeDataDir {
-		// BUG-4066: after the capture the script reads config.toml under
-		// <SERVER_CWD>/<dir>, which the guard cannot know before exec.
-		return fmt.Errorf("PAD_PORT is %q and the data dir %q is relative: the script would read the port from the server's cwd, which this guard cannot see", port, get("PAD_DATA_DIR")+get("PAD_DB_PATH"))
+		// The script refuses a relative data dir before it reads config.toml,
+		// but a script that regressed would read the port from a directory
+		// this guard cannot resolve before exec, and could fall back to 7777.
+		return fmt.Errorf("PAD_PORT is %q and the data dir %q is relative: the port would come from a config.toml this guard cannot resolve", port, get("PAD_DATA_DIR")+get("PAD_DB_PATH"))
 	}
 	if !numeric(port) {
 		b, _ := os.ReadFile(filepath.Join(dataDir, "config.toml"))
@@ -263,8 +264,8 @@ func TestHarnessGuard_RefusesAHazardousScriptEnv(t *testing.T) {
 			t.Errorf("PAD_HOST=%q was refused: %v", h, err)
 		}
 	}
-	// A relative data dir with the port left to config.toml: the script reads
-	// it from the server's cwd, which the guard cannot see (BUG-4066).
+	// A relative data dir with the port left to config.toml: the guard cannot
+	// resolve that file before exec, so it refuses (BUG-4066).
 	relHome := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(relHome, "data"), 0o755); err != nil {
 		t.Fatal(err)

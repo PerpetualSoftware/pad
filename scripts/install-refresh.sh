@@ -110,24 +110,9 @@ data_dir() {
 	fi
 }
 
-# anchored_data_dir is data_dir with a RELATIVE value anchored where the
-# restarted server resolves it: config.Load takes the value verbatim, so the
-# server reads it against its own cwd. The restart runs in SERVER_CWD (the cd
-# in section 5) or, before one is captured or when none is, here
-# (BUG-4064 r2 for the log and the pid file; BUG-4066 for the refresh marker
-# and config_value, so every path the script touches is resolved one way).
-anchored_data_dir() {
-	local dir
-	dir="$(data_dir)"
-	case "$dir" in
-	/*) printf '%s' "$dir" ;;
-	*) printf '%s' "${SERVER_CWD:-$PWD}/$dir" ;;
-	esac
-}
-
 # normalize_path collapses "." and ".." segments of an absolute path in pure
 # shell (no realpath -m, which macOS lacks; no arrays, for bash 3.2), so the
-# warning names a clean path for "./x/../data".
+# refusal names a clean path for "./x/../data", as filepath.Abs does.
 normalize_path() {
 	local rest="$1/" seg out=""
 	while [ -n "$rest" ]; do
@@ -142,34 +127,38 @@ normalize_path() {
 	printf '%s' "${out:-/}"
 }
 
-# warn_relative_data_dir prints config.Load's BUG-4066 warning for a relative
-# PAD_DATA_DIR or PAD_DB_PATH (the value still resolves; a future release
-# refuses it, TASK-4072). It names the DATA DIR the server and this refresh
-# actually use (the directory of a PAD_DB_PATH, not the db file), anchored
-# like anchored_data_dir, so it runs once SERVER_CWD is captured (BUG-4066
-# r1), and still before the marker or the stop.
-warn_relative_data_dir() {
-	local name value dir what base
+# refuse_relative_data_dir applies config.Load's rule: the data dir must be
+# absolute. PAD_DB_PATH wins over PAD_DATA_DIR, so an absolute PAD_DB_PATH
+# makes PAD_DATA_DIR moot, and a relative one is refused naming PAD_DB_PATH.
+# The message is config.Load's. It runs before anything reads config.toml or
+# touches a server, and again once the running server's settings are
+# captured (they replace PAD_DB_PATH and PAD_DATA_DIR), so a server started
+# with a relative value is not stopped only to fail its restart. $1 says
+# where the value came from: "caller" or "server".
+refuse_relative_data_dir() {
+	local name value msg
 	if [ -n "${PAD_DB_PATH:-}" ]; then
-		name=PAD_DB_PATH value="$PAD_DB_PATH" dir="$(dirname "$PAD_DB_PATH")" what="the data dir"
+		name=PAD_DB_PATH value="$PAD_DB_PATH"
 	elif [ -n "${PAD_DATA_DIR:-}" ]; then
-		name=PAD_DATA_DIR value="$PAD_DATA_DIR" dir="$PAD_DATA_DIR" what="it"
+		name=PAD_DATA_DIR value="$PAD_DATA_DIR"
 	else
 		return 0
 	fi
-	case "$dir" in /*) return 0 ;; esac
-	base="${SERVER_CWD:-$PWD}"
-	# ONE line, like config.Load's: phase 1's contract is one warning per
-	# process, so the shell's-directory note and the ~ hint ride in it
-	# (BUG-4066 r4 item 1).
-	local msg resolved
-	resolved="$(normalize_path "$base/$dir")"
-	if [ -n "${SERVER_CWD:-}" ] && [ "$SERVER_CWD" != "$PWD" ]; then
-		resolved="$resolved (the server's directory; from this shell's directory it would be $(normalize_path "$PWD/$dir"))"
+	case "$value" in /*) return 0 ;; esac
+	# A value adopted from the running server resolved against that server's
+	# directory, so that is the path to name (the data it is using now).
+	if [ "${1:-caller}" = server ] && [ -n "${SERVER_CWD:-}" ]; then
+		msg="$name must be an absolute path, got \"$value\" (the running server resolves it to $(normalize_path "$SERVER_CWD/$value"))"
+	else
+		msg="$name must be an absolute path, got \"$value\" (from this directory it would be $(normalize_path "$PWD/$value"))"
 	fi
-	msg="Warning: $name is relative ($value); this process resolves $what to $resolved. A CLI and a server in different directories will use different data. Set an absolute path; relative values will be refused in a future release."
-	case "$value" in "~"*) msg="$msg The leading ~ was not expanded by your shell, so it names a directory literally called ~." ;; esac
-	echo "$msg" >&2
+	case "$value" in "~"*) msg="$msg The leading ~ was not expanded by your shell; use \$HOME or the full path." ;; esac
+	if [ "${1:-caller}" = server ]; then
+		msg="$msg
+  The running server (pid $TARGET_PID) was started with it: restart that server with an absolute $name, then refresh."
+	fi
+	die "$msg
+  Nothing was stopped or installed; the running server is untouched."
 }
 
 # config_value prints a top-level key from the pad config file, or nothing.
@@ -185,7 +174,7 @@ warn_relative_data_dir() {
 # closing it is a grep and the cost of leaving it is a permanent false alarm.
 config_value() {
 	local key="$1" path
-	path="$(anchored_data_dir)/config.toml"
+	path="$(data_dir)/config.toml"
 	[ -r "$path" ] || return 1
 	# Strip an inline comment before taking the value: `port = 8080 # dev`
 	# is valid TOML and the Go parser accepts it, so a regex that swallows
@@ -267,6 +256,10 @@ commit_matches() {
 	# saying so is the whole point of this unit.
 	return 1
 }
+
+# A relative data dir is refused before anything below reads config.toml,
+# lists a server or stops one.
+refuse_relative_data_dir caller
 
 # --- 1. Capture the running server's argv BEFORE anything is killed ---------
 #
@@ -671,9 +664,9 @@ if [ -n "$TARGET_PID" ]; then
 	# directory whose NAME ends in one is not captured exactly.
 	note "captured server cwd: $SERVER_CWD"
 fi
-# BUG-4066: after the capture, so the warning names the anchored path; still
-# before the marker and the stop.
-warn_relative_data_dir
+# The captured server settings replaced PAD_DB_PATH and PAD_DATA_DIR above;
+# the same rule, still before staging, the marker and the stop.
+refuse_relative_data_dir server
 
 # --- 2. SNAPSHOT the artifact, then check the snapshot ------------------------
 #
@@ -759,14 +752,7 @@ PORT="${PORT:-7777}"
 # parent (a fresh HOME), a read-only mount, a file another user owns (for a
 # non-root caller) or a directory in its place all refuse now, with the
 # running server untouched.
-#
-# A RELATIVE data dir is anchored where the restarted server will resolve it
-# (BUG-4064 r2). config.Load takes PAD_DATA_DIR verbatim, or PAD_DB_PATH's
-# dirname, with no filepath.Abs (config.go), so the server resolves it against
-# its own cwd. The restart runs in SERVER_CWD (the cd in section 5) or, when
-# none was captured, here. Proving the file relative to THIS cwd instead
-# would check one file and then open another after the stop.
-DATA_DIR="$(anchored_data_dir)"
+DATA_DIR="$(data_dir)"
 LOG_FILE="$DATA_DIR/logs/server.log"
 mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null &&
 	{ : >>"$LOG_FILE"; } 2>/dev/null ||
@@ -794,8 +780,6 @@ LEGACY_LOG="$HOME/.pad/server.log"
 # waiting CLI returns the moment the server answers; the deadline only
 # decides how long a CLI waits on a refresh that is failing, after which it
 # errors naming this pid rather than spawning.
-# Anchored like the log (BUG-4066): written here and removed by cleanup()
-# after the cd into SERVER_CWD, so both must name the same file.
 REFRESH_MARKER="$DATA_DIR/refresh.lock"
 MARKER_WRITTEN=""
 probe_budget="$PROBE_TIMEOUT"
@@ -872,7 +856,7 @@ mv -f "$STAGED" "$INSTALLED" || die "could not move the staged binary into $INST
 STAGED=""
 # cfg.PIDFile() is <data dir>/pad.pid (config.go), claimed by `pad server
 # start` (cmd/pad/cmd_server.go); not $HOME/.pad under PAD_DATA_DIR (BUG-4064).
-# DATA_DIR is section 2a's, anchored like the log.
+# DATA_DIR is section 2a's.
 #
 # The file is removed only when it is provably not someone else's (BUG-4068):
 # it names the pid this refresh stopped, or a pid that is provably DEAD. It is

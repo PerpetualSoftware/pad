@@ -86,7 +86,7 @@ All configuration is via environment variables or a config file (`~/.pad/config.
 | `PAD_PORT` | `7777` | Listen port |
 | `PAD_URL` | — | Public-facing base URL (e.g., `https://pad.example.com`). Used for invitation, password-reset, and share-link emails, and as the public origin for [MCP](#mcp-for-agents-self-hosted). **Required when `PAD_HOST=0.0.0.0`** — otherwise emailed links point at `http://0.0.0.0:port` and are unreachable to recipients. |
 | `PUBLIC_URL` | — | Alternative to `PAD_URL` using the generic env-var convention. Server-side only — does not affect CLI mode, does not influence the CLI's API endpoint, and is not persisted to `config.toml`. Precedence: `PAD_URL` > `PUBLIC_URL` > constructed `http://host:port`. |
-| `PAD_DATA_DIR` | `~/.pad` | Data directory for SQLite DB, logs, and config. Must be absolute: a relative value is deprecated and warns (it resolves against each process's own directory, so a CLI and a server started in different places use different data), and a future release refuses it |
+| `PAD_DATA_DIR` | `~/.pad` | Data directory for SQLite DB, logs, and config. Must be an absolute path; a relative value is refused at startup with an error naming the variable. When `PAD_DB_PATH` is also set, it wins, and an absolute `PAD_DB_PATH` makes this value moot |
 | `PAD_LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 | `PAD_MODE` | `local` | Mode: `local`, `remote`, `cloud` |
 | `PAD_EXPORT_METADATA_MAX_BYTES` | `104857600` (100 MiB) | Shared maximum size in bytes for workspace export metadata (`pad-export.json` and `attachments/manifest.json`) on both export and import (plain JSON and tar.gz bundles). Exports exceeding this limit refuse with `422 export_too_large` before streaming; imports exceeding it refuse with `413 bundle_too_large`. |
@@ -107,7 +107,7 @@ The grace also sets the attachment restore window: a delete can be undone (`pad 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PAD_DB_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
-| `PAD_DB_PATH` | `~/.pad/pad.db` | SQLite database path (ignored when using PostgreSQL). Its directory is the data dir, so it must be absolute too: a relative value is deprecated and warns |
+| `PAD_DB_PATH` | `~/.pad/pad.db` | SQLite database path (ignored when using PostgreSQL). Its directory is the data dir. Must be an absolute path; a relative value is refused at startup with an error naming the variable |
 | `PAD_DATABASE_URL` | — | PostgreSQL connection string (required when `PAD_DB_DRIVER=postgres`) |
 | `PAD_DB_STATEMENT_TIMEOUT` | `30s` | Postgres only. Longest any one statement may run on the request path (the slowest measured legitimate statement is 0.18 s). Past it the request fails `503 database_busy` and the statement is rolled back. `0` or `off` removes the bound. Migrations, startup backfills and CLI database commands are never bound, and workspace purge, import and the attachment remap raise it for their own transaction |
 | `PAD_DB_LOCK_TIMEOUT` | `10s` | Postgres only. Longest a statement may wait for a lock. `0` or `off` removes the bound |
