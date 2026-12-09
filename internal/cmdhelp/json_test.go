@@ -685,3 +685,42 @@ func keys(m interface{}) []string {
 	}
 	return nil
 }
+
+// A command annotated with a JSON schema ref advertises it under
+// stdout.json_schema_ref, and the fragments passed in Options.Schemas land
+// in the document's schemas map.
+func TestBuild_StdoutJSONSchemaRefFromAnnotation(t *testing.T) {
+	root := buildSyntheticTree()
+	var create *cobra.Command
+	for _, c := range root.Commands() {
+		if c.Name() == "item" {
+			for _, sub := range c.Commands() {
+				if sub.Name() == "create" {
+					create = sub
+				}
+			}
+		}
+	}
+	if create == nil {
+		t.Fatal("synthetic tree has no item create")
+	}
+	create.Annotations = map[string]string{AnnotationJSONSchemaRef: "#/schemas/item.create"}
+	frag := json.RawMessage(`{"type":"object"}`)
+	doc := Build(root, root, Options{MaxDepth: -1, Schemas: map[string]json.RawMessage{"item.create": frag}})
+
+	got := doc.Commands["item create"].Stdout
+	if got == nil || got.JSONSchemaRef != "#/schemas/item.create" {
+		t.Fatalf("item create stdout = %+v, want json_schema_ref #/schemas/item.create", got)
+	}
+	if doc.Commands["item update"].Stdout != nil {
+		t.Fatalf("an unannotated command must carry no stdout block, got %+v", doc.Commands["item update"].Stdout)
+	}
+	if string(doc.Schemas["item.create"]) != string(frag) {
+		t.Fatalf("schemas[item.create] = %s, want %s", doc.Schemas["item.create"], frag)
+	}
+
+	// Without Options.Schemas the document carries no schemas key.
+	if plain := Build(root, root, Options{MaxDepth: -1}); plain.Schemas != nil {
+		t.Fatalf("schemas without Options.Schemas = %v, want nil", plain.Schemas)
+	}
+}
