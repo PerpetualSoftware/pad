@@ -264,6 +264,7 @@ var pinnedAllowedGlobalRoutes = map[string]bool{
 	"GET /api/v1/server/identity":                      true,
 	"GET /api/v1/templates":                            true,
 	"GET /api/v1/workspaces":                           true,
+	"POST /api/v1/credentials/revoke":                  true, // public: the posted key is the authority, reads nothing of the caller (TASK-3868)
 	"POST /api/v1/agent-signup":                        true, // public: mints a new account, takes no authority from the caller (TASK-4930)
 	"POST /api/v1/auth/2fa/login-verify":               true,
 	"POST /api/v1/auth/bootstrap":                      true,

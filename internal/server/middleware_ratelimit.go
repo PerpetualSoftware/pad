@@ -140,6 +140,18 @@ func (rl *ipRateLimiter) allow(key string) bool {
 	return rl.limiterLocked(key).Allow()
 }
 
+// allowN is allow for n tokens at once: the request may proceed only if the
+// bucket holds all n, and a refusal charges none of them. n <= 0 charges
+// nothing and is allowed.
+func (rl *ipRateLimiter) allowN(key string, n int) bool {
+	if n <= 0 {
+		return true
+	}
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return rl.limiterLocked(key).AllowN(time.Now(), n)
+}
+
 // getLimiter returns key's bucket, creating it if absent, without
 // charging it. Tests read a bucket through it; production code charges
 // through allow instead.
@@ -470,6 +482,17 @@ type RateLimiters struct {
 	// the parent's session id and charged in the handler, once the parent is
 	// known.
 	WebViewSession *ipRateLimiter
+
+	// CredentialRevokeAddr caps POST /api/v1/credentials/revoke per address:
+	// 10/min, burst 10 (TASK-3868). Charged before the body is read. A pad_
+	// key is 256 random bits, so this and CredentialRevokeKeys bound load and
+	// owner mail, not guessing.
+	CredentialRevokeAddr *ipRateLimiter
+	// CredentialRevokeKeys caps the keys one address may report: 100 an hour,
+	// burst 100, charged for the whole batch (its distinct keys) once it has
+	// validated and before any key is looked up. A refused batch revokes
+	// nothing. Retention 2 h covers the 1 h refill window.
+	CredentialRevokeKeys *ipRateLimiter
 }
 
 // NewRateLimiters creates rate limiters with sensible defaults.
@@ -704,6 +727,15 @@ func NewRateLimiters() *RateLimiters {
 			Rate:  rate.Limit(0.1),
 			Burst: 30,
 		}),
+		CredentialRevokeAddr: newIPRateLimiter(rateLimitConfig{
+			Rate:  rate.Limit(10.0 / 60.0),
+			Burst: 10,
+		}),
+		CredentialRevokeKeys: newIPRateLimiter(rateLimitConfig{
+			Rate:      rate.Limit(100.0 / 3600.0),
+			Burst:     100,
+			Retention: 2 * time.Hour,
+		}),
 	}
 }
 
@@ -757,6 +789,8 @@ func (rls *RateLimiters) Stop() {
 		rls.AppRedeemAddr,
 		rls.AppRedeemInstall,
 		rls.WebViewSession,
+		rls.CredentialRevokeAddr,
+		rls.CredentialRevokeKeys,
 	} {
 		rl.Stop() // nil-safe via the receiver guard in (*ipRateLimiter).Stop
 	}
