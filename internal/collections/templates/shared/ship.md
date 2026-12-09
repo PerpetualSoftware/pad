@@ -241,8 +241,8 @@ criteria (the brief from step 2 shows them), and the task body names AC-N
 ids. Otherwise skip it silently.
 
 Record a `pass` for the AC-N ids the task body names — only those, never
-others and never invented ones — on the item that carries the criteria
-(the spec or plan, not the task), at the merge SHA. Take the merge SHA and
+others and never invented ones — on the item those ids belong to (the
+spec or plan the PR cites in step 8, not the task), at the merge SHA. Take the merge SHA and
 the PR URL from the merged PR:
 
 ```bash
