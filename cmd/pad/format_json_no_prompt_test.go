@@ -191,3 +191,47 @@ func TestFormatJSONNoPrompt_AuthSetup(t *testing.T) {
 		})
 	}
 }
+
+// pad auth 2fa setup and disable prompt a person for a code or password and
+// have no JSON output, so --format json is refused before any server contact.
+func TestFormatJSONNoPrompt_AuthTwoFactor(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "setup", args: []string{"auth", "2fa", "setup", "--format", "json"}},
+		{name: "disable", args: []string{"auth", "2fa", "disable", "--format", "json"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runFormatJSONNoPromptChild(t, tc.args...)
+			if r.code == 0 {
+				t.Fatalf("exit 0; want non-zero\nstdout:\n%s\nstderr:\n%s", r.stdout, r.stderr)
+			}
+			if r.stdout != "" {
+				t.Fatalf("stdout is not empty:\n%q\nstderr:\n%s", r.stdout, r.stderr)
+			}
+			if !strings.Contains(r.stderr, "has no --format json output") {
+				t.Fatalf("stderr lacks expected json refusal:\n%s", r.stderr)
+			}
+		})
+	}
+}
+
+func TestFormatJSONNoPrompt_AuthTwoFactorTableControl(t *testing.T) {
+	cases := []struct {
+		name string
+		args []string
+	}{
+		{name: "setup", args: []string{"auth", "2fa", "setup", "--format", "table"}},
+		{name: "disable", args: []string{"auth", "2fa", "disable", "--format", "table"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runFormatJSONNoPromptChild(t, tc.args...)
+			if strings.Contains(r.stderr, "has no --format json output") {
+				t.Fatalf("table run was refused as json (exit %d)\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+			}
+		})
+	}
+}
