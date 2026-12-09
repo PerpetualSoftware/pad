@@ -1146,6 +1146,42 @@ func (c *Client) GetItemContext(wsSlug, itemSlug, intent, role string, budget in
 	return result, c.get(path, &result)
 }
 
+// --- Verifications (TASK-3617, TASK-3964) ---
+
+// VerificationResult is one verdict in a VerificationWrite.
+type VerificationResult struct {
+	Criterion   string `json:"criterion"`
+	Verdict     string `json:"verdict"`
+	Evidence    string `json:"evidence,omitempty"`
+	EvidenceURL string `json:"evidence_url,omitempty"`
+}
+
+// VerificationWrite is the body of POST /items/{ref}/verifications.
+type VerificationWrite struct {
+	RunID        string               `json:"run_id,omitempty"`
+	CodeRevision string               `json:"code_revision,omitempty"`
+	Via          string               `json:"via,omitempty"`
+	Results      []VerificationResult `json:"results"`
+}
+
+// ListItemVerifications returns GET /items/{ref}/verifications as the
+// server's JSON: the latest verdict per criterion, or the history with all.
+func (c *Client) ListItemVerifications(wsSlug, itemSlug string, all bool) (json.RawMessage, error) {
+	path := "/workspaces/" + url.PathEscape(wsSlug) + "/items/" + url.PathEscape(itemSlug) + "/verifications"
+	if all {
+		path += "?all=1"
+	}
+	var result json.RawMessage
+	return result, c.get(path, &result)
+}
+
+// CreateItemVerifications records one batch of verdicts and returns the
+// server's JSON answer.
+func (c *Client) CreateItemVerifications(wsSlug, itemSlug string, input VerificationWrite) (json.RawMessage, error) {
+	var result json.RawMessage
+	return result, c.post("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemSlug)+"/verifications", input, &result)
+}
+
 // --- Links ---
 
 func (c *Client) GetItemLinks(wsSlug, itemSlug string) ([]models.ItemLink, error) {
