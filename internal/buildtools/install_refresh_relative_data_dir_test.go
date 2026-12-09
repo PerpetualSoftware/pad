@@ -17,6 +17,7 @@ import (
 // caller's environment or only in the running server's, which the script
 // captures and adopts before the stop.
 func TestInstallRefresh_RefusesARelativeDataDirBeforeStopping(t *testing.T) {
+	requireScriptDeps(t)
 	for _, tc := range []struct {
 		name       string
 		varName    string
@@ -29,7 +30,6 @@ func TestInstallRefresh_RefusesARelativeDataDirBeforeStopping(t *testing.T) {
 		{"server PAD_DB_PATH", "PAD_DB_PATH", "db/pad.db", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			requireScriptDeps(t)
 			if tc.serverOnly {
 				if _, err := os.Stat("/proc/self/environ"); err != nil {
 					t.Skip("the server environment is captured from /proc")
