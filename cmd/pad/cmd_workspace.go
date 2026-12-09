@@ -273,6 +273,12 @@ func joinCmd() *cobra.Command {
 			if err := client.PostRaw("/invitations/"+url.PathEscape(code)+"/accept", nil, &result); err != nil {
 				return fmt.Errorf("failed to accept invitation: %w", err)
 			}
+			if formatFlag == "json" {
+				if result == nil {
+					result = map[string]interface{}{}
+				}
+				return cli.PrintJSON(result)
+			}
 
 			green := color.New(color.FgGreen).SprintFunc()
 			role, _ := result["role"].(string)
@@ -327,10 +333,18 @@ func acceptInvitationCmd() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, _ := getClient()
-			role, slug, err := client.AcceptMyInvitation(args[0])
+			result, err := client.AcceptMyInvitation(args[0])
 			if err != nil {
 				return fmt.Errorf("failed to accept invitation: %w", err)
 			}
+			if formatFlag == "json" {
+				if result == nil {
+					result = map[string]any{}
+				}
+				return cli.PrintJSON(result)
+			}
+			role, _ := result["role"].(string)
+			slug, _ := result["workspace_slug"].(string)
 			green := color.New(color.FgGreen).SprintFunc()
 			fmt.Printf("%s Joined %s as %s\n", green("✓"), slug, role)
 			return nil
@@ -348,6 +362,9 @@ func declineInvitationCmd() *cobra.Command {
 			client, _ := getClient()
 			if err := client.DeclineMyInvitation(args[0]); err != nil {
 				return fmt.Errorf("failed to decline invitation: %w", err)
+			}
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]any{"id": args[0], "declined": true})
 			}
 			fmt.Println("Invitation declined.")
 			return nil
@@ -633,7 +650,7 @@ a workspace in one step.`,
 				}
 			}()
 
-			// Handle --list-templates
+			// Handle --list-templates (text under every format)
 			if listTemplates {
 				fmt.Println("Available templates:")
 				fmt.Println()
@@ -659,6 +676,9 @@ a workspace in one step.`,
 			}
 			client := cli.NewClientFromURL(cfg.BaseURL())
 			cwd, _ := os.Getwd()
+			// --format json never prompts: a JSON caller is a script.
+			jsonOut := formatFlag == "json"
+			interactive := canPromptForConfig() && !jsonOut
 
 			// Ensure the user is authenticated before proceeding
 			session, err := client.CheckSession()
@@ -679,7 +699,7 @@ a workspace in one step.`,
 				// first-run setup — without it, a non-interactive caller
 				// (script, CI, headless agent) blocks on a wait nobody can
 				// complete instead of failing fast with an actionable hint.
-				if !canPromptForConfig() {
+				if !interactive {
 					printSetupRequiredHint(cfg)
 					// Deliberately NOT suggesting `pad init` here even
 					// though it accepts the same headless flags: pad init
@@ -712,7 +732,7 @@ a workspace in one step.`,
 				// BUG-2538: same fast-fail gate for the plain "not logged
 				// in" case — a non-interactive caller can't complete the
 				// browser handoff doBrowserLogin waits on.
-				if !canPromptForConfig() {
+				if !interactive {
 					// Unlike the SetupRequired branch above, `pad init
 					// --email/--name/--password` is NOT a working
 					// alternative here: those headless flags only bootstrap
@@ -750,16 +770,45 @@ a workspace in one step.`,
 				fmt.Fprintf(os.Stderr, "Note: --workspace %q overrides positional name %q.\n", workspaceFlag, args[0])
 			}
 
-			ws, newlyCreated, createdTemplate, err := ensureWorkspace(client, cfg, cwd, name, workspaceFlag, templateFlag)
+			var out io.Writer = os.Stdout
+			tmpl := templateFlag
+			if jsonOut {
+				out = io.Discard
+				// Never the interactive template picker.
+				if tmpl == "" {
+					tmpl = defaultTemplateName
+				}
+			}
+			linkedBefore, _ := cli.DetectWorkspace("")
+			ws, newlyCreated, createdTemplate, err := ensureWorkspace(out, client, cfg, cwd, name, workspaceFlag, tmpl)
 			if err != nil {
 				return err
 			}
 
-			if !newlyCreated && ws != nil {
+			if !newlyCreated && ws != nil && !jsonOut {
 				fmt.Printf("Already linked to workspace %q (slug: %s)\n", ws.Name, ws.Slug)
 			}
 
-			offerSkillInstall()
+			skills := offerSkillInstallTo(out, interactive)
+
+			if jsonOut {
+				alreadyLinked := ws != nil && !newlyCreated && linkedBefore != "" && linkedBefore == ws.Slug
+				result := map[string]any{
+					"created":          newlyCreated,
+					"already_linked":   alreadyLinked,
+					"skills_installed": skills,
+				}
+				if ws != nil {
+					result["slug"], result["name"] = ws.Slug, ws.Name
+				}
+				if newlyCreated {
+					result["template"] = createdTemplate
+				}
+				if !alreadyLinked {
+					result["path"] = filepath.Join(cwd, ".pad.toml")
+				}
+				return cli.PrintJSON(result)
+			}
 
 			if newlyCreated {
 				printOnboardingHints(cfg, createdTemplate)
@@ -805,6 +854,8 @@ Use 'pad workspace list' to see available workspaces.`,
 			// would drop the URL when relinking inside an existing
 			// remote-pinned directory whose global config is local.
 			targetURL := padTomlURLFor(cfg)
+			// --format json never prompts: a JSON caller is a script.
+			jsonOut := formatFlag == "json"
 
 			// Already linked only when the existing link names a workspace
 			// this server has AND already points at this server. A link
@@ -816,6 +867,12 @@ Use 'pad workspace list' to see available workspaces.`,
 			if existing != nil && existing.Workspace != "" && sameServerURL(existing.URL, targetURL) {
 				ws, err := client.GetWorkspace(existing.Workspace)
 				if err == nil && ws != nil {
+					if jsonOut {
+						return cli.PrintJSON(map[string]any{
+							"slug": ws.Slug, "name": ws.Name, "already_linked": true, "server": targetURL,
+							"skills_installed": offerSkillInstallTo(io.Discard, false),
+						})
+					}
 					fmt.Printf("Already linked to workspace %q (slug: %s)\n", ws.Name, ws.Slug)
 					offerSkillInstall()
 					return nil
@@ -846,6 +903,14 @@ Use 'pad workspace list' to see available workspaces.`,
 
 			if err := cli.WriteWorkspaceLink(cwd, ws.Slug, targetURL); err != nil {
 				return fmt.Errorf("write .pad.toml: %w", err)
+			}
+
+			if jsonOut {
+				return cli.PrintJSON(map[string]any{
+					"slug": ws.Slug, "name": ws.Name, "already_linked": false, "server": targetURL,
+					"path":             filepath.Join(cwd, ".pad.toml"),
+					"skills_installed": offerSkillInstallTo(io.Discard, false),
+				})
 			}
 
 			fmt.Printf("Linked to workspace %q (slug: %s)\n", ws.Name, ws.Slug)
@@ -894,7 +959,21 @@ func displayServerURL(u string) string {
 	return u
 }
 
+// skillWrite is one /pad skill file written: the tool and where.
+type skillWrite struct {
+	Tool string `json:"tool"`
+	Path string `json:"path"`
+}
+
 func offerSkillInstall() {
+	offerSkillInstallTo(os.Stdout, canPromptForConfig())
+}
+
+// offerSkillInstallTo installs the /pad skill for the detected tools, asking
+// first when interactive, and prints what it did to out. It returns the skill
+// files it wrote, [] when none.
+func offerSkillInstallTo(out io.Writer, interactive bool) []skillWrite {
+	wrote := []skillWrite{}
 	// Detect tools and install for all detected ones
 	detected := cli.DetectTools()
 
@@ -913,7 +992,7 @@ func offerSkillInstall() {
 	// below (TASK-3488), but only when Claude Code was actually DETECTED,
 	// not merely added to the install set above.
 	if hasClaude {
-		defer printClaudePluginHint(os.Stdout)
+		defer printClaudePluginHint(out)
 	}
 
 	// Installed tools go through the same door as pad init (BUG-3466): pad's own
@@ -932,12 +1011,14 @@ func offerSkillInstall() {
 		}
 		if !res.Wrote {
 			recordInstallation(tool.Name, res.Path)
+		} else {
+			wrote = append(wrote, skillWrite{tool.Name, res.Path})
 		}
 	}
 
 	if allInstalled && len(detected) > 0 {
-		fmt.Printf("\n/pad skill is installed for %d tool(s).\n", len(detected))
-		return
+		fmt.Fprintf(out, "\n/pad skill is installed for %d tool(s).\n", len(detected))
+		return wrote
 	}
 
 	// BUG-2577: gate on canPromptForConfig() (stdin AND stdout are
@@ -949,9 +1030,9 @@ func offerSkillInstall() {
 	// to a pty but nothing driving it still reads as promptable and
 	// will see the question text. That case can't be distinguished from
 	// a real interactive terminal by any check available here.
-	if !canPromptForConfig() {
+	if !interactive {
 		// Non-interactive: silently install for all detected tools
-		fmt.Println()
+		fmt.Fprintln(out)
 		for _, tool := range detected {
 			if cli.ToolInstalled(tool) {
 				continue
@@ -960,33 +1041,34 @@ func offerSkillInstall() {
 			if err != nil || !res.Wrote {
 				continue
 			}
-			fmt.Printf("Installed /pad skill for %s → %s\n", tool.Label, res.Path)
+			wrote = append(wrote, skillWrite{tool.Name, res.Path})
+			fmt.Fprintf(out, "Installed /pad skill for %s → %s\n", tool.Label, res.Path)
 		}
-		return
+		return wrote
 	}
 
-	fmt.Println()
+	fmt.Fprintln(out)
 	if len(detected) == 1 {
-		fmt.Printf("Install /pad skill for %s? (Y/n): ", detected[0].Label)
+		fmt.Fprintf(out, "Install /pad skill for %s? (Y/n): ", detected[0].Label)
 	} else {
-		fmt.Println("Detected AI coding tools:")
+		fmt.Fprintln(out, "Detected AI coding tools:")
 		for _, tool := range detected {
 			installed := ""
 			if cli.ToolInstalled(tool) {
 				installed = " (installed)"
 			}
-			fmt.Printf("  • %s%s\n", tool.Label, installed)
+			fmt.Fprintf(out, "  • %s%s\n", tool.Label, installed)
 		}
-		fmt.Printf("\nInstall /pad skill for all? (Y/n): ")
+		fmt.Fprintf(out, "\nInstall /pad skill for all? (Y/n): ")
 	}
 
 	choice := readChoice()
 	if choice == "n" || choice == "N" {
-		fmt.Println("Skipped. Run 'pad agent install' later.")
-		return
+		fmt.Fprintln(out, "Skipped. Run 'pad agent install' later.")
+		return wrote
 	}
 
-	fmt.Println()
+	fmt.Fprintln(out)
 	for _, tool := range detected {
 		if cli.ToolInstalled(tool) {
 			// Already installed — just ensure it's tracked in the registry
@@ -1004,9 +1086,11 @@ func offerSkillInstall() {
 		if !res.Wrote {
 			continue
 		}
-		color.New(color.FgGreen).Printf("  ✓ %s", tool.Label)
-		fmt.Printf(" → %s\n", color.New(color.Faint).Sprint(res.Path))
+		wrote = append(wrote, skillWrite{tool.Name, res.Path})
+		color.New(color.FgGreen).Fprintf(out, "  ✓ %s", tool.Label)
+		fmt.Fprintf(out, " → %s\n", color.New(color.Faint).Sprint(res.Path))
 	}
+	return wrote
 }
 
 // claudePluginCommands are what a Claude Code user types to install the pad
@@ -1186,6 +1270,9 @@ func switchCmd() *cobra.Command {
 			// the URL we write into the new .pad.toml.
 			if err := cli.WriteWorkspaceLink(cwd, ws.Slug, padTomlURLFor(cfg)); err != nil {
 				return err
+			}
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]any{"slug": ws.Slug, "name": ws.Name, "path": filepath.Join(cwd, ".pad.toml")})
 			}
 			fmt.Printf("Switched to workspace %q\n", ws.Name)
 			return nil
@@ -1405,6 +1492,9 @@ Format is detected by file extension. Override workspace name with --name.`,
 					return fmt.Errorf("import: %w", werr)
 				}
 				if resolved != nil {
+					if formatFlag == "json" {
+						return cli.PrintJSON(importLostAnswerJSON(resolved.status))
+					}
 					fmt.Printf("Imported workspace %q (slug: %s)\n", resolved.status.WorkspaceName, resolved.status.WorkspaceSlug)
 					fmt.Println("  The server's answer was lost on the way back; it reported the import complete. Nothing needs re-running.")
 					return nil
@@ -1416,6 +1506,14 @@ Format is detected by file extension. Override workspace name with --name.`,
 					return fmt.Errorf("import: %w", err)
 				}
 				header = h
+			}
+
+			if formatFlag == "json" {
+				result, err := importJSONResult(ws, header, repairNUL)
+				if err != nil {
+					return err
+				}
+				return cli.PrintJSON(result)
 			}
 
 			fmt.Printf("Imported workspace %q (slug: %s)\n", ws.Name, ws.Slug)
@@ -1675,4 +1773,49 @@ func repairedNULCount(header http.Header) string {
 		return "unknown (this server does not report the count; it may predate --repair-nul)"
 	}
 	return v
+}
+
+// importJSONResult is `pad workspace import --format json`: the workspace the
+// server answered with, dropped_unique_values and dropped_schedules as [] when
+// none, stale_bodies when the server reports any, and, with --repair-nul,
+// nul_repaired (null when the server does not report the count).
+func importJSONResult(ws importedWorkspace, header http.Header, repairNUL bool) (map[string]any, error) {
+	raw, err := json.Marshal(ws)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	// Both are omitempty on the wire type, so an empty list is absent here.
+	for _, k := range []string{"dropped_unique_values", "dropped_schedules"} {
+		if _, ok := out[k]; !ok {
+			out[k] = []any{}
+		}
+	}
+	if n := staleBodyImportCount(header); n != "" {
+		v, _ := strconv.ParseInt(n, 10, 64)
+		out["stale_bodies"] = v
+	}
+	if repairNUL {
+		out["nul_repaired"] = nil
+		if header != nil {
+			if v, err := strconv.ParseInt(header.Get(server.NULRepairHeader), 10, 64); err == nil && v >= 0 {
+				out["nul_repaired"] = v
+			}
+		}
+	}
+	return out, nil
+}
+
+// importLostAnswerJSON is the import's JSON when its answer was lost on the
+// way back and the server reported it complete.
+func importLostAnswerJSON(st *cli.ImportStatus) map[string]any {
+	return map[string]any{
+		"slug":           st.WorkspaceSlug,
+		"name":           st.WorkspaceName,
+		"owner_username": st.OwnerUsername,
+		"answer_lost":    true,
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -335,7 +336,7 @@ your current status.`,
 				fmt.Fprintf(os.Stderr, "Note: --workspace %q overrides positional name %q.\n", workspaceFlag, args[0])
 			}
 
-			ws, newlyCreated, createdTemplate, err := ensureWorkspace(client, cfg, cwd, wsName, workspaceFlag, templateFlag)
+			ws, newlyCreated, createdTemplate, err := ensureWorkspace(os.Stdout, client, cfg, cwd, wsName, workspaceFlag, templateFlag)
 			if err != nil {
 				return err
 			}
@@ -404,7 +405,7 @@ func padTomlURLFor(cfg *config.Config) string {
 // ONLY attach to a workspace with that exact slug — never silently fall
 // through to "create a new workspace named after the slug." This is the
 // keystone behavior for the web-first onboarding flow (IDEA-750/PLAN-859).
-func ensureWorkspace(client *cli.Client, cfg *config.Config, cwd, name, wsSlug, templateFlag string) (*models.Workspace, bool, string, error) {
+func ensureWorkspace(out io.Writer, client *cli.Client, cfg *config.Config, cwd, name, wsSlug, templateFlag string) (*models.Workspace, bool, string, error) {
 	green := color.New(color.FgGreen)
 	bold := color.New(color.Bold)
 	dim := color.New(color.Faint)
@@ -445,8 +446,8 @@ func ensureWorkspace(client *cli.Client, cfg *config.Config, cwd, name, wsSlug, 
 		if err := cli.WriteWorkspaceLink(cwd, ws.Slug, padTomlURLFor(cfg)); err != nil {
 			return nil, false, "", fmt.Errorf("write .pad.toml: %w", err)
 		}
-		green.Print("✓ ")
-		fmt.Printf("Linked to existing workspace %s %s\n",
+		green.Fprint(out, "✓ ")
+		fmt.Fprintf(out, "Linked to existing workspace %s %s\n",
 			bold.Sprint(ws.Name),
 			dim.Sprintf("(slug: %s)", ws.Slug))
 		return ws, false, "", nil
@@ -477,8 +478,8 @@ func ensureWorkspace(client *cli.Client, cfg *config.Config, cwd, name, wsSlug, 
 		if err := cli.WriteWorkspaceLink(cwd, ws.Slug, padTomlURLFor(cfg)); err != nil {
 			return nil, false, "", fmt.Errorf("write .pad.toml: %w", err)
 		}
-		green.Print("✓ ")
-		fmt.Printf("Linked to existing workspace %s %s\n",
+		green.Fprint(out, "✓ ")
+		fmt.Fprintf(out, "Linked to existing workspace %s %s\n",
 			bold.Sprint(ws.Name),
 			dim.Sprintf("(slug: %s)", ws.Slug))
 		return ws, false, "", nil
@@ -519,12 +520,12 @@ func ensureWorkspace(client *cli.Client, cfg *config.Config, cwd, name, wsSlug, 
 	if templateFlag != "" && templateFlag != "startup" {
 		tmplMsg = dim.Sprintf(" with %s template", templateFlag)
 	}
-	green.Print("✓ ")
-	fmt.Printf("Created workspace %s %s%s\n",
+	green.Fprint(out, "✓ ")
+	fmt.Fprintf(out, "Created workspace %s %s%s\n",
 		bold.Sprint(ws.Name),
 		dim.Sprintf("(slug: %s)", ws.Slug),
 		tmplMsg)
-	fmt.Printf("  Linked to %s\n", bold.Sprint(cwd))
+	fmt.Fprintf(out, "  Linked to %s\n", bold.Sprint(cwd))
 
 	return ws, true, effectiveTemplate, nil
 }
