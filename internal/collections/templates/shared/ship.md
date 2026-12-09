@@ -234,7 +234,35 @@ git checkout main
 git pull --ff-only
 ```
 
-### 11. Mark task done
+### 11. Record the criteria the task satisfies
+
+Run this step only when both hold: the task's parent chain has acceptance
+criteria (the brief from step 2 shows them), and the task body names AC-N
+ids. Otherwise skip it silently.
+
+Record a verdict for the AC-N ids the task body names — only those, never
+others and never invented ones — on the item those ids belong to (the
+spec or plan the PR cites in step 8, not the task), at the merge SHA.
+The PR merging is a claim, not evidence: record `pass` only for a
+criterion you checked against the merged code, citing what confirmed it
+(the test that exercises it and passed in step 6, or the code location);
+record `cant_tell` for one you did not check, saying the PR claims it
+unverified. Take the merge SHA and the PR URL from the merged PR:
+
+```bash
+gh pr view <PR_NUMBER> --json mergeCommit,url
+pad item verify SPEC-4 AC-1=pass --code-rev <merge SHA> --via <TASK-REF> --evidence "<test or file:line that confirmed it>" --evidence-url <PR url>
+pad item verify SPEC-4 AC-3=cant_tell --code-rev <merge SHA> --via <TASK-REF> --evidence "claimed by PR #<N>, not checked" --evidence-url <PR url>
+```
+
+`--code-rev` takes the full 40-character SHA (`mergeCommit.oid`). This
+step never changes the parent's status: a spec moves only through the
+`verify` playbook, which judges every criterion itself, and a plan closes
+as step 12 describes. If the call fails, note it for the run summary and
+carry on; don't stop the run and don't retry it in a loop (a retry after
+a lost answer records the verdicts again).
+
+### 12. Mark task done
 
 ```bash
 pad item update <TASK-REF> --status done --expected-seq <seq from a fresh read> --comment "Merged PR #<N> after <R> review round(s). <Summary>."
@@ -252,7 +280,7 @@ Run the `verify` playbook instead (`/pad verify SPEC-XXX`): it walks
 the acceptance criteria against actual behavior and moves the spec to
 `implemented` only when they hold.
 
-### 12. Stop-between check
+### 13. Stop-between check
 
 If `stop-after-each` is set, report completion and ask the user whether to
 continue. Otherwise proceed immediately to the next task.
@@ -264,7 +292,8 @@ After the last task merges:
 1. **Install** — unless `no-install` was set, run the project's install step
    (`make install` is the common case for Go projects shipping a binary).
    Report what was built.
-2. **Report** — summarize the run: PRs merged, review rounds per PR, follow-ups
+2. **Report** — summarize the run: PRs merged, review rounds per PR, criteria
+   recorded per task (and any recording that failed in step 11), follow-ups
    captured as new Pad items.
 
 ## Stop conditions

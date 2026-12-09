@@ -38,7 +38,34 @@ Verification of SPEC-N — "<title>":
 N/M criteria pass.
 ```
 
+## Record
+
+Record the report's verdicts on the spec in one call, so the next reader sees what held, on what evidence, at which revision:
+
+```bash
+pad item verify <target> --stdin --run-id <one UUID for this pass> <<'EOF'
+{"results": [
+  {"criterion": "AC-1", "verdict": "pass", "evidence": "<the evidence cited in the report>"},
+  {"criterion": "AC-2", "verdict": "fail", "evidence": "<what's wrong, where>"},
+  {"criterion": "AC-3", "verdict": "cant_tell", "evidence": "<why it can't be told>"}
+]}
+EOF
+```
+
+- **One call, every verdict.** Map the report's PASS / FAIL / CAN'T TELL to `pass` / `fail` / `cant_tell`, one result per criterion. Generate one UUID for this pass (`uuidgen`, say) and pass it as `--run-id`. The batch is atomic: one unknown criterion refuses all of it.
+- **Evidence per criterion** is the same specific citation the Verification step required — the test name, the file:line, or why it can't be told. Not a summary of the run.
+- **Code revision** is the commit that was checked. The default, `--code-rev auto`, records the checkout's HEAD (under `diff-only`, that is the branch's HEAD). If tracked files have uncommitted changes, HEAD is not the code you checked: record with `--code-rev none` instead, and say in the report that no revision was recorded because the tree was dirty.
+- **If the call fails,** say so in the report and go on to Resolve on the report's verdicts. Don't retry it in a loop: the write has no idempotency key, so a retry after a lost answer records the verdicts again (which reads the same, but is noise).
+
 ## Resolve
+
+Decide whether all criteria pass from the recorded verdicts, not from this run's alone:
+
+```bash
+pad item verifications <target> --format json
+```
+
+All criteria pass only when every criterion in the answer's `criteria` list has a latest row with `verdict` `pass` and `state` `current`. A criterion with no row, with a row that is no longer current (`criterion_changed`, `criterion_removed`, `superseded`), or with a `fail` or `cant_tell` verdict means not all pass — name those criteria. A row's `possibly_stale` hint (work merged since the verdict was recorded) is advisory: mention it, but it doesn't change the verdict. If the Record call failed, decide from the report instead and say the verdicts were not recorded.
 
 - **All criteria pass:** what happens next depends on the spec's current status — the flip to `implemented` is gated on approval, not just on the criteria holding:
   - **Status is `approved`:** offer to flip the spec's status to `implemented`:
@@ -58,7 +85,7 @@ N/M criteria pass.
 
   Don't auto-fix code or auto-edit the spec — report the drift and let the user pick a side.
 
-- **Can't-tell criteria:** report them separately; they neither block nor confirm the verification. If there are more than a couple, that's a signal the criteria weren't written to the verifiability rule (`/pad spec`'s discipline) and might be worth tightening on the next spec revision.
+- **Can't-tell criteria:** report them separately. They don't count as passing, so they hold the flip to `implemented` until someone checks them (by hand, or with the environment the criterion needs) and records the verdict. If there are more than a couple, that's a signal the criteria weren't written to the verifiability rule (`/pad spec`'s discipline) and might be worth tightening on the next spec revision.
 
 ## Philosophy
 
