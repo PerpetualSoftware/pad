@@ -68,6 +68,36 @@ type ConversationMessage struct {
 	CreatedAt          time.Time          `json:"created_at"`
 	Deleted            bool               `json:"deleted"`
 	DeletedAt          *time.Time         `json:"deleted_at,omitempty"`
+	// Received is set only on the reader's own non-deleted messages that have
+	// at least one receipt row (TASK-4317). Absent means unconfirmed, never
+	// "not received".
+	Received *ConversationReceipt `json:"received,omitempty"`
+}
+
+// ConversationReceipt summarises the receipts on one message (TASK-4317): At
+// is the earliest time Pad recorded an acknowledgement naming the message
+// (server time), Sessions the distinct receiving sessions. Sessions without a
+// valid worker id count as one, so Sessions is a lower bound. A receipt says
+// a monitor printed the message into a session, nothing stronger.
+type ConversationReceipt struct {
+	At       time.Time `json:"at"`
+	Sessions int       `json:"sessions"`
+}
+
+// MaxConversationReceipts bounds the seqs one acknowledgement may name, and
+// MaxConversationReceiptRows the receipt rows one message may hold (TASK-4317).
+const (
+	MaxConversationReceipts    = 200
+	MaxConversationReceiptRows = 16
+)
+
+// ConversationDelivery is one acknowledgement (TASK-4317): the floor the
+// caller has handled, the seqs it printed, and the session that printed them
+// ("" when the caller sent no valid worker id).
+type ConversationDelivery struct {
+	Seq      int64
+	Received []int64
+	Session  string
 }
 
 // ConversationSend is a send request.

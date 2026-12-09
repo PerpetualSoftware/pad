@@ -10,6 +10,7 @@
 	import UnreadDivider from '$lib/components/chat/UnreadDivider.svelte';
 	import DaySeparator from '$lib/components/chat/DaySeparator.svelte';
 	import { layoutRows } from '$lib/chat/grouping';
+	import { receiptSeq } from '$lib/chat/receipt';
 	import { chatInbox } from '$lib/stores/chatInbox.svelte';
 	import { ChatThread } from '$lib/stores/chatThread.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
@@ -236,6 +237,14 @@
 	}
 
 	let conversation = $derived(thread.conversation);
+	// TASK-4317: the receipt line sits on the newest own live message only, and
+	// only when that message has its own receipt (detached sends are newest).
+	let receiptAt = $derived(
+		receiptSeq([
+			...thread.items.flatMap((it) => (it.kind === 'message' ? [it.message] : [])),
+			...thread.detached
+		])
+	);
 	let dividerAt = $derived(thread.dividerIndex);
 	// Which rows head a group and where each local day opens (TASK-4515). Pure: rows keep
 	// their keys and ids, so scroll anchoring, #msg-N and #unread-divider are unaffected.
@@ -325,6 +334,7 @@
 					<MessageBubble
 						message={item.message}
 						head={layout[i]?.head ?? true}
+						receiptBy={item.message.seq === receiptAt ? (conversation?.agent_key ?? '') : undefined}
 						canDelete={canDeleteMessage({ message: item.message, conversation, emailVerified: authStore.emailVerified })}
 						refs={thread.refs}
 						onJumpToQuote={jumpToQuote}
@@ -387,6 +397,7 @@
 				<MessageBubble
 					message={m}
 					head={row?.head ?? true}
+					receiptBy={m.seq === receiptAt ? (conversation?.agent_key ?? '') : undefined}
 					canDelete={canDeleteMessage({ message: m, conversation, emailVerified: authStore.emailVerified })}
 					refs={thread.refs}
 					onJumpToQuote={jumpToQuote}

@@ -53,6 +53,8 @@ type chatMsg struct {
 	CreatedAt        time.Time                 `json:"created_at"`
 	Deleted          bool                      `json:"deleted"`
 	DeletedAt        *time.Time                `json:"deleted_at,omitempty"`
+	// TASK-4317: only on the reader's own live messages with a receipt row.
+	Received *models.ConversationReceipt `json:"received,omitempty"`
 }
 type chatMessagesResponse struct {
 	RefsTruncated bool      `json:"refs_truncated"`
@@ -85,5 +87,10 @@ func newChatSummary(c models.ConversationSummary) chatConversationSummary {
 	return out
 }
 func newChatMsg(actor models.ConversationActor, m models.ConversationMessage) chatMsg {
-	return chatMsg{ID: m.ID, ConversationID: m.ConversationID, Seq: m.Seq, AuthorAgentKey: m.AuthorAgentKey, AuthorIsHuman: m.AuthorAgentKey == "", Mine: m.AuthorUserID == actor.UserID && m.AuthorAgentKey == actor.AgentKey, Source: m.Source, Body: m.Body, ReplyToSeq: m.ReplyToSeq, ReplyTo: m.ReplyTo, CreatedAt: m.CreatedAt, Deleted: m.Deleted, DeletedAt: m.DeletedAt}
+	out := chatMsg{ID: m.ID, ConversationID: m.ConversationID, Seq: m.Seq, AuthorAgentKey: m.AuthorAgentKey, AuthorIsHuman: m.AuthorAgentKey == "", Mine: m.AuthorUserID == actor.UserID && m.AuthorAgentKey == actor.AgentKey, Source: m.Source, Body: m.Body, ReplyToSeq: m.ReplyToSeq, ReplyTo: m.ReplyTo, CreatedAt: m.CreatedAt, Deleted: m.Deleted, DeletedAt: m.DeletedAt}
+	// TASK-4317: a receipt is the author's alone, and never on a tombstone.
+	if out.Mine && !m.Deleted {
+		out.Received = m.Received
+	}
+	return out
 }

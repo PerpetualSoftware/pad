@@ -65,3 +65,17 @@ func (s *Server) notifyChatDeleted(c *models.Conversation, m models.Conversation
 	}
 	s.notifyChatMessage(c, m, recipients, true)
 }
+
+// notifyChatReceipt tells the owner's web tabs that a receipt was recorded in
+// the conversation (TASK-4317). Ref-only and narrower than a message notice:
+// the conversation and the receipt flag, no message, author or body fields.
+// The web refetches the page, which re-checks who may see the receipt.
+func (s *Server) notifyChatReceipt(c *models.Conversation) {
+	if c.OwnerUserID == "" {
+		return
+	}
+	s.publishWatchNotification(watchevents.Notification{
+		Kind: watchevents.KindChat, ConversationID: c.ID, ConversationNumber: c.Number,
+		TargetUserID: c.OwnerUserID, ChatReceipt: true,
+	})
+}

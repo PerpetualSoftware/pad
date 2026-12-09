@@ -581,6 +581,9 @@ func (s *Store) ListConversationMessages(actor models.ConversationActor, convID 
 			msgs[i], msgs[j] = msgs[j], msgs[i]
 		}
 	}
+	if err := s.conversationReceipts(actor, convID, msgs); err != nil {
+		return nil, err
+	}
 	page.Messages = msgs
 	if msgs == nil {
 		page.Messages = []models.ConversationMessage{}
@@ -662,22 +665,153 @@ func (s *Store) MarkConversationRead(actor models.ConversationActor, convID stri
 
 // MarkConversationDelivered advances the delivery marker with the same cap (TASK-4038).
 func (s *Store) MarkConversationDelivered(actor models.ConversationActor, convID string, toSeq int64) (int64, error) {
+	seq, _, err := s.MarkConversationDeliveredReceipts(actor, convID, models.ConversationDelivery{Seq: toSeq})
+	return seq, err
+}
+
+// MarkConversationDeliveredReceipts advances the delivery marker and, in the
+// same transaction, records a receipt for each listed seq (TASK-4317, DOC-5087
+// section 2). It returns the marker and how many receipt rows it inserted.
+//
+// A receipt is recorded only for an agent caller (a human's ack records none),
+// only for seqs at or below the returned marker, only for live messages the
+// caller did not author, at most MaxConversationReceiptRows per message, and
+// the first acknowledgement wins. Membership is checked by the marker update
+// before the list is validated, so a non-member gets not-found, never an
+// input error. Every receipt write for one agent member serialises on that
+// member row, which is what keeps the per-message cap exact on Postgres.
+func (s *Store) MarkConversationDeliveredReceipts(actor models.ConversationActor, convID string, d models.ConversationDelivery) (int64, int, error) {
 	if err := validateConversationID(convID); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := validateConversationActor(actor); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return s.markConversationSeq(actor, convID, toSeq, "delivered_seq")
+	if d.Seq < 0 {
+		return 0, 0, invalidConversation("marker must not be negative")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, 0, fmt.Errorf("begin mark delivered: %w", err)
+	}
+	defer tx.Rollback()
+	floor, err := s.markConversationSeqTx(tx, actor, convID, d.Seq, "delivered_seq")
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := validateConversationDelivery(d); err != nil {
+		return 0, 0, err
+	}
+	inserted := 0
+	var seqs []int64
+	for _, seq := range d.Received {
+		if seq <= floor {
+			seqs = append(seqs, seq)
+		}
+	}
+	if actor.AgentKey != "" && len(seqs) > 0 {
+		args := []any{actor.AgentKey, d.Session, chatNow(), convID}
+		in := make([]string, len(seqs))
+		for i, seq := range seqs {
+			in[i] = "?"
+			args = append(args, seq)
+		}
+		args = append(args, floor, actor.UserID, actor.AgentKey, models.MaxConversationReceiptRows)
+		res, err := tx.Exec(s.q(`INSERT INTO conversation_message_receipts
+			(conversation_id, seq, receiver_agent_key, receiver_session, received_at)
+			SELECT m.conversation_id, m.seq, ?, ?, ? FROM conversation_messages m
+			WHERE m.conversation_id = ? AND m.seq IN (`+strings.Join(in, ", ")+`) AND m.seq <= ?
+			AND m.deleted_at IS NULL
+			AND NOT (m.author_user_id = ? AND m.author_agent_key = ?)
+			AND (SELECT COUNT(*) FROM conversation_message_receipts r
+				WHERE r.conversation_id = m.conversation_id AND r.seq = m.seq) < ?
+			ON CONFLICT DO NOTHING`), args...)
+		if err != nil {
+			return 0, 0, fmt.Errorf("record receipts: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, 0, fmt.Errorf("receipt rows affected: %w", err)
+		}
+		inserted = int(n)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, fmt.Errorf("commit mark delivered: %w", err)
+	}
+	return floor, inserted, nil
+}
+
+// validateConversationDelivery checks the receipt list and session (TASK-4317):
+// at most MaxConversationReceipts seqs, each in 1..Seq, no repeats; a session
+// is "" or a well-formed worker id.
+func validateConversationDelivery(d models.ConversationDelivery) error {
+	if len(d.Received) > models.MaxConversationReceipts {
+		return invalidConversation("received lists more than %d seqs", models.MaxConversationReceipts)
+	}
+	seen := make(map[int64]bool, len(d.Received))
+	for _, seq := range d.Received {
+		if seq < 1 || seq > d.Seq {
+			return invalidConversation("received seqs must be between 1 and seq")
+		}
+		if seen[seq] {
+			return invalidConversation("received repeats a seq")
+		}
+		seen[seq] = true
+	}
+	if d.Session != "" && !models.ValidWorkerID(d.Session) {
+		return invalidConversation("receipt session is not a worker id")
+	}
+	return nil
+}
+
+// conversationReceipts fills Received on the reader's own live messages that
+// have at least one receipt row, in one query for the page (TASK-4317).
+func (s *Store) conversationReceipts(actor models.ConversationActor, convID string, msgs []models.ConversationMessage) error {
+	idx := map[int64]int{}
+	var args []any
+	args = append(args, convID)
+	for i, m := range msgs {
+		if m.Deleted || m.AuthorUserID != actor.UserID || m.AuthorAgentKey != actor.AgentKey {
+			continue
+		}
+		idx[m.Seq] = i
+		args = append(args, m.Seq)
+	}
+	if len(idx) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(s.q(`SELECT seq, MIN(received_at), COUNT(DISTINCT receiver_session)
+		FROM conversation_message_receipts WHERE conversation_id = ? AND seq IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(idx)), ", ")+`)
+		GROUP BY seq`), args...)
+	if err != nil {
+		return fmt.Errorf("list receipts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var seq int64
+		var at string
+		var sessions int
+		if err := rows.Scan(&seq, &at, &sessions); err != nil {
+			return fmt.Errorf("scan receipt: %w", err)
+		}
+		if i, ok := idx[seq]; ok {
+			msgs[i].Received = &models.ConversationReceipt{At: parseTime(at), Sessions: sessions}
+		}
+	}
+	return rows.Err()
 }
 
 // column is one of the two fixed marker columns above, never caller input (TASK-4038).
 func (s *Store) markConversationSeq(actor models.ConversationActor, convID string, toSeq int64, column string) (int64, error) {
+	return s.markConversationSeqTx(s.db, actor, convID, toSeq, column)
+}
+
+func (s *Store) markConversationSeqTx(q Queryer, actor models.ConversationActor, convID string, toSeq int64, column string) (int64, error) {
 	if toSeq < 0 {
 		return 0, invalidConversation("marker must not be negative")
 	}
 	var seq int64
-	err := s.db.QueryRow(s.q(`UPDATE conversation_members SET `+column+` = CASE
+	err := q.QueryRow(s.q(`UPDATE conversation_members SET `+column+` = CASE
 		WHEN ? <= `+column+` THEN `+column+`
 		WHEN ? > (SELECT last_seq FROM conversations WHERE id = ?) THEN (SELECT last_seq FROM conversations WHERE id = ?)
 		ELSE ? END

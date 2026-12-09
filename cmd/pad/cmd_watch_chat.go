@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 type chatSink interface {
 	conversationFloor(ctx context.Context, number int) (int64, error)
 	messagesAfter(ctx context.Context, number int, after int64, limit int) ([]monitorChatMessage, error)
-	delivered(ctx context.Context, number int, seq int64) error
+	delivered(ctx context.Context, number int, seq int64, received []int64) error
 	unread(ctx context.Context, agent string) (monitorChatUnread, error)
 }
 
@@ -64,8 +65,8 @@ func (s httpChatSink) conversationFloor(ctx context.Context, number int) (int64,
 	return *out.DeliveredSeq, nil
 }
 
-func (s httpChatSink) delivered(ctx context.Context, number int, seq int64) error {
-	return s.client.MarkChatDeliveredContext(ctx, number, seq)
+func (s httpChatSink) delivered(ctx context.Context, number int, seq int64, received []int64) error {
+	return s.client.MarkChatDeliveredContext(ctx, number, seq, received)
 }
 
 // The unread summary supplies only the connection-time unread pointer.
@@ -134,12 +135,17 @@ const (
 type monitorChatIdentity struct{ baseURL, userID string }
 
 type monitorChat struct {
-	sink               chatSink
-	printed            *recentSet
-	unread             *recentSet      // the last unread summary line; its own set so message ids cannot evict it
-	printedIDs         map[string]bool // True until its retraction is written; retain every id.
-	last               map[int]int64
-	delivered          map[int]int64
+	sink       chatSink
+	printed    *recentSet
+	unread     *recentSet      // the last unread summary line; its own set so message ids cannot evict it
+	printedIDs map[string]bool // True until its retraction is written; retain every id.
+	last       map[int]int64
+	delivered  map[int]int64
+	// receipts holds, per conversation, the seqs whose line this process
+	// printed and has not yet acknowledged (TASK-4317). Only an emitted
+	// message line records one: never a Mine row, a tombstone or a
+	// retraction. A successful ack clears it; a failed one keeps it.
+	receipts           map[int][]int64
 	identity           monitorChatIdentity
 	resolveIdentity    func(context.Context) (monitorChatIdentity, chatSink)
 	floorTimeout       time.Duration
@@ -153,7 +159,7 @@ type monitorChat struct {
 }
 
 func newMonitorChat(sink chatSink, printed *recentSet) *monitorChat {
-	return &monitorChat{sink: sink, printed: printed, unread: newRecentSet(4, monitorUnreadWindow), printedIDs: map[string]bool{}, last: map[int]int64{}, delivered: map[int]int64{}, floorTimeout: monitorChatFloorTimeout, now: time.Now, retryAfter: map[int]time.Time{}}
+	return &monitorChat{sink: sink, printed: printed, unread: newRecentSet(4, monitorUnreadWindow), printedIDs: map[string]bool{}, last: map[int]int64{}, delivered: map[int]int64{}, receipts: map[int][]int64{}, floorTimeout: monitorChatFloorTimeout, now: time.Now, retryAfter: map[int]time.Time{}}
 }
 
 // emit prints one chat line to the agent and, once that write succeeded,
@@ -167,6 +173,22 @@ func (c *monitorChat) emit(w io.Writer, line string) error {
 	return nil
 }
 
+// monitorChatReceiptCap bounds the unacknowledged receipts kept per
+// conversation, the server's limit per ack; the oldest are dropped first.
+const monitorChatReceiptCap = 200
+
+func (c *monitorChat) recordReceipt(number int, seq int64) {
+	list := c.receipts[number]
+	if slices.Contains(list, seq) {
+		return
+	}
+	list = append(list, seq)
+	if len(list) > monitorChatReceiptCap {
+		list = slices.Clone(list[len(list)-monitorChatReceiptCap:])
+	}
+	c.receipts[number] = list
+}
+
 func (c *monitorChat) setIdentity(baseURL, userID string) {
 	identity := monitorChatIdentity{baseURL, userID}
 	if identity == c.identity {
@@ -178,6 +200,7 @@ func (c *monitorChat) setIdentity(baseURL, userID string) {
 	c.summaryRetryAfter = time.Time{}
 	c.resetFloors()
 	clear(c.delivered)
+	clear(c.receipts)
 	clear(c.printedIDs)
 	c.printed.mu.Lock()
 	clear(c.printed.at)
@@ -192,9 +215,13 @@ func (c *monitorChat) acknowledge(number int) {
 	if seq := c.delivered[number]; seq > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), c.floorTimeout)
 		defer cancel()
-		if err := c.sink.delivered(ctx, number, seq); err != nil || ctx.Err() != nil {
+		// TASK-4317: the printed seqs ride on the ack; the direction choice never does.
+		received := slices.Clone(c.receipts[number])
+		if err := c.sink.delivered(ctx, number, seq, received); err != nil || ctx.Err() != nil {
 			c.retryAfter[number] = c.now().Add(monitorChatFloorBackoff)
+			return
 		}
+		delete(c.receipts, number)
 	}
 }
 
@@ -314,6 +341,7 @@ func (c *monitorChat) handle(w io.Writer, p watchStreamPayload) {
 				return
 			}
 			c.printed.seen(m.ID)
+			c.recordReceipt(p.Conversation, m.Seq)
 			// Retraction ownership is process memory, used only to decide
 			// whether a retraction is owed. Keep one id per printed line for
 			// the process lifetime: any count or TTL bound loses late deletes.

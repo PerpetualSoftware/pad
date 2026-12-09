@@ -447,3 +447,33 @@ describe('UnreadDivider and DaySeparator (TASK-4515)', () => {
 		expect(sep.textContent).toContain('Yesterday');
 	});
 });
+
+// TASK-4317: the receipt line renders only on the row the thread names.
+describe('MessageBubble receipt line', () => {
+	const at = '2026-12-09T14:05:00.000000000Z';
+	const own: ChatMessage = { ...base, mine: true, author_agent_key: '', author_is_human: true, received: { at, sessions: 1 } };
+	it('shows "Received by @agent session · time" under the named own row', () => {
+		const { container } = render(MessageBubble, { props: { message: own, receiptBy: 'rook' } });
+		const line = container.querySelector('.receipt')!;
+		expect(line.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^Received by @rook session · \S/);
+		expect(line.textContent).not.toContain('sessions');
+		expect(line.querySelector('time')!.getAttribute('datetime')).toBe(at);
+	});
+	it('adds the session count only when more than one', () => {
+		const { container } = render(MessageBubble, { props: { message: { ...own, received: { at, sessions: 3 } }, receiptBy: 'rook' } });
+		expect(container.querySelector('.receipt')!.textContent).toContain('· 3 sessions');
+	});
+	it('no line without a receipt, without the thread naming the row, or on a tombstone', () => {
+		for (const props of [
+			{ message: { ...own, received: undefined }, receiptBy: 'rook' },
+			{ message: own },
+			{ message: { ...own, deleted: true, body: '' }, receiptBy: 'rook' },
+			{ message: { ...own, mine: false }, receiptBy: 'rook' }
+		]) {
+			const { container, unmount } = render(MessageBubble, { props });
+			expect(container.querySelector('.receipt')).toBeNull();
+			unmount();
+		}
+	});
+});
+

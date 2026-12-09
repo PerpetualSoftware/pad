@@ -1038,12 +1038,18 @@ func (c *Client) NewWatchEventsStreamRequest(ctx context.Context, lastEventID st
 
 // MarkChatDelivered acknowledges only messages printed by this monitor (TASK-4041).
 func (c *Client) MarkChatDelivered(number int, seq int64) error {
-	return c.MarkChatDeliveredContext(context.Background(), number, seq)
+	return c.MarkChatDeliveredContext(context.Background(), number, seq, nil)
 }
 
 // MarkChatDeliveredContext bounds the monitor acknowledgement by its context.
-func (c *Client) MarkChatDeliveredContext(ctx context.Context, number int, seq int64) error {
-	data, err := json.Marshal(map[string]int64{"seq": seq})
+// received lists the seqs this monitor printed, for receipts (TASK-4317); it
+// is omitted when empty, and an older server ignores it.
+func (c *Client) MarkChatDeliveredContext(ctx context.Context, number int, seq int64, received []int64) error {
+	body := struct {
+		Seq      int64   `json:"seq"`
+		Received []int64 `json:"received,omitempty"`
+	}{seq, received}
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}

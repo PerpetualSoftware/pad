@@ -10,6 +10,7 @@
 	import ChatAvatar from '$lib/components/chat/ChatAvatar.svelte';
 	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { receiptLabel } from '$lib/chat/receipt';
 
 	// One confirmed row. Only a ref the server called `visible` becomes a link;
 	// `restricted` is a placeholder with no href and no title; anything else
@@ -23,9 +24,15 @@
 		onJumpToQuote,
 		onReply,
 		onDelete,
-		canDelete = false
+		canDelete = false,
+		receiptBy
 	}: {
 		message: ChatMessage;
+		/**
+		 * TASK-4317: the agent key, when the thread names this row as the newest
+		 * own message; the receipt line shows only then, and only with a receipt.
+		 */
+		receiptBy?: string;
 		head?: boolean;
 		canDelete?: boolean;
 		/** The thread's ref verdicts; absent means every ref stays literal. */
@@ -84,6 +91,9 @@
 	);
 	let stamp = $derived(new Date(message.created_at).toLocaleString());
 	let quote = $derived(message.reply_to);
+	let receipt = $derived(
+		receiptBy !== undefined && message.mine && !message.deleted ? message.received : undefined
+	);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
@@ -170,6 +180,12 @@
 			{/if}
 			<MessageBody body={message.body} {refs} ctxWorkspace={message.context_workspace?.slug} />
 		</div>
+		{#if receipt}
+			<!-- TASK-4317: printed into a session, nothing stronger; no line means unconfirmed. -->
+			<p class="receipt">
+				<time datetime={receipt.at} title={new Date(receipt.at).toLocaleString()}>{receiptLabel(receiptBy ?? '', receipt)}</time>
+			</p>
+		{/if}
 	{/if}
 </article>
 
@@ -260,6 +276,14 @@
 		color: var(--text-primary);
 	}
 	.mine:not(.head) .payload { border-top-right-radius: 4px; }
+	/* TASK-4317: a small muted line under the own bubble. */
+	.receipt {
+		margin: 2px 2px 0;
+		font-size: 11px;
+		line-height: 1.4;
+		color: var(--text-muted);
+		text-align: right;
+	}
 	.body {
 		margin: 0;
 		overflow-wrap: anywhere;

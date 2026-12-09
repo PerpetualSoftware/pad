@@ -71,6 +71,9 @@ type watchEventPayload struct {
 	AuthorIsHuman  *bool  `json:"author_is_human,omitempty"`
 	TargetAgentKey string `json:"target_agent_key,omitempty"`
 	Deleted        bool   `json:"deleted,omitempty"`
+	// Receipt is set only on the owner hint after a chat receipt (TASK-4317),
+	// which carries no message or author fields.
+	Receipt bool `json:"receipt,omitempty"`
 }
 
 // watchHomeHintPayload is the exact wire shape emitted for KindHomeChanged:
@@ -82,7 +85,24 @@ type watchHomeHintPayload struct {
 	Kind      string `json:"kind"`
 }
 
+// watchChatReceiptPayload is the exact wire shape of the owner hint after a
+// chat receipt (TASK-4317): no message, author, body or empty legacy keys.
+type watchChatReceiptPayload struct {
+	ID             int64  `json:"id"`
+	Ts             int64  `json:"ts"`
+	Kind           string `json:"kind"`
+	ConversationID string `json:"conversation_id"`
+	Conversation   int    `json:"conversation"`
+	Receipt        bool   `json:"receipt"`
+}
+
 func (p watchEventPayload) MarshalJSON() ([]byte, error) {
+	if p.Kind == watchevents.KindChat && p.Receipt {
+		return json.Marshal(watchChatReceiptPayload{
+			ID: p.ID, Ts: p.Ts, Kind: p.Kind,
+			ConversationID: p.ConversationID, Conversation: p.Conversation, Receipt: true,
+		})
+	}
 	if p.Kind == watchevents.KindHomeChanged {
 		return json.Marshal(watchHomeHintPayload{
 			ID:        p.ID,
@@ -1018,6 +1038,10 @@ func watchEventPayloadFor(c *watchVisCache, n watchevents.Notification) watchEve
 			Workspace: c.workspaceSlug(n.WorkspaceID),
 			Kind:      n.Kind,
 		}
+	}
+	if n.Kind == watchevents.KindChat && n.ChatReceipt {
+		return watchEventPayload{ID: n.ID, Ts: n.Timestamp, Kind: n.Kind,
+			ConversationID: n.ConversationID, Conversation: n.ConversationNumber, Receipt: true}
 	}
 	if n.Kind == watchevents.KindChat {
 		human := n.AuthorAgentKey == ""

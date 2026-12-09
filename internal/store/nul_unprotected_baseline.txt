@@ -125,6 +125,8 @@ comments.workspace_id
 conversation_members.added_at
 conversation_members.conversation_id
 conversation_members.user_id
+conversation_message_receipts.conversation_id
+conversation_message_receipts.received_at
 conversation_messages.author_user_id
 conversation_messages.context_workspace_id
 conversation_messages.conversation_id

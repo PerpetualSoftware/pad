@@ -254,6 +254,12 @@ func printChatJSONWithMark(cmd *cobra.Command, raw json.RawMessage, mark map[str
 	return json.NewEncoder(cmd.OutOrStdout()).Encode(response)
 }
 
+// chatShowMessage is a listed message plus the reader-relative mine flag.
+type chatShowMessage struct {
+	models.ConversationMessage
+	Mine bool `json:"mine"`
+}
+
 func printChatResponse(cmd *cobra.Command, action string, raw json.RawMessage) error {
 	out := cmd.OutOrStdout()
 	if formatFlag == "json" {
@@ -270,10 +276,10 @@ func printChatResponse(cmd *cobra.Command, action string, raw json.RawMessage) e
 				Deleted bool   `json:"deleted"`
 			} `json:"last_message"`
 		} `json:"conversations"`
-		Total    int                          `json:"total"`
-		Messages []models.ConversationMessage `json:"messages"`
-		Message  models.ConversationMessage   `json:"message"`
-		ReadSeq  int64                        `json:"read_seq"`
+		Total    int                        `json:"total"`
+		Messages []chatShowMessage          `json:"messages"`
+		Message  models.ConversationMessage `json:"message"`
+		ReadSeq  int64                      `json:"read_seq"`
 	}
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return err
@@ -300,10 +306,20 @@ func printChatResponse(cmd *cobra.Command, action string, raw json.RawMessage) e
 			return err
 		}
 	case "show":
-		for _, m := range result.Messages {
+		// TASK-4317: only the newest own live message can say (received), and
+		// only from its own receipt; an older receipt is never carried forward.
+		newestOwn := -1
+		for i, m := range result.Messages {
+			if m.Mine && !m.Deleted {
+				newestOwn = i
+			}
+		}
+		for i, m := range result.Messages {
 			body := m.Body
 			if m.Deleted {
 				body = "Message deleted"
+			} else if i == newestOwn && m.Received != nil {
+				body += " (received)"
 			}
 			author := m.AuthorAgentKey
 			if author == "" {

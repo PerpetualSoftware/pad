@@ -5,7 +5,8 @@ import type { ChatConversation, ChatMessage } from '$lib/types';
 
 const h = vi.hoisted(() => ({
 	userId: 'user-1', emailVerified: true, request: vi.fn(), remove: vi.fn(), toast: vi.fn(), dividerIndex: -1, coarse: false,
-	thread: null as unknown as { conversation: ChatConversation | null }
+	thread: null as unknown as { conversation: ChatConversation | null },
+	items: null as null | { kind: 'message'; message: ChatMessage }[]
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
 	get userId() { return h.userId; }, get emailVerified() { return h.emailVerified; },
@@ -24,7 +25,7 @@ vi.mock('$lib/stores/chatInbox.svelte', () => ({ chatInbox: {
 vi.mock('$lib/stores/chatThread.svelte', () => ({ ChatThread: class {
 	conversation = $state<ChatConversation | null>({ id: 'c1', number: 1, kind: 'direct', title: '', agent_key: 'agent', last_seq: 5, created_at: '', updated_at: '' });
 	status = 'ready';
-	items = [{ kind: 'message', message: { id: 'm5', conversation_id: 'c1', seq: 5, author_agent_key: 'agent', author_is_human: false, mine: false, source: 'cli', body: 'keep this message', created_at: '2026-11-01T12:00:00Z', deleted: false } satisfies ChatMessage }];
+	items = h.items ?? [{ kind: 'message', message: { id: 'm5', conversation_id: 'c1', seq: 5, author_agent_key: 'agent', author_is_human: false, mine: false, source: 'cli', body: 'keep this message', created_at: '2026-11-01T12:00:00Z', deleted: false } satisfies ChatMessage }];
 	detached = []; refs = new Map(); newestSeq = 5; ownSendTick = 0; dividerIndex = h.dividerIndex; unreadCount = 1; hasNewer = false; atBottom = false;
 	constructor() { h.thread = this; }
 	open() {} dispose() {} tryMarkRead() {}
@@ -33,7 +34,7 @@ vi.mock('$lib/stores/chatThread.svelte', () => ({ ChatThread: class {
 import ChatThreadView from './ChatThreadView.svelte';
 
 beforeEach(() => {
-	h.userId = 'user-1'; h.emailVerified = true; h.dividerIndex = -1; h.coarse = false;
+	h.userId = 'user-1'; h.emailVerified = true; h.dividerIndex = -1; h.coarse = false; h.items = null;
 	h.request.mockReset(); h.remove.mockReset(); h.toast.mockReset();
 	h.remove.mockResolvedValue({ ok: true });
 });
@@ -271,3 +272,28 @@ describe('composer focus on open (TASK-5030)', () => {
 		expect(other).toHaveFocus();
 	});
 });
+
+// TASK-4317: the receipt line sits on the newest own live message only.
+describe('delivery receipt line (TASK-4317)', () => {
+	const at = '2026-12-09T14:05:00.000000000Z';
+	const row = (seq: number, over: Partial<ChatMessage> = {}) => ({ kind: 'message' as const, message: {
+		id: `m${seq}`, conversation_id: 'c1', seq, author_agent_key: '', author_is_human: true, mine: true,
+		source: 'web', body: `own ${seq}`, created_at: '2026-11-01T12:00:00Z', deleted: false, ...over
+	} satisfies ChatMessage });
+	it('names the conversation agent on the newest own message', () => {
+		h.items = [row(1, { received: { at, sessions: 1 } }), row(2, { mine: false, author_is_human: false, author_agent_key: 'agent', body: 'reply' }), row(3, { received: { at, sessions: 2 } })];
+		const { container } = render(ChatThreadView, { n: 1 });
+		const lines = container.querySelectorAll('.receipt');
+		expect(lines).toHaveLength(1);
+		expect(lines[0].closest('[data-seq]')!.getAttribute('data-seq')).toBe('3');
+		expect(lines[0].textContent).toContain('Received by @agent session');
+		expect(lines[0].textContent).toContain('· 2 sessions');
+	});
+	it('shows nothing when the newest own message has no receipt, even if an older one has', () => {
+		h.items = [row(1, { received: { at, sessions: 1 } }), row(2)];
+		const { container } = render(ChatThreadView, { n: 1 });
+		expect(container.querySelector('.receipt')).toBeNull();
+		expect(container.textContent).not.toMatch(/not received/i);
+	});
+});
+
