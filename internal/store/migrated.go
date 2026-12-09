@@ -215,6 +215,8 @@ var migratedRefusalTables = []string{
 	"conversations",
 	"conversation_members",
 	"conversation_messages",
+	// TASK-4317: delivery receipts on those messages.
+	"conversation_message_receipts",
 	"comment_reactions",
 	"views",
 	"agent_roles",

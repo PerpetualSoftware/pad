@@ -386,6 +386,11 @@ var nulColumns = []nulColumn{
 	{"agent_signups", "agent_name", classText},
 	{"agent_signups", "template", classText},
 	{"agent_signups", "user_agent", classText},
+	// TASK-4317: a chat receipt's agent key is the request's self-declared
+	// agent name; the session is the X-Pad-Worker header, kept only when it
+	// passes models.ValidWorkerID (second ring, header-derived).
+	{"conversation_message_receipts", "receiver_agent_key", classText},
+	{"conversation_message_receipts", "receiver_session", classText},
 }
 
 // nulTriggerMigrations are the generated trigger files, in migration order.
@@ -428,11 +433,15 @@ var nulTriggerMigrations = []string{
 	"196_nul_invariant_triggers_post195.sql",
 	"198_nul_invariant_triggers_post197.sql",
 	"202_nul_invariant_triggers_post201.sql",
+	"207_nul_invariant_triggers_post206.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	// 206 introduced the table (TASK-4317).
+	"conversation_message_receipts.receiver_agent_key": "207_nul_invariant_triggers_post206.sql",
+	"conversation_message_receipts.receiver_session":   "207_nul_invariant_triggers_post206.sql",
 	"item_ref_aliases.workspace_id": "202_nul_invariant_triggers_post201.sql",
 	"item_ref_aliases.prefix":       "202_nul_invariant_triggers_post201.sql",
 	"item_ref_aliases.item_id":      "202_nul_invariant_triggers_post201.sql",
