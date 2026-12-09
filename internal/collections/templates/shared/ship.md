@@ -256,10 +256,11 @@ pad item verify SPEC-4 AC-3=cant_tell --code-rev <merge SHA> --via <TASK-REF> --
 ```
 
 `--code-rev` takes the full 40-character SHA (`mergeCommit.oid`). This
-step never flips the spec's or plan's status — that stays with the
-`verify` playbook (see step 12), which judges every criterion itself. If the call fails, note it for the run summary and carry on; don't
-stop the run and don't retry it in a loop (a retry after a lost answer
-records the verdicts again).
+step never changes the parent's status: a spec moves only through the
+`verify` playbook, which judges every criterion itself, and a plan closes
+as step 12 describes. If the call fails, note it for the run summary and
+carry on; don't stop the run and don't retry it in a loop (a retry after
+a lost answer records the verdicts again).
 
 ### 12. Mark task done
 
