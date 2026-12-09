@@ -298,6 +298,10 @@ func newRootCmd() *cobra.Command {
 		return slugs, cobra.ShellCompDirectiveNoFileComp
 	})
 
+	// Point each JSON-printing command at its declared shape so
+	// `pad help <cmd> --format json` shows stdout.json_schema_ref.
+	annotateJSONShapes(rootCmd)
+
 	return rootCmd
 }
 

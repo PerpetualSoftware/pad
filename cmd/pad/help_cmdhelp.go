@@ -137,6 +137,7 @@ func cmdhelpOptions(target *cobra.Command, depth int, all bool) cmdhelp.Options 
 		Homepage: padHomepage,
 		MaxDepth: maxDepth,
 		Resolver: newDynamicResolver(),
+		Schemas:  cliJSONSchemas(),
 	}
 }
 
