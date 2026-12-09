@@ -199,6 +199,10 @@ reminder existed and went out.`,
 				return err
 			}
 			if formatFlag == "json" {
+				// An empty list is [], never null.
+				if reminders == nil {
+					reminders = []models.Reminder{}
+				}
 				return cli.PrintJSON(reminders)
 			}
 			if len(reminders) == 0 {

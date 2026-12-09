@@ -197,7 +197,7 @@ Follow ALL returned conventions. If a playbook exists for the action, follow its
 
 ## CLI Reference
 
-All commands accepting an item reference take issue IDs (e.g. `TASK-5`, `BUG-8`) — prefer these over slugs. The CLI prints the new issue ID on create. Use `pad <cmd> --help` for the full flag set on any command; this reference covers the patterns the skill drives. All commands support `--format json` for parsing.
+All commands accepting an item reference take issue IDs (e.g. `TASK-5`, `BUG-8`) — prefer these over slugs. The CLI prints the new issue ID on create. Use `pad <cmd> --help` for the full flag set on any command; this reference covers the patterns the skill drives. With `--format json`, stdout is one JSON value: lists are arrays (`[]` when empty), single things and write results are objects, and paged or counted reads are envelopes with rows under a key (search: `results`). `pad help <cmd> --format json` gives a command's `stdout.json_schema_ref`; some commands print text only.
 
 ### Items
 ```bash

@@ -62,7 +62,18 @@ type Options struct {
 	// nil to emit a purely static document — useful when no workspace
 	// is detected, when running outside a pad install, or in tests.
 	Resolver *Resolver
+
+	// Schemas, when non-nil, becomes the document's top-level `schemas`
+	// map: the JSON Schema fragments that per-command
+	// stdout.json_schema_ref pointers ("#/schemas/<key>") resolve into.
+	Schemas map[string]json.RawMessage
 }
+
+// AnnotationJSONSchemaRef is the cobra annotation key a command sets to
+// advertise the shape of its --format json stdout. The value is a JSON
+// Pointer into the document's schemas map (e.g. "#/schemas/item.list") and
+// is emitted as the command's stdout.json_schema_ref.
+const AnnotationJSONSchemaRef = "cmdhelp.stdout.json_schema_ref"
 
 // EmitJSON walks the command tree below `target`, builds a cmdhelp v0.1
 // Document, and writes it to w as indented JSON terminated by a newline.
@@ -93,6 +104,12 @@ func Build(target, root *cobra.Command, opts Options) *Document {
 		Summary:        firstLine(root.Short),
 		Homepage:       opts.Homepage,
 		Commands:       map[string]Command{},
+	}
+	if opts.Schemas != nil {
+		doc.Schemas = make(map[string]json.RawMessage, len(opts.Schemas))
+		for k, v := range opts.Schemas {
+			doc.Schemas[k] = v
+		}
 	}
 
 	if globals := collectFlags(root.PersistentFlags()); len(globals) > 0 {
@@ -175,6 +192,10 @@ func buildCommand(cmd *cobra.Command) Command {
 	out.Examples = parseExamples(cmd.Example)
 	if len(out.Examples) == 0 {
 		out.Examples = parseExamplesFromLong(cmd.Long)
+	}
+
+	if ref := cmd.Annotations[AnnotationJSONSchemaRef]; ref != "" {
+		out.Stdout = &Stdout{JSONSchemaRef: ref}
 	}
 
 	return out

@@ -1501,6 +1501,10 @@ func auditLogCmd() *cobra.Command {
 			}
 
 			if formatFlag == "json" {
+				// An empty log is [], never null.
+				if activities == nil {
+					activities = []models.Activity{}
+				}
 				enc := json.NewEncoder(os.Stdout)
 				enc.SetIndent("", "  ")
 				return enc.Encode(activities)

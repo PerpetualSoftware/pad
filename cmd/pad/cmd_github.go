@@ -279,6 +279,13 @@ For example, branch "fix/TASK-5-oauth-bug" would auto-link to TASK-5.`,
 	return cmd
 }
 
+// githubPRStatus is one row of `pad github status --format json`.
+type githubPRStatus struct {
+	Ref   string   `json:"ref"`
+	Title string   `json:"title"`
+	PR    GitHubPR `json:"github_pr"`
+}
+
 func githubStatusCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "status [item-ref]",
@@ -300,6 +307,15 @@ func githubStatusCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
+				if formatFlag == "json" {
+					// Same shape as the no-argument form: an array, here
+					// of the one item's row.
+					pr := extractPRFromItem(item)
+					if pr == nil {
+						return fmt.Errorf("item %q has no linked PR", item.Slug)
+					}
+					return cli.PrintJSON([]githubPRStatus{{Ref: cli.ItemRef(*item), Title: item.Title, PR: *pr}})
+				}
 				return showItemPRStatus(item, bold, dim)
 			}
 
@@ -310,16 +326,11 @@ func githubStatusCmd() *cobra.Command {
 			}
 
 			if formatFlag == "json" {
-				type prStatus struct {
-					Ref   string   `json:"ref"`
-					Title string   `json:"title"`
-					PR    GitHubPR `json:"github_pr"`
-				}
-				var results []prStatus
+				results := []githubPRStatus{} // [] when nothing is linked, never null
 				for _, item := range items {
 					pr := extractPRFromItem(&item)
 					if pr != nil {
-						results = append(results, prStatus{
+						results = append(results, githubPRStatus{
 							Ref:   cli.ItemRef(item),
 							Title: item.Title,
 							PR:    *pr,

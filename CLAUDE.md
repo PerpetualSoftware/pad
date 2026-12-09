@@ -77,7 +77,7 @@ skills/pad/SKILL.md    agent skill
 ## Common tasks
 
 - New endpoint: handler in `internal/server/handlers_*.go`; route in `server.go` setupRouter(); store method; CLI client method in `internal/cli/client.go`; TS type in `web/src/lib/types/index.ts`; API method in `web/src/lib/api/client.ts`; a new GET route also gets classified in `internal/server/testdata/compress_get_routes.txt` (see the top of `compress_routes_test.go`); `make install`.
-- New CLI command: constructor in the matching `cmd/pad/cmd_<resource>.go` (create one if none fits); wire in `cmd/pad/groups.go`; `make install`.
+- New CLI command: constructor in the matching `cmd/pad/cmd_<resource>.go` (create one if none fits); wire in `cmd/pad/groups.go`; register its `--format json` shape in `cmd/pad/json_shapes.go` (docs/cli-json.md); `make install`.
 - Schedules (recurring and deadline reminders) ride `pad remind`, also reachable as `pad item remind`: `--start`/`--every` create one, and `show`, `done`, `skip`, `snooze`, `move`, `renegotiate`, `agenda`, `edit`, `rm` are its subcommands. There is no `pad cal`.
 - Schema change: add a file under `internal/store/migrations/`, update `internal/models/` and store methods; migrations run on server start.
 
