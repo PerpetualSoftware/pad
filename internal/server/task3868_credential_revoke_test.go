@@ -343,6 +343,8 @@ func TestTask3868_RefusedBatchRevokesNothing(t *testing.T) {
 		{"uppercase hex", `{"keys":["` + k + `","pad_` + strings.Repeat("AB", 32) + `"]}`, "validation_error", "format", 1},
 		{"other prefix", `{"keys":["padsess_` + strings.Repeat("ab", 32) + `","` + k + `"]}`, "validation_error", "format", 0},
 		{"not a string", `{"keys":["` + k + `",7]}`, "invalid_body", "", -1},
+		// null decodes as an empty key, which is not a pad_ key.
+		{"null element", `{"keys":["` + k + `",null]}`, "validation_error", "format", 1},
 	}
 	for i, c := range cases {
 		// One address per case: the table is longer than the address burst.

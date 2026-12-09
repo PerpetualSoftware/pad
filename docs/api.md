@@ -916,8 +916,8 @@ the row's admin-only audit columns.
 | Status | Code | Meaning |
 | --- | --- | --- |
 | 200 | — | Accepted; body as above. |
-| 400 | `invalid_body` | Not JSON, over 8 KiB, an unknown or repeated member, a non-string key, or trailing data. |
-| 400 | `validation_error` | `details.field` is `keys`; `details.code` is `required` (missing or empty), `range` (more than 20) or `format` (a key that is not a `pad_` key; `details.index` names it). |
+| 400 | `invalid_body` | Not JSON, over 8 KiB, an unknown or repeated member, a key that is neither a string nor `null`, or trailing data. |
+| 400 | `validation_error` | `details.field` is `keys`; `details.code` is `required` (missing or empty), `range` (more than 20) or `format` (a key that is not a `pad_` key, `null` included; `details.index` names it). |
 | 429 | `rate_limited` | Per-address limits, both keyed by the resolved client address (IPv6 /64): 10 requests a minute (burst 10), charged before the body is read; and 100 keys an hour (burst 100), charged for the request's distinct keys after validation and before any lookup. `Retry-After` is set. |
 | 500 | `internal_error` | A store failure, answered after the floor (`503 database_busy` when the database was too busy). |
 
