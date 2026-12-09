@@ -44,6 +44,8 @@ export interface ChatNotice {
 	author_agent_key?: string;
 	author_is_human?: boolean;
 	deleted?: boolean;
+	/** TASK-4317: a receipt was recorded; carries the conversation only. */
+	receipt?: boolean;
 }
 
 type Listener = (notice: ChatNotice) => void;

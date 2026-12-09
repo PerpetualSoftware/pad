@@ -4044,6 +4044,21 @@ export interface ChatMessage {
 	created_at: string;
 	deleted: boolean;
 	deleted_at?: string;
+	/**
+	 * TASK-4317: present only on the reader's own live messages that a monitor
+	 * acknowledged printing into an agent session. Absent means unconfirmed.
+	 */
+	received?: ChatReceipt;
+}
+
+/**
+ * A delivery receipt (TASK-4317): `at` is when Pad recorded the first
+ * acknowledgement (server time), `sessions` the distinct receiving sessions,
+ * a lower bound. It says "received", nothing stronger.
+ */
+export interface ChatReceipt {
+	at: string;
+	sessions: number;
 }
 
 /** `restricted` and `unresolved` carry neither title nor collection_slug. */

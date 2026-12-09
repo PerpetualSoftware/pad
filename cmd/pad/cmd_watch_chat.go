@@ -135,17 +135,17 @@ const (
 type monitorChatIdentity struct{ baseURL, userID string }
 
 type monitorChat struct {
-	sink               chatSink
-	printed            *recentSet
-	unread             *recentSet      // the last unread summary line; its own set so message ids cannot evict it
-	printedIDs         map[string]bool // True until its retraction is written; retain every id.
-	last               map[int]int64
-	delivered          map[int]int64
+	sink       chatSink
+	printed    *recentSet
+	unread     *recentSet      // the last unread summary line; its own set so message ids cannot evict it
+	printedIDs map[string]bool // True until its retraction is written; retain every id.
+	last       map[int]int64
+	delivered  map[int]int64
 	// receipts holds, per conversation, the seqs whose line this process
 	// printed and has not yet acknowledged (TASK-4317). Only an emitted
 	// message line records one: never a Mine row, a tombstone or a
 	// retraction. A successful ack clears it; a failed one keeps it.
-	receipts map[int][]int64
+	receipts           map[int][]int64
 	identity           monitorChatIdentity
 	resolveIdentity    func(context.Context) (monitorChatIdentity, chatSink)
 	floorTimeout       time.Duration
