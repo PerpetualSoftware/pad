@@ -85,7 +85,7 @@ All criteria pass only when every criterion in the answer's `criteria` list has 
 
   Don't auto-fix code or auto-edit the spec — report the drift and let the user pick a side.
 
-- **Can't-tell criteria:** report them separately; they neither block nor confirm the verification. If there are more than a couple, that's a signal the criteria weren't written to the verifiability rule (`/pad spec`'s discipline) and might be worth tightening on the next spec revision.
+- **Can't-tell criteria:** report them separately. They don't count as passing, so they hold the flip to `implemented` until someone checks them (by hand, or with the environment the criterion needs) and records the verdict. If there are more than a couple, that's a signal the criteria weren't written to the verifiability rule (`/pad spec`'s discipline) and might be worth tightening on the next spec revision.
 
 ## Philosophy
 

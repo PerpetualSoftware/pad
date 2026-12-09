@@ -89,7 +89,7 @@ func TestTask5073ShipPlaybookRecordsMergedCriteria(t *testing.T) {
 	}
 
 	rec := playbookSection(body, body[record:record+strings.Index(body[record:], "\n")])
-	for _, want := range []string{"pad item verify", "--via", "--evidence-url", "mergeCommit", "merge SHA", "AC-N"} {
+	for _, want := range []string{"pad item verify", "--via", "--evidence-url", "mergeCommit", "merge SHA", "AC-N", "cant_tell", "not evidence"} {
 		if !strings.Contains(rec, want) {
 			t.Errorf("ship record step lacks %q", want)
 		}
