@@ -231,6 +231,10 @@ func (s *Server) handleImportArtifact(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A list is never null on the wire: a clean import answers [].
+	if warnings == nil {
+		warnings = []string{}
+	}
 	writeJSON(w, http.StatusCreated, artifactImportResponse{
 		Ref:      item.Ref,
 		Slug:     item.Slug,
