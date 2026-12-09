@@ -39,6 +39,7 @@
 	import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 	import { InlineAtomNoMarks } from './extensions/inlineAtomNoMarks';
 	import { SelfMentionHighlight, selfMentionKey } from './extensions/selfMentionHighlight';
+	import { AcceptanceVerdicts, acceptanceVerdictKey } from './extensions/acceptanceVerdicts';
 	import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from './extensions/padCodeBlock';
 	import { PAD_TABLE_OPTIONS } from './extensions/padTable';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -560,7 +561,7 @@
 
 	import { Markdown } from 'tiptap-markdown';
 	import { unescapeDocLinks } from '$lib/utils/markdown';
-	import { formatItemRef, itemUrlId, type Item } from '$lib/types';
+	import { formatItemRef, itemUrlId, type Item, type ItemVerification } from '$lib/types';
 	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
@@ -608,6 +609,7 @@
 		onImportInserted,
 		onReadonlyLinkTap,
 		onReadonlyDoubleTap,
+		acceptanceVerdicts,
 	}: {
 		content?: string;
 		ariaLabel?: string;
@@ -719,6 +721,13 @@
 		 * Never called while the editor is editable.
 		 */
 		onReadonlyDoubleTap?: (pos: number | null) => void;
+		/**
+		 * Verdict rows for the body's acceptance criteria (TASK-5074), drawn as
+		 * decoration chips after each `AC-N:` label. Display only: a change
+		 * rebuilds the decorations by transaction meta, never the editor, and
+		 * nothing reaches the document. Omitted means no chips.
+		 */
+		acceptanceVerdicts?: ItemVerification[];
 	} = $props();
 	// The item's workspace: attachment URLs and `[[` link targets (TASK-4902).
 	const scope = workspaceScope();
@@ -1095,6 +1104,8 @@
 			InlineAtomNoMarks, // BUG-3568
 			// Decoration-only highlight of the viewer's own @mentions (TASK-5031): no node, no mark, no schema change.
 			SelfMentionHighlight.configure({ getUsername: () => authStore.user?.username ?? '' }),
+			// Decoration-only verdict chips on acceptance criteria (TASK-5074): no node, no mark, no schema change.
+			AcceptanceVerdicts.configure({ getVerdicts: () => acceptanceVerdicts ?? [] }),
 			Placeholder.configure({
 				placeholder: viewport.isMobile ? 'Start writing...' : 'Type / for commands...',
 			}),
@@ -1504,6 +1515,18 @@
 		if (!ed) return;
 		untrack(() => {
 			if (!ed.isDestroyed) ed.view.dispatch(ed.state.tr.setMeta(selfMentionKey, true));
+		});
+	});
+
+	// New verdict rows are not a doc change: nudge the acceptance verdict
+	// chips to rebuild (TASK-5074). Reads only the prop and the editor.
+	$effect(() => {
+		const _verdicts = acceptanceVerdicts;
+		const ed = editor;
+		void _verdicts;
+		if (!ed) return;
+		untrack(() => {
+			if (!ed.isDestroyed) ed.view.dispatch(ed.state.tr.setMeta(acceptanceVerdictKey, true));
 		});
 	});
 

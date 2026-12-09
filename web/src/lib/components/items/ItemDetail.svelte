@@ -95,6 +95,7 @@
 	import { titleEditError, titleLengthState } from '$lib/items/titleLimit';
 	import { editorStore } from '$lib/stores/editor.svelte';
 	import type { Item, Collection, CollectionSettings, QuickAction, ItemLink, AgentRole, PaneTarget, ResolvedItemIdentity, ItemCopyResult } from '$lib/types';
+	import type { ItemVerification } from '$lib/types';
 	import { parseFields, parseSchema, parseSettings, parseTags, formatItemRef, itemUrlId, type ItemIndexRow } from '$lib/types';
 	import ItemPicker from './ItemPicker.svelte';
 	import QuickActionsMenu from '$lib/components/common/QuickActionsMenu.svelte';
@@ -116,6 +117,7 @@
 	import PushToAgentDialog from '$lib/components/items/PushToAgentDialog.svelte';
 	import ItemAttachmentStrip from '$lib/components/items/ItemAttachmentStrip.svelte';
 	import DecisionChips from '$lib/components/items/DecisionChips.svelte';
+	import AcceptanceVerdictFeed from '$lib/components/items/AcceptanceVerdictFeed.svelte';
 	import BuiltinUpdateNotice from '$lib/components/items/BuiltinUpdateNotice.svelte';
 	import AttachmentSurfaceHost from '$lib/components/attachments/AttachmentSurfaceHost.svelte';
 	import {
@@ -872,6 +874,9 @@
 	let deleting = $state(false);
 	let restoring = $state(false);
 	let rawMode = $state(false);
+	// Verdict rows for the body's acceptance criteria chips (TASK-5074), written
+	// only by AcceptanceVerdictFeed and read only by the <Editor> mounts.
+	let acVerdicts = $state<ItemVerification[]>([]);
 	// The item the touch-device Edit mode last unlocked (TASK-4988 / TASK-4990),
 	// by id, so a different item is locked again without anything having to clear
 	// it. The reset below also drops it on a switch and back, which the compare
@@ -7247,6 +7252,9 @@
 		<!-- Attention signals (TASK-3118); renders nothing without a provider. -->
 		{#if visibility.seenVisible}
 			<DecisionChips {wsSlug} itemRef={item.id} itemId={item.id} />
+			<!-- Renderless: feeds the acceptance criteria verdict chips in the
+			     rich editor (TASK-5074); the raw markdown mode shows none. -->
+			<AcceptanceVerdictFeed {wsSlug} itemRef={item.id} itemId={item.id} content={item.content} bind:verdicts={acVerdicts} />
 		{/if}
 
 		<!-- Actions -->
@@ -8111,6 +8119,7 @@
 								onEditor={(e, drain) => { editorInstance = e; drainEditorUpdate = drain; primeCanonicalSeed(); }}
 								onImportInserted={handleImportInserted}
 								onReadonlyLinkTap={handleBodyLinkTap}
+								acceptanceVerdicts={acVerdicts}
 							/>
 						{/key}
 					{:else if ydoc}
@@ -8177,6 +8186,7 @@
 									onImportInserted={handleImportInserted}
 									onReadonlyLinkTap={bodyReadMode ? handleBodyLinkTap : undefined}
 									onReadonlyDoubleTap={bodyReadMode ? handleBodyDoubleTap : undefined}
+									acceptanceVerdicts={acVerdicts}
 								/>
 							{/key}
 						{/if}

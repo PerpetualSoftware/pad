@@ -995,6 +995,45 @@ export interface ItemDecisionsResponse {
 	decisions: ItemDecision[];
 }
 
+// Advisory hint on a verdict (TASK-3617): a linked PR merged after the
+// verdict's code revision was recorded. It never changes `state`.
+// Mirrors internal/models/verification.go VerificationStaleHint.
+export interface VerificationStaleHint {
+	via: string;
+	merged_sha: string;
+	merged_at?: string;
+}
+
+// One stored verdict on one acceptance criterion, from
+// GET /items/{ref}/verifications. Mirrors internal/models/verification.go
+// ItemVerification; `state` and `possibly_stale` are computed at read time.
+export interface ItemVerification {
+	id: string;
+	item_id: string;
+	criterion: string;
+	criterion_hash: string;
+	spec_seq: number;
+	code_revision?: string;
+	verdict: 'pass' | 'fail' | 'cant_tell';
+	evidence?: string;
+	evidence_url?: string;
+	via?: string;
+	run_id: string;
+	created_by?: string;
+	agent_name?: string;
+	created_at: string;
+	state: 'current' | 'superseded' | 'criterion_changed' | 'criterion_removed';
+	possibly_stale?: VerificationStaleHint;
+}
+
+// GET /items/{ref}/verifications (latest per criterion, in body order):
+// `criteria` is the body's criterion ids (internal/server/handlers_verifications.go).
+export interface ItemVerificationsResponse {
+	ref: string;
+	criteria: string[];
+	verifications: ItemVerification[];
+}
+
 export interface Item {
 	id: string;
 	workspace_id: string;
