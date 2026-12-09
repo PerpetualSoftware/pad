@@ -417,7 +417,7 @@ func (s *Server) contextVerification(workspaceID, parentID string, ac acceptance
 		return nil, err
 	}
 	crit := verification.Index(ac)
-	verification.Judge(rows, crit, nil)
+	verification.Judge(rows, crit, verification.LinkedPRs{})
 	verification.SortByCriteria(rows, crit)
 	out := make([]itemContextVerification, len(rows))
 	for i, v := range rows {

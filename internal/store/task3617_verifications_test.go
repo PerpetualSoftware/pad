@@ -47,7 +47,7 @@ func task3617Judge(t *testing.T, s *store.Store, wsID string, item *models.Item,
 	if err != nil {
 		t.Fatal(err)
 	}
-	verification.Judge(rows, verification.Index(acceptance.Parse(fresh.Content)), nil)
+	verification.Judge(rows, verification.Index(acceptance.Parse(fresh.Content)), verification.LinkedPRs{})
 	out := map[string]models.ItemVerification{}
 	for _, r := range rows {
 		out[r.CriterionID] = r // oldest first, so the newest wins
@@ -138,7 +138,7 @@ func TestTASK3617_VerificationStateFollowsTheCriterion(t *testing.T) {
 			if len(hist) != 3 {
 				t.Fatalf("history has %d rows, want 3", len(hist))
 			}
-			verification.Judge(hist, verification.Index(acceptance.Parse(body)), nil)
+			verification.Judge(hist, verification.Index(acceptance.Parse(body)), verification.LinkedPRs{})
 			// By criterion and verdict, not position: the first batch's two
 			// rows share a created_at, so their order is by random id.
 			states := map[string]string{}
@@ -184,7 +184,7 @@ func TestTASK3617_OlderVerdictIsSuperseded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			verification.Judge(hist, verification.Index(acceptance.Parse(body)), nil)
+			verification.Judge(hist, verification.Index(acceptance.Parse(body)), verification.LinkedPRs{})
 			if len(hist) != 2 || hist[0].State != models.VerificationSuperseded || hist[1].State != models.VerificationCurrent || hist[1].Verdict != models.VerdictPass {
 				t.Fatalf("want [superseded fail, current pass], got %+v", hist)
 			}

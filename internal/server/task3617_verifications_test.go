@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -305,6 +306,89 @@ func TestTASK3617_PossiblyStaleFromAMergedPR(t *testing.T) {
 	})
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("malformed merge_sha: %d %s, want 400", rr.Code, rr.Body.String())
+	}
+}
+
+// BUG-5075: a via item's merged PR marks only the rows that name that via.
+// A row with no via, or with another via, is judged against the item's own
+// PR and its own via's, never against a PR another row's via carries.
+func TestBUG5075_StaleHintIsPerRowVia(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	slug := createWSWithCollections(t, srv)
+	body := "Spec.\n\n## Acceptance criteria\n\n- AC-1: one\n- AC-2: two\n- AC-3: three\n"
+	spec := createItem(t, srv, slug, "docs", map[string]any{"title": "Spec", "content": body})
+	taskA := createItem(t, srv, slug, "tasks", map[string]any{"title": "A", "fields": `{"status":"open"}`})
+	taskB := createItem(t, srv, slug, "tasks", map[string]any{"title": "B", "fields": `{"status":"open"}`})
+	rev := strings.Repeat("1", 40)
+
+	record := func(via, criterion string) {
+		t.Helper()
+		req := map[string]any{
+			"code_revision": rev,
+			"results":       []any{map[string]any{"criterion": criterion, "verdict": "pass"}},
+		}
+		if via != "" {
+			req["via"] = via
+		}
+		if rr := doRequest(srv, "POST", task3617Path(slug, spec), req); rr.Code != http.StatusCreated {
+			t.Fatalf("record %s: %d %s", criterion, rr.Code, rr.Body.String())
+		}
+	}
+	record(taskA.Ref, "AC-1")
+	record("", "AC-2")
+	record(taskB.Ref, "AC-3")
+
+	link := func(item models.Item, number int, sha string) {
+		t.Helper()
+		rr := doRequest(srv, "PATCH", "/api/v1/workspaces/"+slug+"/items/"+item.Slug, map[string]any{
+			"github_pr": map[string]any{
+				"number": number, "url": "https://github.com/acme/app/pull/" + strconv.Itoa(number), "state": "MERGED",
+				"merge_sha": sha, "merged_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+			},
+		})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("link PR: %d %s", rr.Code, rr.Body.String())
+		}
+	}
+	read := func(all bool) []models.ItemVerification {
+		t.Helper()
+		path := task3617Path(slug, spec)
+		if all {
+			path += "?all=1"
+		}
+		rr := doRequest(srv, "GET", path, nil)
+		var got task3617List
+		parseJSON(t, rr, &got)
+		return got.Verifications
+	}
+	hints := func(all bool) map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for _, v := range read(all) {
+			if v.PossiblyStale != nil {
+				out[v.CriterionID] = v.PossiblyStale.Via
+			} else {
+				out[v.CriterionID] = ""
+			}
+		}
+		return out
+	}
+
+	link(taskA, 7, strings.Repeat("2", 40))
+	for _, all := range []bool{false, true} {
+		got := hints(all)
+		if got["AC-1"] != "PR #7" || got["AC-2"] != "" || got["AC-3"] != "" {
+			t.Fatalf("all=%v: only AC-1 names TASK A as via, so only it carries PR #7: %v", all, got)
+		}
+	}
+
+	// The item's own PR still applies to every row; a via's PR is checked
+	// only for its own rows.
+	link(spec, 9, strings.Repeat("3", 40))
+	got := hints(false)
+	if got["AC-2"] != "PR #9" || got["AC-3"] != "PR #9" || got["AC-1"] == "" {
+		t.Fatalf("the item's own PR applies to every row: %v", got)
 	}
 }
 

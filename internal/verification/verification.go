@@ -101,8 +101,26 @@ type LinkedPR struct {
 	MergedAt string
 }
 
-// Judge sets State on every row, and PossiblyStale where a linked PR merged
-// after the row was recorded. rows may be any subset of one item's history;
+// LinkedPRs are the merged PRs rows are judged against. Own (the item's own
+// github_pr) applies to every row; ByVia, keyed by via item id, applies only
+// to the rows naming that via. A via's PR never reaches another row.
+type LinkedPRs struct {
+	Own   []LinkedPR
+	ByVia map[string][]LinkedPR
+}
+
+// For lists the PRs that can move row r: the item's own, then r's via's.
+func (l LinkedPRs) For(r models.ItemVerification) []LinkedPR {
+	via := l.ByVia[r.ViaItemID]
+	if r.ViaItemID == "" || len(via) == 0 {
+		return l.Own
+	}
+	out := make([]LinkedPR, 0, len(l.Own)+len(via))
+	return append(append(out, l.Own...), via...)
+}
+
+// Judge sets State on every row, and PossiblyStale where a PR linked to that
+// row (prs.For) merged after the row was recorded. rows may be any subset of one item's history;
 // "superseded" is decided within rows, so pass the whole history (or at least
 // every row for a criterion) when it matters.
 //
@@ -110,7 +128,7 @@ type LinkedPR struct {
 // current. A row whose criterion was reworded reads criterion_changed even
 // when a newer row exists, because that is the more useful thing to know about
 // it.
-func Judge(rows []models.ItemVerification, c Criteria, prs []LinkedPR) {
+func Judge(rows []models.ItemVerification, c Criteria, prs LinkedPRs) {
 	newest := map[string]int{}
 	for i, r := range rows {
 		j, ok := newest[r.CriterionID]
@@ -131,7 +149,7 @@ func Judge(rows []models.ItemVerification, c Criteria, prs []LinkedPR) {
 		default:
 			r.State = models.VerificationCurrent
 		}
-		r.PossiblyStale = staleHint(*r, prs)
+		r.PossiblyStale = staleHint(*r, prs.For(*r))
 	}
 }
 
