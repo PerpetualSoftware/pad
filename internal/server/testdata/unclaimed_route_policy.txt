@@ -71,6 +71,7 @@ refuse POST /api/v1/connected-apps/{id}/limit-to-current
 refuse PATCH /api/v1/connected-apps/{id}/name
 refuse POST /api/v1/connected-apps/{id}/workspaces
 refuse DELETE /api/v1/connected-apps/{id}/workspaces/{slug}
+allow POST /api/v1/credentials/revoke
 refuse POST /api/v1/import/url
 refuse POST /api/v1/invitations/{code}/accept
 refuse POST /api/v1/invitations/{code}/decline

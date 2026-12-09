@@ -41,6 +41,10 @@ func writeAccountUnclaimed(w http.ResponseWriter, action string) {
 var unclaimedAllowedRoutes = map[string]bool{
 	// The one account route an unclaimed account calls on purpose.
 	"POST /api/v1/agent-signup/claim-link": true,
+	// Exposed-key revocation (TASK-3868) is mounted outside this gate and
+	// acts only on the key it is sent, never as its caller, so it is open to
+	// anyone, an unclaimed account included.
+	"POST /api/v1/credentials/revoke": true,
 	// Ending the request or the account; harmless (an unclaimed account has
 	// no session, and delete-account needs one).
 	"POST /api/v1/auth/delete-account":                                                 true,
