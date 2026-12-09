@@ -59,6 +59,13 @@ var adminWriteCases = []struct {
 		"✓ Webhook wh1 deleted\n",
 	},
 	{
+		"token revoke", []string{"token", "revoke", "tok1"},
+		204, "",
+		"DELETE", "/auth/tokens/tok1",
+		`{"id":"tok1","revoked":true}`,
+		"✓ Token tok1 revoked\n",
+	},
+	{
 		"workspace accept", []string{"workspace", "accept", "inv1"},
 		200, acceptedInvitationJSON,
 		"POST", "/me/invitations/inv1/accept",
@@ -142,6 +149,7 @@ func TestTASK5080_JSONRefusalLeavesStdoutEmpty(t *testing.T) {
 		{"watch remove: not found", []string{"watch", "remove", "TASK-404"}, apiError(404, "not_found", "item not found", ""), "item not found"},
 		{"webhook delete: not found", []string{"webhook", "delete", "ghost"}, apiError(404, "not_found", "Webhook not found", ""), "Webhook not found"},
 		{"webhook test: not found", []string{"webhook", "test", "ghost"}, apiError(404, "not_found", "Webhook not found", ""), "Webhook not found"},
+		{"token revoke: not found", []string{"token", "revoke", "ghost"}, apiError(404, "not_found", "Token not found", ""), "Token not found"},
 		{"workspace decline: not found", []string{"workspace", "decline", "ghost"}, apiError(404, "not_found", "invitation not found", ""), "invitation not found"},
 		{"workspace accept: expired", []string{"workspace", "accept", "inv1"}, apiError(410, "expired", "invitation has expired", ""), "invitation has expired"},
 		{"workspace join: wrong account", []string{"workspace", "join", "code1"}, apiError(403, "invitation_email_mismatch", "this invitation is for another email", ""), "another email"},

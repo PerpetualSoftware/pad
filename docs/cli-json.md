@@ -258,7 +258,7 @@ and `next` print the same role-queue envelope (`next` caps it at three).
 | `pad token create` | object |  | the token, secret shown once |
 | `pad token edit` | object |  | the token |
 | `pad token list` | array | token |  |
-| `pad token revoke` | text |  |  |
+| `pad token revoke` | object |  | {id, revoked: true} |
 | `pad token rotate` | object |  | the token, secret shown once |
 | `pad watch` | object |  | the watch |
 | `pad watch list` | array | watch |  |

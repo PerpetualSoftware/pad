@@ -266,6 +266,11 @@ typo is a not-found error rather than a wrong token revoked.`,
 			if err := client.RevokeUserToken(args[0]); err != nil {
 				return err
 			}
+			// The server answers 204 with no body, so the JSON is an echo of
+			// what was done.
+			if formatFlag == "json" {
+				return cli.PrintJSON(map[string]any{"id": args[0], "revoked": true})
+			}
 
 			green := color.New(color.FgGreen)
 			fmt.Printf("%s Token %s revoked\n", green.Sprint("✓"), args[0])
