@@ -315,7 +315,7 @@ func githubStatusCmd() *cobra.Command {
 					Title string   `json:"title"`
 					PR    GitHubPR `json:"github_pr"`
 				}
-				var results []prStatus
+				results := []prStatus{} // [] when nothing is linked, never null
 				for _, item := range items {
 					pr := extractPRFromItem(&item)
 					if pr != nil {
