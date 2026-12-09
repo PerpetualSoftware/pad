@@ -5,12 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"strings"
 
 	"github.com/fatih/color"
-	"golang.org/x/term"
 
 	"github.com/PerpetualSoftware/pad/internal/collections"
 )
@@ -57,10 +55,10 @@ func printGroupedTemplates(w io.Writer) {
 	}
 }
 
-// canPromptForTemplate returns true when stdin and stdout are both TTYs —
-// i.e. we can interactively prompt the user for a template choice.
+// canPromptForTemplate reports whether we can interactively prompt the
+// user for a template choice (interactive terminal and not --format json).
 func canPromptForTemplate() bool {
-	return term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
+	return canPromptForConfig()
 }
 
 // pickTemplateInteractive presents a numbered list of visible templates

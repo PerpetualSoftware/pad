@@ -336,6 +336,10 @@ func loginCmd() *cobra.Command {
 		Short:   "Log in to Pad",
 		Example: `  pad auth login`,
 		RunE: func(cmd *cobra.Command, args []string) (retErr error) {
+			if formatFlag == "json" {
+				return fmt.Errorf("pad auth login signs in a person and has no --format json output; run it without --format json (for scripted use, pipe credentials to 'pad auth login --interactive')")
+			}
+
 			// doBrowserLogin returns errCancelled when its inner SIGINT
 			// listener fires. Outside of pad init this command is the
 			// final exit path, so route the sentinel through the

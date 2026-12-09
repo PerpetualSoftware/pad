@@ -78,10 +78,7 @@ func getConfiguredConfig() *config.Config {
 		return cfg
 	}
 
-	// A --format json caller is a program, not a person: stdout must hold
-	// only JSON, and nobody is there to answer a prompt. Fail fast with the
-	// setup hint on stderr instead of starting the wizard.
-	if formatFlag == "json" || !canPromptForConfig() {
+	if !canPromptForConfig() {
 		fmt.Fprintln(os.Stderr, "Pad is not configured. Run 'pad auth configure' first.")
 		os.Exit(1)
 	}
@@ -374,8 +371,12 @@ func normalizeBaseURL(raw string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
+// canPromptForConfig reports whether interactive prompts are allowed.
+// A --format json caller is a program: stdout must hold only JSON and
+// nobody is there to answer a prompt, so every prompt site takes its
+// non-interactive path.
 func canPromptForConfig() bool {
-	return isInteractiveTerminal()
+	return formatFlag != "json" && isInteractiveTerminal()
 }
 
 // isInteractiveTerminal reports whether stdin and stdout are both terminals.
