@@ -278,9 +278,10 @@ func TestMonitorChatCursorFailedSaveRetries(t *testing.T) {
 	}
 }
 
-// Prepare: a transient failure blocks the connection (retry), a 4xx or a file
-// error falls back to the shared floor with one stderr line.
-func TestWatchPrepareCursorTransientBlocks404FallsBack(t *testing.T) {
+// Prepare: a transient failure reports retry (the caller bounds it, see
+// cursorPrepareBudget), a 4xx or a file error falls back to the shared floor
+// with one stderr line.
+func TestWatchPrepareCursorTransientRetries404FallsBack(t *testing.T) {
 	transient := []error{
 		errors.New("dial tcp: connection refused"),
 		context.DeadlineExceeded,
@@ -387,5 +388,188 @@ func TestMonitorChatWorkerlessKeepsSharedFloor(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	if fileExists(filepath.Join(home, ".pad", "chat-cursor")) {
 		t.Fatal("a workerless session must not create the cursor directory")
+	}
+}
+
+var cursorOtherIdentity = monitorChatIdentity{baseURL: cursorTestIdentity.baseURL, userID: "u2"}
+
+// F1: the account changes between two connections of one process. The second
+// prepare must re-seed for the new account, not reuse the first one's cursor.
+func TestWatchPrepareCursorIdentityChangeBetweenConnectionsReseeds(t *testing.T) {
+	chatSessionEnv(t)
+	f := &fakeChatSink{heads: []chatHead{{Number: 1, ID: fakeConversationID(1), Seq: 4}}}
+	c, _ := armedCursorSession(t, f, cursorWorkerA)
+	first := c.cursor
+	if first == nil || !first.Matches(cursorTestIdentity.baseURL, "u1") {
+		t.Fatalf("first cursor = %+v", first)
+	}
+	f.heads = []chatHead{{Number: 1, ID: fakeConversationID(1), Seq: 9}}
+	if c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorOtherIdentity), f, &bytes.Buffer{}) {
+		t.Fatal("prepare asked for a retry")
+	}
+	if c.cursor == nil || c.cursor == first || !c.cursor.Matches(cursorOtherIdentity.baseURL, "u2") {
+		t.Fatalf("cursor must be re-seeded for u2, got %+v", c.cursor)
+	}
+	if got := c.cursor.Conversations[1].Seq; got != 9 {
+		t.Fatalf("re-seeded at %d, want the new head 9", got)
+	}
+	if got := cursorFile(t, cursorWorkerA); got.UserID != "u2" || got.Conversations[1].Seq != 9 {
+		t.Fatalf("file = %+v", got)
+	}
+	// The same identity on the next connection reuses the cursor with no
+	// server call.
+	f.heads, f.headsErr = nil, errors.New("must not be asked")
+	again := c.cursor
+	if c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorOtherIdentity), f, &bytes.Buffer{}) || c.cursor != again {
+		t.Fatal("an unchanged identity must keep the cursor")
+	}
+}
+
+// F1: the account changes inside one connection. The shared floor must not
+// stand in for the dropped cursor: nothing prints, and the connection is
+// asked to end exactly once.
+func TestMonitorChatIdentityChangeWithinConnectionRequestsReconnect(t *testing.T) {
+	for _, via := range []string{"floor", "summary"} {
+		t.Run(via, func(t *testing.T) {
+			chatSessionEnv(t)
+			f := &sharedFloorSink{fakeChatSink{
+				heads:    []chatHead{{Number: 1, ID: fakeConversationID(1)}},
+				messages: []monitorChatMessage{chatMsg("m1", 1), chatMsg("m2", 2)},
+				total:    2,
+			}}
+			f.deliveredSeq = 2 // the shared floor already covers everything
+			c, _ := armedCursorSession(t, f, cursorWorkerA)
+			reconnects := 0
+			c.requestReconnect = func() { reconnects++ }
+			c.sink = nil
+			c.resolveIdentity = func(context.Context) (monitorChatIdentity, chatSink) { return cursorOtherIdentity, f }
+			var out bytes.Buffer
+			if via == "summary" {
+				c.summary(&out)
+			}
+			c.handle(&out, floorEvent(1, 3))
+			c.handle(&out, floorEvent(1, 3))
+			if reconnects != 1 {
+				t.Fatalf("requestReconnect called %d times, want 1", reconnects)
+			}
+			if strings.Contains(out.String(), "fetched ") || f.fetches != 0 || f.acks != 0 {
+				t.Fatalf("the shared floor was used: fetches=%d acks=%d out=%q", f.fetches, f.acks, out.String())
+			}
+			if c.cursor != nil || !c.cursorLost {
+				t.Fatalf("cursor=%v lost=%v", c.cursor, c.cursorLost)
+			}
+			// The reconnect re-prepares for the new identity and clears the loss.
+			if c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorOtherIdentity), f, &bytes.Buffer{}) || c.cursor == nil || c.cursorLost {
+				t.Fatalf("re-prepare: cursor=%v lost=%v", c.cursor, c.cursorLost)
+			}
+		})
+	}
+}
+
+// A session that never had a cursor (workerless, or a deliberate fallback)
+// takes an identity change as before: no reconnect.
+func TestMonitorChatIdentityChangeWithoutCursorKeepsSharedFloor(t *testing.T) {
+	chatSessionEnv(t)
+	f := &fakeChatSink{floor: 1, messages: []monitorChatMessage{chatMsg("m1", 1), chatMsg("m2", 2)}}
+	c, _ := armedCursorSession(t, f, "")
+	reconnects := 0
+	c.requestReconnect = func() { reconnects++ }
+	c.sink = nil
+	c.resolveIdentity = func(context.Context) (monitorChatIdentity, chatSink) { return cursorOtherIdentity, f }
+	var out bytes.Buffer
+	c.handle(&out, floorEvent(1, 2))
+	if reconnects != 0 || printedLines(&out, "m2") != 1 {
+		t.Fatalf("reconnects=%d out=%q", reconnects, out.String())
+	}
+}
+
+// F2: an answer naming no user will not change by asking again.
+func TestWatchPrepareCursorNoUserIDFallsBackWithoutRetry(t *testing.T) {
+	chatSessionEnv(t)
+	f := &fakeChatSink{}
+	c := newMonitorChat(f, newRecentSet(256, time.Minute))
+	var warn bytes.Buffer
+	resolve := cursorIdentityResolver("http://pad.test", func(context.Context) (*cli.LoginUser, error) { return &cli.LoginUser{}, nil })
+	if c.prepareCursor(context.Background(), cursorWorkerA, resolve, f, &warn) || c.cursor != nil || strings.Count(warn.String(), "\n") != 1 {
+		t.Fatalf("no user id must fall back with one line: cursor=%v warn=%q", c.cursor, warn.String())
+	}
+	if chatCursorTransient(errChatNoUserID) {
+		t.Fatal("errChatNoUserID must not be transient")
+	}
+}
+
+// F2: three consecutive transient failures stop holding the stream back; the
+// stream opens with no cursor and one stderr line.
+func TestWatchPrepareBudgetOpensAfterThreeTransientFailures(t *testing.T) {
+	chatSessionEnv(t)
+	f := &fakeChatSink{headsErr: &cli.APIError{Status: 503, Message: "down"}}
+	c := newMonitorChat(f, newRecentSet(256, time.Minute))
+	var budget cursorPrepareBudget
+	var warn bytes.Buffer
+	var held []bool
+	for range chatCursorPrepareAttempts {
+		retry := c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorTestIdentity), f, &bytes.Buffer{})
+		if !retry {
+			t.Fatal("a 503 must be reported transient")
+		}
+		held = append(held, budget.holdBack(retry, &warn))
+	}
+	if !slices.Equal(held, []bool{true, true, false}) {
+		t.Fatalf("hold decisions = %v, want two holds then open", held)
+	}
+	if c.cursor != nil {
+		t.Fatal("the stream must open with no cursor")
+	}
+	if strings.Count(warn.String(), "\n") != 1 || !strings.Contains(warn.String(), "unavailable for now") {
+		t.Fatalf("stderr = %q", warn.String())
+	}
+	// Pushes are not held again while the failure persists; the line is once per process.
+	if budget.holdBack(true, &warn) || strings.Count(warn.String(), "\n") != 1 {
+		t.Fatalf("further failures must not hold the stream back or repeat the line: %q", warn.String())
+	}
+	// The shared floor serves the connection.
+	f.floor = 1
+	f.messages = []monitorChatMessage{chatMsg("m1", 1), chatMsg("m2", 2)}
+	var out bytes.Buffer
+	c.handle(&out, floorEvent(1, 2))
+	if printedLines(&out, "m2") != 1 || !slices.Equal(f.after, []int64{1}) {
+		t.Fatalf("shared floor not used: after=%v out=%q", f.after, out.String())
+	}
+	// A later connection upgrades once the server answers.
+	f.headsErr = nil
+	f.heads = []chatHead{{Number: 1, ID: fakeConversationID(1), Seq: 2}}
+	retry := c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorTestIdentity), f, &bytes.Buffer{})
+	if budget.holdBack(retry, &warn) || c.cursor == nil {
+		t.Fatalf("the next connection must upgrade: cursor=%v", c.cursor)
+	}
+}
+
+// F2: a success after two transient failures sets the cursor and resets the
+// count, so a later outage gets the full allowance again.
+func TestWatchPrepareBudgetSuccessResets(t *testing.T) {
+	chatSessionEnv(t)
+	f := &fakeChatSink{headsErr: errors.New("connection refused"), heads: []chatHead{{Number: 1, ID: fakeConversationID(1), Seq: 3}}}
+	c := newMonitorChat(f, newRecentSet(256, time.Minute))
+	var budget cursorPrepareBudget
+	var warn bytes.Buffer
+	for range 2 {
+		retry := c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorTestIdentity), f, &warn)
+		if !budget.holdBack(retry, &warn) {
+			t.Fatal("a transient failure within the allowance must hold the connection back")
+		}
+	}
+	f.headsErr = nil
+	retry := c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorTestIdentity), f, &warn)
+	if budget.holdBack(retry, &warn) || c.cursor == nil || budget.failures != 0 || warn.Len() != 0 {
+		t.Fatalf("success must set the cursor and reset: cursor=%v failures=%d warn=%q", c.cursor, budget.failures, warn.String())
+	}
+	// A fresh outage is allowed two holds again.
+	c.cursor, c.cursorWorker = nil, ""
+	f.headsErr = errors.New("connection refused")
+	path, _ := cli.ChatCursorPath(cursorWorkerA)
+	_ = os.Remove(path)
+	retry = c.prepareCursor(context.Background(), cursorWorkerA, cursorResolve(cursorTestIdentity), f, &warn)
+	if !budget.holdBack(retry, &warn) {
+		t.Fatal("the count must have been reset")
 	}
 }

@@ -171,10 +171,16 @@ type monitorChat struct {
 	cursor       *cli.ChatCursor
 	cursorWorker string
 	cursorDirty  bool // an advance has not reached the file yet
-	cursorWarn   io.Writer
-	warnedCursor bool
-	warnedSave   bool
-	delivered    map[int]int64
+	// cursorLost is set when a live cursor was dropped mid-connection by an
+	// identity change. The session must not fall back to the shared floor
+	// for the rest of that connection: every first contact backs off until
+	// the reconnect that requestReconnect asked for re-prepares the cursor.
+	cursorLost       bool
+	requestReconnect func() // ends the current connection; nil when there is none to end
+	cursorWarn       io.Writer
+	warnedCursor     bool
+	warnedSave       bool
+	delivered        map[int]int64
 	// receipts holds, per conversation, the seqs whose line this process
 	// printed and has not yet acknowledged (TASK-4317). Only an emitted
 	// message line records one: never a Mine row, a tombstone or a
@@ -242,6 +248,20 @@ func (c *monitorChat) setIdentity(baseURL, userID string) {
 	c.printed.order = nil
 	c.printed.mu.Unlock()
 	c.unread.forgetPrefix("")
+}
+
+// adoptIdentity applies an identity resolved after the connection opened. A
+// change that drops a live cursor ends the connection: the cursor belongs to
+// the old identity, and the shared floor must not stand in for it.
+func (c *monitorChat) adoptIdentity(identity monitorChatIdentity) {
+	hadCursor := c.cursor != nil
+	c.setIdentity(identity.baseURL, identity.userID)
+	if hadCursor && c.cursor == nil {
+		c.cursorLost = true
+		if c.requestReconnect != nil {
+			c.requestReconnect()
+		}
+	}
 }
 
 func (c *monitorChat) acknowledge(number int) {
@@ -421,11 +441,11 @@ func (c *monitorChat) attemptFloor(number int) bool {
 			c.identityRetryAfter = c.now().Add(monitorChatFloorBackoff)
 			return false
 		}
-		c.setIdentity(identity.baseURL, identity.userID)
+		c.adoptIdentity(identity)
 		c.sink = sink
 		c.resolveIdentity = nil
 	}
-	if c.sink == nil {
+	if c.cursorLost || c.sink == nil {
 		c.retryAfter[number] = c.now().Add(monitorChatFloorBackoff)
 		return false
 	}
@@ -498,7 +518,7 @@ func (c *monitorChat) applySummary(w io.Writer, result monitorChatSummary) bool 
 		return false
 	}
 	if result.sink != nil && c.resolveIdentity != nil {
-		c.setIdentity(result.identity.baseURL, result.identity.userID)
+		c.adoptIdentity(result.identity)
 		c.sink = result.sink
 		c.resolveIdentity = nil
 	}
@@ -566,15 +586,22 @@ func (c *monitorChat) persistCursor(number int) {
 	c.cursorDirty = false
 }
 
+// errChatNoUserID is the identity answer that names no account. Asking
+// again returns the same thing, so it is not retried.
+var errChatNoUserID = errors.New("current user has no id")
+
 // chatCursorTransient reports whether a failed call may succeed on retry: a
 // network error, a timeout, a 429 or a 5xx. Any other answer from the server
-// (4xx, or a body that is not what was asked for) will not change by waiting.
+// (4xx, an answer with no user id, or a body that is not what was asked for)
+// will not change by waiting.
 func chatCursorTransient(err error) bool {
 	var apiErr *cli.APIError
 	var statusErr *cli.StatusError
 	var syntaxErr *json.SyntaxError
 	var typeErr *json.UnmarshalTypeError
 	switch {
+	case errors.Is(err, errChatNoUserID):
+		return false
 	case errors.As(err, &apiErr):
 		return apiErr.Status >= 500 || apiErr.Status == 429
 	case errors.As(err, &statusErr):
@@ -585,24 +612,75 @@ func chatCursorTransient(err error) bool {
 	return true
 }
 
+// cursorIdentityResolver is how prepareCursor learns the server and account.
+func cursorIdentityResolver(baseURL string, getUser func(context.Context) (*cli.LoginUser, error)) func(context.Context) (monitorChatIdentity, error) {
+	return func(ctx context.Context) (monitorChatIdentity, error) {
+		user, err := getUser(ctx)
+		if err != nil {
+			return monitorChatIdentity{}, err
+		}
+		if user == nil || user.ID == "" {
+			return monitorChatIdentity{}, errChatNoUserID
+		}
+		return monitorChatIdentity{baseURL, user.ID}, nil
+	}
+}
+
+// chatCursorPrepareAttempts is how many consecutive transient prepare
+// failures hold the event stream back before it opens on the shared floor.
+const chatCursorPrepareAttempts = 3
+
+// cursorPrepareBudget bounds what a failing chat cursor can cost the rest of
+// the stream: item and push notifications never wait on chat for more than
+// chatCursorPrepareAttempts bounded attempts.
+type cursorPrepareBudget struct {
+	failures int
+	warned   bool
+}
+
+// holdBack takes the result of one prepareCursor call (retry is its return
+// value) and reports whether the connection must wait and try again. A
+// success or a fallback resets the count. On the last permitted failure, and
+// on every failure after it until one call succeeds, it returns false, so the
+// stream opens with the shared floor for this connection; the first time it
+// says so on warn (once per process). The next connection prepares again and
+// upgrades to the session's own cursor once the server answers.
+func (b *cursorPrepareBudget) holdBack(retry bool, warn io.Writer) bool {
+	if !retry {
+		b.failures = 0
+		return false
+	}
+	b.failures++
+	if b.failures < chatCursorPrepareAttempts {
+		return true
+	}
+	if !b.warned && warn != nil {
+		b.warned = true
+		fmt.Fprintln(warn, "pad: chat cursor unavailable for now, using the shared delivery floor on this connection and retrying on the next")
+	}
+	return false
+}
+
 // prepareCursor gives a session with a worker id its own cursor before the
-// stream opens. A session with no worker id keeps the shared floor. An
-// existing file for this server and account is resumed; otherwise the cursor
-// is seeded at every conversation's current head, so a session that has never
-// connected does not replay history. retry is true for a transient failure:
-// the caller backs off and tries again. Any other failure (a 4xx, or an
-// unreadable or unwritable file) falls back to the shared floor with one line
-// on warn.
+// stream opens. A session with no worker id keeps the shared floor. Identity
+// is resolved on every call; the existing cursor is reused only when it was
+// written for that identity and this worker. Otherwise an existing file for
+// this server and account is resumed, or the cursor is seeded at every
+// conversation's current head, so a session that has never connected does not
+// replay history. retry is true for a transient failure: the caller decides
+// whether to back off (see cursorPrepareBudget). Any other failure (a 4xx, an
+// answer naming no user, or an unreadable or unwritable file) falls back to
+// the shared floor with one line on warn. Whenever it returns without a
+// cursor the session is on the shared floor for that connection.
 func (c *monitorChat) prepareCursor(ctx context.Context, worker string, resolve func(context.Context) (monitorChatIdentity, error), sink chatSink, warn io.Writer) (retry bool) {
+	c.cursorLost = false
 	if worker == "" {
-		c.cursor, c.cursorDirty = nil, false
+		c.cursor, c.cursorWorker, c.cursorDirty = nil, "", false
 		return false
 	}
-	if c.cursor != nil && c.cursorWorker == worker {
-		return false
-	}
-	c.cursor, c.cursorDirty = nil, false
+	noCursor := func() { c.cursor, c.cursorWorker, c.cursorDirty = nil, "", false }
 	fallback := func(err error) bool {
+		noCursor()
 		if !c.warnedCursor && warn != nil {
 			c.warnedCursor = true
 			fmt.Fprintf(warn, "pad: chat cursor unavailable, using the shared delivery floor: %v\n", err)
@@ -610,12 +688,20 @@ func (c *monitorChat) prepareCursor(ctx context.Context, worker string, resolve 
 		return false
 	}
 	fail := func(err error) bool { // a server call failed
-		return chatCursorTransient(err) || fallback(err)
+		if chatCursorTransient(err) {
+			noCursor()
+			return true
+		}
+		return fallback(err)
 	}
 	identity, err := resolve(ctx)
 	if err != nil {
 		return fail(err)
 	}
+	if c.cursor != nil && c.cursorWorker == worker && c.cursor.Matches(identity.baseURL, identity.userID) {
+		return false
+	}
+	noCursor()
 	c.setIdentity(identity.baseURL, identity.userID)
 	cur, err := cli.LoadChatCursor(worker)
 	if err != nil {

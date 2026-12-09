@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -295,8 +294,13 @@ pad watch --stream --for-session
     registry record is never pruned. A session with no worker id uses the
     agent's shared delivered floor. If the cursor cannot be set up for a
     reason retrying will not fix, one stderr line says so and the shared
-    floor is used; a transient failure (network, timeout, 5xx, 429) delays
-    the connection and retries on the usual backoff.
+    floor is used. A transient failure (network, timeout, 5xx, 429) holds
+    the connection back for at most three bounded attempts on the usual
+    backoff; after that the stream opens on the shared floor for that
+    connection, with one stderr line, and the next connection tries the
+    cursor again. Item and push notifications are never held longer than
+    that. If the account changes while connected, the connection is dropped
+    and reconnects with the cursor for the new account.
 
     Silent on startup in three cases, and silence does not distinguish
     them: no workspace linked (retries hourly), padd unreachable
@@ -537,6 +541,7 @@ func runWatchMonitor(ctx context.Context) error {
 	owner, ownerErr := cli.CaptureSessionOwner()
 	chat.seen = cli.OpenChatSeen(owner, ownerErr, os.Stderr)
 	ensureDM := newMonitorEnsureDM(os.Stderr)
+	var prepareBudget cursorPrepareBudget
 
 	for {
 		if sigCtx.Err() != nil {
@@ -622,20 +627,15 @@ func runWatchMonitor(ctx context.Context) error {
 				return monitorChatIdentity{baseURL, user.ID}, httpChatSink{client: client}
 			}
 			// A session with a worker id keeps its own chat cursor. A
-			// transient failure to prepare it holds the connection back and
-			// retries on the usual backoff; anything else uses the shared floor.
+			// transient failure to prepare it holds the connection back for
+			// at most chatCursorPrepareAttempts bounded attempts; after that
+			// (and for any other failure) the stream opens on the shared
+			// floor, so item and push notifications are never held for chat.
+			chat.requestReconnect = cancelStream
 			prepCtx, cancelPrep := context.WithTimeout(sigCtx, 2*monitorChatFloorTimeout)
-			retry := chat.prepareCursor(prepCtx, client.WorkerID(), func(ctx context.Context) (monitorChatIdentity, error) {
-				user, err := client.GetCurrentUserContext(ctx)
-				if err != nil {
-					return monitorChatIdentity{}, err
-				}
-				if user.ID == "" {
-					return monitorChatIdentity{}, errors.New("current user has no id")
-				}
-				return monitorChatIdentity{baseURL, user.ID}, nil
-			}, httpChatSink{client: client}, os.Stderr)
+			retry := chat.prepareCursor(prepCtx, client.WorkerID(), cursorIdentityResolver(baseURL, client.GetCurrentUserContext), httpChatSink{client: client}, os.Stderr)
 			cancelPrep()
+			retry = prepareBudget.holdBack(retry, os.Stderr)
 			if retry {
 				cancelStream()
 				if sigCtx.Err() != nil {
