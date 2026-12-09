@@ -241,6 +241,10 @@ type Notification struct {
 	AuthorAgentKey     string
 	TargetAgentKey     string
 	ChatDeleted        bool
+	// ChatReceipt marks the owner hint published after a delivery receipt is
+	// recorded (TASK-4317). It carries the conversation only: no message,
+	// author or body fields.
+	ChatReceipt bool
 }
 
 // Bus is the pub/sub surface the watch pipeline's producers and the

@@ -367,17 +367,29 @@ func (s *Server) handleMarkChatDelivered(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	// TASK-4317: received names the seqs this monitor printed. Validated by the
+	// store after the membership check, so a non-member still gets the 404.
 	var in struct {
-		Seq *int64 `json:"seq"`
+		Seq      *int64  `json:"seq"`
+		Received []int64 `json:"received"`
 	}
 	if err := decodeJSON(r, &in); err != nil || in.Seq == nil || *in.Seq < 0 {
 		writeError(w, 400, "validation_error", "seq must be a nonnegative integer")
 		return
 	}
-	seq, err := s.store.MarkConversationDelivered(actor, c.ID, *in.Seq)
+	// A session without a well-formed worker id is the one "" session, so the
+	// session count is a lower bound.
+	session := r.Header.Get("X-Pad-Worker")
+	if !models.ValidWorkerID(session) {
+		session = ""
+	}
+	seq, recorded, err := s.store.MarkConversationDeliveredReceipts(actor, c.ID, models.ConversationDelivery{Seq: *in.Seq, Received: in.Received, Session: session})
 	if err != nil {
 		writeChatError(w, err)
 		return
+	}
+	if recorded > 0 {
+		s.notifyChatReceipt(c)
 	}
 	writeJSON(w, 200, map[string]any{"delivered_seq": seq})
 }

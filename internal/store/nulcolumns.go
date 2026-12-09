@@ -442,11 +442,11 @@ var nulColumnTriggerFile = map[string]string{
 	// 206 introduced the table (TASK-4317).
 	"conversation_message_receipts.receiver_agent_key": "207_nul_invariant_triggers_post206.sql",
 	"conversation_message_receipts.receiver_session":   "207_nul_invariant_triggers_post206.sql",
-	"item_ref_aliases.workspace_id": "202_nul_invariant_triggers_post201.sql",
-	"item_ref_aliases.prefix":       "202_nul_invariant_triggers_post201.sql",
-	"item_ref_aliases.item_id":      "202_nul_invariant_triggers_post201.sql",
-	"item_ref_aliases.provenance":   "202_nul_invariant_triggers_post201.sql",
-	"item_ref_aliases.created_at":   "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.workspace_id":                    "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.prefix":                          "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.item_id":                         "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.provenance":                      "202_nul_invariant_triggers_post201.sql",
+	"item_ref_aliases.created_at":                      "202_nul_invariant_triggers_post201.sql",
 
 	// 197 introduced the table (TASK-4930).
 	"agent_signups.agent_name":         "198_nul_invariant_triggers_post197.sql",
