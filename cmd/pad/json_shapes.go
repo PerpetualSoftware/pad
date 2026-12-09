@@ -255,7 +255,7 @@ func buildCLIJSONShapes() map[string]jsonShape {
 		"token create": obj("the token, secret shown once"),
 		"token edit":   obj("the token"),
 		"token list":   arr("token"),
-		"token revoke": text(""),
+		"token revoke": obj("{id, revoked: true}"),
 		"token rotate": obj("the token, secret shown once"),
 
 		// watch

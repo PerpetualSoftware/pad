@@ -22,13 +22,14 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/store/storetest"
 )
 
-// jsonContractEnv is a real server over a real store with two seeded tasks
-// and one webhook.
+// jsonContractEnv is a real server over a real store with two seeded tasks,
+// one webhook and a spare API token.
 type jsonContractEnv struct {
-	url       string
-	refA      string
-	refB      string
-	webhookID string
+	url          string
+	refA         string
+	refB         string
+	webhookID    string
+	spareTokenID string
 }
 
 func newJSONContractEnv(t *testing.T, open func(*testing.T) *store.Store) *jsonContractEnv {
@@ -79,6 +80,13 @@ func newJSONContractEnv(t *testing.T, open func(*testing.T) *store.Store) *jsonC
 		t.Fatal(err)
 	}
 	t.Setenv("PAD_TOKEN", tok.Token)
+	// A second token for the owner, for token revoke. It is never the one
+	// PAD_TOKEN carries: revoking that would fail every later command.
+	spare, err := s.CreateAPIToken(u.ID, models.APITokenCreate{Name: "spare"}, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.spareTokenID = spare.ID
 	env.url = srv.URL + "/"
 	return env
 }
@@ -455,6 +463,10 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 				{"watch", "remove", a},
 				{"webhook", "test", env.webhookID},
 				{"webhook", "delete", env.webhookID},
+
+				// TASK-5083. Last, and the spare token, so no later command
+				// loses its credentials.
+				{"token", "revoke", env.spareTokenID},
 			}
 			ran := map[string]bool{}
 			for _, args := range cases {
@@ -479,7 +491,9 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 			// run above, as an object.
 			for _, path := range []string{"collection delete", "item import", "item move", "role delete", "workspace invite",
 				// TASK-5080
-				"watch remove", "webhook test", "webhook delete"} {
+				"watch remove", "webhook test", "webhook delete",
+				// TASK-5083
+				"token revoke"} {
 				if !ran[path] {
 					t.Errorf("%s: the contract test never ran it", path)
 				}
