@@ -2147,6 +2147,15 @@ Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 				return err
 			}
 
+			// TASK-5078: under --format json the result is the moved item, the
+			// same object the remote MCP transport returns. The "dropped:"
+			// lines below are not printed: the same information is in
+			// warnings.not_unique[].message. Printed once, after the final
+			// success, so an alias-fallback retry never prints twice.
+			if formatFlag == "json" {
+				return cli.PrintJSON(cli.NativeItem(moved))
+			}
+
 			fmt.Printf("Moved %q to %s\n", moved.Title, args[1])
 			// On STDOUT, unlike the other write warnings: it is part of what
 			// the move did, and stdout is what an MCP agent driving this
@@ -3353,6 +3362,16 @@ Use - to read the artifact from stdin.`,
 			res, err := client.ImportArtifact(ws, body)
 			if err != nil {
 				return err
+			}
+
+			// TASK-5078: the server's {ref, slug, warnings}; warnings is [] when
+			// there are none, never null.
+			if formatFlag == "json" {
+				warnings := res.Warnings
+				if warnings == nil {
+					warnings = []string{}
+				}
+				return cli.PrintJSON(map[string]any{"ref": res.Ref, "slug": res.Slug, "warnings": warnings})
 			}
 
 			fmt.Printf("Imported %s (%s) as a draft\n", res.Ref, res.Slug)

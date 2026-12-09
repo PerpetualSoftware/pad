@@ -223,6 +223,15 @@ func inviteCmd() *cobra.Command {
 				return err
 			}
 
+			// TASK-5078: the server's result, verbatim: {invited, code, email,
+			// role, join_url?}. A plan-limit refusal above stays on stderr.
+			if formatFlag == "json" {
+				if result == nil {
+					result = map[string]interface{}{}
+				}
+				return cli.PrintJSON(result)
+			}
+
 			green := color.New(color.FgGreen).SprintFunc()
 
 			// A server before BUG-2136 still adds an existing account directly.

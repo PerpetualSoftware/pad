@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/PerpetualSoftware/pad/internal/artifact"
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	padserver "github.com/PerpetualSoftware/pad/internal/server"
@@ -208,8 +209,12 @@ func TestJSONShapes_CmdhelpCarriesSchemaRefs(t *testing.T) {
 	if req, _ := search["required"].([]any); len(req) != 1 || req[0] != "results" {
 		t.Fatalf("schemas[item.search] = %s, want results required", doc.Schemas["item.search"])
 	}
-	if s := doc.Commands["item move"].Stdout; s != nil {
+	if s := doc.Commands["item open"].Stdout; s != nil {
 		t.Fatalf("a text-only command advertises a JSON schema: %+v", s)
+	}
+	// TASK-5078: item move prints the moved item, so it carries a schema.
+	if s := doc.Commands["item move"].Stdout; s == nil || s.JSONSchemaRef != "#/schemas/item.move" {
+		t.Fatalf("item move stdout = %+v, want json_schema_ref #/schemas/item.move", s)
 	}
 	for path, c := range doc.Commands {
 		if c.Stdout == nil {
@@ -360,6 +365,7 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 		t.Run(b.name, func(t *testing.T) {
 			env := newJSONContractEnv(t, b.open)
 			a, bb := env.refA, env.refB
+			importArtifactPath := writeConventionArtifact(t)
 			cases := [][]string{
 				// writes first, so the reads below see a comment, a star,
 				// a dependency and a role.
@@ -421,6 +427,16 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 				{"workspace", "members"},
 				{"workspace", "invitations"},
 				{"workspace", "deleted"},
+
+				// TASK-5078: write results that were text. These run last
+				// because each changes what the reads above would see.
+				{"collection", "create", "Scratchpad", "--fields", "note:text"},
+				{"collection", "delete", "scratchpad"},
+				{"item", "import", importArtifactPath},
+				{"workspace", "invite", "invitee@example.com", "--role", "viewer"},
+				{"role", "create", "scratch-role"},
+				{"role", "delete", "scratch-role"},
+				{"item", "move", bb, "ideas", "--field", "status=new"},
 			}
 			ran := map[string]bool{}
 			for _, args := range cases {
@@ -441,6 +457,17 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 				ran[path] = true
 			}
 
+			// The five write results that were text (TASK-5078) must each have
+			// run above, as an object.
+			for _, path := range []string{"collection delete", "item import", "item move", "role delete", "workspace invite"} {
+				if !ran[path] {
+					t.Errorf("%s: the contract test never ran it", path)
+				}
+				if got := cliJSONShapes[path].Kind; got != jsonObject {
+					t.Errorf("%s is declared %q, want %q", path, got, jsonObject)
+				}
+			}
+
 			for path, shape := range cliJSONShapes {
 				if shape.Kind != jsonArray && shape.Kind != jsonEnvelope {
 					continue
@@ -454,4 +481,25 @@ func TestJSONShapes_ContractAgainstRealServer(t *testing.T) {
 			}
 		})
 	}
+}
+
+// writeConventionArtifact writes a small convention artifact to a temp file
+// and returns its path, for `pad item import`.
+func writeConventionArtifact(t *testing.T) string {
+	t.Helper()
+	data, err := artifact.Encode(artifact.Artifact{
+		Kind:          artifact.KindConvention,
+		FormatVersion: artifact.FormatVersion,
+		Title:         "Contract convention",
+		Fields:        map[string]any{"status": "active"},
+		Body:          "Imported by the JSON contract test.\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "contract.pad.md")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
