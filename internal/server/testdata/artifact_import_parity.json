@@ -138,6 +138,6 @@
       "status": "draft",
       "trigger": "on-commit"
     },
-    "warnings": null
+    "warnings": []
   }
 }

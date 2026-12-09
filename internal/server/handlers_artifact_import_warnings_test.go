@@ -314,3 +314,41 @@ func TestImportArtifactCleansBrokenDefaultsDespiteACarriedJunkValue(t *testing.T
 		t.Fatalf("the broken destination default was neither cleaned nor reported: %v", resp.Warnings)
 	}
 }
+
+// A clean import answers "warnings": [], never null. The web importer
+// iterates the list directly, so a null made a successful import throw
+// after the item was created; the CLI and stdio MCP print [] for the same
+// response, and the remote transport passes the server's value through.
+func TestImportArtifactCleanImportAnswersEmptyWarningsList(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	ws := createWSForTest(t, srv)
+
+	art := artifact.Artifact{
+		Kind:          artifact.KindConvention,
+		FormatVersion: artifact.FormatVersion,
+		Title:         "Convention with nothing to warn about",
+		Fields:        map[string]any{"status": "draft", "trigger": "on-commit", "scope": "all", "priority": "must"},
+		Body:          "Clean.\n",
+	}
+	data, err := artifact.Encode(art)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+
+	rr := doArtifactRequest(srv, "POST", "/api/v1/workspaces/"+ws+"/import-artifact", data)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("import: expected 201, got %d: %s", rr.Code, rr.Body.String())
+	}
+	var resp map[string]json.RawMessage
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v\n%s", err, rr.Body.String())
+	}
+	got, ok := resp["warnings"]
+	if !ok {
+		t.Fatalf("response has no warnings key: %s", rr.Body.String())
+	}
+	if string(got) != "[]" {
+		t.Errorf("a clean import must answer warnings as [], got %s", got)
+	}
+}
