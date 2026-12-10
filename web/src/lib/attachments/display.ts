@@ -464,6 +464,39 @@ export function canPreviewAsPdf(mime: string | null | undefined): boolean {
 	return PDF_PREVIEW_MIMES.has(normalizeMime(mime));
 }
 
+/**
+ * The two types the in-app SPREADSHEET preview reads (TASK-4076): XLSX and ODS,
+ * EXACTLY. Never by category: the server files every office document under
+ * `CategoryDocument` (mime.go), so a category test would claim Word and
+ * PowerPoint files too. Never by the `spreadsheet` icon family either, which
+ * includes legacy `.xls` (BIFF, a different format: TASK-5097). The macro-enabled
+ * (`.xlsm`), binary (`.xlsb`) and template spellings are not claimed, and neither
+ * is a `.xlsx` NAME on an `application/zip` or `application/octet-stream` row.
+ *
+ * Not in `BROWSER_PREVIEW_MIMES` or the server's `inlineSafe`: the viewer
+ * fetches the bytes and reads them itself (sheets/), and what reaches the page
+ * is text in table cells.
+ */
+const SHEET_PREVIEW_MIMES: ReadonlySet<string> = new Set([
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	'application/vnd.oasis.opendocument.spreadsheet'
+]);
+
+/** May we fetch this MIME for the spreadsheet renderer? Exact, never by category. */
+export function canPreviewAsSheet(mime: string | null | undefined): boolean {
+	return SHEET_PREVIEW_MIMES.has(normalizeMime(mime));
+}
+
+/**
+ * Which spreadsheet reader a claimed MIME takes, or null when the preview does
+ * not claim it. The MIME decides, never the bytes.
+ */
+export function sheetPreviewFormat(mime: string | null | undefined): 'xlsx' | 'ods' | null {
+	const m = normalizeMime(mime);
+	if (!SHEET_PREVIEW_MIMES.has(m)) return null;
+	return m === 'application/vnd.oasis.opendocument.spreadsheet' ? 'ods' : 'xlsx';
+}
+
 /** May we fetch this MIME for the bounded, text-only table renderer? Never by category. */
 export function canPreviewAsTable(mime: string | null | undefined): boolean {
 	return TABLE_PREVIEW_MIMES.has(normalizeMime(mime));
@@ -610,6 +643,31 @@ export const TABLE_PREVIEW_MAX_BYTES = 2 << 20; // 2 MiB
  * it (no request at all), else by the response gate while streaming.
  */
 export const PDF_PREVIEW_MAX_BYTES = 25 << 20; // 25 MiB
+
+/**
+ * Byte ceiling above which the spreadsheet preview offers the existing download
+ * affordance instead of reading the workbook (TASK-4076). Compressed bytes, as
+ * stored: what is inflated from them is bounded separately, per entry and in
+ * total, by the two caps below.
+ *
+ * THE RECEIPT: BENCHMARK_PENDING
+ *
+ * Enforced like the PDF cap: from `size_bytes` metadata where the surface has it
+ * (no request at all), else by the response gate while streaming.
+ */
+export const SHEET_PREVIEW_MAX_BYTES = 5 << 20; // 5 MiB
+
+/**
+ * The fetch ceiling for a type the BYTES loader (viewerBytesLoader) serves, or
+ * null when no bytes renderer claims it, in which case the loader asks for
+ * nothing. One answer per renderer, so a PDF keeps its own cap and a workbook
+ * gets its smaller one.
+ */
+export function bytesPreviewCap(mime: string | null | undefined): number | null {
+	if (canPreviewAsPdf(mime)) return PDF_PREVIEW_MAX_BYTES;
+	if (canPreviewAsSheet(mime)) return SHEET_PREVIEW_MAX_BYTES;
+	return null;
+}
 
 /**
  * Inflate ceiling for ONE zip entry of a spreadsheet preview (TASK-4076).

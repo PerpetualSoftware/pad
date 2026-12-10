@@ -1,6 +1,13 @@
 /**
  * The attachment surface's BYTES loader (TASK-4075) — the PDF viewer's
- * counterpart to {@link ./viewerTextLoader}.
+ * counterpart to {@link ./viewerTextLoader}, and since TASK-4076 the spreadsheet
+ * preview's too.
+ *
+ * WHICH TYPES, AND WHAT CAP: {@link bytesPreviewCap} (display.ts) answers both
+ * at once. A PDF is fetched up to `PDF_PREVIEW_MAX_BYTES`, an XLSX or ODS
+ * workbook up to `SHEET_PREVIEW_MAX_BYTES`, and anything else gets null, so
+ * the loader asks for nothing and goes idle. Both renderers take raw bytes, so
+ * they share this one loader and the Lightbox still arms exactly one.
  *
  * The same contract as the text loader, deliberately: phases
  * idle/loading/ready/error/too-large, `oversizeBytes`, `loadToken`,
@@ -9,7 +16,7 @@
  * id). What differs is the product: `bytes` (a `Uint8Array` that pdf.js will
  * parse) instead of decoded text. ONE LOADER PER BYTE SHAPE keeps the Lightbox's
  * "exactly one loader armed" rule simple, so the text loader's chokepoint is
- * NOT widened to admit PDF.
+ * NOT widened to admit PDF or spreadsheets.
  *
  * It requests exactly {@link attachmentDownloadUrl} with no variant, never
  * navigates, and never creates a `blob:` URL: the bytes go to pdf.js as a
@@ -20,7 +27,7 @@
  * TWO SIZE GATES, with independent reasons (see the text loader's header for the
  * long form; both are load-bearing and neither subsumes the other):
  *
- *  - METADATA gate: `size_bytes` above {@link PDF_PREVIEW_MAX_BYTES} makes no
+ *  - METADATA gate: `size_bytes` above the type's cap makes no
  *    request at all. It passes vacuously for an entry that arrived without a size.
  *  - RESPONSE gate ({@link readBoundedBytes}, shared with the text loader): a
  *    declared Content-Length over the cap refuses before reading; otherwise the
@@ -35,7 +42,7 @@
  */
 import { attachmentDownloadUrl } from '$lib/markdown/attachments';
 import { withRequestDeadline } from '$lib/api/client';
-import { canPreviewAsPdf, PDF_PREVIEW_MAX_BYTES } from '$lib/attachments/display';
+import { bytesPreviewCap } from '$lib/attachments/display';
 import { readBoundedBytes } from './boundedBytes';
 import type { LightboxImage } from './events';
 import type { TextLoadPhase } from './viewerTextLoader.svelte';
@@ -84,13 +91,14 @@ export function createViewerBytesLoader(): ViewerBytesLoader {
 		const a = active;
 		if (!a) return;
 		// The gates, restated at the request chokepoint: neither load() nor retry()
-		// can issue a request for a type this renderer does not claim.
-		if (!canPreviewAsPdf(a.img.mime_type)) {
+		// can issue a request for a type no bytes renderer claims, nor past its cap.
+		const cap = bytesPreviewCap(a.img.mime_type);
+		if (cap === null) {
 			toIdle();
 			return;
 		}
 		const declared = a.img.size_bytes;
-		if (typeof declared === 'number' && declared > PDF_PREVIEW_MAX_BYTES) {
+		if (typeof declared === 'number' && declared > cap) {
 			active = null;
 			a.controller.abort();
 			bytes = null;
@@ -109,7 +117,7 @@ export function createViewerBytesLoader(): ViewerBytesLoader {
 					async (signal) => {
 						const res = await fetch(attachmentDownloadUrl(a.wsSlug, id), { signal });
 						if (!res.ok) throw new Error(`HTTP ${res.status}`);
-						return await readBoundedBytes(res, PDF_PREVIEW_MAX_BYTES);
+						return await readBoundedBytes(res, cap);
 					},
 					{ idempotent: true, signal: a.controller.signal }
 				);
