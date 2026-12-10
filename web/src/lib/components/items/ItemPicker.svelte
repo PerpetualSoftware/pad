@@ -779,7 +779,7 @@
 	.picker-input {
 		width: 100%;
 		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--border-color);
+		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background: var(--bg-primary);
 		color: var(--text-primary);
