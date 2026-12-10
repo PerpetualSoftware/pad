@@ -47,6 +47,7 @@
 	import { createViewerBytesLoader } from '$lib/attachments/viewerBytesLoader.svelte';
 	import AttachmentTablePreview from '$lib/components/attachments/AttachmentTablePreview.svelte';
 	import AttachmentPdfPreview from '$lib/components/attachments/AttachmentPdfPreview.svelte';
+	import AttachmentSheetPreview from '$lib/components/attachments/AttachmentSheetPreview.svelte';
 	import { formatAttachmentSize } from '$lib/markdown/attachments';
 	import {
 		reset as resetZoom,
@@ -719,7 +720,7 @@
 	// original the user had already triggered. Reading a value is not the only way
 	// to depend on it; being in the key is.
 	let loadKey = $derived(
-		`${img?.id ?? ''}:${img?.width ?? ''}:${img?.height ?? ''}:${shownRenderer ?? ''}:${soleMissing}:${(shownRenderer === 'text' || shownRenderer === 'table' || shownRenderer === 'pdf') ? `${resolvedSize ?? ''}:${revalidateToken}` : ''}`
+		`${img?.id ?? ''}:${img?.width ?? ''}:${img?.height ?? ''}:${shownRenderer ?? ''}:${soleMissing}:${(shownRenderer === 'text' || shownRenderer === 'table' || shownRenderer === 'pdf' || shownRenderer === 'sheet') ? `${resolvedSize ?? ''}:${revalidateToken}` : ''}`
 	);
 	// Captured NON-reactively at load time (see the effect): a breakpoint flip
 	// alone must not reload — desktop→mobile must not abort an in-flight original,
@@ -2088,9 +2089,11 @@
 					{ ...img, mime_type: resolvedMime, size_bytes: resolvedSize },
 					openWsSlug
 				);
-			} else if (shownRenderer === 'pdf' && !soleMissing) {
-				// The PDF arm takes the same discipline as text/table: the RESOLVED
-				// mime and size, and the other two loaders disposed.
+			} else if ((shownRenderer === 'pdf' || shownRenderer === 'sheet') && !soleMissing) {
+				// The PDF and spreadsheet arms take the same discipline as text/table:
+				// the RESOLVED mime and size, and the other two loaders disposed. Both
+				// read raw bytes, so both use the bytes loader, whose chokepoint
+				// applies the cap of the type (`bytesPreviewCap`).
 				loader.dispose();
 				textLoader.dispose();
 				bytesLoader.load(
@@ -2311,6 +2314,9 @@
 			// The PDF page-number box: the arrows move its caret, not the gallery.
 			const field = document.activeElement;
 			if (field instanceof HTMLInputElement && el.contains(field) && field.closest('.attachment-pdf-preview')) return;
+			// The spreadsheet's sheet picker (TASK-4076): a native select, whose own
+			// arrow keys change the selection on some platforms. Never the gallery.
+			if (field instanceof HTMLSelectElement && el.contains(field) && field.classList.contains('attachment-sheet-picker')) return;
 		}
 
 		// PDF paging (TASK-4075, Q7): PageUp/PageDown turn the document's pages;
@@ -2558,7 +2564,7 @@
 	-->
 	<div
 		class="lightbox-stage"
-		class:lightbox-stage-text={shownRenderer === 'text' || shownRenderer === 'table' || shownRenderer === 'pdf'}
+		class:lightbox-stage-text={shownRenderer === 'text' || shownRenderer === 'table' || shownRenderer === 'pdf' || shownRenderer === 'sheet'}
 		bind:this={stageEl}
 	>
 		{#if hasMultiple}
@@ -2890,6 +2896,58 @@
 								bytes={bytesLoader.bytes}
 								compact={isSheet}
 								label={`${displayNameIsolated} PDF`}
+							/>
+						{/key}
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		<!--
+			THE SPREADSHEET ARM (TASK-4076). Bytes fetched by `bytesLoader` (the sheet
+			cap) and read by AttachmentSheetPreview, which holds the workbook logic and
+			shows every value as text through the table component. It sits in the TABLE
+			arm's layer and card (`.lightbox-text.lightbox-table > .lightbox-text-scroll`)
+			so the backdrop click, the wheel exclusion, overscroll containment and
+			`touch-action: pan-x pan-y` all apply unchanged; the card is not itself a tab
+			stop, the table's own scroll region and the picker are. Too-large and error
+			reuse the existing copy and Retry.
+		-->
+		{#if shownRenderer === 'sheet' && !soleMissing}
+			<div class="lightbox-text lightbox-table lightbox-spreadsheet">
+				<div class="lightbox-text-scroll" role="document" aria-label={displayNameIsolated}>
+					{#if bytesLoader.phase === 'loading'}
+						<p class="lightbox-text-status" role="status">Loading preview…</p>
+					{:else if bytesLoader.phase === 'too-large'}
+						<p class="lightbox-text-status" role="status">
+							{#if bytesLoader.oversizeBytes !== null}
+								This file is {formatAttachmentSize(bytesLoader.oversizeBytes)} — too large to preview.
+							{:else}
+								This file is too large to preview.
+							{/if}
+							Use Download to open it.
+						</p>
+					{:else if bytesLoader.phase === 'error'}
+						<div class="lightbox-status lightbox-error" role="alert">
+							<p class="lightbox-error-text">This file couldn't be loaded.</p>
+							<button
+								class="lightbox-retry"
+								type="button"
+								onclick={() => {
+									handoffFocus(rootEl!, rootEl?.querySelector('.lightbox-spreadsheet .lightbox-retry') ?? null);
+									bytesLoader.retry();
+								}}
+							>
+								Retry
+							</button>
+						</div>
+					{:else if bytesLoader.phase === 'ready' && bytesLoader.bytes && resolvedMime}
+						{#key bytesLoader.loadToken}
+							<AttachmentSheetPreview
+								bytes={bytesLoader.bytes}
+								mime={resolvedMime}
+								compact={isSheet}
+								label={`${displayNameIsolated} table`}
 							/>
 						{/key}
 					{/if}

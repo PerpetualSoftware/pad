@@ -81,6 +81,26 @@ describe('getSurfaceRenderer', () => {
 		(mime) => expect(getSurfaceRenderer(mime)).toBeNull()
 	);
 
+	it("returns 'sheet' for exactly XLSX and ODS (TASK-4076), parameters and case ignored", () => {
+		for (const mime of [
+			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+			'application/vnd.oasis.opendocument.spreadsheet',
+			'Application/VND.oasis.opendocument.spreadsheet; charset=binary'
+		]) {
+			expect(getSurfaceRenderer(mime)).toBe('sheet');
+		}
+	});
+
+	// Legacy .xls is the download fallback (TASK-5097); a category or family test
+	// would claim it, and every other office document with it.
+	it.each(['application/vnd.ms-excel', 'application/vnd.ms-excel.sheet.macroEnabled.12',
+		'application/vnd.ms-excel.sheet.binary.macroEnabled.12', 'application/msword',
+		'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'application/vnd.oasis.opendocument.text', 'application/zip', 'application/octet-stream', null])(
+		'%s does not claim the sheet renderer',
+		(mime) => expect(getSurfaceRenderer(mime)).toBeNull()
+	);
+
 	it('fails closed on an unresolved (null) MIME', () => {
 		expect(getSurfaceRenderer(null)).toBeNull();
 	});

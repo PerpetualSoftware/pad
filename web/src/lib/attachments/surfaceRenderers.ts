@@ -8,7 +8,7 @@
  * own markup arm internally, so a new renderer is a new id here plus an arm
  * there, nothing wired across a boundary.
  *
- * TODAY THERE ARE FOUR. `'raster-image'` is exactly the DR-16 raster allowlist
+ * TODAY THERE ARE FIVE. `'raster-image'` is exactly the DR-16 raster allowlist
  * (`canOpenInViewer`). `'text'` is the in-app text preview (`canPreviewAsText`,
  * IDEA-2712 / GitHub #1169) — prose and raw code/configuration, rendered by us from bytes
  * we fetch, never handed to the browser to inline. Everything else — an
@@ -17,9 +17,12 @@
  * FALLBACK. `'table'` claims exactly CSV/TSV through `canPreviewAsTable`,
  * rendered as text cells. `'pdf'` claims exactly `application/pdf` through
  * `canPreviewAsPdf` (TASK-4075): fetched bytes, drawn to a canvas by pdf.js.
+ * `'sheet'` claims exactly XLSX and ODS through `canPreviewAsSheet` (TASK-4076):
+ * fetched bytes, read by our own bounded zip and XML readers (sheets/) and
+ * shown through the table renderer as text cells. Legacy `.xls` is not claimed.
  * The `null` arm stays the fallback for what no renderer claims.
  *
- * ORDER IS NOT ARBITRARY: the four predicates are disjoint exact allowlists, so the sequence below
+ * ORDER IS NOT ARBITRARY: the five predicates are disjoint exact allowlists, so the sequence below
  * cannot change an answer. It is written image-first only to match the union's
  * declaration order.
  *
@@ -33,14 +36,15 @@
  * IT FAILS CLOSED, like the predicate it wraps: a null / unknown / unresolved
  * MIME is not a renderer, so the caller shows the fallback, never a guessed arm.
  */
-import { canOpenInViewer, canPreviewAsText, canPreviewAsTable, canPreviewAsPdf } from '$lib/attachments/display';
+import { canOpenInViewer, canPreviewAsText, canPreviewAsTable, canPreviewAsPdf, canPreviewAsSheet } from '$lib/attachments/display';
 
 /**
  * The renderers a surface can draw an attachment through. A string-id union so
  * a renderer can be added without a component contract; the consumer switches on
- * the id. `'text'` arrived that way (IDEA-2712), and `'pdf'` after it (TASK-4075).
+ * the id. `'text'` arrived that way (IDEA-2712), then `'pdf'` (TASK-4075) and
+ * `'sheet'` (TASK-4076).
  */
-export type SurfaceRendererId = 'raster-image' | 'text' | 'table' | 'pdf';
+export type SurfaceRendererId = 'raster-image' | 'text' | 'table' | 'pdf' | 'sheet';
 
 /**
  * The renderer for a MIME, or `null` when none claims it (→ the icon fallback).
@@ -57,5 +61,6 @@ export function getSurfaceRenderer(mime: string | null): SurfaceRendererId | nul
 	if (canPreviewAsText(mime)) return 'text';
 	if (canPreviewAsTable(mime)) return 'table';
 	if (canPreviewAsPdf(mime)) return 'pdf';
+	if (canPreviewAsSheet(mime)) return 'sheet';
 	return null;
 }

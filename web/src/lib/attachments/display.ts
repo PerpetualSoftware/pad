@@ -464,6 +464,39 @@ export function canPreviewAsPdf(mime: string | null | undefined): boolean {
 	return PDF_PREVIEW_MIMES.has(normalizeMime(mime));
 }
 
+/**
+ * The two types the in-app SPREADSHEET preview reads (TASK-4076): XLSX and ODS,
+ * EXACTLY. Never by category: the server files every office document under
+ * `CategoryDocument` (mime.go), so a category test would claim Word and
+ * PowerPoint files too. Never by the `spreadsheet` icon family either, which
+ * includes legacy `.xls` (BIFF, a different format: TASK-5097). The macro-enabled
+ * (`.xlsm`), binary (`.xlsb`) and template spellings are not claimed, and neither
+ * is a `.xlsx` NAME on an `application/zip` or `application/octet-stream` row.
+ *
+ * Not in `BROWSER_PREVIEW_MIMES` or the server's `inlineSafe`: the viewer
+ * fetches the bytes and reads them itself (sheets/), and what reaches the page
+ * is text in table cells.
+ */
+const SHEET_PREVIEW_MIMES: ReadonlySet<string> = new Set([
+	'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	'application/vnd.oasis.opendocument.spreadsheet'
+]);
+
+/** May we fetch this MIME for the spreadsheet renderer? Exact, never by category. */
+export function canPreviewAsSheet(mime: string | null | undefined): boolean {
+	return SHEET_PREVIEW_MIMES.has(normalizeMime(mime));
+}
+
+/**
+ * Which spreadsheet reader a claimed MIME takes, or null when the preview does
+ * not claim it. The MIME decides, never the bytes.
+ */
+export function sheetPreviewFormat(mime: string | null | undefined): 'xlsx' | 'ods' | null {
+	const m = normalizeMime(mime);
+	if (!SHEET_PREVIEW_MIMES.has(m)) return null;
+	return m === 'application/vnd.oasis.opendocument.spreadsheet' ? 'ods' : 'xlsx';
+}
+
 /** May we fetch this MIME for the bounded, text-only table renderer? Never by category. */
 export function canPreviewAsTable(mime: string | null | undefined): boolean {
 	return TABLE_PREVIEW_MIMES.has(normalizeMime(mime));
@@ -610,3 +643,81 @@ export const TABLE_PREVIEW_MAX_BYTES = 2 << 20; // 2 MiB
  * it (no request at all), else by the response gate while streaming.
  */
 export const PDF_PREVIEW_MAX_BYTES = 25 << 20; // 25 MiB
+
+/**
+ * Byte ceiling above which the spreadsheet preview offers the existing download
+ * affordance instead of reading the workbook (TASK-4076). Compressed bytes, as
+ * stored: what is inflated from them is bounded separately, per entry and in
+ * total, by the two caps below.
+ *
+ * THE RECEIPT. Measured 2026-12-10, Chromium 159 (Playwright 1.65) against the built
+ * binary on loopback: click on the tile to the first sheet painted at the cell
+ * budget (two animation frames after the first cell), the longest main-thread
+ * task in that window (PerformanceObserver `longtask`, so 0 means none of 50 ms
+ * or more), three runs each, min-max. Generated workbooks, each just under the
+ * caps below. Pixel 7 is device emulation with a 4x CPU throttle.
+ *
+ *   | case                                  | desktop paint | desktop task | Pixel 7 4x paint | Pixel 7 task |
+ *   |---------------------------------------|---------------|--------------|------------------|--------------|
+ *   | A  8 MiB numeric sheet, 34k x 10      |   609-844 ms  |    67-100 ms |   2420-3059 ms   |   124-201 ms |
+ *   | B  6 MiB, 212k shared strings + sheet |  692-1309 ms  |    79-114 ms |   2447-3195 ms   |   174-258 ms |
+ *   | C  8 MiB ODS content.xml, 7k x 10     |  470-1036 ms  |    69-120 ms |   1732-2027 ms   |   179-214 ms |
+ *   | D  ratio bomb, 64 MiB declaring 100 B |  694-1026 ms* |     0-222 ms |   2981-3511 ms*  |   225-420 ms |
+ *   | E  2.9 MiB of random strings          |   758-962 ms  |    66-183 ms |   2118-2488 ms   |   186-380 ms |
+ *   | control: 6 KiB workbook, 80 x 6       |   188-524 ms  |       0 ms   |    295-558 ms    |    70-145 ms |
+ *   | control: CSV, 1000 x 10 (TASK-4074)   |   110-242 ms  |      0-59 ms |    513-577 ms    |   172-198 ms |
+ *   (* D: to the too-large line; the inflate stops at the entry cap.)
+ *
+ * The first measurement, at the starting caps (5 MiB fetch, 16 MiB per entry,
+ * 32 MiB total) and before sheets/zip.ts yielded between chunks, painted a
+ * 16 MiB sheet in about 1.1 s desktop and 4.1 s throttled inside ONE task of
+ * 0.8-1.0 s (3.5 s throttled): stream reads settle as microtasks, so nothing
+ * yielded. With the yield, the same files ran at 56-106 ms desktop and
+ * 107-358 ms throttled for their longest task, but still painted in 1.2-1.6 s
+ * and 3.9-5.1 s. These caps bring the paint within about 1 s and 3 s.
+ *
+ * WHAT IS STILL OVER: the longest task. What is left is not the reader, whose
+ * slices are 8 ms: it is the table drawing its first step of cells (5000 on
+ * desktop, 2500 on a phone), which the shipped CSV preview does too (its
+ * control row, and 100-167 ms desktop / 232-403 ms throttled in an earlier
+ * run on the same box), and for the bomb, one native inflate step. Neither
+ * moves with these caps or with a Worker for the reader.
+ *
+ * 3 MiB compressed: E is the high-entropy case, about 2.7 inflated bytes per
+ * stored byte, so a larger fetch would only download a workbook the 8 MiB entry
+ * cap then refuses. Ordinary sheets compress 4-20 times, so they meet the
+ * inflate caps long before this one.
+ *
+ * Enforced like the PDF cap: from `size_bytes` metadata where the surface has it
+ * (no request at all), else by the response gate while streaming.
+ */
+export const SHEET_PREVIEW_MAX_BYTES = 3 << 20; // 3 MiB
+
+/**
+ * The fetch ceiling for a type the BYTES loader (viewerBytesLoader) serves, or
+ * null when no bytes renderer claims it, in which case the loader asks for
+ * nothing. One answer per renderer, so a PDF keeps its own cap and a workbook
+ * gets its smaller one.
+ */
+export function bytesPreviewCap(mime: string | null | undefined): number | null {
+	if (canPreviewAsPdf(mime)) return PDF_PREVIEW_MAX_BYTES;
+	if (canPreviewAsSheet(mime)) return SHEET_PREVIEW_MAX_BYTES;
+	return null;
+}
+
+/**
+ * Inflate ceiling for ONE zip entry of a spreadsheet preview (TASK-4076).
+ * Lowered from the 16 MiB starting value (lead spec ruling 10-26, Q3) by the
+ * benchmark receipt on {@link SHEET_PREVIEW_MAX_BYTES}. Charged per decompressed chunk while streaming
+ * (sheets/zip.ts `inflateEntry`); an entry's declared size only refuses early
+ * and is never trusted as the bound.
+ */
+export const SHEET_INFLATE_ENTRY_MAX = 8 << 20; // 8 MiB
+
+/**
+ * Inflate ceiling across ALL entries read while opening one spreadsheet
+ * preview (TASK-4076). Lowered from the 32 MiB starting value by the same
+ * receipt. Shared by every entry of one open, so many entries
+ * each under the per-entry cap still stop here.
+ */
+export const SHEET_INFLATE_TOTAL_MAX = 10 << 20; // 10 MiB

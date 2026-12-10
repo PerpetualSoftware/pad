@@ -130,4 +130,36 @@ describe('AttachmentTablePreview', () => {
 		expect(document.querySelector('th')).toBeNull();
 		expect(document.querySelector('[role="status"]')?.textContent).toContain('Showing 0 of 0 rows');
 	});
+	// TASK-4076: a spreadsheet hands the table a preview it already built. The
+	// preview wins over text and mime, and its cells are still text only.
+	it('renders a given preview instead of parsing text, cells still literal', () => {
+		component = mount(AttachmentTablePreview, {
+			target: document.body,
+			props: {
+				text: 'ignored,header\nignored,cell',
+				mime: 'text/csv',
+				preview: {
+					rows: [['Name', 'Formula'], ['<script>alert(1)</script>', '=HYPERLINK("http://x")']],
+					totalRows: 2,
+					totalColumns: 2,
+					error: null
+				}
+			}
+		});
+		flushSync();
+		expect([...document.querySelectorAll('th')].map((c) => c.textContent)).toEqual(['Name', 'Formula']);
+		expect([...document.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['<script>alert(1)</script>', '=HYPERLINK("http://x")']);
+		expect(document.querySelector('script, a')).toBeNull();
+		expect(document.body.textContent).not.toContain('ignored');
+	});
+
+	it('takes a preview with no text or mime at all', () => {
+		component = mount(AttachmentTablePreview, {
+			target: document.body,
+			props: { preview: { rows: [['a']], totalRows: 1, totalColumns: 1, error: { row: 1 } } }
+		});
+		flushSync();
+		expect(document.querySelector('th')?.textContent).toBe('a');
+		expect(document.querySelector('.attachment-table-error')?.textContent).toContain('Could not parse past row 1');
+	});
 });
