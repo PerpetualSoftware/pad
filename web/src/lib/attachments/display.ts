@@ -610,3 +610,20 @@ export const TABLE_PREVIEW_MAX_BYTES = 2 << 20; // 2 MiB
  * it (no request at all), else by the response gate while streaming.
  */
 export const PDF_PREVIEW_MAX_BYTES = 25 << 20; // 25 MiB
+
+/**
+ * Inflate ceiling for ONE zip entry of a spreadsheet preview (TASK-4076).
+ * Lead spec ruling 10-26, Q3: accepted as the starting value, to be confirmed
+ * by the plan's benchmark. Charged per decompressed chunk while streaming
+ * (sheets/zip.ts `inflateEntry`); an entry's declared size only refuses early
+ * and is never trusted as the bound.
+ */
+export const SHEET_INFLATE_ENTRY_MAX = 16 << 20; // 16 MiB
+
+/**
+ * Inflate ceiling across ALL entries read while opening one spreadsheet
+ * preview (TASK-4076). Lead spec ruling 10-26, Q3, as above: a starting value
+ * pending the benchmark. Shared by every entry of one open, so many entries
+ * each under the per-entry cap still stop here.
+ */
+export const SHEET_INFLATE_TOTAL_MAX = 32 << 20; // 32 MiB
