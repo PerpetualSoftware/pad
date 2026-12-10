@@ -79,8 +79,8 @@
 	}
 	th, td {
 		padding: 0.4rem 0.65rem;
-		border-bottom: 1px solid var(--border-color, #ddd);
-		border-right: 1px solid var(--border-color, #ddd);
+		border-bottom: 1px solid var(--border);
+		border-right: 1px solid var(--border);
 		white-space: pre-wrap;
 		min-width: 6rem;
 		max-width: 30rem;

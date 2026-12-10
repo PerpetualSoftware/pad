@@ -125,6 +125,63 @@ test.describe('BUG-5106: the viewer chrome never covers a document card', () => 
 		});
 	}
 
+	/**
+	 * Close stacks above every arm's content (round 2). The table preview's sticky
+	 * header (`th`, `z-index: 1`) shared the backdrop's stacking context with Close
+	 * (also `z-index: 1`) and came later in the DOM, so on the phone sheet, where the
+	 * table reaches the top of the screen, it painted over Close and took its
+	 * clicks. Asserted by hit-testing, not by z-index: the element at the centre of
+	 * Close's box must be Close, and a real click on it must close the viewer.
+	 */
+	async function expectCloseOnTopAndWorking(page: Page) {
+		// Scroll every scroller above the header row to its end, so the sticky
+		// header is pinned at the top of its scroller wherever that sits (on the
+		// spreadsheet the sheet notes start above it and scroll away first).
+		await page.locator(`${VIEWER} th`).first().evaluate((th) => {
+			for (let el = th.parentElement; el; el = el.parentElement) {
+				const o = getComputedStyle(el).overflowY;
+				if ((o === 'auto' || o === 'scroll') && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+			}
+		});
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const close = page.locator(VIEWER).getByRole('button', { name: 'Close', exact: true });
+		const b = await box(close, 'Close');
+		const hit = await page.evaluate(
+			([x, y]) => {
+				const el = document.elementFromPoint(x, y);
+				return { onClose: !!el?.closest('.lightbox-close'), what: el ? `${el.tagName.toLowerCase()}.${[...el.classList].join('.')}` : 'nothing' };
+			},
+			[b.x + b.width / 2, b.y + b.height / 2]
+		);
+		expect(hit.onClose, `element at Close's centre is ${hit.what}`).toBe(true);
+		await close.click({ timeout: 5_000 });
+		await expect(page.locator(VIEWER)).toHaveCount(0);
+	}
+
+	for (const { label, size } of SIZES) {
+		test(`CSV table arm, ${label}: Close is on top of the table and closes the viewer`, async ({ page, fixture, request }) => {
+			await page.setViewportSize(size);
+			await openAttachment(page, fixture, request, `BUG-5106 csv close ${label}`, {
+				name: 'quarterly-report.csv',
+				mime: 'text/csv',
+				bytes: Buffer.from(CSV_BODY, 'utf8')
+			});
+			await expect(page.locator(`${VIEWER} .lightbox-table th`).first()).toHaveText('Item');
+			await expectCloseOnTopAndWorking(page);
+		});
+
+		test(`XLSX spreadsheet arm, ${label}: Close is on top of the sheet and closes the viewer`, async ({ page, fixture, request }) => {
+			await page.setViewportSize(size);
+			await openAttachment(page, fixture, request, `BUG-5106 xlsx close ${label}`, {
+				name: 'two-sheets.xlsx',
+				mime: XLSX,
+				bytes: readFileSync(resolve(SHEETS, 'two-sheets.xlsx'))
+			});
+			await expect(page.locator(`${VIEWER} .lightbox-spreadsheet th`).first()).toHaveText('Item');
+			await expectCloseOnTopAndWorking(page);
+		});
+	}
+
 	test('text arm, desktop 1280x800: caption and toolbar clear of a tall card', async ({ page, fixture, request }) => {
 		await page.setViewportSize(DESKTOP_1280);
 		await openAttachment(page, fixture, request, 'BUG-5106 text', {

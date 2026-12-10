@@ -3126,6 +3126,20 @@
 		 */
 		pointer-events: none;
 		touch-action: none;
+		/*
+		 * THE CHROME STACKS ABOVE ANY ARM CONTENT (BUG-5106). Close, the toolbar,
+		 * the caption and the counter are siblings of the stage at `z-index: 1` in
+		 * the backdrop's stacking context. Without a context of its own here, a
+		 * renderer's positioned content joined that same context: the table
+		 * preview's sticky header (`th`, `z-index: 1`) came later in the DOM, so on
+		 * the phone sheet, where the table reaches the top of the screen, it painted
+		 * over Close and took its clicks. `isolation: isolate` seals every arm's
+		 * z-indices inside the stage, which then paints as one `z-index: 0` layer
+		 * below all the chrome, whatever an arm declares. It changes no box, no
+		 * containing block (the desktop nav and overlays still resolve against the
+		 * backdrop) and no blending (nothing in the viewer blends).
+		 */
+		isolation: isolate;
 	}
 
 	/* TOUCH-ACTION INTERSECTS DOWN THE ANCESTOR CHAIN. The card's
@@ -3265,7 +3279,7 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		/* See "THE DOCUMENT ARMS' CHROME RESERVE" below. */
+		/* See "THE DOCUMENT ARMS' CHROME RESERVE" above. */
 		padding: var(--lightbox-chrome-top) var(--space-4) var(--lightbox-chrome-bottom);
 		pointer-events: none;
 		overflow: hidden;
@@ -3360,7 +3374,7 @@
 	}
 	.lightbox-text-controls button {
 		padding: 0.35rem 0.65rem;
-		border: 1px solid var(--border-color, #ddd);
+		border: 1px solid var(--border);
 		border-radius: var(--radius-sm, 4px);
 		background: var(--bg-primary, #fff);
 		color: var(--text-primary, #111);
