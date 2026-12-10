@@ -110,21 +110,24 @@ function scan(raw: string): Word[] {
 		i += m[0].length;
 		let value = '';
 		let unclosed = false;
-		while (i < n && !isSpace(raw[i])) {
-			const ch = raw[i];
-			if (ch === '"' || ch === "'") {
-				const close = raw.indexOf(ch, i + 1);
-				if (close === -1) {
-					value += raw.slice(i + 1);
-					i = n;
-					unclosed = true;
-					break;
-				}
-				value += raw.slice(i + 1, close);
+		const q = raw[i];
+		if (q === '"' || q === "'") {
+			// Only a quote right after the prefix opens a quoted value, so an
+			// apostrophe inside a bare value (`in:dave's`) stays a character.
+			const close = raw.indexOf(q, i + 1);
+			if (close === -1) {
+				value = raw.slice(i + 1);
+				i = n;
+				unclosed = true;
+			} else {
+				value = raw.slice(i + 1, close);
 				i = close + 1;
-				continue;
 			}
-			value += ch;
+		}
+		// Anything glued on after a closing quote, or a bare value, runs to
+		// the next whitespace.
+		while (i < n && !isSpace(raw[i])) {
+			value += raw[i];
 			i++;
 		}
 		words.push({ start, end: i, prefix: m[1].toLowerCase(), value, unclosed });

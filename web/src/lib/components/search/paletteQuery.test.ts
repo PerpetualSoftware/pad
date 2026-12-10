@@ -91,6 +91,15 @@ describe('parsePaletteQuery: in:', () => {
 		});
 	});
 
+	it('an apostrophe inside a bare value is a character, not a quote', () => {
+		const q = parsePaletteQuery("in:dave's login", {
+			workspaces: [{ slug: 'daves', name: "dave's" }],
+		});
+		expect(q.workspace).toBe('daves');
+		expect(q.text).toBe('login');
+		expect(q.tokens[0]).toMatchObject({ state: 'applied', raw: "in:dave's" });
+	});
+
 	it('reports offsets of a quoted token in the raw string', () => {
 		const raw = '  fix  in:"voi wallet"   status:open';
 		const q = parsePaletteQuery(raw, ctx);
