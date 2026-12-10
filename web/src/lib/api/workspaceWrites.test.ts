@@ -56,6 +56,8 @@ describe('which requests are workspace writes', () => {
 		['POST', '/workspaces/ws/playbooks/ship/run'],
 		// Not under a workspace.
 		['PATCH', '/me/workspace-tabs/ws'],
+		// A recorded view is not a write in the item's workspace (TASK-5110).
+		['POST', '/me/recent-items'],
 		['POST', '/invitations/abc/accept'],
 		['POST', '/workspacesish/ws/items'],
 	])('%s %s is not', (method, path) => {
