@@ -85,7 +85,7 @@ func TestStallFilteredCandidatesBounded(t *testing.T) {
 	// between yields ends it, and it does, after visiting some.
 	c := compile(t, pinned(t, "UTC", "2025-01-01T00:00", "FREQ=MINUTELY;BYSECOND=0"))
 	seen := 0
-	err := c.walk(time.UTC, inst(t, "2025-01-01T00:00:00Z"), Limits{MaxDuration: 20 * time.Millisecond}.fill(), func() (time.Time, bool) { return time.Time{}, false }, func(Occurrence, time.Time) bool {
+	err := c.walk(time.UTC, inst(t, "2025-01-01T00:00:00Z"), Limits{MaxDuration: 20 * time.Millisecond}.fill(), nil, func() (time.Time, bool) { return time.Time{}, false }, func(Occurrence, time.Time) bool {
 		seen++
 		return false
 	})

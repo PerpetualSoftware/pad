@@ -293,7 +293,7 @@ func TestMergeYieldsEachInstantOnce(t *testing.T) {
 	spec.ExDates = []Wall{mustWall(t, "2025-01-05T12:00"), mustWall(t, "2025-01-02T09:00")}
 	c := compile(t, spec)
 	var got []string
-	err := c.walk(time.UTC, time.Time{}, patient.fill(), func() (time.Time, bool) { return time.Time{}, false }, func(o Occurrence, _ time.Time) bool {
+	err := c.walk(time.UTC, time.Time{}, patient.fill(), nil, func() (time.Time, bool) { return time.Time{}, false }, func(o Occurrence, _ time.Time) bool {
 		got = append(got, o.At.Format("01-02T15:04"))
 		return false
 	})

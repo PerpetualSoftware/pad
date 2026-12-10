@@ -110,7 +110,8 @@ var periodUnit = map[string]time.Duration{
 // (MaxDuration), not CapScan. MaxInstances counts only what Between returns
 // inside its window, and NextAfter never applies it; MaxSteps bounds only a no-match stretch because
 // the count restarts at every candidate. A spent rule can also finish as
-// exhausted without hitting a cap (TASK-4100).
+// exhausted without hitting a cap (TASK-4100). A seeking walk (MinGap's RDATE
+// windows) starts near its window and is not checked here.
 func (c *Compiled) checkScan(loc *time.Location, base, q time.Time, lim Limits) error {
 	if c.rule == nil || c.elapsed || c.rule.Count > 0 || c.untilSpent(loc, base) {
 		return nil

@@ -104,19 +104,17 @@ func TestBetweenCapTimeInADSTZoneKeepsTheResumeContract(t *testing.T) {
 	checkPartial(t, c, from, to, got, err, CapTime)
 }
 
-// An RDATE window MinGap cannot read is an error, never a silent pass: the
-// floor would otherwise depend on how slow the walk to that RDATE was. A rule
-// that fires daily at 09:00 (written as MINUTELY, so its gap is a day and the
-// sample reads fine) walked from 1970 to an RDATE in 2200 is past the scan
-// limit at the RDATE, and that is the cap MinGap reports.
-func TestMinGapRefusesAnRDateWindowItCannotRead(t *testing.T) {
+// An RDATE far past what the sample read is checked against its neighbours
+// wherever it lies. A rule that fires daily at 09:00 (written as MINUTELY, so
+// its gap is a day) with an RDATE in 2200 five minutes after an instant has a
+// 5 minute gap, not a cap.
+func TestMinGapMeasuresAnRDateFarBeyondTheSample(t *testing.T) {
 	spec := pinned(t, "UTC", "1970-01-01T09:00", "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0")
 	spec.RDates = []Wall{mustWall(t, "2200-01-01T09:05")}
 	c := compile(t, spec)
-	_, _, err := c.MinGap(15*time.Minute, DefaultLimits)
-	var ce *CapError
-	if !errors.As(err, &ce) || ce.Kind != CapScan {
-		t.Fatalf("err = %v; want the scan cap that stopped the RDATE window", err)
+	gap, _, err := c.MinGap(15*time.Minute, DefaultLimits)
+	if err != nil || gap != 5*time.Minute {
+		t.Fatalf("gap = %v err = %v; want 5m and no error", gap, err)
 	}
 }
 

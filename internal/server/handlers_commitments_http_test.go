@@ -217,16 +217,22 @@ func TestCommitmentCapScanAndCapStallAreSeparateCodes(t *testing.T) {
 	f.nothingStored()
 }
 
-// A cap on an RDATE window while measuring the floor is the scan cap's own
-// refusal at the edge: a 400 with the same code a rule of that shape gets, and
-// nothing stored (TASK-4236).
-func TestCommitmentRDateWindowScanCapIsCapScan(t *testing.T) {
+// An RDATE far past the sample and the scan limit is checked against the floor
+// like any other: inside the floor of a rule instant it is the floor's 400, not
+// a scan cap, and nothing is stored; 15 minutes off it the schedule is created.
+func TestCommitmentFarRDateIsFloorCheckedNotScanCapped(t *testing.T) {
 	t.Parallel()
 	f := newSchedHTTP(t)
-	rr := f.do("POST", map[string]any{"roles": map[string]any{}, "dtstart": "2031-01-01T09:00", "tz": "UTC",
-		"rrule": "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0", "rdates": []string{"2100-06-01T09:05"}})
-	f.expectErr(rr, 400, "validation_error", "cap_scan")
+	body := func(rdate string) map[string]any {
+		return map[string]any{"roles": map[string]any{}, "dtstart": "2031-01-01T09:00", "tz": "UTC",
+			"rrule": "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0", "rdates": []string{rdate}}
+	}
+	rr := f.do("POST", body("2100-06-01T09:05"))
+	f.expectErr(rr, 400, "validation_error", "floor")
 	f.nothingStored()
+	if rr = f.do("POST", body("2100-06-01T09:30")); rr.Code != 201 {
+		t.Fatalf("an RDATE 30 minutes off a rule instant: %d %s", rr.Code, rr.Body.String())
+	}
 }
 
 func TestWriteScheduleErrorCapTimeAndOthers(t *testing.T) {

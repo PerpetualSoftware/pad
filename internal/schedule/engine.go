@@ -119,12 +119,20 @@ func (c *Compiled) conv(loc *time.Location) func(Wall) time.Time {
 // newRule builds the library's rule generator alone, budgeted at steps (TASK-4100).
 // The elapsed path fast-forwards it to base so the distance from Start costs
 // nothing. It is nil when there is no rule or the rule is spent before base.
-func (c *Compiled) newRule(loc *time.Location, base time.Time, steps int64) (*rrule.RRule, error) {
+// With seek, the wall-clock path starts at a period boundary just before base
+// as well (seekStart), so the distance from Start costs nothing there either.
+func (c *Compiled) newRule(loc *time.Location, base time.Time, steps int64, seek bool) (*rrule.RRule, error) {
 	r := c.rule
 	if r == nil || c.untilSpent(loc, base) {
 		return nil, nil
 	}
 	dtstart, count := c.conv(loc)(c.spec.Start), r.Count
+	var origin time.Time // the schedule's own start, when the walk starts later
+	if seek && !c.elapsed && count == 0 {
+		if s, ok := c.seekStart(loc, base); ok {
+			origin, dtstart = dtstart, s
+		}
+	}
 	if c.elapsed && base.After(dtstart) {
 		step := time.Duration(max(r.Interval, 1)) * periodUnit[r.Freq]
 		k := int64(base.Sub(dtstart) / step)
@@ -136,7 +144,7 @@ func (c *Compiled) newRule(loc *time.Location, base time.Time, steps int64) (*rr
 		}
 		dtstart = dtstart.Add(time.Duration(k) * step)
 	}
-	rr, err := rrule.NewRRule(c.options(loc, dtstart, count))
+	rr, err := rrule.NewRRule(c.options(loc, dtstart, count, origin))
 	if err != nil {
 		return nil, malformed(CodeUnsupported, "", "", "the rule could not be expanded")
 	}
@@ -144,7 +152,60 @@ func (c *Compiled) newRule(loc *time.Location, base time.Time, steps int64) (*rr
 	return rr, nil
 }
 
-func (c *Compiled) options(loc *time.Location, dtstart time.Time, count int) rrule.ROption {
+// seekStart is where a wall-clock walk for a window beginning at base can start
+// without changing what it yields from base on. It is a period boundary of the
+// rule's own grid (a whole number of INTERVAL periods from Start, in the walls'
+// UTC-labelled space) at least one INTERVAL period before the earliest wall that
+// can still resolve to base or later (wallMargin before it). The first period
+// the library reads therefore lies wholly before that wall, so the instants it
+// drops as before its dtstart resolve before base, and every later period is
+// generated whole: BYSETPOS, BYWEEKNO and nth-BYDAY see the periods they would
+// have seen. false: base is too near Start to save anything.
+func (c *Compiled) seekStart(loc *time.Location, base time.Time) (time.Time, bool) {
+	r := c.rule
+	d0 := c.spec.Start.naive()
+	t := readingOf(base, loc).Add(-wallMargin)
+	n := int64(max(r.Interval, 1))
+	if !t.After(d0) {
+		return time.Time{}, false
+	}
+	clock := func(y int, m time.Month, d int) time.Time {
+		return time.Date(y, m, d, d0.Hour(), d0.Minute(), d0.Second(), 0, time.UTC)
+	}
+	var k int64
+	var s time.Time
+	switch r.Freq {
+	case freqMinutely, freqHourly:
+		step := time.Duration(n) * periodUnit[r.Freq]
+		if k = int64(t.Sub(d0)/step) - 1; k > 0 {
+			s = d0.Add(time.Duration(k) * step)
+		}
+	case freqDaily, freqWeekly:
+		days := n
+		if r.Freq == freqWeekly {
+			days = 7 * n
+		}
+		if k = int64(t.Sub(d0)/(24*time.Hour))/days - 1; k > 0 {
+			s = d0.AddDate(0, 0, int(k*days))
+		}
+	case freqMonthly:
+		dm := int64(t.Year()-d0.Year())*12 + int64(t.Month()-d0.Month())
+		if k = dm/n - 1; k > 0 {
+			s = clock(d0.Year(), d0.Month()+time.Month(k*n), 1)
+		}
+	case freqYearly:
+		if k = int64(t.Year()-d0.Year())/n - 1; k > 0 {
+			s = clock(d0.Year()+int(k*n), time.January, 1)
+		}
+	}
+	return s, k > 0
+}
+
+// options builds the library's rule options. A non-zero origin is the
+// schedule's own start when dtstart is a later seek point: the library takes the
+// month, day of month and weekday a rule defaults to from dtstart, so they are
+// pinned from the origin here, under the library's own conditions.
+func (c *Compiled) options(loc *time.Location, dtstart time.Time, count int, origin time.Time) rrule.ROption {
 	r := c.rule
 	o := rrule.ROption{
 		Freq: rruleFreq[r.Freq], Dtstart: dtstart, Interval: r.Interval, Count: count,
@@ -157,6 +218,19 @@ func (c *Compiled) options(loc *time.Location, dtstart time.Time, count int) rru
 	for _, d := range r.ByDay {
 		wd := rruleDay[d.Day]
 		o.Byweekday = append(o.Byweekday, wd.Nth(d.N))
+	}
+	if !origin.IsZero() && len(o.Byweekno) == 0 && len(o.Byyearday) == 0 && len(o.Bymonthday) == 0 && len(o.Byweekday) == 0 {
+		switch r.Freq {
+		case freqYearly:
+			if len(o.Bymonth) == 0 {
+				o.Bymonth = []int{int(origin.Month())}
+			}
+			o.Bymonthday = []int{origin.Day()}
+		case freqMonthly:
+			o.Bymonthday = []int{origin.Day()}
+		case freqWeekly:
+			o.Byweekday = []rrule.Weekday{rruleDay[origin.Weekday()]}
+		}
 	}
 	if r.Until != nil {
 		o.Until = c.until(loc)
@@ -172,7 +246,7 @@ func (c *Compiled) probeSynced() (bool, error) {
 	if loc == nil {
 		loc = time.UTC
 	}
-	rr, err := c.newRule(loc, time.Time{}, DefaultLimits.MaxSteps)
+	rr, err := c.newRule(loc, time.Time{}, DefaultLimits.MaxSteps, false)
 	if err != nil || rr == nil {
 		return false, err
 	}
@@ -203,8 +277,14 @@ type merger struct {
 	deadline time.Time
 }
 
-func (c *Compiled) newMerger(loc *time.Location, base time.Time, lim Limits) (*merger, error) {
-	rr, err := c.newRule(loc, base, lim.MaxSteps)
+// seekWindow says a walk reads one window only: it starts its rule near base
+// (seekStart) and drops the RDATEs and EXDATEs that cannot matter to it, so
+// the walk costs the window rather than the distance from Start or the number
+// of RDATEs. hi is the walk key past which nothing is read.
+type seekWindow struct{ hi time.Time }
+
+func (c *Compiled) newMerger(loc *time.Location, base time.Time, lim Limits, seek *seekWindow) (*merger, error) {
+	rr, err := c.newRule(loc, base, lim.MaxSteps, seek != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -215,15 +295,30 @@ func (c *Compiled) newMerger(loc *time.Location, base time.Time, lim Limits) (*m
 	} else {
 		m.ruleDone = true
 	}
-	for _, w := range c.spec.RDates {
-		m.rdates = append(m.rdates, conv(w))
+	// keep says a key can matter to the walk. Below lo it resolves before base (the
+	// wall-clock lo is wallMargin under it, the same slack as the bound above);
+	// above hi the walk has ended.
+	keep := func(time.Time) bool { return true }
+	if seek != nil {
+		lo := base
+		if !c.elapsed {
+			lo = readingOf(base, loc).Add(-wallMargin)
+		}
+		keep = func(k time.Time) bool { return !k.Before(lo) && !k.After(seek.hi) }
 	}
-	if c.rule == nil {
-		m.rdates = append(m.rdates, conv(c.spec.Start))
+	for _, w := range c.spec.RDates {
+		if k := conv(w); keep(k) {
+			m.rdates = append(m.rdates, k)
+		}
+	}
+	if k := conv(c.spec.Start); c.rule == nil && keep(k) {
+		m.rdates = append(m.rdates, k)
 	}
 	sort.Slice(m.rdates, func(i, j int) bool { return m.rdates[i].Before(m.rdates[j]) })
 	for _, w := range c.spec.ExDates {
-		m.ex[conv(w).Unix()] = true // exact instant, in the space the candidates are in
+		if k := conv(w); keep(k) {
+			m.ex[k.Unix()] = true // exact instant, in the space the candidates are in
+		}
 	}
 	return m, nil
 }
@@ -288,8 +383,8 @@ func (m *merger) stuck(final time.Time, bounded bool) (time.Time, bool, error) {
 // further, when bounded; it is asked before each read, since the caller's bound
 // tightens as it finds answers. The wall-clock order is not the instant order
 // inside a DST gap, so callers sort and de-duplicate what they keep.
-func (c *Compiled) walk(loc *time.Location, base time.Time, lim Limits, final func() (time.Time, bool), visit func(o Occurrence, key time.Time) bool) error {
-	m, err := c.newMerger(loc, base, lim)
+func (c *Compiled) walk(loc *time.Location, base time.Time, lim Limits, seek *seekWindow, final func() (time.Time, bool), visit func(o Occurrence, key time.Time) bool) error {
+	m, err := c.newMerger(loc, base, lim, seek)
 	if err != nil {
 		return err
 	}
@@ -330,7 +425,7 @@ func (c *Compiled) NextAfter(t time.Time, view *time.Location, lim Limits) (Occu
 	found := false
 	err = guard(func() error {
 		final := func() (time.Time, bool) { return c.bound(best.At, loc), found }
-		return c.walk(loc, t, lim, final, func(o Occurrence, key time.Time) bool {
+		return c.walk(loc, t, lim, nil, final, func(o Occurrence, key time.Time) bool {
 			if found && key.After(c.bound(best.At, loc)) {
 				return true
 			}
@@ -350,6 +445,12 @@ func (c *Compiled) NextAfter(t time.Time, view *time.Location, lim Limits) (Occu
 // with no two at one instant. A window longer than MaxWindow is CapWindow. More
 // than MaxInstances occurrences returns the first MaxInstances and CapInstances.
 func (c *Compiled) Between(from, to time.Time, view *time.Location, lim Limits) ([]Occurrence, error) {
+	return c.between(from, to, view, lim, false)
+}
+
+// between is Between. With seek, the walk starts near from instead of at Start,
+// so no scan limit applies: MinGap uses it for the window around an RDATE.
+func (c *Compiled) between(from, to time.Time, view *time.Location, lim Limits, seek bool) ([]Occurrence, error) {
 	loc, err := c.zoneFor(view)
 	if err != nil || !to.After(from) {
 		return nil, err
@@ -358,8 +459,10 @@ func (c *Compiled) Between(from, to time.Time, view *time.Location, lim Limits) 
 	if to.Sub(from) > lim.MaxWindow {
 		return nil, &CapError{Kind: CapWindow, Limit: int64(lim.MaxWindow)}
 	}
-	if err := c.checkScan(loc, from, to, lim); err != nil {
-		return nil, err
+	if !seek {
+		if err := c.checkScan(loc, from, to, lim); err != nil {
+			return nil, err
+		}
 	}
 	var out []Occurrence
 	// Once MaxInstances+1 distinct instants are held, the walk goes on until its
@@ -374,8 +477,12 @@ func (c *Compiled) Between(from, to time.Time, view *time.Location, lim Limits) 
 		}
 		return end, true
 	}
+	var win *seekWindow
+	if seek {
+		win = &seekWindow{hi: end}
+	}
 	err = guard(func() error {
-		return c.walk(loc, from, lim, final, func(o Occurrence, key time.Time) bool {
+		return c.walk(loc, from, lim, win, final, func(o Occurrence, key time.Time) bool {
 			if key.After(end) || (!stop.IsZero() && key.After(stop)) {
 				return true
 			}
@@ -461,7 +568,8 @@ const gapSampleMax = 10000
 // and is meaningful when n >= 2. An RDATE the sample passes is measured against
 // its neighbours by the sample itself; an RDATE at or past what the sample read
 // gets a window of its own, [r-within+1s, r+within), so an RDATE years past the
-// sample is still seen next to a rule instant.
+// sample is still seen next to a rule instant. A window is read from near the
+// RDATE (a seek), so its cost does not depend on how far the RDATE is from Start.
 //
 // A cap hit (time or stall) ends the rule sample early. What was read still
 // counts, so a sparse rule is never refused for being slow to expand; but a cap
@@ -488,7 +596,7 @@ func (c *Compiled) MinGap(within time.Duration, lim Limits) (gap time.Duration, 
 	var ats []Occurrence
 	stopped := false
 	err = guard(func() error {
-		return c.walk(loc, base, lim, func() (time.Time, bool) { return time.Time{}, false }, func(o Occurrence, _ time.Time) bool {
+		return c.walk(loc, base, lim, nil, func() (time.Time, bool) { return time.Time{}, false }, func(o Occurrence, _ time.Time) bool {
 			ats = append(ats, o)
 			if len(ats) >= gapSampleMax || (len(ats) >= gapSample && o.At.After(lastR)) {
 				stopped = true
@@ -535,7 +643,7 @@ func (c *Compiled) MinGap(within time.Duration, lim Limits) (gap time.Duration, 
 		if time.Since(started) >= budget {
 			return 0, 0, &CapError{Kind: CapTime, Limit: int64(budget)}
 		}
-		occ, werr := c.Between(r.Add(-within+time.Second), r.Add(within), time.UTC, lim)
+		occ, werr := c.between(r.Add(-within+time.Second), r.Add(within), time.UTC, lim, true)
 		if werr != nil {
 			return 0, 0, werr
 		}
