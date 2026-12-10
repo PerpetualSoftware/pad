@@ -285,6 +285,31 @@ function inflateSupported(): boolean {
 	}
 }
 
+/**
+ * Longest stretch of inflate-and-scan work before {@link inflateEntry} gives the
+ * event loop a turn (the consumer's scan of each chunk runs inside the slice,
+ * between two `next()` calls).
+ */
+export const YIELD_SLICE_MS = 8;
+
+/**
+ * One macrotask turn, so input, rendering and other tasks can run.
+ * `scheduler.yield` where the browser has it, else a MessageChannel message,
+ * which (unlike a nested `setTimeout(0)`) is not clamped to 4 ms.
+ */
+function yieldToEventLoop(): Promise<void> {
+	const scheduler = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+	if (typeof scheduler?.yield === 'function') return scheduler.yield();
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			channel.port1.close();
+			resolve();
+		};
+		channel.port2.postMessage(null);
+	});
+}
+
 /** Stored data, handed out in fixed-size views so it is charged per chunk too. */
 async function* storedChunks(data: Uint8Array): AsyncGenerator<Uint8Array> {
 	for (let at = 0; at < data.length; at += STORED_CHUNK) {
@@ -343,8 +368,16 @@ export async function* inflateEntry(
 	const decoder = new TextDecoder('utf-8');
 	let inflated = 0;
 	let finished = false;
+	let sliceStart = performance.now();
 	try {
 		for (;;) {
+			// Give the event loop a turn once a slice of work has run. The stream's
+			// reads settle as microtasks, which never yield on their own, so without
+			// this a whole entry inflates and scans in one task.
+			if (performance.now() - sliceStart >= YIELD_SLICE_MS) {
+				await yieldToEventLoop();
+				sliceStart = performance.now();
+			}
 			const { done, value } = await source.next();
 			if (done) break;
 			const chunk = value.byteLength;
