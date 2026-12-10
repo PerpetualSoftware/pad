@@ -9,7 +9,10 @@ import {
 	collectionChipLabel,
 	localStatusFactor,
 	sortLocalResults,
+	numberGroup,
+	touchLabel,
 } from './groupResults';
+import { parseGoToTarget } from '$lib/stores/localSearch.svelte';
 
 function hit(id: string, collection_slug: string, extra?: Partial<Item>): PaletteResult {
 	return {
@@ -178,5 +181,99 @@ describe('sortLocalResults', () => {
 		const newerDone = { ...hit('i-done', 'tasks', { updated_at: '2026-10-20T00:00:00Z' }), rank: 6 };
 		expect(sortLocalResults([newerDone, olderOpen], 'relevance').map((r) => r.item.id)).toEqual(['i-open', 'i-done']);
 		expect(sortLocalResults([olderOpen, newerDone], 'updated_at').map((r) => r.item.id)).toEqual(['i-done', 'i-open']);
+	});
+});
+
+// TASK-5099: a bare number or a ref names one item per workspace (per prefix);
+// the group orders them by what YOU did last, then by the server's order.
+describe('numberGroup and touchLabel (TASK-5099)', () => {
+	function refHit(id: string, ws: string, prefix: string, n: number, extra: Partial<PaletteResult> = {}): PaletteResult {
+		return {
+			item: {
+				id,
+				collection_slug: prefix.toLowerCase(),
+				collection_prefix: prefix,
+				item_number: n,
+				fields: '{}',
+				updated_at: '2026-12-05T00:00:00Z',
+			} as SearchResult['item'],
+			snippet: '',
+			rank: 1000000,
+			matched_in: 'ref',
+			workspace: { slug: ws, name: ws, owner_username: 'dave' },
+			...extra,
+		};
+	}
+
+	function recency(viewed: Record<string, number>, touched: Record<string, number>, written: Record<string, number> = {}) {
+		return {
+			viewedAt: (id: string) => viewed[id] ?? null,
+			touchedAt: (ws: string) => touched[ws] ?? null,
+			writtenAt: (ws: string) => written[ws] ?? null,
+		};
+	}
+
+	const ids = (rows: PaletteResult[]) => rows.map((r) => r.item.id);
+
+	it('orders viewed items first, then touched workspaces, then server order', () => {
+		const server = [
+			refHit('s1', 'w1', 'TASK', 260),
+			refHit('s2', 'w2', 'TASK', 260),
+			refHit('s3', 'w3', 'BUG', 260),
+			refHit('s4', 'w4', 'TASK', 260),
+			refHit('s5', 'w5', 'DOC', 260),
+		];
+		const rec = recency({ s4: 100, s5: 200 }, { w3: 50, w2: 80, w4: 100, w5: 200 });
+		expect(ids(numberGroup(server, parseGoToTarget('260'), rec))).toEqual(['s5', 's4', 's2', 's3', 's1']);
+	});
+
+	it('keeps server order on ties and among untouched rows', () => {
+		const server = [
+			refHit('a', 'w1', 'TASK', 7),
+			refHit('b', 'w2', 'TASK', 7),
+			refHit('c', 'w3', 'TASK', 7),
+			refHit('d', 'w4', 'TASK', 7),
+		];
+		const rec = recency({}, { w2: 10, w3: 10 });
+		expect(ids(numberGroup(server, parseGoToTarget('7'), rec))).toEqual(['b', 'c', 'a', 'd']);
+		expect(ids(numberGroup(server, parseGoToTarget('7'), recency({}, {})))).toEqual(['a', 'b', 'c', 'd']);
+	});
+
+	it('keeps only direct ref hits', () => {
+		const server = [
+			refHit('r', 'w1', 'TASK', 5),
+			refHit('t', 'w2', 'TASK', 5, { matched_in: 'title', rank: 3 }),
+			{ ...refHit('local', 'w3', 'TASK', 5), matched_in: undefined },
+		];
+		expect(ids(numberGroup(server, parseGoToTarget('5'), recency({}, {})))).toEqual(['r']);
+	});
+
+	it('a ref target keeps only rows with that prefix, case-insensitively', () => {
+		const server = [
+			refHit('t1', 'w1', 'TASK', 260),
+			refHit('b1', 'w2', 'BUG', 260),
+			refHit('t2', 'w3', 'Task', 260),
+		];
+		expect(ids(numberGroup(server, parseGoToTarget('task-260'), recency({}, {})))).toEqual(['t1', 't2']);
+		expect(ids(numberGroup(server, parseGoToTarget('BUG-260'), recency({}, {})))).toEqual(['b1']);
+	});
+
+	it('a non-number query gives an empty group', () => {
+		const server = [refHit('t1', 'w1', 'TASK', 260)];
+		expect(numberGroup(server, parseGoToTarget('login bug'), recency({ t1: 1 }, {}))).toEqual([]);
+		expect(numberGroup(server, null, recency({ t1: 1 }, {}))).toEqual([]);
+	});
+
+	it('touchLabel names the signal that ordered the row', () => {
+		const now = Date.parse('2026-12-10T12:00:00Z');
+		const h = (n: number) => now - n * 3600000;
+		const row = refHit('x', 'w1', 'TASK', 1);
+		expect(touchLabel(row, recency({ x: h(2) }, { w1: h(1) }), now)).toEqual({ kind: 'viewed', at: h(2), text: 'viewed 2h ago' });
+		expect(touchLabel(row, recency({}, { w1: h(72) }, { w1: h(72) }), now)).toEqual({ kind: 'edited', at: h(72), text: 'you edited 3d ago' });
+		expect(touchLabel(row, recency({}, { w1: h(5) }, { w1: h(30) }), now)).toEqual({ kind: 'visited', at: h(5), text: 'you were here 5h ago' });
+		expect(touchLabel(row, recency({}, {}), now)).toEqual({ kind: 'updated', at: Date.parse('2026-12-05T00:00:00Z'), text: 'updated 5d ago' });
+		const noDate = refHit('y', 'w9', 'TASK', 1);
+		noDate.item.updated_at = '';
+		expect(touchLabel(noDate, recency({}, {}), now)).toBeNull();
 	});
 });

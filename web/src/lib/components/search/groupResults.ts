@@ -1,4 +1,6 @@
 import type { Collection, Item, SearchResult } from '$lib/types';
+import type { parseGoToTarget } from '$lib/stores/localSearch.svelte';
+import { relativeTime } from '$lib/utils/markdown';
 import {
 	doneFieldKey,
 	doneFieldTerminalOptions,
@@ -146,4 +148,81 @@ export function matchMarker(result: Pick<PaletteResult, 'matched_in'>): string {
 		default:
 			return '';
 	}
+}
+
+/**
+ * What this browser remembers about you (TASK-5099), as the number group reads
+ * it. `recentItems` satisfies it; tests pass a plain object.
+ */
+export interface Recency {
+	/** When you last viewed this item, epoch ms, or null. */
+	viewedAt(itemId: string): number | null;
+	/** The newer of your last view of any item there and your last write there. */
+	touchedAt(wsSlug: string): number | null;
+	/** Your last write there, when known; tells "you edited" from "you were here". */
+	writtenAt?(wsSlug: string): number | null;
+}
+
+/**
+ * The palette's number group (TASK-5099): the direct hits for a bare number or
+ * a ref, one per workspace (per prefix for a ref). Ordered by an item you
+ * viewed (newest first), then a workspace you touched (newest first), then the
+ * server's order (`updated_at DESC`); ties keep the server's order. A query
+ * that is not a number or a ref gives no group.
+ */
+export function numberGroup(
+	results: PaletteResult[],
+	target: ReturnType<typeof parseGoToTarget>,
+	recency: Recency,
+): PaletteResult[] {
+	if (!target) return [];
+	const prefix = target.ref ? target.ref.slice(0, target.ref.lastIndexOf('-')).toUpperCase() : null;
+	const rows = results.filter((r) => {
+		if (r.matched_in !== 'ref') return false;
+		if (r.item.item_number !== undefined && r.item.item_number !== target.num) return false;
+		if (prefix !== null && (r.item.collection_prefix ?? '').toUpperCase() !== prefix) return false;
+		return true;
+	});
+	const keyed = rows.map((r, index) => {
+		const viewed = recency.viewedAt(r.item.id);
+		if (viewed !== null) return { r, index, tier: 0, at: viewed };
+		const touched = r.workspace ? recency.touchedAt(r.workspace.slug) : null;
+		if (touched !== null) return { r, index, tier: 1, at: touched };
+		return { r, index, tier: 2, at: 0 };
+	});
+	keyed.sort((a, b) => a.tier - b.tier || b.at - a.at || a.index - b.index);
+	return keyed.map((k) => k.r);
+}
+
+export interface TouchLabel {
+	/**
+	 * viewed: you viewed this item. edited: you last wrote in its workspace.
+	 * visited: you last viewed another item in its workspace. updated: nothing
+	 * of yours; the item's own last update (anyone's).
+	 */
+	kind: 'viewed' | 'edited' | 'visited' | 'updated';
+	/** Epoch ms. */
+	at: number;
+	text: string;
+}
+
+/**
+ * Which signal ordered a number-group row, and its age, for the row's right
+ * edge: "viewed 2h ago", "you edited 3d ago", "you were here 5h ago",
+ * "updated 5d ago". Null when the row carries no time at all.
+ */
+export function touchLabel(result: PaletteResult, recency: Recency, now: number | Date = Date.now()): TouchLabel | null {
+	const viewed = recency.viewedAt(result.item.id);
+	if (viewed !== null) return { kind: 'viewed', at: viewed, text: `viewed ${relativeTime(viewed, now)}` };
+	const slug = result.workspace?.slug;
+	const touched = slug ? recency.touchedAt(slug) : null;
+	if (slug && touched !== null) {
+		const wrote = recency.writtenAt?.(slug) ?? null;
+		return wrote === touched
+			? { kind: 'edited', at: touched, text: `you edited ${relativeTime(touched, now)}` }
+			: { kind: 'visited', at: touched, text: `you were here ${relativeTime(touched, now)}` };
+	}
+	const updated = result.item.updated_at ? Date.parse(result.item.updated_at) : NaN;
+	if (!Number.isFinite(updated)) return null;
+	return { kind: 'updated', at: updated, text: `updated ${relativeTime(updated, now)}` };
 }

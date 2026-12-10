@@ -18,6 +18,7 @@
 	import type { PendingEditsReason } from '$lib/stores/pendingEditsDialog.svelte';
 	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
 	import { registerSignOutGuard, signOutDiscarding } from '$lib/stores/signOutGuard.svelte';
+	import { recentItems } from '$lib/stores/recentItems.svelte';
 	import { registerCrashDraftKeeper, keeperOwnsDraft } from '$lib/items/crashDraft';
 	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
 	import {
@@ -2378,6 +2379,21 @@
 				item = withInflightTags(itemData);
 				loadedItemWsSlug = reqWsSlug;
 			}
+			// Recently viewed (TASK-5099), for the search palette's number
+			// group. After the myGen gate, so a superseded load records nothing;
+			// an identity change reloads through loadData, superseding this one. The workspace
+			// name is not in scope here; the palette reads it from its results.
+			recentItems.recordView({
+				ws: reqWsSlug,
+				owner_username: reqUsername,
+				ws_name: '',
+				item_id: itemData.id,
+				ref: formatItemRef(itemData) ?? '',
+				title: itemData.title,
+				collection_slug: itemData.collection_slug ?? reqCollSlug,
+				collection_name: itemData.collection_name ?? '',
+				icon: itemData.collection_icon ?? '',
+			});
 			// A change to THIS item delivered while the load was in flight
 			// (BUG-3198): the read above may predate it, so read again. One read,
 			// issued now, after the change. OUTSIDE the itemGen gate on purpose:
