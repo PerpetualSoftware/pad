@@ -341,6 +341,8 @@ async function readWorksheet(
 				return;
 			}
 			if (formula > 0 || name === 'f') {
+				// Seen, never read: the flag is all the preview learns from a formula.
+				if (name === 'f' && cell) grid.hasFormulas = true;
 				formula++;
 				return;
 			}

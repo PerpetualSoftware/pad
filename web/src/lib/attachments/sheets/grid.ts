@@ -23,6 +23,12 @@ export const MAX_SHEET_COLUMNS = 16_384;
 export interface SheetPreview extends DelimitedPreview {
 	/** Some numeric cell has a number format the preview does not apply; it shows the stored value. */
 	customFormats: boolean;
+	/**
+	 * Some cell carries a formula (XLSX `<f>`, ODS `table:formula`). The formula
+	 * itself is never read; the cell shows its last saved value, and the preview
+	 * says so.
+	 */
+	hasFormulas: boolean;
 }
 
 export interface SheetEntry {
@@ -54,7 +60,8 @@ export type SheetUnreadableReason =
 	| 'bad-target'
 	| 'external-target'
 	| 'missing-part'
-	| 'not-a-worksheet';
+	| 'not-a-worksheet'
+	| 'unsupported-type';
 
 /** A workbook part (or one sheet) cannot be read; the preview says so and offers Download. */
 export class SheetUnreadable extends Error {
@@ -156,6 +163,7 @@ export class GridBuilder {
 	private lastColumn = -1;
 	private error: { row: number } | null = null;
 	customFormats = false;
+	hasFormulas = false;
 
 	/** Place a cell. Empty text is not a cell. Rows and columns are zero-based. */
 	setCell(row: number, column: number, text: string): void {
@@ -207,6 +215,6 @@ export class GridBuilder {
 			const columnEnd = Math.min(b.column + b.columns, width);
 			for (let r = b.row; r < rowEnd; r++) rows[r].fill(b.text, b.column, columnEnd);
 		}
-		return { rows, totalRows, totalColumns, error: this.error, customFormats: this.customFormats };
+		return { rows, totalRows, totalColumns, error: this.error, customFormats: this.customFormats, hasFormulas: this.hasFormulas };
 	}
 }

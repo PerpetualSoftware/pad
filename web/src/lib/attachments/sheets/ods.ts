@@ -143,6 +143,8 @@ export async function openOds(dir: ZipDirectory, budget: InflateBudget): Promise
 			case 'row':
 				if (name === 'table-cell' || name === 'covered-table-cell') {
 					const valueType = attrLocal(attrs, 'value-type');
+					// Seen, never read: the flag is all the preview learns from a formula.
+					if (attrLocal(attrs, 'formula') !== undefined) grid!.hasFormulas = true;
 					cell = {
 						covered: name === 'covered-table-cell',
 						columns: repeatOf(attrs, 'number-columns-repeated'),
