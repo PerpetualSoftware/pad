@@ -7,10 +7,12 @@ import type { SuiteFixture } from './fixtures';
  * TASK-3520: while the palette, a docked sheet or the notification panel is
  * open, the page behind it is `inert`, so a screen reader's browse cursor
  * cannot walk past the overlay into it (Tab was already trapped by TASK-2235).
- * The overlay itself stays live, the bottom nav stays live under a docked
- * overlay, and focus still returns to the trigger on close: the trigger sat
- * in an inert region a moment earlier, and focus() on an inert element does
- * nothing, which is why the overlays restore after a tick.
+ * The overlay itself stays live. The bottom nav stays live under a docked
+ * sheet, but not under the palette: on a phone the palette is a full-screen
+ * sheet that covers the nav too, so the nav goes inert with the page. Focus
+ * still returns to the trigger on close: the trigger sat in an inert region a
+ * moment earlier, and focus() on an inert element does nothing, which is why
+ * the overlays restore after a tick.
  */
 
 function docsUrl(fixture: SuiteFixture): string {
@@ -72,7 +74,7 @@ test.describe('TASK-3520: the page behind an overlay is inert (desktop)', () => 
 	});
 });
 
-test.describe('TASK-3520: a docked sheet leaves the nav live (mobile)', () => {
+test.describe('TASK-3520: covered pages on mobile (docked sheet leaves the nav live; the palette does not)', () => {
 	test.beforeEach(async ({ page }, testInfo) => {
 		test.skip(testInfo.project.name !== 'mobile-chromium', 'the docked sheets exist only on mobile');
 		await browserLogin(page);
@@ -97,7 +99,7 @@ test.describe('TASK-3520: a docked sheet leaves the nav live (mobile)', () => {
 		await expect(slot).toBeFocused();
 	});
 
-	test('the docked palette: page inert, palette and nav live', async ({ page, fixture }) => {
+	test('the full-screen palette: page and nav inert, palette live', async ({ page, fixture }) => {
 		await page.goto(docsUrl(fixture));
 		await pageSettled(page);
 		await page.locator('nav.bottom-nav').getByRole('button', { name: 'Search' }).click();
@@ -106,6 +108,6 @@ test.describe('TASK-3520: a docked sheet leaves the nav live (mobile)', () => {
 
 		expect(await isInert(page.locator('.collection-page'))).toBe(true);
 		expect(await isInert(palette)).toBe(false);
-		expect(await isInert(page.locator('nav.bottom-nav'))).toBe(false);
+		expect(await isInert(page.locator('nav.bottom-nav'))).toBe(true);
 	});
 });

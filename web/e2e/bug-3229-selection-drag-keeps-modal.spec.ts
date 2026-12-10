@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin } from './lib/collab-helpers';
+import { paletteInput } from './lib/palette';
 import type { Locator, Page } from '@playwright/test';
 
 /**
@@ -58,7 +59,7 @@ test.describe('BUG-3229: a selection dragged out of a modal does not close it', 
 
 	test('command palette: drag out of the search text keeps it open; a backdrop click closes it', async ({ page, fixture }) => {
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks`);
-		const input = page.getByPlaceholder('Search items, collections, docs...');
+		const input = paletteInput(page);
 		await expect(async () => {
 			if (!(await input.isVisible())) await page.keyboard.press('Control+k');
 			await expect(input).toBeVisible({ timeout: 1_000 });
