@@ -62,8 +62,10 @@ describe('openWorkbook on an openpyxl-written workbook', () => {
 		const ledger = await book.readSheet(0);
 		expect(ledger.hasFormulas).toBe(true);
 		expect(ledger.customFormats).toBe(true);
+		expect(ledger.formulasWithoutValue).toBe(true);
 		const archive = await book.readSheet(1);
 		expect(archive.hasFormulas).toBe(false);
+		expect(archive.formulasWithoutValue).toBe(false);
 		expect(archive.customFormats).toBe(false);
 	});
 

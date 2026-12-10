@@ -92,7 +92,7 @@ const workbookMock = vi.hoisted(() => ({ opened: [] as { bytes: number[]; mime: 
 vi.mock('$lib/attachments/sheets/workbook', () => ({
 	openWorkbook: async (bytes: Uint8Array, mime: string) => {
 		workbookMock.opened.push({ bytes: Array.from(bytes), mime });
-		const preview = { rows: [['Header'], ['cell']], totalRows: 2, totalColumns: 1, error: null, customFormats: false, hasFormulas: false };
+		const preview = { rows: [['Header'], ['cell']], totalRows: 2, totalColumns: 1, error: null, customFormats: false, hasFormulas: false, formulasWithoutValue: false };
 		return {
 			sheets: [
 				{ name: 'One', hidden: false },

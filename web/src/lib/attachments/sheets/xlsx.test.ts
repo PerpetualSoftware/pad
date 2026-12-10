@@ -180,6 +180,74 @@ describe('openXlsx: cell values', () => {
 		expect((await wb.readSheet(1)).hasFormulas).toBe(true);
 	});
 
+	it('sets formulasWithoutValue for a formula cell with an empty or absent value', async () => {
+		const empty = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>SECRETFORMULA1</f><v/></c><c r="B1"><v>1</v></c></row>') }]
+		});
+		expect(empty.hasFormulas).toBe(true);
+		expect(empty.formulasWithoutValue).toBe(true);
+		expect(JSON.stringify(empty)).not.toContain('SECRETFORMULA');
+		const absent = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>SECRETFORMULA2</f></c></row>') }]
+		});
+		expect(absent.formulasWithoutValue).toBe(true);
+		const emptyPair = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v></v></c></row>') }]
+		});
+		expect(emptyPair.formulasWithoutValue).toBe(true);
+	});
+
+	it('does not set formulasWithoutValue for a formula whose saved result is an empty string', async () => {
+		const p = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1" t="str"><f>""</f><v></v></c><c r="B1" t="str"><f>""</f><v/></c></row>') }]
+		});
+		expect(p.hasFormulas).toBe(true);
+		expect(p.formulasWithoutValue).toBe(false);
+	});
+
+	it('sets formulasWithoutValue for a string-typed formula with no value element', async () => {
+		const p = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1" t="str"><f>""</f></c><c r="B1"><v>1</v></c></row>') }]
+		});
+		expect(p.formulasWithoutValue).toBe(true);
+	});
+
+	it('does not set formulasWithoutValue for a formula with a cached value, or a non-formula empty cell', async () => {
+		const cached = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1" t="str"><f>1</f><v>x</v></c></row>') }]
+		});
+		expect(cached.hasFormulas).toBe(true);
+		expect(cached.formulasWithoutValue).toBe(false);
+		const plainEmpty = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><v/></c><c r="B1"/><c r="C1"><v>1</v></c></row>') }]
+		});
+		expect(plainEmpty.hasFormulas).toBe(false);
+		expect(plainEmpty.formulasWithoutValue).toBe(false);
+	});
+
+	it('does not carry a formula flag from one cell to the next', async () => {
+		const p = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1"><v/></c></row>') }]
+		});
+		expect(p.formulasWithoutValue).toBe(false);
+	});
+
+	it('sets formulasWithoutValue only for the sheet that has such a cell', async () => {
+		const wb = await openXlsx(
+			book({
+				sheets: [
+					{ name: 'Plain', xml: sheetXml('<row r="1"><c r="A1"><v>1</v></c></row>') },
+					{ name: 'Blank', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v/></c></row>') },
+					{ name: 'Cached', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row>') }
+				]
+			}),
+			createInflateBudget()
+		);
+		expect((await wb.readSheet(0)).formulasWithoutValue).toBe(false);
+		expect((await wb.readSheet(1)).formulasWithoutValue).toBe(true);
+		expect((await wb.readSheet(2)).formulasWithoutValue).toBe(false);
+	});
+
 	it('places sparse references positionally and trims trailing empty rows and columns', async () => {
 		const p = await firstSheet({
 			sheets: [

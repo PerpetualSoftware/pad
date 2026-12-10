@@ -297,7 +297,8 @@ async function readWorksheet(
 	let inSheetData = false;
 	let row = -1;
 	let column = -1;
-	let cell: { row: number; column: number; type: string; style: number } | null = null;
+	/** hasValue: a `<v>` or `<is>` element appeared in the cell, even an empty one. */
+	let cell: { row: number; column: number; type: string; style: number; hasFormula: boolean; hasValue: boolean } | null = null;
 	/** Inside <f>: nothing there is ever collected. */
 	let formula = 0;
 	let phonetic = 0;
@@ -331,6 +332,10 @@ async function readWorksheet(
 				else if (!PLAIN_FORMAT_IDS.has(id)) grid.customFormats = true;
 			}
 		}
+		// A present but empty string-typed result is a saved value (a formula that
+		// returned ""); an absent value, or an empty one of any other type, is not.
+		const savedEmptyString = c.hasValue && (c.type === 'str' || c.type === 'inlineStr');
+		if (c.hasFormula && text === '' && !savedEmptyString) grid.formulasWithoutValue = true;
 		grid.setCell(c.row, c.column, text);
 	}
 
@@ -342,7 +347,10 @@ async function readWorksheet(
 			}
 			if (formula > 0 || name === 'f') {
 				// Seen, never read: the flag is all the preview learns from a formula.
-				if (name === 'f' && cell) grid.hasFormulas = true;
+				if (name === 'f' && cell) {
+					grid.hasFormulas = true;
+					cell.hasFormula = true;
+				}
 				formula++;
 				return;
 			}
@@ -362,15 +370,17 @@ async function readWorksheet(
 				}
 				if (column >= MAX_SHEET_COLUMNS) malformed();
 				const s = Number(attrLocal(attrs, 's') ?? '0');
-				cell = { row, column, type: attrLocal(attrs, 't') ?? 'n', style: Number.isInteger(s) && s >= 0 ? s : 0 };
+				cell = { row, column, type: attrLocal(attrs, 't') ?? 'n', style: Number.isInteger(s) && s >= 0 ? s : 0, hasFormula: false, hasValue: false };
 				value.reset();
 				inlineText.reset();
 			} else if (!cell) {
 				return;
 			} else if (name === 'v' && !inIs) {
 				collect = 'v';
+				cell.hasValue = true;
 			} else if (name === 'is') {
 				inIs = true;
+				cell.hasValue = true;
 			} else if (name === 'rPh') {
 				phonetic++;
 			} else if (name === 't' && inIs && phonetic === 0) {

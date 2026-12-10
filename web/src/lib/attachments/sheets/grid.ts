@@ -29,6 +29,8 @@ export interface SheetPreview extends DelimitedPreview {
 	 * says so.
 	 */
 	hasFormulas: boolean;
+	/** Some formula cell has no saved value and shows empty. */
+	formulasWithoutValue: boolean;
 }
 
 export interface SheetEntry {
@@ -164,6 +166,7 @@ export class GridBuilder {
 	private error: { row: number } | null = null;
 	customFormats = false;
 	hasFormulas = false;
+	formulasWithoutValue = false;
 
 	/** Place a cell. Empty text is not a cell. Rows and columns are zero-based. */
 	setCell(row: number, column: number, text: string): void {
@@ -215,6 +218,6 @@ export class GridBuilder {
 			const columnEnd = Math.min(b.column + b.columns, width);
 			for (let r = b.row; r < rowEnd; r++) rows[r].fill(b.text, b.column, columnEnd);
 		}
-		return { rows, totalRows, totalColumns, error: this.error, customFormats: this.customFormats, hasFormulas: this.hasFormulas };
+		return { rows, totalRows, totalColumns, error: this.error, customFormats: this.customFormats, hasFormulas: this.hasFormulas, formulasWithoutValue: this.formulasWithoutValue };
 	}
 }

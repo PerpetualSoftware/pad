@@ -117,6 +117,8 @@ export async function openOds(dir: ZipDirectory, budget: InflateBudget): Promise
 		paragraphs: number;
 		dateValue: string | undefined;
 		fallback: string | undefined;
+		hasFormula: boolean;
+		stringResult: boolean;
 	} | null = null;
 
 	function roleFor(name: string, attrs: XmlAttrs, parent: Role | undefined): Role {
@@ -144,9 +146,12 @@ export async function openOds(dir: ZipDirectory, budget: InflateBudget): Promise
 				if (name === 'table-cell' || name === 'covered-table-cell') {
 					const valueType = attrLocal(attrs, 'value-type');
 					// Seen, never read: the flag is all the preview learns from a formula.
-					if (attrLocal(attrs, 'formula') !== undefined) grid!.hasFormulas = true;
+					const hasFormula = attrLocal(attrs, 'formula') !== undefined;
+					if (hasFormula) grid!.hasFormulas = true;
 					cell = {
 						covered: name === 'covered-table-cell',
+						hasFormula,
+						stringResult: valueType === 'string',
 						columns: repeatOf(attrs, 'number-columns-repeated'),
 						paragraphs: 0,
 						dateValue: valueType === 'date' ? attrLocal(attrs, 'date-value') : undefined,
@@ -194,6 +199,8 @@ export async function openOds(dir: ZipDirectory, budget: InflateBudget): Promise
 			else if (c.paragraphs > 0) value = text.value();
 			if (value === '' && c.fallback !== undefined) value = c.fallback;
 		}
+		// An empty string-typed result is a saved value (a formula that returned "").
+		if (c.hasFormula && !c.covered && !c.stringResult && value === '') grid!.formulasWithoutValue = true;
 		if (value !== '') {
 			if (row + rowsRepeated > MAX_SHEET_ROWS || column + c.columns > MAX_SHEET_COLUMNS) malformed();
 			const run = { column, count: c.columns, text: value };
