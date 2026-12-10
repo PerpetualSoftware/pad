@@ -1738,7 +1738,7 @@
 					{#if viewedRows.length}
 						<div class="recent-header">
 							<span class="recent-label" id="cp-viewed-label">Recently viewed</span>
-							<button class="clear-recent" onclick={clearRecentItems}>Clear</button>
+							<button class="clear-recent" aria-label="Clear recently viewed" onclick={clearRecentItems}>Clear</button>
 						</div>
 						<div role="listbox" id={VIEWED_LISTBOX_ID} aria-labelledby="cp-viewed-label">
 							{#each viewedRows as v, i (v.item_id)}
@@ -1770,7 +1770,7 @@
 					{#if searchRows.length}
 						<div class="recent-header">
 							<span class="recent-label" id="cp-recents-label">Recent searches</span>
-							<button class="clear-recent" onclick={clearRecentSearches}>Clear</button>
+							<button class="clear-recent" aria-label="Clear recent searches" onclick={clearRecentSearches}>Clear</button>
 						</div>
 						<div role="listbox" id={RECENTS_LISTBOX_ID} aria-labelledby="cp-recents-label">
 							{#each searchRows as recent, i (recent)}
@@ -2501,6 +2501,11 @@
 		.result-main {
 			flex-wrap: wrap;
 			row-gap: 2px;
+		}
+		/* The row is a flex box: fill it, so every date ends at the same edge. */
+		.viewed-item .result-main {
+			flex: 1;
+			min-width: 0;
 		}
 		.result-title {
 			order: 1;

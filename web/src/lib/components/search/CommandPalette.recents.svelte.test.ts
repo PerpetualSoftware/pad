@@ -120,7 +120,7 @@ const viewedTitles = (view: View) => {
 };
 const viewedClear = (view: View) => {
 	const header = view.getByText('Recently viewed').closest<HTMLElement>('.recent-header')!;
-	return within(header).getByRole('button', { name: 'Clear' });
+	return within(header).getByRole('button', { name: 'Clear recently viewed' });
 };
 const press = (view: View, key: string) => fireEvent.keyDown(view.getByRole('combobox'), { key });
 const type = (view: View, value: string) => fireEvent.input(view.getByRole('combobox'), { target: { value } });
@@ -385,14 +385,12 @@ describe('CommandPalette recently viewed (TASK-5110)', () => {
 			expect(viewedTitles(view)).toEqual([]);
 		});
 
-		it('matches the Clear button of Recent searches', async () => {
+		it('tells the two Clear buttons apart by name', async () => {
 			localStorage.setItem('pad-recent-searches', JSON.stringify(['kestrel']));
 			const view = await opened();
-			const buttons = [...view.container.querySelectorAll('.recent-header button')];
-			expect(buttons).toHaveLength(2);
-			const shape = (b: Element) => [...b.attributes].map((a) => `${a.name}=${a.value}`);
-			expect(shape(buttons[0])).toEqual(shape(buttons[1]));
-			expect(buttons[0].textContent).toBe(buttons[1].textContent);
+			for (const name of ['Clear recently viewed', 'Clear recent searches']) {
+				expect(view.getByRole('button', { name }).textContent).toBe('Clear');
+			}
 		});
 	});
 
