@@ -134,7 +134,8 @@ test.describe('attachment viewer — spreadsheet preview (TASK-4076), desktop', 
 		await expect(page.locator(VIEWER_FALLBACK)).toHaveCount(0);
 
 		await page.locator(PICKER).selectOption({ label: 'Archive (hidden)' });
-		await expect(page.locator(`${ARM} td`, { hasText: 'Hidden openpyxl cell' })).toHaveCount(1);
+		// Archive's only row is its first, which the preview renders as the header.
+		await expect(page.locator(`${ARM} th`).first()).toHaveText('Hidden openpyxl cell');
 		await expect(page.locator(ARM)).not.toContainText('Formulas show their last saved values.');
 		await expect(page.locator(`${ARM} :is(a, img, iframe, script, object, embed)`)).toHaveCount(0);
 
