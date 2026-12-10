@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
 	canBrowserPreview,
 	canOpenInViewer,
+	bytesPreviewCap,
 	canPreviewAsPdf,
+	canPreviewAsSheet,
 	describeAttachmentType,
 	formatBytes,
 	iconForAttachment,
 	isImage,
 	isMarkdownAttachment,
 	PDF_PREVIEW_MAX_BYTES,
+	SHEET_PREVIEW_MAX_BYTES,
 	TEXT_PREVIEW_MAX_BYTES
 } from './display';
 import {
@@ -405,5 +408,56 @@ describe('PDF_PREVIEW_MAX_BYTES', () => {
 	it('is 25 MiB: the measured receipt, its own constant, above the text cap', () => {
 		expect(PDF_PREVIEW_MAX_BYTES).toBe(25 * 1024 * 1024);
 		expect(PDF_PREVIEW_MAX_BYTES).toBeGreaterThan(TEXT_PREVIEW_MAX_BYTES);
+	});
+});
+
+// TASK-4076: the spreadsheet predicate is MIME-exact like the PDF one. The
+// refusals below include every OTHER server CategoryDocument type (mime.go), so a
+// predicate that admitted by category, or by the "spreadsheet" icon family, fails
+// here: legacy .xls (BIFF) is TASK-5097, and the macro-enabled and binary
+// spellings are never claimed.
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const ODS_MIME = 'application/vnd.oasis.opendocument.spreadsheet';
+describe('canPreviewAsSheet', () => {
+	it.each([XLSX_MIME, ODS_MIME, XLSX_MIME.toUpperCase(), ` ${ODS_MIME} ; charset=binary`])('admits %s', (mime) => {
+		expect(canPreviewAsSheet(mime)).toBe(true);
+	});
+	it.each([
+		'application/vnd.ms-excel',
+		'application/vnd.ms-excel.sheet.macroEnabled.12',
+		'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
+		'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
+		'application/vnd.oasis.opendocument.spreadsheet-template',
+		'application/pdf',
+		'application/msword',
+		'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+		'application/vnd.ms-powerpoint',
+		'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+		'application/vnd.oasis.opendocument.text',
+		'application/vnd.oasis.opendocument.presentation',
+		'application/rtf',
+		'application/zip',
+		'application/octet-stream',
+		'text/csv',
+		'',
+		null,
+		undefined
+	])('refuses %s', (mime) => {
+		expect(canPreviewAsSheet(mime)).toBe(false);
+	});
+});
+
+describe('SHEET_PREVIEW_MAX_BYTES and bytesPreviewCap', () => {
+	it('is 5 MiB: its own constant, below the PDF cap', () => {
+		expect(SHEET_PREVIEW_MAX_BYTES).toBe(5 * 1024 * 1024);
+		expect(SHEET_PREVIEW_MAX_BYTES).toBeLessThan(PDF_PREVIEW_MAX_BYTES);
+	});
+	it('answers each byte renderer its own cap, and null for everything else', () => {
+		expect(bytesPreviewCap('application/pdf')).toBe(PDF_PREVIEW_MAX_BYTES);
+		expect(bytesPreviewCap(XLSX_MIME)).toBe(SHEET_PREVIEW_MAX_BYTES);
+		expect(bytesPreviewCap(`${ODS_MIME}; x=y`)).toBe(SHEET_PREVIEW_MAX_BYTES);
+		for (const mime of ['application/vnd.ms-excel', 'text/csv', 'text/plain', 'image/png', 'application/zip', '', null, undefined]) {
+			expect(bytesPreviewCap(mime), String(mime)).toBeNull();
+		}
 	});
 });

@@ -86,6 +86,25 @@ vi.mock('pdfjs-dist', () => ({
 }));
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/worker.mjs' }));
 
+// TASK-4076 — the spreadsheet arm's workbook, at the module boundary: the readers
+// have their own suites on real archives. Every open answers a two-sheet book.
+const workbookMock = vi.hoisted(() => ({ opened: [] as { bytes: number[]; mime: string }[] }));
+vi.mock('$lib/attachments/sheets/workbook', () => ({
+	openWorkbook: async (bytes: Uint8Array, mime: string) => {
+		workbookMock.opened.push({ bytes: Array.from(bytes), mime });
+		const preview = { rows: [['Header'], ['cell']], totalRows: 2, totalColumns: 1, error: null, customFormats: false, hasFormulas: false };
+		return {
+			sheets: [
+				{ name: 'One', hidden: false },
+				{ name: 'Two', hidden: false }
+			],
+			omittedVeryHidden: 0,
+			omittedNonWorksheet: 0,
+			readSheet: async () => preview
+		};
+	}
+}));
+
 // TASK-2475 — the metadata header's B-module fetch. The viewer's images seed
 // `size_bytes: null` by default (the `image()` fixture), so the header module
 // fires a HEAD to fill it; controlling the result lets the header tests assert
@@ -6066,5 +6085,149 @@ describe('Lightbox — file names are bidi-isolated (TASK-4195)', () => {
 		const metaName = root().querySelector<HTMLElement>('.lightbox-meta-name')!;
 		expectIsolated(metaName, EVIL_NAME);
 		expectFsiPdi(metaName.getAttribute('title'), EVIL_NAME);
+	});
+});
+
+// TASK-4076 — the spreadsheet arm's WIRING. The readers and the preview component
+// have their own suites; the workbook is a stand-in here (see the mock below) so
+// these cases assert only what the Lightbox decides: the bytes loader armed with
+// the sheet cap, the arm and its stage class, the wheel, the arrow keys on the
+// picker, the focus trap, and the too-large / error / Retry arms.
+describe('Lightbox — the spreadsheet arm (TASK-4076)', () => {
+	const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+	const ODS = 'application/vnd.oasis.opendocument.spreadsheet';
+	const BYTES = new Uint8Array([0x50, 0x4b, 0x05, 0x06]);
+	let sheetFetch: ReturnType<typeof vi.fn>;
+
+	beforeEach(() => {
+		sheetFetch = vi.fn().mockImplementation(async () => bodyResp(BYTES.slice()));
+		vi.stubGlobal('fetch', sheetFetch);
+		workbookMock.opened = [];
+	});
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	async function settleAsync() {
+		for (let i = 0; i < 16; i++) {
+			await Promise.resolve();
+			await new Promise((r) => setTimeout(r, 0));
+			flushSync();
+		}
+	}
+	const sheetImage = (id: string, name = 'book.xlsx', mime = XLSX) => ({ ...image(id, name, mime), size_bytes: 128 });
+	const arm = () => root().querySelector<HTMLElement>('.lightbox-spreadsheet');
+	const picker = () => root().querySelector<HTMLSelectElement>('select.attachment-sheet-picker');
+	const IMG_Z = 'dddddddd-4444-4444-8444-dddddddddddd';
+
+	it.each([XLSX, ODS])('mounts the sheet preview for %s from the one fetched body, inside the table card', async (mime) => {
+		mountViewer({ images: [sheetImage(IMG_A, 'book', mime)] });
+		await settleAsync();
+		expect(arm()).not.toBeNull();
+		expect(arm()!.classList.contains('lightbox-text')).toBe(true);
+		expect(arm()!.classList.contains('lightbox-table')).toBe(true);
+		expect(arm()!.querySelector('.lightbox-text-scroll .attachment-sheet-preview')).not.toBeNull();
+		expect(picker()).not.toBeNull();
+		expect(root().querySelector('th')?.textContent).toBe('Header');
+		expect(root().querySelector('.lightbox-fallback')).toBeNull();
+		expect(root().querySelector('.lightbox-pdf')).toBeNull();
+		expect(sheetFetch).toHaveBeenCalledTimes(1);
+		expect(String(sheetFetch.mock.calls[0][0])).toBe(`/api/v1/workspaces/ws-one/attachments/${IMG_A}`);
+		expect(workbookMock.opened).toEqual([{ bytes: Array.from(BYTES), mime }]);
+		expect(root().querySelector('.lightbox-stage')!.classList.contains('lightbox-stage-text')).toBe(true);
+	});
+
+	it('.xls (BIFF) gets the no-bytes fallback: no request, no sheet arm', async () => {
+		mountViewer({ images: [sheetImage(IMG_A, 'old.xls', 'application/vnd.ms-excel')] });
+		await settleAsync();
+		expect(root().querySelector('.lightbox-fallback')).not.toBeNull();
+		expect(arm()).toBeNull();
+		expect(sheetFetch).not.toHaveBeenCalled();
+	});
+
+	it('Left/Right on the focused picker belong to the select and never page the gallery', async () => {
+		mountViewer({ images: [sheetImage(IMG_A, 'first.xlsx'), sheetImage(IMG_B, 'second.xlsx')] });
+		await settleAsync();
+		picker()!.focus();
+		expect(document.activeElement).toBe(picker());
+		for (const key of ['ArrowRight', 'ArrowLeft']) expect(press(key), key).toBe(false);
+		await settleAsync();
+		expect(root().querySelector('.lightbox-text-scroll')!.getAttribute('aria-label')).toBe(FSI + 'first.xlsx' + PDI);
+		// Control: from any other control the same key pages.
+		root().querySelector<HTMLButtonElement>('.lightbox-close, [aria-label="Close"]')!.focus();
+		expect(press('ArrowRight')).toBe(true);
+		await settleAsync();
+		expect(root().querySelector('.lightbox-text-scroll')!.getAttribute('aria-label')).toBe(FSI + 'second.xlsx' + PDI);
+	});
+
+	it('the picker is in the focus trap', async () => {
+		mountViewer({ images: [sheetImage(IMG_A)] });
+		await settleAsync();
+		expect(paneFocusables(root())).toContain(picker());
+	});
+
+	it('leaves the wheel to the sheet card', async () => {
+		mountViewer({ images: [sheetImage(IMG_A)] });
+		await settleAsync();
+		for (const sel of ['.lightbox-spreadsheet .lightbox-text-scroll', '.attachment-table-scroll']) {
+			const e = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+			root().querySelector(sel)!.dispatchEvent(e);
+			expect(e.defaultPrevented, sel).toBe(false);
+		}
+	});
+
+	it('refuses a workbook over 5 MiB from metadata with the existing copy and makes no request', async () => {
+		mountViewer({ images: [{ ...sheetImage(IMG_A), size_bytes: (5 << 20) + 1 }] });
+		await settleAsync();
+		expect(sheetFetch).not.toHaveBeenCalled();
+		expect(arm()!.textContent).toContain('too large to preview');
+		expect(arm()!.textContent).toContain('Use Download');
+		expect(workbookMock.opened).toEqual([]);
+	});
+
+	it('a size that arrives LATE re-decides the load (the size is in the load key for sheets)', async () => {
+		const signals: AbortSignal[] = [];
+		sheetFetch.mockImplementation((_u: string, init: RequestInit) => {
+			signals.push(init.signal as AbortSignal);
+			return new Promise(() => {});
+		});
+		metaFetch.mockResolvedValue({ status: 'ok', mime: XLSX, size: 6 << 20 });
+		metaRevalidate.mockResolvedValue({ status: 'ok', mime: XLSX, size: 6 << 20 });
+		mountViewer({ images: [image(IMG_A, 'big.xlsx', XLSX)] });
+		await settleAsync();
+		expect(arm()!.textContent).toContain('too large to preview');
+		expect(signals.length).toBeGreaterThan(0);
+		expect(signals.every((s) => s.aborted)).toBe(true);
+	});
+
+	it('offers Retry when the fetch fails, and Retry recovers', async () => {
+		sheetFetch.mockImplementationOnce(async () => bodyResp('', 500));
+		mountViewer({ images: [sheetImage(IMG_A)] });
+		await settleAsync();
+		const retry = root().querySelector<HTMLButtonElement>('.lightbox-spreadsheet .lightbox-retry');
+		expect(retry).not.toBeNull();
+		retry!.click();
+		await settleAsync();
+		expect(picker()).not.toBeNull();
+		expect(sheetFetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaving the workbook for markdown aborts its request and starts the text one', async () => {
+		const calls: { url: string; signal: AbortSignal }[] = [];
+		sheetFetch.mockImplementation((url: string, init: RequestInit) => {
+			calls.push({ url, signal: init.signal as AbortSignal });
+			return new Promise(() => {});
+		});
+		mountViewer({
+			images: [{ ...image(IMG_Z, 'z.zip', 'application/zip'), size_bytes: 128 }, sheetImage(IMG_A), { ...image(IMG_B, 'b.md', 'text/markdown'), size_bytes: 128 }],
+			index: 1
+		});
+		await settleAsync();
+		expect(calls).toHaveLength(1);
+		root().querySelector<HTMLButtonElement>('.lightbox-nav.next')!.click();
+		await settleAsync();
+		expect(calls[0].signal.aborted).toBe(true);
+		expect(calls).toHaveLength(2);
+		expect(calls[1].url.endsWith(IMG_B)).toBe(true);
 	});
 });

@@ -117,6 +117,8 @@ describe('openOds: sheets', () => {
 		expect(blank.rows).toEqual([]);
 		expect(blank.totalRows).toBe(0);
 		expect(blank.customFormats).toBe(false);
+		expect(blank.hasFormulas).toBe(false);
+		expect((await wb.readSheet(0)).hasFormulas).toBe(false);
 		await expect(wb.readSheet(3)).rejects.toBeInstanceOf(SheetUnreadable);
 		await expect(wb.readSheet(-1)).rejects.toBeInstanceOf(SheetUnreadable);
 	});
@@ -250,6 +252,18 @@ describe('openOds: cell values', () => {
 		);
 		expect(p.rows).toEqual([['3']]);
 		expect(JSON.stringify(p)).not.toContain('SECRETFORMULA');
+		expect(p.hasFormulas).toBe(true);
+	});
+
+	it('sets hasFormulas only on the table whose cell carries table:formula', async () => {
+		const wb = await open([
+			{ name: 'Plain', rows: row(str('a')) },
+			{ name: 'Calc', rows: row('<table:table-cell table:formula="of:=1+1" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>') },
+			{ name: 'After', rows: row(str('b')) }
+		]);
+		expect((await wb.readSheet(0)).hasFormulas).toBe(false);
+		expect((await wb.readSheet(1)).hasFormulas).toBe(true);
+		expect((await wb.readSheet(2)).hasFormulas).toBe(false);
 	});
 
 	it('skips annotation (comment) text', async () => {

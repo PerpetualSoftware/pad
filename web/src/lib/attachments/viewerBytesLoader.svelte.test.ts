@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createViewerBytesLoader } from './viewerBytesLoader.svelte';
-import { PDF_PREVIEW_MAX_BYTES } from './display';
+import { PDF_PREVIEW_MAX_BYTES, SHEET_PREVIEW_MAX_BYTES } from './display';
 import type { LightboxImage } from './events';
 
 // TASK-4075 U2 — the bytes loader behind the PDF viewer. Like the text loader it
@@ -366,4 +366,64 @@ describe('createViewerBytesLoader', () => {
 		expect(loader.phase).toBe('idle');
 		expect(loader.bytes).toBeNull();
 	});
+});
+
+// TASK-4076: the same loader fetches spreadsheet bytes, with the cap of the type
+// it is fetching (`bytesPreviewCap`): 5 MiB for a workbook, 25 MiB for a PDF.
+describe('createViewerBytesLoader — spreadsheets', () => {
+	const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+	const ODS = 'application/vnd.oasis.opendocument.spreadsheet';
+	const sheet = (over: Partial<LightboxImage> = {}) => entry({ filename: 'book.xlsx', mime_type: XLSX, ...over });
+
+	it.each([XLSX, ODS])('loads %s under the sheet cap from the download URL', async (mime) => {
+		const body = pdfBytes(64, 0x50);
+		fetchMock.mockResolvedValue(plainResponse(body));
+		const loader = createViewerBytesLoader();
+		loader.load(sheet({ mime_type: mime, size_bytes: SHEET_PREVIEW_MAX_BYTES }), 'ws');
+		await settle();
+		expect(loader.phase).toBe('ready');
+		expect(loader.bytes).toEqual(body);
+		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/workspaces/ws/attachments/a1');
+	});
+
+	it('METADATA gate: a workbook over 5 MiB makes no request and quotes its size', async () => {
+		const loader = createViewerBytesLoader();
+		loader.load(sheet({ size_bytes: SHEET_PREVIEW_MAX_BYTES + 1 }), 'ws');
+		await settle();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(loader.phase).toBe('too-large');
+		expect(loader.oversizeBytes).toBe(SHEET_PREVIEW_MAX_BYTES + 1);
+	});
+
+	it('RESPONSE gate: an undeclared workbook body past 5 MiB stops reading at the sheet cap', async () => {
+		const stream = streamedResponse(new Uint8Array(SHEET_PREVIEW_MAX_BYTES + 3 * (1 << 20)), 1 << 20);
+		fetchMock.mockResolvedValue(stream.response);
+		const loader = createViewerBytesLoader();
+		loader.load(sheet({ size_bytes: null }), 'ws');
+		await settle();
+		expect(loader.phase).toBe('too-large');
+		expect(loader.bytes).toBeNull();
+		expect(stream.state.cancelled).toBe(true);
+		expect(stream.state.reads).toBeLessThanOrEqual(SHEET_PREVIEW_MAX_BYTES / (1 << 20) + 2);
+	});
+
+	it('keeps the PDF cap for a PDF: 10 MiB of PDF is still fetched', async () => {
+		fetchMock.mockResolvedValue(plainResponse(pdfBytes(10)));
+		const loader = createViewerBytesLoader();
+		loader.load(entry({ size_bytes: 10 << 20 }), 'ws');
+		await settle();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(loader.phase).toBe('ready');
+	});
+
+	it.each(['application/vnd.ms-excel', 'application/vnd.ms-excel.sheet.macroEnabled.12', 'application/zip', 'text/csv'])(
+		'requests nothing for %s',
+		async (mime) => {
+			const loader = createViewerBytesLoader();
+			loader.load(sheet({ mime_type: mime }), 'ws');
+			await settle();
+			expect(loader.phase).toBe('idle');
+			expect(fetchMock).not.toHaveBeenCalled();
+		}
+	);
 });

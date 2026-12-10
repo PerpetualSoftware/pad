@@ -128,6 +128,7 @@ describe('openXlsx: cell values', () => {
 		expect(JSON.stringify(p)).not.toContain('PHONETIC');
 		expect(p.error).toBeNull();
 		expect(p.customFormats).toBe(false);
+		expect(p.hasFormulas).toBe(false);
 	});
 
 	it('reads numbers, booleans, errors, formula strings and ISO dates as stored', async () => {
@@ -161,6 +162,22 @@ describe('openXlsx: cell values', () => {
 		});
 		expect(p.rows).toEqual([['42', '7', '', '1']]);
 		expect(JSON.stringify(p)).not.toContain('SECRETFORMULA');
+		// Seen, so the preview can say values are the last saved ones; still never read.
+		expect(p.hasFormulas).toBe(true);
+	});
+
+	it('sets hasFormulas only for the sheet that has a formula cell', async () => {
+		const wb = await openXlsx(
+			book({
+				sheets: [
+					{ name: 'Plain', xml: sheetXml('<row r="1"><c r="A1"><v>1</v></c></row>') },
+					{ name: 'Calc', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row>') }
+				]
+			}),
+			createInflateBudget()
+		);
+		expect((await wb.readSheet(0)).hasFormulas).toBe(false);
+		expect((await wb.readSheet(1)).hasFormulas).toBe(true);
 	});
 
 	it('places sparse references positionally and trims trailing empty rows and columns', async () => {
