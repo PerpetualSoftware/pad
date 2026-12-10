@@ -5,6 +5,7 @@ import {
 	removeToken,
 	removeTokenAt,
 	setToken,
+	statusLabel,
 	type PaletteQueryContext,
 } from './paletteQuery';
 
@@ -254,5 +255,17 @@ describe('setToken', () => {
 
 	it('null removes', () => {
 		expect(setToken('login in:pad status:open', 'workspace', null)).toBe('login status:open');
+	});
+});
+
+describe('statusLabel', () => {
+	it('turns _ and - into spaces and capitalises only the first word', () => {
+		expect(statusLabel('In-Progress')).toBe('In progress');
+		expect(statusLabel('in_progress')).toBe('In progress');
+		expect(statusLabel('in-progress')).toBe('In progress');
+		expect(statusLabel('open')).toBe('Open');
+		expect(statusLabel('Open')).toBe('Open');
+		expect(statusLabel('WONT_FIX')).toBe('Wont fix');
+		expect(statusLabel('')).toBe('');
 	});
 });

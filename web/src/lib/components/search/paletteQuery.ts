@@ -309,3 +309,12 @@ export function setToken(raw: string, kind: PaletteTokenKind, value: string | tr
 	const last = existing[existing.length - 1];
 	return cutSpans(raw, existing, { at: last.start, text });
 }
+
+/**
+ * A status value as a label: `_` and `-` become spaces and only the first
+ * word is capitalised ("in-progress", "In-Progress" -> "In progress").
+ */
+export function statusLabel(v: string): string {
+	const s = v.replace(/[_-]+/g, ' ').trim().toLowerCase();
+	return s.charAt(0).toUpperCase() + s.slice(1);
+}

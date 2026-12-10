@@ -129,6 +129,44 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 		expect(view.getByRole('dialog', { name: 'Filter results' })).toBeTruthy();
 	});
 
+	// DESIGN 1.4: opening the panel puts focus on the selected option of the
+	// first section (Workspace), by the button and by Alt+F alike.
+	it('opening the panel by the button focuses the selected Workspace radio', async () => {
+		const view = render(CommandPalette);
+		const panel = await openPanel(view);
+		await tick();
+		const ws = within(panel).getByRole('radiogroup', { name: 'Workspace' });
+		const selected = within(ws).getByRole('radio', { checked: true });
+		expect(selected.textContent).toMatch(/All workspaces/);
+		expect(document.activeElement).toBe(selected);
+	});
+
+	it('opening the panel by Alt+F focuses the selected Workspace radio, a picked one included', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy in:beta');
+		await fireEvent.keyDown(view.getByRole('combobox'), { key: 'ƒ', code: 'KeyF', altKey: true });
+		await tick();
+		await tick();
+		const panel = view.getByRole('dialog', { name: 'Filter results' });
+		const ws = within(panel).getByRole('radiogroup', { name: 'Workspace' });
+		const selected = within(ws).getByRole('radio', { checked: true });
+		expect(selected.textContent).toMatch(/Beta/);
+		expect(document.activeElement).toBe(selected);
+	});
+
+	it('status options read as labels, not raw values ("In-Progress" -> "In progress")', async () => {
+		vi.mocked(api.search).mockResolvedValue({
+			...faceted,
+			results: [hit('a1', 'alpha', 'Alpha', 'tasks', 'In-Progress')],
+			facets: { ...faceted.facets, statuses: { 'In-Progress': 1 } },
+		} as never);
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		const panel = await openPanel(view);
+		const status = within(panel).getByRole('radiogroup', { name: 'Status' });
+		expect(within(status).getByRole('radio', { name: /^In progress/ })).toBeTruthy();
+	});
+
 	it('picking Beta writes in:beta into the input, and the next request carries workspace=beta', async () => {
 		const view = render(CommandPalette);
 		await typeAndSettle(view, 'deploy');

@@ -33,6 +33,7 @@
 		removeToken,
 		removeTokenAt,
 		setToken,
+		statusLabel,
 		type PaletteQuery,
 		type PaletteToken,
 	} from './paletteQuery';
@@ -827,11 +828,6 @@
 			workspaceLabel(r, undefined, true) ??
 			(workspaceStore.current?.name || workspaceStore.current?.slug || '')
 		);
-	}
-
-	function statusLabel(v: string): string {
-		const s = v.replace(/_/g, ' ');
-		return s.charAt(0).toUpperCase() + s.slice(1);
 	}
 
 	function typeLabel(slug: string): string {
@@ -1701,6 +1697,9 @@
 		z-index: 50;
 		display: flex;
 		justify-content: center;
+		/* Top-aligned, so the palette sizes to its content (up to max-height)
+		   instead of stretching to the cap under short results. */
+		align-items: flex-start;
 		padding-top: 12vh;
 	}
 	.palette:focus {
@@ -1725,6 +1724,10 @@
 		padding: 0 var(--space-4);
 		border-bottom: 1px solid var(--border);
 		flex-shrink: 0;
+	}
+	/* The row, not the bare input, shows focus: its bottom edge turns accent. */
+	.search-row:focus-within {
+		box-shadow: inset 0 -2px 0 var(--accent-blue);
 	}
 	.search-field {
 		display: flex;
@@ -1751,12 +1754,13 @@
 		border: none;
 	}
 	/*
-		The app-wide field ring (app.css) sits 1px outside the box, so on this
-		borderless full-height input it stood taller than the header row and
-		crossed its bottom border (TASK-4520). Keep the ring, draw it inside.
+		The app-wide field ring (app.css) drew a box around the bare input,
+		inside the search row (TASK-4520, TASK-5099). The row carries the
+		focus state instead (.search-row:focus-within above; the field pill on
+		phone), so the input draws no ring of its own.
 	*/
 	.search-input:focus-visible {
-		outline-offset: -2px;
+		outline: none;
 	}
 	.search-spinner {
 		width: 16px;
@@ -2310,6 +2314,13 @@
 			border-radius: var(--radius);
 			background: var(--bg-tertiary);
 		}
+		/* On phone the field pill shows focus; the row edge stays plain. */
+		.search-row:focus-within {
+			box-shadow: none;
+		}
+		.search-field:focus-within {
+			box-shadow: 0 0 0 2px var(--accent-blue);
+		}
 		.search-input {
 			/* iOS Safari skips its focus-zoom only when font-size ≥ 16px. */
 			font-size: 16px;
@@ -2390,6 +2401,25 @@
 		}
 		.result-where {
 			max-width: none;
+		}
+		/* Number rows: the workspace leads the meta line, at the ref's size:
+		   "voi-rewards · TASK-260 · Open … viewed just now". */
+		.num-ws {
+			width: auto;
+			margin-left: 28px;
+			font-size: 0.75em;
+			font-weight: 500;
+			color: var(--text-secondary);
+		}
+		.num-ws::after {
+			content: ' ·';
+			color: var(--text-muted);
+		}
+		.num-row .result-ref {
+			margin-left: 0;
+		}
+		.num-row .result-ref::after {
+			content: ' ·';
 		}
 		.result-date,
 		.num-touch {
