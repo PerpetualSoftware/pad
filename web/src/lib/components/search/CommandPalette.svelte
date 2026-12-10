@@ -59,6 +59,7 @@
 	import type {
 		SearchFacets,
 		SearchFilters,
+		Collection,
 		Item,
 		ItemIndexRow,
 	} from '$lib/types';
@@ -484,11 +485,16 @@
 	 * The list is truncated to PAGE_SIZE * 2. The caller sets `total` to the
 	 * shown length so "Load more" stays hidden — loadMore hits the server,
 	 * which would inject scope-mismatched rows into a local list.
+	 *
+	 * `collectionsFor` gives `is:open` each row's OWN workspace's collections.
+	 * The default, the live list, is only the current workspace's; a caller
+	 * searching other workspaces passes their cached lists (TASK-5111).
 	 */
 	function searchLocal(
 		ready: WorkspaceRef[],
 		p: PaletteQuery,
 		text: string,
+		collectionsFor: (wsSlug: string) => Collection[] = () => collectionStore.collections,
 	): { rows: AugmentedSearchResult[]; capped: boolean } {
 		const perWsLimit = p.status || p.nonTerminal || sortMode === 'updated_at'
 			? LOCAL_PER_WS_LIMIT * 5
@@ -519,7 +525,9 @@
 			? sorted.filter((r) => fieldMatches(getFieldValue(r.item, 'status'), status))
 			: sorted;
 		// `is:open`: the server's non_terminal rule, mirrored (TASK-5111).
-		if (p.nonTerminal) filtered = filtered.filter((r) => !localIsTerminal(r.item, collectionStore.collections));
+		if (p.nonTerminal) {
+			filtered = filtered.filter((r) => !localIsTerminal(r.item, collectionsFor(r.workspace?.slug ?? '')));
+		}
 		const rows = filtered.slice(0, PAGE_SIZE * 2);
 		// The local list is cut twice: per workspace and overall. Either cut
 		// means more matches exist than are shown (TASK-3604).
@@ -531,11 +539,31 @@
 	 * local matches from the loaded workspaces (narrowed by `in:`) under an
 	 * Offline banner instead of an error (TASK-5099, DESIGN Q4). Returns
 	 * false when nothing is loaded, leaving the TASK-3587 error state.
+	 *
+	 * `is:open` judges each row by its own workspace's collections: the live
+	 * list when it is that workspace's, else the durable per-workspace cache
+	 * (TASK-2946), read without a request. A workspace with no usable cache
+	 * gets an empty list, so its rows fall back to `status` and the default
+	 * terminal words, as an unknown collection does (TASK-5111). The read is
+	 * async, so `isCurrent` is asked again after it: true without touching
+	 * state when a newer dispatch owns the list.
 	 */
-	function showOffline(p: PaletteQuery, text: string): boolean {
+	async function showOffline(p: PaletteQuery, text: string, isCurrent: () => boolean): Promise<boolean> {
 		const ready = loadedWorkspaces().filter((ws) => !p.workspace || ws.slug === p.workspace);
 		if (ready.length === 0) return false;
-		const local = searchLocal(ready, p, text);
+		const byWs = new Map<string, Collection[]>();
+		if (p.nonTerminal) {
+			await Promise.all(
+				ready.map(async (ws) => {
+					const list = collectionStore.collectionsAreFreshFor(ws.slug)
+						? collectionStore.collections
+						: await collectionStore.cachedCollections(ws.slug).catch(() => null);
+					byWs.set(ws.slug, list ?? []);
+				}),
+			);
+			if (!isCurrent()) return true;
+		}
+		const local = searchLocal(ready, p, text, (slug) => byWs.get(slug) ?? []);
 		results = local.rows;
 		total = results.length;
 		localCapped = local.capped;
@@ -649,7 +677,7 @@
 						// index. A server that answered with an error (400, 401,
 						// 403, 5xx) keeps the error state, so a refusal is not
 						// hidden behind local rows.
-						if (!parsed.body && isNetworkUnreachable(err) && showOffline(p, text)) return;
+						if (!parsed.body && isNetworkUnreachable(err) && (await showOffline(p, text, isSameDispatch))) return;
 						// The rows on screen belong to an earlier query; clearing
 						// them is right, but the empty list must not read as "No
 						// results" (TASK-3587).
