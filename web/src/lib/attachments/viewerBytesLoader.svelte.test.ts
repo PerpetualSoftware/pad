@@ -369,7 +369,7 @@ describe('createViewerBytesLoader', () => {
 });
 
 // TASK-4076: the same loader fetches spreadsheet bytes, with the cap of the type
-// it is fetching (`bytesPreviewCap`): 5 MiB for a workbook, 25 MiB for a PDF.
+// it is fetching (`bytesPreviewCap`): 3 MiB for a workbook, 25 MiB for a PDF.
 describe('createViewerBytesLoader — spreadsheets', () => {
 	const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 	const ODS = 'application/vnd.oasis.opendocument.spreadsheet';
@@ -386,7 +386,7 @@ describe('createViewerBytesLoader — spreadsheets', () => {
 		expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/workspaces/ws/attachments/a1');
 	});
 
-	it('METADATA gate: a workbook over 5 MiB makes no request and quotes its size', async () => {
+	it('METADATA gate: a workbook over the sheet cap makes no request and quotes its size', async () => {
 		const loader = createViewerBytesLoader();
 		loader.load(sheet({ size_bytes: SHEET_PREVIEW_MAX_BYTES + 1 }), 'ws');
 		await settle();
@@ -395,7 +395,7 @@ describe('createViewerBytesLoader — spreadsheets', () => {
 		expect(loader.oversizeBytes).toBe(SHEET_PREVIEW_MAX_BYTES + 1);
 	});
 
-	it('RESPONSE gate: an undeclared workbook body past 5 MiB stops reading at the sheet cap', async () => {
+	it('RESPONSE gate: an undeclared workbook body past the sheet cap stops reading at the sheet cap', async () => {
 		const stream = streamedResponse(new Uint8Array(SHEET_PREVIEW_MAX_BYTES + 3 * (1 << 20)), 1 << 20);
 		fetchMock.mockResolvedValue(stream.response);
 		const loader = createViewerBytesLoader();

@@ -6176,8 +6176,8 @@ describe('Lightbox — the spreadsheet arm (TASK-4076)', () => {
 		}
 	});
 
-	it('refuses a workbook over 5 MiB from metadata with the existing copy and makes no request', async () => {
-		mountViewer({ images: [{ ...sheetImage(IMG_A), size_bytes: (5 << 20) + 1 }] });
+	it('refuses a workbook over the 3 MiB sheet cap from metadata with the existing copy and makes no request', async () => {
+		mountViewer({ images: [{ ...sheetImage(IMG_A), size_bytes: (3 << 20) + 1 }] });
 		await settleAsync();
 		expect(sheetFetch).not.toHaveBeenCalled();
 		expect(arm()!.textContent).toContain('too large to preview');

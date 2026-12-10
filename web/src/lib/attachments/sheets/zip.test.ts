@@ -334,34 +334,39 @@ describe('inflateEntry: decompression bombs', () => {
 	it('a stored entry over the entry cap is refused', async () => {
 		// A stored entry cannot lie about its size (the two sizes must match, see
 		// stored-size-mismatch), so its declared size refuses it early.
-		const dir = dirOf([{ name: 's', data: zeros(17 * MiB), method: 0 }]);
+		const dir = dirOf([{ name: 's', data: zeros(SHEET_INFLATE_ENTRY_MAX + MiB), method: 0 }]);
 		const err = await asyncFailure(readAll(dir, 's', createInflateBudget()));
 		expect(err).toBeInstanceOf(OverBudget);
 		expect((err as OverBudget).scope).toBe('entry');
 	});
 
-	it('three honest 12 MiB entries: the third is refused by the 32 MiB total', async () => {
-		const twelve = zeros(12 * MiB);
+	// Each entry under the entry cap, two under the total, three over it.
+	const part = 4 * MiB;
+	it('three honest 4 MiB entries: the third is refused by the 10 MiB total', async () => {
+		expect(part).toBeLessThanOrEqual(SHEET_INFLATE_ENTRY_MAX);
+		expect(2 * part).toBeLessThan(SHEET_INFLATE_TOTAL_MAX);
+		expect(3 * part).toBeGreaterThan(SHEET_INFLATE_TOTAL_MAX);
+		const four = zeros(part);
 		const dir = dirOf([
-			{ name: 'a', data: twelve },
-			{ name: 'b', data: twelve },
-			{ name: 'c', data: twelve }
+			{ name: 'a', data: four },
+			{ name: 'b', data: four },
+			{ name: 'c', data: four }
 		]);
 		const budget = createInflateBudget();
 		await readAll(dir, 'a', budget);
 		await readAll(dir, 'b', budget);
-		expect(budget.totalLeft).toBe(SHEET_INFLATE_TOTAL_MAX - 24 * MiB);
+		expect(budget.totalLeft).toBe(SHEET_INFLATE_TOTAL_MAX - 2 * part);
 		const err = await asyncFailure(readAll(dir, 'c', budget));
 		expect(err).toBeInstanceOf(OverBudget);
 		expect((err as OverBudget).scope).toBe('total');
 	});
 
-	it('three 12 MiB entries declaring 100 bytes each: the stream trips the total', async () => {
-		const twelve = zeros(12 * MiB);
+	it('three 4 MiB entries declaring 100 bytes each: the stream trips the total', async () => {
+		const four = zeros(part);
 		const dir = dirOf([
-			{ name: 'a', data: twelve, declaredUncompressed: 100 },
-			{ name: 'b', data: twelve, declaredUncompressed: 100 },
-			{ name: 'c', data: twelve, declaredUncompressed: 100 }
+			{ name: 'a', data: four, declaredUncompressed: 100 },
+			{ name: 'b', data: four, declaredUncompressed: 100 },
+			{ name: 'c', data: four, declaredUncompressed: 100 }
 		]);
 		const budget = createInflateBudget();
 		await readAll(dir, 'a', budget);
@@ -370,8 +375,8 @@ describe('inflateEntry: decompression bombs', () => {
 		expect(err).toBeInstanceOf(OverBudget);
 		const ob = err as OverBudget;
 		expect(ob.scope).toBe('total');
-		expect(ob.inflated).toBeGreaterThan(8 * MiB);
-		expect(ob.inflated - ob.chunk).toBeLessThanOrEqual(8 * MiB);
+		expect(ob.inflated).toBeGreaterThan(SHEET_INFLATE_TOTAL_MAX - 2 * part);
+		expect(ob.inflated - ob.chunk).toBeLessThanOrEqual(SHEET_INFLATE_TOTAL_MAX - 2 * part);
 		expect(budget.totalLeft).toBe(0);
 	});
 

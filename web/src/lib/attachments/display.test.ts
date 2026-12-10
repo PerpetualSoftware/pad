@@ -11,6 +11,8 @@ import {
 	isImage,
 	isMarkdownAttachment,
 	PDF_PREVIEW_MAX_BYTES,
+	SHEET_INFLATE_ENTRY_MAX,
+	SHEET_INFLATE_TOTAL_MAX,
 	SHEET_PREVIEW_MAX_BYTES,
 	TEXT_PREVIEW_MAX_BYTES
 } from './display';
@@ -448,8 +450,8 @@ describe('canPreviewAsSheet', () => {
 });
 
 describe('SHEET_PREVIEW_MAX_BYTES and bytesPreviewCap', () => {
-	it('is 5 MiB: its own constant, below the PDF cap', () => {
-		expect(SHEET_PREVIEW_MAX_BYTES).toBe(5 * 1024 * 1024);
+	it('is 3 MiB (the benchmark receipt): its own constant, below the PDF cap', () => {
+		expect(SHEET_PREVIEW_MAX_BYTES).toBe(3 * 1024 * 1024);
 		expect(SHEET_PREVIEW_MAX_BYTES).toBeLessThan(PDF_PREVIEW_MAX_BYTES);
 	});
 	it('answers each byte renderer its own cap, and null for everything else', () => {
@@ -459,5 +461,12 @@ describe('SHEET_PREVIEW_MAX_BYTES and bytesPreviewCap', () => {
 		for (const mime of ['application/vnd.ms-excel', 'text/csv', 'text/plain', 'image/png', 'application/zip', '', null, undefined]) {
 			expect(bytesPreviewCap(mime), String(mime)).toBeNull();
 		}
+	});
+});
+
+describe('sheet inflate caps', () => {
+	it('are 8 MiB per entry and 10 MiB per open (the benchmark receipt on SHEET_PREVIEW_MAX_BYTES)', () => {
+		expect(SHEET_INFLATE_ENTRY_MAX).toBe(8 * 1024 * 1024);
+		expect(SHEET_INFLATE_TOTAL_MAX).toBe(10 * 1024 * 1024);
 	});
 });
