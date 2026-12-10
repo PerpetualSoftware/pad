@@ -76,7 +76,7 @@ func (s *Store) RecordRecentItems(userID string, views []RecentItemView) error {
 	if len(views) == 0 {
 		return nil
 	}
-	// One item order for every batch, so two of them never lock items in a cycle.
+	// Items are locked in id order, the same in every batch and on every retry.
 	ordered := append([]RecentItemView(nil), views...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ItemID < ordered[j].ItemID })
 	attempt := 0
