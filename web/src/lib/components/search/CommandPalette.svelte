@@ -1488,9 +1488,6 @@
 										role="option"
 										id="cp-opt-{i}"
 										aria-selected={i === selectedIdx}
-										aria-label={[meta.ref, r.item.title, `in ${wsName}`, r.item.collection_name, meta.status?.replace(/_/g, ' '), touch?.text]
-											.filter(Boolean)
-											.join(', ')}
 										tabindex="-1"
 										onclick={() => selectResult(r)}
 									>
@@ -1628,12 +1625,11 @@
 									role="option"
 									id="cp-viewed-{i}"
 									aria-selected={i === selectedIdx}
-									aria-label={[v.ref, v.title, `in ${wsName}`, typeName, viewed].filter(Boolean).join(', ')}
 									tabindex="-1"
 									onclick={() => openRecentItem(v)}
 								>
 									<div class="result-main">
-										<span class="result-icon">{v.icon || '📦'}</span>
+										<span class="result-icon" aria-hidden="true">{v.icon || '📦'}</span>
 										{#if v.ref}<span class="result-ref">{v.ref}</span>{/if}
 										<span class="result-title">{v.title}</span>
 										<span class="result-where"
