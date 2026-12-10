@@ -3207,10 +3207,29 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		padding: var(--space-4);
+		/* See "THE DOCUMENT ARMS' CHROME RESERVE" below. */
+		padding: var(--lightbox-chrome-top) var(--space-4) var(--lightbox-chrome-bottom);
 		pointer-events: none;
 		overflow: hidden;
 		background: transparent;
+	}
+
+	/* THE DOCUMENT ARMS' CHROME RESERVE (BUG-5106). On desktop the text, table,
+	   spreadsheet and PDF layers resolve `inset: 0` against the full-viewport
+	   backdrop, the same box the floating chrome is positioned in: the toolbar and
+	   Close at the top (`top: var(--space-3)`, Close 40px tall) and the caption
+	   (`.lightbox-meta`) at the bottom-left (`bottom: var(--space-3)`, up to three
+	   short lines). A card that filled the layer ran underneath both, so the
+	   caption covered the table's row-count line and the toolbar the card's top
+	   edge. The layer's padding reserves those bands so the card never reaches
+	   them. One rule for every document arm, so a new arm inherits it; the image
+	   arm does not use these layers and is unchanged. On the phone sheet the
+	   chrome is docked in flow below the stage, so `.lightbox-sheet` zeroes the
+	   padding again (below). */
+	.lightbox-text,
+	.lightbox-pdf {
+		--lightbox-chrome-top: calc(var(--space-3) + 40px + var(--space-2));
+		--lightbox-chrome-bottom: calc(var(--space-3) + 4rem + var(--space-2));
 	}
 
 	/* The card: the interactive, scrollable, selectable surface. The wheel handler
@@ -3246,8 +3265,8 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		/* Top room for the desktop toolbar, which floats over the stage's top centre. */
-		padding: 3.5rem var(--space-4) var(--space-4);
+		/* See "THE DOCUMENT ARMS' CHROME RESERVE" below. */
+		padding: var(--lightbox-chrome-top) var(--space-4) var(--lightbox-chrome-bottom);
 		pointer-events: none;
 		overflow: hidden;
 		background: transparent;
@@ -3262,8 +3281,8 @@
 		overflow: hidden;
 		overscroll-behavior: contain;
 		touch-action: pan-x pan-y;
-		/* No background: the status lines are light-on-dark like the text arm's, and
-		   the preview component paints its own. */
+		/* No background: the status lines carry their own plate, and the preview
+		   component paints its own. */
 	}
 
 	.lightbox-table .lightbox-text-scroll {
@@ -3277,9 +3296,32 @@
 		color: var(--text-primary, #111);
 	}
 
+	/* LOADER STATUS LINES on every document arm (Loading, too large, and the error
+	   line). They can sit on the dark stage (text, PDF) or on the table card's
+	   theme background (table, spreadsheet), so they carry their own theme plate
+	   rather than a fixed colour: readable on either, in both themes (BUG-5106 —
+	   the old `#fff` was white on the light table card). */
+	.lightbox-text-status,
+	.lightbox-text .lightbox-error-text,
+	.lightbox-pdf .lightbox-error-text {
+		padding: var(--space-3) var(--space-4);
+		border-radius: var(--radius);
+		background: var(--bg-primary);
+		color: var(--text-primary);
+	}
+	.lightbox-text .lightbox-retry,
+	.lightbox-pdf .lightbox-retry {
+		background: var(--bg-secondary);
+		border-color: var(--border-strong);
+		color: var(--text-primary);
+	}
+	.lightbox-text .lightbox-retry:hover,
+	.lightbox-pdf .lightbox-retry:hover {
+		background: var(--bg-hover);
+	}
+
 	.lightbox-text-status {
 		margin: auto;
-		color: #fff;
 		text-align: center;
 		max-width: 40ch;
 		line-height: 1.5;
