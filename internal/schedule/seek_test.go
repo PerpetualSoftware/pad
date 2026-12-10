@@ -68,18 +68,22 @@ func TestMinGapRefusesAFarRDateInsideTheFloor(t *testing.T) {
 	}
 }
 
-// 1000 RDATEs, each beyond the scan limit, still fit the shared work budget.
+// 1000 RDATEs (100 under the race detector), each beyond the scan limit, still fit the shared work budget.
 // Only correctness is asserted; the elapsed time is logged.
 func TestMinGapThousandFarRDatesWithinTheGapBudget(t *testing.T) {
 	spec := pinned(t, "UTC", seekDenseStart, seekDenseRule)
 	at := time.Date(2031, 1, 1, 0, 15, 0, 0, time.UTC)
-	for i := 0; i < 1000; i++ {
+	n := 1000
+	if raceSample {
+		n = 100 // the race detector walks past the fixed 1 s work budget at 1000
+	}
+	for i := 0; i < n; i++ {
 		spec.RDates = append(spec.RDates, mustWall(t, at.Add(time.Duration(i)*87*time.Hour+time.Duration(i)*30*time.Minute).Format("2006-01-02T15:04")))
 	}
 	c := compile(t, spec)
 	started := time.Now()
 	gap, _, err := c.MinGap(16*time.Minute, DefaultLimits)
-	t.Logf("MinGap with 1000 far RDATEs took %v", time.Since(started))
+	t.Logf("MinGap with %d far RDATEs took %v", n, time.Since(started))
 	if err != nil || gap != 15*time.Minute {
 		t.Fatalf("gap = %v err = %v; want 15m and no error", gap, err)
 	}
