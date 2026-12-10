@@ -117,6 +117,31 @@ test.describe('attachment viewer — spreadsheet preview (TASK-4076), desktop', 
 		expect(seen.errors, 'page errors').toEqual([]);
 	});
 
+	test('XLSX written by openpyxl: header, a known cell, a full first row, the picker, the disclosures, the hidden sheet, and no CSP violation', async ({ page, fixture, request }) => {
+		const seen = await instrument(page);
+		await openSheet(page, fixture, request, 'Sheet E1 openpyxl', 'openpyxl.xlsx', 'application/zip', XLSX);
+		await expect(page.locator(`${ARM} th`).first()).toHaveText('Item');
+		await expect(page.locator(`${ARM} td`, { hasText: 'Known openpyxl cell' })).toHaveCount(1);
+		// openpyxl writes no cached value for a formula, so Total is empty; Shipped has a custom
+		// date format, which the preview does not apply (the stored serial); Due has the built-in
+		// date format 14, shown as an ISO date.
+		await expect(page.locator(`${ARM} tbody tr`).first().locator('td')).toHaveText(['Anvil', '3', '1.25', '', '45352', 'Line 1', '2024-04-01']);
+		await expect(page.locator(`${PICKER} option`)).toHaveText(['Ledger', 'Archive (hidden)']);
+		// The very hidden sheet and the chart sheet are omitted, and the disclosure counts both.
+		await expect(page.locator(ARM)).toContainText("2 sheets aren't shown (very hidden or chart sheets).");
+		await expect(page.locator(ARM)).toContainText("Numbers are shown as stored, without the workbook's number formatting.");
+		await expect(page.locator(ARM)).toContainText('Formulas show their last saved values.');
+		await expect(page.locator(VIEWER_FALLBACK)).toHaveCount(0);
+
+		await page.locator(PICKER).selectOption({ label: 'Archive (hidden)' });
+		await expect(page.locator(`${ARM} td`, { hasText: 'Hidden openpyxl cell' })).toHaveCount(1);
+		await expect(page.locator(ARM)).not.toContainText('Formulas show their last saved values.');
+		await expect(page.locator(`${ARM} :is(a, img, iframe, script, object, embed)`)).toHaveCount(0);
+
+		expect(await violations(page, seen), 'CSP violations').toEqual([]);
+		expect(seen.errors, 'page errors').toEqual([]);
+	});
+
 	test('ODS: header and a known cell, the sheet names, sheet 2, and no CSP violation', async ({ page, fixture, request }) => {
 		const seen = await instrument(page);
 		await openSheet(page, fixture, request, 'Sheet E1 ods', 'two-sheets.ods', ODS, ODS);
