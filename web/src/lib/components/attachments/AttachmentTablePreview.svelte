@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { parseDelimited, COL_CAP } from '$lib/attachments/csv';
+	import { parseDelimited, COL_CAP, type DelimitedPreview } from '$lib/attachments/csv';
 
-	let { text, mime, compact = false, label = 'Attachment table' }: { text: string; mime: string; compact?: boolean; label?: string } = $props();
-	let preview = $derived(parseDelimited(text, mime.split(';')[0].trim().toLowerCase() === 'text/tab-separated-values' ? '\t' : ','));
+	// `given` (TASK-4076): a preview built elsewhere, from a spreadsheet. When it is
+	// passed it wins and `text`/`mime` are not parsed; the CSV/TSV path is unchanged.
+	let { text = '', mime = '', preview: given, compact = false, label = 'Attachment table' }: { text?: string; mime?: string; preview?: DelimitedPreview; compact?: boolean; label?: string } = $props();
+	let preview = $derived(given ?? parseDelimited(text, mime.split(';')[0].trim().toLowerCase() === 'text/tab-separated-values' ? '\t' : ','));
 	let columns = $derived(Array.from({ length: Math.min(preview.totalColumns, COL_CAP) }, (_, i) => i));
 	// Budget actual mounted cells, including the sticky header and ragged-row
 	// padding. Lightbox owns the layout selector; a second media query here could
