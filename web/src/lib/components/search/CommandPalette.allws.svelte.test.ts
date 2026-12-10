@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import type { Collection } from '$lib/types';
 
 // TASK-4805 PR 2: flat ranked search list with workspace labels, workspace
 // filter chips, sort toggle, older-server fallback, safe snippet rendering,
-// and local status ranking.
+// and local status ranking. TASK-5099: All workspaces is the default, and the
+// chips and sort toggle moved into the Filter panel.
 
 const state = vi.hoisted(() => ({
 	ready: false,
@@ -91,9 +93,15 @@ function makeHit(opts: {
 	};
 }
 
+async function pickInPanel(view: ReturnType<typeof render>, name: string | RegExp) {
+	await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+	await tick();
+	const panel = view.getByRole('dialog', { name: 'Filter results' });
+	await fireEvent.click(within(panel).getByRole('radio', { name }));
+}
+
 async function openAllModeAndSearch(text: string) {
 	const view = render(CommandPalette);
-	await fireEvent.click(view.getByRole('button', { name: /All workspaces/ }));
 	await fireEvent.input(view.getByRole('combobox'), { target: { value: text } });
 	await vi.advanceTimersByTimeAsync(500);
 	return view;
@@ -104,7 +112,6 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		vi.useFakeTimers();
 		vi.mocked(api.search).mockReset();
 		vi.mocked(goto).mockReset();
-		localStorage.removeItem('pad-search-all-workspaces');
 		state.ready = false;
 		state.localHits = [];
 		state.localItems = {};
@@ -164,7 +171,7 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		expect(goto).toHaveBeenCalledWith('/bob/beta/bugs/b-one');
 	});
 
-	it('3. clicking the Beta workspace chip issues a search with workspace=beta', async () => {
+	it('3. picking Beta in the Filter panel issues a search with workspace=beta', async () => {
 		const a1 = makeHit({ id: 'a1', slug: 'a-one', title: 'Alpha One', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 10 });
 		const b1 = makeHit({ id: 'b1', slug: 'b-one', title: 'Beta One', wsSlug: 'beta', wsName: 'Beta', owner: 'bob', rank: 8 });
 		const a2 = makeHit({ id: 'a2', slug: 'a-two', title: 'Alpha Two', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 5 });
@@ -179,7 +186,7 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 
 		const view = await openAllModeAndSearch('deploy');
 		const before = vi.mocked(api.search).mock.calls.length;
-		await fireEvent.click(view.getByRole('button', { name: /Beta\s*1/ }));
+		await pickInPanel(view, /^Beta\s*1/);
 		await vi.advanceTimersByTimeAsync(500);
 
 		expect(vi.mocked(api.search).mock.calls.length).toBeGreaterThan(before);
@@ -187,7 +194,7 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		expect(lastFilters.workspace).toBe('beta');
 	});
 
-	it('4. clicking Recent issues a search with sort=updated_at', async () => {
+	it('4. picking Recent in the Filter panel issues a search with sort=updated_at', async () => {
 		const a1 = makeHit({ id: 'a1', slug: 'a-one', title: 'Alpha One', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 10 });
 		vi.mocked(api.search).mockResolvedValue({
 			results: [a1],
@@ -199,7 +206,7 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 
 		const view = await openAllModeAndSearch('deploy');
 		const before = vi.mocked(api.search).mock.calls.length;
-		await fireEvent.click(view.getByRole('button', { name: 'Recent' }));
+		await pickInPanel(view, 'Recent');
 		await vi.advanceTimersByTimeAsync(500);
 
 		expect(vi.mocked(api.search).mock.calls.length).toBeGreaterThan(before);
@@ -303,7 +310,8 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		vi.mocked(api.search).mockResolvedValue({ results: [], total: 0, limit: 20, offset: 0 } as never);
 
 		const view = render(CommandPalette);
-		await fireEvent.input(view.getByRole('combobox'), { target: { value: 'item' } });
+		// TASK-5099: the local path runs only for `in:here`.
+		await fireEvent.input(view.getByRole('combobox'), { target: { value: 'in:here item' } });
 		await vi.advanceTimersByTimeAsync(500);
 
 		const titles = view.getAllByRole('option').map((o) => o.querySelector('.result-title')?.textContent);
@@ -319,10 +327,10 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		vi.mocked(api.search).mockResolvedValue({ results: [], total: 0, limit: 20, offset: 0 } as never);
 
 		const view = render(CommandPalette);
-		await fireEvent.input(view.getByRole('combobox'), { target: { value: 'item' } });
+		await fireEvent.input(view.getByRole('combobox'), { target: { value: 'in:here item' } });
 		await vi.advanceTimersByTimeAsync(500);
 		const relevanceLimit = state.searchLimits.at(-1)!;
-		await fireEvent.click(view.getByRole('button', { name: 'Recent' }));
+		await pickInPanel(view, 'Recent');
 		await vi.advanceTimersByTimeAsync(500);
 		const recentLimit = state.searchLimits.at(-1)!;
 

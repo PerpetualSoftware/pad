@@ -76,8 +76,9 @@ describe('CommandPalette is:archived (TASK-2864)', () => {
 		}
 	});
 
+	// TASK-5099: the local path and its supplement run only for `in:here`.
 	it('content supplement: strips the token and sends includeArchived', async () => {
-		await typeAndSettle('is:archived pelican');
+		await typeAndSettle('in:here is:archived pelican');
 		expect(calls()).toHaveLength(1);
 		expect(calls()[0][0]).toBe('pelican');
 		expect(calls()[0][1].includeArchived).toBe(true);

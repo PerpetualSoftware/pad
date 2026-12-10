@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 
 // BUG-3709: every palette path that sends text to /search carries a
 // `coll:<slug>` qualifier as the collection filter and strips it from the
@@ -80,8 +81,10 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 		for (const c of calls()) expectScoped(...c);
 	});
 
+	// TASK-5099: All workspaces is the default, so the local path and its
+	// content supplement run only for `in:here`.
 	it('content supplement: scoped, and the token is not searched for', async () => {
-		await typeAndSettle('coll:tasks pelican');
+		await typeAndSettle('in:here coll:tasks pelican');
 		expect(calls()).toHaveLength(1);
 		expectScoped(...calls()[0]);
 	});
@@ -100,26 +103,20 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 	});
 
 	// Coverage for #2148: the "All workspaces" path, `is:archived`
-	// alongside `coll:` on the supplement and Load more, and the chip's
-	// precedence over a conflicting `coll:` token.
+	// alongside `coll:` on the supplement and Load more, and a Type picked in
+	// the Filter panel against a conflicting `coll:` token.
+	// TASK-5099: All workspaces is the default now; no preference to set.
 	it('All workspaces: scoped, every workspace, and the token is not searched for', async () => {
-		const prior = localStorage.getItem('pad-search-all-workspaces');
-		localStorage.setItem('pad-search-all-workspaces', 'true');
-		try {
-			await typeAndSettle('coll:tasks pelican');
-			expect(calls().length).toBeGreaterThan(0);
-			for (const [q, f] of calls()) {
-				expectScoped(q, f);
-				expect(f.workspace, 'All workspaces must name no workspace').toBeUndefined();
-			}
-		} finally {
-			if (prior === null) localStorage.removeItem('pad-search-all-workspaces');
-			else localStorage.setItem('pad-search-all-workspaces', prior);
+		await typeAndSettle('coll:tasks pelican');
+		expect(calls().length).toBeGreaterThan(0);
+		for (const [q, f] of calls()) {
+			expectScoped(q, f);
+			expect(f.workspace, 'All workspaces must name no workspace').toBeUndefined();
 		}
 	});
 
 	it('content supplement: is:archived travels as include_archived beside coll:', async () => {
-		await typeAndSettle('coll:tasks is:archived pelican');
+		await typeAndSettle('in:here coll:tasks is:archived pelican');
 		expect(calls()).toHaveLength(1);
 		const [q, f] = calls()[0];
 		expectScoped(q, f);
@@ -140,7 +137,9 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 		expect(f.offset).toBe(1);
 	});
 
-	it('a collection chip wins over a conflicting coll: token', async () => {
+	// TASK-5099: one source of truth. Picking a Type in the panel REPLACES
+	// the coll: token in the input rather than overriding it from the side.
+	it('picking a Type in the panel replaces a conflicting coll: token', async () => {
 		state.ready = false;
 		vi.mocked(api.search).mockResolvedValue({
 			results: [hit], total: 1, limit: 20, offset: 0,
@@ -148,12 +147,16 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 		} as never);
 		const view = await typeAndSettle('coll:tasks pelican');
 		const before = calls().length;
-		await fireEvent.click(view.getByRole('button', { name: /bugs/ }));
+		await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+		await tick();
+		const panel = view.getByRole('dialog', { name: 'Filter results' });
+		await fireEvent.click(within(panel).getByRole('radio', { name: /^bugs/ }));
 		await vi.advanceTimersByTimeAsync(500);
+		expect((view.getByRole('combobox') as HTMLInputElement).value).toBe('is:bugs pelican');
 		expect(calls().length).toBeGreaterThan(before);
 		const [q, f] = calls()[calls().length - 1];
 		expect(q).toBe('pelican');
-		expect(f.collection, 'the chip did not take precedence').toBe('bugs');
+		expect(f.collection, 'the picked Type did not replace the token').toBe('bugs');
 	});
 
 	it('control: no qualifier sends no collection', async () => {

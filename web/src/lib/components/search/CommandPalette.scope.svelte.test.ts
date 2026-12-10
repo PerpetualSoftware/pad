@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, fireEvent, cleanup } from '@testing-library/svelte';
+import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 
 // TASK-3604: a predictable search scope. "All workspaces" asks the server,
 // which searches every workspace the caller may see, loaded here or not, and
@@ -53,7 +54,6 @@ describe('CommandPalette scope (TASK-3604)', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		vi.mocked(api.search).mockReset();
-		localStorage.removeItem('pad-search-all-workspaces');
 		state.ready = true;
 		state.localHits = [];
 	});
@@ -62,17 +62,22 @@ describe('CommandPalette scope (TASK-3604)', () => {
 		vi.useRealTimers();
 	});
 
-	it('the scope control is there with two workspaces, though only one is loaded', () => {
+	// TASK-5099: the scope row is gone; the Workspace list in the Filter panel
+	// replaces it, and All workspaces is the default.
+	it('the Workspace list in the panel lists every workspace, loaded or not', async () => {
 		const view = render(CommandPalette);
-		expect(view.getByRole('button', { name: 'This workspace' }).getAttribute('aria-pressed')).toBe('true');
-		expect(view.getByRole('button', { name: /All workspaces \(2\)/ })).toBeTruthy();
+		await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+		await tick();
+		const list = within(view.getByRole('dialog', { name: 'Filter results' })).getByRole('radiogroup', { name: 'Workspace' });
+		const names = within(list).getAllByRole('radio').map((r) => r.textContent?.replace(/\s+/g, ' ').trim());
+		expect(names).toEqual(['All workspaces', 'This workspace (ws)', 'other']);
+		expect(within(list).getByRole('radio', { name: 'All workspaces' }).getAttribute('aria-checked')).toBe('true');
 	});
 
 	it('All workspaces asks the server with no workspace, so an unloaded one is searched', async () => {
 		state.localHits = [{ id: 'local-1', score: 1 }];
 		vi.mocked(api.search).mockResolvedValue({ results: [serverHit(1)], total: 1, limit: 20, offset: 0 } as never);
 		const view = render(CommandPalette);
-		await fireEvent.click(view.getByRole('button', { name: /All workspaces/ }));
 		await typeAndSettle(view, 'heron');
 		expect(api.search).toHaveBeenCalled();
 		const filters = vi.mocked(api.search).mock.calls.at(-1)![1] as { workspace?: string };
@@ -83,7 +88,8 @@ describe('CommandPalette scope (TASK-3604)', () => {
 	it('a capped local list says so, and does not pass the cut length off as a total', async () => {
 		state.localHits = Array.from({ length: 20 }, (_, i) => ({ id: `l${i}`, score: 20 - i }));
 		const view = render(CommandPalette);
-		await typeAndSettle(view, 'heron');
+		// TASK-5099: the local path runs only for `in:here`.
+		await typeAndSettle(view, 'in:here heron');
 		expect(api.search).not.toHaveBeenCalled();
 		expect(view.getByText(/Showing the first 20 matches/)).toBeTruthy();
 	});
@@ -91,14 +97,13 @@ describe('CommandPalette scope (TASK-3604)', () => {
 	it('an uncapped local list carries no coverage line', async () => {
 		state.localHits = [{ id: 'l1', score: 1 }];
 		const view = render(CommandPalette);
-		await typeAndSettle(view, 'heron');
+		await typeAndSettle(view, 'in:here heron');
 		expect(view.queryByText(/Showing/)).toBeNull();
 	});
 
 	it('a server page says how much of the total it is', async () => {
 		vi.mocked(api.search).mockResolvedValue({ results: [serverHit(1), serverHit(2)], total: 84, limit: 20, offset: 0 } as never);
 		const view = render(CommandPalette);
-		await fireEvent.click(view.getByRole('button', { name: /All workspaces/ }));
 		await typeAndSettle(view, 'heron');
 		expect(view.getByText('Showing 2 of 84')).toBeTruthy();
 	});

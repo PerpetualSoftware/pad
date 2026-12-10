@@ -37,20 +37,9 @@ export function workspaceLabel(
 }
 
 /**
- * Label for a workspace filter chip: the workspace name from the first result
- * carrying that slug, else the slug itself.
- */
-export function workspaceChipLabel(
-	slug: string,
-	results: { workspace?: { slug: string; name?: string } }[],
-): string {
-	const match = results.find((r) => r.workspace?.slug === slug && r.workspace.name);
-	return match?.workspace?.name || slug;
-}
-
-/**
- * Label for a collection filter chip: the `collection_name` of the first result
- * whose `collection_slug === slug`, else the slug. Avoids reading collection
+ * Label for a collection (a Type in the palette's Filter panel): the
+ * `collection_name` of the first result whose `collection_slug === slug`, else
+ * the slug. Avoids reading collection
  * names from the current workspace's store when searching across workspaces.
  */
 export function collectionChipLabel(
