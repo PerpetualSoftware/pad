@@ -14,7 +14,8 @@ What it writes (all synthetic):
   Chart    a chart sheet holding a bar chart over the Ledger data.
 
 openpyxl writes no cached value for a formula: each formula cell is an <f>
-element with no <v>. That is what the reader tests on this file assert.
+element followed by an empty <v/>. The reader tests on this file assert that
+the preview shows such a cell as empty.
 
 Written with openpyxl 3.1.5. Rerun from the repository root:
 
