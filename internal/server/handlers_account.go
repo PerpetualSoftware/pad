@@ -669,6 +669,20 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The recently viewed list (TASK-5110) is for the owner's browser session
+	// only, so a bearer caller gets no field at all rather than an empty one.
+	withRecent := recentItemsBrowserSession(r)
+	var recent []accountExportRecentItem
+	if withRecent {
+		recent, err = withinExportDeadline(ctx, func() ([]accountExportRecentItem, error) {
+			return s.accountExportRecentItems(r.WithContext(ctx), user)
+		})
+		if err != nil {
+			refuseAccountExportBeforeBody(w, user.ID, "listing recently viewed items", err)
+			return
+		}
+	}
+
 	if f := s.accountExportHooks.afterPreflight; f != nil {
 		f()
 	}
@@ -699,6 +713,11 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 
 	w.Write([]byte(",\n  \"workspace_groups\": "))
 	enc.Encode(groups)
+
+	if withRecent {
+		w.Write([]byte(",\n  \"recent_items\": "))
+		enc.Encode(recent)
+	}
 
 	w.Write([]byte(",\n  \"workspaces\": [\n"))
 
