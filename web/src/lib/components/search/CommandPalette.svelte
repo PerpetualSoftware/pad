@@ -416,12 +416,14 @@
 	 * tags each result with its source workspace so cross-workspace
 	 * navigation works. TASK-1365. A hit that is the go-to target is
 	 * marked as a ref match, as the server marks its direct hits, so the
-	 * number group holds it (TASK-5099).
+	 * number group holds it (TASK-5099). `collections` is the list of `ws`
+	 * itself: it ranks done and abandoned rows below open ones.
 	 */
 	function materializeLocalHits(
 		ws: WorkspaceRef,
 		hits: { id: string; score: number }[],
 		target: ReturnType<typeof parseGoToTarget>,
+		collections: Collection[],
 	): AugmentedSearchResult[] {
 		const out: AugmentedSearchResult[] = [];
 		for (const h of hits) {
@@ -436,7 +438,7 @@
 			const result: AugmentedSearchResult = {
 				item,
 				snippet: '',
-				rank: h.score * localStatusFactor(item, collectionStore.collections),
+				rank: h.score * localStatusFactor(item, collections),
 				workspace: { slug: ws.slug, name: ws.name, owner_username: ws.owner_username },
 			};
 			if (
@@ -486,9 +488,10 @@
 	 * shown length so "Load more" stays hidden — loadMore hits the server,
 	 * which would inject scope-mismatched rows into a local list.
 	 *
-	 * `collectionsFor` gives `is:open` each row's OWN workspace's collections.
-	 * The default, the live list, is only the current workspace's; a caller
-	 * searching other workspaces passes their cached lists (TASK-5111).
+	 * `collectionsFor` gives the ranking and `is:open` each row's OWN
+	 * workspace's collections. The default, the live list, is only the
+	 * current workspace's; a caller searching other workspaces passes their
+	 * cached lists (TASK-5111).
 	 */
 	function searchLocal(
 		ready: WorkspaceRef[],
@@ -509,7 +512,7 @@
 				limit: perWsLimit,
 			});
 			if (hits.length >= perWsLimit) perWsCapped = true;
-			merged.push(...materializeLocalHits(ws, hits, target));
+			merged.push(...materializeLocalHits(ws, hits, target, collectionsFor(ws.slug)));
 		}
 		const sorted = sortLocalResults(merged, sortMode);
 		// Resolved as the server path resolves it, with the hits' own stored
@@ -540,29 +543,28 @@
 	 * Offline banner instead of an error (TASK-5099, DESIGN Q4). Returns
 	 * false when nothing is loaded, leaving the TASK-3587 error state.
 	 *
-	 * `is:open` judges each row by its own workspace's collections: the live
-	 * list when it is that workspace's, else the durable per-workspace cache
-	 * (TASK-2946), read without a request. A workspace with no usable cache
-	 * gets an empty list, so its rows fall back to `status` and the default
-	 * terminal words, as an unknown collection does (TASK-5111). The read is
-	 * async, so `isCurrent` is asked again after it: true without touching
-	 * state when a newer dispatch owns the list.
+	 * The ranking (TASK-5118) and `is:open` (TASK-5111) judge each row by its
+	 * own workspace's collections: the live list when it is that workspace's,
+	 * else the durable per-workspace cache (TASK-2946), read without a request.
+	 * A workspace with no usable cache gets an empty list, so its rows fall
+	 * back to `status` and the default words, as an unknown collection does.
+	 * The lists are loaded for every offline search. The read is async, so
+	 * `isCurrent` is asked again after it: true without touching state when a
+	 * newer dispatch owns the list.
 	 */
 	async function showOffline(p: PaletteQuery, text: string, isCurrent: () => boolean): Promise<boolean> {
 		const ready = loadedWorkspaces().filter((ws) => !p.workspace || ws.slug === p.workspace);
 		if (ready.length === 0) return false;
 		const byWs = new Map<string, Collection[]>();
-		if (p.nonTerminal) {
-			await Promise.all(
-				ready.map(async (ws) => {
-					const list = collectionStore.collectionsAreFreshFor(ws.slug)
-						? collectionStore.collections
-						: await collectionStore.cachedCollections(ws.slug).catch(() => null);
-					byWs.set(ws.slug, list ?? []);
-				}),
-			);
-			if (!isCurrent()) return true;
-		}
+		await Promise.all(
+			ready.map(async (ws) => {
+				const list = collectionStore.collectionsAreFreshFor(ws.slug)
+					? collectionStore.collections
+					: await collectionStore.cachedCollections(ws.slug).catch(() => null);
+				byWs.set(ws.slug, list ?? []);
+			}),
+		);
+		if (!isCurrent()) return true;
 		const local = searchLocal(ready, p, text, (slug) => byWs.get(slug) ?? []);
 		results = local.rows;
 		total = results.length;

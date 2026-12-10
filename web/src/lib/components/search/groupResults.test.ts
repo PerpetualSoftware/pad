@@ -168,11 +168,17 @@ describe('localStatusFactor', () => {
 		expect(localStatusFactor(customItem, collections)).toBe(0.6);
 	});
 
-	it('returns 1 for an open status or unknown collection', () => {
+	it('returns 1 for an open status', () => {
 		const openItem = { collection_slug: 'tasks', fields: JSON.stringify({ status: 'open' }) } as Item;
 		expect(localStatusFactor(openItem, collections)).toBe(1);
-		const unknownColl = { collection_slug: 'unknown', fields: JSON.stringify({ status: 'done' }) } as Item;
-		expect(localStatusFactor(unknownColl, collections)).toBe(1);
+	});
+
+	it('judges an unknown collection by status and the default words', () => {
+		const unknown = (fields: object) => ({ collection_slug: 'unknown', fields: JSON.stringify(fields) }) as Item;
+		expect(localStatusFactor(unknown({ status: 'done' }), collections)).toBe(0.6);
+		expect(localStatusFactor(unknown({ status: 'cancelled' }), collections)).toBe(0.35);
+		expect(localStatusFactor(unknown({ status: 'open' }), collections)).toBe(1);
+		expect(localStatusFactor(unknown({}), collections)).toBe(1);
 	});
 });
 

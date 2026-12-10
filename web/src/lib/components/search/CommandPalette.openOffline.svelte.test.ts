@@ -7,7 +7,8 @@ import { render, fireEvent, cleanup } from '@testing-library/svelte';
 // rows take their schema from the durable per-workspace cache
 // (collectionStore.cachedCollections, TASK-2946). Without it a collection
 // whose terminal word is `shipped` shows done items, and one where `done` is
-// not terminal hides open ones.
+// not terminal hides open ones. The same lists rank every offline row:
+// done and abandoned items go below open ones (TASK-5118).
 
 const state = vi.hoisted(() => ({
 	hits: {} as Record<string, { id: string; score: number }[]>,
@@ -93,13 +94,14 @@ async function typeAndSettle(text: string) {
 	return view;
 }
 
-const shown = (view: ReturnType<typeof render>) =>
+const shownInOrder = (view: ReturnType<typeof render>) =>
 	view
 		.getAllByRole('option')
 		.map((o) => o.textContent ?? '')
 		.filter((t) => t.includes('Kestrel'))
-		.map((t) => t.match(/Kestrel ([\w-]+)/)![1])
-		.sort();
+		.map((t) => t.match(/Kestrel ([\w-]+)/)![1]);
+
+const shown = (view: ReturnType<typeof render>) => shownInOrder(view).sort();
 
 describe('CommandPalette is:open offline fallback (TASK-5111)', () => {
 	beforeEach(() => {
@@ -149,9 +151,59 @@ describe('CommandPalette is:open offline fallback (TASK-5111)', () => {
 		expect(collectionStore.cachedCollections).toHaveBeenCalledWith('other');
 	});
 
-	it('without is:open every row shows and no cache is read', async () => {
+	it("without is:open every row shows, and only the other workspace's cache is read", async () => {
 		const view = await typeAndSettle('kestrel');
 		expect(shown(view)).toEqual(['launch-planned', 'launch-shipped', 'stage-done', 'task-done', 'task-open']);
-		expect(collectionStore.cachedCollections).not.toHaveBeenCalled();
+		expect(collectionStore.cachedCollections).toHaveBeenCalledWith('other');
+		// The live list is fresh for the current workspace.
+		expect(collectionStore.cachedCollections).not.toHaveBeenCalledWith('ws');
+	});
+
+	it("ranks another workspace's row down by a terminal word only its own collection has", async () => {
+		state.hits = {
+			other: [
+				{ id: 'launch-shipped', score: 5 },
+				{ id: 'launch-planned', score: 5 },
+			],
+		};
+		// Newer, so the tie-break alone would put the shipped row first.
+		state.rows.other['launch-shipped'].updated_at = '2026-11-01T00:00:00Z';
+		const view = await typeAndSettle('kestrel');
+		expect(shownInOrder(view)).toEqual(['launch-planned', 'launch-shipped']);
+	});
+
+	it("judges a collection slug both workspaces use by each row's own workspace", async () => {
+		state.cached.other = [
+			{ id: 'col-other-tasks', slug: 'tasks', name: 'Tasks', schema: schema(['draft', 'done', 'released'], ['released']), settings: '{}' },
+		];
+		state.rows.other = {
+			'other-done': { ...row('other-done', 'col-other-tasks', 'done'), collection_slug: 'tasks' },
+		};
+		state.hits = {
+			ws: [
+				{ id: 'task-done', score: 10 },
+				{ id: 'task-open', score: 8 },
+			],
+			other: [{ id: 'other-done', score: 10 }],
+		};
+		const view = await typeAndSettle('kestrel');
+		// other-done keeps its 10; task-done drops from 10 to 6, below 8.
+		expect(shownInOrder(view)).toEqual(['other-done', 'task-open', 'task-done']);
+	});
+
+	it('ranks by the default status words when a workspace has no cached list', async () => {
+		state.cached.other = null;
+		state.rows.other = {
+			'launch-open': row('launch-open', 'col-launches', 'open'),
+			'launch-done': { ...row('launch-done', 'col-launches', 'done'), updated_at: '2026-11-01T00:00:00Z' },
+		};
+		state.hits = {
+			other: [
+				{ id: 'launch-done', score: 5 },
+				{ id: 'launch-open', score: 5 },
+			],
+		};
+		const view = await typeAndSettle('kestrel');
+		expect(shownInOrder(view)).toEqual(['launch-open', 'launch-done']);
 	});
 });

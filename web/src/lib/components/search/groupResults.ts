@@ -2,6 +2,7 @@ import type { Collection, Item, SearchResult } from '$lib/types';
 import type { parseGoToTarget } from '$lib/stores/localSearch.svelte';
 import { relativeTime } from '$lib/utils/markdown';
 import {
+	DEFAULT_ABANDONED_STATUSES,
 	DEFAULT_TERMINAL_STATUSES,
 	doneFieldKey,
 	doneFieldTerminalOptions,
@@ -54,23 +55,27 @@ export function collectionChipLabel(
 /**
  * Relevance multiplier for local (in-RAM) search results (TASK-4805):
  * 0.35 when the item's done-field value is one of its collection's abandoned
- * options, 0.6 when it is one of the terminal options, else 1.
+ * options, 0.6 when it is one of the terminal options, else 1. `collections`
+ * is the list of the item's own workspace; the collection is matched by slug.
+ * An unknown collection reads `status` against the default words, so a done
+ * row still ranks below an open one when its workspace has no list (TASK-5118).
  */
 export function localStatusFactor(
 	item: Pick<Item, 'collection_slug' | 'fields'>,
 	collections: Collection[],
 ): number {
 	const coll = collections.find((c) => c.slug === item.collection_slug);
-	if (!coll) return 1;
-	const key = doneFieldKey(coll);
+	const key = coll ? doneFieldKey(coll) : 'status';
+	const abandoned = coll ? getAbandonedOptions(coll) : DEFAULT_ABANDONED_STATUSES;
+	const terminal = coll ? doneFieldTerminalOptions(coll) : DEFAULT_TERMINAL_STATUSES;
 	const raw = getFieldValue(item as Item, key);
 	if (typeof raw !== 'string') return 1;
 	const val = raw.trim().toLowerCase();
 	if (!val) return 1;
-	if (getAbandonedOptions(coll).some((v) => v.trim().toLowerCase() === val)) {
+	if (abandoned.some((v) => v.trim().toLowerCase() === val)) {
 		return 0.35;
 	}
-	if (doneFieldTerminalOptions(coll).some((v) => v.trim().toLowerCase() === val)) {
+	if (terminal.some((v) => v.trim().toLowerCase() === val)) {
 		return 0.6;
 	}
 	return 1;
