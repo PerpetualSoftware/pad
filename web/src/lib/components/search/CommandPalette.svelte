@@ -1121,7 +1121,11 @@
 			// even if the user beats the 200ms debounce.
 			clearTimeout(searchTimeout);
 			const typedAtEnter = query.trim();
-			let item: AugmentedSearchResult | undefined = numberRows[0] ?? results.find(matches);
+			// The rows on screen answer the query only once its search has
+			// landed: while one is pending (a filter token was just added, say)
+			// they may sit outside the new filters, so look the target up
+			// fresh with the query as typed.
+			let item: AugmentedSearchResult | undefined = loading ? undefined : (numberRows[0] ?? results.find(matches));
 			if (!item) {
 				loading = true;
 				try {

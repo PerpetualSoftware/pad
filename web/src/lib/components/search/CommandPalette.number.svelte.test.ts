@@ -176,6 +176,20 @@ describe('CommandPalette number group (TASK-5099)', () => {
 		expect(goto).toHaveBeenCalledWith('/bob/beta/bugs/BUG-260');
 	});
 
+	it('Enter right after adding in: does not open a stale row from another workspace', async () => {
+		const view = await typeAndSettle('260');
+		vi.mocked(api.search).mockResolvedValue({ results: [refHit('b', 'beta', 'BUG', 'bugs')], total: 1, limit: 20, offset: 0 } as never);
+		const input = view.getByRole('combobox');
+		await fireEvent.input(input, { target: { value: '260 in:beta' } });
+		// Inside the 200 ms debounce: the rows on screen are still 260's.
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		await vi.advanceTimersByTimeAsync(500);
+		expect(goto).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith('/bob/beta/bugs/BUG-260');
+		const [, f] = vi.mocked(api.search).mock.calls.at(-1)! as unknown as [string, Record<string, unknown>];
+		expect(f.workspace).toBe('beta');
+	});
+
 	it('the live region says how many workspaces have the item', async () => {
 		const view = await typeAndSettle('260');
 		expect(view.container.querySelector('[aria-live="polite"]')?.textContent).toBe('Item 260 in 3 workspaces');
