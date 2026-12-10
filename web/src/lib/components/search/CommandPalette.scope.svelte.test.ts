@@ -66,7 +66,7 @@ describe('CommandPalette scope (TASK-3604)', () => {
 	// replaces it, and All workspaces is the default.
 	it('the Workspace list in the panel lists every workspace, loaded or not', async () => {
 		const view = render(CommandPalette);
-		await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+		await fireEvent.click(view.getByRole('button', { name: /^Filter\b/ }));
 		await tick();
 		const list = within(view.getByRole('dialog', { name: 'Filter results' })).getByRole('radiogroup', { name: 'Workspace' });
 		const names = within(list).getAllByRole('radio').map((r) => r.textContent?.replace(/\s+/g, ' ').trim());

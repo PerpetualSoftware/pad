@@ -77,7 +77,7 @@ async function typeAndSettle(view: ReturnType<typeof render>, text: string) {
 }
 
 async function openPanel(view: ReturnType<typeof render>) {
-	await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+	await fireEvent.click(view.getByRole('button', { name: /^Filter\b/ }));
 	await tick();
 	return view.getByRole('dialog', { name: 'Filter results' });
 }
@@ -112,7 +112,7 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 
 	it('the Filter button opens the panel, with its state on the button', async () => {
 		const view = render(CommandPalette);
-		const btn = view.getByRole('button', { name: /^Filters/ });
+		const btn = view.getByRole('button', { name: /^Filter\b/ });
 		expect(btn.getAttribute('aria-haspopup')).toBe('dialog');
 		expect(btn.getAttribute('aria-expanded')).toBe('false');
 		const panel = await openPanel(view);
@@ -186,7 +186,7 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 		await typeAndSettle(view, 'deploy in:beta status:open');
 		expect(calls().at(-1)![1].workspace).toBe('beta');
 		expect(calls().at(-1)![1].status).toBe('open');
-		expect(view.getByRole('button', { name: 'Filters, 2 active' })).toBeTruthy();
+		expect(view.getByRole('button', { name: 'Filter, 2 active' })).toBeTruthy();
 		await fireEvent.click(view.getByRole('button', { name: 'Remove filter: workspace Beta' }));
 		await vi.advanceTimersByTimeAsync(500);
 		expect((view.getByRole('combobox') as HTMLInputElement).value).toBe('deploy status:open');
@@ -217,7 +217,7 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 		await tick();
 		expect(view.queryByRole('dialog', { name: 'Filter results' })).toBeNull();
 		expect(uiStore.closeSearch).not.toHaveBeenCalled();
-		expect(document.activeElement).toBe(view.getByRole('button', { name: /^Filters/ }));
+		expect(document.activeElement).toBe(view.getByRole('button', { name: /^Filter\b/ }));
 		// A second Esc closes the palette.
 		await fireEvent.keyDown(view.getByRole('combobox'), { key: 'Escape' });
 		expect(uiStore.closeSearch).toHaveBeenCalled();

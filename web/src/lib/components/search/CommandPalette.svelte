@@ -1387,7 +1387,7 @@
 					aria-haspopup="dialog"
 					aria-expanded={filterOpen}
 					aria-controls={filterOpen ? FILTER_PANEL_ID : undefined}
-					aria-label={filterCount ? `Filters, ${filterCount} active` : 'Filters'}
+					aria-label={filterCount ? `Filter, ${filterCount} active` : 'Filter'}
 					title="Filter (Alt+F)"
 					onclick={() => (filterOpen = !filterOpen)}
 				>

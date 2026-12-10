@@ -147,7 +147,7 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 		} as never);
 		const view = await typeAndSettle('coll:tasks pelican');
 		const before = calls().length;
-		await fireEvent.click(view.getByRole('button', { name: /^Filters/ }));
+		await fireEvent.click(view.getByRole('button', { name: /^Filter\b/ }));
 		await tick();
 		const panel = view.getByRole('dialog', { name: 'Filter results' });
 		await fireEvent.click(within(panel).getByRole('radio', { name: /^bugs/ }));
