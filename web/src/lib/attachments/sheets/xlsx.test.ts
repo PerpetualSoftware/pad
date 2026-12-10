@@ -192,9 +192,17 @@ describe('openXlsx: cell values', () => {
 		});
 		expect(absent.formulasWithoutValue).toBe(true);
 		const emptyPair = await firstSheet({
-			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1" t="str"><f>1+1</f><v></v></c></row>') }]
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v></v></c></row>') }]
 		});
 		expect(emptyPair.formulasWithoutValue).toBe(true);
+	});
+
+	it('does not set formulasWithoutValue for a formula whose saved result is an empty string', async () => {
+		const p = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1" t="str"><f>""</f><v></v></c><c r="B1" t="str"><f>""</f><v/></c></row>') }]
+		});
+		expect(p.hasFormulas).toBe(true);
+		expect(p.formulasWithoutValue).toBe(false);
 	});
 
 	it('does not set formulasWithoutValue for a formula with a cached value, or a non-formula empty cell', async () => {

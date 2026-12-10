@@ -331,7 +331,9 @@ async function readWorksheet(
 				else if (!PLAIN_FORMAT_IDS.has(id)) grid.customFormats = true;
 			}
 		}
-		if (c.hasFormula && text === '') grid.formulasWithoutValue = true;
+		// An empty string-typed result is a saved value (a formula that returned ""); an
+		// empty value of any other type means none was saved.
+		if (c.hasFormula && text === '' && c.type !== 'str' && c.type !== 'inlineStr') grid.formulasWithoutValue = true;
 		grid.setCell(c.row, c.column, text);
 	}
 

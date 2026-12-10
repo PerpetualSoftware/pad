@@ -280,6 +280,18 @@ describe('openOds: cell values', () => {
 		expect(plain.formulasWithoutValue).toBe(false);
 	});
 
+	it('does not set formulasWithoutValue for a formula whose saved result is an empty string', async () => {
+		const p = await only(
+			row(
+				'<table:table-cell table:formula="of:=&quot;&quot;" office:value-type="string" office:string-value=""/>' +
+					'<table:table-cell table:formula="of:=&quot;&quot;" office:value-type="string"><text:p/></table:table-cell>' +
+					str('a')
+			)
+		);
+		expect(p.hasFormulas).toBe(true);
+		expect(p.formulasWithoutValue).toBe(false);
+	});
+
 	it('sets formulasWithoutValue only on the table that has such a cell', async () => {
 		const wb = await open([
 			{ name: 'Plain', rows: row(str('a')) },
