@@ -8,6 +8,7 @@ import {
 	workspaceLabel,
 	collectionChipLabel,
 	localStatusFactor,
+	localIsTerminal,
 	sortLocalResults,
 	numberGroup,
 	touchLabel,
@@ -275,5 +276,56 @@ describe('numberGroup and touchLabel (TASK-5099)', () => {
 		const noDate = refHit('y', 'w9', 'TASK', 1);
 		noDate.item.updated_at = '';
 		expect(touchLabel(noDate, recency({}, {}), now)).toBeNull();
+	});
+});
+
+// TASK-5111: the client mirror of the server's non_terminal rule, for the
+// local-index and offline paths. Matched by collection_id, with the server's
+// fallbacks.
+describe('localIsTerminal', () => {
+	const tasks = makeCollection('tasks', {
+		fields: [{ key: 'status', label: 'Status', type: 'select', options: ['open', 'done', 'cancelled'], terminal_options: ['done', 'cancelled'] }],
+	});
+	const launches = makeCollection('launches', {
+		fields: [{ key: 'status', label: 'Status', type: 'select', options: ['planned', 'done', 'shipped'], terminal_options: ['shipped'] }],
+	});
+	const staged = makeCollection('staged', {
+		fields: [
+			{ key: 'status', label: 'Status', type: 'select', options: ['x'] },
+			{ key: 'stage', label: 'Stage', type: 'select', options: ['queued', 'shipped'], terminal_options: ['shipped'] },
+		],
+	}, { board_group_by: 'stage' });
+	const notes = makeCollection('notes', { fields: [{ key: 'topic', label: 'Topic', type: 'text' }] });
+	const collections = [tasks, launches, staged, notes];
+	const item = (collection_id: string, fields: object) =>
+		({ collection_id, fields: JSON.stringify(fields) }) as Pick<Item, 'collection_id' | 'fields'>;
+
+	it('uses each collection\'s own terminal words', () => {
+		expect(localIsTerminal(item(tasks.id, { status: 'done' }), collections)).toBe(true);
+		expect(localIsTerminal(item(tasks.id, { status: 'open' }), collections)).toBe(false);
+		expect(localIsTerminal(item(launches.id, { status: 'shipped' }), collections)).toBe(true);
+		expect(localIsTerminal(item(launches.id, { status: 'done' }), collections)).toBe(false);
+	});
+
+	it('compares case-insensitively', () => {
+		expect(localIsTerminal(item(launches.id, { status: 'SHIPPED' }), collections)).toBe(true);
+	});
+
+	it('reads a board_group_by done field', () => {
+		expect(localIsTerminal(item(staged.id, { stage: 'shipped', status: 'x' }), collections)).toBe(true);
+		expect(localIsTerminal(item(staged.id, { stage: 'queued', status: 'done' }), collections)).toBe(false);
+	});
+
+	it('a collection with no status field: no value is open', () => {
+		expect(localIsTerminal(item(notes.id, { topic: 'birds' }), collections)).toBe(false);
+	});
+
+	it('an unknown collection falls back to status and the defaults', () => {
+		expect(localIsTerminal(item('col-elsewhere', { status: 'done' }), collections)).toBe(true);
+		expect(localIsTerminal(item('col-elsewhere', { status: 'shipped' }), collections)).toBe(false);
+	});
+
+	it('a non-string value is not terminal', () => {
+		expect(localIsTerminal(item(tasks.id, { status: 3 }), collections)).toBe(false);
 	});
 });

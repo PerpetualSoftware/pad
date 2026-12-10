@@ -2647,6 +2647,8 @@ export interface SearchFilters {
 	order?: 'asc' | 'desc';
 	/** Soft-deleted items as well as live ones (TASK-2864). */
 	includeArchived?: boolean;
+	/** Only items not in their collection's terminal state (TASK-5111). */
+	nonTerminal?: boolean;
 }
 
 // ─── Convention Library ──────────────────────────────────────────────────────
@@ -3494,7 +3496,7 @@ export function getStatusOptions(collection: Collection): string[] {
  * doesn't declare terminal_options. Mirrors models.DefaultTerminalStatuses
  * (internal/models/terminal.go); TestTerminalListsMatchWeb keeps them equal.
  * "Won't fix" is listed in each spelling (BUG-3546). */
-const DEFAULT_TERMINAL_STATUSES = [
+export const DEFAULT_TERMINAL_STATUSES = [
 	'done', 'completed', 'resolved', 'cancelled', 'rejected',
 	'wontfix', 'wont-fix', "won't fix", "won't-fix",
 	'fixed', 'implemented', 'archived', 'disabled', 'deprecated'

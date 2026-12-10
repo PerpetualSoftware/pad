@@ -2,6 +2,7 @@ import type { Collection, Item, SearchResult } from '$lib/types';
 import type { parseGoToTarget } from '$lib/stores/localSearch.svelte';
 import { relativeTime } from '$lib/utils/markdown';
 import {
+	DEFAULT_TERMINAL_STATUSES,
 	doneFieldKey,
 	doneFieldTerminalOptions,
 	getAbandonedOptions,
@@ -73,6 +74,29 @@ export function localStatusFactor(
 		return 0.6;
 	}
 	return 1;
+}
+
+/**
+ * Whether a local (in-RAM) row is in its collection's terminal state: the
+ * client mirror of the server's non_terminal rule (TASK-5111), for the
+ * paths that never ask the server (`in:here` with a ready index, and the
+ * offline fallback). The collection is matched by id, so a row from another
+ * workspace never takes this workspace's schema. As on the server: the done
+ * field's value, lower-cased and not trimmed, against its terminal values;
+ * an unknown collection reads `status` against the defaults; no value, or
+ * a non-string one, is not terminal.
+ */
+export function localIsTerminal(
+	item: Pick<Item, 'collection_id' | 'fields'>,
+	collections: Collection[],
+): boolean {
+	const coll = collections.find((c) => c.id === item.collection_id);
+	const key = coll ? doneFieldKey(coll) : 'status';
+	const terminal = coll ? doneFieldTerminalOptions(coll) : DEFAULT_TERMINAL_STATUSES;
+	const raw = getFieldValue(item as Item, key);
+	if (typeof raw !== 'string') return false;
+	const val = raw.toLowerCase();
+	return terminal.some((v) => v.toLowerCase() === val);
 }
 
 /**

@@ -832,3 +832,27 @@ describe('items.verifications (TASK-5074)', () => {
 		expect((init?.method ?? 'GET').toUpperCase()).toBe('GET');
 	});
 });
+
+// TASK-5111: the search filter `nonTerminal` is sent as non_terminal=true.
+describe('api.search non_terminal', () => {
+	beforeEach(() => vi.unstubAllGlobals());
+	afterEach(() => vi.unstubAllGlobals());
+
+	async function searchedParams(filters?: Parameters<typeof api.search>[1]): Promise<URLSearchParams> {
+		mockFetchOnce(200, { results: [], total: 0, limit: 50, offset: 0 });
+		await api.search('kestrel', filters);
+		const [url] = vi.mocked(fetch).mock.calls[0] as [string, RequestInit | undefined];
+		return new URL(url, 'http://x').searchParams;
+	}
+
+	it('sends non_terminal=true when asked', async () => {
+		const p = await searchedParams({ nonTerminal: true, status: 'todo' });
+		expect(p.get('non_terminal')).toBe('true');
+		expect(p.get('status')).toBe('todo');
+	});
+
+	it('sends no non_terminal otherwise', async () => {
+		expect((await searchedParams()).has('non_terminal')).toBe(false);
+		expect((await searchedParams({ nonTerminal: false })).has('non_terminal')).toBe(false);
+	});
+});

@@ -50,6 +50,7 @@
 		workspaceLabel,
 		collectionChipLabel,
 		localStatusFactor,
+		localIsTerminal,
 		sortLocalResults,
 		numberGroup,
 		touchLabel,
@@ -178,7 +179,11 @@
 	let pq = $derived(parseQuery(query));
 	let emptyQuery = $derived(!query.trim());
 	let filterCount = $derived(
-		(pq.workspace ? 1 : 0) + (pq.collection ? 1 : 0) + (pq.status ? 1 : 0) + (pq.includeArchived ? 1 : 0),
+		(pq.workspace ? 1 : 0) +
+			(pq.collection ? 1 : 0) +
+			(pq.status ? 1 : 0) +
+			(pq.includeArchived ? 1 : 0) +
+			(pq.nonTerminal ? 1 : 0),
 	);
 	// The summary line lists every token but one still being typed.
 	let summaryTokens = $derived(pq.tokens.filter((t) => t.state !== 'incomplete'));
@@ -384,7 +389,8 @@
 	// holds when this runs (BUG-3709). Every filter comes from a token:
 	// `in:` the workspace (none means every workspace the caller may see,
 	// TASK-3604 / TASK-4805), `is:`/`coll:` the collection (BUG-3709),
-	// `status:` the status, `is:archived` include_archived (TASK-2864). An
+	// `status:` the status, `is:archived` include_archived (TASK-2864),
+	// `is:open` non_terminal (TASK-5111, ANDed with `status:`). An
 	// explicit wsSlug (the content search) scopes to it. The server compares
 	// a status exactly, so the typed one is mapped onto the known stored value
 	// it names (`status:In-Progress` sends `in-progress`), else sent as typed.
@@ -397,6 +403,7 @@
 		if (p.collection) filters.collection = p.collection;
 		if (p.status) filters.status = resolveStatus(p.status, knownStatuses());
 		if (p.includeArchived) filters.includeArchived = true;
+		if (p.nonTerminal) filters.nonTerminal = true;
 		if (sortMode === 'updated_at') filters.sort = 'updated_at';
 		return filters;
 	}
@@ -466,8 +473,8 @@
 	 * Search the local index of `ready` workspaces with the query's filters.
 	 * Merged by score descending — ties broken by `updated_at DESC`.
 	 *
-	 * Per-workspace limit: with a status filter we expand the per-workspace
-	 * pull so the post-fetch status filter (it walks the parsed `fields`
+	 * Per-workspace limit: with a status or `is:open` filter we expand the
+	 * per-workspace pull so the post-fetch filter (it walks the parsed `fields`
 	 * blob after materialization) has headroom to find matches outside the
 	 * top 20. "Recent" widens it the same way: the index returns its top hits
 	 * by SCORE, and sorting only those by date would hide a newer match
@@ -483,7 +490,7 @@
 		p: PaletteQuery,
 		text: string,
 	): { rows: AugmentedSearchResult[]; capped: boolean } {
-		const perWsLimit = p.status || sortMode === 'updated_at'
+		const perWsLimit = p.status || p.nonTerminal || sortMode === 'updated_at'
 			? LOCAL_PER_WS_LIMIT * 5
 			: LOCAL_PER_WS_LIMIT;
 		const target = parseGoToTarget(text);
@@ -508,9 +515,11 @@
 					...sorted.map((r) => getFieldValue(r.item, 'status')).filter((v): v is string => typeof v === 'string'),
 				])
 			: null;
-		const filtered = status
+		let filtered = status
 			? sorted.filter((r) => fieldMatches(getFieldValue(r.item, 'status'), status))
 			: sorted;
+		// `is:open`: the server's non_terminal rule, mirrored (TASK-5111).
+		if (p.nonTerminal) filtered = filtered.filter((r) => !localIsTerminal(r.item, collectionStore.collections));
 		const rows = filtered.slice(0, PAGE_SIZE * 2);
 		// The local list is cut twice: per workspace and overall. Either cut
 		// means more matches exist than are shown (TASK-3604).
@@ -870,6 +879,7 @@
 				p.collection ? `type ${typeLabel(p.collection)}` : '',
 				p.status ? `status ${statusLabel(p.status)}` : '',
 				p.includeArchived ? 'including archived' : '',
+				p.nonTerminal ? 'not done' : '',
 			].filter(Boolean),
 		};
 	}
@@ -906,6 +916,8 @@
 				const value = statusLabel(t.value);
 				return { word: 'status', value, name: `status ${value}` };
 			}
+			case 'open':
+				return { word: '', value: 'Not done', name: 'not done' };
 			default:
 				return { word: '', value: 'including archived', name: 'including archived' };
 		}
@@ -941,7 +953,7 @@
 	/** Remove every filter token; the free text stays. */
 	function clearFilters() {
 		let q = query;
-		for (const kind of ['workspace', 'collection', 'status', 'archived'] as const) q = removeToken(q, kind);
+		for (const kind of ['workspace', 'collection', 'status', 'archived', 'open'] as const) q = removeToken(q, kind);
 		query = q;
 		inputEl?.focus();
 	}
@@ -1471,7 +1483,9 @@
 					{sortMode}
 					{total}
 					example={panelExample}
+					nonTerminal={pq.nonTerminal}
 					onpick={pickFilter}
+					ontoggleopen={() => (query = setToken(query, 'open', pq.nonTerminal ? null : true))}
 					onsort={(m) => (sortMode = m)}
 					onclear={clearFilters}
 					onclose={closeFilter}

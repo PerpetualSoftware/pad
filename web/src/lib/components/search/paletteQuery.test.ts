@@ -305,3 +305,71 @@ describe('statusLabel', () => {
 		expect(statusLabel('')).toBe('');
 	});
 });
+
+describe('is:open (TASK-5111)', () => {
+	it('parses to kind open, sets nonTerminal and leaves the text', () => {
+		const q = parsePaletteQuery('is:open login', ctx);
+		expect(q.nonTerminal).toBe(true);
+		expect(q.collection).toBeNull();
+		expect(q.includeArchived).toBe(false);
+		expect(q.text).toBe('login');
+		expect(q.tokens[0]).toMatchObject({ kind: 'open', value: 'open', state: 'applied' });
+	});
+
+	it('is case-insensitive', () => {
+		const q = parsePaletteQuery('IS:Open login', ctx);
+		expect(q.nonTerminal).toBe(true);
+		expect(q.tokens[0].kind).toBe('open');
+	});
+
+	it('is:opened stays a collection', () => {
+		const q = parsePaletteQuery('is:opened login', ctx);
+		expect(q.nonTerminal).toBe(false);
+		expect(q.collection).toBe('opened');
+	});
+
+	it('coll:open reaches a collection named open', () => {
+		const q = parsePaletteQuery('coll:open login', ctx);
+		expect(q.nonTerminal).toBe(false);
+		expect(q.collection).toBe('open');
+	});
+
+	it('combines with is:archived and status:', () => {
+		const q = parsePaletteQuery('is:open is:archived status:todo x', ctx);
+		expect(q.nonTerminal).toBe(true);
+		expect(q.includeArchived).toBe(true);
+		expect(q.status).toBe('todo');
+		expect(q.text).toBe('x');
+	});
+
+	it('a repeated is:open replaces the first', () => {
+		const q = parsePaletteQuery('is:open x is:open', ctx);
+		expect(q.nonTerminal).toBe(true);
+		expect(q.tokens.map((t) => t.state)).toEqual(['replaced', 'applied']);
+	});
+
+	it('setToken appends, replaces and removes is:open', () => {
+		expect(setToken('x', 'open', true)).toBe('x is:open');
+		expect(setToken('is:open x IS:OPEN', 'open', true)).toBe('x is:open');
+		expect(setToken('x is:open', 'open', null)).toBe('x');
+	});
+
+	it('setToken(true) writes each kind its own word', () => {
+		expect(setToken('x', 'archived', true)).toBe('x is:archived');
+		expect(setToken('x is:archived', 'open', true)).toBe('x is:archived is:open');
+		expect(setToken('x is:open', 'archived', true)).toBe('x is:open is:archived');
+	});
+
+	it('removeToken removes is:open only', () => {
+		expect(removeToken('is:open is:archived is:task x', 'open')).toBe('is:archived is:task x');
+		expect(removeToken('is:open is:archived is:task x', 'collection')).toBe('is:open is:archived x');
+	});
+
+	it('a collection named open is written as coll:', () => {
+		const out = setToken('x', 'collection', 'open');
+		expect(out).toBe('x coll:open');
+		const q = parsePaletteQuery(out, ctx);
+		expect(q.collection).toBe('open');
+		expect(q.nonTerminal).toBe(false);
+	});
+});
