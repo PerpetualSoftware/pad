@@ -33,6 +33,10 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		// TASK-2864: soft-deleted items too, under the same permission
 		// filter, as the item index's include_archived does.
 		IncludeArchived: r.URL.Query().Get("include_archived") == "true",
+		// TASK-5111: the item list's non_terminal (handlers_items.go,
+		// BUG-2001): only items not in their collection's terminal state.
+		// Only "true" turns it on, as on list.
+		NonTerminal: r.URL.Query().Get("non_terminal") == "true",
 	}
 
 	// Parse field filters: status, priority as top-level params,
