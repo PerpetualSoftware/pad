@@ -117,8 +117,9 @@ func TestRecentItems_TrimsToFiftyPerUser(t *testing.T) {
 	other := createTestUser(t, f.s, "recent-other@example.test", "Other", "pw-test-12345")
 	ids := f.items(t, RecentItemsCap+5)
 
-	// The other user's only row is older than everything the first user views.
-	f.record(t, other.ID, RecentItemView{ids[0], recentT0.Add(-24 * time.Hour)})
+	// The other user's rows are older and newer than everything the first user
+	// views, so a trim that counts or deletes across users shows either way.
+	f.record(t, other.ID, RecentItemView{ids[0], recentT0.Add(-24 * time.Hour)}, RecentItemView{ids[1], recentT0.Add(24 * time.Hour)})
 	for start := 0; start < len(ids); start += RecentItemsCap {
 		var batch []RecentItemView
 		for i := start; i < min(start+RecentItemsCap, len(ids)); i++ {
@@ -135,7 +136,7 @@ func TestRecentItems_TrimsToFiftyPerUser(t *testing.T) {
 	if n := f.stored(t, f.user.ID); n != RecentItemsCap {
 		t.Errorf("stored rows = %d, want %d", n, RecentItemsCap)
 	}
-	wantRecentIDs(t, "other user", f.listed(t, other.ID), ids[:1])
+	wantRecentIDs(t, "other user", f.listed(t, other.ID), []string{ids[1], ids[0]})
 }
 
 // Two batches of fifty different items, held together just before their commits
