@@ -388,3 +388,38 @@ describe('inflateEntry: decompression bombs', () => {
 		expect((second as OverBudget).scope).toBe('total');
 	});
 });
+
+// TASK-4076 benchmark: DecompressionStream reads settle as microtasks, so a
+// consumer that only awaits them never lets the event loop run, and a 16 MiB
+// entry inflated and scanned as ONE task (about 1 s on desktop Chromium). The
+// inflate must hand the event loop a turn once a slice of work has run.
+describe('inflateEntry: yields to the event loop', () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it('lets a queued task run between chunks once the slice is spent', async () => {
+		// Each clock read advances past the slice, so every chunk is a slice.
+		let t = 0;
+		vi.spyOn(performance, 'now').mockImplementation(() => (t += 100));
+		const dir = dirOf([{ name: 'a', data: 'q'.repeat(2 * MiB), method: 0 }]);
+		let ranAt = -1;
+		let chunks = 0;
+		setTimeout(() => (ranAt = chunks), 0);
+		for await (const chunk of inflateEntry(dir, 'a', createInflateBudget())) if (chunk.length > 0) chunks++;
+		expect(chunks).toBeGreaterThan(4);
+		expect(ranAt, 'the queued task ran before the entry finished').toBeGreaterThanOrEqual(0);
+		expect(ranAt).toBeLessThan(chunks);
+	});
+
+	it('does not yield while the slice lasts', async () => {
+		vi.spyOn(performance, 'now').mockReturnValue(0);
+		const dir = dirOf([{ name: 'a', data: 'q'.repeat(2 * MiB), method: 0 }]);
+		let ranAt = -1;
+		let chunks = 0;
+		setTimeout(() => (ranAt = chunks), 0);
+		for await (const chunk of inflateEntry(dir, 'a', createInflateBudget())) if (chunk.length > 0) chunks++;
+		expect(ranAt).toBe(-1);
+	});
+});
+
