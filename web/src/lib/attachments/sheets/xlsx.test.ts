@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OverBudget, ZipRefused, createInflateBudget, inflateEntry, readZipDirectory, type ZipDirectory } from './zip';
 import { buildZip, type FixtureEntry } from './zipFixture.testutil';
-import { SheetUnreadable, type SheetPreview } from './grid';
+import { GridBuilder, SheetUnreadable, type SheetPreview } from './grid';
 import { openXlsx } from './xlsx';
 import { CELL_CAP, COL_CAP, ROW_CAP } from '../csv';
 
@@ -287,6 +287,7 @@ describe('openXlsx: sheets', () => {
 			{ name: '<img src=x onerror=alert(1)>', hidden: false }
 		]);
 		expect(wb.omittedVeryHidden).toBe(1);
+		expect(wb.omittedNonWorksheet).toBe(0);
 		expect((await wb.readSheet(1)).rows).toEqual([['two']]);
 		expect((await wb.readSheet(2)).rows).toEqual([['four']]);
 		await expect(wb.readSheet(3)).rejects.toBeInstanceOf(SheetUnreadable);
@@ -306,19 +307,47 @@ describe('openXlsx: sheets', () => {
 					{ name: 'Up', target: '../../../etc/passwd' },
 					{ name: 'Missing', target: 'worksheets/nope.xml' },
 					{ name: 'External', target: 'https://example.invalid/s.xml', targetMode: 'External' },
-					{ name: 'Chart', type: `${RNS}/chartsheet`, xml: sheetXml('') },
 					{ name: 'NoRid', noRid: true },
 					{ name: 'Good', xml: sheetXml(`<row r="1">${inline('A1', 'ok')}</row>`) }
 				]
 			}),
 			createInflateBudget()
 		);
-		expect(wb.sheets.map((s) => s.name)).toEqual(['Up', 'Missing', 'External', 'Chart', 'NoRid', 'Good']);
-		for (let i = 0; i < 5; i++) {
+		expect(wb.sheets.map((s) => s.name)).toEqual(['Up', 'Missing', 'External', 'NoRid', 'Good']);
+		for (let i = 0; i < 4; i++) {
 			const err = await rejection(wb.readSheet(i));
 			expect(err, wb.sheets[i].name).toBeInstanceOf(SheetUnreadable);
 		}
-		expect((await wb.readSheet(5)).rows).toEqual([['ok']]);
+		expect((await wb.readSheet(4)).rows).toEqual([['ok']]);
+	});
+
+	it('omits chartsheets, dialog sheets and macro sheets and counts them', async () => {
+		const MS = 'http://schemas.microsoft.com/office/2006/relationships';
+		const wb = await openXlsx(
+			book({
+				sheets: [
+					{ name: 'Data', xml: sheetXml(`<row r="1">${inline('A1', 'data')}</row>`) },
+					{ name: 'Chart1', type: `${RNS}/chartsheet`, target: 'chartsheets/sheet1.xml', xml: '<chartsheet/>' },
+					{ name: 'Dialog1', type: `${RNS}/dialogsheet`, xml: sheetXml('') },
+					{ name: 'Macro1', type: `${MS}/xlMacrosheet`, xml: sheetXml('') },
+					{ name: 'Intl1', type: `${MS}/xlIntlMacrosheet`, xml: sheetXml('') },
+					{ name: 'Later', state: 'hidden', xml: sheetXml(`<row r="1">${inline('A1', 'later')}</row>`) },
+					{ name: 'Gone', state: 'veryHidden', xml: sheetXml('') },
+					{ name: 'GoneChart', state: 'veryHidden', type: `${RNS}/chartsheet`, xml: '<chartsheet/>' }
+				]
+			}),
+			createInflateBudget()
+		);
+		expect(wb.sheets).toEqual([
+			{ name: 'Data', hidden: false },
+			{ name: 'Later', hidden: true }
+		]);
+		expect(wb.omittedNonWorksheet).toBe(4);
+		// A very hidden sheet is counted as very hidden, whatever its type.
+		expect(wb.omittedVeryHidden).toBe(2);
+		expect((await wb.readSheet(0)).rows).toEqual([['data']]);
+		expect((await wb.readSheet(1)).rows).toEqual([['later']]);
+		await expect(wb.readSheet(2)).rejects.toBeInstanceOf(SheetUnreadable);
 	});
 
 	it('never inflates vbaProject.bin', async () => {
@@ -374,7 +403,8 @@ describe('openXlsx: caps', () => {
 	});
 
 	it('counts a lone A1048576 and XFD1 arithmetically instead of materialising them', async () => {
-		const started = performance.now();
+		const setCell = vi.spyOn(GridBuilder.prototype, 'setCell');
+		const setBlock = vi.spyOn(GridBuilder.prototype, 'setBlock');
 		const p = await firstSheet({
 			sheets: [
 				{
@@ -388,7 +418,11 @@ describe('openXlsx: caps', () => {
 		expect(p.rows).toHaveLength(ROW_CAP);
 		expect(p.rows.every((r) => r.length === COL_CAP && r.every((c) => c === ''))).toBe(true);
 		expect(JSON.stringify(p)).not.toContain('last');
-		expect(performance.now() - started).toBeLessThan(1000);
+		// Deterministic bound, no wall clock: one placement per cell element.
+		expect(setCell).toHaveBeenCalledTimes(2);
+		expect(setBlock).not.toHaveBeenCalled();
+		setCell.mockRestore();
+		setBlock.mockRestore();
 	});
 
 	it('refuses a reference past the sheet limits as a parse error, keeping earlier rows', async () => {
