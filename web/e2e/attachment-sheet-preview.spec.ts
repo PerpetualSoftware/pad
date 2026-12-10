@@ -51,20 +51,20 @@ async function violations(page: Page, seen: { console: string[] }): Promise<stri
 	return [...doc, ...seen.console];
 }
 
-/** Upload one fixture and return the row the server stored: its id and mime_type. */
+/** Upload one fixture and return what the server stored: its id and MIME (`mime`, handlers_attachments.go upload response). */
 async function upload(
 	fixture: SuiteFixture,
 	request: APIRequestContext,
 	itemId: string,
 	file: string,
 	declared: string
-): Promise<{ id: string; mime_type: string }> {
+): Promise<{ id: string; mime: string }> {
 	const resp = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/attachments?item_id=${encodeURIComponent(itemId)}`, {
 		headers: { Authorization: `Bearer ${fixture.apiToken}` },
 		multipart: { file: { name: file, mimeType: declared, buffer: readFileSync(resolve(SHEETS, file)) } }
 	});
 	expect(resp.ok(), await resp.text()).toBe(true);
-	return (await resp.json()) as { id: string; mime_type: string };
+	return (await resp.json()) as { id: string; mime: string };
 }
 
 async function openSheet(page: Page, fixture: SuiteFixture, request: APIRequestContext, title: string, file: string, declared: string, stored: string) {
@@ -72,7 +72,7 @@ async function openSheet(page: Page, fixture: SuiteFixture, request: APIRequestC
 	const doc = await seedDoc(fixture, request, title);
 	const row = await upload(fixture, request, doc.id, file, declared);
 	// THE SERVER'S WORD FIRST (CONVE-4093): the stored type, then the served one.
-	expect(row.mime_type).toBe(stored);
+	expect(row.mime).toBe(stored);
 	const head = await request.head(`/api/v1/workspaces/${fixture.workspaceSlug}/attachments/${row.id}`, {
 		headers: { Authorization: `Bearer ${fixture.apiToken}` }
 	});
@@ -134,13 +134,15 @@ test.describe('attachment viewer — spreadsheet preview (TASK-4076), desktop', 
 		const seen = await instrument(page);
 		await openSheet(page, fixture, request, 'Sheet CSP control', 'two-sheets.ods', ODS, ODS);
 		await expect(page.locator(`${ARM} th`).first()).toHaveText('Part');
+		// An inline event handler: refused by the app CSP's `script-src-attr 'none'`.
 		await page.evaluate(() => {
-			const s = document.createElement('script');
-			s.textContent = 'window.__inlineRan = true';
-			document.head.appendChild(s);
+			const img = document.createElement('img');
+			img.setAttribute('onerror', 'window.__attrRan = true');
+			img.src = '/does-not-exist.png';
+			document.body.appendChild(img);
 		});
-		await expect.poll(async () => (await violations(page, seen)).length, { timeout: 5000 }).toBeGreaterThan(0);
-		expect(await page.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan ?? false)).toBe(false);
+		await expect.poll(async () => (await violations(page, seen)).join('\n'), { timeout: 5000 }).toMatch(/script-src-attr/);
+		expect(await page.evaluate(() => (window as unknown as { __attrRan?: boolean }).__attrRan ?? false)).toBe(false);
 	});
 
 	test('.xls (legacy BIFF) gets the fallback arm with Download, and its bytes are never requested', async ({ page, fixture, request }) => {
