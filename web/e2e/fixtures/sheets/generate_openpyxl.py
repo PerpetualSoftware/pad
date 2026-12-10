@@ -85,7 +85,6 @@ chartsheet = wb.create_chartsheet("Chart")
 chartsheet.add_chart(chart)
 
 
-
 class FixedTimeZip(zipfile.ZipFile):
     """ZipFile whose entries get a constant timestamp."""
 
@@ -103,6 +102,6 @@ class FixedTimeZip(zipfile.ZipFile):
             self.writestr(arcname or str(filename), handle.read())
 
 
-archive = FixedTimeZip(OUT, "w", zipfile.ZIP_DEFLATED, allowZip64=True)
-ExcelWriter(wb, archive).save()
+package = FixedTimeZip(OUT, "w", zipfile.ZIP_DEFLATED, allowZip64=True)
+ExcelWriter(wb, package).save()
 print(f"wrote {OUT}")
