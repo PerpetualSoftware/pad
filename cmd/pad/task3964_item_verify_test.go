@@ -103,6 +103,9 @@ func runVerifications3964(t *testing.T, s *verify3964Server, args ...string) (st
 // git3964 runs git in dir with no user or system config.
 func git3964(t *testing.T, dir string, args ...string) string {
 	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
 	c := exec.Command("git", args...)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
