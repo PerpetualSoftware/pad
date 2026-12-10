@@ -9788,7 +9788,7 @@
 	}
 	.add-relationship-btn {
 		background: none;
-		border: 1px dashed var(--border-color);
+		border: 1px dashed var(--border);
 		color: var(--text-muted);
 		padding: var(--space-2) var(--space-3);
 		border-radius: var(--radius-md);
@@ -9802,7 +9802,7 @@
 		border-color: var(--text-muted);
 	}
 	.add-link-form {
-		border: 1px solid var(--border-color);
+		border: 1px solid var(--border);
 		border-radius: var(--radius-md);
 		padding: var(--space-3);
 		background: var(--bg-secondary);
@@ -9844,7 +9844,7 @@
 	}
 	.add-link-type-select {
 		padding: var(--space-1) var(--space-2);
-		border: 1px solid var(--border-color);
+		border: 1px solid var(--border);
 		border-radius: var(--radius-sm);
 		background: var(--bg-primary);
 		color: var(--text-primary);

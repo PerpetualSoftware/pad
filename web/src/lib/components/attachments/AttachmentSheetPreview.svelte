@@ -169,7 +169,7 @@
 		align-items: center;
 		gap: 0.25rem 0.75rem;
 		padding: 0.4rem 0.5rem;
-		border-bottom: 1px solid var(--border-color, #ddd);
+		border-bottom: 1px solid var(--border);
 	}
 	.compact .attachment-sheet-head {
 		padding: 0.25rem 0.35rem;

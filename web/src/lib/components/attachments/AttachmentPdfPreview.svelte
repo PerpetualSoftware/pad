@@ -259,7 +259,7 @@
 		gap: 0.4rem;
 		padding: 0.4rem 0.5rem;
 		background: var(--bg-primary, #fff);
-		border-bottom: 1px solid var(--border-color, #ddd);
+		border-bottom: 1px solid var(--border);
 	}
 	.compact .attachment-pdf-controls {
 		padding: 0.25rem 0.35rem;
@@ -284,7 +284,7 @@
 	.attachment-pdf-sep {
 		width: 1px;
 		align-self: stretch;
-		background: var(--border-color, #ddd);
+		background: var(--border);
 		margin: 0 0.25rem;
 	}
 	.attachment-pdf-zoom {
