@@ -681,10 +681,9 @@ export function wordCount(content: string): number {
 	return content.trim().split(/\s+/).filter(w => w.length > 0).length;
 }
 
-export function relativeTime(dateStr: string): string {
+export function relativeTime(dateStr: string | number, now: Date | number = new Date()): string {
 	const date = new Date(dateStr);
-	const now = new Date();
-	const diffMs = now.getTime() - date.getTime();
+	const diffMs = new Date(now).getTime() - date.getTime();
 	const diffMins = Math.floor(diffMs / 60000);
 	const diffHours = Math.floor(diffMs / 3600000);
 	const diffDays = Math.floor(diffMs / 86400000);

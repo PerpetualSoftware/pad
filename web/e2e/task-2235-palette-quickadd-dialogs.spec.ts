@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 import { browserLogin, seedDoc } from './lib/collab-helpers';
+import { paletteInput } from './lib/palette';
 import type { SuiteFixture } from './fixtures';
 
 /**
@@ -9,11 +10,10 @@ import type { SuiteFixture } from './fixtures';
  *  - Quick-add is the Modal primitive (native showModal): Tab cannot leave it,
  *    Escape closes it, and an Escape meant for its collection picker closes
  *    only the picker.
- *  - The palette keeps its own element: on desktop a
- *    `role=dialog` `aria-modal` surface that keeps Tab inside; on mobile in a
- *    workspace a sheet docked above the live bottom nav, which (like
- *    DockedSheet) does not claim aria-modal and cycles Tab through the
- *    palette and the nav, never the page.
+ *  - The palette keeps its own element, a `role=dialog` `aria-modal` surface
+ *    that keeps Tab inside. On desktop it floats over the page; on a phone
+ *    (<=768px) it is a full-screen sheet that covers the bottom nav too, so
+ *    Tab never reaches the nav, and its Cancel button closes it.
  *  - The page's own Escape guards still behave with the palette open: one
  *    Escape closes the palette and NOT the item pane under it (the route
  *    guards stand down for a foreign `[role=dialog]`, which the palette now
@@ -27,7 +27,7 @@ function docsUrl(fixture: SuiteFixture, query = ''): string {
 const PALETTE = '.palette';
 
 async function openPalette(page: Page) {
-	const input = page.getByPlaceholder('Search items, collections, docs...');
+	const input = paletteInput(page);
 	await expect(async () => {
 		if (!(await input.isVisible())) await page.keyboard.press('Control+k');
 		await expect(input).toBeVisible({ timeout: 1_000 });
@@ -108,7 +108,7 @@ test.describe('TASK-2235 U2: palette and quick-add are dialogs (desktop)', () =>
 		await expect(trigger).toBeVisible();
 		await trigger.focus();
 		await page.keyboard.press('Enter');
-		const input = page.getByPlaceholder('Search items, collections, docs...');
+		const input = paletteInput(page);
 		await expect(input).toBeFocused();
 
 		const palette = page.locator(PALETTE);
@@ -187,38 +187,40 @@ test.describe('TASK-2235 U2: palette and quick-add are dialogs (desktop)', () =>
 	});
 });
 
-test.describe('TASK-2235 U2: the docked mobile palette (mobile)', () => {
+test.describe('TASK-2235 U2: the full-screen mobile palette (mobile)', () => {
 	test.beforeEach(async ({ page }, testInfo) => {
-		test.skip(testInfo.project.name !== 'mobile-chromium', 'the docked sheet exists only on mobile');
+		test.skip(testInfo.project.name !== 'mobile-chromium', 'the full-screen sheet exists only on mobile');
 		await browserLogin(page);
 	});
 
-	test('docked above the live nav: no aria-modal, Tab cycles palette and nav, Escape from the nav closes it', async ({
-		page,
-		fixture
-	}) => {
-		await page.goto(docsUrl(fixture));
+	async function openFromNav(page: Page) {
 		const searchSlot = page.locator('nav.bottom-nav').getByRole('button', { name: 'Search' });
 		await expect(searchSlot).toBeVisible();
 		await searchSlot.click();
 		const palette = page.locator(PALETTE);
 		await expect(palette).toBeVisible();
+		return palette;
+	}
+
+	test('a modal sheet over the nav: aria-modal, Tab stays inside, Escape and Cancel close it', async ({
+		page,
+		fixture
+	}) => {
+		await page.goto(docsUrl(fixture));
+		const palette = await openFromNav(page);
 		await expect(palette).toHaveAttribute('role', 'dialog');
-		await expect(palette).not.toHaveAttribute('aria-modal', /.*/);
+		await expect(palette).toHaveAttribute('aria-modal', 'true');
 
-		const seen = new Set<string>();
 		for (let i = 0; i < 25; i++) {
-			await page.keyboard.press('Tab');
-			const owner = await focusOwner(page);
-			expect(owner, `after Tab ${i + 1}`).toMatch(/^(palette|nav)$/);
-			seen.add(owner);
+			await page.keyboard.press(i % 4 === 3 ? 'Shift+Tab' : 'Tab');
+			expect(await focusOwner(page), `after Tab ${i + 1}`).toBe('palette');
 		}
-		expect([...seen].sort()).toEqual(['nav', 'palette']);
 
-		// Park focus on a nav slot, then Escape from there.
-		for (let i = 0; i < 25 && (await focusOwner(page)) !== 'nav'; i++) await page.keyboard.press('Tab');
-		expect(await focusOwner(page)).toBe('nav');
 		await page.keyboard.press('Escape');
 		await expect(palette).toHaveCount(0);
+
+		const reopened = await openFromNav(page);
+		await reopened.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(reopened).toHaveCount(0);
 	});
 });

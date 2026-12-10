@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin } from './lib/collab-helpers';
+import { paletteInput } from './lib/palette';
 
 /**
  * BUG-3465: quick-add moved from Mod+N, which browsers keep for a new window
@@ -41,7 +42,7 @@ test.describe('BUG-3465: `c` opens quick-add; the single-key switch turns it off
 
 		await page.goto(tasks);
 		// The palette proves keys reach the shell here; then `c` must do nothing.
-		const palette = page.getByPlaceholder('Search items, collections, docs...');
+		const palette = paletteInput(page);
 		await expect(async () => {
 			if (!(await palette.isVisible())) await page.keyboard.press('Control+k');
 			await expect(palette).toBeVisible({ timeout: 1_000 });

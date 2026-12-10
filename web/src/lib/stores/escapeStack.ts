@@ -43,6 +43,11 @@ export const ESCAPE_PRIORITY = {
 	// mounted at once (the strip's and a NodeView's); each declines unless it is
 	// the FRONTMOST backdrop lease, so one press closes exactly the top one.
 	viewer: 50,
+	// The search palette's Filter panel (TASK-5099). The palette is the top
+	// layer of the app while it is open and handles its own Esc; the panel
+	// inside it registers here so one press closes the panel only, and the
+	// next press reaches the palette.
+	searchFilterPanel: 60,
 } as const;
 
 interface Entry {

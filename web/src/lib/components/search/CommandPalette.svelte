@@ -1,7 +1,19 @@
+<script lang="ts" module>
+	// TASK-5099: "All workspaces" is the default and `in:` narrows, so the
+	// scope toggle's stored preference is dead. Removed once per load.
+	if (typeof window !== 'undefined') {
+		try {
+			window.localStorage.removeItem('pad-search-all-workspaces');
+		} catch {
+			// Storage disabled: nothing was stored either.
+		}
+	}
+</script>
+
 <script lang="ts">
 	import { untrack, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
+	import { api, isNetworkUnreachable } from '$lib/api/client';
 	import { uniqueBy } from '$lib/utils/unique';
 	import { statusColor } from '$lib/utils/fieldColors';
 	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
@@ -9,21 +21,41 @@
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { localSearch, parseSearchQuery, parseGoToTarget, withoutScopeTokens } from '$lib/stores/localSearch.svelte';
+	import { localSearch, parseSearchQuery, parseGoToTarget } from '$lib/stores/localSearch.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	// Importing the store here loads it at app start (the root layout mounts
+	// the palette), so its identity and workspace-write listeners are live
+	// before the first item is opened.
+	import { recentItems, type RecentItem } from '$lib/stores/recentItems.svelte';
+	import { ESCAPE_PRIORITY, runTopEscape, topEscapePriority } from '$lib/stores/escapeStack';
+	import {
+		parsePaletteQuery,
+		removeToken,
+		removeTokenAt,
+		resolveStatus,
+		setToken,
+		statusLabel,
+		type PaletteQuery,
+		type PaletteToken,
+	} from './paletteQuery';
+	import SearchFilterPanel, {
+		type FilterSection,
+		type FilterSectionId,
+		type SortMode,
+	} from './SearchFilterPanel.svelte';
 	import {
 		reselectAfterAppend,
 		resultAnnouncement,
 		matchMarker,
 		workspaceLabel,
-		workspaceChipLabel,
 		collectionChipLabel,
 		localStatusFactor,
 		sortLocalResults,
+		numberGroup,
+		touchLabel,
 		type PaletteResult
 	} from './groupResults';
 	import type {
-		SearchResult,
 		SearchFacets,
 		SearchFilters,
 		Item,
@@ -37,11 +69,14 @@
 	import { backdropDismiss } from '$lib/utils/backdropDismiss';
 	import { createFocusReturn } from '$lib/a11y/focusReturn';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { paneFocusables, nextTrapTarget, nextTrapTargetAcross } from '$lib/collections/paneFocus';
+	import { paneFocusables, nextTrapTarget } from '$lib/collections/paneFocus';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
 
 	const RECENT_SEARCHES_KEY = 'pad-recent-searches';
 	const MAX_RECENT = 10;
+	// The empty palette shows this many of each (TASK-5099).
+	const MAX_RECENT_SHOWN = 3;
+	const MAX_VIEWED_SHOWN = 8;
 	const PAGE_SIZE = 20;
 	// Cross-workspace results merged from N ready workspaces — cap the
 	// fan-out so an extreme power user with 50 hydrated workspaces
@@ -56,28 +91,32 @@
 	const CONTENT_SEARCH_THRESHOLD = 5;
 
 	// Augmented result — adds the source workspace so cross-workspace
-	// navigation lands on the right URL. For results returned by the
-	// server `/search` endpoint (single-workspace path), `workspace`
-	// stays undefined and `selectResult` falls back to
-	// `workspaceStore.current`. For local results, the workspace is
-	// resolved from `workspaceStore.workspaces`.
+	// navigation lands on the right URL. Server results carry it
+	// (TASK-3604); local results are tagged from `workspaceStore.workspaces`.
+	// When absent (an older server), `selectResult` falls back to
+	// `workspaceStore.current`.
 	interface AugmentedSearchResult extends PaletteResult {
 		workspace?: { slug: string; name?: string; owner_username: string };
 	}
 
+	interface WorkspaceRef {
+		slug: string;
+		name?: string;
+		owner_username: string;
+	}
+
+	// The typed query is the palette's only filter state (TASK-5099): the
+	// Filter panel writes tokens into it and the summary line renders them.
+	// Sort is the one setting outside it; it resets on every open.
 	let query = $state('');
+	let sortMode = $state<SortMode>('relevance');
 	let results = $state<AugmentedSearchResult[]>([]);
 	let total = $state(0);
 	// The local list was capped: `total` is then what is shown, not how many
-	// matched (TASK-3604). Set only by the local path; cleared on every
+	// matched (TASK-3604). Set only by the local paths; cleared on every
 	// other dispatch.
 	let localCapped = $state(false);
 	let facets = $state<SearchFacets | undefined>(undefined);
-	// `searchAllWorkspaces` toggle: when on, search every workspace
-	// whose `localIndex` is `'ready'` in addition to the current one.
-	// Non-ready workspaces fall back to server search transparently.
-	// Stored in localStorage so the toggle survives reloads.
-	let searchAllWorkspaces = $state(loadAllWorkspacesPref());
 	// -1 means "no result armed". The user must press an arrow key (or type a
 	// bare number) before Enter will navigate. See BUG-864.
 	let selectedIdx = $state(-1);
@@ -101,128 +140,171 @@
 	let searchFailed = $state(false);
 	let contentFailed = $state(false);
 	let loadMoreFailed = $state(false);
+	// TASK-5099: the server search failed and the list shows local matches
+	// from this many loaded workspaces instead. 0 when not offline.
+	let offlineFrom = $state(0);
 	let contentSearchTimeout: ReturnType<typeof setTimeout>;
 	// Monotonic token: every dispatch (or clear) bumps it so an in-flight
 	// supplementary fetch that lands after the query moved on is dropped.
 	let contentReqId = 0;
 
-	// Mobile: swipe down on the grab handle to dismiss, matching the
-	// Workspace/You docked sheets (PLAN-1694). Desktop is unaffected — the grip
-	// is display:none above 768px.
-	let dragY = $state(0);
-	let dragging = $state(false);
-	let dragStartY = 0;
-	function gripStart(e: TouchEvent) {
-		dragStartY = e.touches[0].clientY;
-		dragging = true;
-	}
-	function gripMove(e: TouchEvent) {
-		if (!dragging) return;
-		dragY = Math.max(0, e.touches[0].clientY - dragStartY);
-	}
-	function gripEnd() {
-		dragging = false;
-		if (dragY > 90) uiStore.closeSearch();
-		dragY = 0;
-	}
-
-	// Filters and sort
-	let filterWorkspace = $state<string | null>(null);
-	let filterCollection = $state<string | null>(null);
-	let filterStatus = $state<string | null>(null);
-	let sortMode = $state<'relevance' | 'updated_at'>('relevance');
+	// Filter panel (TASK-5099).
+	const FILTER_PANEL_ID = 'cp-filter-panel';
+	let filterOpen = $state(false);
+	let filterBtnEl = $state<HTMLButtonElement>();
+	let summaryEl = $state<HTMLElement>();
+	// "Sticky lists" (DESIGN 1.8): facets are counted AFTER the filters, so
+	// once `status:open` is applied the response's statuses hold only `open`.
+	// Each list keeps the values from the last response that did not filter
+	// that dimension; counts come from the current response only.
+	let stickyWorkspaces = $state<string[]>([]);
+	let stickyCollections = $state<string[]>([]);
+	let stickyStatuses = $state<string[]>([]);
 
 	// Recent searches
 	let recentSearches = $state<string[]>(loadRecentSearches());
 
-	// Derived: whether any filter is active
-	let hasFilters = $derived(
-		filterWorkspace !== null || filterCollection !== null || filterStatus !== null
-	);
+	function paletteContext() {
+		return {
+			workspaces: workspaceStore.workspaces.map((w) => ({ slug: w.slug, name: w.name ?? '' })),
+			currentSlug: workspaceStore.current?.slug ?? null,
+		};
+	}
 
-	// Derived: whether server facets have any visible chip group to render
-	let hasFacetChips = $derived(
-		!!facets &&
-			((searchAllWorkspaces && !!facets.workspaces && Object.keys(facets.workspaces).length > 0) ||
-				(!!facets.collections && Object.keys(facets.collections).length > 0) ||
-				(!!facets.statuses && Object.keys(facets.statuses).length > 0))
-	);
-	let showChipRow = $derived(!!query.trim() && (hasFacetChips || hasFilters));
+	function parseQuery(raw: string): PaletteQuery {
+		return parsePaletteQuery(raw, paletteContext());
+	}
 
-	// Derived: flat index list for keyboard navigation. Server rows are never
-	// reordered client-side; content matches are appended after the main
-	// results so Arrow/Enter can reach them (`results.length + i`). TASK-2008.
-	let flatResults = $derived([...results, ...contentResults]);
+	let pq = $derived(parseQuery(query));
+	let emptyQuery = $derived(!query.trim());
+	let filterCount = $derived(
+		(pq.workspace ? 1 : 0) + (pq.collection ? 1 : 0) + (pq.status ? 1 : 0) + (pq.includeArchived ? 1 : 0),
+	);
+	// The summary line lists every token but one still being typed.
+	let summaryTokens = $derived(pq.tokens.filter((t) => t.state !== 'incomplete'));
+
+	// Number group (TASK-5099): a bare number or a ref (the residual after the
+	// filter tokens, so `260 in:pad` is a go-to inside one workspace).
+	let goTo = $derived(parseGoToTarget(pq.text));
+	let numberRows = $derived(goTo ? numberGroup(results, goTo, recentItems) : []);
+	let textRows = $derived(numberRows.length ? results.filter((r) => !numberRows.includes(r)) : results);
+	let numberWorkspaces = $derived(new Set(numberRows.map((r) => r.workspace?.slug ?? '')).size);
+
+	// Derived: flat index list for keyboard navigation and
+	// aria-activedescendant: the number group, then the other results, then
+	// content matches (TASK-2008). Server rows are never reordered beyond
+	// lifting the number group out.
+	let flatResults = $derived([...numberRows, ...textRows, ...contentResults]);
+
+	// The empty palette: recently viewed items, then recent searches.
+	let viewedRows = $derived(emptyQuery ? recentItems.items.slice(0, MAX_VIEWED_SHOWN) : []);
+	let searchRows = $derived(emptyQuery ? recentSearches.slice(0, MAX_RECENT_SHOWN) : []);
 
 	// ARIA COMBOBOX (TASK-2234, audit C8/C45), mirroring GraphToolbar's: the
 	// input controls the listbox(es) on screen and points at the selected
 	// option with aria-activedescendant, so a screen reader hears what the
-	// arrows select and what Enter will open. With an empty query the recent
-	// searches are the listbox, and the arrows and Enter work on them too.
+	// arrows select and what Enter will open. With an empty query the
+	// recently viewed items and recent searches are the listboxes, and the
+	// arrows and Enter work on them too.
 	const LISTBOX_ID = 'cp-listbox';
-	const CONTENT_LISTBOX_ID = 'cp-listbox-content';
+	const VIEWED_LISTBOX_ID = 'cp-listbox-viewed';
 	const RECENTS_LISTBOX_ID = 'cp-listbox-recents';
-	let showingRecents = $derived(!query.trim() && recentSearches.length > 0);
-	let showingResults = $derived(results.length > 0 || contentResults.length > 0 || contentLoading);
-	let navCount = $derived(showingRecents ? recentSearches.length : flatResults.length);
+	const ENTER_HINT_ID = 'cp-enter-hint';
+	let showingResults = $derived(flatResults.length > 0 || contentLoading);
+	let navCount = $derived(emptyQuery ? viewedRows.length + searchRows.length : flatResults.length);
 	let comboboxControls = $derived(
-		showingRecents
-			? RECENTS_LISTBOX_ID
+		emptyQuery
+			? [viewedRows.length ? VIEWED_LISTBOX_ID : '', searchRows.length ? RECENTS_LISTBOX_ID : '']
+					.filter(Boolean)
+					.join(' ') || undefined
 			: showingResults
-				? [results.length > 0 ? LISTBOX_ID : '', contentLoading || contentResults.length > 0 ? CONTENT_LISTBOX_ID : '']
-						.filter(Boolean)
-						.join(' ')
+				? LISTBOX_ID
 				: undefined
 	);
 	let activeDescendant = $derived(
 		selectedIdx < 0
 			? undefined
-			: showingRecents
-				? `cp-recent-${selectedIdx}`
+			: emptyQuery
+				? selectedIdx < viewedRows.length
+					? `cp-viewed-${selectedIdx}`
+					: selectedIdx < navCount
+						? `cp-recent-${selectedIdx - viewedRows.length}`
+						: undefined
 				: selectedIdx < flatResults.length
 					? `cp-opt-${selectedIdx}`
 					: undefined
 	);
-	// What the live region says: the count of what a search found.
-	// Content matches are results too: a body-only match has a
-	// local total of 0, so nothing is said until the content search answers.
-	let announcement = $derived(
-		searchFailed && !loading
-			? "Search couldn't finish."
-			: resultAnnouncement(query, loading, contentLoading, total + contentResults.length)
+	// What Enter opens while a number query is showing: the arrowed row, else
+	// the number group's top row. The `↵` badge is aria-hidden; the input's
+	// description says it instead.
+	let enterTarget = $derived(
+		numberRows.length ? (selectedIdx >= 0 ? flatResults[selectedIdx] : numberRows[0]) : undefined
+	);
+	let enterHint = $derived(
+		enterTarget
+			? `Enter opens ${formatItemRef(enterTarget.item) ?? enterTarget.item.title} in ${rowWorkspaceName(enterTarget)}`
+			: ''
+	);
+
+	// The filter-only hint (DESIGN 1.2): "Type to search in pad, status Open".
+	let filterHint = $derived.by(() => {
+		const phrase = scopePhrase(pq);
+		if (!phrase) return 'Type to search';
+		return phrase.startsWith('in ') ? `Type to search ${phrase}` : `Type to search: ${phrase}`;
+	});
+
+	// What the live region says (DESIGN 1.6): the count and the scope, the
+	// number group's reach, the offline fallback, and unknown-token warnings.
+	// Content matches are results too: a body-only match has a local total
+	// of 0, so nothing is said until the content search answers.
+	let announcement = $derived.by(() => {
+		if (searchFailed && !loading) return "Search couldn't finish.";
+		if (emptyQuery) return '';
+		const parts: string[] = [];
+		if (!pq.text.trim()) {
+			parts.push(filterHint);
+		} else if (loading || contentLoading) {
+			return '';
+		} else if (goTo && numberRows.length) {
+			parts.push(`Item ${goTo.ref ?? goTo.num} in ${numberWorkspaces} workspace${numberWorkspaces === 1 ? '' : 's'}`);
+		} else {
+			const scope = scopeList(pq);
+			const count = resultAnnouncement(query, false, false, total + contentResults.length);
+			parts.push(scope ? `${count}, filtered to ${scope}` : count);
+		}
+		if (offlineFrom) parts.push(offlineText(offlineFrom));
+		for (const t of summaryTokens) if (t.state === 'unknown') parts.push(tokenWarning(t));
+		return parts.join('. ');
+	});
+
+	let panelSections = $derived(buildSections());
+	let panelExample = $derived(
+		pq.tokens.filter((t) => t.state === 'applied').map((t) => t.raw).join(' ') || 'in: is: status:'
 	);
 
 	/*
 		TASK-2235: the palette is a dialog. It keeps its own element rather than
-		the Modal primitive's native showModal: on mobile inside a
-		workspace it is a sheet docked ABOVE the bottom nav, which stays live
-		(its Search slot toggles the palette), and showModal's top layer would
-		inert that nav and lay a backdrop over it. So, like DockedSheet, the
-		docked palette does not claim aria-modal and Tab cycles palette then
-		nav; everywhere else it is aria-modal and Tab stays inside it. Either
-		way focus returns to whatever opened it.
-
-		`dockedOverNav` is BottomNav's own render condition (mobile, in a
-		workspace). Plain closure focus bookkeeping, not $state (CONVE-1688).
+		the Modal primitive's native showModal. TASK-5099: on a phone it is a
+		full-screen sheet (input at the top, Cancel) rather than a sheet docked
+		above the bottom nav, so it is aria-modal everywhere and Tab stays
+		inside it. Focus returns to whatever opened it.
 	*/
 	let paletteEl = $state<HTMLElement>();
-	const dockedOverNav = $derived(uiStore.isMobile && !!workspaceStore.current?.slug);
 	const focusReturn = createFocusReturn();
 	$effect(() => () => void tick().then(() => focusReturn.restore()));
 
 	// The page behind leaves the screen-reader tree while the palette is open
-	// (TASK-3520). Docked above the bottom nav, the nav stays live.
+	// (TASK-3520). It covers the bottom nav too (TASK-5099).
 	$effect(() => {
 		if (!uiStore.searchOpen) return;
-		return coveredPage.enter({ keepBottomNav: dockedOverNav });
+		return coveredPage.enter({ keepBottomNav: false });
 	});
 
 	function handleWindowKeydown(e: KeyboardEvent) {
 		if (!uiStore.searchOpen || !paletteEl) return;
 		if (isBlockedByModal(paletteEl, e)) return;
 		// Escape from INSIDE the palette is handleKeydown's (on the palette
-		// element). This covers the one other place the trap lets focus be:
-		// the bottom nav, on the docked path.
+		// element). This covers focus that has escaped it.
 		if (e.key === 'Escape') {
 			if (e.repeat || paletteEl.contains(document.activeElement)) return;
 			e.preventDefault();
@@ -230,10 +312,7 @@
 			return;
 		}
 		if (e.key !== 'Tab') return;
-		const nav = dockedOverNav ? document.querySelector<HTMLElement>('nav.bottom-nav') : null;
-		const target = nav
-			? nextTrapTargetAcross([paletteEl, nav], document.activeElement, e.shiftKey)
-			: nextTrapTarget(paneFocusables(paletteEl), document.activeElement, e.shiftKey, paletteEl);
+		const target = nextTrapTarget(paneFocusables(paletteEl), document.activeElement, e.shiftKey, paletteEl);
 		if (target) {
 			e.preventDefault();
 			target.focus({ preventScroll: true });
@@ -253,11 +332,13 @@
 			total = 0;
 			facets = undefined;
 			selectedIdx = -1;
-			filterWorkspace = null;
-			filterCollection = null;
-			filterStatus = null;
 			sortMode = 'relevance';
 			loading = false;
+			filterOpen = false;
+			offlineFrom = 0;
+			stickyWorkspaces = [];
+			stickyCollections = [];
+			stickyStatuses = [];
 			// Clear content-search state with UNCONDITIONAL writes only —
 			// this runs inside a $effect, so reading `contentResults` here
 			// (as clearContentSearch does) would register it as a tracked
@@ -293,29 +374,29 @@
 		};
 	});
 
-	// `typed` is the query text the caller parsed for its request, so the
-	// filters and the text it sends come from the same query, not from
-	// whatever the input holds when this runs (BUG-3709).
-	function buildFilters(typed: string, offset = 0, wsSlug?: string): SearchFilters {
+	/** The stored status values the palette knows: the sticky list and the current facets. */
+	function knownStatuses(): string[] {
+		return [...stickyStatuses, ...Object.keys(facets?.statuses ?? {})];
+	}
+
+	// `p` is the query the caller parsed for its request, so the filters and
+	// the text it sends come from the same query, not from whatever the input
+	// holds when this runs (BUG-3709). Every filter comes from a token:
+	// `in:` the workspace (none means every workspace the caller may see,
+	// TASK-3604 / TASK-4805), `is:`/`coll:` the collection (BUG-3709),
+	// `status:` the status, `is:archived` include_archived (TASK-2864). An
+	// explicit wsSlug (the content search) scopes to it. The server compares
+	// a status exactly, so the typed one is mapped onto the known stored value
+	// it names (`status:In-Progress` sends `in-progress`), else sent as typed.
+	function buildFilters(p: PaletteQuery, offset = 0, wsSlug?: string): SearchFilters {
 		const filters: SearchFilters = {
-			// "All workspaces" names none unless a workspace chip narrowed it:
-			// the server then searches every workspace the caller may see,
-			// loaded here or not (TASK-3604 / TASK-4805). An explicit wsSlug
-			// (the content search) still scopes to it.
-			workspace:
-				wsSlug ?? filterWorkspace ?? (searchAllWorkspaces ? undefined : workspaceStore.current?.slug),
+			workspace: wsSlug ?? p.workspace ?? undefined,
 			limit: PAGE_SIZE,
 			offset
 		};
-		// The query's scope tokens travel as filters, and the callers strip
-		// them from the text they send (withoutScopeTokens): `is:archived` as
-		// include_archived (TASK-2864), `coll:<slug>` as the collection
-		// (BUG-3709). The chip wins over `coll:`, as on the local path.
-		const parsed = parseSearchQuery(typed.trim());
-		const collection = filterCollection ?? parsed.collection;
-		if (collection) filters.collection = collection;
-		if (filterStatus) filters.status = filterStatus;
-		if (parsed.archived) filters.includeArchived = true;
+		if (p.collection) filters.collection = p.collection;
+		if (p.status) filters.status = resolveStatus(p.status, knownStatuses());
+		if (p.includeArchived) filters.includeArchived = true;
 		if (sortMode === 'updated_at') filters.sort = 'updated_at';
 		return filters;
 	}
@@ -325,17 +406,18 @@
 	 * SearchResult shape consumed by the palette template. Drops hits
 	 * whose row has fallen out of `localIndex` (stale rebuild race) and
 	 * tags each result with its source workspace so cross-workspace
-	 * navigation works. TASK-1365.
+	 * navigation works. TASK-1365. A hit that is the go-to target is
+	 * marked as a ref match, as the server marks its direct hits, so the
+	 * number group holds it (TASK-5099).
 	 */
 	function materializeLocalHits(
-		wsSlug: string,
-		wsName: string | undefined,
-		ownerUsername: string,
+		ws: WorkspaceRef,
 		hits: { id: string; score: number }[],
+		target: ReturnType<typeof parseGoToTarget>,
 	): AugmentedSearchResult[] {
 		const out: AugmentedSearchResult[] = [];
 		for (const h of hits) {
-			const row = localIndex.findByIdOrSlug(wsSlug, h.id);
+			const row = localIndex.findByIdOrSlug(ws.slug, h.id);
 			if (!row) continue;
 			// `Item` widens `ItemIndexRow` by adding `content` (always ''
 			// since the local index doesn't carry the rich-text body).
@@ -343,34 +425,35 @@
 			// empty content body is fine — and matches the same widening
 			// pattern the collection page uses at TASK-1357.
 			const item: Item = { ...(row as ItemIndexRow), content: '', content_state: undefined } as Item;
-			out.push({
+			const result: AugmentedSearchResult = {
 				item,
 				snippet: '',
 				rank: h.score * localStatusFactor(item, collectionStore.collections),
-				workspace: { slug: wsSlug, name: wsName, owner_username: ownerUsername },
-			});
+				workspace: { slug: ws.slug, name: ws.name, owner_username: ws.owner_username },
+			};
+			if (
+				target &&
+				item.item_number === target.num &&
+				(!target.ref || formatItemRef(item)?.toUpperCase() === target.ref)
+			) {
+				result.matched_in = 'ref';
+			}
+			out.push(result);
 		}
 		return out;
 	}
 
 	/**
-	 * Identify the workspaces eligible for in-RAM local search:
-	 *   - Always the current workspace if it's `'ready'`.
-	 *   - When `searchAllWorkspaces` is on, every other workspace whose
-	 *     `localIndex.bootstrapStateFor` is `'ready'`.
-	 *
-	 * Non-ready workspaces are NOT included here — they don't have a
-	 * MiniSearch index built yet, and triggering bootstrap from the
-	 * search palette would be surprising. They fall back to server
-	 * search via the alternate path.
+	 * The workspaces whose local index is `'ready'`: the current one first,
+	 * then every other. Non-ready workspaces are not included — triggering a
+	 * bootstrap from the palette would be surprising.
 	 */
-	function readyWorkspaces(): { slug: string; name?: string; owner_username: string }[] {
-		const out: { slug: string; name?: string; owner_username: string }[] = [];
+	function loadedWorkspaces(): WorkspaceRef[] {
+		const out: WorkspaceRef[] = [];
 		const current = workspaceStore.current;
 		if (current && localIndex.bootstrapStateFor(current.slug) === 'ready') {
 			out.push({ slug: current.slug, name: current.name, owner_username: current.owner_username ?? '' });
 		}
-		if (!searchAllWorkspaces) return out;
 		for (const ws of workspaceStore.workspaces) {
 			if (current && ws.slug === current.slug) continue;
 			if (localIndex.bootstrapStateFor(ws.slug) !== 'ready') continue;
@@ -379,14 +462,112 @@
 		return out;
 	}
 
+	/**
+	 * Search the local index of `ready` workspaces with the query's filters.
+	 * Merged by score descending — ties broken by `updated_at DESC`.
+	 *
+	 * Per-workspace limit: with a status filter we expand the per-workspace
+	 * pull so the post-fetch status filter (it walks the parsed `fields`
+	 * blob after materialization) has headroom to find matches outside the
+	 * top 20. "Recent" widens it the same way: the index returns its top hits
+	 * by SCORE, and sorting only those by date would hide a newer match
+	 * ranked below the cut. Past the wider cut, `capped` marks the list
+	 * incomplete.
+	 *
+	 * The list is truncated to PAGE_SIZE * 2. The caller sets `total` to the
+	 * shown length so "Load more" stays hidden — loadMore hits the server,
+	 * which would inject scope-mismatched rows into a local list.
+	 */
+	function searchLocal(
+		ready: WorkspaceRef[],
+		p: PaletteQuery,
+		text: string,
+	): { rows: AugmentedSearchResult[]; capped: boolean } {
+		const perWsLimit = p.status || sortMode === 'updated_at'
+			? LOCAL_PER_WS_LIMIT * 5
+			: LOCAL_PER_WS_LIMIT;
+		const target = parseGoToTarget(text);
+		const merged: AugmentedSearchResult[] = [];
+		let perWsCapped = false;
+		for (const ws of ready) {
+			const hits = localSearch.search(ws.slug, text, {
+				collection: p.collection ?? undefined,
+				includeArchived: p.includeArchived,
+				limit: perWsLimit,
+			});
+			if (hits.length >= perWsLimit) perWsCapped = true;
+			merged.push(...materializeLocalHits(ws, hits, target));
+		}
+		const sorted = sortLocalResults(merged, sortMode);
+		// Resolved as the server path resolves it, with the hits' own stored
+		// values as known values too (facets are server-only), then compared
+		// exactly, as the server compares.
+		const status = p.status
+			? resolveStatus(p.status, [
+					...knownStatuses(),
+					...sorted.map((r) => getFieldValue(r.item, 'status')).filter((v): v is string => typeof v === 'string'),
+				])
+			: null;
+		const filtered = status
+			? sorted.filter((r) => fieldMatches(getFieldValue(r.item, 'status'), status))
+			: sorted;
+		const rows = filtered.slice(0, PAGE_SIZE * 2);
+		// The local list is cut twice: per workspace and overall. Either cut
+		// means more matches exist than are shown (TASK-3604).
+		return { rows, capped: filtered.length > rows.length || perWsCapped };
+	}
+
+	/**
+	 * The server search failed: when any workspace's index is loaded, show
+	 * local matches from the loaded workspaces (narrowed by `in:`) under an
+	 * Offline banner instead of an error (TASK-5099, DESIGN Q4). Returns
+	 * false when nothing is loaded, leaving the TASK-3587 error state.
+	 */
+	function showOffline(p: PaletteQuery, text: string): boolean {
+		const ready = loadedWorkspaces().filter((ws) => !p.workspace || ws.slug === p.workspace);
+		if (ready.length === 0) return false;
+		const local = searchLocal(ready, p, text);
+		results = local.rows;
+		total = results.length;
+		localCapped = local.capped;
+		facets = undefined;
+		selectedIdx = -1;
+		offlineFrom = ready.length;
+		return true;
+	}
+
+	function rememberFacets(p: PaletteQuery, f: SearchFacets | undefined) {
+		if (!f) return;
+		const byCount = (o?: Record<string, number>) =>
+			o ? Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k]) => k) : null;
+		if (!p.workspace) {
+			const w = byCount(f.workspaces);
+			if (w) stickyWorkspaces = w;
+		}
+		if (!p.collection) {
+			const c = byCount(f.collections);
+			if (c) stickyCollections = c;
+		}
+		if (!p.status) {
+			const s = byCount(f.statuses);
+			if (s) stickyStatuses = s;
+		}
+	}
+
 	function doSearch() {
 		clearTimeout(searchTimeout);
 		searchFailed = false;
 		contentFailed = false;
 		loadMoreFailed = false;
 		localCapped = false;
+		offlineFrom = 0;
 		const trimmed = query.trim();
-		if (!trimmed) {
+		const p = parseQuery(trimmed);
+		const text = p.text.trim();
+		if (!text) {
+			// Nothing typed, or filter tokens only: /search requires `q`, so
+			// nothing is sent (as `is:archived` alone never sent anything,
+			// TASK-2864). The list shows the empty state or the hint.
 			results = [];
 			total = 0;
 			facets = undefined;
@@ -396,87 +577,47 @@
 			return;
 		}
 
-		const parsed = parseSearchQuery(trimmed);
+		const parsed = parseSearchQuery(text);
 		const currentSlug = workspaceStore.current?.slug;
-		// CRITICAL: don't read `localIndex.bootstrapStateFor` or
-		// `localSearch.epoch` for body queries — those reads register
-		// as reactive dependencies of the caller (`$effect`), and an
-		// SSE-driven epoch bump or hydration completion mid-flight
-		// would then re-fire doSearch and wipe an in-flight `loadMore`
-		// append. Body queries are server-authoritative; nothing in
-		// local state can change their result set (TASK-1365).
-		const currentReady = parsed.body
-			? true
-			: !!currentSlug && localIndex.bootstrapStateFor(currentSlug) === 'ready';
-		const ready = parsed.body ? [] : readyWorkspaces();
+		// The local index answers only a query scoped to the current
+		// workspace (`in:here` or `in:<its slug>`) once that index is
+		// loaded. Everything else asks the server, which searches every
+		// workspace the caller may see, loaded here or not (TASK-3604,
+		// TASK-5099). `body:` / `content:` queries always ask the server:
+		// the local index does not hold the rich-text body.
+		//
+		// CRITICAL: the readiness read happens only for an eligible query,
+		// and doSearch runs untracked, so it adds no reactive dependency
+		// (TASK-1365).
+		const scopedHere = !parsed.body && !!currentSlug && p.workspace === currentSlug;
+		const currentReady = scopedHere && localIndex.bootstrapStateFor(currentSlug!) === 'ready';
 
-		// Server-only paths:
-		//   - `body:` / `content:` queries — local index doesn't hold
-		//     the rich-text body, server FTS is the only way to grep.
-		//   - Current workspace not yet hydrated — fall through to the
-		//     server even if other workspaces are ready, so the user
-		//     never misses results from where they are. The
-		//     `searchAllWorkspaces` toggle is meant to widen, never
-		//     to replace.
-		//   - No ready workspaces at all (cold session) — fall through
-		//     to the server so the palette still works pre-bootstrap.
-		// All three use a 200ms debounce on the network call.
-		// "All workspaces" always asks the server: local search reaches only
-		// the workspaces already loaded this session, which made what you
-		// found depend on what you had opened (TASK-3604).
-		if (parsed.body || !currentReady || ready.length === 0 || searchAllWorkspaces) {
-			// The server FTS result set already greps content, so there's
-			// no separate "Matches in content" section to render on this
-			// path — drop any stale one. TASK-2008.
+		if (!currentReady) {
+			// The server result set already greps content, so there's no
+			// separate "Matches in content" section on this path — drop any
+			// stale one. TASK-2008.
 			clearContentSearch();
 			loading = true;
-			// Snapshot the FULL dispatch scope at request time:
-			// the response is only valid if
-			// every dimension that determines what we render is still
-			// the same. `isSameDispatch` must READ LIVE state for
-			// readiness — capturing `currentReady` at dispatch left
-			// the check stale once the index hydrated mid-request.
+			// Snapshot what determines the request at dispatch time: the
+			// query text (every filter is in it) and the sort. The current
+			// workspace too, since `in:here` resolves against it. An
+			// `in:here` request went to the server only because the index
+			// was cold; once it is ready the local path owns the answer, so
+			// readiness is read LIVE.
 			const snapshotQuery = trimmed;
-			const snapshotAllWs = searchAllWorkspaces;
-			const snapshotBody = parsed.body;
-			const snapshotFilterWorkspace = filterWorkspace;
-			const snapshotFilterCollection = filterCollection;
-			const snapshotFilterStatus = filterStatus;
 			const snapshotSortMode = sortMode;
 			const snapshotWsSlug = currentSlug;
 			const isSameDispatch = () => {
 				if (query.trim() !== snapshotQuery) return false;
-				if (searchAllWorkspaces !== snapshotAllWs) return false;
-				if (filterWorkspace !== snapshotFilterWorkspace) return false;
-				if (filterCollection !== snapshotFilterCollection) return false;
-				if (filterStatus !== snapshotFilterStatus) return false;
 				if (sortMode !== snapshotSortMode) return false;
 				if (workspaceStore.current?.slug !== snapshotWsSlug) return false;
-				// Body queries grep content the local index doesn't
-				// hold, so they're authoritative regardless of
-				// hydration state — only the dimensions checked above
-				// can invalidate them.
-				if (snapshotBody) return true;
-				// "All" stays on the server however the current workspace's
-				// index fares; the local path never takes it over (TASK-3604).
-				if (snapshotAllWs) return true;
-				// Non-body server fetches were triggered because the
-				// current workspace wasn't ready. If it's NOW ready,
-				// the local path is the authoritative source and the
-				// server response is stale. Read live state.
-				const liveCurrentReady =
-					!!snapshotWsSlug &&
-					localIndex.bootstrapStateFor(snapshotWsSlug) === 'ready';
-				if (liveCurrentReady) return false;
-				return true;
+				if (!scopedHere) return true;
+				return !(snapshotWsSlug && localIndex.bootstrapStateFor(snapshotWsSlug) === 'ready');
 			};
 			searchTimeout = setTimeout(async () => {
 				try {
-					// Bare `body:` / `content:` with no following text:
-					// `parsed.text` is empty and we'd otherwise fall back
-					// to the raw query (`body:`) and ship that literal
-					// token to the server. Treat as a no-op until the
-					// user keeps typing (TASK-1365).
+					// Bare `body:` / `content:` with no following text: a
+					// no-op until the user keeps typing (TASK-1365).
 					if (parsed.body && !parsed.text) {
 						if (isSameDispatch()) {
 							results = [];
@@ -485,23 +626,21 @@
 						}
 						return;
 					}
-					const serverQuery = parsed.body ? parsed.text : withoutScopeTokens(trimmed);
-					if (!serverQuery.trim()) {
-						if (isSameDispatch()) {
-							results = [];
-							total = 0;
-							facets = undefined;
-						}
-						return;
-					}
-					const resp = await api.search(serverQuery, buildFilters(trimmed, 0));
+					const serverQuery = parsed.body ? parsed.text : text;
+					const resp = await api.search(serverQuery, buildFilters(p, 0));
 					if (!isSameDispatch()) return;
 					results = resp.results ?? [];
 					total = resp.total ?? 0;
 					facets = resp.facets;
 					selectedIdx = -1;
-				} catch {
+					rememberFacets(p, resp.facets);
+				} catch (err) {
 					if (isSameDispatch()) {
+						// Only an unreachable server falls back to the local
+						// index. A server that answered with an error (400, 401,
+						// 403, 5xx) keeps the error state, so a refusal is not
+						// hidden behind local rows.
+						if (!parsed.body && isNetworkUnreachable(err) && showOffline(p, text)) return;
 						// The rows on screen belong to an earlier query; clearing
 						// them is right, but the empty list must not read as "No
 						// results" (TASK-3587).
@@ -517,59 +656,17 @@
 			return;
 		}
 
-		// Local synchronous path. For each ready workspace, run
-		// localSearch.search and materialize to SearchResult shape.
-		// Merge by score descending — ties broken by `updated_at DESC`
-		// for stability.
-		//
-		// Per-workspace limit: when a status filter chip is active, we
-		// expand the per-workspace pull so the post-fetch
-		// `filterStatus` filter has enough headroom to find matches
-		// outside the top 20. The status filter
-		// isn't an index-aware operation on the local path — it walks
-		// the parsed `fields` blob after materialization — so a tight
-		// per-ws cap could drop valid lower-ranked matches.
-		// "Recent" widens it the same way: the index returns its top hits
-		// by SCORE, and sorting only those by date would hide a newer match
-		// ranked below the cut. Past the wider cut, `localCapped` still
-		// marks the list incomplete.
-		const perWsLimit = filterStatus || sortMode === 'updated_at'
-			? LOCAL_PER_WS_LIMIT * 5
-			: LOCAL_PER_WS_LIMIT;
-		const merged: AugmentedSearchResult[] = [];
-		let perWsCapped = false;
-		for (const ws of ready) {
-			const hits = localSearch.search(ws.slug, trimmed, {
-				collection: filterCollection ?? undefined,
-				limit: perWsLimit,
-			});
-			if (hits.length >= perWsLimit) perWsCapped = true;
-			merged.push(...materializeLocalHits(ws.slug, ws.name, ws.owner_username, hits));
-		}
-		const sorted = sortLocalResults(merged, sortMode);
-
-		// Apply the status filter chip if active. (Collection filter is
-		// passed through to localSearch.search above.)
-		const filtered = filterStatus
-			? sorted.filter((r) => fieldMatches(getFieldValue(r.item, 'status'), filterStatus))
-			: sorted;
-
-		// Truncate the rendered list to PAGE_SIZE * 2 so cross-workspace
-		// power users still see a representative top slice. CRITICAL:
-		// set `total = results.length` so the "Load more" affordance
-		// stays hidden — loadMore hits the server, which would
-		// inject scope-mismatched (and duplicate) rows into the local
-		// result set. Local results are all in RAM;
-		// if more than `PAGE_SIZE * 2` match, the right answer is a
-		// more specific query, not a paginated fetch.
-		results = filtered.slice(0, PAGE_SIZE * 2);
+		// Local synchronous path: the current workspace only.
+		const current = workspaceStore.current!;
+		const local = searchLocal(
+			[{ slug: current.slug, name: current.name, owner_username: current.owner_username ?? '' }],
+			p,
+			text,
+		);
+		results = local.rows;
 		total = results.length;
-		// The local list is cut twice: per workspace and overall. Either cut
-		// means more matches exist than are shown, and the count is not a
-		// total (TASK-3604): say so rather than show the cut length as one.
-		localCapped = filtered.length > results.length || perWsCapped;
-		// Facets are server-only; clear them on the local path so the
-		// chip row hides cleanly.
+		localCapped = local.capped;
+		// Facets are server-only.
 		facets = undefined;
 		selectedIdx = -1;
 		loading = false;
@@ -577,7 +674,7 @@
 		// The local index never carries the rich-text body, so a query
 		// that only matches content wouldn't appear above. When local
 		// hits are sparse, supplement with a server FTS query. TASK-2008.
-		maybeRunContentSearch(trimmed, currentSlug);
+		maybeRunContentSearch(trimmed, p, current.slug);
 	}
 
 	/**
@@ -589,12 +686,12 @@
 	 * round-trip per keystroke. Bare-digit "go to N" queries and
 	 * single-char queries are skipped to avoid noise. TASK-2008.
 	 */
-	function maybeRunContentSearch(trimmed: string, wsSlug: string | undefined) {
+	function maybeRunContentSearch(trimmed: string, p: PaletteQuery, wsSlug: string) {
 		clearTimeout(contentSearchTimeout);
 		const sparse = results.length < CONTENT_SEARCH_THRESHOLD;
-		const text = withoutScopeTokens(trimmed);
+		const text = p.text.trim();
 		const bareDigit = /^\d+$/.test(text);
-		if (!wsSlug || !sparse || bareDigit || text.length < 2) {
+		if (!sparse || bareDigit || text.length < 2) {
 			// Nothing to supplement — invalidate any in-flight fetch and
 			// drop stale content matches.
 			contentReqId++;
@@ -606,7 +703,7 @@
 		contentLoading = true;
 		contentSearchTimeout = setTimeout(async () => {
 			try {
-				const resp = await api.search(text, buildFilters(trimmed, 0, wsSlug));
+				const resp = await api.search(text, buildFilters(p, 0, wsSlug));
 				// Superseded by a newer dispatch, or the query moved on
 				// while the request was in flight — discard.
 				if (myReqId !== contentReqId || query.trim() !== trimmed) return;
@@ -643,145 +740,86 @@
 	}
 
 	// Re-run the search whenever any tracked dependency changes:
-	//   - `query` typed by the user (keystroke or recent-search click)
-	//   - `searchAllWorkspaces` toggle
-	//   - Any ready workspace's localSearch epoch (SSE-driven upserts /
-	//     removes) — without this, an open-palette user wouldn't see
-	//     freshly-created items even though the underlying index
-	//     updated. PLAN-1343 / TASK-1365.
+	//   - `query` typed by the user (keystroke, recent search, a token the
+	//     Filter panel or the summary line wrote) — every filter is in it
+	//   - `sortMode`
+	//   - the workspace list (an `in:` token may resolve once it loads)
+	//   - for a query the local index answers (`in:here`), the current
+	//     workspace's readiness and epoch (SSE-driven upserts / removes) —
+	//     without this, an open-palette user wouldn't see freshly-created
+	//     items. PLAN-1343 / TASK-1365.
 	//
-	// EXCEPTION: body queries don't depend on local index state. They
-	// hit the server, which is the only source of truth for content
-	// text. Skip the readiness / epoch reads for body queries so a
-	// concurrent SSE bump (or hydration completion) can't re-fire
-	// doSearch from offset 0 and wipe an in-flight `loadMore` append
-	// (TASK-1365).
+	// EXCEPTION: body queries and bare-digit queries never subscribe to the
+	// local index (TASK-1365, BUG-1531): an SSE bump would re-fire doSearch
+	// from offset 0 and wipe an in-flight `loadMore` append, and bare-digit
+	// re-fires stacked into `effect_update_depth_exceeded`. Server queries
+	// do not subscribe either: nothing local changes their answer.
 	//
-	// SAME EXCEPTION for bare-digit queries (BUG-1531): a bare digit
-	// short-circuits to `exactItemNumberLookup` — a single deterministic
-	// item-number match. Subscribing to every workspace's epoch + every
-	// workspace's bootstrapState made the effect re-fire on every SSE-
-	// driven `applyDelta` / re-bootstrap, and the bare-digit path runs
-	// synchronously fast enough that the re-fires stacked inside a
-	// single tick → `effect_update_depth_exceeded`. We accept slightly
-	// staler "go to N" results until the next user keystroke; that's
-	// fine because Enter on a bare-digit query already forces a fresh
-	// server fetch (see the Enter handler).
-	//
-	// Additionally, `doSearch` is called via `untrack` so its INTERNAL
-	// reads (it reads bootstrapStateFor for every ready workspace via
-	// `readyWorkspaces()`, plus the current workspace's bootstrapState)
-	// don't add hidden tracked dependencies to this effect. The
-	// dependencies that should re-fire this effect are the ones
-	// explicitly `void`ed below — nothing else.
-	//
-	// `doSearch` handles the empty-query case internally by clearing
-	// results — so the effect can fire on every transition (including
-	// "user backspaced to empty") without leaving stale results visible.
+	// `doSearch` is called via `untrack` so its INTERNAL reads don't add
+	// hidden tracked dependencies to this effect. The dependencies that
+	// should re-fire it are the ones read explicitly below — nothing else.
 	$effect(() => {
 		if (!uiStore.searchOpen) return;
 		void query;
-		void searchAllWorkspaces;
-		void filterWorkspace;
-		void filterCollection;
-		void filterStatus;
 		void sortMode;
-		// Track the current workspace slug unconditionally. Before
-		// untrack()ing doSearch(), the slug was a tracked dep by virtue
-		// of doSearch's own read inside the effect — switching workspaces
-		// with the palette open re-fired the effect. Now that doSearch
-		// is untracked, body / bare-digit queries (which skip the local-
-		// index dep block below) would otherwise miss workspace switches
-		// and leave `loading` stuck while an in-flight server response
-		// gets discarded by `isSameDispatch()` (BUG-1531).
-		void workspaceStore.current?.slug;
-		const trimmed = query.trim();
-		const parsed = trimmed ? parseSearchQuery(trimmed) : null;
-		const isBareDigit = !!trimmed && /^\d+$/.test(trimmed);
-		if (!parsed?.body && !isBareDigit) {
-			void localIndex.bootstrapStateFor(workspaceStore.current?.slug ?? '');
-			for (const ws of workspaceStore.workspaces) {
-				void localSearch.epoch(ws.slug);
-			}
+		void workspaceStore.workspaces.length;
+		// Track the current workspace slug unconditionally (BUG-1531):
+		// `in:here` resolves against it, and an in-flight response for the
+		// old workspace is dropped by `isSameDispatch()`.
+		const currentSlug = workspaceStore.current?.slug;
+		const p = parseQuery(query.trim());
+		const text = p.text.trim();
+		const parsed = text ? parseSearchQuery(text) : null;
+		const isBareDigit = /^\d+$/.test(text);
+		if (parsed && !parsed.body && !isBareDigit && currentSlug && p.workspace === currentSlug) {
+			void localIndex.bootstrapStateFor(currentSlug);
+			void localSearch.epoch(currentSlug);
 		}
 		untrack(() => doSearch());
 	});
 
-	function loadAllWorkspacesPref(): boolean {
-		try {
-			return localStorage.getItem('pad-search-all-workspaces') === 'true';
-		} catch {
-			return false;
-		}
-	}
-
-	function toggleAllWorkspaces() {
-		searchAllWorkspaces = !searchAllWorkspaces;
-		if (!searchAllWorkspaces) {
-			filterWorkspace = null;
-		}
-		try {
-			localStorage.setItem(
-				'pad-search-all-workspaces',
-				searchAllWorkspaces ? 'true' : 'false',
-			);
-		} catch {
-			// Storage unavailable (private mode, quota) — silently
-			// degrade; the toggle still works for the session.
-		}
-		// The reactive effect picks up the flip; no explicit re-run.
-	}
-
 	async function loadMore() {
 		if (loadingMore || results.length >= total) return;
 		// Only the server path ever sets `total > results.length` — the
-		// local path pins them equal — so a `loadMore` always means
+		// local paths pin them equal — so a `loadMore` always means
 		// fetching another server page. Snapshot the dispatch scope
-		// and bail if any of it has shifted before the response lands.
-		// Body queries are always server-authoritative (the local
-		// index doesn't carry content), so they bypass the
-		// live-readiness guard.
+		// (the query text holds every filter) and bail if any of it has
+		// shifted before the response lands.
 		loadingMore = true;
 		const snapshotQuery = query;
-		const snapshotAllWs = searchAllWorkspaces;
-		const snapshotWorkspace = filterWorkspace;
-		const snapshotCollection = filterCollection;
-		const snapshotStatus = filterStatus;
 		const snapshotSortMode = sortMode;
 		const snapshotWsSlug = workspaceStore.current?.slug;
+		const p = parseQuery(query.trim());
 		// Parse once and use the stripped query for the API call so
 		// `body:foo` → page 2 sends `foo`, not the literal `body:foo`.
 		// A bare `body:` / `content:` with no following text is a
 		// no-op — there's nothing to load a second page of.
-		const parsed = parseSearchQuery(query.trim());
+		const parsed = parseSearchQuery(p.text);
 		if (parsed.body && !parsed.text) {
 			loadingMore = false;
 			return;
 		}
-		const serverQuery = parsed.body ? parsed.text : withoutScopeTokens(query);
+		const serverQuery = parsed.body ? parsed.text : p.text;
 		// One check for both outcomes: a page for a scope that has moved on
 		// neither appends nor reports a failure (TASK-3599, retro of #2063).
 		const scopeMoved = () =>
 			query !== snapshotQuery ||
-			searchAllWorkspaces !== snapshotAllWs ||
-			filterWorkspace !== snapshotWorkspace ||
-			filterCollection !== snapshotCollection ||
-			filterStatus !== snapshotStatus ||
 			sortMode !== snapshotSortMode ||
 			workspaceStore.current?.slug !== snapshotWsSlug;
 		try {
-			const resp = await api.search(serverQuery, buildFilters(snapshotQuery, results.length));
+			const resp = await api.search(serverQuery, buildFilters(p, results.length));
 			if (scopeMoved()) return;
-			if (!parsed.body) {
-				// Non-body server paging: if the current workspace
-				// hydrated while the request was in flight, the main
-				// effect has likely already swapped to the local
-				// path and replaced `results`. Appending more server
-				// rows would inject scope-mismatched results.
-				const liveCurrentReady =
-					!!snapshotWsSlug &&
-					localIndex.bootstrapStateFor(snapshotWsSlug) === 'ready';
-				if (liveCurrentReady && !snapshotAllWs) return;
+			// An `in:here` page: if the current workspace hydrated while
+			// the request was in flight, the local path has likely already
+			// replaced `results`; appending server rows would inject
+			// scope-mismatched results.
+			if (
+				!parsed.body &&
+				!!snapshotWsSlug &&
+				p.workspace === snapshotWsSlug &&
+				localIndex.bootstrapStateFor(snapshotWsSlug) === 'ready'
+			) {
+				return;
 			}
 			const before = flatResults;
 			// A row can come back on the next offset page when something was
@@ -798,32 +836,207 @@
 		}
 	}
 
-	function applyFilter(type: 'workspace' | 'collection' | 'status', value: string) {
-		// The reactive search effect re-runs on filterWorkspace /
-		// filterCollection / filterStatus changes, so no explicit doSearch() needed.
-		if (type === 'workspace') {
-			filterWorkspace = filterWorkspace === value ? null : value;
-		} else if (type === 'collection') {
-			filterCollection = filterCollection === value ? null : value;
-		} else {
-			filterStatus = filterStatus === value ? null : value;
+	// ── Filter tokens (TASK-5099) ──────────────────────────────────────────
+
+	function storeWorkspaceName(slug: string): string {
+		return workspaceStore.workspaces.find((w) => w.slug === slug)?.name || slug;
+	}
+
+	/** A result row's workspace: its own name, else its slug, else the current one. */
+	function rowWorkspaceName(r: AugmentedSearchResult): string {
+		return (
+			workspaceLabel(r, undefined, true) ??
+			(workspaceStore.current?.name || workspaceStore.current?.slug || '')
+		);
+	}
+
+	function typeLabel(slug: string): string {
+		const fromResults = collectionChipLabel(slug, results);
+		if (fromResults !== slug) return fromResults;
+		return collectionStore.collections.find((c) => c.slug === slug)?.name ?? slug;
+	}
+
+	function typeIcon(slug: string): string | undefined {
+		return (
+			results.find((r) => r.item.collection_slug === slug && r.item.collection_icon)?.item.collection_icon ??
+			(collectionStore.collections.find((c) => c.slug === slug)?.icon || undefined)
+		);
+	}
+
+	function filterParts(p: PaletteQuery): { ws: string | null; rest: string[] } {
+		return {
+			ws: p.workspace ? storeWorkspaceName(p.workspace) : null,
+			rest: [
+				p.collection ? `type ${typeLabel(p.collection)}` : '',
+				p.status ? `status ${statusLabel(p.status)}` : '',
+				p.includeArchived ? 'including archived' : '',
+			].filter(Boolean),
+		};
+	}
+
+	/** "in pad, status Open": the applied filters, for the hint and No results. */
+	function scopePhrase(p: PaletteQuery): string {
+		const { ws, rest } = filterParts(p);
+		return [ws ? `in ${ws}` : '', ...rest].filter(Boolean).join(', ');
+	}
+
+	/** "pad, status Open": the applied filters, for "filtered to …". */
+	function scopeList(p: PaletteQuery): string {
+		const { ws, rest } = filterParts(p);
+		return [ws ?? '', ...rest].filter(Boolean).join(', ');
+	}
+
+	function tokenWarning(t: PaletteToken): string {
+		if (t.reason === 'ambiguous') return `${t.raw} — matches ${(t.candidates ?? []).join(', ')}`;
+		return `${t.raw} — no such workspace`;
+	}
+
+	/** How the summary line shows an applied token: a quiet word and the value. */
+	function tokenView(t: PaletteToken): { word: string; value: string; name: string } {
+		switch (t.kind) {
+			case 'workspace': {
+				const value = storeWorkspaceName(t.slug ?? t.value);
+				return { word: 'in', value, name: `workspace ${value}` };
+			}
+			case 'collection': {
+				const value = typeLabel(t.value);
+				return { word: 'type', value, name: `type ${value}` };
+			}
+			case 'status': {
+				const value = statusLabel(t.value);
+				return { word: 'status', value, name: `status ${value}` };
+			}
+			default:
+				return { word: '', value: 'including archived', name: 'including archived' };
 		}
 	}
 
+	function removerName(t: PaletteToken): string {
+		if (t.state === 'replaced') return `Remove filter: ${t.raw} (replaced)`;
+		if (t.state === 'unknown') return `Remove filter: ${t.raw}`;
+		return `Remove filter: ${tokenView(t).name}`;
+	}
+
+	/**
+	 * The summary line's ×: cut that token out of the input, keep the caret
+	 * where it was, and move focus to the next remover (the input when it was
+	 * the last).
+	 */
+	async function removeSummaryToken(i: number) {
+		const t = summaryTokens[i];
+		if (!t) return;
+		const caret = inputEl?.selectionStart ?? query.length;
+		const before = query;
+		query = removeTokenAt(query, t.start, t.end);
+		const removed = before.length - query.length;
+		const nextCaret = caret >= t.end ? Math.max(0, caret - removed) : Math.min(caret, t.start);
+		await tick();
+		inputEl?.setSelectionRange(Math.min(nextCaret, query.length), Math.min(nextCaret, query.length));
+		const removers = summaryEl?.querySelectorAll<HTMLButtonElement>('.summary-x');
+		const next = removers?.[i];
+		if (next) next.focus();
+		else inputEl?.focus();
+	}
+
+	/** Remove every filter token; the free text stays. */
 	function clearFilters() {
-		filterWorkspace = null;
-		filterCollection = null;
-		filterStatus = null;
+		let q = query;
+		for (const kind of ['workspace', 'collection', 'status', 'archived'] as const) q = removeToken(q, kind);
+		query = q;
+		inputEl?.focus();
 	}
 
-	function collectionChipIcon(slug: string): string {
-		const fromResult = results.find((r) => r.item.collection_slug === slug && r.item.collection_icon)?.item.collection_icon;
-		if (fromResult) return fromResult;
-		if (!searchAllWorkspaces) {
-			const coll = collectionStore.collections.find((c) => c.slug === slug);
-			if (coll?.icon) return coll.icon;
-		}
-		return '📦';
+	function searchAllWorkspacesInstead() {
+		query = removeToken(query, 'workspace');
+		inputEl?.focus();
+	}
+
+	// The panel's value for "This workspace". A colon cannot occur in a
+	// slug, so a workspace slugged `here` keeps its own row and key.
+	const THIS_WORKSPACE = ':here';
+
+	function buildSections(): FilterSection[] {
+		const cur = workspaceStore.current;
+		const hasText = !!pq.text.trim();
+		// Workspace: All, This workspace, then the workspaces with hits for
+		// the current text by hit count, then the rest in membership order.
+		const ranked = [
+			...(hasText ? stickyWorkspaces : []),
+			...Object.keys(facets?.workspaces ?? {}),
+			...workspaceStore.workspaces.map((w) => w.slug),
+		];
+		const others = [...new Set(ranked)].filter((s) => s !== cur?.slug);
+		const wsCounts = facets?.workspaces;
+		const workspace: FilterSection = {
+			id: 'workspace',
+			label: 'Workspace',
+			selected: pq.workspace === null ? null : pq.workspace === cur?.slug ? THIS_WORKSPACE : pq.workspace,
+			options: [
+				{ value: null, label: 'All workspaces' },
+				...(cur
+					? [{ value: THIS_WORKSPACE, label: `This workspace (${cur.name || cur.slug})`, count: wsCounts?.[cur.slug] }]
+					: []),
+				...others.map((slug) => ({ value: slug, label: storeWorkspaceName(slug), count: wsCounts?.[slug] })),
+			],
+		};
+		// Type: the response's collections (merged across workspaces); with
+		// none yet, the current workspace's collections.
+		let collSlugs = [...stickyCollections, ...Object.keys(facets?.collections ?? {})];
+		if (collSlugs.length === 0) collSlugs = collectionStore.collections.map((c) => c.slug);
+		if (pq.collection && !collSlugs.includes(pq.collection)) collSlugs = [...collSlugs, pq.collection];
+		const collection: FilterSection = {
+			id: 'collection',
+			label: 'Type',
+			selected: pq.collection,
+			options: [
+				{ value: null, label: 'All types' },
+				...[...new Set(collSlugs)].filter(Boolean).map((slug) => ({
+					value: slug,
+					label: typeLabel(slug),
+					icon: typeIcon(slug),
+					count: facets?.collections?.[slug],
+				})),
+			],
+		};
+		// A typed status selects the row the request sends, matched by
+		// statusKey (`status:In-Progress` selects the stored `in-progress`).
+		// A value no row holds, or one that matches several, gets its own row.
+		let statuses = [...new Set(knownStatuses())].filter(Boolean);
+		const statusSelected = pq.status ? resolveStatus(pq.status, statuses) : null;
+		if (statusSelected !== null && !statuses.includes(statusSelected)) statuses = [...statuses, statusSelected];
+		const status: FilterSection = {
+			id: 'status',
+			label: 'Status',
+			selected: statusSelected,
+			options: [
+				{ value: null, label: 'Any status' },
+				...statuses.map((v) => ({
+					value: v,
+					label: statusLabel(v),
+					dot: statusColor(v),
+					count: facets?.statuses?.[v],
+				})),
+			],
+		};
+		return [workspace, collection, status];
+	}
+
+	/** A pick in the panel writes its token into the query and applies at once. */
+	function pickFilter(section: FilterSectionId, value: string | null) {
+		query = setToken(query, section, value === THIS_WORKSPACE ? 'here' : value);
+	}
+
+	function closeFilter() {
+		filterOpen = false;
+		void tick().then(() => filterBtnEl?.focus());
+	}
+
+	function panelHolds(target: EventTarget | null): boolean {
+		return target instanceof Node && !!document.getElementById(FILTER_PANEL_ID)?.contains(target);
+	}
+
+	function offlineText(n: number): string {
+		return `Offline — showing matches from ${n} loaded workspace${n === 1 ? '' : 's'}`;
 	}
 
 	function scrollSelectedIntoView() {
@@ -834,6 +1047,17 @@
 	}
 
 	async function handleKeydown(e: KeyboardEvent) {
+		// The Filter panel handles its own keys: arrows move within a list,
+		// and its Esc (already consumed) closes only the panel.
+		if (panelHolds(e.target)) return;
+		if (e.key === 'Escape' && e.defaultPrevented) return;
+		if (e.altKey && e.code === 'KeyF') {
+			// Alt+F / Option+F opens the Filter panel (matched on the key's
+			// position: Option+F types "ƒ" on a Mac).
+			e.preventDefault();
+			filterOpen = true;
+			return;
+		}
 		if (e.key === 'Escape') {
 			// Consumed here (TASK-2235): the route's window keydown handlers
 			// stand down for a defaultPrevented key. Without it they ran on
@@ -842,11 +1066,16 @@
 			// microtasks between listeners, so Svelte had already removed the
 			// palette before the route asked whether a dialog was open.
 			e.preventDefault();
+			// An open Filter panel takes the first Esc, whatever has focus.
+			if (filterOpen && topEscapePriority() === ESCAPE_PRIORITY.searchFilterPanel) {
+				runTopEscape(e);
+				return;
+			}
 			uiStore.closeSearch();
 		} else if (e.key === 'ArrowDown') {
 			e.preventDefault();
 			// From -1 ("nothing armed") this lands on 0, the first result, or
-			// the first recent search when the query is empty (TASK-2234).
+			// the first recent entry when the query is empty (TASK-2234).
 			selectedIdx = Math.min(selectedIdx + 1, navCount - 1);
 			scrollSelectedIntoView();
 		} else if (e.key === 'ArrowUp') {
@@ -857,85 +1086,90 @@
 			scrollSelectedIntoView();
 		} else if (e.key === 'Enter') {
 			e.preventDefault();
-			// Enter on a selected recent search runs it (TASK-2234, audit C45).
-			if (showingRecents) {
-				const recent = selectedIdx >= 0 ? recentSearches[selectedIdx] : undefined;
+			// Empty query: Enter opens the arrowed recently viewed item, or
+			// reruns the arrowed recent search (TASK-2234, audit C45).
+			if (emptyQuery) {
+				if (selectedIdx < 0) return;
+				if (selectedIdx < viewedRows.length) {
+					openRecentItem(viewedRows[selectedIdx]);
+					return;
+				}
+				const recent = searchRows[selectedIdx - viewedRows.length];
 				if (recent !== undefined) useRecentSearch(recent);
 				return;
 			}
-			// Go-to mode: a bare number (BUG-910) or a full `TASK-1345`-style
-			// ref (BUG-2128) + Enter jumps directly to that item — the search
-			// palette doubles as a quick "go to item" jump. See BUG-864 for
-			// why everything else requires an explicit arrow-selection.
-			const target = parseGoToTarget(query);
-			if (target) {
-				// Ref form must match prefix AND number (a typo'd prefix is a
-				// no-op, never a cross-collection jump); bare number matches
-				// any collection, as before.
-				const matches = (r: AugmentedSearchResult) =>
-					target.ref
-						? formatItemRef(r.item)?.toUpperCase() === target.ref
-						: r.item.item_number === target.num;
-				// Flush any pending debounced search so Enter feels instant
-				// even if the user beats the 200ms debounce.
-				clearTimeout(searchTimeout);
-				const typedAtEnter = query.trim();
-				let item = results.find(matches);
-				if (!item) {
-					loading = true;
-					try {
-						// Ref form probes the bare number (the query shape
-						// the item_number path has always relied on
-						// server-side) and filters by prefix client-side;
-						// bare-number form keeps its pre-existing behavior
-						// of searching exactly what was typed.
-						const resp = await api.search(
-							target.ref ? String(target.num) : typedAtEnter,
-							buildFilters(typedAtEnter, 0)
-						);
-						// Stale-query fence: if the user kept typing while
-						// the probe was in flight, discard it — don't
-						// navigate to (or render) a target they've moved
-						// past.
-						if (query.trim() !== typedAtEnter) return;
-						if (target.ref) {
-							// Probe only: on a miss, the displayed results
-							// must not be clobbered with a different
-							// query's result set (the palette still shows
-							// the typed ref, and loadMore() pages by the
-							// typed query).
-							item = (resp.results ?? []).find(matches);
-						} else {
-							results = resp.results ?? [];
-							total = resp.total ?? 0;
-							facets = resp.facets;
-							item = results.find(matches);
-						}
-					} catch {
-						// ignore — falls through to no-op below
-					} finally {
-						loading = false;
-					}
-				}
-				if (item) {
-					selectResult(item);
-				}
+			// An arrowed row is what Enter opens, number query or not
+			// (TASK-5099; BUG-864 for everything that is not a number).
+			if (selectedIdx >= 0 && flatResults[selectedIdx]) {
+				selectResult(flatResults[selectedIdx]);
 				return;
 			}
-			// BUG-864: for non-numeric queries, only navigate when the user
-			// has explicitly arrow-selected a result.
-			if (selectedIdx >= 0 && flatResults.length > 0 && flatResults[selectedIdx]) {
-				selectResult(flatResults[selectedIdx]);
+			// Go-to mode: a bare number (BUG-910) or a full `TASK-1345`-style
+			// ref (BUG-2128) + Enter jumps without arming — the number
+			// group's top row, the one the ↵ badge marks. See BUG-864 for
+			// why everything else requires an explicit arrow-selection.
+			const target = goTo;
+			if (!target) return;
+			// Ref form must match prefix AND number (a typo'd prefix is a
+			// no-op, never a cross-collection jump); bare number matches
+			// any collection, as before.
+			const matches = (r: AugmentedSearchResult) =>
+				target.ref
+					? formatItemRef(r.item)?.toUpperCase() === target.ref
+					: r.item.item_number === target.num;
+			// Flush any pending debounced search so Enter feels instant
+			// even if the user beats the 200ms debounce.
+			clearTimeout(searchTimeout);
+			const typedAtEnter = query.trim();
+			// The rows on screen answer the query only once its search has
+			// landed: while one is pending (a filter token was just added, say)
+			// they may sit outside the new filters, so look the target up
+			// fresh with the query as typed.
+			let item: AugmentedSearchResult | undefined = loading ? undefined : (numberRows[0] ?? results.find(matches));
+			if (!item) {
+				loading = true;
+				try {
+					const p = parseQuery(typedAtEnter);
+					// Ref form probes the bare number (the query shape the
+					// item_number path has always relied on server-side) and
+					// filters by prefix client-side; bare-number form
+					// searches what was typed, minus the filter tokens.
+					const resp = await api.search(
+						target.ref ? String(target.num) : p.text,
+						buildFilters(p, 0)
+					);
+					// Stale-query fence: if the user kept typing while
+					// the probe was in flight, discard it — don't
+					// navigate to (or render) a target they've moved
+					// past.
+					if (query.trim() !== typedAtEnter) return;
+					const rows = resp.results ?? [];
+					item = numberGroup(rows, target, recentItems)[0] ?? rows.find(matches);
+					if (!target.ref) {
+						// Probe only for the ref form: on a miss, the displayed
+						// results must not be clobbered with a different
+						// query's result set.
+						results = rows;
+						total = resp.total ?? 0;
+						facets = resp.facets;
+					}
+				} catch {
+					// ignore — falls through to no-op below
+				} finally {
+					loading = false;
+				}
+			}
+			if (item) {
+				selectResult(item);
 			}
 		}
 	}
 
 	function selectResult(r: AugmentedSearchResult) {
 		saveRecentSearch(query.trim());
-		// Local (cross-workspace) hits ship their source workspace on
-		// the result. Server hits don't — they implicitly came from the
-		// current workspace because `buildFilters` scopes the request.
-		// Resolve via fallback so both paths work. TASK-1365.
+		// Results carry their source workspace (server, TASK-3604; local,
+		// TASK-1365). An older server's rows do not: fall back to the
+		// current workspace.
 		const ws = r.workspace?.slug ?? workspaceStore.current?.slug;
 		const wsUsername =
 			r.workspace?.owner_username ?? workspaceStore.current?.owner_username;
@@ -946,9 +1180,17 @@
 		uiStore.closeSearch();
 	}
 
+	/** Open a recently viewed item: the same URL shape as a result row's. */
+	function openRecentItem(e: RecentItem) {
+		const id = e.ref || e.item_id;
+		if (e.ws && e.owner_username && e.collection_slug && id) {
+			goto(`/${e.owner_username}/${e.ws}/${e.collection_slug}/${id}`);
+		}
+		uiStore.closeSearch();
+	}
+
 	function useRecentSearch(q: string) {
-		// Assignment alone re-triggers the reactive search effect; the
-		// explicit doSearch() call is no longer needed.
+		// Assignment alone re-triggers the reactive search effect.
 		query = q;
 		requestAnimationFrame(() => inputEl?.focus());
 	}
@@ -970,8 +1212,23 @@
 		if (p === 'critical') return '\u{1F534}';
 		if (p === 'high') return '\u{1F7E0}';
 		if (p === 'medium') return '\u{1F7E1}';
-		if (p === 'low') return '\u26AA';
+		if (p === 'low') return '⚪';
 		return '';
+	}
+
+	/** A workspace's letter tile in the number group: a stable colour per slug. */
+	const TILE_COLOURS = [
+		'var(--accent-primary)',
+		'var(--accent-cyan)',
+		'var(--accent-green)',
+		'var(--accent-orange)',
+		'var(--accent-amber)',
+		'var(--status-blue)',
+	];
+	function tileColour(slug: string): string {
+		let h = 0;
+		for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+		return TILE_COLOURS[h % TILE_COLOURS.length];
 	}
 
 	// Recent searches persistence
@@ -1004,8 +1261,7 @@
 		}
 	}
 
-	function renderResultCard(r: AugmentedSearchResult, i: number): { ref: string | null; status: string | undefined; priority: string | undefined } {
-		void i;
+	function renderResultCard(r: AugmentedSearchResult): { ref: string | null; status: string | undefined; priority: string | undefined } {
 		// ASKED OF EACH RESULT'S OWN COLLECTION (BUG-3067). The palette searches
 		// across every collection, so the declared type of `status`/`priority` is
 		// a per-RESULT question — and reading them by name with no schema printed
@@ -1030,7 +1286,7 @@
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <!--
-	The snippet line of a result card, shared by the three result lists. A
+	The snippet line of a result card, shared by the result lists. A
 	comment match carries a source label after the text; screen readers hear
 	it as ", matched in comment" so it does not run into the snippet.
 -->
@@ -1047,27 +1303,58 @@
 	</div>
 {/snippet}
 
-{#snippet sortToggle()}
-	<div class="sort-toggle" role="group" aria-label="Sort results">
-		<button
-			type="button"
-			class="filter-chip sort-chip"
-			class:active={sortMode === 'relevance'}
-			aria-pressed={sortMode === 'relevance'}
-			onclick={() => { sortMode = 'relevance'; }}
-		>
-			Best match
-		</button>
-		<button
-			type="button"
-			class="filter-chip sort-chip"
-			class:active={sortMode === 'updated_at'}
-			aria-pressed={sortMode === 'updated_at'}
-			onclick={() => { sortMode = 'updated_at'; }}
-		>
-			Recent
-		</button>
-	</div>
+{#snippet statusPill(status: string)}
+	<span
+		class="result-status"
+		style="background: color-mix(in srgb, {statusColor(status)} 15%, transparent); color: color-mix(in srgb, {statusColor(status)} 55%, var(--text-primary));"
+	>
+		{status.replace(/_/g, ' ')}
+	</span>
+{/snippet}
+
+<!--
+	A result row: icon, ref, title, status, an inline `workspace · Type`
+	label (the workspace part hidden once `in:` is applied, DESIGN Q7), age.
+	On a phone the title takes the first line and the rest the second.
+-->
+{#snippet resultRow(r: AugmentedSearchResult, idx: number)}
+	{@const meta = renderResultCard(r)}
+	{@const collLabel = r.item.collection_name || r.item.collection_slug}
+	<button
+		class="result"
+		class:selected={idx === selectedIdx}
+		role="option"
+		id="cp-opt-{idx}"
+		aria-selected={idx === selectedIdx}
+		tabindex="-1"
+		onclick={() => selectResult(r)}
+	>
+		<div class="result-main">
+			<span class="result-icon">{r.item.collection_icon || '📦'}</span>
+			{#if meta.ref}
+				<span class="result-ref">{meta.ref}</span>
+			{/if}
+			<span class="result-title">{r.item.title}</span>
+			{#if meta.priority}
+				{@const dot = priorityDot(meta.priority)}
+				{#if dot}
+					<span class="result-priority" title={meta.priority}>{dot}</span>
+				{/if}
+			{/if}
+			{#if meta.status}
+				{@render statusPill(meta.status)}
+			{/if}
+			<span class="result-where" title={r.workspace ? `${r.workspace.owner_username}/${r.workspace.slug}` : undefined}
+				>{#if !pq.workspace}<span class="where-ws">{rowWorkspaceName(r)}</span>{#if collLabel}{' · '}{/if}{/if}{#if collLabel}<span class="where-type">{collLabel}</span>{/if}</span
+			>
+			{#if r.item.updated_at}
+				<span class="result-date">{relativeTime(r.item.updated_at)}</span>
+			{/if}
+		</div>
+		{#if r.snippet}
+			{@render snippetLine(r)}
+		{/if}
+	</button>
 {/snippet}
 
 {#if uiStore.searchOpen}
@@ -1078,301 +1365,218 @@
 			bind:this={paletteEl}
 			class="palette"
 			role="dialog"
-			aria-modal={dockedOverNav ? undefined : 'true'}
+			aria-modal="true"
 			aria-label="Search"
 			tabindex="-1"
 			onclick={(e) => e.stopPropagation()}
 			onkeydown={handleKeydown}
-			style:transform={dragY ? `translateY(${dragY}px)` : undefined}
-			style:transition={dragging ? 'none' : undefined}
 		>
-			<!--
-				Mobile grab handle (PLAN-1694) — matches the Workspace/You docked
-				sheets. Swipe down to dismiss; display:none on desktop.
-			-->
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div
-				class="cp-grip"
-				ontouchstart={gripStart}
-				ontouchmove={gripMove}
-				ontouchend={gripEnd}
-			>
-				<span class="cp-handle" aria-hidden="true"></span>
-			</div>
 			<!-- Search input -->
 			<div class="search-row">
-				<svg
-					class="search-icon"
-					width="16"
-					height="16"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="2"
-					><circle cx="11" cy="11" r="8" /><line
-						x1="21"
-						y1="21"
-						x2="16.65"
-						y2="16.65"
-					/></svg
-				>
-				<input
-					bind:this={inputEl}
-					bind:value={query}
-					placeholder="Search items, collections, docs..."
-					class="search-input"
-					role="combobox"
-					aria-label="Search"
-					aria-autocomplete="list"
-					aria-expanded={comboboxControls !== undefined}
-					aria-controls={comboboxControls}
-					aria-activedescendant={activeDescendant}
-				/>
-				{#if loading}
-					<span class="search-spinner"></span>
-				{/if}
-				<kbd class="search-hint">esc</kbd>
-				<!--
-					Mobile-only close button (TASK-1124). On mobile the palette
-					is a full-screen takeover so there's no overlay area to
-					tap-to-dismiss, and the `esc` hint is useless without a
-					keyboard. CSS hides this on desktop and hides .search-hint
-					on mobile so each surface gets the right affordance.
-				-->
+				<div class="search-field">
+					<svg
+						class="search-icon"
+						width="16"
+						height="16"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						aria-hidden="true"
+						><circle cx="11" cy="11" r="8" /><line
+							x1="21"
+							y1="21"
+							x2="16.65"
+							y2="16.65"
+						/></svg
+					>
+					<input
+						bind:this={inputEl}
+						bind:value={query}
+						placeholder="Search, or type a number…"
+						class="search-input"
+						role="combobox"
+						aria-label="Search"
+						aria-autocomplete="list"
+						aria-expanded={comboboxControls !== undefined}
+						aria-controls={comboboxControls}
+						aria-activedescendant={activeDescendant}
+						aria-describedby={enterHint ? ENTER_HINT_ID : undefined}
+					/>
+					{#if loading}
+						<span class="search-spinner"></span>
+					{/if}
+				</div>
 				<button
-					class="mobile-close"
-					onclick={() => uiStore.closeSearch()}
-					aria-label="Close search"
-					title="Close"
+					bind:this={filterBtnEl}
+					type="button"
+					class="filter-btn"
+					class:active={filterCount > 0}
+					aria-haspopup="dialog"
+					aria-expanded={filterOpen}
+					aria-controls={filterOpen ? FILTER_PANEL_ID : undefined}
+					aria-label={filterCount ? `Filter, ${filterCount} active` : 'Filter'}
+					title="Filter (Alt+F)"
+					onclick={() => (filterOpen = !filterOpen)}
 				>
-					<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-						<path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
-					</svg>
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"
+						><path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5z" /></svg
+					>
+					<span class="filter-btn-text">Filter</span>
+					{#if filterCount}<span class="filter-badge" aria-hidden="true">{filterCount}</span>{/if}
 				</button>
+				<kbd class="search-hint">esc</kbd>
+				<!-- Phone: the sheet fills the screen, so Cancel closes it. -->
+				<button type="button" class="cp-cancel" onclick={() => uiStore.closeSearch()}>Cancel</button>
 			</div>
+			{#if enterHint}<span id={ENTER_HINT_ID} class="sr-only">{enterHint}</span>{/if}
 
 			<!--
-				Search scope (TASK-3604; TASK-1365 before it). A persistent
-				choice whenever there is more than one workspace, not only when
-				another happens to be loaded: "All workspaces" asks the server,
-				which searches every workspace you can see, loaded or not.
+				Summary line (TASK-5099, DESIGN 1.5): a rendering of the parsed
+				filter tokens, each with a remover. Not chips: plain text and a
+				small ×. Replaced tokens are struck through and unknown ones say
+				why, so nothing typed silently disappears.
 			-->
-			{#if workspaceStore.workspaces.length > 1}
-				<div class="scope-row" role="group" aria-label="Search scope">
-					<button
-						class="scope-toggle"
-						class:active={!searchAllWorkspaces}
-						aria-pressed={!searchAllWorkspaces}
-						onclick={() => { if (searchAllWorkspaces) toggleAllWorkspaces(); }}
-					>
-						This workspace
-					</button>
-					<button
-						class="scope-toggle"
-						class:active={searchAllWorkspaces}
-						aria-pressed={searchAllWorkspaces}
-						onclick={() => { if (!searchAllWorkspaces) toggleAllWorkspaces(); }}
-					>
-						All workspaces ({workspaceStore.workspaces.length})
-					</button>
+			{#if summaryTokens.length}
+				<div class="summary" bind:this={summaryEl} role="group" aria-label="Active filters">
+					<span class="summary-label">Filtered:</span>
+					<div class="summary-parts">
+						{#each summaryTokens as t, i (t.start)}
+							<span class="summary-part" class:replaced={t.state === 'replaced'} class:unknown={t.state === 'unknown'}>
+								{#if t.state === 'replaced'}
+									<s>{t.raw}</s><span class="sr-only"> (replaced)</span>
+								{:else if t.state === 'unknown'}
+									<span class="summary-warn">{tokenWarning(t)}</span>
+								{:else}
+									{@const v = tokenView(t)}
+									{#if v.word}<span class="summary-word">{v.word}</span>{/if}
+									<strong>{v.value}</strong>
+								{/if}
+								<button type="button" class="summary-x" aria-label={removerName(t)} onclick={() => removeSummaryToken(i)}
+									><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
+										><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg
+									></button
+								>
+							</span>
+						{/each}
+					</div>
+					<button type="button" class="summary-clear" onclick={clearFilters}>Clear</button>
 				</div>
 			{/if}
 
-			<!--
-				Filter chips + sort toggle (TASK-4805). Surface in two cases:
-				  1. Server search returned facets (full chip vocabulary).
-				  2. Local path or scoped response with an active filter —
-				     show the active chip(s) alone so the user can see + clear them.
-			-->
-			{#if facets && hasFacetChips && query.trim()}
-				<div class="filters-row">
-					<div class="filter-chips">
-						{#if searchAllWorkspaces && facets.workspaces && Object.keys(facets.workspaces).length > 0}
-							{#each Object.entries(facets.workspaces) as [slug, count] (slug)}
-								<button
-									type="button"
-									class="filter-chip workspace-chip"
-									class:active={filterWorkspace === slug}
-									onclick={() => applyFilter('workspace', slug)}
-								>
-									<span class="chip-label workspace-chip-label">{workspaceChipLabel(slug, results)}</span>
-									<span class="chip-count">{count}</span>
-								</button>
-							{/each}
-						{:else if searchAllWorkspaces && filterWorkspace}
-							<button
-								type="button"
-								class="filter-chip workspace-chip active"
-								onclick={() => applyFilter('workspace', filterWorkspace!)}
-							>
-								<span class="chip-label workspace-chip-label">{workspaceChipLabel(filterWorkspace, results)}</span>
-							</button>
-						{/if}
-						{#if facets.collections && Object.keys(facets.collections).length > 0}
-							{#each Object.entries(facets.collections) as [slug, count] (slug)}
-								<button
-									type="button"
-									class="filter-chip"
-									class:active={filterCollection === slug}
-									onclick={() => applyFilter('collection', slug)}
-								>
-									<span class="chip-icon">{collectionChipIcon(slug)}</span>
-									<span class="chip-label">{collectionChipLabel(slug, results)}</span>
-									<span class="chip-count">{count}</span>
-								</button>
-							{/each}
-						{/if}
-						{#if facets.statuses && Object.keys(facets.statuses).length > 0}
-							{#each Object.entries(facets.statuses) as [status, count] (status)}
-								<button
-									type="button"
-									class="filter-chip status-chip"
-									class:active={filterStatus === status}
-									onclick={() => applyFilter('status', status)}
-								>
-									<span
-										class="chip-dot"
-										style="background: {statusColor(status)};"
-									></span>
-									<span class="chip-label">{status.replace(/_/g, ' ')}</span>
-									<span class="chip-count">{count}</span>
-								</button>
-							{/each}
-						{/if}
-					</div>
-					<div class="filters-actions">
-						{#if hasFilters}
-							<button type="button" class="clear-filters" onclick={clearFilters}>Clear filters</button>
-						{/if}
-						{@render sortToggle()}
-					</div>
-				</div>
-			{:else if hasFilters && query.trim()}
-				<div class="filters-row">
-					<div class="filter-chips">
-						{#if searchAllWorkspaces && filterWorkspace}
-							<button
-								type="button"
-								class="filter-chip workspace-chip active"
-								onclick={() => applyFilter('workspace', filterWorkspace!)}
-							>
-								<span class="chip-label workspace-chip-label">{workspaceChipLabel(filterWorkspace, results)}</span>
-							</button>
-						{/if}
-						{#if filterCollection}
-							<button
-								type="button"
-								class="filter-chip active"
-								onclick={() => applyFilter('collection', filterCollection!)}
-							>
-								<span class="chip-icon">{collectionChipIcon(filterCollection)}</span>
-								<span class="chip-label">{collectionChipLabel(filterCollection, results)}</span>
-							</button>
-						{/if}
-						{#if filterStatus}
-							<button
-								type="button"
-								class="filter-chip status-chip active"
-								onclick={() => applyFilter('status', filterStatus!)}
-							>
-								<span
-									class="chip-dot"
-									style="background: {statusColor(filterStatus)};"
-								></span>
-								<span class="chip-label">{filterStatus.replace(/_/g, ' ')}</span>
-							</button>
-						{/if}
-					</div>
-					<div class="filters-actions">
-						<button type="button" class="clear-filters" onclick={clearFilters}>Clear filters</button>
-						{@render sortToggle()}
-					</div>
-				</div>
+			{#if filterOpen}
+				<SearchFilterPanel
+					id={FILTER_PANEL_ID}
+					sections={panelSections}
+					{sortMode}
+					{total}
+					example={panelExample}
+					onpick={pickFilter}
+					onsort={(m) => (sortMode = m)}
+					onclear={clearFilters}
+					onclose={closeFilter}
+				/>
 			{/if}
 
-			<!-- Result count (and sort toggle header when chip row is hidden) -->
 			<div class="sr-only" aria-live="polite">{announcement}</div>
-			{#if query.trim() && (results.length > 0 || (!showChipRow && !searchFailed))}
-				<div class="result-count">
-					{#if results.length > 0}
-						<span aria-hidden="true">{total} result{total === 1 ? '' : 's'}</span>
-					{:else}
-						<span></span>
-					{/if}
-					{#if !showChipRow}
-						{@render sortToggle()}
-					{/if}
+
+			{#if offlineFrom}
+				<div class="offline-banner" role="status" aria-label="Offline">
+					<span>{offlineText(offlineFrom)}.</span>
+					<button class="search-retry-link" onclick={retrySearch}>Retry</button>
+				</div>
+			{/if}
+
+			{#if pq.text.trim() && results.length > 0 && !numberRows.length}
+				<div class="result-count" aria-hidden="true">
+					{total} result{total === 1 ? '' : 's'}{sortMode === 'updated_at' ? ' · newest first' : ''}
 				</div>
 			{/if}
 
 			<!-- Results -->
-			{#if results.length > 0 || contentResults.length > 0 || contentLoading}
+			{#if flatResults.length > 0 || contentLoading}
 				<div class="results">
-					{#if results.length > 0}
 					<div role="listbox" id={LISTBOX_ID} aria-label="Search results">
-						{#each results as r, i (r.item.id || r.item.slug)}
-							{@const meta = renderResultCard(r, i)}
-							{@const collLabel = r.item.collection_name || r.item.collection_slug}
-							{@const wsLabel = workspaceLabel(r, workspaceStore.current?.slug, searchAllWorkspaces)}
-							<button
-								class="result"
-								class:selected={i === selectedIdx}
-								role="option"
-								id="cp-opt-{i}"
-								aria-selected={i === selectedIdx}
-								tabindex="-1"
-								onclick={() => selectResult(r)}
-							>
-								<div class="result-main">
-									<span class="result-icon"
-										>{r.item.collection_icon || '📦'}</span
-									>
-									{#if meta.ref}
-										<span class="result-ref">{meta.ref}</span>
-									{/if}
-									<span class="result-title">{r.item.title}</span>
-									{#if meta.priority}
-										{@const dot = priorityDot(meta.priority)}
-										{#if dot}
-											<span class="result-priority" title={meta.priority}
-												>{dot}</span
-											>
-										{/if}
-									{/if}
-									{#if meta.status}
-										<span
-											class="result-status"
-											style="background: color-mix(in srgb, {statusColor(meta.status)} 15%, transparent); color: color-mix(in srgb, {statusColor(meta.status)} 55%, var(--text-primary));"
-										>
-											{meta.status.replace(/_/g, ' ')}
-										</span>
-									{/if}
-									{#if r.item.updated_at}
-										<span class="result-date"
-											>{relativeTime(r.item.updated_at)}</span
-										>
-									{/if}
+						{#if numberRows.length && goTo}
+							{@const heading = goTo.ref
+								? `${goTo.ref} in ${numberWorkspaces} workspace${numberWorkspaces === 1 ? '' : 's'}`
+								: `Items numbered ${goTo.num} · ${numberWorkspaces} workspace${numberWorkspaces === 1 ? '' : 's'}`}
+							<div class="result-group number-group" role="group" aria-label={heading}>
+								<div class="group-header" aria-hidden="true">
+									<span class="group-name">{heading}</span>
+									<span class="group-hint"><kbd>↵</kbd> opens the first</span>
 								</div>
-								{#if collLabel || wsLabel}
-									<div class="result-meta">
-										{#if collLabel}
-											<span class="result-collection">{collLabel}</span>
-										{/if}
-										{#if wsLabel}
-											<span
-												class="result-workspace"
-												title={r.workspace ? `${r.workspace.owner_username}/${r.workspace.slug}` : undefined}
-											>{wsLabel}</span>
-										{/if}
+								{#each numberRows as r, i (r.item.id || r.item.slug)}
+									{@const meta = renderResultCard(r)}
+									{@const wsName = rowWorkspaceName(r)}
+									{@const touch = touchLabel(r, recentItems)}
+									<button
+										class="result num-row"
+										class:selected={i === selectedIdx}
+										role="option"
+										id="cp-opt-{i}"
+										aria-selected={i === selectedIdx}
+										tabindex="-1"
+										onclick={() => selectResult(r)}
+									>
+										<div class="result-main">
+											<span class="ws-tile" style:background={tileColour(r.workspace?.slug ?? wsName)} aria-hidden="true"
+												>{wsName.charAt(0).toUpperCase()}</span
+											>
+											<span class="num-ws">{wsName}</span>
+											{#if meta.ref}<span class="result-ref">{meta.ref}</span>{/if}
+											<span class="result-title">{r.item.title}</span>
+											{#if meta.status}{@render statusPill(meta.status)}{/if}
+											{#if touch}<span class="num-touch">{touch.text}</span>{/if}
+											{#if i === 0}<kbd class="enter-badge" aria-hidden="true">↵</kbd>{/if}
+										</div>
+									</button>
+								{/each}
+							</div>
+						{/if}
+						{#if textRows.length}
+							<div
+								class="result-group"
+								class:text-group={numberRows.length > 0}
+								role="group"
+								aria-label={numberRows.length ? 'Text matches' : 'Results'}
+							>
+								{#if numberRows.length}
+									<div class="group-header" aria-hidden="true">
+										<span class="group-name">Text matches · {textRows.length}</span>
 									</div>
 								{/if}
-								{#if r.snippet}
-									{@render snippetLine(r)}
-								{/if}
-							</button>
-						{/each}
+								{#each textRows as r, i (r.item.id || r.item.slug)}
+									{@render resultRow(r, numberRows.length + i)}
+								{/each}
+							</div>
+						{/if}
+						<!--
+							"Matches in content" (TASK-2008). Supplementary server-FTS
+							hits that live in the rich-text body the local index can't
+							see. Deduped against the local results above, so this is
+							strictly additive. Loading spinner while the debounced
+							query is in flight; the section (and the surrounding
+							`.results` container) collapses to the honest "No results"
+							state if it resolves empty with no local hits.
+						-->
+						{#if contentLoading || contentResults.length > 0}
+							<div class="result-group content-group" role="group" aria-label="Matches in content">
+								<div class="group-header" aria-hidden="true">
+									<span class="group-icon">🔎</span>
+									<span class="group-name">Matches in content</span>
+									{#if contentLoading}
+										<span class="content-spinner"></span>
+									{:else}
+										<span class="group-count">{contentResults.length}</span>
+									{/if}
+								</div>
+								{#each contentResults as r, i (r.item.id || r.item.slug)}
+									{@render resultRow(r, results.length + i)}
+								{/each}
+							</div>
+						{/if}
 					</div>
-					{/if}
 
 					<!-- What the list covers (TASK-3604): a capped local list is not a
 					     total, and a server page is part of one. -->
@@ -1402,143 +1606,113 @@
 							<button class="search-retry-link" onclick={retrySearch}>Retry</button>
 						</div>
 					{/if}
-
-					<!--
-						"Matches in content" (TASK-2008). Supplementary server-FTS
-						hits that live in the rich-text body the local index can't
-						see. Deduped against the local results above, so this is
-						strictly additive. Loading spinner while the debounced
-						query is in flight; the section (and the surrounding
-						`.results` container) collapses to the honest "No results"
-						state if it resolves empty with no local hits.
-					-->
-					{#if contentLoading || contentResults.length > 0}
-						<div class="result-group content-group" role="listbox" id={CONTENT_LISTBOX_ID} aria-label="Matches in content">
-							<div class="group-header" aria-hidden="true">
-								<span class="group-icon">🔎</span>
-								<span class="group-name">Matches in content</span>
-								{#if searchAllWorkspaces}
-									<!--
-										The local list above can span every ready workspace,
-										but the content search is a single request scoped to
-										the current workspace — say so rather than imply it
-										covers all of them (TASK-2008).
-									-->
-									<span class="content-scope">current workspace</span>
-								{/if}
-								{#if contentLoading}
-									<span class="content-spinner" aria-label="Searching content"></span>
-								{:else}
-									<span class="group-count">{contentResults.length}</span>
-								{/if}
-							</div>
-							{#each contentResults as r, i (r.item.id || r.item.slug)}
-								{@const idx = results.length + i}
-								{@const meta = renderResultCard(r, idx)}
-								<button
-									class="result"
-									class:selected={idx === selectedIdx}
-									role="option"
-									id="cp-opt-{idx}"
-									aria-selected={idx === selectedIdx}
-									tabindex="-1"
-									onclick={() => selectResult(r)}
-								>
-									<div class="result-main">
-										<span class="result-icon">{r.item.collection_icon || '📦'}</span>
-										{#if meta.ref}
-											<span class="result-ref">{meta.ref}</span>
-										{/if}
-										<span class="result-title">{r.item.title}</span>
-										{#if meta.priority}
-											{@const dot = priorityDot(meta.priority)}
-											{#if dot}
-												<span class="result-priority" title={meta.priority}>{dot}</span>
-											{/if}
-										{/if}
-										{#if meta.status}
-											<span
-												class="result-status"
-												style="background: color-mix(in srgb, {statusColor(meta.status)} 15%, transparent); color: color-mix(in srgb, {statusColor(meta.status)} 55%, var(--text-primary));"
-											>
-												{meta.status.replace(/_/g, ' ')}
-											</span>
-										{/if}
-										{#if r.item.updated_at}
-											<span class="result-date">{relativeTime(r.item.updated_at)}</span>
-										{/if}
-									</div>
-									{#if r.snippet}
-										{@render snippetLine(r)}
-									{/if}
-								</button>
-							{/each}
-						</div>
-					{/if}
 				</div>
 			{:else if searchFailed && !loading}
 				<div class="no-results search-failed" role="alert">
 					<p>Search couldn't finish. Check your connection and try again.</p>
 					<button class="search-retry-btn" onclick={retrySearch}>Retry</button>
 				</div>
-			{:else if query.trim() && !loading && contentFailed}
+			{:else if !emptyQuery && !pq.text.trim()}
+				<!-- Filter tokens only: nothing is sent until there is text (DESIGN 1.2). -->
+				<div class="no-results">{filterHint}</div>
+			{:else if !emptyQuery && !loading && contentFailed}
 				<div class="no-results search-failed" role="alert">
-					<p>No title matches for "{query}", and item content couldn't be searched.</p>
+					<p>No title matches for "{pq.text}", and item content couldn't be searched.</p>
 					<button class="search-retry-btn" onclick={retrySearch}>Retry</button>
 				</div>
-			{:else if query.trim() && !loading}
-				<div class="no-results">No results for "{query}"</div>
-			{:else if !query.trim()}
-				<!-- Recent searches or tips -->
-				{#if recentSearches.length > 0}
-					<div class="recent-searches">
+			{:else if !emptyQuery && !loading}
+				{@const phrase = scopePhrase(pq)}
+				<div class="no-results">
+					<p>
+						No results for "{pq.text}"{#if phrase}{phrase.startsWith('in ') ? ' ' : ', '}{phrase}.{/if}
+					</p>
+					{#if filterCount}
+						<div class="no-results-actions">
+							{#if pq.workspace}
+								<button class="search-retry-btn" onclick={searchAllWorkspacesInstead}>Search all workspaces</button>
+							{/if}
+							<button class="search-retry-btn" onclick={clearFilters}>Clear filters</button>
+						</div>
+					{/if}
+				</div>
+			{:else if emptyQuery}
+				<!-- Recently viewed, recent searches, then the tip (DESIGN 1.3). -->
+				<div class="results recents">
+					{#if viewedRows.length}
 						<div class="recent-header">
-							<span class="recent-label">Recent searches</span>
-							<button class="clear-recent" onclick={clearRecentSearches}
-								>Clear recent</button
-							>
+							<span class="recent-label" id="cp-viewed-label">Recently viewed</span>
 						</div>
-						<div role="listbox" id={RECENTS_LISTBOX_ID} aria-label="Recent searches">
-						{#each recentSearches as recent, i (recent)}
-							<button
-								class="recent-item"
-								class:selected={i === selectedIdx}
-								role="option"
-								id="cp-recent-{i}"
-								aria-selected={i === selectedIdx}
-								tabindex="-1"
-								onclick={() => useRecentSearch(recent)}
-							>
-								<svg
-									width="14"
-									height="14"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									class="recent-icon"
+						<div role="listbox" id={VIEWED_LISTBOX_ID} aria-labelledby="cp-viewed-label">
+							{#each viewedRows as v, i (v.item_id)}
+								{@const wsName = v.ws_name || storeWorkspaceName(v.ws)}
+								{@const typeName = v.collection_name || v.collection_slug}
+								{@const viewed = `viewed ${relativeTime(v.viewed_at)}`}
+								<button
+									class="result recent-item viewed-item"
+									class:selected={i === selectedIdx}
+									role="option"
+									id="cp-viewed-{i}"
+									aria-selected={i === selectedIdx}
+									tabindex="-1"
+									onclick={() => openRecentItem(v)}
 								>
-									<polyline points="1 4 1 10 7 10" />
-									<path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-								</svg>
-								<span class="recent-text">{recent}</span>
-							</button>
-						{/each}
+									<div class="result-main">
+										<span class="result-icon" aria-hidden="true">{v.icon || '📦'}</span>
+										{#if v.ref}<span class="result-ref">{v.ref}</span>{/if}
+										<span class="result-title">{v.title}</span>
+										<span class="result-where"
+											><span class="where-ws">{wsName}</span>{#if typeName}{' · '}<span class="where-type">{typeName}</span>{/if}</span
+										>
+										<span class="result-date">{viewed}</span>
+									</div>
+								</button>
+							{/each}
 						</div>
-					</div>
-				{:else}
-					<div class="search-tips">
-						<span class="tip-label">Search titles, refs, and tags</span>
-						<span class="tip-example"
-							>Start a query with <code class="tip-code">body:</code> to search inside item content</span
-						>
-					</div>
-				{/if}
+					{/if}
+					{#if searchRows.length}
+						<div class="recent-header">
+							<span class="recent-label" id="cp-recents-label">Recent searches</span>
+							<button class="clear-recent" onclick={clearRecentSearches}>Clear</button>
+						</div>
+						<div role="listbox" id={RECENTS_LISTBOX_ID} aria-labelledby="cp-recents-label">
+							{#each searchRows as recent, i (recent)}
+								{@const idx = viewedRows.length + i}
+								<button
+									class="recent-item"
+									class:selected={idx === selectedIdx}
+									role="option"
+									id="cp-recent-{i}"
+									aria-selected={idx === selectedIdx}
+									tabindex="-1"
+									onclick={() => useRecentSearch(recent)}
+								>
+									<svg
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										class="recent-icon"
+										aria-hidden="true"
+									>
+										<polyline points="1 4 1 10 7 10" />
+										<path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+									</svg>
+									<span class="recent-text">{recent}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+					<p class="search-tip">
+						Type a number like <code>260</code> to jump. Narrow with <code>in:</code>
+						<code>is:</code> <code>status:</code>; start with <code>body:</code> to search inside content.
+					</p>
+				</div>
 			{/if}
 		</div>
 	</div>
 {/if}
-
 <style>
 	.overlay {
 		position: fixed;
@@ -1547,6 +1721,9 @@
 		z-index: 50;
 		display: flex;
 		justify-content: center;
+		/* Top-aligned, so the palette sizes to its content (up to max-height)
+		   instead of stretching to the cap under short results. */
+		align-items: flex-start;
 		padding-top: 12vh;
 	}
 	.palette:focus {
@@ -1564,10 +1741,6 @@
 		display: flex;
 		flex-direction: column;
 	}
-	/* Mobile-only grab handle; see the ≤768px block below. */
-	.cp-grip {
-		display: none;
-	}
 	.search-row {
 		display: flex;
 		align-items: center;
@@ -1576,12 +1749,24 @@
 		border-bottom: 1px solid var(--border);
 		flex-shrink: 0;
 	}
+	/* The row, not the bare input, shows focus: its bottom edge turns accent. */
+	.search-row:focus-within {
+		box-shadow: inset 0 -2px 0 var(--accent-blue);
+	}
+	.search-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		flex: 1;
+		min-width: 0;
+	}
 	.search-icon {
 		color: var(--text-muted);
 		flex-shrink: 0;
 	}
 	.search-input {
 		flex: 1;
+		min-width: 0;
 		/* Inline padding keeps the inset focus ring off the first glyph. */
 		padding: var(--space-4) var(--space-2);
 		background: transparent;
@@ -1593,12 +1778,13 @@
 		border: none;
 	}
 	/*
-		The app-wide field ring (app.css) sits 1px outside the box, so on this
-		borderless full-height input it stood taller than the header row and
-		crossed its bottom border (TASK-4520). Keep the ring, draw it inside.
+		The app-wide field ring (app.css) drew a box around the bare input,
+		inside the search row (TASK-4520, TASK-5099). The row carries the
+		focus state instead (.search-row:focus-within above; the field pill on
+		phone), so the input draws no ring of its own.
 	*/
 	.search-input:focus-visible {
-		outline-offset: -2px;
+		outline: none;
 	}
 	.search-spinner {
 		width: 16px;
@@ -1625,132 +1811,129 @@
 		flex-shrink: 0;
 	}
 
-	/* "All workspaces" scope toggle (TASK-1365) */
-	.scope-row {
-		display: flex;
-		align-items: center;
-		padding: var(--space-1) var(--space-3);
-		border-bottom: 1px solid var(--border);
-		flex-shrink: 0;
-	}
-	.scope-toggle {
+
+	/* Filter button (TASK-5099): opens the Filter panel; the badge counts the
+	   applied filters. */
+	.filter-btn {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		padding: 2px 8px;
+		gap: 6px;
+		padding: 4px 10px;
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		font-size: 0.75em;
-		color: var(--text-muted);
 		background: none;
-		border: 1px solid transparent;
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-	.scope-toggle:hover {
-		background: var(--bg-hover);
 		color: var(--text-secondary);
+		font-size: 0.85em;
+		cursor: pointer;
+		flex-shrink: 0;
+	}
+	.filter-btn:hover {
+		background: var(--bg-hover);
+		color: var(--text-primary);
 	}
 	/* Active text is the accent mixed with the theme's text colour, as the
-	   status pills do: plain accent on its own tint misses 4.5:1 at this
-	   size in both themes. */
-	.scope-toggle.active {
-		color: color-mix(in srgb, var(--accent-blue) 55%, var(--text-primary));
-		border-color: color-mix(in srgb, var(--accent-blue) 30%, transparent);
-		background: color-mix(in srgb, var(--accent-blue) 10%, transparent);
+	   status pills do: plain accent on its own tint misses 4.5:1. */
+	.filter-btn.active,
+	.filter-btn[aria-expanded='true'] {
+		border-color: color-mix(in srgb, var(--accent-primary) 50%, transparent);
+		background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
+		color: color-mix(in srgb, var(--accent-primary) 55%, var(--text-primary));
+	}
+	.filter-badge {
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		border-radius: 999px;
+		background: var(--accent-primary);
+		color: var(--text-on-accent);
+		font-size: 0.75em;
+		font-weight: 600;
+		line-height: 16px;
+		text-align: center;
+	}
+	.cp-cancel {
+		display: none;
 	}
 
-	/* Filter chips */
-	.filters-row {
+	/* Summary line (TASK-5099): the parsed filter tokens, each with a remover. */
+	.summary {
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		padding: var(--space-2) var(--space-3);
+		padding: var(--space-1) var(--space-4);
 		border-bottom: 1px solid var(--border);
+		font-size: 0.8em;
+		color: var(--text-muted);
 		flex-shrink: 0;
-		flex-wrap: wrap;
 	}
-	.filter-chips {
+	.summary-parts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-1);
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
 		flex: 1;
+		min-width: 0;
 	}
-	.filter-chip {
+	.summary-part {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 0.75em;
-		background: var(--bg-tertiary);
-		border: 1px solid var(--border);
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition: all 0.15s ease;
-	}
-	.filter-chip:hover {
-		background: var(--bg-hover);
-	}
-	.filter-chip.active {
-		background: color-mix(in srgb, var(--accent-blue) 20%, transparent);
-		border-color: var(--accent-blue);
-		color: color-mix(in srgb, var(--accent-blue) 55%, var(--text-primary));
-	}
-	.chip-icon {
-		font-size: 1em;
-	}
-	.chip-label {
-		text-transform: capitalize;
-	}
-	.workspace-chip-label {
-		text-transform: none;
-		max-width: 160px;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.chip-count {
+	.summary-part strong {
+		color: var(--text-primary);
+		font-weight: 600;
+	}
+	.summary-part.replaced s {
 		color: var(--text-muted);
-		font-size: 0.9em;
 	}
-	.chip-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		flex-shrink: 0;
+	.summary-warn {
+		color: color-mix(in srgb, var(--accent-amber) 70%, var(--text-primary));
 	}
-	.filters-actions {
+	.summary-x {
 		display: inline-flex;
 		align-items: center;
-		gap: var(--space-2);
-		margin-left: auto;
-		flex-shrink: 0;
-	}
-	.sort-toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		flex-shrink: 0;
-	}
-	.sort-chip {
-		font-size: 0.72em;
-		padding: 2px 7px;
-	}
-	.clear-filters {
-		font-size: 0.72em;
-		color: var(--text-muted);
-		background: none;
+		justify-content: center;
+		width: 24px;
+		height: 24px;
 		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--text-muted);
+		cursor: pointer;
+		padding: 0;
+	}
+	.summary-x:hover {
+		color: var(--text-primary);
+		background: var(--bg-hover);
+	}
+	.summary-clear {
+		border: none;
+		background: none;
+		color: var(--text-muted);
 		cursor: pointer;
 		padding: 2px 6px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-sm);
 		flex-shrink: 0;
+		font-size: 1em;
 	}
-	.clear-filters:hover {
+	.summary-clear:hover {
 		color: var(--text-primary);
 		background: var(--bg-hover);
 	}
 
+	/* Offline fallback (TASK-5099). */
+	.offline-banner {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-4);
+		border-bottom: 1px solid var(--border);
+		font-size: 0.8em;
+		color: color-mix(in srgb, var(--accent-amber) 70%, var(--text-primary));
+		background: color-mix(in srgb, var(--accent-amber) 8%, transparent);
+		flex-shrink: 0;
+	}
 	/* Result count */
 	.result-count {
 		display: flex;
@@ -1813,13 +1996,6 @@
 		animation: spin 0.6s linear infinite;
 		flex-shrink: 0;
 	}
-	.content-scope {
-		font-size: 0.9em;
-		font-weight: 400;
-		color: var(--text-muted);
-		text-transform: none;
-		letter-spacing: 0;
-	}
 
 	/* Result cards */
 	.result {
@@ -1872,37 +2048,6 @@
 		color: var(--text-muted);
 		flex-shrink: 0;
 		white-space: nowrap;
-	}
-	.result-meta {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin-top: 2px;
-		margin-left: 24px;
-		font-size: 0.72em;
-		line-height: 1.3;
-		color: var(--text-muted);
-		min-width: 0;
-	}
-	.result-collection {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-	.result-workspace {
-		display: inline-block;
-		max-width: min(220px, 100%);
-		padding: 0 6px;
-		border-radius: 999px;
-		background: var(--bg-tertiary);
-		border: 1px solid var(--border);
-		color: var(--text-secondary);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-		flex-shrink: 1;
 	}
 	.result-snippet {
 		font-size: 0.85em;
@@ -2012,35 +2157,8 @@
 		text-align: center;
 		color: var(--text-muted);
 	}
-	.search-tips {
-		padding: var(--space-4);
-		text-align: center;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-1);
-	}
-	.tip-label {
-		font-size: 0.8em;
-		color: var(--text-muted);
-	}
-	.tip-example {
-		font-size: 0.85em;
-		color: var(--text-secondary);
-	}
-	.tip-code {
-		font-family: var(--font-mono);
-		font-size: 0.9em;
-		background: var(--bg-tertiary);
-		border: 1px solid var(--border);
-		border-radius: 3px;
-		padding: 1px 5px;
-		color: var(--text-primary);
-	}
 
 	/* Recent searches */
-	.recent-searches {
-		padding: var(--space-2);
-	}
 	.recent-header {
 		display: flex;
 		align-items: center;
@@ -2094,127 +2212,184 @@
 	}
 
 	/*
-		Mobile-only close button (TASK-1124). Hidden on desktop where the
-		`esc` keyboard hint suffices; visible on mobile where there's no
-		keyboard and the full-screen palette has no overlay area to dismiss
-		via tap-outside. Sized to match the .mobile-hamburger / icon-button
-		vocabulary used elsewhere in the mobile chrome.
-	*/
-	.mobile-close {
-		display: none;
+
+	/* Inline `workspace · Type` label on a row (TASK-5099). */
+	.result-where {
+		font-size: 0.75em;
+		color: var(--text-muted);
+		flex-shrink: 1;
+		min-width: 0;
+		max-width: 40%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	/* Number group (TASK-5099): one row per workspace, the workspace leading. */
+	.group-hint {
+		font-weight: 400;
+		text-transform: none;
+		letter-spacing: 0;
+	}
+	.group-hint kbd,
+	.enter-badge {
+		font-family: var(--font-mono);
+		font-size: 0.9em;
+		padding: 0 5px;
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		background: var(--bg-tertiary);
+		color: var(--text-muted);
+	}
+	.text-group {
+		border-top: 1px solid var(--border);
+		margin-top: var(--space-2);
+		padding-top: var(--space-1);
+	}
+	.ws-tile {
+		width: 20px;
+		height: 20px;
+		border-radius: 5px;
+		color: var(--text-on-accent);
+		font-size: 0.72em;
+		font-weight: 700;
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-		background: none;
-		border: none;
-		cursor: pointer;
-		padding: 0;
 		flex-shrink: 0;
-		transition: color 0.15s, background 0.15s;
 	}
-	.mobile-close:hover {
+	.num-ws {
+		font-weight: 600;
+		width: 96px;
+		flex-shrink: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.num-touch {
+		font-size: 0.75em;
+		color: var(--text-muted);
+		flex-shrink: 0;
+		white-space: nowrap;
+	}
+
+	/* Empty state (TASK-5099). */
+	.search-tip {
+		margin: var(--space-3) var(--space-3) var(--space-2);
+		font-size: 0.8em;
+		color: var(--text-muted);
+	}
+	.search-tip code {
+		font-family: var(--font-mono);
+		font-size: 0.95em;
+		background: var(--bg-tertiary);
+		border: 1px solid var(--border);
+		border-radius: 3px;
+		padding: 0 4px;
 		color: var(--text-primary);
-		background: var(--bg-hover);
+	}
+	.no-results p {
+		margin: 0;
+	}
+	.no-results-actions {
+		display: flex;
+		justify-content: center;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
 	}
 
 	/*
-		Mobile UX overrides for the CommandPalette (IDEA-1121 / TASK-1124).
-		Desktop is byte-identical above this rule — every property here is
-		scoped to ≤768px (the same breakpoint uiStore.isMobile uses, so JS
-		layout decisions and CSS layout stay in sync).
+		Phone (<=768px, the breakpoint uiStore.isMobile uses), TASK-5099: a
+		full-screen sheet with the input at the TOP and a Cancel button, so
+		the on-screen keyboard rises below the input and `.results` is the
+		one scroll target. It covers the bottom nav (the overlay sits above
+		it). Rows are two lines: the title, then ref · workspace · Type ·
+		status · age, at least 56px tall. Desktop is unchanged above this.
 
-		Key changes:
-
-		• Full-screen takeover. The palette fills the viewport (no rounded
-		  corners, no shadow, no max-width / max-height) so the search input
-		  anchors at the very top. With the input at the top, the on-screen
-		  keyboard pops up from the bottom and the input never has to scroll
-		  to stay visible — eliminating the "things shift when keyboard
-		  appears" problem the centered desktop layout has on phones.
-
-		• 100dvh (dynamic viewport height) instead of 100vh. On iOS Safari
-		  15+ and modern Chrome, `dvh` shrinks when the on-screen keyboard
-		  is shown, so the palette is sized to the *visible* viewport above
-		  the keyboard rather than the full screen behind it. This is what
-		  actually makes the layout stop fighting the keyboard. Older
-		  browsers fall back to the standard viewport (treats as vh).
-
-		• 16px input font. Below 16px iOS Safari auto-zooms the page on
-		  focus, which is the root cause of a separate "everything jumps"
-		  jitter when tapping the input. Forcing 16px on mobile is the
-		  standard mobile-web fix.
-
-		• Hide the `esc` kbd hint, show the X close button. The hint is
-		  meaningless without a hardware keyboard; the X gives users a clear
-		  tap target since the full-screen palette leaves no overlay to
-		  tap-outside.
-	*/
-	/*
-		Mobile: dock the palette ABOVE the bottom nav as a sheet that matches
-		the Workspace/You docked sheets (PLAN-1694) — rounded top, grab handle,
-		a backdrop that stops above the nav (so the bar stays visible/tappable),
-		swipe-down / tap-out to dismiss. Replaces the previous full-screen
-		takeover. Desktop is byte-identical above this rule.
-
-		Keyboard handling is preserved: the input stays at the top of the sheet
-		and `.results` is the sole scroll target, so the on-screen keyboard
-		rises below the input. `min-height` keeps the input clear of the
-		keyboard even when the sheet is otherwise empty (just-opened state).
+		• 100dvh (dynamic viewport height): on iOS Safari 15+ and modern
+		  Chrome it shrinks when the keyboard is shown, so the sheet is
+		  sized to the visible viewport above the keyboard.
+		• 16px input font: below 16px iOS Safari zooms the page on focus.
 	*/
 	@media (max-width: 768px) {
 		.overlay {
 			padding-top: 0;
-			align-items: flex-end;
-			background: rgba(0, 0, 0, 0.45);
+			background: var(--bg-secondary);
 			overflow: hidden;
 			overscroll-behavior: contain;
-		}
-		/*
-			Only lift above the bottom nav when it's actually present (in a
-			workspace — BottomNav toggles body.has-bottom-nav). On the
-			non-workspace picker the sheet sits flush to the bottom.
-		*/
-		:global(body.has-bottom-nav) .overlay {
-			bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
 		}
 		.palette {
 			max-width: none;
 			width: 100%;
-			height: auto;
-			min-height: 58dvh;
-			max-height: 80dvh;
+			height: 100dvh;
+			max-height: none;
 			border: none;
-			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-			box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.45);
+			border-radius: 0;
+			box-shadow: none;
+			padding-top: env(safe-area-inset-top, 0px);
 		}
-		.cp-grip {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			padding: var(--space-2) 0;
-			flex-shrink: 0;
-			cursor: grab;
-			touch-action: none;
+		.search-row {
+			gap: var(--space-2);
+			padding: var(--space-2) var(--space-3);
 		}
-		.cp-handle {
-			width: 36px;
-			height: 4px;
-			border-radius: 999px;
-			background: var(--border);
+		.search-field {
+			gap: var(--space-2);
+			padding: 0 var(--space-3);
+			border-radius: var(--radius);
+			background: var(--bg-tertiary);
+		}
+		/* On phone the field pill shows focus; the row edge stays plain. */
+		.search-row:focus-within {
+			box-shadow: none;
+		}
+		.search-field:focus-within {
+			box-shadow: 0 0 0 2px var(--accent-blue);
 		}
 		.search-input {
 			/* iOS Safari skips its focus-zoom only when font-size ≥ 16px. */
 			font-size: 16px;
+			padding: var(--space-2) 0;
 		}
 		.search-hint {
 			display: none;
 		}
-		/* Dismiss via grab-handle swipe + tap-outside now — no X (matches sheets). */
-		.mobile-close {
+		.filter-btn {
+			position: relative;
+			width: 40px;
+			height: 40px;
+			justify-content: center;
+			padding: 0;
+		}
+		.filter-btn-text {
 			display: none;
+		}
+		.filter-badge {
+			position: absolute;
+			top: -6px;
+			right: -6px;
+		}
+		.cp-cancel {
+			display: block;
+			border: none;
+			background: none;
+			padding: var(--space-2) 0 var(--space-2) var(--space-1);
+			color: var(--accent-primary);
+			font-size: 1em;
+			cursor: pointer;
+			flex-shrink: 0;
+		}
+		/* One line that scrolls sideways rather than wrapping. */
+		.summary {
+			padding: var(--space-1) var(--space-3);
+		}
+		.summary-parts {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.summary-x {
+			width: 36px;
+			height: 36px;
 		}
 		.results {
 			flex: 1;
@@ -2222,11 +2397,63 @@
 			overscroll-behavior: contain;
 			-webkit-overflow-scrolling: touch;
 		}
-		.result-meta {
-			flex-wrap: wrap;
+		.result {
+			min-height: 56px;
 		}
-		.result-workspace {
-			max-width: 100%;
+		.result-main {
+			flex-wrap: wrap;
+			row-gap: 2px;
+		}
+		.result-title {
+			order: 1;
+			flex: 1 1 calc(100% - 32px);
+		}
+		.result-icon {
+			order: 0;
+		}
+		.result-ref,
+		.result-where,
+		.result-priority,
+		.result-status,
+		.result-date,
+		.num-ws,
+		.num-touch {
+			order: 2;
+		}
+		.result-ref {
+			margin-left: 28px;
+		}
+		.result-where {
+			max-width: none;
+		}
+		/* Number rows: the workspace leads the meta line, at the ref's size:
+		   "voi-rewards · TASK-260 · Open … viewed just now". */
+		.num-ws {
+			width: auto;
+			margin-left: 28px;
+			font-size: 0.75em;
+			font-weight: 500;
+			color: var(--text-secondary);
+		}
+		.num-ws::after {
+			content: ' ·';
+			color: var(--text-muted);
+		}
+		.num-row .result-ref {
+			margin-left: 0;
+		}
+		.num-row .result-ref::after {
+			content: ' ·';
+		}
+		.result-date,
+		.num-touch {
+			margin-left: auto;
+		}
+		.ws-tile {
+			order: 0;
+		}
+		.enter-badge {
+			display: none;
 		}
 	}
 	.sr-only {

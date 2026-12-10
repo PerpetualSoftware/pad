@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin } from './lib/collab-helpers';
+import { paletteInput } from './lib/palette';
 import { authJson } from './lib/attachment-viewer';
 import type { Page, APIRequestContext, Route } from '@playwright/test';
 import type { SuiteFixture } from './fixtures';
@@ -289,7 +290,7 @@ test.describe('stale body renders (BUG-3050 U3)', () => {
 		await browserLogin(page);
 		await page.route('**/api/v1/search?*', (r) => rewrite(r, (j) => markRows(j, [marked.id])));
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs`);
-		const input = page.getByPlaceholder('Search items, collections, docs...');
+		const input = paletteInput(page);
 		// The shortcut is bound once the app shell has loaded; press until the palette opens.
 		await expect(async () => {
 			if (!(await input.isVisible())) await page.keyboard.press('Control+k');

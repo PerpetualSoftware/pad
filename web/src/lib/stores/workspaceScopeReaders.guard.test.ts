@@ -48,6 +48,7 @@ const PERSISTENCE: Record<string, [number, string]> = {
 	'src/lib/chat/chatRecords.ts::.setItem(': [1, 'no workspace: chat drafts in sessionStorage, keyed by conversation'],
 	'src/lib/collab/wsProvider.svelte.ts::.setItem(': [1, 'no workspace: the collab replay cursor, keyed by item id'],
 	'src/lib/items/refusedRawDraft.ts::.setItem(': [2, 'no workspace: a refused raw draft, keyed by user and item id'],
+	'src/lib/stores/recentItems.svelte.ts::.setItem(': [1, 'scoped: recently viewed items, keyed by user; each entry names the item own workspace (the wsSlug prop), never the shell workspace'],
 	'src/lib/stores/ui.svelte.ts::.setItem(': [3, 'no workspace: the topbar open/closed preference'],
 	'src/lib/components/items/ItemDetail.svelte::localIndex.bootstrap(': [1, 'scoped: the local index for the wsSlug prop, which the home pane sets from item_in, the scope slug'],
 	'src/lib/components/items/ItemDetail.svelte::tabsStore.setRoute(': [1, 'scoped: repairs the stored last route of reqWsSlug (the wsSlug prop) only when it names this dead item; never records a visit'],

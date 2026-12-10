@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin, EDITOR_SELECTOR } from './lib/collab-helpers';
+import { paletteInput } from './lib/palette';
 import { authJson } from './lib/attachment-viewer';
 import type { APIRequestContext } from '@playwright/test';
 import type { SuiteFixture } from './fixtures';
@@ -66,7 +67,7 @@ test.describe('BUG-3583: inline HTML marks render in every reader', () => {
 		await create(fixture, request, title, BODY(w));
 		await browserLogin(page);
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs`);
-		const input = page.getByPlaceholder('Search items, collections, docs...');
+		const input = paletteInput(page);
 		await expect(async () => {
 			if (!(await input.isVisible())) await page.keyboard.press('Control+k');
 			await expect(input).toBeVisible({ timeout: 1_000 });

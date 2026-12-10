@@ -176,9 +176,29 @@ test('the command palette is a combobox a keyboard and a screen reader can use',
 		await page.keyboard.press('Control+k');
 		await expect(input).toBeFocused();
 		await expect(input).toHaveValue('');
-		const recents = page.locator(`[id="${await input.getAttribute('aria-controls')}"]`).getByRole('option');
+		// Two listboxes now: the recently viewed items, then the recent
+		// searches. aria-controls is an ID list naming both, in that order.
+		const palette = page.locator('.palette');
+		const viewedBox = palette.getByRole('listbox', { name: 'Recently viewed', exact: true });
+		const recentsBox = palette.getByRole('listbox', { name: 'Recent searches', exact: true });
+		await expect(viewedBox).toBeVisible();
+		await expect(recentsBox).toBeVisible();
+		const emptyControls = ((await input.getAttribute('aria-controls')) ?? '').split(/\s+/).filter(Boolean);
+		expect(emptyControls, 'the combobox controls both empty-state listboxes').toEqual([
+			(await viewedBox.getAttribute('id'))!,
+			(await recentsBox.getAttribute('id'))!
+		]);
+		const viewed = viewedBox.getByRole('option');
+		const recents = recentsBox.getByRole('option');
+		await expect(viewed.first(), 'the item just opened is recently viewed').toContainText(title!);
 		await expect(recents.first()).toContainText('Zephyr');
+
+		// The arrows walk the viewed rows first, then the recent searches.
 		await page.keyboard.press('ArrowDown');
+		await expect(viewed.first()).toHaveAttribute('aria-selected', 'true');
+		await expect(input).toHaveAttribute('aria-activedescendant', (await viewed.first().getAttribute('id'))!);
+		const viewedCount = await viewed.count();
+		for (let i = 0; i < viewedCount; i++) await page.keyboard.press('ArrowDown');
 		await expect(recents.first()).toHaveAttribute('aria-selected', 'true');
 		await expect(input).toHaveAttribute('aria-activedescendant', (await recents.first().getAttribute('id'))!);
 
