@@ -205,6 +205,13 @@ describe('openXlsx: cell values', () => {
 		expect(p.formulasWithoutValue).toBe(false);
 	});
 
+	it('sets formulasWithoutValue for a string-typed formula with no value element', async () => {
+		const p = await firstSheet({
+			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1" t="str"><f>""</f></c><c r="B1"><v>1</v></c></row>') }]
+		});
+		expect(p.formulasWithoutValue).toBe(true);
+	});
+
 	it('does not set formulasWithoutValue for a formula with a cached value, or a non-formula empty cell', async () => {
 		const cached = await firstSheet({
 			sheets: [{ name: 'S', xml: sheetXml('<row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1" t="str"><f>1</f><v>x</v></c></row>') }]
