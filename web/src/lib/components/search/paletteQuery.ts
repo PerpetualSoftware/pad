@@ -17,7 +17,10 @@
 //                 Lower-cased, as the shared parser does for `coll:`.
 //   is:archived   include archived rows (reserved; `coll:archived` reaches
 //                 a collection named "archived").
-//   status:<v>    one status value; case folded, `-` and spaces become `_`.
+//   status:<v>    one status value, kept as typed (trimmed). Stored values
+//                 keep their own form (`in-progress`) and the server compares
+//                 exactly, so the caller maps it onto a known stored value
+//                 with `resolveStatus` before sending it.
 //
 // Tokens match only as whole whitespace-separated words; prefixes are
 // case-insensitive (as `is:archived` and `coll:` are in the shared parser).
@@ -50,7 +53,7 @@ export interface PaletteToken {
 	end: number;
 	/**
 	 * The value: the typed workspace text (unquoted), the lower-cased
-	 * collection, the normalised status, or `archived`.
+	 * collection, the trimmed status as typed, or `archived`.
 	 */
 	value: string;
 	state: PaletteTokenState;
@@ -135,8 +138,26 @@ function scan(raw: string): Word[] {
 	return words;
 }
 
-function normaliseStatus(v: string): string {
-	return v.trim().toLowerCase().replace(/[-\s]+/g, '_');
+/**
+ * A status value's comparison key: case folded, and `-`, `_` and whitespace
+ * runs read as one separator ("In-Progress", "in_progress", "in progress"
+ * share a key). For comparison only; never send it.
+ */
+export function statusKey(v: string): string {
+	return v.trim().toLowerCase().replace(/[-_\s]+/g, '_');
+}
+
+/**
+ * The status value to send for a typed one: the one known stored value with
+ * the same `statusKey`, else the value as typed. When several known values
+ * share the key it is sent as typed, so an exact match among them still
+ * reaches its own rows.
+ */
+export function resolveStatus(typed: string, known: Iterable<string>): string {
+	const key = statusKey(typed);
+	const matches = [...new Set(known)].filter((v) => v && statusKey(v) === key);
+	if (matches.length === 1) return matches[0];
+	return typed;
 }
 
 type Resolution =
@@ -190,7 +211,7 @@ export function parsePaletteQuery(raw: string, ctx: PaletteQueryContext): Palett
 		const kind = kindOf(w.prefix, w.value);
 		let value = w.value;
 		if (kind === 'collection') value = value.trim().toLowerCase();
-		else if (kind === 'status') value = normaliseStatus(value);
+		else if (kind === 'status') value = value.trim();
 		else if (kind === 'archived') value = 'archived';
 		const token: PaletteToken = {
 			kind,

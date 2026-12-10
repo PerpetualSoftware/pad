@@ -13,7 +13,7 @@
 <script lang="ts">
 	import { untrack, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
+	import { api, isNetworkUnreachable } from '$lib/api/client';
 	import { uniqueBy } from '$lib/utils/unique';
 	import { statusColor } from '$lib/utils/fieldColors';
 	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
@@ -32,6 +32,7 @@
 		parsePaletteQuery,
 		removeToken,
 		removeTokenAt,
+		resolveStatus,
 		setToken,
 		statusLabel,
 		type PaletteQuery,
@@ -373,13 +374,20 @@
 		};
 	});
 
+	/** The stored status values the palette knows: the sticky list and the current facets. */
+	function knownStatuses(): string[] {
+		return [...stickyStatuses, ...Object.keys(facets?.statuses ?? {})];
+	}
+
 	// `p` is the query the caller parsed for its request, so the filters and
 	// the text it sends come from the same query, not from whatever the input
 	// holds when this runs (BUG-3709). Every filter comes from a token:
 	// `in:` the workspace (none means every workspace the caller may see,
 	// TASK-3604 / TASK-4805), `is:`/`coll:` the collection (BUG-3709),
 	// `status:` the status, `is:archived` include_archived (TASK-2864). An
-	// explicit wsSlug (the content search) scopes to it.
+	// explicit wsSlug (the content search) scopes to it. The server compares
+	// a status exactly, so the typed one is mapped onto the known stored value
+	// it names (`status:In-Progress` sends `in-progress`), else sent as typed.
 	function buildFilters(p: PaletteQuery, offset = 0, wsSlug?: string): SearchFilters {
 		const filters: SearchFilters = {
 			workspace: wsSlug ?? p.workspace ?? undefined,
@@ -387,7 +395,7 @@
 			offset
 		};
 		if (p.collection) filters.collection = p.collection;
-		if (p.status) filters.status = p.status;
+		if (p.status) filters.status = resolveStatus(p.status, knownStatuses());
 		if (p.includeArchived) filters.includeArchived = true;
 		if (sortMode === 'updated_at') filters.sort = 'updated_at';
 		return filters;
@@ -491,7 +499,15 @@
 			merged.push(...materializeLocalHits(ws, hits, target));
 		}
 		const sorted = sortLocalResults(merged, sortMode);
-		const status = p.status;
+		// Resolved as the server path resolves it, with the hits' own stored
+		// values as known values too (facets are server-only), then compared
+		// exactly, as the server compares.
+		const status = p.status
+			? resolveStatus(p.status, [
+					...knownStatuses(),
+					...sorted.map((r) => getFieldValue(r.item, 'status')).filter((v): v is string => typeof v === 'string'),
+				])
+			: null;
 		const filtered = status
 			? sorted.filter((r) => fieldMatches(getFieldValue(r.item, 'status'), status))
 			: sorted;
@@ -618,9 +634,13 @@
 					facets = resp.facets;
 					selectedIdx = -1;
 					rememberFacets(p, resp.facets);
-				} catch {
+				} catch (err) {
 					if (isSameDispatch()) {
-						if (!parsed.body && showOffline(p, text)) return;
+						// Only an unreachable server falls back to the local
+						// index. A server that answered with an error (400, 401,
+						// 403, 5xx) keeps the error state, so a refusal is not
+						// hidden behind local rows.
+						if (!parsed.body && isNetworkUnreachable(err) && showOffline(p, text)) return;
 						// The rows on screen belong to an earlier query; clearing
 						// them is right, but the empty list must not read as "No
 						// results" (TASK-3587).
@@ -978,15 +998,19 @@
 				})),
 			],
 		};
-		let statuses = [...stickyStatuses, ...Object.keys(facets?.statuses ?? {})];
-		if (pq.status && !statuses.includes(pq.status)) statuses = [...statuses, pq.status];
+		// A typed status selects the row the request sends, matched by
+		// statusKey (`status:In-Progress` selects the stored `in-progress`).
+		// A value no row holds, or one that matches several, gets its own row.
+		let statuses = [...new Set(knownStatuses())].filter(Boolean);
+		const statusSelected = pq.status ? resolveStatus(pq.status, statuses) : null;
+		if (statusSelected !== null && !statuses.includes(statusSelected)) statuses = [...statuses, statusSelected];
 		const status: FilterSection = {
 			id: 'status',
 			label: 'Status',
-			selected: pq.status,
+			selected: statusSelected,
 			options: [
 				{ value: null, label: 'Any status' },
-				...[...new Set(statuses)].filter(Boolean).map((v) => ({
+				...statuses.map((v) => ({
 					value: v,
 					label: statusLabel(v),
 					dot: statusColor(v),

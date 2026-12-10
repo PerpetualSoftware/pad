@@ -7,9 +7,15 @@ import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
 
 const state = vi.hoisted(() => ({ ready: true, localHits: [] as { id: string; score: number }[] }));
 
-vi.mock('$lib/api/client', () => ({
-	api: { search: vi.fn() },
-}));
+vi.mock('$lib/api/client', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/api/client')>();
+	return {
+		api: { search: vi.fn() },
+		PadApiError: real.PadApiError,
+		isNetworkUnreachable: real.isNetworkUnreachable,
+		networkUnreachableError: real.networkUnreachableError,
+	};
+});
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
 	workspaceStore: { current: { slug: 'ws', owner_username: 'u' }, workspaces: [] },
@@ -21,7 +27,11 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		findByIdOrSlug: (_ws: string, id: string) =>
 			id === 'local-1'
 				? { id: 'local-1', slug: 'pelican-plan', title: 'Pelican plan', collection_slug: 'docs', fields: '{}', updated_at: '2026-10-01T00:00:00Z' }
-				: null,
+				: id === 'local-wip'
+					? { id: 'local-wip', slug: 'pelican-wip', title: 'Pelican wip', collection_slug: 'tasks', fields: '{"status":"in-progress"}', updated_at: '2026-10-02T00:00:00Z' }
+					: id === 'local-open'
+						? { id: 'local-open', slug: 'pelican-open', title: 'Pelican open', collection_slug: 'tasks', fields: '{"status":"open"}', updated_at: '2026-10-03T00:00:00Z' }
+						: null,
 	},
 }));
 vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
@@ -33,7 +43,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 }));
 vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
 
-import { api } from '$lib/api/client';
+import { api, networkUnreachableError, PadApiError } from '$lib/api/client';
 import CommandPalette from './CommandPalette.svelte';
 
 const hit = {
@@ -121,7 +131,7 @@ describe('CommandPalette: a failed search is not "No results" (TASK-3587)', () =
 	// under an Offline banner, with Retry, instead of an error.
 	it('server search fails with a loaded index: local matches under an Offline banner; Retry asks the server again', async () => {
 		state.localHits = [{ id: 'local-1', score: 1 }];
-		vi.mocked(api.search).mockRejectedValueOnce(new Error('network'));
+		vi.mocked(api.search).mockRejectedValueOnce(networkUnreachableError(true));
 		const view = await typeAndSettle('pelican');
 		const banner = view.getByRole('status', { name: 'Offline' });
 		expect(banner.textContent).toContain('Offline — showing matches from 1 loaded workspace');
@@ -136,6 +146,23 @@ describe('CommandPalette: a failed search is not "No results" (TASK-3587)', () =
 		expect(view.queryByRole('status', { name: 'Offline' })).toBeNull();
 		expect(view.getByText('Pelican notes')).toBeTruthy();
 	});
+
+	// Only an unreachable server takes the Offline fallback. A server that
+	// answered with an error (a 403 token_workspace_pinned, a 500) keeps the
+	// TASK-3587 error state: local rows would hide a real refusal.
+	for (const [label, err] of [
+		['403 token_workspace_pinned', () => new PadApiError({ code: 'token_workspace_pinned', message: 'pinned' })],
+		['500 internal_error', () => new PadApiError({ code: 'internal_error', message: 'boom' })],
+	] as const) {
+		it(`a ${label} with a loaded index: the error state, no Offline banner, no local rows`, async () => {
+			state.localHits = [{ id: 'local-1', score: 1 }];
+			vi.mocked(api.search).mockRejectedValueOnce(err());
+			const view = await typeAndSettle('pelican');
+			expect(view.getByRole('alert').textContent).toContain("Search couldn't finish");
+			expect(view.queryByRole('status', { name: 'Offline' })).toBeNull();
+			expect(view.queryByText('Pelican plan')).toBeNull();
+		});
+	}
 
 	// TASK-3599 (retro of #2063): a page that fails after the query moved on
 	// belongs to the old query; the new one must not say more could not load.
@@ -237,4 +264,29 @@ describe('CommandPalette comment matches', () => {
 		expect(within(server).getByTestId('match-marker').textContent).toContain('in comment');
 		expect(view.getAllByTestId('match-marker')).toHaveLength(1);
 	});
+});
+
+describe('CommandPalette local status filter matches the stored value', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.mocked(api.search).mockReset();
+		vi.mocked(api.search).mockResolvedValue({ results: [], total: 0, limit: 20, offset: 0 } as never);
+		state.ready = true;
+		state.localHits = [
+			{ id: 'local-wip', score: 2 },
+			{ id: 'local-open', score: 1 },
+		];
+	});
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	for (const typed of ['in-progress', 'In-Progress']) {
+		it(`in:here status:${typed} finds the local in-progress row and not the open one`, async () => {
+			const view = await typeAndSettle(`in:here pelican status:${typed}`);
+			expect(view.getByText('Pelican wip')).toBeTruthy();
+			expect(view.queryByText('Pelican open')).toBeNull();
+		});
+	}
 });

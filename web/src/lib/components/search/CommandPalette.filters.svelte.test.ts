@@ -272,6 +272,49 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 		expect(within(status).getByRole('radio', { name: /^Open/ }).getAttribute('aria-checked')).toBe('true');
 	});
 
+	// Stored statuses keep their own form and the server compares exactly,
+	// so the palette sends the stored value, never a normalised one.
+	const hyphenated = {
+		...faceted,
+		results: [hit('a1', 'alpha', 'Alpha'), hit('b1', 'beta', 'Beta', 'bugs', 'in-progress')],
+		facets: { ...faceted.facets, statuses: { open: 1, 'in-progress': 1 } },
+	};
+
+	it('picking an in-progress facet writes status:in-progress and sends status=in-progress', async () => {
+		vi.mocked(api.search).mockResolvedValue(hyphenated as never);
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		const panel = await openPanel(view);
+		await fireEvent.click(within(panel).getByRole('radio', { name: /^In progress/ }));
+		await vi.advanceTimersByTimeAsync(500);
+		expect((view.getByRole('combobox') as HTMLInputElement).value).toBe('deploy status:in-progress');
+		expect(calls().at(-1)![1].status).toBe('in-progress');
+		const status = within(view.getByRole('dialog', { name: 'Filter results' })).getByRole('radiogroup', { name: 'Status' });
+		expect(within(status).getByRole('radio', { name: /^In progress/ }).getAttribute('aria-checked')).toBe('true');
+	});
+
+	it('typed status:In-Progress sends the known stored in-progress, and the panel shows it selected', async () => {
+		vi.mocked(api.search).mockResolvedValue(hyphenated as never);
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		await typeAndSettle(view, 'deploy status:In-Progress');
+		expect(calls().at(-1)![1].status).toBe('in-progress');
+		const summary = view.getByRole('group', { name: 'Active filters' });
+		expect(within(summary).getByRole('button', { name: 'Remove filter: status In progress' })).toBeTruthy();
+		const panel = await openPanel(view);
+		const status = within(panel).getByRole('radiogroup', { name: 'Status' });
+		const checked = within(status).getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true');
+		expect(checked).toHaveLength(1);
+		expect(checked[0].textContent).toMatch(/In progress/);
+	});
+
+	it('a typed status with no facets known is sent as typed', async () => {
+		vi.mocked(api.search).mockResolvedValue({ results: [], total: 0, limit: 20, offset: 0 } as never);
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy status:open');
+		expect(calls().at(-1)![1].status).toBe('open');
+	});
+
 	it('the row label names the workspace and type, and drops the workspace once in: is applied', async () => {
 		const view = render(CommandPalette);
 		await typeAndSettle(view, 'deploy');

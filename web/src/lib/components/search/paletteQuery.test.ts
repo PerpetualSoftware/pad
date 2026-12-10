@@ -4,7 +4,9 @@ import {
 	parsePaletteQuery,
 	removeToken,
 	removeTokenAt,
+	resolveStatus,
 	setToken,
+	statusKey,
 	statusLabel,
 	type PaletteQueryContext,
 } from './paletteQuery';
@@ -138,9 +140,14 @@ describe('parsePaletteQuery: is: / coll: / status:', () => {
 		expect(q.collection).toBe('archived');
 	});
 
-	it('folds the status value case and maps - and space to _', () => {
-		expect(parsePaletteQuery('status:In-Progress', ctx).status).toBe('in_progress');
-		expect(parsePaletteQuery('status:"in progress"', ctx).status).toBe('in_progress');
+	// Stored statuses keep their own form (the Tasks template stores
+	// `in-progress`) and the server compares exactly, so the parser keeps the
+	// value as typed; `resolveStatus` maps it onto a known stored value.
+	it('keeps the status value as typed: trimmed, case and separators kept', () => {
+		expect(parsePaletteQuery('status:In-Progress', ctx).status).toBe('In-Progress');
+		expect(parsePaletteQuery('status:in-progress', ctx).status).toBe('in-progress');
+		expect(parsePaletteQuery('status:"in progress"', ctx).status).toBe('in progress');
+		expect(parsePaletteQuery('status:" open "', ctx).status).toBe('open');
 		expect(parsePaletteQuery('status:open', ctx).status).toBe('open');
 	});
 
@@ -255,6 +262,35 @@ describe('setToken', () => {
 
 	it('null removes', () => {
 		expect(setToken('login in:pad status:open', 'workspace', null)).toBe('login status:open');
+	});
+});
+
+describe('statusKey', () => {
+	it('folds case and treats -, _ and whitespace as one separator', () => {
+		expect(statusKey('In-Progress')).toBe(statusKey('in_progress'));
+		expect(statusKey('in progress')).toBe(statusKey('IN-PROGRESS'));
+		expect(statusKey('in - progress')).toBe(statusKey('in_progress'));
+		expect(statusKey('  open ')).toBe(statusKey('Open'));
+		expect(statusKey('in-progress')).not.toBe(statusKey('inprogress'));
+		expect(statusKey('open')).not.toBe(statusKey('opened'));
+	});
+});
+
+describe('resolveStatus', () => {
+	it('a unique match by statusKey gives the stored value', () => {
+		expect(resolveStatus('In-Progress', ['open', 'in-progress', 'done'])).toBe('in-progress');
+		expect(resolveStatus('in progress', ['open', 'in-progress'])).toBe('in-progress');
+		expect(resolveStatus('in-progress', ['in-progress', 'in-progress'])).toBe('in-progress');
+	});
+
+	it('no known values, no match, or an ambiguous match: the value as typed', () => {
+		expect(resolveStatus('open', [])).toBe('open');
+		expect(resolveStatus('Blocked', ['open', 'done'])).toBe('Blocked');
+		expect(resolveStatus('In-Progress', ['in-progress', 'in_progress'])).toBe('In-Progress');
+	});
+
+	it('an ambiguous match that includes the typed value exactly keeps it', () => {
+		expect(resolveStatus('in_progress', ['in-progress', 'in_progress'])).toBe('in_progress');
 	});
 });
 
