@@ -124,6 +124,9 @@ func TestDeleteAccountAtomic_FullyPopulatedUser(t *testing.T) {
 	}
 
 	// Item star (cascade), MCP audit row, OAuth connection.
+	if err := s.RecordRecentItems(u.ID, []RecentItemView{{ItemID: item1.ID, ViewedAt: time.Now()}}); err != nil {
+		t.Fatalf("record recent item: %v", err)
+	}
 	if err := s.StarItem(u.ID, item1.ID); err != nil {
 		t.Fatalf("star item: %v", err)
 	}
@@ -225,6 +228,7 @@ func TestDeleteAccountAtomic_FullyPopulatedUser(t *testing.T) {
 		{"mcp_audit_log", `SELECT COUNT(*) FROM mcp_audit_log WHERE user_id = ?`},
 		{"oauth_connections", `SELECT COUNT(*) FROM oauth_connections WHERE user_id = ?`},
 		{"item_stars (cascade)", `SELECT COUNT(*) FROM item_stars WHERE user_id = ?`},
+		{"user_recent_items (cascade)", `SELECT COUNT(*) FROM user_recent_items WHERE user_id = ?`},
 	} {
 		if got := count(c.query, u.ID); got != 0 {
 			t.Errorf("%s: expected 0 rows for deleted user, got %d", c.what, got)

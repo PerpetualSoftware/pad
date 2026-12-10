@@ -162,6 +162,8 @@ var migratedRefusalTables = []string{
 	"attachments",
 	"item_stars",
 	"watches",
+	// A person's recently viewed items (TASK-5110), the same class as item_stars.
+	"user_recent_items",
 	// A person's needs-you dismissals and deferrals (TASK-3918), the same
 	// class as item_stars: per-user workspace state the bundle does not carry.
 	"item_needs_snoozes",
