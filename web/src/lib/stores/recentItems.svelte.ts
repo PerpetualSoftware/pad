@@ -133,8 +133,12 @@ const currentUserId = (): string => authStore.userId ?? '';
 class RecentItemsStore {
 	#items = $state<RecentItem[]>([]);
 	#writes = $state<Record<string, number>>({});
-	/** The user the in-memory list belongs to; null before the first sync. */
-	#owner: string | null = null;
+	/**
+	 * The user the in-memory list belongs to; null before the first sync.
+	 * Reactive: a list read before the first sync reads storage directly,
+	 * and must re-run when a record makes the in-memory list the source.
+	 */
+	#owner = $state<string | null>(null);
 
 	constructor() {
 		authStore.onIdentityChange((previousUserId) => {

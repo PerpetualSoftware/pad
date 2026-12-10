@@ -214,3 +214,16 @@ describe('recentItems', () => {
 		expect(mod.recentItems.writtenAt('bad')).toBeNull();
 	});
 });
+
+describe('reactivity before the first record', () => {
+	it('a list read before any view picks up the first recordView', async () => {
+		const { mod } = await load();
+		const { watch } = await import('./recentItemsWatch.testhelper.svelte');
+		const w = watch(() => mod.recentItems.items.map((e) => e.item_id));
+		expect(w.values.at(-1)).toEqual([]);
+		mod.recentItems.recordView(entry('1'));
+		w.flush();
+		expect(w.values.at(-1)).toEqual(['1']);
+		w.stop();
+	});
+});
