@@ -1190,11 +1190,13 @@ async function requestAttempt<T>(
 				throw new PadApiError(body.error);
 			}
 		}
+		// A background request leaves the redirect to the next request the
+		// user makes (TASK-5110).
+		if (background) throw new PadApiError({ code: 'unauthorized', message: 'Authentication required' });
 		// Redirect to login page (avoid infinite loop), preserving the
 		// current location as a return-to target so a genuine session
-		// expiry doesn't strand the user wherever they were. A background
-		// request leaves that to the next request the user makes.
-		if (!background && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+		// expiry doesn't strand the user wherever they were.
+		if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
 			redirectToLogin(loginReturnHref());
 		}
 		throw new PadApiError({ code: 'unauthorized', message: 'Authentication required' });
