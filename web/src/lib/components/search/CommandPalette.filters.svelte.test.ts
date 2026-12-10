@@ -382,6 +382,23 @@ describe('CommandPalette "Not done" filter (TASK-5111)', () => {
 		expect(calls().at(-1)![1].nonTerminal).toBeUndefined();
 	});
 
+	// A checked box draws a tick, so it does not read as a third radio style.
+	it('checked draws a check mark; unchecked draws none', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		let panel = await openPanel(view);
+		let box = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(box.querySelector('.fp-check .fp-tick')).toBeNull();
+		await fireEvent.click(box);
+		await vi.advanceTimersByTimeAsync(500);
+		panel = view.getByRole('dialog', { name: 'Filter results' });
+		box = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(box.getAttribute('aria-checked')).toBe('true');
+		const tick = box.querySelector('.fp-check svg.fp-tick');
+		expect(tick).not.toBeNull();
+		expect(tick!.getAttribute('aria-hidden')).toBe('true');
+	});
+
 	it('Not done and a status combine: picking a status keeps is:open', async () => {
 		const view = render(CommandPalette);
 		await typeAndSettle(view, 'deploy is:open');

@@ -132,7 +132,13 @@
 						aria-checked={nonTerminal}
 						onclick={ontoggleopen}
 					>
-						<span class="fp-check" aria-hidden="true"></span>
+						<span class="fp-check" aria-hidden="true">
+						{#if nonTerminal}
+							<svg class="fp-tick" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+								<path d="M2.5 6.2 5 8.6 9.5 3.6" />
+							</svg>
+						{/if}
+					</span>
 						<span class="fp-label">Not done</span>
 					</button>
 				{/if}
@@ -262,11 +268,22 @@
 		border: 1.5px solid var(--border-strong);
 		flex-shrink: 0;
 		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 	}
 	.fp-toggle.checked .fp-check {
 		border-color: var(--accent-primary);
 		background: var(--accent-primary);
-		box-shadow: inset 0 0 0 2px var(--bg-tertiary);
+	}
+	.fp-tick {
+		width: 100%;
+		height: 100%;
+		fill: none;
+		stroke: var(--text-on-accent);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.fp-toggle {
 		margin-bottom: var(--space-1);
@@ -416,9 +433,6 @@
 		.fp-check {
 			width: 18px;
 			height: 18px;
-		}
-		.fp-toggle.checked .fp-check {
-			box-shadow: inset 0 0 0 3px var(--bg-secondary);
 		}
 		.fp-more {
 			min-height: 44px;
