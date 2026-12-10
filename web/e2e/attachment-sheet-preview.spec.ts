@@ -130,7 +130,7 @@ test.describe('attachment viewer — spreadsheet preview (TASK-4076), desktop', 
 		// The very hidden sheet and the chart sheet are omitted, and the disclosure counts both.
 		await expect(page.locator(ARM)).toContainText("2 sheets aren't shown (very hidden or chart sheets).");
 		await expect(page.locator(ARM)).toContainText("Numbers are shown as stored, without the workbook's number formatting.");
-		await expect(page.locator(ARM)).toContainText('Formulas show their last saved values.');
+		await expect(page.locator(ARM)).toContainText('Formulas show their last saved values. Formulas with no saved value are shown empty.');
 		await expect(page.locator(VIEWER_FALLBACK)).toHaveCount(0);
 
 		await page.locator(PICKER).selectOption({ label: 'Archive (hidden)' });

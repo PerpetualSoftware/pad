@@ -297,7 +297,7 @@ async function readWorksheet(
 	let inSheetData = false;
 	let row = -1;
 	let column = -1;
-	let cell: { row: number; column: number; type: string; style: number } | null = null;
+	let cell: { row: number; column: number; type: string; style: number; hasFormula: boolean } | null = null;
 	/** Inside <f>: nothing there is ever collected. */
 	let formula = 0;
 	let phonetic = 0;
@@ -331,6 +331,7 @@ async function readWorksheet(
 				else if (!PLAIN_FORMAT_IDS.has(id)) grid.customFormats = true;
 			}
 		}
+		if (c.hasFormula && text === '') grid.formulasWithoutValue = true;
 		grid.setCell(c.row, c.column, text);
 	}
 
@@ -342,7 +343,10 @@ async function readWorksheet(
 			}
 			if (formula > 0 || name === 'f') {
 				// Seen, never read: the flag is all the preview learns from a formula.
-				if (name === 'f' && cell) grid.hasFormulas = true;
+				if (name === 'f' && cell) {
+					grid.hasFormulas = true;
+					cell.hasFormula = true;
+				}
 				formula++;
 				return;
 			}
@@ -362,7 +366,7 @@ async function readWorksheet(
 				}
 				if (column >= MAX_SHEET_COLUMNS) malformed();
 				const s = Number(attrLocal(attrs, 's') ?? '0');
-				cell = { row, column, type: attrLocal(attrs, 't') ?? 'n', style: Number.isInteger(s) && s >= 0 ? s : 0 };
+				cell = { row, column, type: attrLocal(attrs, 't') ?? 'n', style: Number.isInteger(s) && s >= 0 ? s : 0, hasFormula: false };
 				value.reset();
 				inlineText.reset();
 			} else if (!cell) {

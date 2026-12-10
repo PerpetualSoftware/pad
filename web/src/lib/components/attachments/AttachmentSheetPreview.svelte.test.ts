@@ -24,7 +24,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 function sheetPreview(over: Partial<SheetPreview> = {}): SheetPreview {
 	const rows = over.rows ?? [['h'], ['v']];
-	return { rows, totalRows: rows.length, totalColumns: rows[0]?.length ?? 0, error: null, customFormats: false, hasFormulas: false, ...over };
+	return { rows, totalRows: rows.length, totalColumns: rows[0]?.length ?? 0, error: null, customFormats: false, hasFormulas: false, formulasWithoutValue: false, ...over };
 }
 
 function book(sheets: SheetEntry[], previews: (SheetPreview | Error | Promise<SheetPreview>)[], over: Partial<SheetBook> = {}) {
@@ -231,6 +231,23 @@ describe('AttachmentSheetPreview', () => {
 			expect(text()).toContain(FORMULAS);
 			await pick(1);
 			expect(text()).not.toContain(FORMULAS);
+		});
+
+		it('formulas with no saved value: the longer note, only while the sheet has one', async () => {
+			const NO_VALUE = 'Formulas show their last saved values. Formulas with no saved value are shown empty.';
+			await show(
+				book(
+					[
+						{ name: 'Blank', hidden: false },
+						{ name: 'Cached', hidden: false }
+					],
+					[sheetPreview({ hasFormulas: true, formulasWithoutValue: true }), sheetPreview({ hasFormulas: true })]
+				).book
+			);
+			expect(text()).toContain(NO_VALUE);
+			await pick(1);
+			expect(text()).toContain(FORMULAS);
+			expect(text()).not.toContain('no saved value');
 		});
 
 		it('omitted sheets: one line combining both counts', async () => {

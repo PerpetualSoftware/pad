@@ -266,6 +266,31 @@ describe('openOds: cell values', () => {
 		expect((await wb.readSheet(2)).hasFormulas).toBe(false);
 	});
 
+	it('sets formulasWithoutValue for a formula cell with no value and no text, and not for one with a value', async () => {
+		const blank = await only(row('<table:table-cell table:formula="of:=SECRETFORMULA()"/>'));
+		expect(blank.hasFormulas).toBe(true);
+		expect(blank.formulasWithoutValue).toBe(true);
+		expect(JSON.stringify(blank)).not.toContain('SECRETFORMULA');
+		const valued = await only(
+			row('<table:table-cell table:formula="of:=1+1" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>')
+		);
+		expect(valued.hasFormulas).toBe(true);
+		expect(valued.formulasWithoutValue).toBe(false);
+		const plain = await only(row('<table:table-cell/>' + str('a')));
+		expect(plain.formulasWithoutValue).toBe(false);
+	});
+
+	it('sets formulasWithoutValue only on the table that has such a cell', async () => {
+		const wb = await open([
+			{ name: 'Plain', rows: row(str('a')) },
+			{ name: 'Blank', rows: row('<table:table-cell table:formula="of:=1+1"/>') },
+			{ name: 'After', rows: row(str('b')) }
+		]);
+		expect((await wb.readSheet(0)).formulasWithoutValue).toBe(false);
+		expect((await wb.readSheet(1)).formulasWithoutValue).toBe(true);
+		expect((await wb.readSheet(2)).formulasWithoutValue).toBe(false);
+	});
+
 	it('skips annotation (comment) text', async () => {
 		const p = await only(
 			row(

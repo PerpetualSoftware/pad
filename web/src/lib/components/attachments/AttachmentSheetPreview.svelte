@@ -135,7 +135,9 @@
 				<p class="attachment-sheet-note">Numbers are shown as stored, without the workbook's number formatting.</p>
 			{/if}
 			{#if preview?.hasFormulas}
-				<p class="attachment-sheet-note">Formulas show their last saved values.</p>
+				<p class="attachment-sheet-note">
+					Formulas show their last saved values.{preview.formulasWithoutValue ? ' Formulas with no saved value are shown empty.' : ''}
+				</p>
 			{/if}
 		</div>
 		{#if sheetFailure === 'too-large'}
