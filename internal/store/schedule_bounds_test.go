@@ -375,22 +375,32 @@ func TestScheduleUpdateOfLegacyRowsOnlyRechecksTheRuleFields(t *testing.T) {
 	}
 }
 
-// A cap on an RDATE window is never a pass. The scan cap is deterministic, so it
-// is the cap's own refusal; the work budget depends on load, so it is a
-// CapTime (the HTTP edge answers 503 schedule_busy) and nothing is written.
-func TestScheduleRDateWindowScanCapIsRefused(t *testing.T) {
+// An RDATE far past the sample and the scan limit is checked against the rule
+// like any other: inside the floor of a rule instant it is refused naming
+// rdates, 15 minutes off it is accepted, and nothing is stored on a refusal.
+func TestScheduleFloorSeesAnRDateBeyondTheScanLimit(t *testing.T) {
 	t.Parallel()
-	f := newSchedFixture(t)
-	// Daily at 09:00 written as MINUTELY (its gap is a day), with an RDATE in 2100:
-	// past the sampled occurrences and the 2,000,000 minute-period scan limit.
-	err := f.tryCreate(t, models.ScheduleCreate{Kind: "check", Dtstart: "2031-01-01T09:00", Tz: "UTC",
-		Rrule: "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0", RDates: []string{"2100-06-01T09:05"}})
-	var capErr *schedule.CapError
-	if !errors.As(err, &capErr) || capErr.Kind != schedule.CapScan {
-		t.Fatalf("err = %v; want a scan cap", err)
+	cases := []struct{ name, dtstart, rule, near, off string }{
+		// Daily at 09:00 written as MINUTELY; 2100 is past the 10000-occurrence sample.
+		{"daily rule, 2100", "2031-01-01T09:00", "FREQ=MINUTELY;BYHOUR=9;BYMINUTE=0", "2100-06-01T09:05", "2100-06-01T09:30"},
+		// Every 30 minutes: 5.4 years is past the 2,000,000 minute scan limit.
+		{"dense rule, 2036", "2031-01-01T00:00", "FREQ=MINUTELY;BYMINUTE=0,30", "2036-06-01T00:35", "2036-06-01T00:45"},
 	}
-	if n := f.count(t, `SELECT COUNT(*) FROM item_schedules WHERE workspace_id = ?`, f.ws.ID); n != 0 {
-		t.Errorf("%d schedules stored after a refusal", n)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSchedFixture(t)
+			err := f.tryCreate(t, models.ScheduleCreate{Kind: "check", Dtstart: tc.dtstart, Tz: "UTC", Rrule: tc.rule, RDates: []string{tc.near}})
+			var fe *ScheduleFieldError
+			if !errors.As(err, &fe) || fe.Code != "floor" || fe.Field != "rdates" {
+				t.Fatalf("err = %v; want the floor naming rdates", err)
+			}
+			if n := f.count(t, `SELECT COUNT(*) FROM item_schedules WHERE workspace_id = ?`, f.ws.ID); n != 0 {
+				t.Errorf("%d schedules stored after a refusal", n)
+			}
+			if err := f.tryCreate(t, models.ScheduleCreate{Kind: "check", Dtstart: tc.dtstart, Tz: "UTC", Rrule: tc.rule, RDates: []string{tc.off}}); err != nil {
+				t.Fatalf("an RDATE 15 minutes off a rule instant was refused: %v", err)
+			}
+		})
 	}
 }
 

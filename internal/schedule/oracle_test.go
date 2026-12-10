@@ -37,7 +37,7 @@ func oracleRule(t *testing.T, c *Compiled, loc *time.Location, base time.Time, s
 		}
 		dtstart = dtstart.Add(time.Duration(k) * step)
 	}
-	rr, err := rrule.NewRRule(c.options(loc, dtstart, count))
+	rr, err := rrule.NewRRule(c.options(loc, dtstart, count, time.Time{}))
 	if err != nil {
 		t.Fatal(err)
 	}
