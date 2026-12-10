@@ -38,13 +38,18 @@
 		total: number;
 		/** Token syntax for the current filters, shown as a hint ("in:pad status:open"). */
 		example: string;
+		/** `is:open` is applied: only items not in a terminal state (TASK-5111). */
+		nonTerminal: boolean;
 		onpick: (section: FilterSectionId, value: string | null) => void;
+		/** Toggle the `is:open` token. */
+		ontoggleopen: () => void;
 		onsort: (mode: SortMode) => void;
 		onclear: () => void;
 		onclose: () => void;
 	}
 
-	let { id, sections, sortMode, total, example, onpick, onsort, onclear, onclose }: Props = $props();
+	let { id, sections, sortMode, total, example, nonTerminal, onpick, ontoggleopen, onsort, onclear, onclose }: Props =
+		$props();
 
 	/** Rows shown per section before "Show N more". */
 	const VISIBLE = 6;
@@ -116,6 +121,27 @@
 			{@const rows = shown(s)}
 			<div class="fp-section">
 				<div class="fp-section-label" id="{id}-{s.id}">{s.label}</div>
+				{#if s.id === 'status'}
+					<!-- A checkbox beside the status radios, not one of them:
+					     is:open and status: combine by AND (TASK-5111). -->
+					<button
+						type="button"
+						class="fp-option fp-toggle"
+						class:checked={nonTerminal}
+						role="checkbox"
+						aria-checked={nonTerminal}
+						onclick={ontoggleopen}
+					>
+						<span class="fp-check" aria-hidden="true">
+						{#if nonTerminal}
+							<svg class="fp-tick" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+								<path d="M2.5 6.2 5 8.6 9.5 3.6" />
+							</svg>
+						{/if}
+					</span>
+						<span class="fp-label">Not done</span>
+					</button>
+				{/if}
 				<div role="radiogroup" aria-labelledby="{id}-{s.id}">
 					{#each rows as o (o.value ?? '')}
 						{@const checked = o.value === s.selected}
@@ -234,6 +260,33 @@
 	.fp-option.checked .fp-radio {
 		border-color: var(--accent-primary);
 		background: radial-gradient(circle, var(--accent-primary) 0 3px, transparent 3.5px);
+	}
+	.fp-check {
+		width: 13px;
+		height: 13px;
+		border-radius: 3px;
+		border: 1.5px solid var(--border-strong);
+		flex-shrink: 0;
+		box-sizing: border-box;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+	.fp-toggle.checked .fp-check {
+		border-color: var(--accent-primary);
+		background: var(--accent-primary);
+	}
+	.fp-tick {
+		width: 100%;
+		height: 100%;
+		fill: none;
+		stroke: var(--text-on-accent);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.fp-toggle {
+		margin-bottom: var(--space-1);
 	}
 	.fp-dot {
 		width: 6px;
@@ -376,7 +429,8 @@
 			min-height: 44px;
 			font-size: 1em;
 		}
-		.fp-radio {
+		.fp-radio,
+		.fp-check {
 			width: 18px;
 			height: 18px;
 		}

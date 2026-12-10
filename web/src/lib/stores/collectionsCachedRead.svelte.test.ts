@@ -144,3 +144,21 @@ describe('TASK-2946 — cachedCollection', () => {
 		expect(await collectionStore.cachedCollection('alpha', 'tasks')).toBeNull();
 	});
 });
+
+describe('TASK-5111 — cachedCollections', () => {
+	it("hands back the named workspace's whole cached list, without adopting it", async () => {
+		persistence.hydrateCollections.mockResolvedValueOnce([coll('tasks'), coll('ideas')]);
+
+		const list = await collectionStore.cachedCollections('cached-only');
+
+		expect(list?.map((c) => c.slug)).toEqual(['tasks', 'ideas']);
+		expect((persistence.hydrateCollections.mock.calls.at(-1) as unknown[])[1]).toBe('cached-only');
+		expect(collectionStore.collectionsAreFreshFor('cached-only')).toBe(false);
+	});
+
+	it('returns null when the fence refused the list', async () => {
+		persistence.hydrateCollections.mockResolvedValueOnce(null);
+
+		expect(await collectionStore.cachedCollections('cached-only')).toBeNull();
+	});
+});

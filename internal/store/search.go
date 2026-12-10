@@ -91,6 +91,17 @@ type SearchParams struct {
 	// permission filter, the soft-deleted-collection filter and the
 	// workspace scope apply as before.
 	IncludeArchived bool
+	// NonTerminal keeps only items that are not in their collection's
+	// terminal state: the item list's non_terminal rule (BUG-2001), resolved
+	// per collection from each schema's terminal_options with the same
+	// fallbacks, over the search's own collection scope (TASK-5111). It ANDs
+	// with every other filter on every query leg, the total and the facets.
+	NonTerminal bool
+	// nonTerminalSQL and nonTerminalArgs hold the compiled NonTerminal
+	// clause, set once by prepareNonTerminal so the collections are read once
+	// rather than once per leg.
+	nonTerminalSQL  string
+	nonTerminalArgs []interface{}
 
 	// Pagination
 	Limit  int // max results per page (default 50, max 200)
@@ -247,6 +258,9 @@ func (s *Store) Search(params SearchParams) (*SearchResponse, error) {
 		return &SearchResponse{Results: []SearchResult{}, Limit: params.Limit, Offset: params.Offset}, nil
 	}
 
+	statusFilters := s.searchStatusFilters(params)
+	s.prepareNonTerminal(&params, statusFilters)
+
 	// Refs and bare numbers resolve before full-text matches.
 	directHitIDs := []string{}
 	var directWhere string
@@ -289,7 +303,6 @@ func (s *Store) Search(params SearchParams) (*SearchResponse, error) {
 	if refNow.IsZero() {
 		refNow = time.Now()
 	}
-	statusFilters := s.searchStatusFilters(params)
 	matches, args := s.searchMatches(params, directHitIDs, statusFilters, refNow)
 
 	// Keep the ranks of the two indexes separate. Direct hits (leg 0) order by
@@ -628,6 +641,21 @@ func (s *Store) searchPage(params SearchParams, matches string, args []interface
 	return query, args
 }
 
+// prepareNonTerminal compiles params.NonTerminal into the clause
+// appendSearchFilters adds: NOT the item list's done expression
+// (buildChildrenDoneExpr, as nonTerminalFilter builds it) over the done
+// filters of the collections in the search scope. With no filters resolved
+// it falls back, as list does, to the global defaults on `status`.
+func (s *Store) prepareNonTerminal(params *SearchParams, filters []collectionDoneFilter) {
+	params.nonTerminalSQL, params.nonTerminalArgs = "", nil
+	if !params.NonTerminal {
+		return
+	}
+	doneExpr, args := s.buildChildrenDoneExpr(filters, "i")
+	params.nonTerminalSQL = "NOT " + doneExpr
+	params.nonTerminalArgs = args
+}
+
 // appendSearchFilters adds workspace, collection, and field filter clauses to a query.
 // Used to keep count and results queries in sync.
 func (s *Store) appendSearchFilters(query string, args []interface{}, params SearchParams) (string, []interface{}) {
@@ -657,6 +685,11 @@ func (s *Store) appendSearchFilters(query string, args []interface{}, params Sea
 		args = append(args, condArgs...)
 	}
 
+	if params.nonTerminalSQL != "" {
+		query += ` AND ` + params.nonTerminalSQL
+		args = append(args, params.nonTerminalArgs...)
+	}
+
 	return query, args
 }
 
@@ -679,6 +712,9 @@ func (s *Store) searchOrderClause(params SearchParams) string {
 // searchFacets counts the full, unpaginated FTS result set without computing
 // scores, returning nil on error.
 func (s *Store) searchFacets(params SearchParams) *SearchFacets {
+	if params.NonTerminal {
+		s.prepareNonTerminal(&params, s.searchStatusFilters(params))
+	}
 	matches, args := s.searchMatchIDs(params, nil)
 	_, facets, err := s.searchTotalAndFacets(params, matches, args)
 	if err != nil {

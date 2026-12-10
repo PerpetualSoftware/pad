@@ -343,3 +343,103 @@ describe('CommandPalette filters live in the query text (TASK-5099)', () => {
 		expect(live?.textContent).toBe('2 results, filtered to Beta, status Open');
 	});
 });
+
+// TASK-5111: "Not done" in the Status section toggles the `is:open` token,
+// which sends non_terminal. It is a checkbox beside the status radios, not
+// one of them: is:open and status: combine by AND.
+describe('CommandPalette "Not done" filter (TASK-5111)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.mocked(api.search).mockReset();
+		vi.mocked(api.search).mockResolvedValue(faceted as never);
+	});
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	const input = (view: ReturnType<typeof render>) => view.getByRole('combobox') as HTMLInputElement;
+
+	it('clicking Not done writes is:open and sends nonTerminal; a second click removes both', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		expect(calls().at(-1)![1].nonTerminal).toBeUndefined();
+		let panel = await openPanel(view);
+		const box = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(box.getAttribute('aria-checked')).toBe('false');
+		await fireEvent.click(box);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(input(view).value).toBe('deploy is:open');
+		const [q, f] = calls().at(-1)!;
+		expect(q).toBe('deploy');
+		expect(f.nonTerminal).toBe(true);
+		panel = view.getByRole('dialog', { name: 'Filter results' });
+		const again = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(again.getAttribute('aria-checked')).toBe('true');
+		await fireEvent.click(again);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(input(view).value).toBe('deploy');
+		expect(calls().at(-1)![1].nonTerminal).toBeUndefined();
+	});
+
+	// A checked box draws a tick, so it does not read as a third radio style.
+	it('checked draws a check mark; unchecked draws none', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy');
+		let panel = await openPanel(view);
+		let box = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(box.querySelector('.fp-check .fp-tick')).toBeNull();
+		await fireEvent.click(box);
+		await vi.advanceTimersByTimeAsync(500);
+		panel = view.getByRole('dialog', { name: 'Filter results' });
+		box = within(panel).getByRole('checkbox', { name: /^Not done/ });
+		expect(box.getAttribute('aria-checked')).toBe('true');
+		const tick = box.querySelector('.fp-check svg.fp-tick');
+		expect(tick).not.toBeNull();
+		expect(tick!.getAttribute('aria-hidden')).toBe('true');
+	});
+
+	it('Not done and a status combine: picking a status keeps is:open', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy is:open');
+		const panel = await openPanel(view);
+		await fireEvent.click(within(panel).getByRole('radio', { name: /^Open/ }));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(input(view).value).toBe('deploy is:open status:open');
+		const f = calls().at(-1)![1];
+		expect(f.nonTerminal).toBe(true);
+		expect(f.status).toBe('open');
+		const status = within(view.getByRole('dialog', { name: 'Filter results' })).getByRole('radiogroup', { name: 'Status' });
+		expect(within(status).queryByRole('checkbox')).toBeNull();
+	});
+
+	it('the summary shows Not done, counts it, and its remover drops the token', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy is:open status:open');
+		expect(view.getByRole('button', { name: 'Filter, 2 active' })).toBeTruthy();
+		const summary = view.getByRole('group', { name: 'Active filters' });
+		expect(within(summary).getByText('Not done')).toBeTruthy();
+		await fireEvent.click(within(summary).getByRole('button', { name: 'Remove filter: not done' }));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(input(view).value).toBe('deploy status:open');
+		const f = calls().at(-1)![1];
+		expect(f.nonTerminal).toBeUndefined();
+		expect(f.status).toBe('open');
+	});
+
+	it('Clear removes is:open', async () => {
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'deploy is:open in:beta');
+		await fireEvent.click(view.getByRole('button', { name: 'Clear' }));
+		await vi.advanceTimersByTimeAsync(500);
+		expect(input(view).value).toBe('deploy');
+		expect(calls().at(-1)![1].nonTerminal).toBeUndefined();
+	});
+
+	it('the scope phrase names it', async () => {
+		vi.mocked(api.search).mockResolvedValue({ results: [], total: 0, limit: 20, offset: 0 } as never);
+		const view = render(CommandPalette);
+		await typeAndSettle(view, 'login is:open');
+		expect(view.getByText(/No results for "login", not done\./)).toBeTruthy();
+	});
+});

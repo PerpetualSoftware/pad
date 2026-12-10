@@ -17,6 +17,9 @@
 //                 Lower-cased, as the shared parser does for `coll:`.
 //   is:archived   include archived rows (reserved; `coll:archived` reaches
 //                 a collection named "archived").
+//   is:open       only items not in their collection's terminal state, the
+//                 server's non_terminal (reserved; `coll:open` reaches a
+//                 collection named "open"). ANDs with status:.
 //   status:<v>    one status value, kept as typed (trimmed). Stored values
 //                 keep their own form (`in-progress`) and the server compares
 //                 exactly, so the caller maps it onto a known stored value
@@ -30,7 +33,7 @@
 // earlier ones are `replaced`. A token that is not applied (unknown,
 // incomplete, replaced) is not searched as text either.
 
-export type PaletteTokenKind = 'workspace' | 'collection' | 'status' | 'archived';
+export type PaletteTokenKind = 'workspace' | 'collection' | 'status' | 'archived' | 'open';
 
 export type PaletteTokenState = 'applied' | 'replaced' | 'unknown' | 'incomplete';
 
@@ -53,7 +56,7 @@ export interface PaletteToken {
 	end: number;
 	/**
 	 * The value: the typed workspace text (unquoted), the lower-cased
-	 * collection, the trimmed status as typed, or `archived`.
+	 * collection, the trimmed status as typed, `archived` or `open`.
 	 */
 	value: string;
 	state: PaletteTokenState;
@@ -72,6 +75,8 @@ export interface PaletteQuery {
 	collection: string | null;
 	status: string | null;
 	includeArchived: boolean;
+	/** `is:open`: only items not in a terminal state (non_terminal). */
+	nonTerminal: boolean;
 	tokens: PaletteToken[];
 }
 
@@ -188,6 +193,7 @@ function kindOf(prefix: string, value: string): PaletteTokenKind {
 	if (prefix === 'in') return 'workspace';
 	if (prefix === 'status') return 'status';
 	if (prefix === 'is' && value.trim().toLowerCase() === 'archived') return 'archived';
+	if (prefix === 'is' && value.trim().toLowerCase() === 'open') return 'open';
 	return 'collection';
 }
 
@@ -198,6 +204,7 @@ export function parsePaletteQuery(raw: string, ctx: PaletteQueryContext): Palett
 		collection: null,
 		status: null,
 		includeArchived: false,
+		nonTerminal: false,
 		tokens: [],
 	};
 	const residual: string[] = [];
@@ -213,6 +220,7 @@ export function parsePaletteQuery(raw: string, ctx: PaletteQueryContext): Palett
 		if (kind === 'collection') value = value.trim().toLowerCase();
 		else if (kind === 'status') value = value.trim();
 		else if (kind === 'archived') value = 'archived';
+		else if (kind === 'open') value = 'open';
 		const token: PaletteToken = {
 			kind,
 			raw: raw.slice(w.start, w.end),
@@ -246,7 +254,8 @@ export function parsePaletteQuery(raw: string, ctx: PaletteQueryContext): Palett
 		if (kind === 'workspace') out.workspace = t.slug ?? null;
 		else if (kind === 'collection') out.collection = t.value;
 		else if (kind === 'status') out.status = t.value;
-		else out.includeArchived = true;
+		else if (kind === 'archived') out.includeArchived = true;
+		else if (kind === 'open') out.nonTerminal = true;
 	}
 	out.text = residual.join(' ');
 	return out;
@@ -307,9 +316,14 @@ function formatToken(kind: PaletteTokenKind, value: string): string {
 			return `status:${quote(value)}`;
 		case 'archived':
 			return 'is:archived';
-		case 'collection':
-			// `is:archived` is reserved; a collection named archived needs coll:.
-			return value.trim().toLowerCase() === 'archived' ? `coll:${quote(value)}` : `is:${quote(value)}`;
+		case 'open':
+			return 'is:open';
+		case 'collection': {
+			// `is:archived` and `is:open` are reserved; a collection with
+			// either name needs coll:.
+			const reserved = ['archived', 'open'].includes(value.trim().toLowerCase());
+			return reserved ? `coll:${quote(value)}` : `is:${quote(value)}`;
+		}
 	}
 }
 
@@ -317,12 +331,13 @@ function formatToken(kind: PaletteTokenKind, value: string): string {
  * Set the one token of `kind`: every existing token of that kind goes and
  * one new token takes the place of the last of them, or is appended when
  * there was none. `null` (or an empty string) only removes. For
- * `archived`, any non-null value writes `is:archived`.
+ * `archived` and `open`, any non-null value writes that kind's own token
+ * (`is:archived`, `is:open`).
  */
 export function setToken(raw: string, kind: PaletteTokenKind, value: string | true | null): string {
 	const existing = tokensOfKind(raw, kind);
 	if (value === null || value === '') return cutSpans(raw, existing);
-	const text = formatToken(kind, value === true ? 'archived' : value);
+	const text = formatToken(kind, value === true ? kind : value);
 	if (existing.length === 0) {
 		const base = raw.trim();
 		return base ? `${base} ${text}` : text;

@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, fireEvent, cleanup } from '@testing-library/svelte';
+
+// TASK-5111: the offline fallback searches every loaded workspace, so
+// `is:open` must judge each row by ITS workspace's collections. The live
+// collection list holds only the current workspace's; another workspace's
+// rows take their schema from the durable per-workspace cache
+// (collectionStore.cachedCollections, TASK-2946). Without it a collection
+// whose terminal word is `shipped` shows done items, and one where `done` is
+// not terminal hides open ones.
+
+const state = vi.hoisted(() => ({
+	hits: {} as Record<string, { id: string; score: number }[]>,
+	rows: {} as Record<string, Record<string, unknown>>,
+	cached: {} as Record<string, unknown[] | null>,
+}));
+
+vi.mock('$lib/api/client', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/api/client')>();
+	return {
+		api: { search: vi.fn() },
+		PadApiError: real.PadApiError,
+		isNetworkUnreachable: real.isNetworkUnreachable,
+		networkUnreachableError: real.networkUnreachableError,
+	};
+});
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$lib/stores/workspace.svelte', () => ({
+	workspaceStore: {
+		current: { slug: 'ws', name: 'WS', owner_username: 'u' },
+		workspaces: [
+			{ slug: 'ws', name: 'WS', owner_username: 'u' },
+			{ slug: 'other', name: 'Other', owner_username: 'u' },
+		],
+	},
+}));
+
+function schema(options: string[], terminal: string[]) {
+	return JSON.stringify({
+		fields: [{ key: 'status', label: 'Status', type: 'select', options, terminal_options: terminal }],
+	});
+}
+
+vi.mock('$lib/stores/collections.svelte', () => ({
+	collectionStore: {
+		// The current workspace's list only, as in the app.
+		collections: [
+			{ id: 'col-tasks', slug: 'tasks', name: 'Tasks', schema: schema(['open', 'done'], ['done']), settings: '{}' },
+		],
+		collectionsAreFreshFor: (ws: string) => ws === 'ws',
+		cachedCollections: vi.fn(async (ws: string) => state.cached[ws] ?? null),
+	},
+}));
+vi.mock('$lib/stores/localIndex.svelte', () => ({
+	localIndex: {
+		bootstrapStateFor: () => 'ready',
+		findByIdOrSlug: (ws: string, id: string) => state.rows[ws]?.[id] ?? null,
+	},
+}));
+vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
+	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
+	return {
+		...real,
+		localSearch: { ...real.localSearch, search: (ws: string) => state.hits[ws] ?? [], epoch: () => 0 },
+	};
+});
+vi.mock('$lib/stores/ui.svelte', () => ({
+	uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() },
+}));
+vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
+
+import { api, networkUnreachableError } from '$lib/api/client';
+import { collectionStore } from '$lib/stores/collections.svelte';
+import CommandPalette from './CommandPalette.svelte';
+
+function row(id: string, collection_id: string, status: string) {
+	return {
+		id,
+		slug: id,
+		title: `Kestrel ${id}`,
+		collection_id,
+		collection_slug: collection_id.replace(/^col-/, ''),
+		fields: JSON.stringify({ status }),
+		updated_at: '2026-10-01T00:00:00Z',
+	};
+}
+
+async function typeAndSettle(text: string) {
+	const view = render(CommandPalette);
+	const input = view.getByRole('combobox') as HTMLInputElement;
+	await fireEvent.input(input, { target: { value: text } });
+	await vi.advanceTimersByTimeAsync(500);
+	return view;
+}
+
+const shown = (view: ReturnType<typeof render>) =>
+	view
+		.getAllByRole('option')
+		.map((o) => o.textContent ?? '')
+		.filter((t) => t.includes('Kestrel'))
+		.map((t) => t.match(/Kestrel ([\w-]+)/)![1])
+		.sort();
+
+describe('CommandPalette is:open offline fallback (TASK-5111)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.mocked(api.search).mockReset();
+		vi.mocked(api.search).mockRejectedValue(networkUnreachableError());
+		vi.mocked(collectionStore.cachedCollections).mockClear();
+		state.hits = {
+			ws: [
+				{ id: 'task-open', score: 5 },
+				{ id: 'task-done', score: 4 },
+			],
+			other: [
+				{ id: 'launch-planned', score: 3 },
+				{ id: 'launch-shipped', score: 2 },
+				{ id: 'stage-done', score: 1 },
+			],
+		};
+		state.rows = {
+			ws: {
+				'task-open': row('task-open', 'col-tasks', 'open'),
+				'task-done': row('task-done', 'col-tasks', 'done'),
+			},
+			other: {
+				'launch-planned': row('launch-planned', 'col-launches', 'planned'),
+				'launch-shipped': row('launch-shipped', 'col-launches', 'shipped'),
+				// `done` is not terminal in this collection: the item is open.
+				'stage-done': row('stage-done', 'col-stages', 'done'),
+			},
+		};
+		state.cached = {
+			other: [
+				{ id: 'col-launches', slug: 'launches', name: 'Launches', schema: schema(['planned', 'shipped'], ['shipped']), settings: '{}' },
+				{ id: 'col-stages', slug: 'stages', name: 'Stages', schema: schema(['draft', 'done', 'released'], ['released']), settings: '{}' },
+			],
+		};
+	});
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	it("judges another loaded workspace's rows by that workspace's cached collections", async () => {
+		const view = await typeAndSettle('is:open kestrel');
+		expect(view.getByRole('status', { name: 'Offline' }).textContent).toContain('2 loaded workspaces');
+		expect(shown(view)).toEqual(['launch-planned', 'stage-done', 'task-open']);
+		expect(collectionStore.cachedCollections).toHaveBeenCalledWith('other');
+	});
+
+	it('without is:open every row shows and no cache is read', async () => {
+		const view = await typeAndSettle('kestrel');
+		expect(shown(view)).toEqual(['launch-planned', 'launch-shipped', 'stage-done', 'task-done', 'task-open']);
+		expect(collectionStore.cachedCollections).not.toHaveBeenCalled();
+	});
+});

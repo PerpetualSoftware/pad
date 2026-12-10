@@ -133,8 +133,19 @@ export const collectionStore = {
 	 * is the correct trade rather than an oversight.
 	 */
 	async cachedCollection(ws: string, slug: string): Promise<Collection | null> {
-		const list = await hydrateCollections(authStore.userId || null, ws);
+		const list = await collectionStore.cachedCollections(ws);
 		return list?.find((c) => c.slug === slug) ?? null;
+	},
+
+	/**
+	 * The whole cached collection list for this workspace, or null (TASK-2946),
+	 * under the same fence and the same rule as `cachedCollection`: a read, never
+	 * adopted into `collections`. For a caller that must judge rows of a
+	 * workspace that is not the current one without asking the server: the
+	 * palette's offline `is:open` filter (TASK-5111).
+	 */
+	async cachedCollections(ws: string): Promise<Collection[] | null> {
+		return hydrateCollections(authStore.userId || null, ws);
 	},
 
 	async loadCollections(ws: string) {
