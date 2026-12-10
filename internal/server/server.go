@@ -909,18 +909,20 @@ func New(s *store.Store) *Server {
 	if s != nil {
 		s.SetUsernameValidator(ValidateUsername)
 	}
-	rl := NewRateLimiters()
 	// PAD_DISABLE_RATE_LIMITS turns off ALL HTTP rate limiting when set to a
 	// truthy value. It exists ONLY for the E2E harness (BUG-2089): every
 	// Playwright test shares one loopback IP (127.0.0.1), so the auth limiter
 	// (5 logins/min/IP) trips the moment a spec logs in a couple of browser
 	// clients — collab-persistence.spec.ts logs in two per test. A nil
 	// rateLimiters makes RateLimit() a pass-through (see middleware_ratelimit.go
-	// line 379), and Stop() + the MCP path are already nil-safe. Never set this
-	// in production or self-host; it's an explicit opt-in so it can't flip on
-	// by accident.
-	if disabled, _ := strconv.ParseBool(os.Getenv("PAD_DISABLE_RATE_LIMITS")); disabled {
-		rl = nil
+	// line 379), and Stop() + the MCP path are already nil-safe. The limiters
+	// are only built when enabled: each starts a cleanup goroutine that only
+	// Stop() ends, so building and then dropping them leaked those goroutines
+	// (BUG-5096). Never set this in production or self-host; it's an explicit
+	// opt-in so it can't flip on by accident.
+	var rl *RateLimiters
+	if disabled, _ := strconv.ParseBool(os.Getenv("PAD_DISABLE_RATE_LIMITS")); !disabled {
+		rl = NewRateLimiters()
 	}
 	// PAD_ADMIN_API_TOKENS=allow is the self-host escape hatch for operators
 	// who script platform administration with a PAT (BUG-3361). Off by
