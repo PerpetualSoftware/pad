@@ -142,7 +142,8 @@ export const collectionStore = {
 	 * under the same fence and the same rule as `cachedCollection`: a read, never
 	 * adopted into `collections`. For a caller that must judge rows of a
 	 * workspace that is not the current one without asking the server: the
-	 * palette's offline `is:open` filter (TASK-5111).
+	 * palette's offline search, for its ranking (TASK-5118) and its `is:open`
+	 * filter (TASK-5111).
 	 */
 	async cachedCollections(ws: string): Promise<Collection[] | null> {
 		return hydrateCollections(authStore.userId || null, ws);

@@ -20,7 +20,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
 	workspaceStore: { current: { slug: 'ws', owner_username: 'u' }, workspaces: [] },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [] } }));
+vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [], collectionsAreFreshFor: () => true } }));
 vi.mock('$lib/stores/localIndex.svelte', () => ({
 	localIndex: {
 		bootstrapStateFor: () => (state.ready ? 'ready' : 'loading'),
