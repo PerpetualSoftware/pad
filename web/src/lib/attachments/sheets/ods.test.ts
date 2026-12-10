@@ -334,8 +334,9 @@ describe('openOds: cell values', () => {
 		});
 		scanner.feed(xml);
 		scanner.end();
-		// Measured on this fixture: 26. MAX_DEPTH leaves a wide margin.
-		expect(deepest).toBe(26);
+		// Measured on this fixture: 21 (document-content, body, spreadsheet, table,
+		// a cell drawing with six nested lists, then a paragraph). MAX_DEPTH leaves a wide margin.
+		expect(deepest).toBe(21);
 		expect(deepest * 4).toBeLessThan(MAX_DEPTH);
 
 		const wb = await openOds(archive(xml), createInflateBudget());

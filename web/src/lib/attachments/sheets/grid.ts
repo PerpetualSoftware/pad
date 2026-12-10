@@ -32,9 +32,12 @@ export interface SheetEntry {
 
 /** One opened workbook: the sheets a picker lists and a reader for each. */
 export interface SheetBook {
-	/** In workbook order, very hidden sheets omitted. */
+	/** In workbook order, very hidden sheets and non-worksheets omitted. */
 	sheets: SheetEntry[];
+	/** Sheets the workbook marks very hidden (XLSX `state="veryHidden"`), whatever their type. */
 	omittedVeryHidden: number;
+	/** Visible or hidden sheets that are not worksheets (XLSX chartsheets, dialog and macro sheets). ODS: always 0. */
+	omittedNonWorksheet: number;
 	/**
 	 * Read the sheet at `index` in {@link sheets}. Resolves a preview, which
 	 * may carry `error` when the part is damaged part-way. Rejects with
@@ -122,9 +125,33 @@ export class CellText {
 	}
 }
 
+/** A rectangle of one repeated value, clipped to the retained window. */
+interface Block {
+	row: number;
+	rows: number;
+	column: number;
+	columns: number;
+	text: string;
+}
+
+/**
+ * Two ways to place cells; a reader uses one of them:
+ *  - {@link setCell} (XLSX): one cell, stored in a sparse row array.
+ *  - {@link setBlock} (ODS): one value repeated over a rectangle
+ *    (`number-rows-repeated` x `number-columns-repeated`), counted
+ *    arithmetically. Only the part inside ROW_CAP x COL_CAP is kept, as one
+ *    clipped record, and expanded only by {@link build}. Retained memory is
+ *    therefore one record per placing call, never rows x columns, which
+ *    matters for ODS: every sheet of the document is built in one pass and
+ *    kept until read.
+ * A repeated run of EMPTY rows or cells needs no call at all: the reader
+ * advances its own cursor, and the totals only move when a later value lands.
+ */
 export class GridBuilder {
 	/** Retained rows only (index < ROW_CAP), each holding columns < COL_CAP. */
 	private readonly rows: (string[] | undefined)[] = [];
+	/** Retained {@link setBlock} placements, in call order, applied after `rows`. */
+	private readonly blocks: Block[] = [];
 	private lastRow = -1;
 	private lastColumn = -1;
 	private error: { row: number } | null = null;
@@ -136,6 +163,29 @@ export class GridBuilder {
 		if (row > this.lastRow) this.lastRow = row;
 		if (column > this.lastColumn) this.lastColumn = column;
 		if (row < ROW_CAP && column < COL_CAP) (this.rows[row] ??= [])[column] = capCell(text);
+	}
+
+	/**
+	 * Place `text` in every cell of `rowCount` rows from `row` and
+	 * `columnCount` columns from `column` (zero-based), in O(1) work and
+	 * memory whatever the counts. Empty text, or a count below one, places
+	 * nothing.
+	 */
+	setBlock(row: number, rowCount: number, column: number, columnCount: number, text: string): void {
+		if (text === '' || rowCount < 1 || columnCount < 1) return;
+		const endRow = row + rowCount - 1;
+		const endColumn = column + columnCount - 1;
+		if (endRow > this.lastRow) this.lastRow = endRow;
+		if (endColumn > this.lastColumn) this.lastColumn = endColumn;
+		if (row < ROW_CAP && column < COL_CAP) {
+			this.blocks.push({
+				row,
+				rows: Math.min(rowCount, ROW_CAP - row),
+				column,
+				columns: Math.min(columnCount, COL_CAP - column),
+				text: capCell(text)
+			});
+		}
 	}
 
 	/** The part could not be read past this point: keep what was placed and say where it stopped. */
@@ -151,6 +201,11 @@ export class GridBuilder {
 		for (let r = 0; r < Math.min(totalRows, ROW_CAP); r++) {
 			const source = this.rows[r];
 			rows.push(Array.from({ length: width }, (_, c) => source?.[c] ?? ''));
+		}
+		for (const b of this.blocks) {
+			const rowEnd = Math.min(b.row + b.rows, rows.length);
+			const columnEnd = Math.min(b.column + b.columns, width);
+			for (let r = b.row; r < rowEnd; r++) rows[r].fill(b.text, b.column, columnEnd);
 		}
 		return { rows, totalRows, totalColumns, error: this.error, customFormats: this.customFormats };
 	}

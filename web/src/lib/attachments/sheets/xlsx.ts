@@ -7,8 +7,10 @@
  *    and `workbookPr date1904`;
  *  - `xl/_rels/workbook.xml.rels`: each sheet's part. A relative Target
  *    resolves against `xl/`, an absolute one against the archive root. A
- *    target that climbs out of the archive, is external, names no entry or is
- *    not a worksheet is an error for THAT sheet only;
+ *    sheet whose relationship is not a worksheet (a chartsheet, dialog or
+ *    macro sheet) is omitted from the list and counted, as very hidden sheets
+ *    are. A target that climbs out of the archive, is external or names no
+ *    entry is an error for THAT sheet only;
  *  - styles (`cellXfs` numFmtId per style index, nothing else) and shared
  *    strings, both read once per workbook on the first sheet read and kept.
  *    Each shared string is cut to CELL_CAP code points; phonetic `<rPh>` runs
@@ -241,7 +243,15 @@ export async function openXlsx(dir: ZipDirectory, budget: InflateBudget): Promis
 	});
 	const rels = await readRelationships(dir, budget);
 
-	const listed = records.filter((r) => r.state !== 'veryHidden');
+	// Very hidden first (counted as such whatever their type), then anything
+	// whose relationship names a part other than a worksheet: chartsheets,
+	// dialog sheets and macro sheets have no cells to show. A sheet with no
+	// usable relationship stays listed and reports its error when read.
+	const shown = records.filter((r) => r.state !== 'veryHidden');
+	const listed = shown.filter((r) => {
+		const rel = r.rid === undefined ? undefined : rels.get(r.rid);
+		return !rel || relType(rel.type, 'worksheet');
+	});
 	let shared: Promise<Shared> | null = null;
 	const loadShared = () =>
 		(shared ??= (async () => {
@@ -256,13 +266,15 @@ export async function openXlsx(dir: ZipDirectory, budget: InflateBudget): Promis
 
 	return {
 		sheets: listed.map((r) => ({ name: r.name, hidden: r.state === 'hidden' })),
-		omittedVeryHidden: records.length - listed.length,
+		omittedVeryHidden: records.length - shown.length,
+		omittedNonWorksheet: shown.length - listed.length,
 		async readSheet(index: number): Promise<SheetPreview> {
 			const record = Number.isInteger(index) ? listed[index] : undefined;
 			if (!record) throw new SheetUnreadable('no-such-sheet', String(index));
 			const rel = record.rid === undefined ? undefined : rels.get(record.rid);
 			if (!rel) throw new SheetUnreadable('no-relationship', record.name);
 			if (rel.external) throw new SheetUnreadable('external-target', record.name);
+			// Unreachable while non-worksheets are filtered from `listed`; kept as the read-side guard.
 			if (!relType(rel.type, 'worksheet')) throw new SheetUnreadable('not-a-worksheet', record.name);
 			const part = resolveXlsxTarget(rel.target);
 			if (!part) throw new SheetUnreadable('bad-target', record.name);
