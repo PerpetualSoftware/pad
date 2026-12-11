@@ -602,8 +602,9 @@ type PlanWrite struct {
 	Force bool
 	// Revision orders writes derived from Stripe (BUG-3356): when it is
 	// above zero the write applies only if it is greater than the stored
-	// plan_revision, which it then replaces. Zero is no revision (a manual
-	// write, or a sidecar that predates it) and leaves the stored one alone.
+	// plan_revision, which it then replaces. Zero is no revision: a manual
+	// write, which fences with the current time instead. /admin/plan refuses
+	// a stripe write without one (TASK-3497).
 	Revision int64
 	// SubscriptionID is the Stripe subscription the plan was derived from,
 	// stored alongside a revisioned write.

@@ -530,7 +530,7 @@ type Metrics struct {
 	OAuthResourceMissingTotal *prometheus.CounterVec
 	// PlanWritesTotal counts /admin/plan writes by source and outcome
 	// (applied / source / stale_revision / no_revision for a stripe write
-	// that applied without one), BUG-3356.
+	// refused because it carried none), BUG-3356, TASK-3497.
 	PlanWritesTotal *prometheus.CounterVec
 	// DecisionCallsTotal and DecisionTokensTotal count decision-provider
 	// calls and their tokens by question set (TASK-3119): what a set costs
@@ -728,7 +728,7 @@ func New() *Metrics {
 	// log line, not a label, to keep cardinality bounded.
 	planWritesTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "pad_plan_writes_total",
-		Help: "Writes to /admin/plan by source and outcome (applied, refused by the source rule or as a stale revision, or a stripe write applied with no revision).",
+		Help: "Writes to /admin/plan by source and outcome (applied, refused by the source rule or as a stale revision, or a stripe write refused for carrying no revision).",
 	}, []string{"source", "outcome"})
 
 	decisionCallsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{

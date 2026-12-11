@@ -48,9 +48,10 @@ func TestBUG3356_SetPlanRefusesAStaleRevision(t *testing.T) {
 		t.Errorf("row plan = %q, want free", row.Plan)
 	}
 
-	// The old shape (no revision) still applies.
-	if got := postSetPlanAny(t, srv, map[string]any{"user_id": u.ID, "plan": "pro", "source": "stripe"}); got["applied"] != true {
-		t.Errorf("an unrevisioned stripe write: %v, want applied", got)
+	// A stripe write with no revision cannot be ordered, so it is refused too.
+	rr := postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "pro", "source": "stripe"})
+	if rr.Code != http.StatusBadRequest || veErrorCode(rr) != "revision_required" {
+		t.Errorf("an unrevisioned stripe write: %d %s, want 400 revision_required", rr.Code, rr.Body.String())
 	}
 }
 
