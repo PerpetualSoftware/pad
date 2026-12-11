@@ -47,12 +47,12 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Allow Go to fetch the toolchain go.mod pins
         # actions/setup-go pins GOTOOLCHAIN=local, which blocks Go from
         # fetching a newer toolchain if go.mod asks for one. Now that go.mod
-        # and setup-go both pin the exact patch (1.27.4), Go has nothing extra
+        # and setup-go both pin the exact patch (1.27.5), Go has nothing extra
         # to fetch, and `auto` (written after setup-go so it wins $GITHUB_ENV)
         # stays as a safety net so released binaries always carry the stdlib
         # go.mod pins. Mirrors the CI workflow.
