@@ -147,7 +147,7 @@ func (s *Store) createLimitedAttachmentTx(a *models.Attachment) error {
 	}
 	defer tx.Rollback() // no-op after Commit
 	// The storage lock comes first: acquirePlanLimitLock's ordering rule.
-	if err := s.enforceStorageLimitTx(tx, a.WorkspaceID, a.SizeBytes); err != nil {
+	if err := s.enforceStorageLimitTx(tx, a); err != nil {
 		return err
 	}
 	if err := s.createAttachmentOn(tx, a); err != nil {
@@ -252,7 +252,7 @@ func (s *Store) createAttachmentForLiveItemTx(a *models.Attachment, limited, orp
 
 	// The storage lock comes first: acquirePlanLimitLock's ordering rule.
 	if limited {
-		if err := s.enforceStorageLimitTx(tx, a.WorkspaceID, a.SizeBytes); err != nil {
+		if err := s.enforceStorageLimitTx(tx, a); err != nil {
 			return err
 		}
 	}
@@ -2060,8 +2060,8 @@ var testHookAfterStorageOwnerRead func(tx *sql.Tx, workspaceID string)
 var testHookCopyAfterStorageCheck func()
 
 // enforceStorageLimitTx is the authoritative storage check (TASK-3619): it
-// refuses an insert of adding bytes that would take the workspace past its
-// owner's storage_bytes limit. Usage is what WorkspaceStorageInfo sums: the
+// refuses an insert of a that would take the workspace past its owner's
+// storage_bytes limit. Usage is what WorkspaceStorageInfo sums: the
 // workspace, or the owner's whole account where the plan pools it (Pro).
 // Being over the limit only stops ADDING bytes: nothing is deleted or
 // hidden, and deleting files brings it back under.
@@ -2077,17 +2077,18 @@ var testHookCopyAfterStorageCheck func()
 // would not.
 //
 // An upload that lands exactly on the limit is allowed: the limit is how many
-// bytes the workspace may hold.
-func (s *Store) enforceStorageLimitTx(tx *sql.Tx, workspaceID string, adding int64) error {
-	lock, err := s.lockStorageLimitTx(tx, workspaceID)
+// bytes the workspace may hold. Recently deleted files have a bound of their
+// own (checkStorageLimitForNewFilesTx).
+func (s *Store) enforceStorageLimitTx(tx *sql.Tx, a *models.Attachment) error {
+	lock, err := s.lockStorageLimitTx(tx, a.WorkspaceID)
 	if err != nil {
 		return err
 	}
-	return s.checkStorageLimitTx(tx, lock, adding)
+	return s.checkStorageLimitForNewFilesTx(tx, lock, a.SizeBytes, []newFile{{hash: a.ContentHash, size: a.SizeBytes}})
 }
 
 // storageLimitLock is what lockStorageLimitTx locked, for the
-// checkStorageLimitTx that follows it in the same transaction.
+// check that follows it in the same transaction.
 type storageLimitLock struct {
 	workspaceID string
 	ownerID     sql.NullString
@@ -2098,7 +2099,8 @@ type storageLimitLock struct {
 // workspace's owner and takes the storage_bytes plan-limit lock on it. A
 // caller that only learns how many bytes it adds after taking other locks
 // (the cross-workspace copy, BUG-3653) takes this first, as the lock's
-// ordering rule requires, and checks with checkStorageLimitTx once it knows.
+// ordering rule requires, and checks with checkStorageLimitForNewFilesTx once
+// it knows.
 func (s *Store) lockStorageLimitTx(tx *sql.Tx, workspaceID string) (storageLimitLock, error) {
 	lock := storageLimitLock{workspaceID: workspaceID, key: workspaceID}
 	switch err := tx.QueryRow(s.q(`SELECT owner_id FROM workspaces WHERE id = ?`), workspaceID).Scan(&lock.ownerID); {
@@ -2121,11 +2123,21 @@ func (s *Store) lockStorageLimitTx(tx *sql.Tx, workspaceID string) (storageLimit
 // lock, it refuses adding bytes that would take the workspace past its
 // owner's limit. It returns errStorageOwnerMoved when the owner changed
 // since the lock was chosen; the caller retries in a fresh transaction.
+//
+// It counts live files only. A caller that writes new files uses
+// checkStorageLimitForNewFilesTx, which also bounds recently deleted ones.
 func (s *Store) checkStorageLimitTx(tx *sql.Tx, lock storageLimitLock, adding int64) error {
+	_, _, err := s.checkLiveStorageTx(tx, lock, adding)
+	return err
+}
+
+// checkLiveStorageTx is checkStorageLimitTx, also returning what it read for
+// a check that follows it.
+func (s *Store) checkLiveStorageTx(tx *sql.Tx, lock storageLimitLock, adding int64) (*WorkspaceStorageInfo, *models.User, error) {
 	workspaceID, ownerID, lockKey := lock.workspaceID, lock.ownerID, lock.key
 	info, owner, err := s.workspaceStorageInfoQ(tx, workspaceID)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	// The pool checked must be the one locked: if the owner moved
 	// since the read that chose the lock, the check would hold the old
@@ -2134,14 +2146,19 @@ func (s *Store) checkStorageLimitTx(tx *sql.Tx, lock storageLimitLock, adding in
 	// carries its bytes unchecked by design.
 	if ownerID.Valid && ownerID.String != "" {
 		if owner == nil || owner.ID != lockKey {
-			return errStorageOwnerMoved
+			return nil, nil, errStorageOwnerMoved
 		}
 	} else if owner != nil {
-		return errStorageOwnerMoved
+		return nil, nil, errStorageOwnerMoved
 	}
 	if info.LimitBytes < 0 || info.UsedBytes+adding <= info.LimitBytes {
-		return nil
+		return info, owner, nil
 	}
+	return nil, nil, &PlanLimitError{Result: storageLimitResult(info, owner, adding)}
+}
+
+// storageLimitResult is a storage_bytes refusal of adding bytes.
+func storageLimitResult(info *WorkspaceStorageInfo, owner *models.User, adding int64) LimitResult {
 	res := LimitResult{
 		Allowed:   false,
 		Feature:   "storage_bytes",
@@ -2154,5 +2171,5 @@ func (s *Store) checkStorageLimitTx(tx *sql.Tx, lock storageLimitLock, adding in
 	if owner != nil {
 		res.PayerID, res.PayerName = owner.ID, owner.Name
 	}
-	return &PlanLimitError{Result: res}
+	return res
 }

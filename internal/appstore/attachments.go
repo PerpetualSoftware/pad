@@ -298,7 +298,8 @@ func (a *Store) admitUpload(ctx context.Context, spec store.FenceSpec, itemID st
 	// The plan's storage cap at the declared size (BUG-3653), before any
 	// byte is read, so the common refusal writes no blob. It is advisory:
 	// concurrent uploads can each pass it, and the row insert charges the
-	// cap authoritatively. An owner move is left to that check.
+	// cap authoritatively. An owner move is left to that check. Only live files
+	// count here: the recently deleted check needs the content hash.
 	if err := ftx.CheckStorageLimit(declared); err != nil && !errors.Is(err, store.ErrStorageOwnerMoved) {
 		return err
 	}

@@ -39,8 +39,9 @@ var (
 	// carries no totals.
 	ErrAppAttachmentLimit = errors.New("app write: attachment limit reached")
 	// ErrAppStorageLimit: the upload would take the workspace owner past
-	// their plan's storage_bytes limit (BUG-3653). Like the item cap, it
-	// carries no totals for the app.
+	// their plan's storage_bytes limit (BUG-3653), or past the bound on
+	// recently deleted files (TASK-3631). Like the item cap, it carries no
+	// totals for the app.
 	ErrAppStorageLimit = errors.New("app write: storage limit reached")
 	// ErrAppAttachmentNotFound: the attachment is not visible to the app
 	// (missing, deleted, foreign, or bound to a non-companion item). One
@@ -122,7 +123,7 @@ func (f *FencedTx) CreateAttachment(in FencedAttachmentCreate) (*models.Attachme
 	if files+1 > AppAttachmentMaxFiles || bytes+in.Size > AppAttachmentMaxBytes {
 		return nil, ErrAppAttachmentLimit
 	}
-	if err := f.CheckStorageLimit(in.Size); err != nil {
+	if err := f.checkStorageLimitForUpload(in); err != nil {
 		return nil, err
 	}
 	source := in.FilenameSource
@@ -197,12 +198,14 @@ func (f *FencedTx) visibleAttachment(id string) (*models.Attachment, error) {
 	return a, nil
 }
 
-// CheckStorageLimit refuses adding bytes that would take the workspace owner
-// past their storage_bytes limit (BUG-3653), under the lock BeginFenced took
-// for a spec with StorageLimit set; without it, it is a no-op. CreateAttachment
-// runs it authoritatively; an upload's admission runs it first so the common
-// refusal comes before any blob is written. It returns ErrAppStorageLimit, or
-// ErrStorageOwnerMoved when the caller should retry in a fresh transaction.
+// CheckStorageLimit refuses adding bytes that would take the workspace owner's
+// LIVE files past their storage_bytes limit (BUG-3653), under the lock
+// BeginFenced took for a spec with StorageLimit set; without it, it is a no-op.
+// An upload's admission runs it so the common refusal comes before any blob is
+// written. It does not count recently deleted files, which takes the upload's
+// content hash: CreateAttachment runs the full check. It returns
+// ErrAppStorageLimit, or ErrStorageOwnerMoved when the caller should retry in a
+// fresh transaction.
 func (f *FencedTx) CheckStorageLimit(adding int64) error {
 	if f.unusable() {
 		return ErrFenceClosed
@@ -210,7 +213,21 @@ func (f *FencedTx) CheckStorageLimit(adding int64) error {
 	if f.storageLock == nil {
 		return nil
 	}
-	err := f.s.checkStorageLimitTx(f.tx, *f.storageLock, adding)
+	return appStorageLimitErr(f.s.checkStorageLimitTx(f.tx, *f.storageLock, adding))
+}
+
+// checkStorageLimitForUpload is the authoritative check at the row insert: the
+// live limit and the bound on recently deleted files (TASK-3631).
+func (f *FencedTx) checkStorageLimitForUpload(in FencedAttachmentCreate) error {
+	if f.storageLock == nil {
+		return nil
+	}
+	return appStorageLimitErr(f.s.checkStorageLimitForNewFilesTx(f.tx, *f.storageLock, in.Size,
+		[]newFile{{hash: in.ContentHash, size: in.Size}}))
+}
+
+// appStorageLimitErr drops a storage refusal's totals, which an app never sees.
+func appStorageLimitErr(err error) error {
 	var pl *PlanLimitError
 	if errors.As(err, &pl) {
 		return ErrAppStorageLimit

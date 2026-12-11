@@ -52,6 +52,14 @@ describe('planLimitPromptModel on Pro (TASK-3619)', () => {
 		expect(m.hint + m.note).not.toMatch(/upgrade/i);
 	});
 
+	it('recently deleted files: the note does not ask for space to be freed (TASK-3631)', () => {
+		const details = { plan: 'pro', payer_is_you: false, payer_name: 'Dana' };
+		expect(planLimitPromptModel(PRO, details, on).note).toBe(`${PRO} Could you free some space, or ask Pad for more?`);
+		const m = planLimitPromptModel(PRO, { ...details, reason: 'recently_deleted_files' }, on);
+		expect(m.note).toBe(`${PRO} Could you ask Pad for more?`);
+		expect(m.hint).toBe('Ask Dana, the workspace owner, about more room.');
+	});
+
 	it('no commerce here: the statement alone, on Pro too', () => {
 		expect(planLimitPromptModel(PRO, { plan: 'pro', payer_is_you: true }, { commerceAllowed: false, billingAvailable: true }).action).toBe('none');
 	});

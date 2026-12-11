@@ -8,13 +8,14 @@ import (
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/attachments"
+	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
 // Default GC parameters. Operators override via env vars wired in
 // cmd/pad/main.go (PAD_ORPHAN_GC_INTERVAL / PAD_ORPHAN_GC_GRACE).
 const (
 	defaultOrphanGCInterval = 24 * time.Hour
-	defaultOrphanGCGrace    = 30 * 24 * time.Hour
+	defaultOrphanGCGrace    = store.DefaultAttachmentGrace
 
 	// orphanGCRefStaleWindow is a CORRECTNESS parameter, not a tuning
 	// knob (BUG-2415). A never-attached row is only claimable when its
@@ -560,6 +561,8 @@ func (s *Server) SetOrphanGCConfig(interval, grace time.Duration) {
 			grace = orphanGCRefStaleWindow
 		}
 		s.orphanGC.grace = grace
+		// The storage cap counts deleted files for the same period (TASK-3631).
+		s.store.SetAttachmentGrace(grace)
 	}
 }
 

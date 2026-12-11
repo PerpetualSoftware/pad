@@ -105,13 +105,20 @@ var allowedStoreMethodsInsideDoor = map[string]string{
 	"GuestVisibleResourcesQ":                "reads collection_grants and item_grants (live rows)",
 	"GuestVisibleResourcesIncludeDeletedQ":  "reads collection_grants and item_grants (soft-deleted items included); reachable statically, mentionRecipientsTx passes includeDeletedItems=false",
 	// BUG-3653 part B: the storage cap on an app upload. BeginFenced takes the
-	// lock first when the spec sets StorageLimit; CheckStorageLimit reads.
+	// lock first when the spec sets StorageLimit; the checks only read.
 	"lockStorageLimitTx":     "reads workspaces.owner_id, then acquirePlanLimitLock; writes nothing",
 	"acquirePlanLimitLock":   "pg_advisory_xact_lock on the plan-limit key; writes nothing (a no-op on SQLite)",
-	"checkStorageLimitTx":    "reads the owner's plan, settings and storage usage (workspaceStorageInfoQ) under the caller's lock",
+	"checkStorageLimitTx":    "checkLiveStorageTx, dropping what it read; writes nothing",
+	"checkLiveStorageTx":     "reads the owner's plan, settings and storage usage (workspaceStorageInfoQ) under the caller's lock",
 	"workspaceStorageInfoQ":  "reads the workspace owner, user plan, platform settings and attachment byte sums",
 	"workspaceStorageUsageQ": "reads SUM(size_bytes) of the workspace's live attachments",
 	"accountStorageUsageQ":   "reads SUM(size_bytes) of the live attachments in every workspace the owner owns",
+	// TASK-3631: the bound on recently deleted files, at the row insert only.
+	"checkStorageLimitForNewFilesTx": "checkLiveStorageTx, then reads attachments for the new hashes and the byte sum of recently deleted originals; writes nothing",
+	"newStorageBytesTx":              "reads which of the new content hashes an attachment of the pool already holds (heldHashesTx)",
+	"heldHashesTx":                   "runs the SELECT newStorageBytesTx builds",
+	"recentDeletesReleaseTx":         "reads the recently deleted content with its sizes and newest created_at",
+	"AttachmentGrace":                "reads the configured grace from memory; no SQL",
 }
 
 // reviewedStoreFuncs are package-level internal/store functions that are part
