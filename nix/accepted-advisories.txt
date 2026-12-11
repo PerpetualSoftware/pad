@@ -7,7 +7,7 @@
 # Lines starting with '#' and blank lines are ignored. One GO-XXXX-NNNN per
 # line; anything after whitespace on the line is treated as a comment.
 #
-# ── Go stdlib backlog: cleared ────────────────────────────────────────────
+# ── Go stdlib backlog (6) ─────────────────────────────────────────────────
 # The 8 stdlib advisories accepted while nixos-26.05 shipped go 1.26.5
 # (GO-2026-5026, -5942, -5972, -6088, -6089, -6090, -6091, -6218) were
 # removed when the nixpkgs input moved to go 1.26.7 (BUG-2085). The 14 later
@@ -15,6 +15,17 @@
 # go1.26.9; GO-2026-6809, go1.26.10; GO-2026-6859, go1.26.11) were removed
 # when the Nix build moved to go_1_27 (1.27.4), which carries every fix.
 # vulnscan.sh fails on any of them reappearing.
+#
+# Fixed in go1.27.5 (2026-12-11). Release binaries, the Docker image and CI
+# build with go1.27.5; the Nix build uses the patch nixpkgs ships, and the
+# nixos-26.05 channel still has 1.27.4. Remove these when the pinned nixpkgs
+# carries 1.27.5, and raise go.mod's go line in the same change.
+GO-2026-7037  net/http, mime/multipart: allocations in media type parsing
+GO-2026-7038  encoding/json/v2
+GO-2026-7039  mime/multipart
+GO-2026-7049  net/http
+GO-2026-7051  net/http/internal/httpcommon
+GO-2026-7052  net/http/httputil
 #
 # ── Precision artifacts of the stripped binary (2) ───────────────────────
 # nix/package.nix builds with ldflags "-s -w", which strips the symbols
@@ -49,3 +60,37 @@ GO-2026-5932  x/crypto/openpgp: unmaintained (uncalled)
 # entry when the advisory gets a fixed version and pad bumps past it, or
 # when vulnscan.sh warns it is no longer reported.
 GO-2026-6911  mcp-go client/transport: SSRF, no fixed version (not linked)
+#
+# github.com/go-jose/go-jose/v3 v3.0.5 (2026-12-11): CPU use parsing a JWK
+# with a crafted RSA key (6810), stack exhaustion on deeply nested JSON
+# (6812), panics in JSON parsing and CBC-HMAC (6813). No v3 release has the
+# fixes; only v4 does. It is linked through github.com/ory/fosite v0.49.0,
+# the latest release, its only importer here.
+#
+# Accepted because no request reaches the parser:
+#   - the token, revoke and introspect handlers refuse a client assertion
+#     before calling fosite (hasClientAssertion, internal/server/handlers_oauth.go);
+#   - fosite parses the authorize endpoint's request object only for an
+#     OpenIDConnectClient, and every client is a fosite.DefaultClient
+#     (modelClientToFosite, internal/oauth/storage.go);
+#   - tokens are opaque HMAC, and no openid, rfc7523 or JWT handler is composed
+#     (internal/oauth/server.go).
+# Tests pin the first two: bug4644_oauth_form_cap_test.go and
+# oauth_jwt_parse_test.go in internal/server, client_type_test.go in
+# internal/oauth.
+#
+# Bump and remove the entries when go-jose v3 gets a fixed release or fosite
+# releases on v4. Reopen the acceptance before: a client type implementing
+# OpenIDConnectClient; composing an openid, rfc7523, PAR or JWT-strategy
+# factory; accepting client assertions; any other import of go-jose v3.
+GO-2026-6810  go-jose v3: CPU use on a crafted RSA JWK, no fixed v3 (not reached)
+GO-2026-6812  go-jose v3: stack exhaustion on nested JSON, no fixed v3 (not reached)
+GO-2026-6813  go-jose v3: panics in JSON and CBC-HMAC, no fixed v3 (not reached)
+#
+# GO-2026-6811 (2026-12-11): the same module's cipher package, a panic in
+# CBC-HMAC decryption. Reported only here: the symbol-precise Go job scan
+# shows it uncalled, so it is a precision artifact of the stripped binary. If
+# shipped code ever calls it, that job fails whatever this file says. fosite
+# never encrypts or decrypts a JWE. Not permanent: remove it with the three
+# above, and reopen it before anything decrypts a JWE.
+GO-2026-6811  go-jose v3 cipher: CBC-HMAC panic, no fixed v3 (uncalled)
