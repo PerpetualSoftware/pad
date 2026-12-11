@@ -630,6 +630,9 @@ type PlanWriteResult struct {
 	// Reason is set when Applied is false: PlanRefusedSource or
 	// PlanRefusedStaleRevision.
 	Reason string
+	// HeldRevision is the stored plan_revision the write did not exceed. Set
+	// only when Reason is PlanRefusedStaleRevision, zero otherwise.
+	HeldRevision int64
 }
 
 // SetUserPlan writes a user's billing plan under the plan-source rule
@@ -757,6 +760,7 @@ func (s *Store) SetUserPlan(userID string, w PlanWrite) (PlanWriteResult, error)
 		out.Reason = PlanRefusedSource
 		if w.Revision > 0 && w.Revision <= heldRevision {
 			out.Reason = PlanRefusedStaleRevision
+			out.HeldRevision = heldRevision
 		}
 	}
 	if err := tx.Commit(); err != nil {

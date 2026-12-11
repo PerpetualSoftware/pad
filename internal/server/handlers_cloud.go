@@ -610,6 +610,7 @@ func (s *Server) countPlanWrite(source, outcome string) {
 // refused (PLAN-3291 DR-6). A write the store refuses is still a 200, with
 // `applied: false` and the plan the user keeps: the sidecar treats any other
 // status as a failure and the Stripe webhook would then retry forever. A
+// stale_revision refusal also answers the revision held, `plan_revision`. A
 // stripe write with no revision never reaches the store: it is a 400
 // (TASK-3497).
 func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
@@ -724,15 +725,22 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 			"reason", result.Reason,
 			"user_id", input.UserID, "requested_plan", input.Plan, "source", input.Source,
 			"revision", input.Revision,
-			"held_plan", result.Plan, "held_source", result.Source)
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"held_plan", result.Plan, "held_source", result.Source,
+			"held_revision", result.HeldRevision)
+		resp := map[string]interface{}{
 			"user_id":     input.UserID,
 			"plan":        result.Plan,
 			"plan_source": result.Source,
 			"applied":     false,
 			"reason":      result.Reason,
 			"ok":          true,
-		})
+		}
+		// Only here: the sidecar compares it with its own clock to tell a
+		// clock that moved back from a newer write having won (BUG-3563).
+		if result.Reason == store.PlanRefusedStaleRevision {
+			resp["plan_revision"] = result.HeldRevision
+		}
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	s.countPlanWrite(input.Source, "applied")
