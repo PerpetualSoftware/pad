@@ -1404,6 +1404,17 @@ describe('needs page: a group shows and loads its own rows (TASK-4692)', () => {
 		expect(host.textContent).not.toContain('Load more');
 	});
 
+	it('a quiet load that replaced the first load and fails shows the error, not an empty list', async () => {
+		list.mockReturnValueOnce(new Promise(() => {}));
+		app = mount(Page, { target: host });
+		flushSync();
+		list.mockRejectedValueOnce(new Error('boom'));
+		homeHint.fn?.();
+		await settle();
+		expect(host.textContent).toContain('boom');
+		expect(host.querySelector('[data-testid="needs-empty"]')).toBeNull();
+	});
+
 	it('the count is never below the rows shown', async () => {
 		await mountWith(resp(alpha(1, 2), counts(['alpha', 1])));
 		expect(groupCounts()).toEqual([['WS alpha', '2']]);

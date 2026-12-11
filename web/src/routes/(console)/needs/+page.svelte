@@ -161,7 +161,7 @@
 			loadError = '';
 		} catch (e) {
 			if (mine !== ticket) return;
-			if (quiet) {
+			if (!fresh) {
 				// Keep the rows, counts and degraded list exactly as they are.
 				console.warn('needs: background refresh failed');
 				return;
