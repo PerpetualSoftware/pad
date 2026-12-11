@@ -44,9 +44,11 @@ The effective limit follows the resolution chain:
 On Pro the limit is one pool for the owner's whole account: usage sums every
 workspace they own, including soft-deleted ones until they are purged. On Free
 it is per workspace. On Pad Cloud an upload that would pass the limit is
-refused; existing files stay available, and deleting files frees space. A
-limit of "unlimited" indicates no enforced cap (self-hosted / workspaces with
-no owner).`,
+refused; existing files stay available, and deleting files frees space.
+Recently deleted files are kept for a while so they can be restored, and an
+upload is also refused while they use too much storage (the refusal says when
+there will be room). A limit of "unlimited" indicates no enforced cap
+(self-hosted / workspaces with no owner).`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, _ := getClient()
 			ws := getWorkspace()

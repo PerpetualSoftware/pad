@@ -102,6 +102,13 @@ type LimitResult struct {
 	// Scope is set only on a storage_bytes refusal (TASK-3619): "workspace"
 	// or "account", what Current sums. Never serialized here.
 	Scope string `json:"-"`
+
+	// RecentlyDeletedBytes and AvailableAt are set only when a storage_bytes
+	// refusal comes from recently deleted files and not from the limit on live
+	// ones (TASK-3631): the deleted bytes counted, and when enough of them
+	// leave the count for the same request to fit. Never serialized here.
+	RecentlyDeletedBytes int64     `json:"-"`
+	AvailableAt          time.Time `json:"-"`
 }
 
 // CheckLimit checks whether a workspace operation is allowed under the

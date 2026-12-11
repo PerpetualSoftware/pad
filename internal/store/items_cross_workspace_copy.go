@@ -874,10 +874,15 @@ func (s *Store) copyItemAcrossWorkspacesTx(req CrossWorkspaceCopyRequest, source
 	// and in the destination nothing admitted these bytes (BUG-3653).
 	if req.EnforceStorageLimit {
 		var adding int64
+		var originals []newFile
 		for i := range plan.Rows {
-			adding += plan.Rows[i].Attachment.SizeBytes
+			row := &plan.Rows[i].Attachment
+			adding += row.SizeBytes
+			if row.ParentID == nil {
+				originals = append(originals, newFile{hash: row.ContentHash, size: row.SizeBytes})
+			}
 		}
-		if err := s.checkStorageLimitTx(tx, storageLock, adding); err != nil {
+		if err := s.checkStorageLimitForNewFilesTx(tx, storageLock, adding, originals); err != nil {
 			return nil, err
 		}
 		if testHookCopyAfterStorageCheck != nil {

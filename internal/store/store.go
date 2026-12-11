@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/collections"
@@ -84,6 +85,13 @@ type Store struct {
 	// CreateSchedule's transaction right after the item liveness check, to
 	// interleave a competing delete deterministically.
 	afterScheduleLiveCheck func(tx *sql.Tx)
+	// attachmentGrace is the orphan GC's grace in nanoseconds, zero until the
+	// server sets it; read it through AttachmentGrace (TASK-3631).
+	attachmentGrace atomic.Int64
+	// storageNow is a TEST-ONLY time for the recently deleted files check, zero
+	// in production (the current time). Set it only while no request is in
+	// flight against this Store.
+	storageNow time.Time
 	// resetFloatingFault is a TEST-ONLY hook, nil in production, run first in the
 	// recipient hooks; an error from it makes the hook fail as if it never ran.
 	resetFloatingFault func() error

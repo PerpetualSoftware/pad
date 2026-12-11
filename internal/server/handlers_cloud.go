@@ -1898,6 +1898,12 @@ func planLimitDetails(r *http.Request, result *store.LimitResult) map[string]int
 	if result.Requested > 0 {
 		d["requested"] = result.Requested
 	}
+	// Only on a refusal that comes from recently deleted files (TASK-3631).
+	if result.RecentlyDeletedBytes > 0 {
+		d["reason"] = "recently_deleted_files"
+		d["recently_deleted_bytes"] = result.RecentlyDeletedBytes
+		d["available_at"] = result.AvailableAt.UTC().Format(time.RFC3339)
+	}
 	return d
 }
 
@@ -1955,6 +1961,11 @@ func planLimitMessage(r *http.Request, result *store.LimitResult) string {
 		holder := "this workspace"
 		if result.Scope == store.StorageScopeAccount {
 			holder = "the owner's account"
+		}
+		// Recently deleted files, not the limit, refused this one (TASK-3631).
+		if result.RecentlyDeletedBytes > 0 {
+			return fmt.Sprintf("This file (%s) can't be added yet. Recently deleted files are kept for a while so they can be restored, and they are using %s of storage in %s. There will be room for it after %s.",
+				humanBytes(int64(result.Requested)), humanBytes(result.RecentlyDeletedBytes), holder, result.AvailableAt.UTC().Format("January 2, 2006"))
 		}
 		return fmt.Sprintf("This file (%s) would take %s past its %s storage limit on the %s plan (%s used). Existing files stay available; deleting files frees space.",
 			humanBytes(int64(result.Requested)), holder, humanBytes(int64(result.Limit)), planDisplayName(result.Plan), humanBytes(int64(result.Current)))

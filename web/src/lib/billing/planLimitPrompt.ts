@@ -20,6 +20,8 @@ export interface PlanLimitDetails {
 	plan?: string;
 	payer_is_you?: boolean;
 	payer_name?: string;
+	/** Set when recently deleted files, not the limit itself, caused the refusal (TASK-3631). */
+	reason?: string;
 }
 
 export type PlanLimitAction = 'upgrade' | 'contact' | 'ask' | 'none';
@@ -57,11 +59,13 @@ export function planLimitPromptModel(
 	}
 	const who = details.payer_name?.trim();
 	if (onPro) {
+		// The wait is for recently deleted files, so the note does not ask for space to be freed.
+		const request = details.reason === 'recently_deleted_files' ? 'Could you ask Pad for more?' : 'Could you free some space, or ask Pad for more?';
 		return {
 			message: statement,
 			action: 'ask',
 			hint: who ? `Ask ${who}, the workspace owner, about more room.` : 'Ask the workspace owner about more room.',
-			note: `${statement} Could you free some space, or ask Pad for more?`,
+			note: `${statement} ${request}`,
 		};
 	}
 	return {
