@@ -224,7 +224,7 @@ API rate limit:
 
 A browser cannot read a refused WebSocket handshake's status, so the web
 editor does not see the `429`. It reconnects on a jittered backoff (1s, 2s,
-4s, … capped at 30s, each step randomised between half and all of itself), so
+4s, … capped at 30s, each step randomized between half and all of itself), so
 tabs refused together do not retry together. Both bounds are **per instance**,
 like the streaming limits above. Both defaults were sized from measurement:
 20 tabs held 20 sockets and re-dialled all of them within 0.3 s of a restart
@@ -638,7 +638,7 @@ widened from "the ID space changed" to "replay coverage was dropped", which
 added the `subscription_resumed` and `undecodable_message` reasons. A
 reason-specific alert on `epoch_change` is unaffected; one on
 `counter_backward` must have its expression updated for the spelling, which is
-the whole reason this paragraph exists. An alert on the unlabelled total now
+the whole reason this paragraph exists. An alert on the unlabeled total now
 counts more things, which is the metric doing what its name says rather than a
 regression. During a rolling deploy an instance on
 the older build reports neither new reason and keeps the old spelling — so a
@@ -1541,7 +1541,7 @@ refused, counted against its 3 attempts, and not logged per item.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PAD_MATERIALIZE` | `on` | `off` (or `0`, `false`, `no`) disables op-log recovery entirely: no worker process is started and no trigger runs. Any other value leaves it on; an unrecognised one is logged. |
+| `PAD_MATERIALIZE` | `on` | `off` (or `0`, `false`, `no`) disables op-log recovery entirely: no worker process is started and no trigger runs. Any other value leaves it on; an unrecognized one is logged. |
 | `PAD_MATERIALIZE_TIMEOUT` | `2s` | Base per-job time limit, in Go duration syntax (`2s`, `1500ms`). Clamped to 250ms–60s. Each job also gets 20ms per KiB of the item's op-log, up to 60s, because replaying a large document costs more (an 86 KB plan's 470 KiB op-log took 1.4–1.8s). |
 | `PAD_MATERIALIZE_IDLE_TIMEOUT` | `5m` | How long the worker may sit with no job before it is stopped (it holds about 200 MB resident while it runs), in Go duration syntax. `0` means never stop it. Clamped to 30s–24h. |
 | `PAD_MATERIALIZE_MEM_LIMIT` | `2GiB` | How much memory one job may add to the loaded worker (see below): a whole number of bytes, or a whole number followed by `KiB`, `MiB` or `GiB` with no space (`2048MiB`, `2GiB`, `2147483648`). Decimal units such as `GB` are refused. Clamped to 256MiB–16GiB. |

@@ -177,7 +177,7 @@ func (s *Server) credentialLiveness(r *http.Request) credentialLiveness {
 		// that forgets to set `ctxAuthKind` therefore breaks loudly — its
 		// long-lived connections end on the first tick and say why — rather
 		// than quietly exempting itself from revalidation.
-		slog.Warn("stream: unrecognised credential kind, closing the connection",
+		slog.Warn("stream: unrecognized credential kind, closing the connection",
 			"path", logging.RedactPath(r.URL.Path), "auth_kind", authKind(r))
 		return credentialInvalid
 	}

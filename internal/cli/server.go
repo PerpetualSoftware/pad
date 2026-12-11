@@ -223,7 +223,7 @@ func StopServer(cfg *config.Config) error {
 	case pidFileOurs:
 		// Fall through to the stop.
 	default:
-		return fmt.Errorf("unrecognised PID file ownership state %q", owner)
+		return fmt.Errorf("unrecognized PID file ownership state %q", owner)
 	}
 
 	process, err := os.FindProcess(rec.PID)

@@ -384,7 +384,7 @@ PNG anywhere is an export of one of them, never a hand-edited copy.
   - `#01bc81` `#fdb600` `#45496c`
   - `#0090fd` `#004ffb` `#424668`
 - The two slate tiles are part of the mark, as in the mobile icon. Keep
-  them slate; do not recolour them to the accent.
+  them slate; do not recolor them to the accent.
 - App-icon tile: solid `#0a0b16`, corner radius 222 of 1024 when shaped.
   Flat by design: the mobile icon's edge glow and tile sheen were mocked and
   declined.
