@@ -528,20 +528,43 @@ func TestWriteScript_IndexesAtomicallyWithTheEntry(t *testing.T) {
 // Asserts BOTH halves come back — a renewal that restored the entry but
 // not the index member would leave a live session missing from the only
 // enumeration of it.
+//
+// The first renewal is held just before its write while the entry is
+// evicted and the "gone" precondition is read. Left running, a renewal
+// could restore the entry between the two (BUG-3784).
 func TestRedisSessionPresence_RenewalRestoresAVanishedEntry(t *testing.T) {
 	t.Parallel()
 	mr := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enterOnce, releaseOnce sync.Once
+	releaseRenewal := func() { releaseOnce.Do(func() { close(release) }) }
 	p := &RedisSessionPresence{
 		client:        client,
 		sessionKeyTTL: time.Minute,
 		renewInterval: 10 * time.Millisecond,
 		renewals:      make(map[string]*renewal),
+		onRenewWrite: func() {
+			enterOnce.Do(func() {
+				close(entered)
+				<-release
+			})
+		},
 	}
 	t.Cleanup(p.Close)
+	// Registered after Close's cleanup, so it runs before it: Close waits for
+	// the held renewal.
+	t.Cleanup(releaseRenewal)
 	ctx := t.Context()
 
 	id := p.Add("user-1", SessionIdentity{Label: "docapp", Armed: true}, SessionOrigin{})
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no renewal ever reached its write")
+	}
 
 	// Evict it the way Redis would under memory pressure: entry and index
 	// member both gone, with the session still connected.
@@ -554,6 +577,7 @@ func TestRedisSessionPresence_RenewalRestoresAVanishedEntry(t *testing.T) {
 	if sessions, err := p.ListForUser("user-1"); err != nil || len(sessions) != 0 {
 		t.Fatalf("precondition: the session should be gone, got %d (err %v)", len(sessions), err)
 	}
+	releaseRenewal()
 
 	var restored []LiveSession
 	deadline := time.Now().Add(3 * time.Second)
