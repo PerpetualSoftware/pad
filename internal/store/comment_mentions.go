@@ -25,6 +25,12 @@ import (
 // indexed, an unknown name is skipped, and disabled users and self-mentions
 // are indexed as-is: eligibility belongs to whoever routes on the index.
 //
+// The rows are NOT filtered by access. A mentioned user may be a non-member,
+// or a member or guest who cannot see the item, and access can change after
+// the row is written. A reader that shows or sends anything to the mentioned
+// user must check that the user can see the item now, as mentionRecipientsTx
+// does; joining this table alone discloses items across access boundaries.
+//
 // ts is the created_at of NEW rows: the comment's created_at on create and
 // in the backfill, the edit time on an edit (kept rows are unchanged).
 // Pass "" with live=false.

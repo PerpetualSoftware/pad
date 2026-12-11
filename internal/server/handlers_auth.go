@@ -20,8 +20,15 @@ import (
 )
 
 const (
-	webSessionTTL = 7 * 24 * time.Hour  // 7 days for web sessions
-	cliSessionTTL = 30 * 24 * time.Hour // 30 days for CLI tokens
+	// webSessionTTL is the sliding window of a password, 2FA, register, OAuth
+	// or password-reset sign-in. The client does not change it: a password
+	// sign-in from the CLI (pad auth login -i, with or without 2FA) mints a
+	// CLI-kind session with this 7-day window, by decision (BUG-3983).
+	webSessionTTL = 7 * 24 * time.Hour
+	// cliSessionTTL is the window of the session first-run setup mints, in
+	// the CLI or in the browser. A CLI sign-in approved in the browser (the
+	// default pad auth login) also gets 30 days, set in handlers_cli_auth.go.
+	cliSessionTTL = 30 * 24 * time.Hour
 
 	authMethodPassword    = "password"
 	authMethodCloud       = "cloud"
