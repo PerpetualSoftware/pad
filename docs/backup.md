@@ -159,7 +159,10 @@ pad db backup --output /backups/pad-backup.sql
 ```
 
 Requires:
-- `pg_dump` installed
+- `pg_dump` installed for backup, and `psql` for restore. The official Docker
+  image includes the PostgreSQL 17 clients; images released before they were
+  added do not have them. Elsewhere, install clients at least as new as the
+  server, because `pg_dump` refuses to dump a server newer than itself
 - `PAD_DATABASE_URL` environment variable set
 
 When writing to a file, Pad replaces the destination only after `pg_dump`
@@ -197,6 +200,34 @@ A SQL error returns a command failure and rolls back the transaction instead
 of reporting completion. User startup files cannot change these settings.
 These guarantees apply to Pad/`pg_dump` backups; custom scripts that explicitly
 commit or change transaction/error handling can override them.
+
+### Docker
+
+For the bundled Compose stack, run the commands in the `pad` container, which
+already has the database settings. If you start the stack with `-f` files, pass
+the same ones to each command below.
+
+Back up, then copy the dump to the host:
+
+```bash
+docker compose exec pad pad db backup -o /data/pad-backup.sql
+docker compose cp pad:/data/pad-backup.sql ./pad-backup.sql
+```
+
+Restore with the server stopped (`pad db restore` prompts for confirmation):
+
+```bash
+docker compose cp ./pad-backup.sql pad:/data/pad-backup.sql
+docker compose stop pad
+docker compose run --rm pad db restore /data/pad-backup.sql
+docker compose start pad
+```
+
+The dump does not include attachments; back those up with it (see
+[Attachment files](#attachment-files)).
+
+The image's clients are PostgreSQL 17. A newer server needs its own, newer
+client, run outside the image.
 
 ### Cloud Database Snapshots
 

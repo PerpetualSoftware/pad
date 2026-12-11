@@ -53,7 +53,11 @@ FROM alpine:3.24
 # su-exec: lightweight alpine equivalent of gosu — execs the target in
 #          the same process so SIGTERM propagates correctly. Used by the
 #          entrypoint shim AND by the conditional healthcheck below.
-RUN apk add --no-cache ca-certificates tzdata shadow su-exec
+# postgresql17-client: `pad db backup` / `pad db restore` shell out to
+#          pg_dump and psql. The major matches the postgres image in
+#          docker-compose.yml, because pg_dump refuses to dump a server
+#          newer than itself.
+RUN apk add --no-cache ca-certificates tzdata shadow su-exec postgresql17-client
 COPY --from=go-builder /app/pad /usr/local/bin/pad
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh

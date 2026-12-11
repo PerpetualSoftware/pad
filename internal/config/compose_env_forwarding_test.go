@@ -14,6 +14,8 @@ import (
 
 type composeFile struct {
 	Services map[string]struct {
+		Image       string            `yaml:"image"`
+		Command     any               `yaml:"command"` // a string or a list
 		Environment map[string]string `yaml:"environment"`
 	} `yaml:"services"`
 }

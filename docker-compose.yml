@@ -134,7 +134,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
+    # noeviction: Pad's Redis holds live session presence and event counters,
+    # so eviction hides sessions that are still connected. See
+    # docs/deployment.md's Redis configuration notes.
+    command: redis-server --maxmemory 64mb --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
     healthcheck:

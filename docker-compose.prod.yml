@@ -4,7 +4,7 @@
 # Extends the base docker-compose.yml with:
 # - Resource limits
 # - Secure cookies enabled by default
-# - Redis authentication and noeviction policy
+# - Redis authentication and a larger Redis memory limit
 # - Named network for reverse proxy integration
 
 services:

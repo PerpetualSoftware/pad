@@ -3,7 +3,7 @@ FROM alpine:3.24
 # variant) — both images must support the same docker-entrypoint.sh
 # behavior. See Dockerfile for per-package rationale and TASK-1168 /
 # PLAN-1166 for the broader design.
-RUN apk add --no-cache ca-certificates tzdata shadow su-exec
+RUN apk add --no-cache ca-certificates tzdata shadow su-exec postgresql17-client
 # dockers_v2 organizes goreleaser-built binaries under ${TARGETPLATFORM}/pad
 # (e.g. linux/amd64/pad, linux/arm64/pad). buildx sets TARGETPLATFORM
 # automatically per platform when the image is built.
