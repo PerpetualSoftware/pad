@@ -224,8 +224,8 @@ needs the entire text). For one entry's full body use ` + "`pad library get <tit
 
 // truncateForTable shortens a string to fit a table column, appending an
 // ellipsis when truncation occurs. Operates on runes so multi-byte
-// characters don't get sliced mid-codepoint. Used by `pad library list`
-// to render the playbook summary hint line in table mode.
+// characters don't get sliced mid-codepoint. Use it for any table cell
+// that can hold non-ASCII text.
 func truncateForTable(s string, max int) string {
 	if max <= 0 {
 		return ""

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/secret"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // defaultTypesafeEndpoint is typesafe.ai's System One endpoint.
@@ -486,7 +487,7 @@ func (p *typesafeProvider) fitState(state any, questions map[string]wireQuestion
 	// The first cut leaves room for the two quote bytes the marshalled
 	// string adds, so a state with no escapes fits on the first try instead
 	// of overshooting by two and being scaled back by the 5% margin below.
-	cut := runeBoundaryAtOrBefore(s, min(remaining-2, len(s)))
+	cut := len(textguard.CutBytes(s, remaining-2))
 	for cut > 0 {
 		got := marshalledLen(s[:cut])
 		if got <= remaining {
@@ -498,7 +499,7 @@ func (p *typesafeProvider) fitState(state any, questions map[string]wireQuestion
 		if next >= cut {
 			next = cut - 1
 		}
-		cut = runeBoundaryAtOrBefore(s, next)
+		cut = len(textguard.CutBytes(s, next))
 	}
 	// Nothing of the state fits beside the questions.
 	return "", true, nil
@@ -515,31 +516,6 @@ func marshalledLen(s string) int {
 	}
 	return len(b)
 }
-
-// runeBoundaryAtOrBefore returns the largest index <= i that is not a UTF-8
-// continuation byte, so a cut there never SPLITS a rune: valid UTF-8 input
-// yields a valid prefix. It does not repair input that was already invalid —
-// a byte like 0xff counts as a boundary — and nothing here does: json.Marshal
-// replaces invalid bytes with U+FFFD whether or not the state was cut, and
-// marshalledLen measures the replaced form, so the budget still holds.
-func runeBoundaryAtOrBefore(s string, i int) int {
-	if i < 0 {
-		return 0
-	}
-	// len(s) is a valid cut point (the whole string) and indexing s[len(s)]
-	// would panic, so return early rather than clamping into the loop.
-	if i >= len(s) {
-		return len(s)
-	}
-	for i > 0 && !isRuneStart(s[i]) {
-		i--
-	}
-	return i
-}
-
-// isRuneStart reports whether b can begin a UTF-8 sequence — i.e. it is not a
-// continuation byte.
-func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
 
 // post sends the request, retrying transient failures with exponential
 // backoff, and returns the decoded response.
@@ -693,10 +669,12 @@ func errorTypeOf(raw []byte) string {
 	return s
 }
 
+// boundedBody renders a provider's error body, which is arbitrary bytes, as
+// valid UTF-8 of at most maxErrBodyLength bytes plus the truncation suffix.
 func boundedBody(raw []byte) string {
-	s := strings.TrimSpace(string(raw))
+	s := strings.TrimSpace(strings.ToValidUTF8(string(raw), textguard.Replacement))
 	if len(s) > maxErrBodyLength {
-		return s[:maxErrBodyLength] + "...(truncated)"
+		return textguard.CutBytes(s, maxErrBodyLength) + "...(truncated)"
 	}
 	return s
 }

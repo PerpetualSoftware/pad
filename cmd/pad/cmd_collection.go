@@ -596,10 +596,7 @@ func printAvailableCollections() {
 		if icon == "" {
 			icon = " "
 		}
-		desc := coll.Description
-		if len(desc) > 50 {
-			desc = desc[:47] + "..."
-		}
+		desc := truncateForTable(coll.Description, 50)
 
 		// Parse schema to find status field options
 		var schema models.CollectionSchema

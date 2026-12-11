@@ -17,6 +17,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // supportedOAuthProviders is the set of OAuth providers pad accepts for
@@ -300,7 +301,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 	// 4. Sanitize inputs
 	input.Name = strings.TrimSpace(input.Name)
 	if len(input.Name) > 200 {
-		input.Name = truncateBindableText(input.Name, 200)
+		input.Name = textguard.CutBytes(input.Name, 200)
 	}
 	if input.AvatarURL != "" {
 		if u, err := url.Parse(input.AvatarURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {

@@ -457,71 +457,6 @@ func TestDecodeJSONRefusesNestedNULThroughTheHandler(t *testing.T) {
 	}
 }
 
-// TestTruncateBindableText covers a second class on BUG-2803:
-// a value that PASSED the body check becomes unbindable on its way to the
-// store, because a plain s[:n] can split a rune and leave a partial sequence.
-//
-// The failure is invisible with ASCII fixtures, which is why four review
-// rounds aimed at the input side did not reach it — so these cases are built
-// from multi-byte runes deliberately, and each asserts the OUTPUT is valid
-// UTF-8 rather than merely short.
-func TestTruncateBindableText(t *testing.T) {
-	t.Parallel()
-	// é is 2 bytes, 中 is 3, 𝄞 is 4 — one case per continuation length, so a
-	// walk-back that is off by one cannot pass them all.
-	for _, tc := range []struct {
-		name  string
-		s     string
-		limit int
-	}{
-		{"two-byte rune straddling the cut", strings.Repeat("é", 80), 121},
-		{"three-byte rune straddling the cut", strings.Repeat("中", 80), 121},
-		{"four-byte rune straddling the cut", strings.Repeat("𝄞", 80), 121},
-		{"cut exactly on a boundary", strings.Repeat("é", 80), 120},
-		{"ascii", strings.Repeat("a", 300), 120},
-		{"shorter than the limit", "café", 120},
-		{"limit of zero", "café", 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := truncateBindableText(tc.s, tc.limit)
-			if len(got) > tc.limit {
-				t.Errorf("result is %d bytes, over the %d limit", len(got), tc.limit)
-			}
-			// The point of the whole helper: the RESULT must still be
-			// storable. A plain slice fails exactly here.
-			if !bindableText(got) {
-				t.Errorf("result is not bindable text: %q", got)
-			}
-			if !strings.HasPrefix(tc.s, got) {
-				t.Errorf("result %q is not a prefix of the input", got)
-			}
-			// And it must keep as much as the limit allows. Without this,
-			// an implementation returning "" for every input passes every
-			// assertion above — it is bindable, within the limit, and a
-			// prefix.
-			if len(tc.s) <= tc.limit {
-				if got != tc.s {
-					t.Errorf("input fits the limit and must be returned unchanged, got %q", got)
-				}
-			} else if lost := tc.limit - len(got); lost >= 4 {
-				t.Errorf("dropped %d bytes to respect a %d-byte limit; at most one rune (max 4 bytes) "+
-					"should be lost to the boundary", lost, tc.limit)
-			}
-		})
-	}
-
-	// The counterfactual, stated as a test rather than as a comment: the
-	// naive slice this replaces really does produce unbindable output for the
-	// same input. Without this leg the cases above would pass against an
-	// implementation that simply returned the input unchanged when short —
-	// they would never demonstrate that anything was wrong.
-	s := strings.Repeat("é", 80)
-	if bindableText(s[:121]) {
-		t.Fatal("the fixture cannot reproduce the defect: a plain byte slice of it is still valid UTF-8, " +
-			"so this test would pass against a broken implementation")
-	}
-}
-
 // TestRequestUserAgentIsBindableText covers a third class on
 // BUG-2803: the User-Agent header reaches activities.user_agent as text, and
 // no rule in this file sees a header. (Sessions are NOT a text sink — they
@@ -850,7 +785,7 @@ func TestTestEmailRefusesUnusableBody(t *testing.T) {
 func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 	t.Parallel()
 	// A plain byte slice of a caller string can split a rune and produce
-	// invalid UTF-8; truncateBindableText is the only allowed form.
+	// invalid UTF-8; textguard.CutBytes is the only allowed form.
 	unsafeTruncate := regexp.MustCompile(`\b(name|suggested|input\.Name|Name)\s*=\s*\w+(\.\w+)*\[:\d+\]`)
 	// The raw header reaches a text column; requestUserAgent is the allowed
 	// form. The two HASH sites are exempt and named below.
@@ -889,12 +824,12 @@ func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 			t.Fatalf("read %s: %v", name, err)
 		}
 		text := string(src)
-		safeTruncateUses += strings.Count(text, "truncateBindableText(")
+		safeTruncateUses += strings.Count(text, "textguard.CutBytes(")
 		safeUAUses += strings.Count(text, "requestUserAgent(")
 
 		for _, m := range unsafeTruncate.FindAllString(text, -1) {
 			t.Errorf("%s: %q slices a caller string by BYTES, which can split a rune and produce "+
-				"invalid UTF-8 downstream of validation — use truncateBindableText (BUG-2803)", name, m)
+				"invalid UTF-8 downstream of validation — use textguard.CutBytes (BUG-2803)", name, m)
 		}
 		found := len(unsafeUA.FindAllString(text, -1))
 		if allowed := uaHashExempt[name]; found > allowed {
@@ -905,17 +840,23 @@ func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 	}
 
 	// Exact counts, not lower bounds — a floor let a real call site vanish
-	// while the threshold stayed satisfied. Each
-	// total includes the helper's own declaration (the scan counts raw
-	// occurrences), so today that is 1 declaration + 4 call sites for each.
+	// while the threshold stayed satisfied.
 	// MEASURED against this package, same discipline as the reader counts
 	// above: a changed number is the signal to re-justify, in either
 	// direction.
-	if safeTruncateUses != 5 {
-		t.Errorf("truncateBindableText occurrences = %d, want 5 (1 declaration + 4 call sites); "+
+	//
+	// The CutBytes call sites: the cloud login name (handlers_cloud.go), the
+	// connection rename (handlers_connected_apps.go), the consent form's
+	// connection name, its suggested name and the resource note's client id
+	// (handlers_oauth.go), the replaced-field summary (handlers_builtin.go)
+	// and the refused host (middleware_mcp_host.go). The helper is declared in
+	// another package, so no declaration is counted.
+	if safeTruncateUses != 7 {
+		t.Errorf("textguard.CutBytes occurrences = %d, want 7 (all call sites); "+
 			"a site was added or removed — re-justify and re-pin", safeTruncateUses)
 	}
-	// The fifth requestUserAgent call site is fromNativeShell (TASK-3293),
+	// The requestUserAgent total includes the helper's own declaration. The
+	// fifth call site is fromNativeShell (TASK-3293),
 	// which only substring-matches the mobile shells' marker to choose
 	// plan-limit copy and binds nothing to a column. It goes through the
 	// helper because this scan admits no other raw reader.
