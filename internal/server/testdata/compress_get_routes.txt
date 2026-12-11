@@ -69,6 +69,7 @@ compress /api/v1/me/invitations
 compress /api/v1/me/needs
 compress /api/v1/me/notification-settings
 compress /api/v1/me/notifications/{id}
+compress /api/v1/me/recent-items
 compress /api/v1/me/ui-dismissals
 compress /api/v1/me/workspace-groups
 compress /api/v1/me/workspace-groups/{id}

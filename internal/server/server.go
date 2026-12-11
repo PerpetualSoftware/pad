@@ -2266,6 +2266,13 @@ func (s *Server) setupRouter() {
 				r.Patch("/{slug}", s.handleUpdateWorkspaceTab)
 			})
 
+			// The caller's recently viewed items (TASK-5110). Browser session
+			// only, and under /me so that recording a view is not a workspace
+			// write. Web client only.
+			r.Get("/me/recent-items", s.handleListRecentItems)
+			r.Post("/me/recent-items", s.handleRecordRecentItems)
+			r.Delete("/me/recent-items", s.handleClearRecentItems)
+
 			// Pending invitations addressed to the caller's verified email,
 			// and accepting one by id (PLAN-3002 U4b / TASK-3277). Web
 			// client only.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -309,6 +310,11 @@ func (a searchAccess) none() bool {
 	return !a.unrestricted && len(a.collectionIDs) == 0 && len(a.itemIDs) == 0
 }
 
+// allows reports whether an item in a collection is within the access.
+func (a searchAccess) allows(collectionID, itemID string) bool {
+	return a.unrestricted || slices.Contains(a.collectionIDs, collectionID) || slices.Contains(a.itemIDs, itemID)
+}
+
 // searchAccessFor decides what the caller may read in ws, reaching the same
 // answer RequireWorkspaceAccess and the item routes' visibility filters reach,
 // because /search is mounted outside that middleware and must not be a wider
@@ -328,6 +334,12 @@ func (a searchAccess) none() bool {
 //   - A non-member reads exactly what is granted to them, which with no
 //     grants is nothing.
 func (s *Server) searchAccessFor(r *http.Request, ws *models.Workspace) (searchAccess, error) {
+	return s.searchAccessForQ(s.store.Q(), r, ws)
+}
+
+// searchAccessForQ is searchAccessFor with the signed-in caller's reads on q,
+// so a caller with a deadline can bind them to it.
+func (s *Server) searchAccessForQ(q store.Queryer, r *http.Request, ws *models.Workspace) (searchAccess, error) {
 	// The consent allow-list first, for every caller, as RequireWorkspaceAccess
 	// orders it.
 	if !tokenAllowedWorkspaceMatches(r.Context(), ws.Slug) {
@@ -351,7 +363,7 @@ func (s *Server) searchAccessFor(r *http.Request, ws *models.Workspace) (searchA
 	if user.Role == "admin" && !bearer {
 		return searchAccess{unrestricted: true}, nil
 	}
-	member, err := s.store.GetWorkspaceMember(ws.ID, user.ID)
+	member, err := s.store.GetWorkspaceMemberQ(q, ws.ID, user.ID)
 	if err != nil {
 		return searchAccess{}, err
 	}
@@ -359,7 +371,7 @@ func (s *Server) searchAccessFor(r *http.Request, ws *models.Workspace) (searchA
 		if user.Role == "admin" && bearer {
 			return searchAccess{}, nil
 		}
-		colls, items, err := s.store.GuestVisibleResources(ws.ID, user.ID)
+		colls, items, err := s.store.GuestVisibleResourcesQ(q, ws.ID, user.ID)
 		if err != nil {
 			return searchAccess{}, err
 		}
@@ -368,11 +380,11 @@ func (s *Server) searchAccessFor(r *http.Request, ws *models.Workspace) (searchA
 	if member.CollectionAccess == "all" || member.CollectionAccess == "" {
 		return searchAccess{unrestricted: true}, nil
 	}
-	grantColls, itemGrants, err := s.store.GuestVisibleResources(ws.ID, user.ID)
+	grantColls, itemGrants, err := s.store.GuestVisibleResourcesQ(q, ws.ID, user.ID)
 	if err != nil {
 		return searchAccess{}, err
 	}
-	memberColls, err := s.store.GetMemberCollectionAccess(ws.ID, user.ID)
+	memberColls, err := s.store.GetMemberCollectionAccessQ(q, ws.ID, user.ID)
 	if err != nil {
 		return searchAccess{}, err
 	}

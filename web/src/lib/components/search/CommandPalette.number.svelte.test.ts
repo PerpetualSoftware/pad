@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, fireEvent, cleanup, within } from '@testing-library/svelte';
 
 // TASK-5099: a bare number or a ref gets its own group, one row per
-// workspace, ordered by what this browser remembers about you (an item you
+// workspace, ordered by what is remembered about you (an item you
 // viewed, then a workspace you touched, then the server's order). Enter opens
 // the group's top row without arming (BUG-910 / BUG-2128); an arrowed row wins.
 
@@ -33,16 +33,15 @@ vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
 	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
 	return { ...real, localSearch: { ...real.localSearch, search: () => [], epoch: () => 0 } };
 });
-vi.mock('$lib/stores/recentItems.svelte', () => ({
-	recentItems: {
-		get items() {
-			return recency.items;
-		},
+vi.mock('$lib/stores/recentItems.svelte', () => {
+	const snapshot = () => ({
+		items: recency.items,
 		viewedAt: (id: string) => recency.viewed[id] ?? null,
 		touchedAt: (ws: string) => recency.touched[ws] ?? null,
 		writtenAt: (ws: string) => recency.written[ws] ?? null,
-	},
-}));
+	});
+	return { EMPTY_RECENTS: snapshot(), recentItems: { snapshot, refresh: async () => false } };
+});
 vi.mock('$lib/stores/ui.svelte', () => ({
 	uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() },
 }));

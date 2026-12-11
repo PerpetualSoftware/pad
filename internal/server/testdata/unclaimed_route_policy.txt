@@ -87,6 +87,8 @@ refuse POST /api/v1/me/invitations/{id}/decline
 refuse PUT /api/v1/me/notification-settings
 refuse DELETE /api/v1/me/push-devices/{connection_id}
 refuse PUT /api/v1/me/push-devices/{connection_id}
+refuse DELETE /api/v1/me/recent-items
+refuse POST /api/v1/me/recent-items
 allow PUT /api/v1/me/ui-dismissals/{key}
 refuse POST /api/v1/me/workspace-groups
 refuse DELETE /api/v1/me/workspace-groups/{id}

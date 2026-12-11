@@ -164,7 +164,9 @@ import type {
 	NeedsSnooze,
 	NeedsSnoozeRequest,
 	NeedsNotMine,
-	NeedsNotMineRequest
+	NeedsNotMineRequest,
+	RecentItemsResponse,
+	RecentItemView,
 } from '$lib/types';
 import { runSessionExpiryKeepers } from '$lib/stores/sessionExpiryKeep';
 import { reportWorkspaceWrite } from './workspaceWrites';
@@ -1061,9 +1063,20 @@ function fetchJsonWithDeadline<T>(url: string, init?: RequestInit): Promise<T> {
 /** The server's cap on one item-list response (BUG-3704). */
 const ITEM_LIST_PAGE = 1000;
 
+/**
+ * `background` marks a request nobody is waiting on (TASK-5110). It fails
+ * quietly: no outage or busy notice, no redirect to /login on a 401, and no
+ * automatic retry. It still throws, and a 429 still slows down other reads.
+ *
+ * `expectedUser` is the id of the user the page shows. The session cookie is
+ * shared by every tab, so another tab may have signed in as someone else; a
+ * route that checks it answers `user_mismatch` instead of acting on them.
+ */
+type RequestOptions = RequestInit & { background?: boolean; expectedUser?: string };
+
 async function request<T>(
 	path: string,
-	options?: RequestInit,
+	options?: RequestOptions,
 	// Internal: how many automatic re-invocations after a 429 this call is
 	// (0 for a caller's own request). Bounded by MAX_RATE_LIMIT_RETRIES so a
 	// retried request that also 429s cannot loop. Never passed by external
@@ -1071,6 +1084,7 @@ async function request<T>(
 	rateLimitAttempt = 0,
 ): Promise<T> {
 	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	if (options?.expectedUser) headers['X-Pad-Expected-User'] = options.expectedUser;
 
 	// WHO is asking, captured BEFORE the request leaves (BUG-2983).
 	// A response can outlive the identity that asked — a sign-out or user
@@ -1133,7 +1147,7 @@ async function request<T>(
  */
 async function requestAttempt<T>(
 	path: string,
-	options: RequestInit | undefined,
+	options: RequestOptions | undefined,
 	rateLimitAttempt: number,
 	headers: Record<string, string>,
 	method: string | undefined,
@@ -1141,12 +1155,13 @@ async function requestAttempt<T>(
 	issuedAs: ReturnType<typeof currentIdentity>,
 	deadline: ReturnType<typeof requestDeadline>,
 ): Promise<T> {
+	const { background = false, expectedUser: _, ...init } = options ?? {};
 	let resp: Response;
 	try {
 		resp = await fetch(BASE + path, {
 			headers,
 			credentials: 'same-origin',
-			...options,
+			...init,
 			signal: deadline.signal,
 		});
 	} catch (err) {
@@ -1157,7 +1172,7 @@ async function requestAttempt<T>(
 		// the fetch is wrapped: a TypeError from code below is a bug, not an
 		// outage, and must not be reported as one.
 		if (deadline.signal.aborted) throw err;
-		notifyNetworkUnreachable();
+		if (!background) notifyNetworkUnreachable();
 		throw networkUnreachableError(isIdempotent);
 	}
 	// Every response, error statuses included, is a reading of the server's
@@ -1180,6 +1195,9 @@ async function requestAttempt<T>(
 				throw new PadApiError(body.error);
 			}
 		}
+		// A background request leaves the redirect to the next request the
+		// user makes (TASK-5110).
+		if (background) throw new PadApiError({ code: 'unauthorized', message: 'Authentication required' });
 		// Redirect to login page (avoid infinite loop), preserving the
 		// current location as a return-to target so a genuine session
 		// expiry doesn't strand the user wherever they were.
@@ -1269,7 +1287,7 @@ async function requestAttempt<T>(
 		// for longer than the cap gets no retry at all (null), rather than an
 		// early one at the cap.
 		const retryDelayMs =
-			isIdempotent && rateLimitAttempt < MAX_RATE_LIMIT_RETRIES
+			isIdempotent && !background && rateLimitAttempt < MAX_RATE_LIMIT_RETRIES
 				? rateLimitRetryDelayMs(parseRetryAfterRawMs(retryAfterHeader), rateLimitAttempt)
 				: null;
 		if (retryDelayMs !== null) {
@@ -1292,7 +1310,7 @@ async function requestAttempt<T>(
 		// Every 429 that actually surfaces funnels through this throw, so
 		// the registered handler fires exactly once per surfaced 429; the
 		// handler owns burst dedupe so a storm doesn't stack toasts.
-		notifyRateLimited(err.retryAfterMs);
+		if (!background) notifyRateLimited(err.retryAfterMs);
 		throw err;
 	}
 	if (resp.status === 503) {
@@ -1306,7 +1324,7 @@ async function requestAttempt<T>(
 			const retryAfterHeader = resp.headers?.get('Retry-After');
 			const retryAfterMs = parseRetryAfterMs(retryAfterHeader);
 			const retryDelayMs =
-				isIdempotent && rateLimitAttempt < MAX_RATE_LIMIT_RETRIES
+				isIdempotent && !background && rateLimitAttempt < MAX_RATE_LIMIT_RETRIES
 					? rateLimitRetryDelayMs(parseRetryAfterRawMs(retryAfterHeader), rateLimitAttempt)
 					: null;
 			if (retryDelayMs !== null) {
@@ -1317,7 +1335,7 @@ async function requestAttempt<T>(
 			const message = databaseBusyMessage(body.error.message, !isIdempotent);
 			const err = new PadApiError({ code: 'database_busy', message, details: body.error.details });
 			if (retryAfterMs != null) err.retryAfterMs = retryAfterMs;
-			notifyDatabaseBusy({ message, isWrite: !isIdempotent, retryAfterMs: err.retryAfterMs });
+			if (!background) notifyDatabaseBusy({ message, isWrite: !isIdempotent, retryAfterMs: err.retryAfterMs });
 			throw err;
 		}
 		if (body?.error) throw new PadApiError(body.error);
@@ -1628,6 +1646,23 @@ export const api = {
 			request<WorkspaceGroup>(`/me/workspace-groups/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
 		remove: (id: string) =>
 			request<{ id: string; deleted: true }>(`/me/workspace-groups/${encodeURIComponent(id)}`, { method: 'DELETE' })
+	},
+	// The caller's recently viewed items (TASK-5110), for a browser session only.
+	// Reading and recording run in the background; clearing is the user's action.
+	// Each names the user whose list the page holds.
+	recentItems: {
+		list: (userId: string) =>
+			request<RecentItemsResponse>('/me/recent-items', { background: true, expectedUser: userId }),
+		// 1 to 50 views. Answers with the list after the write.
+		record: (views: RecentItemView[], userId: string) =>
+			request<RecentItemsResponse>('/me/recent-items', {
+				method: 'POST',
+				body: JSON.stringify({ views }),
+				background: true,
+				expectedUser: userId
+			}),
+		clear: (userId: string) =>
+			request<void>('/me/recent-items', { method: 'DELETE', expectedUser: userId })
 	},
 	// ── Health / Version ──────────────────────────────────────────────────────
 

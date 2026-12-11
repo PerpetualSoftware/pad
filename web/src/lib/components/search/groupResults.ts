@@ -169,15 +169,16 @@ export function matchMarker(result: Pick<PaletteResult, 'matched_in'>): string {
 }
 
 /**
- * What this browser remembers about you (TASK-5099), as the number group reads
- * it. `recentItems` satisfies it; tests pass a plain object.
+ * What is remembered about you (TASK-5099), as the number group reads it: your
+ * views on any device, and your writes in this browser. A snapshot of
+ * `recentItems` satisfies it; tests pass a plain object.
  */
 export interface Recency {
 	/** When you last viewed this item, epoch ms, or null. */
 	viewedAt(itemId: string): number | null;
-	/** The newer of your last view of any item there and your last write there. */
+	/** The newer of your last view of any item there and this browser's last write there. */
 	touchedAt(wsSlug: string): number | null;
-	/** Your last write there, when known; tells "you edited" from "you were here". */
+	/** This browser's last write there, when known; tells "you edited" from "you were here". */
 	writtenAt?(wsSlug: string): number | null;
 }
 

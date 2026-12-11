@@ -81,6 +81,9 @@ func (f squatFixture) plant(t *testing.T) {
 	if _, err := s.OpenWorkspaceTab(f.squatter.ID, f.adminWS.ID, false); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.RecordRecentItems(f.squatter.ID, []store.RecentItemView{{ItemID: f.adminItem.ID, ViewedAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.CreateAPIToken(f.squatter.ID, models.APITokenCreate{Name: "planted"}, 30, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +180,7 @@ func TestBUG3382_MailboxOwnerClaimsTheAddress(t *testing.T) {
 		"item grants":   `SELECT COUNT(*) FROM item_grants WHERE user_id = ?`,
 		"watches":       `SELECT COUNT(*) FROM watches WHERE user_id = ?`,
 		"tabs":          `SELECT COUNT(*) FROM user_workspace_tabs WHERE user_id = ?`,
+		"recent items":  `SELECT COUNT(*) FROM user_recent_items WHERE user_id = ?`,
 		"owned live ws": `SELECT COUNT(*) FROM workspaces WHERE owner_id = ? AND deleted_at IS NULL`,
 	} {
 		if n := count(t, f.srv, q, f.squatter.ID); n != 0 {

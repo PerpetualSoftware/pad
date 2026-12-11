@@ -471,6 +471,31 @@ export interface WorkspaceTabsResponse {
 	revision: number;
 }
 
+// One recently viewed item (TASK-5110), from GET/POST /me/recent-items. Titles
+// and labels are read when the list is, so a rename shows.
+export interface RecentItemRow {
+	item_id: string;
+	ref: string;
+	title: string;
+	collection_slug: string;
+	collection_name: string;
+	icon: string;
+	workspace: { slug: string; name: string; owner_username: string };
+	// How long ago the item was viewed. An age, not a time, so a wrong device
+	// clock does not matter.
+	age_ms: number;
+}
+
+export interface RecentItemsResponse {
+	// Newest first; never null.
+	items: RecentItemRow[];
+}
+
+export interface RecentItemView {
+	item_id: string;
+	age_ms: number;
+}
+
 export interface WorkspaceRepository {
 	name?: string;
 	role?: string;

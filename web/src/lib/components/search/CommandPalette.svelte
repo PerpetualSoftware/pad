@@ -26,7 +26,9 @@
 	// Importing the store here loads it at app start (the root layout mounts
 	// the palette), so its identity and workspace-write listeners are live
 	// before the first item is opened.
-	import { recentItems, type RecentItem } from '$lib/stores/recentItems.svelte';
+	import { EMPTY_RECENTS, recentItems, type RecentItem } from '$lib/stores/recentItems.svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { toastStore } from '$lib/stores/toast.svelte';
 	import { ESCAPE_PRIORITY, runTopEscape, topEscapePriority } from '$lib/stores/escapeStack';
 	import {
 		parsePaletteQuery,
@@ -166,6 +168,57 @@
 	// Recent searches
 	let recentSearches = $state<string[]>(loadRecentSearches());
 
+	// Recently viewed (TASK-5110). The list is synced with the server, so an
+	// answer can land while the palette is open. Everything here that reads it
+	// (the empty list, the number group's order and ages, Enter's own lookup)
+	// reads this one copy, taken on open, so what Enter opens never changes
+	// under the user.
+	let recents = $state.raw(EMPTY_RECENTS);
+	// Which copy is showing; an answer asked for by an earlier one is ignored.
+	let recentsTurn = 0;
+
+	// Before the palette renders, and again if the signed-in user changes while
+	// it is open, so one user's list never stays up for the next.
+	$effect.pre(() => {
+		const open = uiStore.searchOpen;
+		void authStore.userId;
+		untrack(() => showRecents(open));
+	});
+
+	function showRecents(open: boolean) {
+		const turn = ++recentsTurn;
+		recents = open ? recentItems.snapshot() : EMPTY_RECENTS;
+		selectedIdx = -1;
+		if (!open) return;
+		// The answer replaces the copy once, and only while nothing is typed or
+		// armed. Otherwise it shows at the next open.
+		void recentItems.refresh().then((answered) => {
+			if (answered && turn === recentsTurn && emptyQuery && selectedIdx < 0) recents = recentItems.snapshot();
+		});
+	}
+
+	async function clearRecentItems() {
+		const turn = recentsTurn;
+		try {
+			await recentItems.clear();
+		} catch {
+			toastStore.show("Couldn't clear recently viewed.", 'error');
+			return;
+		}
+		if (turn !== recentsTurn) return;
+		const cleared = recentItems.snapshot();
+		if (!emptyQuery) {
+			// A number is typed: the order on screen, and so what Enter opens,
+			// stays until the next open. Only the list goes.
+			recents = { ...recents, items: cleared.items };
+			return;
+		}
+		const gone = viewedRows.length;
+		recents = cleared;
+		// An armed recent search stays armed; an armed viewed row is gone.
+		if (selectedIdx >= 0) selectedIdx = selectedIdx < gone ? -1 : selectedIdx - gone + viewedRows.length;
+	}
+
 	function paletteContext() {
 		return {
 			workspaces: workspaceStore.workspaces.map((w) => ({ slug: w.slug, name: w.name ?? '' })),
@@ -192,7 +245,7 @@
 	// Number group (TASK-5099): a bare number or a ref (the residual after the
 	// filter tokens, so `260 in:pad` is a go-to inside one workspace).
 	let goTo = $derived(parseGoToTarget(pq.text));
-	let numberRows = $derived(goTo ? numberGroup(results, goTo, recentItems) : []);
+	let numberRows = $derived(goTo ? numberGroup(results, goTo, recents) : []);
 	let textRows = $derived(numberRows.length ? results.filter((r) => !numberRows.includes(r)) : results);
 	let numberWorkspaces = $derived(new Set(numberRows.map((r) => r.workspace?.slug ?? '')).size);
 
@@ -203,7 +256,7 @@
 	let flatResults = $derived([...numberRows, ...textRows, ...contentResults]);
 
 	// The empty palette: recently viewed items, then recent searches.
-	let viewedRows = $derived(emptyQuery ? recentItems.items.slice(0, MAX_VIEWED_SHOWN) : []);
+	let viewedRows = $derived(emptyQuery ? recents.items.slice(0, MAX_VIEWED_SHOWN) : []);
 	let searchRows = $derived(emptyQuery ? recentSearches.slice(0, MAX_RECENT_SHOWN) : []);
 
 	// ARIA COMBOBOX (TASK-2234, audit C8/C45), mirroring GraphToolbar's: the
@@ -1186,7 +1239,7 @@
 					// past.
 					if (query.trim() !== typedAtEnter) return;
 					const rows = resp.results ?? [];
-					item = numberGroup(rows, target, recentItems)[0] ?? rows.find(matches);
+					item = numberGroup(rows, target, recents)[0] ?? rows.find(matches);
 					if (!target.ref) {
 						// Probe only for the ref form: on a miss, the displayed
 						// results must not be clobbered with a different
@@ -1553,7 +1606,7 @@
 								{#each numberRows as r, i (r.item.id || r.item.slug)}
 									{@const meta = renderResultCard(r)}
 									{@const wsName = rowWorkspaceName(r)}
-									{@const touch = touchLabel(r, recentItems)}
+									{@const touch = touchLabel(r, recents)}
 									<button
 										class="result num-row"
 										class:selected={i === selectedIdx}
@@ -1685,6 +1738,7 @@
 					{#if viewedRows.length}
 						<div class="recent-header">
 							<span class="recent-label" id="cp-viewed-label">Recently viewed</span>
+							<button class="clear-recent" aria-label="Clear recently viewed" onclick={clearRecentItems}>Clear</button>
 						</div>
 						<div role="listbox" id={VIEWED_LISTBOX_ID} aria-labelledby="cp-viewed-label">
 							{#each viewedRows as v, i (v.item_id)}
@@ -1716,7 +1770,7 @@
 					{#if searchRows.length}
 						<div class="recent-header">
 							<span class="recent-label" id="cp-recents-label">Recent searches</span>
-							<button class="clear-recent" onclick={clearRecentSearches}>Clear</button>
+							<button class="clear-recent" aria-label="Clear recent searches" onclick={clearRecentSearches}>Clear</button>
 						</div>
 						<div role="listbox" id={RECENTS_LISTBOX_ID} aria-labelledby="cp-recents-label">
 							{#each searchRows as recent, i (recent)}
@@ -2202,7 +2256,7 @@
 		color: var(--text-muted);
 	}
 
-	/* Recent searches */
+	/* Recently viewed, recent searches */
 	.recent-header {
 		display: flex;
 		align-items: center;
@@ -2447,6 +2501,11 @@
 		.result-main {
 			flex-wrap: wrap;
 			row-gap: 2px;
+		}
+		/* The row is a flex box: fill it, so every date ends at the same edge. */
+		.viewed-item .result-main {
+			flex: 1;
+			min-width: 0;
 		}
 		.result-title {
 			order: 1;
