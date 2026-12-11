@@ -607,9 +607,11 @@ func (s *Server) countPlanWrite(source, outcome string) {
 // `source` says who is setting the plan ("manual" when omitted, "stripe"
 // from the sidecar). The store decides whether the write applies: a write
 // lowering the plan to free from a source other than the one that set it is
-// refused (PLAN-3291 DR-6). A refused write is still a 200, with
+// refused (PLAN-3291 DR-6). A write the store refuses is still a 200, with
 // `applied: false` and the plan the user keeps: the sidecar treats any other
-// status as a failure and the Stripe webhook would then retry forever.
+// status as a failure and the Stripe webhook would then retry forever. A
+// stripe write with no revision never reaches the store: it is a 400
+// (TASK-3497).
 func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		UserID      string        `json:"user_id"`
@@ -619,7 +621,7 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 		CloudSecret secret.Secret `json:"cloud_secret"`
 		// BUG-3356: the sidecar's fetch time (unix ms) of the Stripe state
 		// this plan was derived from, and the subscription it came from.
-		// Optional: absent from a sidecar that predates it.
+		// Required with source "stripe", refused with "manual".
 		Revision       int64  `json:"revision"`
 		SubscriptionID string `json:"subscription_id"`
 	}
@@ -665,6 +667,17 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 	// undercut (BUG-3356).
 	if input.Revision > 0 && input.Source != store.PlanSourceStripe {
 		writeError(w, http.StatusBadRequest, "bad_request", "revision is only accepted with source 'stripe'")
+		return
+	}
+	// Without a revision an old Stripe state could restore a plan a newer
+	// write removed (TASK-3497). A 400, not a 200 with applied:false: the
+	// sidecar acknowledges the Stripe event on a 200, which would lose the
+	// change silently; a 400 fails the webhook visibly and Stripe retries it.
+	if input.Revision == 0 && input.Source == store.PlanSourceStripe {
+		s.countPlanWrite(input.Source, "no_revision")
+		slog.Warn("stripe plan write refused: no revision",
+			"user_id", input.UserID, "plan", input.Plan)
+		writeError(w, http.StatusBadRequest, "revision_required", "revision is required with source 'stripe'")
 		return
 	}
 	if !validSubscriptionID(input.SubscriptionID) {
@@ -722,15 +735,7 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	if input.Source == store.PlanSourceStripe && input.Revision == 0 {
-		// Accepted, unordered, for a sidecar that predates revisions; a
-		// later change refuses it once the sidecar sends one (BUG-3356).
-		s.countPlanWrite(input.Source, "no_revision")
-		slog.Warn("stripe plan write carried no revision; applied without ordering",
-			"user_id", input.UserID, "plan", input.Plan)
-	} else {
-		s.countPlanWrite(input.Source, "applied")
-	}
+	s.countPlanWrite(input.Source, "applied")
 
 	// 5. Audit log
 	actorID := ""

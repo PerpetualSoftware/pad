@@ -290,7 +290,7 @@ func TestSetPlan_RefusesUnclaimed(t *testing.T) {
 	t.Parallel()
 	srv, adminToken, _ := planSourceServer(t)
 	a := newUnclaimedAgent(t, srv)
-	if rr := postSetPlan(t, srv, map[string]string{"user_id": a.user.ID, "plan": "pro", "source": "stripe"}); rr.Code != http.StatusConflict || veErrorCode(rr) != "account_unclaimed" {
+	if rr := postSetPlan(t, srv, map[string]any{"user_id": a.user.ID, "plan": "pro", "source": "stripe", "revision": 1000}); rr.Code != http.StatusConflict || veErrorCode(rr) != "account_unclaimed" {
 		t.Errorf("/admin/plan: %d %s, want 409 account_unclaimed", rr.Code, rr.Body.String())
 	}
 	if rr := doRequestWithCookie(srv, "PATCH", "/api/v1/admin/users/"+a.user.ID, map[string]any{"plan": "pro"}, adminToken); rr.Code != http.StatusConflict || veErrorCode(rr) != "account_unclaimed" {

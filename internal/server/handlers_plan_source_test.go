@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
@@ -22,6 +23,7 @@ type setPlanResponse struct {
 	PlanSource string `json:"plan_source"`
 	Applied    bool   `json:"applied"`
 	OK         bool   `json:"ok"`
+	Reason     string `json:"reason"`
 }
 
 func planSourceServer(t *testing.T) (*Server, string, *models.User) {
@@ -38,7 +40,7 @@ func planSourceServer(t *testing.T) (*Server, string, *models.User) {
 	return srv, adminToken, u
 }
 
-func postSetPlan(t *testing.T, srv *Server, body map[string]string) *httptest.ResponseRecorder {
+func postSetPlan(t *testing.T, srv *Server, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	body["cloud_secret"] = planSourceSecret
 	req := cloudAdminReq(t, "POST", "/api/v1/admin/plan", body, map[string]string{"X-Cloud-Secret": planSourceSecret})
@@ -64,15 +66,22 @@ func TestSetPlan_StripeFreeDoesNotClobberManualPro(t *testing.T) {
 	srv, _, u := planSourceServer(t)
 
 	// An operator grants pro; an omitted source is manual.
-	got := decodeSetPlan(t, postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "pro"}))
+	got := decodeSetPlan(t, postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "pro"}))
 	if !got.Applied || got.Plan != "pro" || got.PlanSource != store.PlanSourceManual {
 		t.Fatalf("grant: %+v, want applied pro/manual", got)
 	}
 
-	// A Stripe cancellation for the same user is refused, as a 200.
-	got = decodeSetPlan(t, postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "free", "source": "stripe"}))
+	// A Stripe cancellation for the same user is refused, as a 200. Its
+	// revision is above the current time, which the grant fenced with, so
+	// the source rule is what refuses it.
+	got = decodeSetPlan(t, postSetPlan(t, srv, map[string]any{
+		"user_id": u.ID, "plan": "free", "source": "stripe", "revision": time.Now().Add(time.Hour).UnixMilli(),
+	}))
 	if got.Applied || !got.OK || got.Plan != "pro" || got.PlanSource != store.PlanSourceManual {
 		t.Fatalf("stripe free: %+v, want ok, not applied, holding pro/manual", got)
+	}
+	if got.Reason != store.PlanRefusedSource {
+		t.Fatalf("reason = %q, want %q", got.Reason, store.PlanRefusedSource)
 	}
 	row, err := srv.store.GetUser(u.ID)
 	if err != nil {
@@ -87,11 +96,11 @@ func TestSetPlan_StripeFreeLowersStripePro(t *testing.T) {
 	t.Parallel()
 	srv, _, u := planSourceServer(t)
 
-	got := decodeSetPlan(t, postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "pro", "source": "stripe"}))
+	got := decodeSetPlan(t, postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "pro", "source": "stripe", "revision": 1000}))
 	if !got.Applied || got.PlanSource != store.PlanSourceStripe {
 		t.Fatalf("stripe pro: %+v", got)
 	}
-	got = decodeSetPlan(t, postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "free", "source": "stripe"}))
+	got = decodeSetPlan(t, postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "free", "source": "stripe", "revision": 2000}))
 	if !got.Applied || got.Plan != "free" {
 		t.Fatalf("stripe free: %+v, want applied free", got)
 	}
@@ -100,7 +109,7 @@ func TestSetPlan_StripeFreeLowersStripePro(t *testing.T) {
 func TestSetPlan_RejectsUnknownSource(t *testing.T) {
 	t.Parallel()
 	srv, _, u := planSourceServer(t)
-	rr := postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "pro", "source": "apple"})
+	rr := postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "pro", "source": "apple"})
 	if rr.Code != http.StatusBadRequest {
 		t.Fatalf("source apple: status %d, want 400: %s", rr.Code, rr.Body.String())
 	}
@@ -118,7 +127,7 @@ func TestSetPlan_RejectsUnknownSource(t *testing.T) {
 func TestAdminUpdateUser_PlanForcesAndReportsSource(t *testing.T) {
 	t.Parallel()
 	srv, adminToken, u := planSourceServer(t)
-	decodeSetPlan(t, postSetPlan(t, srv, map[string]string{"user_id": u.ID, "plan": "pro", "source": "stripe"}))
+	decodeSetPlan(t, postSetPlan(t, srv, map[string]any{"user_id": u.ID, "plan": "pro", "source": "stripe", "revision": 1000}))
 
 	rr := doRequestWithCookie(srv, "PATCH", "/api/v1/admin/users/"+u.ID, map[string]any{"plan": "free"}, adminToken)
 	if rr.Code != http.StatusOK {
