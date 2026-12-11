@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Scan a built pad binary with govulncheck and compare the advisories it
-# reports against nix/accepted-advisories.txt. Closes the gap BUG-2567
-# documents: CI's govulncheck job scans a `go build` binary, so the
-# Nix-built artifact (different toolchain, different ldflags) ships with no
-# gate over it at all.
+# reports against a list of accepted ones. Two scans use it, each with its
+# OWN list, because they see different things:
 #
-# Usage: nix/vulnscan.sh <path-to-binary>
+#   - The Go job and `make vuln` scan an unstripped `go build` binary against
+#     scripts/accepted-advisories-go.txt. That scan is symbol-precise.
+#   - The Nix job scans the Nix-built artifact (BUG-2567: different
+#     toolchain, stripped) against nix/accepted-advisories.txt. Never copy an
+#     entry from that list to the other: some are accepted there only because
+#     the precise scan would catch a real use.
+#
+# Usage: nix/vulnscan.sh <path-to-binary> <path-to-accepted-list>
 #
 # Exit 0: every reported advisory is in the accepted list. Advisories in
 #         the accepted list that are NO LONGER reported produce a warning
 #         (GitHub annotation when running in Actions) — that is the signal
-#         to prune the list and, once the stdlib group is quiet, close
-#         BUG-2567.
+#         to prune the list.
 # Exit 1: an advisory NOT in the accepted list was reported — new exposure
 #         in this artifact. Fails the job.
 # Exit 2: operational error (missing tool, scan failure, missing file).
@@ -20,8 +24,9 @@
 # govulncheck executable (the workflow installs a pinned version).
 set -euo pipefail
 
-BINARY="${1:?usage: nix/vulnscan.sh <path-to-binary>}"
-ACCEPTED_FILE="$(dirname "$0")/accepted-advisories.txt"
+USAGE="usage: nix/vulnscan.sh <path-to-binary> <path-to-accepted-list>"
+BINARY="${1:?$USAGE}"
+ACCEPTED_FILE="${2:?$USAGE}"
 GOVULNCHECK="${GOVULNCHECK:-govulncheck}"
 
 [ -f "$BINARY" ] || { echo "vulnscan: binary not found: $BINARY" >&2; exit 2; }
@@ -73,9 +78,9 @@ echo "vulnscan: $(printf '%s' "$reported" | grep -c . || true) advisories report
 
 if [ -n "$resolved" ]; then
   while IFS= read -r id; do
-    msg="accepted advisory $id is no longer reported against $BINARY — remove it from nix/accepted-advisories.txt (when the stdlib group clears, close BUG-2567)"
+    msg="accepted advisory $id is no longer reported against $BINARY — remove it from $ACCEPTED_FILE"
     if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-      echo "::warning file=nix/accepted-advisories.txt::$msg"
+      echo "::warning file=$ACCEPTED_FILE::$msg"
     else
       echo "vulnscan: WARNING: $msg" >&2
     fi
@@ -83,7 +88,7 @@ if [ -n "$resolved" ]; then
 fi
 
 if [ -n "$new" ]; then
-  echo "vulnscan: NEW advisories in the Nix-built artifact (not in $ACCEPTED_FILE):" >&2
+  echo "vulnscan: NEW advisories in $BINARY (not in $ACCEPTED_FILE):" >&2
   echo "$new" | sed 's/^/  /' >&2
   echo "vulnscan: investigate; only add to the accepted list with a dated comment explaining why." >&2
   exit 1

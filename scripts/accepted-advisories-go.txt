@@ -1,0 +1,39 @@
+# Advisories govulncheck reports against pad's own `go build` binary that are
+# KNOWN and ACCEPTED. Read by nix/vulnscan.sh in CI's Go job and `make vuln`,
+# which fail on any advisory not listed here.
+#
+# This scan is symbol-precise, so an entry here means the vulnerable code is
+# linked and counted as called. Add one only with a dated reason why no input
+# reaches it and what reopens the decision. Never add a Go standard library
+# advisory (move the toolchain instead), and never copy an entry from
+# nix/accepted-advisories.txt: some are accepted there only because this scan
+# would catch a real use.
+#
+# Lines starting with '#' and blank lines are ignored. One GO-XXXX-NNNN per
+# line; anything after whitespace on the line is treated as a comment.
+#
+# github.com/go-jose/go-jose/v3 v3.0.5 (2026-12-11): CPU use parsing a JWK
+# with a crafted RSA key (6810), stack exhaustion on deeply nested JSON
+# (6812), panics in JSON parsing and CBC-HMAC (6813). No v3 release has the
+# fixes; only v4 does. It is linked through github.com/ory/fosite v0.49.0,
+# the latest release, its only importer here.
+#
+# Accepted because no request reaches the parser:
+#   - the token, revoke and introspect handlers refuse a client assertion
+#     before calling fosite (hasClientAssertion, internal/server/handlers_oauth.go);
+#   - fosite parses the authorize endpoint's request object only for an
+#     OpenIDConnectClient, and every client is a fosite.DefaultClient
+#     (modelClientToFosite, internal/oauth/storage.go);
+#   - tokens are opaque HMAC, and no openid, rfc7523 or JWT handler is composed
+#     (internal/oauth/server.go).
+# Tests pin the first two: bug4644_oauth_form_cap_test.go and
+# oauth_jwt_parse_test.go in internal/server, client_type_test.go in
+# internal/oauth.
+#
+# Bump and remove the entries when go-jose v3 gets a fixed release or fosite
+# releases on v4. Reopen the acceptance before: a client type implementing
+# OpenIDConnectClient; composing an openid, rfc7523, PAR or JWT-strategy
+# factory; accepting client assertions; any other import of go-jose v3.
+GO-2026-6810  go-jose v3: CPU use on a crafted RSA JWK, no fixed v3 (not reached)
+GO-2026-6812  go-jose v3: stack exhaustion on nested JSON, no fixed v3 (not reached)
+GO-2026-6813  go-jose v3: panics in JSON and CBC-HMAC, no fixed v3 (not reached)

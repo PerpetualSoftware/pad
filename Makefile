@@ -315,6 +315,7 @@ lint:
 # whole codebase (server + CLI), scanning it covers everything; not-called
 # module vulns are naturally suppressed since their symbols aren't linked in.
 # Mirrors the "Run govulncheck" step in CI's Go job — keep the two in sync.
+# Both fail on any advisory not in scripts/accepted-advisories-go.txt. Needs jq.
 #
 # The build needs web/build (and web/build-materializer/materializer.js,
 # TASK-2198, and web/build-mcp-app/item-card.html, TASK-4465) to exist for
@@ -335,7 +336,7 @@ vuln:
 	@[ -f web/build-materializer/materializer.js ] || { mkdir -p web/build-materializer && echo '// placeholder' > web/build-materializer/materializer.js; }
 	@[ -f web/build-mcp-app/item-card.html ] || { mkdir -p web/build-mcp-app && echo '// placeholder' > web/build-mcp-app/item-card.html; }
 	go build -o pad-vulnscan ./cmd/pad
-	$(GOVULNCHECK) -mode binary pad-vulnscan; status=$$?; rm -f pad-vulnscan; exit $$status
+	GOVULNCHECK=$(GOVULNCHECK) nix/vulnscan.sh pad-vulnscan scripts/accepted-advisories-go.txt; status=$$?; rm -f pad-vulnscan; exit $$status
 
 # Web pre-flight that mirrors CI's Web job beyond the build step: svelte-check
 # type checking. Depends on `web` so npm ci + build are already done.

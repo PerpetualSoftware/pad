@@ -7,9 +7,9 @@ COPY web/ ./
 RUN npm run build
 
 # Stage 2: Build Go binary
-# Pinned to the Go patch go.mod names (1.27.4), so a self-built image ships
+# Pinned to the Go patch go.mod names (1.27.5), so a self-built image ships
 # the same standard library as the release binaries.
-FROM golang:1.27.4-alpine AS go-builder
+FROM golang:1.27.5-alpine AS go-builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
