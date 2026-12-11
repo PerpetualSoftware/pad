@@ -209,14 +209,14 @@ func StopServer(cfg *config.Config) error {
 			// class of lie this whole item is about.
 			return fmt.Errorf(
 				"a server is answering on %s, but the PID file does not belong to it (%s) — "+
-					"nothing was signalled; stop that server where it was started",
+					"nothing was signaled; stop that server where it was started",
 				cfg.Addr(), describePIDRecord(rec))
 		}
 		return fmt.Errorf("server not running (stale PID file: it named %s, which does not own it)", describePIDRecord(rec))
 
 	case pidFileUnprovable:
 		return fmt.Errorf(
-			"cannot confirm that %s belongs to this pad server, so it was not signalled — "+
+			"cannot confirm that %s belongs to this pad server, so it was not signaled — "+
 				"stop it where it was started, or remove %s if you know the process is gone",
 			describePIDRecord(rec), path)
 
@@ -252,7 +252,7 @@ func StopServer(cfg *config.Config) error {
 
 	// Still there after six seconds. The file stays: the process it names is
 	// alive, so the record is still true and still the handle for a retry.
-	return fmt.Errorf("signalled %s but it has not exited after 6s — it may be draining connections", describePIDRecord(rec))
+	return fmt.Errorf("signaled %s but it has not exited after 6s — it may be draining connections", describePIDRecord(rec))
 }
 
 // IsServerRunning reports whether a server answers on the configured address.

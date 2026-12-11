@@ -53,8 +53,8 @@ func TestImportRemapErrorBodyNeverCarriesPrimaryText(t *testing.T) {
 // outcome must not.
 func TestStripeCancelledBusyMessageByClass(t *testing.T) {
 	t.Parallel()
-	const retry = "Billing was already cancelled; try again to finish deleting your account"
-	const unknownMsg = "Billing was already cancelled. The server was busy and may not have finished deleting your account; check before trying again."
+	const retry = "Billing was already canceled; try again to finish deleting your account"
+	const unknownMsg = "Billing was already canceled. The server was busy and may not have finished deleting your account; check before trying again."
 	for name, tc := range map[string]struct {
 		err     error
 		msg     string

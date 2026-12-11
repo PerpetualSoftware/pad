@@ -302,10 +302,10 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		if stripeWasCancelled {
 			msg, unknown := stripeCancelledBusyMessage(err)
 			if unknown {
-				slog.Error("delete account: STRIPE CANCELLED, LOCAL DELETE OUTCOME UNKNOWN (COMMIT interrupted) — account may or may not be deleted",
+				slog.Error("delete account: STRIPE CANCELED, LOCAL DELETE OUTCOME UNKNOWN (COMMIT interrupted) — account may or may not be deleted",
 					"user_id", user.ID, "stripe_customer_id", fullUser.StripeCustomerID, "error", err)
 			} else {
-				slog.Error("delete account: STRIPE CANCELLED, LOCAL DELETE BUSY (rolled back) — user may retry",
+				slog.Error("delete account: STRIPE CANCELED, LOCAL DELETE BUSY (rolled back) — user may retry",
 					"user_id", user.ID, "stripe_customer_id", fullUser.StripeCustomerID, "error", err)
 			}
 			writeStripeCancelledBusy(w, msg, unknown)
@@ -317,7 +317,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil && r.Context().Err() != nil {
 		// The client went away mid-delete: rolled back, nobody to answer.
-		slog.Debug("delete account: request cancelled; rolled back", "user_id", user.ID, "error", err)
+		slog.Debug("delete account: request canceled; rolled back", "user_id", user.ID, "error", err)
 		return
 	}
 	if err != nil {
@@ -328,14 +328,14 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		// user, or hard-delete the local row. Log loudly so monitoring
 		// catches it; the response message tells the user the truth.
 		if stripeWasCancelled {
-			slog.Error("delete account: STRIPE CANCELLED BUT LOCAL DELETE FAILED — manual operator intervention required",
+			slog.Error("delete account: STRIPE CANCELED BUT LOCAL DELETE FAILED — manual operator intervention required",
 				"user_id", user.ID,
 				"email", user.Email,
 				"stripe_customer_id", fullUser.StripeCustomerID,
 				"error", err)
 			// 500: a non-bound local-delete failure after Stripe was cancelled; IsDBBusy is answered above
 			writeError(w, http.StatusInternalServerError, "partial_delete",
-				"Your billing was cancelled but we couldn't delete your account data. Please contact support — our team has been notified.")
+				"Your billing was canceled but we couldn't delete your account data. Please contact support — our team has been notified.")
 			return
 		}
 		slog.Error("delete account: atomic deletion failed", "user_id", user.ID, "error", err)
@@ -845,7 +845,7 @@ func writeStripeCancelledBusy(w http.ResponseWriter, msg string, unknown bool) {
 // to "try again to finish". A definitive rollback may say so.
 func stripeCancelledBusyMessage(err error) (msg string, unknown bool) {
 	if store.IsDBOutcomeUnknown(err) {
-		return "Billing was already cancelled. The server was busy and may not have finished deleting your account; check before trying again.", true
+		return "Billing was already canceled. The server was busy and may not have finished deleting your account; check before trying again.", true
 	}
-	return "Billing was already cancelled; try again to finish deleting your account", false
+	return "Billing was already canceled; try again to finish deleting your account", false
 }

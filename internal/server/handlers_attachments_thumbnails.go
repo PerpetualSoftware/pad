@@ -121,7 +121,7 @@ func (s *Server) deriveThumbnailsCtx(ctx context.Context, parentID string) {
 	// or remote GET open while it waits.
 	releaseDecode, err := s.acquireImageDecode(ctx)
 	if err != nil {
-		slog.Debug("thumbnails: decode wait cancelled", "attachment_id", parentID, "error", err)
+		slog.Debug("thumbnails: decode wait canceled", "attachment_id", parentID, "error", err)
 		return
 	}
 	defer releaseDecode()

@@ -551,7 +551,7 @@ func pollAndSaveCLIAuth(ctx context.Context, client *cli.Client, cfg *config.Con
 	for {
 		select {
 		case <-ctx.Done():
-			fmt.Println("\n  Login cancelled.")
+			fmt.Println("\n  Login canceled.")
 			// Return the canonical cancellation sentinel so callers
 			// (e.g. pad init's RunE) treat this exactly like an abort
 			// at any other interactive prompt — same "Cancelled." +

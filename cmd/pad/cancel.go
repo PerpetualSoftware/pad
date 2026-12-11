@@ -11,7 +11,7 @@ import (
 // errCancelled is returned by interactive prompts (template picker, mode
 // picker) when the user explicitly aborts the flow. The init RunEs catch
 // it and exit cleanly via cancelInit().
-var errCancelled = errors.New("cancelled by user")
+var errCancelled = errors.New("canceled by user")
 
 // cancelInit is the canonical exit path for both Ctrl+C and explicit
 // "Cancel" actions during pad init / pad workspace init. It prints a
@@ -24,7 +24,7 @@ var errCancelled = errors.New("cancelled by user")
 // explicit-cancel case keeps the user-visible behavior identical.
 func cancelInit() {
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "Cancelled.")
+	fmt.Fprintln(os.Stderr, "Canceled.")
 	os.Exit(130)
 }
 

@@ -93,7 +93,7 @@ func (s *Store) fillScheduleAcknowledgements(q Queryer, schedules []*models.Item
  AND (c.occurrence_key=sc.next_wall OR c.occurrence_key=sc.next_at||'|'||sc.next_wall)
  ORDER BY c.recorded_at DESC,c.id DESC`), ids...)
 	if err != nil {
-		return fmt.Errorf("read occurrence acknowledgements: %w", err)
+		return fmt.Errorf("read occurrence acknowledgments: %w", err)
 	}
 	users := map[string]bool{}
 	for rows.Next() {

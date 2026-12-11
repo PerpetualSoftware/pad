@@ -632,7 +632,7 @@ var nulExcluded = map[string]string{
 
 	"sessions.parent_session_id": "server value: the parent session UUID read from the authenticated session (TASK-4454, migration 194)",
 
-	"users.totp_enabled_at":    "server value: RFC3339 enrolment time (TASK-3867)",
+	"users.totp_enabled_at":    "server value: RFC3339 enrollment time (TASK-3867)",
 	"sessions.signed_in_at":    "server value: RFC3339 sign-in time (TASK-3867)",
 	"sessions.step_up_until":   "server value: RFC3339 grant deadline (TASK-3867)",
 	"step_up_codes.id":         "server value: UUID (TASK-3867)",
@@ -830,13 +830,13 @@ var nulExcluded = map[string]string{
 	"item_needs_snoozes.workspace_id":        "server-minted workspace UUID from the resolved request (TASK-3918)",
 	"item_needs_snoozes.kind":                "validated against the two-value enum before the write, and a CHECK constraint (TASK-3918)",
 	"item_needs_snoozes.defer_until":         "re-formatted from a parsed RFC3339 time, never the request's text (TASK-3918)",
-	"item_needs_snoozes.seen_comment_at":     "re-formatted from a parsed time and clamped to the normalised UTC second of a stored comments.created_at (TASK-3918, TASK-3960)",
+	"item_needs_snoozes.seen_comment_at":     "re-formatted from a parsed time and clamped to the normalized UTC second of a stored comments.created_at (TASK-3918, TASK-3960)",
 	"item_needs_snoozes.seen_comment_ids":    "JSON array of comment UUIDs read back from the comments table; the client's ids only filter that set (TASK-3918)",
 	"item_needs_snoozes.created_at":          "server timestamp from time.Now (TASK-3918)",
 	"item_needs_not_mine.user_id":            "the authenticated user's server-minted UUID (TASK-4643, migration 186)",
 	"item_needs_not_mine.item_id":            "server-minted item UUID from the resolved, visibility-checked item (TASK-4643)",
 	"item_needs_not_mine.workspace_id":       "server-minted workspace UUID from the resolved request (TASK-4643)",
-	"item_needs_not_mine.seen_comment_at":    "re-formatted from a parsed time and clamped to the normalised UTC second of a stored comments.created_at (TASK-4643, TASK-3960)",
+	"item_needs_not_mine.seen_comment_at":    "re-formatted from a parsed time and clamped to the normalized UTC second of a stored comments.created_at (TASK-4643, TASK-3960)",
 	"item_needs_not_mine.seen_comment_ids":   "JSON array of comment UUIDs read back from the comments table; the client's ids only filter that set (TASK-4643)",
 	"item_needs_not_mine.seen_collection_id": "the item's own stored collection_id, or empty: the client's value is kept only when it equals it (TASK-4643)",
 	"item_needs_not_mine.seen_assignee_id":   "the item's own stored assigned_user_id, or empty: the client's value is kept only when it equals it (TASK-4643)",
@@ -875,12 +875,12 @@ var nulExcluded = map[string]string{
 	"decision_jobs.claimed_by":               "runner id minted by the server's decision tick, never request-derived",
 	"items.lease_worker_id":                  "request-derived, but written only after models.ValidWorkerID accepts it (\"wk_\" + 32 lowercase hex, enforced in store.leaseOurs before any SQL), so it cannot hold a NUL (TASK-3613, migration 142)",
 	"items.lease_user_id":                    "the authenticated caller's server-generated user id, set only by ClaimItemLease from the session; never request-derived (BUG-3341, migration 104)",
-	"decision_jobs.last_error":               "may embed the provider response body (it stores cause.Error()), so NOT server-composed; NUL-free because truncateDecisionError sanitises it through textguard.Repair before the write (BUG-4018)",
+	"decision_jobs.last_error":               "may embed the provider response body (it stores cause.Error()), so NOT server-composed; NUL-free because truncateDecisionError sanitizes it through textguard.Repair before the write (BUG-4018)",
 	"decision_jobs.not_before":               "server timestamp, decisionTime of an evaluated_at plus a server-installed window (TASK-3916, migration 150)",
 	"item_decisions.answer":                  "json.Marshal of decision.Answer: a NUL anywhere in it is written as the six-byte escape, never a raw byte, and the column is TEXT on both dialects so no jsonb parser decodes it (migration 090)",
 	"item_relation_links.source_field_key":   "only written by replaceRelationLinks, as a field definition's key value read from collections.schema in the same transaction; that column's classJSON trigger checks every decoded value; migration 088 states the derivation (BUG-3108 writer list)",
 	"item_yjs_updates_set_aside.update_data": "BINARY (BLOB/BYTEA): op-log frames a schema rebuild moved here verbatim (BUG-3244), so the same raw Yjs bytes as item_yjs_updates.update_data, NULs included, and exempt for the same reason. A bundle import writes it only after base64-decoding the bundle's bytes.",
-	"item_yjs_updates.update_data":           "BINARY (BLOB/BYTEA), one of two such columns in either schema (the other is its set-aside twin, BUG-3244). Raw Yjs updates legitimately contain NUL bytes; Layer A exempts it for the same reason and TestBinaryColumnCensus pins that. Surfaced here when the census's type filter was widened to include BLOB affinity, which is correct — the decision to exclude it is a judgement, not an oversight.",
+	"item_yjs_updates.update_data":           "BINARY (BLOB/BYTEA), one of two such columns in either schema (the other is its set-aside twin, BUG-3244). Raw Yjs updates legitimately contain NUL bytes; Layer A exempts it for the same reason and TestBinaryColumnCensus pins that. Surfaced here when the census's type filter was widened to include BLOB affinity, which is correct — the decision to exclude it is a judgment, not an oversight.",
 }
 
 // ensureNULTriggers re-applies the applied Layer B trigger migrations if any of

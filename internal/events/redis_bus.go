@@ -325,7 +325,7 @@ var publishScript = redis.NewScript(seqGuardLua + `
 --
 -- THE REPAIR DOES NOT TAKE max(seed, epoch + 1), though the epoch key
 -- (KEYS[3]) is a second witness to the generation in use. A repair that
--- reads a neighbouring shared key to compute its value depends on that key
+-- reads a neighboring shared key to compute its value depends on that key
 -- in exactly the state where shared keys are suspect, and it cannot help in
 -- the branch below that runs because the epoch key is missing. The seed
 -- alone keeps the repair independent of every other key.
@@ -1904,7 +1904,7 @@ func (b *RedisBus) rejectSubscription(workspaceID string, gen int64, err error) 
 	}
 	b.mu.Unlock()
 	if !recorded {
-		slog.Error("events: Redis rejected the SUBSCRIBE after subscribers were already admitted without an acknowledgement; this workspace receives nothing on this instance until the subscription is replaced",
+		slog.Error("events: Redis rejected the SUBSCRIBE after subscribers were already admitted without an acknowledgment; this workspace receives nothing on this instance until the subscription is replaced",
 			"workspace", workspaceID, "error", err)
 	}
 	return recorded

@@ -212,7 +212,7 @@
 				<legend>Calendar</legend>
 				<label class="settings-choice"><input type="radio" name="{id}-layer" value="mine" bind:group={layer} /> My calendar</label>
 				<label class="settings-choice"><input type="radio" name="{id}-layer" value="agent" bind:group={layer} /> Agent calendar</label>
-				<p class="description">An agent feed is a separate calendar, so your calendar app can hide it and colour it on its own.</p>
+				<p class="description">An agent feed is a separate calendar, so your calendar app can hide it and color it on its own.</p>
 			</fieldset>
 			<fieldset disabled={creating}>
 				<legend>Workspaces</legend>

@@ -1235,7 +1235,7 @@ func TestRunItemCopy_AmbiguousFailureNeverSuggestsARetry(t *testing.T) {
 		"UNKNOWN outcome",
 		"may or may not have been created in workspace \"pad-web\"",
 		"The source may or may not have been archived.",
-		"does not honour idempotency keys",
+		"does not honor idempotency keys",
 		"DUPLICATE item",
 		"pad item list tasks --workspace pad-web",
 	} {

@@ -216,7 +216,7 @@ transition is identical.)
 3. **Link row (desktop)** — `hidden items-center gap-8 md:flex` containing
    nav links. Each link `text-sm text-text-secondary transition-colors hover:text-text`.
 4. **Hamburger button (mobile)** — `flex items-center justify-center md:hidden`,
-   aria-labelled "Toggle menu", `aria-expanded` reflects state, `aria-controls="mobile-menu"`.
+   aria-labeled "Toggle menu", `aria-expanded` reflects state, `aria-controls="mobile-menu"`.
 
 ### Link list — what goes in the header
 
@@ -365,21 +365,21 @@ PNG anywhere is an export of one of them, never a hand-edited copy.
 
 | File | What it is | Use it for |
 |---|---|---|
-| `pad-mark.svg` | The mark, full colour, no background | Headers, the README, any lockup at about 20px and up |
+| `pad-mark.svg` | The mark, full color, no background | Headers, the README, any lockup at about 20px and up |
 | `pad-mark-small.svg` | Pixel-aligned at 16px: 4px tiles, 1px gaps, 1px inset (the favicon tile's grid) | Favicons at 16, 32 and 48px, and `icon.svg`; scale by whole multiples only |
 | `pad-favicon-tile.svg` | The small mark on a dark tile | Places that need a solid backing: PWA maskable, Windows tiles |
 | `pad-app-icon.svg` | The mark on a solid dark tile (`#0a0b16`), full-bleed | iOS AppIcon and `apple-touch-icon` (iOS masks it; no transparency) |
 | `pad-app-icon-shaped.svg` | The same tile, transparent outside its rounded shape | PWA `icon-192/512`, Android legacy launcher, in-app logos (iOS `PadIcon`, Android `pad_logo`), video lockups, OG and store art |
 | `pad-org-avatar.svg` | The mark, smaller, on a full-bleed dark tile with no edge ring; every tile clears a circle crop | The PerpetualSoftware GitHub org avatar, which GitHub's default social card shows |
-| `pad-mark-mono.svg` | One colour (`currentColor`), with the two slate tiles at 40% | One-colour contexts: print, embossing, a single-ink badge |
+| `pad-mark-mono.svg` | One color (`currentColor`), with the two slate tiles at 40% | One-color contexts: print, embossing, a single-ink badge |
 
-### Geometry and colour
+### Geometry and color
 
 - Grid: tiles of 200, gaps of 38, tile corners of 37, on a 676 square,
   measured from the mobile app icon (`icon_1024.png`). In the app icon the
   grid sits at 174..850 on a 1024 canvas, and the tile's own corner radius
   is 222.
-- Tile colours, row by row:
+- Tile colors, row by row:
   - `#007bfc` `#2f2ffb` `#8406fb`
   - `#01bc81` `#fdb600` `#45496c`
   - `#0090fd` `#004ffb` `#424668`

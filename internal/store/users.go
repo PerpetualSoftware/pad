@@ -1746,7 +1746,7 @@ func (s *Store) deleteAccountAtomicTx(ctx context.Context, userID string, issued
 	// BEGIN IMMEDIATE already serialises every writer.
 	if s.dialect.Driver() == DriverPostgres {
 		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtext('pad:account-deletion'))"); err != nil {
-			return fmt.Errorf("delete account: serialise: %w", err)
+			return fmt.Errorf("delete account: serialize: %w", err)
 		}
 	}
 	// The sole active admin cannot delete their account (BUG-3811). Second

@@ -87,7 +87,7 @@ skills/pad/SKILL.md    agent skill
 - Bump `@tiptap/core`, `@tiptap/extension-collaboration` and `@tiptap/y-tiptap` together, exact-pinned to the same version (no `^`). Mixed versions silently change the persisted Y.Doc shape and peers diverge.
 - A change to the ProseMirror node spec must bump `web/src/lib/collab/schemaVersion.ts::SCHEMA_VERSION` and `internal/collab/manager.go::DefaultSchemaVersion` together. On mismatch the server returns 400 and prunes the item's op-log. Unflushed edits are set aside (`item_yjs_updates_set_aside`, `content_state: superseded_set_aside`), not restored.
 - The schema version is FROZEN: `internal/collab/schema_version_guard_test.go` fails on any bump (and when the constants disagree); lifting the freeze is a deliberate, reviewed change.
-- UI/CSS/behaviour changes that do not alter the persisted document shape do not bump the version.
+- UI/CSS/behavior changes that do not alter the persisted document shape do not bump the version.
 
 ## Related repos and naming
 

@@ -118,7 +118,7 @@ describe('TASK-4845: workspace export preflight', () => {
 				new Promise((_resolve, reject) => {
 					seen = signal;
 					signal?.addEventListener('abort', () =>
-						reject(Object.assign(new Error('Export cancelled.'), { code: 'export_cancelled' }))
+						reject(Object.assign(new Error('Export canceled.'), { code: 'export_cancelled' }))
 					);
 				})
 		);

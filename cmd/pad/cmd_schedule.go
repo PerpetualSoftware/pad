@@ -682,7 +682,7 @@ confirmation unless --yes is given.`,
 				fmt.Fprintf(os.Stderr, "Delete the schedule on %s and its history? [y/N] ", args[0])
 				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-					fmt.Fprintln(os.Stderr, "Cancelled.")
+					fmt.Fprintln(os.Stderr, "Canceled.")
 					return nil
 				}
 			}

@@ -244,7 +244,7 @@ func (s *Server) handleTransformAttachment(w http.ResponseWriter, r *http.Reques
 	releaseDecode, err := s.acquireImageDecode(r.Context())
 	if err != nil {
 		// The client went away while waiting for a decode slot; nobody to answer.
-		slog.Debug("transform: decode wait cancelled", "attachment_id", parent.ID, "error", err)
+		slog.Debug("transform: decode wait canceled", "attachment_id", parent.ID, "error", err)
 		return
 	}
 	defer releaseDecode()

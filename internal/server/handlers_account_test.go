@@ -439,8 +439,8 @@ func TestHandleDeleteAccount_PartialDelete_WhenLocalDeleteFailsAfterCancel(t *te
 	if !strings.Contains(body, "partial_delete") {
 		t.Errorf("expected partial_delete error code in body, got %s", body)
 	}
-	if !strings.Contains(body, "billing was cancelled") {
-		t.Errorf("expected truthful 'billing was cancelled' message, got %s", body)
+	if !strings.Contains(body, "billing was canceled") {
+		t.Errorf("expected truthful 'billing was canceled' message, got %s", body)
 	}
 
 	// Sidecar WAS called — that's the whole premise of this test.

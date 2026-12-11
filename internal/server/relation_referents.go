@@ -263,7 +263,7 @@ func (s *Server) collapseInvisibleRelationIssues(r *http.Request, workspaceID, r
 // discloses less, never more, and the log says a feeder skipped the
 // resolver's visibility argument.
 func failClosedUnjudged(issues []store.RelationIssue, key, pass string) {
-	slog.Warn("relation issue reached the server without a visibility judgement; collapsing to not_found",
+	slog.Warn("relation issue reached the server without a visibility judgment; collapsing to not_found",
 		"key", key, "pass", pass)
 	collapseIssue(issues, key, store.RelationTargetNotFound)
 }

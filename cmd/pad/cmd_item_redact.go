@@ -80,7 +80,7 @@ func itemRedactCmd() *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "Type %s to apply: ", result.Ref)
 				answer, e := reader.ReadString('\n')
 				if e != nil || strings.TrimSpace(answer) != result.Ref {
-					return fmt.Errorf("redaction cancelled")
+					return fmt.Errorf("redaction canceled")
 				}
 			}
 			request.DryRun = false

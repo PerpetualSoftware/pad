@@ -47,7 +47,7 @@
 		},
 		uninstall: {
 			title: 'Uninstall this app',
-			body: "Removes the app: its credentials, webhook and item actions are deleted and its bot leaves the workspace. Its collections, items, comments and attachments stay as workspace data, still labelled with the app's name. This cannot be undone; to use the app again, install it again.",
+			body: "Removes the app: its credentials, webhook and item actions are deleted and its bot leaves the workspace. Its collections, items, comments and attachments stay as workspace data, still labeled with the app's name. This cannot be undone; to use the app again, install it again.",
 			confirm: 'Uninstall',
 			danger: true
 		},
@@ -235,7 +235,7 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="hint">This app was uninstalled. What it wrote stays in the workspace, labelled with its name.</p>
+		<p class="hint">This app was uninstalled. What it wrote stays in the workspace, labeled with its name.</p>
 	{/if}
 
 	{#key draftsKey}

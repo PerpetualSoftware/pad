@@ -92,7 +92,7 @@ func (s *Store) markChildrenNoLongerNeededTx(tx *sql.Tx, parent *models.ItemSche
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !open) {
 			continue // removed, done or abandoned: finished work is left alone
 		} else if err != nil {
-			return fmt.Errorf("read cancelled child: %w", err)
+			return fmt.Errorf("read canceled child: %w", err)
 		}
 		loc, err := s.scheduleViewZone(tx, child)
 		if err != nil {

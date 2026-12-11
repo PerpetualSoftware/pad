@@ -568,7 +568,7 @@ This format is database-agnostic and can be used to:
 
 A self-hosted boot gives every free and empty plan the `self-hosted` plan, which has no limits. Pad Cloud databases are protected from that conversion (TASK-3551):
 
-- Every cloud-mode boot marks its database cloud-owned (`platform_settings.instance_mode = cloud`). A Cloud database from before the marker is recognised by its billing state instead: any user with a Stripe plan source or a Stripe customer id.
+- Every cloud-mode boot marks its database cloud-owned (`platform_settings.instance_mode = cloud`). A Cloud database from before the marker is recognized by its billing state instead: any user with a Stripe plan source or a Stripe customer id.
 - A non-cloud boot of such a database converts NOTHING and logs an error (`this database belongs to a Pad Cloud instance; free plans were NOT converted`). The server still starts, so restoring a Cloud backup locally to test it, or a boot with `PAD_MODE` missing, is safe: free users keep free-plan limits.
 
 If you are deliberately moving a Cloud database to a self-hosted instance, run this on the server host, against the database the server uses:

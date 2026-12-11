@@ -3269,7 +3269,7 @@ func writeStoreErrorBusyAs(w http.ResponseWriter, r *http.Request, err error, st
 		// The client is gone, so the body is moot, but the status is still
 		// recorded by logs and middleware: a header-only 503, never an
 		// implicit 200 (a store call that failed is not a success).
-		slog.Debug("request cancelled; store call abandoned", "error", err, "code", code)
+		slog.Debug("request canceled; store call abandoned", "error", err, "code", code)
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}

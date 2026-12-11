@@ -198,8 +198,8 @@ func TestRemindScheduleSubcommandsHTTP(t *testing.T) {
 			lastBody: `{"roles":{"deadline_behavior":null,"deadline_days":null,"deadline_secs":null}}`},
 		{name: "rm yes", args: []string{"rm", "TASK-5", "--yes"}, methods: []string{"DELETE " + schedPath}, outHas: []string{"Deleted the schedule on TASK-5"}},
 		{name: "rm confirmed", args: []string{"rm", "TASK-5"}, stdin: "y\n", methods: []string{"DELETE " + schedPath}, stderrHas: "[y/N]"},
-		{name: "rm declined", args: []string{"rm", "TASK-5"}, stdin: "n\n", methods: nil, stderrHas: "Cancelled"},
-		{name: "rm no answer", args: []string{"rm", "TASK-5"}, stdin: "", methods: nil, stderrHas: "Cancelled"},
+		{name: "rm declined", args: []string{"rm", "TASK-5"}, stdin: "n\n", methods: nil, stderrHas: "Canceled"},
+		{name: "rm no answer", args: []string{"rm", "TASK-5"}, stdin: "", methods: nil, stderrHas: "Canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, stderr, err, calls := runSched(t, viewOrResolved, tc.stdin, append([]string{"item", "remind"}, tc.args...)...)
