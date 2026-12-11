@@ -1,9 +1,14 @@
 module github.com/PerpetualSoftware/pad
 
-// Exact patch every build uses (CI, release, Docker and Nix all pin 1.27.4).
+// The go line is the minimum, 1.27.4: the Nix build uses the patch nixpkgs
+// ships, which is still that one. The toolchain line is the patch every other
+// build uses (CI, release and Docker pin 1.27.5). Once nixpkgs ships 1.27.5,
+// raise the go line and drop the toolchain line.
 // Raise this in the same change as the Dockerfile, CI, Makefile and Nix files
 // when a stdlib advisory needs a newer patch.
 go 1.27.4
+
+toolchain go1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
@@ -34,7 +39,7 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/trustelem/zxcvbn v1.0.1
 	go.yaml.in/yaml/v4 v4.0.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
@@ -130,7 +135,7 @@ require (
 	go.uber.org/atomic v1.12.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260803160001-6ac0973c030d // indirect

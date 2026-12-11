@@ -100,15 +100,15 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Allow Go to fetch the toolchain go.mod pins
         # actions/setup-go unconditionally exports GOTOOLCHAIN=local, which
         # forbids Go from fetching a newer toolchain if go.mod asks for one.
         # Written AFTER setup-go so it wins the $GITHUB_ENV last-write. Now
-        # that go.mod's `go` line and setup-go both pin the exact patch
-        # (1.27.4), Go has nothing extra to fetch, and `auto` stays as a
+        # that go.mod's `toolchain` line and setup-go both pin the exact patch
+        # (1.27.5), Go has nothing extra to fetch, and `auto` stays as a
         # safety net if go.mod is ever bumped ahead of this workflow.
         run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"
 
@@ -203,7 +203,9 @@ jobs:
         # Fails the build on any known vulnerability in a package we
         # actually reach via the call graph. Net-positive: catches CVEs
         # in indirect deps early, without the noise of hitting every
-        # stale entry in our dependency tree.
+        # stale entry in our dependency tree. The only exceptions are the
+        # advisories in scripts/accepted-advisories-go.txt, each with its
+        # reason and what reopens it.
         #
         # Runs in BINARY mode against a freshly-built pad binary rather than
         # source mode (`govulncheck ./...`). Source mode builds an SSA call-
@@ -222,7 +224,7 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.2.0
           go build -o pad-vulnscan ./cmd/pad
-          "$(go env GOPATH)/bin/govulncheck" -mode binary pad-vulnscan
+          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck" nix/vulnscan.sh pad-vulnscan scripts/accepted-advisories-go.txt
 
       - name: Run tests
         # -timeout is EXPLICIT here on purpose. `go test` without it uses a
@@ -362,12 +364,12 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Allow Go to fetch the toolchain go.mod pins
         # See the identical step in the `go` job: setup-go exports
         # GOTOOLCHAIN=local; `auto` stays as a safety net if go.mod ever moves
-        # ahead of the exact patch (1.27.4) pinned above.
+        # ahead of the exact patch (1.27.5) pinned above.
         run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"
 
       - name: Flag dependencies this PR adds that are younger than 7 days
@@ -400,8 +402,8 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         # No GOTOOLCHAIN=auto step here: `go-version-file` makes setup-go
-        # parse go.mod directly and install the exact patch it pins (1.27.4,
-        # or any `toolchain` directive if one is ever added back, unless
+        # parse go.mod directly and install its `toolchain` line (1.27.5), or
+        # its `go` line once the two agree again and that line goes (unless
         # GOTOOLCHAIN=local is already set in the environment above this
         # step). The GOTOOLCHAIN=local setup-go then exports is satisfied by
         # that install — nothing left to fetch.
@@ -605,13 +607,13 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Allow Go to fetch the toolchain go.mod pins
         # See the identical step in the `go` job — setup-go pins
         # GOTOOLCHAIN=local; `auto` lets Go honour go.mod if it ever moves
-        # ahead of the exact patch (1.27.4) pinned above.
+        # ahead of the exact patch (1.27.5) pinned above.
         run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"
 
       # Its own build cache, as the go job's (TASK-4814).
@@ -843,7 +845,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Allow Go to fetch the toolchain go.mod pins
@@ -896,7 +898,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Allow Go to fetch the toolchain go.mod pins
@@ -1046,13 +1048,13 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Allow Go to fetch the toolchain go.mod pins
         # See the identical step in the `go` job — setup-go pins
         # GOTOOLCHAIN=local; `auto` lets Go honour go.mod if it ever moves
-        # ahead of the exact patch (1.27.4) pinned above.
+        # ahead of the exact patch (1.27.5) pinned above.
         run: echo "GOTOOLCHAIN=auto" >> "$GITHUB_ENV"
 
       # Its own build cache, as the go job's (TASK-4814).
@@ -1337,11 +1339,11 @@ jobs:
       # scan step below — the pad binary under test was built by Nix above.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Scan Nix-built binary with govulncheck
         # CI's main govulncheck job scans a `go build` binary built with the
-        # Go version go.mod pins (1.27.4) — while nixpkgs pins
+        # Go version go.mod pins (1.27.5) — while nixpkgs pins
         # GOTOOLCHAIN=local, so the Nix artifact is built with whatever Go
         # patch the pinned nixpkgs revision ships (currently go_1_27 = 1.27.4)
         # and can diverge whenever go.mod bumps ahead of nixpkgs (BUG-2567).
@@ -1358,7 +1360,7 @@ jobs:
         # one, `auto` lets Go fetch it instead of failing the install.
         run: |
           GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v1.2.0
-          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck" nix/vulnscan.sh result/bin/pad
+          GOVULNCHECK="$(go env GOPATH)/bin/govulncheck" nix/vulnscan.sh result/bin/pad nix/accepted-advisories.txt
 
   # THE ONLY JOB WITH A WRITE TOKEN, and it exists as a separate job precisely so
   # that the token is never minted in a context an untrusted change could reach.
