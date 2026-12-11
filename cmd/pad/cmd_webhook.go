@@ -80,10 +80,7 @@ func webhooksListCmd() *cobra.Command {
 				}
 
 				// Truncate URL if very long
-				displayURL := h.URL
-				if len(displayURL) > 40 {
-					displayURL = displayURL[:37] + "..."
-				}
+				displayURL := truncateForTable(h.URL, 40)
 
 				// Format events
 				events := h.Events

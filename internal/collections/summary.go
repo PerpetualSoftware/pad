@@ -1,5 +1,7 @@
 package collections
 
+import "github.com/PerpetualSoftware/pad/internal/textguard"
+
 // PlaybookSummary extracts a short prose hint from a playbook body. Picks the
 // first non-heading non-empty paragraph and caps at ~240 chars so summary
 // payloads stay compact.
@@ -22,7 +24,7 @@ func PlaybookSummary(body string) string {
 			continue
 		}
 		if len(trimmed) > maxLen {
-			return trimmed[:maxLen-len(ellipsis)] + ellipsis
+			return textguard.CutBytes(trimmed, maxLen-len(ellipsis)) + ellipsis
 		}
 		return trimmed
 	}

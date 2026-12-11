@@ -355,10 +355,7 @@ func githubStatusCmd() *cobra.Command {
 				count++
 
 				ref := cli.ItemRef(item)
-				title := item.Title
-				if len(title) > 40 {
-					title = title[:37] + "..."
-				}
+				title := truncateForTable(item.Title, 40)
 				stateColor := prStateColor(pr.State)
 				updatedAgo := ""
 				if pr.UpdatedAt != "" {

@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // maxScrubBytes bounds the text RedactText examines. Longer text is withheld
@@ -273,7 +275,7 @@ const maxMapKeyBytes = 256
 // its host (a path can be the credential); any other key is scrubbed as text.
 func scrubMapKey(raw string) string {
 	if len(raw) > maxMapKeyBytes {
-		raw = raw[:maxMapKeyBytes] + "…"
+		raw = textguard.CutBytes(raw, maxMapKeyBytes) + "…"
 	}
 	if strings.Contains(raw, "://") {
 		return URLHost(raw)

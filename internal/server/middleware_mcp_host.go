@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // requireConfiguredHost is PLAN-2310 DR-6's Host allowlist. Off cloud it
@@ -107,7 +109,7 @@ func truncateForMessage(v string, max int) string {
 	if len(v) <= max {
 		return v
 	}
-	return v[:max] + "..."
+	return textguard.CutBytes(v, max) + "..."
 }
 
 // warnOncePerKey decides when an operator-facing WARN is worth a line:

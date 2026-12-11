@@ -849,33 +849,6 @@ func readBodyForDecode(r *http.Request, maxBytes int64) ([]byte, error) {
 	return io.ReadAll(r.Body)
 }
 
-// truncateBindableText cuts s to at most maxBytes bytes WITHOUT splitting a
-// rune, so the result is still valid UTF-8.
-//
-// A plain s[:n] slices bytes. If byte n lands inside a multi-byte rune the
-// result ends in a partial sequence, which is not valid UTF-8 — so a value
-// that PASSED the body check a few frames earlier becomes unbindable on its
-// way to the store, and Postgres answers 22021 for a request the server
-// already accepted. Found by the BUG-2803 enumeration, which
-// asked what could still reach a text parameter unvalidated and named
-// truncation rather than any input path.
-//
-// The failure is invisible in testing with ASCII, which is why it survived
-// repeated checks aimed at the input side: every fixture in this area uses
-// ASCII names, and ASCII cannot reproduce it.
-func truncateBindableText(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
-	}
-	cut := maxBytes
-	// Walk back off any continuation bytes (10xxxxxx) to the start of the
-	// rune that straddles the boundary, then drop that rune entirely.
-	for cut > 0 && s[cut]&0xC0 == 0x80 {
-		cut--
-	}
-	return s[:cut]
-}
-
 // requestUserAgent returns the User-Agent header as text the database can
 // store, replacing any invalid UTF-8 and dropping any NUL.
 //

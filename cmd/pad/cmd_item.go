@@ -1921,8 +1921,8 @@ Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 				}
 				fmt.Printf("%-20s  %-14s  %-16s  %s\n",
 					cli.FormatInstant(v.CreatedAt, "2006-01-02 15:04:05"),
-					truncateField(v.CreatedBy, 14),
-					truncateField(v.Source, 16),
+					truncateForTable(v.CreatedBy, 14),
+					truncateForTable(v.Source, 16),
 					summary,
 				)
 			}
@@ -1948,17 +1948,6 @@ Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 	cmd.Flags().IntVar(&limit, "limit", defaultItemHistoryLimit,
 		"show only the newest N versions (0 = all; very large values are capped server-side)")
 	return cmd
-}
-
-// truncateField shortens s to fit width, appending an ellipsis when cut.
-func truncateField(s string, width int) string {
-	if len(s) <= width {
-		return s
-	}
-	if width <= 1 {
-		return s[:width]
-	}
-	return s[:width-1] + "…"
 }
 
 // --- delete ---

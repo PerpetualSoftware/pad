@@ -19,6 +19,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/oauth/redirecturi"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // OAuth 2.1 authorization-server HTTP handlers (PLAN-943 TASK-951).
@@ -604,7 +605,7 @@ func (s *Server) resourceNoteClient(r *http.Request) (clientID, clientName strin
 		}
 	}
 	if len(clientID) > resourceNoteMaxClientID {
-		return clientID[:resourceNoteMaxClientID], ""
+		return textguard.CutBytes(clientID, resourceNoteMaxClientID), ""
 	}
 	if clientID != "" {
 		if c, err := s.store.GetOAuthClient(clientID); err == nil && c != nil {
@@ -1293,7 +1294,7 @@ func (s *Server) parseConsentPayload(r *http.Request, ar fosite.AuthorizeRequest
 	// prompts the user to name it on first visit.
 	name := strings.TrimSpace(r.FormValue("connection_name"))
 	if len(name) > 120 {
-		name = truncateBindableText(name, 120)
+		name = textguard.CutBytes(name, 120)
 	}
 
 	// may_create_workspaces is a checkbox — present (value="1") if
@@ -2399,7 +2400,7 @@ func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request, ar fosite
 	// in PG).
 	suggested := strings.TrimSpace(r.URL.Query().Get("suggested_name"))
 	if len(suggested) > 120 {
-		suggested = truncateBindableText(suggested, 120)
+		suggested = textguard.CutBytes(suggested, 120)
 	}
 
 	summary := make([]string, 0, consentWorkspaceSummaryMax)

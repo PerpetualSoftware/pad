@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -525,14 +524,7 @@ const maxDecisionErrorBytes = 1024
 // Sanitise first, then cut at a rune start. Short clean ASCII is unchanged.
 func truncateDecisionError(s string) string {
 	s = strings.ToValidUTF8(textguard.Repair(s, false), textguard.Replacement)
-	if len(s) <= maxDecisionErrorBytes {
-		return s
-	}
-	cut := maxDecisionErrorBytes
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
+	return textguard.CutBytes(s, maxDecisionErrorBytes)
 }
 
 // DecisionJobState is a test/diagnostic read of one job row.

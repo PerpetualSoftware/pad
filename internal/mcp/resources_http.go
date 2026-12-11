@@ -14,6 +14,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/cli"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/server"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // itemListResourceLimit mirrors the pad CLI's default `item list` cap
@@ -345,7 +346,7 @@ type resourceUpstreamError struct {
 func (e *resourceUpstreamError) Error() string {
 	msg := strings.TrimSpace(string(e.Body))
 	if len(msg) > 500 {
-		msg = msg[:500] + "…"
+		msg = textguard.CutBytes(msg, 500) + "…"
 	}
 	if msg == "" {
 		msg = http.StatusText(e.Status)

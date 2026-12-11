@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/PerpetualSoftware/pad/internal/collections"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // TASK-3462 U2: what an item made from a built-in convention or playbook
@@ -245,11 +245,7 @@ func builtinReplacedFields(current, patch map[string]any) string {
 		if len(b) <= max {
 			return string(b)
 		}
-		cut := max - len(ellipsis)
-		for cut > 0 && !utf8.RuneStart(b[cut]) {
-			cut--
-		}
-		return string(b[:cut]) + ellipsis
+		return textguard.CutBytes(string(b), max-len(ellipsis)) + ellipsis
 	}
 	var parts []string
 	for _, k := range keys {

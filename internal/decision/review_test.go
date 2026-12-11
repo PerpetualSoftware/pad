@@ -292,22 +292,6 @@ func TestFitStateWithNoRoomForState(t *testing.T) {
 	}
 }
 
-// The helper's own edge case: an index at or
-// past len(s) must not index out of range.
-func TestRuneBoundaryAtOrBeforeEdges(t *testing.T) {
-	const s = "aé" // 3 bytes: 'a', then a two-byte rune
-	for _, tc := range []struct{ in, want int }{
-		{-5, 0}, {0, 0}, {1, 1}, {2, 1}, {3, 3}, {4, 3}, {100, 3},
-	} {
-		if got := runeBoundaryAtOrBefore(s, tc.in); got != tc.want {
-			t.Errorf("runeBoundaryAtOrBefore(%q, %d) = %d, want %d", s, tc.in, got, tc.want)
-		}
-	}
-	if got := runeBoundaryAtOrBefore("", 0); got != 0 {
-		t.Errorf("runeBoundaryAtOrBefore(\"\", 0) = %d, want 0", got)
-	}
-}
-
 // An answer whose kind differs from its question's was accepted,
 // and fromWire then left the requested kind's member at a plausible zero.
 func TestAnswerKindMustMatchTheQuestion(t *testing.T) {

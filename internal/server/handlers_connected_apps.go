@@ -12,6 +12,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
 // Connected-apps endpoints (PLAN-943 TASK-954).
@@ -432,7 +433,7 @@ func (s *Server) handleRenameConnectedApp(w http.ResponseWriter, r *http.Request
 	}
 	name := strings.TrimSpace(body.Name)
 	if len(name) > 120 {
-		name = truncateBindableText(name, 120)
+		name = textguard.CutBytes(name, 120)
 	}
 	if err := s.store.RenameConnection(id, name); err != nil {
 		writeInternalError(w, err)
