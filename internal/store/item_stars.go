@@ -1,10 +1,12 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -159,6 +161,49 @@ func (s *Store) listStarredItems(userID, workspaceID string, includeTerminal, wi
 	}
 
 	return items, nil
+}
+
+// StarredItemPlace is one starred item without its body: where it lives, its
+// labels and when it was starred.
+type StarredItemPlace struct {
+	ItemPlace
+	Ref       string
+	Title     string
+	StarredAt time.Time
+}
+
+// ListStarredForExport returns every item userID has starred, in all
+// workspaces, newest star first. Closed items are included; archived items and
+// items in an archived collection are not. Access is the caller's to check.
+func (s *Store) ListStarredForExport(ctx context.Context, userID string) ([]StarredItemPlace, error) {
+	rows, err := s.QContext(ctx).Query(s.q(`
+		SELECT i.id, i.workspace_id, i.collection_id, COALESCE(i.item_number, 0), i.title, c.prefix, st.created_at
+		FROM item_stars st
+		JOIN items i ON i.id = st.item_id AND i.deleted_at IS NULL
+		JOIN collections c ON c.id = i.collection_id AND c.deleted_at IS NULL
+		WHERE st.user_id = ?
+		ORDER BY st.created_at DESC, st.item_id ASC`), userID)
+	if err != nil {
+		return nil, fmt.Errorf("list starred for export: %w", err)
+	}
+	defer rows.Close()
+	var out []StarredItemPlace
+	for rows.Next() {
+		var it StarredItemPlace
+		var number int
+		var prefix, starredAt string
+		if err := rows.Scan(&it.ItemID, &it.WorkspaceID, &it.CollectionID, &number, &it.Title, &prefix, &starredAt); err != nil {
+			return nil, fmt.Errorf("list starred for export: scan: %w", err)
+		}
+		if prefix != "" && number != 0 {
+			it.Ref = fmt.Sprintf("%s-%d", prefix, number)
+		}
+		if it.StarredAt, err = time.Parse(time.RFC3339, starredAt); err != nil {
+			return nil, fmt.Errorf("list starred for export: parse created_at: %w", err)
+		}
+		out = append(out, it)
+	}
+	return out, rows.Err()
 }
 
 // CountStarredItems returns the number of starred items for a user in a workspace.
