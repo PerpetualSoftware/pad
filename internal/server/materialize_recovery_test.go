@@ -795,38 +795,50 @@ func TestMaterializeSweepReachesEveryCandidate(t *testing.T) {
 // queued mark before its pass runs, so a sweep during a slow pass re-enqueues
 // it; after the first pass applies, the second finds nothing pending. That is
 // harmless: it writes nothing. The fixture must not read it as a failure.
+//
+// The worker is driven by hand and the sweep runs from inside the first pass's
+// materializer call, so the overlap happens every time instead of depending on
+// a timer landing in it (BUG-3777).
 func TestMaterializeRecoverySecondPassIsHarmless(t *testing.T) {
-	slow := &fakeMaterializer{fn: func(materialize.Job) (string, error) {
-		time.Sleep(150 * time.Millisecond)
+	var f *recoveryFixture
+	fake := &fakeMaterializer{fn: func(materialize.Job) (string, error) {
+		f.r.sweep()
 		return "recovered body", nil
 	}}
-	f := newRecoveryFixture(t, slow, time.Minute, materializeRecoveryConfig{
-		sweepInterval: 20 * time.Millisecond,
-		now:           func() time.Time { return time.Now().Add(time.Hour) },
+	f = newRecoveryFixture(t, fake, time.Minute, materializeRecoveryConfig{
+		now: func() time.Time { return time.Now().Add(time.Hour) },
 	})
 	it := f.item(t, "Slow", "stale")
 	f.appendRows(t, it.ID, contentFrame(1))
-	f.srv.StartMaterializeRecovery()
-	if res := f.waitApplied(t, it.ID, 10*time.Second); res != mrApplied {
+
+	// pass is one turn of workLoop: dequeue, process, record.
+	pass := func(which string) materializeResult {
+		t.Helper()
+		id, ok := f.r.dequeue()
+		if !ok || id != it.ID {
+			t.Fatalf("%s pass: dequeued %q (ok %v), want %q", which, id, ok, it.ID)
+		}
+		res := f.r.process(id)
+		f.r.processed(id, res)
+		return res
+	}
+
+	f.r.sweep()
+	if res := pass("first"); res != mrApplied {
+		t.Fatalf("first pass = %q, want applied", res)
+	}
+	if res := f.waitApplied(t, it.ID, time.Second); res != mrApplied {
 		t.Fatalf("result %q, want applied", res)
 	}
-	after, _ := f.srv.store.GetItem(it.ID)
-	nv := len(mustVersions(t, f, it.ID))
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		f.mu.Lock()
-		n := len(f.results[it.ID])
-		f.mu.Unlock()
-		if n >= 2 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	after, err := f.srv.store.GetItem(it.ID)
+	if err != nil {
+		t.Fatalf("GetItem: %v", err)
 	}
-	f.mu.Lock()
-	rs := append([]materializeResult(nil), f.results[it.ID]...)
-	f.mu.Unlock()
-	if len(rs) < 2 || rs[1] != mrNothing {
-		t.Fatalf("results %v: the instrument no longer reproduces the second pass", rs)
+	nv := len(mustVersions(t, f, it.ID))
+
+	// Queued again by the sweep that ran during the first pass.
+	if res := pass("second"); res != mrNothing {
+		t.Fatalf("second pass = %q, want %q", res, mrNothing)
 	}
 	// With both passes recorded, the wait still reports the apply: this is
 	// the assertion a last-result-wins fixture failed on CI.

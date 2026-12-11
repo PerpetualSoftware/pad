@@ -130,9 +130,13 @@ func TestBUG3649_UpdateStoreSavesNothingWhenFnFails(t *testing.T) {
 // it (BUG-3828): a writer saving in a tight loop starved the reader past
 // credentialsLockWait, and the read that then went ahead unlocked is a
 // different path (credentials_bug3828_test.go). The writer is paced so a
-// reader gets a turn.
+// reader gets a turn, and the wait is raised so that a loaded machine does
+// not run it out either (BUG-3966).
 func TestBUG3649_ReaderNeverSeesAPartialFile(t *testing.T) {
 	withTempHome(t)
+	origWait := credentialsLockWait
+	credentialsLockWait = time.Minute
+	t.Cleanup(func() { credentialsLockWait = origWait }) // the writer has ended by then: wg.Wait below
 	store := newEmptyStore()
 	for i := range 3000 {
 		store.Set(fmt.Sprintf("http://server-%04d:7777", i), &Credentials{Token: fmt.Sprintf("token-%04d-padding-padding-padding", i)})

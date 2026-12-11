@@ -86,11 +86,15 @@ func TestBUG3771_SilentPeerIsReaped(t *testing.T) {
 
 // A live peer that keeps reading answers the pings and stays connected
 // well past the pong wait: the keepalive reaps only the silent.
+//
+// The pong wait is wide because a peer whose goroutines get no CPU for the
+// whole wait is reaped correctly; a short one made a loaded machine look like
+// a dropped live peer (BUG-3969).
 func TestBUG3771_LivePeerSurvivesThePongWait(t *testing.T) {
 	bus := NewMemoryOpBus()
 	defer bus.Close()
 	mgr := NewRoomManager(&fakeOpLog{}, bus)
-	setCollabTimeouts(mgr, time.Second, 300*time.Millisecond, 100*time.Millisecond)
+	setCollabTimeouts(mgr, time.Second, 2*time.Second, 250*time.Millisecond)
 	srv, done := joinServer(t, mgr)
 
 	c := dialItem(t, srv, "item-live")
@@ -105,7 +109,7 @@ func TestBUG3771_LivePeerSurvivesThePongWait(t *testing.T) {
 	select {
 	case err := <-done:
 		t.Fatalf("a reading peer was dropped: Join returned %v", err)
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(3 * time.Second):
 	}
 }
 
