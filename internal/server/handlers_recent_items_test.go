@@ -304,6 +304,52 @@ func TestRecentItemsAPI_BrowserSessionOnly(t *testing.T) {
 	}
 }
 
+// A tab can still show one user after another tab signed in as someone else:
+// the cookie is then the new user's, and the list must be neither's to touch.
+func TestRecentItemsAPI_ExpectedUser(t *testing.T) {
+	t.Parallel()
+	w := newRecentWorld(t)
+	a := w.item(t, "tasks", "Alpha", `{}`, nil)
+	b := w.item(t, "tasks", "Beta", `{}`, nil)
+	recentStatus(t, "record", w.post(recentView{a.ID, 0}), 200, "")
+	other := mustUser(t, w.srv, "recent-other@example.com", "recentother", "")
+	body := map[string]any{"views": []recentView{{b.ID, 0}}}
+	as := func(method, expected string) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(method, recentItemsPath, strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(expectedUserHeader, expected)
+		req.RemoteAddr = "192.0.2.1:1234"
+		csrf := strings.Repeat("0123456789abcdef", 4)
+		req.Header.Set("X-CSRF-Token", csrf)
+		req.AddCookie(&http.Cookie{Name: "pad_session", Value: w.tok})
+		req.AddCookie(&http.Cookie{Name: "pad_csrf", Value: csrf})
+		rr := httptest.NewRecorder()
+		w.srv.ServeHTTP(rr, req)
+		return rr
+	}
+	var refusal string
+	for _, method := range []string{"GET", "POST", "DELETE"} {
+		for _, expected := range []string{other.ID, "no-such-user"} {
+			rr := as(method, expected)
+			recentStatus(t, method+" expecting "+expected, rr, 409, "user_mismatch")
+			if refusal == "" {
+				refusal = rr.Body.String()
+			}
+			if rr.Body.String() != refusal {
+				t.Errorf("%s expecting %s answers %s, want %s", method, expected, rr.Body, refusal)
+			}
+		}
+	}
+	w.wantTitles(t, "after every mismatch", "Alpha")
+	recentStatus(t, "GET as the right user", as("GET", w.user.ID), 200, "")
+	recentStatus(t, "POST as the right user", as("POST", w.user.ID), 200, "")
+	if n := w.stored(t); n != 2 {
+		t.Fatalf("stored %d views, want 2", n)
+	}
+	recentStatus(t, "DELETE as the right user", as("DELETE", w.user.ID), 204, "")
+}
+
 func TestRecentItemsAPI_GetItemRecordsNothing(t *testing.T) {
 	t.Parallel()
 	w := newRecentWorld(t)

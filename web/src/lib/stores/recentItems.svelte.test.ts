@@ -397,7 +397,7 @@ describe('sync (TASK-5110)', () => {
 		server.list.mockResolvedValue({ items: [row('1', 5000), row('2', 9000)] });
 		const { mod } = await load();
 		expect(await mod.recentItems.refresh()).toBe(true);
-		expect(server.record.mock.calls).toEqual([[[{ item_id: '1', age_ms: 5000 }, { item_id: '2', age_ms: 9000 }]]]);
+		expect(server.record.mock.calls).toEqual([[[{ item_id: '1', age_ms: 5000 }, { item_id: '2', age_ms: 9000 }], 'user-a']]);
 		await tick(30_000);
 		expect(await mod.recentItems.refresh()).toBe(true);
 		expect(server.record).toHaveBeenCalledTimes(1);
@@ -654,7 +654,7 @@ describe('failures (TASK-5110)', () => {
 		expect(sentIds(1)).toEqual(['2']);
 	});
 
-	it.each(['not_found', 'network_unreachable', 'unauthorized', 'session_required'])(
+	it.each(['not_found', 'network_unreachable', 'unauthorized', 'session_required', 'user_mismatch'])(
 		'%s keeps the list and waits 60 s, with nothing on a timer',
 		async (code) => {
 			server.record.mockRejectedValue({ code });
@@ -796,6 +796,19 @@ describe('clear (TASK-5110)', () => {
 		// The upload that was waiting has nothing left to send.
 		await tick(120_000);
 		expect(server.record).not.toHaveBeenCalled();
+	});
+
+	it('names the user whose list it is on every request', async () => {
+		const { mod } = await load();
+		await mod.recentItems.refresh();
+		mod.recentItems.recordView(entry('1'));
+		await tick(2000);
+		await mod.recentItems.clear();
+		auth.change('user-b');
+		await mod.recentItems.refresh();
+		expect(server.list.mock.calls).toEqual([['user-a'], ['user-b']]);
+		expect(server.record.mock.calls[0][1]).toBe('user-a');
+		expect(server.clear.mock.calls).toEqual([['user-a']]);
 	});
 
 	it('a failed clear changes nothing and rejects', async () => {

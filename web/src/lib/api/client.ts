@@ -1067,8 +1067,12 @@ const ITEM_LIST_PAGE = 1000;
  * `background` marks a request nobody is waiting on (TASK-5110). It fails
  * quietly: no outage or busy notice, no redirect to /login on a 401, and no
  * automatic retry. It still throws, and a 429 still slows down other reads.
+ *
+ * `expectedUser` is the id of the user the page shows. The session cookie is
+ * shared by every tab, so another tab may have signed in as someone else; a
+ * route that checks it answers `user_mismatch` instead of acting on them.
  */
-type RequestOptions = RequestInit & { background?: boolean };
+type RequestOptions = RequestInit & { background?: boolean; expectedUser?: string };
 
 async function request<T>(
 	path: string,
@@ -1080,6 +1084,7 @@ async function request<T>(
 	rateLimitAttempt = 0,
 ): Promise<T> {
 	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	if (options?.expectedUser) headers['X-Pad-Expected-User'] = options.expectedUser;
 
 	// WHO is asking, captured BEFORE the request leaves (BUG-2983).
 	// A response can outlive the identity that asked — a sign-out or user
@@ -1150,7 +1155,7 @@ async function requestAttempt<T>(
 	issuedAs: ReturnType<typeof currentIdentity>,
 	deadline: ReturnType<typeof requestDeadline>,
 ): Promise<T> {
-	const { background = false, ...init } = options ?? {};
+	const { background = false, expectedUser: _, ...init } = options ?? {};
 	let resp: Response;
 	try {
 		resp = await fetch(BASE + path, {
@@ -1644,16 +1649,20 @@ export const api = {
 	},
 	// The caller's recently viewed items (TASK-5110), for a browser session only.
 	// Reading and recording run in the background; clearing is the user's action.
+	// Each names the user whose list the page holds.
 	recentItems: {
-		list: () => request<RecentItemsResponse>('/me/recent-items', { background: true }),
+		list: (userId: string) =>
+			request<RecentItemsResponse>('/me/recent-items', { background: true, expectedUser: userId }),
 		// 1 to 50 views. Answers with the list after the write.
-		record: (views: RecentItemView[]) =>
+		record: (views: RecentItemView[], userId: string) =>
 			request<RecentItemsResponse>('/me/recent-items', {
 				method: 'POST',
 				body: JSON.stringify({ views }),
-				background: true
+				background: true,
+				expectedUser: userId
 			}),
-		clear: () => request<void>('/me/recent-items', { method: 'DELETE' })
+		clear: (userId: string) =>
+			request<void>('/me/recent-items', { method: 'DELETE', expectedUser: userId })
 	},
 	// ── Health / Version ──────────────────────────────────────────────────────
 

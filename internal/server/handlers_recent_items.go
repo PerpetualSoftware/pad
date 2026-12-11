@@ -27,6 +27,12 @@ import (
 // client's whole queue from being accepted.
 const recentItemsMaxAge = 366 * 24 * time.Hour
 
+// expectedUserHeader names the user a browser page believes is signed in. Tabs
+// share one session cookie, so a page can still show one user after another tab
+// signed in as someone else. Without this it would file its views in the new
+// user's list, show that list as its own, or clear it.
+const expectedUserHeader = "X-Pad-Expected-User"
+
 type recentItemWorkspace struct {
 	Slug          string `json:"slug"`
 	Name          string `json:"name"`
@@ -74,6 +80,10 @@ func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bo
 	}
 	if !recentItemsBrowserSession(r) {
 		writeError(w, http.StatusForbidden, "session_required", "Recently viewed items require a signed-in browser session")
+		return nil, false
+	}
+	if expected := r.Header.Get(expectedUserHeader); expected != "" && expected != user.ID {
+		writeError(w, http.StatusConflict, "user_mismatch", "This browser is now signed in as another user")
 		return nil, false
 	}
 	return user, true

@@ -24,8 +24,11 @@
 // keeps the old one for when they come back. A sign-out REMOVES the previous
 // user's key, so a shared browser does not keep one person's item titles after
 // they leave. Both cancel the waiting upload, and an answer to a request made as
-// the previous user is dropped. With no user id (an open instance with no
-// accounts) the list is kept in memory only and nothing is written or sent.
+// the previous user is dropped. Another tab can change the signed-in user without
+// this one noticing, so every request names the user whose list this is and the
+// server refuses it when the session is someone else's. With no user id (an open
+// instance with no accounts) the list is kept in memory only and nothing is
+// written or sent.
 //
 // CLEARING empties the account's list, so it empties on every device. A device
 // that was offline can still bring back its own unsent views.
@@ -397,7 +400,8 @@ class RecentItemsStore {
 	 * rejects when it does not. Views made after the call are kept.
 	 */
 	async clear(): Promise<void> {
-		if (!currentUserId()) {
+		const userId = currentUserId();
+		if (!userId) {
 			this.#mutate(() => ({ items: [] }));
 			return;
 		}
@@ -406,7 +410,7 @@ class RecentItemsStore {
 		await this.#enqueue(async () => {
 			// Waited through a user change: this would clear someone else's list.
 			if (!sameUser()) throw new Error('signed in as someone else');
-			await api.recentItems.clear();
+			await api.recentItems.clear(userId);
 			if (!sameUser()) return;
 			this.#mutate(({ items }) => ({
 				// A view made while the request ran may have been wiped with the
@@ -469,7 +473,8 @@ class RecentItemsStore {
 	 * `read` asks for the list anyway. True when its answer was merged.
 	 */
 	async #exchange(read: boolean): Promise<boolean> {
-		if (!currentUserId() || navigator.onLine === false || within(this.#failedAt, RETRY_WAIT_MS)) return false;
+		const userId = currentUserId();
+		if (!userId || navigator.onLine === false || within(this.#failedAt, RETRY_WAIT_MS)) return false;
 		const pending = this.#current().items.filter(isPending);
 		if (!pending.length && !read) return false;
 		const startedAt = Date.now();
@@ -480,8 +485,9 @@ class RecentItemsStore {
 			const answer = pending.length
 				? await api.recentItems.record(
 						pending.map((e) => ({ item_id: e.item_id, age_ms: Math.max(0, startedAt - e.viewed_at) })),
+						userId,
 					)
-				: await api.recentItems.list();
+				: await api.recentItems.list(userId);
 			rows = answer.items;
 			if (!Array.isArray(rows)) throw new Error('not a list');
 		} catch (err) {

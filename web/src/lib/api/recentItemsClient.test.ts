@@ -44,18 +44,23 @@ afterEach(() => {
 });
 
 const CALLS: Array<[string, () => Promise<unknown>]> = [
-	['list', () => api.recentItems.list()],
-	['record', () => api.recentItems.record([{ item_id: 'a', age_ms: 5 }])],
+	['list', () => api.recentItems.list('user-a')],
+	['record', () => api.recentItems.record([{ item_id: 'a', age_ms: 5 }], 'user-a')],
 ];
 
 describe('the recent items requests', () => {
 	it('address /me/recent-items with the wire shape', async () => {
 		const fetch = answer(200, { items: [] });
 		vi.stubGlobal('fetch', fetch);
-		await api.recentItems.list();
-		await api.recentItems.record([{ item_id: 'a', age_ms: 5 }]);
+		await api.recentItems.list('user-a');
+		await api.recentItems.record([{ item_id: 'a', age_ms: 5 }], 'user-a');
 		vi.stubGlobal('fetch', fetch.mockImplementation(async () => new Response(null, { status: 204 })));
-		await api.recentItems.clear();
+		await api.recentItems.clear('user-a');
+		// Each names the user the page shows, so a changed cookie is refused.
+		for (const [, init] of fetch.mock.calls) {
+			expect(new Headers(init?.headers).get('X-Pad-Expected-User')).toBe('user-a');
+			expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+		}
 		expect(fetch.mock.calls.map(([url, init]) => [init?.method ?? 'GET', url, init?.body])).toEqual([
 			['GET', '/api/v1/me/recent-items', undefined],
 			['POST', '/api/v1/me/recent-items', '{"views":[{"item_id":"a","age_ms":5}]}'],
@@ -101,7 +106,7 @@ describe('the recent items requests', () => {
 
 	it('clear, which a person asked for, keeps the ordinary handling', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))));
-		await expect(api.recentItems.clear()).rejects.toMatchObject({ code: 'network_unreachable' });
+		await expect(api.recentItems.clear('user-a')).rejects.toMatchObject({ code: 'network_unreachable' });
 		expect(unreachable).toHaveBeenCalledTimes(1);
 	});
 });
