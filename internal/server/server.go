@@ -145,13 +145,15 @@ type Server struct {
 	adminAPITokensAllowed bool
 
 	// visibleCollectionIDsFault is a TEST-ONLY seam, nil in production
-	// (BUG-3334). When set, visibleCollectionIDs calls it first and returns
-	// its error. Every handler that resolves visibility through the helper
-	// has already passed requireItemVisible, which runs the same store query,
-	// so a fault that persists cannot reach the helper's own error handling:
-	// only a fault between the two queries can, and this makes that one
-	// deterministic. TestVisibleCollectionIDsFaultIsNilInProduction holds New
-	// to leaving it nil. Same synchronisation rule as afterItemPreRead.
+	// (BUG-3334). When set, visibleCollectionIDsOn, which visibleCollectionIDs
+	// and the account export's preflight both read through, calls it first and
+	// returns its error. Every handler that resolves visibility through
+	// visibleCollectionIDs has already passed requireItemVisible, which runs
+	// the same store query, so a fault that persists cannot reach the
+	// handler's own error handling: only a fault between the two queries can,
+	// and this makes that one deterministic.
+	// TestVisibleCollectionIDsFaultIsNilInProduction holds New to leaving it
+	// nil. Same synchronisation rule as afterItemPreRead.
 	visibleCollectionIDsFault func() error
 	// needsScorers are the importance and simplicity scorers GET /me/needs
 	// runs per workspace (TASK-3920). New registers the two real ones
@@ -3663,17 +3665,23 @@ func (s *Server) userCount() (int, error) {
 }
 
 func (s *Server) visibleCollectionIDs(r *http.Request, workspaceID string) ([]string, error) {
+	return s.visibleCollectionIDsOn(r, s.store.Q(), workspaceID)
+}
+
+// visibleCollectionIDsOn is visibleCollectionIDs on a caller-supplied
+// executor, fault seam included. It is the seam's only caller (BUG-3895).
+func (s *Server) visibleCollectionIDsOn(r *http.Request, q store.Queryer, workspaceID string) ([]string, error) {
 	if s.visibleCollectionIDsFault != nil {
 		if err := s.visibleCollectionIDsFault(); err != nil {
 			return nil, err
 		}
 	}
-	return s.visibleCollectionIDsQ(r, s.store.Q(), workspaceID)
+	return s.visibleCollectionIDsQ(r, q, workspaceID)
 }
 
-// visibleCollectionIDsQ is visibleCollectionIDs read on a caller-supplied
-// executor, without the fault seam (BUG-3659: the account export re-checks
-// access inside the snapshot it reads the workspace from).
+// visibleCollectionIDsQ is visibleCollectionIDsOn without the fault seam
+// (BUG-3659: the account export re-checks access inside the snapshot it reads
+// the workspace from).
 func (s *Server) visibleCollectionIDsQ(r *http.Request, q store.Queryer, workspaceID string) ([]string, error) {
 	user := currentUser(r)
 	if user == nil || (user.Role == "admin" && !isBearerAuth(r)) {
