@@ -2447,7 +2447,7 @@
 				// is an intentional no-op, not a failure. Re-throw so
 				// the BoardView drag-handler can unwind its optimistic
 				// reorder.
-				if (identityHeld(epochAtEntry)) toastStore.show('Status change cancelled', 'info');
+				if (identityHeld(epochAtEntry)) toastStore.show('Status change canceled', 'info');
 				throw e;
 			}
 			// Any other failure mode — network, validation, 500, etc.

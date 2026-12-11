@@ -309,7 +309,7 @@ an unknown id and one from another workspace both read as not found.`,
 				fmt.Fprintf(errOut, "Delete %d %s? [y/N] ", len(targets), noun)
 				line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-					fmt.Fprintln(errOut, "Cancelled.")
+					fmt.Fprintln(errOut, "Canceled.")
 					targets = nil
 				}
 			}

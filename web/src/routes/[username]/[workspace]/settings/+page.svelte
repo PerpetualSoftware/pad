@@ -865,7 +865,7 @@
 			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			invitations = invitations.filter(i => i.id !== invId);
 			if (createdInvite?.email === email) createdInvite = null;
-			toastStore.show(`Invitation cancelled for ${email}`, 'success');
+			toastStore.show(`Invitation canceled for ${email}`, 'success');
 		} catch {
 			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			toastStore.show('Failed to cancel invitation', 'error');

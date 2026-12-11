@@ -2,7 +2,7 @@
 
 This guide is for a developer who wants to build an app that installs into a Pad workspace. It covers the manifest an app publishes, how a workspace owner installs it, how the app authenticates, the app API it calls, the webhooks Pad sends it, and what the owner can do to it afterwards.
 
-It describes what the server does today. Where a behaviour is a limit rather than a feature, it is called out under [Limitations](#limitations).
+It describes what the server does today. Where a behavior is a limit rather than a feature, it is called out under [Limitations](#limitations).
 
 ## Overview
 

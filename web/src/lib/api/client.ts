@@ -1847,7 +1847,7 @@ export const api = {
 				});
 			} catch {
 				if (signal?.aborted) {
-					throw new PadApiError({ code: 'export_cancelled', message: 'Export cancelled.' });
+					throw new PadApiError({ code: 'export_cancelled', message: 'Export canceled.' });
 				}
 				throw new PadApiError({
 					code: 'network_error',

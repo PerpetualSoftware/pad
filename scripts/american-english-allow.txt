@@ -1,0 +1,25 @@
+# Exceptions to the American English guard (scripts/american-english-words.txt).
+#
+# One entry per line: <repo-relative path>:<matched word or short context>  # reason
+# The token after the colon matches a finding in that file when it equals the
+# matched word (case-insensitive) or occurs in the literal or line the word was
+# found in. Every entry needs a reason. An entry that no longer matches
+# anything fails the guard, so remove it when its text goes away.
+#
+# Read by internal/buildtools/american_english_test.go (paths outside web/)
+# and web/src/lib/americanEnglishGuard.test.ts (paths under web/src/).
+
+# Stored values and external names in Go string literals.
+internal/logging/scrub.go:Cancelled  # gRPC status name as some clients spell it; an input the scrubber recognizes, not prose
+internal/server/middleware_mcp_audit.go:(sanitised)  # stored audit name prefix "(sanitised) "; part of the audit record contract
+internal/store/attachment_bidi_backfill.go:THEN 'normalised'  # SQL writing the stored filename_source value normalised
+
+# Prose that names a stored value.
+README.md:Done and Cancelled columns  # alt text describing the board screenshot, whose column shows the stored status cancelled
+docs/api.md:An abandoned, cancelled, open  # names the default status value cancelled
+docs/api.md:succeeded | cancelled | lapsed  # gate outcome enum value cancelled
+docs/mcp.md:item status. Cancelled,  # gate outcome value cancelled
+skills/pad/SKILL.md:in-progress, or cancelled  # names the default status value cancelled
+internal/collections/templates/shared/ship.md:already done or cancelled  # names the default status value cancelled
+web/src/lib/components/collections/FieldEditor.svelte:(cancelled, rejected, overturned  # example status option values, stored as written
+web/src/routes/(console)/settings/billing/+page.svelte:upgrade-banner cancelled  # CSS class names, not text

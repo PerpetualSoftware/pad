@@ -171,12 +171,12 @@ describe('ItemDetail field writes are ordered', () => {
 				? UPDATE_FIELD.indexOf('if (isUpdateConflictError(e)) {')
 				: UPDATE_FIELD.length,
 		);
-		const afterForced = declined.slice(declined.indexOf('toastStore.show(\'Status change cancelled\''));
-		expect(declined).toContain("toastStore.show('Status change cancelled'");
+		const afterForced = declined.slice(declined.indexOf('toastStore.show(\'Status change canceled\''));
+		expect(declined).toContain("toastStore.show('Status change canceled'");
 		// Between the end of the forced branch and the cancel toast there is no
 		// claim. (It used to hold the save-indicator guard; the indicator now
 		// settles in updateField's finally, BUG-3044.)
-		const cancelAt = declined.indexOf("toastStore.show('Status change cancelled'");
+		const cancelAt = declined.indexOf("toastStore.show('Status change canceled'");
 		const succeedAt = declined.indexOf('showSaved(saveTok);');
 		expect(succeedAt, 'the forced branch ends at its success record').toBeGreaterThan(-1);
 		const declinedBody = declined.slice(declined.indexOf('}', succeedAt), cancelAt);

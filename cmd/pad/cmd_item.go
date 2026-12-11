@@ -2259,14 +2259,14 @@ not supplied, the copy is refused before any mutating request is sent.
 
 Every copy carries an idempotency key: --op-key, or a fresh one per
 invocation. If the outcome is unknown (the connection dropped, say), the copy
-is retried ONCE with that key, and only when the server honours idempotency
+is retried ONCE with that key, and only when the server honors idempotency
 keys; such a server answers a same-key retry with the first copy instead of
 making another. Nothing else retries it. If the outcome is still unknown,
-check the destination workspace first. On a server that honours keys the
+check the destination workspace first. On a server that honors keys the
 command prints the key, and a re-run with the same
 --op-key within 24 hours of the first attempt cannot make a second copy;
 after that the key is forgotten and a re-run can make a second copy. On a
-server that does not honour keys, a re-run would create a duplicate item.
+server that does not honor keys, a re-run would create a duplicate item.
 
 Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 		Example: `  pad item copy IDEA-12 --to-workspace pad-web --collection tasks --dry-run
@@ -2467,7 +2467,7 @@ func runItemCopy(opts itemCopyOptions, deps itemCopyDeps, stdout, stderr io.Writ
 				fmt.Fprintf(stderr, "wait and run it again with the same key.\n")
 				return unknown
 			}
-			fmt.Fprintf(stderr, "This server does not honour idempotency keys, so a re-run would create\n")
+			fmt.Fprintf(stderr, "This server does not honor idempotency keys, so a re-run would create\n")
 			fmt.Fprintf(stderr, "a DUPLICATE item.\n\n")
 			fmt.Fprintf(stderr, "Check the destination first:\n")
 			fmt.Fprintf(stderr, "  pad item list %s --workspace %s\n", targetCollection, targetWorkspace)

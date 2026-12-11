@@ -35,7 +35,7 @@ export class ImportTransportError extends Error {
 					? 'The server did not answer after the upload finished'
 					: kind === 'network'
 						? 'The connection failed during the import'
-						: 'The import was cancelled'
+						: 'The import was canceled'
 		);
 		this.name = 'ImportTransportError';
 	}

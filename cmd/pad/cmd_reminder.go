@@ -237,7 +237,7 @@ func ackCmd() *cobra.Command {
 
 Pass a reminder UUID or an item ref. An item ref selects its fired,
 unacknowledged run-once commitment alarm. A repeated by-id ack is idempotent.
-Acknowledgement silences reminder and ordinary next/ready suggestions while
+Acknowledgment silences reminder and ordinary next/ready suggestions while
 keeping the commitment outstanding on the agenda; it never completes the item.
 Closed items pause firing until reopened. Richer commitments use 'pad remind ack'.`,
 		Args: cobra.ExactArgs(1),

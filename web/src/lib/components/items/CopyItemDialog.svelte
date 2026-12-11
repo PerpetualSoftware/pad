@@ -1031,7 +1031,7 @@ user hunting for an item that provably does not exist.
 				return;
 			}
 			if (outcome.status === 'cancelled') {
-				submitError = 'Move cancelled. Nothing was changed.';
+				submitError = 'Move canceled. Nothing was changed.';
 				return;
 			}
 			submitError = outcome.message ?? 'Could not move the item.';

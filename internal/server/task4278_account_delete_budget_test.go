@@ -206,7 +206,7 @@ func TestDeleteAccountDeadlineFromRequestArrival(t *testing.T) {
 		w := newDeleteAccountWorld(t, srv, "cus_busy")
 		srv.SetCloudSidecar(&fakeSidecar{})
 		rr := deleteAccountDirect(srv, w.token, 51*time.Second)
-		requireBusy503(t, rr, "Billing was already cancelled; try again to finish deleting your account")
+		requireBusy503(t, rr, "Billing was already canceled; try again to finish deleting your account")
 		w.assertIntact(t, srv)
 	})
 }

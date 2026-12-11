@@ -2803,7 +2803,7 @@ func dropBlankStringKeys(fieldsJSON string, keys []string) (string, error) {
 	}
 	out, err := json.Marshal(m)
 	if err != nil {
-		return "", fmt.Errorf("marshal normalised fields: %w", err)
+		return "", fmt.Errorf("marshal normalized fields: %w", err)
 	}
 	return string(out), nil
 }

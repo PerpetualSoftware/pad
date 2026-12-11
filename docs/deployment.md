@@ -128,7 +128,7 @@ The three `PAD_DB_*_TIMEOUT` values are sent as connection startup parameters in
 | `PAD_COLLAB_MAX_PER_USER` | `50` | Per-user maximum open collaborative-editing WebSockets (`/api/v1/collab/{itemID}`), **per instance**. See *Collab connection limits* below |
 | `PAD_EVENTS_PUBLISH_EPOCH` | `true` | Phase 2 of the event ID-space migration: publish the `<epoch>\|<id>\|<json>` wire form. On by default; `false` is the opt-out, and it goes on **every replica or none**: a fleet mixing the two forms keeps dropping replay buffers and resyncing clients. This variable is the only control; an `events_publish_epoch` line in `config.toml` is ignored with a startup warning and should be deleted. **A multi-instance Redis fleet must run v0.15.0 or later on every replica before any replica runs a release with this default** — see *Event ID-space migration* below. Ignored without Redis. |
 | `PAD_WATCH_HEARTBEAT` | `false` | Phase 2 of half-open detection on the **watch** stream (`/api/v1/events/stream`). Independent of `PAD_EVENTS_HEARTBEAT` — the two buses hold different connections with different fates — and rolled the same way, phase 1 everywhere first. Ignored without Redis. |
-| `PAD_EVENTS_HEARTBEAT` | `false` | Phase 2 of the half-open-connection detection rollout: publish a bus-internal liveness frame on each subscribed workspace channel every 30s. **Only set this once every instance runs a binary that recognises it** — see *Half-open connection detection* below. Setting it early makes every un-upgraded instance resync all its clients every 30 seconds. Ignored without Redis. |
+| `PAD_EVENTS_HEARTBEAT` | `false` | Phase 2 of the half-open-connection detection rollout: publish a bus-internal liveness frame on each subscribed workspace channel every 30s. **Only set this once every instance runs a binary that recognizes it** — see *Half-open connection detection* below. Setting it early makes every un-upgraded instance resync all its clients every 30 seconds. Ignored without Redis. |
 
 #### Streaming connection limits
 
@@ -224,7 +224,7 @@ API rate limit:
 
 A browser cannot read a refused WebSocket handshake's status, so the web
 editor does not see the `429`. It reconnects on a jittered backoff (1s, 2s,
-4s, … capped at 30s, each step randomised between half and all of itself), so
+4s, … capped at 30s, each step randomized between half and all of itself), so
 tabs refused together do not retry together. Both bounds are **per instance**,
 like the streaming limits above. Both defaults were sized from measurement:
 20 tabs held 20 sockets and re-dialled all of them within 0.3 s of a restart
@@ -292,7 +292,7 @@ cross-tenant leak.
 >    a client reconnecting with a `Last-Event-ID` from the old keyspace against
 >    a fresh replay buffer was treated as caught up and silently missed
 >    everything that happened during the cutover, until its next full page
->    load. If you are running a build older than that fix, the old behaviour
+>    load. If you are running a build older than that fix, the old behavior
 >    still applies and a namespace change wants a maintenance window rather
 >    than a live cutover.
 >
@@ -500,7 +500,7 @@ distinguishable to an operator without changing what any existing alert means.
 resume-time signal is not rate-limited and never needed to be — it happens once
 per connection, at the start), and nothing is lost to that bound: a gap
 arriving inside the window is remembered and announced when the window closes. The bound exists because the subscriber most likely to be
-signalled is a slow one, and answering "you could not keep up" with "now fetch
+signaled is a slow one, and answering "you could not keep up" with "now fetch
 a delta" can feed back into more drops.
 
 #### Redis health and metrics
@@ -531,10 +531,10 @@ Alert on these instead:
 | `pad_event_resume_gaps_total` | The ACTIVITY stream's (`/api/v1/events`) twin of the watch resume counter above. **Expect a step around a deploy, with the RATE settling back to baseline** (the counter itself only ever increases) — each instance starts with no replay coverage, so an early resume against a workspace it has not seen yet is a warranted resync. It counts RESUMES, not clients: a deploy with no reconnects does not move it at all, and a client that reconnects several times is counted several times. A rate that does not settle is the thing to alert on |
 | `pad_event_midstream_resyncs_total` | Activity-stream subscribers told MID-STREAM that they missed events, on a connection that stayed open. New in BUG-2730, and the counter to watch when judging whether that fix is costing more resyncs than it is worth. It counts ANNOUNCEMENTS, not causes and not distinct clients: a reset that drops buffers moves it once per live subscriber (and that ratio against `pad_event_sequence_resets_total` is the fan-out); a burst of drops on ONE connection moves it once, because signals coalesce and are rate-limited per connection; and a coverage loss on a workspace with no buffer yet moves it while every cause counter stays flat, because there was no coverage to end but the subscribers still have a hole |
 | `pad_watchevents_midstream_resyncs_total` (see also, listed above) | Same meaning for the watch stream. Its causes are a slow-subscriber drop and a received sequence gap or reset; a gap announces to EVERY subscriber on the instance, so it can exceed all of its cause counters |
-| `pad_event_sequence_resets_total` | Activity replay coverage dropped, by reason. `subscription_resumed` — a pub/sub connection dropped and resubscribed, dropping that workspace's buffer; expect it during a Redis failover and expect it to stop afterwards. `epoch_change` — the shared counter's ID space changed generation, dropping every buffer; expect a handful per cutover. `counter_backward` — an ID arrived at or below a buffer's high-water mark with no generation change; see *Event ID-space migration* for what to expect per phase. `epoch_regressed` — a LOWER generation was seen, so this instance stopped vouching for its buffers. One alongside an `epoch_change` is a message that was in flight when the generation rotated; a RUN of them means the counter itself went backwards — usually Redis lost writes, and since BUG-2740 possibly a repaired generation key (see *A repaired generation counter*). `undecodable_message` — a message on these channels could not be parsed, so that workspace's coverage ended; expect zero, and suspect a namespace collision. `subscription_unconfirmed` — a subscription was admitted before Redis acknowledged the SUBSCRIBE and the acknowledgement then arrived, so the span in between is one that stream cannot account for; it reaches THIS counter only when a buffer existed to drop, so read `pad_event_subscription_unconfirmed_total` for the dependable count. `idle_timeout` — a subscription received nothing at all (no event, no heartbeat, no acknowledgement) for longer than the idle timeout, so this instance stopped vouching for its buffer. It means **coverage ended, not that the connection was replaced**: the replacement is attempted afterwards and installs nothing if the instance is shutting down, the workspace loses its last subscriber, or Redis refuses the `SUBSCRIBE` (BUG-2764 — logged with the error), so only `pad_event_subscription_cycled_total` proves a replacement. Unlike `subscription_resumed` it does NOT establish that events went missing, only that the socket stopped proving it works, and like `subscription_unconfirmed` it reaches this counter only when a buffer existed to drop |
+| `pad_event_sequence_resets_total` | Activity replay coverage dropped, by reason. `subscription_resumed` — a pub/sub connection dropped and resubscribed, dropping that workspace's buffer; expect it during a Redis failover and expect it to stop afterwards. `epoch_change` — the shared counter's ID space changed generation, dropping every buffer; expect a handful per cutover. `counter_backward` — an ID arrived at or below a buffer's high-water mark with no generation change; see *Event ID-space migration* for what to expect per phase. `epoch_regressed` — a LOWER generation was seen, so this instance stopped vouching for its buffers. One alongside an `epoch_change` is a message that was in flight when the generation rotated; a RUN of them means the counter itself went backwards — usually Redis lost writes, and since BUG-2740 possibly a repaired generation key (see *A repaired generation counter*). `undecodable_message` — a message on these channels could not be parsed, so that workspace's coverage ended; expect zero, and suspect a namespace collision. `subscription_unconfirmed` — a subscription was admitted before Redis acknowledged the SUBSCRIBE and the acknowledgment then arrived, so the span in between is one that stream cannot account for; it reaches THIS counter only when a buffer existed to drop, so read `pad_event_subscription_unconfirmed_total` for the dependable count. `idle_timeout` — a subscription received nothing at all (no event, no heartbeat, no acknowledgment) for longer than the idle timeout, so this instance stopped vouching for its buffer. It means **coverage ended, not that the connection was replaced**: the replacement is attempted afterwards and installs nothing if the instance is shutting down, the workspace loses its last subscriber, or Redis refuses the `SUBSCRIBE` (BUG-2764 — logged with the error), so only `pad_event_subscription_cycled_total` proves a replacement. Unlike `subscription_resumed` it does NOT establish that events went missing, only that the socket stopped proving it works, and like `subscription_unconfirmed` it reaches this counter only when a buffer existed to drop |
 | `pad_event_events_dropped_total` | Activity events not delivered to a live subscriber, by reason — today only `slow_subscriber` (that connection's 64-deep channel was full). Per-SUBSCRIBER: every subscriber that was keeping up received the event. Pairs with `pad_event_midstream_resyncs_total`, though not one-for-one in either direction — see that row. New in BUG-2730, along with the fix that stops the drop being silent, so a deploy that starts reporting these is not necessarily a regression — it may be the first time they were countable |
-| `pad_event_subscription_cycled_total` | Activity-stream workspace subscriptions torn down **and replaced** because nothing arrived on them — no event, no heartbeat, no acknowledgement — within the idle timeout. It counts replacements, not teardowns: a cycle that installed nothing because the instance was shutting down, the workspace lost its last subscriber, or Redis refused the `SUBSCRIBE` does not increment it, so a restart cannot manufacture this signal and a refused replacement does not count as one. Detects a **half-open connection**: no FIN, no RST, just a route that stopped working, which go-redis cannot see because its pub/sub health check writes a PING and never reads the reply. **Expect zero.** Read this rather than `pad_event_sequence_resets_total{reason="idle_timeout"}`, which moves only when a buffer existed to drop and so under-reports exactly the early-wedge case this detector exists for. A non-zero rate means connections to Redis are being silently blackholed — a NAT idle timeout, a stateful firewall, an overlay network dropping long-lived flows; check TCP keepalive on the path before changing the interval. **On heartbeat phase 1 this counter is structurally zero** — detection is part of phase 2, so a zero there says nothing at all about whether any route has wedged. Read `heartbeat_phase` off the startup log before drawing any conclusion from it, and take it from the **"Event bus using Redis pub/sub"** line: since BUG-2769 the watch bus logs a `heartbeat_phase` of its own, on its own line, under a separate flag, and it has no bearing on this counter |
-| `pad_event_subscription_unconfirmed_total` | Activity-stream subscriptions admitted before Redis acknowledged the SUBSCRIBE, because the wait for it timed out (BUG-2747). **Expect zero.** Counts ESTABLISHMENTS, not clients — one workspace subscription that timed out increments it once however many subscribers were waiting on it. Nothing is known to have been lost; what it says is that a stream was admitted whose coverage this instance cannot describe, and that every subscriber waiting on it will be told to reconcile when the acknowledgement lands. A non-zero rate means the SUBSCRIBE round trip is slow or stalling — read it alongside SSE connect latency rather than alongside `pad_event_sequence_resets_total` |
+| `pad_event_subscription_cycled_total` | Activity-stream workspace subscriptions torn down **and replaced** because nothing arrived on them — no event, no heartbeat, no acknowledgment — within the idle timeout. It counts replacements, not teardowns: a cycle that installed nothing because the instance was shutting down, the workspace lost its last subscriber, or Redis refused the `SUBSCRIBE` does not increment it, so a restart cannot manufacture this signal and a refused replacement does not count as one. Detects a **half-open connection**: no FIN, no RST, just a route that stopped working, which go-redis cannot see because its pub/sub health check writes a PING and never reads the reply. **Expect zero.** Read this rather than `pad_event_sequence_resets_total{reason="idle_timeout"}`, which moves only when a buffer existed to drop and so under-reports exactly the early-wedge case this detector exists for. A non-zero rate means connections to Redis are being silently blackholed — a NAT idle timeout, a stateful firewall, an overlay network dropping long-lived flows; check TCP keepalive on the path before changing the interval. **On heartbeat phase 1 this counter is structurally zero** — detection is part of phase 2, so a zero there says nothing at all about whether any route has wedged. Read `heartbeat_phase` off the startup log before drawing any conclusion from it, and take it from the **"Event bus using Redis pub/sub"** line: since BUG-2769 the watch bus logs a `heartbeat_phase` of its own, on its own line, under a separate flag, and it has no bearing on this counter |
+| `pad_event_subscription_unconfirmed_total` | Activity-stream subscriptions admitted before Redis acknowledged the SUBSCRIBE, because the wait for it timed out (BUG-2747). **Expect zero.** Counts ESTABLISHMENTS, not clients — one workspace subscription that timed out increments it once however many subscribers were waiting on it. Nothing is known to have been lost; what it says is that a stream was admitted whose coverage this instance cannot describe, and that every subscriber waiting on it will be told to reconcile when the acknowledgment lands. A non-zero rate means the SUBSCRIBE round trip is slow or stalling — read it alongside SSE connect latency rather than alongside `pad_event_sequence_resets_total` |
 | `pad_event_receive_loop_exits_total` | A workspace's activity subscription loop stopped. Unlike the watch stream's twin this does **not** stay at zero — it is expected at shutdown and whenever a workspace's last local subscriber leaves. Read it as a rate against a stable subscriber count |
 | `pad_event_sequence_counter_repairs_total` | The shared event sequence counter held something it cannot count from and was deleted, starting a new id space, by `shape`: `wrong_type`, `not_integer` or `too_large` (18+ digits). **Expect zero**; see *A repaired sequence counter* |
 | `pad_collab_resumes_total` | Collab joins that announce a cursor: an editor tab that had been anchored to the op-log reconnecting (TASK-3501). A **proxy** for offline-editing episodes, and a biased one: laptop sleep, network blips and server restarts inflate it, and a tab that went offline and was then closed or crashed is never counted. It also cannot say whether the tab edited while away |
@@ -638,7 +638,7 @@ widened from "the ID space changed" to "replay coverage was dropped", which
 added the `subscription_resumed` and `undecodable_message` reasons. A
 reason-specific alert on `epoch_change` is unaffected; one on
 `counter_backward` must have its expression updated for the spelling, which is
-the whole reason this paragraph exists. An alert on the unlabelled total now
+the whole reason this paragraph exists. An alert on the unlabeled total now
 counts more things, which is the metric doing what its name says rather than a
 regression. During a rolling deploy an instance on
 the older build reports neither new reason and keeps the old spelling — so a
@@ -720,7 +720,7 @@ different list depending on which replica answers. A TARGETED push reports this
 honestly — `delivered_sessions: 0`, and the publish is skipped, so nothing was
 sent — but the instruction is not delivered.
 
-This is the same behaviour every replica had *before* this build, so the
+This is the same behavior every replica had *before* this build, so the
 rollout is not a regression; it is a window in which the fix is only partly in
 effect. Two ways to avoid the window:
 
@@ -829,7 +829,7 @@ above. To hold a fleet on phase 1 for a while, set
 **An `events_publish_epoch` line in config.toml is ignored.** Before this
 release, `pad init` and `pad auth configure` wrote `events_publish_epoch =
 false` into `~/.pad/config.toml` unless the file already set it to true, so
-the line is there on most installs whether or not anyone chose it. Honouring
+the line is there on most installs whether or not anyone chose it. Honoring
 it would leave fleets mixed indefinitely, so the server ignores it, whatever
 its value, and on a Redis deployment logs a warning at startup naming the file.
 Delete the line. Pad no longer writes the key, so the next save of the config
@@ -902,7 +902,7 @@ So the expectation depends on where you are:
   because a phase-1 deployment's two-call publish interleaves as ordinary
   traffic and reacting to that would drop every replay buffer on a busy
   multi-instance deployment. The cost of that gate is that a counter reset on
-  a never-flipped deployment goes undetected — which is exactly the behaviour
+  a never-flipped deployment goes undetected — which is exactly the behavior
   before this migration existed, and precisely what phase 2 fixes.
 - **During the phase-2 roll, once a replica has adopted the epoch** — expect it
   to rise for the length of the roll: un-flipped publishers are still
@@ -1034,7 +1034,7 @@ proxy that silently stopped forwarding, with the health check running, there
 was no reconnect in 24 seconds.
 
 **What the fix does.** Every subscription records when it last received
-anything — an event or notification, a subscription acknowledgement, or a
+anything — an event or notification, a subscription acknowledgment, or a
 heartbeat. When that goes stale past the idle timeout, the instance ends that
 subscription's replay coverage (a workspace's on the activity stream, the
 instance's on the watch stream — so the next resume answers `sync_required`
@@ -1062,7 +1062,7 @@ before the fault.
 capability with one switch, because an instance detects off its *own* frames —
 it publishes to the workspace channels it subscribes to and receives them back,
 so it never depends on peers having flipped. A phase-1 instance therefore
-detects nothing; it only recognises the frame so that a phase-2 peer costs it
+detects nothing; it only recognizes the frame so that a phase-2 peer costs it
 nothing. Splitting them was tried and is wrong: with no heartbeat and no
 events, a perfectly healthy *quiet* workspace crosses the threshold every
 90–120s and gets cycled, which is a resync storm on the default configuration
@@ -1072,8 +1072,8 @@ every deployment lands in first.
 
 | Phase | What you do | What instances publish | What they do with a frame |
 |-------|-------------|------------------------|---------------------------|
-| 1 | Roll the new binary everywhere. Leave both flags unset. | No heartbeats | Recognise and ignore it. **No idle detection.** |
-| 2 | Set the flag (`PAD_EVENTS_HEARTBEAT` and/or `PAD_WATCH_HEARTBEAT`) and roll again. | One frame per 30s — per subscribed workspace on the activity bus, once per instance on the watch bus | Recognise and ignore it. **Idle detection active.** |
+| 1 | Roll the new binary everywhere. Leave both flags unset. | No heartbeats | Recognize and ignore it. **No idle detection.** |
+| 2 | Set the flag (`PAD_EVENTS_HEARTBEAT` and/or `PAD_WATCH_HEARTBEAT`) and roll again. | One frame per 30s — per subscribed workspace on the activity bus, once per instance on the watch bus | Recognize and ignore it. **Idle detection active.** |
 
 **What happens if you run them out of order.** The frame has to travel on the
 same channel the stream's own traffic does — the workspace's *event* channel on
@@ -1090,14 +1090,14 @@ way the blast radius is the instances you have *not* upgraded, which no amount
 of care in the new code can reach. This is noisier than the ID-space migration's
 equivalent mistake and it is the reason both defaults are off.
 
-Both rolls are zero-loss in the other direction: phase-1 instances recognise the
+Both rolls are zero-loss in the other direction: phase-1 instances recognize the
 frame from the release that introduces it, so during the phase-2 roll a mix of
 publishing and non-publishing instances is exactly the case ignore-the-frame
 exists for.
 
 **Rolling back to phase 1** is safe and takes effect immediately: make the
 effective value **false** and roll. Peers ignore the frame throughout, and idle
-detection stops with it — you are back to the pre-BUG-2738 behaviour, which is
+detection stops with it — you are back to the pre-BUG-2738 behavior, which is
 a wedged route going unnoticed, not a worse one. The same two wrinkles as
 the ID-space migration apply, for the same reasons:
 
@@ -1376,7 +1376,7 @@ refused request is neither audited nor rate-charged. The rules:
 - A request with no `Host` is refused.
 - A proxy that rewrites `Host` to the backend's own name (Azure Application
   Gateway, some Kubernetes ingresses) can send the public host in
-  `X-Forwarded-Host` instead. That header is honoured **only** when the
+  `X-Forwarded-Host` instead. That header is honored **only** when the
   connecting address is in `PAD_TRUSTED_PROXIES`; from anyone else it is
   ignored.
 - While MCP is off these paths answer `404` whatever the host.
@@ -1541,7 +1541,7 @@ refused, counted against its 3 attempts, and not logged per item.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `PAD_MATERIALIZE` | `on` | `off` (or `0`, `false`, `no`) disables op-log recovery entirely: no worker process is started and no trigger runs. Any other value leaves it on; an unrecognised one is logged. |
+| `PAD_MATERIALIZE` | `on` | `off` (or `0`, `false`, `no`) disables op-log recovery entirely: no worker process is started and no trigger runs. Any other value leaves it on; an unrecognized one is logged. |
 | `PAD_MATERIALIZE_TIMEOUT` | `2s` | Base per-job time limit, in Go duration syntax (`2s`, `1500ms`). Clamped to 250ms–60s. Each job also gets 20ms per KiB of the item's op-log, up to 60s, because replaying a large document costs more (an 86 KB plan's 470 KiB op-log took 1.4–1.8s). |
 | `PAD_MATERIALIZE_IDLE_TIMEOUT` | `5m` | How long the worker may sit with no job before it is stopped (it holds about 200 MB resident while it runs), in Go duration syntax. `0` means never stop it. Clamped to 30s–24h. |
 | `PAD_MATERIALIZE_MEM_LIMIT` | `2GiB` | How much memory one job may add to the loaded worker (see below): a whole number of bytes, or a whole number followed by `KiB`, `MiB` or `GiB` with no space (`2048MiB`, `2GiB`, `2147483648`). Decimal units such as `GB` are refused. Clamped to 256MiB–16GiB. |
@@ -1566,7 +1566,7 @@ OS, and the three are not the same measure:
 Linux, macOS and Windows are the supported platforms. **If no memory cap can
 be established** (any other OS, or the baseline measurement failing or
 reading an implausible value), Pad does not materialize at all: no worker is
-given a job, one warning is logged, and items keep today's behaviour until a
+given a job, one warning is logged, and items keep today's behavior until a
 worker can be capped. That is safe, because materialization is a recovery
 enhancement; the server does not need it to run.
 
@@ -1957,7 +1957,7 @@ curl -s http://localhost:7777/api/v1/health   # {"status":"ok"}
 ## Release notes: run-once reminder commitments
 
 One-shot reminders now create commitments. Converted reminders pause while an
-item is closed and resume when it is reopened. Acknowledgement keeps the work
+item is closed and resume when it is reopened. Acknowledgment keeps the work
 outstanding and suppresses its ordinary next/ready suggestions.
 
 Take a verified restorable backup and rehearse the upgrade before deployment.

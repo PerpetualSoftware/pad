@@ -16,7 +16,7 @@ export interface KeyedCoalescer<K, T> {
 /** The rejection a joined caller gets when its pending run is cancelled. */
 export class CoalescerCancelled extends Error {
 	constructor() {
-		super('coalesced run cancelled');
+		super('coalesced run canceled');
 		this.name = 'CoalescerCancelled';
 	}
 }

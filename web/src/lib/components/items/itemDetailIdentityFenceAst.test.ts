@@ -145,8 +145,9 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// attributes), yet its hash moved; the rule below still holds.
 	saveTitle: { reviewed: '6baf613efd5a', why: 'gen against loadGeneration on both arms, and again after the tick that resizes a reopened editor (BUG-3115)' + SETTLE_NOTE, may: ['saves.settle'] },
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	// TASK-5131: re-reviewed; only the canceled-status toast text changed (spelling).
 	updateField: {
-		reviewed: 'cc6d2d7ba1d2',
+		reviewed: '2180c1e96ec6',
 		why: 'stillCurrent() on every arm, the OCC refetch and the closing-guard confirm; TASK-4538 adds schedule_active to that same fenced branch' + SETTLE_NOTE,
 		may: ['saves.settle'],
 		callbacks: {
@@ -220,7 +221,8 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	handleCreateLink: { reviewed: '58a1ced1c8f3', why: 'switchedAway after each await; the append is skipped when a refresh already holds the link (TASK-3539)' },
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	handleMove: { reviewed: '357e846396b3', why: 'stillOnSource() on every arm, including inside navIfStillCurrent, and before the BUG-3200 needs-value handoff writes the dialog state' },
+	// TASK-5131: re-reviewed; only the canceled-move toast text changed (spelling).
+	handleMove: { reviewed: '23337e72ce15', why: 'stillOnSource() on every arm, including inside navIfStillCurrent, and before the BUG-3200 needs-value handoff writes the dialog state' },
 	// BUG-3230 U0: the pending-edits question for the pane's raw and fallback
 	// saves, and the recovery offer for markdown an unload save could not store.
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).

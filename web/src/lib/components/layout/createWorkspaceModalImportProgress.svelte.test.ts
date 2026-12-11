@@ -239,7 +239,7 @@ describe('BUG-3475: the import dialog shows where an import is', () => {
 		btn(container, /^Stop upload$/).click();
 		await settle();
 		expect(imp.opts.signal?.aborted).toBe(true);
-		expect(container.querySelector('[role="alert"]')?.textContent).toContain('The import was cancelled. Nothing was kept');
+		expect(container.querySelector('[role="alert"]')?.textContent).toContain('The import was canceled. Nothing was kept');
 	});
 
 	it('closing the dialog mid-upload aborts it and does not go on asking for the outcome', async () => {

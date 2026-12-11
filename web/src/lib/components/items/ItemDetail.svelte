@@ -4036,7 +4036,7 @@
 				// and nothing left to correct it. A branch that asserts no new
 				// server truth must not take the mark for one.
 				item = { ...item };
-				toastStore.show('Status change cancelled', 'info');
+				toastStore.show('Status change canceled', 'info');
 				return;
 			}
 			// BUG-2273: OCC retries were exhausted (or a conflict raced a pane
@@ -6672,7 +6672,7 @@
 					return { status: 'ok' };
 				}
 				if (stillOnSource()) {
-					toastStore.show('Move cancelled', 'info');
+					toastStore.show('Move canceled', 'info');
 				}
 				return { status: 'cancelled' };
 			}

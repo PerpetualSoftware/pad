@@ -136,7 +136,7 @@ describe('api.workspaces.preflightExport', () => {
 		expect(seen?.aborted).toBe(true);
 		expect(err).toBeInstanceOf(PadApiError);
 		expect(err.code).toBe('export_cancelled');
-		expect(err.message).toBe('Export cancelled.');
+		expect(err.message).toBe('Export canceled.');
 	});
 
 	it('throws export_cancelled at once for an already-aborted signal', async () => {

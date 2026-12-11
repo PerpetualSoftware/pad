@@ -50,7 +50,7 @@ func Enabled(getenv func(string) string, logger *slog.Logger) bool {
 	case "", "on", "1", "true", "yes", "enabled":
 		return true
 	}
-	logger.Warn("materialize: unrecognised "+EnvSwitch+" value; op-log recovery stays ON (set it to off to disable)",
+	logger.Warn("materialize: unrecognized "+EnvSwitch+" value; op-log recovery stays ON (set it to off to disable)",
 		"value", getenv(EnvSwitch))
 	return true
 }

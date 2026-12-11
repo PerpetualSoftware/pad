@@ -78,7 +78,7 @@ func (s *Server) requireConfiguredHost(next http.Handler) http.Handler {
 		}
 		writeError2(w, http.StatusMisdirectedRequest, "misdirected_request",
 			fmt.Sprintf("The host %q (from the %s header) is not a configured address for MCP on this server; the configured origin is %s. "+
-				"If Pad is behind a proxy, preserve the Host header, or list the proxy in PAD_TRUSTED_PROXIES so its X-Forwarded-Host is honoured.",
+				"If Pad is behind a proxy, preserve the Host header, or list the proxy in PAD_TRUSTED_PROXIES so its X-Forwarded-Host is honored.",
 				shown, source, origin),
 			map[string]interface{}{
 				"received_host":     shown,
