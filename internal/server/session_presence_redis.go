@@ -77,11 +77,11 @@ import (
 //
 // EVICTION LOOKS EXACTLY LIKE EXPIRY, and that is survivable by design
 // rather than by luck. Under a maxmemory policy that can
-// evict live keys — `allkeys-lru`, which the repo's own docker-compose
-// configures — Redis may drop a session entry or the index while the
-// session is still connected. Nothing here can tell that from a TTL
-// lapsing, so the session goes briefly unlisted and a targeted push at it
-// is skipped.
+// evict live keys, such as `allkeys-lru`, Redis may drop a session entry or
+// the index while the session is still connected. The repo's own compose
+// files set `noeviction`, but an operator's Redis may not. Nothing here can
+// tell an eviction from a TTL lapsing, so the session goes briefly unlisted
+// and a targeted push at it is skipped.
 //
 // The repair is already the renewal's job: renewLoop re-SETs the full
 // payload rather than issuing a bare EXPIRE, precisely so a renewal

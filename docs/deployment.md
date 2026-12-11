@@ -72,7 +72,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
-Set your domain (`PAD_URL`), email credentials, CORS origins, database password, `PAD_ENCRYPTION_KEY`, and `PAD_VERSION` in `.env` (`docker-compose.yml` forwards them to the `pad` service); `docker-compose.prod.yml` enables `PAD_SECURE_COOKIES=true`, Redis auth/`noeviction`, resource limits, and the `pad-net` network.
+Set your domain (`PAD_URL`), email credentials, CORS origins, database password, `PAD_ENCRYPTION_KEY`, and `PAD_VERSION` in `.env` (`docker-compose.yml` forwards them to the `pad` service); `docker-compose.prod.yml` enables `PAD_SECURE_COOKIES=true`, Redis auth, a larger Redis memory limit, resource limits, and the `pad-net` network.
 
 ## Environment Variables
 
@@ -660,10 +660,8 @@ break and needs versioned treatment instead of a note here.
 
 
 **Avoid an evicting `maxmemory-policy` for Pad's Redis.**
-`docker-compose.prod.yml` sets `noeviction` for this reason; the plain
-`docker-compose.yml` keeps `allkeys-lru` on its 64 MB dev instance, where the
-consequence below is a momentary annoyance rather than a lost instruction —
-change it too if you run that file in anger.
+`docker-compose.yml` and `docker-compose.prod.yml` both set `noeviction` for
+the reason below. If you run your own Redis, set it there too.
 
 Under an evicting policy Redis may drop live session-presence entries under
 memory pressure. Nothing can distinguish that from a TTL lapsing, so a
@@ -672,6 +670,12 @@ at it reports
 `delivered_sessions: 0`. It self-repairs on the session's next 30-second
 renewal, and Pad's keyspace is small — a few hundred bytes per connected
 session plus two counters — so there is nothing to gain by evicting it.
+
+The trade is that at its memory limit a `noeviction` Redis refuses writes
+instead of dropping keys. Refused presence writes surface as the warnings in the
+on-call section just below, and refused event publishes count in
+`pad_eventbus_publish_failures_total`. If either appears while Redis is at its
+limit, raise `maxmemory`.
 
 #### If push stops finding a session (on-call)
 
