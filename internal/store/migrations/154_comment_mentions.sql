@@ -8,6 +8,10 @@
 -- created_at is a server timestamp. Rows leave with their comment (CASCADE
 -- on hard delete and reap) or when the comment is tombstoned (the helper
 -- deletes them).
+--
+-- Rows are NOT filtered by access: a mentioned user may be unable to see the
+-- item. Every reader must check current visibility before it shows or sends
+-- anything to that user (see internal/store/comment_mentions.go).
 CREATE TABLE IF NOT EXISTS comment_mentions (
     comment_id   TEXT NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
     user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
