@@ -140,6 +140,12 @@ func TestCloudContract(t *testing.T) {
 			"subject": "g-contract", "pending_link": true, "cloud_secret": cloudContractSecret,
 		}),
 	}
+	// BUG-3563: a write that is not newer than the plan pad holds answers the
+	// held revision. Revision 1 again, which admin_plan above stored.
+	shapes["admin_plan_stale_revision"] = call("POST", "/api/v1/admin/plan", map[string]any{
+		"user_id": u.ID, "plan": "free", "source": "stripe",
+		"revision": 1, "subscription_id": "sub_contract", "cloud_secret": cloudContractSecret,
+	})
 	processed := shapes["admin_stripe_event_processed"]
 	unmarkAt, _ := processed["processed_at"].(string)
 	// BUG-3561: the claim is completed after the handler succeeds. A second

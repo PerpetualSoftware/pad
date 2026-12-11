@@ -5,6 +5,7 @@
 export const PORTAL_ERROR_MESSAGES: Record<string, string> = {
 	not_configured: 'Billing management is not available right now. Please try again later.',
 	unauthenticated: 'Your session has ended. Sign in again, then try once more.',
+	unavailable: 'We could not check your session just now. Please try again in a moment.',
 	origin: 'We could not open the billing portal from that link. Open it from the button on this page.',
 	no_billing_account: 'There is no billing account for your plan, so there is nothing to manage.',
 	stripe_error: 'The billing portal could not be opened. Please try again in a moment.'

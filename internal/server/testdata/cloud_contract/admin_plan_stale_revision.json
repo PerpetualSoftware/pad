@@ -1,0 +1,9 @@
+{
+  "applied": false,
+  "ok": true,
+  "plan": "<string>",
+  "plan_revision": 0,
+  "plan_source": "<string>",
+  "reason": "<string>",
+  "user_id": "<string>"
+}
