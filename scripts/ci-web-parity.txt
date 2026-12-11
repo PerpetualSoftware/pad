@@ -10,5 +10,5 @@
 ./internal/server ^Test(CopyPreflightDropReasonsAreRenderedByTheDialog|SharePageDoesNotImportCollab|NotificationEnrichment_PathMatchesTheWebRouteTree|DerivedSSENamesMatchTheLegacyWireVocabulary)$
 ./internal/server/render ^Test(ImgPaintableMimes_MatchesTypeScript|RenderAttachment_ParityWithTypeScript)$
 ./internal/materialize
-./internal/buildtools ^TestInstallRefresh_WebStampCheckUsesTheCallersCheckout$
+./internal/buildtools ^(TestInstallRefresh_WebStampCheckUsesTheCallersCheckout|TestAmericanEnglishGuard)$
 ./scripts/ci-web-census
