@@ -515,14 +515,7 @@ func (s *Server) accountExportVisibleCollections(ctx context.Context, r *http.Re
 	if f := s.accountExportHooks.visibleColls; f != nil {
 		return f(r, wsID)
 	}
-	// The BUG-3334 fail-closed seam visibleCollectionIDs honours, kept on
-	// this ctx-bound read (BUG-3632).
-	if s.visibleCollectionIDsFault != nil {
-		if err := s.visibleCollectionIDsFault(); err != nil {
-			return nil, err
-		}
-	}
-	return s.visibleCollectionIDsQ(r, s.store.QContext(ctx), wsID)
+	return s.visibleCollectionIDsOn(r, s.store.QContext(ctx), wsID)
 }
 
 // refuseAccountExportBeforeBody answers an export that cannot start: no byte
@@ -610,6 +603,12 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.accountExportDeadline())
 	defer cancel()
 
+	// Every read below that needs the request gets this copy, never r: a read
+	// abandoned at the deadline can outlive the handler, and must then hold
+	// nothing the server or a middleware may still change. This is hardening:
+	// nothing on this path changes r after the handler today (BUG-3895).
+	readReq := r.Clone(ctx)
+
 	// Prefetch workspace list (small) before starting the streaming response.
 	// Every read from here on runs inside the deadline (BUG-3659): these
 	// first ones used to run outside it, so a read held by a lock kept the
@@ -637,7 +636,7 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		visibleIDs, err := withinExportDeadline(ctx, func() ([]string, error) {
-			return s.accountExportVisibleCollections(ctx, r, ws.ID)
+			return s.accountExportVisibleCollections(ctx, readReq, ws.ID)
 		})
 		if err != nil {
 			refuseAccountExportBeforeBody(w, user.ID, "checking access to "+ws.Slug, err)
@@ -655,7 +654,7 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		admitted, err := s.needsAdmittedWorkspaces(r.WithContext(ctx), user)
+		admitted, err := s.needsAdmittedWorkspaces(readReq, user)
 		if err != nil {
 			return nil, err
 		}
@@ -675,7 +674,7 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 	var recent []accountExportRecentItem
 	if withRecent {
 		recent, err = withinExportDeadline(ctx, func() ([]accountExportRecentItem, error) {
-			return s.accountExportRecentItems(r.WithContext(ctx), user)
+			return s.accountExportRecentItems(readReq, user)
 		})
 		if err != nil {
 			refuseAccountExportBeforeBody(w, user.ID, "listing recently viewed items", err)
@@ -685,7 +684,7 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 
 	// Any caller gets these two, as their own endpoints serve bearers too.
 	starred, err := withinExportDeadline(ctx, func() ([]accountExportStarredItem, error) {
-		return s.accountExportStarredItems(r.WithContext(ctx), user)
+		return s.accountExportStarredItems(readReq, user)
 	})
 	if err != nil {
 		refuseAccountExportBeforeBody(w, user.ID, "listing starred items", err)
@@ -701,6 +700,13 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 
 	if f := s.accountExportHooks.afterPreflight; f != nil {
 		f()
+	}
+
+	// withinExportDeadline can return a read that succeeded just past the
+	// deadline, so check once more while a status is still possible (BUG-3895).
+	if ctx.Err() != nil {
+		refuseAccountExportBeforeBody(w, user.ID, "starting the body", ctx.Err())
+		return
 	}
 
 	// Stream the response — once we start writing, we can't send error status codes
@@ -769,7 +775,7 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 				items       []models.Item
 			}
 			c, err := withinExportDeadline(ctx, func() (content, error) {
-				colls, items, err := s.accountExportWorkspace(ctx, r, ws.ID)
+				colls, items, err := s.accountExportWorkspace(ctx, readReq, ws.ID)
 				return content{colls, items}, err
 			})
 			if err != nil {
