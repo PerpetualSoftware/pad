@@ -149,12 +149,17 @@ describe('SSE liveness (TASK-2197)', () => {
 		await vi.advanceTimersByTimeAsync(76_000 + 15_000); // past the bound, plus one watchdog period
 		expect(sse.status).toBe('reconnecting');
 		expect(sources[0].closed).toBe(true);
-		await vi.advanceTimersByTimeAsync(5 * 60_000); // the reconnect ladder
-		expect(sources.length).toBeGreaterThan(1);
+		// The ladder's first step is 5s plus up to half again, so 8s reaches the
+		// replacement whatever the jitter. Going much further is not safe: the
+		// replacement is silent until it opens, so the watchdog closes it too,
+		// and the test could open a source the service has already dropped.
+		await vi.advanceTimersByTimeAsync(8_000);
+		expect(sources).toHaveLength(2);
+		expect(sources[1].closed).toBe(false);
 		synced.mockClear();
-		sources[sources.length - 1].fireOpen();
-		await vi.advanceTimersByTimeAsync(10_000); // past any sync spread
-		expect(synced).toHaveBeenCalled();
+		sources[1].fireOpen();
+		expect(sse.status).toBe('connected');
+		expect(synced).toHaveBeenCalledTimes(1);
 		sse.disconnect();
 	});
 
