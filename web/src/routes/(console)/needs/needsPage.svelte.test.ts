@@ -96,6 +96,17 @@ function resp(rows: ReturnType<typeof row>[], extra: Record<string, unknown> = {
 	};
 }
 
+/** A workspaces[] answer: [slug, rows in the view]. */
+const counts = (...of: [string, number][]) => ({
+	total: of.reduce((n, [, count]) => n + count, 0),
+	workspaces: of.map(([slug, count]) => ({ slug, name: `WS ${slug}`, owner_username: 'dave', count }))
+});
+
+type Asked = { sort: string; view: string; workspace?: string; limit?: number; cursor?: string };
+/** The requests for the whole view (page 1), without the ones a group made for itself. */
+const pageOneCalls = () => list.mock.calls.map(([p]) => p as Asked).filter((p) => !p.workspace);
+const groupCalls = () => list.mock.calls.map(([p]) => p as Asked).filter((p) => p.workspace);
+
 let host: HTMLElement;
 let app: Record<string, unknown> | null = null;
 
@@ -172,7 +183,7 @@ describe('needs page: grouping', () => {
 		await mountWith(body);
 		// beta appears first in rows although alpha sorts first in workspaces[].
 		expect(groupCounts()).toEqual([
-			['WS beta', '7'],
+			['WS beta', '2 of 7'],
 			['WS alpha', '1']
 		]);
 		expect(refs()).toEqual(['TASK-1', 'TASK-3', 'TASK-2']);
@@ -380,13 +391,14 @@ describe('needs page: degraded, empty, paging', () => {
 		expect(host.querySelector('[data-testid="needs-degraded"]')).toBeNull();
 	});
 
-	it('Load more sends the cursor with the current sort and appends', async () => {
-		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1' }));
-		list.mockResolvedValue(resp([row('alpha', 'TASK-2')]));
-		await click(btn('Load more'));
-		expect(list).toHaveBeenLastCalledWith({ sort: 'age', view: 'active', cursor: 'cur-1' });
+	it('Show more sends the workspace with the current sort and fills the group', async () => {
+		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1', ...counts(['alpha', 2]) }));
+		list.mockResolvedValue(resp([row('alpha', 'TASK-1'), row('alpha', 'TASK-2')]));
+		await click(btn('Show 1 more'));
+		expect(list).toHaveBeenLastCalledWith({ sort: 'age', view: 'active', workspace: 'alpha', limit: 200 });
 		expect(refs()).toEqual(['TASK-1', 'TASK-2']);
 		expect(host.textContent).not.toContain('Load more');
+		expect(host.textContent).not.toMatch(/Show \d/);
 	});
 
 	it('a home_changed hint reloads page 1 quietly while only page 1 is shown', async () => {
@@ -399,27 +411,31 @@ describe('needs page: degraded, empty, paging', () => {
 		expect(refs()).toEqual(['TASK-1', 'TASK-3']);
 	});
 
-	it('a home_changed hint keeps the rows loaded with Load more', async () => {
-		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1' }));
-		list.mockResolvedValue(resp([row('alpha', 'TASK-2')], { next_cursor: 'cur-2' }));
-		await click(btn('Load more'));
+	it('a home_changed hint keeps the rows loaded with Show more', async () => {
+		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1', ...counts(['alpha', 2]) }));
+		const both = resp([row('alpha', 'TASK-1'), row('alpha', 'TASK-2')]);
+		list.mockResolvedValue(both);
+		await click(btn('Show 1 more'));
 		expect(refs()).toEqual(['TASK-1', 'TASK-2']);
-		list.mockResolvedValue(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1' }));
+		list.mockImplementation(async (p: Asked) =>
+			p.workspace ? both : resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1', ...counts(['alpha', 2]) })
+		);
 		homeHint.fn?.();
 		await settle();
-		expect(list).toHaveBeenCalledTimes(2);
+		expect(pageOneCalls().length).toBe(2);
+		expect(groupCalls().length).toBe(2);
 		expect(refs()).toEqual(['TASK-1', 'TASK-2']);
 	});
 
-	it('a home_changed hint does not cancel a Load more in flight', async () => {
-		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1' }));
+	it('a home_changed hint does not cancel a Show more in flight', async () => {
+		await mountWith(resp([row('alpha', 'TASK-1')], { next_cursor: 'cur-1', ...counts(['alpha', 2]) }));
 		let finish!: (v: unknown) => void;
 		list.mockReturnValueOnce(new Promise((r) => (finish = r)));
-		btn('Load more').click();
+		btn('Show 1 more').click();
 		flushSync();
 		homeHint.fn?.();
 		await settle();
-		finish(resp([row('alpha', 'TASK-2')]));
+		finish(resp([row('alpha', 'TASK-1'), row('alpha', 'TASK-2')]));
 		await settle();
 		expect(list).toHaveBeenCalledTimes(2);
 		expect(refs()).toEqual(['TASK-1', 'TASK-2']);
@@ -616,61 +632,61 @@ describe('needs page: r1 fixes', () => {
 			expect(hiddenN()).toContain('(1)');
 		});
 
-		it('row 6: a stale Load more page brings an acted row back; it stays filtered and page 1 is reloaded', async () => {
+		it('row 6: a stale Show more brings an acted row back; it stays filtered and page 1 is reloaded', async () => {
 			await mountWith(
-				resp([row('a', 'TASK-1'), row('a', 'TASK-3')], {
-					total: 3,
-					next_cursor: 'c1',
-					workspaces: [{ slug: 'a', name: 'WS a', owner_username: 'dave', count: 3 }]
-				})
+				resp([row('a', 'TASK-1'), row('a', 'TASK-3')], { next_cursor: 'c1', ...counts(['a', 3]) })
 			);
 			const more = deferred();
 			list.mockImplementationOnce(() => more.promise);
-			await click(btn('Load more'));
+			await click(btn('Show 1 more'));
 			snooze.mockResolvedValue({});
 			await click(btn('Dismiss', host.querySelector('[data-ref="TASK-1"]')!));
 			expect(refs()).toEqual(['TASK-3']);
-			list.mockImplementationOnce(() =>
-				Promise.resolve(resp([row('a', 'TASK-3'), row('a', 'TASK-2')], { hidden: 1 }))
+			list.mockImplementation(async (p: Asked) =>
+				resp([row('a', 'TASK-3'), row('a', 'TASK-2')], { hidden: p.workspace ? 9 : 1 })
 			);
-			more.resolve(resp([row('a', 'TASK-1'), row('a', 'TASK-2')], { total: 3, hidden: 0 }));
+			more.resolve(resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-2')], { hidden: 0 }));
 			await settle();
-			expect(list).toHaveBeenCalledTimes(3);
-			// The refetch is page 1: no cursor.
-			expect(lastCall()).toEqual({ sort: 'age', view: 'active' });
+			// One refetch: page 1 (no cursor), with the expanded group's own rows.
+			expect(pageOneCalls().length).toBe(2);
+			expect(pageOneCalls().at(-1)).toEqual({ sort: 'age', view: 'active' });
+			expect(list).toHaveBeenCalledTimes(4);
 			expect(refs()).toEqual(['TASK-3', 'TASK-2']);
 			expect(groupCounts()).toEqual([['WS a', '2']]);
 			expect(heading()).toContain('2');
 			expect(hiddenN()).toContain('(1)');
 		});
 
-		it('row 7: a stale Load more in the destination view omits the row; the refetch shows it', async () => {
+		it('row 7: a stale Show more in the destination view omits the row; the refetch shows it', async () => {
 			await mountWith(resp([row('a', 'TASK-1'), row('a', 'TASK-3')]));
 			const put = deferred();
 			snooze.mockImplementationOnce(() => put.promise);
 			await click(btn('Dismiss', host.querySelector('[data-ref="TASK-1"]')!));
 			// The hidden view loads before the PUT commits: it lacks TASK-1.
 			list.mockResolvedValueOnce(
-				resp([row('a', 'TASK-7', { snooze: { kind: 'dismiss' } })], { hidden: 1, next_cursor: 'h1' })
+				resp([row('a', 'TASK-7', { snooze: { kind: 'dismiss' } })], {
+					hidden: 2,
+					next_cursor: 'h1',
+					...counts(['a', 2])
+				})
 			);
 			await click(btn(/^Hidden/));
 			expect(refs()).toEqual(['TASK-7']);
 			const more = deferred();
 			list.mockImplementationOnce(() => more.promise);
-			await click(btn('Load more'));
-			list.mockImplementationOnce(() =>
-				Promise.resolve(
-					resp(
-						[row('a', 'TASK-1', { snooze: { kind: 'dismiss' } }), row('a', 'TASK-7', { snooze: { kind: 'dismiss' } })],
-						{ hidden: 2 }
-					)
+			await click(btn('Show 1 more'));
+			list.mockImplementation(async () =>
+				resp(
+					[row('a', 'TASK-1', { snooze: { kind: 'dismiss' } }), row('a', 'TASK-7', { snooze: { kind: 'dismiss' } })],
+					{ hidden: 2 }
 				)
 			);
 			put.resolve({});
 			await settle();
 			more.resolve(resp([row('a', 'TASK-8', { snooze: { kind: 'dismiss' } })], { hidden: 1 }));
 			await settle();
-			expect(lastCall()).toEqual({ sort: 'age', view: 'hidden' });
+			expect(pageOneCalls().length).toBe(3);
+			expect(pageOneCalls().at(-1)).toEqual({ sort: 'age', view: 'hidden' });
 			expect(refs()).toEqual(['TASK-1', 'TASK-7']);
 			expect(groupCounts()).toEqual([['WS a', '2']]);
 			expect(heading()).toContain('2');
@@ -812,8 +828,8 @@ describe('needs page: r4 (empty state vs the cursor; a settle that did not apply
 		for (let i = 0; i < 5; i++) await settle();
 	}
 
-	describe('H-F1: the empty state needs no rows AND no cursor', () => {
-		it('dismissing every loaded row with a cursor set reloads page 1; the empty text never shows', async () => {
+	describe('H-F1: the empty state needs no rows AND no more in the counts', () => {
+		it('dismissing every loaded row while the counts say more reloads page 1; the empty text never shows', async () => {
 			await mountWith(resp([row('a', 'TASK-1'), row('a', 'TASK-3')], { total: 4, next_cursor: 'c1' }));
 			snooze.mockResolvedValue({});
 			await click(btn('Dismiss', inRow('TASK-1')));
@@ -836,7 +852,7 @@ describe('needs page: r4 (empty state vs the cursor; a settle that did not apply
 			expect(hiddenN()).toContain('(2)');
 		});
 
-		it('with NO cursor, dismissing the last row shows the empty text and issues no reload', async () => {
+		it('with nothing more in the counts, dismissing the last row shows the empty text and issues no reload', async () => {
 			await mountWith(resp([row('a', 'TASK-1')]));
 			snooze.mockResolvedValue({});
 			await click(btn('Dismiss', inRow('TASK-1')));
@@ -845,10 +861,14 @@ describe('needs page: r4 (empty state vs the cursor; a settle that did not apply
 			expect(empty()?.textContent).toContain('Nothing needs you');
 		});
 
-		it('hidden view mirror: restoring every loaded row with a cursor set reloads page 1, Load more stays reachable', async () => {
+		it('hidden view mirror: restoring every loaded row while the counts say more reloads page 1', async () => {
 			await mountWith(resp([row('a', 'TASK-3')], { hidden: 2 }));
 			list.mockResolvedValueOnce(
-				resp([row('a', 'TASK-7', held()), row('a', 'TASK-8', held())], { hidden: 3, next_cursor: 'h1' })
+				resp([row('a', 'TASK-7', held()), row('a', 'TASK-8', held())], {
+					hidden: 3,
+					next_cursor: 'h1',
+					...counts(['a', 3])
+				})
 			);
 			await click(btn(/^Hidden/));
 			restore.mockResolvedValue({});
@@ -1009,22 +1029,31 @@ describe('needs page: r5 (a quiet automatic refetch)', () => {
 	const heading = () => host.querySelector('h1')?.textContent ?? '';
 	const alerts = () => [...host.querySelectorAll('[role="alert"]')].map((a) => a.textContent?.trim());
 
-	// Rows 1, 3, 5 with a cursor. A Load more is in flight when TASK-1's dismiss
-	// completes, so the Load more lands stale and requests ONE quiet refetch,
-	// which stays pending (`refetch`). Returns it, with the PUTs for further use.
+	// Rows 1, 3, 5 of 5. A Show more is in flight when TASK-1's dismiss
+	// completes, so the Show more lands stale and requests ONE quiet refetch:
+	// page 1, which stays pending (`refetch`), and the expanded group's rows.
 	async function pendingRefetch() {
-		await mountWith(resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-5')], { total: 5, hidden: 0, next_cursor: 'c1' }));
+		await mountWith(
+			resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-5')], { hidden: 0, next_cursor: 'c1', ...counts(['a', 5]) })
+		);
 		const more = deferred();
 		list.mockImplementationOnce(() => more.promise);
-		await click(btn('Load more'));
+		await click(btn('Show 2 more'));
 		snooze.mockResolvedValueOnce({});
 		await click(btn('Dismiss', inRow('TASK-1')));
 		const refetch = deferred();
-		list.mockImplementationOnce(() => refetch.promise);
-		more.resolve(resp([row('a', 'TASK-1'), row('a', 'TASK-7')], { total: 5, next_cursor: 'c2' }));
+		list.mockImplementation((p: Asked) =>
+			p.workspace
+				? Promise.resolve(resp([row('a', 'TASK-3'), row('a', 'TASK-5'), row('a', 'TASK-7')]))
+				: refetch.promise
+		);
+		more.resolve(
+			resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-5'), row('a', 'TASK-7')], counts(['a', 5]))
+		);
 		await settle();
-		expect(list).toHaveBeenCalledTimes(3);
-		expect(list).toHaveBeenLastCalledWith({ sort: 'age', view: 'active' });
+		expect(pageOneCalls().length).toBe(2);
+		expect(pageOneCalls().at(-1)).toEqual({ sort: 'age', view: 'active' });
+		expect(list).toHaveBeenCalledTimes(4);
 		return refetch;
 	}
 
@@ -1044,10 +1073,12 @@ describe('needs page: r5 (a quiet automatic refetch)', () => {
 	});
 
 	it('a quiet refetch does not clear an action error', async () => {
-		await mountWith(resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-5')], { total: 5, next_cursor: 'c1' }));
+		await mountWith(
+			resp([row('a', 'TASK-1'), row('a', 'TASK-3'), row('a', 'TASK-5')], { next_cursor: 'c1', ...counts(['a', 5]) })
+		);
 		const more = deferred();
 		list.mockImplementationOnce(() => more.promise);
-		await click(btn('Load more'));
+		await click(btn('Show 2 more'));
 		const putA = deferred();
 		snooze.mockImplementationOnce(() => putA.promise);
 		await click(btn('Dismiss', inRow('TASK-1')));
@@ -1057,10 +1088,12 @@ describe('needs page: r5 (a quiet automatic refetch)', () => {
 		putA.resolve({});
 		await settle();
 		const refetch = deferred();
-		list.mockImplementationOnce(() => refetch.promise);
-		more.resolve(resp([row('a', 'TASK-1'), row('a', 'TASK-7')], { total: 5 }));
+		list.mockImplementation((p: Asked) =>
+			p.workspace ? Promise.resolve(resp([row('a', 'TASK-3'), row('a', 'TASK-5')])) : refetch.promise
+		);
+		more.resolve(resp([row('a', 'TASK-1'), row('a', 'TASK-7')], counts(['a', 5])));
 		await settle();
-		expect(list).toHaveBeenCalledTimes(3);
+		expect(pageOneCalls().length).toBe(2);
 		expect(actionErr()?.textContent).toContain('B failed');
 		refetch.resolve(resp([row('a', 'TASK-3'), row('a', 'TASK-5')], { total: 2, hidden: 1 }));
 		await settle();
@@ -1071,20 +1104,20 @@ describe('needs page: r5 (a quiet automatic refetch)', () => {
 	it('a FAILED quiet refetch keeps the list and counts and sets neither loadError nor actionError', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const refetch = await pendingRefetch();
-		const before = { refs: refs(), counts: groupCounts(), head: heading(), hid: btn(/^Hidden/).textContent, cursor: !!btn('Load more') };
+		const before = { refs: refs(), counts: groupCounts(), head: heading(), hid: btn(/^Hidden/).textContent, more: btn(/^Show/).textContent };
 		refetch.reject(new Error('boom'));
 		await settle();
 		expect(refs()).toEqual(before.refs);
 		expect(groupCounts()).toEqual(before.counts);
 		expect(heading()).toBe(before.head);
-		expect(before.cursor).toBe(true);
-		expect(btn('Load more')).toBeTruthy();
+		expect(btn(/^Show/).textContent).toBe(before.more);
 		expect(btn(/^Hidden/).textContent).toBe(before.hid);
 		expect(alerts()).toEqual([]);
 		expect(actionErr()).toBeNull();
 		expect(host.textContent).not.toContain('boom');
 		expect(host.textContent).not.toContain('Loading');
-		expect(list).toHaveBeenCalledTimes(3);
+		expect(pageOneCalls().length).toBe(2);
+		expect(list).toHaveBeenCalledTimes(4);
 		expect(warn).toHaveBeenCalledTimes(1);
 		warn.mockRestore();
 	});
@@ -1330,5 +1363,361 @@ describe('needs page: not mine (TASK-4643)', () => {
 		list.mockResolvedValue(resp([], { hidden: 0 }));
 		await click(btn(/^Hidden/));
 		expect(host.textContent).toContain('Items you marked not mine come back only when they come back to you');
+	});
+});
+
+describe('needs page: a group shows and loads its own rows (TASK-4692)', () => {
+	const deferred = () => {
+		let resolve!: (v: unknown) => void;
+		let reject!: (e: unknown) => void;
+		const promise = new Promise((res, rej) => {
+			resolve = res;
+			reject = rej;
+		});
+		return { promise, resolve, reject };
+	};
+	const group = (name: string) => host.querySelector(`section[aria-label="${name}"]`)! as HTMLElement;
+	const inRow = (ref: string) => host.querySelector(`[data-ref="${ref}"]`)! as HTMLElement;
+	const order = () => groupCounts().map(([name]) => name);
+	const heading = () => host.querySelector('h1')?.textContent ?? '';
+	const actionErr = () => host.querySelector('[data-testid="needs-action-error"]');
+	const alpha = (...ns: number[]) => ns.map((n) => row('alpha', `TASK-${n}`));
+	const beta = (...ns: number[]) => ns.map((n) => row('beta', `TASK-${n}`));
+
+	// Page 1 holds one row of alpha's three, all of beta, and none of gamma.
+	const pageOne = () =>
+		resp([...alpha(1), ...beta(2)], {
+			next_cursor: 'global-1',
+			...counts(['alpha', 3], ['beta', 1], ['gamma', 5])
+		});
+
+	it('a partial group says how many of how many, and a workspace page 1 missed has a group', async () => {
+		await mountWith(pageOne());
+		expect(groupCounts()).toEqual([
+			['WS alpha', '1 of 3'],
+			['WS beta', '1'],
+			['WS gamma', '0 of 5']
+		]);
+		expect(btn('Show 2 more', group('WS alpha')).getAttribute('aria-label')).toBe('Show 2 more in WS alpha');
+		expect(btn('Show 5', group('WS gamma')).getAttribute('aria-label')).toBe('Show 5 in WS gamma');
+		expect([...group('WS beta').querySelectorAll('button')].some((b) => /^\s*Show/.test(b.textContent ?? ''))).toBe(false);
+		expect(host.textContent).not.toContain('Load more');
+	});
+
+	it('a quiet load that replaced the first load and fails shows the error, not an empty list', async () => {
+		list.mockReturnValueOnce(new Promise(() => {}));
+		app = mount(Page, { target: host });
+		flushSync();
+		list.mockRejectedValueOnce(new Error('boom'));
+		homeHint.fn?.();
+		await settle();
+		expect(host.textContent).toContain('boom');
+		expect(host.querySelector('[data-testid="needs-empty"]')).toBeNull();
+	});
+
+	it('the count is never below the rows shown', async () => {
+		await mountWith(resp(alpha(1, 2), counts(['alpha', 1])));
+		expect(groupCounts()).toEqual([['WS alpha', '2']]);
+	});
+
+	it('Show more asks for that workspace only, and fills only that group and its counts', async () => {
+		await mountWith(pageOne());
+		list.mockResolvedValue(pageOne());
+		await click(btn('Simplicity'));
+		expect(heading()).toContain('9');
+		// The workspace has gained a row since page 1: 4, not 3.
+		list.mockResolvedValue(resp(alpha(1, 4, 5, 6), { hidden: 8, degraded: ['alpha'] }));
+		await click(btn('Show 2 more'));
+		expect(list).toHaveBeenLastCalledWith({ sort: 'simplicity', view: 'active', workspace: 'alpha', limit: 200 });
+		expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-6', 'TASK-2']);
+		expect(groupCounts()).toEqual([
+			['WS alpha', '4'],
+			['WS beta', '1'],
+			['WS gamma', '0 of 5']
+		]);
+		expect(heading()).toContain('10');
+		// hidden and degraded of that answer cover one workspace; neither is shown.
+		expect(btn(/^Hidden/).textContent).toContain('(0)');
+		expect(host.querySelector('[data-testid="needs-degraded"]')).toBeNull();
+	});
+
+	it('Show more in the hidden view sends that view', async () => {
+		await mountWith(pageOne());
+		await click(btn(/^Hidden/));
+		await click(btn('Show 5'));
+		expect(list).toHaveBeenLastCalledWith({ sort: 'age', view: 'hidden', workspace: 'gamma', limit: 200 });
+	});
+
+	it('a group whose answer holds nothing leaves, and the total follows', async () => {
+		await mountWith(pageOne());
+		list.mockResolvedValue(resp([]));
+		await click(btn('Show 5'));
+		expect(order()).toEqual(['WS alpha', 'WS beta']);
+		expect(heading()).toContain('4');
+	});
+
+	it('an answer with a cursor: the next press continues from it and appends without duplicates', async () => {
+		await mountWith(pageOne());
+		list.mockResolvedValue(resp(alpha(1, 4), { next_cursor: 'alpha-1', ...counts(['alpha', 3]) }));
+		await click(btn('Show 2 more'));
+		expect(groupCounts()[0]).toEqual(['WS alpha', '2 of 3']);
+		list.mockResolvedValue(resp(alpha(4, 5), counts(['alpha', 3])));
+		await click(btn('Show 1 more'));
+		expect(list).toHaveBeenLastCalledWith({
+			sort: 'age',
+			view: 'active',
+			workspace: 'alpha',
+			limit: 200,
+			cursor: 'alpha-1'
+		});
+		expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-2']);
+		expect(groupCounts()[0]).toEqual(['WS alpha', '3']);
+	});
+
+	it('two groups load at once, and only the pressed button is disabled', async () => {
+		await mountWith(pageOne());
+		const a = deferred();
+		const g = deferred();
+		list.mockImplementation((p: Asked) => (p.workspace === 'alpha' ? a.promise : g.promise));
+		await click(btn('Show 2 more'));
+		expect(btn('Loading…', group('WS alpha')).disabled).toBe(true);
+		expect(btn('Show 5').disabled).toBe(false);
+		await click(btn('Show 5'));
+		g.resolve(resp([row('gamma', 'TASK-8')]));
+		await settle();
+		expect(groupCounts().at(-1)).toEqual(['WS gamma', '1']);
+		expect(btn('Loading…', group('WS alpha')).disabled).toBe(true);
+		a.resolve(resp(alpha(1, 4, 5)));
+		await settle();
+		expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-2', 'TASK-8']);
+	});
+
+	it('a failed Show more keeps the rows and the button and shows the error; a retry clears it', async () => {
+		await mountWith(pageOne());
+		list.mockRejectedValueOnce(new Error('offline'));
+		await click(btn('Show 2 more'));
+		expect(actionErr()?.textContent).toContain('offline');
+		expect(refs()).toEqual(['TASK-1', 'TASK-2']);
+		expect(groupCounts()[0]).toEqual(['WS alpha', '1 of 3']);
+		expect(btn('Show 2 more').disabled).toBe(false);
+		list.mockResolvedValueOnce(resp(alpha(1, 4, 5)));
+		await click(btn('Show 2 more'));
+		expect(actionErr()).toBeNull();
+		expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-2']);
+	});
+
+	it('a sort change while Show more is in flight: the late answer writes nothing', async () => {
+		for (const late of ['answer', 'failure']) {
+			if (app) unmount(app);
+			await mountWith(pageOne());
+			const more = deferred();
+			list.mockImplementationOnce(() => more.promise);
+			await click(btn('Show 2 more'));
+			await click(btn('Importance'));
+			expect(btn('Show 2 more').disabled).toBe(false);
+			if (late === 'answer') more.resolve(resp(alpha(1, 4, 5, 6, 7)));
+			else more.reject(new Error('late'));
+			await settle();
+			expect(refs()).toEqual(['TASK-1', 'TASK-2']);
+			expect(groupCounts()[0]).toEqual(['WS alpha', '1 of 3']);
+			expect(heading()).toContain('9');
+			expect(actionErr()).toBeNull();
+		}
+	});
+
+	it('a row acted on while Show more is in flight does not come back, and one refetch follows', async () => {
+		await mountWith(pageOne());
+		const more = deferred();
+		list.mockImplementationOnce(() => more.promise);
+		await click(btn('Show 2 more'));
+		snooze.mockResolvedValue({});
+		await click(btn('Dismiss', inRow('TASK-1')));
+		const page = deferred();
+		list.mockImplementation((p: Asked) => (p.workspace ? Promise.resolve(resp(alpha(4, 5))) : page.promise));
+		more.resolve(resp(alpha(1, 4, 5)));
+		await settle();
+		expect(refs()).toEqual(['TASK-4', 'TASK-5', 'TASK-2']);
+		page.resolve(resp([...beta(2), ...alpha(4)], { hidden: 1, ...counts(['alpha', 2], ['beta', 1], ['gamma', 5]) }));
+		for (let i = 0; i < 4; i++) await settle();
+		expect(pageOneCalls().length).toBe(2);
+		expect(refs()).toEqual(['TASK-4', 'TASK-5', 'TASK-2']);
+		expect(groupCounts()).toEqual([
+			['WS alpha', '2'],
+			['WS beta', '1'],
+			['WS gamma', '0 of 5']
+		]);
+		expect(heading()).toContain('8');
+	});
+
+	it('every loaded row dismissed while other groups have more: one page-1 refetch, the groups stay', async () => {
+		await mountWith(resp(alpha(1), counts(['alpha', 1], ['gamma', 5])));
+		snooze.mockResolvedValue({});
+		const page = deferred();
+		list.mockImplementation(() => page.promise);
+		await click(btn('Dismiss', inRow('TASK-1')));
+		expect(list).toHaveBeenCalledTimes(2);
+		expect(list).toHaveBeenLastCalledWith({ sort: 'age', view: 'active' });
+		expect(groupCounts()).toEqual([['WS gamma', '0 of 5']]);
+		expect(host.querySelector('[data-testid="needs-empty"]')).toBeNull();
+		page.resolve(resp([row('gamma', 'TASK-8')], counts(['gamma', 5])));
+		await settle();
+		expect(list).toHaveBeenCalledTimes(2);
+		expect(groupCounts()).toEqual([['WS gamma', '1 of 5']]);
+	});
+
+	describe('order', () => {
+		it('clearing the oldest row of the first group leaves the groups where they are', async () => {
+			await mountWith(resp([...alpha(1), ...beta(2), ...alpha(3)]));
+			snooze.mockResolvedValue({});
+			await click(btn('Dismiss', inRow('TASK-1')));
+			expect(order()).toEqual(['WS alpha', 'WS beta']);
+			expect(refs()).toEqual(['TASK-3', 'TASK-2']);
+		});
+
+		it('a quiet refetch in another order moves nothing and adds a new workspace last; a sort change reorders', async () => {
+			await mountWith(resp([...alpha(1), ...beta(2)]));
+			const moved = resp([row('delta', 'TASK-7'), ...beta(2), ...alpha(1)]);
+			list.mockResolvedValue(moved);
+			homeHint.fn?.();
+			await settle();
+			expect(order()).toEqual(['WS alpha', 'WS beta', 'WS delta']);
+			await click(btn('Importance'));
+			expect(order()).toEqual(['WS delta', 'WS beta', 'WS alpha']);
+		});
+
+		it('a sort change superseded by a quiet refetch still reorders', async () => {
+			await mountWith(resp([...alpha(1), ...beta(2)]));
+			list.mockImplementationOnce(() => new Promise(() => {}));
+			await click(btn('Importance'));
+			list.mockResolvedValue(resp([...beta(2), ...alpha(1)]));
+			homeHint.fn?.();
+			await settle();
+			expect(order()).toEqual(['WS beta', 'WS alpha']);
+		});
+
+		it('a group that left and comes back with Undo takes its old place', async () => {
+			await mountWith(resp([...alpha(1), ...beta(2)]));
+			notMine.mockResolvedValue({});
+			await click(btn('⋯', inRow('TASK-1')));
+			await click(btn('Not mine', document.body));
+			expect(order()).toEqual(['WS beta']);
+			undoNotMine.mockResolvedValue({});
+			list.mockResolvedValue(resp([...beta(2), ...alpha(1)]));
+			toastStore.toasts[toastStore.toasts.length - 1].action!.onAction();
+			await settle();
+			expect(order()).toEqual(['WS alpha', 'WS beta']);
+		});
+	});
+
+	describe('a quiet refetch', () => {
+		async function expanded() {
+			await mountWith(pageOne());
+			list.mockResolvedValueOnce(resp(alpha(1, 4, 5)));
+			await click(btn('Show 2 more'));
+			expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-2']);
+			list.mockClear();
+		}
+
+		it('asks for page 1 and each expanded group, and keeps the group expanded', async () => {
+			await expanded();
+			list.mockImplementation(async (p: Asked) => (p.workspace ? resp(alpha(1, 4, 5, 6)) : pageOne()));
+			homeHint.fn?.();
+			await settle();
+			expect(list.mock.calls.map(([p]) => p)).toEqual([
+				{ sort: 'age', view: 'active' },
+				{ sort: 'age', view: 'active', workspace: 'alpha', limit: 200 }
+			]);
+			expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-6', 'TASK-2']);
+			// Counts and total agree even when the two answers differ by a row.
+			expect(groupCounts()[0]).toEqual(['WS alpha', '4']);
+			expect(heading()).toContain('10');
+		});
+
+		it('changes nothing on screen when the group request fails', async () => {
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			await expanded();
+			const before = [refs(), groupCounts(), heading()];
+			list.mockImplementation(async (p: Asked) => {
+				if (p.workspace) throw new Error('boom');
+				return resp(beta(9));
+			});
+			homeHint.fn?.();
+			await settle();
+			expect([refs(), groupCounts(), heading()]).toEqual(before);
+			expect(host.querySelector('[role="alert"]')).toBeNull();
+			warn.mockRestore();
+		});
+
+		it('a visible load resets the expansion', async () => {
+			await expanded();
+			list.mockResolvedValue(pageOne());
+			await click(btn('Importance'));
+			expect(list).toHaveBeenCalledTimes(1);
+			expect(groupCounts()[0]).toEqual(['WS alpha', '1 of 3']);
+		});
+
+		it('does not collapse a group that was filled while the refetch was in flight', async () => {
+			await mountWith(pageOne());
+			const page = deferred();
+			list.mockImplementation((p: Asked) => (p.workspace ? Promise.resolve(resp(alpha(1, 4, 5, 6))) : page.promise));
+			homeHint.fn?.();
+			await settle();
+			await click(btn('Show 2 more'));
+			page.resolve(pageOne());
+			await settle();
+			expect(refs()).toEqual(['TASK-1', 'TASK-4', 'TASK-5', 'TASK-6', 'TASK-2']);
+			expect(groupCounts()[0]).toEqual(['WS alpha', '4']);
+			expect(heading()).toContain('10');
+		});
+	});
+
+	describe('focus', () => {
+		async function press(label: string) {
+			const b = btn(label);
+			b.focus();
+			await click(b);
+		}
+
+		it('moves to the first newly shown row', async () => {
+			await mountWith(pageOne());
+			list.mockResolvedValue(resp(alpha(1, 4, 5)));
+			await press('Show 2 more');
+			expect(document.activeElement).toBe(inRow('TASK-4').querySelector('a.title'));
+		});
+
+		it('moves there too when the browser dropped focus from the disabled button', async () => {
+			await mountWith(pageOne());
+			const more = deferred();
+			list.mockImplementationOnce(() => more.promise);
+			await press('Show 2 more');
+			(document.activeElement as HTMLElement).blur();
+			expect(document.activeElement).toBe(document.body);
+			more.resolve(resp(alpha(1, 4, 5)));
+			await settle();
+			expect(document.activeElement).toBe(inRow('TASK-4').querySelector('a.title'));
+		});
+
+		it('leaves focus alone when the person moved it elsewhere', async () => {
+			await mountWith(pageOne());
+			const more = deferred();
+			list.mockImplementationOnce(() => more.promise);
+			await press('Show 2 more');
+			const elsewhere = btn('Importance');
+			elsewhere.focus();
+			more.resolve(resp(alpha(1, 4, 5)));
+			await settle();
+			expect(document.activeElement).toBe(elsewhere);
+		});
+
+		it('returns to the button after a failure', async () => {
+			await mountWith(pageOne());
+			const more = deferred();
+			list.mockImplementationOnce(() => more.promise);
+			await press('Show 2 more');
+			(document.activeElement as HTMLElement).blur();
+			more.reject(new Error('offline'));
+			await settle();
+			expect(document.activeElement).toBe(btn('Show 2 more'));
+		});
 	});
 });

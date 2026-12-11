@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { homeLive } from '$lib/services/homeLive';
 	import { api } from '$lib/api/client';
 	import Button from '$lib/components/common/Button.svelte';
@@ -17,7 +17,8 @@
 		type Gave
 	} from '$lib/components/needs/notMineActions';
 	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { NeedsRow, NeedsSort, NeedsView, NeedsWorkspaceCount } from '$lib/types';
+	import type { NeedsRow, NeedsSort, NeedsView } from '$lib/types';
+	import { arrange, groupFromOwn, groupPage, keyOf, replaceGroup, type NeedsGroup } from './needsGroups';
 
 	// "Needs you" (TASK-3923, IDEA-3906 unit A6): what is waiting on this person
 	// across every workspace, oldest first by default. Dismiss and Defer hide a
@@ -32,17 +33,20 @@
 	let sort = $state<NeedsSort>('age');
 	let view = $state<NeedsView>('active');
 
-	let rows = $state<NeedsRow[]>([]);
+	// One group per workspace with rows in the view, whether or not page 1 holds
+	// any of them; a group short of rows loads its own (TASK-4692).
+	let groups = $state.raw<NeedsGroup[]>([]);
+	let rows = $derived(groups.flatMap((g) => g.rows));
 	let total = $state(0);
 	let hidden = $state(0);
-	let workspaces = $state<NeedsWorkspaceCount[]>([]);
 	let degraded = $state<string[]>([]);
-	let nextCursor = $state('');
 	let loading = $state(true);
 	// A quiet refetch is in flight. It shows "Loading…" only when there are no
-	// rows to keep on screen (H-F1: the empty text never shows with a cursor).
+	// groups to keep on screen.
 	let refetching = $state(false);
-	let loadingMore = $state(false);
+	// The Show more requests in flight, by workspace slug. An answer whose entry
+	// is gone or replaced writes nothing.
+	let showing = $state.raw<Record<string, { request: number; from: HTMLElement | null }>>({});
 	let loadError = $state('');
 	let actionError = $state('');
 	let busy = $state<Record<string, boolean>>({});
@@ -54,6 +58,19 @@
 	// Every list request takes a ticket; only the newest ticket may write state,
 	// so a slow response for an old sort or view cannot overwrite a newer one.
 	let ticket = 0;
+
+	// Numbers every load and Show more in the order they started, so a landing
+	// answer can tell which rows are newer than its own.
+	let requests = 0;
+
+	// The groups' order, set by a visible load and kept until the next one, so
+	// nothing the reader does to a row moves the group it is in. Plain: no
+	// effect or template reads it.
+	let order: string[] = [];
+
+	// The server's maximum page.
+	const GROUP_LIMIT = 200;
+	const groupParams = (s: NeedsSort, v: NeedsView, workspace: string) => ({ sort: s, view: v, workspace, limit: GROUP_LIMIT });
 
 	// Rows this person acted on, per view, with the order the action COMPLETED
 	// in. A list request that started before that cannot be trusted about the
@@ -70,8 +87,8 @@
 
 	// AT MOST ONE refetch per completed action (TASK-3923). Three paths want
 	// one: a stale response accepted, an action that completed without
-	// settling the current rows (H-F2), and a settle that emptied the rows while
-	// a cursor remains (H-F1). They all go through here; `refetchedFor` records
+	// settling the current rows (H-F2), and a change that emptied the rows while
+	// the counts say more remain (H-F1). They all go through here; `refetchedFor` records
 	// the actionsDone a refetch was issued for, so whichever fires first wins.
 	// A refetch starts after the action completed, so it is never stale itself.
 	let refetchedFor = -1;
@@ -81,16 +98,30 @@
 		void load(sort, view, true);
 	}
 
+	// H-F1: no row is loaded but the counts say more waits. The server now
+	// excludes the held rows, so page 1 is the next work.
+	function refillIfEmpty() {
+		if (rows.length === 0 && total > 0) requestRefetch();
+	}
+
 	// `quiet` is used by requestRefetch (TASK-3923) and the home_changed hint
 	// below: an automatic correction must not look like a page reload. It leaves `loading`, the
 	// errors and the rendered list alone until its response lands (through the
 	// ticket guard, as any load), and a FAILED quiet load changes nothing on
 	// screen. Mount, sort and view toggles and Try again are not quiet.
+	//
+	// A quiet load asks again for each group that loaded its own rows, or is
+	// about to, and applies the answers together with page 1, so no group
+	// collapses. A visible load starts over: page 1 only, in the server's order.
 	async function load(s: NeedsSort, v: NeedsView, quiet = false) {
 		const mine = ++ticket;
 		const startedAt = actionsDone;
+		const request = ++requests;
+		// A quiet load that supersedes a visible one stands in for it.
+		const fresh = !quiet || loading;
+		const own = fresh ? [] : groups.filter((g) => g.ownRequest > 0 || showing[g.slug]);
 		let stale = false;
-		loadingMore = false;
+		if (fresh) showing = {};
 		if (quiet) {
 			refetching = true;
 		} else {
@@ -100,32 +131,47 @@
 			actionError = '';
 		}
 		try {
-			const res = await api.needs.list({ sort: s, view: v });
+			const [res, ...ownRes] = await Promise.all([
+				api.needs.list({ sort: s, view: v }),
+				...own.map((g) => api.needs.list(groupParams(s, v, g.slug)))
+			]);
 			if (mine !== ticket) return;
 			stale = startedAt < actionsDone;
-			rows = trusted(res.rows ?? [], v, startedAt);
-			total = res.total ?? 0;
+			let next = groupPage(trusted(res.rows ?? [], v, startedAt), res.workspaces ?? []);
+			let sum = res.total ?? 0;
+			const put = (g: NeedsGroup) => {
+				const r = replaceGroup(next, g);
+				next = r.groups;
+				sum += r.delta;
+			};
+			own.forEach((g, i) => put(groupFromOwn(g.slug, g.name, ownRes[i], trusted(ownRes[i].rows ?? [], v, startedAt), request)));
+			// A group that loaded its own rows after this load started holds newer ones.
+			if (!fresh) groups.filter((g) => g.ownRequest > request).forEach(put);
+			// This answer is newer than a Show more that started before it, so it
+			// completes that press.
+			const answered = own.map((g) => g.slug).filter((slug) => showing[slug]?.request < request);
+			const placeFocus = answered.map(holdFocus);
+			showing = Object.fromEntries(Object.entries(showing).filter(([slug]) => !answered.includes(slug)));
+			if (fresh) order = [];
+			groups = arrange(next, order);
+			total = Math.max(0, sum);
 			hidden = res.hidden ?? 0;
-			workspaces = res.workspaces ?? [];
 			degraded = res.degraded ?? [];
-			nextCursor = res.next_cursor ?? '';
-			pagedPastFirst = false;
+			placeFocus.forEach((place) => place());
 			loadError = '';
 		} catch (e) {
 			if (mine !== ticket) return;
-			if (quiet) {
-				// Keep the rows, counts, cursor and degraded list exactly as they are.
+			if (!fresh) {
+				// Keep the rows, counts and degraded list exactly as they are.
 				console.warn('needs: background refresh failed');
 				return;
 			}
 			// Nothing from the previous view survives next to the error. `hidden`
 			// does: it counts everything this person hid, whatever the sort or
 			// view, so it is still true, and 0 would be a false "Hidden (0)".
-			rows = [];
+			groups = [];
 			total = 0;
-			workspaces = [];
 			degraded = [];
-			nextCursor = '';
 			loadError = e instanceof Error ? e.message : 'Failed to load';
 		} finally {
 			if (mine === ticket) {
@@ -142,51 +188,80 @@
 		// startedAt is the current actionsDone), so it cannot trigger another
 		// unless a NEW action completes meanwhile. It goes through the ticket
 		// guard like any load: a later sort or view change supersedes it.
-		if (stale) {
-			requestRefetch();
-			// Filtered down to nothing with pages left: page 1 is the next work.
-			if (rows.length === 0 && nextCursor) requestRefetch();
-		}
-	}
-
-	async function loadMore() {
-		if (!nextCursor || loadingMore) return;
-		const mine = ticket;
-		const startedAt = actionsDone;
-		const v = view;
-		let stale = false;
-		loadingMore = true;
-		try {
-			const res = await api.needs.list({ sort, view: v, cursor: nextCursor });
-			if (mine !== ticket) return;
-			// Counts are not written from this response; only the rows are filtered.
-			stale = startedAt < actionsDone;
-			const have = new Set(rows.map(keyOf));
-			rows = [...rows, ...trusted(res.rows ?? [], v, startedAt).filter((r) => !have.has(keyOf(r)))];
-			nextCursor = res.next_cursor ?? '';
-			pagedPastFirst = true;
-		} catch (e) {
-			if (mine !== ticket) return;
-			actionError = e instanceof Error ? e.message : 'Failed to load more';
-		} finally {
-			if (mine === ticket) loadingMore = false;
-		}
-		// Same class fix as `load`. A stale Load more reloads PAGE 1 of the
-		// current view, which drops the extra pages already loaded and resets
-		// pagination. That is acceptable: it only happens when an action completed
-		// during the Load more request, which is rare, and the reload's rows and
-		// counts are authoritative.
 		if (stale) requestRefetch();
 	}
 
-	// A home_changed hint refetches page 1 quietly, but only while page 1 is all
-	// that is shown: a reload would drop the rows Load more added and cancel a
-	// Load more in flight. Past page 1 the hint is skipped; the next action,
-	// sort or view change reloads as before. A plain let: no effect reads it.
-	let pagedPastFirst = false;
+	/** Loads the rows group `slug` is missing. Pressed again, it continues where the last answer ended. */
+	async function showMore(slug: string, button: HTMLElement) {
+		const pressed = groups.find((g) => g.slug === slug);
+		if (!pressed || showing[slug]) return;
+		const request = ++requests;
+		const startedAt = actionsDone;
+		const v = view;
+		const cursor = pressed.cursor;
+		// Safari does not focus a button on click; then there is no focus to place.
+		const from = document.activeElement === button ? button : null;
+		const current = () => showing[slug]?.request === request;
+		const finish = () => {
+			const { [slug]: _done, ...rest } = showing;
+			showing = rest;
+		};
+		showing = { ...showing, [slug]: { request, from } };
+		actionError = '';
+		try {
+			const res = await api.needs.list({ ...groupParams(sort, v, slug), ...(cursor ? { cursor } : {}) });
+			if (!current()) return;
+			// `hidden` and `degraded` cover this workspace only here, so they are not written.
+			const shown = cursor ? (groups.find((g) => g.slug === slug)?.rows ?? []) : [];
+			const { groups: next, delta } = replaceGroup(
+				groups,
+				groupFromOwn(slug, pressed.name, res, trusted(res.rows ?? [], v, startedAt), request, shown)
+			);
+			const placeFocus = holdFocus(slug);
+			finish();
+			groups = arrange(next, order);
+			total = Math.max(0, total + delta);
+			placeFocus();
+		} catch (e) {
+			if (!current()) return;
+			const placeFocus = holdFocus(slug);
+			finish();
+			actionError = e instanceof Error ? e.message : 'Failed to load more';
+			placeFocus();
+			return;
+		}
+		// Same class fix as `load`.
+		if (startedAt < actionsDone) requestRefetch();
+		refillIfEmpty();
+	}
+
+	/**
+	 * Keyboard place for a Show more that is about to end. The button is disabled
+	 * while it runs and gone once the group is complete, and the browser drops
+	 * focus to the body for both. Call this before the rows change and the result
+	 * after: focus goes to the first row that is new, or back to the button when
+	 * none is. Focus the person moved elsewhere meanwhile is left alone.
+	 */
+	function holdFocus(slug: string): () => void {
+		const from = showing[slug]?.from;
+		const active = document.activeElement;
+		if (!from || (active && active !== from && active !== document.body)) return () => {};
+		const section = from.closest('section');
+		const had = new Set(rows.map(keyOf));
+		return () =>
+			void tick().then(() => {
+				const first = groups.find((g) => g.slug === slug)?.rows.find((r) => !had.has(keyOf(r)));
+				const el = first && [...(section?.querySelectorAll<HTMLElement>('[data-ref]') ?? [])].find((li) => li.dataset.ref === first.item.ref);
+				const target = el ? el.querySelector<HTMLElement>('a[href], button:not(:disabled)') : from;
+				target?.focus();
+			});
+	}
+
+	// A home_changed hint refetches quietly. It is skipped while a Show more is in
+	// flight; the next hint, action, sort or view change reloads.
 	onMount(() =>
 		homeLive.register(() => {
-			if (loadingMore || pagedPastFirst) return;
+			if (Object.keys(showing).length > 0) return;
 			void load(sort, view, true);
 		})
 	);
@@ -200,18 +275,19 @@
 		});
 	});
 
-	function keyOf(row: NeedsRow): string {
-		return `${row.workspace.slug}/${row.item.ref}`;
-	}
-
 	/** The row left this view: drop it and move the counts by one, locally. */
 	function settle(row: NeedsRow, hiddenDelta: number) {
-		rows = rows.filter((r) => keyOf(r) !== keyOf(row));
+		groups = arrange(
+			groups.map((g) =>
+				g.slug === row.workspace.slug
+					? { ...g, count: g.count - 1, rows: g.rows.filter((r) => keyOf(r) !== keyOf(row)) }
+					: g
+			),
+			order
+		);
 		total = Math.max(0, total - 1);
 		hidden = Math.max(0, hidden + hiddenDelta);
-		workspaces = workspaces.map((w) =>
-			w.slug === row.workspace.slug ? { ...w, count: Math.max(0, w.count - 1) } : w
-		);
+		refillIfEmpty();
 	}
 
 	/** The row's action completed and it moved from `from` to the other view. */
@@ -225,9 +301,6 @@
 		// (a quick sort or view change) never counted it as ours to adjust.
 		if (view === from && rows.some((r) => keyOf(r) === k)) {
 			settle(row, from === 'active' ? 1 : -1);
-			// H-F1: every loaded row is gone but the cursor says more waits. The
-			// server now excludes the held rows, so page 1 is the next work.
-			if (rows.length === 0 && nextCursor) requestRefetch();
 		} else {
 			// H-F2: the current rows were not settled (another view, or a list
 			// that started and landed while this call was in flight and so was
@@ -341,27 +414,6 @@
 			if (view === 'hidden' && rows.some((r) => keyOf(r) === k)) settle(row, -1);
 			else requestRefetch();
 		});
-
-	// Groups by first appearance, so the server's sort carries through.
-	let groups = $derived.by(() => {
-		const out: { slug: string; name: string; count: number; rows: NeedsRow[] }[] = [];
-		const index = new Map<string, number>();
-		for (const row of rows) {
-			let i = index.get(row.workspace.slug);
-			if (i === undefined) {
-				i = out.length;
-				index.set(row.workspace.slug, i);
-				const wc = workspaces.find((w) => w.slug === row.workspace.slug);
-				out.push({ slug: row.workspace.slug, name: row.workspace.name, count: wc?.count ?? 0, rows: [] });
-			}
-			out[i].rows.push(row);
-		}
-		for (const g of out) {
-			const wc = workspaces.find((w) => w.slug === g.slug);
-			g.count = wc ? wc.count : g.rows.length;
-		}
-		return out;
-	});
 </script>
 
 <svelte:head><title>Needs you · Pad</title></svelte:head>
@@ -402,19 +454,20 @@
 {/if}
 {#if actionError}<p class="error" role="alert" data-testid="needs-action-error">{actionError}</p>{/if}
 
-{#if loading || (refetching && rows.length === 0)}
+{#if loading || (refetching && groups.length === 0)}
 	<p class="muted">Loading…</p>
 {:else if loadError}
 	<p class="error" role="alert">{loadError}</p>
 	<Button onclick={() => load(sort, view)}>Try again</Button>
-{:else if groups.length === 0 && !nextCursor}
+{:else if groups.length === 0}
 	<p class="muted" data-testid="needs-empty">
 		{view === 'hidden' ? 'Nothing is hidden.' : 'Nothing needs you right now.'}
 	</p>
 {:else}
 	{#each groups as g (g.slug)}
+		{@const missing = g.count - g.rows.length}
 		<section class="group" aria-label={g.name} data-testid="needs-group">
-			<h2>{g.name} <span class="count" data-testid="needs-group-count">{g.count}</span></h2>
+			<h2>{g.name} <span class="count" data-testid="needs-group-count">{missing > 0 ? `${g.rows.length} of ${g.count}` : g.count}</span></h2>
 			<ul>
 				{#each g.rows as row (keyOf(row))}
 					<NeedsRowView
@@ -434,11 +487,23 @@
 					/>
 				{/each}
 			</ul>
+			{#if missing > 0}
+				{@const label = g.rows.length > 0 ? `Show ${missing} more` : `Show ${missing}`}
+				<div class="more">
+					<Button
+						size="sm"
+						variant="ghost"
+						touch
+						disabled={!!showing[g.slug]}
+						aria-label={showing[g.slug] ? `Loading ${g.name}` : `${label} in ${g.name}`}
+						onclick={(e: MouseEvent) => showMore(g.slug, e.currentTarget as HTMLElement)}
+					>
+						{showing[g.slug] ? 'Loading…' : label}
+					</Button>
+				</div>
+			{/if}
 		</section>
 	{/each}
-	{#if nextCursor}
-		<Button disabled={loadingMore} onclick={loadMore}>{loadingMore ? 'Loading…' : 'Load more'}</Button>
-	{/if}
 {/if}
 
 <style>
@@ -462,6 +527,9 @@
 	.group ul {
 		margin: 0;
 		padding: 0;
+	}
+	.more {
+		padding: var(--space-2);
 	}
 	.count {
 		margin-left: var(--space-1);
