@@ -81,6 +81,19 @@ describe('mobile WorkspaceSwitcher', () => {
 		expect(screen.queryByRole('dialog', { name: 'Switch workspace' })).not.toBeInTheDocument();
 	});
 
+	it('closes the sheet when the viewport leaves mobile, and does not reopen it on the way back', async () => {
+		mocks.tabs.list.mockResolvedValueOnce({ revision: ++revision, tabs: [] });
+		await tabsStore.load();
+		const { rerender } = render(WorkspaceSwitcher, { props: { mobile: true } });
+		await fireEvent.click(document.querySelector<HTMLButtonElement>('.switcher .current')!);
+		expect(screen.getByRole('dialog', { name: 'Switch workspace' })).toBeInTheDocument();
+
+		await rerender({ mobile: false });
+		expect(screen.queryByRole('dialog', { name: 'Switch workspace' })).not.toBeInTheDocument();
+		await rerender({ mobile: true });
+		expect(screen.queryByRole('dialog', { name: 'Switch workspace' })).not.toBeInTheDocument();
+	});
+
 	it('shows no Invitations section when the sheet refresh returns no invitations', async () => {
 		await mount([]);
 		expect(mocks.listMyInvitations).toHaveBeenCalledTimes(1);
