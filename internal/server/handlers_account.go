@@ -683,6 +683,22 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Any caller gets these two, as their own endpoints serve bearers too.
+	starred, err := withinExportDeadline(ctx, func() ([]accountExportStarredItem, error) {
+		return s.accountExportStarredItems(r.WithContext(ctx), user)
+	})
+	if err != nil {
+		refuseAccountExportBeforeBody(w, user.ID, "listing starred items", err)
+		return
+	}
+	tabs, err := withinExportDeadline(ctx, func() ([]accountExportWorkspaceTab, error) {
+		return s.accountExportWorkspaceTabs(ctx, user.ID)
+	})
+	if err != nil {
+		refuseAccountExportBeforeBody(w, user.ID, "listing workspace tabs", err)
+		return
+	}
+
 	if f := s.accountExportHooks.afterPreflight; f != nil {
 		f()
 	}
@@ -718,6 +734,12 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(",\n  \"recent_items\": "))
 		enc.Encode(recent)
 	}
+
+	w.Write([]byte(",\n  \"starred_items\": "))
+	enc.Encode(starred)
+
+	w.Write([]byte(",\n  \"workspace_tabs\": "))
+	enc.Encode(tabs)
 
 	w.Write([]byte(",\n  \"workspaces\": [\n"))
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 
@@ -57,6 +58,11 @@ type WorkspaceTabList struct {
 // revision. It does not filter by visibility; see the note above.
 func (s *Store) ListWorkspaceTabs(userID string) (WorkspaceTabList, error) {
 	return listWorkspaceTabsQ(s, s.db, userID)
+}
+
+// ListWorkspaceTabsCtx is ListWorkspaceTabs with the read bound to ctx.
+func (s *Store) ListWorkspaceTabsCtx(ctx context.Context, userID string) (WorkspaceTabList, error) {
+	return listWorkspaceTabsQ(s, s.QContext(ctx), userID)
 }
 
 // listWorkspaceTabsQ reads the revision and the rows in ONE statement, so

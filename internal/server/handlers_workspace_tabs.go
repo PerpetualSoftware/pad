@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/go-chi/chi/v5"
@@ -370,4 +372,34 @@ func (o *optionalString) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return json.Unmarshal(b, &o.Value)
+}
+
+// accountExportWorkspaceTab is one open workspace tab in the account export.
+type accountExportWorkspaceTab struct {
+	WorkspaceSlug string    `json:"workspace_slug"`
+	Position      int       `json:"position"`
+	Ephemeral     bool      `json:"ephemeral"`
+	LastRoute     string    `json:"last_route,omitempty"`
+	OpenedAt      time.Time `json:"opened_at"`
+}
+
+// accountExportWorkspaceTabs is the user's tabs in bar order, through the same
+// visible set as the tab endpoints, with every read bound to ctx. The visible
+// set is read after the rows, so access lost in between is not exported.
+func (s *Server) accountExportWorkspaceTabs(ctx context.Context, userID string) ([]accountExportWorkspaceTab, error) {
+	list, err := s.store.ListWorkspaceTabsCtx(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	visible, err := s.store.GetUserWorkspacesQ(s.store.QContext(ctx), userID)
+	if err != nil {
+		return nil, err
+	}
+	tabs := store.VisibleWorkspaceTabs(list.Rows, filterWorkspacesByTokenAllowlist(ctx, visible))
+	out := make([]accountExportWorkspaceTab, 0, len(tabs))
+	for _, t := range tabs {
+		out = append(out, accountExportWorkspaceTab{WorkspaceSlug: t.Slug, Position: t.Position, Ephemeral: t.Ephemeral,
+			LastRoute: t.LastRoute, OpenedAt: t.CreatedAt.UTC()})
+	}
+	return out, nil
 }

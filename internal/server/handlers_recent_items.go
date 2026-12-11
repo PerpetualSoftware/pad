@@ -90,8 +90,9 @@ func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bo
 }
 
 // readableItemPlaces returns, by item id, the workspace of every place user may
-// read now. It is the one access rule for recently viewed items: recording,
-// listing and the account export all go through it.
+// read now. It is the one access rule for lists of items kept per user across
+// workspaces: recording and listing recently viewed items go through it, and so
+// do the recently viewed and starred items of the account export.
 //
 // The rule is evaluated for user, not for whoever the request context names:
 // the account export can resolve its user from the session cookie alone.

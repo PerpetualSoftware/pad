@@ -3,9 +3,11 @@ package server
 import (
 	"database/sql"
 	"net/http"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/events"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -282,4 +284,38 @@ func (s *Server) handleGetItemStarStatus(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]bool{"starred": starred})
+}
+
+// accountExportStarredItem is one starred item in the account export.
+type accountExportStarredItem struct {
+	ItemID        string    `json:"item_id"`
+	Ref           string    `json:"ref"`
+	Title         string    `json:"title"`
+	WorkspaceSlug string    `json:"workspace_slug"`
+	StarredAt     time.Time `json:"starred_at"`
+}
+
+// accountExportStarredItems is user's stars in every workspace, newest first,
+// without the items they cannot read now.
+func (s *Server) accountExportStarredItems(r *http.Request, user *models.User) ([]accountExportStarredItem, error) {
+	list, err := s.store.ListStarredForExport(r.Context(), user.ID)
+	if err != nil {
+		return nil, err
+	}
+	places := make([]store.ItemPlace, len(list))
+	for i := range list {
+		places[i] = list[i].ItemPlace
+	}
+	readable, err := s.readableItemPlaces(r, user, places)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]accountExportStarredItem, 0, len(readable))
+	for _, it := range list {
+		if ws, ok := readable[it.ItemID]; ok {
+			out = append(out, accountExportStarredItem{ItemID: it.ItemID, Ref: it.Ref, Title: it.Title,
+				WorkspaceSlug: ws.Slug, StarredAt: it.StarredAt.UTC()})
+		}
+	}
+	return out, nil
 }
