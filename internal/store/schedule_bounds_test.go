@@ -404,6 +404,23 @@ func TestScheduleFloorSeesAnRDateBeyondTheScanLimit(t *testing.T) {
 	}
 }
 
+// The floor samples from the start. Only the next occurrence lookup has
+// to scan from the start to schedNow, more than one daily period away.
+func TestScheduleWriteLimitsReachNextOccurrence(t *testing.T) {
+	t.Parallel()
+	f := newSchedFixture(t)
+	f.s.scheduleWriteLimits = schedule.Limits{MaxScan: 1}
+	in := models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-01T09:00", Tz: "UTC", Rrule: "FREQ=DAILY"}
+	var capErr *schedule.CapError
+	if err := f.tryCreate(t, in); !errors.As(err, &capErr) || capErr.Kind != schedule.CapScan {
+		t.Errorf("create: %v, want scan cap", err)
+	}
+	f.create(t, models.ScheduleCreate{Kind: "check", Dtstart: "2031-01-01T09:00", Tz: "UTC", Rrule: in.Rrule})
+	if _, err := f.tryUpdate(t, models.ScheduleUpdate{Dtstart: &in.Dtstart}); !errors.As(err, &capErr) || capErr.Kind != schedule.CapScan {
+		t.Errorf("update: %v, want scan cap", err)
+	}
+}
+
 func TestScheduleRDateWorkBudgetIsBusyNotInvalid(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t)
@@ -445,6 +462,7 @@ func hourWallsOffset(n, minutes int) []string {
 func TestScheduleFarRDateOnADailyRuleIsAccepted(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t)
+	f.s.scheduleWriteLimits = schedule.Limits{MaxDuration: time.Minute}
 	for _, tc := range []struct {
 		name string
 		in   models.ScheduleCreate
@@ -509,6 +527,7 @@ func TestImportIgnoresTheFloorAndTheNoOccurrenceCheck(t *testing.T) {
 func TestScheduleCreateAnRDateRescuesARuleThatNeverFires(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t)
+	f.s.scheduleWriteLimits = schedule.Limits{MaxDuration: time.Minute}
 	if err := f.tryCreate(t, models.ScheduleCreate{Kind: "check", Dtstart: "2031-03-10T09:00", Tz: "UTC",
 		Rrule: "FREQ=MINUTELY;BYMONTH=1;BYYEARDAY=200", RDates: []string{"2031-06-01T09:00"}}); err != nil {
 		t.Fatalf("a never-firing rule with an RDATE was refused: %v", err)

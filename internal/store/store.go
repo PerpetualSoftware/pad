@@ -96,9 +96,9 @@ type Store struct {
 	// recipient hooks; an error from it makes the hook fail as if it never ran.
 	resetFloatingFault func() error
 
-	// scheduleWriteLimits is a TEST-ONLY seam, the zero value in production (every
-	// zero field is the default): the limits the write-time floor and
-	// no-occurrence checks run under (TASK-4236).
+	// scheduleWriteLimits lets tests control the floor and no-occurrence checks
+	// and the next occurrence lookup on create and update. Production uses
+	// the zero value, which selects the default limits.
 	scheduleWriteLimits schedule.Limits
 	// usernameValidator, when set, is the rule a generated username must
 	// pass (the server's ValidateUsername: format, length, reserved names).
