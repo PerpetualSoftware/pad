@@ -11,8 +11,8 @@
 	// chunk does not grow. The worker is our own Vite asset, served by the same
 	// origin under the baseline CSP (`script-src 'self'`), so no CSP changes.
 	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '$lib/attachments/pdfjsAssets';
-	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS } from '$lib/attachments/pdfRenderSize';
-	import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS, PDF_RENDER_TIMEOUT_MS } from '$lib/attachments/pdfRenderSize';
+	import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask } from 'pdfjs-dist';
 
 	let {
 		bytes,
@@ -45,7 +45,7 @@
 	}
 
 	function goTo(n: number): void {
-		if (!doc || !Number.isFinite(n)) return;
+		if (phase !== 'ready' || !Number.isFinite(n)) return;
 		pageNo = Math.min(numPages, Math.max(1, Math.trunc(n)));
 		pageInput = String(pageNo);
 		if (scrollEl) {
@@ -54,29 +54,65 @@
 		}
 	}
 
-	// OPEN. Re-runs when `bytes` changes; the cleanup destroys the previous
-	// loading task, which also tears down its worker and document.
+	let reopenCount = $state(0);
+	let previousSource: Uint8Array | undefined;
+	let stuck: { page: number; zoom: number } | undefined;
+	let abandonRun: (() => void) | undefined;
+
+	// A timeout reopens the same bytes without unmounting the controls or canvas.
+	// A source change always wins, even if both updates land in one flush.
 	$effect(() => {
 		const source = bytes;
-		let cancelled = false;
-		let task: PDFDocumentLoadingTask | null = null;
-		phase = 'loading';
-		doc = null;
-		numPages = 0;
-		pageNo = 1;
-		pageInput = '1';
-		zoom = 1;
-		renderFailed = false;
-		cssSize = { width: 0, height: 0 };
+		void reopenCount;
+		const reopening = source === previousSource;
+		previousSource = source;
+		if (!reopening) {
+			phase = 'loading';
+			numPages = 0;
+			pageNo = 1;
+			pageInput = '1';
+			zoom = 1;
+			stuck = undefined;
+			renderFailed = false;
+			cssSize = { width: 0, height: 0 };
+		}
+
+		let closed = false;
+		let worker: PDFWorker | undefined;
+		let task: PDFDocumentLoadingTask | undefined;
+
+		function close() {
+			if (closed) return;
+			closed = true;
+			abandonRun?.();
+			doc = null;
+			if (!worker) return;
+			if (!task) return worker.destroy();
+
+			// Loading task teardown waits for a Terminate reply. A wedged
+			// worker cannot reply, so bound that wait independently.
+			const owned = worker;
+			const grace = setTimeout(() => owned.destroy(), 1000);
+			const terminate = () => {
+				clearTimeout(grace);
+				owned.destroy();
+			};
+			void task.destroy().then(terminate, terminate);
+		}
+
 		(async () => {
 			try {
-				const [pdfjs, worker] = await Promise.all([
+				const [pdfjs, workerSrc] = await Promise.all([
 					import('pdfjs-dist'),
 					import('pdfjs-dist/build/pdf.worker.min.mjs?url')
 				]);
-				if (cancelled) return;
-				pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+				if (closed) return;
+				pdfjs.GlobalWorkerOptions.workerSrc = workerSrc.default;
+				worker = new pdfjs.PDFWorker();
+				await worker.promise;
+				if (closed) return;
 				task = pdfjs.getDocument({
+					worker,
 					// A COPY: getDocument DETACHES the buffer it is given (byteLength reads
 					// 0 afterwards), and the loader's buffer must stay valid for a
 					// remount or a Retry.
@@ -97,7 +133,7 @@
 					// a JPX whose dictionary says 1x1 passes this check whatever its SIZ
 					// marker declares. What pdf.js does there is request a reduced decode
 					// (getReducePowerForJPX) sized to about 2^30 bytes of OUTPUT; the
-					// decoder's peak allocation is UNMEASURED. The real bound is TASK-4106.
+					// render deadline limits time but cannot bound peak allocation.
 					maxImageSize: PDF_MAX_IMAGE_PIXELS,
 					// A PDF cannot choose these URLs. pdf.js checks BUILT_IN_CMAPS
 					// before fetching and selects font files from getFontNameToFileMap
@@ -108,28 +144,30 @@
 					wasmUrl: `${location.origin}${PDFJS_FALLBACK_DIR}`
 				});
 				const opened = await task.promise;
-				if (cancelled) {
-					void task.destroy();
-					return;
-				}
+				if (closed) return;
 				doc = opened;
-				numPages = opened.numPages;
-				phase = 'ready';
+				if (!reopening) {
+					numPages = opened.numPages;
+					phase = 'ready';
+				}
 			} catch (err) {
-				if (cancelled) return;
-				phase = (err as { name?: string })?.name === 'PasswordException' ? 'password' : 'error';
+				if (closed) return;
+				close();
+				phase = !reopening && (err as { name?: string })?.name === 'PasswordException' ? 'password' : 'error';
 			}
 		})();
-		return () => {
-			cancelled = true;
-			void task?.destroy();
-			doc = null;
-		};
+		return close;
 	});
+
+	function clearCanvas(canvas: HTMLCanvasElement) {
+		canvas.width = 0;
+		canvas.height = 0;
+		cssSize = { width: 0, height: 0 };
+	}
 
 	// One render at a time on the one canvas: pdf.js refuses a second render()
 	// into a canvas whose previous render has not finished unwinding.
-	let lastRender: Promise<unknown> = Promise.resolve();
+	let lastRender = Promise.resolve();
 
 	// RENDER the current page. Re-runs on page, zoom, width or document change.
 	$effect(() => {
@@ -138,22 +176,30 @@
 		const z = zoom;
 		const w = scrollWidth;
 		const canvas = canvasEl;
-		if (!d || !canvas || w <= 0) return;
-		let cancelled = false;
-		let task: RenderTask | null = null;
-		const run = lastRender.then(async () => {
-			if (cancelled) return;
+		if (stuck) {
+			if (stuck.page === n && stuck.zoom === z) return;
+			stuck = undefined;
 			renderFailed = false;
+		}
+		if (!d || !canvas || w <= 0) return;
+
+		let canceled = false;
+		let task: RenderTask | undefined;
+		function cancel() {
+			canceled = true;
+			task?.cancel();
+			task = undefined;
+		}
+
+		const draw = async () => {
 			const page = await d.getPage(n);
 			try {
-				if (cancelled) return;
+				if (canceled) return;
 				const base = page.getViewport({ scale: 1 });
 				const size = pageRenderSize(base.width, base.height, w * z, window.devicePixelRatio || 1);
 				if (!size) {
 					// Clear the previous page's pixels so the alert does not sit over them.
-					canvas.width = 0;
-					canvas.height = 0;
-					cssSize = { width: 0, height: 0 };
+					clearCanvas(canvas);
 					throw new Error('page has no drawable size');
 				}
 				const viewport = page.getViewport({ scale: size.pixelWidth / base.width });
@@ -163,20 +209,45 @@
 				task = page.render({ canvas, viewport });
 				await task.promise;
 			} finally {
+				task = undefined;
 				page.cleanup();
 			}
-		});
-		lastRender = run.catch(() => {});
-		run
-			.catch((err) => {
-				if (cancelled || (err as { name?: string })?.name === 'RenderingCancelledException') return;
-				renderFailed = true;
-			})
-			;
-		return () => {
-			cancelled = true;
-			task?.cancel();
 		};
+
+		lastRender = lastRender.then(async () => {
+			if (canceled || d !== doc) return;
+			renderFailed = false;
+			// Page and width changes cancel drawing but still wait for pdf.js
+			// to release the canvas. Only abandoning the document bypasses it.
+			const abandoned = new Promise<void>((resolve) => {
+				abandonRun = () => {
+					cancel();
+					resolve();
+				};
+			});
+			const timer = setTimeout(() => {
+				abandonRun?.();
+				clearCanvas(canvas);
+				doc = null;
+				// A resize can cancel the run without changing the requested view.
+				if (pageNo === n && zoom === z) {
+					stuck = { page: n, zoom: z };
+					renderFailed = true;
+				}
+				reopenCount++;
+			}, PDF_RENDER_TIMEOUT_MS);
+			try {
+				await Promise.race([draw(), abandoned]);
+			} catch (err) {
+				if (!canceled && (err as { name?: string })?.name !== 'RenderingCancelledException') {
+					renderFailed = true;
+				}
+			} finally {
+				clearTimeout(timer);
+				abandonRun = undefined;
+			}
+		});
+		return cancel;
 	});
 
 	function commitPageInput(): void {

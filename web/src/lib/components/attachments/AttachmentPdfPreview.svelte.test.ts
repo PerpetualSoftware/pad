@@ -9,52 +9,72 @@ import { PDF_MAX_PIXELS } from '$lib/attachments/pdfRenderSize';
 // depends on: getDocument DETACHES the buffer it is handed (measured on the real
 // library: byteLength reads 0 afterwards).
 const pdf = vi.hoisted(() => {
+	class PDFWorker {
+		destroyed = false;
+		promise = state.ready;
+		constructor() {
+			state.workers.push(this);
+		}
+		destroy() {
+			this.destroyed = true;
+		}
+	}
 	const state = {
+		workers: [] as PDFWorker[],
+		ready: Promise.resolve(),
 		tasks: [] as { destroyed: boolean; params: Record<string, unknown> }[],
 		numPages: 3,
-		renders: [] as { canvas: HTMLCanvasElement; scale: number; cancelled: boolean }[],
+		pages: [] as [number, number][],
+		renders: [] as { page: number; canvas: HTMLCanvasElement; scale: number; cancelled: boolean }[],
 		cleanups: 0,
 		fail: null as null | { name: string },
 		pageSize: { width: 612, height: 792 },
-		hang: false
+		open: undefined as Promise<void> | undefined,
+		getPage: new Map<number, Promise<void>>(),
+		render: new Map<number, Promise<void>>(),
+		destroy: new Map<number, Promise<void>>()
 	};
 	const getDocument = (params: { data: Uint8Array }) => {
 		const task = { destroyed: false, params: params as unknown as Record<string, unknown> };
-		state.tasks.push(task);
+		const documentNo = state.tasks.push(task);
+		let currentPage = 0;
 		// Detach, as the real one does. structuredClone with transfer detaches the source.
 		structuredClone(params.data.buffer, { transfer: [params.data.buffer] });
-		const promise = state.fail
-			? Promise.reject(Object.assign(new Error('x'), state.fail))
-			: Promise.resolve({
-					numPages: state.numPages,
-					getPage: async () => {
-						if (state.hang) return new Promise<never>(() => {});
-						return {
-						getViewport: ({ scale }: { scale: number }) => ({
-							width: state.pageSize.width * scale,
-							height: state.pageSize.height * scale
-						}),
-						render: ({ canvas, viewport }: { canvas: HTMLCanvasElement; viewport: { width: number } }) => {
-							const rec = { canvas, scale: viewport.width / state.pageSize.width, cancelled: false };
-							state.renders.push(rec);
-							return { promise: Promise.resolve(), cancel: () => (rec.cancelled = true) };
-						},
-						cleanup: () => {
-							state.cleanups++;
-						}
-						};
+		const doc = {
+			numPages: state.numPages,
+			getPage: async (page: number) => {
+				currentPage = page;
+				state.pages.push([documentNo, page]);
+				await state.getPage.get(page);
+				return {
+					getViewport: ({ scale }: { scale: number }) => ({
+						width: state.pageSize.width * scale,
+						height: state.pageSize.height * scale
+					}),
+					render: ({ canvas, viewport }: { canvas: HTMLCanvasElement; viewport: { width: number } }) => {
+						const rec = { page, canvas, scale: viewport.width / state.pageSize.width, cancelled: false };
+						state.renders.push(rec);
+						return { promise: state.render.get(page) ?? Promise.resolve(), cancel: () => (rec.cancelled = true) };
+					},
+					cleanup: () => {
+						state.cleanups++;
 					}
-				});
+				};
+			}
+		};
 		return {
-			promise,
+			promise: state.fail
+				? Promise.reject(Object.assign(new Error('x'), state.fail))
+				: Promise.resolve(state.open).then(() => doc),
 			destroy: async () => {
 				task.destroyed = true;
+				await state.destroy.get(currentPage);
 			}
 		};
 	};
-	return { state, getDocument, GlobalWorkerOptions: {} as { workerSrc?: string } };
+	return { state, PDFWorker, getDocument, GlobalWorkerOptions: {} as { workerSrc?: string } };
 });
-vi.mock('pdfjs-dist', () => ({ getDocument: pdf.getDocument, GlobalWorkerOptions: pdf.GlobalWorkerOptions }));
+vi.mock('pdfjs-dist', () => pdf);
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/_app/immutable/assets/pdf.worker.min-HASH.mjs' }));
 
 let component: ReturnType<typeof mount> | undefined;
@@ -63,7 +83,8 @@ const props = $state<{ bytes: Uint8Array; compact?: boolean; label?: string }>({
 const settle = async () => {
 	for (let i = 0; i < 12; i++) {
 		await Promise.resolve();
-		await new Promise((r) => setTimeout(r, 0));
+		if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+		else await new Promise((r) => setTimeout(r, 0));
 		flushSync();
 	}
 };
@@ -84,14 +105,30 @@ const q = <T extends Element = HTMLElement>(sel: string) => document.querySelect
 const button = (label: string) => q<HTMLButtonElement>(`button[aria-label="${label}"]`);
 const status = () => document.querySelector('.attachment-pdf-sr')?.textContent?.trim();
 
+const never = new Promise<void>(() => {});
+let resize: (entries: { target: Element }[]) => void;
+
 beforeEach(() => {
+	// Svelte shares one observer across every clientWidth binding.
+	vi.stubGlobal('ResizeObserver', class {
+		constructor(callback: typeof resize) { resize = callback; }
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	});
+	pdf.state.workers.length = 0;
+	pdf.state.ready = Promise.resolve();
+	pdf.state.pages.length = 0;
+	pdf.state.open = undefined;
+	pdf.state.getPage.clear();
+	pdf.state.render.clear();
+	pdf.state.destroy.clear();
 	pdf.state.tasks.length = 0;
 	pdf.state.renders.length = 0;
 	pdf.state.cleanups = 0;
 	pdf.state.numPages = 3;
 	pdf.state.fail = null;
 	pdf.state.pageSize = { width: 612, height: 792 };
-	pdf.state.hang = false;
 	// jsdom has no layout: give the scroll region a width so the render effect runs.
 	Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 800 });
 });
@@ -102,6 +139,7 @@ afterEach(async () => {
 	document.body.replaceChildren();
 	// @ts-expect-error restore jsdom's own accessor
 	delete HTMLElement.prototype.clientWidth;
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 });
 
@@ -111,8 +149,9 @@ describe('AttachmentPdfPreview — pdf.js options (U4)', () => {
 		expect(pdf.state.tasks).toHaveLength(1);
 		const p = pdf.state.tasks[0].params;
 		expect(Object.keys(p).sort()).toEqual([
-			'cMapPacked', 'cMapUrl', 'data', 'maxImageSize', 'standardFontDataUrl', 'useWasm', 'wasmUrl'
+			'cMapPacked', 'cMapUrl', 'data', 'maxImageSize', 'standardFontDataUrl', 'useWasm', 'wasmUrl', 'worker'
 		]);
+		expect(p.worker).toBeInstanceOf(pdf.PDFWorker);
 		expect(p.maxImageSize).toBe(64 * 1024 * 1024);
 		expect(p.useWasm).toBe(false);
 		expect(p.url).toBeUndefined();
@@ -249,7 +288,7 @@ describe('AttachmentPdfPreview — a failed page leaves no stale pixels (r5b-L1,
 		await open(pdfBytes(10));
 		expect(q<HTMLCanvasElement>('canvas').style.width).toBe('800px');
 		// The new document's first page never resolves, so nothing but the open effect can reset the box.
-		pdf.state.hang = true;
+		pdf.state.getPage.set(1, never);
 		props.bytes = pdfBytes(20);
 		flushSync();
 		await settle();
@@ -269,6 +308,276 @@ describe('AttachmentPdfPreview — a failed page leaves no stale pixels (r5b-L1,
 		await settle();
 		expect(status()).toBe('Page 1 of 3');
 		expect(document.body.textContent).not.toContain("This page couldn't be drawn.");
+	});
+});
+
+describe('AttachmentPdfPreview — page time limit', () => {
+	const alert = () => document.querySelector('[role="alert"]')?.textContent?.trim();
+	const worker = (index: number) => pdf.state.tasks[index].params.worker as InstanceType<typeof pdf.PDFWorker>;
+	const drawn = () => pdf.state.renders.map((r) => r.page);
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	});
+
+	async function advance(ms: number) {
+		await vi.advanceTimersByTimeAsync(ms);
+		await settle();
+	}
+
+	async function click(label: string) {
+		button(label).click();
+		flushSync();
+		await settle();
+	}
+
+	async function changeWidth(width: number) {
+		const target = q('.attachment-pdf-scroll');
+		Object.defineProperty(target, 'clientWidth', { configurable: true, value: width });
+		resize([{ target }]);
+		flushSync();
+		await settle();
+	}
+
+	async function close() {
+		await unmount(component!);
+		component = undefined;
+		await settle();
+	}
+
+	it.each(['render', 'getPage'] as const)('limits a stalled %s to 30 seconds and keeps the controls usable', async (stage) => {
+		const bytes = pdfBytes();
+		await open(bytes);
+		const canvas = q<HTMLCanvasElement>('canvas');
+		const input = q<HTMLInputElement>('.attachment-pdf-page-input');
+		pdf.state[stage].set(1, never);
+		await click('Zoom in');
+		await advance(29_000);
+		expect(alert()).toBeUndefined();
+		expect(pdf.state.tasks).toHaveLength(1);
+		await advance(1000);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		expect(q('canvas')).toBe(canvas);
+		expect([canvas.width, canvas.height, canvas.style.width, canvas.style.height]).toEqual([0, 0, '', '']);
+		expect(q('.attachment-pdf-page-input')).toBe(input);
+		expect(input.value).toBe('1');
+		expect(status()).toBe('Page 1 of 3');
+		expect(q('.attachment-pdf-zoom').textContent).toBe('125%');
+		expect(pdf.state.tasks).toHaveLength(2);
+		expect(pdf.state.tasks[0].destroyed).toBe(true);
+		expect(worker(0).destroyed).toBe(true);
+		expect(worker(1)).not.toBe(worker(0));
+		expect(worker(1).destroyed).toBe(false);
+		expect(bytes.byteLength).toBe(64);
+		if (stage === 'render') expect(pdf.state.renders.at(-1)?.cancelled).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+		await click('Next page');
+		expect(alert()).toBeUndefined();
+		expect(status()).toBe('Page 2 of 3');
+		expect(drawn().at(-1)).toBe(2);
+		expect(canvas.width).toBe(1000);
+	});
+
+	it('skips the stuck page on reopen and resize until zoom changes', async () => {
+		pdf.state.render.set(1, never);
+		await open();
+		await advance(30_000);
+		pdf.state.render.clear();
+		await changeWidth(700);
+		expect(pdf.state.pages).toEqual([[1, 1]]);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		await click('Zoom in');
+		expect(pdf.state.pages).toEqual([[1, 1], [2, 1]]);
+		expect(q<HTMLCanvasElement>('canvas').width).toBe(875);
+		expect(alert()).toBeUndefined();
+	});
+
+	it('times out once when a resize queues the same page during a stalled render', async () => {
+		pdf.state.render.set(1, never);
+		await open();
+		await advance(20_000);
+		await changeWidth(900);
+		await advance(10_000);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		await advance(60_000);
+		expect(pdf.state.pages).toEqual([[1, 1]]);
+		expect(pdf.state.tasks).toHaveLength(2);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('draws a queued page only on the new document without flashing an alert and allows a return', async () => {
+		pdf.state.getPage.set(1, never);
+		await open();
+		const alerts: Element[] = [];
+		const observer = new MutationObserver((records) => {
+			for (const record of records) for (const node of record.addedNodes) {
+				if (node instanceof Element && node.matches('[role="alert"]')) alerts.push(node);
+			}
+		});
+		observer.observe(document.body, { childList: true, subtree: true });
+		await click('Next page');
+		await advance(30_000);
+		observer.disconnect();
+		expect(pdf.state.pages).toEqual([[1, 1], [2, 2]]);
+		expect(drawn()).toEqual([2]);
+		expect(alerts).toEqual([]);
+		pdf.state.getPage.clear();
+		await click('Previous page');
+		expect(drawn()).toEqual([2, 1]);
+	});
+
+	it('accepts a page change while the replacement document is opening', async () => {
+		pdf.state.render.set(1, never);
+		await open();
+		const pending = Promise.withResolvers<void>();
+		pdf.state.open = pending.promise;
+		await advance(30_000);
+		await click('Next page');
+		expect(status()).toBe('Page 2 of 3');
+		expect(alert()).toBeUndefined();
+		expect(drawn()).toEqual([1]);
+		pending.resolve();
+		await settle();
+		expect(drawn()).toEqual([1, 2]);
+	});
+
+	it('shares one deadline between getPage and render', async () => {
+		const pending = Promise.withResolvers<void>();
+		pdf.state.getPage.set(1, pending.promise);
+		pdf.state.render.set(1, never);
+		await open();
+		await advance(20_000);
+		pending.resolve();
+		await settle();
+		expect(drawn()).toEqual([1]);
+		await advance(10_000);
+		expect(alert()).toBe("This page couldn't be drawn.");
+	});
+
+	it('destroys an initializing worker if unmounted before getDocument', async () => {
+		const pending = Promise.withResolvers<void>();
+		pdf.state.ready = pending.promise;
+		await open();
+		await close();
+		expect(pdf.state.workers).toHaveLength(1);
+		expect(pdf.state.workers[0].destroyed).toBe(true);
+		pending.resolve();
+		await settle();
+		expect(pdf.state.tasks).toHaveLength(0);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('starts the next deadline after the previous page releases the queue', async () => {
+		const pending = Promise.withResolvers<void>();
+		pdf.state.getPage.set(1, pending.promise);
+		pdf.state.render.set(2, never);
+		await open();
+		await click('Next page');
+		await advance(20_000);
+		expect(drawn()).toEqual([]);
+		pending.resolve();
+		await settle();
+		expect(drawn()).toEqual([2]);
+		await advance(29_999);
+		expect(alert()).toBeUndefined();
+		await advance(1);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		expect(status()).toBe('Page 2 of 3');
+	});
+
+	it.each(['getPage', 'render'] as const)('ignores a late %s result after a timeout', async (stage) => {
+		const late = Promise.withResolvers<void>();
+		pdf.state[stage].set(1, late.promise);
+		await open();
+		await advance(30_000);
+		await click('Next page');
+		const canvas = q<HTMLCanvasElement>('canvas');
+		const width = canvas.width;
+		pdf.state.pageSize = { width: 0, height: 0 };
+		if (stage === 'getPage') late.resolve();
+		else late.reject(new Error('late render failure'));
+		await settle();
+		expect(drawn()).toEqual(stage === 'getPage' ? [2] : [1, 2]);
+		expect(width).toBe(800);
+		expect(canvas.width).toBe(width);
+		expect(canvas.style.width).toBe('800px');
+		expect(alert()).toBeUndefined();
+	});
+
+	it.each(['timeout', 'unmount'])('terminates the worker after a 1 second grace on %s when destroy stalls', async (reason) => {
+		pdf.state.render.set(1, never);
+		pdf.state.destroy.set(1, never);
+		await open();
+		if (reason === 'timeout') await advance(30_000);
+		else await close();
+		expect(pdf.state.tasks[0].destroyed).toBe(true);
+		expect(vi.getTimerCount()).toBe(1);
+		await advance(999);
+		expect(worker(0).destroyed).toBe(false);
+		await advance(1);
+		expect(worker(0).destroyed).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it.each(['resolve', 'reject'] as const)('clears the grace timer as soon as destroy settles by %s', async (outcome) => {
+		const pending = Promise.withResolvers<void>();
+		pdf.state.destroy.set(2, pending.promise);
+		await open();
+		await click('Next page');
+		expect(vi.getTimerCount()).toBe(0);
+		await close();
+		expect(vi.getTimerCount()).toBe(1);
+		pending[outcome]();
+		await settle();
+		expect(worker(0).destroyed).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('cleans up a normal page change and unmount without leaving a timer', async () => {
+		await open();
+		await click('Next page');
+		expect(vi.getTimerCount()).toBe(0);
+		await close();
+		expect(worker(0).destroyed).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it.each(['stalled render', 'pending reopen'])('resets immediately for new bytes during a %s', async (stage) => {
+		await open();
+		await click('Zoom in');
+		pdf.state.render.set(2, never);
+		await click('Next page');
+		const pending = Promise.withResolvers<void>();
+		if (stage === 'pending reopen') {
+			pdf.state.open = pending.promise;
+			await advance(30_000);
+			expect(pdf.state.tasks).toHaveLength(2);
+		}
+		pdf.state.open = undefined;
+		pdf.state.numPages = 4;
+		props.bytes = pdfBytes(80);
+		flushSync();
+		await settle();
+		expect(status()).toBe('Page 1 of 4');
+		expect(q<HTMLInputElement>('.attachment-pdf-page-input').value).toBe('1');
+		expect(q('.attachment-pdf-zoom').textContent).toBe('100%');
+		expect(drawn().at(-1)).toBe(1);
+		expect(alert()).toBeUndefined();
+		expect(vi.getTimerCount()).toBe(0);
+		pending.resolve();
+		await settle();
+		expect(status()).toBe('Page 1 of 4');
+		expect(drawn()).toEqual([1, 1, 2, 1]);
+	});
+
+	it('shows the document error if the reopen fails', async () => {
+		pdf.state.render.set(1, never);
+		await open();
+		pdf.state.fail = { name: 'InvalidPDFException' };
+		await advance(30_000);
+		expect(alert()).toContain("This PDF couldn't be displayed.");
+		expect(worker(1).destroyed).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });
 

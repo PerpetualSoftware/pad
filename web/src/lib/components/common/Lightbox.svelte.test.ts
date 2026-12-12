@@ -72,6 +72,7 @@ mobileHolder.read = () => mobileFlag;
 // AttachmentPdfPreview.svelte.test.ts; here only the Lightbox's wiring is asserted.
 vi.mock('pdfjs-dist', () => ({
 	GlobalWorkerOptions: {},
+	PDFWorker: class { destroy() {} },
 	getDocument: () => ({
 		promise: Promise.resolve({
 			numPages: 3,

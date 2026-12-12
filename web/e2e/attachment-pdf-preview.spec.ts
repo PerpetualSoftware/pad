@@ -57,6 +57,28 @@ const STATUS = `${ARM} .attachment-pdf-sr`;
 const WORKER_PROBE =
 	"self.addEventListener('securitypolicyviolation', (e) => console.error('PADCSP ' + e.violatedDirective + ' ' + e.blockedURI));\n";
 
+// Intercept MessageHandler's listener before pdf.js registers it. The worker
+// stays alive but cannot process Terminate after it starts page two.
+const STALL_PAGE_TWO = `
+{
+	const listen = self.addEventListener.bind(self);
+	self.addEventListener = (type, callback, options) => {
+		if (type !== 'message') return listen(type, callback, options);
+		listen(type, (event) => {
+			const message = event.data;
+			if (message.action === 'GetOperatorList' && message.data.pageIndex === 1) {
+				// The port has both worker and document listeners. Keep the same
+				// message from entering another loop when termination interrupts this one.
+				event.stopImmediatePropagation();
+				console.info('PDF page two stalled');
+				while (true) {}
+			}
+			callback.call(self, event);
+		}, options);
+	};
+}
+`;
+
 interface Instrument {
 	/** Every CSP violation seen, document or worker, as `where:directive blocked`. */
 	violations: string[];
@@ -80,6 +102,7 @@ interface Instrument {
 
 interface InstrumentOpts {
 	forceWasm?: boolean;
+	stallPageTwo?: boolean;
 	/** Record console warnings into `warnings` (E6 only). */
 	collectWarnings?: boolean;
 	/** CONTROL for E6: make every FontFace fail to load, as a blocked or corrupt font would. */
@@ -132,7 +155,7 @@ async function instrument(page: Page, opts: InstrumentOpts = {}): Promise<Instru
 	// and prepend the probe: nothing else about the response changes.
 	await page.route(/pdf\.worker\.min.*\.mjs/, async (route) => {
 		const response = await route.fetch();
-		await route.fulfill({ response, body: WORKER_PROBE + (await response.text()) });
+		await route.fulfill({ response, body: WORKER_PROBE + (opts.stallPageTwo ? STALL_PAGE_TWO : '') + (await response.text()) });
 	});
 	if (opts.forceWasm) {
 		// CONTROL: flip the one option the viewer sets, in the emitted chunk.
@@ -364,6 +387,34 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 			expect(inst.badResponses).toEqual([]);
 		});
 	}
+
+	test('a stuck PDF worker closes and page three paints in a new worker', async ({ page, fixture, request }) => {
+		await page.clock.install();
+		const inst = await instrument(page, { stallPageTwo: true });
+		await openPdf(page, fixture, request, 'PDF timeout', [{ name: 'pages.pdf', bytes: buildMultiPagePdf(3) }]);
+		const first = await painted(page);
+		const worker = page.workers().find((w) => w.url().includes('pdf.worker.min'))!;
+		let closed = false;
+		worker.on('close', () => (closed = true));
+		const stalled = worker.waitForEvent('console', (m) => m.text() === 'PDF page two stalled');
+		const next = page.getByRole('button', { name: 'Next page' });
+		await next.click();
+		await stalled;
+		await page.clock.fastForward(30_000);
+		const alert = page.locator(`${ARM} [role="alert"]`);
+		await expect(alert).toHaveText("This page couldn't be drawn.");
+		await page.clock.fastForward(1000);
+		await expect.poll(() => closed).toBe(true);
+		await expect.poll(() => inst.workerUrls.filter((url) => url === worker.url())).toHaveLength(2);
+		await next.click();
+		await expect(page.locator(STATUS)).toHaveText('Page 3 of 3');
+		// getImageData requires a nonzero canvas after the timeout reset.
+		await expect(page.locator(CANVAS)).toBeVisible();
+		expect((await painted(page)).meanRed).toBeGreaterThan(first.meanRed + 100);
+		await expect(alert).toHaveCount(0);
+		expect(await allViolations(page, inst)).toEqual([]);
+		expect(inst.errors).toEqual([]);
+	});
 
 	test('F2: a PDF declaring an image over maxImageSize still draws the page, without the image', async ({ page, fixture, request }) => {
 		const inst = await instrument(page);
