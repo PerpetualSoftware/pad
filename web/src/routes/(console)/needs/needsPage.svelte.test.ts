@@ -19,6 +19,7 @@ const calls = vi.hoisted(() => [] as string[]);
 
 vi.mock('$lib/api/client', () => ({
 	api: {
+		comments: { list: vi.fn(async () => []) },
 		needs: {
 			list: (p: unknown) => list(p),
 			snooze: (ws: string, ref: string, body: unknown) => snooze(ws, ref, body),
@@ -1720,4 +1721,31 @@ describe('needs page: a group shows and loads its own rows (TASK-4692)', () => {
 			expect(document.activeElement).toBe(btn('Show 2 more'));
 		});
 	});
+});
+
+it('keeps independent context through a quiet refresh and drops it when a row leaves', async () => {
+	const rows = () => [row('one', 'TASK-1'), row('two', 'TASK-1')];
+	itemGet.mockImplementation(async ws => ({ content: `Opening from ${ws}` }));
+	await mountWith(resp(rows()));
+	const toggles = () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-controls][aria-expanded]')];
+	expect(toggles()).toHaveLength(2);
+	const [one, two] = toggles();
+	expect(one.getAttribute('aria-controls')).not.toBe(two.getAttribute('aria-controls'));
+	await click(one);
+	await click(two);
+	async function refresh(next: ReturnType<typeof rows>) {
+		list.mockResolvedValue(resp(next));
+		homeHint.fn?.();
+		await settle();
+	}
+	await refresh(rows());
+	expect(host).toHaveTextContent('Opening from one');
+	expect(host).toHaveTextContent('Opening from two');
+	expect(itemGet).toHaveBeenCalledTimes(2);
+	await refresh(rows().slice(1));
+	await refresh(rows());
+	expect(host).not.toHaveTextContent('Opening from one');
+	expect(host).toHaveTextContent('Opening from two');
+	expect(snooze).not.toHaveBeenCalled();
+	expect(notMine).not.toHaveBeenCalled();
 });

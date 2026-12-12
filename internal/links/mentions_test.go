@@ -76,38 +76,44 @@ func TestParseMentions(t *testing.T) {
 	}
 }
 
-// assertMentionsLinear times ExtractMentions on body(n) and body(4n), best of
-// five each, and fails if 4x the input costs 8x the time or more: about 4x
-// when linear, about 16x when quadratic. A slow runner (-race, a loaded box)
-// slows both sizes alike, so the ratio does not depend on its speed, which a
-// 3 s absolute bound did (BUG-3995). The one absolute check is a 30 s per-run
-// backstop, about 16x the slowest linear run measured (-race, 4n): it caps how
-// long a regressed scan runs before failing, at a few minutes for the test.
-func assertMentionsLinear(t *testing.T, n int, body func(int) string, regression string) {
+// assertLinear times scan on body(n) and body(4n), best of five each, and fails
+// if 4x the input costs 8x the time or more: about 4x when linear, about 16x
+// when quadratic. A slow runner (-race, a loaded box) slows both sizes alike,
+// so the ratio does not depend on its speed, which a 3 s absolute bound did
+// (BUG-3995). The two sizes take turns, so a burst of load cannot cover every
+// run of one size and none of the other (BUG-4159). The one absolute check is a
+// 30 s per-run backstop, about 16x the slowest linear run measured (-race, 4n):
+// it caps how long a regressed scan runs before failing, at a few minutes for
+// the test.
+func assertLinear(t *testing.T, n int, body func(int) string, scan func(string), regression string) {
 	t.Helper()
-	timeIt := func(n int) time.Duration {
-		b := body(n)
-		best := time.Duration(0)
-		for i := 0; i < 5; i++ {
+	sizes := [2]int{n, 4 * n}
+	bodies := [2]string{body(n), body(4 * n)}
+	var best [2]time.Duration
+	for i := 0; i < 5; i++ {
+		for k, b := range bodies {
 			runtime.GC() // a collection left over from the last run is not this run's cost
 			start := time.Now()
-			ExtractMentions(b)
+			scan(b)
 			d := time.Since(start)
 			if d > 30*time.Second {
-				t.Fatalf("n=%d: one run took %v; %s", n, d, regression)
+				t.Fatalf("n=%d: one run took %v; %s", sizes[k], d, regression)
 			}
-			if best == 0 || d < best {
-				best = d
+			if i == 0 || d < best[k] {
+				best[k] = d
 			}
 		}
-		return best
 	}
-	small, large := timeIt(n), timeIt(4*n)
-	ratio := float64(large) / float64(small)
-	t.Logf("n=%d: %v; n=%d: %v; ratio %.1f", n, small, 4*n, large, ratio)
+	ratio := float64(best[1]) / float64(best[0])
+	t.Logf("n=%d: %v; n=%d: %v; ratio %.1f", sizes[0], best[0], sizes[1], best[1], ratio)
 	if ratio >= 8 {
-		t.Fatalf("4x the input took %.1fx the time (%v -> %v); %s", ratio, small, large, regression)
+		t.Fatalf("4x the input took %.1fx the time (%v -> %v); %s", ratio, best[0], best[1], regression)
 	}
+}
+
+func assertMentionsLinear(t *testing.T, n int, body func(int) string, regression string) {
+	t.Helper()
+	assertLinear(t, n, body, func(b string) { ExtractMentions(b) }, regression)
 }
 
 // ExtractMentions stays linear in the body: a backward scan per "@" made

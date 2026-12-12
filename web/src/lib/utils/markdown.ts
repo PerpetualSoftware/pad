@@ -476,6 +476,8 @@ function escapeHtml(s: string): string {
  * @param attachmentImageVariant - Thumbnail variant for inline image
  *   embeds. Defaults to `thumb-md` (1024px); comments pass `thumb-sm`
  *   (256px) so pasted screenshots render as compact thumbnails.
+ * @param resolveMissingRefs - Outside a workspace, use the server resolver
+ *   for refs absent from the preview's partial item list.
  */
 export function renderMarkdown(
 	content: string,
@@ -484,7 +486,8 @@ export function renderMarkdown(
 	username?: string,
 	visibleCollectionSlugs?: Set<string>,
 	attachmentResolver?: AttachmentResolver,
-	attachmentImageVariant: 'thumb-sm' | 'thumb-md' = 'thumb-md'
+	attachmentImageVariant: 'thumb-sm' | 'thumb-md' = 'thumb-md',
+	resolveMissingRefs = false
 ): string {
 	// Body may contain backslash-escaped chars (`\]`, `\\`, `\|`) — the SAME
 	// pattern object as wikiLinksToMarkdown, so the two renderers cannot drift
@@ -496,6 +499,12 @@ export function renderMarkdown(
 		// only when both the slug AND the right-hand side match their expected
 		// shapes — otherwise the body falls through to legacy [[Title]] handling.
 		const xw = parseCrossWorkspaceBody(body);
+		if (resolveMissingRefs && (!xw || xw.workspace === workspaceSlug)) {
+			const local = xw ?? parseCrossWorkspaceBody(`${workspaceSlug}::${body}`);
+			if (local && !findItemByRef(items, local.ref)) {
+				return `<a href="/-/r/${local.workspace}/${local.ref}" class="doc-link" rel="external">${escapeHtml(local.display ?? local.ref)}</a>`;
+			}
+		}
 		if (xw) {
 			if (xw.workspace === workspaceSlug) {
 				// Same-workspace cross-ws form: behave identically to [[REF]],
