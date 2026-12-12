@@ -1877,10 +1877,10 @@ func (u *ItemUpdate) UnmarshalJSON(data []byte) error {
 // canonical JSON-encoded string. Acceptable inbound shapes:
 //
 //   - absent / empty / null → nil (caller leaves the field unchanged)
-//   - JSON-encoded string whose INNER content is either empty (the
-//     legacy empty-string sentinel handled downstream by store-layer
-//     coercion) OR a JSON value whose shape matches expectedStart
-//     ('{' or '[')
+//   - JSON-encoded string whose INNER content is either empty or only
+//     whitespace (both returned as "", the legacy empty-string sentinel
+//     handled downstream by store-layer coercion) OR a JSON value whose
+//     shape matches expectedStart ('{' or '[')
 //   - JSON object or array (matching expectedStart '{' or '[') → re-
 //     marshal to string
 //
@@ -1912,10 +1912,13 @@ func flexJSONToString(raw json.RawMessage, expectedStart byte, errInvalid error)
 		}
 		// Empty inner string is the empty-string sentinel; store-layer
 		// coercion handles it (IDEA-1486). Don't reject here so callers
-		// retain the legacy "" → default normalization shape.
+		// retain the legacy "" → default normalization shape. Whitespace
+		// only is the same sentinel, returned as "": the coercion compares
+		// with "", so the raw text would be stored as invalid JSON (BUG-3992).
 		innerTrimmed := bytes.TrimSpace([]byte(s))
 		if len(innerTrimmed) == 0 {
-			return &s, nil
+			empty := ""
+			return &empty, nil
 		}
 		if innerTrimmed[0] != expectedStart {
 			return nil, errInvalid
