@@ -937,17 +937,10 @@ func serveCmd() *cobra.Command {
 				slog.Error("decision provider misconfigured; decisions are OFF", "error", derr)
 			}
 
-			// Workspace hard-purge sweeper (TASK-1966). Periodic sweep
-			// that hard-deletes workspaces soft-deleted more than 30 days
-			// ago — cascading every child row and reclaiming attachment
-			// blobs — to honor the /privacy 30-day GDPR erasure SLA.
-			// DeleteAccountAtomic / DeleteWorkspace only soft-delete
-			// (workspaces.deleted_at); nothing else ever expunges them.
-			// Defaults: 24h interval, 30-day retention — both override-
-			// able via env (PAD_WORKSPACE_PURGE_INTERVAL=1m /
-			// PAD_WORKSPACE_PURGE_RETENTION=1s for tests/CI). Must run
-			// AFTER the attachment registry is wired (above) so blob
-			// reclamation has a backend.
+			// By default, sweep every 24h for workspaces deleted more
+			// than 28 days ago to meet the 30-day privacy promise.
+			// Start after wiring the attachment registry so the purge
+			// can reclaim workspace blobs.
 			wsPurgeInterval := parseDurationEnv("PAD_WORKSPACE_PURGE_INTERVAL", 0)
 			wsPurgeRetention := parseDurationEnv("PAD_WORKSPACE_PURGE_RETENTION", 0)
 			if wsPurgeInterval != 0 || wsPurgeRetention != 0 {

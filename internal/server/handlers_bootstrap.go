@@ -1215,7 +1215,7 @@ type BootstrapAccount struct {
 
 // bootstrapAccountFor is the account block for user, or nil when user is not
 // an unclaimed account. The directive names the date, the purge window
-// (purgeWindow, e.g. "30 days") and how to get a fresh claim link to show
+// (purgeWindow, e.g. "28 days") and how to get a fresh claim link to show
 // the human; the signup's link is held only as a hash, so the bootstrap
 // cannot repeat it.
 func bootstrapAccountFor(user *models.User, purgeWindow string) *BootstrapAccount {

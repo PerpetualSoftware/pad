@@ -923,7 +923,7 @@ func TestEmptyScopeSeesNothing(t *testing.T) {
 // TestSoftDeletedWorkspacesDoNotFire — the only defect
 // in this unit whose consequence leaves the process.
 //
-// Workspace soft-delete deliberately keeps items for the 30-day restore
+// Workspace soft-delete deliberately keeps items for the 28-day restore
 // window, so a filter on the ITEM's deleted_at finds nothing wrong and the
 // tick kept going — emitting outbound webhook events for a workspace whose
 // owner had deleted it, possibly while deleting their account.

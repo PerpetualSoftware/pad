@@ -9,9 +9,8 @@ import (
 )
 
 // BUG-3339: a share link must stop resolving the moment its workspace is
-// soft-deleted. DeleteWorkspace only sets deleted_at (the purge runs 30 days
-// later), and the token lookup never checked the workspace, so a link kept
-// serving the deleted workspace's content for the whole restore window.
+// soft-deleted. DeleteWorkspace only sets deleted_at, so the token lookup
+// must check the workspace throughout the restore window.
 func TestBUG3339_ShareLinkStopsResolvingWhenWorkspaceDeleted(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)

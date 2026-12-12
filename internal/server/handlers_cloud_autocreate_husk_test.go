@@ -28,7 +28,7 @@ import (
 //
 // The ABSENT arm soft-deleted only. ListDeletedWorkspaces is scoped by
 // workspaces.owner_id, not by membership, so the husk sat in the user's
-// deleted-workspaces list for 30 days, and restoring it returned a workspace
+// deleted-workspaces list for 28 days, and restoring it returned a workspace
 // with no member row: after the restore the owner got 403 on every read AND on
 // the delete (measured on the trail). removeUnusableWorkspace — the guarded
 // soft-delete-plus-purge BUG-2715 wrote for the other three doors — replaces
@@ -47,9 +47,8 @@ import (
 
 var errSimSeedFailure = errors.New("simulated template seed failure")
 
-// restorableHusks is the question the console asks: what would this user see
-// under "Deleted workspaces"? cutoff mirrors the purge retention the handler
-// derives.
+// restorableHusks checks for leftover workspaces using a cutoff wider
+// than the default restore window.
 func restorableHusks(t *testing.T, srv *Server, ownerID string) []models.Workspace {
 	t.Helper()
 	rows, err := srv.store.ListDeletedWorkspaces(ownerID, time.Now().UTC().Add(-30*24*time.Hour))

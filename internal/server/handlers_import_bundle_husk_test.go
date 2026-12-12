@@ -25,7 +25,7 @@ import (
 // door. ListDeletedWorkspaces is scoped by owner_id, not membership, and
 // ImportWorkspace writes no member row (the owner row lands only after
 // success), so the rejected import sat in the importer's deleted-workspaces
-// list for 30 days and restoring it returned a workspace the importer could
+// list for 28 days and restoring it returned a workspace the importer could
 // neither read nor delete (measured on the trail: 403 on both, for a member;
 // an admin reaches it through the admin bypass).
 //

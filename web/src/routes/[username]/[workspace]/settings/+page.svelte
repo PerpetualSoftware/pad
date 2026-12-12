@@ -1036,7 +1036,7 @@
 			// Longer duration + inline Undo so the user has time to reverse a
 			// mistaken delete. The toast store is global, so this survives the
 			// post-delete redirect to /. Undo restores the soft-deleted
-			// workspace (still inside its 30-day purge window).
+			// workspace (still inside its 28-day purge window).
 			toastStore.show(`Workspace "${deletedName}" deleted`, 'success', 12000, undefined, {
 				label: 'Undo',
 				onAction: () => {
@@ -1628,7 +1628,7 @@
 						<div class="danger-row">
 							<div class="danger-info">
 								<strong>Delete this workspace</strong>
-								<p>This immediately hides the workspace and everything in it — collections, items, documents, and attachments — and permanently deletes it 30 days later. You can restore it any time within those 30 days — from the Undo prompt right after deleting, the workspace switcher's Recently deleted section, or the Deleted workspaces page.</p>
+								<p>This immediately hides the workspace and everything in it — collections, items, documents, and attachments — and permanently deletes it 28 days later. You can restore it any time within those 28 days — from the Undo prompt right after deleting, the workspace switcher's Recently deleted section, or the Deleted workspaces page.</p>
 							</div>
 							<Button variant="danger" onclick={() => confirmDelete = true}>
 								Delete workspace
@@ -1636,7 +1636,7 @@
 						</div>
 					{:else}
 						<div class="danger-confirm">
-							<p class="danger-warning">This will delete <strong>{wsName}</strong> and all its contents. It becomes inaccessible immediately and is permanently erased after 30 days. To confirm, type the workspace slug below:</p>
+							<p class="danger-warning">This will delete <strong>{wsName}</strong> and all its contents. It becomes inaccessible immediately and is permanently erased after 28 days. To confirm, type the workspace slug below:</p>
 							<div class="danger-input-row">
 								<code class="slug-hint">{wsSlug}</code>
 								<input aria-label="Workspace slug, to confirm deletion"

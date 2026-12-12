@@ -15,10 +15,9 @@ import (
 // (DeleteWorkspace) both only SOFT-delete a workspace — they stamp
 // workspaces.deleted_at and leave every item/comment/attachment/etc.
 // row in place. The published /privacy policy promises owned workspaces
-// are removed from live systems within 30 days, so a scheduled sweeper
-// (internal/server/workspace_purge.go) hard-deletes soft-deleted
-// workspaces past that window. These are the store-layer primitives it
-// drives:
+// are removed from live systems within 30 days. By default, the daily
+// sweeper uses these operations to purge workspaces deleted more than
+// 28 days ago.
 //
 //   - ListPurgeableWorkspaces — the eligibility query (soft-deleted +
 //     older than the cutoff). Purely additive; touches no live rows.

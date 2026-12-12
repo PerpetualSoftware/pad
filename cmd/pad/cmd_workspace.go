@@ -403,7 +403,7 @@ func workspaceRenameCmd() *cobra.Command {
 }
 
 // workspaceRestoreCmd un-soft-deletes a workspace by slug, provided it is
-// still inside the 30-day restore window (owner-only server-side).
+// still inside the restore window (28 days by default, owner-only server-side).
 func workspaceRestoreCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "restore <slug>",

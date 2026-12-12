@@ -424,7 +424,7 @@ func TestAgentClaim_ClaimLinkRotation(t *testing.T) {
 		Directive string
 	}
 	parseJSON(t, rr, &out)
-	if !strings.Contains(out.Directive, out.Claim.URL) || !strings.Contains(out.Directive, "purged 30 days later") {
+	if !strings.Contains(out.Directive, out.Claim.URL) || !strings.Contains(out.Directive, "purged 28 days later") {
 		t.Errorf("directive %q", out.Directive)
 	}
 	parts := strings.Split(out.Claim.URL, "/")

@@ -4,12 +4,70 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/attachments"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
+
+func TestWorkspacePurgeDefaultSchedule(t *testing.T) {
+	if elapsed := workspacePurgeRetention + 2*defaultWorkspacePurgeInterval; elapsed > workspacePurgePromise {
+		t.Errorf("retention plus two sweep intervals is %v, exceeds %v", elapsed, workspacePurgePromise)
+	}
+}
+
+func TestWorkspacePurgeDefaultRestoreWindow(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	srv.SetAttachments(attachments.NewRegistry(), 0)
+	token, _, expired := setupOwnedDeletedWorkspace(t, srv)
+	rr := createWorkspaceAs(t, srv, token, "Recoverable")
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create workspace: got %d, want 201", rr.Code)
+	}
+	var recent models.Workspace
+	parseJSON(t, rr, &recent)
+
+	now := time.Now().UTC()
+	deletedAt := now.Add(-27 * 24 * time.Hour)
+	softDeleteWorkspaceAt(t, srv, expired.ID, now.Add(-28*24*time.Hour-time.Hour))
+	softDeleteWorkspaceAt(t, srv, recent.ID, deletedAt)
+
+	rr = doRequestWithCookie(srv, "GET", "/api/v1/workspaces/deleted", nil, token)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("deleted list: got %d, want 200", rr.Code)
+	}
+	var deleted []deletedWorkspaceEntry
+	parseJSON(t, rr, &deleted)
+	if len(deleted) != 1 || deleted[0].ID != recent.ID {
+		t.Errorf("expected only the 27-day-old deletion, got %d entries", len(deleted))
+	} else {
+		want := deletedAt.Add(28 * 24 * time.Hour).Format(time.RFC3339)
+		if deleted[0].DaysLeft != 1 || deleted[0].PurgeAt != want {
+			t.Errorf("days_left=%d purge_at=%s, want 1 and %s", deleted[0].DaysLeft, deleted[0].PurgeAt, want)
+		}
+	}
+
+	rr = doRequestWithCookie(srv, "POST", "/api/v1/workspaces/"+expired.Slug+"/restore", nil, token)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("expired restore: got %d, want 404", rr.Code)
+	}
+
+	srv.runWorkspacePurgeTick(srv.effectivePurgeRetention())
+	var count int
+	if err := srv.store.DB().QueryRow("SELECT COUNT(*) FROM workspaces WHERE id = ?", expired.ID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Error("expired workspace still present after sweep")
+	}
+	rr = doRequestWithCookie(srv, "POST", "/api/v1/workspaces/"+recent.Slug+"/restore", nil, token)
+	if rr.Code != http.StatusOK {
+		t.Errorf("recent restore after sweep: got %d, want 200", rr.Code)
+	}
+}
 
 // deleteControlledStore is a minimal AttachmentStore whose Delete result
 // is scriptable, so a test can force a backend failure (transient FS/S3

@@ -487,11 +487,8 @@ type Server struct {
 	// stopTokenReaper.
 	tokenReaper tokenReaperConfig
 
-	// workspacePurge holds the periodic-sweep config + lifecycle for the
-	// soft-deleted-workspace hard-purge sweeper (TASK-1966 — the 30-day
-	// GDPR erasure SLA). Mirrors orphanGC. Configured via
-	// SetWorkspacePurgeConfig + started via StartWorkspacePurgeSweeper;
-	// Stop() signals the loop via stopWorkspacePurgeSweeper.
+	// workspacePurge tracks the sweep that purges soft-deleted workspaces
+	// after 28 days by default to meet the 30-day privacy promise.
 	workspacePurge workspacePurgeConfig
 
 	// outboxDrain holds the periodic config + lifecycle for the SPEC-3 event

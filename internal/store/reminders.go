@@ -410,7 +410,7 @@ func (s *Store) dueReminderCandidates(nowTS string, limit int) ([]string, error)
 	// slot, while the reminders themselves are kept, so restoring the item
 	// restores its reminder with it.
 	// THE WORKSPACE IS CHECKED TOO, not only the item.
-	// Workspace soft-delete deliberately leaves items in place for the 30-day
+	// Workspace soft-delete deliberately leaves items in place for the 28-day
 	// restore window, so a workspace-level filter on the ITEM finds nothing
 	// wrong — and the tick kept firing, emitting outbound webhook events for a
 	// workspace whose owner had deleted it, possibly as part of deleting their
