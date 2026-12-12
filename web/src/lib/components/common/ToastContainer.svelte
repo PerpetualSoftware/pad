@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
 	import { toastStore } from '$lib/stores/toast.svelte';
@@ -57,8 +58,8 @@
 		class="toast toast-{toast.type}"
 		class:clickable={!!toast.link}
 		data-toast-id={toast.id}
-		in:fly={{ x: 80, duration: 250, opacity: 1 }}
-		out:fade={{ duration: 150 }}
+		in:fly={{ x: 80, duration: prefersReducedMotion.current ? 0 : 250, opacity: 1 }}
+		out:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }}
 		onclick={() => handleClick(toast)}
 		onmouseenter={() => toastStore.pause(toast.id)}
 		onmouseleave={() => toastStore.resume(toast.id)}

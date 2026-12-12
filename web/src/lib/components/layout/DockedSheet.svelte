@@ -11,6 +11,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
@@ -277,7 +278,7 @@
 		style:height={fit ? `${fit.height}px` : undefined}
 		style:bottom={fit ? 'auto' : undefined}
 		onclick={onclose}
-		transition:fade={{ duration: 160 }}
+		transition:fade={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 	></div>
 	<div
 		bind:this={panelEl}
@@ -291,7 +292,7 @@
 		style:bottom={fit ? 'auto' : undefined}
 		style:transform={dragY ? `translateY(${dragY}px)` : undefined}
 		style:transition={dragging ? 'none' : undefined}
-		transition:fly={{ y: 360, duration: 240, easing: cubicOut }}
+		transition:fly={{ y: 360, duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}
 	>
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div

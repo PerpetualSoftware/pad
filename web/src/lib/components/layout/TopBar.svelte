@@ -1000,7 +1000,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.workspace-tab {
-			transition: background 0.15s;
+			transition: background 0.15s !important;
 		}
 		.workspace-tab.opening,
 		.workspace-tab.closing {
