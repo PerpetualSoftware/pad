@@ -74,7 +74,7 @@ func seedStoredRow(t *testing.T, srv *Server, wsID, itemID, mime, filename strin
 		ContentHash: hash,
 		MimeType:    mime,
 		SizeBytes:   int64(len(body)),
-		Filename:    filename,
+		Filename:    "legacy.bin",
 	}
 	if itemID != "" {
 		iid := itemID
@@ -90,6 +90,9 @@ func seedStoredRow(t *testing.T, srv *Server, wsID, itemID, mime, filename strin
 	}
 	if err := srv.store.CreateAttachment(att); err != nil {
 		t.Fatalf("CreateAttachment: %v", err)
+	}
+	if _, err := srv.store.DB().Exec(srv.store.D().Rebind("UPDATE attachments SET filename = ? WHERE id = ?"), filename, att.ID); err != nil {
+		t.Fatal(err)
 	}
 	return att.ID
 }

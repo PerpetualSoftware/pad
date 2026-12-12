@@ -17,10 +17,10 @@ test('a Read only key made in settings is listed as Read only and cannot write',
 		extraHTTPHeaders: { Authorization: `Bearer ${fixture.adminSessionToken}` }
 	});
 	try {
-		// Minting needs an interactive session (BUG-2890): the suite's
-		// default PAT is refused session_required. A padsess_ bearer counts
-		// as interactive and, unlike a cookie, is not bound to a User-Agent.
-		await page.context().setExtraHTTPHeaders({ Authorization: `Bearer ${fixture.adminSessionToken}` });
+		// Minting needs a session signed in within the last 10 minutes. The
+		// page context has one: the fixture signs it in for each test. The
+		// suite's adminSessionToken dates from global setup, so it is refused
+		// step_up_required once the run is older than that.
 		await page.goto('/settings/account#api-tokens');
 		const section = page.locator('#api-tokens');
 		await section.getByRole('textbox', { name: 'Token name' }).fill(name);

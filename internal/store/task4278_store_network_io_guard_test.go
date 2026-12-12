@@ -80,6 +80,8 @@ func TestStoreHasNoNonDatabaseNetworkIO(t *testing.T) {
 var storeAttachmentsAllowed = map[string]bool{
 	"DroppedFilenameRune": true, "ServedFilename": true, "FilenameSource": true,
 	"FilenameSourceUnknown": true, "ValidFilenameSource": true,
+	"NormalizeFilenameWithSource": true, "FilenameFromCaller": true,
+	"FilenameNormalised": true, "FilenameSubstituted": true,
 }
 
 func TestStoreUsesOnlyPureAttachmentsHelpers(t *testing.T) {

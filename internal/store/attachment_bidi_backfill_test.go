@@ -25,18 +25,28 @@ func TestBidiControlRunesIsTheProperty(t *testing.T) {
 
 func seedAttachmentNamed(t *testing.T, s *Store, ws *models.Workspace, filename string) *models.Attachment {
 	t.Helper()
+	return seedLegacyAttachment(t, s, ws, filename, "")
+}
+
+func seedLegacyAttachment(t *testing.T, s *Store, ws *models.Workspace, filename, source string) *models.Attachment {
+	t.Helper()
 	a := &models.Attachment{
-		WorkspaceID: ws.ID,
-		UploadedBy:  "legacy-uploader",
-		StorageKey:  "fs:" + newID(),
-		ContentHash: newID(),
-		MimeType:    "text/plain",
-		SizeBytes:   1,
-		Filename:    filename,
+		WorkspaceID:    ws.ID,
+		UploadedBy:     "legacy-uploader",
+		StorageKey:     "fs:" + newID(),
+		ContentHash:    newID(),
+		MimeType:       "text/plain",
+		SizeBytes:      1,
+		Filename:       "legacy.txt",
+		FilenameSource: source,
 	}
 	if err := s.CreateAttachment(a); err != nil {
 		t.Fatalf("CreateAttachment(%q): %v", filename, err)
 	}
+	if _, err := s.db.Exec(s.q("UPDATE attachments SET filename = ? WHERE id = ?"), filename, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.Filename = filename
 	return a
 }
 
@@ -199,13 +209,7 @@ func TestBackfillBidiAttachmentFilenamesKeepsProvenanceTrue(t *testing.T) {
 	cases := map[string]string{"caller": "normalised", "unknown": "unknown", "substituted": "substituted", "derived": "derived", "normalised": "normalised"}
 	ids := map[string]string{}
 	for from := range cases {
-		a := &models.Attachment{
-			WorkspaceID: ws.ID, UploadedBy: "u", StorageKey: "fs:" + newID(), ContentHash: newID(),
-			MimeType: "text/plain", SizeBytes: 1, Filename: "x\u202E" + from + ".txt", FilenameSource: from,
-		}
-		if err := s.CreateAttachment(a); err != nil {
-			t.Fatalf("CreateAttachment(%s): %v", from, err)
-		}
+		a := seedLegacyAttachment(t, s, ws, "x\u202E"+from+".txt", from)
 		ids[from] = a.ID
 	}
 	if _, err := s.BackfillBidiAttachmentFilenames(); err != nil {
