@@ -44,7 +44,11 @@ async function attempt(listener: Listener, series: Series, retry: number): Promi
 	if (listeners.get(listener) !== series || retry >= RETRY_DELAYS_MS.length) return;
 	const delay = RETRY_DELAYS_MS[retry];
 	series.timer = setTimeout(() => {
-		if (navigator.onLine === false) return;
+		if (navigator.onLine === false) {
+			// The next `online` is a new recovery, however soon it comes.
+			lastFired = -Infinity;
+			return;
+		}
 		void attempt(listener, series, retry + 1);
 	}, delay + random() * delay / 2);
 }

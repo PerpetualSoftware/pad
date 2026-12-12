@@ -239,4 +239,18 @@ describe('recovery follow-ups (BUG-3554)', () => {
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(retry).toHaveBeenCalledTimes(1);
 	});
+
+	it('an `online` right after a follow-up was skipped offline is a new recovery, not a duplicate', async () => {
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		const retry = vi.fn(async () => true).mockResolvedValueOnce(false);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(retry).toHaveBeenCalledTimes(1);
+		online.mockReturnValue(true);
+		await vi.advanceTimersByTimeAsync(DEDUPE_MS - 1500);
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(retry).toHaveBeenCalledTimes(2);
+	});
 });
