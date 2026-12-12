@@ -102,7 +102,7 @@ Attachment files live in `PAD_DATA_DIR/attachments` in every storage mode, Postg
 | `PAD_WORKSPACE_PURGE_INTERVAL` | `24h` | Time between workspace purge sweeps, as a Go duration. The first sweep runs at startup. Unset, zero, or negative values keep the default. Invalid durations are ignored with a warning. |
 | `PAD_WORKSPACE_PURGE_RETENTION` | `672h` (28 days) | How long a deleted workspace can be restored before it becomes eligible for permanent deletion, as a Go duration. Raising retention above 28 days can keep deleted data on live systems longer than 30 days. Unset, zero, or negative values keep the default. Invalid durations are ignored with a warning. |
 
-The grace also sets the attachment restore window: a delete can be undone (`pad attachment restore`) until the grace less 15 minutes has passed, so 30 days less 15 minutes by default, and not at all when the grace is at its 15-minute floor. The window is computed from the current setting when the restore is asked for, so lowering the grace also shortens it for deletes already made.
+The orphan GC grace also sets the attachment restore window: a delete can be undone (`pad attachment restore`) until the grace less 15 minutes has passed, so 30 days less 15 minutes by default, and not at all when the grace is at its 15-minute floor. The window is computed from the current setting when the restore is asked for, so lowering the grace also shortens it for deletes already made.
 
 ### Database
 
