@@ -381,8 +381,8 @@ func (s *Store) scheduleZoneOf(q Queryer, assignee, creator string) (*time.Locat
 
 // nextOccurrence is the first occurrence strictly after nowT-1s, so one that is
 // due this very second still counts. A floating schedule is read in view.
-func nextOccurrence(c *schedule.Compiled, view *time.Location, nowT time.Time) (schedule.Occurrence, bool, error) {
-	return c.NextAfter(nowT.Add(-time.Second), view, schedule.DefaultLimits)
+func nextOccurrence(c *schedule.Compiled, view *time.Location, nowT time.Time, limits schedule.Limits) (schedule.Occurrence, bool, error) {
+	return c.NextAfter(nowT.Add(-time.Second), view, limits)
 }
 
 const scheduleColumns = `id, workspace_id, item_id, kind, dtstart, dtend, tz, floating, rrule, rdates, exdates,
@@ -529,7 +529,7 @@ func (s *Store) createScheduleRolesOptionsAt(workspaceID, itemID string, in mode
 			return nil, err
 		}
 	}
-	occ, found, err := nextOccurrence(c, view, nowT)
+	occ, found, err := nextOccurrence(c, view, nowT, s.scheduleWriteLimits)
 	if options.AllowPastSingleOccurrence && !spec.Floating && !spec.Start.AllDay && spec.Rule == "" && len(spec.RDates) == 0 && len(spec.ExDates) == 0 {
 		loc, zoneErr := time.LoadLocation(spec.Zone)
 		if zoneErr != nil {
@@ -1033,7 +1033,7 @@ func (s *Store) updateCommitmentAt(workspaceID, itemID string, upd models.Schedu
 				return nil, err
 			}
 		}
-		occ, found, err := nextOccurrence(c, view, nowT)
+		occ, found, err := nextOccurrence(c, view, nowT, s.scheduleWriteLimits)
 		if err != nil {
 			return nil, err
 		}

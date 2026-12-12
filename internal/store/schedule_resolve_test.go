@@ -254,6 +254,10 @@ func TestCompletionAnchor(t *testing.T) {
 			created: "2026-10-29T12:00:00Z", x: "2026-11-02T09:00:00Z", done: "2026-11-02T10:17:23Z", wantAt: "2026-11-02T12:17:23Z", wantWall: "2026-11-02T12:17:23", wantAnchor: "2026-11-02T10:17:23"},
 		{name: "UNTIL passed ends it", in: models.ScheduleCreate{Kind: "check", Dtstart: "2026-11-02T09:00", Tz: "UTC", Rrule: "FREQ=WEEKLY;UNTIL=20261110T000000Z", Anchor: "completion"},
 			created: "2026-10-29T12:00:00Z", x: "2026-11-02T09:00:00Z", done: "2026-11-05T15:00:00Z"},
+		{name: "yearly past 2200", in: models.ScheduleCreate{Kind: "check", Dtstart: "2026-11-02T09:00", Tz: "UTC", Rrule: "FREQ=YEARLY;INTERVAL=200", Anchor: "completion"},
+			created: "2026-10-29T12:00:00Z", x: "2026-11-02T09:00:00Z", done: "2026-11-02T10:00:00Z"},
+		{name: "hourly past 2200", in: models.ScheduleCreate{Kind: "check", Dtstart: "2100-11-02T09:00", Tz: "UTC", Rrule: "FREQ=HOURLY;INTERVAL=1000000", Anchor: "completion"},
+			created: "2100-10-29T12:00:00Z", x: "2100-11-02T09:00:00Z", done: "2100-11-02T10:00:00Z"},
 		{name: "floating recipient zone", in: models.ScheduleCreate{Kind: "check", Dtstart: "2026-11-02T09:00", Floating: true, Rrule: "FREQ=WEEKLY", Anchor: "completion"},
 			created: "2026-10-29T12:00:00Z", x: "2026-11-02T17:00:00Z", done: "2026-11-06T03:00:00Z", floatingTZ: "America/Los_Angeles", wantWall: "2026-11-12T09:00:00"},
 	}
@@ -266,7 +270,7 @@ func TestCompletionAnchor(t *testing.T) {
 		res := f.mustResolve(t, item, ResolveInput{OccurrenceAt: rt(c.x), State: "done", Actor: "user", EndSchedule: true}, c.done)
 		got := res.Schedule
 		if c.wantAt == "" && c.wantWall == "" {
-			if got.EndedAt == nil || got.NextAt != nil || got.ReminderID != nil {
+			if got.EndedAt == nil || got.NextAt != nil || got.ReminderID != nil || got.ErrorCode != nil {
 				t.Errorf("%s: schedule not ended: %+v", c.name, got)
 			}
 			continue
@@ -339,11 +343,16 @@ func TestCompletionAnchorRuleSet(t *testing.T) {
 	if _, err := f.s.updateScheduleAt(f.ws.ID, cal.ID, models.ScheduleUpdate{Anchor: &completion}, schedNow); !errors.As(err, &fe) || fe.Field != "anchor" {
 		t.Errorf("update anchor on a BYDAY rule: %v", err)
 	}
-	plain, _ := f.mk(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-11-02T09:00", Tz: "UTC", Rrule: "FREQ=WEEKLY", Anchor: "completion"}, "2026-10-29T12:00:00Z")
+	plain, sc := f.mk(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-11-02T09:00", Tz: "UTC", Rrule: "FREQ=WEEKLY", Anchor: "completion"}, "2026-10-29T12:00:00Z")
 	rule := "FREQ=WEEKLY;BYDAY=MO,TH"
 	fe = nil
 	if _, err := f.s.updateScheduleAt(f.ws.ID, plain.ID, models.ScheduleUpdate{Rrule: &rule}, schedNow); !errors.As(err, &fe) || fe.Field != "anchor" {
 		t.Errorf("update rule on a completion schedule: %v", err)
+	}
+	// Naming even the current zone revalidates the stored completion rule.
+	f.seedRule(t, sc.ID, rule)
+	if _, err := f.s.updateScheduleAt(f.ws.ID, plain.ID, models.ScheduleUpdate{Tz: sc.Tz}, schedNow); !errors.As(err, &fe) || fe.Field != "anchor" || fe.Code != "combination" {
+		t.Errorf("unchanged tz on a completion schedule with BYDAY: %v, want anchor/combination", err)
 	}
 	// A non-timing edit never trips the rule.
 	lead := 5
