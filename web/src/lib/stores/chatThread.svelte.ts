@@ -22,17 +22,17 @@
 // newestSeq, mark-read, the divider and loadNewer's cursor ignore it. Send and
 // delete POSTs stay concurrent; only their apply is queued.
 //
-// REFRESH (R1, ruling 4cf4d4b9). Rows newer than the window's newest are
-// fetched ANCHORED AT THE NEWEST end: after_seq = newest, ASC, at most
-// REFRESH_MAX_PAGES pages (1,000 rows), then hasNewer is set. Then tombstones:
-// one DESC newest-200 page merged only inside the window's [oldest, newest].
-// With `hasNewer` already true step 1 is skipped and step 2 is an ASC page from
-// the window's oldest row. At most one refresh is queued. A refresh never merges
-// while a send is in flight (the committed row would show beside its bubble;
-// op_key is not echoed): it sets #refreshDeferred and each send settle runs one.
-// RESIDUAL, disclosed: a retraction of a row older than the newest 200 shows on
-// reopen, not live. Known (N4): a send that times out AFTER the server committed
-// it shows the row beside the failed bubble after a refresh, until Retry.
+// REFRESH. Without a gap, step 1 fetches up to REFRESH_MAX_PAGES pages after
+// the window's newest row. Step 2 checks the newest 200 rows for retractions.
+// With hasNewer already true, refresh skips step 1. Step 2 pages forward from
+// the window's oldest row through its newest, up to REFRESH_MAX_PAGES pages.
+// Step 2 only merges rows inside the window. At most one refresh is queued.
+// A refresh waits for sends to settle because list responses omit op_key and
+// a committed row could appear beside its pending bubble.
+// RESIDUAL. A retraction may only show on reopen if the row is older than the
+// newest 200 without a gap or past the page limit with a gap. If a send times
+// out after the server commits it, a refresh shows the row beside the failed
+// bubble until Retry.
 //
 // REFS (TASK-4044 3c, ruling 687eb810). `refs` collects the verdicts every page and
 // every send response carried, so the body renderer can link them. Refs past the
@@ -378,12 +378,17 @@ export class ChatThread {
 			if (this.messages.length > 0) {
 				const lo = this.messages[0].seq;
 				const hi = this.newestSeq;
-				const page = gap
-					? await this.#list(n, { after_seq: lo - 1, limit: THREAD_MAX_PAGE }, current)
-					: await this.#list(n, { limit: THREAD_MAX_PAGE }, current);
-				if (!current() || this.#held()) return;
-				this.#win.merge(page.messages.filter((m) => m.seq >= lo && m.seq <= hi));
-				this.#publish(this.#lastSeq);
+				let cursor = lo - 1;
+				for (let pages = 0; pages < REFRESH_MAX_PAGES; pages++) {
+					const page = gap
+						? await this.#list(n, { after_seq: cursor, limit: THREAD_MAX_PAGE }, current)
+						: await this.#list(n, { limit: THREAD_MAX_PAGE }, current);
+					if (!current() || this.#held()) return;
+					this.#win.merge(page.messages.filter((m) => m.seq >= lo && m.seq <= hi));
+					this.#publish(this.#lastSeq);
+					if (!gap || page.messages.length === 0 || page.newest_seq >= hi || !page.has_more) break;
+					cursor = page.newest_seq;
+				}
 			}
 			this.tryMarkRead();
 		} catch {
@@ -442,17 +447,19 @@ export class ChatThread {
 	}
 
 	/**
-	 * Place a confirmed own row (queued). Contiguous with the end: resolve. Past it,
-	 * with another send in flight: detach, fetching nothing (a page could carry its
-	 * committed row beside its bubble). With hasNewer true: move the window to the
-	 * newest page (ruling b3dd1e54; a row older than it is history). Else #fill.
+	 * A replay already in the window resolves in place so the reader keeps their
+	 * position. Prefer a held row because it may already be a tombstone.
+	 * If placement needs a fetch, detach while another send is in flight to avoid
+	 * showing its row beside its bubble. Otherwise move to the newest page when
+	 * hasNewer is true or fill the missing rows before the answer.
 	 */
 	async #applyOwn(n: number, opKey: string, answer: ChatMessage, current: () => boolean): Promise<void> {
 		const win = this.#win;
-		const sent = [...win.messages, ...this.detached].find((m) => m.seq === answer.seq) ?? answer; // a held row (maybe a tombstone) beats a replayed answer (I5)
+		const inWindow = win.messages.find((m) => m.seq === answer.seq);
+		const sent = inWindow ?? this.detached.find((m) => m.seq === answer.seq) ?? answer;
 		const others = () => win.pending.some((p) => p.status === 'sending' && p.op_key !== opKey);
 		let at: 'resolve' | 'moved' | 'detach' = 'resolve';
-		if (this.hasNewer || sent.seq > this.newestSeq + 1) {
+		if (!inWindow && (this.hasNewer || sent.seq > this.newestSeq + 1)) {
 			at = 'detach';
 			if (!others() && this.hasNewer) {
 				let rows: ChatMessage[] | null = null;
