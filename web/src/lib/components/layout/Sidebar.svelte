@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import QuickCaptureSheet from './QuickCaptureSheet.svelte';
@@ -91,6 +91,19 @@
 	let touchCurrentX = $state(0);
 	let isSwiping = $state(false);
 	let sidebarEl = $state<HTMLElement>();
+
+	// Check focus before inert takes it away. The desktop opener mounts
+	// on collapse. Workspace phones have no hamburger, so use main there.
+	$effect.pre(() => {
+		if (uiStore.sidebarOpen || !sidebarEl?.contains(document.activeElement)) return;
+		const focused = document.activeElement;
+		void tick().then(() => {
+			if (uiStore.sidebarOpen || coveredPage.active) return;
+			if (document.activeElement !== focused && document.activeElement !== document.body) return;
+			const opener = document.querySelector<HTMLElement>('.sidebar-expand-btn, .mobile-hamburger');
+			(opener ?? document.getElementById('main-content'))?.focus({ preventScroll: true });
+		});
+	});
 
 	const swipeThreshold = 80;
 
@@ -563,9 +576,8 @@
 	translateX; desktop width:0). `pointer-events:none` (see .sidebar.collapsed)
 	blocks the mouse but leaves the nav in the a11y tree + tab order — an SR
 	virtual cursor / Tab reaches off-screen links. `inert` removes it from both,
-	matching the same collapsed condition. Safe: the re-open control lives in
-	TopBar (outside the aside), so this never traps the user; swipe-to-open is a
-	window handler, not on the aside.
+	matching the same collapsed condition. The desktop expand button and
+	mobile hamburger live outside the aside. Swipe-to-open runs on window.
 -->
 <aside
 	class="sidebar"
@@ -596,6 +608,7 @@
 					href="{wsPrefix}"
 					class="nav-item dashboard"
 					class:active={isDashboardPage}
+					aria-current={isDashboardPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📊</span>
@@ -605,6 +618,7 @@
 					href="{wsPrefix}/insights"
 					class="nav-item"
 					class:active={isInsightsPage}
+					aria-current={isInsightsPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📈</span>
@@ -614,6 +628,7 @@
 					href="{wsPrefix}/graph"
 					class="nav-item"
 					class:active={isGraphPage}
+					aria-current={isGraphPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🕸</span>
@@ -623,6 +638,7 @@
 					href="{wsPrefix}/roles"
 					class="nav-item"
 					class:active={isRolesPage}
+					aria-current={isRolesPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🎭</span>
@@ -632,6 +648,7 @@
 					href="{wsPrefix}/activity"
 					class="nav-item"
 					class:active={isActivityPage}
+					aria-current={isActivityPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📋</span>
@@ -641,6 +658,7 @@
 					href="{wsPrefix}/starred"
 					class="nav-item"
 					class:active={isStarredPage}
+					aria-current={isStarredPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">⭐</span>
@@ -650,6 +668,7 @@
 					href="{wsPrefix}/tags"
 					class="nav-item"
 					class:active={isTagsPage}
+					aria-current={isTagsPage ? 'page' : undefined}
 					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🏷</span>
@@ -667,6 +686,7 @@
 						href="/messages"
 						class="nav-item"
 						class:active={isMessagesPage}
+						aria-current={isMessagesPage ? 'page' : undefined}
 						aria-label={chatStore.unreadTotal > 0 ? `Chat, ${chatStore.unreadTotal} unread` : 'Chat'}
 						onclick={(e) => {
 							uiStore.onNavigate();
@@ -723,6 +743,7 @@
 								href="{wsPrefix}/{collection.slug}"
 								class="nav-item draggable"
 								class:active={activeCollectionSlug === collection.slug}
+								aria-current={activeCollectionSlug === collection.slug ? 'page' : undefined}
 								onclick={() => uiStore.onNavigate()}
 							>
 								<!-- Reorder is owner-only on the server; a guest never has it (BUG-3254). -->
@@ -758,6 +779,7 @@
 							href="{wsPrefix}/{collection.slug}"
 							class="nav-item"
 							class:active={activeCollectionSlug === collection.slug}
+							aria-current={activeCollectionSlug === collection.slug ? 'page' : undefined}
 							onclick={() => uiStore.onNavigate()}
 						>
 							<span class="nav-icon">{collection.icon}</span>
@@ -776,6 +798,7 @@
 							href="{wsPrefix}/library"
 							class="nav-item"
 							class:active={activeKey === 'library'}
+							aria-current={activeKey === 'library' ? 'page' : undefined}
 							onclick={() => uiStore.onNavigate()}
 						>
 							<span class="nav-icon">📚</span>

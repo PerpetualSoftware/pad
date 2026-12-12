@@ -55,6 +55,7 @@ vi.mock('$app/navigation', () => ({
 	replaceState: vi.fn(),
 }));
 
+import { uiStore } from '$lib/stores/ui.svelte';
 import Layout from './+layout.svelte';
 import PhoneShellRoutes from '../test/PhoneShellRoutes.svelte';
 import { authStore } from '$lib/stores/auth.svelte';
@@ -288,4 +289,74 @@ describe('phone workspace actions from You pages', () => {
   await settle();
   expect(document.querySelector('input[placeholder*="Search"]')).not.toBeNull();
  });
+});
+
+describe('shell keyboard navigation', () => {
+	afterEach(() => {
+		uiStore.openSidebar();
+		uiStore.openTopbar();
+	});
+
+	it.each([true, false])('skips to main without navigating (mobile %s)', async mobile => {
+		vp.mobile = mobile;
+		if (!mobile) setWidth(1600);
+		await mountAt('/');
+		const skip = screen.getByRole('link', { name: 'Skip to content' });
+		expect(document.querySelector('a[href], button, input, [tabindex="0"]')).toBe(skip);
+		const main = screen.getByRole('main');
+		expect(skip.getAttribute('href')).toBe(`#${main.id}`);
+		expect(main).toHaveAttribute('tabindex', '-1');
+		const { href } = window.location;
+		const { length } = history;
+		skip.focus();
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+		skip.dispatchEvent(click);
+		await settle();
+		expect(click.defaultPrevented).toBe(true);
+		expect(main).toHaveFocus();
+		expect(window.location.href).toBe(href);
+		expect(history.length).toBe(length);
+	});
+
+	it('disables skipping while Chat covers the page', async () => {
+		await mountAt('/');
+		const skip = screen.getByRole('link', { name: 'Skip to content' });
+		openChat();
+		await settle();
+		const main = document.querySelector('main')!;
+		expect(inertAncestor(main)).toBeTruthy();
+		expect(!skip.isConnected || inertAncestor(skip)).toBeTruthy();
+		skip.click();
+		await settle();
+		expect(main).not.toHaveFocus();
+	});
+
+	function shortcut() {
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', metaKey: true, cancelable: true }));
+	}
+
+	it.each(['button', 'shortcut', 'outside'])('keeps focus when the desktop sidebar closes via %s', async via => {
+		vp.mobile = false;
+		setWidth(1600);
+		uiStore.openSidebar();
+		await mountAt('/');
+		const control = via === 'outside' ? document.querySelector<HTMLElement>('[data-testid="child"]')!
+			: document.querySelector<HTMLElement>(via === 'button' ? '.collapse-sidebar-btn' : 'aside .search-btn')!;
+		if (via === 'outside') control.tabIndex = 0;
+		control.focus();
+		if (via === 'button') control.click();
+		else shortcut();
+		await settle();
+		expect(inertAncestor(document.querySelector('aside.sidebar'))).toBeTruthy();
+		expect(via === 'outside' ? control : screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
+	});
+
+	it('returns focus from a closing phone drawer to its hamburger', async () => {
+		uiStore.openSidebar();
+		await mountAt('/messagesfoo');
+		document.querySelector<HTMLElement>('aside .search-btn')!.focus();
+		shortcut();
+		await settle();
+		expect(screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
+	});
 });

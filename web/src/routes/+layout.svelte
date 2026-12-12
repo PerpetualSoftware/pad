@@ -441,11 +441,26 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
+{#snippet skipLink()}
+	<a
+		class="skip-link"
+		href="#main-content"
+		inert={coveredPage.active || paneOverlay.mobileOverlayActive}
+		onclick={(event) => {
+			// The panes own history. A fragment navigation would add an entry.
+			event.preventDefault();
+			const main = document.getElementById('main-content');
+			if (!event.currentTarget.inert && main && !main.inert) main.focus();
+		}}
+	>Skip to content</a>
+{/snippet}
+
 {#if !authReady}
 	<!-- Auth check in progress — blank screen to avoid flash -->
 {:else if isAuthPage || isSharePage}
 	{@render children()}
 {:else if (isConsolePage || isMessagesPage) && uiStore.isMobile}
+	{@render skipLink()}
 	<!-- Phone You pages and standalone messages keep the document scroller.
 	     The header, chat host, search palette and bar sit outside covered content. -->
 	<!-- Inert behind the item pane's phone overlay on home (TASK-4902), as the
@@ -453,7 +468,7 @@
 	<div style="display: contents" inert={paneOverlay.mobileOverlayActive}>
 		{#if isConsolePage}<MobileYouBar />{/if}
 	</div>
-	<main class="main-content" inert={coveredPage.active}>
+	<main class="main-content" id="main-content" tabindex="-1" inert={coveredPage.active}>
 		{@render children()}
 	</main>
 	<ChatHost />
@@ -472,6 +487,7 @@
 	<PendingEditsDialog />
 	<ConfirmDialog />
 {:else}
+	{@render skipLink()}
 	{#if showMobileTopbar}
 		<!--
 			Inside a workspace the mobile header is retired in favour of BottomNav
@@ -542,7 +558,7 @@
 				workspace, where BottomNav is in it. Elsewhere the bar is GlobalBottomBar,
 				mounted outside <main>, so <main> goes inert like any covered page.
 			-->
-			<main class="main-content" inert={coveredPage.active && !(coveredPage.keepsBottomNav && inWorkspace)}>
+			<main class="main-content" id="main-content" tabindex="-1" inert={coveredPage.active && !(coveredPage.keepsBottomNav && inWorkspace)}>
 				{@render children()}
 			</main>
 		</div>
@@ -574,6 +590,29 @@
 {/if}
 
 <style>
+	.skip-link {
+		position: fixed;
+		z-index: 100;
+		top: calc(env(safe-area-inset-top, 0px) + var(--space-3));
+		left: var(--space-3);
+		padding: var(--space-2) var(--space-4);
+		background: var(--bg-raised);
+		color: var(--text-primary);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-md);
+	}
+	.skip-link:not(:focus) {
+		clip-path: inset(50%);
+		pointer-events: none;
+	}
+	.skip-link:focus,
+	.sidebar-expand-btn:focus-visible {
+		outline: 2px solid var(--accent-primary);
+		outline-offset: 2px;
+	}
+	.main-content:focus {
+		outline: none;
+	}
 	.app-layout {
 		position: relative;
 		display: flex;
@@ -672,7 +711,8 @@
 		opacity: 0.5;
 		transition: opacity 0.2s ease, color 0.15s ease, background 0.15s ease;
 	}
-	.app-shell:hover .sidebar-expand-btn {
+	.app-shell:hover .sidebar-expand-btn,
+	.sidebar-expand-btn:focus-visible {
 		opacity: 1;
 	}
 	.sidebar-expand-btn:hover {
