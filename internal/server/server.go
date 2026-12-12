@@ -290,6 +290,9 @@ type Server struct {
 	// decodeSem bounds process-wide concurrent full-image decodes across
 	// thumbnail derivation and attachment transforms (BUG-4834).
 	decodeSem chan struct{}
+	// importGate bounds how many workspace imports hold a database connection
+	// at once (TASK-4431). nil means no limit.
+	importGate *importGate
 	// appFetchTLS is the TLS config app manifest/artifact fetches use; nil
 	// (the system roots) in production, set by tests (SetAppFetchTLS).
 	appFetchTLS *tls.Config
@@ -942,6 +945,7 @@ func New(s *store.Store) *Server {
 		clientWrites:          newClientWriteMarks(),
 		adminAPITokensAllowed: adminTokens,
 		decodeSem:             make(chan struct{}, maxConcurrentImageDecodes),
+		importGate:            newImportGate(maxConcurrentImports, maxConcurrentImportsPerOwner, importSlotWait),
 	}
 	srv.needsScorers = srv.newNeedsScorers()
 	return srv
