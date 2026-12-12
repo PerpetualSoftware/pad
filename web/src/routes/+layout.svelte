@@ -4,7 +4,7 @@
 	import { purgeNotUser } from '$lib/chat/chatRecords';
 	import { modKeyLabel } from '$lib/utils/platform';
 	import '../app.css';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -107,6 +107,16 @@
 	});
 
 	let showMobileTopbar = $derived(uiStore.isMobile && !inWorkspace && !isMessagesPage && !isConsolePage);
+
+	// The desktop opener unmounts on expand. Check focus before it disappears,
+	// then wait for the sidebar to stop being inert.
+	$effect.pre(() => {
+		if (!uiStore.sidebarOpen || !document.activeElement?.matches('.sidebar-expand-btn')) return;
+		void tick().then(() => {
+			if (!uiStore.sidebarOpen || coveredPage.active || document.activeElement !== document.body) return;
+			document.querySelector<HTMLElement>('.collapse-sidebar-btn')?.focus({ preventScroll: true });
+		});
+	});
 
 	// `body.has-mobile-topbar` gates the .app-layout top padding in app.css so
 	// the offset only applies when the fixed mobile TopBar is actually rendered.

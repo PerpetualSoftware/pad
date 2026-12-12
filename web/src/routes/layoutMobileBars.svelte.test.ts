@@ -369,6 +369,23 @@ describe('shell keyboard navigation', () => {
 		expect(via === 'outside' ? control : screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
 	});
 
+	it.each(['button', 'shortcut', 'outside'])('preserves focus when opening the desktop sidebar via %s', async via => {
+		vp.mobile = false;
+		setWidth(1600);
+		uiStore.closeSidebar();
+		uiStore.closeTopbar();
+		await mountAt('/');
+		const expand = screen.getByRole('button', { name: 'Open sidebar' });
+		const outside = screen.getByRole('link', { name: 'Skip to content' });
+		const control = via === 'outside' ? outside : expand;
+		control.focus();
+		if (via === 'shortcut') shortcut();
+		else expand.click();
+		await settle();
+		expect(expand).not.toBeInTheDocument();
+		expect(via === 'outside' ? outside : screen.getByRole('button', { name: 'Hide sidebar' })).toHaveFocus();
+	});
+
 	it('falls back to main when the phone workspace drawer has no hamburger', async () => {
 		uiStore.openSidebar();
 		await mountAt('/alice/ws/tasks', { username: 'alice', workspace: 'ws' });
