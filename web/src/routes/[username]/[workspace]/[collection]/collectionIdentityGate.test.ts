@@ -88,6 +88,7 @@ identityGateSuite({
 			},
 			{ call: /^requestAnimationFrame\($/, body: /quickCreateInput/, in: 'openQuickCreate', why: FOCUS, reviewed: '972b02cb1dc6' },
 			{ call: /^requestAnimationFrame\($/, body: /searchInputEl/, in: 'uiStore.registerCollectionSearch(…)', why: FOCUS, reviewed: '60d471361647' },
+			{ call: /^Promise\.all\(retries\)\.then\($/, body: /metaFromCache \|\| indexError/, why: 'connection-recovery outcome (BUG-3554): reads the route and the error flags and commits nothing; a follow-up calls the listener again, which reads the current user and captures the current identity', reviewed: 'f93ebf3b6afc' },
 			// TASK-2232: the search box's debounced URL sync.
 			{ call: /^setTimeout\($/, body: /searchUrlSyncTimer = undefined/, in: 'scheduleSearchUrlSync', why: 'search URL sync: identityHeld(epochAtSchedule), then the workspace and collection it was scheduled for, before updateUrlFilters', reviewed: '51262d7455ca' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.

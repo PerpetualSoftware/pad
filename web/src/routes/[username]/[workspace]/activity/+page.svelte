@@ -350,12 +350,13 @@
 
 	const headRefresh = createThrottledRefresh(() => void refreshHead(), { intervalMs: 10_000 });
 	const unsubscribeItemEvents = sseService.onItemEvent(() => headRefresh.trigger());
-	// TASK-2201: when the connection returns, a failed first page reloads,
-	// and a feed that was showing re-reads its head for what it missed.
+	// BUG-3554: retry a failed first page with backoff while the error remains.
+	// A visible feed only needs to refresh its head for what it missed.
 	const unsubscribeRecovered = onConnectivityRecovered(() => {
-		if (!wsSlug) return;
-		if (loadError) loadActivities(wsSlug, true);
-		else headRefresh.trigger();
+		const ws = wsSlug;
+		if (!ws) return;
+		if (loadError) return loadActivities(ws, true).then(() => ws !== wsSlug || !loadError);
+		headRefresh.trigger();
 	});
 	function onVisibilityChange() {
 		if (document.visibilityState === 'visible') headRefresh.onVisible();

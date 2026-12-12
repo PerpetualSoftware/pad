@@ -384,16 +384,22 @@
 	// or a stuck-forever "Loading…" spinner.
 	let indexError = $derived(indexState === 'error');
 
-	// TASK-2201: when the connection comes back, a page showing a load error
-	// (or a saved copy it could not confirm) retries once by itself, the way
-	// the item pane already did. Each arm is the same call its Retry button
-	// makes, so it inherits that button's fencing. The listener reads state
-	// when it fires, so the effect tracks nothing and subscribes once.
+	// BUG-3554: use the same loads as the Retry buttons and request another
+	// attempt if an error or saved copy remains. Only the listener reads page
+	// state, so the effect tracks nothing and subscribes once.
 	$effect(() => {
 		return onConnectivityRecovered(() => {
-			if (!wsSlug || !collSlug) return;
-			if (metaError || metaFromCache) void loadCollection(wsSlug, collSlug, showArchived);
-			if (indexError) void enterWorkspaceIndex(wsSlug, authStore.userId || null, captureIdentity());
+			const ws = wsSlug;
+			const coll = collSlug;
+			if (!ws || !coll) return;
+			const retries: Promise<unknown>[] = [];
+			if (metaError || metaFromCache) retries.push(loadCollection(ws, coll, showArchived));
+			if (indexError) retries.push(enterWorkspaceIndex(ws, authStore.userId || null, captureIdentity()));
+			if (!retries.length) return;
+			return Promise.all(retries).then(() => {
+				if (ws !== wsSlug || coll !== collSlug) return true;
+				return !(metaError || metaFromCache || indexError);
+			});
 		});
 	});
 	// `deltaSyncFailed` was a PAGE-LOCAL memo of "the cache was dropped because
