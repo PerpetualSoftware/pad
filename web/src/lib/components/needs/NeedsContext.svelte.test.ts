@@ -219,7 +219,32 @@ it('refreshes open context on seq, because or why changes, deferring a closed re
 	expect(api.comments.list).toHaveBeenCalledTimes(5);
 });
 
-it('only offers the text toggle while the content exceeds the preview height', async () => {
+it.each(['success', 'failure'])('keeps open context until a reload answers with %s', async outcome => {
+	const pending = Promise.withResolvers<unknown>();
+	api.comments.list.mockResolvedValueOnce([comment(1, 'Original')])
+		.mockReturnValueOnce(pending.promise)
+		.mockResolvedValue([comment(1, 'Updated')]);
+	const r = row('mentioned', 'c1');
+	const { rerender } = mount(r);
+	const panel = await expand();
+	await within(panel).findByText('Original');
+	await rerender({ row: { ...r, item: { ...r.item, seq: 3 } } });
+	expect.soft(panel).toHaveTextContent('Original');
+	expect.soft(within(panel).queryByRole('status')).toBeNull();
+
+	if (outcome === 'failure') {
+		pending.reject(new Error('offline'));
+		expect(await within(panel).findByRole('alert')).toHaveTextContent('Couldn’t load context.');
+		expect(panel).not.toHaveTextContent('Original');
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+	} else {
+		pending.resolve([comment(1, 'Updated')]);
+	}
+	expect(await within(panel).findByText('Updated')).toBeVisible();
+	expect(panel).not.toHaveTextContent('Original');
+});
+
+function observePreview() {
 	let resize: (height: number) => void;
 	vi.stubGlobal('ResizeObserver', class {
 		constructor(callback: ResizeObserverCallback) {
@@ -228,15 +253,39 @@ it('only offers the text toggle while the content exceeds the preview height', a
 		observe() {}
 		disconnect() {}
 	});
+	return (height: number) => resize(height);
+}
+
+it.each(['pointer', 'keyboard'])('only expands a clipped preview for keyboard focus (%s)', async input => {
+	const resize = observePreview();
+	api.comments.list.mockResolvedValue([comment(1, '@mara [Read](/needs)')]);
+	mount(row('mentioned', 'c1'));
+	const panel = await expand();
+	const link = await within(panel).findByRole('link', { name: 'Read' });
+	resize(480);
+	await tick();
+	const button = within(panel).getByRole('button', { name: 'Show all' });
+	// jsdom doesn't distinguish input modalities for :focus-visible.
+	const matches = link.matches.bind(link);
+	vi.spyOn(link, 'matches').mockImplementation(selector =>
+		selector === ':focus-visible' ? input === 'keyboard' : matches(selector));
+	link.focus();
+	await tick();
+	expect(link).toHaveFocus();
+	expect(button).toHaveAttribute('aria-expanded', String(input === 'keyboard'));
+});
+
+it('only offers the text toggle while the content exceeds the preview height', async () => {
+	const resize = observePreview();
 	mount(row());
 	await expand();
 	await screen.findByText('Opening');
 	expect(screen.queryByText('Show all')).toBeNull();
-	resize!(480);
+	resize(480);
 	await tick();
 	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
-	resize!(30);
+	resize(30);
 	await tick();
 	expect(screen.queryByText('Show all')).toBeNull();
 });
