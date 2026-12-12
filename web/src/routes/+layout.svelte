@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { focusMain } from '$lib/a11y/focusMain';
 	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
 	import { purgeNotUser } from '$lib/chat/chatRecords';
 	import { modKeyLabel } from '$lib/utils/platform';
@@ -450,7 +451,7 @@
 			// The panes own history. A fragment navigation would add an entry.
 			event.preventDefault();
 			const main = document.getElementById('main-content');
-			if (!event.currentTarget.inert && main && !main.inert) main.focus();
+			if (!event.currentTarget.inert && main && !main.inert) focusMain(main);
 		}}
 	>Skip to content</a>
 {/snippet}
@@ -468,7 +469,7 @@
 	<div style="display: contents" inert={paneOverlay.mobileOverlayActive}>
 		{#if isConsolePage}<MobileYouBar />{/if}
 	</div>
-	<main class="main-content" id="main-content" tabindex="-1" inert={coveredPage.active}>
+	<main class="main-content" id="main-content" inert={coveredPage.active}>
 		{@render children()}
 	</main>
 	<ChatHost />
@@ -558,7 +559,7 @@
 				workspace, where BottomNav is in it. Elsewhere the bar is GlobalBottomBar,
 				mounted outside <main>, so <main> goes inert like any covered page.
 			-->
-			<main class="main-content" id="main-content" tabindex="-1" inert={coveredPage.active && !(coveredPage.keepsBottomNav && inWorkspace)}>
+			<main class="main-content" id="main-content" inert={coveredPage.active && !(coveredPage.keepsBottomNav && inWorkspace)}>
 				{@render children()}
 			</main>
 		</div>

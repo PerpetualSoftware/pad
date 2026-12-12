@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { focusMain } from '$lib/a11y/focusMain';
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
 	import { onMount, tick } from 'svelte';
@@ -101,7 +102,8 @@
 			if (uiStore.sidebarOpen || coveredPage.active) return;
 			if (document.activeElement !== focused && document.activeElement !== document.body) return;
 			const opener = document.querySelector<HTMLElement>('.sidebar-expand-btn, .mobile-hamburger');
-			(opener ?? document.getElementById('main-content'))?.focus({ preventScroll: true });
+			if (opener) opener.focus({ preventScroll: true });
+			else focusMain(document.getElementById('main-content'), { preventScroll: true });
 		});
 	});
 

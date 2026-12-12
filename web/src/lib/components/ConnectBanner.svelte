@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { focusMain } from '$lib/a11y/focusMain';
 	import { browser } from '$app/env';
 	import { api } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -32,7 +33,8 @@
 	async function restoreConnectFocus() {
 		await tick();
 		if (document.activeElement !== document.body) return;
-		(connectButton ?? document.querySelector('main'))?.focus({ preventScroll: true });
+		if (connectButton) connectButton.focus({ preventScroll: true });
+		else focusMain(document.querySelector('main'), { preventScroll: true });
 	}
 
 	// localStorage dismiss key migration (TASK-1114). Existing users have
@@ -86,7 +88,7 @@
 				if (slug !== wsSlug) return; // workspace changed under us
 				// A slow refresh can remove the opener after focus returned.
 				if (d.has_agent_activity && connectButton === document.activeElement) {
-					connectButton?.closest('main')?.focus({ preventScroll: true });
+					focusMain(connectButton.closest('main'), { preventScroll: true });
 				}
 				hasAgentActivity = d.has_agent_activity;
 			})

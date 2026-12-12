@@ -307,17 +307,32 @@ describe('shell keyboard navigation', () => {
 		const main = screen.getByRole('main');
 		expect(inertAncestor(skip)).toBeNull();
 		expect(skip.getAttribute('href')).toBe(`#${main.id}`);
-		expect(main).toHaveAttribute('tabindex', '-1');
+		expect(main).not.toHaveAttribute('tabindex');
 		const { href } = window.location;
 		const { length } = history;
 		skip.focus();
+		main.focus();
+		expect(skip).toHaveFocus();
 		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
 		skip.dispatchEvent(click);
 		await settle();
 		expect(click.defaultPrevented).toBe(true);
 		expect(main).toHaveFocus();
+		expect(main).toHaveAttribute('tabindex', '-1');
+		skip.focus();
+		expect(main).not.toHaveAttribute('tabindex');
 		expect(window.location.href).toBe(href);
 		expect(history.length).toBe(length);
+	});
+
+	it('removes the temporary tabindex if main cannot take focus', async () => {
+		await mountAt('/');
+		const main = screen.getByRole('main');
+		const focus = vi.spyOn(main, 'focus').mockImplementation(() => {});
+		screen.getByRole('link', { name: 'Skip to content' }).click();
+		await settle();
+		expect(focus).toHaveBeenCalled();
+		expect(main).not.toHaveAttribute('tabindex');
 	});
 
 	it('disables skipping while Chat covers the page', async () => {
@@ -352,6 +367,18 @@ describe('shell keyboard navigation', () => {
 		await settle();
 		expect(inertAncestor(document.querySelector('aside.sidebar'))).toBeTruthy();
 		expect(via === 'outside' ? control : screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
+	});
+
+	it('falls back to main when the phone workspace drawer has no hamburger', async () => {
+		uiStore.openSidebar();
+		await mountAt('/alice/ws/tasks', { username: 'alice', workspace: 'ws' });
+		document.querySelector<HTMLElement>('aside .search-btn')!.focus();
+		shortcut();
+		await settle();
+		const main = screen.getByRole('main');
+		expect(main).toHaveFocus();
+		main.blur();
+		expect(main).not.toHaveAttribute('tabindex');
 	});
 
 	it('returns focus from a closing phone drawer to its hamburger', async () => {

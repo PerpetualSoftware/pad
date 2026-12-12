@@ -175,7 +175,6 @@ describe('ConnectBanner keyboard path (BUG-4336)', () => {
 
 	it.each(['immediate', 'delayed', 'moved focus'])('restores focus when activity hides the opener (%s)', async timing => {
 		const main = document.body.appendChild(document.createElement('main'));
-		main.tabIndex = -1;
 		const other = main.appendChild(document.createElement('button'));
 		render(ConnectBanner, { target: main, props: { wsSlug: 'ws', serverUrl: 'http://x' } });
 		await flush();
@@ -196,6 +195,8 @@ describe('ConnectBanner keyboard path (BUG-4336)', () => {
 		}
 		expect(banner()).toBeNull();
 		expect(timing === 'moved focus' ? other : main).toHaveFocus();
+		other.focus();
+		expect(main).not.toHaveAttribute('tabindex');
 	});
 
 	it.each(['close button', 'Escape'])('opens and returns focus after %s, even while the refresh is pending', async (closeVia) => {
