@@ -1277,6 +1277,25 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 }
 
 @media (prefers-reduced-motion: reduce) {
+	/* Keep end events for components that wait on them. Leave names and
+	   properties alone so local static states still apply. */
+	*,
+	*::before,
+	*::after,
+	*::backdrop {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+
+	/* Keep icon-only loading indicators recognizable as open arcs. */
+	.search-spinner,
+	.content-spinner,
+	.activate-btn .spinner {
+		border-right-color: transparent !important;
+	}
+
 	.comment-flash {
 		animation: none;
 		outline: 2px solid var(--accent-primary);

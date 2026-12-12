@@ -3180,7 +3180,7 @@
 	   (Modal.svelte's precedent). */
 	@media (prefers-reduced-motion: reduce) {
 		.lightbox-image {
-			transition: none;
+			transition: none !important;
 		}
 	}
 
@@ -3451,9 +3451,9 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		/* Slowed, not stopped — it must still read as "in progress". */
+		/* One slow turn, then the contrasting arc stays visible. */
 		.lightbox-spinner {
-			animation-duration: 2.4s;
+			animation-duration: 2.4s !important;
 		}
 	}
 

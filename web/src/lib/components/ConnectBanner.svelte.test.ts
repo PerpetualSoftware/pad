@@ -173,6 +173,32 @@ describe('ConnectBanner keyboard path (BUG-4336)', () => {
 		expect(document.querySelector('dialog')).not.toHaveAttribute('open');
 	});
 
+	it.each(['immediate', 'delayed', 'moved focus'])('restores focus when activity hides the opener (%s)', async timing => {
+		const main = document.body.appendChild(document.createElement('main'));
+		const other = main.appendChild(document.createElement('button'));
+		render(ConnectBanner, { target: main, props: { wsSlug: 'ws', serverUrl: 'http://x' } });
+		await flush();
+		screen.getByRole('button', { name: 'Connect agent' }).click();
+		await flush();
+		let finish!: () => void;
+		const activity = { has_agent_activity: true };
+		mocks.answers = [timing === 'immediate' ? activity : new Promise(resolve => {
+			finish = () => resolve(activity);
+		})];
+		document.querySelector<HTMLElement>('.close-btn')!.click();
+		await flush();
+		if (timing !== 'immediate') {
+			expect(screen.getByRole('button', { name: 'Connect agent' })).toHaveFocus();
+			if (timing === 'moved focus') other.focus();
+			finish();
+			await flush();
+		}
+		expect(banner()).toBeNull();
+		expect(timing === 'moved focus' ? other : main).toHaveFocus();
+		other.focus();
+		expect(main).not.toHaveAttribute('tabindex');
+	});
+
 	it.each(['close button', 'Escape'])('opens and returns focus after %s, even while the refresh is pending', async (closeVia) => {
 		render(ConnectBanner, { wsSlug: 'ws', serverUrl: 'http://x' });
 		await flush();

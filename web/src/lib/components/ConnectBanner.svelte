@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { focusMain } from '$lib/a11y/focusMain';
 	import { browser } from '$app/env';
 	import { api } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { sseService } from '$lib/services/sse.svelte';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import ConnectWorkspaceModal from './ConnectWorkspaceModal.svelte';
 
 	interface Props {
@@ -26,12 +27,14 @@
 	// a single tabbed surface. The banner just opens it; the modal decides
 	// the default tab based on `mcpPublicUrl` availability.
 	let connectOpen = $state(false);
-	// Only read after tick(); binding this ref must not drive an effect.
+	// Binding the opener must not drive an effect.
 	// svelte-ignore non_reactive_update
 	let connectButton: HTMLButtonElement | undefined;
 	async function restoreConnectFocus() {
 		await tick();
-		connectButton?.focus();
+		if (document.activeElement !== document.body) return;
+		if (connectButton) connectButton.focus({ preventScroll: true });
+		else focusMain(document.querySelector('main'), { preventScroll: true });
 	}
 
 	// localStorage dismiss key migration (TASK-1114). Existing users have
@@ -83,6 +86,10 @@
 			.then((d) => {
 				if (mySeq !== fetchSeq) return; // a newer request superseded us
 				if (slug !== wsSlug) return; // workspace changed under us
+				// A slow refresh can remove the opener after focus returned.
+				if (d.has_agent_activity && connectButton === document.activeElement) {
+					focusMain(connectButton.closest('main'), { preventScroll: true });
+				}
 				hasAgentActivity = d.has_agent_activity;
 			})
 			.catch(() => {
@@ -98,7 +105,8 @@
 	// Effect B — refetch on workspace change. Per CONVE-606, kept separate
 	// from the localStorage sync above.
 	$effect(() => {
-		refreshHasAgentActivity(wsSlug);
+		const slug = wsSlug;
+		untrack(() => refreshHasAgentActivity(slug));
 	});
 
 	// Effect C — refetch when the modal CLOSES. After the user has gone
@@ -120,7 +128,7 @@
 	$effect.pre(() => {
 		if (prevOpen && !connectOpen) {
 			// Keep the known answer while checking so the opener can remount.
-			refreshHasAgentActivity(wsSlug, true);
+			untrack(() => refreshHasAgentActivity(wsSlug, true));
 			void restoreConnectFocus();
 		}
 		prevOpen = connectOpen;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { defaultInstallTab, type InstallTab } from '$lib/utils/platform';
@@ -59,28 +60,28 @@
 		{ id: 'agent', label: 'Connect code', subtitle: 'Add to an agent you already connected' }
 	];
 
-	// Default-tab logic. Two cases:
-	//   1. Deployment serves MCP → default to 'mcp'. The visitor most likely
-	//      hasn't connected any agent yet, and connecting one (OAuth sign-in,
-	//      or a personal API token where OAuth isn't served) is the real
-	//      first step. A default "All my workspaces" OAuth grant then covers
-	//      this workspace with no claim code needed at all.
-	//   2. No MCP URL (a self-host that hasn't turned MCP on) → default to
-	//      'cli', the only path that works there.
-	//
-	// We compute this as a $derived rather than $state because we want it to
-	// reset to the appropriate default each time `open` flips true — using
-	// a $derived keyed off `open` would still latch the wrong value if the
-	// user manually switched tabs, so we use a $state seeded by an $effect
-	// that fires only on the open→true transition.
+	// The MCP tab needs a URL; the claim-code tab also needs OAuth, because a
+	// code adds a workspace to an OAuth grant and the claim endpoint answers
+	// 404 where OAuth is not served (PLAN-2310 DR-5, DR-8). A self-host with
+	// MCP off keeps just the CLI tab; an http self-host with MCP on gets MCP
+	// (token path) and CLI. (The 'disabled' claimState render stays as
+	// defense-in-depth in case the secret is somehow unset while OAuth is
+	// served.)
+	let visibleTabs = $derived(
+		primaryTabs.filter((t) =>
+			t.id === 'mcp' ? !!mcpPublicUrl : t.id === 'agent' ? mcpOAuth : true
+		)
+	);
+
+	// The first visible tab is the default (MCP, otherwise CLI). Reset on
+	// open or if the deployment removes the user's selected method.
 	let activeTab = $state<PrimaryTab>('cli');
-	// PLAIN variable (not $state): only used for edge-detection inside the
-	// effect below. As $state it makes the effect self-invalidating, which
-	// silently wedges the effect scheduler in prod builds (BUG-1687).
 	let lastOpen = false;
-	$effect(() => {
-		if (open && !lastOpen) {
-			activeTab = mcpPublicUrl ? 'mcp' : 'cli';
+	$effect.pre(() => {
+		const tabs = visibleTabs;
+		const selected = untrack(() => activeTab);
+		if (open && (!lastOpen || !tabs.some(tab => tab.id === selected))) {
+			activeTab = tabs[0].id;
 		}
 		lastOpen = open;
 	});
@@ -278,7 +279,7 @@
 	// matters because the modal stays mounted as a singleton in some callers.
 	$effect(() => {
 		if (open && activeTab === 'agent' && workspaceSlug) {
-			void fetchClaimCode();
+			untrack(() => void fetchClaimCode());
 		}
 		if (!open || activeTab !== 'agent') {
 			clearCountdown();
@@ -329,19 +330,6 @@
 		workspaceName
 			? `Connect ${workspaceName} to your AI agent`
 			: 'Connect this workspace to your AI agent'
-	);
-
-	// The MCP tab needs a URL; the claim-code tab also needs OAuth, because a
-	// code adds a workspace to an OAuth grant and the claim endpoint answers
-	// 404 where OAuth is not served (PLAN-2310 DR-5, DR-8). A self-host with
-	// MCP off keeps just the CLI tab; an http self-host with MCP on gets MCP
-	// (token path) and CLI. (The 'disabled' claimState render stays as
-	// defense-in-depth in case the secret is somehow unset while OAuth is
-	// served.)
-	let visibleTabs = $derived(
-		primaryTabs.filter((t) =>
-			t.id === 'mcp' ? !!mcpPublicUrl : t.id === 'agent' ? mcpOAuth : true
-		)
 	);
 
 	const CONNECTED_APPS_HREF = '/settings/connected-apps';
@@ -498,7 +486,7 @@
 					{/each}
 				</div>
 
-				<div role="tabpanel" id="connect-tabpanel" aria-labelledby="connect-tab-{activeTab}">
+				<div role="tabpanel" id="connect-tabpanel" tabindex="0" aria-labelledby="connect-tab-{activeTab}">
 				{#if activeTab === 'agent'}
 					<!-- Agent / claim-code panel -->
 					{#if claimState.kind === 'loading' || claimState.kind === 'idle'}
@@ -943,6 +931,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-5);
+	}
+
+	#connect-tabpanel:focus-visible {
+		outline: 2px solid var(--accent-primary);
+		outline-offset: 6px;
+		border-radius: var(--radius);
 	}
 
 	.intro-copy {

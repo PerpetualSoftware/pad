@@ -28,11 +28,12 @@ vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
 
 import FieldEditor from './FieldEditor.svelte';
 
+// Opening the list scrolls the selected option into view.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 afterEach(cleanup);
 
 describe('FieldEditor accessible names (BUG-4336)', () => {
 	it.each([
-		['select', '.select-trigger', 'open'],
 		['date', '.date-trigger', '2026-11-05'],
 		['number', '.number-input', 3],
 		['url', 'input', 'https://example.com'],
@@ -46,6 +47,34 @@ describe('FieldEditor accessible names (BUG-4336)', () => {
 		const fallback = render(FieldEditor, { field, value, onchange: vi.fn() });
 		flushSync();
 		expect(fallback.container.querySelector(selector)).not.toHaveAttribute('aria-label');
+	});
+
+	it('names the select with its field and formatted current value', async () => {
+		const field = { key: 'property', label: 'Property', type: 'select' as const, options: ['open', 'in_progress'] };
+		const { getByRole, rerender } = render(FieldEditor, { field, value: 'open', onchange: vi.fn(), ariaLabel: 'Item property' });
+		const trigger = getByRole('combobox');
+		expect(trigger).toHaveAccessibleName(/Item property.*Open/);
+		await rerender({ ariaLabel: undefined, value: 'in_progress' });
+		expect(trigger).toHaveAccessibleName(/Property.*In Progress/);
+	});
+
+	it.each(['select', 'multi_select'] as const)('uses the field key for unlabeled %s options', type => {
+		const field = { key: 'stage', label: '', type, options: ['open'] };
+		const { getByRole } = render(FieldEditor, { field, value: type === 'select' ? 'open' : ['open'], onchange: vi.fn() });
+		const trigger = getByRole(type === 'select' ? 'combobox' : 'button');
+		expect(trigger).toHaveAccessibleName(/stage.*Open/);
+		trigger.click();
+		flushSync();
+		expect(getByRole('listbox')).toHaveAccessibleName('stage options');
+	});
+
+	it('uses the field key for both steppers when the label is empty', () => {
+		const { getByRole } = render(FieldEditor, {
+			field: { key: 'effort', label: '', type: 'number' }, value: 3, onchange: vi.fn(),
+		});
+		for (const action of ['Decrease', 'Increase']) {
+			expect(getByRole('button', { name: `${action} effort` })).toBeInTheDocument();
+		}
 	});
 
 	it.each(['Item effort', undefined])('names both number steppers with label %s', (ariaLabel) => {

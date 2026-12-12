@@ -10,16 +10,19 @@ vi.mock('$lib/api/client', () => ({
 
 const { default: ConnectWorkspaceModal } = await import('./ConnectWorkspaceModal.svelte');
 let root: HTMLElement;
-let instance: ReturnType<typeof mount>;
-afterEach(() => { if (instance) unmount(instance); root?.remove(); });
+let instance: ReturnType<typeof mount> | undefined;
+afterEach(() => {
+	if (instance) unmount(instance);
+	instance = undefined;
+	root?.remove();
+});
 
 function render(mcpPublicUrl = 'https://pad.example.com/mcp', mcpAuth = ['oauth', 'pat']) {
 	root = document.body.appendChild(document.createElement('div'));
-	instance = mount(ConnectWorkspaceModal, {
-		target: root,
-		props: { open: true, workspaceSlug: 'ws', serverUrl: 'http://pad.lan:7777', mcpPublicUrl, mcpAuth }
-	});
+	const props = $state({ open: true, workspaceSlug: 'ws', serverUrl: 'http://pad.lan:7777', mcpPublicUrl, mcpAuth });
+	instance = mount(ConnectWorkspaceModal, { target: root, props });
 	flushSync();
+	return props;
 }
 function tabs(strip: Element) { return [...strip.querySelectorAll<HTMLButtonElement>('[role="tab"]')]; }
 function selected(strip: Element, at: number) {
@@ -54,6 +57,41 @@ function exercise(strip: Element) {
 }
 
 describe('agent connection tabs (BUG-4336)', () => {
+	it('lets Tab reach the panel while the claim code loads', () => {
+		render();
+		tabs(root.querySelector('.primary-tabs')!)[2].click();
+		flushSync();
+		const panel = root.querySelector<HTMLElement>('#connect-tabpanel')!;
+		expect(panel.tabIndex).toBe(0);
+		panel.focus();
+		expect(panel).toHaveFocus();
+	});
+
+	it('falls back to MCP when OAuth disappears and CLI when the URL disappears', () => {
+		const props = render();
+		const strip = root.querySelector('.primary-tabs')!;
+		tabs(strip)[2].click();
+		flushSync();
+		selected(strip, 2);
+		props.mcpAuth = ['pat'];
+		flushSync();
+		selected(strip, 0);
+		props.mcpPublicUrl = '';
+		flushSync();
+		selected(strip, 0);
+		expect(tabs(strip)[0].textContent).toContain('CLI');
+	});
+
+	it('preserves a selected CLI tab across changes to available methods', () => {
+		const props = render();
+		const strip = root.querySelector('.primary-tabs')!;
+		tabs(strip)[1].click();
+		flushSync();
+		props.mcpAuth = ['pat'];
+		flushSync();
+		selected(strip, 1);
+	});
+
 	it('names the close button', () => {
 		render();
 		expect(getByRole(root, 'button', { name: 'Close agent connection' })).toBeInTheDocument();

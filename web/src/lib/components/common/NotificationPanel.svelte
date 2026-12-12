@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import type { HistoryEntry } from '$lib/stores/toast.svelte';
@@ -96,7 +97,7 @@
 {#if visible}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="panel-backdrop" transition:fade={{ duration: 150 }} onclick={onclose}></div>
+	<div class="panel-backdrop" transition:fade={{ duration: prefersReducedMotion.current ? 0 : 150 }} onclick={onclose}></div>
 
 	<div
 		bind:this={panelEl}
@@ -105,7 +106,7 @@
 		aria-modal="true"
 		aria-labelledby={headingId}
 		tabindex="-1"
-		transition:fly={{ x: 320, duration: 200 }}
+		transition:fly={{ x: 320, duration: prefersReducedMotion.current ? 0 : 200 }}
 	>
 		<div class="panel-header">
 			<h3 class="panel-title" id={headingId}>Notifications</h3>

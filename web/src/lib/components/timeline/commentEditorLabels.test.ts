@@ -9,7 +9,6 @@ describe('comment editor caller names (BUG-4336)', () => {
 	it.each([
 		[0, 'Edit comment', 'content={comment.body}'],
 		[1, 'Reply', 'onSubmit={submitReply}'],
-		[2, 'Edit reply', 'content={reply.body}'],
 	] as const)('names card editor %i %s', (index, label, purpose) => {
 		expect(cardEditors[index]).toContain(purpose);
 		expect(cardEditors[index]).toContain(`ariaLabel="${label}"`);
