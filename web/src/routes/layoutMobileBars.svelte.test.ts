@@ -116,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	uiStore.closeSearch();
 	authStore.clear();
 	chatInbox.stop();
 	chatInbox.stopPresence();
@@ -304,6 +305,7 @@ describe('shell keyboard navigation', () => {
 		const skip = screen.getByRole('link', { name: 'Skip to content' });
 		expect(document.querySelector('a[href], button, input, [tabindex="0"]')).toBe(skip);
 		const main = screen.getByRole('main');
+		expect(inertAncestor(skip)).toBeNull();
 		expect(skip.getAttribute('href')).toBe(`#${main.id}`);
 		expect(main).toHaveAttribute('tabindex', '-1');
 		const { href } = window.location;
@@ -343,6 +345,7 @@ describe('shell keyboard navigation', () => {
 		const control = via === 'outside' ? document.querySelector<HTMLElement>('[data-testid="child"]')!
 			: document.querySelector<HTMLElement>(via === 'button' ? '.collapse-sidebar-btn' : 'aside .search-btn')!;
 		if (via === 'outside') control.tabIndex = 0;
+		expect(inertAncestor(control)).toBeNull();
 		control.focus();
 		if (via === 'button') control.click();
 		else shortcut();

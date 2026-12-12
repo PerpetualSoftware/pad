@@ -10,8 +10,12 @@ vi.mock('$lib/api/client', () => ({
 
 const { default: ConnectWorkspaceModal } = await import('./ConnectWorkspaceModal.svelte');
 let root: HTMLElement;
-let instance: ReturnType<typeof mount>;
-afterEach(() => { if (instance) unmount(instance); root?.remove(); });
+let instance: ReturnType<typeof mount> | undefined;
+afterEach(() => {
+	if (instance) unmount(instance);
+	instance = undefined;
+	root?.remove();
+});
 
 function render(mcpPublicUrl = 'https://pad.example.com/mcp', mcpAuth = ['oauth', 'pat']) {
 	root = document.body.appendChild(document.createElement('div'));
