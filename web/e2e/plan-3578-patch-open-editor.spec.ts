@@ -25,16 +25,21 @@ test('an agent patch lands in the open editor without moving the caret', async (
 	const editor = page.locator(EDITOR_SELECTOR);
 	await expect(editor).toContainText('gamma paragraph');
 
-	// Caret after "gamma" in the third paragraph.
+	// Caret after "gamma" in the third paragraph. The browser reports a scripted
+	// selection later, in a selectionchange event, and the editor learns of the
+	// caret only then. A patch that lands first redraws the caret where the click
+	// left it, so wait for the event before patching.
 	await editor.locator('p', { hasText: 'gamma paragraph' }).click();
-	await page.evaluate(() => {
+	await page.evaluate(async () => {
 		const p = Array.from(document.querySelectorAll('.editor-content .ProseMirror p')).find((n) => n.textContent === 'gamma paragraph')!;
 		const r = document.createRange();
 		r.setStart(p.firstChild!, 'gamma'.length);
 		r.collapse(true);
 		const s = window.getSelection()!;
+		const reported = new Promise((done) => document.addEventListener('selectionchange', done, { once: true }));
 		s.removeAllRanges();
 		s.addRange(r);
+		await reported;
 	});
 
 	// The agent patches the FIRST paragraph while the caret sits in the third.
