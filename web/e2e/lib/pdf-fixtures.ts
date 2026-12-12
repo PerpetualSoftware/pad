@@ -52,6 +52,32 @@ export function buildMultiPagePdf(pages: number, pageHeight = 792): Buffer {
 	return assemble(objects, 1);
 }
 
+/** Japanese text in Shift-JIS (日本語) with a predefined CMap and no embedded font. */
+export function buildJapanesePdf(): Buffer {
+	return assemble([
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+		stream('BT /F1 48 Tf 60 500 Td <93FA967B8CEA> Tj ET'),
+		'<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3-90ms-RKSJ-H /Encoding /90ms-RKSJ-H /DescendantFonts [6 0 R] >>',
+		'<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor 7 0 R >>',
+		'<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>'
+	], 1);
+}
+
+/** Three unembedded standard fonts. Only Helvetica may use a local system face. */
+export function buildStandardFontsPdf(): Buffer {
+	return assemble([
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> /Contents 4 0 R >>',
+		stream('BT /F1 48 Tf 60 600 Td (ABC) Tj /F2 48 Tf 0 -80 Td (abc) Tj /F3 48 Tf 0 -80 Td (Helvetica) Tj ET'),
+		'<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>',
+		'<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>',
+		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+	], 1);
+}
+
 /**
  * E2: a PDF that tries every way a document can reach out. A JavaScript
  * OpenAction (app.alert), a Link annotation with a URI action, a Link

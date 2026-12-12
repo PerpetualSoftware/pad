@@ -2,9 +2,11 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PDFJS_FALLBACK_DIR, PDFJS_FALLBACK_FILES } from './src/lib/attachments/pdfjsAssets.ts';
+import {
+	PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_FALLBACK_FILES, PDFJS_STANDARD_FONT_DIR
+} from './src/lib/attachments/pdfjsAssets.ts';
 import { BUILD_SOURCE_FILE, buildSourceStamp } from './src/lib/build/buildSourceStamp';
 import { dynamicCompileOptions } from './svelteCompileOptions.ts';
 
@@ -25,35 +27,32 @@ function buildSource(): Plugin {
 	};
 }
 
-// The PDF viewer's JPX/JBIG2 decoders without wasm (TASK-4075). pdf.js builds
-// their URL by string concatenation at run time, so a bundler cannot find them:
-// copy exactly the two no-wasm fallback files out of node_modules into the build
-// output at the fixed path src/lib/attachments/pdfjsAssets.ts names. A copy
-// step, not a vendored copy, so the files always match the pinned pdfjs-dist.
-// The .wasm files, qcms and quickjs are NOT shipped. The dev server serves the
-// same two paths so a PDF with such an image renders under `npm run dev` too.
-function pdfjsFallbacks(): Plugin {
-	const source = (name: string) =>
-		new URL(`./node_modules/pdfjs-dist/wasm/${name}`, import.meta.url);
+// pdf.js assembles these URLs at runtime. Build and dev share a fixed list of
+// public paths for the two JS decoder fallbacks and both complete data directories,
+// including licenses. Request text is only ever a lookup key.
+function pdfjsAssets(): Plugin {
+	const files = new Map<string, URL>();
+	function include(dir: string, path: string, names?: readonly string[]) {
+		const root = new URL(`./node_modules/pdfjs-dist/${dir}/`, import.meta.url);
+		for (const name of names ?? readdirSync(root)) files.set(path + name, new URL(name, root));
+	}
+	include('wasm', PDFJS_FALLBACK_DIR, PDFJS_FALLBACK_FILES);
+	include('cmaps', PDFJS_CMAP_DIR);
+	include('standard_fonts', PDFJS_STANDARD_FONT_DIR);
+
 	return {
-		name: 'pad-pdfjs-fallbacks',
+		name: 'pad-pdfjs-assets',
 		generateBundle() {
-			for (const name of PDFJS_FALLBACK_FILES) {
-				this.emitFile({
-					type: 'asset',
-					// fileName (not name): an emitted `name` would be content-hashed.
-					fileName: `${PDFJS_FALLBACK_DIR.replace(/^\//, '')}${name}`,
-					source: readFileSync(source(name))
-				});
+			for (const [path, file] of files) {
+				this.emitFile({ type: 'asset', fileName: path.slice(1), source: readFileSync(file) });
 			}
 		},
 		configureServer(server) {
 			server.middlewares.use((req, res, next) => {
-				const url = (req.url ?? '').split('?')[0];
-				const name = PDFJS_FALLBACK_FILES.find((f) => url === `${PDFJS_FALLBACK_DIR}${f}`);
-				if (!name) return next();
-				res.setHeader('Content-Type', 'text/javascript');
-				res.end(readFileSync(source(name)));
+				const file = files.get((req.url ?? '').split('?')[0]);
+				if (!file) return next();
+				res.setHeader('Content-Type', file.pathname.endsWith('.js') ? 'text/javascript' : 'application/octet-stream');
+				res.end(readFileSync(file));
 			});
 		}
 	};
@@ -62,7 +61,7 @@ function pdfjsFallbacks(): Plugin {
 export default defineConfig({
 	plugins: [
 		buildSource(),
-		pdfjsFallbacks(),
+		pdfjsAssets(),
 		// The SvelteKit and Svelte config, here rather than in svelte.config.js
 		// (TASK-3423; SvelteKit 3 refuses that file). Kit's own keys (adapter)
 		// stay with kit; the rest, dynamicCompileOptions, is forwarded to

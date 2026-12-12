@@ -106,16 +106,21 @@ afterEach(async () => {
 });
 
 describe('AttachmentPdfPreview — pdf.js options (U4)', () => {
-	it('opens with { data, useWasm: false, wasmUrl } and never a url or scripting', async () => {
+	it('opens with local decoder and font assets and no document URL or scripting', async () => {
 		await open();
 		expect(pdf.state.tasks).toHaveLength(1);
 		const p = pdf.state.tasks[0].params;
-		expect(Object.keys(p).sort()).toEqual(['data', 'maxImageSize', 'useWasm', 'wasmUrl']);
+		expect(Object.keys(p).sort()).toEqual([
+			'cMapPacked', 'cMapUrl', 'data', 'maxImageSize', 'standardFontDataUrl', 'useWasm', 'wasmUrl'
+		]);
 		expect(p.maxImageSize).toBe(64 * 1024 * 1024);
 		expect(p.useWasm).toBe(false);
 		expect(p.url).toBeUndefined();
 		expect(p.enableScripting).toBeUndefined();
 		// Absolute, own-origin, fixed path ending in a slash (the worker concatenates the file name).
+		expect(p.cMapUrl).toBe(`${location.origin}/_app/pdfjs/cmaps/`);
+		expect(p.cMapPacked).toBe(true);
+		expect(p.standardFontDataUrl).toBe(`${location.origin}/_app/pdfjs/standard_fonts/`);
 		expect(p.wasmUrl).toBe(`${location.origin}/_app/pdfjs/`);
 		expect(pdf.GlobalWorkerOptions.workerSrc).toBe('/_app/immutable/assets/pdf.worker.min-HASH.mjs');
 	});

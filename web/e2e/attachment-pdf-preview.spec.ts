@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,10 +18,12 @@ import {
 } from './lib/attachment-viewer';
 import {
 	buildHostilePdf,
+	buildJapanesePdf,
 	buildMultiPagePdf,
 	buildOversizeImagePdf,
 	buildPaddedPdf,
-	buildPostScriptFunctionPdf
+	buildPostScriptFunctionPdf,
+	buildStandardFontsPdf
 } from './lib/pdf-fixtures';
 
 /**
@@ -338,6 +340,30 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		expect(inst.violations.join('\n')).toMatch(/worker:script-src wasm-eval/);
 		expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
 	});
+
+	for (const [name, build, assets] of [
+		['Japanese', buildJapanesePdf, ['cmaps/90ms-RKSJ-H.bcmap']],
+		['standard fonts', buildStandardFontsPdf, ['standard_fonts/FoxitDingbats.pfb', 'standard_fonts/FoxitSymbol.pfb']]
+	] as const) {
+		test(`${name} text paints with the packaged pdf.js data`, async ({ page, fixture, request }) => {
+			const inst = await instrument(page);
+			const served = new Map<string, Response>();
+			page.on('response', (r) => {
+				if (r.url().includes('/_app/pdfjs/')) served.set(r.url(), r);
+			});
+			await openPdf(page, fixture, request, `PDF ${name}`, [{ name: 'text.pdf', bytes: build() }]);
+			for (const asset of assets) {
+				const url = new URL(`/_app/pdfjs/${asset}`, page.url()).href;
+				await expect.poll(() => served.get(url)?.status(), { message: url }).toBe(200);
+				const body = await served.get(url)!.body();
+				expect(body.equals(readFileSync(resolve(HERE, '../node_modules/pdfjs-dist', asset))), asset).toBe(true);
+			}
+			await painted(page, 20);
+			expect(await allViolations(page, inst)).toEqual([]);
+			expect(inst.errors).toEqual([]);
+			expect(inst.badResponses).toEqual([]);
+		});
+	}
 
 	test('F2: a PDF declaring an image over maxImageSize still draws the page, without the image', async ({ page, fixture, request }) => {
 		const inst = await instrument(page);

@@ -10,7 +10,7 @@
 	// pdf.js is imported on mount, so it is its own lazy chunk and the main entry
 	// chunk does not grow. The worker is our own Vite asset, served by the same
 	// origin under the baseline CSP (`script-src 'self'`), so no CSP changes.
-	import { PDFJS_FALLBACK_DIR } from '$lib/attachments/pdfjsAssets';
+	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '$lib/attachments/pdfjsAssets';
 	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS } from '$lib/attachments/pdfRenderSize';
 	import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
@@ -99,6 +99,12 @@
 					// (getReducePowerForJPX) sized to about 2^30 bytes of OUTPUT; the
 					// decoder's peak allocation is UNMEASURED. The real bound is TASK-4106.
 					maxImageSize: PDF_MAX_IMAGE_PIXELS,
+					// A PDF cannot choose these URLs. pdf.js checks BUILT_IN_CMAPS
+					// before fetching and selects font files from getFontNameToFileMap
+					// (worker) or substitutionMap (page-side CSS url()).
+					cMapUrl: `${location.origin}${PDFJS_CMAP_DIR}`,
+					cMapPacked: true,
+					standardFontDataUrl: `${location.origin}${PDFJS_STANDARD_FONT_DIR}`,
 					wasmUrl: `${location.origin}${PDFJS_FALLBACK_DIR}`
 				});
 				const opened = await task.promise;
