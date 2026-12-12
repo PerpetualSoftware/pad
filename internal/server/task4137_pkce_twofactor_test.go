@@ -103,6 +103,25 @@ func t4137NoSession(t *testing.T, rr *httptest.ResponseRecorder) {
 	}
 }
 
+// requireSession fails unless rr carries a live session for the fixture's user.
+func (f t4137Fixture) requireSession(t *testing.T, rr *httptest.ResponseRecorder) {
+	t.Helper()
+	var body struct {
+		Token string `json:"token"`
+	}
+	parseJSON(t, rr, &body)
+	if body.Token == "" {
+		t.Fatal("the 200 carries no session token")
+	}
+	sess, err := f.srv.store.ValidateSession(body.Token)
+	if err != nil || sess == nil || sess.User == nil {
+		t.Fatalf("the returned token is not a live session: %v", err)
+	}
+	if sess.User.ID != f.user.ID {
+		t.Fatalf("the session belongs to %s, want %s", sess.User.ID, f.user.ID)
+	}
+}
+
 func TestTASK4137_PKCEBound_VerifiesFromOtherIP(t *testing.T) {
 	t.Parallel()
 	f := newT4137Fixture(t)
@@ -113,6 +132,7 @@ func TestTASK4137_PKCEBound_VerifiesFromOtherIP(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("verify from another IP: %d %s", rr.Code, rr.Body.String())
 	}
+	f.requireSession(t, rr)
 }
 
 func TestTASK4137_PKCEBound_WrongOrMissingVerifier_401(t *testing.T) {
@@ -153,9 +173,11 @@ func TestTASK4137_IPBound_WithVerifier_401(t *testing.T) {
 			}
 			t4137NoSession(t, rr)
 		}
-		if rr := f.verify(t4137IPA, map[string]interface{}{"challenge_token": ch, "code": code}); rr.Code != http.StatusOK {
+		rr := f.verify(t4137IPA, map[string]interface{}{"challenge_token": ch, "code": code})
+		if rr.Code != http.StatusOK {
 			t.Fatalf("IP-bound (%v) without a verifier from the minting IP: %d %s", extra, rr.Code, rr.Body.String())
 		}
+		f.requireSession(t, rr)
 	}
 }
 
@@ -315,7 +337,9 @@ func TestTASK4137_LegacyBareIPBinding(t *testing.T) {
 		t.Errorf("legacy with a verifier: %d", rr.Code)
 	}
 	// from the minting IP it survives the deploy
-	if rr := f.verify(t4137IPA, map[string]interface{}{"challenge_token": legacy, "code": code}); rr.Code != http.StatusOK {
-		t.Errorf("legacy from its own IP: %d %s", rr.Code, rr.Body.String())
+	rr := f.verify(t4137IPA, map[string]interface{}{"challenge_token": legacy, "code": code})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("legacy from its own IP: %d %s", rr.Code, rr.Body.String())
 	}
+	f.requireSession(t, rr)
 }
