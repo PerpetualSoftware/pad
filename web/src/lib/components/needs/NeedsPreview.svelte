@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/common/Button.svelte';
 	import { fetchAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
 	import { attachmentDownloadUrl, type AttachmentMeta } from '$lib/markdown/attachments';
@@ -23,6 +23,15 @@
 	let offset = $state(0);
 	const clipped = $derived(overflowing && !full);
 	let attachments = $state.raw(new Map<string, AttachmentMeta>());
+
+	async function revealFocusedLink({ target }: FocusEvent) {
+		// Moving a link between pointer down and up loses the click.
+		if (!clipped || !(target instanceof Element) || !target.matches(':focus-visible')) return;
+		full = true;
+		// Dropping a large mention offset can move the link outside the viewport.
+		await tick();
+		target.scrollIntoView?.({ block: 'nearest' });
+	}
 
 	onMount(() => {
 		// Observe the natural height so wrapping and late image loads count,
@@ -85,7 +94,7 @@
 
 <div class="preview">
 	<div class:clipped class:shifted={clipped && offset > 0} style:max-height={clipped ? `${limit}px` : undefined}
-		onfocusin={() => { if (overflowing) full = true; }}>
+		onfocusin={revealFocusedLink}>
 		<div class="prose" bind:this={prose} style:top={clipped ? `-${offset}px` : undefined}>{@html html}</div>
 	</div>
 	{#if overflowing}
@@ -95,6 +104,13 @@
 
 <style>
 	.preview { width: 100%; min-width: 0; }
+	.preview > :global(.btn.sm) {
+		padding: 6px 0;
+		border-inline: 0;
+		justify-content: flex-start;
+		line-height: 1;
+	}
+	/* Unlike hidden, clip prevents focus from scrolling the offset prose. */
 	.clipped { overflow: clip; mask-image: linear-gradient(black 75%, transparent); }
 	.shifted { mask-image: linear-gradient(transparent, black 18%, black 80%, transparent); }
 	.prose {
