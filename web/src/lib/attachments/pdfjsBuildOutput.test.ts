@@ -81,8 +81,27 @@ describe('the emitted pdf.js bundle (U8)', () => {
 		const { files } = emitted();
 		const all = allFiles();
 		expect(all.filter((f) => f.endsWith('.wasm')), 'wasm files in the build').toEqual([]);
-		expect(all.filter((f) => f.startsWith('_app/pdfjs/')).sort()).toEqual([...PDFJS_FALLBACK_FILES].map((n) => `_app/pdfjs/${n}`).sort());
+		expect(all.filter((f) => f.startsWith('_app/pdfjs/') && /quickjs|qcms/i.test(f))).toEqual([]);
 		expect(files.filter((f) => /quickjs|qcms|sandbox/i.test(f))).toEqual([]);
+	});
+
+	it('ships exactly the two decoder fallbacks, packed CMaps and standard fonts with their licenses byte for byte', () => {
+		const dist = resolve(BUILD, '../node_modules/pdfjs-dist');
+		const expected = new Map<string, string>();
+		for (const file of PDFJS_FALLBACK_FILES) expected.set(file, `wasm/${file}`);
+		for (const dir of ['cmaps', 'standard_fonts']) {
+			const files = walk(resolve(dist, dir));
+			expect(files.filter((f) => !f.startsWith('LICENSE')).length, dir).toBeGreaterThan(0);
+			for (const file of files) expected.set(`${dir}/${file}`, `${dir}/${file}`);
+		}
+		const actual = walk(resolve(BUILD, '_app/pdfjs'));
+		expect(actual).toEqual(expect.arrayContaining([
+			'cmaps/LICENSE', 'standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION'
+		]));
+		expect(actual.sort()).toEqual([...expected.keys()].sort());
+		for (const [file, source] of expected) {
+			expect(buf(`_app/pdfjs/${file}`).equals(readFileSync(resolve(dist, source))), file).toBe(true);
+		}
 	});
 
 	// Measured at this head: 105 ms alone (was 4060 ms before the rewrite, in a full

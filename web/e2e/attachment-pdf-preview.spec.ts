@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,10 +18,12 @@ import {
 } from './lib/attachment-viewer';
 import {
 	buildHostilePdf,
+	buildJapanesePdf,
 	buildMultiPagePdf,
 	buildOversizeImagePdf,
 	buildPaddedPdf,
-	buildPostScriptFunctionPdf
+	buildPostScriptFunctionPdf,
+	buildStandardFontsPdf
 } from './lib/pdf-fixtures';
 
 /**
@@ -55,6 +57,28 @@ const STATUS = `${ARM} .attachment-pdf-sr`;
 const WORKER_PROBE =
 	"self.addEventListener('securitypolicyviolation', (e) => console.error('PADCSP ' + e.violatedDirective + ' ' + e.blockedURI));\n";
 
+// Intercept MessageHandler's listener before pdf.js registers it. The worker
+// stays alive but cannot process Terminate after it starts page two.
+const STALL_PAGE_TWO = `
+{
+	const listen = self.addEventListener.bind(self);
+	self.addEventListener = (type, callback, options) => {
+		if (type !== 'message') return listen(type, callback, options);
+		listen(type, (event) => {
+			const message = event.data;
+			if (message.action === 'GetOperatorList' && message.data.pageIndex === 1) {
+				// The port has both worker and document listeners. Keep the same
+				// message from entering another loop when termination interrupts this one.
+				event.stopImmediatePropagation();
+				console.info('PDF page two stalled');
+				while (true) {}
+			}
+			callback.call(self, event);
+		}, options);
+	};
+}
+`;
+
 interface Instrument {
 	/** Every CSP violation seen, document or worker, as `where:directive blocked`. */
 	violations: string[];
@@ -78,6 +102,7 @@ interface Instrument {
 
 interface InstrumentOpts {
 	forceWasm?: boolean;
+	stallPageTwo?: boolean;
 	/** Record console warnings into `warnings` (E6 only). */
 	collectWarnings?: boolean;
 	/** CONTROL for E6: make every FontFace fail to load, as a blocked or corrupt font would. */
@@ -130,7 +155,7 @@ async function instrument(page: Page, opts: InstrumentOpts = {}): Promise<Instru
 	// and prepend the probe: nothing else about the response changes.
 	await page.route(/pdf\.worker\.min.*\.mjs/, async (route) => {
 		const response = await route.fetch();
-		await route.fulfill({ response, body: WORKER_PROBE + (await response.text()) });
+		await route.fulfill({ response, body: WORKER_PROBE + (opts.stallPageTwo ? STALL_PAGE_TWO : '') + (await response.text()) });
 	});
 	if (opts.forceWasm) {
 		// CONTROL: flip the one option the viewer sets, in the emitted chunk.
@@ -337,6 +362,94 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		// ...and what it saw is a WORKER-scope wasm refusal, which the document listener cannot see.
 		expect(inst.violations.join('\n')).toMatch(/worker:script-src wasm-eval/);
 		expect(await page.evaluate(() => (window as unknown as { __csp: string[] }).__csp)).toEqual([]);
+	});
+
+	for (const [name, build, assets] of [
+		['Japanese', buildJapanesePdf, ['cmaps/90ms-RKSJ-H.bcmap']],
+		['standard fonts', buildStandardFontsPdf, ['standard_fonts/FoxitDingbats.pfb', 'standard_fonts/FoxitSymbol.pfb']]
+	] as const) {
+		test(`${name} text paints with the packaged pdf.js data`, async ({ page, fixture, request }) => {
+			const inst = await instrument(page);
+			const served = new Map<string, Response>();
+			page.on('response', (r) => {
+				if (r.url().includes('/_app/pdfjs/')) served.set(r.url(), r);
+			});
+			await openPdf(page, fixture, request, `PDF ${name}`, [{ name: 'text.pdf', bytes: build() }]);
+			for (const asset of assets) {
+				const url = new URL(`/_app/pdfjs/${asset}`, page.url()).href;
+				await expect.poll(() => served.get(url)?.status(), { message: url }).toBe(200);
+				const body = await served.get(url)!.body();
+				expect(body.equals(readFileSync(resolve(HERE, '../node_modules/pdfjs-dist', asset))), asset).toBe(true);
+			}
+			await painted(page, 20);
+			expect(await allViolations(page, inst)).toEqual([]);
+			expect(inst.errors).toEqual([]);
+			expect(inst.badResponses).toEqual([]);
+		});
+	}
+
+	test('a stuck PDF worker closes and page three paints in a new worker', async ({ page, fixture, request }) => {
+		await page.clock.install();
+		const inst = await instrument(page, { stallPageTwo: true });
+		await openPdf(page, fixture, request, 'PDF timeout', [{ name: 'pages.pdf', bytes: buildMultiPagePdf(3) }]);
+		const first = await painted(page);
+		const worker = page.workers().find((w) => w.url().includes('pdf.worker.min'))!;
+		let closed = false;
+		worker.on('close', () => (closed = true));
+		const stalled = worker.waitForEvent('console', (m) => m.text() === 'PDF page two stalled');
+		const next = page.getByRole('button', { name: 'Next page' });
+		await next.click();
+		await stalled;
+		await page.clock.fastForward(30_000);
+		const alert = page.locator(`${ARM} [role="alert"]`);
+		await expect(alert).toHaveText("This page couldn't be drawn.");
+		await page.clock.fastForward(1000);
+		await expect.poll(() => closed).toBe(true);
+		await expect.poll(() => inst.workerUrls.filter((url) => url === worker.url())).toHaveLength(2);
+		await next.click();
+		await expect(page.locator(STATUS)).toHaveText('Page 3 of 3');
+		// getImageData requires a nonzero canvas after the timeout reset.
+		await expect(page.locator(CANVAS)).toBeVisible();
+		expect((await painted(page)).meanRed).toBeGreaterThan(first.meanRed + 100);
+		await expect(alert).toHaveCount(0);
+		expect(await allViolations(page, inst)).toEqual([]);
+		expect(inst.errors).toEqual([]);
+	});
+
+	test('a page opened in a hidden tab is not timed out and draws when the tab is shown', async ({ page, fixture, request }) => {
+		await page.clock.install();
+		// Playwright cannot background a tab, so stand in for the two things a
+		// hidden one changes: visibilityState and paused animation frames.
+		await page.addInitScript(() => {
+			let hidden = false;
+			const waiting: FrameRequestCallback[] = [];
+			const frame = window.requestAnimationFrame.bind(window);
+			window.requestAnimationFrame = (cb) => (hidden ? waiting.push(cb) : frame(cb));
+			Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+			(window as unknown as { __setHidden: (h: boolean) => void }).__setHidden = (h) => {
+				hidden = h;
+				document.dispatchEvent(new Event('visibilitychange'));
+				if (!h) for (const cb of waiting.splice(0)) frame(cb);
+			};
+		});
+		const setHidden = (h: boolean) =>
+			page.evaluate((h) => (window as unknown as { __setHidden: (h: boolean) => void }).__setHidden(h), h);
+		const inst = await instrument(page);
+		await openPdf(page, fixture, request, 'PDF hidden tab', [{ name: 'pages.pdf', bytes: buildMultiPagePdf(3) }]);
+		const first = await painted(page);
+		await setHidden(true);
+		await page.getByRole('button', { name: 'Next page' }).click();
+		await expect(page.locator(STATUS)).toHaveText('Page 2 of 3');
+		// Sizing the canvas cleared it, so no ink means the page started and is waiting for a frame.
+		await expect.poll(async () => (await paint(page)).ink).toBe(0);
+		await page.clock.fastForward(60_000);
+		await expect(page.locator(`${ARM} [role="alert"]`)).toHaveCount(0);
+		expect((await paint(page)).w, 'the canvas was not cleared by a timeout').toBe(first.w);
+		await setHidden(false);
+		expect((await painted(page)).meanRed).not.toBeCloseTo(first.meanRed, 0);
+		await expect(page.locator(`${ARM} [role="alert"]`)).toHaveCount(0);
+		expect(inst.workerUrls.filter((u) => u.includes('pdf.worker.min')), 'the document was not reopened').toHaveLength(1);
+		expect(inst.errors).toEqual([]);
 	});
 
 	test('F2: a PDF declaring an image over maxImageSize still draws the page, without the image', async ({ page, fixture, request }) => {

@@ -24,6 +24,12 @@ export const PDF_MAX_SIDE = 16384;
  */
 export const PDF_MAX_IMAGE_PIXELS = 64 * 1024 * 1024;
 
+/**
+ * One deadline for fetching and drawing a page, starting when it leaves the queue.
+ * Counted only while the tab is visible, and afresh each time it is shown.
+ */
+export const PDF_RENDER_TIMEOUT_MS = 30_000;
+
 export interface PageRenderSize {
 	/** CSS size of the canvas box: the layout the user sees. */
 	cssWidth: number;
