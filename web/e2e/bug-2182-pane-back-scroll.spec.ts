@@ -158,10 +158,15 @@ test('BUG-2182: a reader gesture during the restore wait wins', async ({ page, f
 // attachment strip's placeholder and the timeline's loader, 70-90px). A 200px
 // spacer prepended inside the pane's content stands in for that late shift,
 // deterministically.
+//
+// The baseline is the SAVED position, not the first position near it: the
+// restore starts clamped to a body that is still growing, so a reading taken on
+// the way there is short, and the rest of the walk looks like a shift that was
+// not re-applied (BUG-4222).
 async function backAndRestore(page: import('@playwright/test').Page, ctx: Awaited<ReturnType<typeof setup>>) {
 	await page.locator('.pane-back-btn').click();
 	await expect(ctx.pane.locator('a', { hasText: ctx.titleB }).last()).toBeAttached({ timeout: 10_000 });
-	await expect.poll(ctx.scrollTop, { timeout: 3000, message: 'premise: the restore landed' }).toBeGreaterThan(ctx.before - 40);
+	await expect.poll(async () => Math.abs((await ctx.scrollTop()) - ctx.before), { timeout: 3000, message: 'premise: the restore reached the saved position' }).toBeLessThanOrEqual(3);
 	return ctx.scrollTop();
 }
 const shiftContent = (pane: import('@playwright/test').Locator) =>

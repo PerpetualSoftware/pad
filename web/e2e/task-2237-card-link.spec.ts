@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin } from './lib/collab-helpers';
+import { deleteCollection } from './lib/attachment-viewer';
 import type { SuiteFixture } from './fixtures';
 
 /**
@@ -56,24 +57,50 @@ test.describe('TASK-2237: a card is a stretched link, not a link full of buttons
 	});
 
 	test('the card body opens the item; its controls do not', async ({ page, fixture, request }) => {
-		const title = `T2237 card ${Date.now()}`;
-		await createTask(fixture, request, title);
-		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks?view=list`);
-		const card = page.locator('.item-card', { hasText: title }).first();
-		await expect(card).toBeVisible();
-		const itemParam = () => new URL(page.url()).searchParams.get('item');
+		// A collection of its own: the click below goes to measured coordinates,
+		// and in the shared tasks list a card another worker adds moves this one
+		// between the measurement and the click (BUG-3913).
+		const stamp = Date.now();
+		const headers = { Authorization: `Bearer ${fixture.apiToken}`, 'Content-Type': 'application/json' };
+		const ws = `/api/v1/workspaces/${fixture.workspaceSlug}`;
+		const collResp = await request.post(`${ws}/collections`, {
+			headers,
+			data: {
+				name: `T2237 ${stamp}`,
+				schema: JSON.stringify({
+					fields: [{ key: 'status', label: 'Status', type: 'select', options: ['open', 'done'], default: 'open' }]
+				})
+			}
+		});
+		expect(collResp.ok(), await collResp.text()).toBeTruthy();
+		const { slug: collSlug } = (await collResp.json()) as { slug: string };
+		try {
+			const title = `T2237 card ${stamp}`;
+			const itemResp = await request.post(`${ws}/collections/${collSlug}/items`, {
+				headers,
+				data: { title, fields: JSON.stringify({ status: 'open' }) }
+			});
+			expect(itemResp.ok(), await itemResp.text()).toBeTruthy();
+			const { ref } = (await itemResp.json()) as { ref: string };
+			await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${collSlug}?view=list`);
+			const card = page.locator('.item-card', { hasText: title }).first();
+			await expect(card).toBeVisible();
+			const itemParam = () => new URL(page.url()).searchParams.get('item');
 
-		// A control first: it does not open the item.
-		await card.locator('.star-btn').click();
-		expect(itemParam()).toBeNull();
+			// A control first: it does not open the item.
+			await card.locator('.star-btn').click();
+			expect(itemParam()).toBeNull();
 
-		// The meta row is not inside the title link; the overlay makes it a
-		// target anyway. Click the age label, well away from the title text.
-		const age = card.locator('.meta-age');
-		await age.scrollIntoViewIfNeeded();
-		const box = (await age.boundingBox())!;
-		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-		await expect.poll(itemParam).not.toBeNull();
+			// The meta row is not inside the title link; the overlay makes it a
+			// target anyway. Click the age label, well away from the title text.
+			const age = card.locator('.meta-age');
+			await age.scrollIntoViewIfNeeded();
+			const box = (await age.boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+			await expect.poll(itemParam).toBe(ref);
+		} finally {
+			await deleteCollection(fixture, request, collSlug);
+		}
 	});
 
 	test('Tab reaches the card link, and the card carries the ring', async ({ page, fixture, request }) => {
