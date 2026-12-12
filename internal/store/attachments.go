@@ -70,6 +70,19 @@ func attachmentFilenameSource(a *models.Attachment) (string, error) {
 	return a.FilenameSource, nil
 }
 
+// The extension blocklist ran before the store. Removing a hidden character
+// can expose a blocked extension, which ServedFilename replaces with .bin.
+func attachmentFilenameForInsert(name, source string) (string, string) {
+	stored := attachments.ServedFilename(name)
+	if stored == name || source != string(attachments.FilenameFromCaller) {
+		return stored, source
+	}
+	if _, origin := attachments.NormalizeFilenameWithSource(name); origin == attachments.FilenameSubstituted {
+		return stored, string(attachments.FilenameSubstituted)
+	}
+	return stored, string(attachments.FilenameNormalised)
+}
+
 // importedFlag is attachments.imported for a row being inserted (BUG-3379).
 func importedFlag(a *models.Attachment) int {
 	if a.Imported {
@@ -393,13 +406,14 @@ func (s *Store) createAttachmentOn(ex sqlExecer, a *models.Attachment) error {
 	if err != nil {
 		return err
 	}
+	a.Filename, a.FilenameSource = attachmentFilenameForInsert(a.Filename, source)
 	_, err = ex.Exec(s.q(`
 		INSERT INTO attachments (`+attachmentColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`),
 		a.ID, a.WorkspaceID, a.ItemID, a.UploadedBy, a.StorageKey, a.ContentHash,
 		a.MimeType, a.SizeBytes, a.Filename, a.Width, a.Height,
-		a.ParentID, a.Variant, ts, nil, source, importedFlag(a),
+		a.ParentID, a.Variant, ts, nil, a.FilenameSource, importedFlag(a),
 	)
 	if err != nil {
 		return fmt.Errorf("create attachment: %w", err)
@@ -1761,12 +1775,13 @@ func (s *Store) CreateAttachmentVariantIfParentLive(a *models.Attachment) (bool,
 	if err != nil {
 		return false, err
 	}
+	a.Filename, a.FilenameSource = attachmentFilenameForInsert(a.Filename, source)
 	if _, err := tx.Exec(s.q(`
 		INSERT INTO attachments (`+attachmentColumns+`, via_app)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), a.ID, a.WorkspaceID, a.ItemID, a.UploadedBy, a.StorageKey, a.ContentHash,
 		a.MimeType, a.SizeBytes, a.Filename, a.Width, a.Height, a.ParentID, a.Variant,
-		ts, nil, source, importedFlag(a), parentViaApp); err != nil {
+		ts, nil, a.FilenameSource, importedFlag(a), parentViaApp); err != nil {
 		return false, fmt.Errorf("create variant row: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

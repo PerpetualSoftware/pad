@@ -71,9 +71,9 @@ const bidiBackfillBatch = 200
 // database. Each UPDATE is conditional on the old name, so a concurrent rename
 // is never overwritten.
 //
-// It runs on EVERY boot and selects by content, so a row that gains such a
-// name later — a variant or copy derived from a parent that a failed pass left
-// unrewritten — is picked up by the next start.
+// It runs on EVERY boot and selects by content, so a row a failed pass left
+// unrewritten is picked up by the next start. New rows never need it: every
+// insert stores the served name (attachmentFilenameForInsert).
 func (s *Store) BackfillBidiAttachmentFilenames() (*BackfillBidiFilenamesResult, error) {
 	return s.backfillBidiAttachmentFilenames(attachments.ServedFilename)
 }

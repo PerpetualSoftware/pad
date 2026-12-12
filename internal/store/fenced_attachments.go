@@ -130,6 +130,7 @@ func (f *FencedTx) CreateAttachment(in FencedAttachmentCreate) (*models.Attachme
 	if source == "" {
 		source = "unknown"
 	}
+	filename, source := attachmentFilenameForInsert(in.Filename, source)
 	id := newID()
 	ts := now()
 	if _, err := f.tx.Exec(f.s.q(`
@@ -138,7 +139,7 @@ func (f *FencedTx) CreateAttachment(in FencedAttachmentCreate) (*models.Attachme
 		                         created_at, deleted_at, filename_source, imported, via_app)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, 0, ?)`),
 		id, f.workspaceID, in.ItemID, in.Actor.UserID, in.StorageKey, in.ContentHash,
-		in.MimeType, in.Size, in.Filename, in.Width, in.Height, ts, source, f.installID,
+		in.MimeType, in.Size, filename, in.Width, in.Height, ts, source, f.installID,
 	); err != nil {
 		return nil, fmt.Errorf("fenced attachment insert: %w", err)
 	}
