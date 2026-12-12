@@ -23,7 +23,7 @@
 // stays in the host and is handed in as a small set of injected callbacks.
 
 import { goto, afterNavigate } from '$app/navigation';
-import { page } from '$app/state';
+import { navigating, page } from '$app/state';
 import { browser } from '$app/env';
 import { chatSurface, navigated } from '$lib/stores/chatSurface.svelte';
 import { itemUrlId, type Item, type PaneTarget } from '$lib/types';
@@ -146,15 +146,13 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 	// captures it and BAILS if a newer action superseded it (belt-and-suspenders
 	// now that `paneNavInFlight()` blocks a fresh gesture mid-traversal).
 	let controllerActionSeq = 0;
-	// EVERY controller `history.go` (owned close, cold-base close, detached-open
-	// reset) marks navigation in-flight from the moment it's issued until its
-	// traversal settles (its own popstate) or a bounded fallback. `history.go`
-	// has no completion promise, so without this a duplicate gesture — a
-	// double-click ✕, an ESC racing a click-away — could stack a SECOND traversal
-	// before the first's popstate lands and OVERSHOOT the intended entry. Blocks
-	// re-entrancy; bounded so it can never stick (a stuck flag would freeze every
-	// pane gesture). Steady-state depth-0 opens/re-targets issue no `history.go`,
-	// so this only arms on a close/reset.
+	// `history.go` has no completion promise, so every controller traversal marks
+	// navigation in flight until it settles: a second gesture (a double-click on
+	// Close, ESC racing a click-away) would otherwise stack another traversal and
+	// overshoot. Allow 3 seconds for the popstate to arrive, then keep waiting
+	// only while SvelteKit is still resolving a popstate navigation, checked every
+	// 500 ms. Giving up sooner drops the pending write and leaves the pane open.
+	const PANE_GO_POPSTATE_MS = 3000;
 	const PANE_GO_SETTLE_MS = 500;
 	let paneGoInFlight = false;
 	let paneGoTimer: ReturnType<typeof setTimeout> | null = null;
@@ -176,32 +174,41 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 	}
 
 	function clearPaneGo() {
+		if (!paneGoInFlight) return;
 		paneGoInFlight = false;
 		pendingPaneLatch = null;
+		window.removeEventListener('popstate', onPanePopstate);
 		if (paneGoTimer) {
 			clearTimeout(paneGoTimer);
 			paneGoTimer = null;
 		}
 	}
 
-	// Issue a controller traversal, fencing against a duplicate gesture stacking
-	// a second one. `latch` is the optional post-traversal write (cold-base /
-	// reset), fired from the settling popstate.
-	function paneHistoryGo(delta: number, latch?: () => boolean) {
-		paneGoInFlight = true;
-		pendingPaneLatch = latch ? { seq: controllerActionSeq, run: latch } : null;
+	function onPanePopstate() {
+		armPaneGoTimer(PANE_GO_SETTLE_MS);
+	}
+
+	function armPaneGoTimer(delay: number) {
 		if (paneGoTimer) clearTimeout(paneGoTimer);
 		paneGoTimer = setTimeout(() => {
 			paneGoTimer = null;
-			// Gave up waiting for the settling popstate (the traversal was
-			// superseded): best-effort fire the latch (its own preconditions no-op
-			// it off-target), then release the guard UNCONDITIONALLY so gestures
-			// can't stay blocked.
-			const l = pendingPaneLatch;
-			paneGoInFlight = false;
-			pendingPaneLatch = null;
-			l?.run();
-		}, PANE_GO_SETTLE_MS);
+			if (navigating.type === 'popstate') {
+				armPaneGoTimer(PANE_GO_SETTLE_MS);
+				return;
+			}
+			// Release the guard and try the write once if we reached the base.
+			const latch = pendingPaneLatch;
+			clearPaneGo();
+			latch?.run();
+		}, delay);
+	}
+
+	function paneHistoryGo(delta: number, latch?: () => boolean) {
+		clearPaneGo();
+		paneGoInFlight = true;
+		pendingPaneLatch = latch ? { seq: controllerActionSeq, run: latch } : null;
+		window.addEventListener('popstate', onPanePopstate);
+		armPaneGoTimer(PANE_GO_POPSTATE_MS);
 		// An open Chat surface sits on top of the pane's entries and carries the
 		// pane's state forward, so a pane traversal counts the entries Chat pushed
 		// too; otherwise it would only pop Chat and leave the pane where it was.
@@ -213,7 +220,7 @@ export function createPaneController(deps: PaneControllerDeps): PaneController {
 	// an unrelated browser Back/Forward, so a STAGED latch is not consumed
 	// eagerly: `run()` verifies it reached its destination (the pane base — depth
 	// 0 with `?item=` present) and reports whether it fired; if not, we stay
-	// in-flight for this go's own popstate (bounded by the fallback timer). A
+	// in-flight for this go's own popstate or the fallback timer. A
 	// one-phase owned close has no latch and simply releases the guard.
 	afterNavigate((nav) => {
 		if (nav.shallow) return; // not the traversal's own popstate
