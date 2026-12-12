@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('$lib/api/client', () => ({
 	api: {
+		comments: { list: vi.fn(async () => []) },
 		needs: {
 			list: h.needs,
 			snooze: h.snooze,
@@ -250,4 +251,16 @@ it('phone: the compact row sheet contains Not mine and Give to, and Not mine sen
 	expect(h.notMine).toHaveBeenCalledWith('ws', 'TASK-0', { marker });
 	expect(forcedLoads(load)).toBe(1);
 	expect(lastToast().message).toBe('TASK-0 marked not mine');
+});
+
+it.each([false, true])('Home expands context independently of row actions (mobile %s)', async mobile => {
+	h.mobile = mobile;
+	h.itemGet.mockResolvedValue({ content: 'From the item' });
+	await homeOverview.load('/', true);
+	await mount();
+	const row = within(rowEl('TASK-0'));
+	await click(row.getByRole('button', { name: /context.*TASK-0/i }));
+	expect(await row.findByText('From the item')).toBeVisible();
+	expect(row.getByRole('button', { name: mobile ? 'Actions TASK-0' : 'Dismiss' })).toBeEnabled();
+	expect(h.calls).toEqual(['GET item']);
 });

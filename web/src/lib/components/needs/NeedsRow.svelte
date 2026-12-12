@@ -3,6 +3,8 @@
 	import Chip from '$lib/components/common/Chip.svelte';
 	import Menu from '$lib/components/common/Menu.svelte';
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import { authStore } from '$lib/stores/auth.svelte';
+	import NeedsContext from './NeedsContext.svelte';
 	import DeferMenu from './DeferMenu.svelte';
 	import NotMinePicker, { type GiveTarget, type GiveTargets } from './NotMinePicker.svelte';
 	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
@@ -210,26 +212,32 @@
 			{/if}
 		{/if}
 	</div>
+	{#key `${authStore.identityEpoch}:${row.workspace.slug}:${row.item.ref}`}
+		<NeedsContext {row} />
+	{/key}
 </li>
 
 <style>
 	.needs-row {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--space-4);
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		column-gap: var(--space-2);
+		align-items: start;
+		overflow-wrap: anywhere;
 		padding: var(--space-3) var(--space-4);
 		border-bottom: 1px solid var(--border);
 		list-style: none;
 	}
-	.compact { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3); column-gap: var(--space-2); row-gap: 0; }
+	.compact { padding: var(--space-3); }
 	.compact:last-child { border-bottom: 0; }
 	.compact .main { display: contents; }
-	.compact .title, .compact .why { grid-column: 1 / -1; overflow-wrap: anywhere; }
-	.compact .actions { grid-column: 2; grid-row: 2; }
-	.compact .meta { grid-column: 1; }
-	.main {
-		min-width: 0;
-		flex: 1;
+	.main, .compact .title { grid-column: 2; grid-row: 1; }
+	.actions { grid-column: 3; grid-row: 1; }
+	.compact .meta, .compact .why, .compact .snooze { grid-column: 1 / -1; }
+	@media (max-width: 768px) {
+		.needs-row:not(.compact) { grid-template-columns: auto minmax(0, 1fr); }
+		.needs-row:not(.compact) .actions { grid-column: 1 / -1; grid-row: 2; margin-top: var(--space-1); }
+		.compact .title { align-self: center; }
 	}
 	.title {
 		font-weight: 600;
