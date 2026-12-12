@@ -10,10 +10,9 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
-// BUG-3985: flexJSONToString passes a whitespace-only settings string through
-// untrimmed. A PATCH with one used to store it verbatim (not JSON). The
-// collection decoders now read it as the "" sentinel, so create and update
-// answer exactly as "" does.
+// BUG-3985: a PATCH with a whitespace-only settings string used to store it
+// verbatim (not JSON). flexJSONToString now reads it as the "" sentinel, so
+// create and update answer exactly as "" does.
 
 // storedObject decodes stored settings, failing if they are not an object.
 func storedObject(t *testing.T, raw string) map[string]any {
