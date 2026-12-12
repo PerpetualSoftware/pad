@@ -187,27 +187,27 @@ func TestHomeHint_NonHomeStreamNotRegistered(t *testing.T) {
 	noHomeCtx, cancelNoHome := context.WithCancel(context.Background())
 	defer cancelNoHome()
 	chNoHome := connectWatchStream(noHomeCtx, t, ts.URL, tok)
-	waitForWatchEvent(t, chNoHome, 3*time.Second) // connected
+	waitForWatchEvent(t, chNoHome, homeHintStreamWait) // connected
 	if got := srv.homeHints().count(); got != 0 {
 		t.Fatalf("non-home stream registered on hub: count = %d, want 0", got)
 	}
 
 	homeCtx, cancelHome := context.WithCancel(context.Background())
 	chHome := connectWatchStreamWithHeadersAndQuery(homeCtx, t, ts.URL, tok, nil, "home=true")
-	waitForWatchEvent(t, chHome, 3*time.Second) // connected
+	waitForWatchEvent(t, chHome, homeHintStreamWait) // connected
 	if got := srv.homeHints().count(); got != 1 {
 		t.Fatalf("home=true stream hub count = %d, want 1", got)
 	}
 
 	cancelHome()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(homeHintStreamWait)
 	for time.Now().Before(deadline) {
 		if srv.homeHints().count() == 0 {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("home=true stream did not unregister within 2s: count = %d", srv.homeHints().count())
+	t.Fatalf("home=true stream did not unregister within %s: count = %d", homeHintStreamWait, srv.homeHints().count())
 }
 
 func TestWatchStream_HomeHintFrameCarriesNoEventID(t *testing.T) {
@@ -227,7 +227,7 @@ func TestWatchStream_HomeHintFrameCarriesNoEventID(t *testing.T) {
 		t.Fatalf("member owner: %v", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/v1/events/stream?home=true", nil)
@@ -276,13 +276,13 @@ func TestWatchStream_HomeHintFrameCarriesNoEventID(t *testing.T) {
 		if !strings.Contains(joined, "event: connected") {
 			t.Fatalf("first block was not connected: %q", joined)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(homeHintStreamWait):
 		t.Fatal("timed out waiting for connected block")
 	}
 
 	srv.publishHomeChanged(ws.ID, "", "")
 
-	deadline := time.After(3 * time.Second)
+	deadline := time.After(homeHintStreamWait)
 	for {
 		select {
 		case blk, ok := <-blocks:
@@ -357,11 +357,11 @@ func TestHomeHint_CrossesInstancesOverRedis(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	chB := connectWatchStreamWithHeadersAndQuery(ctx, t, tsB.URL, tok, nil, "home=true")
-	waitForWatchEvent(t, chB, 3*time.Second) // connected
+	waitForWatchEvent(t, chB, homeHintStreamWait) // connected
 
 	a.publishHomeChanged(wsB.ID, "", "")
 
-	got := waitForHomeHint(t, chB, 3*time.Second)
+	got := waitForHomeHint(t, chB)
 	if got["workspace"] != wsB.Slug {
 		t.Fatalf("workspace = %v, want %q", got["workspace"], wsB.Slug)
 	}
