@@ -35,6 +35,31 @@ test.describe('TASK-2201: one recovery signal', () => {
 		await expect(page.locator('.page-header h1')).toContainText('Docs');
 	});
 
+	test('a collection heals without a click when the first retry after online fails', async ({ page, fixture }) => {
+		const docs = `**/api/v1/workspaces/${fixture.workspaceSlug}/collections/docs`;
+		let failures = 0;
+		let failuresAtOnline: number | undefined;
+		await page.route(docs, async (route) => {
+			if (failuresAtOnline !== undefined && failures > failuresAtOnline) return route.continue();
+			await route.abort('internetdisconnected');
+			failures++;
+		});
+		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs`);
+		const errorCard = page.getByRole('heading', { name: "Couldn't load this collection" });
+		const savedCopy = page.getByText('Showing a saved copy');
+		await expect(errorCard.or(savedCopy)).toBeVisible();
+
+		// Keep the stream connected so only this event can start recovery (BUG-3554).
+		failuresAtOnline = failures;
+		const healed = page.waitForResponse(docs);
+		await page.evaluate(() => window.dispatchEvent(new Event('online')));
+		await expect.poll(() => failures).toBeGreaterThan(failuresAtOnline);
+		expect((await healed).ok()).toBe(true);
+		await expect(errorCard).toHaveCount(0);
+		await expect(savedCopy).toHaveCount(0);
+		await expect(page.locator('.page-header h1')).toContainText('Docs');
+	});
+
 	test('the dashboard and activity pages show the live-stream status', async ({ page, fixture, request }) => {
 		// An item, so the dashboard renders its board rather than onboarding.
 		await seedDoc(fixture, request, 'Status indicator');
