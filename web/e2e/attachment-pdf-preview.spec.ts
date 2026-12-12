@@ -416,6 +416,42 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		expect(inst.errors).toEqual([]);
 	});
 
+	test('a page opened in a hidden tab is not timed out and draws when the tab is shown', async ({ page, fixture, request }) => {
+		await page.clock.install();
+		// Playwright cannot background a tab, so stand in for the two things a
+		// hidden one changes: visibilityState and paused animation frames.
+		await page.addInitScript(() => {
+			let hidden = false;
+			const waiting: FrameRequestCallback[] = [];
+			const frame = window.requestAnimationFrame.bind(window);
+			window.requestAnimationFrame = (cb) => (hidden ? waiting.push(cb) : frame(cb));
+			Object.defineProperty(document, 'visibilityState', { get: () => (hidden ? 'hidden' : 'visible') });
+			(window as unknown as { __setHidden: (h: boolean) => void }).__setHidden = (h) => {
+				hidden = h;
+				document.dispatchEvent(new Event('visibilitychange'));
+				if (!h) for (const cb of waiting.splice(0)) frame(cb);
+			};
+		});
+		const setHidden = (h: boolean) =>
+			page.evaluate((h) => (window as unknown as { __setHidden: (h: boolean) => void }).__setHidden(h), h);
+		const inst = await instrument(page);
+		await openPdf(page, fixture, request, 'PDF hidden tab', [{ name: 'pages.pdf', bytes: buildMultiPagePdf(3) }]);
+		const first = await painted(page);
+		await setHidden(true);
+		await page.getByRole('button', { name: 'Next page' }).click();
+		await expect(page.locator(STATUS)).toHaveText('Page 2 of 3');
+		// Sizing the canvas cleared it, so no ink means the page started and is waiting for a frame.
+		await expect.poll(async () => (await paint(page)).ink).toBe(0);
+		await page.clock.fastForward(60_000);
+		await expect(page.locator(`${ARM} [role="alert"]`)).toHaveCount(0);
+		expect((await paint(page)).w, 'the canvas was not cleared by a timeout').toBe(first.w);
+		await setHidden(false);
+		expect((await painted(page)).meanRed).not.toBeCloseTo(first.meanRed, 0);
+		await expect(page.locator(`${ARM} [role="alert"]`)).toHaveCount(0);
+		expect(inst.workerUrls.filter((u) => u.includes('pdf.worker.min')), 'the document was not reopened').toHaveLength(1);
+		expect(inst.errors).toEqual([]);
+	});
+
 	test('F2: a PDF declaring an image over maxImageSize still draws the page, without the image', async ({ page, fixture, request }) => {
 		const inst = await instrument(page);
 		await openPdf(page, fixture, request, 'PDF F2', [{ name: 'bomb.pdf', bytes: buildOversizeImagePdf() }]);

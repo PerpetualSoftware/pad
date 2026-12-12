@@ -225,7 +225,7 @@
 					resolve();
 				};
 			});
-			const timer = setTimeout(() => {
+			const timeOut = () => {
 				abandonRun?.();
 				clearCanvas(canvas);
 				doc = null;
@@ -235,7 +235,16 @@
 					renderFailed = true;
 				}
 				reopenCount++;
-			}, PDF_RENDER_TIMEOUT_MS);
+			};
+			// Only visible time counts. pdf.js draws on requestAnimationFrame, which
+			// browsers pause in a hidden tab, so a healthy page waits there too.
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const limitVisibleTime = () => {
+				clearTimeout(timer);
+				timer = document.visibilityState === 'hidden' ? undefined : setTimeout(timeOut, PDF_RENDER_TIMEOUT_MS);
+			};
+			document.addEventListener('visibilitychange', limitVisibleTime);
+			limitVisibleTime();
 			try {
 				await Promise.race([draw(), abandoned]);
 			} catch (err) {
@@ -243,6 +252,7 @@
 					renderFailed = true;
 				}
 			} finally {
+				document.removeEventListener('visibilitychange', limitVisibleTime);
 				clearTimeout(timer);
 				abandonRun = undefined;
 			}

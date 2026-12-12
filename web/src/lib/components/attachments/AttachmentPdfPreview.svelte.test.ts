@@ -454,6 +454,93 @@ describe('AttachmentPdfPreview — page time limit', () => {
 		expect(alert()).toBe("This page couldn't be drawn.");
 	});
 
+	describe('while the tab is hidden', () => {
+		let visibility: DocumentVisibilityState;
+		let listeners: Set<unknown>;
+
+		beforeEach(() => {
+			visibility = 'visible';
+			listeners = new Set();
+			vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+			const add = document.addEventListener.bind(document);
+			const remove = document.removeEventListener.bind(document);
+			vi.spyOn(document, 'addEventListener').mockImplementation((type: string, fn: any, o?: any) => {
+				if (type === 'visibilitychange') listeners.add(fn);
+				add(type, fn, o);
+			});
+			vi.spyOn(document, 'removeEventListener').mockImplementation((type: string, fn: any, o?: any) => {
+				if (type === 'visibilitychange') listeners.delete(fn);
+				remove(type, fn, o);
+			});
+		});
+		afterEach(() => vi.restoreAllMocks());
+
+		async function show(state: DocumentVisibilityState) {
+			visibility = state;
+			document.dispatchEvent(new Event('visibilitychange'));
+			await settle();
+		}
+
+		// pdf.js draws on requestAnimationFrame, which a hidden tab pauses: the
+		// pending render stands for that pause.
+		it.each(['during the draw', 'before the page starts'])('does not count hidden time when hidden %s, and the page draws on return', async (when) => {
+			const paused = Promise.withResolvers<void>();
+			pdf.state.render.set(1, paused.promise);
+			if (when === 'before the page starts') visibility = 'hidden';
+			await open();
+			if (when === 'during the draw') {
+				await advance(20_000);
+				await show('hidden');
+			}
+			expect(vi.getTimerCount()).toBe(0);
+			await advance(120_000);
+			expect(alert()).toBeUndefined();
+			expect(pdf.state.tasks).toHaveLength(1);
+			await show('visible');
+			expect(vi.getTimerCount()).toBe(1);
+			paused.resolve();
+			await settle();
+			expect(drawn()).toEqual([1]);
+			expect(pdf.state.renders[0].cancelled).toBe(false);
+			expect(q<HTMLCanvasElement>('canvas').width).toBe(800);
+			expect(alert()).toBeUndefined();
+			expect(pdf.state.tasks).toHaveLength(1);
+			expect(vi.getTimerCount()).toBe(0);
+			expect(listeners.size).toBe(0);
+		});
+
+		it('gives a stuck page a fresh 30 seconds on return, then times out once', async () => {
+			pdf.state.render.set(1, never);
+			await open();
+			await advance(29_000);
+			await show('hidden');
+			await advance(60_000);
+			await show('visible');
+			// A second event without a hide restarts the limit rather than adding one.
+			await show('visible');
+			expect(vi.getTimerCount()).toBe(1);
+			await advance(29_999);
+			expect(alert()).toBeUndefined();
+			await advance(1);
+			expect(alert()).toBe("This page couldn't be drawn.");
+			expect(pdf.state.tasks).toHaveLength(2);
+			expect(listeners.size).toBe(0);
+			await show('hidden');
+			await show('visible');
+			expect(vi.getTimerCount()).toBe(0);
+		});
+
+		it.each(['visible', 'hidden'] as const)('leaves no timer or listener after an unmount while %s', async (state) => {
+			pdf.state.render.set(1, never);
+			await open();
+			expect(listeners.size).toBe(1);
+			await show(state);
+			await close();
+			expect(listeners.size).toBe(0);
+			expect(vi.getTimerCount()).toBe(0);
+		});
+	});
+
 	it('destroys an initializing worker if unmounted before getDocument', async () => {
 		const pending = Promise.withResolvers<void>();
 		pdf.state.ready = pending.promise;
