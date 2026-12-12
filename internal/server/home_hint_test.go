@@ -18,9 +18,15 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/watchevents"
 )
 
-func waitForHomeHint(t *testing.T, ch <-chan watchSSEEvent, timeout time.Duration) map[string]any {
+// homeHintStreamWait bounds a wait for something that must arrive over a live
+// watch stream. It is a hang guard, not a latency check: a wait returns as soon
+// as the event arrives, and on a starved CPU under -race a delivered hint has
+// taken more than 3 s.
+const homeHintStreamWait = 30 * time.Second
+
+func waitForHomeHint(t *testing.T, ch <-chan watchSSEEvent) map[string]any {
 	t.Helper()
-	deadline := time.After(timeout)
+	deadline := time.After(homeHintStreamWait)
 	for {
 		select {
 		case ev, ok := <-ch:
@@ -117,14 +123,14 @@ func TestWatchStream_HomeHintOptInAndVisibility(t *testing.T) {
 
 	// 1. Stream WITHOUT ?home=true (even for owner)
 	chNoOpt := connectWatchStream(ctx, t, ts.URL, ownerTok)
-	waitForWatchEvent(t, chNoOpt, 3*time.Second) // connected
+	waitForWatchEvent(t, chNoOpt, homeHintStreamWait) // connected
 
 	// 2. Streams WITH ?home=true (unarmed — home_changed is not behind armed gate)
 	chRestricted := connectWatchStreamWithHeadersAndQuery(ctx, t, ts.URL, restrictedTok, nil, "home=true")
-	waitForWatchEvent(t, chRestricted, 3*time.Second)
+	waitForWatchEvent(t, chRestricted, homeHintStreamWait)
 
 	chOutsider := connectWatchStreamWithHeadersAndQuery(ctx, t, ts.URL, outsiderTok, nil, "home=true")
-	waitForWatchEvent(t, chOutsider, 3*time.Second)
+	waitForWatchEvent(t, chOutsider, homeHintStreamWait)
 
 	// Publish item-level hint for HIDDEN item: restricted must NOT receive it, noOpt must NOT receive it.
 	srv.publishHomeChanged(ws.ID, hidColl.ID, hidItem.ID)
@@ -134,7 +140,7 @@ func TestWatchStream_HomeHintOptInAndVisibility(t *testing.T) {
 
 	// Publish item-level hint for VISIBLE item: restricted receives it, noOpt and outsider do NOT.
 	srv.publishHomeChanged(ws.ID, visColl.ID, visItem.ID)
-	gotVis := waitForHomeHint(t, chRestricted, 3*time.Second)
+	gotVis := waitForHomeHint(t, chRestricted)
 	assertNoHomeHint(t, chNoOpt, 150*time.Millisecond)
 	assertNoHomeHint(t, chOutsider, 150*time.Millisecond)
 
@@ -157,7 +163,7 @@ func TestWatchStream_HomeHintOptInAndVisibility(t *testing.T) {
 
 	// Publish workspace-level hint (no item): restricted (member) receives it; outsider (non-member) does NOT.
 	srv.publishHomeChanged(ws.ID, "", "")
-	gotWS := waitForHomeHint(t, chRestricted, 3*time.Second)
+	gotWS := waitForHomeHint(t, chRestricted)
 	if gotWS["workspace"] != ws.Slug || gotWS["kind"] != watchevents.KindHomeChanged {
 		t.Errorf("ws-level hint = %+v, want workspace=%s kind=home_changed", gotWS, ws.Slug)
 	}
@@ -1422,7 +1428,7 @@ func TestHomeHint_MoveNotifiesSourceCollectionViewer(t *testing.T) {
 	defer cancel()
 
 	chSourceOnly := connectWatchStreamWithHeadersAndQuery(ctx, t, ts.URL, sourceOnlyTok, nil, "home=true")
-	waitForWatchEvent(t, chSourceOnly, 3*time.Second)
+	waitForWatchEvent(t, chSourceOnly, homeHintStreamWait)
 
 	rr := doRequestWithHeaders(srv, http.MethodPost, "/api/v1/workspaces/"+ws.Slug+"/items/"+it.Slug+"/move",
 		map[string]any{"target_collection": dstColl.Slug}, bearerHdr(ownerTok))
@@ -1430,7 +1436,7 @@ func TestHomeHint_MoveNotifiesSourceCollectionViewer(t *testing.T) {
 		t.Fatalf("move item: %d %s", rr.Code, rr.Body.String())
 	}
 
-	got := waitForHomeHint(t, chSourceOnly, 2*time.Second)
+	got := waitForHomeHint(t, chSourceOnly)
 	if got["workspace"] != ws.Slug || got["kind"] != watchevents.KindHomeChanged {
 		t.Errorf("source-only viewer hint = %+v, want workspace=%s kind=home_changed", got, ws.Slug)
 	}
