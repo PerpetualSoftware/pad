@@ -403,3 +403,28 @@ func TestNewItemTop_ProvisionedArtifactsKeepManifestOrder(t *testing.T) {
 		t.Fatalf("artifacts out of manifest order: %v", got)
 	}
 }
+
+func TestNewItemTop_UpgradedArtifactsKeepManifestOrder(t *testing.T) {
+	t.Parallel()
+	f, req, dest := bug3691UpgradeWithDest(t, "inst-up-order")
+	want := []string{"First", "Second", "Third"}
+	_, err := f.s.UpgradeAppInstall(req, func(_ Queryer, inst *InstallUpgradeState) (*UpgradePlan, error) {
+		p := task3397Plan(inst)
+		for i, title := range want {
+			p.Artifacts = append(p.Artifacts, ProvisionArtifact{Key: string(rune('a' + i)), CollectionID: dest.ID, Title: title,
+				Fields: map[string]any{}, RawSHA256: "raw", NormalizedSHA256: "norm-up"})
+		}
+		return p, nil
+	})
+	if err != nil {
+		t.Fatalf("upgrade: %v", err)
+	}
+	items, err := f.s.ListItems(f.ws.ID, models.ItemListParams{CollectionSlug: dest.Slug, Sort: boardSort})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := slices.DeleteFunc(titles(items), func(title string) bool { return title == "Existing item" })
+	if !slices.Equal(got, want) {
+		t.Fatalf("upgraded artifacts out of manifest order: %v, want %v", got, want)
+	}
+}
