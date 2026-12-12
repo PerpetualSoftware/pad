@@ -114,6 +114,15 @@ it.each(['asked', 'assigned', 'due', 'admin_fallback', 'future_rule'])('%s shows
 	expect(panel).not.toHaveTextContent('Comment 1');
 });
 
+it('skips a deleted newest comment when no comment is the reason', async () => {
+	api.comments.list.mockResolvedValue([{ ...comment(9, ''), deleted: true }, comment(8)]);
+	mount(row('assigned'));
+	const panel = await expand();
+	await within(panel).findByText('Opening');
+	expect(panel).toHaveTextContent('Comment 8');
+	expect(panel).not.toHaveTextContent('no longer available');
+});
+
 it('a body mention shows only the opening, with links and images scoped to the row', async () => {
 	const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 	const head = vi.fn().mockResolvedValue(new Response(null, { headers: { 'Content-Type': 'image/png' } }));
@@ -273,6 +282,22 @@ it.each(['pointer', 'keyboard'])('only expands a clipped preview for keyboard fo
 	await tick();
 	expect(link).toHaveFocus();
 	expect(button).toHaveAttribute('aria-expanded', String(input === 'keyboard'));
+});
+
+it('aims at a mention inside a table cell', async () => {
+	const resize = observePreview();
+	api.comments.list.mockResolvedValue([comment(1, '| Who |\n|---|\n| @mara |')]);
+	mount(row('mentioned', 'c1'));
+	const panel = await expand();
+	const mark = (await within(panel).findByText('@mara')).closest('mark')!;
+	const prose = panel.querySelector<HTMLElement>('.prose')!;
+	// A cell is the mark's offsetParent, so offsetTop would read 0 here.
+	expect(mark.closest('td')).not.toBeNull();
+	vi.spyOn(prose, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 480));
+	vi.spyOn(mark, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 344, 40, 20));
+	resize(480);
+	await tick();
+	expect(prose.style.top).toBe('-200px');
 });
 
 it('only offers the text toggle while the content exceeds the preview height', async () => {

@@ -41,7 +41,9 @@
 			overflowing = height > limit;
 			// Aim a comment preview at the mention, but always start a description at the top.
 			const mark = comment && prose.querySelector<HTMLElement>('mark.mention-self');
-			offset = mark ? Math.max(0, Math.min(height - limit, mark.offsetTop - limit / 3)) : 0;
+			// Measured from the prose: a table cell would be the mark's offsetParent.
+			const top = mark ? mark.getBoundingClientRect().top - prose.getBoundingClientRect().top : 0;
+			offset = Math.max(0, Math.min(height - limit, top - limit / 3));
 		});
 		observer.observe(prose);
 

@@ -30,8 +30,8 @@ export async function loadContext(row: NeedsRow, current: () => boolean): Promis
 	const all = list.flatMap(c => [c, ...(c.replies ?? [])]);
 	const newest = (a: Comment, b: Comment) => Date.parse(b.created_at) - Date.parse(a.created_at);
 	if (!mentioned) {
-		const latest = all.sort(newest)[0];
-		return { item, comments: latest && !latest.deleted ? [latest] : [], unavailable: !!latest?.deleted, more: false };
+		const latest = all.filter(c => !c.deleted).sort(newest)[0];
+		return { item, comments: latest ? [latest] : [], unavailable: false, more: false };
 	}
 
 	const byId = new Map(all.map(c => [c.id, c]));
