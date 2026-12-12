@@ -1610,7 +1610,10 @@
 					<div class="disable-confirm">
 						<ul id="delete-warnings" class="delete-warnings">
 							<li>This is <strong>permanent and irreversible</strong>.</li>
-							<li>It cancels any active paid subscription immediately, with no refund.</li>
+							<li>
+								It cancels any active paid subscription immediately, with no refund unless the
+								law or our Data Processing Agreement requires one.
+							</li>
 							<li>
 								Any workspaces you own that are shared with others are
 								<strong>deleted</strong>, and every member loses access. There is no
