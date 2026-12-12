@@ -219,6 +219,18 @@
 		color: var(--text-primary);
 	}
 
+	@media (pointer: coarse) {
+		.toast {
+			padding-block: var(--space-1);
+			padding-right: var(--space-1);
+			gap: var(--space-2);
+		}
+		.toast-action, .toast-dismiss {
+			min-width: 44px;
+			min-height: 44px;
+		}
+	}
+
 	@media (max-width: 768px) {
 		.toast-container {
 			bottom: 12px;

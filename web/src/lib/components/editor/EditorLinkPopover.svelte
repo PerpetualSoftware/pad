@@ -1,8 +1,13 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
 	import { goto } from '$app/navigation';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { toastStore } from '$lib/stores/toast.svelte';
 	import type { PaneTarget } from '$lib/types';
 	import { planHrefClick } from './editorHrefClick';
+	import { removeLink } from './linkRemoval';
+
+	const touchWidth = 304;
 
 	// Stable empty fallback so an unprovided `collectionPrefixes` prop can't
 	// mint a fresh Map on every click (and reads as "no context → decline
@@ -109,7 +114,7 @@
 		const centerX = (coordsFrom.left + coordsTo.left) / 2;
 		const bottomY = Math.max(coordsFrom.bottom, coordsTo.bottom);
 
-		const popWidth = editing ? 320 : 280;
+		const popWidth = viewport.isCoarsePointer ? touchWidth : editing ? 320 : 280;
 		const padding = 8;
 
 		let x = centerX - popWidth / 2;
@@ -220,10 +225,28 @@
 		editor?.chain().focus().run();
 	}
 
-	function removeLink() {
+	function handleRemove() {
 		if (!editor) return;
-		editor.chain().focus().unsetLink().run();
+		const removal = removeLink(editor);
 		hide();
+		if (!removal) return;
+
+		const id = toastStore.show('Link removed', 'success', undefined, undefined, {
+			label: 'Undo',
+			onAction() {
+				const error = removal.undo();
+				if (error) toastStore.show(error, 'error');
+			},
+		});
+
+		// The toast can outlive this popover, including while its timer is paused.
+		const stop = $effect.root(() => {
+			$effect(() => {
+				if (toastStore.toasts.some(toast => toast.id === id)) return;
+				removal.dispose();
+				stop();
+			});
+		});
 	}
 
 	$effect(() => {
@@ -292,6 +315,7 @@
 		class:editing
 		style:left="{popX}px"
 		style:top="{popY}px"
+		style:--touch-width="{touchWidth}px"
 		bind:this={popoverEl}
 		onmousedown={(e) => {
 			const tag = (e.target as HTMLElement).tagName;
@@ -325,7 +349,7 @@
 							<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
 						</svg>
 					</button>
-					<button class="link-btn link-btn-danger" onclick={removeLink} title="Remove link" aria-label="Remove link">
+					<button class="link-btn link-btn-danger" onclick={handleRemove} title="Remove link" aria-label="Remove link">
 						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 							<path d="M15 7h3a5 5 0 0 1 0 10h-3" />
 							<path d="M9 17H6a5 5 0 0 1 0-10h3" />
@@ -510,5 +534,44 @@
 	.link-btn-cancel:hover {
 		color: var(--text-primary);
 		background: var(--bg-hover);
+	}
+
+	@media (pointer: coarse) {
+		.link-popover {
+			width: min(var(--touch-width), calc(100vw - 16px));
+		}
+		.link-popover.editing {
+			padding-block: var(--space-1);
+		}
+		.link-href, button {
+			min-width: 44px;
+			min-height: 44px;
+		}
+		.link-href {
+			flex: 1;
+			max-width: 120px;
+			padding-block: 0;
+			line-height: 44px;
+		}
+		.link-btn svg {
+			width: 20px;
+			height: 20px;
+		}
+		.link-btn-danger {
+			position: relative;
+			margin-left: var(--space-4);
+			color: var(--accent-red);
+		}
+		.link-btn-danger::before {
+			content: '';
+			position: absolute;
+			left: -9px;
+			height: 24px;
+			width: 1px;
+			background: var(--border-strong);
+		}
+		.link-edit, .link-input {
+			min-width: 0;
+		}
 	}
 </style>
