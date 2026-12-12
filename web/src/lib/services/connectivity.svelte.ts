@@ -1,38 +1,27 @@
-// One "the connection came back" signal (TASK-2201, audit C89).
+// Connectivity recovery (TASK-2201, BUG-3554).
 //
-// Four surfaces recovered from an outage four ways: the item pane healed in
-// about half a second, the dashboard on its 30-second poll, the editor through
-// the collab provider's reconnect, and the collection page not at all. Its
-// "Couldn't load this collection" card stayed up after the network returned
-// until the user pressed Retry, beside a pane that had already recovered,
-// which taught people that error states cannot be trusted.
+// The browser's `online` event signals recovery immediately. A live stream
+// returning from reconnecting or disconnected to connected or polling signals
+// recovery after a random delay to spread reloads across clients. The first
+// connect doesn't count. An `online` event cancels a pending stream signal,
+// and triggers within DEDUPE_MS count as one recovery.
 //
-// This is the one signal: a page holding a load error subscribes and retries
-// once when it fires. It fires when
-//   - the live stream goes from down (`reconnecting` / `disconnected`) back to
-//     up (`connected`, or `polling` where the browser has no stream slot), and
-//   - the window's `online` event fires.
-// The two usually arrive together, so a second trigger inside DEDUPE_MS of the
-// first is the same recovery and notifies nobody again. The first connect after
-// page load is not a recovery: nothing was down yet.
-//
-// HERD CONTROL (lead review): a server deploy drops and restores EVERY
-// client's stream in the same moment, and every subscriber reloads, so a
-// stream recovery is announced after a random 0..JITTER_MS delay. `online` is
-// this client's own network coming back, nobody else's, so it stays
-// immediate, and an `online` during the wait cancels the jittered signal: it
-// is the same recovery.
+// Requests can still fail after either signal. A listener that resolves false
+// gets up to three follow-ups with independent jitter. Each delay starts when
+// the previous attempt settles. A new recovery replaces the whole series.
 import { sseService, type SSEStatus } from './sse.svelte';
 
 export const DEDUPE_MS = 2000;
 export const JITTER_MS = 5000;
+export const RETRY_DELAYS_MS = [1000, 3000, 9000] as const;
 
 let random: () => number = Math.random;
 let pendingStream: ReturnType<typeof setTimeout> | undefined;
 
-type Listener = () => void;
+type Listener = () => void | Promise<boolean>;
+type Series = { timer?: ReturnType<typeof setTimeout> };
 
-const listeners = new Set<Listener>();
+const listeners = new Map<Listener, Series>();
 let lastFired = -Infinity;
 let started = false;
 
@@ -44,16 +33,33 @@ function isDown(s: SSEStatus): boolean {
 	return s === 'reconnecting' || s === 'disconnected';
 }
 
-/** Notify the subscribers, once per recovery. Exported for tests. */
+async function attempt(listener: Listener, series: Series, retry: number): Promise<void> {
+	try {
+		if ((await listener()) !== false) return;
+	} catch {
+		// A thrown error or rejection ends only this listener's series.
+		return;
+	}
+	// A new signal or unsubscribe may have superseded this attempt.
+	if (listeners.get(listener) !== series || retry >= RETRY_DELAYS_MS.length) return;
+	const delay = RETRY_DELAYS_MS[retry];
+	series.timer = setTimeout(() => {
+		if (navigator.onLine === false) return;
+		void attempt(listener, series, retry + 1);
+	}, delay + random() * delay / 2);
+}
+
+/** Start a fresh series for each subscriber. Exported for tests. */
 export function signalRecovered(now: number = Date.now()): void {
 	if (now - lastFired < DEDUPE_MS) return;
 	lastFired = now;
-	for (const l of [...listeners]) {
-		try {
-			l();
-		} catch {
-			// One subscriber's failure must not stop the others retrying.
-		}
+	for (const listener of [...listeners.keys()]) {
+		const previous = listeners.get(listener);
+		if (!previous) continue;
+		clearTimeout(previous.timer);
+		const series: Series = {};
+		listeners.set(listener, series);
+		void attempt(listener, series, 0);
 	}
 }
 
@@ -96,19 +102,21 @@ function start(): void {
 }
 
 /**
- * Call `listener` whenever the connection recovers. Returns the unsubscribe.
+ * Call `listener` whenever the connection recovers. Resolve false to retry.
  * Call from a component's setup or an `$effect`, and unsubscribe on teardown.
  */
 export function onConnectivityRecovered(listener: Listener): () => void {
 	start();
-	listeners.add(listener);
+	if (!listeners.has(listener)) listeners.set(listener, {});
 	return () => {
+		clearTimeout(listeners.get(listener)?.timer);
 		listeners.delete(listener);
 	};
 }
 
 /** Test-only. */
 export function __resetConnectivityForTests(rng: () => number = Math.random): void {
+	for (const series of listeners.values()) clearTimeout(series.timer);
 	listeners.clear();
 	lastFired = -Infinity;
 	clearTimeout(pendingStream);
