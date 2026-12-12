@@ -1,5 +1,5 @@
 // TASK-2201: the one "connection recovered" signal.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync } from 'svelte';
 
 const sse = vi.hoisted(() => ({ box: null as null | { status: string } }));
@@ -9,7 +9,10 @@ vi.mock('./sse.svelte', async () => {
 	return { sseService: sse.box };
 });
 
-import { onConnectivityRecovered, signalRecovered, __resetConnectivityForTests, DEDUPE_MS, JITTER_MS } from './connectivity.svelte';
+import {
+	onConnectivityRecovered, signalRecovered, __resetConnectivityForTests,
+	DEDUPE_MS, JITTER_MS, RETRY_DELAYS_MS,
+} from './connectivity.svelte';
 
 function setStatus(s: string) {
 	sse.box!.status = s;
@@ -119,5 +122,135 @@ describe('onConnectivityRecovered', () => {
 		expect(kept).toHaveBeenCalledTimes(1);
 		a();
 		b();
+	});
+});
+
+describe('recovery follow-ups (BUG-3554)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		__resetConnectivityForTests(() => 0);
+	});
+
+	afterEach(() => {
+		__resetConnectivityForTests();
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it('retries false after 1, 3, and 9 seconds, then stops', async () => {
+		const retry = vi.fn(async () => false);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		for (const [i, delay] of [1000, 3000, 9000].entries()) {
+			await vi.advanceTimersByTimeAsync(delay - 1);
+			expect(retry).toHaveBeenCalledTimes(i + 1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(retry).toHaveBeenCalledTimes(i + 2);
+		}
+		expect(vi.getTimerCount()).toBe(0);
+		expect(RETRY_DELAYS_MS).toEqual([1000, 3000, 9000]);
+	});
+
+	it('stops when a follow-up resolves true', async () => {
+		const retry = vi.fn(async () => true).mockResolvedValueOnce(false);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(retry).toHaveBeenCalledTimes(2);
+	});
+
+	it('calls a listener returning undefined only once while another retries', async () => {
+		const heard = vi.fn();
+		onConnectivityRecovered(heard);
+		onConnectivityRecovered(async () => false);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(heard).toHaveBeenCalledTimes(1);
+	});
+
+	it('handles a rejected follow-up and ends the series', async () => {
+		const retry = vi.fn<() => Promise<boolean>>()
+			.mockResolvedValueOnce(false)
+			.mockRejectedValue(new Error('reload failed'));
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(retry).toHaveBeenCalledTimes(2);
+	});
+
+	it('draws fresh jitter from zero to half of each delay', async () => {
+		__resetConnectivityForTests(vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(0.5).mockReturnValueOnce(1));
+		const start = Date.now();
+		const times: number[] = [];
+		onConnectivityRecovered(async () => {
+			times.push(Date.now() - start);
+			return false;
+		});
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(times).toEqual([0, 1000, 4750, 18_250]);
+	});
+
+	it('restarts at the first delay, canceling old timers and ignoring superseded results', async () => {
+		const pending = Promise.withResolvers<boolean>();
+		const retry = vi.fn(async () => true)
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(false)
+			.mockResolvedValueOnce(false)
+			.mockReturnValueOnce(pending.promise);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(DEDUPE_MS);
+		expect(retry).toHaveBeenCalledTimes(2);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(retry).toHaveBeenCalledTimes(4);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(retry).toHaveBeenCalledTimes(4);
+		signalRecovered();
+		pending.resolve(false);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(retry).toHaveBeenCalledTimes(5);
+	});
+
+	it('unsubscribing cancels a timer and prevents a pending result from scheduling one', async () => {
+		const pending = Promise.withResolvers<boolean>();
+		const offTimer = onConnectivityRecovered(async () => false);
+		const offPending = onConnectivityRecovered(() => pending.promise);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(vi.getTimerCount()).toBe(1);
+		offTimer();
+		offPending();
+		pending.resolve(false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('ends the series if offline when a follow-up is due', async () => {
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+		const retry = vi.fn(async () => false);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(999);
+		online.mockReturnValue(false);
+		await vi.advanceTimersByTimeAsync(1);
+		online.mockReturnValue(true);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(retry).toHaveBeenCalledTimes(1);
+	});
+
+	it('an `online` right after a follow-up was skipped offline is a new recovery, not a duplicate', async () => {
+		const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+		const retry = vi.fn(async () => true).mockResolvedValueOnce(false);
+		onConnectivityRecovered(retry);
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(retry).toHaveBeenCalledTimes(1);
+		online.mockReturnValue(true);
+		await vi.advanceTimersByTimeAsync(DEDUPE_MS - 1500);
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(retry).toHaveBeenCalledTimes(2);
 	});
 });
