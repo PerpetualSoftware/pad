@@ -54,6 +54,7 @@
 	// Relative links inside a preview should work just as they do on the item.
 	function scopeLinks(html: string, path: string) {
 		if (!html.includes('<a ') && !html.includes('<img ')) return html;
+		const origin = window.location.origin;
 		const template = document.createElement('template');
 		template.innerHTML = html;
 		for (const node of template.content.querySelectorAll('a, img')) {
@@ -65,8 +66,8 @@
 			const raw = node.getAttribute(attr);
 			if (raw === null || /^(?:\/|[a-z][a-z\d+.-]*:)/i.test(raw)) continue;
 			try {
-				const url = new URL(raw, location.origin + path);
-				if (!path || url.origin !== location.origin || url.pathname.startsWith('//')) node.removeAttribute(attr);
+				const url = new URL(raw, origin + path);
+				if (!path || url.origin !== origin || url.pathname.startsWith('//')) node.removeAttribute(attr);
 				else node.setAttribute(attr, url.pathname + url.search + url.hash);
 			} catch {
 				node.removeAttribute(attr);
