@@ -24,9 +24,13 @@
 		attempt;
 		if (version === cachedRevision) return;
 		cachedRevision = undefined;
-		context = undefined;
 		failed = false;
-		if (!open) return;
+		// NeedsRow keys this component by identity, workspace and item.
+		// Keep the open preview in place until its replacement arrives.
+		if (!open) {
+			context = undefined;
+			return;
+		}
 
 		let canceled = false;
 		const sameIdentity = authStore.identityFence();
@@ -37,7 +41,9 @@
 				cachedRevision = version;
 				context = result;
 			}).catch(() => {
-				if (current()) failed = true;
+				if (!current()) return;
+				context = undefined;
+				failed = true;
 			});
 		});
 		return () => { canceled = true; };
@@ -67,7 +73,9 @@
 				<p>This comment is no longer available.</p>
 			{/if}
 			{#if opening?.trim()}
-				<NeedsPreview {row} item={context.item} text={opening} />
+				{#key opening}
+					<NeedsPreview {row} item={context.item} text={opening} />
+				{/key}
 			{:else if !context.comments.length && !context.unavailable}
 				<p>No description or comments.</p>
 			{/if}
@@ -81,7 +89,9 @@
 							<a href={`${row.item.path}?comment=${encodeURIComponent(comment.id)}`}>Open comment</a>
 						{/if}
 					</div>
-					<NeedsPreview {row} item={context.item} text={comment.body} comment />
+					{#key comment.body}
+						<NeedsPreview {row} item={context.item} text={comment.body} comment />
+					{/key}
 				</div>
 			{/each}
 			{#if context.more}
