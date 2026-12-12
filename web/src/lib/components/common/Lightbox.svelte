@@ -3180,7 +3180,7 @@
 	   (Modal.svelte's precedent). */
 	@media (prefers-reduced-motion: reduce) {
 		.lightbox-image {
-			transition: none;
+			transition: none !important;
 		}
 	}
 
