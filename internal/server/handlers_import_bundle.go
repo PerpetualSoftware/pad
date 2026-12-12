@@ -375,6 +375,9 @@ func (s *Server) handleImportWorkspaceBundle(w http.ResponseWriter, r *http.Requ
 				}
 			}
 			report(state, nil)
+			if statusErr.code == importBusyCode {
+				w.Header().Set("Retry-After", importBusyRetryAfter)
+			}
 			if statusErr.details != nil {
 				writeError2(w, statusErr.status, statusErr.code, statusErr.message, statusErr.details)
 				return
@@ -856,11 +859,16 @@ func (s *Server) importBundle(req *http.Request, r io.Reader, newName string, mi
 				bundled.Comments = len(export.Comments)
 			}
 			var rep store.ImportReport
-			ws, rep, err = s.store.ImportWorkspaceWithReport(export, newName, ownerID, mint.Source, s.planLimitMintOpts(ownerID)...)
+			ws, rep, err = s.importWorkspace(req.Context(), export, newName, mint)
 			if report != nil {
 				*report = rep
 			}
 			if err != nil {
+				if errors.Is(err, errImportBusy) {
+					return nil, &importStatusError{
+						status: http.StatusServiceUnavailable, code: importBusyCode, message: errImportBusy.Error(),
+					}
+				}
 				// A refusal about the bundle the caller supplied gets this
 				// door's own envelope carrying the store's Reason, exactly as
 				// the mint-payload check above does. Falling through to the

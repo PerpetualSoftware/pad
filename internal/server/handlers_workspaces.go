@@ -1092,9 +1092,14 @@ func (s *Server) handleImportWorkspace(w http.ResponseWriter, r *http.Request) {
 	staleBodies := &staleBodyTally{}
 	staleBodies.Observe(data)
 
-	ws, importReport, err := s.store.ImportWorkspaceWithReport(data, newName, userID, mint.Source, s.planLimitMintOpts(userID)...)
+	ws, importReport, err := s.importWorkspace(r.Context(), data, newName, mint)
 	if err != nil {
 		if writeStorePlanLimitError(w, r, err, "") {
+			return
+		}
+		if errors.Is(err, errImportBusy) {
+			w.Header().Set("Retry-After", importBusyRetryAfter)
+			writeError(w, http.StatusServiceUnavailable, importBusyCode, errImportBusy.Error())
 			return
 		}
 		// A refusal about the EXPORT the caller supplied is a 400, not a 500
