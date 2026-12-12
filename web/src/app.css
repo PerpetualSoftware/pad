@@ -209,6 +209,20 @@ input, textarea, select {
 input:focus, textarea:focus, select:focus {
 	border-color: var(--accent-blue);
 }
+
+/* Prevent Safari's focus zoom. The extra ID specificity keeps scoped
+   component sizes from overriding the floor. */
+@media screen and (pointer: coarse) {
+	:is(
+		input:not(
+			[type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'],
+			[type='button'], [type='submit'], [type='reset'], [type='image'], [type='hidden']
+		),
+		textarea, select, [contenteditable='true'], .ProseMirror
+	):not(#\#) {
+		font-size: max(16px, var(--touch-field-font-size, 1em));
+	}
+}
 /* TASK-2262 (audit C10): a keyboard user must SEE where focus is. The rule
    above strips the browser outline from every field in favour of a 1px
    border hue shift, and selects were left out of it entirely (no indicator

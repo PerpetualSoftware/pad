@@ -2327,6 +2327,14 @@ handlers — onchange is never called.
 		box-sizing: border-box;
 	}
 
+	/* Match the 16px touch floor (app.css) that native fields get, so the
+	   values in one panel are the same size. */
+	@media screen and (pointer: coarse) {
+		.select-trigger {
+			font-size: 16px;
+		}
+	}
+
 	.select-trigger:hover {
 		border-color: var(--border);
 	}

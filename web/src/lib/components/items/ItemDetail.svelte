@@ -9248,7 +9248,8 @@
 		border: 0;
 	}
 	.title-input {
-		font-size: 1.6em;
+		--touch-field-font-size: 1.6em;
+		font-size: var(--touch-field-font-size);
 		font-weight: 700;
 		width: 100%;
 		background: var(--bg-secondary);
