@@ -457,6 +457,10 @@
 		class="skip-link"
 		href="#main-content"
 		inert={coveredPage.active || paneOverlay.mobileOverlayActive}
+		onkeydown={(event) => {
+			// Keep the collection's Enter shortcut from opening the selected row.
+			if (event.key === 'Enter') event.stopPropagation();
+		}}
 		onclick={(event) => {
 			// The panes own history. A fragment navigation would add an entry.
 			event.preventDefault();
