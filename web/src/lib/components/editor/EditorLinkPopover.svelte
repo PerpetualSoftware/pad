@@ -228,6 +228,8 @@
 	function handleRemove() {
 		if (!editor) return;
 		const removal = removeLink(editor);
+		// Keyboard activation leaves focus on this button, which is about to go.
+		editor.commands.focus();
 		hide();
 		if (!removal) return;
 

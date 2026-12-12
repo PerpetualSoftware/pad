@@ -40,6 +40,12 @@ it('offers Undo for ten seconds and restores the link through the toast action',
 	expect(editor.getJSON()).toEqual(original);
 });
 
+it('returns focus to the editor after Remove', async () => {
+	const focus = vi.spyOn(editor.view, 'focus');
+	remove.click();
+	await vi.waitFor(() => expect(focus).toHaveBeenCalled());
+});
+
 it('shows no toast when the link is already gone', () => {
 	editor.commands.unsetLink();
 	remove.click();
