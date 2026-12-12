@@ -575,5 +575,8 @@
 		.link-edit, .link-input {
 			min-width: 0;
 		}
+		.link-input {
+			min-height: 44px;
+		}
 	}
 </style>
