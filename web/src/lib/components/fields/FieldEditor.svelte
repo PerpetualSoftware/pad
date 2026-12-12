@@ -57,13 +57,9 @@ handlers — onchange is never called.
 		onchange: (value: any) => void | Promise<void>;
 		readonly?: boolean;
 		/**
-		 * Accessible name for the rendered control. Optional: on the item
-		 * detail page the visible field label sits beside the control in a
-		 * `.field-row`, so the default (undefined → no `aria-label`) leaves
-		 * that markup exactly as it was. Consumers that render the control
-		 * WITHOUT an associated <label> — e.g. the cross-workspace copy
-		 * dialog's needs-a-value rows — pass the field name here so the
-		 * input/trigger is not announced as an unnamed edit field or button.
+		 * Optional accessible name. Selects also announce the current value.
+		 * Callers without an associated <label>, such as the cross-workspace
+		 * copy dialog, can supply the field name here.
 		 */
 		ariaLabel?: string;
 		/**
@@ -109,6 +105,8 @@ handlers — onchange is never called.
 	}
 
 	let { field, value: storedValue, onchange, readonly = false, ariaLabel, wsSlug, username = '', onOpenTarget, itemId }: Props = $props();
+	const fieldName = $derived(field.label || field.key);
+	const controlName = $derived(ariaLabel ?? fieldName);
 	const scope = workspaceScope();
 	// Stable per-instance id for the ARIA links below (TASK-2216).
 	const fieldId = $props.id();
@@ -1563,6 +1561,7 @@ handlers — onchange is never called.
 	{/if}
 
 {:else if field.type === 'select'}
+	{@const selectedLabel = value ? formatLabel(value) : ''}
 	{#snippet selectOptions()}
 		{#if field.options}
 			{#each optionList as option, i (option)}
@@ -1595,7 +1594,7 @@ handlers — onchange is never called.
 			bind:this={triggerEl}
 			class="select-trigger"
 			type="button"
-			aria-label={ariaLabel}
+			aria-label="{controlName}, {selectedLabel || 'No selection'}"
 			role="combobox"
 			aria-haspopup="listbox"
 			aria-expanded={dropdownOpen}
@@ -1608,7 +1607,7 @@ handlers — onchange is never called.
 				<span class="color-dot" style:background={getStatusColor(value)}></span>
 			{/if}
 			<span class="select-label">
-				{value ? formatLabel(value) : '\u2014'}
+				{selectedLabel || '—'}
 			</span>
 			<svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
 				<path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -1625,9 +1624,9 @@ handlers — onchange is never called.
 			<BottomSheet
 				open={dropdownOpen}
 				onclose={() => (dropdownOpen = false)}
-				title="Set {field.label.toLowerCase()}"
+				title="Set {fieldName.toLowerCase()}"
 			>
-				<div class="select-sheet-body" id="{fieldId}-listbox" role="listbox" aria-label="{field.label} options">
+				<div class="select-sheet-body" id="{fieldId}-listbox" role="listbox" aria-label="{fieldName} options">
 					{@render selectOptions()}
 				</div>
 			</BottomSheet>
@@ -1638,7 +1637,7 @@ handlers — onchange is never called.
 				class="select-dropdown"
 				id="{fieldId}-listbox"
 				role="listbox"
-				aria-label="{field.label} options"
+				aria-label="{fieldName} options"
 			>
 				{@render selectOptions()}
 			</div>
@@ -1653,7 +1652,7 @@ handlers — onchange is never called.
 		type="button"
 		role="switch"
 		aria-checked={shownChecked}
-		aria-label={field.label}
+		aria-label={fieldName}
 		onclick={handleCheckboxToggle}
 	>
 		<span class="toggle-knob"></span>
@@ -1706,7 +1705,7 @@ handlers — onchange is never called.
 			onblur={() => (dateInputFocused = false)}
 			tabindex={-1}
 			aria-hidden={dateInputFocused ? undefined : 'true'}
-			aria-label={ariaLabel ?? (field.label || field.key)}
+			aria-label={controlName}
 		/>
 	</div>
 
@@ -1722,7 +1721,7 @@ handlers — onchange is never called.
 			class="number-btn"
 			type="button"
 			tabindex={-1}
-			aria-label="Decrease {ariaLabel ?? field.label}"
+			aria-label="Decrease {controlName}"
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => handleNumberStep(-1)}
 		>
@@ -1750,7 +1749,7 @@ handlers — onchange is never called.
 			class="number-btn"
 			type="button"
 			tabindex={-1}
-			aria-label="Increase {ariaLabel ?? field.label}"
+			aria-label="Increase {controlName}"
 			onmousedown={(e) => e.preventDefault()}
 			onclick={() => handleNumberStep(1)}
 		>
@@ -1846,7 +1845,7 @@ handlers — onchange is never called.
 				<ItemPicker
 					wsSlug={wsSlug!}
 					collection={field.collection}
-					label={ariaLabel ?? `Search ${field.label || field.key}`}
+					label={ariaLabel ?? `Search ${fieldName}`}
 					placeholder="Search…"
 					autofocus={editingRelation}
 					excludeIds={relationValues}
@@ -1874,7 +1873,7 @@ handlers — onchange is never called.
 			<ItemPicker
 				wsSlug={wsSlug!}
 				collection={field.collection}
-				label={ariaLabel ?? `Search ${field.label || field.key}`}
+				label={ariaLabel ?? `Search ${fieldName}`}
 				placeholder="Search…"
 				autofocus={editingRelation}
 				onselect={pickRelation}
@@ -1910,6 +1909,7 @@ handlers — onchange is never called.
 	<!-- Multi-select (IDEA-3223). It used to fall to the text input, which
 	     wrote a STRING the server refuses for a multi_select. Each option is a
 	     toggle; the list stays open so several can be set in one visit. -->
+	{@const selectedLabel = shownSelection.map(formatLabel).join(', ')}
 	{#snippet multiOptions()}
 		{#each multiChoices as option, i (option)}
 			<button
@@ -1936,14 +1936,14 @@ handlers — onchange is never called.
 			bind:this={triggerEl}
 			class="select-trigger"
 			type="button"
-			aria-label={ariaLabel}
+			aria-label="{controlName}, {selectedLabel || 'No selection'}"
 			aria-haspopup="listbox"
 			aria-expanded={dropdownOpen}
 			onclick={toggleDropdown}
 			onkeydown={handleMultiKeydown}
 		>
 			<span class="select-label">
-				{shownSelection.length ? shownSelection.map(formatLabel).join(', ') : '\u2014'}
+				{selectedLabel || '—'}
 			</span>
 			<svg class="select-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
 				<path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -1954,9 +1954,9 @@ handlers — onchange is never called.
 			<BottomSheet
 				open={dropdownOpen}
 				onclose={() => (dropdownOpen = false)}
-				title="Set {field.label.toLowerCase()}"
+				title="Set {fieldName.toLowerCase()}"
 			>
-				<div class="select-sheet-body" role="listbox" aria-multiselectable="true" aria-label="{field.label} options" tabindex="-1" onkeydown={handleMultiListKeydown}>
+				<div class="select-sheet-body" role="listbox" aria-multiselectable="true" aria-label="{fieldName} options" tabindex="-1" onkeydown={handleMultiListKeydown}>
 					{@render multiOptions()}
 				</div>
 			</BottomSheet>
@@ -1967,7 +1967,7 @@ handlers — onchange is never called.
 				class="select-dropdown"
 				role="listbox"
 				aria-multiselectable="true"
-				aria-label="{field.label} options"
+				aria-label="{fieldName} options"
 				tabindex="-1"
 				onkeydown={handleMultiListKeydown}
 			>

@@ -336,7 +336,7 @@
 
 	{#if comment.replies && comment.replies.length > 0}
 		<div class="replies">
-			{#each comment.replies as reply (reply.id)}
+			{#each comment.replies as reply, index (reply.id)}
 				{@const replyReactionGroups = groupReactions(reply.reactions)}
 				<div class="reply-card {getBorderClass(reply.created_by)}" data-comment-id={reply.id}>
 					<div class="reply-header">
@@ -389,7 +389,7 @@
 								itemId={comment.item_id}
 								{hostToken}
 								content={reply.body}
-								ariaLabel="Edit reply"
+								ariaLabel="Edit reply {index + 1} by {reply.author || getActorLabel(reply)}"
 								placeholder="Edit reply…"
 								submitLabel="Save"
 								autofocus
