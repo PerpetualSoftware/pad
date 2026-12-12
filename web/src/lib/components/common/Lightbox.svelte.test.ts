@@ -5211,6 +5211,29 @@ describe('Lightbox — the text arm', () => {
 		return button!;
 	}
 
+	function expectControlsAboveCard() {
+		const layer = root().querySelector('.lightbox-text')!;
+		const controls = layer.querySelector('.lightbox-text-controls')!;
+		const card = layer.querySelector('.lightbox-text-scroll')!;
+		expect(controls.parentElement).toBe(layer);
+		expect(card.parentElement).toBe(layer);
+		expect(controls.nextElementSibling).toBe(card);
+	}
+
+	it.each(['text/plain', 'application/json'])('keeps the %s controls above the scroller', async (mime) => {
+		mountViewer({ images: [{ ...image(IMG_A, 'source', mime), size_bytes: 128 }] });
+		await settleAsync();
+		expectControlsAboveCard();
+	});
+
+	it('hides the display controls while loading text', async () => {
+		textFetch.mockImplementation(() => new Promise<Response>(() => {}));
+		mountViewer({ images: [image(IMG_A, 'notes.md', 'text/markdown')] });
+		await settleAsync();
+		expect(root().querySelector('.lightbox-text-status')?.textContent).toContain('Loading preview');
+		expect(root().querySelector('.lightbox-text-controls')).toBeNull();
+	});
+
 	it.each([
 		['text/plain', true], ['application/json', false],
 		['application/yaml', false], ['application/toml', false]
@@ -5222,8 +5245,11 @@ describe('Lightbox — the text arm', () => {
 		expect(pre.textContent).toBe('# Heading\n\nSome *emphasis*.');
 		expect(pre.classList.contains('lightbox-text-wrap')).toBe(wrapped);
 		expect(toggle('Wrap').getAttribute('aria-pressed')).toBe(String(wrapped));
-		toggle('Wrap').click();
+		const wrap = toggle('Wrap');
+		wrap.focus();
+		wrap.click();
 		flushSync();
+		expect(document.activeElement).toBe(wrap);
 		expect(pre.classList.contains('lightbox-text-wrap')).toBe(!wrapped);
 		expect(toggle('Wrap').getAttribute('aria-pressed')).toBe(String(!wrapped));
 	});
@@ -5232,8 +5258,13 @@ describe('Lightbox — the text arm', () => {
 		mountViewer({ images: [{ ...image(IMG_A, 'notes.md', 'text/markdown'), size_bytes: 128 }] });
 		await settleAsync();
 		expect(toggle('Rendered').getAttribute('aria-pressed')).toBe('true');
-		toggle('Raw').click();
+		expectControlsAboveCard();
+		const raw = toggle('Raw');
+		raw.focus();
+		raw.click();
 		flushSync();
+		expect(document.activeElement).toBe(raw);
+		expectControlsAboveCard();
 		expect(toggle('Raw').getAttribute('aria-pressed')).toBe('true');
 		expect(toggle('Rendered').getAttribute('aria-pressed')).toBe('false');
 		const pre = root().querySelector('pre.lightbox-text-plain')!;
@@ -5241,8 +5272,11 @@ describe('Lightbox — the text arm', () => {
 		expect(pre.textContent).toBe('# Heading\n\nSome *emphasis*.');
 		expect(pre.classList.contains('lightbox-text-wrap')).toBe(true);
 		expect(root().querySelector('.lightbox-text-body h1')).toBeNull();
-		toggle('Rendered').click();
+		const rendered = toggle('Rendered');
+		rendered.focus();
+		rendered.click();
 		flushSync();
+		expect(document.activeElement).toBe(rendered);
 		expect(root().querySelector('.lightbox-text-body h1')?.textContent).toBe('Heading');
 		expect(root().querySelector('pre.lightbox-text-plain')).toBeNull();
 	});
@@ -5378,6 +5412,7 @@ describe('Lightbox — the text arm', () => {
 		expect(region.getAttribute('tabindex')).toBe('0');
 		expect(region.getAttribute('role')).toBe('region');
 		expect(region.getAttribute('aria-label')).toBe(FSI + 'report.csv' + PDI + ' table');
+		expect(root().querySelector('.lightbox-text-controls')).toBeNull();
 		region.focus();
 		expect(document.activeElement).toBe(region);
 		expect(root().querySelector('[role="document"]')!.hasAttribute('tabindex')).toBe(false);
@@ -5510,6 +5545,7 @@ describe('Lightbox — the text arm', () => {
 		await settleAsync();
 		const status = root().querySelector('.lightbox-text .lightbox-text-status');
 		expect(status?.textContent).toContain('too large to preview');
+		expect(root().querySelector('.lightbox-text-controls')).toBeNull();
 		// Terminal, not an error: a retry would reach the same answer, so the arm
 		// points at Download instead of offering one.
 		expect(root().querySelector('.lightbox-text .lightbox-retry')).toBeNull();
@@ -5579,6 +5615,10 @@ describe('Lightbox — the text arm', () => {
 		card!.dispatchEvent(overCard);
 		expect(overCard.defaultPrevented).toBe(false);
 
+		const overControls = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+		root().querySelector('.lightbox-text-controls')!.dispatchEvent(overControls);
+		expect(overControls.defaultPrevented).toBe(true);
+
 		// THE CONTROL LEG: a wheel elsewhere on the stage is still consumed, so the
 		// exclusion is narrow rather than a handler that stopped acting. Without
 		// this, deleting the whole wheel handler would pass the assertion above.
@@ -5634,6 +5674,7 @@ describe('Lightbox — the text arm', () => {
 		mountViewer({ images: [image(IMG_A, 'notes.md', 'text/markdown')] });
 		await settleAsync();
 		expect(root().querySelector('.lightbox-text .lightbox-retry')).not.toBeNull();
+		expect(root().querySelector('.lightbox-text-controls')).toBeNull();
 	});
 });
 

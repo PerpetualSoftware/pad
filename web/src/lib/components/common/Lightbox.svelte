@@ -864,14 +864,7 @@
 		if (!el || !isViewerFrontmost(el) || isBlockedByModal(el)) return;
 		// We own the wheel while frontmost — consume it even before the bitmap is
 		// measurable, so a scroll can never leak past the modal into the inert app.
-		// A wheel over the TEXT ARM's card is the one wheel this viewer does NOT own
-		// (IDEA-2712). It must reach the card so a document scrolls,
-		// which means returning BEFORE `preventDefault` — every other exclusion in
-		// this handler returns after it, because those surfaces want the wheel
-		// swallowed and this one wants it delivered. Scroll chaining to the inert
-		// page behind is stopped by `overscroll-behavior: contain` on the card
-		// rather than by consuming the event here: the CSS keeps the guarantee
-		// (nothing behind scrolls) while still letting the card scroll itself.
+		// Leave native scrolling to the document cards. The controls consume the wheel below.
 		if ((e.target as Element | null)?.closest?.('.lightbox-text-scroll, .lightbox-pdf-scroll')) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -1149,7 +1142,7 @@
 	// press or wheel on a control is that control's, never a pan / zoom (BUG-2507).
 	function chromeExcluded(e: PointerEvent | MouseEvent): boolean {
 		return !!(e.target as Element | null)?.closest?.(
-			'.lightbox-close, .lightbox-nav, .lightbox-retry, .lightbox-tap-load, .lightbox-toolbar, .lightbox-meta'
+			'.lightbox-close, .lightbox-nav, .lightbox-retry, .lightbox-tap-load, .lightbox-toolbar, .lightbox-meta, .lightbox-text-controls'
 		);
 	}
 	// Whether a live gesture is a TOUCH one (a pinch, or a single-touch pan) — used by
@@ -2744,40 +2737,21 @@
 			TEXT, not through the pipeline: interpreting a plain-text file's asterisks
 			and underscores as formatting would be lying about its content. Svelte
 			escapes the interpolation, so that path emits no HTML at all.
-
-			POINTER SEMANTICS live on the CARD, not on this layer — see the comment at
-			the card itself. The first version of this arm put `pointer-events: auto`
-			on the full-bleed layer and asserted here that backdrop-click still
-			worked; it did not, and nothing tested it. Both are fixed and both are
-			now asserted.
 		-->
 		{#if (shownRenderer === 'text' || shownRenderer === 'table') && !soleMissing}
 			<div class="lightbox-text" class:lightbox-table={shownRenderer === 'table'}>
-				<!--
-					THE CARD IS THE INTERACTIVE SURFACE, the layer around it is not
-					(IDEA-2712). `.lightbox-text` spans the stage for
-					centring only and takes `pointer-events: none`, so a click on the
-					empty area still reaches the root and closes the viewer exactly as
-					it does on every other arm. An earlier version gave the full-bleed
-					layer `pointer-events: auto` and silently broke backdrop-close for
-					this arm alone — while a comment two lines away claimed it still
-					worked.
-
-					It is also the SCROLL container (`.lightbox-text-scroll`), which is
-					what the wheel handler excludes by class, and it carries
-					`overscroll-behavior: contain` so a scroll that reaches the end of
-					the document does not chain to the inert page behind.
-				-->
-				<!--
-					`tabindex="0"` on the text arm because this is a SCROLLABLE REGION and nothing else
-					in the viewer can scroll it. Without a tab stop a keyboard-only
-					user can open a document and never reach past its first screen —
-					the arrow keys are owned by the viewer's own next/previous
-					navigation, so there is no fallback. It joins the focus trap by
-					design (it is a real destination), and `role="document"` with the
-					filename as its accessible name is what a screen reader announces
-					on arrival. The table arm instead focuses its inner scroll region.
-				-->
+				{#if shownRenderer === 'text' && textLoader.phase === 'ready'}
+					<div class="lightbox-text-controls" role="group" aria-label="Preview display">
+						{#if markdownAttachment}
+							<button type="button" aria-pressed={!markdownRaw} onclick={() => markdownRaw = false}>Rendered</button>
+							<button type="button" aria-pressed={markdownRaw} onclick={() => markdownRaw = true}>Raw</button>
+						{/if}
+						{#if !markdownAttachment || markdownRaw}
+							<button type="button" aria-pressed={wrapText} onclick={() => wrapText = !wrapText}>Wrap</button>
+						{/if}
+					</div>
+				{/if}
+				<!-- The text card is a tab stop for native scrolling. Tables focus their inner region. -->
 				<!--
 					svelte-ignore a11y_no_noninteractive_tabindex — the rule's premise
 					(only interactive elements earn a tab stop) has a documented
@@ -2831,15 +2805,6 @@
 					{#if shownRenderer === 'table'}
 						<AttachmentTablePreview text={textLoader.text} mime={resolvedMime!} compact={isSheet} label={`${displayNameIsolated} table`} />
 					{:else}
-						<div class="lightbox-text-controls" role="group" aria-label="Preview display">
-							{#if markdownAttachment}
-								<button type="button" aria-pressed={!markdownRaw} onclick={() => markdownRaw = false}>Rendered</button>
-								<button type="button" aria-pressed={markdownRaw} onclick={() => markdownRaw = true}>Raw</button>
-							{/if}
-							{#if !markdownAttachment || markdownRaw}
-								<button type="button" aria-pressed={wrapText} onclick={() => wrapText = !wrapText}>Wrap</button>
-							{/if}
-						</div>
 						{#if markdownAttachment && !markdownRaw}
 							<div class="lightbox-text-body markdown-body">
 								{@html renderMarkdownDocument(textLoader.text)}
@@ -3205,15 +3170,7 @@
 	   overlays; inert, so a click on the surrounding area still reaches the backdrop
 	   and closes. Logical properties + min-width:0 so a long filename ellipsizes
 	   (DR-13) rather than blowing the box out. */
-	/* THE TEXT ARM (IDEA-2712). Unlike every other stage overlay this one takes
-	   `pointer-events: auto`: a document must scroll and be selectable, which is
-	   the entire point of previewing it. It is a light card on the dark stage
-	   rather than white-on-black body text — a page of prose reversed out at
-	   stage contrast is unreadable at length, and this arm is the only one whose
-	   content is meant to be READ rather than looked at. */
-	/* The centring layer only — NOT interactive. `pointer-events: none` is what
-	   keeps backdrop-click-to-close working on this arm; the card
-	   inside turns them back on. */
+	/* Only the controls and card take pointer events so the empty area still closes the viewer. */
 	.lightbox-text {
 		position: absolute;
 		inset: 0;
@@ -3246,20 +3203,14 @@
 		--lightbox-chrome-bottom: calc(var(--space-3) + 4rem + var(--space-2));
 	}
 
-	/* The card: the interactive, scrollable, selectable surface. The wheel handler
-	   excludes this class by name, so the three properties below are what actually
-	   deliver the "scrollable and selectable" the arm promises:
-	     - `pointer-events: auto` — clicks, selection and the wheel land here
-	     - `overscroll-behavior: contain` — a scroll at the end of the document
-	       does NOT chain to the inert page behind, which is the guarantee the
-	       wheel handler's `preventDefault` was providing before this arm existed
-	     - `touch-action: pan-x pan-y` / `user-select: text` — the stage sets
-	       `touch-action: none` and the backdrop `user-select: none` for the pan
-	       gesture; a document has to opt back out of both. Both axes (TASK-4074):
-	       a wide table or an unwrapped line pans sideways as well as down. */
+	.lightbox-text-controls,
 	.lightbox-text-scroll {
 		pointer-events: auto;
 		width: min(80ch, 100%);
+	}
+
+	/* The card handles native scrolling on both axes and keeps it inside the viewer. */
+	.lightbox-text-scroll {
 		max-height: 100%;
 		overflow: auto;
 		overscroll-behavior: contain;
@@ -3341,11 +3292,16 @@
 		line-height: 1.5;
 	}
 
+	/* Paint the whole viewport even when a long line scrolls past the body box. */
+	.lightbox-text-controls + .lightbox-text-scroll {
+		min-height: 0;
+		border-radius: 0 0 var(--radius-md, 8px) var(--radius-md, 8px);
+		background: var(--bg-primary, #fff);
+	}
+
 	.lightbox-text-body {
 		margin: 0;
 		padding: var(--space-4);
-		border-radius: var(--radius-md, 8px);
-		background: var(--bg-primary, #fff);
 		color: var(--text-primary, #111);
 		/* Long words, URLs and code lines must not push the card wider than the
 		   stage — the page itself must never scroll horizontally. */
@@ -3368,8 +3324,11 @@
 	}
 	.lightbox-text-controls {
 		display: flex;
+		flex: none;
 		gap: var(--space-2);
 		padding: var(--space-2);
+		border-radius: var(--radius-md, 8px) var(--radius-md, 8px) 0 0;
+		border-bottom: 1px solid var(--border);
 		background: var(--bg-primary, #fff);
 	}
 	.lightbox-text-controls button {
@@ -3825,8 +3784,16 @@
 		align-items: stretch;
 		justify-content: stretch;
 	}
+	.lightbox-sheet .lightbox-text-controls,
 	.lightbox-sheet .lightbox-text-scroll {
 		width: 100%;
+	}
+	/* Tall enough that the top-right Close sits inside the row, not over the text. */
+	.lightbox-sheet .lightbox-text-controls {
+		min-height: var(--lightbox-chrome-top);
+		align-items: center;
+	}
+	.lightbox-sheet .lightbox-text-scroll {
 		height: 100%;
 		min-height: 0;
 	}
