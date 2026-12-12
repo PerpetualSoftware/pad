@@ -588,7 +588,8 @@
 		color: var(--accent-blue);
 	}
 	.title-input {
-		font-size: 1.4em;
+		--touch-field-font-size: 1.4em;
+		font-size: var(--touch-field-font-size);
 		font-weight: 700;
 		padding: var(--space-2) var(--space-3);
 		background: transparent;

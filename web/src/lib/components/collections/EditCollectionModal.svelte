@@ -1385,6 +1385,12 @@
 		color: var(--text-primary);
 	}
 
+	@media screen and (pointer: coarse) {
+		.name-input {
+			min-width: 0;
+		}
+	}
+
 	.name-input:hover {
 		border-color: var(--border);
 	}
