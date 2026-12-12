@@ -29,15 +29,15 @@ import (
 // loop tracked by s.bg, an env-overridable interval + retention for
 // tests, failure isolation per workspace, and blob reclamation that
 // reuses the orphan GC's content-addressed dedupe + in-flight-upload
-// guards. Runs on every deployment (self-host and cloud), mirroring the
-// orphan GC, which already hard-reclaims soft-deleted attachment blobs
-// on the same 30-day horizon everywhere.
+// guards. The purge reclaims workspace blobs directly on every deployment.
+// The orphan GC has a separate 30-day grace period.
 
 const (
-	// workspacePurgeRetention is the age a workspace's deleted_at must
-	// exceed before it is hard-purged. 30 days matches the /privacy
-	// erasure SLA — keep the two in lockstep.
-	workspacePurgeRetention = 30 * 24 * time.Hour
+	// The privacy policy promises removal within 30 days. With daily
+	// sweeps, retention plus two intervals must fit within that limit
+	// to allow for one failed sweep.
+	workspacePurgePromise   = 30 * 24 * time.Hour
+	workspacePurgeRetention = 28 * 24 * time.Hour
 
 	// defaultWorkspacePurgeInterval is how often the sweep runs. Daily,
 	// matching the orphan GC and MCP-audit retention sweepers.
@@ -66,7 +66,7 @@ type workspacePurgeConfig struct {
 }
 
 // SetWorkspacePurgeConfig overrides the default sweep interval (24h) and
-// retention window (30d). Pass 0 for either to keep the package default.
+// retention window (28 days). Pass 0 for either to keep the package default.
 // Must be called before StartWorkspacePurgeSweeper.
 func (s *Server) SetWorkspacePurgeConfig(interval, retention time.Duration) {
 	s.workspacePurge.mu.Lock()

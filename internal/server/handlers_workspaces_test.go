@@ -425,7 +425,7 @@ func TestRestoreWorkspace_PastHorizon404(t *testing.T) {
 	srv := testServer(t)
 	aliceToken, _, ws := setupOwnedDeletedWorkspace(t, srv)
 
-	// Backdate deleted_at to 31 days ago (past the 30-day horizon),
+	// Backdate deleted_at to 31 days ago (past the 28-day horizon),
 	// dialect-safely so this also holds under Postgres (make test-pg).
 	past := time.Now().UTC().Add(-31 * 24 * time.Hour).Format(time.RFC3339)
 	if _, err := srv.store.DB().Exec(
@@ -481,9 +481,8 @@ func TestListDeletedWorkspaces_OwnerScoped(t *testing.T) {
 	if found.PurgeAt == "" {
 		t.Error("deleted-list entry should carry purge_at")
 	}
-	// Just-deleted → close to the full 30-day window remaining.
-	if found.DaysLeft < 29 || found.DaysLeft > 30 {
-		t.Errorf("days_left for a just-deleted workspace should be ~30, got %d", found.DaysLeft)
+	if found.DaysLeft != 28 {
+		t.Errorf("days_left for a just-deleted workspace should be 28, got %d", found.DaysLeft)
 	}
 
 	// Bob (not owner) sees nothing.

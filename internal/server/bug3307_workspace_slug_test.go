@@ -11,7 +11,7 @@ import (
 )
 
 // BUG-3307, through the real routes: a workspace named like one soft-deleted
-// in the last 30 days was handed that workspace's slug, which the global
+// but still awaiting purge was handed that workspace's slug, which the global
 // UNIQUE(slug) refused, and the create answered 500.
 func TestCreateWorkspace_SoftDeletedNameThroughTheRoutes(t *testing.T) {
 	t.Parallel()

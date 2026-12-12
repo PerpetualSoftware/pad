@@ -154,6 +154,6 @@ Actions:
                retrying will not help: only the USER can lift it (re-authorize, or /settings/connected-apps).
   claim      — Redeem 6-digit claim code (web UI "Connect project", 5–10m TTL) into OAuth allow-list.
                Required: workspace, code. Errors: 401 invalid_code, 404 not_found, 412 connection_not_persisted.
-  deleted    — List soft-deleted workspaces in 30-day restore window. No params. Read-only.
+  deleted    — List soft-deleted workspaces in 28-day restore window. No params. Read-only.
   restore    — Un-soft-delete workspace (owner-only). Required: slug.
   rename     — Rename workspace slug in place (owner-only; old links keep working). Required: workspace, new_slug. Optional: name.`

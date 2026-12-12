@@ -239,7 +239,7 @@ func TestAgentSignup_CreatesPinnedWorkspace(t *testing.T) {
 	if !strings.Contains(a.Directive, a.Claim.URL) || strings.Contains(a.Directive, "pad auth") {
 		t.Errorf("directive %q", a.Directive)
 	}
-	if !strings.Contains(a.Directive, "purged 30 days later") {
+	if !strings.Contains(a.Directive, "purged 28 days later") {
 		t.Errorf("directive does not name the default purge window: %q", a.Directive)
 	}
 	u, err := srv.store.GetUserByUsername(a.User.Username)
@@ -685,7 +685,7 @@ func TestBootstrap_UnclaimedAccountBlock(t *testing.T) {
 	if !strings.Contains(b.Account.Directive, "pad auth claim-link") || !strings.Contains(b.Account.Directive, "pad_meta") {
 		t.Errorf("the directive does not name the way to a fresh claim link: %q", b.Account.Directive)
 	}
-	if !strings.Contains(b.Account.Directive, "purged 30 days later") {
+	if !strings.Contains(b.Account.Directive, "purged 28 days later") {
 		t.Errorf("the directive does not name the default purge window: %q", b.Account.Directive)
 	}
 

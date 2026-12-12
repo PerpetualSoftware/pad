@@ -251,7 +251,7 @@ func (e *WorkspaceSlugContendedError) Error() string {
 //
 // It counts SOFT-DELETED rows too, because the constraint does: slug is
 // globally UNIQUE and soft delete keeps it, so skipping those rows handed a
-// new workspace the slug of one deleted in the last 30 days, and the INSERT
+// new workspace the slug of one still awaiting purge, and the INSERT
 // failed every time (BUG-3307). The new one takes the next suffix, and the
 // deleted one stays restorable under its own slug.
 func (s *Store) uniqueWorkspaceSlug(q rowQueryer, baseSlug string) (string, error) {
