@@ -357,6 +357,37 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		expect(page.url()).not.toContain('/login');
 	});
 
+	test('cold-load close still closes the pane when history.go is delayed by 700 ms', async ({
+		page,
+		fixture,
+		request,
+	}) => {
+		await page.setViewportSize(DESKTOP);
+		await enableHook(page);
+		await browserLogin(page);
+		const a = await seedDoc(fixture, request, 'Ctrl slow cold alpha');
+		const b = await seedDoc(fixture, request, 'Ctrl slow cold bravo');
+
+		await page.goto(docsUrl(fixture, `?item=${a.slug}`));
+		const pane = page.locator('.item-pane');
+		await expect(pane).toBeVisible();
+		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: false });
+		const coldBasePath = pathname(page);
+
+		await drillTo(page, b.slug);
+		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 1, paneOwned: false });
+		await page.evaluate(() => {
+			const go = history.go.bind(history);
+			history.go = (delta) => {
+				setTimeout(() => go(delta), 700);
+			};
+		});
+		await hookClose(page);
+		await expect.poll(() => openItemParam(page)).toBeNull();
+		await expect(pane).toBeHidden();
+		expect(pathname(page)).toBe(coldBasePath);
+	});
+
 	test('detached row click RESETS the stack: a new top-level open, closing cleanly to the pre-pane URL', async ({
 		page,
 		fixture,
