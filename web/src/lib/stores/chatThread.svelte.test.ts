@@ -354,6 +354,53 @@ describe('refresh', () => {
 		expect(h.listMessages).toHaveBeenCalledWith(1, { after_seq: 10, limit: 200 });
 	});
 
+	it('refreshes retractions on both pages of a gapped window', async () => {
+		server.fill(500);
+		server.readSeq = 0;
+		await thread.open(1);
+		await thread.loadNewer();
+		server.tombstone(350);
+		server.tombstone(20);
+		h.listMessages.mockClear();
+		await bump();
+		expect(thread.messages[19]).toMatchObject({ seq: 20, deleted: true, body: '' });
+		expect(thread.messages[349]).toMatchObject({ seq: 350, deleted: true, body: '' });
+		expect(seqs()).toEqual(Array.from({ length: 400 }, (_, i) => i + 1));
+		expect(thread.hasNewer).toBe(true);
+		expect(h.listMessages.mock.calls).toEqual([
+			[1, { after_seq: 0, limit: 200 }],
+			[1, { after_seq: 200, limit: 200 }]
+		]);
+	});
+
+	it('defers refresh when a send starts while the second gap page is in flight', async () => {
+		server.fill(500);
+		await thread.open(1);
+		await thread.loadNewer();
+		server.tombstone(350);
+		let release!: () => void;
+		h.listMessages.mockClear();
+		h.listMessages.mockImplementationOnce(h.listMessages.getMockImplementation()!);
+		h.listMessages.mockImplementationOnce((_n: number, o: object) => {
+			const page = server.list(o);
+			return new Promise((res) => (release = () => res(page)));
+		});
+		await bump();
+		expect(h.listMessages).toHaveBeenCalledTimes(2);
+		let failSend!: () => void;
+		h.sendMessage.mockImplementationOnce(() => new Promise((_res, rej) => (failSend = () => rej(new Error('offline')))));
+		const done = thread.send('hello');
+		release();
+		await flush();
+		expect(thread.messages[349]).toMatchObject({ seq: 350, deleted: false, body: 'body 350' });
+		expect(h.listMessages).toHaveBeenCalledTimes(2);
+		failSend();
+		expect(await done).toBe('failed');
+		await flush();
+		expect(h.listMessages).toHaveBeenCalledTimes(4);
+		expect(thread.messages[349]).toMatchObject({ seq: 350, deleted: true, body: '' });
+	});
+
 	// U9
 	it('a tombstone replaces the body in place', async () => {
 		server.fill(5);
@@ -867,23 +914,46 @@ describe('send', () => {
 		expect(pendingOf()).toHaveLength(0);
 	});
 
-	// Red with #applyOwn ending in #publish(null) - the replayed row is already
-	// in the window, the re-anchor fetch fails, so hasNewer fell to false and Show newer vanished.
-	it('keeps hasNewer when a replayed answer already in the window detaches after a failed re-anchor', async () => {
+	it('keeps the gapped window when a retry replays a row already in it', async () => {
 		server.fill(400);
 		server.readSeq = 0;
-		await thread.open(1); // window 1..200, hasNewer
+		const own = msg(150, { mine: true, author_agent_key: '', author_is_human: true, source: 'web', body: 'A' });
+		server.rows[149] = { ...own, body: 'held' };
+		await thread.open(1);
+		h.sendMessage.mockRejectedValueOnce(new Error('timeout'));
+		expect(await thread.send('A')).toBe('failed');
+		const key = (pendingOf()[0] as { pending: { op_key: string } }).pending.op_key;
+		h.sendMessage.mockResolvedValueOnce({ message: own, replayed: true, refs: [], refs_truncated: false });
+		h.listMessages.mockClear();
+		expect(await thread.retry(key)).toBe('sent');
+		expect(h.listMessages).not.toHaveBeenCalled();
+		expect(seqs()).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
+		expect(pendingOf()).toHaveLength(0);
+		expect(thread.hasNewer).toBe(true);
+		expect(thread.messages[149]).toMatchObject({ seq: 150, body: 'held' });
+	});
+
+	// Only a row above the window stays detached. A row below it leaves the
+	// server's last sequence as the only sign that newer messages exist.
+	it.each([350, 50])('keeps hasNewer after a failed re-anchor for a replay outside the window at seq %i', async (seq) => {
+		server.fill(400);
+		server.readSeq = 100;
+		const own = msg(seq, { mine: true, author_agent_key: '', author_is_human: true, source: 'web', body: 'A' });
+		server.rows[seq - 1] = own;
+		await thread.open(1); // Window 101..300.
 		expect(thread.hasNewer).toBe(true);
 		h.sendMessage.mockRejectedValueOnce(new Error('timeout'));
 		expect(await thread.send('A')).toBe('failed');
 		const key = (pendingOf()[0] as { pending: { op_key: string } }).pending.op_key;
-		const own = msg(150, { mine: true, author_agent_key: '', author_is_human: true, source: 'web', body: 'A' });
 		h.sendMessage.mockResolvedValueOnce({ message: own, replayed: true, refs: [], refs_truncated: false });
-		h.listMessages.mockRejectedValueOnce(new Error('offline')); // the re-anchor fetch fails
+		h.listMessages.mockClear();
+		h.listMessages.mockRejectedValueOnce(new Error('offline'));
 		expect(await thread.retry(key)).toBe('sent');
+		expect(h.listMessages).toHaveBeenCalledWith(1, { limit: 50 });
 		expect(pendingOf()).toHaveLength(0);
 		expect(thread.hasNewer).toBe(true);
-		expect(thread.messages.at(-1)!.seq).toBe(200);
+		expect(thread.newestSeq).toBe(300);
+		expect(thread.detached.map((m) => m.seq)).toEqual(seq > 300 ? [seq] : []);
 	});
 
 	// Red with the held-row lookup at #applyOwn reading the window only. The

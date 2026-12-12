@@ -11,10 +11,9 @@
 //   I3 at rest the window equals the server, row for row, detached empty
 //   I4 detached rows imply hasNewer; hasOlder is oldest > 1
 //   I5 a row the reader deleted never reads as live again
-//   I6 mark-read marks the window's newest and the server's recorded marker never
-//       passes the window's end; it passes an undisplayed unread row only after a
-//       re-anchor (the ruled behaviour, b3dd1e54/ec6bbe31); no cursor reaches a
-//       detached row
+//   I6 mark-read marks the window's newest and never passes its end. A re-anchor
+//       can skip unread rows only from the old window's start onward. No cursor
+//       reaches a detached row.
 //   I7 at most one window fetch is outstanding per identity
 //   I8 nothing of an earlier identity survives (rows are tagged per server)
 //   I9 a committed own row and its pending bubble are never both visible
@@ -178,7 +177,7 @@ let causes = new Map<string, Set<string>>();
 const hits = { detach: 0, moved: 0, fillResolved: 0, fillDetach: 0, replayed: 0 };
 /** The window as the last check() saw it, to spot a re-anchor, a new detach, a resolve. */
 let snap: { tag: string; lo: number; hi: number; detached: Set<number>; sending: Set<string> } | null = null;
-let reanchored = false;
+let skipFrom: number | null = null;
 const filled = new Set<string>();
 const addCause = (key: string, why: string) => causes.set(key, (causes.get(key) ?? new Set()).add(why));
 /** r6 A2-L1: the cause is tagged at the OP that overlaps two sends, not whenever check() happens to sample two. */
@@ -237,7 +236,7 @@ function observe(where: string) {
 			// The window's start only ever moves down (load earlier), and a window that was
 			// empty grows from seq 1, so a start above either is the re-anchor.
 			hits.moved++;
-			reanchored = true;
+			skipFrom = Math.min(skipFrom ?? Infinity, snap.lo || 1);
 		}
 		for (const seq of detached) {
 			if (snap.detached.has(seq)) continue;
@@ -340,10 +339,11 @@ function wire() {
 	h.markRead.mockImplementation(async (_n: number, seq: number) => {
 		check('markRead');
 		if (seq !== thread.newestSeq) fail(`I6 markRead: ${seq} != window newest ${thread.newestSeq}`);
-		// Past an unread row the window skipped: only a re-anchor may do that (A3 c).
 		const lo = thread.messages[0]?.seq ?? 0;
-		const skipped = server.rows.filter((r) => r.seq > server.readSeq && r.seq < lo && !r.mine && !r.deleted);
-		if (skipped.length && !reanchored) fail(`I6 markRead ${seq}: skips unread row ${skipped[0].seq} below the window start ${lo} with no re-anchor`);
+		const skipped = server.rows.find((row) =>
+			row.seq > server.readSeq && row.seq < lo && !row.mine && !row.deleted && (skipFrom === null || row.seq < skipFrom)
+		);
+		if (skipped) fail(`I6 markRead ${seq}: skips unread row ${skipped.seq} below the window start ${lo} (skipFrom=${skipFrom})`);
 		server.readSeq = Math.max(server.readSeq, seq);
 		return { read_seq: seq };
 	});
@@ -383,7 +383,7 @@ async function openFresh() {
 	server.add(Math.floor(rng() * 451));
 	server.readSeq = Math.floor(rng() * (server.last + 1));
 	deleted = new Set();
-	reanchored = false;
+	skipFrom = null;
 	immediate = true;
 	await thread.open(1);
 	immediate = false;
@@ -402,7 +402,7 @@ async function walk(seed: number, trace: string[]) {
 	fillCalls.clear();
 	filled.clear();
 	snap = null;
-	reanchored = false;
+	skipFrom = null;
 	inflight = new Map();
 	h.state.epoch = 0;
 	h.state.listeners = [...identityListeners];
