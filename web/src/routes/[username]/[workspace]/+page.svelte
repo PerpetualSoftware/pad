@@ -659,7 +659,7 @@
 		<!-- 1. Header -->
 		<header class="dash-header">
 			<div class="dash-header-left">
-				<h1>{workspaceStore.current?.name ?? wsSlug}</h1>
+				<h1><bdi>{workspaceStore.current?.name ?? wsSlug}</bdi></h1>
 				<span class="item-count">{totalItems} item{totalItems !== 1 ? 's' : ''}</span>
 				<!-- TASK-2201 (C90): an outage was invisible here; the board kept
 				     rendering with no staleness cue while its poll failed silently. -->
@@ -783,7 +783,7 @@
 		{/if}
 
 		<!-- Catch-up digest (TASK-3615): above Active Work, per DOC-3616. -->
-		<CatchUpCard {username} {wsSlug} />
+		<CatchUpCard {username} {wsSlug} readOnly={!!workspaceStore.currentMembership?.support_view} />
 
 		<!-- 3. Active Work -->
 		{#if dashboard.active_items.length > 0}
@@ -1176,10 +1176,13 @@
 	}
 	.dash-header-left {
 		display: flex;
+		max-width: 100%;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-3);
 	}
 	.dash-header h1 {
+		overflow-wrap: anywhere;
 		font-size: 1.6em;
 		font-weight: 700;
 	}
