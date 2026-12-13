@@ -123,7 +123,7 @@ func (s *Store) notificationRecipientVisibleTx(tx *sql.Tx, item *models.Item, us
 	if user == nil {
 		return false, nil
 	}
-	full, granted, err := s.ResolveBacklinksVisibilityQ(tx, userID, item.WorkspaceID, false, true)
+	full, granted, err := s.ResolveBacklinksVisibilityQ(tx, userID, item.WorkspaceID, false)
 	if err != nil {
 		return false, fmt.Errorf("resolve notification visibility: %w", err)
 	}
@@ -341,7 +341,7 @@ func (s *Store) mentionRecipientsTx(tx *sql.Tx, c *models.Comment, users []strin
 		} else if user == nil {
 			continue
 		}
-		full, granted, err := s.ResolveBacklinksVisibilityQ(tx, u, c.WorkspaceID, false, true)
+		full, granted, err := s.ResolveBacklinksVisibilityQ(tx, u, c.WorkspaceID, false)
 		if err != nil {
 			return nil, fmt.Errorf("resolve mention visibility: %w", err)
 		}

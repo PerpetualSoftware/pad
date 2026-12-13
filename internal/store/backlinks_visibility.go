@@ -45,20 +45,17 @@ import "github.com/PerpetualSoftware/pad/internal/models"
 //     The server delta-sync wrapper at guestResourceFilterIncludeDeletedItems
 //     passes true; cross-ws doesn't need it.
 //
-// `authIsBearer` is preserved on the signature for existing callers; platform
-// admins no longer receive a cookie-session bypass here.
-//
 // The returned error mirrors the underlying store call (DB error
 // surfaces, "user not found" returns an empty result rather than
 // erroring so the cross-ws traversal can keep going).
-func (s *Store) ResolveBacklinksVisibility(userID, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs []string, err error) {
-	return s.ResolveBacklinksVisibilityQ(s.db, userID, workspaceID, includeDeletedItems, authIsBearer)
+func (s *Store) ResolveBacklinksVisibility(userID, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
+	return s.ResolveBacklinksVisibilityQ(s.db, userID, workspaceID, includeDeletedItems)
 }
 
 // ResolveBacklinksVisibilityQ is ResolveBacklinksVisibility parameterized
 // over its executor (see Queryer). The cross-workspace copy's attachment
 // authorizer runs it on the copy transaction's connection.
-func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs []string, err error) {
+func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
 	user, err := s.GetUserQ(q, userID)
 	if err != nil {
 		return nil, nil, err
@@ -78,7 +75,7 @@ func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID strin
 		return nil, nil, err
 	}
 
-	fullCollIDs, grantedItemIDs, _, err = s.ResolveBacklinksVisibilityWithLoadedQ(q, user, member, workspaceID, includeDeletedItems, authIsBearer)
+	fullCollIDs, grantedItemIDs, _, err = s.ResolveBacklinksVisibilityWithLoadedQ(q, user, member, workspaceID, includeDeletedItems)
 	return fullCollIDs, grantedItemIDs, err
 }
 
@@ -89,11 +86,10 @@ func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID strin
 // member_collection_access rows loaded for a restricted member — so callers
 // such as GET /me/agents can compute collection-edit capabilities without
 // re-reading member_collection_access.
-func (s *Store) ResolveBacklinksVisibilityWithLoadedQ(q Queryer, user *models.User, member *models.WorkspaceMember, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs, memberCollIDs []string, err error) {
+func (s *Store) ResolveBacklinksVisibilityWithLoadedQ(q Queryer, user *models.User, member *models.WorkspaceMember, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs, memberCollIDs []string, err error) {
 	if user == nil {
 		return nil, nil, nil, nil
 	}
-	_ = authIsBearer
 
 	// Full-access member — unrestricted.
 	if member != nil && (member.CollectionAccess == "all" || member.CollectionAccess == "") {

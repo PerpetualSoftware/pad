@@ -599,7 +599,8 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 			// cheaper question and the more fundamental one: there is no point
 			// asking what a principal may see once the credential that named
 			// them is gone.
-			if !s.streamCredentialStillValid(r) {
+			switch s.credentialLiveness(r) {
+			case credentialInvalid:
 				slog.Info("SSE: credential invalidated mid-stream, closing connection",
 					"workspace", ws.Slug, "user_id", sseUserID)
 				if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
@@ -611,6 +612,27 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 					flusher.Flush()
 				}
 				return
+			case credentialUnknown:
+				if isSupportView {
+					// Support views must never stay open when credential
+					// liveness cannot be verified.
+					slog.Warn("SSE: credential re-check failed for support view; closing connection",
+						"workspace", ws.Slug, "user_id", sseUserID)
+					if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
+						"reason": "Support access could not be verified.",
+					}); err != nil {
+						slog.Debug("SSE: unauthorized write failed (client likely already gone)",
+							"workspace", ws.Slug, "error", err)
+					} else {
+						flusher.Flush()
+					}
+					return
+				}
+				// One tick of extra staleness, bounded by the store recovering.
+				// Closing on a transient store error would disconnect every
+				// member's open tab during a brief DB blip.
+				slog.Warn("SSE: credential re-check failed, keeping the connection until the next tick",
+					"workspace", ws.Slug, "auth_kind", authKind(r))
 			}
 			// Re-verify access. If the subscriber has been removed from
 			// the workspace (or had all grants or support access revoked/expired)
@@ -1037,7 +1059,17 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 }
 
 // sseSubscriberStillHasAccess re-runs the workspace access check for an
-// already-subscribed SSE client.
+// already-subscribed SSE client. Returns false when the caller can no
+// longer see this workspace (member removed, grants revoked, token
+// re-scoped, support grant ended, or admin role demoted) and the connection
+// should be closed.
+//
+// This mirrors the access logic in RequireWorkspaceAccess but avoids
+// writing error responses. Unlike that middleware, we DO NOT trust the
+// user struct captured in the request context at connect time — it's a
+// snapshot that would not reflect a mid-stream role change (e.g. admin
+// demotion). We always GetUser fresh from the store so privilege
+// revocation closes streams within one tick.
 func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string) bool {
 	ok, _ := s.sseSubscriberAccessCheck(r, workspaceID, false)
 	return ok
@@ -1047,7 +1079,13 @@ func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string
 // (stillAllowed, activeSupportGrant). For a support view, any store error
 // fails closed and ends the stream rather than keeping it open.
 func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, wasSupportView bool) (bool, *models.SupportAccessGrant) {
-	// The WORKSPACE first (BUG-3273). GetWorkspaceByID reads only live rows.
+	// The WORKSPACE first (BUG-3273). A soft delete keeps membership and
+	// grant rows so a restore can bring them back, so every principal branch
+	// below still answers yes afterwards, while the entry check refuses a
+	// deleted workspace to everyone. GetWorkspaceByID reads only live rows:
+	// nil means deleted or purged, and ends the stream for every principal,
+	// the fresh-install window included. For a member, a store error is not a
+	// deletion and keeps the connection, like the checks below.
 	live, err := s.store.GetWorkspaceByID(workspaceID)
 	if err != nil {
 		if wasSupportView {
@@ -1064,11 +1102,18 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 	}
 
 	// Fresh-install escape hatch: no users exist → everyone has access.
+	// Matches RequireWorkspaceAccess. Cheap to recheck. A count that cannot
+	// be read does not short-circuit to "everyone has access": the principal
+	// checks below still decide (BUG-3334).
 	if count, err := s.userCount(); err == nil && count == 0 {
 		return true, nil
 	}
 
-	// Legacy workspace-scoped API token (no user context).
+	// Legacy workspace-scoped API token (no user context). The token's
+	// scope was baked in at creation time and can only change by token
+	// revocation, which nukes the row and fails ValidateToken on the
+	// next request — but the SSE connection was already established.
+	// We verify the token context is still set + targets this workspace.
 	cachedUser := currentUser(r)
 	if cachedUser == nil {
 		tokenWsID := tokenWorkspaceID(r)
@@ -1078,7 +1123,9 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 		return tokenWsID == workspaceID, nil
 	}
 
-	// Re-fetch the user FRESH so a mid-stream demotion or disable takes effect.
+	// Re-fetch the user FRESH — the cached snapshot in request context
+	// is only as current as session validation. An admin demoted mid-
+	// stream should lose support-view access on the next tick.
 	user, err := s.store.GetUser(cachedUser.ID)
 	if err != nil {
 		if wasSupportView {
@@ -1091,8 +1138,10 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 		return true, nil
 	}
 	if user == nil || user.IsApp() {
+		// User deleted, or a bot (TASK-3392) → revoke.
 		return false, nil
 	}
+	// Disabled user → revoke.
 	if user.IsDisabled() {
 		return false, nil
 	}
@@ -1104,6 +1153,10 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 				"workspace_id", workspaceID, "user_id", user.ID, "error", err)
 			return false, nil
 		}
+		// DB error — err on the side of letting the client stay
+		// connected. A persistent failure will be caught on the next
+		// HTTP request anyway, and a transient blip shouldn't bounce
+		// every open tab.
 		slog.Warn("SSE revalidation: GetWorkspaceMember failed; keeping connection open",
 			"workspace_id", workspaceID, "user_id", user.ID, "error", err)
 		return true, nil

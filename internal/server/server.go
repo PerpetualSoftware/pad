@@ -518,6 +518,7 @@ type Server struct {
 	clock                 atomic.Pointer[func() time.Time]
 	supportUseRecordFault atomic.Pointer[func() error]
 	supportViewFault      atomic.Pointer[func() error]
+	sessionLivenessFault  atomic.Pointer[func() error]
 
 	// decisionTick holds the typed-decision runner and its evaluation loop
 	// (TASK-3117). Same shape as reminderTick; started via StartDecisionTick
@@ -3657,16 +3658,6 @@ func (s *Server) getWorkspace(w http.ResponseWriter, r *http.Request) (*models.W
 	return ws, true
 }
 
-// visibleCollectionIDs returns the set of collection IDs the current user can
-// see in the given workspace. Returns nil if the user has "all" access (no
-// filtering needed), or a non-nil slice for "specific" access. Unauthenticated
-// users (fresh install) and cookie-session admins viewing a workspace under an
-// open support grant get nil (all access). Otherwise the caller's actual
-// membership and shares decide.
-// gate (handlers_reports.go). Fixes BUG-1917 — this was the last of the
-// bearer-gate consumers (buildDashboardResponse, handleListItems, the graph
-// handler, handleCreateItem's collection-visibility check, and every other
-// direct caller) still granting a bearer admin an unrestricted view.
 // userCount is store.UserCount behind the BUG-3334 test seam. Every
 // fresh-install check reads it, and every one of them grants the bypass only
 // when it answers zero WITHOUT an error: a count that cannot be read is not
@@ -3680,6 +3671,12 @@ func (s *Server) userCount() (int, error) {
 	return s.store.UserCount()
 }
 
+// visibleCollectionIDs returns the set of collection IDs the current user can
+// see in the given workspace. Returns nil if the user has "all" access (no
+// filtering needed), or a non-nil slice for "specific" access. Unauthenticated
+// users (fresh install) and cookie-session admins viewing a workspace under an
+// open support grant get nil (all access). Otherwise the caller's actual
+// membership and shares decide.
 func (s *Server) visibleCollectionIDs(r *http.Request, workspaceID string) ([]string, error) {
 	return s.visibleCollectionIDsOn(r, s.store.Q(), workspaceID)
 }
@@ -4053,7 +4050,7 @@ func (s *Server) guestResourceFilterCoreInnerQ(q store.Queryer, r *http.Request,
 			return nil, nil, nil
 		}
 	}
-	fullCollIDs, grantedItemIDs, err = s.store.ResolveBacklinksVisibilityQ(q, user.ID, workspaceID, includeDeletedItems, isBearerAuth(r))
+	fullCollIDs, grantedItemIDs, err = s.store.ResolveBacklinksVisibilityQ(q, user.ID, workspaceID, includeDeletedItems)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -4357,10 +4354,11 @@ func (s *Server) resolveWorkspace(slugOrID string, user *models.User, isBearer b
 		return &workspaces[0], nil
 	}
 
-	// 4. Support view lookup (cookie-session admins only; never for bearers):
-	//    resolve a live workspace by slug only when an open unexpired support
-	//    grant admits this admin, so missing and unreachable slugs answer identically.
-	if !isBearer {
+	// 4. Support view lookup (cookie-session platform admins only; never for
+	//    bearers or ordinary users): resolve a live workspace by slug only when
+	//    an open unexpired support grant admits this admin, so missing and
+	//    unreachable slugs answer identically.
+	if !isBearer && user.Role == "admin" {
 		ws, err := s.store.GetWorkspaceBySlug(slugOrID)
 		if err != nil || ws == nil {
 			return nil, err

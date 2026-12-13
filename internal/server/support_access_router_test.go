@@ -364,6 +364,7 @@ func TestSupportAccess_SourceCheck_AdminRoleComparisons(t *testing.T) {
 		"internal/store/wiki_links.go:GetCrossWorkspaceBacklinks":               {reason: "bearer admin enumerates member workspaces only", count: 1},
 
 		// Support access single rule
+		"internal/server/server.go:resolveWorkspace":    {reason: "cookie admin slug fallback runs SupportViewQ only for platform admins", count: 1},
 		"internal/store/support_access.go:SupportViewQ": {reason: "single rule deciding whether a cookie admin holds a support view", count: 1},
 
 		// Store user/lifecycle checks

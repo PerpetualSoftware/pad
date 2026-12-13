@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -56,8 +57,8 @@ func TestSupportAccess_StoreLifecycle(t *testing.T) {
 	if expiredPrior != nil {
 		t.Fatalf("expected nil expiredPrior, got %+v", expiredPrior)
 	}
-	if g1.Note != "please checkthis" {
-		t.Errorf("cleaned note = %q, want %q", g1.Note, "please checkthis")
+	if g1.Note != "please check this" {
+		t.Errorf("cleaned note = %q, want %q", g1.Note, "please check this")
 	}
 
 	// Second create while open -> ErrSupportGrantOpen.
@@ -331,5 +332,202 @@ func TestSupportAccess_AccountDeletionAndWorkspacePurge(t *testing.T) {
 	}
 	if grantCount != 0 || useCount != 0 {
 		t.Fatalf("after purge: grants=%d uses=%d, want 0/0", grantCount, useCount)
+	}
+}
+
+func TestCleanSupportGrantNote_CollapsesControlAndWhitespaceRuns(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"word1\nword2", "word1 word2"},
+		{"word1\tword2", "word1 word2"},
+		{"  word1\r\n\t  word2\x07\x08word3  ", "word1 word2 word3"},
+		{"\t\n\x07  ", ""},
+		{"  Check\x07 broken task  ", "Check broken task"},
+	}
+	for _, tc := range cases {
+		got, err := CleanSupportGrantNote(tc.in)
+		if err != nil {
+			t.Fatalf("CleanSupportGrantNote(%q): unexpected error %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Errorf("CleanSupportGrantNote(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestSupportAccess_AuditRowsWrittenAtomicallyWithChange(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+
+	owner := createTestUser(t, s, "sa-audit-owner@example.test", "Audit Owner", "correct-horse-battery-staple")
+	ws, err := s.CreateWorkspace(models.WorkspaceCreate{Name: "Audit WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create workspace: %v", err)
+	}
+	if err := s.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+
+	countAction := func(action string) int {
+		t.Helper()
+		var n int
+		if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM activities WHERE workspace_id = ? AND action = ?`), ws.ID, action).Scan(&n); err != nil {
+			t.Fatalf("count %s: %v", action, err)
+		}
+		return n
+	}
+
+	t0 := time.Date(2031, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	// Create writes support_access.granted in the same transaction.
+	g1, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "first", time.Hour, t0)
+	if err != nil {
+		t.Fatalf("create g1: %v", err)
+	}
+	if got := countAction(models.ActionSupportAccessGranted); got != 1 {
+		t.Fatalf("granted audit rows after create = %d, want 1", got)
+	}
+
+	// Create after unswept expiry writes support_access.expired for g1 and support_access.granted for g2.
+	g2, expiredPrior, err := s.CreateSupportGrant(ws.ID, owner.ID, "second", time.Hour, t0.Add(2*time.Hour))
+	if err != nil {
+		t.Fatalf("create g2: %v", err)
+	}
+	if expiredPrior == nil || expiredPrior.ID != g1.ID {
+		t.Fatalf("expiredPrior = %+v, want %s", expiredPrior, g1.ID)
+	}
+	if got := countAction(models.ActionSupportAccessExpired); got != 1 {
+		t.Fatalf("expired audit rows after create retiring expired prior = %d, want 1", got)
+	}
+	if got := countAction(models.ActionSupportAccessGranted); got != 2 {
+		t.Fatalf("granted audit rows after second create = %d, want 2", got)
+	}
+
+	// End writes support_access.revoked in the same transaction.
+	ended, ok, err := s.EndSupportGrant(ws.ID, owner.ID, t0.Add(2*time.Hour+5*time.Minute))
+	if err != nil || !ok || ended == nil || ended.ID != g2.ID {
+		t.Fatalf("end g2: ended=%+v ok=%v err=%v", ended, ok, err)
+	}
+	if got := countAction(models.ActionSupportAccessRevoked); got != 1 {
+		t.Fatalf("revoked audit rows after end = %d, want 1", got)
+	}
+
+	// Sweep writes support_access.expired in the same transaction.
+	g3, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "third", time.Hour, t0.Add(3*time.Hour))
+	if err != nil {
+		t.Fatalf("create g3: %v", err)
+	}
+	expired, err := s.ExpireSupportGrants(t0.Add(4 * time.Hour))
+	if err != nil || len(expired) != 1 || expired[0].ID != g3.ID {
+		t.Fatalf("sweep g3: expired=%+v err=%v", expired, err)
+	}
+	if got := countAction(models.ActionSupportAccessExpired); got != 2 {
+		t.Fatalf("expired audit rows after sweep = %d, want 2", got)
+	}
+
+	// Verify rollback when audit writing fails:
+	// (a) CreateSupportGrant rolls back on granted audit failure.
+	s.supportAuditFault = func(action string) error {
+		if action == models.ActionSupportAccessGranted {
+			return errors.New("injected granted audit failure")
+		}
+		return nil
+	}
+	if _, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "rollback create", time.Hour, t0.Add(5*time.Hour)); err == nil {
+		t.Fatal("CreateSupportGrant should fail when granted audit row fails")
+	}
+	s.supportAuditFault = nil
+	if open, err := s.OpenSupportGrantQ(s.Q(), ws.ID, t0.Add(5*time.Hour)); err != nil || open != nil {
+		t.Fatalf("failed create left open grant behind: open=%+v err=%v", open, err)
+	}
+
+	// (b) Create a real grant g4, then verify EndSupportGrant rolls back on revoked audit failure.
+	g4, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "fourth", time.Hour, t0.Add(5*time.Hour))
+	if err != nil {
+		t.Fatalf("create g4: %v", err)
+	}
+	s.supportAuditFault = func(action string) error {
+		if action == models.ActionSupportAccessRevoked {
+			return errors.New("injected revoked audit failure")
+		}
+		return nil
+	}
+	if _, _, err := s.EndSupportGrant(ws.ID, owner.ID, t0.Add(5*time.Hour+5*time.Minute)); err == nil {
+		t.Fatal("EndSupportGrant should fail when revoked audit row fails")
+	}
+	s.supportAuditFault = nil
+	if open, err := s.OpenSupportGrantQ(s.Q(), ws.ID, t0.Add(5*time.Hour+6*time.Minute)); err != nil || open == nil || open.ID != g4.ID {
+		t.Fatalf("failed end did not leave g4 open: open=%+v err=%v", open, err)
+	}
+
+	// (c) Past g4 expiry: ExpireSupportGrants rolls back on expired audit failure, leaving g4 unswept.
+	s.supportAuditFault = func(action string) error {
+		if action == models.ActionSupportAccessExpired {
+			return errors.New("injected expired audit failure")
+		}
+		return nil
+	}
+	if _, err := s.ExpireSupportGrants(t0.Add(6 * time.Hour)); err == nil {
+		t.Fatal("ExpireSupportGrants should fail when expired audit row fails")
+	}
+	// (d) CreateSupportGrant retiring unswept g4 also rolls back if expired audit fails.
+	if _, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "rollback retire", time.Hour, t0.Add(6*time.Hour+time.Minute)); err == nil {
+		t.Fatal("CreateSupportGrant should fail when retiring expired prior audit row fails")
+	}
+	s.supportAuditFault = nil
+	// Now sweep succeeds and reports g4 exactly once.
+	expired4, err := s.ExpireSupportGrants(t0.Add(6*time.Hour + 2*time.Minute))
+	if err != nil || len(expired4) != 1 || expired4[0].ID != g4.ID {
+		t.Fatalf("sweep g4 after fault cleared: expired=%+v err=%v", expired4, err)
+	}
+	if got := countAction(models.ActionSupportAccessExpired); got != 3 {
+		t.Fatalf("expired audit rows after sweep g4 = %d, want 3", got)
+	}
+}
+
+func TestSupportAccess_UseCountAbove200(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+
+	owner := createTestUser(t, s, "sa-uc-owner@example.test", "UC Owner", "correct-horse-battery-staple")
+	admin, err := s.CreateUser(models.UserCreate{
+		Email: "sa-uc-admin@example.test", Name: "UC Admin", Password: "correct-horse-battery-staple", Role: "admin",
+	})
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	ws, err := s.CreateWorkspace(models.WorkspaceCreate{Name: "UC WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create workspace: %v", err)
+	}
+	if err := s.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+
+	t0 := time.Date(2031, 12, 5, 10, 0, 0, 0, time.UTC)
+	grant, _, err := s.CreateSupportGrant(ws.ID, owner.ID, "many uses", 24*time.Hour, t0)
+	if err != nil {
+		t.Fatalf("create grant: %v", err)
+	}
+	const totalUses = 205
+	for i := 0; i < totalUses; i++ {
+		wrote, err := s.RecordSupportUseQ(s.db, grant.ID, admin.ID, models.SupportAccessKindItem, fmt.Sprintf("obj-%03d", i), t0.Add(time.Duration(i)*time.Second))
+		if err != nil || !wrote {
+			t.Fatalf("record use %d: wrote=%v err=%v", i, wrote, err)
+		}
+	}
+
+	open, _, usesByGrant, err := s.ListWorkspaceSupportAccess(ws.ID, t0.Add(time.Hour))
+	if err != nil || open == nil {
+		t.Fatalf("ListWorkspaceSupportAccess: open=%+v err=%v", open, err)
+	}
+	if open.UseCount != totalUses {
+		t.Fatalf("open.UseCount = %d, want %d", open.UseCount, totalUses)
+	}
+	if len(usesByGrant[grant.ID]) != 200 {
+		t.Fatalf("len(uses) = %d, want capped 200", len(usesByGrant[grant.ID]))
 	}
 }

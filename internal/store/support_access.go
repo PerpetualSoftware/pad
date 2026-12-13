@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -33,23 +34,65 @@ var (
 )
 
 // CleanSupportGrantNote validates and normalizes a support grant note:
-// rejects NUL bytes, trims whitespace, strips control characters, and rejects
-// notes longer than MaxSupportGrantNoteRunes runes.
+// rejects NUL bytes, turns each run of control or whitespace characters into
+// one space, trims leading and trailing spaces, and rejects notes longer than
+// MaxSupportGrantNoteRunes runes.
 func CleanSupportGrantNote(raw string) (string, error) {
 	if textguard.ContainsNUL(raw) {
 		return "", ErrSupportGrantNoteInvalid
 	}
-	cleaned := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return -1
+	var b strings.Builder
+	b.Grow(len(raw))
+	inSep := true // suppress leading spaces
+	for _, r := range raw {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			inSep = true
+			continue
 		}
-		return r
-	}, strings.TrimSpace(raw))
-	cleaned = strings.TrimSpace(cleaned)
+		if inSep && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		inSep = false
+		b.WriteRune(r)
+	}
+	cleaned := b.String()
 	if utf8.RuneCountInString(cleaned) > MaxSupportGrantNoteRunes {
 		return "", ErrSupportGrantNoteInvalid
 	}
 	return cleaned, nil
+}
+
+func supportAuditMeta(fields map[string]string) string {
+	b, err := json.Marshal(fields)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
+func formatSupportDuration(d time.Duration) string {
+	switch d {
+	case time.Hour:
+		return "1h"
+	case 24 * time.Hour:
+		return "24h"
+	case 3 * 24 * time.Hour:
+		return "3d"
+	case 7 * 24 * time.Hour:
+		return "7d"
+	default:
+		return d.String()
+	}
+}
+
+func (s *Store) writeSupportAuditQ(tx ExecQueryer, act models.Activity) error {
+	if s.supportAuditFault != nil {
+		if err := s.supportAuditFault(act.Action); err != nil {
+			return err
+		}
+	}
+	_, err := s.createActivityQ(tx, act)
+	return err
 }
 
 // supportHourBucket formats now in UTC truncated to the hour as fixed-width text.
@@ -112,18 +155,30 @@ func (s *Store) OpenSupportGrantQ(q Queryer, workspaceID string, now time.Time) 
 }
 
 // CreateSupportGrant opens a new support access grant for workspaceID in one
-// transaction. It re-verifies inside the transaction that ownerID is an owner
-// member of the live workspace, expires any unswept open grant already past
-// expires_at (returning it as expiredPrior so the caller can audit it), and
-// inserts the new grant. If an unexpired grant is already open — including
-// under concurrent creates — it returns ErrSupportGrantOpen.
+// transaction, writing the companion audit rows in the same transaction.
 func (s *Store) CreateSupportGrant(workspaceID, ownerID, note string, duration time.Duration, now time.Time) (*models.SupportAccessGrant, *models.SupportAccessGrant, error) {
+	return s.CreateSupportGrantWithAudit(workspaceID, ownerID, note, formatSupportDuration(duration), duration, "", "", now)
+}
+
+// CreateSupportGrantWithAudit opens a new support access grant for workspaceID
+// in one transaction. It re-verifies inside the transaction that ownerID is an
+// owner member of the live workspace, expires any unswept open grant already
+// past expires_at (writing its support_access.expired audit row in the same
+// transaction), inserts the new grant, and writes its support_access.granted
+// audit row in the same transaction. If any audit row cannot be written, the
+// transaction rolls back and the grant change does not happen. If an unexpired
+// grant is already open — including under concurrent creates — it returns
+// ErrSupportGrantOpen.
+func (s *Store) CreateSupportGrantWithAudit(workspaceID, ownerID, note, durationLabel string, duration time.Duration, ipAddress, userAgent string, now time.Time) (*models.SupportAccessGrant, *models.SupportAccessGrant, error) {
 	cleanedNote, err := CleanSupportGrantNote(note)
 	if err != nil {
 		return nil, nil, err
 	}
 	if duration <= 0 {
 		return nil, nil, fmt.Errorf("create support grant: duration must be positive")
+	}
+	if durationLabel == "" {
+		durationLabel = formatSupportDuration(duration)
 	}
 
 	tx, err := s.db.Begin()
@@ -202,6 +257,15 @@ func (s *Store) CreateSupportGrant(workspaceID, ownerID, note string, duration t
 			prior.EndedAt = &ended
 			prior.EndReason = &reason
 			expiredPrior = &prior
+			if aerr := s.writeSupportAuditQ(tx, models.Activity{
+				WorkspaceID: prior.WorkspaceID,
+				Action:      models.ActionSupportAccessExpired,
+				Actor:       "system",
+				Source:      "system",
+				Metadata:    supportAuditMeta(map[string]string{"grant_id": prior.ID}),
+			}); aerr != nil {
+				return nil, nil, fmt.Errorf("create support grant: audit expired prior: %w", aerr)
+			}
 		}
 	}
 
@@ -226,6 +290,23 @@ func (s *Store) CreateSupportGrant(workspaceID, ownerID, note string, duration t
 		return nil, nil, fmt.Errorf("create support grant: insert: %w", err)
 	}
 
+	if aerr := s.writeSupportAuditQ(tx, models.Activity{
+		WorkspaceID: workspaceID,
+		Action:      models.ActionSupportAccessGranted,
+		Actor:       "user",
+		Source:      "web",
+		UserID:      ownerID,
+		IPAddress:   ipAddress,
+		UserAgent:   userAgent,
+		Metadata: supportAuditMeta(map[string]string{
+			"grant_id":   created.ID,
+			"duration":   durationLabel,
+			"expires_at": created.ExpiresAt.UTC().Format(time.RFC3339),
+		}),
+	}); aerr != nil {
+		return nil, nil, fmt.Errorf("create support grant: audit granted: %w", aerr)
+	}
+
 	var granterName string
 	if err := tx.QueryRow(s.q(`SELECT COALESCE(name, '') FROM users WHERE id = ?`), ownerID).Scan(&granterName); err == nil {
 		created.GrantedByName = granterName
@@ -241,14 +322,29 @@ func (s *Store) CreateSupportGrant(workspaceID, ownerID, note string, duration t
 }
 
 // EndSupportGrant ends the currently open, unexpired support grant for
-// workspaceID with end_reason = 'revoked'. It returns the ended grant and
-// true if a row was ended, or (nil, false, nil) if none was open.
+// workspaceID with end_reason = 'revoked' and writes its audit row in the same
+// transaction.
 func (s *Store) EndSupportGrant(workspaceID, userID string, now time.Time) (*models.SupportAccessGrant, bool, error) {
+	return s.EndSupportGrantWithAudit(workspaceID, userID, "", "", now)
+}
+
+// EndSupportGrantWithAudit ends the currently open, unexpired support grant
+// for workspaceID with end_reason = 'revoked' and writes the companion
+// support_access.revoked audit row in the same transaction. If the audit row
+// cannot be written, the grant stays open. It returns the ended grant and true
+// if a row was ended, or (nil, false, nil) if none was open.
+func (s *Store) EndSupportGrantWithAudit(workspaceID, userID, ipAddress, userAgent string, now time.Time) (*models.SupportAccessGrant, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, false, fmt.Errorf("end support grant: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	nowUTC := now.UTC()
 	nowStr := decisionTime(nowUTC)
 	var g models.SupportAccessGrant
 	var createdAt, expiresAt, endedAt, endReason string
-	err := s.db.QueryRow(s.q(`
+	err = tx.QueryRow(s.q(`
 		UPDATE support_access_grants
 		SET ended_at = ?, ended_by = ?, end_reason = ?
 		WHERE workspace_id = ? AND ended_at IS NULL AND expires_at > ?
@@ -261,6 +357,24 @@ func (s *Store) EndSupportGrant(workspaceID, userID string, now time.Time) (*mod
 	if err != nil {
 		return nil, false, fmt.Errorf("end support grant: %w", err)
 	}
+
+	if aerr := s.writeSupportAuditQ(tx, models.Activity{
+		WorkspaceID: workspaceID,
+		Action:      models.ActionSupportAccessRevoked,
+		Actor:       "user",
+		Source:      "web",
+		UserID:      userID,
+		IPAddress:   ipAddress,
+		UserAgent:   userAgent,
+		Metadata:    supportAuditMeta(map[string]string{"grant_id": g.ID}),
+	}); aerr != nil {
+		return nil, false, fmt.Errorf("end support grant: audit revoked: %w", aerr)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("end support grant: commit: %w", err)
+	}
+
 	g.CreatedAt = parseSupportTime(createdAt)
 	g.ExpiresAt = parseSupportTime(expiresAt)
 	e := parseSupportTime(endedAt)
@@ -270,11 +384,19 @@ func (s *Store) EndSupportGrant(workspaceID, userID string, now time.Time) (*mod
 }
 
 // ExpireSupportGrants ends all open support grants whose expires_at is at or
-// before now, returning exactly the rows this call ended so concurrent server
-// instances never report the same row twice.
+// before now and writes their support_access.expired audit rows in the same
+// transaction. If any audit write fails, the transaction rolls back and no
+// grant is ended. Returning the rows updated by this transaction ensures
+// concurrent server instances never report the same row twice.
 func (s *Store) ExpireSupportGrants(now time.Time) ([]models.SupportAccessGrant, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("expire support grants: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	nowStr := decisionTime(now)
-	rows, err := s.db.Query(s.q(`
+	rows, err := tx.Query(s.q(`
 		UPDATE support_access_grants
 		SET ended_at = ?, end_reason = ?
 		WHERE ended_at IS NULL AND expires_at <= ?
@@ -284,13 +406,13 @@ func (s *Store) ExpireSupportGrants(now time.Time) ([]models.SupportAccessGrant,
 	if err != nil {
 		return nil, fmt.Errorf("expire support grants: %w", err)
 	}
-	defer rows.Close()
 
 	var out []models.SupportAccessGrant
 	for rows.Next() {
 		var g models.SupportAccessGrant
 		var createdAt, expiresAt, endedAt, endReason string
 		if err := rows.Scan(&g.ID, &g.WorkspaceID, &g.GrantedBy, &g.Note, &createdAt, &expiresAt, &endedAt, &endReason); err != nil {
+			rows.Close()
 			return nil, fmt.Errorf("expire support grants: scan: %w", err)
 		}
 		g.CreatedAt = parseSupportTime(createdAt)
@@ -301,7 +423,28 @@ func (s *Store) ExpireSupportGrants(now time.Time) ([]models.SupportAccessGrant,
 		g.EndReason = &r
 		out = append(out, g)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, fmt.Errorf("expire support grants: rows: %w", err)
+	}
+	rows.Close()
+
+	for _, g := range out {
+		if aerr := s.writeSupportAuditQ(tx, models.Activity{
+			WorkspaceID: g.WorkspaceID,
+			Action:      models.ActionSupportAccessExpired,
+			Actor:       "system",
+			Source:      "system",
+			Metadata:    supportAuditMeta(map[string]string{"grant_id": g.ID}),
+		}); aerr != nil {
+			return nil, fmt.Errorf("expire support grants: audit expired: %w", aerr)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("expire support grants: commit: %w", err)
+	}
+	return out, nil
 }
 
 // RecordSupportUseQ records a deduplicated hourly support-access use for an
@@ -438,21 +581,22 @@ func (s *Store) ListWorkspaceSupportAccess(workspaceID string, now time.Time) (*
 	}
 
 	usesByGrant := make(map[string][]models.SupportAccessUse)
-	loadUses := func(grantID string) error {
-		uses, uerr := s.listSupportGrantUses(grantID, 200)
+	loadUses := func(grant *models.SupportAccessGrant) error {
+		uses, total, uerr := s.listSupportGrantUses(grant.ID, 200)
 		if uerr != nil {
 			return uerr
 		}
-		usesByGrant[grantID] = uses
+		grant.UseCount = total
+		usesByGrant[grant.ID] = uses
 		return nil
 	}
 	if open != nil {
-		if err := loadUses(open.ID); err != nil {
+		if err := loadUses(open); err != nil {
 			return nil, nil, nil, err
 		}
 	}
-	for _, g := range history {
-		if err := loadUses(g.ID); err != nil {
+	for i := range history {
+		if err := loadUses(&history[i]); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -460,7 +604,11 @@ func (s *Store) ListWorkspaceSupportAccess(workspaceID string, now time.Time) (*
 	return open, history, usesByGrant, nil
 }
 
-func (s *Store) listSupportGrantUses(grantID string, limit int) ([]models.SupportAccessUse, error) {
+func (s *Store) listSupportGrantUses(grantID string, limit int) ([]models.SupportAccessUse, int, error) {
+	var total int
+	if err := s.db.QueryRow(s.q(`SELECT COUNT(*) FROM support_access_uses WHERE grant_id = ?`), grantID).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count support grant uses: %w", err)
+	}
 	rows, err := s.db.Query(s.q(`
 		SELECT u.id, u.grant_id, COALESCE(u.admin_id, ''), COALESCE(au.name, ''),
 		       u.kind, u.object_id, u.hour, u.created_at
@@ -472,7 +620,7 @@ func (s *Store) listSupportGrantUses(grantID string, limit int) ([]models.Suppor
 		grantID, limit,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("list support grant uses: %w", err)
+		return nil, 0, fmt.Errorf("list support grant uses: %w", err)
 	}
 	defer rows.Close()
 
@@ -481,12 +629,12 @@ func (s *Store) listSupportGrantUses(grantID string, limit int) ([]models.Suppor
 		var u models.SupportAccessUse
 		var createdAt string
 		if err := rows.Scan(&u.ID, &u.GrantID, &u.AdminID, &u.AdminName, &u.Kind, &u.ObjectID, &u.Hour, &createdAt); err != nil {
-			return nil, fmt.Errorf("list support grant uses: scan: %w", err)
+			return nil, 0, fmt.Errorf("list support grant uses: scan: %w", err)
 		}
 		u.CreatedAt = parseSupportTime(createdAt)
 		out = append(out, u)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
 }
 
 // ListOpenSupportGrants returns every currently open, unexpired support grant

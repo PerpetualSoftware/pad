@@ -669,7 +669,7 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 	}
 
 	// 6. Write permission, only after visibility passed.
-	allowed, pErr := s.crossWorkspaceEditAllowed(ws, user, isBearer, role, scope)
+	allowed, pErr := s.crossWorkspaceEditAllowed(ws, user, role, scope)
 	if pErr != nil {
 		return crossWorkspaceDeny(CrossWorkspaceLookupFailed, ws, role, pErr)
 	}
@@ -813,8 +813,7 @@ func (s *Server) crossWorkspaceRole(r *http.Request, ws *models.Workspace, user 
 //
 // Platform admins receive no bypass here and are judged on their actual
 // membership or shares; support views are view-only and closed here.
-func (s *Server) crossWorkspaceEditAllowed(ws *models.Workspace, user *models.User, isBearer bool, role string, scope CrossWorkspaceScope) (bool, error) {
-	_ = isBearer
+func (s *Server) crossWorkspaceEditAllowed(ws *models.Workspace, user *models.User, role string, scope CrossWorkspaceScope) (bool, error) {
 	if user == nil {
 		// Only reachable for the synthesized roles above; a nil user
 		// with no role was already denied.
@@ -915,6 +914,17 @@ func (s *Server) fullyVisibleCollectionIDsCore(r *http.Request, workspaceID stri
 			return nil, gErr
 		}
 		if len(grantedItemIDs) > 0 {
+			// isCollectionVisible reads nil as "unrestricted", so a
+			// caller whose full-access set is genuinely empty — a guest
+			// whose only claim is an item grant — must be handed an
+			// empty NON-NIL slice, not nil. ResolveBacklinksVisibility
+			// already guarantees that, but the guarantee lives two
+			// packages away and inverting it here would silently grant
+			// every collection in the workspace. Re-assert it locally
+			// (reported as a live bug on the
+			// assumption the guarantee wasn't there; it is, and
+			// TestCrossWorkspace_GuestItemGrantOnly pins the behavior —
+			// but the sentinel flip is too dangerous to leave implicit).
 			if fullCollIDs == nil {
 				fullCollIDs = []string{}
 			}

@@ -189,6 +189,11 @@ func (s *Server) sessionLiveness(ctx context.Context, token string) credentialLi
 	if token == "" {
 		return credentialInvalid
 	}
+	if fn := s.sessionLivenessFault.Load(); fn != nil && *fn != nil {
+		if err := (*fn)(); err != nil {
+			return credentialUnknown
+		}
+	}
 	info, err := s.store.ValidateSessionContext(ctx, token)
 	if err != nil {
 		return credentialUnknown

@@ -30,6 +30,7 @@ type SupportAccessGrant struct {
 	EndedBy       string     `json:"ended_by,omitempty"`
 	EndedByName   string     `json:"ended_by_name"`
 	EndReason     *string    `json:"end_reason"`
+	UseCount      int        `json:"use_count"`
 }
 
 // SupportAccessUse is one deduplicated hourly record of an admin viewing

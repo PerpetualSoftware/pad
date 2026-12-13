@@ -237,6 +237,7 @@ type supportAccessGrantResponse struct {
 	EndedAt       *string                    `json:"ended_at"`
 	EndReason     *string                    `json:"end_reason"`
 	EndedByName   string                     `json:"ended_by_name"`
+	UseCount      int                        `json:"use_count"`
 	Uses          []supportAccessUseResponse `json:"uses"`
 }
 
@@ -254,6 +255,7 @@ func (s *Server) formatSupportGrant(r *http.Request, workspaceID string, g model
 		ExpiresAt:     g.ExpiresAt.UTC().Format(time.RFC3339),
 		EndReason:     g.EndReason,
 		EndedByName:   g.EndedByName,
+		UseCount:      g.UseCount,
 		Uses:          make([]supportAccessUseResponse, 0, len(uses)),
 	}
 	if g.EndedAt != nil {
@@ -373,7 +375,7 @@ func (s *Server) handleCreateSupportAccess(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	created, expiredPrior, err := s.store.CreateSupportGrant(workspaceID, user.ID, cleanedNote, dur, s.now())
+	created, _, err := s.store.CreateSupportGrantWithAudit(workspaceID, user.ID, cleanedNote, durKey, dur, clientIP(r), requestUserAgent(r), s.now())
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrSupportGrantOpen):
@@ -386,26 +388,6 @@ func (s *Server) handleCreateSupportAccess(w http.ResponseWriter, r *http.Reques
 			writeInternalError(w, err)
 		}
 		return
-	}
-
-	if expiredPrior != nil {
-		s.auditSupportAccessExpired(*expiredPrior)
-	}
-	if _, aerr := s.store.CreateActivity(models.Activity{
-		WorkspaceID: workspaceID,
-		Action:      models.ActionSupportAccessGranted,
-		Actor:       "user",
-		Source:      "web",
-		UserID:      user.ID,
-		IPAddress:   clientIP(r),
-		UserAgent:   requestUserAgent(r),
-		Metadata: auditMeta(map[string]string{
-			"grant_id":   created.ID,
-			"duration":   durKey,
-			"expires_at": created.ExpiresAt.UTC().Format(time.RFC3339),
-		}),
-	}); aerr != nil {
-		slog.Warn("support access: failed to write granted audit row", "workspace_id", workspaceID, "grant_id", created.ID, "error", aerr)
 	}
 
 	s.invalidateWorkspaceAccess(workspaceID)
@@ -428,24 +410,12 @@ func (s *Server) handleDeleteSupportAccess(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	ended, wasOpen, err := s.store.EndSupportGrant(workspaceID, user.ID, s.now())
+	ended, wasOpen, err := s.store.EndSupportGrantWithAudit(workspaceID, user.ID, clientIP(r), requestUserAgent(r), s.now())
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
 	if wasOpen && ended != nil {
-		if _, aerr := s.store.CreateActivity(models.Activity{
-			WorkspaceID: workspaceID,
-			Action:      models.ActionSupportAccessRevoked,
-			Actor:       "user",
-			Source:      "web",
-			UserID:      user.ID,
-			IPAddress:   clientIP(r),
-			UserAgent:   requestUserAgent(r),
-			Metadata:    auditMeta(map[string]string{"grant_id": ended.ID}),
-		}); aerr != nil {
-			slog.Warn("support access: failed to write revoked audit row", "workspace_id", workspaceID, "grant_id", ended.ID, "error", aerr)
-		}
 		s.invalidateWorkspaceAccess(workspaceID)
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -495,19 +465,6 @@ func (s *Server) handleAdminListSupportAccess(w http.ResponseWriter, r *http.Req
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"grants": out})
-}
-
-func (s *Server) auditSupportAccessExpired(g models.SupportAccessGrant) {
-	if _, err := s.store.CreateActivity(models.Activity{
-		WorkspaceID: g.WorkspaceID,
-		Action:      models.ActionSupportAccessExpired,
-		Actor:       "system",
-		Source:      "system",
-		UserID:      "",
-		Metadata:    auditMeta(map[string]string{"grant_id": g.ID}),
-	}); err != nil {
-		slog.Warn("support access: failed to write expired audit row", "workspace_id", g.WorkspaceID, "grant_id", g.ID, "error", err)
-	}
 }
 
 // StartSupportAccessSweep starts the once-a-minute sweeper that expires open
@@ -561,7 +518,6 @@ func (s *Server) runSupportAccessSweep() {
 		return
 	}
 	for _, g := range expired {
-		s.auditSupportAccessExpired(g)
 		s.invalidateWorkspaceAccess(g.WorkspaceID)
 	}
 }

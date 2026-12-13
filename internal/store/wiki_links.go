@@ -1511,7 +1511,7 @@ func (s *Store) GetCrossWorkspaceBacklinks(targetWorkspaceID, targetRef, request
 		if !allowAll && !wildcard && !allowSet[ws.Slug] {
 			continue
 		}
-		fullCollIDs, grantedItemIDs, err := s.ResolveBacklinksVisibility(requesterUserID, ws.ID, false, authIsBearer)
+		fullCollIDs, grantedItemIDs, err := s.ResolveBacklinksVisibility(requesterUserID, ws.ID, false)
 		if err != nil {
 			return nil, fmt.Errorf("resolve visibility for workspace %s: %w", ws.ID, err)
 		}

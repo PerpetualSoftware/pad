@@ -73,7 +73,7 @@ func TestBUG4019_ReadsOfAnUndecryptableUserSucceed(t *testing.T) {
 	if err != nil || len(members) < 2 {
 		t.Fatalf("members list: %d, %v", len(members), err)
 	}
-	if _, _, err := s.ResolveBacklinksVisibility(bad.ID, ws.ID, false, true); err != nil {
+	if _, _, err := s.ResolveBacklinksVisibility(bad.ID, ws.ID, false); err != nil {
 		t.Fatalf("backlinks visibility for the user: %v", err)
 	}
 	if _, err := s.GetBacklinks(item.ID, ws.ID, 10, 0, BacklinksVisibility{Unrestricted: true}); err != nil {

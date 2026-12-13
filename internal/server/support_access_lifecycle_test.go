@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -476,6 +478,10 @@ func TestSupportAccess_StreamsCloseOnStopExpiryAndReadError(t *testing.T) {
 		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 		for {
 			if _, _, err := conn.ReadMessage(); err != nil {
+				var ne net.Error
+				if errors.As(err, &ne) && ne.Timeout() {
+					t.Fatalf("%s: collab WS did not close in time (read timeout)", label)
+				}
 				return
 			}
 		}
@@ -546,12 +552,72 @@ func TestSupportAccess_StreamsCloseOnStopExpiryAndReadError(t *testing.T) {
 	t.Cleanup(func() { srv.supportViewFault.Store(nil) })
 	waitSSEClosed(t, sseResp3, "read-error")
 	waitWSClosed(t, wsConn3, "read-error")
+	srv.supportViewFault.Store(nil)
+
+	// 4. Failed credential liveness check (credentialUnknown) closes support-view SSE
+	// while keeping a regular member's SSE stream open (positive control).
+	sseResp4, sseCancel4 := openSSE(t)
+	defer sseCancel4()
+
+	// Positive control: owner's SSE stream stays open through the same credentialUnknown fault.
+	ownerCtx, ownerCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer ownerCancel()
+	ownerReq, err := http.NewRequestWithContext(ownerCtx, http.MethodGet, ts.URL+"/api/v1/events?workspace="+ws.Slug, nil)
+	if err != nil {
+		t.Fatalf("new owner sse req: %v", err)
+	}
+	ownerReq.AddCookie(&http.Cookie{Name: sessionCookieName(false), Value: ownerSess})
+	ownerReq.Header.Set("User-Agent", "stream-ua")
+	ownerSSEResp, err := ts.Client().Do(ownerReq)
+	if err != nil || ownerSSEResp.StatusCode != http.StatusOK {
+		t.Fatalf("open owner sse: resp=%v err=%v", ownerSSEResp, err)
+	}
+	defer ownerSSEResp.Body.Close()
+	ownerLines := make(chan string, 64)
+	go func() {
+		defer close(ownerLines)
+		sc := bufio.NewScanner(ownerSSEResp.Body)
+		for sc.Scan() {
+			ownerLines <- sc.Text()
+		}
+	}()
+
+	credFault := func() error { return errors.New("injected session lookup failure") }
+	srv.sessionLivenessFault.Store(&credFault)
+	t.Cleanup(func() { srv.sessionLivenessFault.Store(nil) })
+
+	waitSSEClosed(t, sseResp4, "credential-unknown")
+
+	// Prove owner's SSE stream is still alive and delivering events after the revalidation ticks fired.
+	srv.events.Publish(events.Event{
+		Type:        events.ItemUpdated,
+		WorkspaceID: ws.ID,
+		ItemID:      item.ID,
+		Collection:  coll.Slug,
+	})
+	deadline := time.After(2 * time.Second)
+	gotOwnerEvent := false
+	for !gotOwnerEvent {
+		select {
+		case line, ok := <-ownerLines:
+			if !ok {
+				t.Fatal("owner SSE stream closed unexpectedly on credentialUnknown")
+			}
+			if strings.Contains(line, item.ID) {
+				gotOwnerEvent = true
+			}
+		case <-deadline:
+			t.Fatal("owner SSE stream did not receive event during credentialUnknown (positive control failed)")
+		}
+	}
+	srv.sessionLivenessFault.Store(nil)
 }
 
 // TestSupportAccess_CollabDropsWritesAndControlFrames covers section 5 and
 // section 8 #7: under a support grant, sending a real Yjs sync update frame
 // and applier control frames produces zero new item_yjs_updates rows and no
-// rebroadcast to a co-present peer.
+// rebroadcast to a co-present peer, while a positive-control editor member's
+// Yjs update frames ARE persisted and rebroadcast to the same owner connection.
 func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
 	srv := testServerWithCollab(t)
@@ -563,6 +629,12 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("create owner: %v", err)
+	}
+	editor, err := srv.store.CreateUser(models.UserCreate{
+		Email: "editor-cw@example.com", Name: "Editor CW", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create editor: %v", err)
 	}
 	admin, err := srv.store.CreateUser(models.UserCreate{
 		Email: "admin-cw@example.com", Name: "Admin CW", Password: "correct-horse-battery-staple", Role: "admin",
@@ -576,6 +648,9 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 	}
 	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
 		t.Fatalf("add owner: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, editor.ID, "editor"); err != nil {
+		t.Fatalf("add editor: %v", err)
 	}
 	coll, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Slug: "tasks", Prefix: "TASK"})
 	if err != nil {
@@ -593,6 +668,10 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 	if err != nil {
 		t.Fatalf("owner session: %v", err)
 	}
+	editorSess, err := srv.store.CreateSession(editor.ID, "web-test", "127.0.0.1", "cw-ua", webSessionTTL)
+	if err != nil {
+		t.Fatalf("editor session: %v", err)
+	}
 	adminSess, err := srv.store.CreateSession(admin.ID, "web-test", "127.0.0.1", "cw-ua", webSessionTTL)
 	if err != nil {
 		t.Fatalf("admin session: %v", err)
@@ -603,24 +682,86 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 		t.Fatalf("dial owner: %v", err)
 	}
 	defer ownerConn.Close()
+	editorConn, _, err := dialCollab(t, ts.URL, item.ID, []*http.Cookie{{Name: sessionCookieName(false), Value: editorSess}}, "cw-ua")
+	if err != nil {
+		t.Fatalf("dial editor: %v", err)
+	}
+	defer editorConn.Close()
 	adminConn, _, err := dialCollab(t, ts.URL, item.ID, []*http.Cookie{{Name: sessionCookieName(false), Value: adminSess}}, "cw-ua")
 	if err != nil {
 		t.Fatalf("dial admin: %v", err)
 	}
 	defer adminConn.Close()
 
-	// Drain initial control frames (e.g. op_log_cursor / seed_grant) on ownerConn.
-	_ = ownerConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-	for {
-		if _, _, err := ownerConn.ReadMessage(); err != nil {
-			break
+	// Read ownerConn in one dedicated goroutine for the entire test with NO read
+	// deadlines, so gorilla/websocket never caches a deadline error.
+	type wsFrame struct {
+		mt   int
+		data []byte
+	}
+	ownerFrames := make(chan wsFrame, 64)
+	ownerReaderDone := make(chan struct{})
+	go func() {
+		defer close(ownerReaderDone)
+		for {
+			mt, data, rerr := ownerConn.ReadMessage()
+			if rerr != nil {
+				return
+			}
+			cp := append([]byte(nil), data...)
+			ownerFrames <- wsFrame{mt: mt, data: cp}
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ownerConn.Close()
+		<-ownerReaderDone
+	})
+
+	countOps := func() int {
+		t.Helper()
+		var n int
+		if err := srv.store.DB().QueryRow(`SELECT COUNT(*) FROM item_yjs_updates WHERE item_id = ?`, item.ID).Scan(&n); err != nil {
+			t.Fatalf("count item_yjs_updates: %v", err)
+		}
+		return n
+	}
+
+	waitOwnerBinary := func(want []byte, forbid []byte, label string) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for {
+			select {
+			case f := <-ownerFrames:
+				if f.mt == websocket.BinaryMessage {
+					if forbid != nil && bytes.Equal(f.data, forbid) {
+						t.Fatalf("%s: forbidden support-view frame was rebroadcast to owner", label)
+					}
+					if bytes.Equal(f.data, want) {
+						return
+					}
+				}
+			case <-ownerReaderDone:
+				t.Fatalf("%s: owner connection closed before receiving expected frame", label)
+			case <-deadline:
+				t.Fatalf("%s: timed out waiting for owner to receive expected frame", label)
+			}
 		}
 	}
 
-	// Send a Yjs sync update frame (message type 0 = sync, subtype 2 = update) + applier control frames from support-view admin.
-	syncFrame := []byte{0x00, 0x02, 0x04, 0x01, 0x02, 0x03, 0x04}
-	if err := adminConn.WriteMessage(websocket.BinaryMessage, syncFrame); err != nil {
-		t.Fatalf("write sync frame: %v", err)
+	// Positive control 1: editor sends a real Yjs sync update frame; owner receives it and a row is stored.
+	editorFrame1 := []byte{0x00, 0x02, 0x04, 0x11, 0x22, 0x33, 0x44}
+	if err := editorConn.WriteMessage(websocket.BinaryMessage, editorFrame1); err != nil {
+		t.Fatalf("write editorFrame1: %v", err)
+	}
+	waitOwnerBinary(editorFrame1, nil, "positive-control-1")
+	if got := countOps(); got != 1 {
+		t.Fatalf("after editorFrame1: item_yjs_updates = %d, want 1", got)
+	}
+
+	// Support-view admin sends a DIFFERENT Yjs sync update frame + applier control frames.
+	adminSyncFrame := []byte{0x00, 0x02, 0x04, 0x01, 0x02, 0x03, 0x04}
+	if err := adminConn.WriteMessage(websocket.BinaryMessage, adminSyncFrame); err != nil {
+		t.Fatalf("write admin sync frame: %v", err)
 	}
 	for _, ctl := range []collab.ControlMessage{
 		{Type: collab.ControlMessageApplierApplyStart, RequestID: "req-1"},
@@ -632,7 +773,7 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 			t.Fatalf("write control frame %s: %v", ctl.Type, err)
 		}
 	}
-	// Send a barrier so we know the server's readLoop has processed every frame above in order.
+	// Barrier on adminConn proves the server's readLoop processed every frame above in order.
 	barrierRaw, _ := json.Marshal(collab.ControlMessage{Type: collab.ControlMessageBarrier, N: 7})
 	if err := adminConn.WriteMessage(websocket.TextMessage, barrierRaw); err != nil {
 		t.Fatalf("write barrier: %v", err)
@@ -652,25 +793,99 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 		}
 	}
 
-	// Verify ZERO rows persisted to item_yjs_updates.
-	var opCount int
-	if err := srv.store.DB().QueryRow(`SELECT COUNT(*) FROM item_yjs_updates WHERE item_id = ?`, item.ID).Scan(&opCount); err != nil {
-		t.Fatalf("count item_yjs_updates: %v", err)
-	}
-	if opCount != 0 {
-		t.Fatalf("support-view collab write persisted %d row(s), want 0", opCount)
+	// Verify support-view frames persisted ZERO new rows (still 1 from editorFrame1).
+	if got := countOps(); got != 1 {
+		t.Fatalf("after support-view write: item_yjs_updates = %d, want 1 (zero new rows)", got)
 	}
 
-	// Verify ownerConn received NO binary rebroadcast of the sync frame.
-	_ = ownerConn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-	for {
-		mt, data, err := ownerConn.ReadMessage()
-		if err != nil {
-			break
+	// Positive control 2: editor sends a second distinct Yjs frame; owner receives it
+	// (proving ownerConn is still live and ordered broadcasts have flushed) without
+	// ever seeing adminSyncFrame, and row count increases by 1 to 2.
+	editorFrame2 := []byte{0x00, 0x02, 0x04, 0x55, 0x66, 0x77, 0x88}
+	if err := editorConn.WriteMessage(websocket.BinaryMessage, editorFrame2); err != nil {
+		t.Fatalf("write editorFrame2: %v", err)
+	}
+	waitOwnerBinary(editorFrame2, adminSyncFrame, "positive-control-2")
+	if got := countOps(); got != 2 {
+		t.Fatalf("after editorFrame2: item_yjs_updates = %d, want 2", got)
+	}
+}
+
+func TestSupportAccess_GetReturnsUseCountAbove200(t *testing.T) {
+	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
+	srv := testServer(t)
+	nowFn, _ := newTestClock(time.Date(2031, 11, 20, 10, 0, 0, 0, time.UTC))
+	srv.clock.Store(&nowFn)
+
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "owner-uc200@example.com", Name: "Owner UC200", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	admin, err := srv.store.CreateUser(models.UserCreate{
+		Email: "admin-uc200@example.com", Name: "Admin UC200", Password: "correct-horse-battery-staple", Role: "admin",
+	})
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "UC200 WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create ws: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+	grant, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "over 200", 24*time.Hour, nowFn())
+	if err != nil {
+		t.Fatalf("create grant: %v", err)
+	}
+	const totalUses = 205
+	for i := 0; i < totalUses; i++ {
+		if _, err := srv.store.RecordSupportUseQ(srv.store.DB(), grant.ID, admin.ID, models.SupportAccessKindItem, fmt.Sprintf("item-%03d", i), nowFn().Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatalf("record use %d: %v", i, err)
 		}
-		if mt == websocket.BinaryMessage && bytes.Equal(data, syncFrame) {
-			t.Fatalf("support-view sync frame was rebroadcast to co-present peer")
-		}
+	}
+
+	ownerSess, err := srv.store.CreateSession(owner.ID, "web-test", "192.0.2.1", "", webSessionTTL)
+	if err != nil {
+		t.Fatalf("owner session: %v", err)
+	}
+	rr := doRequestWithCookie(srv, http.MethodGet, "/api/v1/workspaces/"+ws.Slug+"/support-access", nil, ownerSess)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET support-access: %d %s", rr.Code, rr.Body.String())
+	}
+	var resp supportAccessWorkspaceResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if resp.Open == nil {
+		t.Fatal("expected open grant")
+	}
+	if resp.Open.UseCount != totalUses {
+		t.Fatalf("open.use_count = %d, want %d", resp.Open.UseCount, totalUses)
+	}
+	if len(resp.Open.Uses) != 200 {
+		t.Fatalf("len(open.uses) = %d, want 200", len(resp.Open.Uses))
+	}
+
+	// End the grant and confirm history carries use_count == 205 too.
+	if _, _, err := srv.store.EndSupportGrant(ws.ID, owner.ID, nowFn().Add(time.Hour)); err != nil {
+		t.Fatalf("end grant: %v", err)
+	}
+	rr = doRequestWithCookie(srv, http.MethodGet, "/api/v1/workspaces/"+ws.Slug+"/support-access", nil, ownerSess)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET support-access after end: %d %s", rr.Code, rr.Body.String())
+	}
+	var respAfter supportAccessWorkspaceResponse
+	if err := json.Unmarshal(rr.Body.Bytes(), &respAfter); err != nil {
+		t.Fatalf("unmarshal after end: %v", err)
+	}
+	if respAfter.Open != nil || len(respAfter.History) != 1 {
+		t.Fatalf("expected 1 history grant and nil open, got open=%v len=%d", respAfter.Open, len(respAfter.History))
+	}
+	if respAfter.History[0].UseCount != totalUses || len(respAfter.History[0].Uses) != 200 {
+		t.Fatalf("history[0]: use_count=%d len(uses)=%d, want %d / 200", respAfter.History[0].UseCount, len(respAfter.History[0].Uses), totalUses)
 	}
 }
 

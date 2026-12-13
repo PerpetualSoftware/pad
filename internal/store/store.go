@@ -228,6 +228,11 @@ type Store struct {
 	// non-nil return fails the transaction (TASK-3938).
 	rotateFault func() error
 
+	// supportAuditFault is a TEST-ONLY seam, nil in production. When set,
+	// support access grant audit writes call it inside the grant transaction
+	// so tests can prove a failed audit write rolls back the grant change.
+	supportAuditFault func(action string) error
+
 	// afterItemRestoreOrMoveCommit is a TEST-ONLY seam, nil in production.
 	// restoreItemOnce and MoveItemWithPreCheck call it right after their
 	// COMMIT and before they return. It exists for BUG-2717: both used to

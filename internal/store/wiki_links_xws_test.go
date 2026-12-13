@@ -673,7 +673,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create admin: %v", err)
 		}
-		full, granted, err := s.ResolveBacklinksVisibility(admin.ID, ws.ID, false, false)
+		full, granted, err := s.ResolveBacklinksVisibility(admin.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility: %v", err)
 		}
@@ -686,7 +686,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 	})
 
 	t.Run("full-access member returns unrestricted", func(t *testing.T) {
-		full, granted, err := s.ResolveBacklinksVisibility(owner.ID, ws.ID, false, false)
+		full, granted, err := s.ResolveBacklinksVisibility(owner.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility: %v", err)
 		}
@@ -701,7 +701,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		if _, err := s.CreateCollectionGrant(ws.ID, col.ID, guest.ID, "view", owner.ID); err != nil {
 			t.Fatalf("grant collection: %v", err)
 		}
-		full, granted, err := s.ResolveBacklinksVisibility(guest.ID, ws.ID, false, false)
+		full, granted, err := s.ResolveBacklinksVisibility(guest.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility: %v", err)
 		}
@@ -715,7 +715,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 
 	t.Run("non-member non-grant user returns empty lists", func(t *testing.T) {
 		stranger := createTestUser(t, s, "stranger@example.com", "Stranger", "password123")
-		full, granted, err := s.ResolveBacklinksVisibility(stranger.ID, ws.ID, false, false)
+		full, granted, err := s.ResolveBacklinksVisibility(stranger.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility: %v", err)
 		}
@@ -741,7 +741,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create admin: %v", err)
 		}
-		full, granted, err := s.ResolveBacklinksVisibility(admin.ID, ws.ID, false, true)
+		full, granted, err := s.ResolveBacklinksVisibility(admin.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility (bearer admin): %v", err)
 		}
@@ -771,7 +771,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		if err := s.AddWorkspaceMember(ws.ID, adminMember.ID, "owner"); err != nil {
 			t.Fatalf("add admin as member: %v", err)
 		}
-		full, granted, err := s.ResolveBacklinksVisibility(adminMember.ID, ws.ID, false, true)
+		full, granted, err := s.ResolveBacklinksVisibility(adminMember.ID, ws.ID, false)
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility (bearer admin, member): %v", err)
 		}
