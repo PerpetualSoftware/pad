@@ -180,6 +180,9 @@ func TestBUG3348_RegisterWithInvitationCodeDoesNotVerifyOnCloud(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateWorkspace: %v", err)
 		}
+		if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "owner"); err != nil {
+			t.Fatal(err)
+		}
 		inv, err := srv.store.CreateInvitation(ws.ID, "victim@example.com", "editor", admin.ID)
 		if err != nil {
 			t.Fatalf("CreateInvitation: %v", err)
@@ -245,6 +248,9 @@ func TestBUG3348_InvitedSignupKeptAfterMembershipFailureStillGetsLink(t *testing
 	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Invite WS", OwnerID: admin.ID})
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "owner"); err != nil {
+		t.Fatal(err)
 	}
 	inv, err := srv.store.CreateInvitation(ws.ID, "kept@example.com", "editor", admin.ID)
 	if err != nil {
