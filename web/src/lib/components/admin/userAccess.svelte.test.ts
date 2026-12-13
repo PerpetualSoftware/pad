@@ -1,0 +1,34 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { authStore } from '$lib/stores/auth.svelte';
+import { api } from '$lib/api/client';
+import type { AdminUser } from '$lib/stores/admin.svelte';
+import Workspaces from './UserWorkspacesTab.svelte';
+import Settings from './UserSettingsForm.svelte';
+
+const user = { id: 'u', plan: 'free', role: 'member' } as AdminUser;
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('links only workspaces with can_open and a known owner', async () => {
+	const row = { owner_username: 'pat', storage_bytes: 0, workspace_slug: 'demo' };
+	vi.stubGlobal('fetch', vi.fn(async () => Response.json({ workspaces: [
+		{ ...row, workspace_id: 'a', workspace_name: 'Allowed', can_open: true },
+		{ ...row, workspace_id: 'b', workspace_name: 'Private', can_open: false },
+		{ ...row, workspace_id: 'c', workspace_name: 'Missing', can_open: true, owner_username: '' }
+	]})));
+	render(Workspaces, { user, active: true });
+	expect(await screen.findByRole('link', { name: 'Allowed' })).toBeVisible();
+	expect(screen.getAllByRole('link')).toHaveLength(1);
+	expect(screen.getByText('Private')).toBeVisible();
+	expect(screen.getByText(/You can open a workspace only as a member/)).toBeVisible();
+});
+
+it('sends verification on Cloud without marking the account verified', async () => {
+	vi.spyOn(authStore, 'cloudMode', 'get').mockReturnValue(true);
+	vi.spyOn(api.admin, 'verifyEmail').mockResolvedValue({ ok: true, message: 'Verification email sent' });
+	const onUserUpdated = vi.fn();
+	render(Settings, { user, onUserUpdated });
+	await fireEvent.click(screen.getByRole('button', { name: 'Send verification email' }));
+	expect(await screen.findByText('Verification email sent')).toBeVisible();
+	expect(onUserUpdated).not.toHaveBeenCalled();
+});

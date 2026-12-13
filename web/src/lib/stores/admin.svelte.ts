@@ -30,7 +30,7 @@ export interface AdminUser {
 	 * Email-verification timestamp (RFC3339) or null/undefined when the
 	 * user hasn't confirmed their email. Mirrors disabled_at. Surfaced by
 	 * the admin list + get-user handlers (PLAN-1933 Wave 1's SearchUsers
-	 * scan). Drives the "Mark email verified" force-verify override in the
+	 * scan). Drives the email verification action in the
 	 * admin user panel — shown only while this is falsy. TASK-1939 / DR-7.
 	 */
 	email_verified_at: string | null;
@@ -87,6 +87,13 @@ export async function adminFetch(path: string, opts?: RequestInit) {
 	return withRequestDeadline(
 		async (signal) => {
 			const resp = await fetch('/api/v1' + path, { credentials: 'same-origin', ...opts, signal });
+			if (resp.status === 409) {
+				const body = await resp.json().catch(() => null);
+				const error = body?.error;
+				if (error?.code === 'email_not_configured' || error?.code === 'inviter_cannot_grant') {
+					throw new Error(error.message);
+				}
+			}
 			if (!resp.ok) throw new Error(`${resp.status}`);
 			return await resp.json();
 		},

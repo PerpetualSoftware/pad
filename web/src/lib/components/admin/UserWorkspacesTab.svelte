@@ -7,6 +7,8 @@
   PLAN-1542 / TASK-1552.
 -->
 <script lang="ts">
+	import { authStore } from '$lib/stores/auth.svelte';
+	import { untrack } from 'svelte';
 	import { adminFetch, type AdminUser } from '$lib/stores/admin.svelte';
 	import Chip from '$lib/components/common/Chip.svelte';
 
@@ -25,6 +27,7 @@
 		workspace_name: string;
 		workspace_slug: string;
 		owner_username: string;
+		can_open: boolean;
 		role: string;
 		joined_at: string;
 		collections_count: number;
@@ -38,7 +41,8 @@
 	let workspaces = $state<WorkspaceDetail[]>([]);
 	let loading = $state(false);
 	let loadError = $state('');
-	let fetchedForUserId = $state<string | null>(null);
+	let fetchedForUserId: string | null = null;
+	let epoch = authStore.identityEpoch;
 
 	// Cap visible rows at 20 (server caps at 50). "Show all" expands to
 	// the full set without re-fetching.
@@ -47,13 +51,19 @@
 
 	// Lazy load on first activation; refetch when the user changes mid-modal.
 	$effect(() => {
+		if (epoch !== authStore.identityEpoch) {
+			epoch = authStore.identityEpoch;
+			fetchedForUserId = null;
+			workspaces = [];
+		}
 		if (active && user && fetchedForUserId !== user.id) {
-			loadDetail();
+			untrack(loadDetail);
 		}
 	});
 
 	async function loadDetail() {
 		const userId = user.id;
+		const same = authStore.identityFence();
 		// Claim this userId BEFORE the await so a re-trigger of the
 		// gating effect (parent passes a new object ref with the same id)
 		// can't race in and fire a duplicate fetch.
@@ -65,10 +75,10 @@
 		try {
 			const data = await adminFetch(`/admin/users/${userId}/detail`);
 			// Defensive: only commit if the modal hasn't swapped underneath us.
-			if (user.id !== userId) return;
+			if (!same() || user.id !== userId) return;
 			workspaces = (data.workspaces ?? []) as WorkspaceDetail[];
 		} catch (e) {
-			if (user.id !== userId) return;
+			if (!same() || user.id !== userId) return;
 			loadError = e instanceof Error ? e.message : 'Failed to load workspaces';
 			// fetchedForUserId stays set on failure. Clearing it while
 			// the tab is still active would re-trigger the gating
@@ -76,7 +86,7 @@
 			// a persistent outage that's an infinite fetch loop.
 			// Retry is explicit via the Retry button below.
 		} finally {
-			if (user.id === userId) loading = false;
+			if (same() && user.id === userId) loading = false;
 		}
 	}
 
@@ -139,18 +149,17 @@
 				{#each visible as ws (ws.workspace_id)}
 					<tr>
 						<td>
-							{#if ws.owner_username}
+							{#if ws.can_open && ws.owner_username}
 								<a
 									class="ws-link"
 									href={'/' + ws.owner_username + '/' + ws.workspace_slug}
 									target="_blank"
 									rel="noopener"
 								>
-									{ws.workspace_name}
+									<bdi>{ws.workspace_name}</bdi>
 								</a>
 							{:else}
-								<!-- No owner name, no link to build (BUG-4802). -->
-								<span class="ws-name">{ws.workspace_name}</span>
+								<span class="ws-name"><bdi>{ws.workspace_name}</bdi></span>
 							{/if}
 							<div class="ws-slug">{ws.workspace_slug}</div>
 						</td>
@@ -174,6 +183,9 @@
 			</tbody>
 		</table>
 	</div>
+	{#if visible.some(ws => !ws.can_open || !ws.owner_username)}
+		<p class="state-msg">You can open a workspace only as a member or while its owner gives support access.</p>
+	{/if}
 	{#if overflow > 0 && !showAll}
 		<button class="btn show-all-btn" type="button" onclick={() => (showAll = true)}
 			>Show all {workspaces.length} workspaces</button
@@ -220,6 +232,7 @@
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
+	.ws-name, .ws-link, .ws-slug { overflow-wrap: anywhere; }
 	.ws-link {
 		color: var(--accent-blue);
 		text-decoration: none;
