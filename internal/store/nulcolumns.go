@@ -391,6 +391,9 @@ var nulColumns = []nulColumn{
 	// passes models.ValidWorkerID (second ring, header-derived).
 	{"conversation_message_receipts", "receiver_agent_key", classText},
 	{"conversation_message_receipts", "receiver_session", classText},
+	// Support access grant note is request body text, trimmed and stripped of
+	// control characters before storage; the trigger holds the NUL invariant.
+	{"support_access_grants", "note", classText},
 }
 
 // nulTriggerMigrations are the generated trigger files, in migration order.
@@ -434,11 +437,14 @@ var nulTriggerMigrations = []string{
 	"198_nul_invariant_triggers_post197.sql",
 	"202_nul_invariant_triggers_post201.sql",
 	"207_nul_invariant_triggers_post206.sql",
+	"210_nul_invariant_triggers_post209.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	// 209 introduced support_access_grants.
+	"support_access_grants.note": "210_nul_invariant_triggers_post209.sql",
 	// 206 introduced the table (TASK-4317).
 	"conversation_message_receipts.receiver_agent_key": "207_nul_invariant_triggers_post206.sql",
 	"conversation_message_receipts.receiver_session":   "207_nul_invariant_triggers_post206.sql",
@@ -825,6 +831,21 @@ var nulExcluded = map[string]string{
 	"user_recent_items.user_id":              "the authenticated user's server-minted UUID, a foreign key to users(id) (TASK-5110, migration 208)",
 	"user_recent_items.item_id":              "copied from the stored items.id by the insert's SELECT, never the request's text (TASK-5110)",
 	"user_recent_items.viewed_at":            "server clock less a clamped age, in the fixed-width decisionTime format (TASK-5110)",
+	"support_access_grants.id":               "server-minted UUID, migration 209",
+	"support_access_grants.workspace_id":     "server-minted workspace UUID, a foreign key to workspaces(id)",
+	"support_access_grants.granted_by":       "authenticated owner's server-minted UUID, a foreign key to users(id)",
+	"support_access_grants.created_at":       "server timestamp in the fixed-width decisionTime format",
+	"support_access_grants.expires_at":       "server timestamp in the fixed-width decisionTime format",
+	"support_access_grants.ended_at":         "server timestamp in the fixed-width decisionTime format",
+	"support_access_grants.ended_by":         "authenticated user's server-minted UUID, a foreign key to users(id)",
+	"support_access_grants.end_reason":       "fixed server enum revoked | expired, a CHECK constraint",
+	"support_access_uses.id":                 "server-minted UUID, migration 209",
+	"support_access_uses.grant_id":           "server-minted grant UUID, a foreign key to support_access_grants(id)",
+	"support_access_uses.admin_id":           "authenticated admin's server-minted UUID, a foreign key to users(id)",
+	"support_access_uses.kind":               "fixed server enum list | search | item | attachment, a CHECK constraint",
+	"support_access_uses.object_id":          "resolved stored item or attachment UUID, or empty string, never request text",
+	"support_access_uses.hour":               "server-computed UTC hour bucket in fixed-width RFC3339 format",
+	"support_access_uses.created_at":         "server timestamp in the fixed-width decisionTime format",
 	"item_needs_snoozes.user_id":             "the authenticated user's server-minted UUID (TASK-3918, migration 153)",
 	"item_needs_snoozes.item_id":             "server-minted item UUID from the resolved, visibility-checked item (TASK-3918)",
 	"item_needs_snoozes.workspace_id":        "server-minted workspace UUID from the resolved request (TASK-3918)",

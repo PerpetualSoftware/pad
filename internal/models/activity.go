@@ -107,6 +107,13 @@ const (
 	// notification to the user. Audit trail exists so operators can prove
 	// a customer was notified before a dunning-related plan change.
 	ActionPaymentFailedEmailSent = "payment_failed_email_sent"
+
+	// Support access lifecycle audit actions. Kept in the platform audit log
+	// and excluded from every workspace member or guest activity feed.
+	ActionSupportAccessGranted = "support_access.granted"
+	ActionSupportAccessUsed    = "support_access.used"
+	ActionSupportAccessRevoked = "support_access.revoked"
+	ActionSupportAccessExpired = "support_access.expired"
 )
 
 type Activity struct {

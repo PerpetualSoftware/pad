@@ -2,6 +2,7 @@ package store
 
 import (
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -368,13 +369,11 @@ func TestWikiLinks_SameWorkspaceQualifiedRefNoTitleFallback(t *testing.T) {
 	}
 }
 
-// TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces regresses the case where admin users have
-// implicit access to every workspace
-// (see middleware_auth.go:481), so the cross-ws enumeration must
-// use a global workspace list for admins instead of
-// GetUserWorkspaces (which returns only memberships + grant guests).
-// Without this fix, an admin querying for backlinks misses cross-ws
-// links from any workspace they're not explicitly a member of.
+// TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces pins that platform admins
+// no longer have a global cross-workspace backlinks bypass. A non-member admin
+// sees no cross-workspace backlinks from workspaces they do not belong to or
+// hold shares on — over either cookie or bearer auth, and even when the other
+// workspace has an open support grant.
 func TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
@@ -395,8 +394,6 @@ func TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces(t *testing.T) {
 			t.Fatalf("owner→%s: %v", ws.Slug, err)
 		}
 	}
-	// Admin is NOT a member of either workspace; only their
-	// admin role grants access.
 	colA := createTestCollection(t, s, wsA.ID, "Tasks")
 	colB := createTestCollection(t, s, wsB.ID, "Notes")
 
@@ -405,29 +402,28 @@ func TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces(t *testing.T) {
 	createTestItem(t, s, wsB.ID, colB.ID, "Cross source",
 		"See [["+wsA.Slug+"::"+targetRef+"]].")
 
-	// Admin via cookie session auth (authIsBearer=false): sees the
-	// cross-ws backlink via the global workspace enumeration path.
+	// Even with an open support grant on wsB, cross-workspace backlinks stay closed.
+	if _, _, err := s.CreateSupportGrant(wsB.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("CreateSupportGrant: %v", err)
+	}
+
+	// Admin via cookie session auth (authIsBearer=false): no membership or share
+	// in wsB, so no cross-ws backlink.
 	got, err := s.GetCrossWorkspaceBacklinks(wsA.ID, targetRef, admin.ID, nil, 50, 0, false)
 	if err != nil {
 		t.Fatalf("GetCrossWorkspaceBacklinks (cookie admin): %v", err)
 	}
-	if len(got) != 1 {
-		t.Errorf("cookie admin should see cross-ws backlink (admins bypass membership), got %d", len(got))
-	}
-	if len(got) > 0 && got[0].SourceWorkspaceSlug != wsB.Slug {
-		t.Errorf("cookie admin row missing SourceWorkspaceSlug: got %q", got[0].SourceWorkspaceSlug)
+	if len(got) != 0 {
+		t.Errorf("cookie admin must NOT see cross-ws backlink from non-member workspace, got %d: %+v", len(got), got)
 	}
 
-	// Admin via bearer auth (authIsBearer=true): bypass suppressed
-	// per BUG-1617. Admin is NOT a member of wsB, so they should NOT
-	// see the cross-ws backlink. Mirrors BUG-1616's policy: bearer-
-	// borne admin identity does not carry cross-workspace authority.
+	// Admin via bearer auth (authIsBearer=true): also no cross-ws backlink.
 	gotBearer, err := s.GetCrossWorkspaceBacklinks(wsA.ID, targetRef, admin.ID, nil, 50, 0, true)
 	if err != nil {
 		t.Fatalf("GetCrossWorkspaceBacklinks (bearer admin): %v", err)
 	}
 	if len(gotBearer) != 0 {
-		t.Errorf("bearer admin should NOT see cross-ws backlink from non-member workspace (BUG-1617); got %d rows: %+v", len(gotBearer), gotBearer)
+		t.Errorf("bearer admin should NOT see cross-ws backlink from non-member workspace; got %d rows: %+v", len(gotBearer), gotBearer)
 	}
 }
 
@@ -486,15 +482,14 @@ func TestWikiLinks_CrossWorkspaceBearerAdminGrantOnlyWorkspaceFiltered(t *testin
 		t.Errorf("bearer admin must NOT see cross-ws backlinks via a guest grant in the source workspace (membership-only stance); got %d rows: %+v", len(got), got)
 	}
 
-	// Cookie admin: same setup, sees the row via the global
-	// ListWorkspaces enumeration. Confirms the gate is specifically
-	// bearer-shaped, not a blanket lockdown.
+	// Cookie admin: same setup, sees the row via their ordinary collection
+	// share on wsB (GetUserWorkspaces includes shares for cookie sessions).
 	gotCookie, err := s.GetCrossWorkspaceBacklinks(wsA.ID, targetRef, admin.ID, nil, 50, 0, false)
 	if err != nil {
 		t.Fatalf("GetCrossWorkspaceBacklinks (cookie admin): %v", err)
 	}
 	if len(gotCookie) != 1 {
-		t.Errorf("cookie admin should see cross-ws backlink (preserves global-admin web UI affordance); got %d", len(gotCookie))
+		t.Errorf("cookie admin should see cross-ws backlink via their collection share; got %d", len(gotCookie))
 	}
 }
 
@@ -670,7 +665,7 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		t.Fatalf("add owner: %v", err)
 	}
 
-	t.Run("admin user returns unrestricted (nil/nil)", func(t *testing.T) {
+	t.Run("non-member admin without shares returns empty visibility", func(t *testing.T) {
 		admin, err := s.CreateUser(models.UserCreate{
 			Email: "admin@example.com", Name: "Admin", Password: "password123",
 			Role: "admin",
@@ -682,8 +677,11 @@ func TestResolveBacklinksVisibility_RoleMatrix(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveBacklinksVisibility: %v", err)
 		}
-		if full != nil || granted != nil {
-			t.Errorf("admin should be unrestricted (nil/nil), got %v / %v", full, granted)
+		if full == nil && granted == nil {
+			t.Errorf("non-member admin must NOT be unrestricted (nil/nil)")
+		}
+		if len(full) != 0 || len(granted) != 0 {
+			t.Errorf("non-member admin without shares should have empty visibility, got %v / %v", full, granted)
 		}
 	})
 

@@ -115,6 +115,18 @@ func TestDeleteAccountAtomic_FullyPopulatedUser(t *testing.T) {
 	if _, err := s.CreateShareLink(ws.ID, "item", item1.ID, "view", u.ID, nil); err != nil {
 		t.Fatalf("create share link (u): %v", err)
 	}
+	// Support access grant granted by u with a use recorded for u: both must
+	// survive account deletion with user references nulled.
+	supportGrant, _, err := s.CreateSupportGrant(ws.ID, u.ID, "support debug", time.Hour, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("create support grant: %v", err)
+	}
+	if _, err := s.RecordSupportUseQ(s.db, supportGrant.ID, u.ID, models.SupportAccessKindList, "", time.Now().UTC()); err != nil {
+		t.Fatalf("record support use: %v", err)
+	}
+	if _, _, err := s.EndSupportGrant(ws.ID, u.ID, time.Now().UTC()); err != nil {
+		t.Fatalf("end support grant: %v", err)
+	}
 	otherLink, err := s.CreateShareLink(ws.ID, "item", item2.ID, "view", other.ID, nil)
 	if err != nil {
 		t.Fatalf("create share link (other): %v", err)
@@ -210,6 +222,13 @@ func TestDeleteAccountAtomic_FullyPopulatedUser(t *testing.T) {
 	}
 	if count(`SELECT COUNT(*) FROM share_link_views WHERE share_link_id = ? AND viewer_user_id IS NULL`, otherLink.ID) != 1 {
 		t.Error("the de-identified view row must survive on the bystander's link")
+	}
+	// Support access grant and its use must survive with user references nulled.
+	if count(`SELECT COUNT(*) FROM support_access_grants WHERE id = ? AND granted_by IS NULL AND ended_by IS NULL`, supportGrant.ID) != 1 {
+		t.Error("support access grant must survive with granted_by and ended_by nulled")
+	}
+	if count(`SELECT COUNT(*) FROM support_access_uses WHERE grant_id = ? AND admin_id IS NULL`, supportGrant.ID) != 1 {
+		t.Error("support access use must survive with admin_id nulled")
 	}
 
 	// --- Owned / transient / audit rows removed ---
