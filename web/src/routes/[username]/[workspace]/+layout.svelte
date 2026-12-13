@@ -245,7 +245,8 @@
 		if (wsSlug) {
 			untrack(() => {
 				void selectWorkspace(wsSlug, username).catch(() => {});
-				collectionStore.loadCollections(wsSlug);
+				// The page handles refusal. Sync recovers a transient list failure.
+				void collectionStore.loadCollections(wsSlug).catch(() => {});
 				starredStore.load(wsSlug);
 				syncService.setWorkspace(wsSlug);
 				connectSSE();
@@ -541,18 +542,17 @@
 -->
 <div style="display: contents" inert={paneOverlay.mobileOverlayActive || coverAroundNav}>
 	<VerifyEmailBanner />
-	{#if workspaceStore.current?.slug === wsSlug}
+	{#if workspaceStore.current?.slug === wsSlug && workspaceStore.currentMembership}
 		{#key wsSlug + ':' + authStore.identityEpoch}
 			<SupportAccessBanner slug={wsSlug} {username} membership={workspaceStore.currentMembership} />
 		{/key}
-	{/if}
-
-	{#if !workspaceStore.currentMembership?.support_view}
-		<ConnectBanner
-			{wsSlug}
-			serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
-			workspaceName={workspaceStore.current?.name ?? ''}
-		/>
+		{#if !workspaceStore.currentMembership.support_view}
+			<ConnectBanner
+				{wsSlug}
+				serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
+				workspaceName={workspaceStore.current.name}
+			/>
+		{/if}
 	{/if}
 	<OpenInAppBanner />
 
