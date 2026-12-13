@@ -51,6 +51,7 @@ export const ACCESS_STREAM_URL = '/api/v1/events/stream?access=true&chat_inbox=t
 const ACCESS_KIND = 'workspace_access_changed';
 const CHAT_KIND = 'chat';
 const HOME_KIND = 'home_changed';
+const SUPPORT_ACCESS_CHANGE = 'support_access';
 // Changes after which the workspace no longer reaches this user.
 const GONE_CHANGES = new Set(['lost', 'deleted', 'purged']);
 
@@ -150,6 +151,12 @@ function createAccessStream() {
 		}
 		const hint = msg.hint;
 		if (hint?.kind !== ACCESS_KIND) return;
+		if (hint.change === SUPPORT_ACCESS_CHANGE) {
+			if (hint.workspace_id && workspaceStore.current?.id === hint.workspace_id) {
+				void workspaceStore.refreshCurrentMembership();
+			}
+			return;
+		}
 		void refetch(hint.change && GONE_CHANGES.has(hint.change) ? hint : undefined);
 	}
 

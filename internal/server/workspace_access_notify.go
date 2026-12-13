@@ -38,6 +38,10 @@ func (s *Server) publishWorkspaceAccessChanged(workspaceID, change string, userI
 		// One workspace kick reaches every connection on it, the users
 		// listed here included (not one publish per user).
 		s.invalidateWorkspaceAccess(workspaceID)
+	case watchevents.AccessSupportAccess:
+		// Support access changes are a refetch hint for owners and do not
+		// narrow or revoke an owner's own workspace access. Callers already
+		// call invalidateWorkspaceAccess(workspaceID) to kick support views.
 	default:
 		for _, uid := range userIDs {
 			s.invalidateUserAccess(uid)
@@ -93,6 +97,19 @@ func (s *Server) workspaceAccessUsers(workspaceID string) []string {
 	ids, err := s.store.ListWorkspaceAccessUserIDs(workspaceID)
 	if err != nil {
 		slog.Warn("workspace_access_changed: could not read the workspace's users; no notification will be sent",
+			"workspace_id", workspaceID, "error", err)
+		return nil
+	}
+	return ids
+}
+
+// workspaceOwnerUsers reads the workspace's human owners for owner-only
+// workspace_access_changed hints (such as support_access). A failed read is
+// logged and yields nobody: the write must not fail for want of a hint.
+func (s *Server) workspaceOwnerUsers(workspaceID string) []string {
+	ids, err := s.store.WorkspaceOwnerIDs(workspaceID)
+	if err != nil {
+		slog.Warn("workspace_access_changed: could not read the workspace's owners; no notification will be sent",
 			"workspace_id", workspaceID, "error", err)
 		return nil
 	}

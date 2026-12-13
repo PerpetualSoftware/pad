@@ -101,6 +101,10 @@ import type {
 	CollectionGrant,
 	ItemGrant,
 	WorkspaceMembership,
+	SupportAccessCreateInput,
+	SupportAccessGrant,
+	SupportAccessWorkspaceResponse,
+	AdminOpenSupportGrantsResponse,
 	WorkspaceTabsResponse,
 	WorkspaceGroup,
 	WorkspaceGroupsResponse,
@@ -1741,6 +1745,21 @@ export const api = {
 		// Used by the workspace store's permission helpers (PLAN-1100).
 		me: (slug: string) =>
 			request<WorkspaceMembership>(`/workspaces/${slug}/me`),
+
+		// Owner-managed support access grants for this workspace (browser cookie session only).
+		supportAccess: {
+			get: (slug: string) =>
+				request<SupportAccessWorkspaceResponse>(`/workspaces/${encodeURIComponent(slug)}/support-access`),
+			create: (slug: string, data: SupportAccessCreateInput = {}) =>
+				request<SupportAccessGrant>(`/workspaces/${encodeURIComponent(slug)}/support-access`, {
+					method: 'POST',
+					body: JSON.stringify(data)
+				}),
+			stop: (slug: string) =>
+				request<void>(`/workspaces/${encodeURIComponent(slug)}/support-access`, {
+					method: 'DELETE'
+				})
+		},
 
 		update: (slug: string, data: WorkspaceUpdate) =>
 			request<Workspace>(`/workspaces/${slug}`, {
@@ -4271,7 +4290,11 @@ export const api = {
 		verifyEmail: (userId: string) =>
 			request<{ ok: boolean; message: string }>(`/admin/users/${userId}/verify-email`, {
 				method: 'POST'
-			})
+			}),
+		// List all currently open, unexpired support access grants across workspaces
+		// (admin browser cookie session only).
+		listSupportAccess: () =>
+			request<AdminOpenSupportGrantsResponse>('/admin/support-access')
 	},
 
 	// ── Billing (user-facing Stripe Checkout / Portal) ────────────────────

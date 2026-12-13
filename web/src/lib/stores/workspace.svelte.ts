@@ -46,6 +46,7 @@ let loading = $state(false);
 // selection race increments nothing — see the comment in `create` for the three
 // orderings that shapes.
 let membershipSeq = 0;
+let membershipRefreshSeq = 0;
 
 // The last membership ANSWER settled, per user and workspace slug — for the
 // life of the PAGE, which outlives a sign-out, so the same user returning after
@@ -451,6 +452,7 @@ export const workspaceStore = {
 		// after a later setCurrent / create has run will be discarded — see
 		// membershipSeq comment at top of file.
 		const seq = ++membershipSeq;
+		membershipRefreshSeq++;
 
 		// Drop stale membership so helpers can't briefly answer using the
 		// PREVIOUS workspace's grants while /me is in flight — but serve this
@@ -547,6 +549,23 @@ export const workspaceStore = {
 		if (callUser === currentUserId()) return resolved;
 	},
 
+	async refreshCurrentMembership(): Promise<void> {
+		const active = current;
+		if (!active) return;
+		const seq = membershipSeq;
+		const refreshSeq = ++membershipRefreshSeq;
+		const callUser = currentUserId();
+		const slug = active.slug;
+		try {
+			const m = await api.workspaces.me(slug);
+			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) return;
+			settleIfCurrent(seq, callUser, slug, m);
+		} catch {
+			// Best-effort refresh on an out-of-band hint: keep the existing
+			// membership on transient errors instead of clearing access.
+		}
+	},
+
 	async create(data: { name: string; description?: string; template?: string }) {
 		// CLEAR NOTHING UNTIL THE CREATE HAS SUCCEEDED.
 		//
@@ -632,6 +651,7 @@ export const workspaceStore = {
 		if (!workspaces.some((w) => w.id === ws.id)) workspaces = [...workspaces, ws];
 		if (membershipSeq !== entrySeq) return ws;
 		const seq = ++membershipSeq;
+		membershipRefreshSeq++;
 		currentMembership = null;
 		membershipKnown = false;
 		current = ws;
@@ -679,6 +699,7 @@ export const workspaceStore = {
  */
 authStore.onIdentityChange(() => {
 	membershipSeq++;
+	membershipRefreshSeq++;
 	workspaces = [];
 	listCommitted = false;
 	listRefreshedFor.clear();

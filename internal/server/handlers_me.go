@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -66,6 +67,10 @@ type meResponse struct {
 	// SupportView is present only when the caller is viewing the workspace
 	// under an open support access grant, and absent otherwise.
 	SupportView *meSupportView `json:"support_view,omitempty"`
+
+	// SupportAccess is present only for a workspace owner on a browser cookie
+	// session when a support access grant is currently open and unexpired.
+	SupportAccess *meSupportView `json:"support_access,omitempty"`
 }
 
 // handleGetMe returns the current authenticated user's workspace context.
@@ -179,6 +184,22 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 				fullIDs = append(fullIDs, id)
 			}
 			resp.FullAccessCollectionIDs = fullIDs
+		}
+		if member.Role == "owner" && !isBearerAuth(r) && appContextFrom(r) == nil && !user.IsApp() {
+			var openGrant *models.SupportAccessGrant
+			var grantErr error
+			if err := s.checkSupportViewFault(); err != nil {
+				grantErr = err
+			} else {
+				openGrant, grantErr = s.store.OpenSupportGrantQ(s.store.Q(), workspaceID, s.now())
+			}
+			if grantErr != nil {
+				slog.Warn("workspace /me: failed to check open support grant", "workspace_id", workspaceID, "error", grantErr)
+			} else if openGrant != nil {
+				resp.SupportAccess = &meSupportView{
+					ExpiresAt: openGrant.ExpiresAt.UTC().Format(time.RFC3339),
+				}
+			}
 		}
 	} else if role == "guest" {
 		// Guest: no membership row; visibility is grant-derived only.

@@ -21,6 +21,7 @@ const h = vi.hoisted(() => {
 		state,
 		goto: vi.fn(async () => {}),
 		loadAll: vi.fn(async () => {}),
+		refreshCurrentMembership: vi.fn(async () => {}),
 		load: vi.fn(async () => {
 			if (state.nextTabs) state.tabs = state.nextTabs;
 		}),
@@ -59,7 +60,11 @@ vi.mock('$lib/stores/tabs.svelte', () => ({
 	tabsStore: { get tabs() { return h.state.tabs; }, load: h.load }
 }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
-	workspaceStore: { get current() { return h.state.current; }, loadAll: h.loadAll }
+	workspaceStore: {
+		get current() { return h.state.current; },
+		loadAll: h.loadAll,
+		refreshCurrentMembership: h.refreshCurrentMembership
+	}
 }));
 vi.mock('$lib/stores/chat.svelte', () => ({
 	chatStore: { onHint: h.chatHint, resync: h.chatResync }
@@ -138,6 +143,7 @@ beforeEach(() => {
 	h.goto.mockClear();
 	h.load.mockClear();
 	h.loadAll.mockClear();
+	h.refreshCurrentMembership.mockClear();
 	h.highlight.mockClear();
 	h.chatHint.mockClear();
 	h.chatResync.mockClear();
@@ -392,6 +398,30 @@ describe('accessStream (TASK-3275)', () => {
 		expect(sources[0].closed).toBe(true);
 		expect(s.connected).toBe(false);
 	});
+
+	it('refetches only current workspace membership on a support_access hint for the current workspace', async () => {
+		goneFor();
+		const s = await freshStream();
+		s.start();
+		sources[0].fire('notification', hint('support_access', 'ws-b'));
+		await flush();
+		expect(h.refreshCurrentMembership).toHaveBeenCalledTimes(1);
+		expect(h.load).not.toHaveBeenCalled();
+		expect(h.loadAll).not.toHaveBeenCalled();
+		expect(h.getWs).not.toHaveBeenCalled();
+		expect(h.goto).not.toHaveBeenCalled();
+	});
+
+	it('ignores a support_access hint for a different workspace', async () => {
+		const s = await freshStream();
+		s.start();
+		sources[0].fire('notification', hint('support_access', 'ws-a'));
+		await flush();
+		expect(h.refreshCurrentMembership).not.toHaveBeenCalled();
+		expect(h.load).not.toHaveBeenCalled();
+		expect(h.loadAll).not.toHaveBeenCalled();
+		expect(h.goto).not.toHaveBeenCalled();
+	});
 });
 
 // BUG-3318: over HTTP/1.1 a browser allows 6 connections per host, and one
@@ -535,5 +565,21 @@ describe('accessStream election (BUG-3318)', () => {
 		sources[0].fire('notification', hint('gained'));
 		await flush();
 		expect(h.load).toHaveBeenCalledTimes(1);
+	});
+
+	it('relays a support_access hint to every tab and refetches only current membership', async () => {
+		const a = await freshStream();
+		const b = await freshStream();
+		a.start();
+		await flush();
+		b.start();
+		await flush();
+		sources[0].fire('notification', hint('support_access', 'ws-b'));
+		await flush();
+		expect(h.refreshCurrentMembership).toHaveBeenCalledTimes(2);
+		expect(h.load).not.toHaveBeenCalled();
+		expect(h.loadAll).not.toHaveBeenCalled();
+		expect(h.getWs).not.toHaveBeenCalled();
+		expect(h.goto).not.toHaveBeenCalled();
 	});
 });

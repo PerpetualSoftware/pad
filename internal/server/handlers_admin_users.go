@@ -344,6 +344,22 @@ func (s *Server) handleAdminGetUserDetail(w http.ResponseWriter, r *http.Request
 		// Defensive: ensure JSON serializes as `[]` rather than `null`.
 		workspaces = []store.AdminUserWorkspaceDetail{}
 	}
+	if caller := currentUser(r); caller != nil && len(workspaces) > 0 {
+		wsIDs := make([]string, len(workspaces))
+		for i, ws := range workspaces {
+			wsIDs[i] = ws.WorkspaceID
+		}
+		// requireAdmin has already verified caller is an active human admin.
+		includeSupport := !isBearerAuth(r) && appContextFrom(r) == nil
+		openable, err := s.store.WorkspacesOpenableByUser(caller.ID, wsIDs, includeSupport, s.now())
+		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		for i := range workspaces {
+			workspaces[i].CanOpen = openable[workspaces[i].WorkspaceID]
+		}
+	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"user": map[string]interface{}{

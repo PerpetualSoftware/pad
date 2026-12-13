@@ -137,14 +137,16 @@ const (
 )
 
 // AccessChange values for KindWorkspaceAccessChanged. Gained and lost are
-// about one user; the other three are workspace lifecycle, fanned out to
-// everyone who had access.
+// about one user; support_access notifies workspace owners when a support
+// access grant starts, stops, or expires; the other three are workspace
+// lifecycle, fanned out to everyone who had access.
 const (
-	AccessGained   = "gained"
-	AccessLost     = "lost"
-	AccessDeleted  = "deleted"
-	AccessRestored = "restored"
-	AccessPurged   = "purged"
+	AccessGained        = "gained"
+	AccessLost          = "lost"
+	AccessSupportAccess = "support_access"
+	AccessDeleted       = "deleted"
+	AccessRestored      = "restored"
+	AccessPurged        = "purged"
 )
 
 // Notification is one watch-worthy fact: an item's status changed, it was

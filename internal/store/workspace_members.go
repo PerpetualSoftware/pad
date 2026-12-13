@@ -1946,6 +1946,10 @@ type AdminUserWorkspaceDetail struct {
 	// LastActivityAt is MAX(items.updated_at) across non-deleted items.
 	// Empty string when the workspace has no items yet.
 	LastActivityAt string `json:"last_activity_at,omitempty"`
+	// CanOpen reports whether the calling admin can open this workspace now:
+	// as a member, through a live share, or (on a browser cookie session)
+	// through an open unexpired support access grant.
+	CanOpen bool `json:"can_open"`
 }
 
 // adminOpenItemsCountClause returns a SQL fragment (no leading AND) that
@@ -2051,6 +2055,72 @@ func (s *Store) GetUserWorkspacesDetailed(userID string) ([]AdminUserWorkspaceDe
 			d.LastActivityAt = lastActivity.String
 		}
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// WorkspacesOpenableByUser reports, in a single query, which of workspaceIDs
+// callerID can currently open as a member, through a live collection or item
+// share, or (when includeSupport is true) through an open unexpired support
+// access grant.
+func (s *Store) WorkspacesOpenableByUser(callerID string, workspaceIDs []string, includeSupport bool, now time.Time) (map[string]bool, error) {
+	out := make(map[string]bool, len(workspaceIDs))
+	if callerID == "" || len(workspaceIDs) == 0 {
+		return out, nil
+	}
+
+	placeholders := make([]string, len(workspaceIDs))
+	args := make([]interface{}, 0, len(workspaceIDs)+4)
+	for i, id := range workspaceIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+
+	query := `
+		SELECT w.id
+		FROM workspaces w
+		WHERE w.id IN (` + strings.Join(placeholders, ", ") + `)
+		  AND w.deleted_at IS NULL
+		  AND (
+			EXISTS (
+				SELECT 1 FROM workspace_members wm
+				WHERE wm.workspace_id = w.id AND wm.user_id = ?
+			)
+			OR EXISTS (
+				SELECT 1 FROM collection_grants cg
+				JOIN collections c ON c.id = cg.collection_id
+				WHERE cg.workspace_id = w.id AND cg.user_id = ? AND c.deleted_at IS NULL
+			)
+			OR EXISTS (
+				SELECT 1 FROM item_grants ig
+				JOIN items i ON i.id = ig.item_id
+				JOIN collections c ON c.id = i.collection_id
+				WHERE ig.workspace_id = w.id AND ig.user_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL
+			)`
+	args = append(args, callerID, callerID, callerID)
+	if includeSupport {
+		query += `
+			OR EXISTS (
+				SELECT 1 FROM support_access_grants sg
+				WHERE sg.workspace_id = w.id AND sg.ended_at IS NULL AND sg.expires_at > ?
+			)`
+		args = append(args, decisionTime(now))
+	}
+	query += `
+		  )`
+
+	rows, err := s.db.Query(s.q(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("workspaces openable by user: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan openable workspace: %w", err)
+		}
+		out[id] = true
 	}
 	return out, rows.Err()
 }

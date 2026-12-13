@@ -11,6 +11,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
+	"github.com/PerpetualSoftware/pad/internal/watchevents"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -391,6 +392,7 @@ func (s *Server) handleCreateSupportAccess(w http.ResponseWriter, r *http.Reques
 	}
 
 	s.invalidateWorkspaceAccess(workspaceID)
+	s.publishWorkspaceAccessChangedFromRequest(r, workspaceID, watchevents.AccessSupportAccess, s.workspaceOwnerUsers(workspaceID)...)
 
 	resp := s.formatSupportGrant(r, workspaceID, *created, nil, map[string]string{})
 	writeJSON(w, http.StatusCreated, resp)
@@ -417,6 +419,7 @@ func (s *Server) handleDeleteSupportAccess(w http.ResponseWriter, r *http.Reques
 	}
 	if wasOpen && ended != nil {
 		s.invalidateWorkspaceAccess(workspaceID)
+		s.publishWorkspaceAccessChangedFromRequest(r, workspaceID, watchevents.AccessSupportAccess, s.workspaceOwnerUsers(workspaceID)...)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -519,5 +522,6 @@ func (s *Server) runSupportAccessSweep() {
 	}
 	for _, g := range expired {
 		s.invalidateWorkspaceAccess(g.WorkspaceID)
+		s.publishWorkspaceAccessChanged(g.WorkspaceID, watchevents.AccessSupportAccess, s.workspaceOwnerUsers(g.WorkspaceID), "system", "")
 	}
 }
