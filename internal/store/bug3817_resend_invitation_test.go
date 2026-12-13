@@ -76,22 +76,22 @@ func bug3817Pending(t *testing.T, s *Store, workspaceID string) []string {
 func TestBUG3817_ResendReplacesTheInvitation(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	ws, admin, old := bug3817Env(t, s)
+	ws, _, old := bug3817Env(t, s)
 
-	inv, err := s.ResendInvitationAdmin(old.ID, admin.ID)
+	inv, err := s.ResendInvitationAdmin(old.ID)
 	if err != nil {
 		t.Fatalf("resend: %v", err)
 	}
 	if inv.ID == old.ID || inv.Code == "" || inv.Proof == "" {
 		t.Errorf("resend returned id %q code %q proof %q: want a fresh invitation with its secrets", inv.ID, inv.Code, inv.Proof)
 	}
-	if inv.Email != old.Email || inv.Role != old.Role || inv.InvitedBy != admin.ID {
-		t.Errorf("resend wrote %s/%s by %s, want %s/%s by %s", inv.Email, inv.Role, inv.InvitedBy, old.Email, old.Role, admin.ID)
+	if inv.Email != old.Email || inv.Role != old.Role || inv.InvitedBy != old.InvitedBy {
+		t.Errorf("resend wrote %s/%s by %s, want %s/%s by %s", inv.Email, inv.Role, inv.InvitedBy, old.Email, old.Role, old.InvitedBy)
 	}
 	if got := bug3817Pending(t, s, ws.ID); len(got) != 1 || got[0] != inv.ID {
 		t.Errorf("pending = %v, want only the new %s", got, inv.ID)
 	}
-	if _, err := s.ResendInvitationAdmin(old.ID, admin.ID); !errors.Is(err, ErrInvitationNotPending) {
+	if _, err := s.ResendInvitationAdmin(old.ID); !errors.Is(err, ErrInvitationNotPending) {
 		t.Errorf("a second resend of the replaced invitation err = %v, want ErrInvitationNotPending", err)
 	}
 }
@@ -101,7 +101,7 @@ func TestBUG3817_ResendReplacesTheInvitation(t *testing.T) {
 func TestBUG3817_AResendOfAnAcceptedInvitationIsRefused(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	ws, admin, old := bug3817Env(t, s)
+	ws, _, old := bug3817Env(t, s)
 	invitee, err := s.CreateUser(models.UserCreate{
 		Email: old.Email, Username: "invitee3817", Name: "Invitee",
 		Password: "correcthorsebattery", Role: "member",
@@ -113,7 +113,7 @@ func TestBUG3817_AResendOfAnAcceptedInvitationIsRefused(t *testing.T) {
 		t.Fatalf("accept: %v", err)
 	}
 
-	if _, err := s.ResendInvitationAdmin(old.ID, admin.ID); !errors.Is(err, ErrInvitationNotPending) {
+	if _, err := s.ResendInvitationAdmin(old.ID); !errors.Is(err, ErrInvitationNotPending) {
 		t.Errorf("resend of an accepted invitation err = %v, want ErrInvitationNotPending", err)
 	}
 	if got := bug3817Pending(t, s, ws.ID); len(got) != 0 {
@@ -133,12 +133,12 @@ func TestBUG3817_AResendOfAnAcceptedInvitationIsRefused(t *testing.T) {
 func TestBUG3817_ARefusedResendKeepsTheOriginal(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
-	ws, admin, old := bug3817Env(t, s)
-	if err := s.DisableUserAndRevokeAccess(admin.ID); err != nil {
-		t.Fatalf("disable admin: %v", err)
+	ws, _, old := bug3817Env(t, s)
+	if err := s.DisableUserAndRevokeAccess(old.InvitedBy); err != nil {
+		t.Fatalf("disable original inviter: %v", err)
 	}
 
-	if _, err := s.ResendInvitationAdmin(old.ID, admin.ID); err == nil {
+	if _, err := s.ResendInvitationAdmin(old.ID); err == nil {
 		t.Fatal("a disabled inviter's resend succeeded")
 	}
 	if got := bug3817Pending(t, s, ws.ID); len(got) != 1 || got[0] != old.ID {
@@ -157,7 +157,7 @@ func TestBUG3817_ADeletedWorkspaceGetsNoInvitation(t *testing.T) {
 		t.Fatalf("delete workspace: %v", err)
 	}
 
-	if _, err := s.ResendInvitationAdmin(old.ID, admin.ID); !errors.Is(err, ErrInvitationWorkspaceDeleted) {
+	if _, err := s.ResendInvitationAdmin(old.ID); !errors.Is(err, ErrInvitationWorkspaceDeleted) {
 		t.Errorf("resend err = %v, want ErrInvitationWorkspaceDeleted", err)
 	}
 	if _, err := s.CreateInvitation(ws.ID, "late-3817@example.com", "editor", admin.ID); !errors.Is(err, ErrInvitationWorkspaceDeleted) {
@@ -181,7 +181,7 @@ func TestBUG3817_AResendRacingADeletionMintsNothing(t *testing.T) {
 	if s.dialect.Driver() != DriverPostgres {
 		t.Skip("Postgres only: SQLite's single writer serializes the pair")
 	}
-	ws, admin, old := bug3817Env(t, s)
+	ws, _, old := bug3817Env(t, s)
 
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -195,7 +195,7 @@ func TestBUG3817_AResendRacingADeletionMintsNothing(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.ResendInvitationAdmin(old.ID, admin.ID)
+		_, err := s.ResendInvitationAdmin(old.ID)
 		done <- err
 	}()
 
@@ -261,7 +261,7 @@ func TestBUG3817_AResendRacingTheOwnersAccountDeletionDoesNotDeadlock(t *testing
 	if s.dialect.Driver() != DriverPostgres {
 		t.Skip("Postgres only: SQLite's single writer serializes the pair")
 	}
-	ws, admin, old := bug3817Env(t, s)
+	ws, _, old := bug3817Env(t, s)
 
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -278,7 +278,7 @@ func TestBUG3817_AResendRacingTheOwnersAccountDeletionDoesNotDeadlock(t *testing
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := s.ResendInvitationAdmin(old.ID, admin.ID)
+		_, err := s.ResendInvitationAdmin(old.ID)
 		done <- err
 	}()
 	bug3817AwaitLiveCheckWait(t, s, done)

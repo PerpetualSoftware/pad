@@ -262,13 +262,11 @@ func (s *Store) inviteeMembershipTx(tx *sql.Tx, workspaceID, userID string) (rol
 // specific collections (BUG-3634).
 //
 // An instance admin is exempt. visibleCollectionIDs scopes an admin's
-// BEARER requests to their membership, but that bounds what a token can
-// reach, not the admin's authority: from a cookie session the admin can set
-// any member's access to all, including their own and this invitee's. So
-// an admin's invitation never grants
-// more than the admin can grant, and the property this guards (no one
-// grants beyond what they hold) is not at stake. An invitation with no
-// recorded inviter is left as before.
+// requireInviterScopeTx checks that the user who sent invitationID still holds
+// unrestricted owner authority in workspaceID. Every inviter — including a
+// platform admin — is judged by their workspace membership and collection
+// access, never by platform role. An invitation with no recorded inviter is
+// left as before.
 func (s *Store) requireInviterScopeTx(tx *sql.Tx, invitationID, workspaceID string) error {
 	return s.inviterCanGrantQ(tx, invitationID, workspaceID, true)
 }
@@ -288,19 +286,16 @@ func (s *Store) InviterCanStillGrant(invitationID, workspaceID string) (bool, er
 }
 
 func (s *Store) inviterCanGrantQ(q rowQueryer, invitationID, workspaceID string, lock bool) error {
-	var inviterID, userRole string
+	var inviterID string
 	err := q.QueryRow(s.q(`
-		SELECT i.invited_by, u.role FROM workspace_invitations i
+		SELECT i.invited_by FROM workspace_invitations i
 		JOIN users u ON u.id = i.invited_by
-		WHERE i.id = ?`), invitationID).Scan(&inviterID, &userRole)
+		WHERE i.id = ?`), invitationID).Scan(&inviterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("accept workspace invitation: read inviter: %w", err)
-	}
-	if userRole == "admin" {
-		return nil
 	}
 	// Role and scope in ONE share-locked read on Postgres, never upgraded
 	// later in this transaction: a demotion, removal or restriction of the
@@ -1281,15 +1276,17 @@ func newInvitationSecrets() (code, codeHash, proof, proofHash string, err error)
 }
 
 // ResendInvitationAdmin replaces a pending invitation with a fresh one (new
-// code, proof and expiry; same workspace, address and role), invited by
-// inviterID. The revoke and the create are one transaction (BUG-3817): a
-// create refused after a separate revoke had committed left the invitee
-// with no invitation at all, and the workspace's liveness is re-read under
-// the lock, so a workspace deleted during the request gets no new code.
-// ErrInvitationNotPending when the invitation was accepted, revoked or
-// replaced first; ErrInvitationWorkspaceDeleted when the workspace is gone;
-// the account-disabled refusal when inviterID cannot invite.
-func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.WorkspaceInvitation, error) {
+// code, proof and expiry; same workspace, address, role, and original
+// invited_by). The revoke, create, and inviter-authority check are one
+// transaction (BUG-3817): a create refused after a separate revoke had
+// committed left the invitee with no invitation at all, and the workspace's
+// liveness is re-read under the lock, so a workspace deleted during the request
+// gets no new code. Returns ErrInvitationNotPending when the invitation was
+// accepted, revoked or replaced first; ErrInvitationWorkspaceDeleted when the
+// workspace is gone; ErrInviterScopeTooNarrow when the original inviter can no
+// longer grant; or the account-disabled refusal when the original inviter is
+// disabled.
+func (s *Store) ResendInvitationAdmin(invitationID string) (*models.WorkspaceInvitation, error) {
 	old, err := s.GetInvitation(invitationID)
 	if err != nil {
 		return nil, err
@@ -1307,10 +1304,10 @@ func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.W
 	}
 	defer func() { _ = tx.Rollback() }()
 	// The workspace advisory lock first, the order createInvitationTx takes;
-	// then the old row, read again under it, so the address and role are the
-	// ones a concurrent re-invite (which takes the same lock) did not replace.
-	// The revoke itself happens inside createInvitationTx, after its row
-	// locks: see revokeID there.
+	// then the old row, read again under it, so the address, role, and original
+	// inviter are the ones a concurrent re-invite (which takes the same lock)
+	// did not replace. The revoke itself happens inside createInvitationTx,
+	// after its row locks: see revokeID there.
 	if err := s.acquireWorkspaceSeqLock(tx, old.WorkspaceID); err != nil {
 		return nil, fmt.Errorf("resend invitation: lock: %w", err)
 	}
@@ -1321,8 +1318,14 @@ func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.W
 	if cur == nil || cur.AcceptedAt != nil || cur.WorkspaceID != old.WorkspaceID {
 		return nil, ErrInvitationNotPending
 	}
-	inv, err := s.createInvitationTx(tx, cur.WorkspaceID, cur.Email, cur.Role, inviterID, codeHash, proofHash, invitationID)
+	inv, err := s.createInvitationTx(tx, cur.WorkspaceID, cur.Email, cur.Role, cur.InvitedBy, codeHash, proofHash, invitationID)
 	if err != nil {
+		return nil, err
+	}
+	// Verify the original inviter can still grant inside the same transaction
+	// (after createInvitationTx's lock order) so a lost authority rolls back
+	// cleanly and leaves the old invitation untouched.
+	if err := s.inviterCanGrantQ(tx, inv.ID, cur.WorkspaceID, true); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {

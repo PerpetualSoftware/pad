@@ -370,7 +370,6 @@ func TestSupportAccess_SourceCheck_AdminRoleComparisons(t *testing.T) {
 		// Store user/lifecycle checks
 		"internal/store/users.go:guardActiveAdminLossTxCtx":                  {reason: "SQL last-active-admin guard prevents demoting or deleting the final admin", count: 2},
 		"internal/store/users.go:SetUserRole":                                {reason: "refuse promoting an app bot principal to platform admin", count: 1},
-		"internal/store/workspace_members.go:inviterCanGrantQ":               {reason: "left for part B per specification", count: 1},
 		"internal/store/workspace_members.go:BackfillWorkspaceOwnersToAdmin": {reason: "self-hosted server startup fallback assigns ownerless pre-auth workspaces to earliest active human admin", count: 1},
 	}
 
