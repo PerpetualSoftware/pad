@@ -1650,53 +1650,11 @@ func (s *Store) ListWorkspaceInvitations(workspaceID string) ([]models.Workspace
 	return result, rows.Err()
 }
 
-// backfillWorkspaceOwners ensures every workspace has at least one owner.
-// For workspaces with no members, the first admin user is added as owner.
-// This handles the migration case where workspaces existed before the user system.
+// backfillWorkspaceOwners populates missing owner_id values on live workspaces
+// from existing human members (earliest owner member, then earliest member).
+// It runs when opening a database and never falls back to a platform admin;
+// self-hosted server startup runs BackfillWorkspaceOwnersToAdmin separately.
 func (s *Store) backfillWorkspaceOwners() error {
-	// Find the first admin user (if any)
-	var adminID string
-	err := s.db.QueryRow(
-		s.q("SELECT id FROM users WHERE role = 'admin' AND kind = 'human' ORDER BY created_at ASC LIMIT 1"),
-	).Scan(&adminID)
-	if err == sql.ErrNoRows {
-		return nil // No users yet — nothing to backfill
-	}
-	if err != nil {
-		return fmt.Errorf("find admin user: %w", err)
-	}
-
-	// Find workspaces with no members
-	rows, err := s.db.Query(s.q(`
-		SELECT w.id FROM workspaces w
-		WHERE w.deleted_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
-	`))
-	if err != nil {
-		return fmt.Errorf("find ownerless workspaces: %w", err)
-	}
-	defer rows.Close()
-
-	var wsIDs []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		wsIDs = append(wsIDs, id)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	for _, wsID := range wsIDs {
-		if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
-			return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
-		}
-	}
-
-	// Backfill owner_id column on workspaces that don't have one set.
-	// Uses D3 logic: earliest owner member → earliest member → first admin.
 	ownerlessRows, err := s.db.Query(s.q(`
 		SELECT id FROM workspaces WHERE (owner_id = '' OR owner_id IS NULL) AND deleted_at IS NULL
 	`))
@@ -1718,33 +1676,157 @@ func (s *Store) backfillWorkspaceOwners() error {
 	}
 
 	for _, wsID := range ownerlessIDs {
-		var ownerID string
-
-		// Try: earliest member with "owner" role
-		err := s.db.QueryRow(s.q(`
-			SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
-			WHERE wm.workspace_id = ? AND wm.role = 'owner' AND u.kind = 'human'
-			ORDER BY wm.created_at ASC LIMIT 1
-		`), wsID).Scan(&ownerID)
-
-		if err == sql.ErrNoRows {
-			// Try: earliest member regardless of role
-			err = s.db.QueryRow(s.q(`
-				SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
-				WHERE wm.workspace_id = ? AND u.kind = 'human'
-				ORDER BY wm.created_at ASC LIMIT 1
-			`), wsID).Scan(&ownerID)
-		}
-
-		if err == sql.ErrNoRows {
-			// Fall back to first admin
-			ownerID = adminID
-		} else if err != nil {
+		ownerID, found, err := s.earliestHumanWorkspaceMember(wsID)
+		if err != nil {
 			return fmt.Errorf("find owner for workspace %s: %w", wsID, err)
 		}
+		if !found {
+			continue
+		}
+		if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID); err != nil {
+			return fmt.Errorf("set owner_id for workspace %s: %w", wsID, err)
+		}
+	}
 
-		_, err = s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID)
+	return nil
+}
+
+// earliestHumanWorkspaceMember returns the earliest human owner member of wsID,
+// falling back to the earliest human member of any role.
+func (s *Store) earliestHumanWorkspaceMember(wsID string) (string, bool, error) {
+	var ownerID string
+	err := s.db.QueryRow(s.q(`
+		SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+		WHERE wm.workspace_id = ? AND wm.role = 'owner' AND u.kind = 'human'
+		ORDER BY wm.created_at ASC LIMIT 1
+	`), wsID).Scan(&ownerID)
+	if err == nil {
+		return ownerID, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", false, err
+	}
+
+	err = s.db.QueryRow(s.q(`
+		SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+		WHERE wm.workspace_id = ? AND u.kind = 'human'
+		ORDER BY wm.created_at ASC LIMIT 1
+	`), wsID).Scan(&ownerID)
+	if err == nil {
+		return ownerID, true, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return "", false, err
+}
+
+// FindOwnerlessWorkspaces returns the IDs of live workspaces that have either
+// no members or no owner_id. Used on Cloud startup to log orphaned workspaces
+// without assigning any platform admin to them.
+func (s *Store) FindOwnerlessWorkspaces() ([]string, error) {
+	rows, err := s.db.Query(s.q(`
+		SELECT w.id FROM workspaces w
+		WHERE w.deleted_at IS NULL
+		AND (
+			w.owner_id = '' OR w.owner_id IS NULL
+			OR NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
+		)
+		ORDER BY w.id ASC
+	`))
+	if err != nil {
+		return nil, fmt.Errorf("find ownerless workspaces: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// BackfillWorkspaceOwnersToAdmin assigns the earliest active (non-disabled)
+// human platform admin to live workspaces that have no members (as owner) and
+// as fallback owner_id for live workspaces that still have no owner_id.
+// Called only by the server command on self-hosted instances, never on Cloud
+// and never automatically when opening a database.
+func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
+	var adminID string
+	err := s.db.QueryRow(
+		s.q("SELECT id FROM users WHERE role = 'admin' AND kind = 'human' AND COALESCE(disabled_at, '') = '' ORDER BY created_at ASC LIMIT 1"),
+	).Scan(&adminID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find active admin user: %w", err)
+	}
+
+	// Find live workspaces with no members and add the active admin as owner.
+	rows, err := s.db.Query(s.q(`
+		SELECT w.id FROM workspaces w
+		WHERE w.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
+	`))
+	if err != nil {
+		return fmt.Errorf("find memberless workspaces: %w", err)
+	}
+	defer rows.Close()
+
+	var wsIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		wsIDs = append(wsIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, wsID := range wsIDs {
+		if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
+			return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
+		}
+	}
+
+	// Backfill owner_id on live workspaces that still lack one (earliest human
+	// owner member -> earliest human member -> earliest active human admin).
+	ownerlessRows, err := s.db.Query(s.q(`
+		SELECT id FROM workspaces WHERE (owner_id = '' OR owner_id IS NULL) AND deleted_at IS NULL
+	`))
+	if err != nil {
+		return fmt.Errorf("find workspaces without owner_id: %w", err)
+	}
+	defer ownerlessRows.Close()
+
+	var ownerlessIDs []string
+	for ownerlessRows.Next() {
+		var id string
+		if err := ownerlessRows.Scan(&id); err != nil {
+			return err
+		}
+		ownerlessIDs = append(ownerlessIDs, id)
+	}
+	if err := ownerlessRows.Err(); err != nil {
+		return err
+	}
+
+	for _, wsID := range ownerlessIDs {
+		ownerID, found, err := s.earliestHumanWorkspaceMember(wsID)
 		if err != nil {
+			return fmt.Errorf("find owner for workspace %s: %w", wsID, err)
+		}
+		if !found {
+			ownerID = adminID
+		}
+		if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID); err != nil {
 			return fmt.Errorf("set owner_id for workspace %s: %w", wsID, err)
 		}
 	}

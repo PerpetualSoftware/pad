@@ -368,10 +368,10 @@ func TestSupportAccess_SourceCheck_AdminRoleComparisons(t *testing.T) {
 		"internal/store/support_access.go:SupportViewQ": {reason: "single rule deciding whether a cookie admin holds a support view", count: 1},
 
 		// Store user/lifecycle checks
-		"internal/store/users.go:guardActiveAdminLossTxCtx":           {reason: "SQL last-active-admin guard prevents demoting or deleting the final admin", count: 2},
-		"internal/store/users.go:SetUserRole":                         {reason: "refuse promoting an app bot principal to platform admin", count: 1},
-		"internal/store/workspace_members.go:inviterCanGrantQ":        {reason: "left for part B per specification", count: 1},
-		"internal/store/workspace_members.go:backfillWorkspaceOwners": {reason: "SQL startup migration backfill assigns ownerless pre-auth workspaces to first admin", count: 1},
+		"internal/store/users.go:guardActiveAdminLossTxCtx":                  {reason: "SQL last-active-admin guard prevents demoting or deleting the final admin", count: 2},
+		"internal/store/users.go:SetUserRole":                                {reason: "refuse promoting an app bot principal to platform admin", count: 1},
+		"internal/store/workspace_members.go:inviterCanGrantQ":               {reason: "left for part B per specification", count: 1},
+		"internal/store/workspace_members.go:BackfillWorkspaceOwnersToAdmin": {reason: "self-hosted server startup fallback assigns ownerless pre-auth workspaces to earliest active human admin", count: 1},
 	}
 
 	sqlAdminRe := regexp.MustCompile(`(?i)\brole\s*=\s*'admin'`)

@@ -137,6 +137,10 @@ func serveCmd() *cobra.Command {
 			}
 			defer s.Close()
 
+			if err := runStartupOwnerBackfill(s, cfg.IsCloudServer(), slog.Default()); err != nil {
+				return fmt.Errorf("backfill workspace owners: %w", err)
+			}
+
 			// Configure encryption key for sensitive fields (TOTP secrets).
 			// EnsureEncryptionKey resolves the key from (in order) env,
 			// config file, the persisted ~/.pad/encryption.key file, or a
@@ -1712,4 +1716,25 @@ func sweepExportSpoolDir(dir string) {
 	if removed > 0 {
 		slog.Info("Removed leftover export spool files", "dir", dir, "count", removed)
 	}
+}
+
+// runStartupOwnerBackfill runs the admin fallback for ownerless or memberless
+// workspaces on self-hosted startup, and on Cloud logs their IDs once without
+// modifying any membership or owner_id.
+func runStartupOwnerBackfill(s *store.Store, cloudMode bool, logger *slog.Logger) error {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if cloudMode {
+		ids, err := s.FindOwnerlessWorkspaces()
+		if err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			logger.Warn("workspaces without an owner or members found on cloud startup; skipping admin fallback",
+				"workspace_ids", ids, "count", len(ids))
+		}
+		return nil
+	}
+	return s.BackfillWorkspaceOwnersToAdmin()
 }
