@@ -33,7 +33,7 @@
 		canEdit?: boolean;
 		/**
 		 * PLAN-2154 Phase 2 / D2 / R12 (TASK-2172): master-freeze. When a peeking
-		 * master's timeline is frozen, the author/admin edit affordance
+		 * master's timeline is frozen, the author edit affordance
 		 * (`canEditComment`) is suppressed AND any ALREADY-OPEN comment/reply edit
 		 * form (with its CommentEditor direct-upload) is unmounted — distinct from
 		 * `canEdit`, which gates reply/reaction/delete. Defaults false →
@@ -47,8 +47,6 @@
 		 * links, the same graceful degradation renderMarkdown uses elsewhere.
 		 */
 		attachmentResolver?: AttachmentResolver;
-		/** True when the current user is a platform admin (can edit any comment). */
-		isAdmin?: boolean;
 		/**
 		 * Identity of the `ItemDetail` mount that owns this card
 		 * (PLAN-2392 DR-8 / TASK-2421). Forwarded to the edit / reply
@@ -65,7 +63,7 @@
 		onRemoveReaction: (commentId: string, emoji: string) => void;
 	}
 
-	let { comment, onUpdate = false, wsSlug, username = '', items, currentUserId = '', canEdit = true, frozen = false, attachmentResolver, isAdmin = false, hostToken = '', onDelete, onReply, onEdit, onReaction, onRemoveReaction }: Props = $props();
+	let { comment, onUpdate = false, wsSlug, username = '', items, currentUserId = '', canEdit = true, frozen = false, attachmentResolver, hostToken = '', onDelete, onReply, onEdit, onReaction, onRemoveReaction }: Props = $props();
 
 	let showReplyForm = $state(false);
 	let submittingReply = $state(false);
@@ -75,16 +73,13 @@
 	let editing = $state(false);
 	let editingReplyId = $state<string | null>(null);
 
-	// A comment is editable by its author or a platform admin (TASK-1665) —
-	// distinct from canEdit (item edit permission, which gates delete/reply).
-	// A null/empty user_id has no provable author → admin-only, matching the
-	// server's canEditComment.
+	// Authorship is separate from item edit permission, which gates delete and reply.
 	function canEditComment(c: Comment): boolean {
 		// Master-freeze (TASK-2172): a peeking master surfaces no edit affordance.
 		if (frozen) return false;
 		// A tombstone (BUG-3252) has no body to edit; the server refuses it.
 		if (c.deleted) return false;
-		return isAdmin || (!!c.user_id && c.user_id === currentUserId);
+		return !!c.user_id && c.user_id === currentUserId;
 	}
 
 	// "edited" when the body has been updated after creation. On create both

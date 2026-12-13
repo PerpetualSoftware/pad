@@ -715,7 +715,6 @@
 
 	// Current user ID for reaction toggle — read from the global auth store.
 	let currentUserId = $derived(authStore.userId);
-	let isAdmin = $derived(authStore.user?.role === 'admin');
 
 	// Whether this mount has issued its first load; revealComment (TASK-5031)
 	// waits for it. Plain let: no effect reads it.
@@ -1427,7 +1426,7 @@
 		}
 	}
 
-	// Edits a comment or reply (author/admin enforced server-side). Throws on
+	// Edits a comment or reply (author enforced server-side). Throws on
 	// failure so the inline CommentEditor preserves the draft.
 	async function handleEdit(commentId: string, body: string) {
 		const reqSlug = itemSlug;
@@ -1580,8 +1579,7 @@
 			{hostToken}
 			{currentUserId}
 			{canEdit}
-			{frozen}
-			{isAdmin}
+			frozen={frozen || !!scope.currentMembership?.support_view}
 			{attachmentResolver}
 			onDelete={handleDelete}
 			onReply={handleReply}
