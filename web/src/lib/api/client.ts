@@ -1491,6 +1491,9 @@ export interface AuthSession {
 	// Absent on older servers and default false on fresh instances — treat
 	// absent as false.
 	webmcp_enabled?: boolean;
+	// recent_items_sync gates server-side /me/recent-items syncing.
+	// Absent on older servers — treat absent as false.
+	recent_items_sync?: boolean;
 	// email_verified is false ONLY for a Pad Cloud self-serve signup that
 	// hasn't confirmed its email yet (PLAN-1933 DR-3). OAuth / invited /
 	// admin-created / pre-existing accounts are verified, and self-hosted

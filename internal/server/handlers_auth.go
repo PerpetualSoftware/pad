@@ -199,6 +199,21 @@ func (s *Server) webMCPEnabled() bool {
 	return v == "true"
 }
 
+// recentItemsSync reports whether server-side recently viewed items sync is
+// active. Self-hosted instances always return true. On Cloud, it returns true
+// only when the recent_items_sync platform setting reads "true"; unset, any
+// other value, or a read error returns false.
+func (s *Server) recentItemsSync() bool {
+	if !s.cloudMode {
+		return true
+	}
+	v, err := s.store.GetPlatformSetting(settingRecentItemsSync)
+	if err != nil {
+		return false
+	}
+	return v == "true"
+}
+
 func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[string]interface{} {
 	// mcp_public_url is the URL clients paste into their MCP-capable agent
 	// (e.g. "https://mcp.getpad.dev"), and mcp_auth the methods it accepts:
@@ -232,6 +247,10 @@ func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[
 		// any read error (fail closed). The web client uses it to decide
 		// whether to register tools via document.modelContext (PLAN-1888 DR-6).
 		"webmcp_enabled": s.webMCPEnabled(),
+		// recent_items_sync gates server-side /me/recent-items syncing.
+		// Always true on self-hosted; on Cloud, true only when the
+		// recent_items_sync platform setting reads "true".
+		"recent_items_sync": s.recentItemsSync(),
 		// version is the server build version (same source as /health),
 		// surfaced here so the mobile shells can read it in the
 		// /auth/session call they already make on connect and warn when a

@@ -255,6 +255,10 @@ function snapshotOf({ items, writes }: Blob): RecentSnapshot {
 export const EMPTY_RECENTS: RecentSnapshot = snapshotOf(emptyBlob());
 
 const currentUserId = (): string => authStore.userId ?? '';
+// Single switch for all server-side recent-items sync: returns the signed-in
+// user id only when the server explicitly enables recent_items_sync (absent on
+// older servers or false on Cloud means local-only).
+const syncUserId = (): string => (authStore.session?.recent_items_sync === true ? currentUserId() : '');
 
 class RecentItemsStore {
 	// Replaced, never mutated in place, so a snapshot of it stays as it was.
@@ -385,6 +389,7 @@ class RecentItemsStore {
 	 * Never rejects.
 	 */
 	refresh(): Promise<boolean> {
+		if (!syncUserId()) return Promise.resolve(false);
 		if (this.#refreshing) return this.#refreshing;
 		if (within(this.#refreshedAt, REFRESH_EVERY_MS) && !this.#current().items.some(isPending)) {
 			return Promise.resolve(false);
@@ -400,8 +405,9 @@ class RecentItemsStore {
 	 * rejects when it does not. Views made after the call are kept.
 	 */
 	async clear(): Promise<void> {
-		const userId = currentUserId();
+		const userId = syncUserId();
 		if (!userId) {
+			clearTimeout(this.#timer);
 			this.#mutate(() => ({ items: [] }));
 			return;
 		}
@@ -453,7 +459,7 @@ class RecentItemsStore {
 	/** (Re)start the wait before the pending views are sent. */
 	#scheduleFlush(): void {
 		clearTimeout(this.#timer);
-		if (!currentUserId()) return;
+		if (!syncUserId()) return;
 		const held = within(this.#failedAt, RETRY_WAIT_MS) ? this.#failedAt + RETRY_WAIT_MS - Date.now() : 0;
 		this.#timer = setTimeout(() => {
 			// A request that failed since moved the wait on.
@@ -473,7 +479,7 @@ class RecentItemsStore {
 	 * `read` asks for the list anyway. True when its answer was merged.
 	 */
 	async #exchange(read: boolean): Promise<boolean> {
-		const userId = currentUserId();
+		const userId = syncUserId();
 		if (!userId || navigator.onLine === false || within(this.#failedAt, RETRY_WAIT_MS)) return false;
 		const pending = this.#current().items.filter(isPending);
 		if (!pending.length && !read) return false;
