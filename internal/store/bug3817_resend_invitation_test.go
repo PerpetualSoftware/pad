@@ -199,7 +199,7 @@ func TestBUG3817_AResendRacingADeletionMintsNothing(t *testing.T) {
 		done <- err
 	}()
 
-	bug3817AwaitLiveCheckWait(t, s, done)
+	bug3817AwaitLockWait(t, s, bug3817WorkspaceRead, done)
 	if err := tx.Commit(); err != nil {
 		t.Fatalf("commit the deletion: %v", err)
 	}
@@ -218,19 +218,27 @@ func TestBUG3817_AResendRacingADeletionMintsNothing(t *testing.T) {
 	}
 }
 
-// bug3817AwaitLiveCheckWait returns once a backend is waiting on a lock while
-// running createInvitationTx's FOR SHARE liveness read, so a test proves the
-// resend reached that statement and blocked there, not that some other query
-// in the database is waiting. It fails if done delivers
-// first: the resend did not wait.
-func bug3817AwaitLiveCheckWait(t *testing.T, s *Store, done <-chan error) {
+// The two FOR SHARE reads a resend can block on, in the order it takes them:
+// the inviter's user row (requireActiveUserTx), then the workspace row
+// (createInvitationTx's liveness read).
+const (
+	bug3817InviterRead   = `%FROM users WHERE id = $1 FOR SHARE%`
+	bug3817WorkspaceRead = `%FROM workspaces WHERE id = $1 AND deleted_at IS NULL FOR SHARE%`
+)
+
+// bug3817AwaitLockWait returns once a backend is waiting on a lock while
+// running the statement matching queryLike, so a test proves the resend
+// reached that statement and blocked there, not that some other query in the
+// database is waiting. It fails if done delivers first: the resend did not
+// wait.
+func bug3817AwaitLockWait(t *testing.T, s *Store, queryLike string, done <-chan error) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND wait_event_type = 'Lock'
-			AND query LIKE '%FROM workspaces WHERE id = $1 AND deleted_at IS NULL FOR SHARE%'`).Scan(&waiting); err != nil {
+			AND query LIKE $1`, queryLike).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting > 0 {
@@ -238,11 +246,11 @@ func bug3817AwaitLiveCheckWait(t *testing.T, s *Store, done <-chan error) {
 		}
 		select {
 		case err := <-done:
-			t.Fatalf("the resend returned (err %v) before the other transaction committed: it did not wait on the workspace row", err)
+			t.Fatalf("the resend returned (err %v) before the other transaction committed: it did not wait on %s", err, queryLike)
 		case <-time.After(20 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the resend never waited on the workspace row's liveness read")
+			t.Fatalf("the resend never waited on %s", queryLike)
 		}
 	}
 }
@@ -252,8 +260,9 @@ func bug3817AwaitLiveCheckWait(t *testing.T, s *Store, done <-chan error) {
 // workspaces, then deletes the invitations they sent (DeleteAccountAtomic's
 // order, replayed here step by step so the resend can be caught between
 // them). A resend that took the invitation row before the workspace row
-// deadlocked with it; now it waits holding no invitation
-// row, the deletion finishes, and the resend refuses.
+// deadlocked with it; now it waits on the inviter's user row, which the
+// deletion locked first, holding no invitation row. The deletion finishes, and
+// the resend refuses.
 //
 // Postgres only, as above.
 func TestBUG3817_AResendRacingTheOwnersAccountDeletionDoesNotDeadlock(t *testing.T) {
@@ -281,7 +290,7 @@ func TestBUG3817_AResendRacingTheOwnersAccountDeletionDoesNotDeadlock(t *testing
 		_, err := s.ResendInvitationAdmin(old.ID)
 		done <- err
 	}()
-	bug3817AwaitLiveCheckWait(t, s, done)
+	bug3817AwaitLockWait(t, s, bug3817InviterRead, done)
 
 	if _, err := tx.Exec(s.q(`DELETE FROM workspace_invitations WHERE invited_by = ?`), old.InvitedBy); err != nil {
 		t.Fatalf("the deletion's invitation step failed while the resend waited (a deadlock is 40P01): %v", err)
