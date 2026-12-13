@@ -113,7 +113,7 @@
 </script>
 
 {#snippet activity(grant: SupportAccessGrant)}
-	{#if grant.note}<p class="note" dir="auto">{grant.note}</p>{/if}
+	{#if grant.note}<p>Note:</p><p class="note" dir="auto">{grant.note}</p>{/if}
 	{#if grant.uses.length}
 		<p>Similar visits within an hour are grouped together.</p>
 		<ul>
@@ -204,6 +204,8 @@
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
+	/* Focused only to move the reader here from a link; it is not a control. */
+	section:focus { outline: none; }
 	h2, h3, p, ul { margin: 0; }
 	h2 { font-size: 1.1rem; }
 	h3 { font-size: 1rem; margin-top: var(--space-3); }
@@ -222,7 +224,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 	}
-	.note { white-space: pre-wrap; }
+	.note { white-space: pre-wrap; color: var(--text-primary); }
 	details { width: 100%; border-top: 1px solid var(--border); }
 	summary { cursor: pointer; padding-block: var(--space-2); }
 	ul { padding-inline-start: var(--space-5); }
