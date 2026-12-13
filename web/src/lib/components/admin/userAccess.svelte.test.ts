@@ -32,3 +32,16 @@ it('sends verification on Cloud without marking the account verified', async () 
 	expect(await screen.findByText('Verification email sent')).toBeVisible();
 	expect(onUserUpdated).not.toHaveBeenCalled();
 });
+
+it('shows the Cloud email configuration error for verification and password reset', async () => {
+	vi.spyOn(authStore, 'cloudMode', 'get').mockReturnValue(true);
+	vi.stubGlobal('fetch', vi.fn(async (path: string) => Response.json({ error: {
+		code: 'email_not_configured', message: path.endsWith('verify-email') ? 'Cannot send verification.' : 'Cannot send a reset link.'
+	} }, { status: 409 })));
+	render(Settings, { user });
+	await fireEvent.click(screen.getByRole('button', { name: 'Send verification email' }));
+	expect(await screen.findByText('Cannot send verification.')).toBeVisible();
+	await fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+	expect(await screen.findByText('Cannot send a reset link.')).toBeVisible();
+});

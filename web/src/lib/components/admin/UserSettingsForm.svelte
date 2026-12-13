@@ -74,6 +74,7 @@
 	// web-console only. Surfaced only when the target is unverified.
 	let verifySaving = $state(false);
 	let verifyMsg = $state('');
+	let verifyFailed = $state(false);
 
 	// Hydrate form state when the modal switches to a different user.
 	//
@@ -273,6 +274,7 @@
 		const userId = user.id;
 		const same = authStore.identityFence();
 		verifySaving = true;
+		verifyFailed = false;
 		verifyMsg = '';
 		try {
 			const result = await api.admin.verifyEmail(userId);
@@ -286,7 +288,10 @@
 			onUserUpdated?.(updated as AdminUser);
 			verifyMsg = 'Email marked verified';
 		} catch (e) {
-			if (same() && user.id === userId) verifyMsg = e instanceof Error ? e.message : 'Action failed';
+			if (same() && user.id === userId) {
+				verifyFailed = true;
+				verifyMsg = e instanceof Error ? e.message : 'Action failed';
+			}
 		} finally {
 			if (same() && user.id === userId) verifySaving = false;
 		}
@@ -401,7 +406,7 @@
 			<Button variant="secondary" onclick={() => (resetConfirm = true)}>Reset password</Button>
 		{:else}
 			<div class="row">
-				<span>Send a password-reset email or generate a temporary password?</span>
+				<span>{authStore.cloudMode ? 'Send a password-reset email?' : 'Send a password-reset email or generate a temporary password?'}</span>
 				<Button
 					variant="primary"
 					disabled={resetSaving}
@@ -472,7 +477,7 @@
 	{#if !user.email_verified_at}
 		<div class="field">
 			<div class="field-label">Email verification</div>
-			{#if verifyMsg}<div role="status" class="msg" class:error={verifyMsg === 'Action failed'}>{verifyMsg}</div>{/if}
+			{#if verifyMsg}<div role="status" class="msg" class:error={verifyFailed}>{verifyMsg}</div>{/if}
 			<p class="hint">
 				This user hasn't confirmed their email.
 				{#if authStore.cloudMode}
