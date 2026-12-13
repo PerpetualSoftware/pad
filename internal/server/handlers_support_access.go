@@ -139,6 +139,10 @@ func (s *Server) resolveSupportUseTarget(workspaceID, kind string, rctx *chi.Con
 	case models.SupportAccessKindItem:
 		if itemSlug := rctx.URLParam("itemSlug"); itemSlug != "" {
 			item, err := s.store.ResolveItemIncludeDeleted(workspaceID, itemSlug)
+			if err == nil && item == nil {
+				// A ref from before a move still opens the item (handleGetItem).
+				item, err = s.store.ResolveItem(workspaceID, itemSlug)
+			}
 			if err != nil {
 				return "", "", err
 			}

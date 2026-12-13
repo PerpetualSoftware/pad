@@ -1245,3 +1245,61 @@ func TestSupportAccess_MemberAndShareParity(t *testing.T) {
 		t.Errorf("with-grant: plain guest must still get 404 on item2, got %d", rr.Code)
 	}
 }
+
+// A ref from before a move still opens the item, so the use must name the item
+// it opened, under its current ref.
+func TestSupportAccess_UseThroughAMovedRefNamesTheItem(t *testing.T) {
+	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
+	srv := testServer(t)
+	owner := mkUserRole(t, srv, "owner-moved@example.com", "member")
+	admin := mkUserRole(t, srv, "admin-moved@example.com", "admin")
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Moved WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create workspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+	from, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "From", Slug: "from", Prefix: "FROM"})
+	if err != nil {
+		t.Fatalf("create from: %v", err)
+	}
+	to, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "To", Slug: "to", Prefix: "TO"})
+	if err != nil {
+		t.Fatalf("create to: %v", err)
+	}
+	item, err := srv.store.CreateItem(ws.ID, from.ID, models.ItemCreate{Title: "Moved item"})
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	moved, err := srv.store.MoveItem(item.ID, to.ID, `{}`)
+	if err != nil {
+		t.Fatalf("move item: %v", err)
+	}
+	if moved.Ref == item.Ref {
+		t.Fatalf("premise: the move kept ref %s", item.Ref)
+	}
+	grant, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "", time.Hour, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("create grant: %v", err)
+	}
+	sess, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
+	if err != nil {
+		t.Fatalf("admin session: %v", err)
+	}
+
+	rr := doRequestWithCookie(srv, http.MethodGet, "/api/v1/workspaces/"+ws.Slug+"/items/"+item.Ref, nil, sess)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), item.ID) {
+		t.Fatalf("premise: GET by the old ref %s: %d %s", item.Ref, rr.Code, rr.Body.String())
+	}
+	var objectID, meta string
+	if err := srv.store.DB().QueryRow(`SELECT object_id FROM support_access_uses WHERE grant_id = ? AND kind = 'item'`, grant.ID).Scan(&objectID); err != nil {
+		t.Fatalf("read use: %v", err)
+	}
+	if err := srv.store.DB().QueryRow(`SELECT metadata FROM activities WHERE action = ?`, models.ActionSupportAccessUsed).Scan(&meta); err != nil {
+		t.Fatalf("read audit row: %v", err)
+	}
+	if objectID != item.ID || !strings.Contains(meta, `"item_ref":"`+moved.Ref+`"`) {
+		t.Errorf("use object_id = %q, audit = %s; want item %s as %s", objectID, meta, item.ID, moved.Ref)
+	}
+}
