@@ -2,9 +2,14 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
+
+type meSupportView struct {
+	ExpiresAt string `json:"expires_at"`
+}
 
 // meResponse is the shape returned by GET /api/v1/workspaces/{ws}/me.
 //
@@ -16,14 +21,14 @@ import (
 // grant → membership role + visibility) using these fields.
 type meResponse struct {
 	// Role is the user's effective workspace role: owner, editor, viewer, or guest.
-	// Admin platform users are normalized to "owner" by the middleware. Legacy
-	// workspace-scoped API tokens (no user context) are normalized to "editor".
+	// Legacy workspace-scoped API tokens (no user context) are normalized to
+	// "editor". An admin under an open support grant receives "viewer".
 	Role string `json:"role"`
 
 	// CollectionAccess is the user's collection access mode.
-	// "all" means no per-collection filter (owners, admins, and members with
-	// CollectionAccess="all" or unset). "specific" means visibility is gated
-	// by visible_collection_ids (restricted members and guests).
+	// "all" means no per-collection filter (owners, members with
+	// CollectionAccess="all" or unset, and support views). "specific" means
+	// visibility is gated by visible_collection_ids (restricted members and guests).
 	CollectionAccess string `json:"collection_access"`
 
 	// VisibleCollectionIDs is the explicit list of collection IDs the user
@@ -57,6 +62,10 @@ type meResponse struct {
 
 	// ItemGrants are the user's direct per-item grants in this workspace.
 	ItemGrants []models.ItemGrant `json:"item_grants"`
+
+	// SupportView is present only when the caller is viewing the workspace
+	// under an open support access grant, and absent otherwise.
+	SupportView *meSupportView `json:"support_view,omitempty"`
 }
 
 // handleGetMe returns the current authenticated user's workspace context.
@@ -90,16 +99,16 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Admin platform users get owner-equivalent access regardless of
-	// membership — surface that as "all" with no filtering. But only where
-	// the workspace middleware actually grants it: a bearer (an API token,
-	// a CLI session, an MCP request) gets no admin bypass (BUG-1616's
-	// suppression, isBearerAuth in RequireWorkspaceAccess), so over a bearer
-	// an admin is answered as the member they are, and the summary no longer
-	// advertises access the gates will deny (BUG-1926).
-	if user.Role == "admin" && !isBearerAuth(r) {
+	// Open support grant (cookie-session non-member admin): report role viewer
+	// with full view access, no edit rights, and support_view.expires_at.
+	if grant := supportGrantFrom(r); grant != nil {
+		resp.Role = "viewer"
+		resp.CollectionAccess = "all"
 		resp.CollectionGrants = []models.CollectionGrant{}
 		resp.ItemGrants = []models.ItemGrant{}
+		resp.SupportView = &meSupportView{
+			ExpiresAt: grant.ExpiresAt.UTC().Format(time.RFC3339),
+		}
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}

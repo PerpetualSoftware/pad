@@ -89,7 +89,7 @@ func (s *Server) resolveChatRef(r *http.Request, ref chatRef) chatRef {
 	if !ok {
 		return ref
 	}
-	ws, err := s.resolveWorkspace(ref.Workspace, currentUser(r))
+	ws, err := s.resolveWorkspace(ref.Workspace, currentUser(r), isBearerAuth(r))
 	if err != nil || ws == nil {
 		return ref
 	}

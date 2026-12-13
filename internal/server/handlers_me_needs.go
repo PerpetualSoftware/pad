@@ -676,9 +676,10 @@ func (e *needsEditRight) allows(itemID, collectionID string) bool {
 // membership the router already read, plus the viewer's own grants and
 // collection access when the role does not cover the whole workspace.
 func (s *Server) needsEditRights(r *http.Request, user *models.User, ws *models.Workspace, member *models.WorkspaceMember) (*needsEditRight, error) {
+	_ = r
 	e := &needsEditRight{reach: map[string]bool{}, itemPerm: map[string]string{}, collPerm: map[string]string{}}
 	switch {
-	case user.Role == "admin" && !isBearerAuth(r), ws.OwnerID != "" && ws.OwnerID == user.ID:
+	case ws.OwnerID != "" && ws.OwnerID == user.ID:
 		e.all = true
 		return e, nil
 	case member != nil && member.Role == "owner":

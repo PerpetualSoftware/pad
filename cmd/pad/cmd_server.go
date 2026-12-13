@@ -908,6 +908,7 @@ func serveCmd() *cobra.Command {
 
 			// Expired pending app installs and their staged bytes (TASK-3397).
 			srv.StartAppPendingSweep()
+			srv.StartSupportAccessSweep()
 
 			// Hooks for installs provisioned before app webhooks existed
 			// (TASK-3408 U10a), created held until the app's next redeem.

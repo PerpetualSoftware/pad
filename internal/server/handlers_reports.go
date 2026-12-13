@@ -82,21 +82,24 @@ func (s *Server) handleGetReport(w http.ResponseWriter, r *http.Request) {
 // member/guest could infer hidden collections' slugs, throughput, and status
 // distribution.
 //
-//   - scopeToVisible=false → unrestricted (no-auth instance, cookie platform
-//     admin, or an all-access member): the full workspace report.
+//   - scopeToVisible=false → unrestricted (no-auth instance, open support
+//     view, or an all-access member): the full workspace report.
 //   - scopeToVisible=true → restrict to ids (the caller's full-collection set).
 //
-// Bearer-aware: s.visibleCollectionIDs() would grant ANY platform admin an
-// unrestricted view, but RequireWorkspaceAccess suppresses the platform-admin
-// bypass for bearer auth (PAT/CLI/OAuth) and falls through to membership — so a
-// bearer admin who is only a restricted member must be scoped to their actual
-// membership (BUG-1616/1617 pattern). When the caller has item-level grants,
-// scope to the full-access collection set only (item-grant-only collections'
-// aggregates must not leak), mirroring the dashboard's dashCollIDs logic.
+// When the caller has item-level grants, scope to the full-access collection
+// set only (item-grant-only collections' aggregates must not leak), mirroring
+// the dashboard's dashCollIDs logic.
 func (s *Server) reportVisibleCollections(r *http.Request, workspaceID string) (scopeToVisible bool, ids []string, err error) {
 	user := currentUser(r)
-	if user == nil || (user.Role == "admin" && !isBearerAuth(r)) {
+	if user == nil {
 		return false, nil, nil // unrestricted
+	}
+	grant, svErr := s.supportViewQ(s.store.Q(), r, workspaceID)
+	if svErr != nil {
+		return false, nil, svErr
+	}
+	if grant != nil {
+		return false, nil, nil // unrestricted under support view
 	}
 	visibleIDs, err := s.store.VisibleCollectionIDs(workspaceID, user.ID)
 	if err != nil {

@@ -27,6 +27,7 @@ compress /api/v1/admin/mcp
 compress /api/v1/admin/mcp-audit
 compress /api/v1/admin/settings
 compress /api/v1/admin/stats
+compress /api/v1/admin/support-access
 compress /api/v1/admin/user-by-customer
 compress /api/v1/admin/user-by-id
 compress /api/v1/admin/users
@@ -173,6 +174,7 @@ compress /api/v1/workspaces/{slug}/share-links/{linkID}/views
 compress /api/v1/workspaces/{slug}/standup
 compress /api/v1/workspaces/{slug}/starred
 compress /api/v1/workspaces/{slug}/storage/usage
+compress /api/v1/workspaces/{slug}/support-access
 compress /api/v1/workspaces/{slug}/tags
 skip /api/v1/workspaces/{slug}/tokens/
 compress /api/v1/workspaces/{slug}/users/{userID}/grants

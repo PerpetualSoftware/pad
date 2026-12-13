@@ -106,6 +106,13 @@ func (s *Server) handleCollab(w http.ResponseWriter, r *http.Request) {
 		writeCollabAccessError(w, err)
 		return
 	}
+	if access.supportGrant != nil {
+		if recErr := s.recordSupportUse(r, access.supportGrant, models.SupportAccessKindItem, item.ID, itemRefOrSlug(*item)); recErr != nil {
+			slog.Warn("collab: failed to record support access use", "item_id", itemID, "grant_id", access.supportGrant.ID, "error", recErr)
+			writeSupportAccessUnavailable(w)
+			return
+		}
+	}
 
 	// Upgrade. After this returns successfully w/r are hijacked — we
 	// MUST NOT touch them; only conn.WriteMessage / conn.Close.
@@ -254,7 +261,7 @@ func (s *Server) handleCollab(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		select {
 		case <-registered:
-			s.collabRevalidationLoop(r, item, conn, itemID, userID, revalDone)
+			s.collabRevalidationLoop(r, item, conn, itemID, userID, access.supportGrant != nil, revalDone)
 		case <-revalDone:
 		}
 	}()
@@ -328,9 +335,11 @@ func (s *Server) collabRevalidationLoop(
 	conn *websocket.Conn,
 	itemID string,
 	userID string,
+	initialSupportView bool,
 	stop <-chan struct{},
 ) {
 	interval := collabMembershipRevalInterval
+	supportView := initialSupportView
 
 	// First-fire jitter: rand.Int63n is fine for spread purposes —
 	// the security argument doesn't depend on unpredictability.
@@ -383,6 +392,18 @@ func (s *Server) collabRevalidationLoop(
 				)
 				return
 			case credentialUnknown:
+				if supportView {
+					slog.Warn("collab: revalidation credential check failed for support view; closing connection",
+						"item_id", itemID,
+						"user_id", userID,
+					)
+					s.collab.CloseConn(
+						itemID, conn,
+						websocket.ClosePolicyViolation,
+						"Support access could not be verified.",
+					)
+					return
+				}
 				// The re-check itself failed (a store error). Not a
 				// revocation, so the conn stays open, but it is an errored
 				// tick, so it goes READ-ONLY and skips authorization until a
@@ -402,6 +423,19 @@ func (s *Server) collabRevalidationLoop(
 			// snapshot captured at upgrade time isn't enough.
 			fresh, ferr := s.store.GetItem(itemID)
 			if ferr != nil {
+				if supportView {
+					slog.Warn("collab: revalidation GetItem failed for support view; closing connection",
+						"item_id", itemID,
+						"user_id", userID,
+						"error", ferr,
+					)
+					s.collab.CloseConn(
+						itemID, conn,
+						websocket.ClosePolicyViolation,
+						"Support access could not be verified.",
+					)
+					return
+				}
 				// FAIL CLOSED ON WRITE (BUG-3474): kept open, made read-only
 				// until a clean tick; see the default branch below.
 				s.collab.SetConnWritable(itemID, conn, false)
@@ -429,6 +463,23 @@ func (s *Server) collabRevalidationLoop(
 			access, err := s.authorizeCollabAccess(r, fresh)
 			switch {
 			case err == nil:
+				supportView = access.supportGrant != nil
+				if access.supportGrant != nil {
+					if recErr := s.recordSupportUse(r, access.supportGrant, models.SupportAccessKindItem, fresh.ID, itemRefOrSlug(*fresh)); recErr != nil {
+						slog.Warn("collab: revalidation failed to record support use; closing connection",
+							"item_id", itemID,
+							"user_id", userID,
+							"grant_id", access.supportGrant.ID,
+							"error", recErr,
+						)
+						s.collab.CloseConn(
+							itemID, conn,
+							websocket.ClosePolicyViolation,
+							"Support access could not be verified.",
+						)
+						return
+					}
+				}
 				// Still authorised. Push any write-permission change
 				// to the live connection so the room's per-frame gate
 				// reflects the current role without a reconnect — e.g.
@@ -456,6 +507,20 @@ func (s *Server) collabRevalidationLoop(
 				return
 
 			default:
+				if supportView {
+					// Support views must never stay open on a failed grant read.
+					slog.Warn("collab: revalidation error for support view; closing connection",
+						"item_id", itemID,
+						"user_id", userID,
+						"error", err,
+					)
+					s.collab.CloseConn(
+						itemID, conn,
+						websocket.ClosePolicyViolation,
+						"Support access could not be verified.",
+					)
+					return
+				}
 				// Transient internal error (DB blip on GetUser /
 				// grant lookup, etc.). Logging at warn so an
 				// operator notices a sustained pattern, but we
@@ -556,7 +621,8 @@ func newStatusError(code int, kind, message string) *statusError {
 // RoomManager.Join and refreshed by the periodic revalidation. Per
 // TASK-265.
 type collabAccess struct {
-	canWrite bool
+	canWrite     bool
+	supportGrant *models.SupportAccessGrant
 }
 
 // collabTokenWriteScopeAllowed reports whether the request's auth
@@ -613,7 +679,8 @@ func (s *Server) collabPrincipalGate(r *http.Request) error {
 //     workspace matches the item's workspace.
 //   - OAuth token allow-list (TASK-953) → reject when the workspace
 //     isn't on the consented list, even for valid members.
-//   - Authenticated user → admin OR member OR has guest grants.
+//   - Authenticated user → member OR open support grant (cookie admin,
+//     view-only) OR has guest grants.
 //   - Item-dependent denials → the same 404 as an unknown item.
 //   - Principal-only denials → 403 / 401 as appropriate.
 //
@@ -703,29 +770,32 @@ func (s *Server) authorizeCollabAccess(r *http.Request, item *models.Item) (coll
 		return collabAccess{}, newStatusError(http.StatusForbidden, "email_not_verified",
 			"Verify your email address to edit content.")
 	}
-	// Admin platform-role bypass — cookie session auth only (BUG-1616).
-	// Bearer-borne admin (CLI / PAT / MCP) falls through to the
-	// membership-only check below. Mirrors RequireWorkspaceAccess,
-	// which maps a cookie-session admin to the owner role → write.
+	// Workspace-level gate: membership first (membership always wins), then
+	// open support grant for cookie admins (view-only: canWrite false), then
+	// guest shares. A caller with no access gets the same item 404 as an
+	// unknown UUID, so the refusal does not leak whether the item exists.
 	isBearer := isBearerAuth(r)
-	if fresh.Role == "admin" && !isBearer {
-		return collabAccess{canWrite: true}, nil
-	}
-
-	// Workspace-level gate: any access at all? Membership OR guest grants.
-	// A caller with no access gets the same item 404 as an unknown UUID,
-	// so the refusal does not leak whether the item exists.
 	member, err := s.store.GetWorkspaceMember(wsID, fresh.ID)
 	if err != nil {
 		return collabAccess{}, err
 	}
 	hasWorkspaceLevelAccess := member != nil
 	if !hasWorkspaceLevelAccess {
-		// Bearer-admin (BUG-1616): membership-only stance. Skip the
-		// guest-grants fallback exactly like RequireWorkspaceAccess.
+		// Bearer-admin (BUG-1616): membership-only stance. Skip support grants
+		// and guest-grants fallback.
 		if fresh.Role == "admin" && isBearer {
 			s.recordMCPAuthzDenial(r, "not_a_member")
 			return collabAccess{}, newStatusError(http.StatusNotFound, "not_found", "Item not found")
+		}
+		if ferr := s.checkSupportViewFault(); ferr != nil {
+			return collabAccess{}, ferr
+		}
+		grant, svErr := s.store.SupportViewQ(s.store.Q(), wsID, fresh, isBearer, s.now())
+		if svErr != nil {
+			return collabAccess{}, svErr
+		}
+		if grant != nil {
+			return collabAccess{canWrite: false, supportGrant: grant}, nil
 		}
 		hasGrants, err := s.store.UserHasGrantsInWorkspace(wsID, fresh.ID)
 		if err != nil {
