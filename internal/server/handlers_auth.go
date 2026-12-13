@@ -823,8 +823,9 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	//    instance can actually deliver a verification email (sender wired +
 	//    usable public base URL), anyone may register. The created account
 	//    starts UNVERIFIED and must confirm via the emailed link before it
-	//    can mutate anything (RequireVerifiedEmail, Wave 3a). Self-hosted and
-	//    email-unconfigured cloud stay locked to admin/invitation only.
+	//    can mutate anything (RequireVerifiedEmail, Wave 3a). Self-hosted
+	//    stays locked to admin/invitation only, and email-unconfigured cloud
+	//    to invitation only: nobody could verify an admin-created account.
 	//
 	// Which of these accounts start unverified is decided at needsVerification
 	// below.
@@ -847,6 +848,13 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			// with a PAT, it was the first step of minting a second admin.
 			writeError(w, http.StatusForbidden, "session_required",
 				"Creating an account requires an interactive session, not an API token")
+			return
+		case isAdmin && s.cloudMode && !s.emailConfigured():
+			// On Cloud the account would start unverified with no way to get
+			// its link, and starting it verified would let an admin claim an
+			// address they do not control.
+			writeError(w, http.StatusConflict, "email_not_configured",
+				"Email is not configured, so a verification email cannot be sent.")
 			return
 		case isAdmin:
 			// Admin-created account: verified on self-hosted, unverified on Cloud.

@@ -285,6 +285,23 @@ func TestCloudAdminVerifyEmailAndRegister_CannotBypassVerification(t *testing.T)
 		}
 	})
 
+	t.Run("cloud without email refuses admin register and creates nothing", func(t *testing.T) {
+		srv := testServer(t)
+		adminSess := bootstrapFirstUser(t, srv, "admin-noemail-reg@pad.test", "Admin")
+		srv.cloudMode = true
+
+		rr := doRequestWithCookie(srv, http.MethodPost, "/api/v1/auth/register", map[string]string{
+			"email": "stranded@pad.test", "name": "Stranded", "password": "correct-horse-battery-staple",
+		}, adminSess)
+		if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "email_not_configured") {
+			t.Fatalf("cloud admin register without email: status=%d body=%s, want 409 email_not_configured", rr.Code, rr.Body.String())
+		}
+		stored, err := srv.store.GetUserByEmail("stranded@pad.test")
+		if err != nil || stored != nil {
+			t.Fatalf("a refused admin register created an account: %+v err=%v", stored, err)
+		}
+	})
+
 	t.Run("cloud without email returns 409 email_not_configured on admin verify-email", func(t *testing.T) {
 		srv := testServer(t)
 		adminSess := bootstrapFirstUser(t, srv, "admin-noemail@pad.test", "Admin")
