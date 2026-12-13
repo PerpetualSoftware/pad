@@ -112,6 +112,9 @@ func TestRegister_Invitation_StillSignsIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
 	inv, err := srv.store.CreateInvitation(ws.ID, "invitee@test.com", "viewer", admin.ID)
 	if err != nil {
 		t.Fatalf("CreateInvitation: %v", err)
