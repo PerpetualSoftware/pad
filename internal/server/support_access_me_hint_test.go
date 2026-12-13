@@ -25,7 +25,7 @@ func createTestWebSession(t *testing.T, srv *Server, userID string) string {
 	return tok
 }
 
-func TestSection6b_MeSupportAccessVisibility(t *testing.T) {
+func TestSupportAccess_MeSupportAccessVisibility(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
 	srv := testServer(t)
 	start := time.Date(2032, 1, 1, 10, 0, 0, 0, time.UTC)
@@ -219,7 +219,7 @@ func TestSection6b_MeSupportAccessVisibility(t *testing.T) {
 	}
 }
 
-func TestSection6b_SupportAccessChangeNotifiesOwnersOnly(t *testing.T) {
+func TestSupportAccess_SupportAccessChangeNotifiesOwnersOnly(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
 	srv := testServer(t)
 	srv.SetWatchEventsBus(watchevents.New())
@@ -435,7 +435,7 @@ func TestSection6b_SupportAccessChangeNotifiesOwnersOnly(t *testing.T) {
 	}
 }
 
-func TestSection6b_AdminUserDetailCanOpen(t *testing.T) {
+func TestSupportAccess_AdminUserDetailCanOpen(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
 	srv := testServer(t)
 	start := time.Date(2032, 3, 1, 10, 0, 0, 0, time.UTC)
