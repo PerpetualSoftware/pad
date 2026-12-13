@@ -72,7 +72,7 @@ import { preserveProjectionMetadata, mergeEqualSeqProjection } from './itemRowMe
 import { localSearch } from './localSearch.svelte';
 import { page } from '$app/state';
 import { recentItems } from './recentItems.svelte';
-import { finishMembership, preventWorkspacePersistence } from './workspacePersistence';
+import { finishMembership, preventWorkspacePersistence, workspaceClosed } from './workspacePersistence';
 import { estimateServerNow } from '$lib/api/serverClock';
 import { authStore } from './auth.svelte';
 import type { Item, ItemChangeRow, ItemIndexRow } from '$lib/types';
@@ -2605,7 +2605,7 @@ export const localIndex = {
 	// workspace private while the new membership and collections load.
 	retrySupportView(ws: string, userId: string | null): void {
 		if (!userId || userId !== authStore.userId || authStore.user?.role !== 'admin') return;
-		if (!unreachable.delete(unreachableKey(ws, userId))) return;
+		if (!unreachable.delete(unreachableKey(ws, userId)) && !workspaceClosed(ws)) return;
 		preventWorkspacePersistence(ws, 'support');
 		accessRevoked.delete(ws);
 	},

@@ -45,7 +45,7 @@
 {/if}
 {#if error}
 	{@const failure = loadFailure('support access', error)}
-	<ContentError title={failure.title} detail={failure.detail} onRetry={failure.retryable ? load : undefined} />
+	<ContentError showIcon={false} title={failure.title} detail={failure.detail} onRetry={failure.retryable ? load : undefined} />
 {:else if !open}
 	<p>Loading support access…</p>
 {:else if !open.length}

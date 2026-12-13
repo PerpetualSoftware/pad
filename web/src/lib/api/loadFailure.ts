@@ -15,7 +15,13 @@ export interface LoadFailure {
 export function loadFailure(what: string, err: unknown): LoadFailure {
 	// By its code rather than `instanceof PadApiError`: the code is the API's
 	// contract, and a page whose client module is substituted still answers.
-	if ((err as { code?: unknown } | null)?.code === 'forbidden') {
+	const code = (err as { code?: unknown } | null)?.code;
+	if (code === 'support_access_not_available' || code === 'support_access_read_only') {
+		const title = code === 'support_access_read_only'
+			? 'Support access is view-only.' : 'Support access does not cover this page.';
+		return { title, detail: '', retryable: false };
+	}
+	if (code === 'forbidden') {
 		return {
 			title: `You don't have access to ${what}`,
 			detail: 'Ask an owner of this workspace if you need it.',

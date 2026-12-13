@@ -15,11 +15,13 @@ export function supportTime(iso: string, now: number, hourly = false) {
 export function timeLeft(iso: string, now: number) {
 	const minutes = Math.floor((Date.parse(iso) - now) / 60000);
 	if (minutes < 1) return 'less than a minute';
-	const hours = Math.floor(minutes / 60);
+	const days = Math.floor(minutes / 1440);
+	const hours = Math.floor(minutes / 60) % 24;
 	const parts = [];
+	if (days) parts.push(days + (days === 1 ? ' day' : ' days'));
 	if (hours) parts.push(hours + (hours === 1 ? ' hour' : ' hours'));
 	const rest = minutes % 60;
-	if (rest) parts.push(rest + (rest === 1 ? ' minute' : ' minutes'));
+	if (rest && parts.length < 2) parts.push(rest + (rest === 1 ? ' minute' : ' minutes'));
 	return parts.join(' ');
 }
 

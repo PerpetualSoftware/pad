@@ -42,6 +42,7 @@
 	// ── Props ────────────────────────────────────────────────────────────────
 	interface Props {
 		wsSlug: string;
+		readOnly?: boolean;
 		collections: Collection[];
 		/**
 		 * Parent-item UUID to scope the list to — the item attachment strip's
@@ -61,7 +62,7 @@
 		 */
 		onClearScope?: () => void;
 	}
-	let { wsSlug, collections, initialItemId = '', onClearScope }: Props = $props();
+	let { wsSlug, readOnly = false, collections, initialItemId = '', onClearScope }: Props = $props();
 
 	// ── State ────────────────────────────────────────────────────────────────
 	let loading = $state(true);
@@ -967,28 +968,30 @@
 							{/if}
 						</div>
 
-						<div class="att-actions">
-							{#if deletedView && 'can_restore' in att}
-								<button type="button" class="btn btn-small"
-									disabled={!att.can_restore || restoringIds.has(att.id)}
-									title={!att.can_restore ? blockedReasonText(att.restore_blocked_reason) : undefined}
-									aria-describedby={!att.can_restore ? `${uid}-blocked-${att.id}` : undefined}
-									onclick={() => restoreDeleted(att)}>{restoringIds.has(att.id) ? 'Restoring…' : 'Restore'}</button>
-								{#if !att.can_restore}
-									<span class="sr-only" id={`${uid}-blocked-${att.id}`}>{blockedReasonText(att.restore_blocked_reason)}</span>
+						{#if !readOnly}
+							<div class="att-actions">
+								{#if deletedView && 'can_restore' in att}
+									<button type="button" class="btn btn-small"
+										disabled={!att.can_restore || restoringIds.has(att.id)}
+										title={!att.can_restore ? blockedReasonText(att.restore_blocked_reason) : undefined}
+										aria-describedby={!att.can_restore ? `${uid}-blocked-${att.id}` : undefined}
+										onclick={() => restoreDeleted(att)}>{restoringIds.has(att.id) ? 'Restoring…' : 'Restore'}</button>
+									{#if !att.can_restore}
+										<span class="sr-only" id={`${uid}-blocked-${att.id}`}>{blockedReasonText(att.restore_blocked_reason)}</span>
+									{/if}
+								{:else}
+									<button
+										type="button"
+										class="btn btn-small btn-remove"
+										onclick={(e) => requestDelete(att, e.currentTarget)}
+										title="Delete {displayFilenameIsolated(att.filename)}"
+										aria-label="Delete {displayFilenameIsolated(att.filename)}"
+									>
+										Delete
+									</button>
 								{/if}
-							{:else}
-								<button
-									type="button"
-									class="btn btn-small btn-remove"
-									onclick={(e) => requestDelete(att, e.currentTarget)}
-									title="Delete {displayFilenameIsolated(att.filename)}"
-									aria-label="Delete {displayFilenameIsolated(att.filename)}"
-								>
-									Delete
-								</button>
-							{/if}
-						</div>
+							</div>
+						{/if}
 					</div>
 				{/each}
 			</div>
@@ -1025,7 +1028,7 @@
 	own Delete button. Props are read through `?.` because `Menu` places itself
 	in a `tick().then()` that can run after this block is torn down.
 -->
-{#if pendingDelete}
+{#if pendingDelete && !readOnly}
 	<Menu
 		open
 		onclose={dismissDelete}

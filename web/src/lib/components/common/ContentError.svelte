@@ -1,6 +1,7 @@
 <script lang="ts">
 	interface Props {
 		title?: string;
+		showIcon?: boolean;
 		detail?: string;
 		// Optional: when omitted the retry button is hidden entirely. The
 		// PLAN-2154 master-freeze (TASK-2172) passes it undefined while peeking so
@@ -11,6 +12,7 @@
 
 	let {
 		title = 'Could not load content',
+		showIcon = true,
 		detail,
 		onRetry,
 		retryLabel = 'Try again'
@@ -18,7 +20,7 @@
 </script>
 
 <div class="content-error" role="alert">
-	<div class="error-icon" aria-hidden="true">⚠️</div>
+	{#if showIcon}<div class="error-icon" aria-hidden="true">⚠️</div>{/if}
 	<p class="error-title">{title}</p>
 	{#if detail}
 		<p class="error-detail">{detail}</p>

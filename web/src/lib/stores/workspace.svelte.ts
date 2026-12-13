@@ -555,6 +555,15 @@ export const workspaceStore = {
 		if (callUser === currentUserId()) return resolved;
 	},
 
+	// Publish a confirmed grant change immediately, including to the membership
+	// cache used when navigating back before the stream hint arrives.
+	setSupportExpiry(slug: string, expires: string | undefined) {
+		if (current?.slug !== slug || currentMembership?.role !== 'owner') return;
+		settleMembership(currentUserId(), slug, {
+			...currentMembership, support_access: expires ? { expires_at: expires } : undefined
+		});
+	},
+
 	async refreshCurrentMembership(): Promise<void> {
 		const active = current;
 		if (!active) return;
