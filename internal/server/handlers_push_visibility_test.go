@@ -20,11 +20,10 @@ const pushCSRF = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd
 // cookiePush issues POST .../push as a COOKIE-authenticated caller.
 //
 // The transport is the whole point of this helper, not an incidental
-// detail: RequireWorkspaceAccess's platform-admin bypass is
-// cookie-only (isBearerAuth gates it), so an admin who is not a member
-// of the target workspace can push ONLY this way. Sending the same
-// request with a bearer token would 403 and the case under test would
-// never be reached.
+// detail: a non-member platform admin reaches a shared collection over
+// a cookie session (bearer admins are membership-only, no shares).
+// Sending the same request with a bearer token would 403 and the case
+// under test would never be reached.
 func cookiePush(t *testing.T, srv *Server, slug, itemSlug, sessionToken string, body map[string]interface{}) *httptest.ResponseRecorder {
 	t.Helper()
 	raw, err := json.Marshal(body)
@@ -54,14 +53,16 @@ func cookiePush(t *testing.T, srv *Server, slug, itemSlug, sessionToken string, 
 // disagree — and it would also stop them pushing in the first place.
 //
 // The only genuinely per-CONNECTION input to the delivery predicate is
-// auth transport (computeWatchAccessVisibility consults bearerAuth
-// exactly once, inside the admin bypass). So the reproducible case is a
-// platform ADMIN who is NOT a member of the target workspace:
+// auth transport (resolveWatchAccessVisibility consults bearerAuth when a
+// non-member admin holds a share: cookie sessions honor shares while
+// bearer tokens are membership-only). So the reproducible case is a
+// platform ADMIN who is NOT a member of the target workspace, holding an
+// ordinary collection share on it:
 //
-//   - pushing over a COOKIE, where the admin bypass grants full access;
-//   - holding an armed stream opened over a BEARER token, where the
-//     bypass does not apply, membership is absent, and there are no
-//     grants — so vis.allows is false and delivery drops the push.
+//   - pushing over a COOKIE, where the share grants view access;
+//   - holding an armed stream opened over a BEARER token, where
+//     bearer admins are membership-only (no shares) — so vis.allows is
+//     false and delivery drops the push.
 //
 // Returns the workspace slug, the item, the admin's cookie session
 // token, and the admin's user ID.
@@ -120,6 +121,9 @@ func adminOutsideWorkspace(t *testing.T, srv *Server) (slug string, item models.
 	}
 	if member != nil {
 		t.Fatalf("fixture premise broken: admin must not be a member of %s, but is (%q)", slug, member.Role)
+	}
+	if _, err := srv.store.CreateCollectionGrant(ws.ID, item.CollectionID, admin.ID, "view", owner.ID); err != nil {
+		t.Fatalf("CreateCollectionGrant (admin share): %v", err)
 	}
 
 	return slug, item, adminSessionToken, admin.ID

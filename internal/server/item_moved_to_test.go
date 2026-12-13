@@ -403,9 +403,9 @@ func TestMovedTo_BearerTokenConsentedToSourceOnly(t *testing.T) {
 	}
 }
 
-// TestMovedTo_BearerPlatformAdminIsNotAShortcut: the cookie-vs-bearer admin
-// split (BUG-1616/1617) must hold here too — a platform admin over a bearer
-// surface who is not a member of B learns nothing.
+// TestMovedTo_BearerPlatformAdminIsNotAShortcut: neither a bearer nor a
+// cookie-session platform admin who is not a member of B learns about the
+// cross-workspace destination (support grants do not apply cross-workspace).
 func TestMovedTo_BearerPlatformAdminIsNotAShortcut(t *testing.T) {
 	t.Parallel()
 	f := newMovedToFixture(t)
@@ -419,9 +419,8 @@ func TestMovedTo_BearerPlatformAdminIsNotAShortcut(t *testing.T) {
 
 	f.requireNoPointer(f.getSource(admin, reqOpts{wsRoleCtx: "editor", bearer: true}),
 		"bearer-borne platform admin, not a member of B")
-	if got := f.movedTo(f.getSource(admin, reqOpts{wsRoleCtx: "editor"})); len(got) != 1 {
-		t.Fatalf("cookie-session platform admin should see the destination, got %+v", got)
-	}
+	f.requireNoPointer(f.getSource(admin, reqOpts{wsRoleCtx: "editor"}),
+		"cookie-session platform admin, not a member of B")
 }
 
 // --- multiples ---------------------------------------------------------

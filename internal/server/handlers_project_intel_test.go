@@ -506,9 +506,8 @@ func TestProjectIntelEndpoints_BearerAdminRestrictedMemberIsScoped(t *testing.T)
 		}
 	}
 
-	// Cookie admin → unrestricted (the pre-existing web UI admin affordance):
-	// changelog sees both completions, and standup.blockers includes the
-	// hidden collection's overdue item too (checked below).
+	// Cookie admin → also scoped to the restricted member's visible collection
+	// (membership wins; no platform-admin bypass).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -518,8 +517,8 @@ func TestProjectIntelEndpoints_BearerAdminRestrictedMemberIsScoped(t *testing.T)
 		t.Fatalf("cookie changelog: expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 	parseJSON(t, rr, &changelog)
-	if changelog.Total != 2 {
-		t.Fatalf("cookie admin changelog should be unrestricted (2 items), got %d (%+v)", changelog.Total, changelog)
+	if changelog.Total != 1 {
+		t.Fatalf("cookie admin changelog should be scoped to 1 visible item, got %d (%+v)", changelog.Total, changelog)
 	}
 
 	rr = doRequestWithCookie(srv, "GET", "/api/v1/workspaces/"+ws.Slug+"/standup", nil, sessTok)
@@ -527,14 +526,10 @@ func TestProjectIntelEndpoints_BearerAdminRestrictedMemberIsScoped(t *testing.T)
 		t.Fatalf("cookie standup: expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 	parseJSON(t, rr, &standup)
-	foundHiddenBlocker := false
 	for _, b := range standup.Blockers {
 		if b.Title == "Hidden overdue blocker" {
-			foundHiddenBlocker = true
+			t.Fatalf("cookie admin standup.blockers leaked the hidden collection's overdue item: %+v", standup.Blockers)
 		}
-	}
-	if !foundHiddenBlocker {
-		t.Fatalf("cookie admin standup.blockers should be unrestricted (see hidden overdue item); got %+v", standup.Blockers)
 	}
 }
 

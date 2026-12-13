@@ -1121,7 +1121,7 @@ func TestBootstrap_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 		t.Errorf("bearer admin bootstrap missing the visible collection: %+v", bearerBS.Collections)
 	}
 
-	// Cookie path — unrestricted (the pre-existing web UI admin affordance).
+	// Cookie path — also scoped to the visible collection only (membership wins).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -1132,7 +1132,10 @@ func TestBootstrap_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 	}
 	var cookieBS AgentBootstrap
 	parseJSON(t, rr, &cookieBS)
-	if !hasCollection(cookieBS, "hidden") {
-		t.Errorf("cookie admin bootstrap should be unrestricted (see hidden collection); got %+v", cookieBS.Collections)
+	if hasCollection(cookieBS, "hidden") {
+		t.Errorf("cookie admin bootstrap leaked the hidden collection: %+v", cookieBS.Collections)
+	}
+	if !hasCollection(cookieBS, "visible") {
+		t.Errorf("cookie admin bootstrap missing the visible collection: %+v", cookieBS.Collections)
 	}
 }

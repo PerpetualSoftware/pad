@@ -10,16 +10,14 @@ import (
 )
 
 // TestCrossWorkspaceBacklinks_AdminBearer_OnlySeesMembershipWorkspaces
-// is the BUG-1617 HTTP integration test. It exercises the full chain
-// (handler → guestResourceFilterCore → Store.GetCrossWorkspaceBacklinks
-// → Store.ResolveBacklinksVisibility) with both auth surfaces an admin
-// user can present:
+// exercises the full chain (handler → guestResourceFilterCore →
+// Store.GetCrossWorkspaceBacklinks → Store.ResolveBacklinksVisibility) with
+// both auth surfaces an admin user can present:
 //
-//   - Cookie session admin → sees cross-ws backlinks from EVERY
-//     workspace (BUG-1616's preserved web-UI affordance).
+//   - Cookie session admin → does NOT see cross-ws backlinks from a
+//     non-member workspace (even if that workspace has an open support grant).
 //   - PAT-bearer admin → sees cross-ws backlinks ONLY from workspaces
-//     they're a member of. The non-member workspace's source row is
-//     stripped at the GetUserWorkspaces enumeration step.
+//     they are a member of.
 //
 // Setup: two workspaces — wsA owned by the admin (target lives here),
 // wsB owned by a different user, with a source item that wiki-links
@@ -115,7 +113,7 @@ func TestCrossWorkspaceBacklinks_AdminBearer_OnlySeesMembershipWorkspaces(t *tes
 	// fix chain.
 	backlinksURL := "/api/v1/workspaces/" + wsA.Slug + "/items/" + target.Slug + "/backlinks"
 
-	t.Run("cookie session admin sees cross-ws backlink from non-member workspace", func(t *testing.T) {
+	t.Run("cookie session admin does NOT see cross-ws backlink from non-member workspace", func(t *testing.T) {
 		rr := doRequestWithCookie(srv, "GET", backlinksURL, nil, sessTok)
 		if rr.Code != http.StatusOK {
 			t.Fatalf("cookie admin: got %d, want 200; body=%s", rr.Code, rr.Body.String())
@@ -124,16 +122,10 @@ func TestCrossWorkspaceBacklinks_AdminBearer_OnlySeesMembershipWorkspaces(t *tes
 		if err := json.Unmarshal(rr.Body.Bytes(), &rows); err != nil {
 			t.Fatalf("decode: %v body=%s", err, rr.Body.String())
 		}
-		// Expect at least one cross-ws row (SourceWorkspaceSlug
-		// populated only for cross-ws hits — see models/backlink.go).
-		var foundCross bool
 		for _, r := range rows {
 			if r.SourceWorkspaceSlug == wsB.Slug {
-				foundCross = true
+				t.Errorf("cookie admin must NOT see cross-ws backlink from non-member wsB; leaked row=%+v", r)
 			}
-		}
-		if !foundCross {
-			t.Errorf("cookie admin should see cross-ws backlink from wsB; got %d rows: %+v", len(rows), rows)
 		}
 	})
 

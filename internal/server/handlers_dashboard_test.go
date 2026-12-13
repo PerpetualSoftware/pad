@@ -1361,7 +1361,7 @@ func TestDashboard_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 		t.Errorf("bearer admin dashboard missing the visible collection: %+v", bearerResp.Summary.ByCollection)
 	}
 
-	// Cookie path — unrestricted (the pre-existing web UI admin affordance).
+	// Cookie path — also scoped to the visible collection only (membership wins).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -1372,8 +1372,11 @@ func TestDashboard_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 	}
 	var cookieResp DashboardResponse
 	parseJSON(t, rr, &cookieResp)
-	if _, ok := cookieResp.Summary.ByCollection["hidden"]; !ok {
-		t.Errorf("cookie admin dashboard should be unrestricted (see hidden collection); got %+v", cookieResp.Summary.ByCollection)
+	if _, ok := cookieResp.Summary.ByCollection["hidden"]; ok {
+		t.Errorf("cookie admin dashboard leaked the hidden collection: %+v", cookieResp.Summary.ByCollection)
+	}
+	if _, ok := cookieResp.Summary.ByCollection["visible"]; !ok {
+		t.Errorf("cookie admin dashboard missing the visible collection: %+v", cookieResp.Summary.ByCollection)
 	}
 }
 

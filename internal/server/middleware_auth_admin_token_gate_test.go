@@ -77,9 +77,14 @@ func TestRequireWorkspaceAccess_AdminPAT_DeniedOnNonMemberWorkspace(t *testing.T
 	}
 
 	rr := doRequestWithBearer(srv, "GET", "/api/v1/workspaces/"+ws.Slug+"/dashboard", tok.Token, nil)
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("admin PAT against non-member workspace: got status %d, want 403 (BUG-1616 regression); body=%s",
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("admin PAT against non-member workspace slug: got status %d, want 404 (no slug oracle); body=%s",
 			rr.Code, rr.Body.String())
+	}
+	rrByID := doRequestWithBearer(srv, "GET", "/api/v1/workspaces/"+ws.ID+"/dashboard", tok.Token, nil)
+	if rrByID.Code != http.StatusForbidden {
+		t.Fatalf("admin PAT against non-member workspace ID: got status %d, want 403; body=%s",
+			rrByID.Code, rrByID.Body.String())
 	}
 }
 
@@ -235,18 +240,21 @@ func TestRequireWorkspaceAccess_AdminCLISessionBearer_DeniedOnNonMember(t *testi
 	// shape internal/cli/client.go sends. This is the CLI path the
 	// user wants closed.
 	rr := doRequestWithBearer(srv, "GET", "/api/v1/workspaces/"+ws.Slug+"/dashboard", sessTok, nil)
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("admin CLI session bearer against non-member workspace: got status %d, want 403; body=%s",
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("admin CLI session bearer against non-member workspace slug: got status %d, want 404 (no slug oracle); body=%s",
 			rr.Code, rr.Body.String())
+	}
+	rrByID := doRequestWithBearer(srv, "GET", "/api/v1/workspaces/"+ws.ID+"/dashboard", sessTok, nil)
+	if rrByID.Code != http.StatusForbidden {
+		t.Fatalf("admin CLI session bearer against non-member workspace ID: got status %d, want 403; body=%s",
+			rrByID.Code, rrByID.Body.String())
 	}
 }
 
 // TestRequireWorkspaceAccess_AdminSession_StillBypassesNonMember pins the
-// preserved web-UI affordance: when the admin authenticates with a
-// session cookie (no API token), the platform-admin global bypass still
-// fires and grants owner-role access to any workspace. This is the
-// expected behavior for the /settings/admin pages and the workspace
-// switcher, and the BUG-1616 fix must NOT regress it.
+// removal of the cookie-session admin global bypass: a platform admin who is
+// not a member and has no support grant cannot reach another user's workspace
+// by slug (404, matching a missing slug) or by ID (403, matching a non-member).
 func TestRequireWorkspaceAccess_AdminSession_StillBypassesNonMember(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
@@ -271,19 +279,19 @@ func TestRequireWorkspaceAccess_AdminSession_StillBypassesNonMember(t *testing.T
 		t.Fatalf("add owner as member: %v", err)
 	}
 
-	// Session cookie (NOT a Bearer token) — exercises the SessionAuth
-	// path which does NOT set ctxIsAPIToken, so the admin global bypass
-	// in RequireWorkspaceAccess still fires. UA is empty to match the
-	// empty UA that doRequestWithCookie produces (UAHash binding check
-	// compares hashes — empty vs empty is fine).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
 
 	rr := doRequestWithCookie(srv, "GET", "/api/v1/workspaces/"+ws.Slug+"/dashboard", nil, sessTok)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("admin session against non-member workspace: got status %d, want 200 (session-auth admin bypass preserved); body=%s",
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("admin session against non-member workspace slug: got status %d, want 404 (no global admin bypass); body=%s",
 			rr.Code, rr.Body.String())
+	}
+	rrByID := doRequestWithCookie(srv, "GET", "/api/v1/workspaces/"+ws.ID+"/dashboard", nil, sessTok)
+	if rrByID.Code != http.StatusForbidden {
+		t.Fatalf("admin session against non-member workspace ID: got status %d, want 403; body=%s",
+			rrByID.Code, rrByID.Body.String())
 	}
 }

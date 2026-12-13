@@ -24,15 +24,22 @@ import (
 func TestSSESubscriberStillHasAccess_SoftDeletedWorkspace(t *testing.T) {
 	srv := testServer(t)
 	admin := mkUserRole(t, srv, "admin@example.com", "admin")
+	owner := mkUserRole(t, srv, "owner@example.com", "member")
 	member := mkUserRole(t, srv, "member@example.com", "member")
 	guest := mkUserRole(t, srv, "guest@example.com", "member")
 
-	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Doomed", OwnerID: admin.ID})
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Doomed", OwnerID: owner.ID})
 	if err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
 	if err := srv.store.AddWorkspaceMember(ws.ID, member.ID, "editor"); err != nil {
 		t.Fatalf("add member: %v", err)
+	}
+	if _, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("create support grant: %v", err)
 	}
 	coll, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{
 		Name: "Things", Slug: "things", Prefix: "THG",
@@ -41,7 +48,7 @@ func TestSSESubscriberStillHasAccess_SoftDeletedWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create collection: %v", err)
 	}
-	if _, err := srv.store.CreateCollectionGrant(ws.ID, coll.ID, guest.ID, "view", admin.ID); err != nil {
+	if _, err := srv.store.CreateCollectionGrant(ws.ID, coll.ID, guest.ID, "view", owner.ID); err != nil {
 		t.Fatalf("guest grant: %v", err)
 	}
 
@@ -53,10 +60,10 @@ func TestSSESubscriberStillHasAccess_SoftDeletedWorkspace(t *testing.T) {
 	tokenReq = tokenReq.WithContext(context.WithValue(tokenReq.Context(), ctxTokenWorkspaceID, ws.ID))
 
 	principals := map[string]*http.Request{
-		"member":              userReq(member),
-		"grant-holding guest": userReq(guest),
-		"cookie admin":        userReq(admin),
-		"legacy ws token":     tokenReq,
+		"member":                          userReq(member),
+		"grant-holding guest":             userReq(guest),
+		"cookie admin with support grant": userReq(admin),
+		"legacy ws token":                 tokenReq,
 	}
 	for name, req := range principals {
 		if !srv.sseSubscriberStillHasAccess(req, ws.ID) {

@@ -93,14 +93,18 @@ func TestReportEndpoint_AdminBearerIsScoped(t *testing.T) {
 	}
 	_ = hidden
 
-	// Cookie admin → bypass fires, unrestricted (scopeToVisible=false).
-	cookieScope, _, err := srv.reportVisibleCollections(
+	// Cookie admin → also scoped to the restricted member's granted collection
+	// (membership wins; no platform-admin bypass).
+	cookieScope, cookieIDs, err := srv.reportVisibleCollections(
 		mkAdminCookieReq(t, "/api/v1/workspaces/"+ws.Slug+"/report", admin), ws.ID)
 	if err != nil {
 		t.Fatalf("cookie scope: %v", err)
 	}
-	if cookieScope {
-		t.Errorf("cookie admin should be unrestricted (scopeToVisible=false)")
+	if !cookieScope {
+		t.Errorf("cookie admin who is a restricted member must be scoped, got scopeToVisible=false")
+	}
+	if len(cookieIDs) != 1 || cookieIDs[0] != visible.ID {
+		t.Errorf("cookie admin should be scoped to the 'visible' collection, got %v", cookieIDs)
 	}
 
 	// Bearer admin → bypass suppressed, scoped to the granted collection only.

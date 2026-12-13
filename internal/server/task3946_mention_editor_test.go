@@ -5,12 +5,10 @@ import (
 	"testing"
 )
 
-// TestUpdateComment_AdminEditMentionIsFromTheEditor pins TASK-3946 ruling
-// e6a86278 through the real edit route: when a platform admin edits another
-// user's comment, a mention the edit adds is from the ADMIN, the admin's own
-// @-mention is skipped, and the comment's author is told when mentioned.
-// Kills: the handler passing the author (or nothing) as the editor; the store
-// attributing edit mentions to the author.
+// TestUpdateComment_AdminEditMentionIsFromTheEditor pins that platform admins
+// can no longer edit another user's comment (refused 403 with no mentions
+// created), and that when the comment author edits their own comment, added
+// mentions are attributed to the editor and skip self-mentions.
 func TestUpdateComment_AdminEditMentionIsFromTheEditor(t *testing.T) {
 	t.Parallel()
 	env := setupRBACEnv(t)
@@ -53,13 +51,22 @@ func TestUpdateComment_AdminEditMentionIsFromTheEditor(t *testing.T) {
 	parseJSON(t, rr, &c)
 	cid, _ := c["id"].(string)
 
-	// The admin (owner) edits the editor's comment, mentioning the viewer, the
-	// author and themselves.
+	// The admin (owner) is NOT the author and must be refused (403) with no
+	// mention notifications emitted.
 	rr = doRequestWithCookie(env.srv, "PATCH",
 		"/api/v1/workspaces/"+env.wsSlug+"/comments/"+cid,
 		map[string]any{"body": "original @" + viewer.Username + " @" + editor.Username + " @" + owner.Username}, env.ownerToken)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("admin edit of another user's comment: expected 403, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Author edits their own comment mentioning viewer, owner, and themselves:
+	// viewer and owner get notifications from editor; editor is not self-notified.
+	rr = doRequestWithCookie(env.srv, "PATCH",
+		"/api/v1/workspaces/"+env.wsSlug+"/comments/"+cid,
+		map[string]any{"body": "original @" + viewer.Username + " @" + owner.Username + " @" + editor.Username}, env.editorToken)
 	if rr.Code != http.StatusOK {
-		t.Fatalf("admin edit: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("author edit: %d %s", rr.Code, rr.Body.String())
 	}
 
 	rows, err := st.DB().Query(`SELECT user_id, COALESCE(actor_user_id, '') FROM user_notifications WHERE kind = 'mention'`)
@@ -79,15 +86,15 @@ func TestUpdateComment_AdminEditMentionIsFromTheEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(actorOf) != 2 {
-		t.Fatalf("mention rows = %v, want the viewer and the author", actorOf)
+		t.Fatalf("mention rows = %v, want the viewer and the owner", actorOf)
 	}
-	if got := actorOf[viewer.ID]; got != owner.ID {
-		t.Errorf("viewer's mention actor = %q, want the admin %q", got, owner.ID)
+	if got := actorOf[viewer.ID]; got != editor.ID {
+		t.Errorf("viewer's mention actor = %q, want the editor %q", got, editor.ID)
 	}
-	if got, ok := actorOf[editor.ID]; !ok || got != owner.ID {
-		t.Errorf("author's mention = %q (present %v), want present and from the admin", got, ok)
+	if got, ok := actorOf[owner.ID]; !ok || got != editor.ID {
+		t.Errorf("owner's mention = %q (present %v), want present and from the editor", got, ok)
 	}
-	if _, ok := actorOf[owner.ID]; ok {
-		t.Error("the admin was told about their own mention")
+	if _, ok := actorOf[editor.ID]; ok {
+		t.Error("the editor was told about their own mention")
 	}
 }

@@ -98,6 +98,14 @@ func TestBUG3361_EveryAdminRouteRefusesAnAdminPAT(t *testing.T) {
 		} {
 			got := sess()
 			body := got.Body.String()
+			// /api/v1/admin/support-access is browser-cookie-session only by design
+			// (no CLI command or bearer access). Verify CLI session is refused.
+			if route == "/api/v1/admin/support-access" && kind == "CLI session" {
+				if got.Code != http.StatusForbidden || !strings.Contains(body, "session_required") {
+					t.Errorf("admin %s %s %s: got %d %s, want 403 session_required", kind, method, route, got.Code, body)
+				}
+				continue
+			}
 			if strings.Contains(body, "session_required") || strings.Contains(body, "Admin access required") {
 				t.Errorf("admin %s %s %s: refused %d %s", kind, method, route, got.Code, body)
 			}

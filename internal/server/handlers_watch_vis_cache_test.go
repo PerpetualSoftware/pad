@@ -12,16 +12,10 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/watchevents"
 )
 
-// TestWatchVisCache_DeniesAfterAdminDemotion covers TASK-2533:
-// the earlier watchVisCache captured *models.User ONCE at
-// connect time and never re-fetched it — reset() cleared only the
-// per-workspace map — so an admin demoted mid-connection kept
-// fullAccess (via computeWatchAccessVisibility's admin bypass) until
-// reconnect. Mirrors handlers_events_revalidation_test.go's
-// TestSSESubscriberStillHasAccess_AdminDemotion / TestComputeSSEVisibility_DemotedAdminGetsFilter
-// exactly: the request context holds the STALE pre-demotion snapshot
-// (Role="admin"), the store holds the post-demotion truth, and the
-// fix under test is what makes the SECOND call see the truth.
+// TestWatchVisCache_DeniesAfterAdminDemotion verifies that watchVisCache
+// grants no platform-admin bypass (and ignores support grants): a non-member
+// admin has no fullAccess before or after demotion, even when an open support
+// grant exists on the workspace.
 func TestWatchVisCache_DeniesAfterAdminDemotion(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
@@ -32,42 +26,44 @@ func TestWatchVisCache_DeniesAfterAdminDemotion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create admin: %v", err)
 	}
-	// A second admin so SetUserRole's last-admin guard doesn't block the
-	// demotion below.
 	if _, err := srv.store.CreateUser(models.UserCreate{
 		Email: "vis-cache-admin2@example.com", Name: "Admin2", Password: "correct-horse-battery-staple", Role: "admin",
 	}); err != nil {
 		t.Fatalf("create second admin: %v", err)
 	}
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "vis-cache-owner@example.com", Name: "Owner", Password: "correct-horse-battery-staple",
+	})
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
 	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "VisCacheDemotion"})
 	if err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
-	// admin is deliberately NOT a member of ws — their only access is
-	// the platform-admin bypass.
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+	if _, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("create support grant: %v", err)
+	}
 
-	// Cookie-session-style request: no Authorization header, so
-	// isBearerAuth(r) is false and the admin bypass (cookie-session only,
-	// BUG-1616) is reachable — this is the SAME auth-transport
-	// precondition the analogous existing SSE tests use.
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/events/stream", nil)
 
 	cache := newWatchVisCache(srv, req, admin)
 	before := cache.forWorkspace(ws.ID)
-	if !before.fullAccess {
-		t.Fatalf("expected the admin to have full access before demotion, got %+v", before)
+	if before.fullAccess || before.reaches() {
+		t.Fatalf("non-member admin must NOT have watch visibility even with an open support grant, got %+v", before)
 	}
 
 	if err := srv.store.SetUserRole(admin.ID, "member"); err != nil {
 		t.Fatalf("demote admin: %v", err)
 	}
 
-	// SAME cache instance (same request context, same originally-cached
-	// user) — reset() is what a reval tick calls.
 	cache.reset()
 	after := cache.forWorkspace(ws.ID)
-	if after.fullAccess {
-		t.Fatal("demoted admin without workspace membership must NOT keep full access after reset() — the cached user was not refreshed")
+	if after.fullAccess || after.reaches() {
+		t.Fatalf("demoted admin without workspace membership must NOT have access after reset(), got %+v", after)
 	}
 }
 

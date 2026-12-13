@@ -113,7 +113,10 @@ func TestCommitmentEditableMatchesWriteDoor(t *testing.T) {
 			grant(t, f, u, "view")
 			return bearer(f, f.token(u, ""))
 		}},
-		{"admin via session", false, true, func(t *testing.T, f *schedHTTP) editableCaller {
+		{"admin via session under support grant", false, false, func(t *testing.T, f *schedHTTP) editableCaller {
+			if _, _, err := f.srv.store.CreateSupportGrant(f.ws.ID, f.owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
 			return cookie(t, f, mustUser(t, f.srv, "admin-s@example.com", "admins", "admin"))
 		}},
 		{"admin via bearer as viewer", false, false, func(t *testing.T, f *schedHTTP) editableCaller {
