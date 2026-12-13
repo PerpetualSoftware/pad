@@ -9,11 +9,11 @@ vi.mock('$app/state', () => ({ page: h }));
 import Admin from './+layout.svelte';
 const children = createRawSnippet(() => ({ render: () => '<div>Admin content</div>' }));
 afterEach(cleanup);
-const items = [['Users', ''], ['Invitations', '/invitations'], ['Audit log', '/audit-log'], ['MCP audit', '/mcp-audit'], ['Billing', '/billing'], ['Instance', '/instance']];
-it.each(items)('renders six segments and marks %s', (name, suffix) => {
+const items = [['Users', ''], ['Invitations', '/invitations'], ['Support access', '/support-access'], ['Audit log', '/audit-log'], ['MCP audit', '/mcp-audit'], ['Billing', '/billing'], ['Instance', '/instance']];
+it.each(items)('renders seven segments and marks %s', (name, suffix) => {
  h.stats.cloud_mode = true; h.url = new URL('https://pad.test/settings/admin' + suffix);
  render(Admin, { children });
- expect(screen.getAllByRole('link')).toHaveLength(6);
+ expect(screen.getAllByRole('link')).toHaveLength(7);
  for (const [label, route] of items) expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', '/settings/admin' + route);
  expect(screen.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
  expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);

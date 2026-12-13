@@ -2597,8 +2597,17 @@ export const localIndex = {
 		// Detail pages, dialogs and the palette can hold their own copies
 		// outside the index. Unload the active support page to drop those too.
 		if (support && typeof window !== 'undefined' && page.params.workspace === ws) {
-			window.location.replace('/');
+			window.location.replace('/settings/admin/support-access?ended=' + encodeURIComponent(ws));
 		}
+	},
+
+	// Only an explicit Open on a listed grant retries a refusal. Keep the
+	// workspace private while the new membership and collections load.
+	retrySupportView(ws: string, userId: string | null): void {
+		if (!userId || userId !== authStore.userId || authStore.user?.role !== 'admin') return;
+		if (!unreachable.delete(unreachableKey(ws, userId))) return;
+		preventWorkspacePersistence(ws, 'support');
+		accessRevoked.delete(ws);
 	},
 
 	/** Has this identity been refused `ws`? Non-reactive by design. */

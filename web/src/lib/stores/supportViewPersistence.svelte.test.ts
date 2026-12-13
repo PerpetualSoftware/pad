@@ -165,6 +165,20 @@ describe('support view browser storage', () => {
 		expect(localIndex.isUnreachable(ws, 'leaving')).toBe(false);
 	});
 
+	it('reopens only the selected workspace after a new grant and stops asking after another refusal', async () => {
+		await signInAs('returning');
+		localIndex.markUnreachable(ws, 'returning');
+		localIndex.markUnreachable('other', 'returning');
+		localIndex.retrySupportView(ws, 'returning');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		expect(localIndex.isUnreachable('other', 'returning')).toBe(true);
+		expect(localIndex.accessRevokedFor(ws)).toBe(false);
+		localIndex.markUnreachable(ws, 'returning');
+		for (let i = 0; i < 3; i++) await localIndex.bootstrap(ws, { userId: 'returning' });
+		expect(api.items.listIndex).toHaveBeenCalledTimes(1);
+	});
+
 	it('discards a support view at expiry even while disconnected', async () => {
 		const me = await signInAs('expired');
 		me.mockResolvedValueOnce({ ...support, support_view: { expires_at: new Date(Date.now() - 1000).toISOString() } });
@@ -235,7 +249,7 @@ describe('support view browser storage', () => {
 		}
 		await vi.waitFor(() => expect(sseService.status).toBe('unauthorized'));
 		expect(localIndex.isUnreachable(ws, 'stop')).toBe(true);
-		expect(replace).toHaveBeenCalledWith('/');
+		expect(replace).toHaveBeenCalledWith('/settings/admin/support-access?ended=customer');
 		expect(localIndex.accessRevokedFor(ws)).toBe(true);
 		expect(localIndex.size(ws)).toBe(0);
 		expect(collectionStore.collections).toEqual([]);
