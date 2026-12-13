@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '$lib/api/client';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -111,6 +111,7 @@
 	let hydrated = false;
 	// Debounce timer for the save path. Plain `let` so it doesn't create reactivity.
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
+	onDestroy(() => { if (saveTimer) clearTimeout(saveTimer); });
 
 	const WINDOW_OPTIONS: { value: ReportWindow; label: string }[] = [
 		{ value: 'day', label: 'Day' },
@@ -252,7 +253,7 @@
 	// fresh-install / legacy-token sessions where an unsolicited PUT would 401
 	// and bounce the viewer to /login. Reads the live values at fire time.
 	function scheduleSave() {
-		if (!hydrated || !wsSlug) return;
+		if (!hydrated || !wsSlug || workspaceStore.currentMembership?.support_view) return;
 		// Capture the workspace at schedule time; if the user switches workspaces
 		// during the debounce, drop the pending save so workspace A's edit can't
 		// land on workspace B.
@@ -260,7 +261,7 @@
 		if (saveTimer) clearTimeout(saveTimer);
 		saveTimer = setTimeout(() => {
 			saveTimer = null;
-			if (slug !== wsSlug) return;
+			if (slug !== wsSlug || workspaceStore.currentMembership?.support_view) return;
 			const layout: ReportLayout = {
 				hidden_cards: [...hiddenCards],
 				default_window: selectedWindow,

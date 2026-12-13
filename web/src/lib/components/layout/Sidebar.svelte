@@ -64,6 +64,7 @@
 	let wsSlug = $derived(shellWorkspace?.slug);
 	// '' when no link can be built (BUG-4802): no workspace link renders then.
 	let wsPrefix = $derived(workspacePrefix(shellWorkspace, page.params));
+	const supportView = $derived(!!page.params.workspace && !!workspaceStore.currentMembership?.support_view);
 	let isGuest = $derived(shellWorkspace?.is_guest ?? false);
 	// Active-state derives from the shared nav source so the Sidebar and the
 	// mobile BottomNav/More sheet can't drift (PLAN-1694 DR-1).
@@ -158,7 +159,7 @@
 		sidebarCollections = reordered;
 		const generation = ++reorderGeneration;
 
-		if (!wsSlug) {
+		if (!wsSlug || !workspaceStore.isOwner) {
 			isDraggingSidebar = false;
 			return;
 		}
@@ -592,7 +593,7 @@
 	ontouchend={handleTouchEnd}
 >
 	<div class="sidebar-inner">
-	{#if !uiStore.isMobile}<YouNav /><WorkspaceSwitcher current={shellWorkspace} />{/if}
+	{#if !uiStore.isMobile}<YouNav hideCapture={supportView} /><WorkspaceSwitcher current={shellWorkspace} />{/if}
 		{#if wsPrefix}
 			<!--
 				`data-membership` says whether the caller's membership has settled
@@ -729,7 +730,7 @@
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div
 						class="nav-section"
-						use:dndzone={{items: sidebarCollections, flipDurationMs, type: 'sidebar-collection', dragDisabled: uiStore.isTouch || isGuest}}
+						use:dndzone={{items: sidebarCollections, flipDurationMs, type: 'sidebar-collection', dragDisabled: uiStore.isTouch || !workspaceStore.isOwner}}
 						onconsider={handleCollectionConsider}
 						onfinalize={handleCollectionFinalize}
 					>
@@ -743,13 +744,12 @@
 							<div class="nav-row" class:has-quick-add={canQuickAdd}>
 							<a
 								href="{wsPrefix}/{collection.slug}"
-								class="nav-item draggable"
+								class="nav-item" class:draggable={workspaceStore.isOwner}
 								class:active={activeCollectionSlug === collection.slug}
 								aria-current={activeCollectionSlug === collection.slug ? 'page' : undefined}
 								onclick={() => uiStore.onNavigate()}
 							>
-								<!-- Reorder is owner-only on the server; a guest never has it (BUG-3254). -->
-								{#if !isGuest}
+								{#if workspaceStore.isOwner}
 									<span class="drag-handle" title="Drag to reorder">⠿</span>
 								{/if}
 								<span class="nav-icon">{collection.icon}</span>
@@ -930,7 +930,7 @@
 	backdrop press and focus return to whatever opened it.
 -->
 <Modal
-	open={!!quickAddCollection}
+	open={!!quickAddCollection && !supportView}
 	onclose={cancelQuickAdd}
 	ariaLabel="Quick add"
 	maxWidth="560px"
@@ -1028,7 +1028,7 @@
 
 <NotificationPanel visible={notificationPanelOpen} onclose={() => { notificationPanelOpen = false; }} />
 
-<QuickCaptureSheet open={captureOpen} onclose={() => captureOpen = false} wsSlug={undefined} wsPrefix="" />
+<QuickCaptureSheet open={captureOpen && !supportView} onclose={() => captureOpen = false} wsSlug={undefined} wsPrefix="" />
 
 <style>
 	.sidebar:not(.mobile) .footer-row { gap: 2px; }

@@ -8,8 +8,11 @@ import { CARD_PRIORITY_KEY } from '$lib/collections/cardPriority';
 
 vi.mock('$app/state', () => ({ page: { params: { username: 'u', workspace: 'ws' }, url: new URL('http://x/') } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-const perm = vi.hoisted(() => ({ canEdit: true }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => perm.canEdit } }));
+const perm = vi.hoisted(() => ({ canEdit: true, support: false }));
+vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: {
+		canEditItem: () => perm.canEdit,
+		get currentMembership() { return perm.support ? { support_view: { expires_at: 'later' } } : null; }
+	} }));
 
 import ItemCard from './ItemCard.svelte';
 import { rowLabel } from './statusPickerTestKit';
@@ -37,6 +40,18 @@ const SELECT = { key: 'priority', label: 'Priority', type: 'select', options: ['
 afterEach(() => {
 	cleanup();
 	perm.canEdit = true;
+	perm.support = false;
+});
+
+it('keeps stars for ordinary viewers but removes them for a support view', () => {
+	perm.canEdit = false;
+	const props = { item: item({}), collection: collection(SELECT), wsSlug: 'ws' };
+	expect(render(ItemCard, props).getByRole('button', { name: 'Star Task One' })).toBeVisible();
+	cleanup();
+	perm.support = true;
+	const card = render(ItemCard, props);
+	expect(card.getByText('Task One')).toBeVisible();
+	expect(card.queryByRole('button', { name: 'Star Task One' })).toBeNull();
 });
 
 describe('card priority picker (TASK-2214)', () => {

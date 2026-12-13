@@ -31,6 +31,7 @@
 		scope: 'item' | 'collection';
 		wsSlug: string;
 		canEdit?: boolean;
+		copyOnly?: boolean;
 		onmanage?: () => void;
 		oncollectionupdated?: (c: Collection) => void;
 	}
@@ -42,6 +43,7 @@
 		scope,
 		wsSlug,
 		canEdit = false,
+		copyOnly = false,
 		onmanage,
 		oncollectionupdated
 	}: Props = $props();
@@ -142,7 +144,7 @@
 	/** Only item-scope actions can push: the endpoint is
 	 *  `POST .../items/{slug}/push`, and a collection-scope action has no item
 	 *  to address. Those keep the pre-S4 clipboard behavior exactly. */
-	const pushable = $derived(scope === 'item' && !!item);
+	const pushable = $derived(!copyOnly && scope === 'item' && !!item);
 
 	/**
 	 * Presence re-read cadence while the menu is open. Same 10s as

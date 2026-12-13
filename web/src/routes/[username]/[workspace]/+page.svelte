@@ -640,7 +640,7 @@
 			</div>
 		</div>
 	{:else if dashboard && dashboardSlug === wsSlug}
-		{#if needsOnboarding && !onboardingDismissed}
+		{#if !workspaceStore.currentMembership?.support_view && needsOnboarding && !onboardingDismissed}
 			<!--
 				Launchpad render-mode (PLAN-1847 Phase 2 / TASK-1852). While
 				needs_onboarding is true and not dismissed, the workspace renders
@@ -716,7 +716,7 @@
 			ConnectWorkspaceModal — same modal the Phase F auto-open hook
 			and ConnectBanner use.
 		-->
-		{#if needsOnboarding && onboardingDismissed}
+		{#if !workspaceStore.currentMembership?.support_view && needsOnboarding && onboardingDismissed}
 			{#if isOwner && !hasUserCollections}
 				<!--
 					Web-only escape hatch (TASK-1856). A user who skipped the

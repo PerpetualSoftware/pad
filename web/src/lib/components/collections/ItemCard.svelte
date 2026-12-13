@@ -132,6 +132,7 @@
 	 * direction: the affordance is withheld, never the information. The status
 	 * is still rendered as a static chip below.
 	 */
+	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
 	let statusWritable = $derived(workspaceStore.canEditItem(item));
 
 	// Whether the chip is offered as a status PICKER (BUG-3157; it was a
@@ -278,26 +279,28 @@
 				label={item.title}
 				onReorder={onReorderItem ? (dir) => onReorderItem?.(item, dir) : undefined}
 				onMove={onReorderItem && onMoveItem ? (dir) => onMoveItem?.(item, dir) : undefined}
-				card={{
+				card={supportView && !itemRef ? undefined : {
 					starred,
-					onToggleStar: () => starredStore.toggle(wsSlug, item.id),
+					onToggleStar: supportView ? undefined : () => starredStore.toggle(wsSlug, item.id),
 					onCopyRef: itemRef ? () => void writeRef() : undefined,
 				}}
 			/>
 		{:else}
-		<!-- A toggle (TASK-2240, audit C111): one name, the state in aria-pressed,
-		     and the title so a list of cards does not read "Star, Star, Star". -->
-		<button
-			type="button"
-			class="star-btn"
-			class:starred
-			onclick={toggleStar}
-			title={starred ? 'Unstar' : 'Star'}
-			aria-label={`Star ${item.title}`}
-			aria-pressed={starred}
-		>
-			<span aria-hidden="true">{starred ? '★' : '☆'}</span>
-		</button>
+			{#if !supportView}
+				<!-- A toggle (TASK-2240, audit C111): one name, the state in aria-pressed,
+				     and the title so a list of cards does not read "Star, Star, Star". -->
+				<button
+					type="button"
+					class="star-btn"
+					class:starred
+					onclick={toggleStar}
+					title={starred ? 'Unstar' : 'Star'}
+					aria-label={`Star ${item.title}`}
+					aria-pressed={starred}
+				>
+					<span aria-hidden="true">{starred ? '★' : '☆'}</span>
+				</button>
+			{/if}
 		{#if onReorderItem}
 			<ItemActionsMenu
 				{item}

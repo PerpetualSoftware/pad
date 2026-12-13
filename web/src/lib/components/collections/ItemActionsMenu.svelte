@@ -68,7 +68,7 @@
 		 */
 		card?: {
 			starred: boolean;
-			onToggleStar: () => void;
+			onToggleStar?: () => void;
 			/** Absent when the item has no ref to copy. */
 			onCopyRef?: () => void;
 		};
@@ -161,9 +161,12 @@
 			ariaLabel={menuLabel}
 		>
 			{#if card}
-				<MenuItem icon={card.starred ? '★' : '☆'} onclick={() => cardPick(card.onToggleStar)}>
-					{card.starred ? 'Unstar' : 'Star'}
-				</MenuItem>
+				{#if card.onToggleStar}
+					{@const toggle = card.onToggleStar}
+					<MenuItem icon={card.starred ? '★' : '☆'} onclick={() => cardPick(toggle)}>
+						{card.starred ? 'Unstar' : 'Star'}
+					</MenuItem>
+				{/if}
 				{#if card.onCopyRef}
 					{@const copy = card.onCopyRef}
 					<MenuItem icon="⧉" onclick={() => cardPick(copy)}>Copy item ID</MenuItem>
