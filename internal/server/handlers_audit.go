@@ -76,6 +76,7 @@ func (s *Server) handleAuditLog(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	scrubAdminActivities(activities)
 
 	writeJSON(w, http.StatusOK, activities)
 }

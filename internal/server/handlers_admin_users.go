@@ -291,6 +291,7 @@ func (s *Server) handleAdminGetUserActivity(w http.ResponseWriter, r *http.Reque
 	if hasMore {
 		activities = activities[:limit]
 	}
+	scrubAdminActivities(activities)
 
 	resp := map[string]interface{}{
 		"events": activities,
