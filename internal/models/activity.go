@@ -75,8 +75,12 @@ const (
 	// names the action and the resulting state.
 	ActionAppInstallLifecycle = "app_install_lifecycle"
 	// ActionEmailVerifiedByAdmin is logged when an admin force-verifies a
-	// user's email from the admin console (DR-7). PLAN-1933 / TASK-1936.
+	// user's email from the admin console on self-hosted instances (DR-7).
 	ActionEmailVerifiedByAdmin = "email_verified_by_admin"
+	// ActionEmailVerificationResentByAdmin is logged on Cloud when an admin
+	// triggers verify-email for an unverified user, resending the link instead
+	// of marking the address verified.
+	ActionEmailVerificationResentByAdmin = "email_verification_resent_by_admin"
 	// ActionSessionIPChanged is logged when a session presents a different
 	// client IP than the one recorded at creation. We don't strict-check IP
 	// by default (that breaks legitimate geo shifts — VPN toggle, mobile

@@ -621,7 +621,14 @@ func (s *Server) handleAdminResetPassword(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// No email: generate a temporary password
+	// On Cloud, never return a temporary password to an admin when email is not
+	// configured: refuse with 409, leave credentials and sessions untouched.
+	if s.cloudMode {
+		writeError(w, http.StatusConflict, "email_not_configured", "Email is not configured, so a reset link cannot be sent.")
+		return
+	}
+
+	// No email (self-hosted): generate a temporary password
 	tempPassword, err := generateTempPassword()
 	if err != nil {
 		writeInternalError(w, err)
@@ -773,6 +780,27 @@ func (s *Server) handleAdminVerifyEmail(w http.ResponseWriter, r *http.Request) 
 	}
 	if user.IsEmailVerified() {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "User email is already verified"})
+		return
+	}
+
+	// On Cloud, an admin must never mark an address verified directly: resend
+	// the verification email through the same path as handleResendVerification.
+	if s.cloudMode {
+		if !s.emailConfigured() {
+			writeError(w, http.StatusConflict, "email_not_configured", "Email is not configured, so a verification email cannot be sent.")
+			return
+		}
+		if err := s.resendVerificationEmail(user); err != nil {
+			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to send verification email")
+			return
+		}
+		s.logAuditEvent(models.ActionEmailVerificationResentByAdmin, r, auditMeta(map[string]string{
+			"target_user_id": userID,
+		}))
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok":      true,
+			"message": "Verification email sent",
+		})
 		return
 	}
 

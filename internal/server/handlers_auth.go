@@ -890,14 +890,11 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create user. Only the cloud self-serve branch starts UNVERIFIED (DR-3);
-	// admin-created and invited signups inherit the verified default.
-	// BUG-3348: an invitation code does not prove the address — the inviter
-	// is handed the same code in the invite response. Where the instance can
-	// prove an address (cloud with a deliverable verification email), an
-	// invited signup starts unverified and confirms by the emailed link, like
-	// self-serve. Elsewhere every account is verified, as before.
-	needsVerification := selfServe || (invitation != nil && s.cloudMode && s.emailConfigured())
+	// Create user. On Cloud, self-serve, admin-created, and invited signups
+	// (when email is configured) start unverified and confirm by the emailed
+	// link so an admin cannot mint a verified address on Cloud. On self-hosted,
+	// accounts inherit the verified default.
+	needsVerification := selfServe || (s.cloudMode && adminCreated) || (invitation != nil && s.cloudMode && s.emailConfigured())
 
 	user, err := s.store.CreateUser(models.UserCreate{
 		Email:      input.Email,
@@ -952,9 +949,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	// a later send, stranding an unverified account with no link. A rollback
 	// further down can leave an already-sent link pointing at a deleted
 	// account, which is inert.
-	if needsVerification {
-		vtoken, verr := s.store.CreateEmailVerification(user.ID)
-		if verr != nil {
+	if needsVerification && s.emailConfigured() {
+		if verr := s.resendVerificationEmail(user); verr != nil {
 			slog.Error("failed to create email verification token; rolling back signup", "error", verr, "user_id", user.ID)
 			if derr := s.rollbackSignup(user.ID); derr != nil {
 				slog.Error("failed to roll back user after verification-token error", "error", derr, "user_id", user.ID)
@@ -962,13 +958,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			writeStoreErrorR(w, r, verr, http.StatusInternalServerError, "internal_error", "Failed to start email verification")
 			return
 		}
-		verifyURL := s.baseURL + "/verify-email/" + vtoken
-		toEmail, toName := user.Email, user.Name
-		s.goAsync(func() {
-			if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
-				slog.Error("failed to send verification email", "error", err)
-			}
-		})
 	}
 
 	// If registering via invitation, automatically add the user to the
@@ -2305,6 +2294,24 @@ func (s *Server) handleClaimByVerification(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// resendVerificationEmail mints a fresh email-verification token (burning any
+// prior unused token for user) and dispatches the verification link via email.
+// Callers must verify s.emailConfigured() before calling.
+func (s *Server) resendVerificationEmail(user *models.User) error {
+	vtoken, err := s.store.CreateEmailVerification(user.ID)
+	if err != nil {
+		return err
+	}
+	verifyURL := s.baseURL + "/verify-email/" + vtoken
+	toEmail, toName := user.Email, user.Name
+	s.goAsync(func() {
+		if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
+			slog.Error("failed to send verification email", "error", err)
+		}
+	})
+	return nil
+}
+
 // handleResendVerification re-sends an email-verification link for an
 // UNVERIFIED account (PLAN-1933 DR-5).
 //
@@ -2349,16 +2356,8 @@ func (s *Server) handleResendVerification(w http.ResponseWriter, r *http.Request
 	// is cloud-only; the emailConfigured() guard ensures we never mint a token
 	// whose link we can't send.
 	if s.emailConfigured() {
-		if vtoken, verr := s.store.CreateEmailVerification(user.ID); verr != nil {
+		if verr := s.resendVerificationEmail(user); verr != nil {
 			slog.Error("failed to create verification token on resend", "error", verr, "user_id", user.ID)
-		} else {
-			verifyURL := s.baseURL + "/verify-email/" + vtoken
-			toEmail, toName := user.Email, user.Name
-			s.goAsync(func() {
-				if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
-					slog.Error("failed to send verification email on resend", "error", err)
-				}
-			})
 		}
 	}
 
