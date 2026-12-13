@@ -60,6 +60,16 @@ export function canPersistScroll(key: string): boolean {
 	return !admin || (!!confirmed && key.startsWith(`pad-last-scroll-${confirmed}-/`));
 }
 
+// Page preferences name the workspace, and some name its collections and
+// fields. Every writer of one of these keys asks canPersistWorkspace first.
+// Keep this list in step with them: it removes what an earlier visit stored.
+function workspaceStorageKey(key: string, ws: string): boolean {
+	return [`pad-last-scroll-${ws}-/`, `pad-view:${ws}:`, `pad-sort:${ws}:`, `pad-sort-reversed:${ws}:`,
+		`pad-calendar:${ws}:`, `pad-default-view:${ws}:`, `pad:dashboard-expanded:${ws}:`].some((prefix) => key.startsWith(prefix))
+		|| [`pad-last-route-${ws}`, `pad-tag-view-${ws}`, `pad-tag-completed-${ws}`,
+			`pad-onboarding-dismissed-${ws}`, `pad-connect-banner-dismissed-${ws}`].includes(key);
+}
+
 export function preventWorkspacePersistence(ws: string, state: 'support' | 'closed'): void {
 	if (!admin) return;
 	privateWorkspaces.set(ws, state);
@@ -70,9 +80,8 @@ export function preventWorkspacePersistence(ws: string, state: 'support' | 'clos
 	try {
 		for (let i = localStorage.length - 1; i >= 0; i--) {
 			const key = localStorage.key(i);
-			if (key?.startsWith(`pad-last-scroll-${ws}-/`)) localStorage.removeItem(key);
+			if (key && workspaceStorageKey(key, ws)) localStorage.removeItem(key);
 		}
-		localStorage.removeItem(`pad-last-route-${ws}`);
 	} catch {
 		// Storage is optional.
 	}

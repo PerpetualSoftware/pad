@@ -1635,8 +1635,8 @@ workspace IDs once at startup and skips this fallback.
 Self-hosted servers always sync recent items across devices. On Pad Cloud,
 sync is off by default. An admin can enable it with
 `PATCH /api/v1/admin/settings` and `{"recent_items_sync":"true"}`. Only the
-string `"true"` enables it. The settings endpoint defaults to `"false"` even
-on self-hosted servers. The boolean `recent_items_sync` in
+string `"true"` enables it. The settings endpoint reports the value in effect,
+which on a self-hosted server is always `"true"`. The boolean `recent_items_sync` in
 `GET /api/v1/auth/session` reports what the server actually uses. When sync
 is off, the browser keeps its own history, the recent items endpoints return
 404, and the browser account export has an empty recent items list.

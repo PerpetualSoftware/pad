@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
 	import { ATTENTION_CAP, PLANS_CAP, orderAttention, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
 	import { page } from '$app/state';
@@ -280,7 +281,7 @@
 
 	function dismissOnboarding() {
 		onboardingDismissed = true;
-		if (browser) localStorage.setItem(`pad-onboarding-dismissed-${wsSlug}`, 'true');
+		if (browser && canPersistWorkspace(wsSlug)) localStorage.setItem(`pad-onboarding-dismissed-${wsSlug}`, 'true');
 	}
 
 	function showOnboarding() {

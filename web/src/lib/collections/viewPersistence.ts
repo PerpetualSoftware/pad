@@ -14,6 +14,7 @@
 // the old unscoped key once and copies it, so nobody's preference resets on
 // upgrade; the old key is left in place for the other workspaces' first read.
 
+import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 import { SORT_OPTIONS, type SortMode } from './itemSort';
 
 export type ViewMode = 'list' | 'board' | 'table' | 'calendar';
@@ -55,7 +56,8 @@ function read(key: string): string | null {
 	}
 }
 
-function write(key: string, value: string): void {
+function write(ws: string, key: string, value: string): void {
+	if (!canPersistWorkspace(ws)) return;
 	try {
 		localStorage.setItem(key, value);
 	} catch {
@@ -64,6 +66,7 @@ function write(key: string, value: string): void {
 }
 
 function readScoped<T extends string>(
+	ws: string,
 	scoped: string,
 	legacy: string,
 	valid: (v: unknown) => v is T
@@ -72,26 +75,26 @@ function readScoped<T extends string>(
 	if (valid(own)) return own;
 	const old = read(legacy);
 	if (valid(old)) {
-		write(scoped, old);
+		write(ws, scoped, old);
 		return old;
 	}
 	return null;
 }
 
 export function loadViewMode(ws: string, coll: string, fallback: ViewMode): ViewMode {
-	return readScoped(viewModeKey(ws, coll), legacyViewModeKey(coll), isViewMode) ?? fallback;
+	return readScoped(ws, viewModeKey(ws, coll), legacyViewModeKey(coll), isViewMode) ?? fallback;
 }
 
 export function storeViewMode(ws: string, coll: string, mode: ViewMode): void {
-	write(viewModeKey(ws, coll), mode);
+	write(ws, viewModeKey(ws, coll), mode);
 }
 
 export function loadSortMode(ws: string, coll: string): SortMode {
-	return readScoped(sortModeKey(ws, coll), legacySortModeKey(coll), isSortMode) ?? 'manual';
+	return readScoped(ws, sortModeKey(ws, coll), legacySortModeKey(coll), isSortMode) ?? 'manual';
 }
 
 export function storeSortMode(ws: string, coll: string, mode: SortMode): void {
-	write(sortModeKey(ws, coll), mode);
+	write(ws, sortModeKey(ws, coll), mode);
 }
 
 export interface CalendarConfig { date_field?: string; end_field?: string }
@@ -102,7 +105,7 @@ export function loadCalendarConfig(ws: string, coll: string): CalendarConfig {
  } catch { return {}; }
 }
 export function storeCalendarConfig(ws: string, coll: string, config: CalendarConfig): void {
- write(`pad-calendar:${ws}:${coll}`, JSON.stringify(config));
+ write(ws, `pad-calendar:${ws}:${coll}`, JSON.stringify(config));
 }
 
 export function sortReversedKey(ws: string, coll: string): string {
@@ -115,7 +118,7 @@ export function loadSortReversed(ws: string, coll: string): boolean {
 
 export function storeSortReversed(ws: string, coll: string, reversed: boolean): void {
 	if (reversed) {
-		write(sortReversedKey(ws, coll), '1');
+		write(ws, sortReversedKey(ws, coll), '1');
 	} else {
 		try {
 			localStorage.removeItem(sortReversedKey(ws, coll));

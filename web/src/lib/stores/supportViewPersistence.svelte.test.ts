@@ -10,6 +10,9 @@ import { localIndex } from './localIndex.svelte';
 import { hydrate, persistDelta, wipe } from './localIndexPersistence';
 import { recentItems, recentItemsKey } from './recentItems.svelte';
 import { workspaceStore } from './workspace.svelte';
+import { canPersistWorkspace, workspaceClosed } from './workspacePersistence';
+import { loadViewMode, storeCalendarConfig, storeSortMode, storeSortReversed, storeViewMode } from '$lib/collections/viewPersistence';
+import { saveExpanded } from '$lib/dashboard/caps';
 
 const now = '2026-01-01T00:00:00Z';
 const workspace: Workspace = {
@@ -177,6 +180,69 @@ describe('support view browser storage', () => {
 		localIndex.markUnreachable(ws, 'returning');
 		for (let i = 0; i < 3; i++) await localIndex.bootstrap(ws, { userId: 'returning' });
 		expect(api.items.listIndex).toHaveBeenCalledTimes(1);
+	});
+
+	it('loads collections again when an admin returns to a support workspace by its address', async () => {
+		const me = await signInAs('back');
+		vi.stubGlobal('EventSource', FakeSource);
+		vi.spyOn(api.workspaces, 'get').mockResolvedValue(workspace);
+		await workspaceStore.setCurrent(ws);
+		sseService.connect(ws);
+		await loadWorkspace();
+		sseService.disconnect();
+		expect(collectionStore.collectionsAreFreshFor(ws)).toBe(false);
+		// The layout asks for both at once. Membership answers last.
+		let resolve!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const selection = workspaceStore.setCurrent(ws);
+		const loading = collectionStore.loadCollections(ws);
+		await new Promise((done) => setTimeout(done, 20));
+		resolve(support);
+		await Promise.all([selection, loading]);
+		expect(collectionStore.collectionsAreFreshFor(ws)).toBe(true);
+		expect(canPersistWorkspace(ws)).toBe(false);
+	});
+
+	it('keeps a refused workspace closed when it is selected again', async () => {
+		await signInAs('refused');
+		localIndex.markUnreachable(ws, 'refused');
+		await workspaceStore.setCurrent(workspace);
+		expect(workspaceClosed(ws)).toBe(true);
+	});
+
+	function rememberPreferences(slug: string) {
+		storeViewMode(slug, 'secret', 'board');
+		storeSortMode(slug, 'secret', 'title');
+		storeSortReversed(slug, 'secret', true);
+		storeCalendarConfig(slug, 'secret', { date_field: 'private_date' });
+		saveExpanded(slug, 'plans', true);
+	}
+	const keysNaming = (slug: string) => Object.keys(localStorage).filter((k) => k.includes(slug));
+
+	it('stores no page preferences from a support view and drops earlier ones', async () => {
+		await signInAs('prefs');
+		// Left by a version that stored them, next to another workspace's.
+		for (const key of [`pad-view:${ws}:secret`, `pad-default-view:${ws}:secret`, `pad-tag-view-${ws}`,
+			`pad-tag-completed-${ws}`, `pad:dashboard-expanded:${ws}:plans`, 'pad-view:keep:tasks']) {
+			localStorage.setItem(key, 'board');
+		}
+		localStorage.setItem('pad-view-secret', 'board');
+		await workspaceStore.setCurrent(workspace);
+		expect(keysNaming(ws)).toEqual([]);
+		expect(localStorage.getItem('pad-view:keep:tasks')).toBe('board');
+		rememberPreferences(ws);
+		// Reading falls back to the older key without copying it under this workspace.
+		expect(loadViewMode(ws, 'secret', 'list')).toBe('board');
+		expect(keysNaming(ws)).toEqual([]);
+	});
+
+	it('still stores page preferences for an admin who is a member', async () => {
+		const me = await signInAs('member-prefs');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		rememberPreferences(ws);
+		expect(keysNaming(ws)).toHaveLength(5);
+		for (const key of keysNaming(ws)) localStorage.removeItem(key);
 	});
 
 	it('discards a support view at expiry even while disconnected', async () => {

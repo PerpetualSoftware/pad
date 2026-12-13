@@ -3,6 +3,7 @@
  import CalendarFieldPicker from '$lib/components/calendar/CalendarFieldPicker.svelte';
  import { calendarFilters, type CalendarConfig } from '$lib/calendar/monthGrid';
  import { loadCalendarConfig, storeCalendarConfig } from '$lib/collections/viewPersistence';
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { isRelationType } from '$lib/items/relationFieldTypes';
 	import { ownValue } from '$lib/utils/ownValue';
 	import { page, navigating } from '$app/state';
@@ -3867,8 +3868,9 @@
 
 	function writeDefaultViewId(ws: string, coll: string, id: string | null) {
 		try {
-			if (id) localStorage.setItem(defaultViewKey(ws, coll), id);
-			else localStorage.removeItem(defaultViewKey(ws, coll));
+			if (id) {
+				if (canPersistWorkspace(ws)) localStorage.setItem(defaultViewKey(ws, coll), id);
+			} else localStorage.removeItem(defaultViewKey(ws, coll));
 		} catch {
 			// Storage unavailable (private mode, quota) — degrade
 			// silently. The default stays in-session.
