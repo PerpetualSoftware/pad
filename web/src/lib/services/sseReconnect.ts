@@ -9,6 +9,8 @@
 // "reconnecting". sse.svelte.ts therefore owns the reconnect, and this module
 // is the policy it follows.
 
+import { isWorkspaceNotFoundBody } from '$lib/api/client';
+
 /** First step of the ladder, matching the CLI monitor's padddBackoffBase. */
 export const RECONNECT_BASE_MS = 5_000;
 /** Ceiling of the ladder, matching the CLI monitor's padddBackoffCap. */
@@ -51,11 +53,8 @@ export function parseRetryAfterMs(value: string | null, now: number = Date.now()
 }
 
 /**
- * What a refusal probe learned. `unauthorized` is a 401 or 403: an expired
- * session or a lost membership, which refuses the stream exactly as a limit
- * does and must NOT be retried (before the owned reconnect such a tab simply
- * stayed closed). Anything else is `retry`, with the Retry-After to honour if
- * the server gave one.
+ * A 401, a 403 or a workspace-scoped 404 means access ended. Other
+ * responses can be retried, honoring Retry-After when supplied.
  */
 export type RefusalProbe = { kind: 'unauthorized' } | { kind: 'retry'; retryAfterMs: number | null };
 
@@ -65,8 +64,8 @@ export type RefusalProbe = { kind: 'unauthorized' } | { kind: 'retry'; retryAfte
  *
  * Called ONLY after a refusal (the source went CLOSED at onerror), never for a
  * dropped stream, so it costs one extra request on a path that is already rare.
- * The body is aborted as soon as the headers arrive: a 200 here is a live SSE
- * stream holding an admission slot, and nothing should read it.
+ * Only a 404 needs a body check. Abort every other response immediately
+ * because a 200 here is a live SSE stream holding an admission slot.
  *
  * A failed probe (network error) is a retry with no floor, and the ladder
  * alone decides: it says nothing about the credential.
@@ -93,7 +92,8 @@ export async function probeRefusal(
 			credentials: 'same-origin',
 			signal: controller.signal
 		});
-		if (res.status === 401 || res.status === 403) {
+		if (res.status === 401 || res.status === 403 ||
+			(res.status === 404 && isWorkspaceNotFoundBody(await res.json()))) {
 			return { kind: 'unauthorized' };
 		}
 		if (res.status === 429 || res.status === 503) {

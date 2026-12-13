@@ -1498,12 +1498,8 @@ export interface AuthSession {
 	// recent_items_sync gates server-side /me/recent-items syncing.
 	// Absent on older servers — treat absent as false.
 	recent_items_sync?: boolean;
-	// email_verified is false ONLY for a Pad Cloud self-serve signup that
-	// hasn't confirmed its email yet (PLAN-1933 DR-3). OAuth / invited /
-	// admin-created / pre-existing accounts are verified, and self-hosted
-	// instances never emit an unverified user. Absent on older servers —
-	// authStore.emailVerified treats absent as TRUE so the verification
-	// banner never shows on self-host or before the field lands.
+	// Cloud accounts can start unverified, including admin-created accounts.
+	// Older servers omit email_verified.
 	user?: { id: string; email: string; username: string; name: string; role: string; plan?: string; email_verified?: boolean; timezone?: string | null; chat_enabled?: boolean; touch_edit_button?: boolean; day_start?: string | null };
 }
 

@@ -1,3 +1,5 @@
+import { authStore } from '$lib/stores/auth.svelte';
+import { localIndex } from '$lib/stores/localIndex.svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { probeRefusal, reconnectDelayMs } from './sseReconnect';
 import { syncRequiredSpreadDelayMs } from './syncSpread';
@@ -277,6 +279,7 @@ function createSSEService() {
 
 	function dispatchSyncRequired() {
 		needsSync = true;
+		void localIndex.recheckSupportView(currentWorkspace);
 		// An immediate dispatch SUBSUMES a spread one still pending: every
 		// consumer answers by issuing a fresh request, and a request issued
 		// now postdates the signal the timer is holding, so it covers it.
@@ -336,6 +339,11 @@ function createSSEService() {
 		return typeof navigator !== 'undefined' && 'locks' in navigator;
 	}
 
+	function handleUnauthorized(ws: string) {
+		status = 'unauthorized';
+		if (authStore.user?.role === 'admin') localIndex.markUnreachable(ws, authStore.userId);
+	}
+
 	function openBroadcastChannel(workspaceSlug: string) {
 		if (typeof BroadcastChannel === 'undefined') return;
 		// BroadcastChannel is only safe when paired with leader
@@ -364,7 +372,8 @@ function createSSEService() {
 				// Mirror the leader's connection status so peer-tab UI
 				// indicators don't show "disconnected" while the
 				// leader is happily streaming.
-				status = env.status;
+				if (env.status === 'unauthorized') handleUnauthorized(workspaceSlug);
+				else status = env.status;
 			} else if (env.type === 'status_request') {
 				// A tab just joined and asked for the current status.
 				// Only the leader holds the authoritative EventSource
@@ -473,14 +482,14 @@ function createSSEService() {
 					arm(probe.retryAfterMs);
 					return;
 				}
-				// 401 / 403: the same end state the server's own `unauthorized`
+				// Access refused: the same end state the server's own `unauthorized`
 				// event produces (see its listener), and for the same reason:
 				// retrying a dead credential forever, while saying
 				// "reconnecting", is the tight loop that listener exists to
 				// stop. Stale answers are dropped like arm()'s.
 				if (generation !== reconnectGeneration || currentWorkspace !== workspaceSlug || eventSource !== null) return;
 				reconnectPending = false;
-				status = 'unauthorized';
+				handleUnauthorized(workspaceSlug);
 				broadcast({ type: 'status', status: 'unauthorized' });
 				releaseSlot(); // BUG-3320: no stream will follow, so free the seat
 				currentWorkspace = '';
@@ -635,7 +644,7 @@ function createSSEService() {
 			// navigation. Guard first; then close OUR OWN source, which the
 			// guard has just proven is the live one.
 			if (source !== eventSource) return;
-			status = 'unauthorized';
+			handleUnauthorized(workspaceSlug);
 			broadcast({ type: 'status', status: 'unauthorized' });
 			source.close();
 			eventSource = null;
@@ -796,9 +805,10 @@ function createSSEService() {
 			}
 		}
 
-		// Different workspace or closed connection — tear down first.
-		if (eventSource || bc) {
-			disconnect();
+		// During backoff the old workspace still owns its retry and
+		// support data even if it has no live source or channel.
+		if (currentWorkspace || eventSource || bc) {
+			disconnect(currentWorkspace !== workspaceSlug);
 		}
 
 		currentWorkspace = workspaceSlug;
@@ -818,7 +828,8 @@ function createSSEService() {
 		requestLeader(workspaceSlug);
 	}
 
-	function disconnect() {
+	function disconnect(leaving = true) {
+		if (leaving && currentWorkspace) localIndex.leaveSupportView(currentWorkspace);
 		// A scheduled reconnect belongs to the connection being torn down.
 		clearReconnect();
 		stopWatchdog();
@@ -867,7 +878,7 @@ function createSSEService() {
 	function reconnect() {
 		const ws = currentWorkspace;
 		if (ws) {
-			disconnect();
+			disconnect(false);
 			connect(ws);
 		}
 	}

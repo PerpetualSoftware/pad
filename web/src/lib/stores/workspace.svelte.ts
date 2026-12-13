@@ -5,6 +5,8 @@ import { createKeyedSingleFlight } from './singleFlight';
 // Identity, for the membership answer cache below. `auth.svelte.ts` does not
 // import this module, so this direction adds no cycle.
 import { authStore } from './auth.svelte';
+import { localIndex } from './localIndex.svelte';
+import { beginMembership, finishMembership, pendingMembership } from './workspacePersistence';
 import { untrack } from 'svelte';
 
 let workspaces = $state<Workspace[]>([]);
@@ -175,6 +177,9 @@ function settleIfCurrent(
 		current = null;
 		return;
 	}
+	if (m?.support_view) localIndex.startSupportView(slug, userId, m.support_view.expires_at);
+	else if (m && pendingMembership(slug)) localIndex.leaveSupportView(slug);
+	finishMembership(slug, !!m && !m.support_view && !localIndex.isUnreachable(slug, userId));
 	settleMembership(userId, slug, m);
 }
 
@@ -474,6 +479,7 @@ export const workspaceStore = {
 		// so this call records under the identity that ISSUED it rather than
 		// whoever happens to be signed in when its `/me` comes back.
 		const callUser = currentUserId();
+		beginMembership(entrySlug);
 		const entryKey = membershipKey(callUser, entrySlug);
 		if (answeredMembership.has(entryKey)) {
 			// Re-settling the same answer, so this goes through the one settle
@@ -556,11 +562,13 @@ export const workspaceStore = {
 		const refreshSeq = ++membershipRefreshSeq;
 		const callUser = currentUserId();
 		const slug = active.slug;
+		beginMembership(slug);
 		try {
 			const m = await api.workspaces.me(slug);
 			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) return;
 			settleIfCurrent(seq, callUser, slug, m);
 		} catch {
+			if (seq === membershipSeq && refreshSeq === membershipRefreshSeq) finishMembership(slug, false);
 			// Best-effort refresh on an out-of-band hint: keep the existing
 			// membership on transient errors instead of clearing access.
 		}
@@ -655,6 +663,7 @@ export const workspaceStore = {
 		currentMembership = null;
 		membershipKnown = false;
 		current = ws;
+		beginMembership(ws.slug);
 		// New workspace — refresh membership for the just-created context.
 		try {
 			const m = await api.workspaces.me(ws.slug);

@@ -1,4 +1,5 @@
 import { api, type AuthSession } from '$lib/api/client';
+import { setPersistenceAdmin } from './workspacePersistence';
 
 let session = $state<AuthSession | null>(null);
 let loading = $state(false);
@@ -126,6 +127,7 @@ let identityEstablished = false;
 let identityEpoch = $state(0);
 
 function notifyIdentityChange() {
+	setPersistenceAdmin(session?.user?.role === 'admin' ? session.user.id : '');
 	const id = session?.user?.id ?? '';
 	if (!identityEstablished) {
 		identityEstablished = true;
@@ -221,13 +223,8 @@ export const authStore = {
 	// it only to signed-in callers; absent means off (TASK-3940).
 	get pushAvailable() { return session?.push_available ?? false; },
 	get emailConfigured() { return session?.email_configured ?? true; },
-	// emailVerified is false ONLY for a Pad Cloud self-serve signup that hasn't
-	// confirmed its email yet (PLAN-1933 DR-3 / TASK-1940). Defaults to TRUE
-	// when the field is absent — older servers, self-hosted instances (which
-	// never mint unverified users), OAuth/invited/admin-created accounts, and
-	// the pre-load window. This default is load-bearing: the verification
-	// banner gates on `!emailVerified`, so a missing field or self-host must
-	// NEVER surface it. Mirrors the `emailConfigured ?? true` pattern.
+	// Cloud accounts, including those created by admins, may need to
+	// confirm their address. Older servers omit the field.
 	get emailVerified() { return session?.user?.email_verified ?? true; },
 	get loading() { return loading; },
 

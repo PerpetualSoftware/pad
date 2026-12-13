@@ -41,6 +41,7 @@
 import { api } from '$lib/api/client';
 import { authStore } from '$lib/stores/auth.svelte';
 import { onWorkspaceWrite } from '$lib/api/workspaceWrites';
+import { canPersistWorkspace, isPrivateWorkspace, pendingMembership, workspaceClosed } from './workspacePersistence';
 import type { RecentItemRow } from '$lib/types';
 
 export const RECENT_ITEMS_PREFIX = 'pad-recent-items:';
@@ -263,6 +264,9 @@ const syncUserId = (): string => (authStore.session?.recent_items_sync === true 
 class RecentItemsStore {
 	// Replaced, never mutated in place, so a snapshot of it stays as it was.
 	#blob = $state.raw<Blob>(emptyBlob());
+	// Never part of the shared blob, even when a sync or another workspace
+	// writes while this view is open.
+	#temporary = $state.raw<RecentItem[]>([]);
 	/**
 	 * The user the in-memory list belongs to; null before the first sync.
 	 * Reactive: a list read before the first sync reads storage directly,
@@ -305,6 +309,7 @@ class RecentItemsStore {
 		const userId = currentUserId();
 		if (this.#owner === userId) return;
 		this.#owner = userId;
+		this.#temporary = [];
 		this.#memoryOnly = false;
 		this.#blob = (userId ? readStored(userId) : null) ?? emptyBlob();
 	}
@@ -334,7 +339,14 @@ class RecentItemsStore {
 
 	/** The blob for the signed-in user, without writing state (safe in a template). */
 	#view(): Blob {
-		return this.#owner === currentUserId() ? this.#blob : this.#current();
+		return this.#withTemporary(this.#owner === currentUserId() ? this.#blob : this.#current());
+	}
+
+	#withTemporary(blob: Blob): Blob {
+		if (!this.#temporary.length || this.#owner !== currentUserId()) return blob;
+		const ids = new Set(this.#temporary.map((e) => e.item_id));
+		const items = [...this.#temporary, ...blob.items.filter((e) => !ids.has(e.item_id))];
+		return { ...blob, items: items.sort((a, b) => b.viewed_at - a.viewed_at).slice(0, RECENT_ITEMS_CAP) };
 	}
 
 	/** Recently viewed items, newest first. */
@@ -344,12 +356,38 @@ class RecentItemsStore {
 
 	/** The list as it is now, another tab's entries included. Never changes after. */
 	snapshot(): RecentSnapshot {
-		return snapshotOf(this.#current());
+		return snapshotOf(this.#withTemporary(this.#current()));
+	}
+
+	forgetWorkspace(ws: string, ended: boolean): void {
+		this.#sync();
+		if (ended) this.#temporary = this.#temporary.filter((e) => e.ws !== ws);
+		const base = this.#current();
+		const items = base.items.filter((e) => e.ws !== ws);
+		if (items.length === base.items.length && !(ws in base.writes)) {
+			this.#blob = base;
+			return;
+		}
+		const writes = { ...base.writes };
+		delete writes[ws];
+		this.#mutate(() => ({ items, writes }));
 	}
 
 	recordView(input: RecentItemInput): void {
-		if (!input.item_id) return;
+		if (!input.item_id || workspaceClosed(input.ws)) return;
 		const entry: RecentItem = { ...input, viewed_at: input.viewed_at ?? Date.now() };
+		if (!canPersistWorkspace(input.ws)) {
+			this.#sync();
+			this.#temporary = [entry, ...this.#temporary.filter((e) => e.item_id !== entry.item_id)].slice(0, RECENT_ITEMS_CAP);
+			// A member's first view may have beaten /me. Only promote it
+			// if it is still here when that request settles.
+			void pendingMembership(input.ws)?.then((allowed) => {
+				if (!allowed || !canPersistWorkspace(input.ws) || !this.#temporary.includes(entry)) return;
+				this.#temporary = this.#temporary.filter((e) => e !== entry);
+				this.recordView(entry);
+			});
+			return;
+		}
 		this.#mutate(({ items }) => {
 			const newest = items[0];
 			if (
@@ -367,7 +405,7 @@ class RecentItemsStore {
 	}
 
 	recordWrite(wsSlug: string, at: number = Date.now()): void {
-		if (!wsSlug) return;
+		if (!wsSlug || !canPersistWorkspace(wsSlug)) return;
 		this.#mutate(({ writes }) => ({ writes: { ...writes, [wsSlug]: at } }));
 	}
 
@@ -405,6 +443,7 @@ class RecentItemsStore {
 	 * rejects when it does not. Views made after the call are kept.
 	 */
 	async clear(): Promise<void> {
+		this.#temporary = [];
 		const userId = syncUserId();
 		if (!userId) {
 			clearTimeout(this.#timer);
@@ -494,8 +533,10 @@ class RecentItemsStore {
 						userId,
 					)
 				: await api.recentItems.list(userId);
-			rows = answer.items;
-			if (!Array.isArray(rows)) throw new Error('not a list');
+			// A request started before support entry or a refusal can still
+			// carry titles that have since been removed from this browser.
+			if (!Array.isArray(answer.items)) throw new Error('not a list');
+			rows = answer.items.filter((row) => !isPrivateWorkspace(row?.workspace?.slug));
 		} catch (err) {
 			if (!sameUser()) return false;
 			if (pending.length && REFUSED.has((err as { code?: string } | null)?.code ?? '')) {
@@ -513,6 +554,9 @@ class RecentItemsStore {
 		if (!sameUser()) return false;
 		const now = Date.now();
 		this.#refreshedAt = now;
+		// No stored views changed. In particular, opening the palette in
+		// a support view must not create an empty storage key.
+		if (authStore.user?.role === 'admin' && !rows.length && !this.#current().items.length) return true;
 		this.#mutate((blob) => {
 			// The list was cleared while this request ran: the answer may be the
 			// old one. A clear time in the future is a clock that moved back.

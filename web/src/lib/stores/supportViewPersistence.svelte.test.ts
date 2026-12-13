@@ -1,0 +1,257 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from '$app/state';
+import { api } from '$lib/api/client';
+import { sseService } from '$lib/services/sse.svelte';
+import type { ItemIndexRow, Workspace, WorkspaceMembership } from '$lib/types';
+import { authStore } from './auth.svelte';
+import { collectionStore } from './collections.svelte';
+import { localIndex } from './localIndex.svelte';
+import { hydrate, persistDelta, wipe } from './localIndexPersistence';
+import { recentItems, recentItemsKey } from './recentItems.svelte';
+import { workspaceStore } from './workspace.svelte';
+
+const now = '2026-01-01T00:00:00Z';
+const workspace: Workspace = {
+	id: 'ws-id', name: 'Customer', slug: 'customer', description: '', settings: '{}',
+	sort_order: 0, created_at: now, updated_at: now,
+};
+const ws = workspace.slug;
+const row: ItemIndexRow = {
+	id: 'i1', workspace_id: workspace.id, collection_id: 'c1', collection_slug: 'tasks',
+	slug: 'task', title: 'Private item', fields: '{"status":"open"}', tags: '[]',
+	pinned: false, sort_order: 0, seq: 1, created_at: now, updated_at: now,
+	created_by: 'owner', last_modified_by: 'owner', source: 'web',
+};
+const view = {
+	ws, owner_username: 'owner', ws_name: workspace.name, item_id: row.id, ref: 'T-1',
+	title: row.title, collection_slug: 'tasks', collection_name: 'Tasks', icon: '',
+};
+const member: WorkspaceMembership = {
+	role: 'owner', collection_access: 'all', visible_collection_ids: [],
+	full_access_collection_ids: [], collection_grants: [], item_grants: [],
+};
+const support: WorkspaceMembership = {
+	...member, role: 'viewer', support_view: { expires_at: new Date(Date.now() + 3_600_000).toISOString() },
+};
+
+async function signInAs(id: string, role = 'admin') {
+	vi.spyOn(api.auth, 'session').mockResolvedValue({
+		authenticated: true, setup_required: false, auth_method: 'password', mcp_public_url: '',
+		user: { id, email: 'user@example.com', username: id, name: id, role },
+		recent_items_sync: true,
+	});
+	await authStore.load();
+	vi.spyOn(api.items, 'listIndex').mockResolvedValue({
+		items: [row], total: 1, cursor: '1', includes_unparented_metadata: false, access_epoch: 'e1',
+	});
+	vi.spyOn(api.collections, 'list').mockResolvedValue([{
+		...workspace, id: 'c1', workspace_id: workspace.id, name: 'Private collection', slug: 'tasks',
+		prefix: 'T', icon: '', schema: '{}', is_system: false, is_default: true,
+	}]);
+	return vi.spyOn(api.workspaces, 'me').mockResolvedValue(support);
+}
+
+async function loadWorkspace() {
+	await localIndex.bootstrap(ws, { userId: authStore.userId });
+	await collectionStore.loadCollections(ws);
+	expect(localIndex.size(ws)).toBe(1);
+	expect(collectionStore.collections[0].name).toBe('Private collection');
+}
+
+let source!: FakeSource;
+class FakeSource extends EventTarget {
+	static CLOSED = 2;
+	readyState = 0;
+	onerror?: () => void;
+	constructor() { super(); source = this; }
+	close() { this.readyState = FakeSource.CLOSED; }
+}
+
+describe('support view browser storage', () => {
+	afterEach(async () => {
+		sseService.disconnect();
+		delete page.params.workspace;
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		await wipe(authStore.userId, ws);
+		authStore.clear();
+	});
+
+	it('keeps the index, collections and views in memory and out of the upload queue', async () => {
+		await signInAs('admin');
+		const open = vi.spyOn(indexedDB, 'open');
+		const record = vi.spyOn(api.recentItems, 'record').mockResolvedValue({ items: [] });
+		vi.spyOn(api.recentItems, 'list').mockResolvedValue({ items: [] });
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		expect(recentItems.viewedAt(row.id)).not.toBeNull();
+		await recentItems.refresh();
+		expect.soft(record).not.toHaveBeenCalled();
+		expect.soft(open).not.toHaveBeenCalled();
+		expect(localStorage.getItem(recentItemsKey('admin'))).toBeNull();
+	});
+
+	it.each([support, member])('holds admin writes until a fresh $role answer', async (answer) => {
+		const me = await signInAs('late');
+		// A prior answer may still be displayed during the new request.
+		me.mockResolvedValueOnce(member);
+		await workspaceStore.setCurrent(workspace);
+		let resolve!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const open = vi.spyOn(indexedDB, 'open');
+		const selection = workspaceStore.setCurrent(workspace);
+		const loading = loadWorkspace();
+		recentItems.recordView(view);
+		expect.soft(open).not.toHaveBeenCalled();
+		expect.soft(localStorage.getItem(recentItemsKey('late'))).toBeNull();
+		resolve(answer);
+		await Promise.all([selection, loading]);
+		if (answer.support_view) {
+			expect(open).not.toHaveBeenCalled();
+			expect(localStorage.getItem(recentItemsKey('late'))).toBeNull();
+		} else {
+			await expectStored('late');
+		}
+	});
+
+	it('wipes only this account and workspace on support entry and on refusal before bootstrap', async () => {
+		const user = 'legacy';
+		for (const slug of [ws, 'gone', 'keep']) {
+			await persistDelta(user, slug, [row], '1', false, 'e1');
+		}
+		localStorage.setItem(recentItemsKey(user), JSON.stringify({
+			items: [ws, 'gone', 'keep'].map((ws) => ({ ...view, ws, item_id: ws, viewed_at: 1 })),
+			writes: { [ws]: 1, gone: 1, keep: 1 },
+		}));
+		localStorage.setItem('pad-last-scroll-customer-/owner/customer/tasks/private-item', '80');
+		localStorage.setItem('pad-last-scroll-keep-/owner/keep/tasks/ordinary', '50');
+		await signInAs(user);
+		await workspaceStore.setCurrent(workspace);
+		localIndex.markUnreachable('gone', user);
+		await vi.waitFor(async () => {
+			const names = (await indexedDB.databases()).map((d) => d.name);
+			expect(names.filter((name) => name?.startsWith('pad-local-index-legacy-')))
+				.toEqual(['pad-local-index-legacy-keep']);
+		});
+		const saved = JSON.parse(localStorage.getItem(recentItemsKey(user))!);
+		expect(saved.items).toMatchObject([{ ws: 'keep' }]);
+		expect(saved.writes).toEqual({ keep: 1 });
+		expect(localStorage.getItem('pad-last-scroll-customer-/owner/customer/tasks/private-item')).toBeNull();
+		expect(localStorage.getItem('pad-last-scroll-keep-/owner/keep/tasks/ordinary')).toBe('50');
+		await wipe(user, 'keep');
+	});
+
+	it.each(['connected', 'reconnecting'])('forgets support data when leaving a %s workspace', async (state) => {
+		await signInAs('leaving');
+		vi.stubGlobal('EventSource', FakeSource);
+		await workspaceStore.setCurrent(workspace);
+		sseService.connect(ws);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		// The layout starts loading the next workspace before switching streams.
+		const next = collectionStore.loadCollections('next');
+		if (state === 'reconnecting') {
+			source.onerror?.();
+			sseService.connect('next');
+		} else {
+			sseService.disconnect();
+		}
+		await next;
+		expect(collectionStore.collectionsAreFreshFor('next')).toBe(true);
+		expect(localIndex.size(ws)).toBe(0);
+		expect(recentItems.viewedAt(row.id)).toBeNull();
+		expect(localIndex.isUnreachable(ws, 'leaving')).toBe(false);
+	});
+
+	it('discards a support view at expiry even while disconnected', async () => {
+		const me = await signInAs('expired');
+		me.mockResolvedValueOnce({ ...support, support_view: { expires_at: new Date(Date.now() - 1000).toISOString() } });
+		await workspaceStore.setCurrent(workspace);
+		await vi.waitFor(() => expect(localIndex.isUnreachable(ws, 'expired')).toBe(true));
+	});
+
+	it('does not resurrect a purged title from an earlier history request', async () => {
+		await signInAs('sync');
+		let resolve!: (response: Awaited<ReturnType<typeof api.recentItems.list>>) => void;
+		const list = vi.spyOn(api.recentItems, 'list').mockReturnValue(new Promise((done) => { resolve = done; }));
+		const syncing = recentItems.refresh();
+		await vi.waitFor(() => expect(list).toHaveBeenCalled());
+		await workspaceStore.setCurrent(workspace);
+		resolve({ items: [{ ...view, workspace: { slug: ws, name: workspace.name, owner_username: 'owner' }, age_ms: 1 }] });
+		await syncing;
+		expect(localStorage.getItem(recentItemsKey('sync')) ?? '').not.toContain(row.title);
+	});
+
+	it('ignores a late item and collection response after access ends', async () => {
+		await signInAs('race');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		const data = collectionStore.collections;
+		let resolve!: (value: typeof data) => void;
+		const list = vi.mocked(api.collections.list).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const loading = collectionStore.loadCollections(ws);
+		await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+		localIndex.markUnreachable(ws, 'race');
+		resolve(data);
+		await loading;
+		recentItems.recordView(view);
+		expect(collectionStore.collections).toEqual([]);
+		expect(recentItems.viewedAt(row.id)).toBeNull();
+	});
+
+	it('drops the broader support view when a share keeps the stream open', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		vi.spyOn(Math, 'random').mockReturnValue(0);
+		const me = await signInAs('shared');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		me.mockResolvedValue({ ...member, role: 'guest' });
+		source.dispatchEvent(new Event('sync_required'));
+		await vi.waitFor(() => expect(localIndex.isUnreachable(ws, 'shared')).toBe(true));
+		expect(localIndex.size(ws)).toBe(0);
+	});
+
+	it.each(['unauthorized', 'refused'])('drops the support view when the stream is %s', async (reason) => {
+		vi.stubGlobal('EventSource', FakeSource);
+		vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+			error: { code: 'not_found', message: 'Workspace not found', details: { scope: 'workspace' } },
+		}, { status: 404 })));
+		await signInAs('stop');
+		const replace = vi.fn();
+		// A mounted detail page has its own item body outside the index.
+		page.params.workspace = ws;
+		vi.stubGlobal('window', { location: { replace } });
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		sseService.connect(ws);
+		if (reason === 'unauthorized') source.dispatchEvent(new Event(reason));
+		else {
+			source.close();
+			source.onerror?.();
+		}
+		await vi.waitFor(() => expect(sseService.status).toBe('unauthorized'));
+		expect(localIndex.isUnreachable(ws, 'stop')).toBe(true);
+		expect(replace).toHaveBeenCalledWith('/');
+		expect(localIndex.accessRevokedFor(ws)).toBe(true);
+		expect(localIndex.size(ws)).toBe(0);
+		expect(collectionStore.collections).toEqual([]);
+		expect(recentItems.viewedAt(row.id)).toBeNull();
+	});
+
+	async function expectStored(user: string) {
+		await vi.waitFor(async () => expect((await hydrate(user, ws)).items).toMatchObject([row]));
+		expect(localStorage.getItem(recentItemsKey(user))).toContain(row.title);
+	}
+
+	it('writes immediately for a normal member without asking for membership', async () => {
+		const me = await signInAs('regular', 'member');
+		await loadWorkspace();
+		recentItems.recordView(view);
+		await expectStored('regular');
+		expect(me).not.toHaveBeenCalled();
+	});
+});

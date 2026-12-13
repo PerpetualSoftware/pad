@@ -33,6 +33,7 @@
 // SSR-safe: every IDB call is gated on `typeof indexedDB !== 'undefined'`
 // so SvelteKit's prerender / SSR phase doesn't blow up.
 
+import { canPersistWorkspace, pendingMembership } from './workspacePersistence';
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Collection, ItemIndexRow } from '$lib/types';
 import { resolveRowWrite, type Tombstone } from './itemRowMerge';
@@ -353,6 +354,9 @@ async function open(
 	ws: string,
 ): Promise<IDBPDatabase | null> {
 	if (!isSupported()) return null;
+	const pending = pendingMembership(ws);
+	if (pending && !(await pending)) return null;
+	if (!canPersistWorkspace(ws)) return null;
 	const k = key(userId, ws);
 	const cached = dbs.get(k);
 	if (cached) return cached;
@@ -367,6 +371,11 @@ async function open(
 		// it serves both a fresh v2 create (all three stores) and a v1 → v2
 		// upgrade (only `tombstones` is missing; `items`/`meta` are retained).
 		const db = await openDB(dbName(userId, ws), IDB_FORMAT_VERSION, {
+			// Another tab may need to delete this database on support entry.
+			blocking() {
+				db.close();
+				if (dbs.get(k) === db) dbs.delete(k);
+			},
 			upgrade(db) {
 				if (!db.objectStoreNames.contains('items')) {
 					db.createObjectStore('items', { keyPath: 'id' });
@@ -379,6 +388,10 @@ async function open(
 				}
 			},
 		});
+		if (!canPersistWorkspace(ws)) {
+			db.close();
+			return null;
+		}
 		dbs.set(k, db);
 		return db;
 	} catch {

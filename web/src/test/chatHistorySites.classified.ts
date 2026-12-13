@@ -5,6 +5,7 @@
 import type { Site } from './chatHistoryScan';
 
 export const CLASSIFIED: Site[] = [
+	{ file: "lib/stores/localIndex.svelte.ts", text: "window.location.replace('/');", n: 1, kind: "not-applicable", why: "When support ends on the underlying workspace route, the whole document including Chat must unload to discard private item bodies." },
 	{ file: "routes/activate/+page.svelte", text: "await goto(result.workspace_path);", n: 1, kind: "not-applicable", why: "the /activate page is an isAuthPage in routes/+layout.svelte, rendered without ChatHost, so Chat cannot be open over it; after a claim it pushes to the claimed workspace, and Cancel pushes home." },
 	{ file: "routes/activate/+page.svelte", text: "<AgentClaimPanel lookup={request} {busy} onclaim={claim} oncancel={() => goto('/')} />", n: 1, kind: "not-applicable", why: "the /activate page is an isAuthPage in routes/+layout.svelte, rendered without ChatHost, so Chat cannot be open over it; after a claim it pushes to the claimed workspace, and Cancel pushes home." },
 	{ file: "routes/claim/[token]/+page.svelte", text: "await goto(result.workspace_path);", n: 1, kind: "not-applicable", why: "the /claim/* page is an isAuthPage in routes/+layout.svelte, rendered without ChatHost, so Chat cannot be open over it; after a claim it pushes to the claimed workspace, and Cancel pushes home." },

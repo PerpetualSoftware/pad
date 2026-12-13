@@ -1,5 +1,6 @@
 import { api } from '$lib/api/client';
 import type { Collection, Item } from '$lib/types';
+import { onWorkspaceClosed, workspaceClosed } from './workspacePersistence';
 import { authStore } from './auth.svelte';
 import { hydrateCollections, persistCollections, readDurableEpoch } from './localIndexPersistence';
 import { createKeyedSingleFlight } from './singleFlight';
@@ -198,7 +199,7 @@ export const collectionStore = {
 			// switch that resolved first) has superseded this one, so writing
 			// `collections`/`collectionsWorkspace` here would clobber the newer
 			// workspace's data with this older load.
-			if (!isLatest() || !isSameIdentity()) return;
+			if (!isLatest() || !isSameIdentity() || workspaceClosed(ws)) return;
 			collections = result;
 			// Stamp the array with its source workspace so consumers can tell
 			// it apart from a stale previous-workspace load (see
@@ -224,7 +225,7 @@ export const collectionStore = {
 				// session's item list (BUG-3005). Assigned through a local
 				// first, because `items = await ...` publishes whatever comes
 				// back before any check can run.
-				if (!isSameIdentity()) return;
+				if (!isSameIdentity() || workspaceClosed(ws)) return;
 				items = result;
 				// Partial load — the stored array no longer represents the
 				// full workspace, so invalidate the freshness stamp. A
@@ -233,7 +234,7 @@ export const collectionStore = {
 				itemsWorkspace = null;
 			} else {
 				const result = await api.items.list(ws, params);
-				if (!isSameIdentity()) return;
+				if (!isSameIdentity() || workspaceClosed(ws)) return;
 				items = result;
 				itemsWorkspace = ws;
 			}
@@ -254,7 +255,7 @@ export const collectionStore = {
 		// the caller asked on behalf of a session that has ended, and handing
 		// it the item would put it on screen for whoever is signed in now
 		// (BUG-3005). `activeItem` is left as the reset found it.
-		if (!isSameIdentity()) return null;
+		if (!isSameIdentity() || workspaceClosed(ws)) return null;
 		activeItem = result;
 		return activeItem;
 	},
@@ -284,10 +285,11 @@ export const collectionStore = {
 	},
 
 	/**
-	 * Drop everything this store holds. Exported for the identity subscription
-	 * below and for tests; there is no other caller.
+	 * Drop the previous identity's data, or the workspace being left.
+	 * A different workspace may already be loading in the same layout.
 	 */
-	clear() {
+	clear(ws?: string) {
+		if (ws && collectionsWorkspace !== ws && itemsWorkspace !== ws) return;
 		collections = [];
 		items = [];
 		itemsWorkspace = null;
@@ -297,6 +299,7 @@ export const collectionStore = {
 		// `finally` in `loadItems`). Reset here so the identity change itself
 		// owns it and no consumer is left waiting on a load that will never
 		// report finished.
+		if (ws && !collectionsFlight.inFlightFor(ws)) return;
 		loading = false;
 		// And the SINGLE-FLIGHT SLOT. Dropping the data while
 		// leaving A's promise published made this reset actively harmful: B's
@@ -307,6 +310,8 @@ export const collectionStore = {
 		collectionsFlight.invalidate();
 	},
 };
+
+onWorkspaceClosed((ws) => collectionStore.clear(ws));
 
 // Drop the previous user's collections, items and open item when the signed-in
 // user changes (BUG-3005).
