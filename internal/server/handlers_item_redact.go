@@ -41,8 +41,8 @@ func (s *Server) handleRedactItem(w http.ResponseWriter, r *http.Request) {
 	if !s.requireUnrestrictedAccess(w, r, ws, "Redaction requires unrestricted workspace access") {
 		return
 	}
-	// The web UI grants instance admins an implicit owner role in every
-	// workspace; redaction is irreversible, so it needs an owner membership.
+	// Redaction is irreversible, so it reads the owner membership itself
+	// instead of relying on the request's role alone.
 	user := currentUser(r)
 	if user == nil {
 		writeError(w, 401, "unauthorized", "Authentication required")

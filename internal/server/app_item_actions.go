@@ -85,8 +85,8 @@ func (s *Server) EnsureAppItemActions(ctx context.Context) {
 // human item read's own visibility rule (checkItemVisibleQ) with the
 // viewer's CURRENT role, memberships and grants. The
 // role is crossWorkspaceRole's for a bearer caller (store.ViewerRoleQ), so a
-// platform admin who is not a member does not pass on the admin cookie
-// bypass: an app is about to receive the item.
+// platform admin who is not a member does not pass, not even under a support
+// grant: an app is about to receive the item.
 func (s *Server) contextViewerVisible() store.ContextVisibleFunc {
 	return func(q store.Queryer, item *models.Item, viewerID string) (bool, error) {
 		// Every read on q, the mint or redeem's own transaction: a pool read

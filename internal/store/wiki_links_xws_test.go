@@ -369,12 +369,12 @@ func TestWikiLinks_SameWorkspaceQualifiedRefNoTitleFallback(t *testing.T) {
 	}
 }
 
-// TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces pins that platform admins
+// TestWikiLinks_CrossWorkspaceAdminSeesOnlyOwnWorkspaces pins that platform admins
 // no longer have a global cross-workspace backlinks bypass. A non-member admin
 // sees no cross-workspace backlinks from workspaces they do not belong to or
 // hold shares on — over either cookie or bearer auth, and even when the other
 // workspace has an open support grant.
-func TestWikiLinks_CrossWorkspaceAdminSeesAllWorkspaces(t *testing.T) {
+func TestWikiLinks_CrossWorkspaceAdminSeesOnlyOwnWorkspaces(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 

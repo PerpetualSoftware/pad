@@ -172,10 +172,10 @@ func (s *Server) handleGetItemBacklinks(w http.ResponseWriter, r *http.Request) 
 
 	remaining := limit - len(sameWs)
 	if remaining > 0 && crossApplicable {
-		// Pass the bearer-auth signal so the store-layer admin
-		// bypass mirrors BUG-1616's policy: bearer-borne admin
-		// (CLI / PAT / MCP) enumerates only their member /
-		// grant workspaces; cookie admin keeps the global view.
+		// Pass the bearer-auth signal: a bearer-borne admin (CLI / PAT /
+		// MCP) enumerates member workspaces only, while a cookie admin,
+		// like any user, also gets the workspaces shared with them
+		// (BUG-1616). Neither gets a global view.
 		crossWs, err = s.store.GetCrossWorkspaceBacklinks(workspaceID, targetRef, user.ID, allowedSlugs, remaining, crossOffset, bearer)
 		if err != nil {
 			writeInternalError(w, err)

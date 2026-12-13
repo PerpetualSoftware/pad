@@ -122,8 +122,8 @@ func (s *Server) notificationAccess(c *pushGateCache, n store.Notification) (ite
 
 	vis, ok := c.vis[mkey]
 	if !ok {
-		// bearerAuth=true: a platform admin's cookie bypass is a property of a
-		// live browser connection, not of a push to a phone.
+		// bearerAuth=true: a platform admin gets a push by membership only, as
+		// on a bearer connection, never through a share.
 		if vis, _, err = s.resolveWatchAccessVisibility(true, user, n.WorkspaceID); err != nil {
 			return nil, "", err
 		}

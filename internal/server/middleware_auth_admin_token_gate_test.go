@@ -251,11 +251,11 @@ func TestRequireWorkspaceAccess_AdminCLISessionBearer_DeniedOnNonMember(t *testi
 	}
 }
 
-// TestRequireWorkspaceAccess_AdminSession_StillBypassesNonMember pins the
+// TestRequireWorkspaceAccess_AdminSession_DeniedOnNonMember pins the
 // removal of the cookie-session admin global bypass: a platform admin who is
 // not a member and has no support grant cannot reach another user's workspace
 // by slug (404, matching a missing slug) or by ID (403, matching a non-member).
-func TestRequireWorkspaceAccess_AdminSession_StillBypassesNonMember(t *testing.T) {
+func TestRequireWorkspaceAccess_AdminSession_DeniedOnNonMember(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
 

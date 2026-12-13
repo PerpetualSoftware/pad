@@ -12,11 +12,11 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/watchevents"
 )
 
-// TestWatchVisCache_DeniesAfterAdminDemotion verifies that watchVisCache
+// TestWatchVisCache_NonMemberAdminHasNoAccess verifies that watchVisCache
 // grants no platform-admin bypass (and ignores support grants): a non-member
 // admin has no fullAccess before or after demotion, even when an open support
 // grant exists on the workspace.
-func TestWatchVisCache_DeniesAfterAdminDemotion(t *testing.T) {
+func TestWatchVisCache_NonMemberAdminHasNoAccess(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
 

@@ -76,10 +76,10 @@ func TestUpdateComment_Permissions(t *testing.T) {
 	}
 }
 
-// TestUpdateComment_NullUserIDIsAdminOnly pins the fallback: a comment with
+// TestUpdateComment_NullUserIDIsNotEditable pins the fallback: a comment with
 // no recorded user_id (pre-identity / agent / imported) has no provable
-// author, so only an admin can edit it.
-func TestUpdateComment_NullUserIDIsAdminOnly(t *testing.T) {
+// author, so nobody can edit it, a platform admin included.
+func TestUpdateComment_NullUserIDIsNotEditable(t *testing.T) {
 	t.Parallel()
 	env := setupRBACEnv(t)
 	wsID := workspaceIDForSlug(t, env.srv, env.wsSlug)

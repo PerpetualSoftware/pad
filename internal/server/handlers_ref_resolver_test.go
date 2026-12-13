@@ -781,11 +781,11 @@ func TestRefResolver_AdminBearer_404EvenWithGrant(t *testing.T) {
 	}
 }
 
-// TestRefResolver_AdminCookie_StillRedirects pins that the global admin bypass
+// TestRefResolver_AdminCookie_404WithoutMembership pins that the global admin bypass
 // is gone on the cross-workspace ref resolver too: a cookie-session admin who
 // is not a member of the workspace gets 404 (and support grants do not open
 // the ref resolver either).
-func TestRefResolver_AdminCookie_StillRedirects(t *testing.T) {
+func TestRefResolver_AdminCookie_404WithoutMembership(t *testing.T) {
 	t.Parallel()
 	f := newRefResolverFixture(t)
 	item := f.seedItem("decisions", "DECIS", "Orchestration model")

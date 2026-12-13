@@ -471,8 +471,8 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
-		// TASK-3365: an admin demotion ends the cookie-admin bypass, so their
-		// live connections re-check now.
+		// TASK-3365: an admin demotion ends any support view they have open,
+		// so their live connections re-check now.
 		s.invalidateUserAccess(userID)
 
 		s.logAuditEvent(models.ActionRoleChanged, r, auditMeta(map[string]string{

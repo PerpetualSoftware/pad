@@ -45,8 +45,8 @@ const accountDeleteReauthWindow = 10 * time.Minute
 
 // cookieKindAccepted reports whether a session may be used as a browser
 // cookie: only a web session (BUG-3350). A CLI session presented as a cookie
-// is not a credential, so it cannot pick up the cookie-only platform-admin
-// bypass a bearer is denied (BUG-1616).
+// is not a credential, so it cannot pick up what only a browser session may
+// do, such as open a support view (BUG-1616).
 func cookieKindAccepted(info *store.SessionInfo) bool {
 	return info != nil && info.Kind != store.SessionKindCLI
 }

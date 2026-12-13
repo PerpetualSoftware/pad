@@ -332,18 +332,16 @@ func (s *Server) movedToDestinations(r *http.Request, item *models.Item) []model
 		//     which is exactly what gate 6 admits, since gate 5 has already
 		//     established the destination item is live. Nothing new.
 		//
-		//   - The three SYNTHESIZED roles crossWorkspaceRole hands out are not
+		//   - The two SYNTHESIZED roles crossWorkspaceRole hands out are not
 		//     in that enumeration, so for them this is genuinely new data — and
-		//     harmless in each case. A cookie-session platform admin is "owner"
-		//     everywhere and reaches any workspace through the admin surfaces
-		//     regardless. A nil user on a fresh install predates the first
+		//     harmless in each case. A nil user on a fresh install predates the first
 		//     account, when the whole instance is open by design. A legacy
 		//     workspace-pinned token is only ever "editor" for the ONE
 		//     workspace it is pinned to, so the destination is its own
-		//     workspace. (A BEARER-borne admin is deliberately NOT on this
-		//     list: crossWorkspaceRole suppresses that bypass, BUG-1616/1617.)
+		//     workspace. (A platform admin is NOT on this list:
+		//     crossWorkspaceRole gives them no role of their own.)
 		//
-		// If the guest enumeration ever narrows, or a fourth synthesized role
+		// If the guest enumeration ever narrows, or a third synthesized role
 		// appears, re-run this argument — and drop these two fields first if it
 		// no longer holds. The slug and ref alone satisfy the task.
 		out = append(out, models.ItemMovedTo{

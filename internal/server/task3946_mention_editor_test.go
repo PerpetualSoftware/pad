@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// TestUpdateComment_AdminEditMentionIsFromTheEditor pins that platform admins
+// TestUpdateComment_EditMentionIsFromTheEditor pins that platform admins
 // can no longer edit another user's comment (refused 403 with no mentions
 // created), and that when the comment author edits their own comment, added
 // mentions are attributed to the editor and skip self-mentions.
-func TestUpdateComment_AdminEditMentionIsFromTheEditor(t *testing.T) {
+func TestUpdateComment_EditMentionIsFromTheEditor(t *testing.T) {
 	t.Parallel()
 	env := setupRBACEnv(t)
 	st := env.srv.store
