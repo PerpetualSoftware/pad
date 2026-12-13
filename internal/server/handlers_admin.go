@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -90,9 +91,8 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	if _, ok := settings[settingWebMCPEnabled]; !ok {
 		settings[settingWebMCPEnabled] = "false"
 	}
-	if _, ok := settings[settingRecentItemsSync]; !ok {
-		settings[settingRecentItemsSync] = "false"
-	}
+	// The effective value: self-hosted always syncs, whatever is stored.
+	settings[settingRecentItemsSync] = strconv.FormatBool(s.recentItemsSync())
 
 	// Mask sensitive values
 	if key, ok := settings[settingMailerooAPIKey]; ok && key != "" {

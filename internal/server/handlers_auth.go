@@ -826,10 +826,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	//    can mutate anything (RequireVerifiedEmail, Wave 3a). Self-hosted and
 	//    email-unconfigured cloud stay locked to admin/invitation only.
 	//
-	// selfServe is the ONLY path that creates an unverified user (DR-3): it
-	// flips UserCreate.Unverified below. Admin-created and invited signups
-	// leave it false, inheriting the verified default — so a missed branch
-	// fails SAFE (verified), never write-locked.
+	// Which of these accounts start unverified is decided at needsVerification
+	// below.
 	selfServe := false
 	adminCreated := false
 	reqUser := currentUser(r)
@@ -851,7 +849,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 				"Creating an account requires an interactive session, not an API token")
 			return
 		case isAdmin:
-			// Admin-created account — stays verified.
+			// Admin-created account: verified on self-hosted, unverified on Cloud.
 			adminCreated = true
 		case s.cloudMode && s.emailConfigured():
 			selfServe = true

@@ -42,6 +42,13 @@ func TestRecentItemsSyncSwitch(t *testing.T) {
 		if rr.Code != http.StatusOK {
 			t.Fatalf("self-hosted GET /me/recent-items: %d %s, want 200", rr.Code, rr.Body.String())
 		}
+		// The admin settings answer reports the effective value, not the stored one.
+		rr = doRequestWithCookie(srv, http.MethodGet, "/api/v1/admin/settings", nil, adminTok)
+		var settings map[string]string
+		parseJSON(t, rr, &settings)
+		if settings["recent_items_sync"] != "true" {
+			t.Fatalf("self-hosted GET /admin/settings recent_items_sync = %q, want \"true\"", settings["recent_items_sync"])
+		}
 	})
 
 	t.Run("cloud defaults off, 404s all endpoints, hides from export, and turns on via admin setting", func(t *testing.T) {

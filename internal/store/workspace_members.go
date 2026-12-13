@@ -259,14 +259,9 @@ func (s *Store) inviteeMembershipTx(tx *sql.Tx, workspaceID, userID string) (rol
 // it (ErrInviterScopeTooNarrow), read at accept time so a change made after
 // the invitation was sent still applies: the inviter must still be a member
 // of the workspace, still an owner (BUG-3770), and not restricted to
-// specific collections (BUG-3634).
-//
-// An instance admin is exempt. visibleCollectionIDs scopes an admin's
-// requireInviterScopeTx checks that the user who sent invitationID still holds
-// unrestricted owner authority in workspaceID. Every inviter — including a
-// platform admin — is judged by their workspace membership and collection
-// access, never by platform role. An invitation with no recorded inviter is
-// left as before.
+// specific collections (BUG-3634). A platform admin is judged the same way,
+// never by platform role. An invitation with no recorded inviter is left as
+// before.
 func (s *Store) requireInviterScopeTx(tx *sql.Tx, invitationID, workspaceID string) error {
 	return s.inviterCanGrantQ(tx, invitationID, workspaceID, true)
 }

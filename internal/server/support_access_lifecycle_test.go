@@ -36,7 +36,7 @@ func newTestClock(start time.Time) (func() time.Time, func(time.Time)) {
 		}
 }
 
-// TestSupportAccess_EndpointsAndAccessLife covers section 7 and section 8 #5:
+// TestSupportAccess_EndpointsAndAccessLife covers the endpoints and the life of a grant:
 // owner cookie management, validation, conflict, admin list, stop/expiry/demote/
 // disable enforcement, bearer exclusion, workspace isolation, unscoped search,
 // cross-workspace backlinks, copy/move refusal, /me/recent-items, /me response
@@ -374,7 +374,7 @@ func TestSupportAccess_EndpointsAndAccessLife(t *testing.T) {
 	}
 }
 
-// TestSupportAccess_StreamsCloseOnStopExpiryAndReadError covers section 8 #6
+// TestSupportAccess_StreamsCloseOnStopExpiryAndReadError covers stream closing
 // for both the SSE event stream and the collab WebSocket.
 func TestSupportAccess_StreamsCloseOnStopExpiryAndReadError(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
@@ -613,8 +613,8 @@ func TestSupportAccess_StreamsCloseOnStopExpiryAndReadError(t *testing.T) {
 	srv.sessionLivenessFault.Store(nil)
 }
 
-// TestSupportAccess_CollabDropsWritesAndControlFrames covers section 5 and
-// section 8 #7: under a support grant, sending a real Yjs sync update frame
+// TestSupportAccess_CollabDropsWritesAndControlFrames covers the editor connection:
+// under a support grant, sending a real Yjs sync update frame
 // and applier control frames produces zero new item_yjs_updates rows and no
 // rebroadcast to a co-present peer, while a positive-control editor member's
 // Yjs update frames ARE persisted and rebroadcast to the same owner connection.
@@ -889,7 +889,7 @@ func TestSupportAccess_GetReturnsUseCountAbove200(t *testing.T) {
 	}
 }
 
-// TestSupportAccess_UsesAuditAndMemberFeeds covers section 6 and section 8 #8:
+// TestSupportAccess_UsesAuditAndMemberFeeds covers uses, audit rows and member feeds:
 // hourly deduplication, second hour writes a new row, refusal (503) when
 // recording fails without running handler, audit metadata contains no title/
 // search text/note/attachment name and empty document_id, member feeds hide
@@ -1103,7 +1103,7 @@ func TestSupportAccess_UsesAuditAndMemberFeeds(t *testing.T) {
 	}
 }
 
-// TestSupportAccess_MemberAndShareParity covers section 8 #9:
+// TestSupportAccess_MemberAndShareParity covers members and shares:
 // an admin who is a member (viewer, restricted editor, owner) or who holds a
 // share gets the exact same access as a non-admin in that position, with and
 // without an open support grant (and when NOT a member, an open support grant

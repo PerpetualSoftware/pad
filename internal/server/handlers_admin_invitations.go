@@ -85,12 +85,12 @@ func (s *Server) handleAdminResendInvitation(w http.ResponseWriter, r *http.Requ
 	// the original, and a workspace deleted since the check above gets no new
 	// code.
 	inv, err := s.store.ResendInvitationAdmin(invID)
-	if errors.Is(err, store.ErrInviterScopeTooNarrow) {
+	// The inviter here is the original sender, not the caller: a disabled or
+	// deleted sender is one who can no longer invite, and must not read as
+	// "your account has been disabled" to the admin.
+	if errors.Is(err, store.ErrInviterScopeTooNarrow) || errors.Is(err, store.ErrUserDisabled) {
 		writeError(w, http.StatusConflict, "inviter_cannot_grant",
 			"The person who sent this invitation can no longer invite people to this workspace. An owner needs to send a new one.")
-		return
-	}
-	if writeAccountDisabledIf(w, err) {
 		return
 	}
 	if errors.Is(err, store.ErrInvitationNotPending) {

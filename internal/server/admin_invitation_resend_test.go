@@ -9,7 +9,7 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-func TestSection5_AdminResendAndAdminInviterAuthority(t *testing.T) {
+func TestAdminResendAndAdminInviterAuthority(t *testing.T) {
 	t.Setenv("PAD_DISABLE_RATE_LIMITS", "1")
 
 	t.Run("admin resend of owner invitation keeps owner as inviter, emails owner name, audits admin, and can be accepted", func(t *testing.T) {
@@ -36,7 +36,7 @@ func TestSection5_AdminResendAndAdminInviterAuthority(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create invitee: %v", err)
 		}
-		ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Section5 WS", OwnerID: owner.ID})
+		ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Resend WS", OwnerID: owner.ID})
 		if err != nil {
 			t.Fatalf("create ws: %v", err)
 		}
@@ -304,4 +304,50 @@ func TestSection5_AdminResendAndAdminInviterAuthority(t *testing.T) {
 			t.Fatalf("old code should work again once inviter is restored: status=%d body=%s", accRR.Code, accRR.Body.String())
 		}
 	})
+}
+
+// A disabled original sender answers like any sender who can no longer invite.
+// It must not read as the admin's own account being disabled.
+func TestAdminResendInvitation_DisabledInviter(t *testing.T) {
+	srv := testServer(t)
+	mk := func(email, role string) *models.User {
+		t.Helper()
+		u, err := srv.store.CreateUser(models.UserCreate{
+			Email: email, Name: email, Password: "correct-horse-battery-staple", Role: role,
+		})
+		if err != nil {
+			t.Fatalf("create %s: %v", email, err)
+		}
+		return u
+	}
+	owner := mk("owner-dis@example.test", "member")
+	coOwner := mk("coowner-dis@example.test", "member")
+	admin := mk("admin-dis@example.test", "admin")
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Disabled WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create ws: %v", err)
+	}
+	for _, u := range []*models.User{owner, coOwner} {
+		if err := srv.store.AddWorkspaceMember(ws.ID, u.ID, "owner"); err != nil {
+			t.Fatalf("add owner: %v", err)
+		}
+	}
+	inv, err := srv.store.CreateInvitation(ws.ID, "invitee-dis@example.test", "editor", coOwner.ID)
+	if err != nil {
+		t.Fatalf("create invitation: %v", err)
+	}
+	if err := srv.store.DisableUserAndRevokeAccess(coOwner.ID); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	sess, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
+	if err != nil {
+		t.Fatalf("session: %v", err)
+	}
+	rr := doRequestWithCookie(srv, http.MethodPost, "/api/v1/admin/invitations/"+inv.ID+"/resend", nil, sess)
+	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), `"inviter_cannot_grant"`) {
+		t.Fatalf("resend = %d %s, want 409 inviter_cannot_grant", rr.Code, rr.Body.String())
+	}
+	if got, err := srv.store.GetInvitation(inv.ID); err != nil || got == nil {
+		t.Fatalf("old invitation is gone after a refused resend: %+v err=%v", got, err)
+	}
 }
