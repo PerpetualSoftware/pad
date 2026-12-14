@@ -1,3 +1,5 @@
+import { visibleArea } from './visibleArea';
+
 const GAP = 8;
 const SCROLL_TOLERANCE = 1;
 
@@ -16,8 +18,8 @@ export interface CaretReveal {
  * both the layout viewport and the visual viewport.
  */
 export function visibleBottom(): number {
-	const vv = window.visualViewport;
-	return vv ? Math.min(window.innerHeight, vv.offsetTop + vv.height) : window.innerHeight;
+	const area = visibleArea();
+	return area ? Math.min(window.innerHeight, area.bottom) : window.innerHeight;
 }
 
 function findScroller(editorDom: HTMLElement): HTMLElement | null {

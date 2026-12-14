@@ -76,16 +76,30 @@ describe('visibleBottom', () => {
 
 	it('returns the bottom of the visual viewport with an overlaying keyboard', () => {
 		vi.stubGlobal('innerHeight', 775);
-		vi.stubGlobal('visualViewport', { height: 463, offsetTop: 0 });
+		vi.stubGlobal('visualViewport', { width: 390, height: 463, offsetTop: 0, pageTop: 0, pageLeft: 0 });
 		expect(visibleBottom()).toBe(463);
 
-		vi.stubGlobal('visualViewport', { height: 463, offsetTop: 100 });
+		vi.stubGlobal('visualViewport', { width: 390, height: 463, offsetTop: 100, pageTop: 100, pageLeft: 0 });
 		expect(visibleBottom()).toBe(563);
+	});
+
+	it('is right on a scrolled page, whether offsetTop is a true offset or repeats the scroll', () => {
+		// By the standard, pageTop is the scroll plus the offset.
+		vi.stubGlobal('innerHeight', 775);
+		vi.stubGlobal('scrollY', 50);
+		vi.stubGlobal('visualViewport', { width: 390, height: 463, offsetTop: 100, pageTop: 150, pageLeft: 0 });
+		expect(visibleBottom()).toBe(563);
+
+		// Read on iOS 27 with the keyboard up: offsetTop and pageTop both repeat scrollY.
+		vi.stubGlobal('innerHeight', 459);
+		vi.stubGlobal('scrollY', 301);
+		vi.stubGlobal('visualViewport', { width: 390, height: 364, offsetTop: 301, pageTop: 301, pageLeft: 0 });
+		expect(visibleBottom()).toBe(364);
 	});
 
 	it('clamps to innerHeight when visualViewport extends past the layout viewport', () => {
 		vi.stubGlobal('innerHeight', 775);
-		vi.stubGlobal('visualViewport', { height: 775, offsetTop: 40 });
+		vi.stubGlobal('visualViewport', { width: 390, height: 775, offsetTop: 40, pageTop: 40, pageLeft: 0 });
 		expect(visibleBottom()).toBe(775);
 	});
 });

@@ -576,6 +576,7 @@
 	import { SLASH_ITEMS } from './block-types';
 	import { atCaret, type CaretRect } from './caretPopup';
 	import { createCaretReveal, visibleBottom } from './caretReveal';
+	import { visibleArea } from './visibleArea';
 	import MobileToolbarIcon from './MobileToolbarIcon.svelte';
 	import { scrollHint, type ScrollHint } from './toolbarScrollHint';
 	import ImportFromUrlModal, { type InsertContext } from './ImportFromUrlModal.svelte';
@@ -1496,8 +1497,7 @@
 		if (window.visualViewport) {
 			lastVisibleBottom = visibleBottom();
 			const updateToolbarPos = (event: Event) => {
-				const vv = window.visualViewport!;
-				const kbHeight = window.innerHeight - vv.height - vv.offsetTop;
+				const kbHeight = window.innerHeight - visibleArea()!.bottom;
 				toolbarBottom = kbHeight;
 				keyboardOverlap = kbHeight > 50;
 				// Never on 'scroll': that would fight a reader moving the page. Until the

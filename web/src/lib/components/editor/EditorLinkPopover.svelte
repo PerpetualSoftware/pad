@@ -2,6 +2,7 @@
 	import type { Editor } from '@tiptap/core';
 	import { goto } from '$app/navigation';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { visibleArea } from './visibleArea';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import type { PaneTarget } from '$lib/types';
 	import { planHrefClick } from './editorHrefClick';
@@ -120,11 +121,12 @@
 		let x = centerX - popWidth / 2;
 		let y = bottomY + 4;
 
-		const vv = window.visualViewport;
-		const left = vv ? vv.offsetLeft : 0;
-		const top = vv ? vv.offsetTop : 0;
-		const right = vv ? vv.offsetLeft + vv.width : window.innerWidth;
-		const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+		const { left, top, right, bottom } = visibleArea() ?? {
+			left: 0,
+			top: 0,
+			right: window.innerWidth,
+			bottom: window.innerHeight,
+		};
 
 		// Clamp to visual viewport (falls back to layout viewport when unavailable)
 		x = Math.max(left + padding, Math.min(x, right - popWidth - padding));

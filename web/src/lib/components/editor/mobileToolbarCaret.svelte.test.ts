@@ -41,7 +41,10 @@ const { page } = await import('$app/state');
 
 class VisualViewportStub extends EventTarget {
 	height = 775;
+	width = 390;
 	offsetTop = 0;
+	pageTop = 0;
+	pageLeft = 0;
 }
 
 const TOOLBAR_HEIGHT = 45;

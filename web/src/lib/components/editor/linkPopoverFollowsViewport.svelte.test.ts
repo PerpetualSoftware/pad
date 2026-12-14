@@ -22,6 +22,8 @@ class FakeVisualViewport extends EventTarget {
 	height = 800;
 	offsetLeft = 0;
 	offsetTop = 0;
+	pageTop = 0;
+	pageLeft = 0;
 }
 
 type Rect = { left: number; right: number; top: number; bottom: number };
@@ -140,6 +142,21 @@ describe('EditorLinkPopover follows viewport and scroll (BUG-4986)', () => {
 		expect(updated).not.toBeNull();
 		expect(updated!.style.top).toBe('304px');
 		expect(updated!.style.left).toBe('80px');
+	});
+
+	it('clamps to the visible area where offsetTop repeats the page scroll (iOS)', () => {
+		vi.stubGlobal('scrollY', 301);
+		fakeVV.height = 364;
+		fakeVV.offsetTop = 301;
+		fakeVV.pageTop = 301;
+		linkRect = { left: 200, right: 260, top: 420, bottom: 440 };
+
+		mountPopover();
+		showPopover();
+
+		// Max y = height (364) - 60 - padding (8) = 296
+		expect(document.querySelector<HTMLElement>('.link-popover')!.style.top).toBe('296px');
+		vi.unstubAllGlobals();
 	});
 
 	it('clamps vertical position to visualViewport rather than window.innerHeight', () => {
