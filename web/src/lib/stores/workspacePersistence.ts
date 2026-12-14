@@ -35,6 +35,8 @@ export function setPersistenceAdmin(id: string): void {
 export function beginMembership(ws: string): number {
 	const token = ++lastToken;
 	if (!admin) return token;
+	for (const started of askListeners.get(ws) ?? []) started();
+	askListeners.delete(ws);
 	const asked = pending.get(ws);
 	if (asked) {
 		asked.token = token;
@@ -76,6 +78,30 @@ export function refuseMembership(ws: string): void {
 	confirmed.delete(ws);
 	pending.get(ws)?.resolve(false);
 	pending.delete(ws);
+}
+
+const askListeners = new Map<string, Set<() => void>>();
+const ASK_WAIT_MS = 1_000;
+
+/**
+ * Settles once membership of `ws` has been asked about, or shortly after if
+ * nobody asks. A page reads the saved index from its own effect, which runs
+ * before the layout's effect selects the workspace and asks. Without the wait
+ * that read is refused, and every page load fetches the whole index again.
+ */
+export function membershipAsked(ws: string): Promise<void> {
+	if (!admin || confirmed.has(ws) || pending.has(ws) || privateWorkspaces.has(ws)) return Promise.resolve();
+	return new Promise((resolve) => {
+		const listeners = askListeners.get(ws) ?? new Set();
+		askListeners.set(ws, listeners);
+		const started = () => {
+			clearTimeout(timer);
+			listeners.delete(started);
+			resolve();
+		};
+		const timer = setTimeout(started, ASK_WAIT_MS);
+		listeners.add(started);
+	});
 }
 
 export function pendingMembership(ws: string): Promise<boolean> | undefined {

@@ -33,7 +33,7 @@
 // SSR-safe: every IDB call is gated on `typeof indexedDB !== 'undefined'`
 // so SvelteKit's prerender / SSR phase doesn't blow up.
 
-import { canPersistWorkspace, pendingMembership } from './workspacePersistence';
+import { canPersistWorkspace, membershipAsked, pendingMembership } from './workspacePersistence';
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Collection, ItemIndexRow } from '$lib/types';
 import { resolveRowWrite, type Tombstone } from './itemRowMerge';
@@ -505,6 +505,7 @@ export async function hydrate(
 	// about, now or later.
 	if (!isSupported()) return { ...empty, durableRead: true };
 
+	await membershipAsked(ws);
 	const db = await open(userId, ws);
 	if (!db) return empty;
 

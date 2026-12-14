@@ -203,7 +203,7 @@ describe('an admin\'s saved copy', () => {
 		await authStore.load(true).catch(() => undefined);
 		resolve(member);
 		await selecting;
-		expect(await Promise.race([hydrate(user, 'a'), new Promise((done) => setTimeout(() => done('stuck'), 200))]))
+		expect(await Promise.race([hydrate(user, 'a'), new Promise((done) => setTimeout(() => done('stuck'), 3_000))]))
 			.not.toBe('stuck');
 	});
 
@@ -280,6 +280,40 @@ describe('an admin\'s saved copy', () => {
 		me.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'not_found' }));
 		await workspaceStore.setCurrent(workspace('a'));
 		expect(canPersistWorkspace('a')).toBe(false);
+	});
+
+	it('loads the saved copy when the page reads it just before membership is asked', async () => {
+		user = 'warm';
+		await delta(user, [1, 2], '2');
+		await signIn(user);
+		const list = vi.spyOn(api.items, 'listIndex');
+		vi.spyOn(api.items, 'changes').mockResolvedValue({
+			changes: [], cursor: '2', includes_unparented_metadata: true, access_epoch: 'e1',
+		} as never);
+		// A page's effects run before its layout's, which selects the workspace.
+		const loading = localIndex.bootstrap('a', { userId: user });
+		await new Promise((done) => setTimeout(done, 5));
+		await Promise.all([workspaceStore.setCurrent(workspace('a')), loading]);
+		expect(localIndex.size('a')).toBe(2);
+		expect(list).not.toHaveBeenCalled();
+	});
+
+	it('reads nothing saved when that question is answered with a support view', async () => {
+		user = 'warmsupport';
+		await delta(user, [1, 2], '2');
+		const me = await signIn(user);
+		me.mockResolvedValue(support);
+		const reading = hydrate(user, 'a');
+		await workspaceStore.setCurrent(workspace('a'));
+		expect((await reading).items).toEqual([]);
+		localIndex.leaveSupportView('a');
+	});
+
+	it('does not wait long for a question nobody asks', async () => {
+		setPersistenceAdmin((user = 'unasked'));
+		const started = performance.now();
+		expect((await hydrate(user, 'a')).durableRead).toBe(false);
+		expect(performance.now() - started).toBeLessThan(2_000);
 	});
 
 	it('replaces an older copy it could not read before the first load', async () => {
