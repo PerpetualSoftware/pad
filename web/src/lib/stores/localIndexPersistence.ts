@@ -352,13 +352,9 @@ const DECIMAL_CURSOR = /^\d+$/;
 async function open(
 	userId: string | null,
 	ws: string,
-	onRefused?: () => void,
 ): Promise<IDBPDatabase | null> {
 	if (!isSupported()) return null;
-	if (!(await persistenceAllowed(ws))) {
-		onRefused?.();
-		return null;
-	}
+	if (!(await persistenceAllowed(ws))) return null;
 	const k = key(userId, ws);
 	const cached = dbs.get(k);
 	if (cached) return cached;
@@ -398,7 +394,6 @@ async function open(
 		});
 		if (!(await persistenceAllowed(ws)) || closed) {
 			db.close();
-			onRefused?.();
 			return null;
 		}
 		dbs.set(k, db);
@@ -471,10 +466,11 @@ async function openForWrite(
 ): Promise<IDBPDatabase | null> {
 	const k = key(userId, ws);
 	const wiped = wipes.get(k);
-	const db = await open(userId, ws, () => missedWrites.add(k));
+	const db = await open(userId, ws);
+	// Refused or not, a write that cannot open the copy is a missed change.
+	if (!db) missedWrites.add(k);
 	if (!db || wipes.get(k) !== wiped) return null;
-	if (replacesAll) missedWrites.delete(k);
-	return missedWrites.has(k) ? null : db;
+	return missedWrites.has(k) && !replacesAll ? null : db;
 }
 
 /**
@@ -847,10 +843,7 @@ async function writeDelta(
 ): Promise<void> {
 	if (!isSupported()) return;
 	const db = await openForWrite(userId, ws);
-	if (!db) {
-		missedWrites.add(key(userId, ws));
-		return;
-	}
+	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
 		const itemsStore = tx.objectStore('items');
@@ -956,10 +949,7 @@ async function writeReplace(
 	// difference is load-bearing.
 	if (!isSupported()) return true;
 	const db = await openForWrite(userId, ws, true);
-	if (!db) {
-		missedWrites.add(key(userId, ws));
-		return false;
-	}
+	if (!db) return false;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
 		const itemsStore = tx.objectStore('items');
@@ -999,6 +989,9 @@ async function writeReplace(
 			} satisfies MetaRow)
 			.catch(() => undefined);
 		await tx.done;
+		// Complete again, unless another tab deleted it meanwhile.
+		const k = key(userId, ws);
+		if (dbs.get(k) === db) missedWrites.delete(k);
 		return true;
 	} catch {
 		/* swallow — best-effort cache */

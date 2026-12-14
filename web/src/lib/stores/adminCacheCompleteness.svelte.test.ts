@@ -137,6 +137,30 @@ describe('an admin\'s saved copy', () => {
 		expect(await saved(user)).toEqual({ ids: ['i1', 'i2'], cursor: '2' });
 	});
 
+	it.each(['upsert', 'removal', 'rename'])('takes no later change when the copy could not be opened for a %s', async (kind) => {
+		user = `closed-${kind}`;
+		const failing = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => { throw new Error('no storage'); });
+		if (kind === 'upsert') await persistUpserts(user, 'a', [row(3)], 'e1');
+		else if (kind === 'removal') await persistRemovals(user, 'a', ['i1']);
+		else await persistRetag(user, 'a', 'c1', ['i1'], 'renamed');
+		expect(failing).toHaveBeenCalledTimes(1);
+		failing.mockRestore();
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: [], cursor: '0' });
+	});
+
+	it('still takes no later change after a replacement that was out of date', async () => {
+		user = 'outofdate';
+		await delta(user, [1, 2, 5], '5');
+		const failing = vi.spyOn(IDBDatabase.prototype, 'transaction')
+			.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); });
+		await persistRemovals(user, 'a', ['i1']);
+		failing.mockRestore();
+		expect(await persistReplace(user, 'a', [1, 2, 3].map(row), '3', true, 'e1')).toBe(false);
+		await delta(user, [6], '6');
+		expect((await saved(user)).cursor).toBe('5');
+	});
+
 	it('drops a change issued before a wipe, and saves a fresh copy after it', async () => {
 		setPersistenceAdmin((user = 'wiped'));
 		const asking = beginMembership('a');
