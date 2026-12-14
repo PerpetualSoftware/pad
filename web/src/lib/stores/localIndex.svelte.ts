@@ -2580,6 +2580,8 @@ export const localIndex = {
 		latestRecheck.set(ws, asked);
 		try {
 			const membership = await api.workspaces.me(ws);
+			// A newer check speaks for this view, and does its own retries.
+			if (latestRecheck.get(ws) !== asked) return;
 			if (membership.support_view || !supportTimers.has(ws)) return;
 			if (supportTimers.get(ws) === timer) {
 				localIndex.markUnreachable(ws, authStore.userId);
@@ -2589,7 +2591,6 @@ export const localIndex = {
 		} catch {
 			// Workspace refusals take the usual API path.
 		}
-		// A newer check, if there is one, does its own retries.
 		if (!supportTimers.has(ws) || latestRecheck.get(ws) !== asked) return;
 		supportRechecks.set(ws, setTimeout(() => {
 			void localIndex.recheckSupportView(ws, attempt + 1);

@@ -392,6 +392,22 @@ describe('support view browser storage', () => {
 		}
 	});
 
+	it('ignores an older check that answers after a newer one', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('overlapcheck');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		let older!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { older = done; }));
+		const first = localIndex.recheckSupportView(ws);
+		me.mockResolvedValueOnce(support);
+		await localIndex.recheckSupportView(ws);
+		older({ ...member, role: 'guest' });
+		await first;
+		expect(localIndex.isUnreachable(ws, 'overlapcheck')).toBe(false);
+		localIndex.leaveSupportView(ws);
+	});
+
 	it('stops asking once the support view is left', async () => {
 		vi.stubGlobal('EventSource', FakeSource);
 		const me = await signInAs('leftretry');

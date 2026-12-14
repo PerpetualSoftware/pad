@@ -11,7 +11,7 @@ interface PendingMembership {
 	ready: Promise<boolean>;
 	resolve: (allowed: boolean) => void;
 	/** What an older question answered while a newer one was still open. */
-	earlier?: MembershipAnswer;
+	earlier?: { token: number; answer: MembershipAnswer };
 }
 const pending = new Map<string, PendingMembership>();
 let lastToken = 0;
@@ -56,11 +56,12 @@ export function finishMembership(ws: string, token: number, answer: MembershipAn
 	const asked = pending.get(ws);
 	if (!admin || !asked) return;
 	if (asked.token !== token) {
-		if (answer !== 'unknown') asked.earlier = answer;
+		// The newest question that was answered counts, not the last to arrive.
+		if (answer !== 'unknown' && token > (asked.earlier?.token ?? 0)) asked.earlier = { token, answer };
 		return;
 	}
 	pending.delete(ws);
-	if (answer === 'unknown') answer = asked.earlier ?? 'unknown';
+	if (answer === 'unknown') answer = asked.earlier?.answer ?? 'unknown';
 	if (answer === 'member') {
 		confirmed.add(ws);
 		privateWorkspaces.delete(ws);
@@ -117,6 +118,9 @@ function workspaceStorageKey(key: string, ws: string): boolean {
 export function preventWorkspacePersistence(ws: string, state: 'support' | 'closed'): void {
 	if (!admin) return;
 	privateWorkspaces.set(ws, state);
+	// Newer than any answer collected so far.
+	const asked = pending.get(ws);
+	if (asked) asked.earlier = undefined;
 	confirmed.delete(ws);
 	if (state === 'closed') {
 		for (const listener of closeListeners) listener(ws);

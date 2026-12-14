@@ -372,9 +372,11 @@ async function open(
 		// remain independent. The upgrade callback is idempotent per store, so
 		// it serves both a fresh v2 create (all three stores) and a v1 → v2
 		// upgrade (only `tombstones` is missing; `items`/`meta` are retained).
+		let closed = false;
 		const db = await openDB(dbName(userId, ws), IDB_FORMAT_VERSION, {
 			// Another tab may need to delete this database on support entry.
 			blocking() {
+				closed = true;
 				db.close();
 				if (dbs.get(k) !== db) return;
 				dbs.delete(k);
@@ -394,7 +396,7 @@ async function open(
 				}
 			},
 		});
-		if (!(await persistenceAllowed(ws))) {
+		if (!(await persistenceAllowed(ws)) || closed) {
 			db.close();
 			onRefused?.();
 			return null;
@@ -424,6 +426,43 @@ async function persistenceAllowed(ws: string): Promise<boolean> {
  */
 const missedWrites = new Set<string>();
 
+/** How often each copy was wiped. A write issued before a wipe is dropped. */
+const wipes = new Map<string, number>();
+const lastWrite = new Map<string, Promise<void>>();
+
+/**
+ * Run the writes of one copy one at a time, in the order they were issued.
+ * IndexedDB already runs them in turn, but a write has to know whether the one
+ * before it failed, and that is only certain once the other has settled.
+ */
+function inOrder<Rest extends unknown[], R>(
+	write: (userId: string | null, ws: string, ...rest: Rest) => Promise<R>,
+	dropped: R,
+): (userId: string | null, ws: string, ...rest: Rest) => Promise<R> {
+	return (userId, ws, ...rest) => {
+		const k = key(userId, ws);
+		const wiped = wipes.get(k);
+		const result = (lastWrite.get(k) ?? Promise.resolve()).then(async () => {
+			if (wipes.get(k) !== wiped) return dropped;
+			const done = await write(userId, ws, ...rest);
+			// The copy it missed is gone, and its replacement starts clean.
+			if (wipes.get(k) !== wiped) missedWrites.delete(k);
+			return done;
+		});
+		const settled = result.then(() => undefined, () => undefined);
+		lastWrite.set(k, settled);
+		void settled.then(() => { if (lastWrite.get(k) === settled) lastWrite.delete(k); });
+		return result;
+	};
+}
+
+export const persistUpserts = inOrder(writeUpserts, undefined);
+export const persistRetag = inOrder(writeRetag, undefined);
+export const persistDelta = inOrder(writeDelta, undefined);
+export const persistReplace = inOrder(writeReplace, false);
+export const persistAccessEpoch = inOrder(writeAccessEpoch, undefined);
+export const persistRemovals = inOrder(writeRemovals, undefined);
+
 /** `open` for a caller that changes the saved rows, their cursor or epoch. */
 async function openForWrite(
 	userId: string | null,
@@ -431,10 +470,9 @@ async function openForWrite(
 	replacesAll = false,
 ): Promise<IDBPDatabase | null> {
 	const k = key(userId, ws);
+	const wiped = wipes.get(k);
 	const db = await open(userId, ws, () => missedWrites.add(k));
-	if (!db) return null;
-	// Cleared here and not after the commit, so a delta issued behind the
-	// replacement is written behind it instead of being dropped.
+	if (!db || wipes.get(k) !== wiped) return null;
 	if (replacesAll) missedWrites.delete(k);
 	return missedWrites.has(k) ? null : db;
 }
@@ -622,7 +660,7 @@ export async function hydrate(
  * for the batch to contradict, and minting one here would invent a cursor — the
  * same reason `persistAccessEpoch` declines to create the row.
  */
-export async function persistUpserts(
+async function writeUpserts(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -726,7 +764,7 @@ export function shouldApplyRetag(
 	return true;
 }
 
-export async function persistRetag(
+async function writeRetag(
 	userId: string | null,
 	ws: string,
 	collectionId: string,
@@ -774,7 +812,7 @@ export async function persistRetag(
  * writes a tombstone stamped with this delta's cursor so a delayed stale
  * snapshot can't reinsert the id behind the cursor (BUG-2633).
  */
-export async function persistDelta(
+async function writeDelta(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -895,7 +933,7 @@ export async function persistDelta(
  * cannot refuse a genuinely newer row the writing tab could still see under the
  * old scope. So the clear below stays exactly as it was.
  */
-export async function persistReplace(
+async function writeReplace(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -1141,7 +1179,7 @@ export async function hydrateCollections(
  * `expectedPrevious` makes the patch a COMPARE-AND-SET rather than a blind
  * overwrite; see the comment at the check.
  */
-export async function persistAccessEpoch(
+async function writeAccessEpoch(
 	userId: string | null,
 	ws: string,
 	accessEpoch: string | null,
@@ -1190,7 +1228,7 @@ export async function persistAccessEpoch(
  * row must still be un-resurrectable after removal), else 0. `raiseTombstone`
  * never lowers an existing stamp.
  */
-export async function persistRemovals(
+async function writeRemovals(
 	userId: string | null,
 	ws: string,
 	ids: string[],
@@ -1234,6 +1272,7 @@ export async function wipe(
 ): Promise<void> {
 	if (!isSupported()) return;
 	const k = key(userId, ws);
+	wipes.set(k, (wipes.get(k) ?? 0) + 1);
 	missedWrites.delete(k);
 	const existing = dbs.get(k);
 	if (existing) {

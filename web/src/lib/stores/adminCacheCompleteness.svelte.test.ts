@@ -9,7 +9,7 @@ import { authStore } from './auth.svelte';
 import { localIndex } from './localIndex.svelte';
 import { hydrate, persistDelta, persistReplace, wipe } from './localIndexPersistence';
 import { workspaceStore } from './workspace.svelte';
-import { beginMembership, canPersistWorkspace, finishMembership, setPersistenceAdmin } from './workspacePersistence';
+import { beginMembership, canPersistWorkspace, finishMembership, preventWorkspacePersistence, setPersistenceAdmin } from './workspacePersistence';
 
 const now = '2026-01-01T00:00:00Z';
 const workspace = (slug: string): Workspace => ({
@@ -106,6 +106,36 @@ describe('an admin\'s saved copy', () => {
 		expect((await saved(user)).cursor).toBe('4');
 	});
 
+	it.each(['replacement', 'delta'])('drops a change already queued behind a %s that then fails', async (kind) => {
+		user = `queued-${kind}`;
+		await delta(user, [1, 2], '2');
+		// Fails at the end, when the next write has long passed the first check.
+		const put = IDBObjectStore.prototype.put;
+		const failing = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+			const request = put.call(this, value, key);
+			if (value.key === 'sync' && value.cursor === '3') this.transaction.abort();
+			return request;
+		});
+		await Promise.all([
+			kind === 'delta' ? delta(user, [3], '3') : persistReplace(user, 'a', [1, 2, 3].map(row), '3', true, 'e1'),
+			delta(user, [4], '4'),
+		]);
+		failing.mockRestore();
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2'], cursor: '2' });
+	});
+
+	it('drops a change issued before a wipe, and saves a fresh copy after it', async () => {
+		setPersistenceAdmin((user = 'wiped'));
+		const asking = beginMembership('a');
+		const before = [delta(user, [1], '1'), delta(user, [2], '2')];
+		const wiping = wipe(user, 'a');
+		finishMembership('a', asking, 'member');
+		await Promise.all([...before, wiping]);
+		expect(await saved(user)).toEqual({ ids: [], cursor: '0' });
+		await delta(user, [1, 2, 3], '3');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2', 'i3'], cursor: '3' });
+	});
+
 	it('writes no partial copy after another tab deleted it', async () => {
 		user = 'othertab';
 		await delta(user, [1, 2], '2');
@@ -127,6 +157,21 @@ describe('an admin\'s saved copy', () => {
 		const fourth = beginMembership('a');
 		finishMembership('a', third, 'private');
 		finishMembership('a', fourth, 'unknown');
+		expect(canPersistWorkspace('a')).toBe(false);
+	});
+
+	it('never lets an out-of-date answer that arrives last allow saving', async () => {
+		setPersistenceAdmin((user = 'stale'));
+		const [first, second, third] = [beginMembership('a'), beginMembership('a'), beginMembership('a')];
+		finishMembership('a', second, 'private');
+		finishMembership('a', first, 'member');
+		finishMembership('a', third, 'unknown');
+		expect(canPersistWorkspace('a')).toBe(false);
+
+		const [fourth, fifth] = [beginMembership('a'), beginMembership('a')];
+		finishMembership('a', fourth, 'member');
+		preventWorkspacePersistence('a', 'support');
+		finishMembership('a', fifth, 'unknown');
 		expect(canPersistWorkspace('a')).toBe(false);
 	});
 
