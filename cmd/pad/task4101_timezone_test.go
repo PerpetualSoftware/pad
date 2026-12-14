@@ -82,27 +82,39 @@ func TestTZ4101_LeaseUnsetIsUTCWithNotice(t *testing.T) {
 }
 
 func TestTZ4101_JSONHasNoNotice(t *testing.T) {
-	t.Run("standup-user-day", func(t *testing.T) {
+	// No one viewer day differs from both the UTC day and the machine day at
+	// every hour, so each is excluded by its own viewer.
+	standupDay := func(t *testing.T, zone string, other *time.Location) {
+		t.Helper()
 		hits := 0
+		loc, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		day := func(l *time.Location) string { return time.Now().In(l).Format("2006-01-02") }
+		root := tzCLI(t, tzStub(fmt.Sprintf("%q", zone), &hits))
+		otherBefore, before := day(other), day(loc)
+		out, stderr, err := tzRun(t, root, "project", "standup", "--format", "json")
+		after, otherAfter := day(loc), day(other)
+		var result struct {
+			Date string `json:"date"`
+		}
+		if json.Unmarshal([]byte(out), &result) != nil || err != nil || stderr != "" || hits != 0 || (result.Date != before && result.Date != after) || result.Date == otherBefore || result.Date == otherAfter {
+			t.Fatalf("standup JSON day: out=%q stderr=%q hits=%d err=%v %s=%s", out, stderr, hits, err, other, otherBefore)
+		}
+	}
+	t.Run("standup-user-day-not-utc", func(t *testing.T) {
 		// A viewer day that differs from UTC's at any hour: Kiritimati is a day
 		// ahead from 10:00 UTC, Pago_Pago a day behind before 11:00 UTC.
 		zone := "Pacific/Kiritimati"
 		if time.Now().UTC().Hour() < 10 {
 			zone = "Pacific/Pago_Pago"
 		}
-		loc, _ := time.LoadLocation(zone)
-		root := tzCLI(t, tzStub(fmt.Sprintf("%q", zone), &hits))
-		utcBefore := time.Now().UTC().Format("2006-01-02")
-		before := time.Now().In(loc).Format("2006-01-02")
-		out, stderr, err := tzRun(t, root, "project", "standup", "--format", "json")
-		after := time.Now().In(loc).Format("2006-01-02")
-		utcAfter := time.Now().UTC().Format("2006-01-02")
-		var result struct {
-			Date string `json:"date"`
-		}
-		if json.Unmarshal([]byte(out), &result) != nil || err != nil || stderr != "" || hits != 0 || (result.Date != before && result.Date != after) || result.Date == utcBefore || result.Date == utcAfter {
-			t.Fatalf("standup JSON day: out=%q stderr=%q hits=%d err=%v utc=%s", out, stderr, hits, err, utcBefore)
-		}
+		standupDay(t, zone, time.UTC)
+	})
+	t.Run("standup-user-day-not-machine", func(t *testing.T) {
+		// The machine zone is UTC-12 (TestMain), 26 hours behind Kiritimati.
+		standupDay(t, "Pacific/Kiritimati", time.Local)
 	})
 	for _, args := range [][]string{{"item", "claim", "TASK-1"}, {"project", "next"}} {
 		t.Run(strings.Join(args, "-"), func(t *testing.T) {
