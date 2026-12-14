@@ -1133,7 +1133,7 @@ Platform administrators (`users.role = 'admin'`) have **no implicit bypass** int
 
 Bearer-authenticated admins (API tokens, CLI sessions, MCP) remain strictly membership-only: no shares and never a support grant. Asking for a workspace slug an admin cannot reach answers identically (`404 Workspace not found`) to a slug that does not exist.
 
-At database open, the server fills a missing `owner_id` on a live workspace from its earliest human owner, then its earliest human member. Only self-hosted server startup can fall back to the earliest active human admin. It adds that admin as owner of live workspaces with no members and fills any remaining missing owner IDs. Cloud logs the affected IDs at startup and skips the admin fallback.
+At database open, the server fills a missing `owner_id` on a live workspace from its earliest human owner, then its earliest human member. Only self-hosted server startup can fall back to the earliest active human admin. It adds that admin as owner of live workspaces that have no members, or only app members and no owner, and fills any remaining missing owner IDs. Cloud logs the affected IDs at startup and skips the admin fallback.
 
 ### Management endpoints
 

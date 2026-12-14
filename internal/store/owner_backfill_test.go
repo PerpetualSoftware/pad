@@ -100,7 +100,7 @@ func TestOwnerBackfill_AdminFallbackSkipsDisabledAdmin(t *testing.T) {
 		t.Fatalf("disable admin1: %v", err)
 	}
 
-	// Create two orphaned workspaces: one memberless+ownerless, one with a bot member only.
+	// Create two orphaned workspaces: one with no members, one with a bot member only.
 	wsNoMembers, err := s.CreateWorkspace(models.WorkspaceCreate{Name: "No Members WS"})
 	if err != nil {
 		t.Fatalf("create wsNoMembers: %v", err)
@@ -108,6 +108,18 @@ func TestOwnerBackfill_AdminFallbackSkipsDisabledAdmin(t *testing.T) {
 	wsNoOwner, err := s.CreateWorkspace(models.WorkspaceCreate{Name: "No Owner WS"})
 	if err != nil {
 		t.Fatalf("create wsNoOwner: %v", err)
+	}
+	bot, err := s.CreateUser(models.UserCreate{
+		Email: "bf-bot@example.test", Name: "Bot", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create bot: %v", err)
+	}
+	if err := s.AddWorkspaceMember(wsNoOwner.ID, bot.ID, "editor"); err != nil {
+		t.Fatalf("add bot: %v", err)
+	}
+	if _, err := s.db.Exec(s.q(`UPDATE users SET kind = ? WHERE id = ?`), models.UserKindApp, bot.ID); err != nil {
+		t.Fatalf("make bot an app user: %v", err)
 	}
 	if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = NULL WHERE id IN (?, ?)`), wsNoMembers.ID, wsNoOwner.ID); err != nil {
 		t.Fatalf("clear owner_id: %v", err)

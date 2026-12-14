@@ -1749,8 +1749,8 @@ func (s *Store) FindOwnerlessWorkspaces() ([]string, error) {
 }
 
 // BackfillWorkspaceOwnersToAdmin assigns the earliest active (non-disabled)
-// human platform admin to live workspaces that have no members (as owner) and
-// as fallback owner_id for live workspaces that still have no owner_id.
+// human platform admin as owner of live workspaces that have no members, and of
+// live workspaces with no owner_id and no human member.
 // Called only by the server command on self-hosted instances, never on Cloud
 // and never automatically when opening a database.
 func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
@@ -1822,7 +1822,12 @@ func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
 			return fmt.Errorf("find owner for workspace %s: %w", wsID, err)
 		}
 		if !found {
+			// Only app members are left. Owning the row gives no access by
+			// itself, so the admin joins as owner too.
 			ownerID = adminID
+			if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
+				return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
+			}
 		}
 		if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID); err != nil {
 			return fmt.Errorf("set owner_id for workspace %s: %w", wsID, err)
