@@ -575,6 +575,7 @@
 	import { htmlProseExtensions } from './extensions/htmlProse';
 	import { SLASH_ITEMS } from './block-types';
 	import { atCaret, type CaretRect } from './caretPopup';
+	import { createCaretReveal, visibleBottom } from './caretReveal';
 	import MobileToolbarIcon from './MobileToolbarIcon.svelte';
 	import { scrollHint, type ScrollHint } from './toolbarScrollHint';
 	import ImportFromUrlModal, { type InsertContext } from './ImportFromUrlModal.svelte';
@@ -737,6 +738,7 @@
 	let editorFocused = $state(false);
 	let editorTick = $state(0);
 	let toolbarBottom = $state(0);
+	let mobileToolbarEl = $state<HTMLDivElement>();
 	// Which ends of the sideways-scrolling toolbar hide buttons (TASK-4521).
 	let toolbarMore = $state<ScrollHint>({ start: false, end: false });
 	function setToolbarMore(hint: ScrollHint) {
@@ -773,7 +775,23 @@
 	}
 	// visualViewport 'resize'/'scroll' handler ref, so onDestroy can remove
 	// the exact listeners registered in onMount (TASK-2109).
-	let visualViewportHandler: (() => void) | null = null;
+	let visualViewportHandler: ((event: Event) => void) | null = null;
+	const caretReveal = createCaretReveal();
+	let lastVisibleBottom = 0;
+
+	function revealCaret(onlyIfWasVisible: boolean) {
+		if (!editor || editor.isDestroyed || !mobileToolbarEl) return;
+		let caret: { top: number; bottom: number };
+		try {
+			caret = editor.view.coordsAtPos(editor.state.selection.head);
+		} catch {
+			return;
+		}
+		if (onlyIfWasVisible && caret.top >= lastVisibleBottom) return;
+		const limit = visibleBottom() - mobileToolbarEl.offsetHeight;
+		caretReveal.reveal(editor.view.dom, caret, limit);
+		lastVisibleBottom = limit;
+	}
 
 	// Slash command state
 	let slashOpen = $state(false);
@@ -1301,9 +1319,10 @@
 					}
 				}
 			},
-			onTransaction: () => {
+			onTransaction: ({ transaction }) => {
 				editor = editor;
 				editorTick++;
+				if (transaction.scrolledIntoView) revealCaret(false);
 			},
 			editorProps: {
 				attributes: { 'aria-label': ariaLabel, 'aria-multiline': 'true', role: 'textbox' },
@@ -1408,7 +1427,12 @@
 				// itself communicates the limitation.
 			});
 
-		editor.on('focus', () => { editorFocused = true; });
+		editor.on('focus', () => {
+			// On a refocus the selection is still the previous one, which may
+			// be off screen and must not pull the page there.
+			lastVisibleBottom = visibleBottom();
+			editorFocused = true;
+		});
 		editor.on('blur', () => { editorFocused = false; });
 
 		// Prevent link navigation in edit mode — Tiptap's openOnClick:false
@@ -1464,11 +1488,17 @@
 		// misses an embedding view that shrinks for the keyboard (innerHeight and the
 		// visual viewport fall together), so visibility also reads uiStore (BUG-4461).
 		if (window.visualViewport) {
-			const updateToolbarPos = () => {
+			lastVisibleBottom = visibleBottom();
+			const updateToolbarPos = (event: Event) => {
 				const vv = window.visualViewport!;
 				const kbHeight = window.innerHeight - vv.height - vv.offsetTop;
 				toolbarBottom = kbHeight;
 				keyboardOverlap = kbHeight > 50;
+				if (event.type === 'resize') {
+					const bottom = visibleBottom();
+					if (bottom > lastVisibleBottom) lastVisibleBottom = bottom;
+					else revealCaret(true);
+				}
 			};
 			visualViewportHandler = updateToolbarPos;
 			window.visualViewport.addEventListener('resize', updateToolbarPos);
@@ -1477,6 +1507,7 @@
 	});
 
 	onDestroy(() => {
+		caretReveal.release();
 		// Deliver a coalesced change BEFORE the editor goes: the host's
 		// teardown flush reads the text it was handed (TASK-2117), and
 		// Svelte destroys this child before that flush runs.
@@ -1505,6 +1536,14 @@
 		if (isEditable) dom.removeAttribute('aria-readonly');
 		else dom.setAttribute('aria-readonly', 'true');
 	}
+
+	$effect(() => {
+		if (!mobileToolbarEl) return;
+		untrack(() => revealCaret(true));
+		return () => {
+			caretReveal.release();
+		};
+	});
 
 	// A viewer change is not a doc change: nudge the self-mention decorations
 	// to rebuild (TASK-5031). Reads only the username and the editor.
@@ -1719,7 +1758,7 @@
 	{@const listItemType = getActiveListItemType()}
 	{@const canIndent = canIndentListItem(listItemType)}
 	{@const canOutdent = canOutdentListItem(listItemType)}
-	<div class="mobile-toolbar" class:more-start={toolbarMore.start} class:more-end={toolbarMore.end} role="toolbar" aria-label="Formatting" tabindex="0" style:bottom="{toolbarBottom}px" onmousedown={(e) => e.preventDefault()}>
+	<div bind:this={mobileToolbarEl} class="mobile-toolbar" class:more-start={toolbarMore.start} class:more-end={toolbarMore.end} role="toolbar" aria-label="Formatting" tabindex="0" style:bottom="{toolbarBottom}px" onmousedown={(e) => e.preventDefault()}>
 		<div class="mt-scroll" use:scrollHint={setToolbarMore}>
 			<button class="mt-btn mt-btn-add" onclick={openSlashFromToolbar} title="Insert block" aria-label="Insert block"><MobileToolbarIcon name="plus" /></button>
 			<span class="mt-sep"></span>
