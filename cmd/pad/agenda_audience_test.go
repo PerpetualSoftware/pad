@@ -6,12 +6,11 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 func runAgendaCLI(t *testing.T, h http.HandlerFunc, args ...string) (out, stderr string, err error) {
 	t.Helper()
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	root.SetArgs(append([]string{"item", "remind", "agenda"}, args...))
 	stderr = captureStderr(t, func() { out = captureStdout(t, func() { err = root.Execute() }) })
 	return out, stderr, err
@@ -102,7 +101,7 @@ func TestRemindAgendaDefaultAudienceByAgentName(t *testing.T) {
 		t.Setenv("PAD_AGENT", "tern")
 		t.Setenv("CLAUDECODE", "")
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaEmptyWindow + `}` })
-		_, stderr, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--from", "2031-03-10")
+		_, stderr, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--from", "2031-03-10")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +118,7 @@ func TestRemindAgendaDefaultAudienceByAgentName(t *testing.T) {
 		t.Setenv("PAD_AGENT", "")
 		t.Setenv("CLAUDECODE", "")
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaEmptyWindow + `}` })
-		_, stderr, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--from", "2031-03-10")
+		_, stderr, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--from", "2031-03-10")
 		if err != nil {
 			t.Fatal(err)
 		}

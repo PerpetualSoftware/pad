@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TASK-4699 PR2: a bare --remind-at goes to the server, which places it at the
@@ -33,7 +32,7 @@ func TestTask4699_RemindBareDatePrintsTheResolvedInstant(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h, get := recordingStub(reply)
-			root := tzCLIWithLocal(t, h, time.UTC)
+			root := tzCLI(t, h)
 			out, _, err := tzRun(t, root, c.args...)
 			if err != nil || out != c.want {
 				t.Fatalf("out=%q err=%v, want %q", out, err, c.want)

@@ -3,7 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestBUG4570RemindShowSnoozeAndMove(t *testing.T) {
@@ -29,7 +28,7 @@ func TestBUG4570RemindShowSnoozeAndMove(t *testing.T) {
 func TestBUG4570AgendaSnoozeFlag(t *testing.T) {
 	body := strings.Replace(agendaBody, `"overdue":true`, `"overdue":true,"snoozed_until":"2026-11-21T14:00:00Z"`, 1)
 	h, _ := recordingStub(okReply(body))
-	out, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "remind", "agenda", "--from", "2026-11-01")
+	out, _, err := tzRun(t, tzCLI(t, h), "remind", "agenda", "--from", "2026-11-01")
 	if err != nil || !strings.Contains(out, "snoozed until 2026-11-21 09:00 EST") || !strings.Contains(out, "overdue") {
 		t.Fatalf("output=%s err=%v", out, err)
 	}

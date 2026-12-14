@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 const agendaEmptyWindow = `{"from":"x","to":"y","tz":"UTC","entries":[],"window_complete":true`
@@ -24,7 +23,7 @@ func TestAgendaRecipientFlagMapsToQuery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaEmptyWindow + `}` })
 			args := append([]string{"item", "remind", "agenda", "--from", "2031-03-10"}, tc.args...)
-			if _, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), args...); err != nil {
+			if _, _, err := tzRun(t, tzCLI(t, h), args...); err != nil {
 				t.Fatal(err)
 			}
 			q := agendaCall(t, calls())
@@ -37,7 +36,7 @@ func TestAgendaRecipientFlagMapsToQuery(t *testing.T) {
 
 func TestAgendaStaleRefusesRecipient(t *testing.T) {
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{"tz":"UTC","stale":true,"entries":[]}` })
-	_, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--stale", "--recipient", "user-123")
+	_, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--stale", "--recipient", "user-123")
 	if err == nil || !strings.Contains(err.Error(), "--stale lists your own occurrences; drop --recipient") {
 		t.Fatalf("err=%v", err)
 	}
@@ -46,7 +45,7 @@ func TestAgendaStaleRefusesRecipient(t *testing.T) {
 	}
 	// The default recipient is ignored by --stale.
 	h, calls = recordingStub(func(c recordedCall) (int, string) { return 200, `{"tz":"UTC","stale":true,"entries":[]}` })
-	if _, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--stale"); err != nil {
+	if _, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--stale"); err != nil {
 		t.Fatal(err)
 	}
 	if q := agendaCall(t, calls()); q.Has("recipient") {
@@ -58,7 +57,7 @@ func TestAgendaStaleRefusesRecipient(t *testing.T) {
 func agendaGroupsOut(t *testing.T, body string, args ...string) string {
 	t.Helper()
 	h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, body })
-	out, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), append([]string{"item", "remind", "agenda", "--from", "2031-03-10"}, args...)...)
+	out, _, err := tzRun(t, tzCLI(t, h), append([]string{"item", "remind", "agenda", "--from", "2031-03-10"}, args...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +150,7 @@ func TestAgendaRecipientMeOnOpenInstanceSendsNone(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, agendaEmptyWindow+`,"priority_list":[],"priority_list_complete":true,"waiting_on":[],"waiting_on_complete":true,"no_date":[],"no_date_complete":true,"no_date_scope":"personal_only"}`)
 	})
-	if _, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--from", "2031-03-10"); err != nil {
+	if _, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--from", "2031-03-10"); err != nil {
 		t.Fatal(err)
 	}
 	if len(queries) != 1 || strings.Contains(queries[0], "recipient") {

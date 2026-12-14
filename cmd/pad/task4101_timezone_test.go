@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -23,51 +22,9 @@ const tzMissing = "times shown in UTC; your time zone Mars/Olympus is not availa
 
 func tzCLI(t *testing.T, handler http.HandlerFunc) *cobra.Command {
 	t.Helper()
-	return tzCLIWithLocal(t, handler, time.FixedZone("Machine", 9*3600))
-}
-
-// tzServer is the stub server the latest tzCLIWithLocal call started. Every
-// server goroutine reads time.Local (time.Now), so the helper closes it, and
-// waits for its connections, before any write to time.Local. A test that calls
-// the helper more than once on the same t (a loop) would otherwise write the
-// zone while the first call's server is still serving, because t.Cleanup runs
-// only when the whole test ends (BUG-4370).
-var tzServer struct {
-	sync.Mutex
-	srv *httptest.Server
-}
-
-// tzCloseServer closes the helper's current stub server. httptest.Server.Close
-// returns only after every connection goroutine is done, which orders their
-// reads of time.Local before the write that follows.
-func tzCloseServer() {
-	tzServer.Lock()
-	srv := tzServer.srv
-	tzServer.srv = nil
-	tzServer.Unlock()
-	if srv != nil {
-		srv.Close()
-	}
-}
-
-// tzCLIWithLocal sets the machine zone BEFORE the stub server starts: its
-// goroutines read time.Local, so a later write is a data race (TASK-4101). The
-// zone is written only while no stub server of this helper is running, and is
-// restored only after the server it started has closed.
-func tzCLIWithLocal(t *testing.T, handler http.HandlerFunc, local *time.Location) *cobra.Command {
-	t.Helper()
-	tzCloseServer()
-	t.Setenv("TZ", "UTC")
-	old := time.Local
-	time.Local = local
-	t.Cleanup(func() { time.Local = old })
 	setTempHomeMain(t)
 	srv := httptest.NewServer(handler)
-	tzServer.Lock()
-	tzServer.srv = srv
-	tzServer.Unlock()
-	// Registered after the restore above, so it runs first.
-	t.Cleanup(tzCloseServer)
+	t.Cleanup(srv.Close)
 	t.Setenv("PAD_URL", srv.URL)
 	t.Setenv("PAD_TOKEN", "pad_test")
 	root := newRootCmd()
@@ -134,8 +91,7 @@ func TestTZ4101_JSONHasNoNotice(t *testing.T) {
 			zone = "Pacific/Pago_Pago"
 		}
 		loc, _ := time.LoadLocation(zone)
-		// The machine day equals the UTC day, so one date excludes both.
-		root := tzCLIWithLocal(t, tzStub(fmt.Sprintf("%q", zone), &hits), time.UTC)
+		root := tzCLI(t, tzStub(fmt.Sprintf("%q", zone), &hits))
 		utcBefore := time.Now().UTC().Format("2006-01-02")
 		before := time.Now().In(loc).Format("2006-01-02")
 		out, stderr, err := tzRun(t, root, "project", "standup", "--format", "json")
@@ -181,7 +137,7 @@ func TestTZ4101_NextNoticeFromDashboard(t *testing.T) {
 
 func TestTZ4101_NoticeOncePerProcess(t *testing.T) {
 	for zone, want := range map[string]string{"null": tzNotice, `"Mars/Olympus"`: tzMissing} {
-		t.Run(zone, func(t *testing.T) { // a subtest, so its server closes before the next time.Local write
+		t.Run(zone, func(t *testing.T) { // subtest closes its stub server and resets flags before the next case
 			hits := 0
 			_, stderr, err := tzRun(t, tzCLI(t, tzStub(zone, &hits)), "token", "list")
 			if err != nil || stderr != want || hits != 1 {
@@ -326,7 +282,6 @@ func TestTZ4101_ResolverUnconfiguredNeverExits(t *testing.T) {
 		for _, k := range []string{"PAD_URL", "PAD_TOKEN", "PAD_MODE", "PAD_HOST", "PAD_PORT", "PAD_CLOUD", "PAD_DATA_DIR", "PAD_DB_PATH"} {
 			t.Setenv(k, "")
 		}
-		time.Local = time.FixedZone("Machine", 9*3600)
 		newRootCmd()
 		old := time.Date(2026, 1, 15, 2, 30, 0, 0, time.UTC)
 		fmt.Printf("INSTANT=%s\n", cli.FormatInstant(old, "2006-01-02 15:04"))
@@ -357,7 +312,6 @@ func TestTZ4142_ResolverBrokenConfigNeverExits(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("url = \"unterminated\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		time.Local = time.FixedZone("Machine", 9*3600)
 		newRootCmd()
 		old := time.Date(2026, 1, 15, 2, 30, 0, 0, time.UTC)
 		fmt.Printf("INSTANT=%s\n", cli.FormatInstant(old, "2006-01-02 15:04"))
