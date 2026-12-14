@@ -6258,7 +6258,8 @@
 	 * fresh-install no-auth window) the endpoint 401s, so the row would be a
 	 * button that cannot work.
 	 */
-	let canPush = $derived(authStore.authenticated);
+	const supportView = $derived(!!scope.currentMembership?.support_view);
+	let canPush = $derived(authStore.authenticated && !supportView);
 
 	/** Same focus-restore contract as `closeCopyDialog` — see its doc comment
 	 *  for why the ⋯ trigger, and why the `tick()` is load-bearing. */
@@ -7275,25 +7276,27 @@
 
 		<!-- Actions -->
 		<div class="meta-actions">
-			<!-- Star is a per-user, itemId-keyed REST toggle available to viewers too,
-			     and cannot collide across sides — so it is NOT frozen while peeking
-			     (BUG-2263). No canEdit or peeking gate. -->
-			<button
-				class="action-btn star-btn"
-				class:starred={starredStore.isStarred(item.id)}
-				onclick={() => { if (!item) return; starredStore.toggle(wsSlug, item.id); }}
-				title={starredStore.isStarred(item.id) ? 'Unstar' : 'Star'}
-			>
-				{starredStore.isStarred(item.id) ? '★' : '☆'}
-			</button>
-			<!-- Installed apps' item actions (SPEC-6 U9d over U11): a link out
-			     per action, read-only here, so visible on the peeking side too.
-			     Remounted per item and identity like QuickActionsMenu below. -->
-			{#key itemSlug}
-				{#key identityKey}
-					<ItemAppActions {wsSlug} itemId={item.id} />
+			{#if !supportView}
+				<!-- Star is a per-user, itemId-keyed REST toggle available to viewers too,
+				     and cannot collide across sides — so it is NOT frozen while peeking
+				     (BUG-2263). No canEdit or peeking gate. -->
+				<button
+					class="action-btn star-btn"
+					class:starred={starredStore.isStarred(item.id)}
+					onclick={() => { if (!item) return; starredStore.toggle(wsSlug, item.id); }}
+					title={starredStore.isStarred(item.id) ? 'Unstar' : 'Star'}
+				>
+					{starredStore.isStarred(item.id) ? '★' : '☆'}
+				</button>
+				<!-- Installed apps' item actions (SPEC-6 U9d over U11): a link out
+				     per action, read-only here, so visible on the peeking side too.
+				     Remounted per item and identity like QuickActionsMenu below. -->
+				{#key itemSlug}
+					{#key identityKey}
+						<ItemAppActions {wsSlug} itemId={item.id} />
+					{/key}
 				{/key}
-			{/key}
+			{/if}
 			<!-- Quick-actions menu: the prompt-copy actions are read-only and stay
 			     visible on the peeking side (invisible freeze, BUG-2263). But the
 			     owner "New / Manage actions" controls WRITE the whole collection
@@ -7320,6 +7323,7 @@
 						{item}
 						{collection}
 						scope="item"
+						copyOnly={supportView}
 						{wsSlug}
 						canEdit={isOwner && !peeking}
 						onmanage={() => {
@@ -7663,7 +7667,7 @@
 							commitmentSnapshot = { identity: handedDown, snapshot };
 						}}
 						{addDateOpen}
-						readOnly={!!peeking}
+						readOnly={!!peeking || supportView}
 						onAddDateClose={() => { if (handedDown !== identityKey) return; addDateOpen = false; }}
 					/>
 					{/key}

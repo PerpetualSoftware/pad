@@ -29,10 +29,11 @@ func TestBUG3894_ResourceReadOutcomeReachesTheAuditRow(t *testing.T) {
 		t.Fatalf("CreateItem: %v", err)
 	}
 
-	// Regular non-member gets a byte-identical 404 from resolveWorkspace (to
-	// hide workspace existence), whereas a platform admin's bearer token
-	// resolves the workspace and is refused 403 permission_denied/no_access by
-	// RequireWorkspaceAccess (BUG-1616, same real 403 path as BUG-3864).
+	// Asking by slug returns a byte-identical 404 from resolveWorkspace for
+	// both regular non-members and bearer admins not in the workspace (hiding
+	// workspace existence). Asking by workspace UUID resolves the workspace and
+	// hits RequireWorkspaceAccess's 403 permission_denied/no_access refusal for
+	// a platform admin's bearer token (same real 403 path as BUG-3864).
 	outsider, err := f.store.CreateUser(models.UserCreate{Email: "outsider-3894@example.com", Name: "Outsider", Password: "correct-horse-battery-staple"})
 	if err != nil {
 		t.Fatalf("CreateUser outsider: %v", err)
@@ -44,6 +45,8 @@ func TestBUG3894_ResourceReadOutcomeReachesTheAuditRow(t *testing.T) {
 
 	itemURI := "pad://workspace/cap-ws/items/" + item.Ref
 	dashboardURI := "pad://workspace/cap-ws/dashboard"
+	itemUUIDURI := "pad://workspace/" + f.ws.ID + "/items/" + item.Ref
+	dashboardUUIDURI := "pad://workspace/" + f.ws.ID + "/dashboard"
 	missingItemURI := "pad://workspace/cap-ws/items/TASK-99999"
 
 	cases := []struct {
@@ -76,19 +79,37 @@ func TestBUG3894_ResourceReadOutcomeReachesTheAuditRow(t *testing.T) {
 			name:       "admin bearer refused 403 on item read",
 			user:       f.admin,
 			bearer:     f.adminPAT,
-			uri:        itemURI,
+			uri:        itemUUIDURI,
 			wantStatus: models.MCPAuditResultDenied,
 			wantKind:   "permission_denied:no_access",
-			wantBody:   "GET /api/v1/workspaces/cap-ws/items/" + item.Ref + ": HTTP 403:",
+			wantBody:   "GET /api/v1/workspaces/" + f.ws.ID + "/items/" + item.Ref + ": HTTP 403:",
 		},
 		{
 			name:       "admin bearer refused 403 on dashboard read",
 			user:       f.admin,
 			bearer:     f.adminPAT,
-			uri:        dashboardURI,
+			uri:        dashboardUUIDURI,
 			wantStatus: models.MCPAuditResultDenied,
 			wantKind:   "permission_denied:no_access",
-			wantBody:   "GET /api/v1/workspaces/cap-ws/dashboard: HTTP 403:",
+			wantBody:   "GET /api/v1/workspaces/" + f.ws.ID + "/dashboard: HTTP 403:",
+		},
+		{
+			name:       "admin bearer 404 on item read by slug",
+			user:       f.admin,
+			bearer:     f.adminPAT,
+			uri:        itemURI,
+			wantStatus: models.MCPAuditResultError,
+			wantKind:   "jsonrpc_error",
+			wantBody:   "HTTP 404:",
+		},
+		{
+			name:       "admin bearer 404 on dashboard read by slug",
+			user:       f.admin,
+			bearer:     f.adminPAT,
+			uri:        dashboardURI,
+			wantStatus: models.MCPAuditResultError,
+			wantKind:   "jsonrpc_error",
+			wantBody:   "HTTP 404:",
 		},
 		{
 			// Non-member receives a byte-identical 404 (not 403) so workspace

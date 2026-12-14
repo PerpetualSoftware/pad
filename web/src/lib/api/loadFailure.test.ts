@@ -15,3 +15,10 @@ describe('loadFailure (TASK-2203)', () => {
 		expect(loadFailure('tags', 'boom').detail).toBe('It may be a temporary network or server issue.');
 	});
 });
+
+it.each([
+	['support_access_not_available', 'Support access does not cover this page.'],
+	['support_access_read_only', 'Support access is view-only.']
+])('explains %s without offering a retry', (code, message) => {
+	expect(loadFailure('settings', new PadApiError({ code, message }))).toMatchObject({ title: message, retryable: false });
+});

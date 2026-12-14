@@ -22,6 +22,7 @@
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import ConnectBanner from '$lib/components/ConnectBanner.svelte';
 	import OpenInAppBanner from '$lib/components/OpenInAppBanner.svelte';
+	import SupportAccessBanner from '$lib/components/SupportAccessBanner.svelte';
 	import VerifyEmailBanner from '$lib/components/VerifyEmailBanner.svelte';
 	import BottomNav from '$lib/components/layout/BottomNav.svelte';
 	import MobileContextBar from '$lib/components/layout/MobileContextBar.svelte';
@@ -244,11 +245,11 @@
 		if (wsSlug) {
 			untrack(() => {
 				void selectWorkspace(wsSlug, username).catch(() => {});
-				collectionStore.loadCollections(wsSlug);
+				// The page handles refusal. Sync recovers a transient list failure.
+				void collectionStore.loadCollections(wsSlug).catch(() => {});
 				starredStore.load(wsSlug);
 				syncService.setWorkspace(wsSlug);
 				connectSSE();
-				connectWebMCP();
 			});
 		}
 	});
@@ -500,7 +501,7 @@
 		webmcpTeardown?.();
 		webmcpTeardown = null;
 		const token = ++webmcpToken;
-		if (!wsSlug) return;
+		if (!wsSlug || !workspaceStore.membershipKnown || workspaceStore.currentMembership?.support_view) return;
 
 		registerWorkspaceTools(wsSlug)
 			.then((handle) => {
@@ -541,13 +542,18 @@
 -->
 <div style="display: contents" inert={paneOverlay.mobileOverlayActive || coverAroundNav}>
 	<VerifyEmailBanner />
-
-	<ConnectBanner
-		{wsSlug}
-		serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
-		workspaceName={workspaceStore.current?.name ?? ''}
-	/>
-
+	{#if workspaceStore.current?.slug === wsSlug && workspaceStore.currentMembership}
+		{#key wsSlug + ':' + authStore.identityEpoch}
+			<SupportAccessBanner slug={wsSlug} {username} membership={workspaceStore.currentMembership} />
+		{/key}
+		{#if !workspaceStore.currentMembership.support_view}
+			<ConnectBanner
+				{wsSlug}
+				serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
+				workspaceName={workspaceStore.current.name}
+			/>
+		{/if}
+	{/if}
 	<OpenInAppBanner />
 
 	<MobileContextBar />

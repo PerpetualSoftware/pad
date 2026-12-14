@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -26,6 +27,11 @@ const (
 	// WebMCP opt-in. "true" enables the browser-side WebMCP surface; any other
 	// value (including unset) means disabled. Default off (PLAN-1888 DR-6).
 	settingWebMCPEnabled = "webmcp_enabled"
+
+	// Server-side recently viewed items sync opt-in on Cloud. "true" enables
+	// /me/recent-items and account export sync on Cloud; any other value or
+	// unset means disabled. Self-hosted instances always sync.
+	settingRecentItemsSync = "recent_items_sync"
 )
 
 // adminManagedSettings is the canonical allowlist of admin-editable platform
@@ -47,6 +53,7 @@ var adminManagedSettings = map[string]bool{
 	settingTokenDefaultExpiryDays: true,
 	settingTokenMaxLifetimeDays:   true,
 	settingWebMCPEnabled:          true,
+	settingRecentItemsSync:        true,
 	// Agent signup (TASK-4930), validated by validateAgentSignupSetting.
 	settingAgentSignupEnabled:      true,
 	settingAgentSignupHourlyCap:    true,
@@ -79,11 +86,13 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	// Surface webmcp_enabled with an explicit default so the admin UI toggle
-	// always has a value to bind to on a fresh instance (PLAN-1888 DR-6).
+	// Surface webmcp_enabled and recent_items_sync with explicit defaults so
+	// admin UI toggles always have a value to bind to on a fresh instance.
 	if _, ok := settings[settingWebMCPEnabled]; !ok {
 		settings[settingWebMCPEnabled] = "false"
 	}
+	// The effective value: self-hosted always syncs, whatever is stored.
+	settings[settingRecentItemsSync] = strconv.FormatBool(s.recentItemsSync())
 
 	// Mask sensitive values
 	if key, ok := settings[settingMailerooAPIKey]; ok && key != "" {

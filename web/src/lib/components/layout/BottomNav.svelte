@@ -51,7 +51,8 @@
 	let activeKey = $derived(getActiveKey(page.url.pathname, wsPrefix));
 
 	let workspaceOpen = $derived(phoneNav.sheet === 'workspace');
-	let captureOpen = $derived(phoneNav.sheet === 'capture');
+	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
+	let captureOpen = $derived(!supportView && phoneNav.sheet === 'capture');
 	let homeActive = $derived(['/', '/needs', '/agenda'].includes(page.url.pathname));
 
 	// "Workspace" owns all in-workspace navigation, Activity included, so light it
@@ -164,6 +165,7 @@
 			type="button"
 			onclick={toggleCapture}
 			aria-label="Quick capture"
+			disabled={supportView}
 			aria-haspopup="dialog"
 			aria-expanded={captureOpen}
 		>
@@ -294,6 +296,7 @@
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 	}
 	/* Lit while its sheet is open — same ring the Workspace avatar uses. */
+	.bn-capture:disabled { opacity: 0.5; cursor: default; }
 	.bn-capture.active .bn-capture-plus {
 		box-shadow:
 			0 0 0 2px color-mix(in srgb, var(--accent-blue) 55%, transparent),

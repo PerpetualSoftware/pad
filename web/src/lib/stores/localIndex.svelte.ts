@@ -70,6 +70,10 @@ import {
 } from './localIndexPersistence';
 import { preserveProjectionMetadata, mergeEqualSeqProjection } from './itemRowMerge';
 import { localSearch } from './localSearch.svelte';
+import { page } from '$app/state';
+import { recentItems } from './recentItems.svelte';
+import { preventWorkspacePersistence, refuseMembership, workspaceClosed } from './workspacePersistence';
+import { estimateServerNow } from '$lib/api/serverClock';
 import { authStore } from './auth.svelte';
 import type { Item, ItemChangeRow, ItemIndexRow } from '$lib/types';
 
@@ -297,6 +301,19 @@ const workspaces = new SvelteMap<string, WorkspaceState>();
  * reason.
  */
 const unreachable = new Set<string>();
+const supportTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const supportRechecks = new Map<string, ReturnType<typeof setTimeout>>();
+const latestRecheck = new Map<string, number>();
+let supportRecheckSeq = 0;
+
+function discardAdminView(ws: string): void {
+	preventWorkspacePersistence(ws, 'closed');
+	clearTimeout(supportTimers.get(ws));
+	supportTimers.delete(ws);
+	clearTimeout(supportRechecks.get(ws));
+	supportRechecks.delete(ws);
+	recentItems.forgetWorkspace(ws, true);
+}
 
 function unreachableKey(ws: string, userId: string | null): string {
 	return `${userId ?? 'anon'}\u0000${ws}`;
@@ -1516,7 +1533,16 @@ export const localIndex = {
 					// yields exactly the merged, winning rows.
 					const snapshot: ItemIndexRow[] = [];
 					for (const row of state.items.values()) snapshot.push(row);
-					persistDelta(
+					if (!cached.durableRead) {
+						// The saved copy could not be read, so it may hold rows
+						// this snapshot no longer has. Merging would keep them
+						// behind the new cursor. Replace it.
+						state.durableSnapshotCommitted = false;
+						void persistReplace(
+							userId, ws, snapshot, state.cursor,
+							resp.includes_unparented_metadata, state.accessEpoch,
+						).then((done) => { if (!isStale()) state.durableSnapshotCommitted = done; });
+					} else persistDelta(
 						userId,
 						ws,
 						snapshot,
@@ -2481,7 +2507,7 @@ export const localIndex = {
 	 * sign-out flow to keep the next user from seeing the previous
 	 * user's cache. After reset, `bootstrap(ws)` from cold.
 	 */
-	reset(ws: string): void {
+	reset(ws: string, fallbackUserId: string | null = null): void {
 		// Bumped for EVERY reset, including one for a workspace with no state
 		// yet: a caller's captured value has to change even when the drop found
 		// nothing to drop, or a purge racing a first bootstrap reads as no
@@ -2496,7 +2522,7 @@ export const localIndex = {
 		// Without this, a sign-out / 403 purge
 		// during a slow /items-index request could resurrect just-
 		// purged rows when the snapshot resolved.
-		const priorUserId = prior?.userId ?? null;
+		const priorUserId = prior?.userId ?? fallbackUserId;
 		if (prior) prior.generation += 1;
 
 		workspaces.delete(ws);
@@ -2520,14 +2546,62 @@ export const localIndex = {
 		persistWipe(priorUserId, ws).catch(() => undefined);
 	},
 
-	/**
-	 * Drop EVERY workspace's state — the identity-change sweep (BUG-3005).
-	 *
-	 * `reset(ws)` is per-workspace and the sign-out path called it for the ONE
-	 * workspace the layout happened to be looking at. Everything this store
-	 * holds is per-user: rows the previous user could see, their cursor, their
-	 * access epoch. A tab that visited two workspaces kept the other one.
-	 */
+	// Support access can arrive after bootstrap started. Keep the live
+	// rows but remove the old on-disk copy, including collection metadata.
+	startSupportView(ws: string, userId: string, expiresAt: string): void {
+		if (localIndex.isUnreachable(ws, userId)) return;
+		preventWorkspacePersistence(ws, 'support');
+		void persistWipe(userId, ws);
+		recentItems.forgetWorkspace(ws, false);
+		clearTimeout(supportTimers.get(ws));
+		const delay = Date.parse(expiresAt) - (estimateServerNow() ?? Date.now());
+		// An offline tab may never receive the stream's refusal.
+		supportTimers.set(ws, setTimeout(() => {
+			localIndex.markUnreachable(ws, userId);
+		}, Math.max(0, delay)));
+	},
+
+	leaveSupportView(ws: string): void {
+		if (!supportTimers.has(ws)) return;
+		discardAdminView(ws);
+		localIndex.reset(ws, authStore.userId);
+	},
+
+	// An ordinary share can keep the stream open after support ends.
+	// A scope change then arrives as a resync instead of a refusal.
+	// An error is asked again until there is an answer or the view ends, since
+	// nothing else may tell this tab before the expiry timer.
+	async recheckSupportView(ws: string, attempt = 1): Promise<void> {
+		const timer = supportTimers.get(ws);
+		if (timer === undefined) return;
+		clearTimeout(supportRechecks.get(ws));
+		supportRechecks.delete(ws);
+		const asked = ++supportRecheckSeq;
+		latestRecheck.set(ws, asked);
+		try {
+			const membership = await api.workspaces.me(ws);
+			// A newer check speaks for this view, and does its own retries.
+			if (latestRecheck.get(ws) !== asked) return;
+			if (membership.support_view || !supportTimers.has(ws)) return;
+			if (supportTimers.get(ws) === timer) {
+				localIndex.markUnreachable(ws, authStore.userId);
+				return;
+			}
+			// A newer answer set a new timer meanwhile. Ask once more.
+		} catch {
+			// Workspace refusals take the usual API path.
+		}
+		if (!supportTimers.has(ws) || latestRecheck.get(ws) !== asked) return;
+		supportRechecks.set(ws, setTimeout(() => {
+			void localIndex.recheckSupportView(ws, attempt + 1);
+		}, Math.min(attempt * 5_000, 60_000)));
+	},
+
+	/** Is this tab showing `ws` through support access? Non-reactive. */
+	inSupportView(ws: string): boolean {
+		return supportTimers.has(ws);
+	},
+
 	/**
 	 * Record that this identity cannot reach `ws`, and purge what it cached
 	 * (BUG-2983). The reaction to a workspace-scoped 404 or 403 — see
@@ -2547,7 +2621,26 @@ export const localIndex = {
 		// the reactive one costs exactly one more effect run, which then hits the
 		// gate and writes nothing.
 		accessRevoked.add(ws);
-		localIndex.reset(ws);
+		const support = supportTimers.has(ws);
+		if (support || (userId && userId === authStore.userId && authStore.user?.role === 'admin')) {
+			refuseMembership(ws);
+			discardAdminView(ws);
+		}
+		localIndex.reset(ws, userId);
+		// Detail pages, dialogs and the palette can hold their own copies
+		// outside the index. Unload the active support page to drop those too.
+		if (support && typeof window !== 'undefined' && page.params.workspace === ws) {
+			window.location.replace('/settings/admin/support-access?ended=' + encodeURIComponent(ws));
+		}
+	},
+
+	// Only an explicit Open on a listed grant retries a refusal. Keep the
+	// workspace private while the new membership and collections load.
+	retrySupportView(ws: string, userId: string | null): void {
+		if (!userId || userId !== authStore.userId || authStore.user?.role !== 'admin') return;
+		if (!unreachable.delete(unreachableKey(ws, userId)) && !workspaceClosed(ws)) return;
+		preventWorkspacePersistence(ws, 'support');
+		accessRevoked.delete(ws);
 	},
 
 	/** Has this identity been refused `ws`? Non-reactive by design. */
@@ -2555,6 +2648,14 @@ export const localIndex = {
 		return unreachable.has(unreachableKey(ws, userId));
 	},
 
+	/**
+	 * Drop EVERY workspace's state — the identity-change sweep (BUG-3005).
+	 *
+	 * `reset(ws)` is per-workspace and the sign-out path called it for the ONE
+	 * workspace the layout happened to be looking at. Everything this store
+	 * holds is per-user: rows the previous user could see, their cursor, their
+	 * access epoch. A tab that visited two workspaces kept the other one.
+	 */
 	resetAll(): void {
 		// A refusal belongs to the (user, workspace) pair, so a new identity
 		// starts clean — signing in as someone who IS a member must not inherit
@@ -2562,6 +2663,10 @@ export const localIndex = {
 		// because `resetAll` IS the identity-change hook (see the subscription
 		// at the bottom of this file).
 		unreachable.clear();
+		for (const timer of supportTimers.values()) clearTimeout(timer);
+		supportTimers.clear();
+		for (const timer of supportRechecks.values()) clearTimeout(timer);
+		supportRechecks.clear();
 		// Before the per-workspace resets, so every reader sees the drop no
 		// matter which of the two counters it is sensitive to (BUG-3130).
 		allWorkspacesDropped++;

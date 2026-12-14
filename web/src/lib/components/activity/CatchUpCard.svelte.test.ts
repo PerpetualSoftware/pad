@@ -257,3 +257,11 @@ describe('CatchUpCard (TASK-3615)', () => {
 		expect(r.getByTestId('catch-up-section-needs_you').querySelectorAll('li.line')).toHaveLength(2);
 	});
 });
+
+it('shows catch-up activity without a cursor write in support view', async () => {
+	const card = render(CatchUpCard, { username: 'owner', wsSlug: 'demo', readOnly: true });
+	(await nextGet(0)).resolve(busy());
+	await flush();
+	expect(card.getByText('Settings export')).toBeVisible();
+	expect(card.queryByTestId('catch-up-mark')).toBeNull();
+});

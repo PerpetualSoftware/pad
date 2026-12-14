@@ -1913,6 +1913,9 @@ func (s *Store) eraseUserTxCtx(ctx context.Context, tx *sql.Tx, userID string) e
 		{"detach item links", "UPDATE item_links SET user_id = NULL WHERE user_id = ?"},
 		{"detach item versions", "UPDATE item_versions SET user_id = NULL WHERE user_id = ?"},
 		{"detach share-link views", "UPDATE share_link_views SET viewer_user_id = NULL WHERE viewer_user_id = ?"},
+		{"detach support access grant granters", "UPDATE support_access_grants SET granted_by = NULL WHERE granted_by = ?"},
+		{"detach support access grant enders", "UPDATE support_access_grants SET ended_by = NULL WHERE ended_by = ?"},
+		{"detach support access uses", "UPDATE support_access_uses SET admin_id = NULL WHERE admin_id = ?"},
 	}
 	// The caller has locked this user's comments root first (BUG-3395,
 	// lockCommentsRootFirstTx): "detach comments" below would otherwise lock

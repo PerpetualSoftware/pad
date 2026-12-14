@@ -17,6 +17,7 @@
 		chatSurface.close();
 		return true;
 	}
+	let { hideCapture = false }: { hideCapture?: boolean } = $props();
 	const todayCount = $derived(homeOverview.agenda?.entries.filter(e => e.day === homeOverview.today && (e.type === 'schedule' || e.type === 'date')).length);
 	// Refresh the counts on arrival at a You page; elsewhere load once, so
 	// navigating inside a workspace does not refetch needs and the agenda.
@@ -37,7 +38,7 @@
 	});
 </script>
 <nav aria-label="You" class="you-nav">
-	<div class="you-heading"><h2>You</h2><button aria-label="Quick capture" title="Quick capture (C)" onclick={() => uiStore.requestQuickAdd()}>+</button></div>
+	<div class="you-heading"><h2>You</h2>{#if !hideCapture}<button aria-label="Quick capture" title="Quick capture (C)" onclick={() => uiStore.requestQuickAdd()}>+</button>{/if}</div>
 	{#each [{ href: '/', icon: '🏠', label: 'Home' }, { href: '/needs', icon: '📥', label: 'Needs you' }, { href: '/agenda', icon: '📅', label: 'Agenda' }] as link}
 		<a href={link.href} class:active={page.url.pathname === link.href} aria-current={page.url.pathname === link.href ? 'page' : undefined}>
 			<span aria-hidden="true">{link.icon}</span><span class="label">{link.label}</span>

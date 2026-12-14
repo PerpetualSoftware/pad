@@ -161,6 +161,9 @@ func (s *Server) buildBootstrapStart(items []models.Item, workspaceID string, ne
 }
 
 func (s *Server) markStartFetched(r *http.Request, item *models.Item) {
+	if supportGrantFrom(r) != nil {
+		return
+	}
 	worker := defaultLeaseWorker(r)
 	// Only an active designation counts as run: fetching one while it is a
 	// draft must not satisfy it once it is activated.

@@ -56,6 +56,7 @@
 	.message {
 		margin: 0;
 		white-space: pre-line;
+		overflow-wrap: anywhere;
 		color: var(--text-secondary);
 	}
 	.modal-footer {

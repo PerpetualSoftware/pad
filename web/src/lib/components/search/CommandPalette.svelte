@@ -17,6 +17,7 @@
 	import { uniqueBy } from '$lib/utils/unique';
 	import { statusColor } from '$lib/utils/fieldColors';
 	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
@@ -1261,7 +1262,12 @@
 	}
 
 	function selectResult(r: AugmentedSearchResult) {
-		saveRecentSearch(query.trim());
+		// The search history is shared across workspaces. A support query
+		// must never enter the list a later selection will save.
+		const current = workspaceStore.current?.slug ?? '';
+		if (canPersistWorkspace(current) && canPersistWorkspace(r.workspace?.slug ?? current)) {
+			saveRecentSearch(query.trim());
+		}
 		// Results carry their source workspace (server, TASK-3604; local,
 		// TASK-1365). An older server's rows do not: fall back to the
 		// current workspace.

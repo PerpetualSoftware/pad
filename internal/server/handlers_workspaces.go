@@ -657,9 +657,12 @@ func (s *Server) attachImportStatus(w http.ResponseWriter, r *http.Request, ws *
 }
 
 // mayReadImportNote: the workspace's owners, and instance admins who are
-// MEMBERS of it. An admin admitted only through a guest grant reads the
-// workspace as a guest and gets the status alone.
+// MEMBERS of it. An admin admitted through a guest grant or a support view
+// reads the status alone and never opens the import note.
 func mayReadImportNote(r *http.Request) bool {
+	if supportGrantFrom(r) != nil {
+		return false
+	}
 	role := workspaceRole(r)
 	if role == "owner" {
 		return true

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { localIndex } from '$lib/stores/localIndex.svelte';
+import { api } from '$lib/api/client';
 import { page } from '$app/state';
 import { resetEpoch, writeUserId } from '../../../../test/identityEpochMock.svelte';
 import SettingsPage from './+page.svelte';
@@ -7,6 +9,7 @@ import SettingsPage from './+page.svelte';
 vi.mock('$lib/api/client', () => ({
 	api: {
 		workspaces: {
+			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
 			me: vi.fn(async () => ({ role: 'owner', collection_grants: [], item_grants: [] })),
 			list: vi.fn(async () => [])
@@ -41,6 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	localIndex.leaveSupportView('ws');
 	history.replaceState(null, '', '/');
 });
 
@@ -54,4 +58,32 @@ describe('BUG-4373: the settings tab hash keeps SvelteKit history state', () => 
 		expect(window.location.pathname).toBe('/dave/ws/settings');
 		expect(history.state).toEqual(KIT_STATE);
 	});
+});
+
+it('opens Members and scrolls to support access after owner membership resolves', async () => {
+	history.replaceState(KIT_STATE, '', '/dave/ws/settings#support-access');
+	const scroll = vi.fn();
+	const original = HTMLElement.prototype.scrollIntoView;
+	HTMLElement.prototype.scrollIntoView = scroll;
+	try {
+		render(SettingsPage);
+		expect(await screen.findByRole('heading', { name: 'Support access' })).toBeVisible();
+		expect(screen.getByRole('tab', { name: /Members/ })).toHaveAttribute('aria-selected', 'true');
+		expect(scroll).toHaveBeenCalled();
+	} finally {
+		HTMLElement.prototype.scrollIntoView = original;
+	}
+});
+
+it('does not load owner grants or offer a retry for an uncovered support page', async () => {
+	vi.mocked(api.workspaces.me).mockResolvedValueOnce({
+		role: 'viewer', collection_access: 'all', visible_collection_ids: [], full_access_collection_ids: [],
+		collection_grants: [], item_grants: [], support_view: { expires_at: new Date(Date.now() + 60000).toISOString() }
+	});
+	vi.mocked(api.workspaces.supportAccess.get).mockClear();
+	history.replaceState(KIT_STATE, '', '/dave/ws/settings#apps');
+	render(SettingsPage);
+	expect(await screen.findByText('Support access does not cover this page.')).toBeVisible();
+	expect(screen.queryByRole('button', { name: /Try again|Retry/ })).toBeNull();
+	expect(api.workspaces.supportAccess.get).not.toHaveBeenCalled();
 });

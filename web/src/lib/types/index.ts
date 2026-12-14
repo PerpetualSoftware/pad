@@ -241,8 +241,9 @@ export interface ItemGrant {
  * which UI affordances to render.
  *
  * The shape mirrors the server's permission cascade:
- * - role: owner / editor / viewer / guest (admin platform users normalize to
- *   "owner"; legacy workspace-scoped tokens normalize to "editor")
+ * - role: owner / editor / viewer / guest (an admin under an open support
+ *   access grant receives "viewer"; legacy workspace-scoped tokens normalize
+ *   to "editor")
  * - collection_access: "all" means no per-collection filter; "specific" means
  *   visibility is gated by visible_collection_ids
  * - visible_collection_ids: nav-visibility list when collection_access is
@@ -258,7 +259,15 @@ export interface ItemGrant {
  *   collection X does NOT confer access to siblings in X.
  * - collection_grants / item_grants: direct overrides that beat membership
  *   role per the server's ResolveUserPermission cascade.
+ * - support_view: present only when the caller is viewing the workspace under
+ *   an open support access grant.
+ * - support_access: present only for a workspace owner on a browser cookie
+ *   session when a support access grant is currently open and unexpired.
  */
+export interface WorkspaceSupportGrantWindow {
+	expires_at: string;
+}
+
 export interface WorkspaceMembership {
 	role: 'owner' | 'editor' | 'viewer' | 'guest';
 	collection_access: 'all' | 'specific';
@@ -266,6 +275,56 @@ export interface WorkspaceMembership {
 	full_access_collection_ids: string[];
 	collection_grants: CollectionGrant[];
 	item_grants: ItemGrant[];
+	support_view?: WorkspaceSupportGrantWindow;
+	support_access?: WorkspaceSupportGrantWindow;
+}
+
+export type SupportAccessDuration = '1h' | '24h' | '3d' | '7d';
+
+export interface SupportAccessCreateInput {
+	duration?: SupportAccessDuration;
+	note?: string;
+}
+
+export interface SupportAccessUse {
+	admin_name: string;
+	kind: 'list' | 'item' | 'search' | 'attachment';
+	item_ref: string;
+	at: string;
+}
+
+export interface SupportAccessGrant {
+	id: string;
+	note: string;
+	granted_by_name: string;
+	created_at: string;
+	expires_at: string;
+	ended_at: string | null;
+	end_reason: 'revoked' | 'expired' | null;
+	ended_by_name: string;
+	use_count: number;
+	uses: SupportAccessUse[];
+}
+
+export interface SupportAccessWorkspaceResponse {
+	open: SupportAccessGrant | null;
+	history: SupportAccessGrant[];
+}
+
+export interface AdminOpenSupportGrant {
+	id: string;
+	workspace_id: string;
+	workspace_name: string;
+	workspace_slug: string;
+	owner_username: string;
+	granted_by_name: string;
+	note: string;
+	created_at: string;
+	expires_at: string;
+}
+
+export interface AdminOpenSupportGrantsResponse {
+	grants: AdminOpenSupportGrant[];
 }
 
 // ─── Workspace ────────────────────────────────────────────────────────────────

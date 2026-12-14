@@ -13,6 +13,7 @@ const collections = vi.hoisted(() => ({ failNext: false }));
 vi.mock('$lib/api/client', () => ({
 	api: {
 		workspaces: {
+			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
 			me: vi.fn(async () => ({ role: 'owner', collection_grants: [], item_grants: [] })),
 			list: vi.fn(async () => [])

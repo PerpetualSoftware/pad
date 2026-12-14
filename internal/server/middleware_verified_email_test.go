@@ -340,6 +340,9 @@ func TestVerifiedEmail_InvitationAccept_CarveOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
+	if err := f.srv.store.AddWorkspaceMember(otherWS.ID, admin.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
 	// From the admin: an invitee cannot be its own inviter, who must hold
 	// the authority to invite when it is accepted (BUG-3770).
 	inv, err := f.srv.store.CreateInvitation(otherWS.ID, f.unv.email, "editor", admin.ID)

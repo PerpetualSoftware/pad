@@ -516,14 +516,14 @@ func TestCheckItemVisible_AdminBearerRestrictedRoleDeniedOnHiddenCollection(t *t
 		t.Fatal("bearer-admin with restricted collection_access saw a hidden-collection item: BUG-1918 regression")
 	}
 
-	// Cookie admin (isBearer=false): the pre-existing unconditional
-	// bypass still applies.
+	// Cookie admin (isBearer=false): membership wins; restricted member is
+	// also denied on the hidden collection.
 	visible, err = srv.checkItemVisible(ws.ID, itemB, admin, "editor", false)
 	if err != nil {
 		t.Fatalf("checkItemVisible: unexpected error: %v", err)
 	}
-	if !visible {
-		t.Fatal("cookie-session admin should see any item regardless of collection_access")
+	if visible {
+		t.Fatal("cookie-session admin with restricted collection_access must not see a hidden-collection item")
 	}
 }
 
@@ -781,12 +781,11 @@ func TestRefResolver_AdminBearer_404EvenWithGrant(t *testing.T) {
 	}
 }
 
-// TestRefResolver_AdminCookie_StillRedirects pins the other half of the
-// BUG-1618 gate: a cookie-session admin keeps the owner-equivalent bypass
-// so the web-UI affordance survives. Same admin, same non-member
-// workspace as the bearer case above — only the auth surface differs, and
-// the cookie path still 302s to the canonical item URL.
-func TestRefResolver_AdminCookie_StillRedirects(t *testing.T) {
+// TestRefResolver_AdminCookie_404WithoutMembership pins that the global admin bypass
+// is gone on the cross-workspace ref resolver too: a cookie-session admin who
+// is not a member of the workspace gets 404 (and support grants do not open
+// the ref resolver either).
+func TestRefResolver_AdminCookie_404WithoutMembership(t *testing.T) {
 	t.Parallel()
 	f := newRefResolverFixture(t)
 	item := f.seedItem("decisions", "DECIS", "Orchestration model")
@@ -798,18 +797,13 @@ func TestRefResolver_AdminCookie_StillRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create admin: %v", err)
 	}
-	// Cookie session bound to the same IP doRequestWithCookie sends from.
 	sessTok, err := f.srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
 
 	rr := doRequestWithCookie(f.srv, "GET", "/-/r/"+f.ws.Slug+"/"+item.Ref, nil, sessTok)
-	if rr.Code != http.StatusFound {
-		t.Fatalf("cookie admin: expected 302, got %d body=%s", rr.Code, rr.Body.String())
-	}
-	want := "/owneruser/" + f.ws.Slug + "/decisions/" + item.Ref
-	if loc := rr.Header().Get("Location"); loc != want {
-		t.Errorf("cookie admin Location: got %q want %q", loc, want)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cookie admin without membership: expected 404, got %d body=%s", rr.Code, rr.Body.String())
 	}
 }

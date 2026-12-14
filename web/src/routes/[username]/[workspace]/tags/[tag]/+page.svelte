@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { page } from '$app/state';
 	import { titleStore } from '$lib/stores/title.svelte';
 	import { untrack } from 'svelte';
@@ -64,7 +65,7 @@
 	});
 	function setViewMode(mode: ViewMode) {
 		viewMode = mode; // in-session preference applies regardless of persistence
-		if (!browser) return;
+		if (!browser || !canPersistWorkspace(wsSlug)) return;
 		try {
 			localStorage.setItem(viewStorageKey, mode);
 		} catch {
@@ -90,7 +91,7 @@
 	});
 	function setShowCompleted(show: boolean) {
 		showCompleted = show;
-		if (!browser) return;
+		if (!browser || !canPersistWorkspace(wsSlug)) return;
 		try {
 			localStorage.setItem(completedStorageKey, show ? 'show' : 'hide');
 		} catch {

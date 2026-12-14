@@ -146,8 +146,8 @@ func TestTASK4423_R13AccessAndAck(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !a.Readable[f.item.ID] || a.Editable[f.item.ID] == bearer {
-				t.Fatalf("admin cookie reach, bearer=%v: %+v", bearer, a)
+			if !a.Readable[f.item.ID] || a.Editable[f.item.ID] {
+				t.Fatalf("admin cookie reach, bearer=%v: want readable=true editable=false, got %+v", bearer, a)
 			}
 		}
 	})

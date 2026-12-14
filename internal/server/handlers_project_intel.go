@@ -77,8 +77,8 @@ func itemMatchesParentFilter(item models.Item, parent string) bool {
 // handlers make directly (outside of buildDashboard), using
 // visibleCollectionIDs (server.go), which is bearer-gated (BUG-1917).
 //
-// This does NOT delegate to reportVisibleCollections despite the shared
-// admin-bypass gate: reportVisibleCollections returns (scopeToVisible bool,
+// This does NOT delegate to reportVisibleCollections, although both read the
+// same visibility: reportVisibleCollections returns (scopeToVisible bool,
 // ids []string) and deliberately drops item-level grant granularity, because
 // aggregate report counts have no item-level filtering (a collection is
 // either fully in-scope or fully excluded — see its doc comment). standup and
@@ -87,7 +87,7 @@ func itemMatchesParentFilter(item models.Item, parent string) bool {
 // (collIDs, itemIDs) shape and the guestResourceFilter call below, matching
 // handleListItems' pattern exactly except for the visibility call itself.
 //
-// collIDs == nil covers BOTH "unrestricted" (nil/cookie-admin user) and
+// collIDs == nil covers BOTH "unrestricted" (no user, or an open support view) and
 // "all-access member" (store.VisibleCollectionIDs returns nil) — both mean
 // "no collection filtering", identically to visibleCollectionIDs' contract,
 // so no separate branch is needed for the all-access-member case.

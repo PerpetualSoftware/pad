@@ -85,6 +85,21 @@ func TestPushDeliverySymmetry_CountAgreesWithWhatTheStreamReceives(t *testing.T)
 	if m, err := srv.store.GetWorkspaceMember(outsideWS.ID, admin.ID); err != nil || m != nil {
 		t.Fatalf("fixture premise broken: admin must not be a member of %s (err=%v)", outsideSlug, err)
 	}
+	outsideOwner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "sym-outside-owner@example.com", Name: "OutsideOwner", Password: "pw-test-12345",
+	})
+	if err != nil {
+		t.Fatalf("CreateUser (outsideOwner): %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(outsideWS.ID, outsideOwner.ID, "owner"); err != nil {
+		t.Fatalf("AddWorkspaceMember (outsideOwner): %v", err)
+	}
+	// Share the outside item's collection with the admin: cookie sessions
+	// honor shares so the cookie push reaches the item, while the bearer-
+	// opened watch stream stays membership-only (no shares).
+	if _, err := srv.store.CreateCollectionGrant(outsideWS.ID, outsideItem.CollectionID, admin.ID, "view", outsideOwner.ID); err != nil {
+		t.Fatalf("CreateCollectionGrant (admin share on outsideWS): %v", err)
+	}
 
 	// The admin's BEARER-opened armed stream. Bearer is what denies it the
 	// cookie-only admin bypass, which is the entire mechanism under test.

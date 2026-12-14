@@ -291,6 +291,7 @@ func (s *Server) handleAdminGetUserActivity(w http.ResponseWriter, r *http.Reque
 	if hasMore {
 		activities = activities[:limit]
 	}
+	scrubAdminActivities(activities)
 
 	resp := map[string]interface{}{
 		"events": activities,
@@ -342,6 +343,22 @@ func (s *Server) handleAdminGetUserDetail(w http.ResponseWriter, r *http.Request
 	if workspaces == nil {
 		// Defensive: ensure JSON serializes as `[]` rather than `null`.
 		workspaces = []store.AdminUserWorkspaceDetail{}
+	}
+	if caller := currentUser(r); caller != nil && len(workspaces) > 0 {
+		wsIDs := make([]string, len(workspaces))
+		for i, ws := range workspaces {
+			wsIDs[i] = ws.WorkspaceID
+		}
+		// requireAdmin has already verified caller is an active human admin.
+		includeSupport := !isBearerAuth(r) && appContextFrom(r) == nil
+		openable, err := s.store.WorkspacesOpenableByUser(caller.ID, wsIDs, includeSupport, s.now())
+		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+		for i := range workspaces {
+			workspaces[i].CanOpen = openable[workspaces[i].WorkspaceID]
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -454,8 +471,8 @@ func (s *Server) handleAdminUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
-		// TASK-3365: an admin demotion ends the cookie-admin bypass, so their
-		// live connections re-check now.
+		// TASK-3365: an admin demotion ends any support view they have open,
+		// so their live connections re-check now.
 		s.invalidateUserAccess(userID)
 
 		s.logAuditEvent(models.ActionRoleChanged, r, auditMeta(map[string]string{
@@ -620,7 +637,14 @@ func (s *Server) handleAdminResetPassword(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// No email: generate a temporary password
+	// On Cloud, never return a temporary password to an admin when email is not
+	// configured: refuse with 409, leave credentials and sessions untouched.
+	if s.cloudMode {
+		writeError(w, http.StatusConflict, "email_not_configured", "Email is not configured, so a reset link cannot be sent.")
+		return
+	}
+
+	// No email (self-hosted): generate a temporary password
 	tempPassword, err := generateTempPassword()
 	if err != nil {
 		writeInternalError(w, err)
@@ -772,6 +796,27 @@ func (s *Server) handleAdminVerifyEmail(w http.ResponseWriter, r *http.Request) 
 	}
 	if user.IsEmailVerified() {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "message": "User email is already verified"})
+		return
+	}
+
+	// On Cloud, an admin must never mark an address verified directly: resend
+	// the verification email through the same path as handleResendVerification.
+	if s.cloudMode {
+		if !s.emailConfigured() {
+			writeError(w, http.StatusConflict, "email_not_configured", "Email is not configured, so a verification email cannot be sent.")
+			return
+		}
+		if err := s.resendVerificationEmail(user); err != nil {
+			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to send verification email")
+			return
+		}
+		s.logAuditEvent(models.ActionEmailVerificationResentByAdmin, r, auditMeta(map[string]string{
+			"target_user_id": userID,
+		}))
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok":      true,
+			"message": "Verification email sent",
+		})
 		return
 	}
 

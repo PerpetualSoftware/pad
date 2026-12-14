@@ -29,6 +29,9 @@ const (
 	ctxCurrentUser contextKey = "current_user"
 	// ctxWorkspaceRole is set by RequireWorkspaceAccess with the user's role.
 	ctxWorkspaceRole contextKey = "workspace_role"
+	// ctxSupportGrant is set by RequireWorkspaceAccess when the caller is
+	// admitted via an open support access grant.
+	ctxSupportGrant contextKey = "support_grant"
 	// ctxIsAPIToken is set to true when the request is authenticated via an API token
 	// (as opposed to a session cookie or CLI session token).
 	ctxIsAPIToken contextKey = "is_api_token"
@@ -704,14 +707,9 @@ func isValidatedBearerAuth(r *http.Request) bool {
 // either an Authorization: Bearer header on the live request OR a
 // ctxIsAPIToken stash on context counts as "non-browser caller."
 //
-// Used by RequireWorkspaceAccess (BUG-1616) to suppress the
-// platform-admin global bypass: admin identity carries owner-level
-// authority over every workspace ONLY for the cookie-borne web UI
-// surface. Bearer-borne callers (CLI, PAT, MCP) get the strict
-// workspace_members check — a leaked admin token, or an MCP client
-// that picked "all current workspaces" at consent time, must not
-// silently widen access from "workspaces the admin joined" to
-// "every workspace on the server."
+// Used to enforce the bearer-admin rule (membership only, no shares, and never
+// a support grant) and to restrict browser-only operations such as support
+// access management and support views to cookie sessions.
 func isBearerAuth(r *http.Request) bool {
 	if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
 		return true
@@ -752,7 +750,7 @@ func (s *Server) RequireWorkspaceAccess(next http.Handler) http.Handler {
 		}
 
 		// Resolve workspace: supports both UUID and slug.
-		ws, err := s.resolveWorkspace(slugOrID, currentUser(r))
+		ws, err := s.resolveWorkspace(slugOrID, currentUser(r), isBearerAuth(r))
 		if err != nil {
 			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to resolve workspace")
 			return
@@ -824,69 +822,61 @@ func (s *Server) RequireWorkspaceAccess(next http.Handler) http.Handler {
 			return
 		}
 
-		// Authenticated user: check workspace membership
+		// Authenticated user: check workspace membership first. Membership
+		// always wins over support grants and shares.
 		user := currentUser(r)
 		if user == nil {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
 			return
 		}
 
-		// Admin users get owner access to all workspaces — but ONLY for
-		// browser cookie session auth (the web UI / SPA surface). For
-		// every bearer-borne path (PATs on /api/v1, PATs and OAuth
-		// bearers on /mcp, AND padsess_* session bearers from the CLI),
-		// the platform-admin global bypass is suppressed and the admin
-		// falls through to the membership-only check below.
-		//
-		// Rationale (BUG-1616): a token — including a CLI session
-		// bearer — carries the user's identity, not the user's
-		// platform-admin authority. The OAuth consent UI's "All
-		// current workspaces" option, and the CLI's general affordance
-		// of "log in once and address every workspace by slug," are
-		// both meant to mean "every workspace the user is a member of"
-		// — not "every workspace on the entire server, by virtue of
-		// the user holding the platform admin role." A leaked admin
-		// token, an MCP client that picked the wide consent scope, or
-		// even a CLI session running on a compromised machine, would
-		// otherwise reach data the admin never joined.
-		//
-		// The cookie-borne web UI keeps the bypass because the UI
-		// shows the admin's chosen workspace explicitly and the
-		// /settings/admin surface is the documented spot to act
-		// cross-workspace; the deliberate UI affordance + same-origin
-		// cookie binding make that a different threat model from the
-		// programmatic surfaces.
-		//
-		// isBearerAuth folds two signals (Authorization: Bearer header
-		// OR ctxIsAPIToken stash) so MCP-dispatcher synthesized
-		// requests and CLI session bearers are both covered — see
-		// the helper's comment for the full table.
 		isBearer := isBearerAuth(r)
-		if user.Role == "admin" && !isBearer {
-			ctx = context.WithValue(ctx, ctxWorkspaceRole, "owner")
-			next.ServeHTTP(w, r.WithContext(ctx))
-			return
-		}
-
 		member, err := s.store.GetWorkspaceMember(ws.ID, user.ID)
 		if err != nil {
 			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
 			return
 		}
 		if member == nil {
-			// Admin-via-bearer (BUG-1616): membership-only. Skip the
-			// guest-grants fallback so a platform admin who happens to
-			// hold a guest grant on some workspace still can't reach
-			// it via a bearer-borne caller (CLI / PAT / MCP) —
-			// strictly the workspaces they're actually a member of.
-			// Falls through to the same not_a_member denial non-admin
-			// non-members hit.
+			// Bearer-borne admin: membership-only. No shares and never a support grant.
 			if user.Role == "admin" && isBearer {
 				s.recordMCPAuthzDenial(r, "not_a_member")
 				writeForbidden(w, "forbidden", "You are not a member of this workspace", forbiddenReasonNoAccess)
 				return
 			}
-			// Not a member — check for guest access via grants
+			// Before shares: check for an open support grant (cookie admins only).
+			grant, svErr := s.supportViewQ(s.store.Q(), r, ws.ID)
+			if svErr != nil {
+				slog.Error("failed to check support access", "workspace_id", ws.ID, "user_id", user.ID, "error", svErr)
+				writeStoreErrorR(w, r, svErr, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
+				return
+			}
+			if grant != nil {
+				if r.Method != http.MethodGet && r.Method != http.MethodHead {
+					writeError(w, http.StatusForbidden, "support_access_read_only", "Support access is view-only.")
+					return
+				}
+				_, kind, rctx, allowed := s.matchSupportAccessRoute(r)
+				if !allowed {
+					writeError(w, http.StatusForbidden, "support_access_not_available", "Support access does not cover this page.")
+					return
+				}
+				objectID, itemRef, targetErr := s.resolveSupportUseTarget(ws.ID, kind, rctx)
+				if targetErr != nil {
+					slog.Warn("support access: failed to resolve use target", "workspace_id", ws.ID, "grant_id", grant.ID, "error", targetErr)
+					writeSupportAccessUnavailable(w)
+					return
+				}
+				if recErr := s.recordSupportUse(r, grant, kind, objectID, itemRef); recErr != nil {
+					slog.Warn("support access: failed to record use", "workspace_id", ws.ID, "grant_id", grant.ID, "error", recErr)
+					writeSupportAccessUnavailable(w)
+					return
+				}
+				ctx = context.WithValue(ctx, ctxWorkspaceRole, "viewer")
+				ctx = context.WithValue(ctx, ctxSupportGrant, grant)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
+			// Not a member and no support view — check for guest access via shares.
 			hasGrants, grantErr := s.store.UserHasGrantsInWorkspace(ws.ID, user.ID)
 			if grantErr != nil {
 				slog.Error("failed to check guest grants", "workspace_id", ws.ID, "user_id", user.ID, "error", grantErr)

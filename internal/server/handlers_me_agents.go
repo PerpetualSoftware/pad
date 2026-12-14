@@ -211,7 +211,7 @@ func (s *Server) handleMeAgents(w http.ResponseWriter, r *http.Request) {
 		// Visibility: same per-user backlinks rule as needsEligibility.visibility
 		// (platform admin counted by membership only, bearer-style), reusing the
 		// already-loaded user and membership rows.
-		fullCollIDs, grantedItemIDs, memberColls, err := s.store.ResolveBacklinksVisibilityWithLoadedQ(q, user, memberPtr, ws.ID, false, true)
+		fullCollIDs, grantedItemIDs, memberColls, err := s.store.ResolveBacklinksVisibilityWithLoadedQ(q, user, memberPtr, ws.ID, false)
 		if err != nil {
 			slog.Error("me/agents: resolve visibility failed; workspace degraded", "workspace_id", ws.ID, "workspace_slug", ws.Slug, "error", err)
 			degraded = append(degraded, ws.Slug)

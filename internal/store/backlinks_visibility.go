@@ -16,26 +16,23 @@ import "github.com/PerpetualSoftware/pad/internal/models"
 // (the URL's target), so the cross-ws traversal must compute the
 // rest itself.
 //
-// Decision tree (matches RequireWorkspaceAccess + guestResourceFilterCore):
+// Decision tree (matches RequireWorkspaceAccess + guestResourceFilterCore for
+// regular membership and share access; support views are handled at the HTTP
+// boundary for the single workspace being opened and never for cross-workspace
+// walks):
 //
-//   - Admin user (`users.role = 'admin'`) AND NOT bearer-authenticated:
-//     unrestricted.
-//   - Admin user AND bearer-authenticated: falls through to the
-//     non-admin path (BUG-1617). The bearer-borne admin identity is
-//     treated as a regular user for cross-workspace visibility — a
-//     platform admin's MCP / CLI / PAT token must not silently see
-//     into workspaces the admin never joined.
 //   - Workspace member with `collection_access = 'all'` or empty:
 //     unrestricted.
 //   - Workspace member with `collection_access = 'specific'`
 //     (restricted member): grant-based collections ∪ explicit
-//     member_collection_access ∪ system collections, plus any
-//     item grants additively.
+//     member_collection_access, plus any item grants additively.
 //   - Non-member with grants (guest): grant-based collections AND
 //     item grants only.
-//   - Non-member without grants: returns BOTH lists nil (empty
-//     visibility — caller's GetBacklinks short-circuits to "see
-//     nothing").
+//   - Non-member without grants: returns BOTH lists empty (caller's
+//     GetBacklinks short-circuits to "see nothing").
+//
+// Platform admins receive no global bypass here: they are resolved strictly
+// by their actual membership and shares, like any other user.
 //
 // Returns nil fullCollIDs and nil grantedItemIDs for the unrestricted
 // cases; caller should interpret using BacklinksVisibility semantics
@@ -48,24 +45,17 @@ import "github.com/PerpetualSoftware/pad/internal/models"
 //     The server delta-sync wrapper at guestResourceFilterIncludeDeletedItems
 //     passes true; cross-ws doesn't need it.
 //
-// `authIsBearer` is the BUG-1616/1617 gate: true when the upstream
-// HTTP request was bearer-authenticated (PAT on /api/v1, PAT or OAuth
-// on /mcp, CLI session-bearer). Callers without a request context
-// (tests, internal jobs) pass false — same as cookie-session admin.
-// Derived via server.isBearerAuth at the HTTP boundary and threaded
-// down.
-//
 // The returned error mirrors the underlying store call (DB error
 // surfaces, "user not found" returns an empty result rather than
 // erroring so the cross-ws traversal can keep going).
-func (s *Store) ResolveBacklinksVisibility(userID, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs []string, err error) {
-	return s.ResolveBacklinksVisibilityQ(s.db, userID, workspaceID, includeDeletedItems, authIsBearer)
+func (s *Store) ResolveBacklinksVisibility(userID, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
+	return s.ResolveBacklinksVisibilityQ(s.db, userID, workspaceID, includeDeletedItems)
 }
 
 // ResolveBacklinksVisibilityQ is ResolveBacklinksVisibility parameterized
 // over its executor (see Queryer). The cross-workspace copy's attachment
 // authorizer runs it on the copy transaction's connection.
-func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs []string, err error) {
+func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
 	user, err := s.GetUserQ(q, userID)
 	if err != nil {
 		return nil, nil, err
@@ -77,14 +67,6 @@ func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID strin
 		// both lists empty.
 		return nil, nil, nil
 	}
-	// Admin bypass — cookie session auth only (BUG-1617). Bearer-borne
-	// admin (CLI / PAT / MCP) falls through to the non-admin path so
-	// they're treated identically to a regular user — membership /
-	// grants determine visibility, not the platform admin role.
-	if user.Role == "admin" && !authIsBearer {
-		return nil, nil, nil
-	}
-
 	// Member lookup determines whether we treat this as a guest (no
 	// member row but has grants) or a member (with full or specific
 	// access).
@@ -93,7 +75,7 @@ func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID strin
 		return nil, nil, err
 	}
 
-	fullCollIDs, grantedItemIDs, _, err = s.ResolveBacklinksVisibilityWithLoadedQ(q, user, member, workspaceID, includeDeletedItems, authIsBearer)
+	fullCollIDs, grantedItemIDs, _, err = s.ResolveBacklinksVisibilityWithLoadedQ(q, user, member, workspaceID, includeDeletedItems)
 	return fullCollIDs, grantedItemIDs, err
 }
 
@@ -104,11 +86,8 @@ func (s *Store) ResolveBacklinksVisibilityQ(q Queryer, userID, workspaceID strin
 // member_collection_access rows loaded for a restricted member — so callers
 // such as GET /me/agents can compute collection-edit capabilities without
 // re-reading member_collection_access.
-func (s *Store) ResolveBacklinksVisibilityWithLoadedQ(q Queryer, user *models.User, member *models.WorkspaceMember, workspaceID string, includeDeletedItems, authIsBearer bool) (fullCollIDs, grantedItemIDs, memberCollIDs []string, err error) {
+func (s *Store) ResolveBacklinksVisibilityWithLoadedQ(q Queryer, user *models.User, member *models.WorkspaceMember, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs, memberCollIDs []string, err error) {
 	if user == nil {
-		return nil, nil, nil, nil
-	}
-	if user.Role == "admin" && !authIsBearer {
 		return nil, nil, nil, nil
 	}
 

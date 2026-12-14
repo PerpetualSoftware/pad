@@ -218,6 +218,8 @@ allow PUT /api/v1/workspaces/{slug}/roles/board/lane-order
 allow PUT /api/v1/workspaces/{slug}/roles/board/reorder
 refuse DELETE /api/v1/workspaces/{slug}/share-links/{linkID}
 refuse PATCH /api/v1/workspaces/{slug}/slug
+refuse DELETE /api/v1/workspaces/{slug}/support-access
+refuse POST /api/v1/workspaces/{slug}/support-access
 refuse POST /api/v1/workspaces/{slug}/tokens/
 refuse DELETE /api/v1/workspaces/{slug}/tokens/{tokenID}
 refuse POST /api/v1/workspaces/{slug}/webhooks/

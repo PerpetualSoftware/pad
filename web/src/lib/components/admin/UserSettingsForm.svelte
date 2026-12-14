@@ -18,6 +18,7 @@
   (T1552) — not here.
 -->
 <script lang="ts">
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { untrack } from 'svelte';
 	import { adminFetch, adminPatch, adminPost, type AdminUser } from '$lib/stores/admin.svelte';
 	import { api } from '$lib/api/client';
@@ -69,10 +70,11 @@
 	// type the target email exactly before the Disable button enables.
 	let disableTyped = $state('');
 
-	// Email force-verify override (PLAN-1933 DR-7 / TASK-1939). Admin-only,
+	// Email verification (PLAN-1933 DR-7 / TASK-1939). Admin-only,
 	// web-console only. Surfaced only when the target is unverified.
 	let verifySaving = $state(false);
 	let verifyMsg = $state('');
+	let verifyFailed = $state(false);
 
 	// Hydrate form state when the modal switches to a different user.
 	//
@@ -92,7 +94,7 @@
 	// after every save, but we don't want to nuke unsaved form state on
 	// that path. Form state is the authoritative source while the modal
 	// is open; we only re-hydrate on a user *swap*.
-	let lastHydratedUserId = $state<string | null>(null);
+	let lastHydratedUserId: string | null = null;
 	$effect(() => {
 		const uid = user.id;
 		if (uid === lastHydratedUserId) return;
@@ -119,6 +121,9 @@
 			roleConfirm = false;
 			roleMsg = '';
 			resetConfirm = false;
+			resetSaving = false;
+			verifySaving = false;
+			verifyMsg = '';
 			resetResult = null;
 			resetError = '';
 			disableConfirm = false;
@@ -218,17 +223,20 @@
 
 	async function resetPassword() {
 		const userId = user.id;
+		const same = authStore.identityFence();
 		resetSaving = true;
 		resetError = '';
 		resetResult = null;
 		try {
 			const result = await adminPost(`/admin/users/${userId}/reset-password`);
-			resetResult = result;
+			if (same() && user.id === userId) resetResult = result;
 		} catch (e) {
-			resetError = e instanceof Error ? e.message : 'Password reset failed';
+			if (same() && user.id === userId) resetError = e instanceof Error ? e.message : 'Password reset failed';
 		} finally {
-			resetSaving = false;
-			resetConfirm = false;
+			if (same() && user.id === userId) {
+				resetSaving = false;
+				resetConfirm = false;
+			}
 		}
 	}
 
@@ -262,21 +270,30 @@
 		}
 	}
 
-	// Force-verify the user's email (admin override). Refetches the user so
-	// the panel reflects the now-verified state (which hides this control).
 	async function verifyEmail() {
 		const userId = user.id;
+		const same = authStore.identityFence();
 		verifySaving = true;
+		verifyFailed = false;
 		verifyMsg = '';
 		try {
-			await api.admin.verifyEmail(userId);
+			const result = await api.admin.verifyEmail(userId);
+			if (!same() || user.id !== userId) return;
+			if (authStore.cloudMode) {
+				verifyMsg = result.message;
+				return;
+			}
 			const updated = await adminFetch(`/admin/users/${userId}`);
+			if (!same() || user.id !== userId) return;
 			onUserUpdated?.(updated as AdminUser);
 			verifyMsg = 'Email marked verified';
 		} catch (e) {
-			verifyMsg = e instanceof Error ? e.message : 'Action failed';
+			if (same() && user.id === userId) {
+				verifyFailed = true;
+				verifyMsg = e instanceof Error ? e.message : 'Action failed';
+			}
 		} finally {
-			verifySaving = false;
+			if (same() && user.id === userId) verifySaving = false;
 		}
 	}
 
@@ -389,7 +406,7 @@
 			<Button variant="secondary" onclick={() => (resetConfirm = true)}>Reset password</Button>
 		{:else}
 			<div class="row">
-				<span>Send a password-reset email or generate a temporary password?</span>
+				<span>{authStore.cloudMode ? 'Send a password-reset email?' : 'Send a password-reset email or generate a temporary password?'}</span>
 				<Button
 					variant="primary"
 					disabled={resetSaving}
@@ -457,18 +474,20 @@
 		{/if}
 	</div>
 
-	<!-- Email verification — admin force-verify override (PLAN-1933 DR-7).
-	     Shown only when the target is unverified; verifying hides the field. -->
 	{#if !user.email_verified_at}
 		<div class="field">
 			<div class="field-label">Email verification</div>
-			{#if verifyMsg}<div class="msg" class:error={verifyMsg === 'Action failed'}>{verifyMsg}</div>{/if}
+			{#if verifyMsg}<div role="status" class="msg" class:error={verifyFailed}>{verifyMsg}</div>{/if}
 			<p class="hint">
-				This user hasn't confirmed their email. Marking it verified unblocks content
-				mutations and invites for their account.
+				This user hasn't confirmed their email.
+				{#if authStore.cloudMode}
+					Sending a new link replaces the previous one. The user must confirm their address.
+				{:else}
+					Marking it verified unblocks content mutations and invites for their account.
+				{/if}
 			</p>
 			<Button variant="secondary" disabled={verifySaving} onclick={verifyEmail}
-				>{verifySaving ? 'Verifying…' : 'Mark email verified'}</Button
+				>{authStore.cloudMode ? (verifySaving ? 'Sending…' : 'Send verification email') : (verifySaving ? 'Verifying…' : 'Mark email verified')}</Button
 			>
 		</div>
 	{/if}

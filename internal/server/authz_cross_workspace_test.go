@@ -394,10 +394,13 @@ func TestCrossWorkspace_TokenDenialNeverConfirmsExistenceToStranger(t *testing.T
 	r := f.request(admin, reqOpts{bearer: true, setAllowed: true, allowed: []string{f.wsA.Slug}})
 
 	// Bearer-borne admin is a stranger to B (membership-only stance) and
-	// resolveWorkspace does a GLOBAL slug lookup for admins — so the
-	// allow-list denial would leak existence if it were reported first.
+	// resolveWorkspace no longer performs a global slug lookup for admins:
+	// by slug they receive workspace_not_found, and by UUID they receive
+	// no_workspace_access — never token_not_allowed.
 	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(r, f.wsB.Slug, CrossWorkspaceWorkspaceOnlyScope()),
-		CrossWorkspaceNoWorkspaceAccess, "bearer admin stranger to B")
+		CrossWorkspaceWorkspaceNotFound, "bearer admin stranger to B by slug")
+	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(r, f.wsB.ID, CrossWorkspaceWorkspaceOnlyScope()),
+		CrossWorkspaceNoWorkspaceAccess, "bearer admin stranger to B by ID")
 }
 
 // --- Bearer-vs-cookie admin split (BUG-1616/1617) ---------------------
@@ -410,21 +413,18 @@ func TestCrossWorkspace_AdminBearerVsCookieSplit(t *testing.T) {
 	cookieReq := f.request(admin, reqOpts{})
 	bearerReq := f.request(admin, reqOpts{bearer: true})
 
-	// Cookie session: platform admin gets owner-equivalent access to a
-	// workspace they never joined.
-	got := f.srv.AuthorizeCrossWorkspaceEdit(cookieReq, f.wsB.Slug, CrossWorkspaceCollectionScope(f.collB.ID))
-	assertAllowed(t, got, "cookie admin edits into B")
-	if got.Role != "owner" {
-		t.Errorf("cookie admin: expected owner-equivalent role, got %q", got.Role)
-	}
-	assertAllowed(t, f.srv.AuthorizeCrossWorkspaceRead(cookieReq, f.wsB.Slug, CrossWorkspaceItemScope(f.hiddenIB)),
-		"cookie admin reads a B item")
+	// Neither cookie nor bearer admin has cross-workspace access to a workspace
+	// they never joined: missing and unreachable slugs both resolve to not found,
+	// and UUID lookups are denied as no workspace access.
+	assertDenied(t, f.srv.AuthorizeCrossWorkspaceEdit(cookieReq, f.wsB.Slug, CrossWorkspaceCollectionScope(f.collB.ID)),
+		CrossWorkspaceWorkspaceNotFound, "cookie admin edits into B by slug")
+	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(cookieReq, f.wsB.ID, CrossWorkspaceItemScope(f.hiddenIB)),
+		CrossWorkspaceNoWorkspaceAccess, "cookie admin reads B item by ID")
 
-	// Bearer: the same admin is a stranger to B.
 	assertDenied(t, f.srv.AuthorizeCrossWorkspaceEdit(bearerReq, f.wsB.Slug, CrossWorkspaceCollectionScope(f.collB.ID)),
-		CrossWorkspaceNoWorkspaceAccess, "bearer admin edits into B")
-	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(bearerReq, f.wsB.Slug, CrossWorkspaceItemScope(f.itemB)),
-		CrossWorkspaceNoWorkspaceAccess, "bearer admin reads B item")
+		CrossWorkspaceWorkspaceNotFound, "bearer admin edits into B by slug")
+	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(bearerReq, f.wsB.ID, CrossWorkspaceItemScope(f.itemB)),
+		CrossWorkspaceNoWorkspaceAccess, "bearer admin reads B item by ID")
 }
 
 // A bearer-borne admin holding a stray grant in B still gets nothing:
@@ -830,11 +830,16 @@ func TestCrossWorkspace_ArchivedCollectionDenied(t *testing.T) {
 			CrossWorkspaceCollectionNotVisible, "archived collection, read, "+label)
 	}
 
-	// A cookie-session platform admin doesn't get a pass either — the
-	// collection check runs before any per-caller visibility filter.
+	// A non-member cookie-session platform admin gets workspace_not_found
+	// (no global slug lookup), and a member admin gets collection_not_visible.
 	admin := mustUser(t, f.srv, "acadmin@example.com", "acadmin", "admin")
 	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(f.request(admin, reqOpts{}), f.wsB.Slug, CrossWorkspaceItemScope(f.itemB)),
-		CrossWorkspaceCollectionNotVisible, "cookie admin vs archived collection")
+		CrossWorkspaceWorkspaceNotFound, "non-member cookie admin vs archived collection")
+	if err := f.srv.store.AddWorkspaceMember(f.wsB.ID, admin.ID, "owner"); err != nil {
+		t.Fatalf("AddWorkspaceMember admin to B: %v", err)
+	}
+	assertDenied(t, f.srv.AuthorizeCrossWorkspaceRead(f.request(admin, reqOpts{}), f.wsB.Slug, CrossWorkspaceItemScope(f.itemB)),
+		CrossWorkspaceCollectionNotVisible, "member cookie admin vs archived collection")
 }
 
 // --- Never grant more than the front door ----------

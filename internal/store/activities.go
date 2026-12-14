@@ -773,6 +773,11 @@ func collapseChanges(s string) string {
 // member reads returns either value again.
 const memberActivityCols = `a.id, COALESCE(a.workspace_id, ''), COALESCE(a.document_id, ''), a.action, a.actor, a.source, a.metadata, COALESCE(a.user_id, ''), a.created_at, COALESCE(u.name, ''), '', ''`
 
+// memberExcludedActivityFilter hides support_access audit rows from every
+// workspace member or guest activity feed (ListWorkspaceActivity, dashboard
+// recent activity, document/item activity). The platform audit log keeps them.
+const memberExcludedActivityFilter = ` AND a.action NOT IN ('support_access.granted', 'support_access.used', 'support_access.revoked', 'support_access.expired')`
+
 // ListUserActivity returns activities originated by the given user, in
 // reverse-chronological order. Powers the Activity tab of the admin user
 // modal (T1554 consumer). Filters to activities where a.user_id = userID —
@@ -833,7 +838,7 @@ func (s *Store) ListWorkspaceActivity(workspaceID string, params models.Activity
 		SELECT ` + memberActivityCols + `
 		FROM activities a
 		LEFT JOIN users u ON a.user_id = u.id
-		WHERE a.workspace_id = ?
+		WHERE a.workspace_id = ?` + memberExcludedActivityFilter + `
 	`
 	args := []interface{}{workspaceID}
 
@@ -935,7 +940,7 @@ func (s *Store) ListDocumentActivity(documentID string, params models.ActivityLi
 		SELECT ` + memberActivityCols + `
 		FROM activities a
 		LEFT JOIN users u ON a.user_id = u.id
-		WHERE a.document_id = ?
+		WHERE a.document_id = ?` + memberExcludedActivityFilter + `
 	`
 	args := []interface{}{documentID}
 

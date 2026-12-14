@@ -239,7 +239,7 @@ func TestBUG3331_SearchScopesToVisibleItems(t *testing.T) {
 		{"full member", e.asCookie("member"), all},
 		{"restricted member with no collections", e.asCookie("restricted"), nil},
 		{"platform admin, bearer, non-member", e.asBearer(e.bearers["admin2"]), nil},
-		{"platform admin, cookie session", e.asCookie("admin2"), all},
+		{"platform admin, cookie session, non-member without support grant", e.asCookie("admin2"), nil},
 		{"user-less workspace token, other workspace", e.asBearer(e.legacyWorkspaceToken), nil},
 	}
 	for _, tc := range cases {

@@ -36,9 +36,10 @@ const (
 
 // bug3864Op is one refused write, in both transports' terms.
 type bug3864Op struct {
-	remote  map[string]any // pad_item arguments, less workspace
-	cmdPath []string       // the CLI command stdio runs
-	argv    []string       // its flags and, after "--", its positionals
+	workspace string         // defaults to f.ws.Slug when empty
+	remote    map[string]any // pad_item arguments, less workspace
+	cmdPath   []string       // the CLI command stdio runs
+	argv      []string       // its flags and, after "--", its positionals
 }
 
 var bug3864Create = bug3864Op{
@@ -79,6 +80,10 @@ func TestBUG3864_RefusalsNameTheirCauseOnBothTransports(t *testing.T) {
 		argv:    []string{"--title", bug3864Title, "--", granted.Ref},
 	}
 
+	adminToken := bug3864Token(t, f, f.admin, `["*"]`)
+	createByUUID := bug3864Create
+	createByUUID.workspace = f.ws.ID
+
 	rows := []struct {
 		name  string
 		token string
@@ -87,10 +92,10 @@ func TestBUG3864_RefusalsNameTheirCauseOnBothTransports(t *testing.T) {
 	}{
 		{"role", bug3864Token(t, f, viewer, `["*"]`), bug3864Create, bug3864Want{mcp.ErrPermissionDenied, "role", bug3864HintRole}},
 		{"token_scope", bug3864Token(t, f, f.member, `["read"]`), bug3864Create, bug3864Want{mcp.ErrPermissionDenied, "token_scope", bug3864HintScope}},
-		// A non-member is answered 404, which hides that the workspace exists.
-		// The 403 is a platform admin's bearer token, which reaches only the
-		// workspaces the admin is a member of (BUG-1616).
-		{"no_access", bug3864Token(t, f, f.admin, `["*"]`), bug3864Create, bug3864Want{mcp.ErrPermissionDenied, "no_access", bug3864HintNoAccess}},
+		// Asking by slug hides existence with 404 (checked below); asking by
+		// workspace UUID resolves the workspace and reaches the 403 no_access
+		// refusal for a platform admin's bearer token that is not a member.
+		{"no_access", adminToken, createByUUID, bug3864Want{mcp.ErrPermissionDenied, "no_access", bug3864HintNoAccess}},
 		{"guest edit", bug3864Token(t, f, guest, `["*"]`), guestEdit, bug3864Want{mcp.ErrPermissionDenied, "no_access", bug3864HintNoAccess}},
 	}
 	for _, r := range rows {
@@ -105,6 +110,32 @@ func TestBUG3864_RefusalsNameTheirCauseOnBothTransports(t *testing.T) {
 		})
 		bug3864Same(t, r.name, remote, stdio)
 	}
+	// Asking by slug for a workspace the bearer admin is not a member of
+	// answers 404 "Workspace not found", matching a missing slug on both transports.
+	t.Run("admin_bearer_slug_not_found", func(t *testing.T) {
+		missingOp := bug3864Create
+		missingOp.workspace = "definitely-missing-slug-3864"
+		remoteSlug := bug3864Remote(t, f, adminToken, bug3864Create)
+		remoteMissing := bug3864Remote(t, f, adminToken, missingOp)
+		if remoteSlug.Error.Code != mcp.ErrUnknownWorkspace || !strings.Contains(remoteSlug.Error.Hint, "Workspace not found") {
+			t.Errorf("remote admin slug: got code=%q hint=%q message=%q, want unknown_workspace / Workspace not found",
+				remoteSlug.Error.Code, remoteSlug.Error.Hint, remoteSlug.Error.Message)
+		}
+		if remoteSlug.Error.Code != remoteMissing.Error.Code || remoteSlug.Error.Hint != remoteMissing.Error.Hint {
+			t.Errorf("remote admin slug differed from missing slug: got (%q, %q) vs missing (%q, %q)",
+				remoteSlug.Error.Code, remoteSlug.Error.Hint, remoteMissing.Error.Code, remoteMissing.Error.Hint)
+		}
+		stdioSlug := bug3864Stdio(t, f, adminToken, bug3864Create)
+		stdioMissing := bug3864Stdio(t, f, adminToken, missingOp)
+		if !strings.Contains(stdioSlug.Error.Message, "Workspace not found") {
+			t.Errorf("stdio admin slug: got code=%q message=%q, want Workspace not found",
+				stdioSlug.Error.Code, stdioSlug.Error.Message)
+		}
+		if stdioSlug.Error.Code != stdioMissing.Error.Code {
+			t.Errorf("stdio admin slug code=%q differed from missing slug code=%q",
+				stdioSlug.Error.Code, stdioMissing.Error.Code)
+		}
+	})
 	if n := bug3864CountTitled(t, f); n != 0 {
 		t.Errorf("a refused write created %d items", n)
 	}
@@ -174,7 +205,11 @@ func bug3864Remote(t *testing.T, f *capFixture, token string, op bug3864Op) mcp.
 		"protocolVersion": proto, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "bug3864", "version": "1"},
 	})
-	args := map[string]any{"workspace": f.ws.Slug}
+	wsRef := op.workspace
+	if wsRef == "" {
+		wsRef = f.ws.Slug
+	}
+	args := map[string]any{"workspace": wsRef}
 	for k, v := range op.remote {
 		args[k] = v
 	}
@@ -211,7 +246,11 @@ func bug3864Stdio(t *testing.T, f *capFixture, token string, op bug3864Op) mcp.E
 		t.Fatal(err)
 	}
 	d := &mcp.ExecDispatcher{Binary: bin}
-	argv := append([]string{"--url", ts.URL, "--workspace", f.ws.Slug, "--format", "json"}, op.argv...)
+	wsRef := op.workspace
+	if wsRef == "" {
+		wsRef = f.ws.Slug
+	}
+	argv := append([]string{"--url", ts.URL, "--workspace", wsRef, "--format", "json"}, op.argv...)
 	res, err := d.Dispatch(context.Background(), op.cmdPath, argv)
 	if err != nil {
 		t.Fatalf("Dispatch: %v", err)

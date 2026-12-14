@@ -41,10 +41,9 @@ func TestBUG3770_InvitationDiesWithItsInvitersAuthority(t *testing.T) {
 			accepted: true,
 		},
 		{
-			name:     "instance admin removed",
-			lose:     func(s *Store, ws, u string) error { return s.RemoveWorkspaceMember(ws, u) },
-			admin:    true,
-			accepted: true,
+			name:  "instance admin removed",
+			lose:  func(s *Store, ws, u string) error { return s.RemoveWorkspaceMember(ws, u) },
+			admin: true,
 		},
 	}
 	for _, tc := range cases {

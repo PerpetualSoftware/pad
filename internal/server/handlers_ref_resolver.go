@@ -66,7 +66,7 @@ func (s *Server) handleResolveCrossWorkspaceRef(w http.ResponseWriter, r *http.R
 	// 2. Resolve the workspace. Uses currentUser(r) so the ACL is
 	//    consistent: members + guests with grants see the workspace;
 	//    everyone else gets nil (→ 404).
-	ws, err := s.resolveWorkspace(workspaceSlug, currentUser(r))
+	ws, err := s.resolveWorkspace(workspaceSlug, currentUser(r), isBearerAuth(r))
 	if err != nil {
 		// Internal error path — write a generic 404 rather than 500 to keep
 		// the no-leak contract intact for ambiguous failures.
@@ -147,11 +147,9 @@ func (s *Server) refResolverNotFound(w http.ResponseWriter, _ *http.Request) {
 //
 //   - Pre-setup mode (UserCount == 0) → implicit "owner" so the
 //     route is reachable before the first admin exists.
-//   - Admin user → "owner" (admin gets owner-equivalent access to every
-//     workspace).
 //   - Workspace owner → "owner".
 //   - Member with explicit role → that role ("owner" / "editor" / "viewer").
-//   - Non-member with workspace grants → "guest".
+//   - Non-member with workspace grants (except bearer admins) → "guest".
 //   - Otherwise → not visible (returns false, nil — distinct from an error).
 //
 // The returned (false, err) pair is reserved for genuine DB errors; the
@@ -188,57 +186,38 @@ func (s *Server) resolverItemVisible(r *http.Request, ws *models.Workspace, item
 		return false, nil
 	}
 
-	// Derive the role the same way RequireWorkspaceAccess does. Pass the
-	// bearer signal so a bearer-borne platform admin doesn't get a
-	// cross-workspace owner bypass (BUG-1618).
+	// Derive the role from membership and shares (no admin bypass, no support
+	// view); pass the bearer signal so a bearer-borne platform admin gets no
+	// guest-grant fallback.
 	authIsBearer := isBearerAuth(r)
 	role, err := s.resolverWorkspaceRole(ws, user, authIsBearer)
 	if err != nil {
 		return false, err
 	}
 	if role == "" {
-		// Not a member, no grants, not admin/owner. Not visible.
+		// Not a member, no grants, not owner. Not visible.
 		return false, nil
 	}
-	// checkItemVisible's own admin bypass must also be bearer-gated
-	// (BUG-1918) — otherwise a bearer-admin member with a restricted
-	// role (correctly derived above) would still get the unconditional
-	// admin bypass inside checkItemVisible, reopening the exact
-	// cross-workspace leak resolverWorkspaceRole's authIsBearer param
-	// exists to close.
-	return s.checkItemVisible(ws.ID, item, user, role, authIsBearer)
+	// Cross-workspace ref resolution never honors support views.
+	return s.checkItemVisibleClosed(ws.ID, item, user, role, authIsBearer)
 }
 
-// resolverWorkspaceRole reproduces RequireWorkspaceAccess's role lookup
-// for a (workspace, user) pair without the *http.Request scaffolding.
-// Returns "" when the user has no role and no grants in the workspace.
-// The "owner" return value covers the actual workspace owner AND
-// cookie-session admins (admin gets owner-equivalent access) —
-// checkItemVisible treats "owner" uniformly so the conflation is safe.
-//
-// authIsBearer narrows the admin bypass: a platform admin authenticated
-// via a bearer surface (PAT / CLI / MCP) does NOT get cross-workspace
-// owner access — they fall through to the member-then-grants check, the
-// membership-only stance set by BUG-1616/1617. Cookie-session admins
-// keep the owner bypass so the web-UI affordance is preserved. The
-// workspace owner check is unconditional regardless of auth surface
-// (BUG-1618).
+// resolverWorkspaceRole reproduces workspace role lookup for the ref resolver.
+// Returns "" when the user has no role and no shares in the workspace.
+// Platform admins receive no bypass here and support grants are ignored;
+// bearer-borne admins get no guest-grant fallback (membership only).
 //
 // A non-nil error is a genuine store failure, never "no role". Callers MUST
-// fail closed on it. Pre-TASK-2358 this helper swallowed both lookup errors
-// and silently continued to the next branch, which is how a transient DB
-// blip could downgrade a member to the guest-grants path. The resolver route
-// maps error and "" alike to a 404, so its visible behavior is unchanged.
+// fail closed on it.
 //
 // NOT reusable for a second workspace, despite the shape. The ws.OwnerID
-// short-circuit below fires on every auth surface (BUG-1618, a deliberate
-// widening for this cookie-only redirect route), whereas
+// short-circuit below fires on every auth surface (BUG-1618), whereas
 // RequireWorkspaceAccess requires an actual workspace_members row for every
 // bearer caller. Cross-workspace callers use Server.crossWorkspaceRole
 // (authz_cross_workspace.go), which tracks the middleware instead so it can
 // never grant more than the front door.
 func (s *Server) resolverWorkspaceRole(ws *models.Workspace, user *models.User, authIsBearer bool) (string, error) {
-	if ws.OwnerID == user.ID || (user.Role == "admin" && !authIsBearer) {
+	if ws.OwnerID == user.ID {
 		return "owner", nil
 	}
 	member, err := s.store.GetWorkspaceMember(ws.ID, user.ID)
@@ -248,13 +227,8 @@ func (s *Server) resolverWorkspaceRole(ws *models.Workspace, user *models.User, 
 	if member != nil {
 		return member.Role, nil
 	}
-	// Bearer-borne platform admin who isn't a member gets NO grant-based
-	// fallback — the membership-only stance (BUG-1616/1617/1618). Without
-	// this guard a single stray collection/item grant would yield "guest"
-	// below, and checkItemVisible's own `user.Role == "admin"` bypass
-	// (server.go) would then reopen full resolver access + 302 URL leakage
-	// for every item in the workspace. RequireWorkspaceAccess denies
-	// bearer-admin non-members before checking grants for the same reason.
+	// Bearer-borne platform admin who is not a member gets no share fallback
+	// (membership-only stance).
 	if user.Role == "admin" && authIsBearer {
 		return "", nil
 	}

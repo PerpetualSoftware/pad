@@ -76,7 +76,7 @@ const hits = ['alpha', 'beta'].map((ws) => ({
 
 let userNo = 0;
 async function signIn(id: string) {
-	api.auth.session.mockResolvedValue({ authenticated: true, user: { id } });
+	api.auth.session.mockResolvedValue({ authenticated: true, recent_items_sync: true, user: { id } });
 	await authStore.load();
 	return id;
 }
@@ -151,6 +151,17 @@ describe('CommandPalette recently viewed (TASK-5110)', () => {
 		cleanup();
 		uiStore.closeSearch();
 		vi.useRealTimers();
+	});
+
+	it('keeps search text out of storage until admin membership is known', async () => {
+		api.auth.session.mockResolvedValue({ authenticated: true, user: { id: user, role: 'admin' } });
+		await authStore.load();
+		const view = render(CommandPalette);
+		await type(view, '260');
+		await tick(500);
+		await press(view, 'Enter');
+		expect(goto).toHaveBeenCalled();
+		expect(localStorage.getItem('pad-recent-searches')).toBeNull();
 	});
 
 	it('opening shows the stored list at once and asks the server once', async () => {

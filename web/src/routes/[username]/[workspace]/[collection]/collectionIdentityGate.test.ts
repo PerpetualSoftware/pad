@@ -146,7 +146,8 @@ identityGateSuite({
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
 			updateUrlFilters: '7ca667ddde28',
-			writeDefaultViewId: '79d9180fa119',
+			// Re-reviewed: it now skips the write unless canPersistWorkspace (a pure, synchronous read) allows it. No await, commit or fence moved.
+			writeDefaultViewId: 'a37b4a85173b',
 		},
 		// TASK-3423: the restore-skip release used to be handed to
 		// queueMicrotask; it is now called from beforeNavigate, so no

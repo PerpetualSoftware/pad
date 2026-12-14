@@ -644,8 +644,8 @@ func (s *Server) handleWatchEventsStream(w http.ResponseWriter, r *http.Request)
 //
 // TASK-2533: the earlier version's reset() cleared only
 // the per-workspace map — the cached *models.User itself was captured
-// ONCE at connect time and never re-fetched, so a mid-stream admin
-// demotion or disable left computeWatchAccessVisibility's admin bypass
+// ONCE at connect time and never re-fetched, so a mid-stream role change
+// or disable left computeWatchAccessVisibility
 // running on stale Role/disabled data until reconnect, on BOTH delivery
 // paths (watch-matched and addressed-to-you alike, since both go through
 // this same cache). refreshUser (called by both the constructor and

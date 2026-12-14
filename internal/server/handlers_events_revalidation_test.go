@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -44,6 +45,15 @@ func TestSSESubscriberStillHasAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "owner@example.com", Name: "Owner", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
 	if err := srv.store.AddWorkspaceMember(ws.ID, member.ID, "editor"); err != nil {
 		t.Fatalf("add member: %v", err)
 	}
@@ -56,9 +66,23 @@ func TestSSESubscriberStillHasAccess(t *testing.T) {
 		return req
 	}
 
-	// Admin: always true regardless of membership.
+	// Non-member admin without a support grant: false.
+	if srv.sseSubscriberStillHasAccess(mkReq(admin), ws.ID) {
+		t.Fatal("non-member admin without a support grant should NOT have access")
+	}
+
+	// With an open support grant, cookie admin has access; after ending it, denied.
+	if _, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("create support grant: %v", err)
+	}
 	if !srv.sseSubscriberStillHasAccess(mkReq(admin), ws.ID) {
-		t.Fatal("admin should have access")
+		t.Fatal("cookie admin with an open support grant should have access")
+	}
+	if _, _, err := srv.store.EndSupportGrant(ws.ID, owner.ID, time.Now().UTC()); err != nil {
+		t.Fatalf("end support grant: %v", err)
+	}
+	if srv.sseSubscriberStillHasAccess(mkReq(admin), ws.ID) {
+		t.Fatal("cookie admin after support grant ends should NOT have access")
 	}
 
 	// Direct member: true.
@@ -204,38 +228,51 @@ func TestSSESubscriberStillHasAccess_AdminDemotion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "demote-owner@example.com", Name: "Owner", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+	if _, _, err := srv.store.CreateSupportGrant(ws.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("create support grant: %v", err)
+	}
 
 	// Request context still has the ORIGINAL admin snapshot (Role="admin").
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/events?workspace="+ws.Slug, nil)
 	req = req.WithContext(context.WithValue(req.Context(), ctxCurrentUser, admin))
 
-	// Before demotion: admin should have access.
+	// Before demotion: admin has access via the open support grant.
 	if !srv.sseSubscriberStillHasAccess(req, ws.ID) {
-		t.Fatal("admin should have access before demotion")
+		t.Fatal("admin with open support grant should have access before demotion")
 	}
 
 	// Demote the admin to member. They're NOT a member of the workspace,
-	// so they shouldn't have access via membership either.
+	// so the support grant no longer applies.
 	if err := srv.store.SetUserRole(admin.ID, "member"); err != nil {
 		t.Fatalf("demote admin: %v", err)
 	}
 
 	// SAME request context (same cached snapshot showing Role="admin"),
 	// but the database has the demoted role. Without the fresh GetUser
-	// the function would return true from the admin-role branch. With
-	// it, the post-demotion role is checked and access is denied.
+	// the function would keep honoring the support grant. With it, the
+	// post-demotion role is checked and access is denied.
 	if srv.sseSubscriberStillHasAccess(req, ws.ID) {
 		t.Fatal("demoted admin without workspace membership should NOT have access; cached snapshot was trusted")
 	}
 }
 
-// TestComputeSSEVisibility_DemotedAdminGetsFilter verifies that when a
-// global admin is demoted to "member" mid-stream BUT remains a member
-// of the workspace, their visibility snapshot immediately picks up the
-// collection-level filter instead of continuing to use the admin
-// short-circuit (nil visibleSlugSet = "all access"). Without the fresh
-// GetUser inside computeSSEVisibility, visibleCollectionIDs would read
-// the cached Role="admin" from request context and keep returning nil.
+// TestComputeSSEVisibility_DemotedAdminGetsFilter verifies two invariants:
+//  1. A platform admin who IS a workspace member with "specific" collection
+//     access gets that member filter immediately (membership wins; no admin
+//     bypass).
+//  2. A non-member platform admin viewing via an open support grant has
+//     unrestricted visibility before demotion, and immediately loses that
+//     unrestricted visibility upon demotion even while the request context
+//     still holds the stale Role="admin" snapshot.
 func TestComputeSSEVisibility_DemotedAdminGetsFilter(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
@@ -251,49 +288,59 @@ func TestComputeSSEVisibility_DemotedAdminGetsFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create second admin: %v", err)
 	}
-	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "DemoteVis"})
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "vis-owner@example.com", Name: "Owner", Password: "correct-horse-battery-staple", Role: "member",
+	})
 	if err != nil {
-		t.Fatalf("create workspace: %v", err)
+		t.Fatalf("create owner: %v", err)
 	}
-	// Add the admin as a member with "specific" collection access but
-	// zero granted collections — after demotion they should see nothing.
-	// Keep membership so sseSubscriberStillHasAccess still returns true;
-	// we specifically want to exercise the visibility recompute, not
-	// the revoke-and-close path.
-	if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "editor"); err != nil {
+	wsMember, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "MemberVis"})
+	if err != nil {
+		t.Fatalf("create member workspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(wsMember.ID, admin.ID, "editor"); err != nil {
 		t.Fatalf("add member: %v", err)
 	}
-	if err := srv.store.SetMemberCollectionAccess(ws.ID, admin.ID, "specific", nil); err != nil {
+	if err := srv.store.SetMemberCollectionAccess(wsMember.ID, admin.ID, "specific", nil); err != nil {
 		t.Fatalf("set specific collection access: %v", err)
 	}
+	reqMember := httptest.NewRequest(http.MethodGet, "/api/v1/events?workspace="+wsMember.Slug, nil)
+	reqMember = reqMember.WithContext(context.WithValue(reqMember.Context(), ctxCurrentUser, admin))
+	if vm := srv.computeSSEVisibility(reqMember, wsMember.ID); vm.visibleSlugSet == nil {
+		t.Fatal("restricted-member admin should receive member collection filter, not unrestricted visibility")
+	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/events?workspace="+ws.Slug, nil)
+	wsSupport, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "DemoteVis"})
+	if err != nil {
+		t.Fatalf("create support workspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(wsSupport.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("add owner: %v", err)
+	}
+	if _, _, err := srv.store.CreateSupportGrant(wsSupport.ID, owner.ID, "help", 24*time.Hour, time.Now().UTC()); err != nil {
+		t.Fatalf("create support grant: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/events?workspace="+wsSupport.Slug, nil)
 	req = req.WithContext(context.WithValue(req.Context(), ctxCurrentUser, admin))
 
-	// Before demotion: admin bypass → visibleSlugSet == nil (all access).
-	// visibleCollectionIDs / computeSSEVisibility treats the user as
-	// admin regardless of their member.CollectionAccess setting.
-	v1 := srv.computeSSEVisibility(req, ws.ID)
+	// Before demotion: open support grant → visibleSlugSet == nil (all access).
+	v1 := srv.computeSSEVisibility(req, wsSupport.ID)
 	if v1.visibleSlugSet != nil {
-		t.Fatalf("admin should have unrestricted visibility; got %v", v1.visibleSlugSet)
+		t.Fatalf("admin under support grant should have unrestricted visibility; got %v", v1.visibleSlugSet)
 	}
 
 	// Demote to member. The cached snapshot in the request still says
 	// Role="admin". Without the fresh fetch inside computeSSEVisibility,
-	// the admin short-circuit would keep returning nil here, ignoring
-	// the "specific" + empty-granted-set member config entirely.
+	// the support grant check would keep returning unrestricted visibility.
 	if err := srv.store.SetUserRole(admin.ID, "member"); err != nil {
 		t.Fatalf("demote admin: %v", err)
 	}
 
-	v2 := srv.computeSSEVisibility(req, ws.ID)
+	v2 := srv.computeSSEVisibility(req, wsSupport.ID)
 	if v2.visibleSlugSet == nil {
-		t.Fatal("demoted admin should NOT have unrestricted visibility; cached Role=admin was trusted")
+		t.Fatal("demoted admin should NOT keep unrestricted support visibility; cached Role=admin was trusted")
 	}
-	// With empty granted-collection set + system collections added
-	// automatically, the visibleSlugSet should be a finite set of only
-	// the system collection(s) they inherit — NOT nil. That's enough
-	// to prove the fresh-fetch path fired.
 }
 
 // TestSSEMembershipRevalInterval_DefaultsToSensibleCadence pins the

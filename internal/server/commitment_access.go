@@ -65,7 +65,7 @@ func (s *Server) buildCommitmentAccess(r *http.Request, q store.Queryer, workspa
 		}
 	}
 	var memberCollections map[string]bool
-	writes := tokenScopeAllows(TokenScopesFromContext(r.Context()), http.MethodPatch, "")
+	writes := supportGrantFrom(r) == nil && tokenScopeAllows(TokenScopesFromContext(r.Context()), http.MethodPatch, "")
 	ownerRemove := mode == commitmentAccessRemove && commitmentOwnerRemoves(owner, user)
 	for _, it := range items {
 		if it.DeletedAt != nil && !ownerRemove {
@@ -90,9 +90,6 @@ func (s *Server) buildCommitmentAccess(r *http.Request, q store.Queryer, workspa
 		// Role reach precedes grants, matching canEditInCollection: a view grant
 		// never takes editing away from an editor inside their collection access.
 		reaches := user == nil && (role == "editor" || role == "owner")
-		if user != nil && user.Role == "admin" && !isBearerAuth(r) {
-			reaches = true
-		}
 		if !reaches && member != nil && (member.Role == "editor" || member.Role == "owner") {
 			reaches = member.Role == "owner" || member.CollectionAccess == "" || member.CollectionAccess == "all"
 			if !reaches {

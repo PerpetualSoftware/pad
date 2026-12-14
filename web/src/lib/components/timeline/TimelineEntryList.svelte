@@ -58,7 +58,6 @@
 		currentUserId?: string;
 		canEdit?: boolean;
 		frozen?: boolean;
-		isAdmin?: boolean;
 		attachmentResolver?: (uuid: string) => AttachmentMeta | null;
 		/**
 		 * Optional here, required by `TimelineCommentCard`. A list rendering no
@@ -100,7 +99,6 @@
 		currentUserId = '',
 		canEdit = false,
 		frozen = false,
-		isAdmin = false,
 		attachmentResolver,
 		onDelete = () => {},
 		onReply = () => {},
@@ -142,7 +140,6 @@
 						{currentUserId}
 						{canEdit}
 						{frozen}
-						{isAdmin}
 						{hostToken}
 						{attachmentResolver}
 						{onDelete}

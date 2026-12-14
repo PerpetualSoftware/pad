@@ -467,6 +467,9 @@ func TestInviteAccept_CodeDoesNotVerify(t *testing.T) {
 		t.Fatalf("CreateSession: %v", err)
 	}
 
+	if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
 	// An invitation bound to the invitee's email.
 	inv, err := srv.store.CreateInvitation(ws.ID, "invitee@pad.test", "editor", admin.ID)
 	if err != nil {

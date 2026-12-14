@@ -63,10 +63,10 @@ func TestUpdateComment_Permissions(t *testing.T) {
 		t.Errorf("non-author edit: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// 3. Admin (owner) edits the editor's comment → 200.
+	// 3. Admin (owner) edits the editor's comment → 403 (author-only).
 	rr = patch(env.ownerToken, "edited by admin")
-	if rr.Code != http.StatusOK {
-		t.Errorf("admin edit: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("admin edit: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 
 	// 4. Empty / whitespace body → 400 (delete is the way to remove).
@@ -76,10 +76,10 @@ func TestUpdateComment_Permissions(t *testing.T) {
 	}
 }
 
-// TestUpdateComment_NullUserIDIsAdminOnly pins the fallback: a comment with
+// TestUpdateComment_NullUserIDIsNotEditable pins the fallback: a comment with
 // no recorded user_id (pre-identity / agent / imported) has no provable
-// author, so only an admin can edit it.
-func TestUpdateComment_NullUserIDIsAdminOnly(t *testing.T) {
+// author, so nobody can edit it, a platform admin included.
+func TestUpdateComment_NullUserIDIsNotEditable(t *testing.T) {
 	t.Parallel()
 	env := setupRBACEnv(t)
 	wsID := workspaceIDForSlug(t, env.srv, env.wsSlug)
@@ -118,10 +118,10 @@ func TestUpdateComment_NullUserIDIsAdminOnly(t *testing.T) {
 		t.Errorf("editor on null-user_id comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Admin can.
+	// Admin cannot edit a comment with no provable author either → 403.
 	rr = doRequestWithCookie(env.srv, "PATCH", path,
 		map[string]any{"body": "admin fixes"}, env.ownerToken)
-	if rr.Code != http.StatusOK {
-		t.Errorf("admin on null-user_id comment: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("admin on null-user_id comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 }

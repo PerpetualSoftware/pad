@@ -549,11 +549,8 @@ func TestBulkItems_AdminBearer_RestrictedMemberBlockedOnHiddenItem(t *testing.T)
 		t.Fatalf("expected the hidden item to fail as not-found, got %+v", resp.Failed)
 	}
 
-	// Cookie admin — unrestricted, both succeed. Fresh items: the
-	// visible-collection item above was already archived by the bearer
-	// call, and ResolveItem (used for every op but "restore") hides
-	// archived items, so reusing it here would fail for an unrelated
-	// reason (already gone) rather than exercising the assertion.
+	// Cookie admin — also scoped to their restricted membership: only the
+	// visible item is archived; the hidden item fails as not-found.
 	hidden2 := f.newItem(t, f.hiddenCollID, "Hidden item 2")
 	visible2 := f.newItem(t, f.visibleCollID, "Visible item 2")
 	rr = doRequestWithCookie(f.srv, "POST", "/api/v1/workspaces/"+f.ws.Slug+"/items/bulk",
@@ -564,8 +561,11 @@ func TestBulkItems_AdminBearer_RestrictedMemberBlockedOnHiddenItem(t *testing.T)
 	}
 	var cookieResp bulkItemsResponse
 	parseJSON(t, rr, &cookieResp)
-	if len(cookieResp.Updated) != 2 {
-		t.Fatalf("expected both items archived for cookie admin, got %+v", cookieResp)
+	if len(cookieResp.Updated) != 1 || cookieResp.Updated[0].Ref != visible2.Ref {
+		t.Fatalf("expected only visible2 archived for cookie admin, got %+v", cookieResp)
+	}
+	if len(cookieResp.Failed) != 1 || cookieResp.Failed[0].Ref != hidden2.Ref {
+		t.Fatalf("expected hidden2 to fail as not-found for cookie admin, got %+v", cookieResp)
 	}
 }
 

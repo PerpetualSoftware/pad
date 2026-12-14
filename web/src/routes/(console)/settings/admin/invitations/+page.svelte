@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { withRequestDeadline } from '$lib/api/client';
+	import { authStore } from '$lib/stores/auth.svelte';
 	import { onMount } from 'svelte';
 	import { adminFetch, adminPost, getCSRFToken, formatDate } from '$lib/stores/admin.svelte';
 	import Chip from '$lib/components/common/Chip.svelte';
@@ -47,21 +48,25 @@
 	}
 
 	async function loadInvitations() {
+		const same = authStore.identityFence();
 		loading = true;
 		error = '';
 		try {
 			const result = await adminFetch('/admin/invitations');
+			if (!same()) return;
 			invitations = result.invitations ?? [];
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to load invitations';
+			if (same()) error = e instanceof Error ? e.message : 'Failed to load invitations';
 		} finally {
-			loading = false;
+			if (same()) loading = false;
 		}
 	}
 
 	async function searchInvitations() {
+		const same = authStore.identityFence();
 		try {
 			const result = await adminFetch(`/admin/invitations?q=${encodeURIComponent(search)}`);
+			if (!same()) return;
 			invitations = result.invitations ?? [];
 		} catch {
 			/* keep existing */
@@ -83,13 +88,16 @@
 	}
 
 	async function confirmResend(id: string) {
+		const same = authStore.identityFence();
 		actionSaving = true;
 		try {
 			await adminPost(`/admin/invitations/${id}/resend`);
+			if (!same()) return;
 			cancelAction();
 			// Reload because resend creates a new invitation with a different ID
 			await loadInvitations();
 		} catch (e) {
+			if (!same()) return;
 			actionMsg = { ...actionMsg, [id]: e instanceof Error ? e.message : 'Resend failed' };
 			cancelAction();
 		}

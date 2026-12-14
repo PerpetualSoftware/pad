@@ -198,8 +198,8 @@ type LiveSession struct {
 	// instance has no `bearer_auth` key and decodes as false, i.e. as
 	// cookie-opened. The blast radius is exactly one case — a platform
 	// ADMIN's bearer-opened stream registered before the upgrade, which
-	// is then granted the cookie-only admin bypass and counted as
-	// visible. For every non-admin the transport is not consulted at all,
+	// is then judged by the admin's shares too, as a cookie session is,
+	// and can be counted as visible. For every non-admin the transport is not consulted at all,
 	// so nothing changes.
 	//
 	// That case degrades to EXACTLY the pre-fix behaviour (the count

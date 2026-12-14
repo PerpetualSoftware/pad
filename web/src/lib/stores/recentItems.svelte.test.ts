@@ -8,6 +8,7 @@ const auth = vi.hoisted(() => {
 	let epoch = 0;
 	const store = {
 		userId: 'user-a',
+		session: { recent_items_sync: true } as { recent_items_sync?: boolean } | null,
 		identityFence() {
 			const at = epoch;
 			return () => at === epoch;
@@ -25,6 +26,7 @@ const auth = vi.hoisted(() => {
 		reset() {
 			listeners.clear();
 			store.userId = 'user-a';
+			store.session = { recent_items_sync: true };
 		},
 	};
 	return store;
@@ -915,5 +917,89 @@ describe('snapshot (TASK-5110)', () => {
 		expect(snap.viewedAt('2')).toBeNull();
 		expect(snap.touchedAt('pad')).toBe(100);
 		expect(snap.writtenAt('pad')).toBeNull();
+	});
+});
+
+describe('recent_items_sync switch', () => {
+	it.each([
+		['false', { recent_items_sync: false }],
+		['absent (older server)', {}],
+		['null session', null],
+	])('when flag is %s: stores locally, sends nothing on view/timer/refresh/online/clear, and clear empties immediately', async (_label, sess) => {
+		auth.session = sess;
+		const { mod } = await load();
+		const s = mod.recentItems;
+
+		s.recordView(entry('1', { viewed_at: T0 - 1_000 }));
+		s.recordView(entry('2', { viewed_at: T0 }));
+		expect(ids(s.items)).toEqual(['2', '1']);
+		expect(s.items.every((e) => e.synced_at === undefined)).toBe(true);
+		expect(localStorage.getItem(KEY_A)).toContain('"item_id":"2"');
+
+		// Advancing timers must not trigger any flush.
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(server.record).not.toHaveBeenCalled();
+		expect(server.list).not.toHaveBeenCalled();
+
+		// Palette open (refresh) makes zero calls.
+		expect(await s.refresh()).toBe(false);
+		expect(server.record).not.toHaveBeenCalled();
+		expect(server.list).not.toHaveBeenCalled();
+
+		// Browser online event makes zero calls.
+		window.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(server.record).not.toHaveBeenCalled();
+		expect(server.list).not.toHaveBeenCalled();
+
+		// clear() empties local list and localStorage immediately with zero calls.
+		await s.clear();
+		expect(s.items).toEqual([]);
+		expect(JSON.parse(localStorage.getItem(KEY_A) ?? '{}').items).toEqual([]);
+		expect(server.clear).not.toHaveBeenCalled();
+	});
+
+	it('entries recorded while off stay pending and upload normally once the flag becomes true', async () => {
+		auth.session = { recent_items_sync: false };
+		const { mod } = await load();
+		const s = mod.recentItems;
+
+		s.recordView(entry('1', { viewed_at: T0 - 5_000 }));
+		s.recordView(entry('2', { viewed_at: T0 - 1_000 }));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(server.record).not.toHaveBeenCalled();
+		expect(s.items.every((e) => e.synced_at === undefined)).toBe(true);
+
+		// Flag switches on: refresh uploads the pending entries normally.
+		server.record.mockResolvedValueOnce({
+			items: [
+				{
+					item_id: '2',
+					ref: 'TASK-2',
+					title: 'Item 2',
+					collection_slug: 'tasks',
+					collection_name: 'Tasks',
+					icon: '',
+					workspace: { slug: 'pad', name: 'Pad', owner_username: 'dave' },
+					age_ms: 11_000,
+				},
+				{
+					item_id: '1',
+					ref: 'TASK-1',
+					title: 'Item 1',
+					collection_slug: 'tasks',
+					collection_name: 'Tasks',
+					icon: '',
+					workspace: { slug: 'pad', name: 'Pad', owner_username: 'dave' },
+					age_ms: 15_000,
+				},
+			],
+		});
+		auth.session = { recent_items_sync: true };
+		expect(await s.refresh()).toBe(true);
+		expect(server.record).toHaveBeenCalledTimes(1);
+		const [postedViews] = server.record.mock.calls[0];
+		expect(postedViews.map((v: { item_id: string }) => v.item_id)).toEqual(['2', '1']);
+		expect(s.items.every((e) => e.synced_at !== undefined)).toBe(true);
 	});
 });

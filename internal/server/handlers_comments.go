@@ -254,9 +254,8 @@ func writeCommentDeleted(w http.ResponseWriter, commentID string) {
 
 // handleUpdateComment edits a comment's body. Editing is an authorship
 // operation — distinct from delete, which any item editor may do — so only
-// the comment author (matching user_id) or a platform admin may edit.
-// Comments with no recorded user_id (created before TASK-1663, or
-// agent/system comments) are admin-only. (PLAN-1662.)
+// the comment author (matching user_id) may edit. Comments with no recorded
+// user_id have no provable author and cannot be edited. (PLAN-1662.)
 func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
 	workspaceID, ok := s.getWorkspaceID(w, r)
 	if !ok {
@@ -274,7 +273,7 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.canEditComment(r, comment) {
-		writeError(w, http.StatusForbidden, "forbidden", "Only the comment author or an admin can edit this comment")
+		writeError(w, http.StatusForbidden, "forbidden", "Only the comment author can edit this comment")
 		return
 	}
 
@@ -291,8 +290,7 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The editor, not the author, is who a mention the edit adds is from
-	// (TASK-3946): an admin may edit another user's comment.
+	// Record the editor for mentions added during an edit.
 	editActor, _ := actorFromRequest(r)
 	updated, err := s.store.UpdateCommentAs(commentID, body, store.CommentEditor{
 		UserID: currentUserID(r), IsAgent: editActor == "agent",
@@ -365,21 +363,13 @@ func (s *Server) itemScopedComment(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // canEditComment reports whether the requester may edit the given comment:
-// the authenticated author (matching user_id) or a platform admin. A comment
-// with an empty user_id has no provable author, so only admins can edit it.
-//
-// The admin bypass is cookie-session only (BUG-1616/BUG-1919): a
-// bearer-borne admin (PAT/CLI/MCP) falls through to the author check like
-// any other member, so a bearer admin can no longer edit another user's
-// comment, including empty-user_id ones. Mirrors the gate in
-// handlers_collab.go's authorizeCollabAccess.
+// only the authenticated author (matching user_id). A comment with an empty
+// user_id has no provable author and cannot be edited. Platform admins have
+// no bypass here.
 func (s *Server) canEditComment(r *http.Request, comment *models.Comment) bool {
 	u := currentUser(r)
 	if u == nil {
 		return false
-	}
-	if u.Role == "admin" && !isBearerAuth(r) {
-		return true
 	}
 	return comment.UserID != "" && comment.UserID == u.ID
 }

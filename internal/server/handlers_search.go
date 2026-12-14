@@ -132,10 +132,28 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			empty()
 			return
 		}
-		access, err := s.searchAccessFor(r, ws)
-		if err != nil {
-			writeInternalError(w, err)
+		// Named-workspace search explicitly honors an open support grant (and
+		// records a "search" use, never storing search text). Membership wins
+		// inside SupportViewQ; support view wins over shares when not a member.
+		// Unscoped fan-out and /me/recent-items never honor support grants.
+		var access searchAccess
+		grant, svErr := s.supportViewQ(s.store.Q(), r, ws.ID)
+		if svErr != nil {
+			writeInternalError(w, svErr)
 			return
+		}
+		if grant != nil {
+			if recErr := s.recordSupportUse(r, grant, models.SupportAccessKindSearch, "", ""); recErr != nil {
+				writeSupportAccessUnavailable(w)
+				return
+			}
+			access = searchAccess{unrestricted: true}
+		} else {
+			access, err = s.searchAccessFor(r, ws)
+			if err != nil {
+				writeInternalError(w, err)
+				return
+			}
 		}
 		if access.none() {
 			empty()
@@ -325,14 +343,13 @@ func (a searchAccess) allows(collectionID, itemID string) bool {
 //     workspace in full, nothing else.
 //   - A token whose consent allow-list excludes ws reads nothing (BUG-2102),
 //     checked before anything else.
-//   - A platform admin on a cookie session reads everything; on a bearer, the
-//     admin is an ordinary user and only membership counts (BUG-1616), not
-//     even a guest grant.
+//   - A bearer-authenticated platform admin is membership-only: no shares.
 //   - A member with "all" collection access reads everything; a restricted
 //     member reads their listed collections and anything granted to them.
 //     System collections are listed like any other (TASK-3376).
 //   - A non-member reads exactly what is granted to them, which with no
-//     grants is nothing.
+//     grants is nothing. Support grants are NOT honored here; only named
+//     workspace search in handleSearch checks SupportViewQ explicitly.
 func (s *Server) searchAccessFor(r *http.Request, ws *models.Workspace) (searchAccess, error) {
 	return s.searchAccessForQ(s.store.Q(), r, ws)
 }
@@ -360,9 +377,6 @@ func (s *Server) searchAccessForQ(q store.Queryer, r *http.Request, ws *models.W
 		return searchAccess{}, nil
 	}
 	bearer := isBearerAuth(r)
-	if user.Role == "admin" && !bearer {
-		return searchAccess{unrestricted: true}, nil
-	}
 	member, err := s.store.GetWorkspaceMemberQ(q, ws.ID, user.ID)
 	if err != nil {
 		return searchAccess{}, err

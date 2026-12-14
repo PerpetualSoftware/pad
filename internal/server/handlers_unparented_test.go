@@ -71,7 +71,32 @@ func TestUnparentedRestrictedGateAndMetadataOmission(t *testing.T) {
 		}
 	}
 
+	// Restricted admin on cookie session is ALSO restricted (membership wins).
 	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/items-index", nil, f.sessionToken)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("restricted cookie index: %d: %s", rr.Code, rr.Body.String())
+	}
+	var restrictedCookie itemsIndexBody
+	parseJSON(t, rr, &restrictedCookie)
+	if restrictedCookie.IncludesUnparentedMetadata {
+		t.Fatal("restricted cookie index advertised unparented metadata")
+	}
+
+	// Unrestricted full-access member receives unparented metadata.
+	fullMember, err := f.srv.store.CreateUser(models.UserCreate{
+		Email: "full-unparented@example.com", Name: "FullMember", Password: "correct-horse-battery-staple",
+	})
+	if err != nil {
+		t.Fatalf("create full member: %v", err)
+	}
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, fullMember.ID, "owner"); err != nil {
+		t.Fatalf("add full member: %v", err)
+	}
+	fullSess, err := f.srv.store.CreateSession(fullMember.ID, "web-test", "192.0.2.1", "", 24*time.Hour)
+	if err != nil {
+		t.Fatalf("create full session: %v", err)
+	}
+	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/items-index", nil, fullSess)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("unrestricted index: %d: %s", rr.Code, rr.Body.String())
 	}
@@ -117,7 +142,7 @@ func TestUnparentedRestrictedGateAndMetadataOmission(t *testing.T) {
 	if len(restrictedViews) != 1 || strings.Contains(restrictedViews[0].Config, reservedUnparentedViewField) {
 		t.Fatalf("restricted views leaked reserved filter: %+v", restrictedViews)
 	}
-	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/collections/visible/views", nil, f.sessionToken)
+	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/collections/visible/views", nil, fullSess)
 	var unrestrictedViews []models.View
 	parseJSON(t, rr, &unrestrictedViews)
 	if len(unrestrictedViews) != 1 || !strings.Contains(unrestrictedViews[0].Config, reservedUnparentedViewField) {

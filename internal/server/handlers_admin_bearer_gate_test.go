@@ -75,9 +75,10 @@ func TestSSESubscriberStillHasAccess_AdminBearer_DeniedOnNonMember(t *testing.T)
 		t.Fatalf("create workspace: %v", err)
 	}
 
-	// Cookie path — admin bypass fires, access granted.
-	if !srv.sseSubscriberStillHasAccess(mkAdminCookieReq(t, "/api/v1/events?workspace="+ws.Slug, admin), ws.ID) {
-		t.Fatal("cookie-session admin should still have access (web UI / SPA path)")
+	// Cookie path — no global admin bypass: denied without membership, share,
+	// or open support grant.
+	if srv.sseSubscriberStillHasAccess(mkAdminCookieReq(t, "/api/v1/events?workspace="+ws.Slug, admin), ws.ID) {
+		t.Fatal("cookie-session admin without membership or support grant must NOT pass SSE revalidation")
 	}
 
 	// Bearer path — admin bypass suppressed, no membership row →
@@ -171,10 +172,10 @@ func TestComputeSSEVisibility_AdminBearer_GetsFilter(t *testing.T) {
 		t.Fatalf("set member collection access: %v", err)
 	}
 
-	// Cookie path — admin bypass fires, no collection filter.
+	// Cookie path — membership wins, real filter applied.
 	vCookie := srv.computeSSEVisibility(mkAdminCookieReq(t, "/api/v1/events?workspace="+ws.Slug, admin), ws.ID)
-	if vCookie.visibleSlugSet != nil {
-		t.Errorf("cookie admin should see all events (nil filter); got %v", vCookie.visibleSlugSet)
+	if vCookie.visibleSlugSet == nil || !vCookie.visibleSlugSet["visible"] || vCookie.visibleSlugSet["hidden"] {
+		t.Errorf("cookie admin member should be filtered to 'visible' only; got %v", vCookie.visibleSlugSet)
 	}
 
 	// Bearer path — bypass suppressed, real filter applied.
@@ -230,15 +231,13 @@ func TestAuthorizeCollabAccess_AdminBearer_DeniedOnNonMember(t *testing.T) {
 		t.Fatalf("create item: %v", err)
 	}
 
-	// Cookie-session admin — bypass fires, access allowed with write.
-	access, err := srv.authorizeCollabAccess(
+	// Cookie-session admin without membership, share, or support grant → 404.
+	if _, err := srv.authorizeCollabAccess(
 		mkAdminCookieReq(t, "/api/v1/collab/"+item.ID, admin), item,
-	)
-	if err != nil {
-		t.Fatalf("cookie admin should be allowed on collab WS; got error %v", err)
-	}
-	if !access.canWrite {
-		t.Error("cookie-session admin should be admitted with write access (canWrite=true)")
+	); err == nil {
+		t.Fatal("cookie admin without membership or support grant must NOT pass authorizeCollabAccess")
+	} else if se, ok := err.(*statusError); !ok || se.code != http.StatusNotFound {
+		t.Errorf("cookie admin without access: expected 404 *statusError, got %T: %v", err, err)
 	}
 
 	// Bearer admin — bypass suppressed, no membership → item 404.

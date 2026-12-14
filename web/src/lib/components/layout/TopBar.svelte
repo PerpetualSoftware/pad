@@ -595,7 +595,7 @@
 						actions, but visually we want it adjacent to the divider so
 						it reads as a discrete action rather than another link.
 					-->
-					{#if !mobile || workspaceStore.current?.slug}
+					{#if !workspaceStore.currentMembership?.support_view && (!mobile || workspaceStore.current?.slug)}
 						<MenuItem
 							onclick={() => {
 								closeUserMenu();
@@ -749,7 +749,7 @@
 			the modal). Gated on workspaceStore.current?.slug since the
 			modal needs a workspace to interpolate into the connect snippet.
 		-->
-		{#if workspaceStore.current?.slug}
+		{#if workspaceStore.current?.slug && !workspaceStore.currentMembership?.support_view}
 			<ConnectWorkspaceModal
 				bind:open={connectOpen}
 				serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}
@@ -824,7 +824,7 @@
 		<AccountButton />
 
 		<!-- Same Connect modal pattern as the desktop branch — see notes above. -->
-		{#if workspaceStore.current?.slug}
+		{#if workspaceStore.current?.slug && !workspaceStore.currentMembership?.support_view}
 			<ConnectWorkspaceModal
 				bind:open={connectOpen}
 				serverUrl={typeof window !== 'undefined' ? window.location.origin : ''}

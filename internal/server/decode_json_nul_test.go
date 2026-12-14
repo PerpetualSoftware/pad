@@ -874,8 +874,11 @@ func TestTextSafeHelpersAreUsedAtEveryCallSite(t *testing.T) {
 	// The tenth is the exposed-key revocation's reporter (TASK-3868): the
 	// sanitised header, copied out of the request before the response, into
 	// the token_revoked row's activities.user_agent.
-	if safeUAUses != 11 {
-		t.Errorf("requestUserAgent occurrences = %d, want 11 (1 declaration + 10 call sites); "+
+	// The eleventh through thirteenth are the support access audit rows
+	// (handlers_support_access.go: granted, used, revoked): the sanitized
+	// header into activities.user_agent.
+	if safeUAUses != 14 {
+		t.Errorf("requestUserAgent occurrences = %d, want 14 (1 declaration + 13 call sites); "+
 			"a site was added or removed — re-justify and re-pin", safeUAUses)
 	}
 }

@@ -176,6 +176,10 @@ func (s *Server) writeRecentItems(w http.ResponseWriter, r *http.Request, user *
 
 // handleListRecentItems: GET /me/recent-items.
 func (s *Server) handleListRecentItems(w http.ResponseWriter, r *http.Request) {
+	if !s.recentItemsSync() {
+		writeError(w, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
 	user, ok := recentItemsCaller(w, r)
 	if !ok {
 		return
@@ -190,6 +194,10 @@ func (s *Server) handleListRecentItems(w http.ResponseWriter, r *http.Request) {
 // archived and a forbidden id are dropped alike: nothing in the answer says an
 // id was dropped, so the door does not tell whether an item exists.
 func (s *Server) handleRecordRecentItems(w http.ResponseWriter, r *http.Request) {
+	if !s.recentItemsSync() {
+		writeError(w, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
 	user, ok := recentItemsCaller(w, r)
 	if !ok {
 		return
@@ -250,6 +258,10 @@ func (s *Server) handleRecordRecentItems(w http.ResponseWriter, r *http.Request)
 
 // handleClearRecentItems: DELETE /me/recent-items. Idempotent.
 func (s *Server) handleClearRecentItems(w http.ResponseWriter, r *http.Request) {
+	if !s.recentItemsSync() {
+		writeError(w, http.StatusNotFound, "not_found", "Not found")
+		return
+	}
 	user, ok := recentItemsCaller(w, r)
 	if !ok {
 		return
@@ -274,6 +286,9 @@ type accountExportRecentItem struct {
 // accountExportRecentItems is user's list for the account export, through the
 // same access rule as the API.
 func (s *Server) accountExportRecentItems(r *http.Request, user *models.User) ([]accountExportRecentItem, error) {
+	if !s.recentItemsSync() {
+		return []accountExportRecentItem{}, nil
+	}
 	list, err := s.readableRecentItems(r, user)
 	if err != nil {
 		return nil, err

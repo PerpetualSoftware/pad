@@ -1,3 +1,5 @@
+import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
+
 /**
  * Dashboard list caps (TASK-2210). On a mature workspace "Needs Attention"
  * and "Active Plans" grew without bound (76 and 23 rows on the docapp
@@ -58,7 +60,7 @@ export function loadExpanded(ws: string, section: CappedSection): boolean {
 
 export function saveExpanded(ws: string, section: CappedSection, expanded: boolean): void {
 	try {
-		if (expanded) localStorage.setItem(key(ws, section), '1');
+		if (expanded && canPersistWorkspace(ws)) localStorage.setItem(key(ws, section), '1');
 		else localStorage.removeItem(key(ws, section));
 	} catch {
 		/* storage unavailable: the toggle still works for this page view */

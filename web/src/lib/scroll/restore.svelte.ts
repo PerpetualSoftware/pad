@@ -46,6 +46,7 @@
 //      persistKey change, and clears `pending`/`restoredKey` on each
 //      key transition so a return-to-previously-restored-URL works.
 
+import { canPersistScroll } from '$lib/stores/workspacePersistence';
 import type { Snapshot } from '@sveltejs/kit';
 import { onDestroy } from 'svelte';
 import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '$lib/a11y/viewerBackdrop';
@@ -509,7 +510,7 @@ export function createScrollRestoration(
 				if (opts.persistKey) {
 					try {
 						const key = opts.persistKey();
-						if (key) {
+						if (key && canPersistScroll(key)) {
 							if (y > 0) localStorage.setItem(key, String(y));
 							else localStorage.removeItem(key);
 						}

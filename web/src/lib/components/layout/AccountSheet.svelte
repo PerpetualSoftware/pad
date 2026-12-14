@@ -12,7 +12,7 @@
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
-	let wsSlug = $derived(workspaceStore.current?.slug);
+	let wsSlug = $derived(workspaceStore.currentMembership?.support_view ? undefined : workspaceStore.current?.slug);
 	let userName = $derived(authStore.user?.name ?? '');
 	let userEmail = $derived(authStore.user?.email ?? '');
 

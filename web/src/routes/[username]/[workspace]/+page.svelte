@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
 	import { ATTENTION_CAP, PLANS_CAP, orderAttention, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
 	import { page } from '$app/state';
@@ -280,7 +281,7 @@
 
 	function dismissOnboarding() {
 		onboardingDismissed = true;
-		if (browser) localStorage.setItem(`pad-onboarding-dismissed-${wsSlug}`, 'true');
+		if (browser && canPersistWorkspace(wsSlug)) localStorage.setItem(`pad-onboarding-dismissed-${wsSlug}`, 'true');
 	}
 
 	function showOnboarding() {
@@ -640,7 +641,7 @@
 			</div>
 		</div>
 	{:else if dashboard && dashboardSlug === wsSlug}
-		{#if needsOnboarding && !onboardingDismissed}
+		{#if !workspaceStore.currentMembership?.support_view && needsOnboarding && !onboardingDismissed}
 			<!--
 				Launchpad render-mode (PLAN-1847 Phase 2 / TASK-1852). While
 				needs_onboarding is true and not dismissed, the workspace renders
@@ -659,7 +660,7 @@
 		<!-- 1. Header -->
 		<header class="dash-header">
 			<div class="dash-header-left">
-				<h1>{workspaceStore.current?.name ?? wsSlug}</h1>
+				<h1><bdi>{workspaceStore.current?.name ?? wsSlug}</bdi></h1>
 				<span class="item-count">{totalItems} item{totalItems !== 1 ? 's' : ''}</span>
 				<!-- TASK-2201 (C90): an outage was invisible here; the board kept
 				     rendering with no staleness cue while its poll failed silently. -->
@@ -716,7 +717,7 @@
 			ConnectWorkspaceModal — same modal the Phase F auto-open hook
 			and ConnectBanner use.
 		-->
-		{#if needsOnboarding && onboardingDismissed}
+		{#if !workspaceStore.currentMembership?.support_view && needsOnboarding && onboardingDismissed}
 			{#if isOwner && !hasUserCollections}
 				<!--
 					Web-only escape hatch (TASK-1856). A user who skipped the
@@ -783,7 +784,7 @@
 		{/if}
 
 		<!-- Catch-up digest (TASK-3615): above Active Work, per DOC-3616. -->
-		<CatchUpCard {username} {wsSlug} />
+		<CatchUpCard {username} {wsSlug} readOnly={!!workspaceStore.currentMembership?.support_view} />
 
 		<!-- 3. Active Work -->
 		{#if dashboard.active_items.length > 0}
@@ -1176,10 +1177,13 @@
 	}
 	.dash-header-left {
 		display: flex;
+		max-width: 100%;
+		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-3);
 	}
 	.dash-header h1 {
+		overflow-wrap: anywhere;
 		font-size: 1.6em;
 		font-weight: 700;
 	}

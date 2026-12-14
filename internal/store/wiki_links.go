@@ -1068,7 +1068,7 @@ func splitRef(ref string) (prefix string, number int, ok bool) {
 // Semantics:
 //
 //   - Unrestricted == true: no visibility filter; the caller has
-//     full read access to the workspace (admin / full-access
+//     full read access to the workspace (open support view / full-access
 //     member / root-scoped token). FullCollectionIDs and
 //     GrantedItemIDs are ignored.
 //
@@ -1448,22 +1448,13 @@ func (s *Store) GetCrossWorkspaceBacklinks(targetWorkspaceID, targetRef, request
 	}
 
 	// Workspace enumeration depends on the requester's user role AND
-	// the auth surface. Three paths:
+	// the auth surface:
 	//
-	//   - Cookie-session admin (Role=admin && !authIsBearer):
-	//     `ListWorkspaces()` — implicit access to every non-deleted
-	//     workspace (matches the cookie-admin global bypass in
-	//     RequireWorkspaceAccess).
-	//   - Bearer-borne admin (Role=admin && authIsBearer, BUG-1617):
-	//     `GetUserMemberWorkspaces` — STRICT membership only, no
-	//     grants fallback. Mirrors RequireWorkspaceAccess's
-	//     membership-only stance for bearer-admin (BUG-1616). Without
-	//     this, an admin with a stray collection / item grant on
-	//     workspace C would still get cross-ws backlinks from C via
-	//     the grants-aware GetUserWorkspaces, even though direct
-	//     bearer access to C is denied.
-	//   - Non-admin (any auth): `GetUserWorkspaces` — memberships ∪
-	//     grant-only guest workspaces. Same as before.
+	//   - Bearer-borne admin (Role=admin && authIsBearer):
+	//     `GetUserMemberWorkspaces` — strict membership only, no shares.
+	//   - Everyone else (including cookie-session admins): `GetUserWorkspaces`
+	//     — memberships ∪ grant-only guest workspaces. Support grants never
+	//     expand cross-workspace backlinks.
 	user, err := s.GetUser(requesterUserID)
 	if err != nil {
 		return nil, fmt.Errorf("lookup requester user: %w", err)
@@ -1474,18 +1465,12 @@ func (s *Store) GetCrossWorkspaceBacklinks(targetWorkspaceID, targetRef, request
 		return nil, nil
 	}
 	var workspaces []models.Workspace
-	switch {
-	case user.Role == "admin" && !authIsBearer:
-		workspaces, err = s.ListWorkspaces()
-		if err != nil {
-			return nil, fmt.Errorf("admin enumerate workspaces: %w", err)
-		}
-	case user.Role == "admin" && authIsBearer:
+	if user.Role == "admin" && authIsBearer {
 		workspaces, err = s.GetUserMemberWorkspaces(requesterUserID)
 		if err != nil {
 			return nil, fmt.Errorf("bearer admin enumerate member workspaces: %w", err)
 		}
-	default:
+	} else {
 		workspaces, err = s.GetUserWorkspaces(requesterUserID)
 		if err != nil {
 			return nil, fmt.Errorf("enumerate accessible workspaces: %w", err)
@@ -1526,13 +1511,13 @@ func (s *Store) GetCrossWorkspaceBacklinks(targetWorkspaceID, targetRef, request
 		if !allowAll && !wildcard && !allowSet[ws.Slug] {
 			continue
 		}
-		fullCollIDs, grantedItemIDs, err := s.ResolveBacklinksVisibility(requesterUserID, ws.ID, false, authIsBearer)
+		fullCollIDs, grantedItemIDs, err := s.ResolveBacklinksVisibility(requesterUserID, ws.ID, false)
 		if err != nil {
 			return nil, fmt.Errorf("resolve visibility for workspace %s: %w", ws.ID, err)
 		}
-		// Unrestricted iff both lists nil (admin user or full-access
-		// member). When restricted with no resources, skip this
-		// workspace entirely — no rows could be visible.
+		// Unrestricted iff both lists nil (full-access member). When
+		// restricted with no resources, skip this workspace entirely —
+		// no rows could be visible.
 		unrestricted := fullCollIDs == nil && grantedItemIDs == nil
 		if !unrestricted && len(fullCollIDs) == 0 && len(grantedItemIDs) == 0 {
 			continue

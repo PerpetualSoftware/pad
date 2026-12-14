@@ -5,6 +5,8 @@ import { createKeyedSingleFlight } from './singleFlight';
 // Identity, for the membership answer cache below. `auth.svelte.ts` does not
 // import this module, so this direction adds no cycle.
 import { authStore } from './auth.svelte';
+import { localIndex } from './localIndex.svelte';
+import { beginMembership, finishMembership, pendingMembership, type MembershipAnswer } from './workspacePersistence';
 import { untrack } from 'svelte';
 
 let workspaces = $state<Workspace[]>([]);
@@ -46,6 +48,7 @@ let loading = $state(false);
 // selection race increments nothing — see the comment in `create` for the three
 // orderings that shapes.
 let membershipSeq = 0;
+let membershipRefreshSeq = 0;
 
 // The last membership ANSWER settled, per user and workspace slug — for the
 // life of the PAGE, which outlives a sign-out, so the same user returning after
@@ -134,6 +137,23 @@ function settleMembership(userId: string, slug: string, m: WorkspaceMembership |
 }
 
 /**
+ * What a /me result says about saving this workspace in the browser. Only an
+ * answer about access changes it: a request that errored on the way says
+ * nothing, and dropping writes for it would leave a gap in the saved copy.
+ */
+function persistenceAnswer(
+	userId: string,
+	slug: string,
+	m: WorkspaceMembership | null,
+	err?: unknown,
+): MembershipAnswer {
+	if (localIndex.isUnreachable(slug, userId)) return 'private';
+	if (m) return m.support_view ? 'private' : 'member';
+	const code = (err as { code?: unknown } | undefined)?.code;
+	return code === 'not_found' || code === 'forbidden' || code === 'permission_denied' ? 'private' : 'unknown';
+}
+
+/**
  * Settle only if this call is still the one that speaks for the store.
  *
  * TWO fences, for two different races. `seq` is the navigation fence: a slow
@@ -166,14 +186,27 @@ function settleIfCurrent(
 	userId: string,
 	slug: string,
 	m: WorkspaceMembership | null,
+	token: number,
+	err?: unknown,
 ) {
-	if (seq !== membershipSeq) return;
+	if (seq !== membershipSeq) {
+		// Another workspace is open now, but rows of this one may still be
+		// waiting for the answer before they are saved.
+		finishMembership(slug, token, userId === currentUserId() ? persistenceAnswer(userId, slug, m, err) : 'unknown');
+		return;
+	}
 	if (userId !== currentUserId()) {
+		// A session check that errored also reads as another user, and leaves
+		// the question open. Close it, or the saved copy is never read again.
+		finishMembership(slug, token, 'unknown');
 		currentMembership = null;
 		membershipKnown = false;
 		current = null;
 		return;
 	}
+	if (m?.support_view) localIndex.startSupportView(slug, userId, m.support_view.expires_at);
+	else if (m && pendingMembership(slug)) localIndex.leaveSupportView(slug);
+	finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
 	settleMembership(userId, slug, m);
 }
 
@@ -451,6 +484,7 @@ export const workspaceStore = {
 		// after a later setCurrent / create has run will be discarded — see
 		// membershipSeq comment at top of file.
 		const seq = ++membershipSeq;
+		membershipRefreshSeq++;
 
 		// Drop stale membership so helpers can't briefly answer using the
 		// PREVIOUS workspace's grants while /me is in flight — but serve this
@@ -472,6 +506,7 @@ export const workspaceStore = {
 		// so this call records under the identity that ISSUED it rather than
 		// whoever happens to be signed in when its `/me` comes back.
 		const callUser = currentUserId();
+		const token = beginMembership(entrySlug);
 		const entryKey = membershipKey(callUser, entrySlug);
 		if (answeredMembership.has(entryKey)) {
 			// Re-settling the same answer, so this goes through the one settle
@@ -487,6 +522,7 @@ export const workspaceStore = {
 		// Resolve the workspace itself. Membership is fetched once we know
 		// the slug.
 		let resolved: Workspace | null = null;
+		let resolveError: unknown;
 		let slug: string;
 		if (typeof ws === 'object') {
 			resolved = ws;
@@ -499,8 +535,9 @@ export const workspaceStore = {
 			} else {
 				try {
 					resolved = await api.workspaces.get(ws);
-				} catch {
+				} catch (err) {
 					resolved = null;
+					resolveError = err;
 				}
 				// A workspace the caller can open but the list does not hold
 				// (joined or restored elsewhere, or deep-linked before the list
@@ -525,7 +562,10 @@ export const workspaceStore = {
 
 		// A competing selection can supersede these writes, but the caller
 		// still needs its resolved slug to canonicalize the active URL.
-		if (seq !== membershipSeq) return callUser === currentUserId() ? resolved : undefined;
+		if (seq !== membershipSeq) {
+			finishMembership(entrySlug, token, 'unknown');
+			return callUser === currentUserId() ? resolved : undefined;
+		}
 		current = resolved;
 
 		// Fetch the current user's membership context. If the workspace
@@ -534,17 +574,48 @@ export const workspaceStore = {
 		if (resolved) {
 			try {
 				const m = await api.workspaces.me(slug);
-				settleIfCurrent(seq, callUser, slug, m);
-			} catch {
+				settleIfCurrent(seq, callUser, slug, m, token);
+			} catch (err) {
 				// A 403 or a removed member is an ANSWER, not a pending state.
-				settleIfCurrent(seq, callUser, slug, null);
+				settleIfCurrent(seq, callUser, slug, null, token, err);
 			}
 		} else {
 			// The workspace itself did not resolve (404, or no access): also an
 			// answer, and the same one.
-			settleIfCurrent(seq, callUser, slug, null);
+			settleIfCurrent(seq, callUser, slug, null, token, resolveError);
 		}
 		if (callUser === currentUserId()) return resolved;
+	},
+
+	// Publish a confirmed grant change immediately, including to the membership
+	// cache used when navigating back before the stream hint arrives.
+	setSupportExpiry(slug: string, expires: string | undefined) {
+		if (current?.slug !== slug || currentMembership?.role !== 'owner') return;
+		settleMembership(currentUserId(), slug, {
+			...currentMembership, support_access: expires ? { expires_at: expires } : undefined
+		});
+	},
+
+	async refreshCurrentMembership(): Promise<void> {
+		const active = current;
+		if (!active) return;
+		const seq = membershipSeq;
+		const refreshSeq = ++membershipRefreshSeq;
+		const callUser = currentUserId();
+		const slug = active.slug;
+		const token = beginMembership(slug);
+		try {
+			const m = await api.workspaces.me(slug);
+			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) {
+				finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, m) : 'unknown');
+				return;
+			}
+			settleIfCurrent(seq, callUser, slug, m, token);
+		} catch (err) {
+			finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, null, err) : 'unknown');
+			// Best-effort refresh on an out-of-band hint: keep the existing
+			// membership on transient errors instead of clearing access.
+		}
 	},
 
 	async create(data: { name: string; description?: string; template?: string }) {
@@ -632,15 +703,17 @@ export const workspaceStore = {
 		if (!workspaces.some((w) => w.id === ws.id)) workspaces = [...workspaces, ws];
 		if (membershipSeq !== entrySeq) return ws;
 		const seq = ++membershipSeq;
+		membershipRefreshSeq++;
 		currentMembership = null;
 		membershipKnown = false;
 		current = ws;
+		const token = beginMembership(ws.slug);
 		// New workspace — refresh membership for the just-created context.
 		try {
 			const m = await api.workspaces.me(ws.slug);
-			settleIfCurrent(seq, callUser, ws.slug, m);
-		} catch {
-			settleIfCurrent(seq, callUser, ws.slug, null);
+			settleIfCurrent(seq, callUser, ws.slug, m, token);
+		} catch (err) {
+			settleIfCurrent(seq, callUser, ws.slug, null, token, err);
 		}
 
 		// SECOND identity check, for the `/me` phase. The check
@@ -679,6 +752,7 @@ export const workspaceStore = {
  */
 authStore.onIdentityChange(() => {
 	membershipSeq++;
+	membershipRefreshSeq++;
 	workspaces = [];
 	listCommitted = false;
 	listRefreshedFor.clear();

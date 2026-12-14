@@ -790,7 +790,7 @@ func TestNeedsEligibility_MissingUserGetsNothing(t *testing.T) {
 			t.Fatal("a disabled user is eligible")
 		}
 		// The resolver's own sentinel, for the record: nil, nil for a ghost.
-		full, granted, err := srv.store.ResolveBacklinksVisibility("no-such-user", ws.ID, false, true)
+		full, granted, err := srv.store.ResolveBacklinksVisibility("no-such-user", ws.ID, false)
 		if err != nil || full != nil || granted != nil {
 			t.Fatalf("resolver for a ghost: %v %v %v (the guard in needsEligibility exists because of this)", full, granted, err)
 		}

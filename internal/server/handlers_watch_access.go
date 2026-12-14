@@ -80,10 +80,9 @@ func (s *Server) filterWatchesByCurrentAccess(r *http.Request, userID string, wa
 // carry collection/item IDs directly, so ID-keying here avoids an extra
 // slug round trip per collection.
 type watchAccessVisibility struct {
-	// fullAccess is true for admin (bearer-vs-cookie gated, see
-	// computeWatchAccessVisibility) or a member with unrestricted
-	// collection access (CollectionAccess != "specific"). true means "no
-	// filtering" — every notification in this workspace passes.
+	// fullAccess is true for a member with unrestricted collection access
+	// (CollectionAccess != "specific"). true means "no filtering" — every
+	// notification in this workspace passes.
 	fullAccess bool
 	// reachesWorkspace is true when the caller currently reaches the workspace
 	// as a member (even a specific-access member with zero collections) or via
@@ -144,22 +143,12 @@ func (v watchAccessVisibility) reaches() bool {
 // an actual workspace member. (A ListSystemCollectionIDs layer was removed
 // by TASK-3376: system collections are listed like any other.)
 //
-// Admin bypass (TASK-2533 — the argument below
-// REPLACES a now-falsified one, not just a code fix): this used to treat
-// ANY admin as full-access regardless of auth transport, reasoned as
-// "every call site filters a caller's OWN watches, so this can't leak
-// another user's data." That reasoning held for watch-matched
-// notifications, but the addressed-delivery path is exactly the case where it doesn't:
-// the addressed-delivery path is now ALSO gated by this
-// function (handlers_watch_events.go), and an addressed
-// notification is, by definition, about something aimed AT the
-// connected user in a workspace — a bearer-borne admin token (a leaked
-// PAT, a compromised CI credential) being unconditionally trusted to see
-// EVERY workspace's addressed traffic for "themselves" is exactly the
-// blast-radius BUG-1616 exists to bound. There is no watch-specific
-// exemption from that reasoning; this now mirrors computeSSEVisibility's
-// bearer-vs-cookie distinction exactly, so admin access to watch/nudge
-// delivery has no bespoke ACL argument of its own left to defend.
+// Bearer-admin policy: platform admins receive no bypass here and support
+// grants are ignored. When a platform admin is not a member of the workspace,
+// bearer connections (bearerAuth == true) are membership-only and do not use
+// shares, while cookie connections (bearerAuth == false) still receive
+// ordinary collection and item shares.
+//
 // BEARER-VS-COOKIE IS THE ONLY PER-CONNECTION INPUT, and BUG-2725 is why
 // it arrives as a bool rather than as the *http.Request it used to be.
 //
@@ -217,24 +206,21 @@ func (s *Server) computeWatchAccessVisibility(bearerAuth bool, user *models.User
 // resolveWatchAccessVisibility is computeWatchAccessVisibility without the
 // logging: on error it returns the log message for the failing lookup instead
 // of writing it, so the push dispatcher (TASK-3939 B1), which must never log a
-// workspace id, a user id or a store error, can call it.
+// workspace id, a user id or a store error, can call it. Platform admins
+// receive no bypass here and support grants are ignored.
 func (s *Server) resolveWatchAccessVisibility(bearerAuth bool, user *models.User, workspaceID string) (watchAccessVisibility, string, error) {
-	if user.Role == "admin" && !bearerAuth {
-		return watchAccessVisibility{fullAccess: true, reachesWorkspace: true}, "", nil
-	}
-
 	member, err := s.store.GetWorkspaceMember(workspaceID, user.ID)
 	if err != nil {
 		return watchAccessVisibility{}, "watch-access: failed to resolve workspace membership, denying all in workspace", err
 	}
 	if member != nil && member.CollectionAccess != "specific" {
-		// "all" access (or the legacy "" default) — unrestricted. Note
-		// this fires for a bearer-borne admin too, exactly like
-		// computeSSEVisibility: a bearer admin who is ALSO a genuine full
-		// member of this specific workspace legitimately sees it in
-		// full; the gate above only denies the platform-wide, not-a-
-		// member-here bypass.
+		// "all" access (or the legacy "" default) — unrestricted for
+		// workspace members regardless of auth transport.
 		return watchAccessVisibility{fullAccess: true, reachesWorkspace: true}, "", nil
+	}
+	if member == nil && user.Role == "admin" && bearerAuth {
+		// Bearer admins are membership-only: no shares on non-member workspaces.
+		return watchAccessVisibility{}, "", nil
 	}
 
 	// From here: either a "specific"-access member, a non-member guest,

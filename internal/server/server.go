@@ -511,6 +511,15 @@ type Server struct {
 	// bytes (TASK-3397). Started via StartAppPendingSweep.
 	appPendingSweep appPendingSweepConfig
 
+	// supportAccessSweep expires open support grants past expires_at once a
+	// minute and records support_access.expired audit rows.
+	supportAccessSweep supportAccessSweepConfig
+	// Optional test hooks for deterministic support-access timing and fault injection.
+	clock                 atomic.Pointer[func() time.Time]
+	supportUseRecordFault atomic.Pointer[func() error]
+	supportViewFault      atomic.Pointer[func() error]
+	sessionLivenessFault  atomic.Pointer[func() error]
+
 	// decisionTick holds the typed-decision runner and its evaluation loop
 	// (TASK-3117). Same shape as reminderTick; started via StartDecisionTick
 	// and stopped by Stop() via stopDecisionTick.
@@ -858,6 +867,7 @@ func (s *Server) Stop() {
 	// pass is tracked on s.bg and awaited below.
 	s.stopReminderTick()
 	s.stopAppPendingSweep()
+	s.stopSupportAccessSweep()
 	s.stopDecisionTick()
 	// MCP audit writer / sweeper run on s.bg too. Signal first so
 	// the workers see the close BEFORE Wait() blocks; without the
@@ -2142,6 +2152,9 @@ func (s *Server) setupRouter() {
 				// outside the admin group so non-admin users can read
 				// their own).
 				r.Get("/mcp-audit", s.handleAdminMCPAudit)
+
+				// Open support access grants across live workspaces (admin cookie session only).
+				r.Get("/support-access", s.handleAdminListSupportAccess)
 			})
 
 			// Audit log (admin-only)
@@ -2800,6 +2813,11 @@ func (s *Server) setupRouter() {
 
 					// Incremental sync — returns items changed since a timestamp
 					r.Get("/changes", s.handleGetChanges)
+
+					// Support access grant management (workspace owner, browser cookie session only)
+					r.Get("/support-access", s.handleGetSupportAccess)
+					r.Post("/support-access", s.handleCreateSupportAccess)
+					r.Delete("/support-access", s.handleDeleteSupportAccess)
 				})
 			})
 
@@ -3599,7 +3617,7 @@ func (s *Server) getWorkspaceID(w http.ResponseWriter, r *http.Request) (string,
 	// Slow path: resolve directly (should rarely happen — only for routes
 	// that don't go through RequireWorkspaceAccess)
 	slugOrID := chi.URLParam(r, "slug")
-	ws, err := s.resolveWorkspace(slugOrID, currentUser(r))
+	ws, err := s.resolveWorkspace(slugOrID, currentUser(r), isBearerAuth(r))
 	if err != nil {
 		writeInternalError(w, err)
 		return "", false
@@ -3628,7 +3646,7 @@ func (s *Server) getWorkspace(w http.ResponseWriter, r *http.Request) (*models.W
 
 	// Slow path: resolve from URL param
 	slugOrID := chi.URLParam(r, "slug")
-	ws, err := s.resolveWorkspace(slugOrID, currentUser(r))
+	ws, err := s.resolveWorkspace(slugOrID, currentUser(r), isBearerAuth(r))
 	if err != nil {
 		writeInternalError(w, err)
 		return nil, false
@@ -3640,18 +3658,6 @@ func (s *Server) getWorkspace(w http.ResponseWriter, r *http.Request) (*models.W
 	return ws, true
 }
 
-// visibleCollectionIDs returns the set of collection IDs the current user can
-// see in the given workspace. Returns nil if the user has "all" access (no
-// filtering needed), or a non-nil slice for "specific" access. Unauthenticated
-// users (fresh install) always get nil (all access), as do platform admins —
-// but ONLY over a cookie session. Bearer-authed admins (CLI / PAT / MCP —
-// detected via isBearerAuth) fall through to the store lookup and are scoped
-// to their actual membership, matching RequireWorkspaceAccess's admin-bypass
-// suppression for bearer auth (BUG-1616/1617) and reportVisibleCollections'
-// gate (handlers_reports.go). Fixes BUG-1917 — this was the last of the
-// bearer-gate consumers (buildDashboardResponse, handleListItems, the graph
-// handler, handleCreateItem's collection-visibility check, and every other
-// direct caller) still granting a bearer admin an unrestricted view.
 // userCount is store.UserCount behind the BUG-3334 test seam. Every
 // fresh-install check reads it, and every one of them grants the bypass only
 // when it answers zero WITHOUT an error: a count that cannot be read is not
@@ -3665,6 +3671,12 @@ func (s *Server) userCount() (int, error) {
 	return s.store.UserCount()
 }
 
+// visibleCollectionIDs returns the set of collection IDs the current user can
+// see in the given workspace. Returns nil if the user has "all" access (no
+// filtering needed), or a non-nil slice for "specific" access. Unauthenticated
+// users (fresh install) and cookie-session admins viewing a workspace under an
+// open support grant get nil (all access). Otherwise the caller's actual
+// membership and shares decide.
 func (s *Server) visibleCollectionIDs(r *http.Request, workspaceID string) ([]string, error) {
 	return s.visibleCollectionIDsOn(r, s.store.Q(), workspaceID)
 }
@@ -3684,9 +3696,26 @@ func (s *Server) visibleCollectionIDsOn(r *http.Request, q store.Queryer, worksp
 // (BUG-3659: the account export re-checks access inside the snapshot it reads
 // the workspace from).
 func (s *Server) visibleCollectionIDsQ(r *http.Request, q store.Queryer, workspaceID string) ([]string, error) {
+	return s.visibleCollectionIDsCoreQ(r, q, workspaceID, true)
+}
+
+func (s *Server) visibleCollectionIDsClosed(r *http.Request, workspaceID string) ([]string, error) {
+	return s.visibleCollectionIDsCoreQ(r, s.store.Q(), workspaceID, false)
+}
+
+func (s *Server) visibleCollectionIDsCoreQ(r *http.Request, q store.Queryer, workspaceID string, honorSupport bool) ([]string, error) {
 	user := currentUser(r)
-	if user == nil || (user.Role == "admin" && !isBearerAuth(r)) {
-		return nil, nil // No filtering for admins (cookie session) or unauthenticated
+	if user == nil {
+		return nil, nil // No filtering for unauthenticated / legacy workspace tokens
+	}
+	if honorSupport {
+		grant, err := s.supportViewQ(q, r, workspaceID)
+		if err != nil {
+			return nil, err
+		}
+		if grant != nil {
+			return nil, nil
+		}
 	}
 	ids, err := s.store.VisibleCollectionIDsQ(q, workspaceID, user.ID)
 	if err != nil {
@@ -3780,15 +3809,8 @@ func (s *Server) requireItemVisible(w http.ResponseWriter, r *http.Request, work
 //   - user — currentUser(r) at the call site; nil for unauthenticated.
 //   - role — workspaceRole(r) at the call site, or the role derived
 //     manually by callers operating outside RequireWorkspaceAccess.
-//   - isBearer — isBearerAuth(r) at the call site (BUG-1918). Narrows
-//     rule 3 below the same way BUG-1616/1617 narrowed the analogous
-//     bypasses in visibleCollectionIDs, resolverWorkspaceRole, and
-//     guestResourceFilterCore: a platform admin's global read access is
-//     a cookie-session / web-UI affordance only. A bearer-borne admin
-//     (CLI / PAT / MCP) who is a restricted workspace member must fall
-//     through to the same per-collection filter every other member
-//     faces — otherwise BUG-1917's list-level scoping is bypassable by
-//     guessing a ref and hitting the single-item endpoints directly.
+//   - isBearer — isBearerAuth(r) at the call site. Passed to SupportViewQ so
+//     bearer-authenticated admins never receive a support view.
 //
 // Rules (in order):
 //
@@ -3805,17 +3827,18 @@ func (s *Server) requireItemVisible(w http.ResponseWriter, r *http.Request, work
 //  2. nil user past rule 1 → not visible. Anonymous viewers without a
 //     tokenized role have no item-read access (share links own the
 //     public-read surface via /s/{token}).
-//  3. Admin user via cookie session (user.Role == "admin" && !isBearer)
-//     → always visible. Bearer-borne admins fall through to rule 4.
+//  3. Open support view (cookie-session non-member admin with an open support
+//     grant on workspaceID, when honorSupport is true) → visible.
 //  4. Otherwise: replay the guestResourceFilterCore + member-collection-
-//     access logic that requireItemVisible used to inline, with a system-
-//     collections union added to the item-grants branch (restricted
-//     members with conventions/playbooks access plus
-//     an unrelated item grant previously 404'd on system-collection items
-//     because the item-grants branch only checked direct grants + the
-//     member's explicit collection-access list).
+//     access logic that requireItemVisible used to inline.
 func (s *Server) checkItemVisible(workspaceID string, item *models.Item, user *models.User, role string, isBearer bool) (bool, error) {
-	return s.checkItemVisibleQ(s.store.Q(), workspaceID, item, user, role, isBearer)
+	return s.checkItemVisibleCoreQ(s.store.Q(), workspaceID, item, user, role, isBearer, true)
+}
+
+// checkItemVisibleClosed evaluates item visibility without honoring support
+// grants, for cross-workspace paths and the cross-workspace ref resolver.
+func (s *Server) checkItemVisibleClosed(workspaceID string, item *models.Item, user *models.User, role string, isBearer bool) (bool, error) {
+	return s.checkItemVisibleCoreQ(s.store.Q(), workspaceID, item, user, role, isBearer, false)
 }
 
 // checkItemVisibleQ is checkItemVisible parameterized over its executor, so
@@ -3825,6 +3848,10 @@ func (s *Server) checkItemVisible(workspaceID string, item *models.Item, user *m
 // (BUG-2409). Every other caller goes through the pool wrapper above; the
 // decision logic is identical by construction — one body, two executors.
 func (s *Server) checkItemVisibleQ(q store.Queryer, workspaceID string, item *models.Item, user *models.User, role string, isBearer bool) (bool, error) {
+	return s.checkItemVisibleCoreQ(q, workspaceID, item, user, role, isBearer, true)
+}
+
+func (s *Server) checkItemVisibleCoreQ(q store.Queryer, workspaceID string, item *models.Item, user *models.User, role string, isBearer bool, honorSupport bool) (bool, error) {
 	// An item is visible only in its own workspace. Every caller already
 	// pairs the two, and this keeps a future one that does not (a global
 	// GetItem, as the role-board reorder had) from passing (BUG-3342).
@@ -3848,12 +3875,17 @@ func (s *Server) checkItemVisibleQ(q store.Queryer, workspaceID string, item *mo
 	if user == nil {
 		return false, nil
 	}
-	// Admin sees everything, but only for cookie-session auth (matches
-	// visibleCollectionIDs's nil-filter shape). Bearer-borne admins
-	// (BUG-1918) fall through to the same per-collection filter every
-	// other member faces.
-	if user.Role == "admin" && !isBearer {
-		return true, nil
+	if honorSupport {
+		if err := s.checkSupportViewFault(); err != nil {
+			return false, err
+		}
+		grant, err := s.store.SupportViewQ(q, workspaceID, user, isBearer, s.now())
+		if err != nil {
+			return false, err
+		}
+		if grant != nil {
+			return true, nil
+		}
 	}
 
 	// Visibility filter: nil = unrestricted; non-nil = restricted to the slice.
@@ -3950,7 +3982,7 @@ func (s *Server) isItemVisibleToGuest(r *http.Request, workspaceID string, item 
 // guestResourceFilter returns the full-collection IDs and granted item IDs for
 // the current user if they need item-level grant filtering. Returns nil/nil for:
 // - unauthenticated users
-// - admin users
+// - cookie-session admins viewing under an open support grant (when honored)
 // - members with "all" collection access (grants should merge, not replace)
 // For guests: returns direct collection grants as fullCollIDs + item grants.
 // For restricted members: returns member_collection_access + direct
@@ -3978,22 +4010,14 @@ func (s *Server) guestResourceFilterIncludeDeletedItems(r *http.Request, workspa
 // callers can reuse the same code path without a request context
 // (PLAN-1593 / TASK-1597).
 //
-// The wrapper still exists for two reasons:
-//   - Admin bypass uses currentUser(r).Role rather than re-fetching
-//     the user (saves one DB roundtrip per request on the hot path).
-//   - The signature `(r *http.Request, workspaceID, includeDeleted) →
-//     (fullCollIDs, grantedItemIDs, err)` is established across many
-//     handlers — keeping it stable avoids a sprawling refactor.
+// The wrapper keeps the established `(r *http.Request, workspaceID,
+// includeDeleted) → (fullCollIDs, grantedItemIDs, err)` signature across
+// handlers and adds request-level support-view handling and app read ceilings.
 //
-// Admin bypass policy (BUG-1617 — companion to BUG-1616): the
-// short-circuit only fires for cookie session auth. Bearer-borne
-// admins (CLI / PAT / MCP — detected via isBearerAuth) fall through
-// to the store helper which runs the regular member/grants pipeline
-// against the platform-admin's actual workspace_members row. Without
-// this, an admin's MCP token could pass RequireWorkspaceAccess's
-// bearer gate (BUG-1616) on the URL's workspace but still see
-// unrestricted visibility filters in any downstream backlinks /
-// activity / delta-sync query that ran for the same workspace.
+// Platform admins receive no global bypass here. When honorSupport is true
+// (the workspace being opened), an open support grant returns unrestricted
+// visibility (nil, nil, nil). Otherwise the call falls through to
+// Store.ResolveBacklinksVisibilityQ for member and share rules.
 //
 // The includeDeletedItems flag swaps the underlying grant query.
 func (s *Server) guestResourceFilterCore(r *http.Request, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
@@ -4005,19 +4029,28 @@ func (s *Server) guestResourceFilterCore(r *http.Request, workspaceID string, in
 // copy transaction's connection (BUG-2409); everything else uses the pool
 // wrapper above.
 func (s *Server) guestResourceFilterCoreQ(q store.Queryer, r *http.Request, workspaceID string, includeDeletedItems bool) (fullCollIDs, grantedItemIDs []string, err error) {
+	return s.guestResourceFilterCoreInnerQ(q, r, workspaceID, includeDeletedItems, true)
+}
+
+func (s *Server) guestResourceFilterClosed(r *http.Request, workspaceID string) (fullCollIDs, grantedItemIDs []string, err error) {
+	return s.guestResourceFilterCoreInnerQ(s.store.Q(), r, workspaceID, false, false)
+}
+
+func (s *Server) guestResourceFilterCoreInnerQ(q store.Queryer, r *http.Request, workspaceID string, includeDeletedItems bool, honorSupport bool) (fullCollIDs, grantedItemIDs []string, err error) {
 	user := currentUser(r)
 	if user == nil {
 		return nil, nil, nil
 	}
-	authIsBearer := isBearerAuth(r)
-	if user.Role == "admin" && !authIsBearer {
-		return nil, nil, nil
+	if honorSupport {
+		grant, svErr := s.supportViewQ(q, r, workspaceID)
+		if svErr != nil {
+			return nil, nil, svErr
+		}
+		if grant != nil {
+			return nil, nil, nil
+		}
 	}
-	// Delegate to the request-independent helper. The store-side
-	// helper duplicates the admin check via GetUser, but for the
-	// request hot path we short-circuit above (cookie admin only)
-	// so the duplicate lookup never fires for the common case.
-	fullCollIDs, grantedItemIDs, err = s.store.ResolveBacklinksVisibilityQ(q, user.ID, workspaceID, includeDeletedItems, authIsBearer)
+	fullCollIDs, grantedItemIDs, err = s.store.ResolveBacklinksVisibilityQ(q, user.ID, workspaceID, includeDeletedItems)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -4096,7 +4129,7 @@ func (s *Server) filterUserGrantsForCaller(r *http.Request, workspaceID string, 
 		return nil, nil, err
 	}
 	if fullCollIDs == nil && grantedItemIDs == nil {
-		// Unrestricted caller (admin/cookie session, or a member with
+		// Unrestricted caller (open support view, or a member with
 		// full collection access) — no filtering, and no further store
 		// calls needed.
 		return collGrants, itemGrants, nil
@@ -4236,16 +4269,12 @@ func (s *Server) canEditInCollection(r *http.Request, workspaceID, itemID, colle
 // member_collection_access. A collection or item GRANT is not "reach": it
 // carries its own level, which ResolveUserPermission applies.
 //
-// Two principals keep the old unconditional behavior because they have no
-// per-member access to consult: a user-less legacy workspace token (fixed
-// editor role in its own workspace) and a platform admin on a cookie session
-// (which visibleCollectionIDs also leaves unfiltered).
+// A user-less legacy workspace token (or fresh-install window, user == nil)
+// keeps unconditional reach because it has no per-member access to consult.
+// Platform admins get no bypass here; support views are view-only.
 func (s *Server) editorRoleReaches(r *http.Request, workspaceID, collectionID string) (bool, error) {
 	user := currentUser(r)
 	if user == nil {
-		return true, nil
-	}
-	if user.Role == "admin" && !isBearerAuth(r) {
 		return true, nil
 	}
 	member, err := s.store.GetWorkspaceMember(workspaceID, user.ID)
@@ -4292,8 +4321,11 @@ func (s *Server) memberRoleReachesCollection(workspaceID string, member *models.
 
 // resolveWorkspace resolves a workspace by slug or UUID, scoped to the
 // authenticated user's accessible workspaces when a user context is present.
-// Returns nil (not an error) if no workspace is found.
-func (s *Server) resolveWorkspace(slugOrID string, user *models.User) (*models.Workspace, error) {
+// When the user-scoped lookup finds nothing, a cookie-session platform admin
+// may also resolve a live workspace by slug if an open support grant exists.
+// Bearer-authenticated admins never receive the support lookup.
+// Returns nil (not an error) if no accessible workspace is found.
+func (s *Server) resolveWorkspace(slugOrID string, user *models.User, isBearer bool) (*models.Workspace, error) {
 	// 1. Is it a UUID? Try resolving by ID first, then fall back to slug.
 	//    A workspace slug could be UUID-shaped (e.g. imported data), so we
 	//    can't short-circuit here.
@@ -4311,29 +4343,36 @@ func (s *Server) resolveWorkspace(slugOrID string, user *models.User) (*models.W
 		return s.store.GetWorkspaceBySlug(slugOrID)
 	}
 
-	// 3. Admin users — global slug lookup (admins can see all workspaces)
-	if user.Role == "admin" {
-		return s.store.GetWorkspaceBySlug(slugOrID)
-	}
-
-	// 4. Auth-scoped slug resolution: find workspaces where user is owner or member
+	// 3. Auth-scoped slug resolution: find live workspaces where user is owner,
+	//    member, or holds a share grant (same lookup for admins and non-admins).
 	workspaces, err := s.store.GetWorkspacesBySlugForUser(slugOrID, user.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	if len(workspaces) == 1 {
+	if len(workspaces) >= 1 {
 		return &workspaces[0], nil
 	}
-	if len(workspaces) == 0 {
-		return nil, nil
+
+	// 4. Support view lookup (cookie-session platform admins only; never for
+	//    bearers or ordinary users): resolve a live workspace by slug only when
+	//    an open unexpired support grant admits this admin, so missing and
+	//    unreachable slugs answer identically.
+	if !isBearer && user.Role == "admin" {
+		ws, err := s.store.GetWorkspaceBySlug(slugOrID)
+		if err != nil || ws == nil {
+			return nil, err
+		}
+		grant, err := s.store.SupportViewQ(s.store.Q(), ws.ID, user, isBearer, s.now())
+		if err != nil {
+			return nil, err
+		}
+		if grant != nil {
+			return ws, nil
+		}
 	}
 
-	// Ambiguous: multiple workspaces match — this should be rare.
-	// For now, return the first one. The 409 disambiguation is only needed
-	// when we actually have per-owner slug uniqueness (after the unique
-	// constraint is changed). Currently slugs are globally unique.
-	return &workspaces[0], nil
+	return nil, nil
 }
 
 // isUUID is defined in handlers_items.go

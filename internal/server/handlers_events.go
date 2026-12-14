@@ -90,7 +90,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ws, err := s.resolveWorkspace(slug, currentUser(r))
+	ws, err := s.resolveWorkspace(slug, currentUser(r), isBearerAuth(r))
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -112,68 +112,40 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Admin-via-bearer membership gate (BUG-1616). resolveWorkspace
-	// above uses a global slug lookup for admin users, so a bearer-
-	// borne admin (CLI / PAT / MCP) would otherwise sail through and
-	// subscribe to any workspace's event stream without ever appearing
-	// in workspace_members. The cookie-borne web UI keeps the bypass
-	// (admin can subscribe from /settings/admin); bearer callers fall
-	// through to a strict membership check, exactly matching the
-	// policy enforced by RequireWorkspaceAccess on /api/v1/* and by
-	// authorizeCollabAccess on the WS upgrade.
-	if u := currentUser(r); u != nil && u.Role == "admin" && isBearerAuth(r) {
+	// Entry check for every signed-in user: membership first (membership wins),
+	// then bearer-admin refusal (membership-only), then open support view for
+	// cookie admins (wins over shares), then ordinary shares.
+	var supportGrant *models.SupportAccessGrant
+	if u := currentUser(r); u != nil {
 		member, err := s.store.GetWorkspaceMember(ws.ID, u.ID)
 		if err != nil {
 			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
 			return
 		}
 		if member == nil {
-			s.recordMCPAuthzDenial(r, "not_a_member")
-			writeError(w, http.StatusForbidden, "forbidden", "You are not a member of this workspace")
-			return
-		}
-	}
-
-	// Entry membership/grant gate for regular (non-admin) users (TASK-264).
-	// resolveWorkspace resolves a UUID ?workspace= param via the GLOBAL,
-	// unscoped GetWorkspaceByID lookup (server.go), so an authenticated
-	// non-member passing another workspace's UUID reaches this point with a
-	// fully-resolved ws — even though the slug form is membership-scoped
-	// (GetWorkspacesBySlugForUser → nil → the 404 above). Events are still
-	// fail-closed filtered by computeSSEVisibility and the stream is torn
-	// down within ~60s by the revalidation tick, so this is not a data leak,
-	// but the open connection is a connection-slot DoS and a
-	// workspace-existence oracle (200+connected vs 404). Gate the entry
-	// exactly like RequireWorkspaceAccess / authorizeCollabAccess: admit
-	// only direct members or guest-grant holders.
-	//
-	// Scope of this branch:
-	//   - admin-via-cookie (web UI) keeps its platform-wide bypass, matching
-	//     resolveWorkspace's global admin slug lookup and BUG-1616's carve-out;
-	//   - admin-via-bearer (CLI / PAT / MCP) was already gated by the branch
-	//     above (membership-only), so we skip it here to avoid a redundant query;
-	//   - the legacy workspace-scoped token (no user context) was gated by the
-	//     branch above that;
-	//   - the fresh-install / no-auth path has currentUser(r) == nil, so it
-	//     falls through untouched.
-	// On failure return 404 (not 403) so the stream reveals nothing about the
-	// workspace's existence — matching the slug path and the not-found branch above.
-	if u := currentUser(r); u != nil && u.Role != "admin" {
-		member, err := s.store.GetWorkspaceMember(ws.ID, u.ID)
-		if err != nil {
-			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
-			return
-		}
-		if member == nil {
-			hasGrants, grantErr := s.store.UserHasGrantsInWorkspace(ws.ID, u.ID)
-			if grantErr != nil {
-				writeStoreErrorR(w, r, grantErr, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
+			if u.Role == "admin" && isBearerAuth(r) {
+				s.recordMCPAuthzDenial(r, "not_a_member")
+				writeError(w, http.StatusForbidden, "forbidden", "You are not a member of this workspace")
 				return
 			}
-			if !hasGrants {
-				s.recordMCPAuthzDenial(r, "not_a_member")
-				writeWorkspaceNotFound(w, "Workspace not found")
+			grant, svErr := s.supportViewQ(s.store.Q(), r, ws.ID)
+			if svErr != nil {
+				writeStoreErrorR(w, r, svErr, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
 				return
+			}
+			if grant != nil {
+				supportGrant = grant
+			} else {
+				hasGrants, grantErr := s.store.UserHasGrantsInWorkspace(ws.ID, u.ID)
+				if grantErr != nil {
+					writeStoreErrorR(w, r, grantErr, http.StatusInternalServerError, "internal_error", "Failed to check workspace access")
+					return
+				}
+				if !hasGrants {
+					s.recordMCPAuthzDenial(r, "not_a_member")
+					writeWorkspaceNotFound(w, "Workspace not found")
+					return
+				}
 			}
 		}
 	}
@@ -184,6 +156,15 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 		writeTokenWorkspaceDenied(w, r)
 		return
 	}
+
+	if supportGrant != nil {
+		if recErr := s.recordSupportUse(r, supportGrant, models.SupportAccessKindList, "", ""); recErr != nil {
+			slog.Warn("SSE: failed to record support access use", "workspace_id", ws.ID, "grant_id", supportGrant.ID, "error", recErr)
+			writeSupportAccessUnavailable(w)
+			return
+		}
+	}
+	isSupportView := supportGrant != nil
 
 	// Verify streaming support
 	if _, ok := w.(http.Flusher); !ok {
@@ -618,11 +599,13 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 			// cheaper question and the more fundamental one: there is no point
 			// asking what a principal may see once the credential that named
 			// them is gone.
-			if !s.streamCredentialStillValid(r) {
+			switch s.credentialLiveness(r) {
+			case credentialInvalid:
 				slog.Info("SSE: credential invalidated mid-stream, closing connection",
 					"workspace", ws.Slug, "user_id", sseUserID)
 				if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
 					"reason": "Your session has ended.",
+					"scope":  "session",
 				}); err != nil {
 					slog.Debug("SSE: unauthorized write failed (client likely already gone)",
 						"workspace", ws.Slug, "error", err)
@@ -630,11 +613,41 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 					flusher.Flush()
 				}
 				return
+			case credentialUnknown:
+				if isSupportView {
+					// Support views must never stay open when credential
+					// liveness cannot be verified.
+					slog.Warn("SSE: credential re-check failed for support view; closing connection",
+						"workspace", ws.Slug, "user_id", sseUserID)
+					if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
+						"reason": "Support access could not be verified.",
+						"scope":  "session",
+					}); err != nil {
+						slog.Debug("SSE: unauthorized write failed (client likely already gone)",
+							"workspace", ws.Slug, "error", err)
+					} else {
+						flusher.Flush()
+					}
+					return
+				}
+				// One tick of extra staleness, bounded by the store recovering.
+				// Closing on a transient store error would disconnect every
+				// member's open tab during a brief DB blip.
+				slog.Warn("SSE: credential re-check failed, keeping the connection until the next tick",
+					"workspace", ws.Slug, "auth_kind", authKind(r))
 			}
 			// Re-verify access. If the subscriber has been removed from
-			// the workspace (or had all grants revoked) since the SSE
-			// connection was established, stop streaming to them.
-			if !s.sseSubscriberStillHasAccess(r, ws.ID) {
+			// the workspace (or had all grants or support access revoked/expired)
+			// since the SSE connection was established, stop streaming to them.
+			stillOK, revalGrant := s.sseSubscriberAccessCheck(r, ws.ID, isSupportView)
+			if stillOK && revalGrant != nil {
+				if recErr := s.recordSupportUse(r, revalGrant, models.SupportAccessKindList, "", ""); recErr != nil {
+					slog.Warn("SSE: failed to record support use on revalidation; closing connection",
+						"workspace", ws.Slug, "user_id", sseUserID, "grant_id", revalGrant.ID, "error", recErr)
+					stillOK = false
+				}
+			}
+			if !stillOK {
 				slog.Info("SSE: subscriber access revoked mid-stream, closing connection",
 					"workspace", ws.Slug, "user_id", sseUserID)
 				// Tell the client why — the frontend's EventSource handler
@@ -645,6 +658,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				// — either way we exit.
 				if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
 					"reason": "Your access to this workspace was revoked.",
+					"scope":  "workspace",
 				}); err != nil {
 					slog.Debug("SSE: unauthorized write failed (client likely already gone)",
 						"workspace", ws.Slug, "error", err)
@@ -653,6 +667,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
+			isSupportView = revalGrant != nil
 			// Still a member — but the scope of that membership may have
 			// narrowed since the stream opened (role downgraded, collection
 			// access tightened to "specific", item grants revoked). Rebuild
@@ -845,9 +860,9 @@ func sseAccessEpochAdvance(last string, v sseVisibility) (next string, changed b
 }
 
 type sseVisibility struct {
-	// visibleSlugSet == nil → user has unrestricted access (admin / owner /
-	// editor with no collection scope). A non-nil empty map means deny all
-	// collection-scoped events (fail-closed on grant-resolution errors).
+	// visibleSlugSet == nil → user has unrestricted access (owner /
+	// editor with no collection scope / open support view). A non-nil empty map
+	// means deny all collection-scoped events (fail-closed on grant-resolution errors).
 	visibleSlugSet map[string]bool
 	// visibleCollIDSet mirrors visibleSlugSet keyed by STABLE collection ID.
 	// collection_updated events (BUG-2265) match on this, not the mutable slug,
@@ -907,7 +922,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 	// Resolve the current user fresh from the store. A user row that cannot
 	// be read (or is gone) denies every event until a later recompute reads
 	// it (BUG-3334). The cached snapshot is as old as the connection, so
-	// filtering by it would keep a demoted admin's bypass, or a disabled
+	// filtering by it would keep a demoted admin's support view, or a disabled
 	// user's access, through the fault. The stream itself stays open
 	// (sseSubscriberStillHasAccess keeps it on a store error, BUG-3007);
 	// this filter is the fail-closed line.
@@ -928,23 +943,31 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 	}
 
 	// Collection-level visibility first. Mirrors visibleCollectionIDs
-	// but with a freshly-fetched user so a mid-stream admin-to-member
-	// demotion immediately applies the collection filter.
-	//
-	// Admin bypass ("no filtering") fires for cookie session auth only
-	// (BUG-1616). For bearer-borne admin (CLI / PAT / MCP) we compute
-	// the real VisibleCollectionIDs based on their actual member /
-	// grant rows — same policy as RequireWorkspaceAccess. Without
-	// this, a bearer-admin who happens to be a "specific"-access
-	// member would still see every collection's events.
-	var visibleIDs []string
-	var err error
-	useAdminBypass := user != nil && user.Role == "admin" && !isBearerAuth(r)
-	if user != nil && !useAdminBypass {
-		visibleIDs, err = s.store.VisibleCollectionIDs(workspaceID, user.ID)
+	// with a freshly-fetched user. Support views receive unfiltered read
+	// visibility (nil visibleSlugSet, isGuest false); otherwise membership
+	// and shares decide.
+	if user == nil {
+		return v
 	}
-	// (user == nil || useAdminBypass) falls through with nil
-	// visibleIDs — nil means "no filtering" in the snapshot below.
+
+	if ferr := s.checkSupportViewFault(); ferr != nil {
+		slog.Warn("SSE: support view check failed during visibility recompute; denying all events", "error", ferr)
+		v.visibleSlugSet = make(map[string]bool)
+		v.isGuest = true
+		v.degraded = true
+		return v
+	}
+	if grant, svErr := s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearerAuth(r), s.now()); svErr != nil {
+		slog.Warn("SSE: support view check failed during visibility recompute; denying all events", "error", svErr)
+		v.visibleSlugSet = make(map[string]bool)
+		v.isGuest = true
+		v.degraded = true
+		return v
+	} else if grant != nil {
+		return v
+	}
+
+	visibleIDs, err := s.store.VisibleCollectionIDs(workspaceID, user.ID)
 	if err != nil {
 		// Fail closed: if we can't determine visibility, deny all
 		// collection-scoped events rather than leaking hidden data.
@@ -961,14 +984,6 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 				v.visibleSlugSet[coll.Slug] = true
 			}
 		}
-	}
-
-	// Item-level visibility only applies to users with a resolved identity
-	// (guest or restricted member). Legacy workspace-scoped tokens and
-	// fresh-install bypass skip this branch and inherit full access via
-	// visibleSlugSet == nil.
-	if user == nil {
-		return v
 	}
 
 	member, merr := s.store.GetWorkspaceMember(workspaceID, user.ID)
@@ -1049,7 +1064,8 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 // sseSubscriberStillHasAccess re-runs the workspace access check for an
 // already-subscribed SSE client. Returns false when the caller can no
 // longer see this workspace (member removed, grants revoked, token
-// re-scoped, admin role demoted) and the connection should be closed.
+// re-scoped, support grant ended, or admin role demoted) and the connection
+// should be closed.
 //
 // This mirrors the access logic in RequireWorkspaceAccess but avoids
 // writing error responses. Unlike that middleware, we DO NOT trust the
@@ -1058,21 +1074,34 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 // demotion). We always GetUser fresh from the store so privilege
 // revocation closes streams within one tick.
 func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string) bool {
+	ok, _ := s.sseSubscriberAccessCheck(r, workspaceID, false)
+	return ok
+}
+
+// sseSubscriberAccessCheck re-runs the workspace access check and returns
+// (stillAllowed, activeSupportGrant). For a support view, any store error
+// fails closed and ends the stream rather than keeping it open.
+func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, wasSupportView bool) (bool, *models.SupportAccessGrant) {
 	// The WORKSPACE first (BUG-3273). A soft delete keeps membership and
 	// grant rows so a restore can bring them back, so every principal branch
 	// below still answers yes afterwards, while the entry check refuses a
 	// deleted workspace to everyone. GetWorkspaceByID reads only live rows:
 	// nil means deleted or purged, and ends the stream for every principal,
-	// the cookie admin and the fresh-install window included. A store error
-	// is not a deletion and keeps the connection, like the checks below.
+	// the fresh-install window included. For a member, a store error is not a
+	// deletion and keeps the connection, like the checks below.
 	live, err := s.store.GetWorkspaceByID(workspaceID)
 	if err != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: GetWorkspaceByID failed for support view; closing connection",
+				"workspace_id", workspaceID, "error", err)
+			return false, nil
+		}
 		slog.Warn("SSE revalidation: GetWorkspaceByID failed; keeping connection open",
 			"workspace_id", workspaceID, "error", err)
-		return true
+		return true, nil
 	}
 	if live == nil {
-		return false
+		return false, nil
 	}
 
 	// Fresh-install escape hatch: no users exist → everyone has access.
@@ -1080,7 +1109,7 @@ func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string
 	// be read does not short-circuit to "everyone has access": the principal
 	// checks below still decide (BUG-3334).
 	if count, err := s.userCount(); err == nil && count == 0 {
-		return true
+		return true, nil
 	}
 
 	// Legacy workspace-scoped API token (no user context). The token's
@@ -1092,65 +1121,92 @@ func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string
 	if cachedUser == nil {
 		tokenWsID := tokenWorkspaceID(r)
 		if tokenWsID == "" {
-			return false
+			return false, nil
 		}
-		return tokenWsID == workspaceID
+		return tokenWsID == workspaceID, nil
 	}
 
 	// Re-fetch the user FRESH — the cached snapshot in request context
 	// is only as current as session validation. An admin demoted mid-
-	// stream should lose workspace-wide access on the next tick.
+	// stream should lose support-view access on the next tick.
 	user, err := s.store.GetUser(cachedUser.ID)
 	if err != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: GetUser failed for support view; closing connection",
+				"user_id", cachedUser.ID, "error", err)
+			return false, nil
+		}
 		slog.Warn("SSE revalidation: GetUser failed; keeping connection open",
 			"user_id", cachedUser.ID, "error", err)
-		return true
+		return true, nil
 	}
 	if user == nil || user.IsApp() {
 		// User deleted, or a bot (TASK-3392) → revoke.
-		return false
+		return false, nil
 	}
 	// Disabled user → revoke.
 	if user.IsDisabled() {
-		return false
+		return false, nil
 	}
-	// Admins can access any workspace — but only via cookie session
-	// auth (BUG-1616). Bearer-borne admin (CLI / PAT / MCP) falls
-	// through to the membership-only check below; revalidation must
-	// match the entry-time policy or a live stream would survive past
-	// what the entry handler would now reject on reconnect.
-	if user.Role == "admin" && !isBearerAuth(r) {
-		return true
-	}
-	// Direct workspace member?
+	// Direct workspace member? Membership always wins.
 	member, err := s.store.GetWorkspaceMember(workspaceID, user.ID)
 	if err != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: GetWorkspaceMember failed for support view; closing connection",
+				"workspace_id", workspaceID, "user_id", user.ID, "error", err)
+			return false, nil
+		}
 		// DB error — err on the side of letting the client stay
 		// connected. A persistent failure will be caught on the next
 		// HTTP request anyway, and a transient blip shouldn't bounce
 		// every open tab.
 		slog.Warn("SSE revalidation: GetWorkspaceMember failed; keeping connection open",
 			"workspace_id", workspaceID, "user_id", user.ID, "error", err)
-		return true
+		return true, nil
 	}
 	if member != nil {
-		return true
+		return true, nil
 	}
-	// Bearer-admin (BUG-1616): membership-only stance. Skip the
-	// guest-grants fallback so a platform admin who happens to hold
-	// a guest grant somewhere can't keep a bearer-borne SSE stream
-	// open against a workspace they didn't join.
-	if user.Role == "admin" && isBearerAuth(r) {
-		return false
+	// Bearer-admin: membership-only stance, no shares and never a support grant.
+	isBearer := isBearerAuth(r)
+	if user.Role == "admin" && isBearer {
+		return false, nil
 	}
-	// Not a member — check guest grants.
+	// Open support grant (cookie-session non-member admin). A failed grant read
+	// MUST close the stream for a support view. An ordinary share keeps its
+	// stream, as with the other lookups here: computeSSEVisibility runs next and
+	// denies every event while it cannot read the grant.
+	var grant *models.SupportAccessGrant
+	svErr := s.checkSupportViewFault()
+	if svErr == nil {
+		grant, svErr = s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearer, s.now())
+	}
+	if svErr != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: support grant read failed for support view; closing connection",
+				"workspace_id", workspaceID, "user_id", user.ID, "error", svErr)
+			return false, nil
+		}
+		slog.Warn("SSE revalidation: support grant read failed; keeping connection open",
+			"workspace_id", workspaceID, "user_id", user.ID, "error", svErr)
+		return true, nil
+	}
+	if grant != nil {
+		return true, grant
+	}
+	// Not a member and no support grant — check guest shares.
 	has, err := s.store.UserHasGrantsInWorkspace(workspaceID, user.ID)
 	if err != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: UserHasGrantsInWorkspace failed for support view; closing connection",
+				"workspace_id", workspaceID, "user_id", user.ID, "error", err)
+			return false, nil
+		}
 		slog.Warn("SSE revalidation: UserHasGrantsInWorkspace failed; keeping connection open",
 			"workspace_id", workspaceID, "user_id", user.ID, "error", err)
-		return true
+		return true, nil
 	}
-	return has
+	return has, nil
 }
 
 // writeSSEResetCursorEvent writes an event that also CLEARS the client's

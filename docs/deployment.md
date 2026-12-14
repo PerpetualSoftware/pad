@@ -1607,6 +1607,41 @@ Values are not capped: a large explicit value is your choice (a huge settle simp
 
 The secret is shared with pad-cloud unless you set `PAD_PUSH_GATEWAY_SECRET` separately. If the gateway is not pad-cloud, set it, so the cloud secret is not sent to another service.
 
+### Workspace access for team server admins
+
+Platform admins manage accounts and server settings. To open a workspace, an
+admin needs membership, a share in the browser, or temporary support access
+from an owner. Membership takes precedence and keeps its usual limits.
+For troubleshooting, an owner can open a view-only grant for one hour,
+24 hours, three days, or seven days and stop it early. Use a browser session.
+Admin bearer credentials require membership. Owners can review usage in
+[Support access](api.md#support-access), and the two admin activity endpoints
+return [filtered metadata](api.md#admin-activity-metadata).
+
+An admin resending an invitation keeps the original inviter. If that person
+has lost unrestricted owner access, an owner must issue a new invitation.
+Self-hosted admins can still verify an account directly and issue a temporary
+password when email is unavailable.
+
+Opening the database fills missing owner IDs from existing human owners or
+members, in that order, choosing the earliest in each group. At self-hosted
+server startup, the earliest active human admin becomes an owner of each
+live workspace with no members and supplies any remaining missing owner IDs.
+Without an eligible admin the fallback does nothing. Cloud logs affected
+workspace IDs once at startup and skips this fallback.
+
+### Recently viewed items
+
+Self-hosted servers always sync recent items across devices. On Pad Cloud,
+sync is off by default. An admin can enable it with
+`PATCH /api/v1/admin/settings` and `{"recent_items_sync":"true"}`. Only the
+string `"true"` enables it. The settings endpoint reports the value in effect,
+which on a self-hosted server is always `"true"`. The boolean `recent_items_sync` in
+`GET /api/v1/auth/session` reports what the server actually uses. When sync
+is off, the browser keeps its own history, the recent items endpoints return
+404, and the browser account export has an empty recent items list.
+Turning off sync leaves existing server rows in place.
+
 ### Password recovery (when email is not configured)
 
 Without an email provider, the web "Forgot password" flow can't send a reset

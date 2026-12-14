@@ -569,7 +569,7 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 	//    soft-deleted target resolves to nil → denied. Note the
 	//    UUID branch is NOT ACL-scoped; the role check below is what
 	//    actually authorizes, exactly as in the middleware.
-	ws, err := s.resolveWorkspace(workspaceSlugOrID, user)
+	ws, err := s.resolveWorkspace(workspaceSlugOrID, user, isBearer)
 	if err != nil {
 		return crossWorkspaceDeny(CrossWorkspaceLookupFailed, nil, "", err)
 	}
@@ -593,10 +593,8 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 	//
 	//    Evaluated here but reported AFTER the role check, so a
 	//    "token not authorized" response can only ever reach a caller
-	//    who actually has a role in the target. Otherwise a
-	//    bearer-borne platform admin — for whom resolveWorkspace does a
-	//    global slug lookup — could use the distinct message to
-	//    confirm the existence of a workspace they never joined.
+	//    who actually has a role in the target, preventing existence
+	//    leaks for workspaces the caller cannot reach.
 	tokenAllowed := tokenAllowedWorkspaceMatches(r.Context(), ws.Slug)
 
 	if role == "" {
@@ -644,7 +642,7 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 		if _, deny, ok := s.crossWorkspaceLiveCollection(ws, role, item.CollectionID); !ok {
 			return deny
 		}
-		visible, vErr := s.checkItemVisible(ws.ID, item, user, role, isBearer)
+		visible, vErr := s.checkItemVisibleClosed(ws.ID, item, user, role, isBearer)
 		if vErr != nil {
 			return crossWorkspaceDeny(CrossWorkspaceLookupFailed, ws, role, vErr)
 		}
@@ -657,7 +655,7 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 		if !ok {
 			return deny
 		}
-		visible, vErr := s.checkCollectionFullyVisible(r, ws.ID, coll.ID)
+		visible, vErr := s.checkCollectionFullyVisibleClosed(r, ws.ID, coll.ID)
 		if vErr != nil {
 			return crossWorkspaceDeny(CrossWorkspaceLookupFailed, ws, role, vErr)
 		}
@@ -671,7 +669,7 @@ func (s *Server) authorizeCrossWorkspaceInner(r *http.Request, workspaceSlugOrID
 	}
 
 	// 6. Write permission, only after visibility passed.
-	allowed, pErr := s.crossWorkspaceEditAllowed(ws, user, isBearer, role, scope)
+	allowed, pErr := s.crossWorkspaceEditAllowed(ws, user, role, scope)
 	if pErr != nil {
 		return crossWorkspaceDeny(CrossWorkspaceLookupFailed, ws, role, pErr)
 	}
@@ -722,15 +720,12 @@ func (s *Server) crossWorkspaceLiveCollection(ws *models.Workspace, role, collec
 //     workspace) → "editor", but ONLY for the workspace it is pinned
 //     to. For any other workspace the token is a stranger — the
 //     correct answer for a cross-workspace reach;
-//  3. platform admin over a COOKIE session → "owner" on every
-//     workspace. Over any bearer surface (CLI, PAT, MCP) the bypass is
-//     suppressed and the admin falls through to membership
-//     (BUG-1616/1617);
-//  4. membership row → its role;
-//  5. bearer-borne platform admin who is not a member → "", with NO
+//  3. membership row → its role (platform admins get no bypass here, and
+//     support grants never apply to cross-workspace operations);
+//  4. bearer-borne platform admin who is not a member → "", with NO
 //     grants fallback (BUG-1616/1617);
-//  6. non-member holding any grant → "guest";
-//  7. otherwise "".
+//  5. non-member holding any grant → "guest";
+//  6. otherwise "".
 //
 // Note this deliberately does NOT reuse resolverWorkspaceRole
 // (handlers_ref_resolver.go), even though the two are close. That
@@ -755,9 +750,6 @@ func (s *Server) crossWorkspaceRole(r *http.Request, ws *models.Workspace, user 
 		}
 		return "", nil
 	}
-	if user.Role == "admin" && !isBearer {
-		return "owner", nil
-	}
 	member, err := s.store.GetWorkspaceMember(ws.ID, user.ID)
 	if err != nil {
 		return "", err
@@ -766,10 +758,7 @@ func (s *Server) crossWorkspaceRole(r *http.Request, ws *models.Workspace, user 
 		return member.Role, nil
 	}
 	// Bearer-borne platform admin who isn't a member gets NO
-	// grant-based fallback — the membership-only stance
-	// (BUG-1616/1617). Without this a single stray collection or item
-	// grant would yield "guest" below, and checkItemVisible's own
-	// admin bypass would then widen that back out.
+	// grant-based fallback — the membership-only stance (BUG-1616/1617).
 	if user.Role == "admin" && isBearer {
 		return "", nil
 	}
@@ -816,23 +805,19 @@ func (s *Server) crossWorkspaceRole(r *http.Request, ws *models.Workspace, user 
 // divergence from requireEditPermission in either direction is how this
 // helper eventually rots.
 //
-// Two bypasses ResolveUserPermission cannot express are handled here:
-//
+// One bypass ResolveUserPermission cannot express is handled here:
 //   - tokenized nil-user roles ("owner" on a fresh install, "editor"
 //     for a legacy workspace-pinned token) — crossWorkspaceRole only
 //     hands those out when the caller is genuinely authorized, and
-//     ResolveUserPermission has no user ID to work with;
-//   - the platform-admin bypass, which is cookie-session only. A
-//     bearer-borne admin falls through and is judged on their actual
-//     membership.
-func (s *Server) crossWorkspaceEditAllowed(ws *models.Workspace, user *models.User, isBearer bool, role string, scope CrossWorkspaceScope) (bool, error) {
+//     ResolveUserPermission has no user ID to work with.
+//
+// Platform admins receive no bypass here and are judged on their actual
+// membership or shares; support views are view-only and closed here.
+func (s *Server) crossWorkspaceEditAllowed(ws *models.Workspace, user *models.User, role string, scope CrossWorkspaceScope) (bool, error) {
 	if user == nil {
 		// Only reachable for the synthesized roles above; a nil user
 		// with no role was already denied.
 		return role == "owner" || role == "editor", nil
-	}
-	if user.Role == "admin" && !isBearer {
-		return true, nil
 	}
 	// Base-role branch, mirroring requireEditPermission. "guest" is
 	// excluded: a guest has no role-based permission at all, only
@@ -879,12 +864,34 @@ func (s *Server) checkCollectionFullyVisible(r *http.Request, workspaceID, colle
 	return isCollectionVisible(collectionID, visibleIDs), nil
 }
 
+// checkCollectionFullyVisibleClosed evaluates full-collection visibility
+// without honoring support grants, for cross-workspace paths.
+func (s *Server) checkCollectionFullyVisibleClosed(r *http.Request, workspaceID, collectionID string) (bool, error) {
+	visibleIDs, err := s.fullyVisibleCollectionIDsCore(r, workspaceID, false)
+	if err != nil {
+		return false, err
+	}
+	return isCollectionVisible(collectionID, visibleIDs), nil
+}
+
 // fullyVisibleCollectionIDs is the set checkCollectionFullyVisible decides
 // against, computed once, for a caller that asks about many collections
 // (TASK-3462's /builtins listing). nil means unrestricted, as for
 // visibleCollectionIDs.
 func (s *Server) fullyVisibleCollectionIDs(r *http.Request, workspaceID string) ([]string, error) {
-	visibleIDs, err := s.visibleCollectionIDs(r, workspaceID)
+	return s.fullyVisibleCollectionIDsCore(r, workspaceID, true)
+}
+
+func (s *Server) fullyVisibleCollectionIDsCore(r *http.Request, workspaceID string, honorSupport bool) ([]string, error) {
+	var (
+		visibleIDs []string
+		err        error
+	)
+	if honorSupport {
+		visibleIDs, err = s.visibleCollectionIDs(r, workspaceID)
+	} else {
+		visibleIDs, err = s.visibleCollectionIDsClosed(r, workspaceID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -893,7 +900,16 @@ func (s *Server) fullyVisibleCollectionIDs(r *http.Request, workspaceID string) 
 		// narrow from the nav-lenient set to full-access collections
 		// only, so an item-grant-only collection cannot qualify for a
 		// collection-wide operation.
-		fullCollIDs, grantedItemIDs, gErr := s.guestResourceFilter(r, workspaceID)
+		var (
+			fullCollIDs    []string
+			grantedItemIDs []string
+			gErr           error
+		)
+		if honorSupport {
+			fullCollIDs, grantedItemIDs, gErr = s.guestResourceFilter(r, workspaceID)
+		} else {
+			fullCollIDs, grantedItemIDs, gErr = s.guestResourceFilterClosed(r, workspaceID)
+		}
 		if gErr != nil {
 			return nil, gErr
 		}

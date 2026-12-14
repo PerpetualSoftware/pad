@@ -224,3 +224,10 @@ describe('a 404 carrying the workspace marker', () => {
 		expect(seen.map((s) => s.workspace)).toEqual(['ghost']);
 	});
 });
+
+it('does not purge workspace access for an uncovered support page', async () => {
+	const seen = capture();
+	mockFetchStatus(403, { error: { code: 'support_access_not_available', message: 'Support access does not cover this page.' } });
+	await expect(api.workspaces.supportAccess.get('demo')).rejects.toMatchObject({ code: 'support_access_not_available' });
+	expect(seen).toEqual([]);
+});

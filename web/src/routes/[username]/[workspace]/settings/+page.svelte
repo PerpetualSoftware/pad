@@ -18,6 +18,7 @@
 	import CreateCollectionModal from '$lib/components/collections/CreateCollectionModal.svelte';
 	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
 	import ArchivedCollections from '$lib/components/collections/ArchivedCollections.svelte';
+	import SupportAccessSettings from '$lib/components/settings/SupportAccessSettings.svelte';
 	import StorageTab from '$lib/components/settings/StorageTab.svelte';
 	import AppsTab from '$lib/components/settings/apps/AppsTab.svelte';
 	import Chip from '$lib/components/common/Chip.svelte';
@@ -294,25 +295,37 @@
 	let tabs = $derived(allTabs.filter(t => !t.ownerOnly || canEditWs));
 	let validTabIds = $derived(tabs.map(t => t.id));
 
-	// Hash-driven tab restoration. The hash is captured once on mount, but
-	// validTabIds is reactive (depends on the sticky `canEditWs` above,
-	// which arrives async from /me). So we re-evaluate when validTabIds
-	// expands \u2014 otherwise an owner deep-linking to #danger lands on
-	// General because /me hadn't loaded yet at mount time.
-	let pendingHash = $state<string | null>(null);
-	$effect(() => {
-		// If a non-owner has activeTab on a now-forbidden id, snap back.
-		if (!validTabIds.includes(activeTab)) {
-			activeTab = 'general';
-		}
-		// If a hash is pending and is now valid, apply it.
-		if (pendingHash && validTabIds.includes(pendingHash)) {
+	// Owner-only tabs and the support section may mount after /me settles.
+	let pendingHash = '';
+	let requestedHash = $state('');
+	function restoreHash() {
+		const hash = window.location.hash.slice(1);
+		requestedHash = hash;
+		pendingHash = hash === 'support-access' ? 'members' : hash;
+		applyHash(validTabIds);
+	}
+
+	function applyHash(ids: string[]) {
+		if (!ids.includes(activeTab)) activeTab = 'general';
+		if (pendingHash && ids.includes(pendingHash)) {
 			activeTab = pendingHash;
-			pendingHash = null;
+			pendingHash = '';
 		}
+	}
+
+	$effect(() => {
+		const ids = validTabIds;
+		untrack(() => applyHash(ids));
+	});
+
+	$effect(() => {
+		page.url.hash;
+		untrack(restoreHash);
 	});
 
 	function switchTab(tabId: string) {
+		pendingHash = '';
+		requestedHash = tabId;
 		activeTab = tabId;
 		// Under an open Chat the current entry is Chat's, so the raw write waits (tab is already shown).
 		// It passes history.state through: null would blank SvelteKit's history/navigation index and page.state.
@@ -459,18 +472,15 @@
 		} else {
 			theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 		}
-		const hash = window.location.hash.slice(1);
-		if (hash) {
-			// Stash for the validTabIds-aware effect — /me is still in flight,
-			// so an owner-only tab in the hash won't be in validTabIds yet.
-			pendingHash = hash;
-		}
+		restoreHash();
+		window.addEventListener('hashchange', restoreHash);
 		unsubscribeSSE = sseService.onItemEvent((event) => {
 			if (event.type === 'collection_updated') void refreshCollections(wsSlug);
 		});
 	});
 
 	onDestroy(() => {
+		window.removeEventListener('hashchange', restoreHash);
 		unsubscribeSSE?.();
 		// Leaving the page retires an in-flight export: the abort stops the
 		// server's spool, and the seq bump keeps a late answer from starting
@@ -1120,6 +1130,8 @@
 <div class="settings">
 	{#if loading}
 		<div class="loading">Loading settings...</div>
+	{:else if workspaceStore.currentMembership?.support_view && ['apps', 'support-access', 'danger'].includes(requestedHash)}
+		<p role="status">Support access does not cover this page.</p>
 	{:else}
 		<!-- TASK-2255 (C59): two controls both said "Settings" and went to
 		     different places. This page is the workspace's; the account's own
@@ -1519,6 +1531,12 @@
 					</div>
 				{/if}
 			</section>
+			{#if isOwner && pageIdentityHeld()}
+				{#key wsSlug + ':' + authStore.identityEpoch}
+					<SupportAccessSettings slug={wsSlug} name={workspaceStore.current?.name ?? wsName}
+						targeted={requestedHash === 'support-access'} />
+				{/key}
+			{/if}
 		{:else if activeTab === 'collections'}
 			<section class="section">
 				{#if collections.length === 0}
@@ -1599,6 +1617,7 @@
 				<StorageTab
 					{wsSlug}
 					{collections}
+					readOnly={!!workspaceStore.currentMembership?.support_view}
 					initialItemId={attachmentItemId}
 					onClearScope={clearAttachmentItem}
 				/>

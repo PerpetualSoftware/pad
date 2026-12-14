@@ -259,16 +259,9 @@ func (s *Store) inviteeMembershipTx(tx *sql.Tx, workspaceID, userID string) (rol
 // it (ErrInviterScopeTooNarrow), read at accept time so a change made after
 // the invitation was sent still applies: the inviter must still be a member
 // of the workspace, still an owner (BUG-3770), and not restricted to
-// specific collections (BUG-3634).
-//
-// An instance admin is exempt. visibleCollectionIDs scopes an admin's
-// BEARER requests to their membership, but that bounds what a token can
-// reach, not the admin's authority: from a cookie session the admin can set
-// any member's access to all, including their own and this invitee's. So
-// an admin's invitation never grants
-// more than the admin can grant, and the property this guards (no one
-// grants beyond what they hold) is not at stake. An invitation with no
-// recorded inviter is left as before.
+// specific collections (BUG-3634). A platform admin is judged the same way,
+// never by platform role. An invitation with no recorded inviter is left as
+// before.
 func (s *Store) requireInviterScopeTx(tx *sql.Tx, invitationID, workspaceID string) error {
 	return s.inviterCanGrantQ(tx, invitationID, workspaceID, true)
 }
@@ -288,19 +281,16 @@ func (s *Store) InviterCanStillGrant(invitationID, workspaceID string) (bool, er
 }
 
 func (s *Store) inviterCanGrantQ(q rowQueryer, invitationID, workspaceID string, lock bool) error {
-	var inviterID, userRole string
+	var inviterID string
 	err := q.QueryRow(s.q(`
-		SELECT i.invited_by, u.role FROM workspace_invitations i
+		SELECT i.invited_by FROM workspace_invitations i
 		JOIN users u ON u.id = i.invited_by
-		WHERE i.id = ?`), invitationID).Scan(&inviterID, &userRole)
+		WHERE i.id = ?`), invitationID).Scan(&inviterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("accept workspace invitation: read inviter: %w", err)
-	}
-	if userRole == "admin" {
-		return nil
 	}
 	// Role and scope in ONE share-locked read on Postgres, never upgraded
 	// later in this transaction: a demotion, removal or restriction of the
@@ -1281,15 +1271,17 @@ func newInvitationSecrets() (code, codeHash, proof, proofHash string, err error)
 }
 
 // ResendInvitationAdmin replaces a pending invitation with a fresh one (new
-// code, proof and expiry; same workspace, address and role), invited by
-// inviterID. The revoke and the create are one transaction (BUG-3817): a
-// create refused after a separate revoke had committed left the invitee
-// with no invitation at all, and the workspace's liveness is re-read under
-// the lock, so a workspace deleted during the request gets no new code.
-// ErrInvitationNotPending when the invitation was accepted, revoked or
-// replaced first; ErrInvitationWorkspaceDeleted when the workspace is gone;
-// the account-disabled refusal when inviterID cannot invite.
-func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.WorkspaceInvitation, error) {
+// code, proof and expiry; same workspace, address, role, and original
+// invited_by). The revoke, create, and inviter-authority check are one
+// transaction (BUG-3817): a create refused after a separate revoke had
+// committed left the invitee with no invitation at all, and the workspace's
+// liveness is re-read under the lock, so a workspace deleted during the request
+// gets no new code. Returns ErrInvitationNotPending when the invitation was
+// accepted, revoked or replaced first; ErrInvitationWorkspaceDeleted when the
+// workspace is gone; ErrInviterScopeTooNarrow when the original inviter can no
+// longer grant; or the account-disabled refusal when the original inviter is
+// disabled.
+func (s *Store) ResendInvitationAdmin(invitationID string) (*models.WorkspaceInvitation, error) {
 	old, err := s.GetInvitation(invitationID)
 	if err != nil {
 		return nil, err
@@ -1307,10 +1299,10 @@ func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.W
 	}
 	defer func() { _ = tx.Rollback() }()
 	// The workspace advisory lock first, the order createInvitationTx takes;
-	// then the old row, read again under it, so the address and role are the
-	// ones a concurrent re-invite (which takes the same lock) did not replace.
-	// The revoke itself happens inside createInvitationTx, after its row
-	// locks: see revokeID there.
+	// then the old row, read again under it, so the address, role, and original
+	// inviter are the ones a concurrent re-invite (which takes the same lock)
+	// did not replace. The revoke itself happens inside createInvitationTx,
+	// after its row locks: see revokeID there.
 	if err := s.acquireWorkspaceSeqLock(tx, old.WorkspaceID); err != nil {
 		return nil, fmt.Errorf("resend invitation: lock: %w", err)
 	}
@@ -1321,8 +1313,14 @@ func (s *Store) ResendInvitationAdmin(invitationID, inviterID string) (*models.W
 	if cur == nil || cur.AcceptedAt != nil || cur.WorkspaceID != old.WorkspaceID {
 		return nil, ErrInvitationNotPending
 	}
-	inv, err := s.createInvitationTx(tx, cur.WorkspaceID, cur.Email, cur.Role, inviterID, codeHash, proofHash, invitationID)
+	inv, err := s.createInvitationTx(tx, cur.WorkspaceID, cur.Email, cur.Role, cur.InvitedBy, codeHash, proofHash, invitationID)
 	if err != nil {
+		return nil, err
+	}
+	// Verify the original inviter can still grant inside the same transaction
+	// (after createInvitationTx's lock order) so a lost authority rolls back
+	// cleanly and leaves the old invitation untouched.
+	if err := s.inviterCanGrantQ(tx, inv.ID, cur.WorkspaceID, true); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1650,53 +1648,11 @@ func (s *Store) ListWorkspaceInvitations(workspaceID string) ([]models.Workspace
 	return result, rows.Err()
 }
 
-// backfillWorkspaceOwners ensures every workspace has at least one owner.
-// For workspaces with no members, the first admin user is added as owner.
-// This handles the migration case where workspaces existed before the user system.
+// backfillWorkspaceOwners populates missing owner_id values on live workspaces
+// from existing human members (earliest owner member, then earliest member).
+// It runs when opening a database and never falls back to a platform admin;
+// self-hosted server startup runs BackfillWorkspaceOwnersToAdmin separately.
 func (s *Store) backfillWorkspaceOwners() error {
-	// Find the first admin user (if any)
-	var adminID string
-	err := s.db.QueryRow(
-		s.q("SELECT id FROM users WHERE role = 'admin' AND kind = 'human' ORDER BY created_at ASC LIMIT 1"),
-	).Scan(&adminID)
-	if err == sql.ErrNoRows {
-		return nil // No users yet — nothing to backfill
-	}
-	if err != nil {
-		return fmt.Errorf("find admin user: %w", err)
-	}
-
-	// Find workspaces with no members
-	rows, err := s.db.Query(s.q(`
-		SELECT w.id FROM workspaces w
-		WHERE w.deleted_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
-	`))
-	if err != nil {
-		return fmt.Errorf("find ownerless workspaces: %w", err)
-	}
-	defer rows.Close()
-
-	var wsIDs []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		wsIDs = append(wsIDs, id)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	for _, wsID := range wsIDs {
-		if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
-			return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
-		}
-	}
-
-	// Backfill owner_id column on workspaces that don't have one set.
-	// Uses D3 logic: earliest owner member → earliest member → first admin.
 	ownerlessRows, err := s.db.Query(s.q(`
 		SELECT id FROM workspaces WHERE (owner_id = '' OR owner_id IS NULL) AND deleted_at IS NULL
 	`))
@@ -1718,33 +1674,162 @@ func (s *Store) backfillWorkspaceOwners() error {
 	}
 
 	for _, wsID := range ownerlessIDs {
-		var ownerID string
-
-		// Try: earliest member with "owner" role
-		err := s.db.QueryRow(s.q(`
-			SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
-			WHERE wm.workspace_id = ? AND wm.role = 'owner' AND u.kind = 'human'
-			ORDER BY wm.created_at ASC LIMIT 1
-		`), wsID).Scan(&ownerID)
-
-		if err == sql.ErrNoRows {
-			// Try: earliest member regardless of role
-			err = s.db.QueryRow(s.q(`
-				SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
-				WHERE wm.workspace_id = ? AND u.kind = 'human'
-				ORDER BY wm.created_at ASC LIMIT 1
-			`), wsID).Scan(&ownerID)
-		}
-
-		if err == sql.ErrNoRows {
-			// Fall back to first admin
-			ownerID = adminID
-		} else if err != nil {
+		ownerID, found, err := s.earliestHumanWorkspaceMember(wsID)
+		if err != nil {
 			return fmt.Errorf("find owner for workspace %s: %w", wsID, err)
 		}
+		if !found {
+			continue
+		}
+		if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID); err != nil {
+			return fmt.Errorf("set owner_id for workspace %s: %w", wsID, err)
+		}
+	}
 
-		_, err = s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID)
+	return nil
+}
+
+// earliestHumanWorkspaceMember returns the earliest human owner member of wsID,
+// falling back to the earliest human member of any role.
+func (s *Store) earliestHumanWorkspaceMember(wsID string) (string, bool, error) {
+	var ownerID string
+	err := s.db.QueryRow(s.q(`
+		SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+		WHERE wm.workspace_id = ? AND wm.role = 'owner' AND u.kind = 'human'
+		ORDER BY wm.created_at ASC LIMIT 1
+	`), wsID).Scan(&ownerID)
+	if err == nil {
+		return ownerID, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", false, err
+	}
+
+	err = s.db.QueryRow(s.q(`
+		SELECT wm.user_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+		WHERE wm.workspace_id = ? AND u.kind = 'human'
+		ORDER BY wm.created_at ASC LIMIT 1
+	`), wsID).Scan(&ownerID)
+	if err == nil {
+		return ownerID, true, nil
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return "", false, err
+}
+
+// FindOwnerlessWorkspaces returns the IDs of live workspaces that have either
+// no members or no owner_id. Used on Cloud startup to log orphaned workspaces
+// without assigning any platform admin to them.
+func (s *Store) FindOwnerlessWorkspaces() ([]string, error) {
+	rows, err := s.db.Query(s.q(`
+		SELECT w.id FROM workspaces w
+		WHERE w.deleted_at IS NULL
+		AND (
+			w.owner_id = '' OR w.owner_id IS NULL
+			OR NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
+		)
+		ORDER BY w.id ASC
+	`))
+	if err != nil {
+		return nil, fmt.Errorf("find ownerless workspaces: %w", err)
+	}
+	defer rows.Close()
+
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// BackfillWorkspaceOwnersToAdmin assigns the earliest active (non-disabled)
+// human platform admin as owner of live workspaces that have no members, and of
+// live workspaces with no owner_id and no human member.
+// Called only by the server command on self-hosted instances, never on Cloud
+// and never automatically when opening a database.
+func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
+	var adminID string
+	err := s.db.QueryRow(
+		s.q("SELECT id FROM users WHERE role = 'admin' AND kind = 'human' AND COALESCE(disabled_at, '') = '' ORDER BY created_at ASC LIMIT 1"),
+	).Scan(&adminID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find active admin user: %w", err)
+	}
+
+	// Find live workspaces with no members and add the active admin as owner.
+	rows, err := s.db.Query(s.q(`
+		SELECT w.id FROM workspaces w
+		WHERE w.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
+	`))
+	if err != nil {
+		return fmt.Errorf("find memberless workspaces: %w", err)
+	}
+	defer rows.Close()
+
+	var wsIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		wsIDs = append(wsIDs, id)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, wsID := range wsIDs {
+		if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
+			return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
+		}
+	}
+
+	// Backfill owner_id on live workspaces that still lack one (earliest human
+	// owner member -> earliest human member -> earliest active human admin).
+	ownerlessRows, err := s.db.Query(s.q(`
+		SELECT id FROM workspaces WHERE (owner_id = '' OR owner_id IS NULL) AND deleted_at IS NULL
+	`))
+	if err != nil {
+		return fmt.Errorf("find workspaces without owner_id: %w", err)
+	}
+	defer ownerlessRows.Close()
+
+	var ownerlessIDs []string
+	for ownerlessRows.Next() {
+		var id string
+		if err := ownerlessRows.Scan(&id); err != nil {
+			return err
+		}
+		ownerlessIDs = append(ownerlessIDs, id)
+	}
+	if err := ownerlessRows.Err(); err != nil {
+		return err
+	}
+
+	for _, wsID := range ownerlessIDs {
+		ownerID, found, err := s.earliestHumanWorkspaceMember(wsID)
 		if err != nil {
+			return fmt.Errorf("find owner for workspace %s: %w", wsID, err)
+		}
+		if !found {
+			// Only app members are left. Owning the row gives no access by
+			// itself, so the admin joins as owner too.
+			ownerID = adminID
+			if err := s.AddWorkspaceMember(wsID, adminID, "owner"); err != nil {
+				return fmt.Errorf("add owner to workspace %s: %w", wsID, err)
+			}
+		}
+		if _, err := s.db.Exec(s.q(`UPDATE workspaces SET owner_id = ? WHERE id = ?`), ownerID, wsID); err != nil {
 			return fmt.Errorf("set owner_id for workspace %s: %w", wsID, err)
 		}
 	}
@@ -1861,6 +1946,10 @@ type AdminUserWorkspaceDetail struct {
 	// LastActivityAt is MAX(items.updated_at) across non-deleted items.
 	// Empty string when the workspace has no items yet.
 	LastActivityAt string `json:"last_activity_at,omitempty"`
+	// CanOpen reports whether the calling admin can open this workspace now:
+	// as a member, through a live share, or (on a browser cookie session)
+	// through an open unexpired support access grant.
+	CanOpen bool `json:"can_open"`
 }
 
 // adminOpenItemsCountClause returns a SQL fragment (no leading AND) that
@@ -1966,6 +2055,72 @@ func (s *Store) GetUserWorkspacesDetailed(userID string) ([]AdminUserWorkspaceDe
 			d.LastActivityAt = lastActivity.String
 		}
 		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// WorkspacesOpenableByUser reports, in a single query, which of workspaceIDs
+// callerID can currently open as a member, through a live collection or item
+// share, or (when includeSupport is true) through an open unexpired support
+// access grant.
+func (s *Store) WorkspacesOpenableByUser(callerID string, workspaceIDs []string, includeSupport bool, now time.Time) (map[string]bool, error) {
+	out := make(map[string]bool, len(workspaceIDs))
+	if callerID == "" || len(workspaceIDs) == 0 {
+		return out, nil
+	}
+
+	placeholders := make([]string, len(workspaceIDs))
+	args := make([]interface{}, 0, len(workspaceIDs)+4)
+	for i, id := range workspaceIDs {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+
+	query := `
+		SELECT w.id
+		FROM workspaces w
+		WHERE w.id IN (` + strings.Join(placeholders, ", ") + `)
+		  AND w.deleted_at IS NULL
+		  AND (
+			EXISTS (
+				SELECT 1 FROM workspace_members wm
+				WHERE wm.workspace_id = w.id AND wm.user_id = ?
+			)
+			OR EXISTS (
+				SELECT 1 FROM collection_grants cg
+				JOIN collections c ON c.id = cg.collection_id
+				WHERE cg.workspace_id = w.id AND cg.user_id = ? AND c.deleted_at IS NULL
+			)
+			OR EXISTS (
+				SELECT 1 FROM item_grants ig
+				JOIN items i ON i.id = ig.item_id
+				JOIN collections c ON c.id = i.collection_id
+				WHERE ig.workspace_id = w.id AND ig.user_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL
+			)`
+	args = append(args, callerID, callerID, callerID)
+	if includeSupport {
+		query += `
+			OR EXISTS (
+				SELECT 1 FROM support_access_grants sg
+				WHERE sg.workspace_id = w.id AND sg.ended_at IS NULL AND sg.expires_at > ?
+			)`
+		args = append(args, decisionTime(now))
+	}
+	query += `
+		  )`
+
+	rows, err := s.db.Query(s.q(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("workspaces openable by user: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan openable workspace: %w", err)
+		}
+		out[id] = true
 	}
 	return out, rows.Err()
 }

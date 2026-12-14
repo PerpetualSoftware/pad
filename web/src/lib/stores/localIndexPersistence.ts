@@ -33,6 +33,7 @@
 // SSR-safe: every IDB call is gated on `typeof indexedDB !== 'undefined'`
 // so SvelteKit's prerender / SSR phase doesn't blow up.
 
+import { canPersistWorkspace, membershipAsked, pendingMembership } from './workspacePersistence';
 import { openDB, type IDBPDatabase } from 'idb';
 import type { Collection, ItemIndexRow } from '$lib/types';
 import { resolveRowWrite, type Tombstone } from './itemRowMerge';
@@ -353,6 +354,7 @@ async function open(
 	ws: string,
 ): Promise<IDBPDatabase | null> {
 	if (!isSupported()) return null;
+	if (!(await persistenceAllowed(ws))) return null;
 	const k = key(userId, ws);
 	const cached = dbs.get(k);
 	if (cached) return cached;
@@ -366,7 +368,18 @@ async function open(
 		// remain independent. The upgrade callback is idempotent per store, so
 		// it serves both a fresh v2 create (all three stores) and a v1 → v2
 		// upgrade (only `tombstones` is missing; `items`/`meta` are retained).
+		let closed = false;
 		const db = await openDB(dbName(userId, ws), IDB_FORMAT_VERSION, {
+			// Another tab may need to delete this database on support entry.
+			blocking() {
+				closed = true;
+				db.close();
+				if (dbs.get(k) !== db) return;
+				dbs.delete(k);
+				// The next delta would start an empty copy with only its own
+				// rows in it.
+				missedWrites.add(k);
+			},
 			upgrade(db) {
 				if (!db.objectStoreNames.contains('items')) {
 					db.createObjectStore('items', { keyPath: 'id' });
@@ -379,11 +392,85 @@ async function open(
 				}
 			},
 		});
+		if (!(await persistenceAllowed(ws)) || closed) {
+			db.close();
+			return null;
+		}
 		dbs.set(k, db);
 		return db;
 	} catch {
 		return null;
 	}
+}
+
+/** Waits for every open question about `ws`, then says whether it may be saved. */
+async function persistenceAllowed(ws: string): Promise<boolean> {
+	for (let asked = pendingMembership(ws); asked; asked = pendingMembership(ws)) {
+		if (!(await asked)) return false;
+	}
+	return canPersistWorkspace(ws);
+}
+
+/**
+ * Copies that missed a change: saving was refused (see workspacePersistence),
+ * storage failed, or another tab deleted the copy. What is on disk is still a
+ * true, older copy or none: its rows and its cursor agree. A later delta would move the cursor past the missed
+ * change, and nothing would ever fetch it again. So the copy takes no more
+ * writes until a full snapshot replaces it or it is wiped. A reload starts
+ * from the older cursor and catches up.
+ */
+const missedWrites = new Set<string>();
+
+/** How often each copy was wiped. A write issued before a wipe is dropped. */
+const wipes = new Map<string, number>();
+const lastWrite = new Map<string, Promise<void>>();
+
+/**
+ * Run the writes of one copy one at a time, in the order they were issued.
+ * IndexedDB already runs them in turn, but a write has to know whether the one
+ * before it failed, and that is only certain once the other has settled.
+ */
+function inOrder<Rest extends unknown[], R>(
+	write: (userId: string | null, ws: string, ...rest: Rest) => Promise<R>,
+	dropped: R,
+): (userId: string | null, ws: string, ...rest: Rest) => Promise<R> {
+	return (userId, ws, ...rest) => {
+		const k = key(userId, ws);
+		const wiped = wipes.get(k);
+		const result = (lastWrite.get(k) ?? Promise.resolve()).then(async () => {
+			if (wipes.get(k) !== wiped) return dropped;
+			const done = await write(userId, ws, ...rest);
+			// The copy it missed is gone, and its replacement starts clean.
+			if (wipes.get(k) !== wiped) missedWrites.delete(k);
+			return done;
+		});
+		const settled = result.then(() => undefined, () => undefined);
+		lastWrite.set(k, settled);
+		void settled.then(() => { if (lastWrite.get(k) === settled) lastWrite.delete(k); });
+		return result;
+	};
+}
+
+export const persistUpserts = inOrder(writeUpserts, undefined);
+export const persistRetag = inOrder(writeRetag, undefined);
+export const persistDelta = inOrder(writeDelta, undefined);
+export const persistReplace = inOrder(writeReplace, false);
+export const persistAccessEpoch = inOrder(writeAccessEpoch, undefined);
+export const persistRemovals = inOrder(writeRemovals, undefined);
+
+/** `open` for a caller that changes the saved rows, their cursor or epoch. */
+async function openForWrite(
+	userId: string | null,
+	ws: string,
+	replacesAll = false,
+): Promise<IDBPDatabase | null> {
+	const k = key(userId, ws);
+	const wiped = wipes.get(k);
+	const db = await open(userId, ws);
+	// Refused or not, a write that cannot open the copy is a missed change.
+	if (!db) missedWrites.add(k);
+	if (!db || wipes.get(k) !== wiped) return null;
+	return missedWrites.has(k) && !replacesAll ? null : db;
 }
 
 /**
@@ -414,6 +501,7 @@ export async function hydrate(
 	// about, now or later.
 	if (!isSupported()) return { ...empty, durableRead: true };
 
+	await membershipAsked(ws);
 	const db = await open(userId, ws);
 	if (!db) return empty;
 
@@ -569,7 +657,7 @@ export async function hydrate(
  * for the batch to contradict, and minting one here would invent a cursor — the
  * same reason `persistAccessEpoch` declines to create the row.
  */
-export async function persistUpserts(
+async function writeUpserts(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -585,7 +673,7 @@ export async function persistUpserts(
 	expectedEpoch: string | null,
 ): Promise<void> {
 	if (!isSupported() || rows.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -614,6 +702,7 @@ export async function persistUpserts(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -673,7 +762,7 @@ export function shouldApplyRetag(
 	return true;
 }
 
-export async function persistRetag(
+async function writeRetag(
 	userId: string | null,
 	ws: string,
 	collectionId: string,
@@ -681,7 +770,7 @@ export async function persistRetag(
 	newSlug: string,
 ): Promise<void> {
 	if (!isSupported() || ids.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta'], 'readwrite');
@@ -702,6 +791,7 @@ export async function persistRetag(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -721,7 +811,7 @@ export async function persistRetag(
  * writes a tombstone stamped with this delta's cursor so a delayed stale
  * snapshot can't reinsert the id behind the cursor (BUG-2633).
  */
-export async function persistDelta(
+async function writeDelta(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -752,7 +842,7 @@ export async function persistDelta(
 	removeIds: string[] = [],
 ): Promise<void> {
 	if (!isSupported()) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -805,6 +895,7 @@ export async function persistDelta(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -838,7 +929,7 @@ export async function persistDelta(
  * cannot refuse a genuinely newer row the writing tab could still see under the
  * old scope. So the clear below stays exactly as it was.
  */
-export async function persistReplace(
+async function writeReplace(
 	userId: string | null,
 	ws: string,
 	rows: ItemIndexRow[],
@@ -857,7 +948,7 @@ export async function persistReplace(
 	// `localIndex.ensureAccessScope` and `durableEpochFor` for why the
 	// difference is load-bearing.
 	if (!isSupported()) return true;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws, true);
 	if (!db) return false;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -898,9 +989,13 @@ export async function persistReplace(
 			} satisfies MetaRow)
 			.catch(() => undefined);
 		await tx.done;
+		// Complete again, unless another tab deleted it meanwhile.
+		const k = key(userId, ws);
+		if (dbs.get(k) === db) missedWrites.delete(k);
 		return true;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 		return false;
 	}
 }
@@ -1080,14 +1175,14 @@ export async function hydrateCollections(
  * `expectedPrevious` makes the patch a COMPARE-AND-SET rather than a blind
  * overwrite; see the comment at the check.
  */
-export async function persistAccessEpoch(
+async function writeAccessEpoch(
 	userId: string | null,
 	ws: string,
 	accessEpoch: string | null,
 	expectedPrevious: string | null,
 ): Promise<void> {
 	if (!isSupported()) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction('meta', 'readwrite');
@@ -1129,13 +1224,13 @@ export async function persistAccessEpoch(
  * row must still be un-resurrectable after removal), else 0. `raiseTombstone`
  * never lowers an existing stamp.
  */
-export async function persistRemovals(
+async function writeRemovals(
 	userId: string | null,
 	ws: string,
 	ids: string[],
 ): Promise<void> {
 	if (!isSupported() || ids.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -1158,6 +1253,7 @@ export async function persistRemovals(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -1173,6 +1269,8 @@ export async function wipe(
 ): Promise<void> {
 	if (!isSupported()) return;
 	const k = key(userId, ws);
+	wipes.set(k, (wipes.get(k) ?? 0) + 1);
+	missedWrites.delete(k);
 	const existing = dbs.get(k);
 	if (existing) {
 		try {

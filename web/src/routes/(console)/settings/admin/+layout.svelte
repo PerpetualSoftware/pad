@@ -22,6 +22,7 @@
 	let tabs = $derived([
 		{ label: 'Users', href: '/settings/admin' },
 		{ label: 'Invitations', href: '/settings/admin/invitations' },
+		{ label: 'Support access', href: '/settings/admin/support-access' },
 		{ label: 'Audit log', href: '/settings/admin/audit-log' },
 		// MCP audit log (TASK-960): the full-table view of every MCP call.
 		// Always shown to admins (PLAN-2310 DR-7): its API answers on every
@@ -117,7 +118,7 @@
 	.admin-segment.active { background: var(--bg-raised); border-color: var(--border-strong); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 	.admin-segment:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 	@media (max-width: 640px) {
-		.admin-segments { align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.admin-segments { align-self: stretch; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.admin-segment { min-height: 36px; padding-inline: 3px; }
 	}
 </style>

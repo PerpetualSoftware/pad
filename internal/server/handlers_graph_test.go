@@ -535,7 +535,8 @@ func TestGraph_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 		t.Errorf("bearer admin graph missing the visible collection's node: %+v", bearerResp.Nodes)
 	}
 
-	// Cookie path — unrestricted (the pre-existing web UI admin affordance).
+	// Cookie path — also scoped to the restricted member's visible collection
+	// (membership wins; no platform-admin bypass).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", webSessionTTL)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -546,7 +547,10 @@ func TestGraph_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 	}
 	var cookieResp GraphResponse
 	parseJSON(t, rr, &cookieResp)
-	if graphNode(cookieResp, hidItem.Ref) == nil {
-		t.Errorf("cookie admin graph should be unrestricted (see hidden node); got %+v", cookieResp.Nodes)
+	if graphNode(cookieResp, hidItem.Ref) != nil {
+		t.Errorf("cookie admin graph leaked the hidden collection's node: %+v", cookieResp.Nodes)
+	}
+	if graphNode(cookieResp, visItem.Ref) == nil {
+		t.Errorf("cookie admin graph missing the visible collection's node: %+v", cookieResp.Nodes)
 	}
 }

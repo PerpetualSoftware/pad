@@ -263,7 +263,7 @@ func (e *needsEligibility) visibility(userID string) *needsVisibility {
 	case err != nil:
 		e.err = err
 	case u != nil && u.Kind == models.UserKindHuman && u.DisabledAt == "":
-		full, granted, err := e.s.store.ResolveBacklinksVisibility(userID, e.wsID, false, true)
+		full, granted, err := e.s.store.ResolveBacklinksVisibility(userID, e.wsID, false)
 		if err != nil {
 			e.err = err
 			break
@@ -532,7 +532,7 @@ func (s *Server) needsForWorkspace(r *http.Request, user *models.User, ws *model
 	if err != nil {
 		return nil, false, err
 	}
-	edit, err := s.needsEditRights(r, user, ws, member)
+	edit, err := s.needsEditRights(user, ws, member)
 	if err != nil {
 		return nil, false, err
 	}
@@ -675,10 +675,10 @@ func (e *needsEditRight) allows(itemID, collectionID string) bool {
 // needsEditRights loads the viewer's edit right in one workspace from the
 // membership the router already read, plus the viewer's own grants and
 // collection access when the role does not cover the whole workspace.
-func (s *Server) needsEditRights(r *http.Request, user *models.User, ws *models.Workspace, member *models.WorkspaceMember) (*needsEditRight, error) {
+func (s *Server) needsEditRights(user *models.User, ws *models.Workspace, member *models.WorkspaceMember) (*needsEditRight, error) {
 	e := &needsEditRight{reach: map[string]bool{}, itemPerm: map[string]string{}, collPerm: map[string]string{}}
 	switch {
-	case user.Role == "admin" && !isBearerAuth(r), ws.OwnerID != "" && ws.OwnerID == user.ID:
+	case ws.OwnerID != "" && ws.OwnerID == user.ID:
 		e.all = true
 		return e, nil
 	case member != nil && member.Role == "owner":

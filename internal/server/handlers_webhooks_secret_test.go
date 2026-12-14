@@ -30,6 +30,9 @@ func TestWebhookSecret_MaskedExceptOnCreate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
 	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("AddWorkspaceMember: %v", err)
+	}
 
 	const secret = "top-secret-hmac-key"
 	base := "/api/v1/workspaces/" + ws.Slug + "/webhooks"
@@ -92,6 +95,9 @@ func TestWebhookSecret_RejectsReservedPrefix(t *testing.T) {
 	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Hooks", OwnerID: owner.ID})
 	if err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	if err := srv.store.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatalf("AddWorkspaceMember: %v", err)
 	}
 
 	// Literal IP (not a hostname) so ValidateWebhookURL passes without a

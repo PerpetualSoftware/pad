@@ -199,6 +199,21 @@ func (s *Server) webMCPEnabled() bool {
 	return v == "true"
 }
 
+// recentItemsSync reports whether server-side recently viewed items sync is
+// active. Self-hosted instances always return true. On Cloud, it returns true
+// only when the recent_items_sync platform setting reads "true"; unset, any
+// other value, or a read error returns false.
+func (s *Server) recentItemsSync() bool {
+	if !s.cloudMode {
+		return true
+	}
+	v, err := s.store.GetPlatformSetting(settingRecentItemsSync)
+	if err != nil {
+		return false
+	}
+	return v == "true"
+}
+
 func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[string]interface{} {
 	// mcp_public_url is the URL clients paste into their MCP-capable agent
 	// (e.g. "https://mcp.getpad.dev"), and mcp_auth the methods it accepts:
@@ -232,6 +247,10 @@ func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[
 		// any read error (fail closed). The web client uses it to decide
 		// whether to register tools via document.modelContext (PLAN-1888 DR-6).
 		"webmcp_enabled": s.webMCPEnabled(),
+		// recent_items_sync gates server-side /me/recent-items syncing.
+		// Always true on self-hosted; on Cloud, true only when the
+		// recent_items_sync platform setting reads "true".
+		"recent_items_sync": s.recentItemsSync(),
 		// version is the server build version (same source as /health),
 		// surfaced here so the mobile shells can read it in the
 		// /auth/session call they already make on connect and warn when a
@@ -804,13 +823,12 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	//    instance can actually deliver a verification email (sender wired +
 	//    usable public base URL), anyone may register. The created account
 	//    starts UNVERIFIED and must confirm via the emailed link before it
-	//    can mutate anything (RequireVerifiedEmail, Wave 3a). Self-hosted and
-	//    email-unconfigured cloud stay locked to admin/invitation only.
+	//    can mutate anything (RequireVerifiedEmail, Wave 3a). Self-hosted
+	//    stays locked to admin/invitation only, and email-unconfigured cloud
+	//    to invitation only: nobody could verify an admin-created account.
 	//
-	// selfServe is the ONLY path that creates an unverified user (DR-3): it
-	// flips UserCreate.Unverified below. Admin-created and invited signups
-	// leave it false, inheriting the verified default — so a missed branch
-	// fails SAFE (verified), never write-locked.
+	// Which of these accounts start unverified is decided at needsVerification
+	// below.
 	selfServe := false
 	adminCreated := false
 	reqUser := currentUser(r)
@@ -831,8 +849,15 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "session_required",
 				"Creating an account requires an interactive session, not an API token")
 			return
+		case isAdmin && s.cloudMode && !s.emailConfigured():
+			// On Cloud the account would start unverified with no way to get
+			// its link, and starting it verified would let an admin claim an
+			// address they do not control.
+			writeError(w, http.StatusConflict, "email_not_configured",
+				"Email is not configured, so a verification email cannot be sent.")
+			return
 		case isAdmin:
-			// Admin-created account — stays verified.
+			// Admin-created account: verified on self-hosted, unverified on Cloud.
 			adminCreated = true
 		case s.cloudMode && s.emailConfigured():
 			selfServe = true
@@ -890,14 +915,11 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create user. Only the cloud self-serve branch starts UNVERIFIED (DR-3);
-	// admin-created and invited signups inherit the verified default.
-	// BUG-3348: an invitation code does not prove the address — the inviter
-	// is handed the same code in the invite response. Where the instance can
-	// prove an address (cloud with a deliverable verification email), an
-	// invited signup starts unverified and confirms by the emailed link, like
-	// self-serve. Elsewhere every account is verified, as before.
-	needsVerification := selfServe || (invitation != nil && s.cloudMode && s.emailConfigured())
+	// Create user. On Cloud, self-serve, admin-created, and invited signups
+	// (when email is configured) start unverified and confirm by the emailed
+	// link so an admin cannot mint a verified address on Cloud. On self-hosted,
+	// accounts inherit the verified default.
+	needsVerification := selfServe || (s.cloudMode && adminCreated) || (invitation != nil && s.cloudMode && s.emailConfigured())
 
 	user, err := s.store.CreateUser(models.UserCreate{
 		Email:      input.Email,
@@ -952,9 +974,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	// a later send, stranding an unverified account with no link. A rollback
 	// further down can leave an already-sent link pointing at a deleted
 	// account, which is inert.
-	if needsVerification {
-		vtoken, verr := s.store.CreateEmailVerification(user.ID)
-		if verr != nil {
+	if needsVerification && s.emailConfigured() {
+		if verr := s.resendVerificationEmail(user); verr != nil {
 			slog.Error("failed to create email verification token; rolling back signup", "error", verr, "user_id", user.ID)
 			if derr := s.rollbackSignup(user.ID); derr != nil {
 				slog.Error("failed to roll back user after verification-token error", "error", derr, "user_id", user.ID)
@@ -962,13 +983,6 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 			writeStoreErrorR(w, r, verr, http.StatusInternalServerError, "internal_error", "Failed to start email verification")
 			return
 		}
-		verifyURL := s.baseURL + "/verify-email/" + vtoken
-		toEmail, toName := user.Email, user.Name
-		s.goAsync(func() {
-			if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
-				slog.Error("failed to send verification email", "error", err)
-			}
-		})
 	}
 
 	// If registering via invitation, automatically add the user to the
@@ -2305,6 +2319,24 @@ func (s *Server) handleClaimByVerification(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+// resendVerificationEmail mints a fresh email-verification token (burning any
+// prior unused token for user) and dispatches the verification link via email.
+// Callers must verify s.emailConfigured() before calling.
+func (s *Server) resendVerificationEmail(user *models.User) error {
+	vtoken, err := s.store.CreateEmailVerification(user.ID)
+	if err != nil {
+		return err
+	}
+	verifyURL := s.baseURL + "/verify-email/" + vtoken
+	toEmail, toName := user.Email, user.Name
+	s.goAsync(func() {
+		if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
+			slog.Error("failed to send verification email", "error", err)
+		}
+	})
+	return nil
+}
+
 // handleResendVerification re-sends an email-verification link for an
 // UNVERIFIED account (PLAN-1933 DR-5).
 //
@@ -2349,16 +2381,8 @@ func (s *Server) handleResendVerification(w http.ResponseWriter, r *http.Request
 	// is cloud-only; the emailConfigured() guard ensures we never mint a token
 	// whose link we can't send.
 	if s.emailConfigured() {
-		if vtoken, verr := s.store.CreateEmailVerification(user.ID); verr != nil {
+		if verr := s.resendVerificationEmail(user); verr != nil {
 			slog.Error("failed to create verification token on resend", "error", verr, "user_id", user.ID)
-		} else {
-			verifyURL := s.baseURL + "/verify-email/" + vtoken
-			toEmail, toName := user.Email, user.Name
-			s.goAsync(func() {
-				if err := s.email.SendEmailVerification(context.Background(), toEmail, toName, verifyURL); err != nil {
-					slog.Error("failed to send verification email on resend", "error", err)
-				}
-			})
 		}
 	}
 

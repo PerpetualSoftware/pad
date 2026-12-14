@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { browser } from '$app/env';
 	import { api } from '$lib/api/client';
@@ -169,7 +170,7 @@
 	function dismiss(event: MouseEvent) {
 		event.stopPropagation();
 		dismissed = true;
-		if (browser) {
+		if (browser && canPersistWorkspace(wsSlug)) {
 			// Write the new key only. The legacy key, if set, stays in
 			// localStorage as harmless dead state — readers OR the two
 			// keys (Effect A above), so its presence doesn't affect

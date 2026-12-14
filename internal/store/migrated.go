@@ -232,6 +232,8 @@ var migratedRefusalTables = []string{
 	"user_workspace_group_members",
 	"item_grants",
 	"collection_grants",
+	"support_access_grants",
+	"support_access_uses",
 	"workspace_members",
 	"workspace_invitations",
 	"item_collection_moves",

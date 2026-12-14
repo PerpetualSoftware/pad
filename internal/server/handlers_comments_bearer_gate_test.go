@@ -8,13 +8,9 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-// BUG-1919 — canEditComment's admin bypass previously fired for
-// bearer-borne callers (PAT/CLI/MCP) with no isBearerAuth gate, letting a
-// bearer-authed platform admin edit any user's comment in a workspace
-// where they're a member, contradicting the BUG-1616/1617 bearer-
-// suppression intent (the same family as BUG-1917/BUG-1918). The fix
-// gates the bypass on cookie-session auth only, mirroring
-// handlers_collab.go's authorizeCollabAccess.
+// canEditComment grants no platform-admin bypass: only the comment author may
+// edit a comment, regardless of whether the caller uses a cookie session or a
+// bearer token.
 //
 // commentBearerGateFixture seeds a platform admin and a separate
 // non-admin author, both workspace members (editor role), plus one
@@ -95,10 +91,9 @@ func newCommentBearerGateFixture(t *testing.T) *commentBearerGateFixture {
 	}
 }
 
-// TestUpdateComment_AdminBearer_DeniedOnOthersComment pins the core
-// BUG-1919 fix: a bearer-authed platform admin can no longer edit another
-// member's comment (403, same shape as any other non-author non-admin),
-// while a cookie-session admin retains the existing web-UI affordance.
+// TestUpdateComment_AdminBearer_DeniedOnOthersComment pins that neither a
+// bearer-authed nor a cookie-session platform admin can edit another member's
+// comment.
 func TestUpdateComment_AdminBearer_DeniedOnOthersComment(t *testing.T) {
 	t.Parallel()
 	f := newCommentBearerGateFixture(t)
@@ -115,16 +110,16 @@ func TestUpdateComment_AdminBearer_DeniedOnOthersComment(t *testing.T) {
 
 	path := "/api/v1/workspaces/" + f.ws.Slug + "/comments/" + cid
 
-	// Bearer admin — bypass suppressed, not the author → 403.
+	// Bearer admin — not the author → 403.
 	rr = doRequestWithHeaders(f.srv, "PATCH", path, map[string]any{"body": "hacked via bearer"}, f.bearerHeaders())
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("bearer admin editing another user's comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — bypass fires, web-UI affordance preserved.
+	// Cookie admin — no admin bypass, not the author → 403.
 	rr = doRequestWithCookie(f.srv, "PATCH", path, map[string]any{"body": "edited via cookie"}, f.sessionToken)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("cookie admin editing another user's comment: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("cookie admin editing another user's comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
 
@@ -153,11 +148,9 @@ func TestUpdateComment_AdminBearer_CanEditOwnComment(t *testing.T) {
 	}
 }
 
-// TestUpdateComment_AdminBearer_NullUserIDDenied pins the intended
-// behavior change called out in BUG-1919: an empty-user_id comment (no
-// provable author, admin-only per the doc comment on canEditComment) is
-// now also out of reach for a bearer-authed admin — only a cookie-session
-// admin can still edit it.
+// TestUpdateComment_AdminBearer_NullUserIDDenied pins that an empty-user_id
+// comment (no provable author) cannot be edited by an admin over either bearer
+// or cookie auth.
 func TestUpdateComment_AdminBearer_NullUserIDDenied(t *testing.T) {
 	t.Parallel()
 	f := newCommentBearerGateFixture(t)
@@ -181,15 +174,15 @@ func TestUpdateComment_AdminBearer_NullUserIDDenied(t *testing.T) {
 
 	path := "/api/v1/workspaces/" + f.ws.Slug + "/comments/" + comment.ID
 
-	// Bearer admin — no longer admin-only-eligible over bearer auth → 403.
+	// Bearer admin — not the author → 403.
 	rr := doRequestWithHeaders(f.srv, "PATCH", path, map[string]any{"body": "bearer admin tries"}, f.bearerHeaders())
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("bearer admin on null-user_id comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — still the only one who can fix an unowned legacy comment.
-	rr = doRequestWithCookie(f.srv, "PATCH", path, map[string]any{"body": "cookie admin fixes"}, f.sessionToken)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("cookie admin on null-user_id comment: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	// Cookie admin — no admin bypass → 403.
+	rr = doRequestWithCookie(f.srv, "PATCH", path, map[string]any{"body": "cookie admin tries"}, f.sessionToken)
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("cookie admin on null-user_id comment: expected 403, got %d: %s", rr.Code, rr.Body.String())
 	}
 }

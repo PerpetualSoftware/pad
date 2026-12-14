@@ -29,9 +29,10 @@
 	interface Props {
 		username: string;
 		wsSlug: string;
+		readOnly?: boolean;
 	}
 
-	let { username, wsSlug }: Props = $props();
+	let { username, wsSlug, readOnly = false }: Props = $props();
 
 	let sessionUserId = $derived(authStore.userId);
 	const key = $derived(`${sessionUserId}\n${wsSlug}`);
@@ -188,14 +189,16 @@
 	<section class="catch-up" data-testid="catch-up-card" aria-labelledby="catch-up-heading">
 		<header class="catch-up-header">
 			<h2 id="catch-up-heading" class="catch-up-title">{heading}</h2>
-			<button
-				class="mark-caught-up"
-				data-testid="catch-up-mark"
-				disabled={marking}
-				onclick={markCaughtUp}
-			>
-				{marking ? 'Marking…' : 'Mark caught up'}
-			</button>
+			{#if !readOnly}
+				<button
+					class="mark-caught-up"
+					data-testid="catch-up-mark"
+					disabled={marking}
+					onclick={markCaughtUp}
+				>
+					{marking ? 'Marking…' : 'Mark caught up'}
+				</button>
+			{/if}
 		</header>
 		{#if markError}
 			<p class="mark-error" role="alert">Couldn't mark this workspace caught up. Try again.</p>

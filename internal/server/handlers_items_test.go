@@ -2425,7 +2425,8 @@ func TestListItems_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 		t.Fatalf("bearer admin items should be scoped to 1 visible-collection item, got %d: %+v", len(bearerItems), bearerItems)
 	}
 
-	// Cookie path — unrestricted (the pre-existing web UI admin affordance).
+	// Cookie path — also scoped to the restricted member's visible collection
+	// (membership wins; no platform-admin bypass).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", 24*time.Hour)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
@@ -2436,8 +2437,8 @@ func TestListItems_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 	}
 	var cookieItems []models.Item
 	parseJSON(t, rr, &cookieItems)
-	if len(cookieItems) != 2 {
-		t.Fatalf("cookie admin items should be unrestricted (2 items), got %d: %+v", len(cookieItems), cookieItems)
+	if len(cookieItems) != 1 || cookieItems[0].CollectionSlug != "visible" {
+		t.Fatalf("cookie admin items should be scoped to 1 visible-collection item, got %d: %+v", len(cookieItems), cookieItems)
 	}
 }
 
@@ -2510,16 +2511,15 @@ func TestCreateItem_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 		t.Fatalf("bearer admin create in visible collection: expected 201, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — unrestricted, can create in the hidden collection too
-	// (the pre-existing web UI admin affordance).
+	// Cookie admin — also scoped to their membership (cannot create in hidden).
 	sessTok, err := srv.store.CreateSession(admin.ID, "web-test", "192.0.2.1", "", 24*time.Hour)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
 	rr = doRequestWithCookie(srv, "POST", "/api/v1/workspaces/"+ws.Slug+"/collections/hidden/items",
-		map[string]interface{}{"title": "Cookie admin can create here", "fields": `{"status":"open"}`}, sessTok)
-	if rr.Code != http.StatusCreated {
-		t.Fatalf("cookie admin create in hidden collection: expected 201, got %d: %s", rr.Code, rr.Body.String())
+		map[string]interface{}{"title": "Should be blocked", "fields": `{"status":"open"}`}, sessTok)
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cookie admin create in hidden collection: expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
 
@@ -2646,11 +2646,10 @@ func TestGetItem_AdminBearer_RestrictedMemberBlockedOnHiddenCollection(t *testin
 		t.Fatalf("bearer admin GET visible item: expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — unrestricted, sees both (the pre-existing web UI
-	// admin affordance).
+	// Cookie admin — also scoped to their restricted membership.
 	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.hiddenItem.Slug, nil, f.sessionToken)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("cookie admin GET hidden item: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cookie admin GET hidden item: expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
 	rr = doRequestWithCookie(f.srv, "GET", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.visibleItem.Slug, nil, f.sessionToken)
 	if rr.Code != http.StatusOK {
@@ -2681,11 +2680,11 @@ func TestUpdateItem_AdminBearer_RestrictedMemberBlockedOnHiddenCollection(t *tes
 		t.Fatalf("bearer admin PATCH visible item: expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — unrestricted, can PATCH the hidden item too.
+	// Cookie admin — also scoped to their restricted membership (404 on hidden).
 	rr = doRequestWithCookie(f.srv, "PATCH", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.hiddenItem.Slug,
 		map[string]interface{}{"title": "Cookie renamed"}, f.sessionToken)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("cookie admin PATCH hidden item: expected 200, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cookie admin PATCH hidden item: expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
 
@@ -2700,9 +2699,9 @@ func TestDeleteItem_AdminBearer_RestrictedMemberBlockedOnHiddenCollection(t *tes
 		t.Fatalf("bearer admin DELETE hidden item: expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
 
-	// Cookie admin — unrestricted, can delete the hidden item.
+	// Cookie admin — also scoped to their restricted membership (404 on hidden).
 	rr = doRequestWithCookie(f.srv, "DELETE", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.hiddenItem.Slug, nil, f.sessionToken)
-	if rr.Code != http.StatusNoContent {
-		t.Fatalf("cookie admin DELETE hidden item: expected 204, got %d: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("cookie admin DELETE hidden item: expected 404, got %d: %s", rr.Code, rr.Body.String())
 	}
 }

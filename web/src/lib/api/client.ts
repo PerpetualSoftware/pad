@@ -101,6 +101,10 @@ import type {
 	CollectionGrant,
 	ItemGrant,
 	WorkspaceMembership,
+	SupportAccessCreateInput,
+	SupportAccessGrant,
+	SupportAccessWorkspaceResponse,
+	AdminOpenSupportGrantsResponse,
 	WorkspaceTabsResponse,
 	WorkspaceGroup,
 	WorkspaceGroupsResponse,
@@ -1491,12 +1495,11 @@ export interface AuthSession {
 	// Absent on older servers and default false on fresh instances — treat
 	// absent as false.
 	webmcp_enabled?: boolean;
-	// email_verified is false ONLY for a Pad Cloud self-serve signup that
-	// hasn't confirmed its email yet (PLAN-1933 DR-3). OAuth / invited /
-	// admin-created / pre-existing accounts are verified, and self-hosted
-	// instances never emit an unverified user. Absent on older servers —
-	// authStore.emailVerified treats absent as TRUE so the verification
-	// banner never shows on self-host or before the field lands.
+	// recent_items_sync gates server-side /me/recent-items syncing.
+	// Absent on older servers — treat absent as false.
+	recent_items_sync?: boolean;
+	// Cloud accounts can start unverified, including admin-created accounts.
+	// Older servers omit email_verified.
 	user?: { id: string; email: string; username: string; name: string; role: string; plan?: string; email_verified?: boolean; timezone?: string | null; chat_enabled?: boolean; touch_edit_button?: boolean; day_start?: string | null };
 }
 
@@ -1738,6 +1741,21 @@ export const api = {
 		// Used by the workspace store's permission helpers (PLAN-1100).
 		me: (slug: string) =>
 			request<WorkspaceMembership>(`/workspaces/${slug}/me`),
+
+		// Owner-managed support access grants for this workspace (browser cookie session only).
+		supportAccess: {
+			get: (slug: string) =>
+				request<SupportAccessWorkspaceResponse>(`/workspaces/${encodeURIComponent(slug)}/support-access`),
+			create: (slug: string, data: SupportAccessCreateInput = {}) =>
+				request<SupportAccessGrant>(`/workspaces/${encodeURIComponent(slug)}/support-access`, {
+					method: 'POST',
+					body: JSON.stringify(data)
+				}),
+			stop: (slug: string) =>
+				request<void>(`/workspaces/${encodeURIComponent(slug)}/support-access`, {
+					method: 'DELETE'
+				})
+		},
 
 		update: (slug: string, data: WorkspaceUpdate) =>
 			request<Workspace>(`/workspaces/${slug}`, {
@@ -4258,17 +4276,15 @@ export const api = {
 		// Cloud-mode only (returns 404 in self-host).
 		getBillingStats: () =>
 			request<AdminBillingStats>('/admin/billing-stats'),
-		/**
-		 * Force-verify a user's email address — the admin override for a
-		 * locked-out unverified account (PLAN-1933 DR-7 / TASK-1939).
-		 * Web-console only (no CLI, no MCP). Backs the "Mark email verified"
-		 * button in the admin user panel; the button is shown only when the
-		 * target user is unverified. Admin-only server-side (non-admin → 403).
-		 */
+		// Cloud sends a new verification link. Self-hosted servers verify directly.
 		verifyEmail: (userId: string) =>
 			request<{ ok: boolean; message: string }>(`/admin/users/${userId}/verify-email`, {
 				method: 'POST'
-			})
+			}),
+		// List all currently open, unexpired support access grants across workspaces
+		// (admin browser cookie session only).
+		listSupportAccess: () =>
+			request<AdminOpenSupportGrantsResponse>('/admin/support-access')
 	},
 
 	// ── Billing (user-facing Stripe Checkout / Portal) ────────────────────

@@ -65,10 +65,11 @@ func TestBUG1926_MeSummaryMirrorsTheAdminBypass(t *testing.T) {
 	}
 	path := "/api/v1/workspaces/" + ws.Slug + "/me"
 
-	// A browser session: the middleware grants the bypass, and /me says so.
+	// A browser session: membership wins — the admin is a restricted editor,
+	// so /me reports their actual membership with no admin bypass.
 	rr := doRequestWithCookie(srv, "GET", path, nil, session)
-	if m := read("cookie", rr.Code, rr.Body.Bytes()); m.CollectionAccess != "all" || m.Role != "owner" {
-		t.Errorf("admin browser session: %+v, want owner / all", m)
+	if m := read("cookie", rr.Code, rr.Body.Bytes()); m.CollectionAccess != "specific" || m.Role != "editor" {
+		t.Errorf("admin browser session: %+v, want editor / specific", m)
 	}
 
 	// A PAT and a CLI session (a bearer): no bypass, so the actual membership.

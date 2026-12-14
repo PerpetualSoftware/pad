@@ -322,7 +322,7 @@ func TestBUG3687_FeedBearerAdminIsScopedAndNotStarved(t *testing.T) {
 
 func TestBUG3687_UnscopedDashboardNotStarvedByRowsOfMissingItems(t *testing.T) {
 	t.Parallel()
-	// A cookie-session platform admin has no visibility scope,
+	// A full-access workspace owner has no visibility scope,
 	// so the exclusion of missing-item rows cannot ride on that scope.
 	bothBackends(t, func(t *testing.T, srv *Server) {
 		f := newBUG3687Fixture(t, srv)
@@ -332,6 +332,9 @@ func TestBUG3687_UnscopedDashboardNotStarvedByRowsOfMissingItems(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateUser admin: %v", err)
 		}
+		if err := srv.store.AddWorkspaceMember(f.ws.ID, admin.ID, "owner"); err != nil {
+			t.Fatalf("AddWorkspaceMember: %v", err)
+		}
 		seen := 0
 		for _, a := range f.dashboard(t, f.session(t, admin)) {
 			if a.ItemTitle == f.task.Title && a.Action == bug3687Action {
@@ -339,7 +342,7 @@ func TestBUG3687_UnscopedDashboardNotStarvedByRowsOfMissingItems(t *testing.T) {
 			}
 		}
 		if seen != 3 {
-			t.Errorf("cookie admin dashboard shows %d of the 3 seeded task rows under 40 newer rows of a missing item", seen)
+			t.Errorf("unscoped owner dashboard shows %d of the 3 seeded task rows under 40 newer rows of a missing item", seen)
 		}
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/PerpetualSoftware/pad/internal/email"
 	"github.com/PerpetualSoftware/pad/internal/models"
@@ -67,18 +68,29 @@ func (s *Server) handleAdminResendInvitation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	caller := currentUser(r)
-	inviterID := old.InvitedBy
-	if caller != nil {
-		inviterID = caller.ID
+	canGrant, err := s.store.InviterCanStillGrant(old.ID, old.WorkspaceID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if !canGrant {
+		writeError(w, http.StatusConflict, "inviter_cannot_grant",
+			"The person who sent this invitation can no longer invite people to this workspace. An owner needs to send a new one.")
+		return
 	}
 
-	// The revoke and the new invitation are one transaction that re-reads the
-	// workspace's liveness under its lock (BUG-3817): a refused create can no
-	// longer lose the original, and a workspace deleted since the check above
-	// gets no new code.
-	inv, err := s.store.ResendInvitationAdmin(invID, inviterID)
-	if writeAccountDisabledIf(w, err) {
+	// The revoke, new invitation (preserving original invited_by), and inviter
+	// authority check are one transaction that re-reads the workspace's
+	// liveness under its lock (BUG-3817): a refused create can no longer lose
+	// the original, and a workspace deleted since the check above gets no new
+	// code.
+	inv, err := s.store.ResendInvitationAdmin(invID)
+	// The inviter here is the original sender, not the caller: a disabled or
+	// deleted sender is one who can no longer invite, and must not read as
+	// "your account has been disabled" to the admin.
+	if errors.Is(err, store.ErrInviterScopeTooNarrow) || errors.Is(err, store.ErrUserDisabled) {
+		writeError(w, http.StatusConflict, "inviter_cannot_grant",
+			"The person who sent this invitation can no longer invite people to this workspace. An owner needs to send a new one.")
 		return
 	}
 	if errors.Is(err, store.ErrInvitationNotPending) {
@@ -111,10 +123,12 @@ func (s *Server) handleAdminResendInvitation(w http.ResponseWriter, r *http.Requ
 			return
 		}
 
-		inviterName := "An administrator"
+		inviterName := "Someone"
 		wsName := "a workspace"
-		if caller != nil {
-			inviterName = caller.Name
+		if inv.InvitedBy != "" {
+			if orig, uerr := s.store.GetUser(inv.InvitedBy); uerr == nil && orig != nil && strings.TrimSpace(orig.Name) != "" {
+				inviterName = orig.Name
+			}
 		}
 		if ws, err := s.store.GetWorkspaceByID(old.WorkspaceID); err == nil && ws != nil {
 			wsName = ws.Name

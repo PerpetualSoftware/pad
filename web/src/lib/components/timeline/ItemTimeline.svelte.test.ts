@@ -688,3 +688,20 @@ describe('ItemTimeline — viewer toolbar (TASK-2474)', () => {
 		expect(toolLabels()).toContain('Download');
 	});
 });
+
+it('does not let an admin edit another author’s comment', async () => {
+	const { authStore } = await import('$lib/stores/auth.svelte');
+	const user = authStore.user!;
+	const role = user.role;
+	user.role = 'admin';
+	try {
+		canEditMock.mockReturnValue(true);
+		timelineListMock.mockResolvedValue({ entries: [entry({ ...comment('Someone else'), user_id: 'other' })], has_more: false });
+		render();
+		await settle();
+		expect(host).toHaveTextContent('Someone else');
+		expect(host.querySelector('[title="Edit comment"]')).toBeNull();
+	} finally {
+		user.role = role;
+	}
+});
