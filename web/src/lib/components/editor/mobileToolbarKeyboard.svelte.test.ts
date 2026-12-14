@@ -41,7 +41,10 @@ const { page } = await import('$app/state');
 
 class VisualViewportStub extends EventTarget {
 	height = 775;
+	width = 390;
 	offsetTop = 0;
+	pageTop = 0;
+	pageLeft = 0;
 }
 
 let target: HTMLElement;
@@ -103,6 +106,16 @@ describe('mobile toolbar keyboard visibility (BUG-4461)', () => {
 		const toolbar = showEditor(775, 463, false);
 		expect(toolbar).toBeInTheDocument();
 		expect(toolbar!.style.bottom).toBe('312px');
+	});
+
+	it('places the toolbar on the keyboard where offsetTop repeats the page scroll (iOS)', () => {
+		// Read on iOS 27 with the keyboard up and the window scrolled by 301.
+		vi.stubGlobal('scrollY', 301);
+		visualViewport.offsetTop = 301;
+		visualViewport.pageTop = 301;
+		const toolbar = showEditor(459, 364, true);
+		expect(toolbar).toBeInTheDocument();
+		expect(toolbar!.style.bottom).toBe('95px');
 	});
 
 	it('hides the toolbar when the editor is not focused', () => {
