@@ -1702,6 +1702,7 @@ A body write with neither prints a warning, and a future release refuses it
 			warnContentPendingFlush(updated)
 			warnUnguardedContentWrite(&input)
 			warnUnroutedAsk(updated)
+			warnReminderPaused(updated)
 
 			if formatFlag == "json" {
 				return cli.PrintJSON(cli.NativeItem(updated))
@@ -4800,6 +4801,15 @@ func warnUnroutedAsk(item *models.Item) {
 		return
 	}
 	fmt.Fprintln(os.Stderr, "warning: this item is an ask that reaches no person: @mention someone, or assign a person while it waits")
+}
+
+// warnReminderPaused prints one line to STDERR when closing the item paused an
+// unfired reminder (warnings.reminder_paused).
+func warnReminderPaused(item *models.Item) {
+	if item == nil || item.Warnings == nil || item.Warnings.ReminderPaused == "" {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "warning: closing this item paused its reminder for %s; it will not fire unless the item is reopened\n", item.Warnings.ReminderPaused)
 }
 
 // warnContentStale prints one line to STDERR when a READ served a body the server
