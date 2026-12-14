@@ -6,7 +6,13 @@ import { createKeyedSingleFlight } from './singleFlight';
 // import this module, so this direction adds no cycle.
 import { authStore } from './auth.svelte';
 import { localIndex } from './localIndex.svelte';
-import { beginMembership, finishMembership, pendingMembership, type MembershipAnswer } from './workspacePersistence';
+import {
+	beginMembership,
+	finishMembership,
+	onSupportViewSignal,
+	pendingMembership,
+	type MembershipAnswer,
+} from './workspacePersistence';
 import { untrack } from 'svelte';
 
 let workspaces = $state<Workspace[]>([]);
@@ -49,6 +55,10 @@ let loading = $state(false);
 // orderings that shapes.
 let membershipSeq = 0;
 let membershipRefreshSeq = 0;
+// The newest question whose answer was published. An older answer that arrives
+// after it is stale. One that arrives while the newer question is still open is
+// published, because the newer one may error and then nothing else would.
+let settledRefreshSeq = 0;
 
 // The last membership ANSWER settled, per user and workspace slug — for the
 // life of the PAGE, which outlives a sign-out, so the same user returning after
@@ -183,15 +193,17 @@ function persistenceAnswer(
  */
 function settleIfCurrent(
 	seq: number,
+	refreshSeq: number,
 	userId: string,
 	slug: string,
 	m: WorkspaceMembership | null,
 	token: number,
 	err?: unknown,
 ) {
-	if (seq !== membershipSeq) {
-		// Another workspace is open now, but rows of this one may still be
-		// waiting for the answer before they are saved.
+	if (seq !== membershipSeq || refreshSeq < settledRefreshSeq) {
+		// Another workspace is open now, or a newer question was answered, but
+		// rows of this workspace may still be waiting for the answer before
+		// they are saved.
 		finishMembership(slug, token, userId === currentUserId() ? persistenceAnswer(userId, slug, m, err) : 'unknown');
 		return;
 	}
@@ -205,8 +217,10 @@ function settleIfCurrent(
 		return;
 	}
 	if (m?.support_view) localIndex.startSupportView(slug, userId, m.support_view.expires_at);
-	else if (m && pendingMembership(slug)) localIndex.leaveSupportView(slug);
+	// Only the newest answer may end a support view.
+	else if (m && refreshSeq === membershipRefreshSeq && pendingMembership(slug)) localIndex.leaveSupportView(slug);
 	finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
+	settledRefreshSeq = refreshSeq;
 	settleMembership(userId, slug, m);
 }
 
@@ -567,6 +581,7 @@ export const workspaceStore = {
 			return callUser === currentUserId() ? resolved : undefined;
 		}
 		current = resolved;
+		const refreshSeq = ++membershipRefreshSeq;
 
 		// Fetch the current user's membership context. If the workspace
 		// doesn't resolve (404) or membership fetch fails (403), leave the
@@ -574,15 +589,15 @@ export const workspaceStore = {
 		if (resolved) {
 			try {
 				const m = await api.workspaces.me(slug);
-				settleIfCurrent(seq, callUser, slug, m, token);
+				settleIfCurrent(seq, refreshSeq, callUser, slug, m, token);
 			} catch (err) {
 				// A 403 or a removed member is an ANSWER, not a pending state.
-				settleIfCurrent(seq, callUser, slug, null, token, err);
+				settleIfCurrent(seq, refreshSeq, callUser, slug, null, token, err);
 			}
 		} else {
 			// The workspace itself did not resolve (404, or no access): also an
 			// answer, and the same one.
-			settleIfCurrent(seq, callUser, slug, null, token, resolveError);
+			settleIfCurrent(seq, refreshSeq, callUser, slug, null, token, resolveError);
 		}
 		if (callUser === currentUserId()) return resolved;
 	},
@@ -610,7 +625,7 @@ export const workspaceStore = {
 				finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, m) : 'unknown');
 				return;
 			}
-			settleIfCurrent(seq, callUser, slug, m, token);
+			settleIfCurrent(seq, refreshSeq, callUser, slug, m, token);
 		} catch (err) {
 			finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, null, err) : 'unknown');
 			// Best-effort refresh on an out-of-band hint: keep the existing
@@ -703,7 +718,7 @@ export const workspaceStore = {
 		if (!workspaces.some((w) => w.id === ws.id)) workspaces = [...workspaces, ws];
 		if (membershipSeq !== entrySeq) return ws;
 		const seq = ++membershipSeq;
-		membershipRefreshSeq++;
+		const refreshSeq = ++membershipRefreshSeq;
 		currentMembership = null;
 		membershipKnown = false;
 		current = ws;
@@ -711,9 +726,9 @@ export const workspaceStore = {
 		// New workspace — refresh membership for the just-created context.
 		try {
 			const m = await api.workspaces.me(ws.slug);
-			settleIfCurrent(seq, callUser, ws.slug, m, token);
+			settleIfCurrent(seq, refreshSeq, callUser, ws.slug, m, token);
 		} catch (err) {
-			settleIfCurrent(seq, callUser, ws.slug, null, token, err);
+			settleIfCurrent(seq, refreshSeq, callUser, ws.slug, null, token, err);
 		}
 
 		// SECOND identity check, for the `/me` phase. The check
@@ -782,4 +797,10 @@ authStore.onIdentityChange(() => {
 	// defect in the store BUG-2991 fixed, and leaving the identical one line
 	// away would be knowing about it and not saying so.
 	loadAllFlight.invalidate();
+});
+
+onSupportViewSignal((ws) => {
+	if (current?.slug === ws) {
+		void workspaceStore.refreshCurrentMembership();
+	}
 });

@@ -157,6 +157,16 @@ function createAccessStream() {
 			}
 			return;
 		}
+		// An admin may still get in through support access. A tab that polls has
+		// no workspace stream to say so, so ask about membership again.
+		if (
+			hint.change === 'lost' &&
+			authStore.user?.role === 'admin' &&
+			hint.workspace_id &&
+			workspaceStore.current?.id === hint.workspace_id
+		) {
+			void workspaceStore.refreshCurrentMembership();
+		}
 		void refetch(hint.change && GONE_CHANGES.has(hint.change) ? hint : undefined);
 	}
 

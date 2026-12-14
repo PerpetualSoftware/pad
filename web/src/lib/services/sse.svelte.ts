@@ -1,5 +1,6 @@
 import { authStore } from '$lib/stores/auth.svelte';
 import { localIndex } from '$lib/stores/localIndex.svelte';
+import { notifySupportViewSignal } from '$lib/stores/workspacePersistence';
 import { SvelteSet } from 'svelte/reactivity';
 import { probeRefusal, reconnectDelayMs, type RefusalScope } from './sseReconnect';
 import { syncRequiredSpreadDelayMs } from './syncSpread';
@@ -136,6 +137,7 @@ type BCEnvelope =
 	// other direction is the same shape: an older leader sends no flag, and a
 	// newer peer answers at once.
 	| { type: 'sync_required'; spread?: true }
+	| { type: 'support_view'; expires_at: string }
 	// `scope` comes with `unauthorized` only. Absent (an older leader) reads as
 	// `session`, which removes nothing from an ordinary admin's cache.
 	| { type: 'status'; status: SSEStatus; scope?: RefusalScope }
@@ -153,6 +155,15 @@ function unauthorizedScope(e: Event): RefusalScope {
 		return JSON.parse((e as MessageEvent).data)?.scope === 'workspace' ? 'workspace' : 'session';
 	} catch {
 		return 'session';
+	}
+}
+
+function supportViewExpiry(e: Event): string {
+	try {
+		const value = JSON.parse((e as MessageEvent).data)?.expires_at;
+		return typeof value === 'string' ? value : '';
+	} catch {
+		return '';
 	}
 }
 
@@ -365,6 +376,15 @@ function createSSEService() {
 		if (scope === 'workspace' || localIndex.inSupportView(ws)) localIndex.markUnreachable(ws, authStore.userId);
 	}
 
+	function handleSupportView(ws: string, expiresAt: string) {
+		if (authStore.user?.role !== 'admin') return;
+		if (localIndex.inSupportView(ws)) return;
+		if (typeof expiresAt === 'string' && Number.isFinite(Date.parse(expiresAt))) {
+			localIndex.startSupportView(ws, authStore.userId, expiresAt);
+		}
+		notifySupportViewSignal(ws);
+	}
+
 	function openBroadcastChannel(workspaceSlug: string) {
 		if (typeof BroadcastChannel === 'undefined') return;
 		// BroadcastChannel is only safe when paired with leader
@@ -389,6 +409,8 @@ function createSSEService() {
 			} else if (env.type === 'sync_required') {
 				if (env.spread === true) scheduleSpreadSync();
 				else dispatchSyncRequired();
+			} else if (env.type === 'support_view') {
+				handleSupportView(workspaceSlug, env.expires_at);
 			} else if (env.type === 'status') {
 				// Mirror the leader's connection status so peer-tab UI
 				// indicators don't show "disconnected" while the
@@ -633,6 +655,14 @@ function createSSEService() {
 			// versa. Whichever fires first claims the pending sync.
 			claimPendingSync();
 			recheckSupport();
+		});
+
+		source.addEventListener('support_view', (e) => {
+			if (source !== eventSource) return;
+			touch();
+			const expiresAt = supportViewExpiry(e);
+			handleSupportView(workspaceSlug, expiresAt);
+			broadcast({ type: 'support_view', expires_at: expiresAt });
 		});
 
 		// Handle sync_required: server's replay buffer couldn't cover the gap.

@@ -10,6 +10,7 @@ const h = vi.hoisted(() => {
 	const state = {
 		epoch: 0,
 		authenticated: true,
+		user: { role: 'member' } as { role: string } | null,
 		identityListeners: [] as Array<(prev: string) => void>,
 		tabs: [] as Tab[],
 		// What the NEXT tabsStore.load() will commit.
@@ -46,6 +47,7 @@ vi.mock('$app/state', () => ({ page: { get params() { return h.state.params; } }
 vi.mock('$lib/stores/auth.svelte', () => ({
 	authStore: {
 		get authenticated() { return h.state.authenticated; },
+		get user() { return h.state.user; },
 		identityFence() {
 			const at = h.state.epoch;
 			return () => h.state.epoch === at;
@@ -134,6 +136,7 @@ beforeEach(() => {
 	Object.assign(h.state, {
 		epoch: 0,
 		authenticated: true,
+		user: { role: 'member' },
 		identityListeners: [],
 		tabs: [tab('a'), tab('b'), tab('c')],
 		nextTabs: null,
@@ -421,6 +424,41 @@ describe('accessStream (TASK-3275)', () => {
 		expect(h.load).not.toHaveBeenCalled();
 		expect(h.loadAll).not.toHaveBeenCalled();
 		expect(h.goto).not.toHaveBeenCalled();
+	});
+
+	it('refreshes current membership on a lost hint for the current workspace when signed in as an admin', async () => {
+		h.state.user = { role: 'admin' };
+		const s = await freshStream();
+		s.start();
+		sources[0].fire('notification', hint('lost', 'ws-b'));
+		await flush();
+		expect(h.refreshCurrentMembership).toHaveBeenCalledTimes(1);
+		expect(h.load).toHaveBeenCalledTimes(1);
+		expect(h.loadAll).toHaveBeenCalledTimes(1);
+		expect(h.getWs).toHaveBeenCalledWith('b');
+		expect(h.goto).not.toHaveBeenCalled();
+	});
+
+	it('does not refresh current membership on a lost hint for another workspace as an admin', async () => {
+		h.state.user = { role: 'admin' };
+		const s = await freshStream();
+		s.start();
+		sources[0].fire('notification', hint('lost', 'ws-a'));
+		await flush();
+		expect(h.refreshCurrentMembership).not.toHaveBeenCalled();
+		expect(h.load).toHaveBeenCalledTimes(1);
+		expect(h.loadAll).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not refresh current membership on a lost hint for a non-admin', async () => {
+		h.state.user = { role: 'member' };
+		const s = await freshStream();
+		s.start();
+		sources[0].fire('notification', hint('lost', 'ws-b'));
+		await flush();
+		expect(h.refreshCurrentMembership).not.toHaveBeenCalled();
+		expect(h.load).toHaveBeenCalledTimes(1);
+		expect(h.loadAll).toHaveBeenCalledTimes(1);
 	});
 });
 
