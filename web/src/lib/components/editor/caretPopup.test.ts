@@ -37,6 +37,42 @@ describe('placePopup', () => {
 		expect(p.top).toBe(124);
 		expect(p.maxHeight).toBe(380 - 8 - 124);
 	});
+
+	it('opens above a low caret inside a shorter area with bottom counted from layout height', () => {
+		const p = placePopup(
+			{ left: 100, top: 400, bottom: 420 },
+			menu,
+			{ width: 390, height: 444, top: 0 },
+			839,
+		);
+		expect(p.top).toBeUndefined();
+		expect(p.bottom).toBe(839 - (400 - 4));
+		expect(p.maxHeight).toBe(400 - 4 - 8);
+	});
+
+	it('caps maxHeight to the room inside the usable area', () => {
+		// Opening below in a shorter area.
+		const below = placePopup(
+			{ left: 20, top: 130, bottom: 150 },
+			menu,
+			{ width: 390, height: 444, top: 0 },
+			839,
+		);
+		expect(below.top).toBe(154);
+		expect(below.bottom).toBeUndefined();
+		expect(below.maxHeight).toBe(444 - 8 - 154);
+
+		// Opening above in an area whose top edge is below 0.
+		const above = placePopup(
+			{ left: 20, top: 200, bottom: 220 },
+			menu,
+			{ width: 390, height: 300, top: 50 },
+			839,
+		);
+		expect(above.top).toBeUndefined();
+		expect(above.bottom).toBe(839 - (200 - 4));
+		expect(above.maxHeight).toBe(200 - 4 - (50 + 8));
+	});
 });
 
 describe('atCaret', () => {
@@ -101,5 +137,54 @@ describe('atCaret', () => {
 
 		expect(el.style.top).toBe('210px');
 		expect(el.style.bottom).toBe('');
+	});
+
+	it('opens above the caret and stays above the toolbar limit when a keyboard overlays the page', () => {
+		vi.stubGlobal('innerWidth', 390);
+		vi.stubGlobal('innerHeight', 839);
+		vi.stubGlobal('scrollY', 0);
+		vi.stubGlobal('scrollX', 0);
+		vi.stubGlobal('visualViewport', {
+			width: 390,
+			height: 489,
+			offsetTop: 0,
+			pageTop: 0,
+			pageLeft: 0,
+		});
+
+		const style = document.body.appendChild(document.createElement('style'));
+		style.textContent = '.popup-capped { max-height: 320px; }';
+		const el = makePopupNode(320, 220);
+		el.className = 'popup-capped';
+
+		atCaret(el, { left: 100, top: 400, bottom: 420, limit: 444 });
+
+		expect(el.style.top).toBe('');
+		expect(el.style.bottom).toBe(`${839 - 396}px`);
+		const bottomEdge = 839 - parseFloat(el.style.bottom);
+		expect(bottomEdge).toBe(396);
+		expect(bottomEdge).toBeLessThan(444);
+	});
+
+	it('uses caret.limit when it is stricter than visualViewport.height', () => {
+		vi.stubGlobal('innerWidth', 390);
+		vi.stubGlobal('innerHeight', 839);
+		vi.stubGlobal('scrollY', 0);
+		vi.stubGlobal('scrollX', 0);
+		vi.stubGlobal('visualViewport', {
+			width: 390,
+			height: 489,
+			offsetTop: 0,
+			pageTop: 0,
+			pageLeft: 0,
+		});
+
+		// Without limit, 489 - 8 - 424 = 57px fits a 50px popup below.
+		// With limit = 444, only 12px remain below, so it flips above.
+		const el = makePopupNode(50, 220);
+		atCaret(el, { left: 100, top: 400, bottom: 420, limit: 444 });
+
+		expect(el.style.top).toBe('');
+		expect(el.style.bottom).toBe(`${839 - 396}px`);
 	});
 });

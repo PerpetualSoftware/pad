@@ -12,12 +12,14 @@
 // list that shrinks as the user filters stays attached to the caret instead of
 // leaving a gap.
 
-import { fixedTop } from './visibleArea';
+import { fixedTop, visibleArea } from './visibleArea';
 
 export interface CaretRect {
 	left: number;
 	top: number;
 	bottom: number;
+	/** Client y the popup must stay above (for example, a toolbar above the keyboard). */
+	limit?: number;
 }
 
 export interface PopupPlacement {
@@ -36,15 +38,18 @@ const MARGIN = 8;
 export function placePopup(
 	caret: CaretRect,
 	size: { width: number; height: number },
-	viewport: { width: number; height: number }
+	viewport: { width: number; height: number; top?: number },
+	layoutHeight = (viewport.top ?? 0) + viewport.height
 ): PopupPlacement {
-	const below = viewport.height - MARGIN - (caret.bottom + GAP);
-	const above = caret.top - GAP - MARGIN;
+	const top = viewport.top ?? 0;
+	const bottom = top + viewport.height;
+	const below = bottom - MARGIN - (caret.bottom + GAP);
+	const above = caret.top - GAP - (top + MARGIN);
 	const left = Math.max(MARGIN, Math.min(caret.left, viewport.width - MARGIN - size.width));
 	if (size.height <= below || below >= above) {
 		return { left, top: caret.bottom + GAP, maxHeight: Math.max(0, below) };
 	}
-	return { left, bottom: viewport.height - (caret.top - GAP), maxHeight: Math.max(0, above) };
+	return { left, bottom: layoutHeight - (caret.top - GAP), maxHeight: Math.max(0, above) };
 }
 
 /**
@@ -60,7 +65,17 @@ export function atCaret(node: HTMLElement, caret: CaretRect) {
 		node.style.maxHeight = '';
 		const cap = parseFloat(getComputedStyle(node).maxHeight);
 		const height = Number.isFinite(cap) ? cap : node.offsetHeight;
-		const p = placePopup(c, { width: node.offsetWidth, height }, { width: window.innerWidth, height: window.innerHeight });
+		const area = visibleArea();
+		const areaTop = Math.max(0, area?.top ?? 0);
+		let areaBottom = window.innerHeight;
+		if (area) areaBottom = Math.min(areaBottom, area.bottom);
+		if (c.limit !== undefined) areaBottom = Math.min(areaBottom, c.limit);
+		const p = placePopup(
+			c,
+			{ width: node.offsetWidth, height },
+			{ width: window.innerWidth, height: areaBottom - areaTop, top: areaTop },
+			window.innerHeight
+		);
 		node.style.left = `${p.left}px`;
 		if (p.top !== undefined) node.style.top = `${fixedTop(p.top)}px`;
 		if (p.bottom !== undefined) node.style.bottom = `${p.bottom}px`;

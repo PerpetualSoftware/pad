@@ -811,6 +811,10 @@
 	// True when the toolbar's + opened the menu: no `/` was typed, so the
 	// query is everything typed after `slashStartPos` (TASK-2218).
 	let slashFromToolbar = false;
+	const PENDING_OPEN_TIMEOUT_MS = 1000;
+	let slashPending = false;
+	let slashPendingTimer: ReturnType<typeof setTimeout> | undefined;
+	let slashPendingDefer: ReturnType<typeof setTimeout> | undefined;
 
 	// "Insert from URL" modal — opened by the importUrl slash command
 	// (and any future toolbar entry). The modal owns its own working
@@ -824,6 +828,9 @@
 	let linkCaret = $state<CaretRect>({ left: 0, top: 0, bottom: 0 });
 	let linkIdx = $state(0);
 	let linkStartPos = -1;
+	let linkPending = false;
+	let linkPendingTimer: ReturnType<typeof setTimeout> | undefined;
+	let linkPendingDefer: ReturnType<typeof setTimeout> | undefined;
 
 	function getFilteredSlash() {
 		if (!slashQuery) return SLASH_ITEMS;
@@ -898,7 +905,46 @@
 		closeSlash();
 	}
 
+	type DocSelectionState = {
+		selection: { from: number };
+		doc: { textBetween: (a: number, b: number, sep: string) => string };
+	};
+
+	function clearPendingSlash() {
+		slashPending = false;
+		clearTimeout(slashPendingTimer);
+		slashPendingTimer = undefined;
+		clearTimeout(slashPendingDefer);
+		slashPendingDefer = undefined;
+	}
+
+	function dropPendingSlash() {
+		if (!slashPending) return;
+		clearPendingSlash();
+		slashStartPos = -1;
+	}
+
+	function clearPendingLink() {
+		linkPending = false;
+		clearTimeout(linkPendingTimer);
+		linkPendingTimer = undefined;
+		clearTimeout(linkPendingDefer);
+		linkPendingDefer = undefined;
+	}
+
+	function dropPendingLink() {
+		if (!linkPending) return;
+		clearPendingLink();
+		linkStartPos = -1;
+	}
+
+	function withPopupLimit(rect: CaretRect): CaretRect {
+		if (!mobileToolbarEl) return rect;
+		return { ...rect, limit: visibleBottom() - mobileToolbarEl.offsetHeight };
+	}
+
 	function closeSlash() {
+		clearPendingSlash();
 		slashOpen = false;
 		slashQuery = '';
 		slashStartPos = -1;
@@ -916,34 +962,75 @@
 		}
 	}
 
-	// Open the [[ picker for a `[[` that starts at `start` (TASK-2218).
-	// Deferred a tick so the caret rect is read after the keystroke lands.
+	// Resolve a pending slash open once the character reaches the document.
+	function resolvePendingSlash(state: DocSelectionState) {
+		if (!slashPending) return;
+		if (!editor || editor.isDestroyed || !editor.isEditable || slashStartPos < 0) {
+			dropPendingSlash();
+			return;
+		}
+		const curPos = state.selection.from;
+		if (curPos <= slashStartPos) return;
+		const text = state.doc.textBetween(slashStartPos, curPos, '');
+		if (!text.startsWith('/')) {
+			dropPendingSlash();
+			return;
+		}
+		clearPendingSlash();
+		const rect = caretRect(curPos);
+		if (!rect) {
+			slashStartPos = -1;
+			return;
+		}
+		slashCaret = withPopupLimit(rect);
+		slashOpen = true;
+		syncSlashQuery(state);
+	}
+
+	// Arm a pending [[ picker open for a `[[` starting at `start`. Resolves once
+	// the second `[` reaches the document (or on the next tick when already inserted).
 	function openLinkPicker(start: number) {
+		clearPendingLink();
 		linkStartPos = start;
 		linkQuery = '';
 		linkIdx = 0;
-		setTimeout(() => {
-			if (!editor) return;
-			// Keys typed before this deferred open are part of the query
-			// (BUG-3547, the slash menu's twin), and the open is checked the
-			// way the update handler checks it: the caret is still after the
-			// `[[`, which is still there.
-			const from = editor.state.selection.from;
-			if (from <= linkStartPos) { closeLink(); return; }
-			const text = editor.state.doc.textBetween(linkStartPos, from, '');
-			if (!text.startsWith('[[')) { closeLink(); return; }
-			const rect = caretRect(from);
-			if (!rect) return;
-			linkQuery = text.slice(2);
-			linkCaret = rect;
-			linkOpen = true;
+		linkPending = true;
+		linkPendingTimer = setTimeout(dropPendingLink, PENDING_OPEN_TIMEOUT_MS);
+		linkPendingDefer = setTimeout(() => {
+			linkPendingDefer = undefined;
+			if (editor && !editor.isDestroyed) resolvePendingLink(editor.state);
 		}, 0);
+	}
+
+	function resolvePendingLink(state: DocSelectionState) {
+		if (!linkPending) return;
+		if (!editor || editor.isDestroyed || !editor.isEditable || linkStartPos < 0) {
+			dropPendingLink();
+			return;
+		}
+		const curPos = state.selection.from;
+		if (curPos <= linkStartPos + 1) return;
+		const text = state.doc.textBetween(linkStartPos, curPos, '');
+		if (!text.startsWith('[[')) {
+			dropPendingLink();
+			return;
+		}
+		clearPendingLink();
+		const rect = caretRect(curPos);
+		if (!rect) {
+			linkStartPos = -1;
+			return;
+		}
+		linkQuery = text.slice(2);
+		linkIdx = 0;
+		linkCaret = withPopupLimit(rect);
+		linkOpen = true;
 	}
 
 	// The slash query from the document: what is typed between the `/` and the
 	// caret (TASK-2218's rule, shared with the update handler below). Closes the
 	// menu when the caret has left the command or nothing matches.
-	function syncSlashQuery(state: { selection: { from: number }; doc: { textBetween: (a: number, b: number, sep: string) => string } }) {
+	function syncSlashQuery(state: DocSelectionState) {
 		if (!slashOpen || slashStartPos < 0 || slashFromToolbar) return;
 		const curPos = state.selection.from;
 		if (curPos <= slashStartPos) { closeSlash(); return; }
@@ -1018,6 +1105,7 @@
 	}
 
 	function closeLink() {
+		clearPendingLink();
 		linkOpen = false;
 		linkQuery = '';
 		linkStartPos = -1;
@@ -1315,6 +1403,8 @@
 						}
 						else { closeSlash(); }
 					}
+				} else if (slashPending) {
+					resolvePendingSlash(e.state);
 				}
 				if (linkOpen && linkStartPos >= 0) {
 					const curPos = e.state.selection.from;
@@ -1324,6 +1414,8 @@
 						if (text.startsWith('[[')) { linkQuery = text.slice(2); linkIdx = 0; }
 						else { closeLink(); }
 					}
+				} else if (linkPending) {
+					resolvePendingLink(e.state);
 				}
 			},
 			onTransaction: ({ transaction }) => {
@@ -1339,6 +1431,7 @@
 					// used to need both presses inside 300ms, which deliberate
 					// typing missed; the text before the caret is the only test.
 					if (event.key === '[' && !linkOpen && !slashOpen) {
+						if (!_view.editable) return false;
 						const { from, empty } = _view.state.selection;
 						const at = _view.state.selection.$from;
 						// Not in code: `[[1,2]]` in a fence or inline code is
@@ -1363,21 +1456,17 @@
 
 					// --- slash commands ---
 					if (event.key === '/' && !slashOpen) {
+						if (!_view.editable) return false;
+						clearPendingSlash();
 						slashStartPos = _view.state.selection.from;
 						slashQuery = '';
 						slashIdx = 0;
 						slashFromToolbar = false;
-						setTimeout(() => {
-							const rect = caretRect(_view.state.selection.from);
-							if (!rect) return;
-							slashCaret = rect;
-							slashOpen = true;
-							// The query is tracked only while the menu is open, and
-							// keys typed before this deferred open landed were missed:
-							// under load `/link` opened the UNFILTERED list and Enter
-							// ran its first entry (BUG-3547). Read what is already
-							// typed after the `/`, with the same no-match close.
-							syncSlashQuery(_view.state);
+						slashPending = true;
+						slashPendingTimer = setTimeout(dropPendingSlash, PENDING_OPEN_TIMEOUT_MS);
+						slashPendingDefer = setTimeout(() => {
+							slashPendingDefer = undefined;
+							if (editor && !editor.isDestroyed) resolvePendingSlash(editor.state);
 						}, 0);
 						return false;
 					}
@@ -1440,7 +1529,11 @@
 			lastVisibleBottom = visibleBottom();
 			editorFocused = true;
 		});
-		editor.on('blur', () => { editorFocused = false; });
+		editor.on('blur', () => {
+			editorFocused = false;
+			dropPendingSlash();
+			dropPendingLink();
+		});
 
 		// Prevent link navigation in edit mode — Tiptap's openOnClick:false
 		// doesn't fully prevent the browser default on all platforms (especially touch).
@@ -1514,6 +1607,8 @@
 	});
 
 	onDestroy(() => {
+		dropPendingSlash();
+		dropPendingLink();
 		caretReveal.release();
 		// Deliver a coalesced change BEFORE the editor goes: the host's
 		// teardown flush reads the text it was handed (TASK-2117), and
@@ -1602,6 +1697,8 @@
 	$effect(() => {
 		if (editable) return;
 		untrack(() => {
+			dropPendingSlash();
+			dropPendingLink();
 			slashOpen = false;
 			linkOpen = false;
 			importUrlModalOpen = false;
@@ -1695,13 +1792,14 @@
 	// what the user types next is the query.
 	function openSlashFromToolbar() {
 		if (!editor) return;
+		dropPendingSlash();
 		editor.chain().focus().run();
 		const from = editor.state.selection.from;
 		slashStartPos = from;
 		slashFromToolbar = true;
 		slashQuery = '';
 		slashIdx = 0;
-		slashCaret = caretRect(from) ?? { left: 16, top: 56, bottom: 56 };
+		slashCaret = withPopupLimit(caretRect(from) ?? { left: 16, top: 56, bottom: 56 });
 		slashOpen = true;
 	}
 
