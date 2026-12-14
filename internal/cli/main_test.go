@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 	"testing"
+	"time"
 )
 
 // pidnsHelperEnv switches the test binary into TestPIDNamespaceHelper's
@@ -19,6 +20,8 @@ const pidnsHelperEnv = "PAD_TEST_PIDNS_HELPER"
 // override the seam themselves. The bwrap helper keeps the real reader:
 // it exists to be in a foreign namespace.
 func TestMain(m *testing.M) {
+	// Fix the machine zone once before any goroutine can call time.Now.
+	time.Local = time.FixedZone("Machine", -12*3600)
 	if runtime.GOOS == "linux" && os.Getenv(pidnsHelperEnv) != "1" {
 		pidNamespaceFn = func() (uint64, error) { return initPIDNamespace, nil }
 	}
