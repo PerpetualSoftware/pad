@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
@@ -63,7 +62,7 @@ func TestTASK4412_MCPTransportParity(t *testing.T) {
 					return 200, linkPlan
 				}
 				h, get := recordingStub(reply)
-				root := tzCLIWithLocal(t, h, time.UTC)
+				root := tzCLI(t, h)
 				t.Setenv(padHelperEnv, "1")
 				bin, err := os.Executable()
 				if err != nil {
@@ -176,7 +175,7 @@ func TestTASK4412_ScheduleOwnedInputs(t *testing.T) {
 					}
 					return 200, `{}`
 				})
-				root := tzCLIWithLocal(t, h, time.UTC)
+				root := tzCLI(t, h)
 				t.Setenv(padHelperEnv, "1")
 				bin, err := os.Executable()
 				if err != nil {
@@ -256,7 +255,7 @@ func TestTASK4412_GraphBodyErrors(t *testing.T) {
 func TestTASK4412_NonCommitmentInvalidBody(t *testing.T) {
 	const body = `{"error":{"code":"invalid_body","message":"Invalid JSON body"}}`
 	h, calls := recordingStub(func(recordedCall) (int, string) { return 400, body })
-	tzCLIWithLocal(t, h, time.UTC)
+	tzCLI(t, h)
 	t.Setenv(padHelperEnv, "1")
 	bin, err := os.Executable()
 	if err != nil {

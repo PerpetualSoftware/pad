@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	"github.com/PerpetualSoftware/pad/internal/mcp"
@@ -21,7 +20,7 @@ import (
 // moved item with its warnings.
 func TestTASK5078_StdioItemMoveReturnsStructuredWarnings(t *testing.T) {
 	h, get := recordingStub(moveStub)
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	t.Setenv(padHelperEnv, "1")
 	bin, err := os.Executable()
 	if err != nil {

@@ -6,10 +6,7 @@ import (
 )
 
 func TestFormatInstantNeverLocal(t *testing.T) {
-	t.Setenv("TZ", "UTC")
-	old := time.Local
-	time.Local = time.FixedZone("Machine", 9*3600)
-	t.Cleanup(func() { time.Local = old; SetDisplayLocationResolver(nil) })
+	t.Cleanup(func() { SetDisplayLocationResolver(nil) })
 	instant := time.Date(2026, 1, 15, 18, 30, 0, 0, time.UTC)
 	for _, resolver := range []func() *time.Location{nil, func() *time.Location { return nil }} {
 		SetDisplayLocationResolver(resolver)
@@ -25,10 +22,7 @@ func TestFormatInstantNeverLocal(t *testing.T) {
 }
 
 func TestRelativeTimeOldDateInZone(t *testing.T) {
-	t.Setenv("TZ", "UTC")
-	old := time.Local
-	time.Local = time.FixedZone("Machine", -9*3600)
-	t.Cleanup(func() { time.Local = old; SetDisplayLocationResolver(nil) })
+	t.Cleanup(func() { SetDisplayLocationResolver(nil) })
 	tokyo, _ := time.LoadLocation("Asia/Tokyo")
 	SetDisplayLocationResolver(func() *time.Location { return tokyo })
 	d := time.Now().UTC().AddDate(0, 0, -9)

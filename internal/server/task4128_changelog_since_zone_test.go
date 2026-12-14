@@ -11,17 +11,12 @@ import (
 
 // The changelog's since is a calendar day, so it is the viewer's day, not the
 // process's. Kiritimati (UTC+14) and Pago_Pago (UTC-11) are 25 hours apart, so
-// their days always differ, and a process running UTC agrees with at most one.
+// their days always differ, and any single process zone agrees with at most one.
 //
-// Not parallel: it sets time.Local, which every goroutine reads through
-// time.Now. Top-level parallel tests start only after the serial ones finish,
-// and the zone is set before this test's server starts and restored after it
-// stops (cleanups run last-in first-out).
+// The test leaves time.Local untouched: comparing two viewers 25 hours apart
+// proves the server uses each viewer's zone without mutating process-global
+// state.
 func TestTASK4128_ChangelogSinceIsViewerDay(t *testing.T) {
-	old := time.Local
-	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = old })
-
 	srv := testServer(t)
 	kiri, kiriTok := tz4101User(t, srv, "tz4128k")
 	pago, pagoTok := tz4101User(t, srv, "tz4128p")

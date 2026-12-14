@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/mcp"
 )
@@ -16,6 +17,11 @@ import (
 const padHelperEnv = "PAD_TEST_BINARY_AS_CLI"
 
 func TestMain(m *testing.M) {
+	// Fix the machine zone once before any goroutine can call time.Now.
+	// 12 hours behind UTC is 26 hours from Kiritimati (UTC+14), so a command
+	// that used the machine day could never agree with that user's day.
+	// Nothing may assign time.Local later.
+	time.Local = time.FixedZone("Machine", -12*3600)
 	if os.Getenv(padHelperEnv) == "1" {
 		// Same shape as main(): the root command's own error printing and
 		// exit status, with the argv the dispatcher passed.

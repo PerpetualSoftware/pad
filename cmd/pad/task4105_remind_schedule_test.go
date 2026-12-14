@@ -20,12 +20,12 @@ func okReply(body string) func(recordedCall) (int, string) {
 }
 
 // runSched runs one CLI call against a stub in its own subtest, so each call's
-// server is closed before the next call sets the machine zone.
+// server is closed and its CLI flags are reset before the next call starts.
 func runSched(t *testing.T, reply func(recordedCall) (int, string), stdin string, args ...string) (out, stderr string, err error, calls []recordedCall) {
 	t.Helper()
 	t.Run("call", func(t *testing.T) {
 		h, get := recordingStub(reply)
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		root.SetIn(strings.NewReader(stdin))
 		out, stderr, err = tzRun(t, root, args...)
 		calls = get()
@@ -306,11 +306,11 @@ func TestRemindSubcommandsAreNestedLeaves(t *testing.T) {
 // building a fresh command tree redefines each flag and resets its value, so one
 // invocation never leaks into the next.
 func TestRemindScheduleFlagsDoNotLeakBetweenInvocations(t *testing.T) {
-	// Each invocation runs in its own subtest: tzCLIWithLocal sets the global
-	// time.Local and restores it on cleanup, so two in one function would race.
+	// Each invocation runs in its own subtest so its stub server closes and
+	// cleanup resets package-level flags before the next invocation starts.
 	t.Run("first sets --start", func(t *testing.T) {
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{}` })
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		if _, _, err := tzRun(t, root, "item", "remind", "TASK-5", "--start", "2026-11-09T09:00", "--every", "daily"); err != nil {
 			t.Fatal(err)
 		}
@@ -320,7 +320,7 @@ func TestRemindScheduleFlagsDoNotLeakBetweenInvocations(t *testing.T) {
 	})
 	t.Run("second gives only --every", func(t *testing.T) {
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{}` })
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		_, _, err := tzRun(t, root, "item", "remind", "TASK-5", "--every", "daily")
 		if err == nil || !strings.Contains(err.Error(), "--start") {
 			t.Fatalf("a second invocation with only --every = %v; want the --start requirement", err)

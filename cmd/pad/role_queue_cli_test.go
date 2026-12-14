@@ -399,8 +399,8 @@ func TestRoleParkUnparkAndClaimIgnorePark_RoundTrip(t *testing.T) {
 	st := storetest.NewSQLite(t)
 	srv := server.New(st)
 	// Registered before ts.Close, so it runs after it: Stop drains the
-	// server's async work (the activity touch reads time.Local), which would
-	// otherwise outlive this test and race a later test's time.Local write.
+	// server's async work (such as the activity touch), which would otherwise
+	// outlive this test and keep using the closed store.
 	t.Cleanup(srv.Stop)
 	ts := httptest.NewServer(srv)
 	t.Cleanup(ts.Close)

@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TASK-4237: `pad item remind agenda --stale` and the bootstrap's markdown agenda.
@@ -16,7 +15,7 @@ const staleBody = `{"tz":"America/New_York","stale":true,"entries":[
 
 func TestAgendaStaleRequestAndRender(t *testing.T) {
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, staleBody })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, stderr, err := tzRun(t, root, "item", "remind", "agenda", "--stale", "--from", "2026-10-01")
 	if err != nil || stderr != "" {
 		t.Fatalf("err=%v stderr=%q", err, stderr)
@@ -42,7 +41,7 @@ func TestAgendaStaleRequestAndRender(t *testing.T) {
 func TestAgendaStaleRefusesAWindow(t *testing.T) {
 	for _, args := range [][]string{{"--to", "2026-11-09"}, {"--days", "3"}} {
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, staleBody })
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		_, _, err := tzRun(t, root, append([]string{"item", "remind", "agenda", "--stale"}, args...)...)
 		if err == nil || !strings.Contains(err.Error(), "--stale takes no window") {
 			t.Errorf("%v: err = %v, want the window refusal", args, err)
@@ -55,7 +54,7 @@ func TestAgendaStaleRefusesAWindow(t *testing.T) {
 
 func TestAgendaStaleEmpty(t *testing.T) {
 	h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, `{"tz":"UTC","stale":true,"entries":[]}` })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, _, err := tzRun(t, root, "item", "remind", "agenda", "--stale")
 	if err != nil || !strings.Contains(out, "Nothing has been unresolved for more than 14 days.") {
 		t.Fatalf("err=%v out=%q", err, out)
@@ -93,7 +92,7 @@ func TestBootstrapMarkdownAgendaSection(t *testing.T) {
 
 func TestAgendaStaleRefusesAFractionalFrom(t *testing.T) {
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, staleBody })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	_, _, err := tzRun(t, root, "item", "remind", "agenda", "--stale", "--from", "2026-10-03T09:00:00.5Z")
 	if err == nil || !strings.Contains(err.Error(), "fraction of a second") || len(calls()) != 0 {
 		t.Fatalf("err = %v, requests = %d", err, len(calls()))
@@ -104,7 +103,7 @@ func TestAgendaTruncationIsDisclosed(t *testing.T) {
 	h, _ := recordingStub(func(c recordedCall) (int, string) {
 		return 200, `{"tz":"UTC","stale":true,"entries":[],"truncated":true}`
 	})
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, _, err := tzRun(t, root, "item", "remind", "agenda", "--stale")
 	if err != nil || !strings.Contains(out, "list incomplete") {
 		t.Fatalf("err=%v out=%q", err, out)
@@ -141,7 +140,7 @@ func TestAgendaStaleLabelFromRoles(t *testing.T) {
 	h, _ := recordingStub(func(c recordedCall) (int, string) {
 		return 200, `{"tz":"UTC","stale":true,"entries":[{"ref":"TASK-7","title":"Owed","at":"2026-10-01T09:00:00Z","roles":{"target":"2026-10-01T09:00:00Z","deadline":"2026-10-02T09:00:00Z"}}]}`
 	})
-	out, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--stale")
+	out, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--stale")
 	if err != nil || !strings.Contains(out, "deadline_hard") {
 		t.Fatalf("stale role label: %s %v", out, err)
 	}

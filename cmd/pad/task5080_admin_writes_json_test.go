@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/fatih/color"
 
@@ -488,7 +487,7 @@ func runImport(t *testing.T, h func(http.ResponseWriter, *http.Request), args ..
 		t.Fatal(err)
 	}
 	t.Run("call", func(t *testing.T) {
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		out, stderr, err = tzRun(t, root, append([]string{"workspace", "import", file}, args...)...)
 	})
 	return out, stderr, err

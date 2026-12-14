@@ -104,13 +104,10 @@ func TestTASK4359_ShowMilestoneSummary(t *testing.T) {
 
 // Exercise the real write/read doors as well as the CLI wire formatting above.
 //
-// The CLI is built first because tzCLI writes time.Local, and the real
-// server reads it from its own goroutines (background sweepers, and async
-// work a request starts that outlives the request). Building the server after
-// that write orders its reads behind it. Registering srv.Stop after tzCLI's
-// restore makes it run first: Stop waits for the server's goroutines, so none
-// is still reading when the zone is put back. The stub server is already
-// serving when the handler is assigned, so the handler is read under a lock.
+// Registering srv.Stop after storetest.NewSQLite makes it run first (LIFO):
+// Stop drains the real server's background goroutines before the store closes.
+// The stub server is already serving when the handler is assigned, so the
+// handler is read under a lock.
 func forecastCLI4359(t *testing.T, agent string) (*cobra.Command, http.HandlerFunc, *models.Item, *models.Item, *models.User, string) {
 	t.Helper()
 	var mu sync.Mutex

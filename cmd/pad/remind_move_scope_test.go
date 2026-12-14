@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	"github.com/PerpetualSoftware/pad/internal/mcp"
@@ -70,7 +69,7 @@ func TestRemindMoveScopeMCPTransports(t *testing.T) {
 				return 200, seriesPlan
 			}
 			h, get := recordingStub(reply)
-			root := tzCLIWithLocal(t, h, time.UTC)
+			root := tzCLI(t, h)
 			t.Setenv(padHelperEnv, "1")
 			bin, err := os.Executable()
 			if err != nil {

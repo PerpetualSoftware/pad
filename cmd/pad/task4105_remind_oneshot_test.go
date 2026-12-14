@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 type recordedCall struct{ method, path, query, body string }
@@ -55,7 +54,7 @@ func TestRemindOneShotUnchanged(t *testing.T) {
 	run := func(args ...string) (out string, err error, calls []recordedCall) {
 		t.Run("call", func(t *testing.T) {
 			h, get := recordingStub(reply)
-			root := tzCLIWithLocal(t, h, time.UTC)
+			root := tzCLI(t, h)
 			out, _, err = tzRun(t, root, args...)
 			calls = get()
 		})

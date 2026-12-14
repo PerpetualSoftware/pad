@@ -27,32 +27,28 @@ func agendaCall(t *testing.T, calls []recordedCall) url.Values {
 	return nil
 }
 
-func TestAgendaRendersInUserZoneOnUTCBox(t *testing.T) {
-	for _, machine := range []*time.Location{time.UTC, time.FixedZone("Machine", 9*3600)} {
-		t.Run(machine.String(), func(t *testing.T) {
-			h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaBody })
-			root := tzCLIWithLocal(t, h, machine)
-			out, stderr, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01")
-			if err != nil || !strings.HasPrefix(stderr, "Audience: ") || strings.Count(stderr, "\n") != 1 {
-				t.Fatalf("err=%v stderr=%q", err, stderr)
-			}
-			for _, want := range []string{"01:30 EDT", "01:30 EST", "09:00 EST", "all day", "2026-11-02", "overdue,missed"} {
-				if !strings.Contains(out, want) {
-					t.Errorf("missing %q in:\n%s", want, out)
-				}
-			}
-			for _, bad := range []string{"UTC", "Machine", "+09"} {
-				if strings.Contains(out, bad) {
-					t.Errorf("printed %q in:\n%s", bad, out)
-				}
-			}
-			q := agendaCall(t, calls())
-			// The New York day starts at 04:00Z; seven calendar days on is
-			// 05:00Z because the clocks went back on 2026-11-01.
-			if q.Get("from") != "2026-11-01T04:00:00Z" || q.Get("to") != "2026-11-08T05:00:00Z" || q.Has("tz") {
-				t.Fatalf("query=%v", q)
-			}
-		})
+func TestAgendaRendersInUserZone(t *testing.T) {
+	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaBody })
+	root := tzCLI(t, h)
+	out, stderr, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01")
+	if err != nil || !strings.HasPrefix(stderr, "Audience: ") || strings.Count(stderr, "\n") != 1 {
+		t.Fatalf("err=%v stderr=%q", err, stderr)
+	}
+	for _, want := range []string{"01:30 EDT", "01:30 EST", "09:00 EST", "all day", "2026-11-02", "overdue,missed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"UTC", "Machine", "-12"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("printed %q in:\n%s", bad, out)
+		}
+	}
+	q := agendaCall(t, calls())
+	// The New York day starts at 04:00Z; seven calendar days on is
+	// 05:00Z because the clocks went back on 2026-11-01.
+	if q.Get("from") != "2026-11-01T04:00:00Z" || q.Get("to") != "2026-11-08T05:00:00Z" || q.Has("tz") {
+		t.Fatalf("query=%v", q)
 	}
 }
 
@@ -63,7 +59,7 @@ func TestAgendaDefaultWindowStartsToday(t *testing.T) {
 		return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, loc).UTC()
 	}
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{"window_complete":true,"entries":[]}` })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	before := day()
 	out, _, err := tzRun(t, root, "item", "remind", "agenda")
 	after := day()
@@ -78,13 +74,13 @@ func TestAgendaDefaultWindowStartsToday(t *testing.T) {
 
 func TestAgendaWithoutTimezoneSettingNotesUTC(t *testing.T) {
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, agendaBody })
-	root := tzCLIWithLocal(t, func(w http.ResponseWriter, r *http.Request) {
+	root := tzCLI(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/auth/me") {
 			fmt.Fprint(w, `{"name":"Viewer"}`)
 			return
 		}
 		h(w, r)
-	}, time.FixedZone("Machine", 9*3600))
+	})
 	out, stderr, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01")
 	if err != nil || !strings.HasPrefix(stderr, tzNotice+"Audience: ") || strings.Count(stderr, "\n") != 2 {
 		t.Fatalf("err=%v stderr=%q", err, stderr)
@@ -111,7 +107,7 @@ func TestAgendaWindowFlags(t *testing.T) {
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{"window_complete":true,"entries":[]}` })
-			root := tzCLIWithLocal(t, h, time.UTC)
+			root := tzCLI(t, h)
 			_, _, err := tzRun(t, root, append([]string{"item", "remind", "agenda"}, tc.args...)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("%v: err=%v", tc.args, err)
@@ -126,7 +122,7 @@ func TestAgendaWindowFlags(t *testing.T) {
 	// 92 days exactly is allowed, and --tz is forwarded.
 	t.Run("ninety-two days", func(t *testing.T) {
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{"window_complete":true,"entries":[]}` })
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		if _, _, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01", "--days", "92", "--tz", "Asia/Tokyo"); err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +158,7 @@ func TestAgendaTruncationHints(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, tc.body })
-			root := tzCLIWithLocal(t, h, time.UTC)
+			root := tzCLI(t, h)
 			out, _, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01")
 			if err != nil {
 				t.Fatal(err)
@@ -184,7 +180,7 @@ func TestAgendaTruncationHints(t *testing.T) {
 func TestAgendaJSONIsVerbatim(t *testing.T) {
 	body := `{"window_complete":true,"entries":[],"future_field":{"a":1}}`
 	h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, body })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, stderr, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01", "--format", "json")
 	if err != nil || stderr != "" || !strings.Contains(out, `"future_field"`) {
 		t.Fatalf("out=%q stderr=%q err=%v", out, stderr, err)
@@ -195,7 +191,7 @@ func TestAgendaClampIsNotSilent(t *testing.T) {
 	run := func(t *testing.T, args ...string) (stderr string, q url.Values) {
 		t.Helper()
 		h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, `{"window_complete":true,"entries":[]}` })
-		root := tzCLIWithLocal(t, h, time.UTC)
+		root := tzCLI(t, h)
 		_, stderr, err := tzRun(t, root, append([]string{"item", "remind", "agenda"}, args...)...)
 		if err != nil {
 			t.Fatal(err)
@@ -224,7 +220,7 @@ func TestAgendaClampIsNotSilent(t *testing.T) {
 func TestAgendaResumeHintKeepsWindowAndZone(t *testing.T) {
 	body := `{"window_complete":true,"entries":[],"truncated":true,"next_from":"2026-11-05T05:00:00Z"}`
 	h, calls := recordingStub(func(c recordedCall) (int, string) { return 200, body })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, _, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01", "--days", "30", "--tz", "Asia/Tokyo")
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +238,7 @@ func TestAgendaResumeHintKeepsWindowAndZone(t *testing.T) {
 func TestAgendaResumeHintWithoutTzHasNone(t *testing.T) {
 	body := `{"window_complete":true,"entries":[],"truncated":true,"next_from":"2026-11-05T05:00:00Z"}`
 	h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, body })
-	out, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda", "--from", "2026-11-01")
+	out, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda", "--from", "2026-11-01")
 	if err != nil || strings.Contains(out, "--tz") || !strings.Contains(out, " --to ") {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
@@ -256,7 +252,7 @@ func TestAgendaNoResumeHintWhenNextFromIsTheSentEnd(t *testing.T) {
 	body := `{"window_complete":true,"entries":[],"truncated":true,"next_from":"2026-11-08T05:00:00Z",` +
 		`"unexpanded":[{"schedule_id":"s1","item_ref":"TASK-8","item_title":"Busy","collection":"tasks","roles":{},"audience":"agent","reason":"scan_limit"}]}`
 	h, _ := recordingStub(func(c recordedCall) (int, string) { return 200, body })
-	root := tzCLIWithLocal(t, h, time.UTC)
+	root := tzCLI(t, h)
 	out, _, err := tzRun(t, root, "item", "remind", "agenda", "--from", "2026-11-01T05:00:00Z", "--to", "2026-11-08T05:00:00.5Z")
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +269,7 @@ func TestAgendaLabelsFromRoles(t *testing.T) {
 	h, _ := recordingStub(func(c recordedCall) (int, string) {
 		return 200, `{"tz":"UTC","entries":[{"type":"schedule","at":"2026-11-05T09:00:00Z","day":"2026-11-05","state":"outstanding","item_ref":"TASK-1","item_title":"Appointment","roles":{"target":"2026-11-05T09:00:00Z","occupied_until":"2026-11-05T10:00:00Z"}}]}`
 	})
-	out, _, err := tzRun(t, tzCLIWithLocal(t, h, time.UTC), "item", "remind", "agenda")
+	out, _, err := tzRun(t, tzCLI(t, h), "item", "remind", "agenda")
 	if err != nil || !strings.Contains(out, "window") {
 		t.Fatalf("role label missing: %s %v", out, err)
 	}
