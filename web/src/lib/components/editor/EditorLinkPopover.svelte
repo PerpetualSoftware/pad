@@ -2,7 +2,7 @@
 	import type { Editor } from '@tiptap/core';
 	import { goto } from '$app/navigation';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { visibleArea } from './visibleArea';
+	import { visibleArea, fixedTop } from './visibleArea';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import type { PaneTarget } from '$lib/types';
 	import { planHrefClick } from './editorHrefClick';
@@ -133,7 +133,7 @@
 		y = Math.max(top + padding, Math.min(y, bottom - 60 - padding));
 
 		popX = x;
-		popY = y;
+		popY = fixedTop(y);
 	}
 
 	function reposition() {

@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { placePopup } from './caretPopup';
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { placePopup, atCaret } from './caretPopup';
 
 // TASK-2218 (audit C40), from the audit's own measurements.
 const viewport = { width: 1440, height: 900 };
@@ -35,5 +36,70 @@ describe('placePopup', () => {
 		const p = placePopup({ left: 10, top: 100, bottom: 120 }, menu, { width: 400, height: 380 });
 		expect(p.top).toBe(124);
 		expect(p.maxHeight).toBe(380 - 8 - 124);
+	});
+});
+
+describe('atCaret', () => {
+	function makePopupNode(height = 120, width = 200): HTMLDivElement {
+		const el = document.body.appendChild(document.createElement('div'));
+		Object.defineProperty(el, 'offsetHeight', { configurable: true, value: height });
+		Object.defineProperty(el, 'offsetWidth', { configurable: true, value: width });
+		return el;
+	}
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+		vi.unstubAllGlobals();
+	});
+
+	it('offsets style.top when opening below the caret on iOS with keyboard scroll', () => {
+		vi.stubGlobal('innerWidth', 400);
+		vi.stubGlobal('innerHeight', 452);
+		vi.stubGlobal('scrollY', 308);
+		vi.stubGlobal('visualViewport', {
+			height: 364,
+			offsetTop: 308,
+			pageTop: 308,
+		});
+
+		const el = makePopupNode(120);
+		atCaret(el, { left: 100, top: 186, bottom: 206 });
+
+		expect(el.style.top).toBe('518px');
+		expect(el.style.bottom).toBe('');
+	});
+
+	it('leaves style.bottom unchanged when opening above a low caret on iOS', () => {
+		vi.stubGlobal('innerWidth', 400);
+		vi.stubGlobal('innerHeight', 452);
+		vi.stubGlobal('scrollY', 308);
+		vi.stubGlobal('visualViewport', {
+			height: 364,
+			offsetTop: 308,
+			pageTop: 308,
+		});
+
+		const el = makePopupNode(120);
+		atCaret(el, { left: 100, top: 340, bottom: 360 });
+
+		expect(el.style.top).toBe('');
+		expect(el.style.bottom).toBe(`${452 - (340 - 4)}px`);
+	});
+
+	it('sets style.top to caret.bottom + 4 when all viewport offsets are zero', () => {
+		vi.stubGlobal('innerWidth', 400);
+		vi.stubGlobal('innerHeight', 452);
+		vi.stubGlobal('scrollY', 0);
+		vi.stubGlobal('visualViewport', {
+			height: 364,
+			offsetTop: 0,
+			pageTop: 0,
+		});
+
+		const el = makePopupNode(120);
+		atCaret(el, { left: 100, top: 186, bottom: 206 });
+
+		expect(el.style.top).toBe('210px');
+		expect(el.style.bottom).toBe('');
 	});
 });

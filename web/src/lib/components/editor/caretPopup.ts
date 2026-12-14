@@ -12,6 +12,8 @@
 // list that shrinks as the user filters stays attached to the caret instead of
 // leaving a gap.
 
+import { fixedTop } from './visibleArea';
+
 export interface CaretRect {
 	left: number;
 	top: number;
@@ -60,7 +62,7 @@ export function atCaret(node: HTMLElement, caret: CaretRect) {
 		const height = Number.isFinite(cap) ? cap : node.offsetHeight;
 		const p = placePopup(c, { width: node.offsetWidth, height }, { width: window.innerWidth, height: window.innerHeight });
 		node.style.left = `${p.left}px`;
-		if (p.top !== undefined) node.style.top = `${p.top}px`;
+		if (p.top !== undefined) node.style.top = `${fixedTop(p.top)}px`;
 		if (p.bottom !== undefined) node.style.bottom = `${p.bottom}px`;
 		if (Number.isFinite(cap) && p.maxHeight < cap) node.style.maxHeight = `${p.maxHeight}px`;
 	}

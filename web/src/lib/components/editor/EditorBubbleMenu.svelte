@@ -11,6 +11,7 @@
 	import { localIndex } from '$lib/stores/localIndex.svelte';
 	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
 	import { toBlockquote } from '$lib/utils/markdown';
+	import { fixedTop } from './visibleArea';
 
 	let {
 		editor,
@@ -127,7 +128,7 @@
 		y = Math.max(padding, y);
 
 		menuX = x;
-		menuY = y;
+		menuY = fixedTop(y);
 	}
 
 	function hide() {

@@ -106,6 +106,8 @@ afterEach(() => {
 	}
 	editor.destroy();
 
+	vi.unstubAllGlobals();
+
 	if (origVisualViewport) {
 		Object.defineProperty(window, 'visualViewport', origVisualViewport);
 	} else {
@@ -154,9 +156,24 @@ describe('EditorLinkPopover follows viewport and scroll (BUG-4986)', () => {
 		mountPopover();
 		showPopover();
 
-		// Max y = height (364) - 60 - padding (8) = 296
-		expect(document.querySelector<HTMLElement>('.link-popover')!.style.top).toBe('296px');
-		vi.unstubAllGlobals();
+		// Clamped client y = height (364) - 60 - padding (8) = 296;
+		// CSS top adds the 301px offset so the fixed popover renders at client y 296.
+		expect(document.querySelector<HTMLElement>('.link-popover')!.style.top).toBe('597px');
+	});
+
+	it('offsets CSS top for a link in the visible area when iOS scrolls the window', () => {
+		vi.stubGlobal('innerHeight', 452);
+		vi.stubGlobal('scrollY', 308);
+		fakeVV.height = 364;
+		fakeVV.offsetTop = 308;
+		fakeVV.pageTop = 308;
+		linkRect = { left: 200, right: 260, top: 186, bottom: 206 };
+
+		mountPopover();
+		showPopover();
+
+		// Client y = bottom (206) + 4 = 210; CSS top = 210 + 308 = 518.
+		expect(getPopover()!.style.top).toBe('518px');
 	});
 
 	it('clamps vertical position to visualViewport rather than window.innerHeight', () => {
