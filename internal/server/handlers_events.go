@@ -336,6 +336,16 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 		return sseEventVisibleFor(vis, sseUserID, event)
 	}
 
+	// Before connected: the client fetches a delta on connected, and must not
+	// save it.
+	if supportGrant != nil {
+		if err := writeSSESupportViewEvent(w, supportGrant); err != nil {
+			slog.Debug("SSE: initial support_view write failed, closing",
+				"workspace", ws.Slug, "error", err)
+			return
+		}
+	}
+
 	// Send initial connected event. If even this first write fails the
 	// client is already gone — bail before subscribing to anything
 	// else. BUG-1532.
@@ -666,6 +676,16 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 					flusher.Flush()
 				}
 				return
+			}
+			// The stream just became a support view. Say so before any
+			// sync_required below, so the client saves nothing it then fetches.
+			if revalGrant != nil && !isSupportView {
+				if err := writeSSESupportViewEvent(w, revalGrant); err != nil {
+					slog.Debug("SSE: support_view write failed, closing",
+						"workspace", ws.Slug, "error", err)
+					return
+				}
+				flusher.Flush()
 			}
 			isSupportView = revalGrant != nil
 			// Still a member — but the scope of that membership may have
@@ -1243,6 +1263,14 @@ func writeSSEResetCursorEvent(w http.ResponseWriter, eventType string, data inte
 	}
 	_, err = fmt.Fprintf(w, "id: \nevent: %s\ndata: %s\n\n", eventType, jsonData)
 	return err
+}
+
+// writeSSESupportViewEvent tells the client that this stream is a support view,
+// which it must keep in memory only. A client that does not know it ignores it.
+func writeSSESupportViewEvent(w http.ResponseWriter, grant *models.SupportAccessGrant) error {
+	return writeSSEEvent(w, "support_view", 0, meSupportView{
+		ExpiresAt: grant.ExpiresAt.UTC().Format(time.RFC3339),
+	})
 }
 
 // writeSSEEvent writes a single SSE event to the response writer.

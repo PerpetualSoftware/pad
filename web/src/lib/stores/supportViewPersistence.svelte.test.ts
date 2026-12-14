@@ -63,17 +63,42 @@ async function loadWorkspace() {
 }
 
 let source!: FakeSource;
+let createdSources: FakeSource[] = [];
 class FakeSource extends EventTarget {
 	static CLOSED = 2;
 	readyState = 0;
 	onerror?: () => void;
-	constructor() { super(); source = this; }
+	constructor() { super(); source = this; createdSources.push(this); }
 	close() { this.readyState = FakeSource.CLOSED; }
+}
+
+let fakeChannels: FakeBroadcastChannel[] = [];
+class FakeBroadcastChannel {
+	name: string;
+	onmessage: ((e: { data: unknown }) => void) | null = null;
+	closed = false;
+	constructor(name: string) {
+		this.name = name;
+		fakeChannels.push(this);
+	}
+	postMessage(data: unknown) {
+		for (const c of fakeChannels) {
+			if (c !== this && !c.closed && c.name === this.name) {
+				queueMicrotask(() => c.onmessage?.({ data }));
+			}
+		}
+	}
+	close() {
+		this.closed = true;
+	}
 }
 
 describe('support view browser storage', () => {
 	afterEach(async () => {
 		sseService.disconnect();
+		createdSources = [];
+		for (const c of fakeChannels) c.close();
+		fakeChannels = [];
 		delete page.params.workspace;
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
@@ -438,5 +463,292 @@ describe('support view browser storage', () => {
 		recentItems.recordView(view);
 		await expectStored('regular');
 		expect(me).not.toHaveBeenCalled();
+	});
+
+	it('stops saving and wipes the stored copy synchronously on support_view before /me answers', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('demoted-member');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		await expectStored('demoted-member');
+		sseService.connect(ws);
+
+		let resolveMe!: (m: WorkspaceMembership) => void;
+		me.mockClear();
+		me.mockReturnValueOnce(new Promise((done) => { resolveMe = done; }));
+
+		source.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+		}));
+
+		// Synchronously stopped saving, before /me resolves.
+		expect(canPersistWorkspace(ws)).toBe(false);
+		expect(me).toHaveBeenCalledTimes(1);
+
+		await vi.waitFor(async () => {
+			const names = (await indexedDB.databases()).map((d) => d.name);
+			expect(names).not.toContain(`pad-local-index-demoted-member-${ws}`);
+		});
+		expect(localStorage.getItem(recentItemsKey('demoted-member')) ?? '').not.toContain(row.title);
+
+		// A later delta and recordView must not be persisted.
+		const secretRow: ItemIndexRow = { ...row, id: 'i2', title: 'Hidden collection item', seq: 2 };
+		localIndex.applyDelta(ws, [{ ...secretRow, deleted: false }], '2');
+		recentItems.recordView({ ...view, item_id: secretRow.id, title: secretRow.title });
+		await new Promise((done) => setTimeout(done, 20));
+		expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`pad-local-index-demoted-member-${ws}`);
+		expect(localStorage.getItem(recentItemsKey('demoted-member')) ?? '').not.toContain(secretRow.title);
+
+		resolveMe(support);
+		await vi.waitFor(() => expect(workspaceStore.currentMembership?.support_view).toEqual(support.support_view));
+		expect(canPersistWorkspace(ws)).toBe(false);
+		expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`pad-local-index-demoted-member-${ws}`);
+	});
+
+	it.each(['older-first', 'newer-first'] as const)(
+		'does not re-allow saving when an older member /me settles (%s)',
+		async (order) => {
+			vi.stubGlobal('EventSource', FakeSource);
+			const me = await signInAs(`race-${order}`);
+			me.mockResolvedValueOnce(member);
+			await workspaceStore.setCurrent(workspace);
+			await loadWorkspace();
+			recentItems.recordView(view);
+			await expectStored(`race-${order}`);
+			sseService.connect(ws);
+
+			let resolveOlder!: (m: WorkspaceMembership) => void;
+			let resolveNewer!: (m: WorkspaceMembership) => void;
+			me.mockReturnValueOnce(new Promise((done) => { resolveOlder = done; }));
+			const older = workspaceStore.setCurrent(workspace);
+
+			me.mockReturnValueOnce(new Promise((done) => { resolveNewer = done; }));
+			source.dispatchEvent(new MessageEvent('support_view', {
+				data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+			}));
+			expect(canPersistWorkspace(ws)).toBe(false);
+
+			if (order === 'older-first') {
+				resolveOlder(member);
+				await older;
+				expect(canPersistWorkspace(ws)).toBe(false);
+				// The view the event started is still in place.
+				expect(localIndex.inSupportView(ws)).toBe(true);
+				expect(localIndex.size(ws)).toBe(1);
+				resolveNewer(support);
+			} else {
+				resolveNewer(support);
+				await vi.waitFor(() => expect(workspaceStore.currentMembership?.support_view).toEqual(support.support_view));
+				resolveOlder(member);
+				await older;
+			}
+			await vi.waitFor(() => expect(workspaceStore.currentMembership?.support_view).toEqual(support.support_view));
+			expect(canPersistWorkspace(ws)).toBe(false);
+			expect(localIndex.inSupportView(ws)).toBe(true);
+		},
+	);
+
+	it('publishes the first membership answer when a newer refresh errors', async () => {
+		const me = await signInAs('refresh-error');
+		let resolveFirst!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolveFirst = done; }));
+		const selection = workspaceStore.setCurrent(workspace);
+		me.mockRejectedValueOnce(new Error('network'));
+		await workspaceStore.refreshCurrentMembership();
+		expect(workspaceStore.membershipKnown).toBe(false);
+		resolveFirst(member);
+		await selection;
+		expect(workspaceStore.membershipKnown).toBe(true);
+		expect(workspaceStore.currentRole).toBe('owner');
+	});
+
+	it('handles support_view broadcast in a peer tab the same way', async () => {
+		vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+		// Refuse the leader lock so this tab is a follower (peer) with no EventSource.
+		Object.defineProperty(globalThis.navigator, 'locks', {
+			value: {
+				request: () => new Promise<void>(() => {}),
+				query: async () => ({ held: [], pending: [] }),
+			},
+			configurable: true,
+			writable: true,
+		});
+		vi.stubGlobal('EventSource', FakeSource);
+		try {
+			const me = await signInAs('peer-admin');
+			me.mockResolvedValue(member);
+			await workspaceStore.setCurrent(workspace);
+			await loadWorkspace();
+			recentItems.recordView(view);
+			await expectStored('peer-admin');
+
+			createdSources = [];
+			sseService.connect(ws);
+			await Promise.resolve();
+			expect(createdSources).toHaveLength(0);
+
+			let resolveMe!: (m: WorkspaceMembership) => void;
+			me.mockClear();
+			me.mockReturnValueOnce(new Promise((done) => { resolveMe = done; }));
+
+			const leaderBc = new FakeBroadcastChannel(`pad-sync-${ws}`);
+			leaderBc.postMessage({ type: 'support_view', expires_at: support.support_view!.expires_at });
+			await vi.waitFor(() => expect(canPersistWorkspace(ws)).toBe(false));
+			expect(me).toHaveBeenCalledTimes(1);
+
+			await vi.waitFor(async () => {
+				const names = (await indexedDB.databases()).map((d) => d.name);
+				expect(names).not.toContain(`pad-local-index-peer-admin-${ws}`);
+			});
+			expect(localStorage.getItem(recentItemsKey('peer-admin')) ?? '').not.toContain(row.title);
+
+			resolveMe(support);
+			await vi.waitFor(() => expect(workspaceStore.currentMembership?.support_view).toEqual(support.support_view));
+			expect(canPersistWorkspace(ws)).toBe(false);
+			expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(`pad-local-index-peer-admin-${ws}`);
+			leaderBc.close();
+		} finally {
+			// @ts-expect-error — deleting test-installed platform property
+			delete globalThis.navigator.locks;
+		}
+	});
+
+	it('broadcasts support_view from the leader tab to peer channels', async () => {
+		vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+		Object.defineProperty(globalThis.navigator, 'locks', {
+			value: {
+				request: (_name: string, _opts: unknown, cb: () => Promise<void>) => {
+					void cb();
+					return new Promise<void>(() => {});
+				},
+				query: async () => ({ held: [], pending: [] }),
+			},
+			configurable: true,
+			writable: true,
+		});
+		vi.stubGlobal('EventSource', FakeSource);
+		try {
+			const me = await signInAs('leader-admin');
+			me.mockResolvedValue(member);
+			await workspaceStore.setCurrent(workspace);
+			await loadWorkspace();
+			sseService.connect(ws);
+			await Promise.resolve();
+			await Promise.resolve();
+
+			const peerBc = new FakeBroadcastChannel(`pad-sync-${ws}`);
+			const received: unknown[] = [];
+			peerBc.onmessage = (m) => received.push(m.data);
+
+			me.mockResolvedValueOnce(support);
+			source.dispatchEvent(new MessageEvent('support_view', {
+				data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+			}));
+			await vi.waitFor(() => {
+				expect(received).toContainEqual({
+					type: 'support_view',
+					expires_at: support.support_view!.expires_at,
+				});
+			});
+			peerBc.close();
+		} finally {
+			// @ts-expect-error — deleting test-installed platform property
+			delete globalThis.navigator.locks;
+		}
+	});
+
+	it('does not close the workspace on an unparseable expiry and still asks /me', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('bad-expiry');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+
+		let resolveMe!: (m: WorkspaceMembership) => void;
+		me.mockClear();
+		me.mockReturnValueOnce(new Promise((done) => { resolveMe = done; }));
+
+		source.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: 'not-a-date' }),
+		}));
+
+		await new Promise((done) => setTimeout(done, 20));
+		expect(localIndex.isUnreachable(ws, 'bad-expiry')).toBe(false);
+		expect(workspaceClosed(ws)).toBe(false);
+		expect(localIndex.size(ws)).toBe(1);
+		expect(me).toHaveBeenCalledTimes(1);
+
+		resolveMe(support);
+		await vi.waitFor(() => expect(workspaceStore.currentMembership?.support_view).toEqual(support.support_view));
+	});
+
+	it('sends no extra /me on support_view when already in a support view', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('already-sv');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		me.mockClear();
+
+		source.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+		}));
+		await new Promise((done) => setTimeout(done, 20));
+		expect(me).not.toHaveBeenCalled();
+	});
+
+	it('ignores support_view for a non-admin', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('ordinary', 'member');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		await expectStored('ordinary');
+		sseService.connect(ws);
+		me.mockClear();
+
+		source.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+		}));
+		await new Promise((done) => setTimeout(done, 20));
+		expect(canPersistWorkspace(ws)).toBe(true);
+		expect(localIndex.inSupportView(ws)).toBe(false);
+		expect(me).not.toHaveBeenCalled();
+		expect((await hydrate('ordinary', ws)).items).toHaveLength(1);
+	});
+
+	it('ignores a queued support_view from a torn-down source', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('stale-sv');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		recentItems.recordView(view);
+		await expectStored('stale-sv');
+
+		sseService.connect(ws);
+		const stale = source;
+		sseService.connect('other-ws');
+		const live = source;
+		expect(stale).not.toBe(live);
+		me.mockClear();
+
+		stale.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+		}));
+		await new Promise((done) => setTimeout(done, 20));
+		expect(canPersistWorkspace(ws)).toBe(true);
+		expect(localIndex.inSupportView(ws)).toBe(false);
+		expect(me).not.toHaveBeenCalled();
+
+		// Control: the live source still handles support_view for its workspace.
+		live.dispatchEvent(new MessageEvent('support_view', {
+			data: JSON.stringify({ expires_at: support.support_view!.expires_at }),
+		}));
+		expect(localIndex.inSupportView('other-ws')).toBe(true);
 	});
 });

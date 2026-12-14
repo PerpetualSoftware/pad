@@ -118,6 +118,18 @@ export function onWorkspaceClosed(listener: (ws: string) => void): void {
 	closeListeners.add(listener);
 }
 
+// The event stream names a support view. The workspace store then asks for
+// membership again.
+const supportViewListeners = new Set<(ws: string) => void>();
+
+export function onSupportViewSignal(listener: (ws: string) => void): void {
+	supportViewListeners.add(listener);
+}
+
+export function notifySupportViewSignal(ws: string): void {
+	for (const listener of supportViewListeners) listener(ws);
+}
+
 export function workspaceClosed(ws: string): boolean {
 	return privateWorkspaces.get(ws) === 'closed';
 }
