@@ -53,7 +53,7 @@ const ITEM_ROW = vi.hoisted(() => ({
 	created_at: '2026-01-01T00:00:00Z',
 }));
 vi.mock('$lib/stores/localIndex.svelte', () => ({
-	localIndex: { bootstrapStateFor: () => 'ready', accessRevokedFor: () => false, getAll: () => [ITEM_ROW] },
+	localIndex: { bootstrapStateFor: () => 'ready', accessRevokedFor: () => false, isUnreachable: () => false, getAll: () => [ITEM_ROW] },
 }));
 vi.mock('$lib/stores/workspaceIndexEntry', () => ({ enterWorkspaceIndex: async () => true }));
 vi.mock('$lib/stores/collections.svelte', () => ({
