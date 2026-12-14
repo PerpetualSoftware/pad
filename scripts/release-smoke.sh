@@ -63,6 +63,13 @@ short=$(sed -n 's/^pad version [^ ]* (\([0-9a-f]*\) .*/\1/p' <<<"$line")
 # --version prints the commit shortened for display, so it is a prefix check.
 [[ -n $short && $commit == "$short"* ]] || fail "--version names commit '$short', not a prefix of $commit"
 
+# Limits in elapsed seconds, not tries: a try costs up to 2.5s while the server
+# migrates with its port already open. An emulated boot normally takes over a
+# minute and slows further on a busy runner. A generous limit costs nothing when
+# the boot works, and a server that exits fails at once either way.
+boot_limit=60 stop_limit=5
+if [[ $goarch != "$host_arch" ]]; then boot_limit=600 stop_limit=30; fi
+
 work=$(mktemp -d)
 pid=
 cleanup() {
@@ -80,7 +87,8 @@ env -i PATH=/usr/bin:/bin HOME="$work" PAD_DATA_DIR="$work/data" "$bin" server s
 pid=$!
 
 health=
-for _ in $(seq 1 60); do
+started=$SECONDS
+while ((SECONDS - started < boot_limit)); do
 	if ! kill -0 "$pid" 2>/dev/null; then
 		fail "the server exited during startup. Log:"$'\n'"$(tail -40 "$work/server.log")"
 	fi
@@ -88,7 +96,8 @@ for _ in $(seq 1 60); do
 	health=
 	sleep 0.5
 done
-[[ -n $health ]] || fail "no /api/v1/health answer within 30s. Log:"$'\n'"$(tail -40 "$work/server.log")"
+waited=$((SECONDS - started))
+[[ -n $health ]] || fail "no /api/v1/health answer after ${waited}s (limit ${boot_limit}s). Log:"$'\n'"$(tail -40 "$work/server.log")"
 
 python3 - "$health" "$version" "$commit" "$built_commit" <<'PY' || fail "health check failed: $health"
 import json, sys
@@ -106,10 +115,11 @@ if problems:
 PY
 
 kill "$pid"
-for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
-kill -0 "$pid" 2>/dev/null && fail "the server did not stop on SIGTERM within 5s"
+stopping=$SECONDS
+while ((SECONDS - stopping < stop_limit)) && kill -0 "$pid" 2>/dev/null; do sleep 0.25; done
+kill -0 "$pid" 2>/dev/null && fail "the server did not stop on SIGTERM after $((SECONDS - stopping))s (limit ${stop_limit}s)"
 # And stopped means stopped SERVING, not just a pid gone: nothing answers.
 curl -fsS --max-time 2 "http://127.0.0.1:$port/api/v1/health" >/dev/null 2>&1 &&
 	fail "something still answers on 127.0.0.1:$port after the server was stopped"
 pid=
-say "boot check passed (version $version, commit $built_commit, web from the same commit)"
+say "boot check passed (version $version, commit $built_commit, web from the same commit; healthy after ${waited}s)"
