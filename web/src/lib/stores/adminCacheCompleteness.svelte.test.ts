@@ -1,0 +1,181 @@
+// An admin's saved copy of a workspace must never claim changes it does not
+// hold. Admin writes wait for membership, so a write can be refused; a later
+// write must not then move the cursor past the rows that were refused.
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { api } from '$lib/api/client';
+import type { ItemIndexRow, Workspace, WorkspaceMembership } from '$lib/types';
+import { authStore } from './auth.svelte';
+import { localIndex } from './localIndex.svelte';
+import { hydrate, persistDelta, persistReplace, wipe } from './localIndexPersistence';
+import { workspaceStore } from './workspace.svelte';
+import { beginMembership, canPersistWorkspace, finishMembership, setPersistenceAdmin } from './workspacePersistence';
+
+const now = '2026-01-01T00:00:00Z';
+const workspace = (slug: string): Workspace => ({
+	id: `${slug}-id`, name: slug, slug, description: '', settings: '{}',
+	sort_order: 0, created_at: now, updated_at: now,
+});
+const row = (seq: number): ItemIndexRow => ({
+	id: `i${seq}`, workspace_id: 'a-id', collection_id: 'c1', collection_slug: 'tasks',
+	slug: `t${seq}`, title: `Item ${seq}`, fields: '{"status":"open"}', tags: '[]',
+	pinned: false, sort_order: 0, seq, created_at: now, updated_at: now,
+	created_by: 'me', last_modified_by: 'me', source: 'web',
+});
+const member: WorkspaceMembership = {
+	role: 'owner', collection_access: 'all', visible_collection_ids: [],
+	full_access_collection_ids: [], collection_grants: [], item_grants: [],
+};
+const support: WorkspaceMembership = {
+	...member, role: 'viewer', support_view: { expires_at: new Date(Date.now() + 3_600_000).toISOString() },
+};
+const offline = () => Object.assign(new Error('network'), { code: 'network_error' });
+
+async function saved(user: string, ws = 'a') {
+	const h = await hydrate(user, ws);
+	return { ids: h.items.map((i) => i.id).sort(), cursor: h.cursor };
+}
+const answer = (ws: string, a: 'member' | 'private' | 'unknown') => finishMembership(ws, beginMembership(ws), a);
+const delta = (user: string, n: number[], cursor: string) => persistDelta(user, 'a', n.map(row), cursor, true, 'e1');
+
+async function signIn(id: string) {
+	vi.spyOn(api.auth, 'session').mockResolvedValue({
+		authenticated: true, setup_required: false, auth_method: 'password', mcp_public_url: '',
+		user: { id, email: 'user@example.com', username: id, name: id, role: 'admin' },
+		recent_items_sync: true,
+	});
+	await authStore.load();
+	return vi.spyOn(api.workspaces, 'me').mockResolvedValue(member);
+}
+
+describe('an admin\'s saved copy', () => {
+	let user = '';
+	afterEach(async () => {
+		vi.restoreAllMocks();
+		localIndex.resetAll();
+		authStore.clear();
+		setPersistenceAdmin('');
+		for (const ws of ['a', 'b']) await wipe(user, ws);
+	});
+
+	it('is written for a workspace left while its rows were loading', async () => {
+		setPersistenceAdmin((user = 'switch'));
+		answer('a', 'member');
+		answer('b', 'member');
+		await delta(user, [1, 2, 3], '3');
+		answer('a', 'member');
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2', 'i3', 'i4'], cursor: '4' });
+	});
+
+	it('keeps every row across a membership refresh that errors', async () => {
+		setPersistenceAdmin((user = 'blip'));
+		answer('a', 'member');
+		await delta(user, [1, 2], '2');
+		answer('a', 'unknown');
+		await delta(user, [3], '3');
+		answer('a', 'member');
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2', 'i3', 'i4'], cursor: '4' });
+	});
+
+	it('takes no later change after a refused write, until a full snapshot replaces it', async () => {
+		setPersistenceAdmin((user = 'first'));
+		answer('a', 'unknown'); // the first answer errored, so nothing is confirmed
+		await delta(user, [1, 2, 3], '3');
+		answer('a', 'member');
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: [], cursor: '0' });
+		expect(await persistReplace(user, 'a', [1, 2, 3, 4].map(row), '4', true, 'e1')).toBe(true);
+		await delta(user, [5], '5');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2', 'i3', 'i4', 'i5'], cursor: '5' });
+	});
+
+	it('never keeps an earlier confirmation for a support view', async () => {
+		setPersistenceAdmin((user = 'support'));
+		answer('a', 'member');
+		expect(canPersistWorkspace('a')).toBe(true);
+		answer('a', 'private');
+		answer('a', 'unknown');
+		expect(canPersistWorkspace('a')).toBe(false);
+	});
+
+	it('waits for the newest question when the same workspace is asked again', async () => {
+		setPersistenceAdmin((user = 'again'));
+		const first = beginMembership('a');
+		const writing = delta(user, [1], '1');
+		const second = beginMembership('a');
+		finishMembership('a', first, 'private');
+		finishMembership('a', second, 'member');
+		await writing;
+		expect(await saved(user)).toEqual({ ids: ['i1'], cursor: '1' });
+	});
+
+	it('holds the full list after a reload when the workspace was left during its first load', async () => {
+		await signIn((user = 'reload'));
+		let resolve!: (r: Awaited<ReturnType<typeof api.items.listIndex>>) => void;
+		const list = vi.spyOn(api.items, 'listIndex').mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		await workspaceStore.setCurrent(workspace('a'));
+		const loading = localIndex.bootstrap('a', { userId: user });
+		await vi.waitFor(() => expect(list).toHaveBeenCalled());
+		await workspaceStore.setCurrent(workspace('b'));
+		resolve({ items: [1, 2, 3].map(row), total: 3, cursor: '3', includes_unparented_metadata: true, access_epoch: 'e1' });
+		await loading;
+		await workspaceStore.setCurrent(workspace('a'));
+		localIndex.applyDelta('a', [{ ...row(4), deleted: false } as never], '4', true);
+		await vi.waitFor(async () => expect((await saved(user)).cursor).toBe('4'));
+		expect((await saved(user)).ids).toEqual(['i1', 'i2', 'i3', 'i4']);
+	});
+
+	it('still saves a workspace whose membership answers after another is selected', async () => {
+		const me = await signIn((user = 'late'));
+		let resolve!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const first = workspaceStore.setCurrent(workspace('a'));
+		const writing = delta(user, [1], '1');
+		await workspaceStore.setCurrent(workspace('b'));
+		resolve(member);
+		await Promise.all([first, writing]);
+		expect((await saved(user)).ids).toEqual(['i1']);
+	});
+
+	it('saves nothing when a late answer for a workspace already left is a support view', async () => {
+		const me = await signIn((user = 'latesupport'));
+		let resolve!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const first = workspaceStore.setCurrent(workspace('a'));
+		const writing = delta(user, [1], '1');
+		await workspaceStore.setCurrent(workspace('b'));
+		resolve(support);
+		await Promise.all([first, writing]);
+		expect(canPersistWorkspace('a')).toBe(false);
+		expect(canPersistWorkspace('b')).toBe(true);
+	});
+
+	it('keeps saving through a refresh that errors, and stops at a refusal', async () => {
+		const me = await signIn((user = 'refresh'));
+		await workspaceStore.setCurrent(workspace('a'));
+		me.mockRejectedValueOnce(offline());
+		await workspaceStore.refreshCurrentMembership();
+		expect(canPersistWorkspace('a')).toBe(true);
+		me.mockRejectedValueOnce(offline());
+		await workspaceStore.setCurrent(workspace('a'));
+		expect(canPersistWorkspace('a')).toBe(true);
+		me.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'not_found' }));
+		await workspaceStore.setCurrent(workspace('a'));
+		expect(canPersistWorkspace('a')).toBe(false);
+	});
+
+	it('replaces an older copy it could not read before the first load', async () => {
+		user = 'ghost';
+		await delta(user, [1, 2], '2'); // saved earlier; item 2 is gone since
+		await signIn(user);
+		vi.spyOn(api.items, 'listIndex').mockImplementation(async () => {
+			await workspaceStore.setCurrent(workspace('a')); // the page loads before the layout asks
+			return { items: [row(1), row(3)], total: 2, cursor: '3', includes_unparented_metadata: true, access_epoch: 'e1' };
+		});
+		await localIndex.bootstrap('a', { userId: user });
+		await vi.waitFor(async () => expect((await saved(user)).cursor).toBe('3'));
+		expect((await saved(user)).ids).toEqual(['i1', 'i3']);
+	});
+});

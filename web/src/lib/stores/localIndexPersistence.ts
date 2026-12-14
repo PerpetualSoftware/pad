@@ -352,11 +352,13 @@ const DECIMAL_CURSOR = /^\d+$/;
 async function open(
 	userId: string | null,
 	ws: string,
+	onRefused?: () => void,
 ): Promise<IDBPDatabase | null> {
 	if (!isSupported()) return null;
-	const pending = pendingMembership(ws);
-	if (pending && !(await pending)) return null;
-	if (!canPersistWorkspace(ws)) return null;
+	if (!(await persistenceAllowed(ws))) {
+		onRefused?.();
+		return null;
+	}
 	const k = key(userId, ws);
 	const cached = dbs.get(k);
 	if (cached) return cached;
@@ -388,8 +390,9 @@ async function open(
 				}
 			},
 		});
-		if (!canPersistWorkspace(ws)) {
+		if (!(await persistenceAllowed(ws))) {
 			db.close();
+			onRefused?.();
 			return null;
 		}
 		dbs.set(k, db);
@@ -397,6 +400,39 @@ async function open(
 	} catch {
 		return null;
 	}
+}
+
+/** Waits for every open question about `ws`, then says whether it may be saved. */
+async function persistenceAllowed(ws: string): Promise<boolean> {
+	for (let asked = pendingMembership(ws); asked; asked = pendingMembership(ws)) {
+		if (!(await asked)) return false;
+	}
+	return canPersistWorkspace(ws);
+}
+
+/**
+ * Copies that missed a change because saving was refused (see
+ * workspacePersistence). What is on disk is still a true, older copy: its rows
+ * and its cursor agree. A later delta would move the cursor past the missed
+ * change, and nothing would ever fetch it again. So the copy takes no more
+ * writes until a full snapshot replaces it or it is wiped. A reload starts
+ * from the older cursor and catches up.
+ */
+const missedWrites = new Set<string>();
+
+/** `open` for a caller that changes the saved rows, their cursor or epoch. */
+async function openForWrite(
+	userId: string | null,
+	ws: string,
+	replacesAll = false,
+): Promise<IDBPDatabase | null> {
+	const k = key(userId, ws);
+	const db = await open(userId, ws, () => missedWrites.add(k));
+	if (!db) return null;
+	// Cleared here and not after the commit, so a delta issued behind the
+	// replacement is written behind it instead of being dropped.
+	if (replacesAll) missedWrites.delete(k);
+	return missedWrites.has(k) ? null : db;
 }
 
 /**
@@ -598,7 +634,7 @@ export async function persistUpserts(
 	expectedEpoch: string | null,
 ): Promise<void> {
 	if (!isSupported() || rows.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -694,7 +730,7 @@ export async function persistRetag(
 	newSlug: string,
 ): Promise<void> {
 	if (!isSupported() || ids.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta'], 'readwrite');
@@ -765,7 +801,7 @@ export async function persistDelta(
 	removeIds: string[] = [],
 ): Promise<void> {
 	if (!isSupported()) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -870,7 +906,8 @@ export async function persistReplace(
 	// `localIndex.ensureAccessScope` and `durableEpochFor` for why the
 	// difference is load-bearing.
 	if (!isSupported()) return true;
-	const db = await open(userId, ws);
+	const missed = missedWrites.has(key(userId, ws));
+	const db = await openForWrite(userId, ws, true);
 	if (!db) return false;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -914,6 +951,7 @@ export async function persistReplace(
 		return true;
 	} catch {
 		/* swallow — best-effort cache */
+		if (missed) missedWrites.add(key(userId, ws));
 		return false;
 	}
 }
@@ -1100,7 +1138,7 @@ export async function persistAccessEpoch(
 	expectedPrevious: string | null,
 ): Promise<void> {
 	if (!isSupported()) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction('meta', 'readwrite');
@@ -1148,7 +1186,7 @@ export async function persistRemovals(
 	ids: string[],
 ): Promise<void> {
 	if (!isSupported() || ids.length === 0) return;
-	const db = await open(userId, ws);
+	const db = await openForWrite(userId, ws);
 	if (!db) return;
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
@@ -1186,6 +1224,7 @@ export async function wipe(
 ): Promise<void> {
 	if (!isSupported()) return;
 	const k = key(userId, ws);
+	missedWrites.delete(k);
 	const existing = dbs.get(k);
 	if (existing) {
 		try {

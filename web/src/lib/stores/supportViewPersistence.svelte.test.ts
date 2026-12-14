@@ -322,6 +322,95 @@ describe('support view browser storage', () => {
 		expect(recentItems.viewedAt(row.id)).toBeNull();
 	});
 
+	it.each([
+		['the session ended', { scope: 'session' }, true],
+		['an older server gives no scope', {}, true],
+		['access to the workspace ended', { scope: 'workspace' }, false],
+	])('keeps a member admin\'s saved copy and view settings only when %s', async (_, data, kept) => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('ended');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		storeViewMode(ws, 'tasks', 'board');
+		await vi.waitFor(async () => expect((await hydrate('ended', ws)).items).toHaveLength(1));
+		sseService.connect(ws);
+		source.dispatchEvent(new MessageEvent('unauthorized', { data: JSON.stringify(data) }));
+		expect(sseService.status).toBe('unauthorized');
+		expect(localIndex.isUnreachable(ws, 'ended')).toBe(!kept);
+		expect(keysNaming(ws)).toHaveLength(kept ? 1 : 0);
+		expect(localIndex.size(ws)).toBe(kept ? 1 : 0);
+	});
+
+	it.each([[401, true], [403, false]])('reads a refused stream with %i as scope, kept: %s', async (code, kept) => {
+		vi.stubGlobal('EventSource', FakeSource);
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: code })));
+		const me = await signInAs('probe');
+		me.mockResolvedValue(member);
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		source.close();
+		source.onerror?.();
+		await vi.waitFor(() => expect(sseService.status).toBe('unauthorized'));
+		expect(localIndex.isUnreachable(ws, 'probe')).toBe(!kept);
+	});
+
+	it('ends a support view when the session ends', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		await signInAs('supportend');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		source.dispatchEvent(new MessageEvent('unauthorized', { data: '{"scope":"session"}' }));
+		expect(localIndex.isUnreachable(ws, 'supportend')).toBe(true);
+	});
+
+	it.each(['open', 'connected'])('asks about support access on stream %s and retries an error', async (signal) => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('recheck');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		vi.useFakeTimers();
+		try {
+			me.mockClear();
+			me.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network'))
+				.mockResolvedValue({ ...member, role: 'guest' });
+			if (signal === 'open') (source as FakeSource & { onopen?: () => void }).onopen?.();
+			else source.dispatchEvent(new Event('connected'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(me.mock.calls.length).toBeGreaterThan(0);
+			expect(localIndex.isUnreachable(ws, 'recheck')).toBe(false);
+			await vi.advanceTimersByTimeAsync(30_000);
+			expect(localIndex.isUnreachable(ws, 'recheck')).toBe(true);
+			const asked = me.mock.calls.length;
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(me.mock.calls.length).toBe(asked);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('stops asking once the support view is left', async () => {
+		vi.stubGlobal('EventSource', FakeSource);
+		const me = await signInAs('leftretry');
+		await workspaceStore.setCurrent(workspace);
+		await loadWorkspace();
+		sseService.connect(ws);
+		vi.useFakeTimers();
+		try {
+			me.mockRejectedValue(new Error('network'));
+			await localIndex.recheckSupportView(ws);
+			sseService.disconnect();
+			me.mockClear();
+			await vi.advanceTimersByTimeAsync(300_000);
+			expect(me).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	async function expectStored(user: string) {
 		await vi.waitFor(async () => expect((await hydrate(user, ws)).items).toMatchObject([row]));
 		expect(localStorage.getItem(recentItemsKey(user))).toContain(row.title);

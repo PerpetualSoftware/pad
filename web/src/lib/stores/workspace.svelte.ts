@@ -6,7 +6,7 @@ import { createKeyedSingleFlight } from './singleFlight';
 // import this module, so this direction adds no cycle.
 import { authStore } from './auth.svelte';
 import { localIndex } from './localIndex.svelte';
-import { beginMembership, finishMembership, pendingMembership } from './workspacePersistence';
+import { beginMembership, finishMembership, pendingMembership, type MembershipAnswer } from './workspacePersistence';
 import { untrack } from 'svelte';
 
 let workspaces = $state<Workspace[]>([]);
@@ -137,6 +137,23 @@ function settleMembership(userId: string, slug: string, m: WorkspaceMembership |
 }
 
 /**
+ * What a /me result says about saving this workspace in the browser. Only an
+ * answer about access changes it: a request that errored on the way says
+ * nothing, and dropping writes for it would leave a gap in the saved copy.
+ */
+function persistenceAnswer(
+	userId: string,
+	slug: string,
+	m: WorkspaceMembership | null,
+	err?: unknown,
+): MembershipAnswer {
+	if (localIndex.isUnreachable(slug, userId)) return 'private';
+	if (m) return m.support_view ? 'private' : 'member';
+	const code = (err as { code?: unknown } | undefined)?.code;
+	return code === 'not_found' || code === 'forbidden' || code === 'permission_denied' ? 'private' : 'unknown';
+}
+
+/**
  * Settle only if this call is still the one that speaks for the store.
  *
  * TWO fences, for two different races. `seq` is the navigation fence: a slow
@@ -169,8 +186,15 @@ function settleIfCurrent(
 	userId: string,
 	slug: string,
 	m: WorkspaceMembership | null,
+	token: number,
+	err?: unknown,
 ) {
-	if (seq !== membershipSeq) return;
+	if (seq !== membershipSeq) {
+		// Another workspace is open now, but rows of this one may still be
+		// waiting for the answer before they are saved.
+		if (userId === currentUserId()) finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
+		return;
+	}
 	if (userId !== currentUserId()) {
 		currentMembership = null;
 		membershipKnown = false;
@@ -179,7 +203,7 @@ function settleIfCurrent(
 	}
 	if (m?.support_view) localIndex.startSupportView(slug, userId, m.support_view.expires_at);
 	else if (m && pendingMembership(slug)) localIndex.leaveSupportView(slug);
-	finishMembership(slug, !!m && !m.support_view && !localIndex.isUnreachable(slug, userId));
+	finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
 	settleMembership(userId, slug, m);
 }
 
@@ -479,7 +503,7 @@ export const workspaceStore = {
 		// so this call records under the identity that ISSUED it rather than
 		// whoever happens to be signed in when its `/me` comes back.
 		const callUser = currentUserId();
-		beginMembership(entrySlug);
+		const token = beginMembership(entrySlug);
 		const entryKey = membershipKey(callUser, entrySlug);
 		if (answeredMembership.has(entryKey)) {
 			// Re-settling the same answer, so this goes through the one settle
@@ -495,6 +519,7 @@ export const workspaceStore = {
 		// Resolve the workspace itself. Membership is fetched once we know
 		// the slug.
 		let resolved: Workspace | null = null;
+		let resolveError: unknown;
 		let slug: string;
 		if (typeof ws === 'object') {
 			resolved = ws;
@@ -507,8 +532,9 @@ export const workspaceStore = {
 			} else {
 				try {
 					resolved = await api.workspaces.get(ws);
-				} catch {
+				} catch (err) {
 					resolved = null;
+					resolveError = err;
 				}
 				// A workspace the caller can open but the list does not hold
 				// (joined or restored elsewhere, or deep-linked before the list
@@ -533,7 +559,10 @@ export const workspaceStore = {
 
 		// A competing selection can supersede these writes, but the caller
 		// still needs its resolved slug to canonicalize the active URL.
-		if (seq !== membershipSeq) return callUser === currentUserId() ? resolved : undefined;
+		if (seq !== membershipSeq) {
+			finishMembership(entrySlug, token, 'unknown');
+			return callUser === currentUserId() ? resolved : undefined;
+		}
 		current = resolved;
 
 		// Fetch the current user's membership context. If the workspace
@@ -542,15 +571,15 @@ export const workspaceStore = {
 		if (resolved) {
 			try {
 				const m = await api.workspaces.me(slug);
-				settleIfCurrent(seq, callUser, slug, m);
-			} catch {
+				settleIfCurrent(seq, callUser, slug, m, token);
+			} catch (err) {
 				// A 403 or a removed member is an ANSWER, not a pending state.
-				settleIfCurrent(seq, callUser, slug, null);
+				settleIfCurrent(seq, callUser, slug, null, token, err);
 			}
 		} else {
 			// The workspace itself did not resolve (404, or no access): also an
 			// answer, and the same one.
-			settleIfCurrent(seq, callUser, slug, null);
+			settleIfCurrent(seq, callUser, slug, null, token, resolveError);
 		}
 		if (callUser === currentUserId()) return resolved;
 	},
@@ -571,13 +600,16 @@ export const workspaceStore = {
 		const refreshSeq = ++membershipRefreshSeq;
 		const callUser = currentUserId();
 		const slug = active.slug;
-		beginMembership(slug);
+		const token = beginMembership(slug);
 		try {
 			const m = await api.workspaces.me(slug);
-			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) return;
-			settleIfCurrent(seq, callUser, slug, m);
-		} catch {
-			if (seq === membershipSeq && refreshSeq === membershipRefreshSeq) finishMembership(slug, false);
+			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) {
+				finishMembership(slug, token, persistenceAnswer(callUser, slug, m));
+				return;
+			}
+			settleIfCurrent(seq, callUser, slug, m, token);
+		} catch (err) {
+			finishMembership(slug, token, persistenceAnswer(callUser, slug, null, err));
 			// Best-effort refresh on an out-of-band hint: keep the existing
 			// membership on transient errors instead of clearing access.
 		}
@@ -672,13 +704,13 @@ export const workspaceStore = {
 		currentMembership = null;
 		membershipKnown = false;
 		current = ws;
-		beginMembership(ws.slug);
+		const token = beginMembership(ws.slug);
 		// New workspace — refresh membership for the just-created context.
 		try {
 			const m = await api.workspaces.me(ws.slug);
-			settleIfCurrent(seq, callUser, ws.slug, m);
-		} catch {
-			settleIfCurrent(seq, callUser, ws.slug, null);
+			settleIfCurrent(seq, callUser, ws.slug, m, token);
+		} catch (err) {
+			settleIfCurrent(seq, callUser, ws.slug, null, token, err);
 		}
 
 		// SECOND identity check, for the `/me` phase. The check

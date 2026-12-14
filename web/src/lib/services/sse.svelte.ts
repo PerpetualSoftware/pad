@@ -1,7 +1,7 @@
 import { authStore } from '$lib/stores/auth.svelte';
 import { localIndex } from '$lib/stores/localIndex.svelte';
 import { SvelteSet } from 'svelte/reactivity';
-import { probeRefusal, reconnectDelayMs } from './sseReconnect';
+import { probeRefusal, reconnectDelayMs, type RefusalScope } from './sseReconnect';
 import { syncRequiredSpreadDelayMs } from './syncSpread';
 
 // 'polling' (BUG-3320): this tab's workspace has no stream slot on an
@@ -136,7 +136,9 @@ type BCEnvelope =
 	// other direction is the same shape: an older leader sends no flag, and a
 	// newer peer answers at once.
 	| { type: 'sync_required'; spread?: true }
-	| { type: 'status'; status: SSEStatus }
+	// `scope` comes with `unauthorized` only. Absent (an older leader) reads as
+	// `session`, which removes nothing from an ordinary admin's cache.
+	| { type: 'status'; status: SSEStatus; scope?: RefusalScope }
 	// A newly-joined tab asks the current leader for its live status.
 	// BroadcastChannel doesn't replay the leader's earlier `status`
 	// message, so without this handshake a follower that opens after
@@ -144,6 +146,15 @@ type BCEnvelope =
 	// `disconnected` value forever — surfacing as a bogus "Offline"
 	// indicator while it's actually receiving live updates (TASK-2027).
 	| { type: 'status_request' };
+
+/** The server says what ended. Without that, assume only the session did. */
+function unauthorizedScope(e: Event): RefusalScope {
+	try {
+		return JSON.parse((e as MessageEvent).data)?.scope === 'workspace' ? 'workspace' : 'session';
+	} catch {
+		return 'session';
+	}
+}
 
 function createSSEService() {
 	let status = $state<SSEStatus>('disconnected');
@@ -339,9 +350,19 @@ function createSSEService() {
 		return typeof navigator !== 'undefined' && 'locks' in navigator;
 	}
 
-	function handleUnauthorized(ws: string) {
+	// What the last `unauthorized` was about, for a tab that joins after it.
+	let refusalScope: RefusalScope = 'session';
+
+	/**
+	 * An ended session says nothing about this workspace, so the saved copy and
+	 * the view settings stay for the next sign-in. A support view is the
+	 * exception: it may not outlive its stream for any reason.
+	 */
+	function handleUnauthorized(ws: string, scope: RefusalScope) {
 		status = 'unauthorized';
-		if (authStore.user?.role === 'admin') localIndex.markUnreachable(ws, authStore.userId);
+		refusalScope = scope;
+		if (authStore.user?.role !== 'admin') return;
+		if (scope === 'workspace' || localIndex.inSupportView(ws)) localIndex.markUnreachable(ws, authStore.userId);
 	}
 
 	function openBroadcastChannel(workspaceSlug: string) {
@@ -372,8 +393,11 @@ function createSSEService() {
 				// Mirror the leader's connection status so peer-tab UI
 				// indicators don't show "disconnected" while the
 				// leader is happily streaming.
-				if (env.status === 'unauthorized') handleUnauthorized(workspaceSlug);
-				else status = env.status;
+				if (env.status === 'unauthorized') handleUnauthorized(workspaceSlug, env.scope ?? 'session');
+				else {
+					status = env.status;
+					if (status === 'connected') void localIndex.recheckSupportView(workspaceSlug);
+				}
 			} else if (env.type === 'status_request') {
 				// A tab just joined and asked for the current status.
 				// Only the leader holds the authoritative EventSource
@@ -382,7 +406,9 @@ function createSSEService() {
 				// instead of sitting on its stale `disconnected`
 				// default (TASK-2027).
 				if (isLeader) {
-					broadcast({ type: 'status', status });
+					broadcast(status === 'unauthorized'
+						? { type: 'status', status, scope: refusalScope }
+						: { type: 'status', status });
 				}
 			}
 		};
@@ -489,8 +515,8 @@ function createSSEService() {
 				// stop. Stale answers are dropped like arm()'s.
 				if (generation !== reconnectGeneration || currentWorkspace !== workspaceSlug || eventSource !== null) return;
 				reconnectPending = false;
-				handleUnauthorized(workspaceSlug);
-				broadcast({ type: 'status', status: 'unauthorized' });
+				handleUnauthorized(workspaceSlug, probe.scope);
+				broadcast({ type: 'status', status: 'unauthorized', scope: probe.scope });
 				releaseSlot(); // BUG-3320: no stream will follow, so free the seat
 				currentWorkspace = '';
 			});
@@ -563,6 +589,15 @@ function createSSEService() {
 			broadcast({ type: 'sync_required' });
 		};
 
+		// Support access can end while no stream was open, and an ordinary
+		// share then lets the new one connect. Ask once per connection.
+		let rechecked = false;
+		const recheckSupport = () => {
+			if (rechecked) return;
+			rechecked = true;
+			void localIndex.recheckSupportView(workspaceSlug);
+		};
+
 		source.onopen = () => {
 			if (source !== eventSource) return;
 			touch();
@@ -570,6 +605,7 @@ function createSSEService() {
 			reconnectAttempt = 0;
 			broadcast({ type: 'status', status: 'connected' });
 			claimPendingSync();
+			recheckSupport();
 		};
 
 		source.onerror = () => {
@@ -596,6 +632,7 @@ function createSSEService() {
 			// reliably before `onopen` on reconnect, others vice
 			// versa. Whichever fires first claims the pending sync.
 			claimPendingSync();
+			recheckSupport();
 		});
 
 		// Handle sync_required: server's replay buffer couldn't cover the gap.
@@ -635,7 +672,7 @@ function createSSEService() {
 		// must close the EventSource ourselves — otherwise the browser
 		// auto-reconnect would tight-loop on a 401 or a stream that
 		// immediately closes again, hammering /api/v1/events.
-		source.addEventListener('unauthorized', () => {
+		source.addEventListener('unauthorized', (e) => {
 			// BUG-2611 — the sharpest member of this family: a stale queued
 			// unauthorized from workspace A's torn-down source would close
 			// the CURRENT (workspace B's) EventSource, null it, flip the
@@ -644,8 +681,9 @@ function createSSEService() {
 			// navigation. Guard first; then close OUR OWN source, which the
 			// guard has just proven is the live one.
 			if (source !== eventSource) return;
-			handleUnauthorized(workspaceSlug);
-			broadcast({ type: 'status', status: 'unauthorized' });
+			const scope = unauthorizedScope(e);
+			handleUnauthorized(workspaceSlug, scope);
+			broadcast({ type: 'status', status: 'unauthorized', scope });
 			source.close();
 			eventSource = null;
 			releaseSlot(); // BUG-3320: no stream will follow, so free the seat

@@ -52,11 +52,14 @@ export function parseRetryAfterMs(value: string | null, now: number = Date.now()
 	return ms > 0 ? ms : null;
 }
 
+/** What ended the stream: the sign-in itself, or access to this workspace. */
+export type RefusalScope = 'session' | 'workspace';
+
 /**
  * A 401, a 403 or a workspace-scoped 404 means access ended. Other
  * responses can be retried, honoring Retry-After when supplied.
  */
-export type RefusalProbe = { kind: 'unauthorized' } | { kind: 'retry'; retryAfterMs: number | null };
+export type RefusalProbe = { kind: 'unauthorized'; scope: RefusalScope } | { kind: 'retry'; retryAfterMs: number | null };
 
 /**
  * Ask the stream endpoint why it refused, because EventSource cannot say: the
@@ -94,7 +97,7 @@ export async function probeRefusal(
 		});
 		if (res.status === 401 || res.status === 403 ||
 			(res.status === 404 && isWorkspaceNotFoundBody(await res.json()))) {
-			return { kind: 'unauthorized' };
+			return { kind: 'unauthorized', scope: res.status === 401 ? 'session' : 'workspace' };
 		}
 		if (res.status === 429 || res.status === 503) {
 			return { kind: 'retry', retryAfterMs: parseRetryAfterMs(res.headers.get('Retry-After')) };

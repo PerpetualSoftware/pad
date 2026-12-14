@@ -613,6 +613,54 @@ func TestSupportAccess_StreamsCloseOnStopExpiryAndReadError(t *testing.T) {
 	srv.sessionLivenessFault.Store(nil)
 }
 
+// TestSupportAccess_ShareStreamSurvivesGrantReadError: an admin who has only an
+// ordinary share keeps the event stream when the support grant cannot be read.
+// A support view in the same state is closed.
+func TestSupportAccess_ShareStreamSurvivesGrantReadError(t *testing.T) {
+	srv := testServer(t)
+	owner, err := srv.store.CreateUser(models.UserCreate{
+		Email: "owner-share@example.com", Name: "Share Owner", Password: "correct-horse-battery-staple", Role: "member",
+	})
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	admin, err := srv.store.CreateUser(models.UserCreate{
+		Email: "admin-share@example.com", Name: "Share Admin", Password: "correct-horse-battery-staple", Role: "admin",
+	})
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	ws, err := srv.store.CreateWorkspace(models.WorkspaceCreate{Name: "Share WS", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatalf("create ws: %v", err)
+	}
+	coll, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Slug: "tasks", Prefix: "TASK"})
+	if err != nil {
+		t.Fatalf("create coll: %v", err)
+	}
+	if _, err := srv.store.CreateCollectionGrant(ws.ID, coll.ID, admin.ID, "view", owner.ID); err != nil {
+		t.Fatalf("share collection: %v", err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/events?workspace="+ws.Slug, nil)
+	r = r.WithContext(WithCurrentUser(r.Context(), admin))
+
+	if ok, grant := srv.sseSubscriberAccessCheck(r, ws.ID, false); !ok || grant != nil {
+		t.Fatalf("share, reads work: ok=%v grant=%v, want open without a grant", ok, grant)
+	}
+	fault := func() error { return errors.New("injected grant read failure") }
+	srv.supportViewFault.Store(&fault)
+	t.Cleanup(func() { srv.supportViewFault.Store(nil) })
+	if ok, grant := srv.sseSubscriberAccessCheck(r, ws.ID, false); !ok || grant != nil {
+		t.Errorf("share, grant read error: ok=%v grant=%v, want open without a grant", ok, grant)
+	}
+	if ok, _ := srv.sseSubscriberAccessCheck(r, ws.ID, true); ok {
+		t.Error("support view, grant read error: stream stayed open")
+	}
+	if v := srv.computeSSEVisibility(r, ws.ID); v.visibleSlugSet == nil || len(v.visibleSlugSet) != 0 {
+		t.Errorf("events while the grant cannot be read: visible %v, want none", v.visibleSlugSet)
+	}
+}
+
 // TestSupportAccess_CollabDropsWritesAndControlFrames covers the editor connection:
 // under a support grant, sending a real Yjs sync update frame
 // and applier control frames produces zero new item_yjs_updates rows and no

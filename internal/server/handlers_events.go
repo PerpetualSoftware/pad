@@ -605,6 +605,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 					"workspace", ws.Slug, "user_id", sseUserID)
 				if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
 					"reason": "Your session has ended.",
+					"scope":  "session",
 				}); err != nil {
 					slog.Debug("SSE: unauthorized write failed (client likely already gone)",
 						"workspace", ws.Slug, "error", err)
@@ -620,6 +621,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 						"workspace", ws.Slug, "user_id", sseUserID)
 					if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
 						"reason": "Support access could not be verified.",
+						"scope":  "session",
 					}); err != nil {
 						slog.Debug("SSE: unauthorized write failed (client likely already gone)",
 							"workspace", ws.Slug, "error", err)
@@ -656,6 +658,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				// — either way we exit.
 				if err := writeSSEEvent(w, "unauthorized", 0, map[string]string{
 					"reason": "Your access to this workspace was revoked.",
+					"scope":  "workspace",
 				}); err != nil {
 					slog.Debug("SSE: unauthorized write failed (client likely already gone)",
 						"workspace", ws.Slug, "error", err)
@@ -1170,17 +1173,23 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 		return false, nil
 	}
 	// Open support grant (cookie-session non-member admin). A failed grant read
-	// MUST close the stream for a support view.
-	if ferr := s.checkSupportViewFault(); ferr != nil {
-		slog.Warn("SSE revalidation: support grant read failed; closing connection",
-			"workspace_id", workspaceID, "user_id", user.ID, "error", ferr)
-		return false, nil
+	// MUST close the stream for a support view. An ordinary share keeps its
+	// stream, as with the other lookups here: computeSSEVisibility runs next and
+	// denies every event while it cannot read the grant.
+	var grant *models.SupportAccessGrant
+	svErr := s.checkSupportViewFault()
+	if svErr == nil {
+		grant, svErr = s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearer, s.now())
 	}
-	grant, svErr := s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearer, s.now())
 	if svErr != nil {
-		slog.Warn("SSE revalidation: support grant read failed; closing connection",
+		if wasSupportView {
+			slog.Warn("SSE revalidation: support grant read failed for support view; closing connection",
+				"workspace_id", workspaceID, "user_id", user.ID, "error", svErr)
+			return false, nil
+		}
+		slog.Warn("SSE revalidation: support grant read failed; keeping connection open",
 			"workspace_id", workspaceID, "user_id", user.ID, "error", svErr)
-		return false, nil
+		return true, nil
 	}
 	if grant != nil {
 		return true, grant

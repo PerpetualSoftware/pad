@@ -1,44 +1,76 @@
 // The index and collection list share one database. Keep this policy free of
 // store imports so the database can consult it before even opening a handle.
-// Only a fresh /me answer can authorize storage for an admin. The UI may
-// still be displaying the previous answer while the new one is in flight.
+// Only a /me answer can authorize storage for an admin. The UI may still be
+// displaying the previous answer while a new one is in flight.
+// Both are kept per workspace: rows of a workspace that was just left may
+// still be on their way to disk.
 let admin = '';
-let confirmed = '';
-let pending: { ws: string; ready: Promise<boolean>; finish: (allowed: boolean) => void } | undefined;
+const confirmed = new Set<string>();
+interface PendingMembership { token: number; ready: Promise<boolean>; resolve: (allowed: boolean) => void }
+const pending = new Map<string, PendingMembership>();
+let lastToken = 0;
 const privateWorkspaces = new Map<string, 'support' | 'closed'>();
 
 export function setPersistenceAdmin(id: string): void {
 	if (id === admin) return;
 	admin = id;
-	confirmed = '';
-	pending?.finish(false);
-	pending = undefined;
+	confirmed.clear();
+	for (const p of pending.values()) p.resolve(false);
+	pending.clear();
 	privateWorkspaces.clear();
 }
 
-export function beginMembership(ws: string): void {
-	if (!admin) return;
-	confirmed = '';
-	pending?.finish(false);
-	let finish!: (allowed: boolean) => void;
-	const ready = new Promise<boolean>((resolve) => { finish = resolve; });
-	pending = { ws, ready, finish };
+/**
+ * Ask about `ws`. Every token must reach `finishMembership`, or writers of
+ * this workspace wait forever. Asking again before an answer keeps the same
+ * writers waiting, and only the newest token can release them.
+ */
+export function beginMembership(ws: string): number {
+	const token = ++lastToken;
+	if (!admin) return token;
+	const asked = pending.get(ws);
+	if (asked) {
+		asked.token = token;
+		return token;
+	}
+	let resolve!: (allowed: boolean) => void;
+	const ready = new Promise<boolean>((done) => { resolve = done; });
+	pending.set(ws, { token, ready, resolve });
+	return token;
 }
 
-export function finishMembership(ws: string, allowed: boolean): void {
-	if (!admin || pending?.ws !== ws) return;
-	confirmed = allowed ? ws : '';
-	if (allowed) privateWorkspaces.delete(ws);
-	pending.finish(allowed);
-	pending = undefined;
+/**
+ * `unknown` is a request that errored without an answer. It keeps the last
+ * answer, which can only be `member`: a support view or a refusal removes it.
+ */
+export type MembershipAnswer = 'member' | 'private' | 'unknown';
+
+export function finishMembership(ws: string, token: number, answer: MembershipAnswer): void {
+	const asked = pending.get(ws);
+	if (!admin || asked?.token !== token) return;
+	pending.delete(ws);
+	if (answer === 'member') {
+		confirmed.add(ws);
+		privateWorkspaces.delete(ws);
+	} else if (answer === 'private') {
+		confirmed.delete(ws);
+	}
+	asked.resolve(confirmed.has(ws));
+}
+
+/** Access to `ws` ended, so an answer still in flight no longer counts. */
+export function refuseMembership(ws: string): void {
+	confirmed.delete(ws);
+	pending.get(ws)?.resolve(false);
+	pending.delete(ws);
 }
 
 export function pendingMembership(ws: string): Promise<boolean> | undefined {
-	return pending?.ws === ws ? pending.ready : undefined;
+	return pending.get(ws)?.ready;
 }
 
 export function canPersistWorkspace(ws: string): boolean {
-	return !admin || (!!ws && confirmed === ws);
+	return !admin || (confirmed.has(ws) && !pending.has(ws));
 }
 
 const closeListeners = new Set<(ws: string) => void>();
@@ -57,7 +89,7 @@ export function isPrivateWorkspace(ws: string): boolean {
 
 // Some scroll keys include an item slug, a tag or search text in the URL.
 export function canPersistScroll(key: string): boolean {
-	return !admin || (!!confirmed && key.startsWith(`pad-last-scroll-${confirmed}-/`));
+	return !admin || [...confirmed].some((ws) => canPersistWorkspace(ws) && key.startsWith(`pad-last-scroll-${ws}-/`));
 }
 
 // Page preferences name the workspace, and some name its collections and
@@ -73,7 +105,7 @@ function workspaceStorageKey(key: string, ws: string): boolean {
 export function preventWorkspacePersistence(ws: string, state: 'support' | 'closed'): void {
 	if (!admin) return;
 	privateWorkspaces.set(ws, state);
-	if (confirmed === ws) confirmed = '';
+	confirmed.delete(ws);
 	if (state === 'closed') {
 		for (const listener of closeListeners) listener(ws);
 	}
