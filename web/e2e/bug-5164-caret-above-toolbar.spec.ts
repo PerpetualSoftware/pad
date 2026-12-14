@@ -39,6 +39,13 @@ async function openSeededDoc(
 	return editor;
 }
 
+// tap() can return before the browser has focused the editor. A phone raises its keyboard
+// because of that focus, so a test must not raise one first.
+async function tapToFocus(editor: Locator, paragraph: Locator): Promise<void> {
+	await paragraph.tap({ position: { x: 40, y: 10 } });
+	await expect(editor).toBeFocused();
+}
+
 async function tapLowParagraph(page: Page, editor: Locator, viewportHeight: number): Promise<void> {
 	const index = await editor.locator('p').evaluateAll((nodes, vh) => {
 		const idx = nodes.findIndex((node) => {
@@ -52,7 +59,7 @@ async function tapLowParagraph(page: Page, editor: Locator, viewportHeight: numb
 		});
 	}, viewportHeight);
 	expect(index, 'expected a paragraph positioned low on the full-height screen').toBeGreaterThanOrEqual(0);
-	await editor.locator('p').nth(index).tap({ position: { x: 40, y: 10 } });
+	await tapToFocus(editor, editor.locator('p').nth(index));
 }
 
 async function caretAndToolbar(page: Page) {
@@ -192,7 +199,7 @@ test('keeps the caret line above the toolbar when typing at the end of the last 
 
 	const lastParagraph = editor.locator('p').last();
 	await lastParagraph.scrollIntoViewIfNeeded();
-	await lastParagraph.tap({ position: { x: 40, y: 10 } });
+	await tapToFocus(editor, lastParagraph);
 	await page.keyboard.press('End');
 
 	await page.setViewportSize({ width: full.width, height: full.height - KEYBOARD_HEIGHT });
@@ -215,7 +222,7 @@ test('keeps the caret line above an overlaying keyboard in a one-paragraph docum
 	const full = page.viewportSize()!;
 	const editor = await openSeededDoc(page, fixture, request, 'Caret short doc', 1);
 
-	await editor.locator('p').last().tap({ position: { x: 40, y: 10 } });
+	await tapToFocus(editor, editor.locator('p').last());
 	await page.keyboard.press('End');
 	await raiseOverlayingKeyboard(page, full.height);
 	await expect(page.locator('.mobile-toolbar')).toBeVisible();

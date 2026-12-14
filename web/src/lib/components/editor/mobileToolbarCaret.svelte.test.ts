@@ -212,6 +212,26 @@ describe('mobile toolbar caret reveal', () => {
 		expect(scroller.scrollTop).toBe(0);
 	});
 
+	it('keeps the added room on blur until the keyboard closes, so a tap does not move the page', () => {
+		scroller.remove();
+		scroller = document.body.appendChild(createScroller({ clientHeight: 775, contentHeight: 775 }));
+		const coords = mountEditor({ top: 200, bottom: 220 }, 463);
+		coords.mockReturnValue({ left: 10, right: 10, top: 430, bottom: 450 });
+		tiptap.view.dispatch(tiptap.state.tr.scrollIntoView());
+		expect(scroller.scrollTop).toBe(40);
+
+		tiptap.view.dom.blur();
+		flushSync();
+		expect(document.querySelector('.mobile-toolbar')).not.toBeInTheDocument();
+		expect(scroller.scrollTop).toBe(40);
+		expect(scroller.style.paddingBottom).toBe('40px');
+
+		visualViewport.height = 775;
+		visualViewport.dispatchEvent(new Event('resize'));
+		flushSync();
+		expect(scroller.style.paddingBottom).toBe('');
+	});
+
 	it('restores the scroller inline padding on unmount', async () => {
 		scroller.remove();
 		scroller = document.body.appendChild(

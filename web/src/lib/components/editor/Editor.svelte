@@ -1550,9 +1550,14 @@
 		if (!mobileToolbarEl) return;
 		untrack(() => revealCaret(true));
 		return () => {
-			caretReveal.release();
 			lastVisibleBottom = visibleBottom();
 		};
+	});
+	// Give back any room added at the end only once the keyboard is down, not when the
+	// toolbar goes: a tap elsewhere blurs the editor first, and taking the room away
+	// then would move the page under that tap.
+	$effect(() => {
+		if (!keyboardVisible) caretReveal.release();
 	});
 
 	// A viewer change is not a doc change: nudge the self-mention decorations
