@@ -12,10 +12,8 @@ import (
 // BUG-4878: every real API server a test in this package builds must be
 // stopped. Server.Stop drains the goroutines it starts with goAsync (the
 // activity touch after each authenticated request, among others), and
-// httptest.Server.Close does not wait for them. One that outlives its test
-// calls time.Now, which reads time.Local, while a later test's tzCLIWithLocal
-// writes time.Local: a data race that fails the package under -race, blamed on
-// whichever test happens to be running.
+// httptest.Server.Close does not wait for them. A server left running keeps
+// using a closed store and logging into later tests.
 //
 // The rule checked: a function that calls New from internal/server also
 // mentions Stop (t.Cleanup(srv.Stop), registered before any httptest
