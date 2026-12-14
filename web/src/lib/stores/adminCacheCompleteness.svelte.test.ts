@@ -91,6 +91,58 @@ describe('an admin\'s saved copy', () => {
 		expect(await saved(user)).toEqual({ ids: ['i1', 'i2', 'i3', 'i4', 'i5'], cursor: '5' });
 	});
 
+	// Applies to everyone: storage can fail for a member too.
+	it.each(['replacement', 'delta'])('takes no later change after a %s that storage refused', async (kind) => {
+		user = `quota-${kind}`;
+		await delta(user, [1, 2], '2');
+		const failing = vi.spyOn(IDBDatabase.prototype, 'transaction')
+			.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); });
+		if (kind === 'delta') await delta(user, [3], '3');
+		else expect(await persistReplace(user, 'a', [1, 2, 3].map(row), '3', true, 'e1')).toBe(false);
+		failing.mockRestore();
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2'], cursor: '2' });
+		expect(await persistReplace(user, 'a', [1, 2, 3, 4].map(row), '4', true, 'e1')).toBe(true);
+		expect((await saved(user)).cursor).toBe('4');
+	});
+
+	it('writes no partial copy after another tab deleted it', async () => {
+		user = 'othertab';
+		await delta(user, [1, 2], '2');
+		const name = (await indexedDB.databases()).map((d) => d.name!).find((n) => n.includes(user))!;
+		await new Promise((done) => { indexedDB.deleteDatabase(name).onsuccess = done; });
+		await delta(user, [3], '3');
+		expect(await saved(user)).toEqual({ ids: [], cursor: '0' });
+	});
+
+	it('uses an earlier answer when the newest question errors', async () => {
+		setPersistenceAdmin((user = 'overlap'));
+		const first = beginMembership('a');
+		const second = beginMembership('a');
+		finishMembership('a', first, 'member');
+		expect(canPersistWorkspace('a')).toBe(false); // still asking
+		finishMembership('a', second, 'unknown');
+		expect(canPersistWorkspace('a')).toBe(true);
+		const third = beginMembership('a');
+		const fourth = beginMembership('a');
+		finishMembership('a', third, 'private');
+		finishMembership('a', fourth, 'unknown');
+		expect(canPersistWorkspace('a')).toBe(false);
+	});
+
+	it('does not wait forever when the session check errors during a membership request', async () => {
+		const me = await signIn((user = 'sessionblip'));
+		let resolve!: (m: WorkspaceMembership) => void;
+		me.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+		const selecting = workspaceStore.setCurrent(workspace('a'));
+		vi.mocked(api.auth.session).mockRejectedValueOnce(offline());
+		await authStore.load(true).catch(() => undefined);
+		resolve(member);
+		await selecting;
+		expect(await Promise.race([hydrate(user, 'a'), new Promise((done) => setTimeout(() => done('stuck'), 200))]))
+			.not.toBe('stuck');
+	});
+
 	it('never keeps an earlier confirmation for a support view', async () => {
 		setPersistenceAdmin((user = 'support'));
 		answer('a', 'member');

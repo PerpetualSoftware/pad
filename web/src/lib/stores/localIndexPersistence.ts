@@ -376,7 +376,11 @@ async function open(
 			// Another tab may need to delete this database on support entry.
 			blocking() {
 				db.close();
-				if (dbs.get(k) === db) dbs.delete(k);
+				if (dbs.get(k) !== db) return;
+				dbs.delete(k);
+				// The next delta would start an empty copy with only its own
+				// rows in it.
+				missedWrites.add(k);
 			},
 			upgrade(db) {
 				if (!db.objectStoreNames.contains('items')) {
@@ -411,9 +415,9 @@ async function persistenceAllowed(ws: string): Promise<boolean> {
 }
 
 /**
- * Copies that missed a change because saving was refused (see
- * workspacePersistence). What is on disk is still a true, older copy: its rows
- * and its cursor agree. A later delta would move the cursor past the missed
+ * Copies that missed a change: saving was refused (see workspacePersistence),
+ * storage failed, or another tab deleted the copy. What is on disk is still a
+ * true, older copy or none: its rows and its cursor agree. A later delta would move the cursor past the missed
  * change, and nothing would ever fetch it again. So the copy takes no more
  * writes until a full snapshot replaces it or it is wiped. A reload starts
  * from the older cursor and catches up.
@@ -802,7 +806,10 @@ export async function persistDelta(
 ): Promise<void> {
 	if (!isSupported()) return;
 	const db = await openForWrite(userId, ws);
-	if (!db) return;
+	if (!db) {
+		missedWrites.add(key(userId, ws));
+		return;
+	}
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
 		const itemsStore = tx.objectStore('items');
@@ -854,6 +861,7 @@ export async function persistDelta(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -906,9 +914,11 @@ export async function persistReplace(
 	// `localIndex.ensureAccessScope` and `durableEpochFor` for why the
 	// difference is load-bearing.
 	if (!isSupported()) return true;
-	const missed = missedWrites.has(key(userId, ws));
 	const db = await openForWrite(userId, ws, true);
-	if (!db) return false;
+	if (!db) {
+		missedWrites.add(key(userId, ws));
+		return false;
+	}
 	try {
 		const tx = db.transaction(['items', 'meta', 'tombstones'], 'readwrite');
 		const itemsStore = tx.objectStore('items');
@@ -951,7 +961,7 @@ export async function persistReplace(
 		return true;
 	} catch {
 		/* swallow — best-effort cache */
-		if (missed) missedWrites.add(key(userId, ws));
+		missedWrites.add(key(userId, ws));
 		return false;
 	}
 }

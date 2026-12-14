@@ -192,10 +192,13 @@ function settleIfCurrent(
 	if (seq !== membershipSeq) {
 		// Another workspace is open now, but rows of this one may still be
 		// waiting for the answer before they are saved.
-		if (userId === currentUserId()) finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
+		finishMembership(slug, token, userId === currentUserId() ? persistenceAnswer(userId, slug, m, err) : 'unknown');
 		return;
 	}
 	if (userId !== currentUserId()) {
+		// A session check that errored also reads as another user, and leaves
+		// the question open. Close it, or the saved copy is never read again.
+		finishMembership(slug, token, 'unknown');
 		currentMembership = null;
 		membershipKnown = false;
 		current = null;
@@ -604,12 +607,12 @@ export const workspaceStore = {
 		try {
 			const m = await api.workspaces.me(slug);
 			if (seq !== membershipSeq || refreshSeq !== membershipRefreshSeq) {
-				finishMembership(slug, token, persistenceAnswer(callUser, slug, m));
+				finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, m) : 'unknown');
 				return;
 			}
 			settleIfCurrent(seq, callUser, slug, m, token);
 		} catch (err) {
-			finishMembership(slug, token, persistenceAnswer(callUser, slug, null, err));
+			finishMembership(slug, token, callUser === currentUserId() ? persistenceAnswer(callUser, slug, null, err) : 'unknown');
 			// Best-effort refresh on an out-of-band hint: keep the existing
 			// membership on transient errors instead of clearing access.
 		}

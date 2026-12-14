@@ -6,7 +6,13 @@
 // still be on their way to disk.
 let admin = '';
 const confirmed = new Set<string>();
-interface PendingMembership { token: number; ready: Promise<boolean>; resolve: (allowed: boolean) => void }
+interface PendingMembership {
+	token: number;
+	ready: Promise<boolean>;
+	resolve: (allowed: boolean) => void;
+	/** What an older question answered while a newer one was still open. */
+	earlier?: MembershipAnswer;
+}
 const pending = new Map<string, PendingMembership>();
 let lastToken = 0;
 const privateWorkspaces = new Map<string, 'support' | 'closed'>();
@@ -23,7 +29,8 @@ export function setPersistenceAdmin(id: string): void {
 /**
  * Ask about `ws`. Every token must reach `finishMembership`, or writers of
  * this workspace wait forever. Asking again before an answer keeps the same
- * writers waiting, and only the newest token can release them.
+ * writers waiting, and only the newest token can release them. An older
+ * answer counts if the newest question errors.
  */
 export function beginMembership(ws: string): number {
 	const token = ++lastToken;
@@ -47,8 +54,13 @@ export type MembershipAnswer = 'member' | 'private' | 'unknown';
 
 export function finishMembership(ws: string, token: number, answer: MembershipAnswer): void {
 	const asked = pending.get(ws);
-	if (!admin || asked?.token !== token) return;
+	if (!admin || !asked) return;
+	if (asked.token !== token) {
+		if (answer !== 'unknown') asked.earlier = answer;
+		return;
+	}
 	pending.delete(ws);
+	if (answer === 'unknown') answer = asked.earlier ?? 'unknown';
 	if (answer === 'member') {
 		confirmed.add(ws);
 		privateWorkspaces.delete(ws);
