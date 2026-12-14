@@ -152,6 +152,10 @@ type ItemWriteWarnings struct {
 	// them, or assign them while the item is in a waiting status.
 	UnroutedAsk bool `json:"unrouted_ask,omitempty"`
 
+	// ReminderPaused is the RFC3339 instant of an unfired reminder paused when
+	// this write closed its item. It will not fire unless the item is reopened.
+	ReminderPaused string `json:"reminder_paused,omitempty"`
+
 	// NotUnique describes each value a move or copy DROPPED because the
 	// destination collection declares that field unique and another item
 	// already holds the value (BUG-2367). Its keys are also in DroppedFields;
