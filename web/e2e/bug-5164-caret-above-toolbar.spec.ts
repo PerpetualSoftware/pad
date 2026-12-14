@@ -33,12 +33,8 @@ async function openSeededDoc(
 	const editor = await expectEditorMounted(page);
 	await expect(page.locator(SYNCED_BADGE_SELECTOR)).toBeVisible({ timeout: SYNC_TIMEOUT });
 	await expect(editor.locator('p')).toHaveCount(PARAGRAPH_COUNT, { timeout: SYNC_TIMEOUT });
-	return editor;
-}
-
-async function unlockBody(page: Page, editor: Locator): Promise<void> {
-	await page.getByRole('button', { name: 'Edit', exact: true }).tap();
 	await expect(editor).toHaveAttribute('contenteditable', 'true');
+	return editor;
 }
 
 async function tapLowParagraph(page: Page, editor: Locator, viewportHeight: number): Promise<void> {
@@ -104,7 +100,6 @@ test('keeps the caret line above the toolbar when the keyboard opens, while typi
 }) => {
 	const full = page.viewportSize()!;
 	const editor = await openSeededDoc(page, fixture, request, 'Caret above toolbar');
-	await unlockBody(page, editor);
 
 	// (a) Tap a paragraph low on the full-height screen, then raise the keyboard.
 	await tapLowParagraph(page, editor, full.height);
@@ -120,18 +115,18 @@ test('keeps the caret line above the toolbar when the keyboard opens, while typi
 	}
 
 	// (d) Scroll the page's scroller to the top by script: it stays at the top.
-	const beforeReset = await page.evaluate(() => {
-		const scroller = document.querySelector<HTMLElement>('.main-content');
-		if (!scroller) return -1;
-		const prev = scroller.scrollTop;
-		scroller.scrollTop = 0;
-		return prev;
+	// The scroller is found, not named: it is whichever ancestor of the editor has moved.
+	const scroller = await editor.evaluateHandle((el) => {
+		let node = el.parentElement;
+		while (node && node.scrollTop === 0) node = node.parentElement;
+		return node;
 	});
-	expect(beforeReset).toBeGreaterThan(0);
-
+	expect(await scroller.evaluate((el) => el?.scrollTop ?? 0)).toBeGreaterThan(0);
+	await scroller.evaluate((el) => {
+		el!.scrollTop = 0;
+	});
 	await page.waitForTimeout(250);
-	const afterReset = await page.evaluate(() => document.querySelector<HTMLElement>('.main-content')?.scrollTop ?? -1);
-	expect(afterReset).toBe(0);
+	expect(await scroller.evaluate((el) => el!.scrollTop)).toBe(0);
 });
 
 test('keeps the caret line above the toolbar with an overlaying keyboard', async ({ page, fixture, request }) => {
@@ -160,7 +155,6 @@ test('keeps the caret line above the toolbar with an overlaying keyboard', async
 
 	const full = page.viewportSize()!;
 	const editor = await openSeededDoc(page, fixture, request, 'Caret overlay keyboard');
-	await unlockBody(page, editor);
 
 	await tapLowParagraph(page, editor, full.height);
 	await page.evaluate((nextHeight) => {
@@ -185,7 +179,6 @@ test('keeps the caret line above the toolbar when typing at the end of the last 
 }) => {
 	const full = page.viewportSize()!;
 	const editor = await openSeededDoc(page, fixture, request, 'Caret last paragraph');
-	await unlockBody(page, editor);
 
 	const lastParagraph = editor.locator('p').last();
 	await lastParagraph.scrollIntoViewIfNeeded();

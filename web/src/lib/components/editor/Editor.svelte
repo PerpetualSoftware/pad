@@ -777,8 +777,13 @@
 	// the exact listeners registered in onMount (TASK-2109).
 	let visualViewportHandler: ((event: Event) => void) | null = null;
 	const caretReveal = createCaretReveal();
+	// Where the readable area ended before the latest viewport change: the toolbar's
+	// top while it shows, else the viewport's bottom. Plain, so no effect tracks it.
 	let lastVisibleBottom = 0;
 
+	// Keep the caret line above the mobile toolbar, which ProseMirror's own scrolling
+	// does not know about. `onlyIfWasVisible` leaves a caret the reader scrolled away
+	// from where it is (BUG-5164).
 	function revealCaret(onlyIfWasVisible: boolean) {
 		if (!editor || editor.isDestroyed || !mobileToolbarEl) return;
 		let caret: { top: number; bottom: number };
@@ -787,10 +792,11 @@
 		} catch {
 			return;
 		}
-		if (onlyIfWasVisible && caret.top >= lastVisibleBottom) return;
 		const limit = visibleBottom() - mobileToolbarEl.offsetHeight;
-		caretReveal.reveal(editor.view.dom, caret, limit);
+		const wasVisible = caret.top < lastVisibleBottom;
 		lastVisibleBottom = limit;
+		if (onlyIfWasVisible && !wasVisible) return;
+		caretReveal.reveal(editor.view.dom, caret, limit);
 	}
 
 	// Slash command state
@@ -1494,11 +1500,12 @@
 				const kbHeight = window.innerHeight - vv.height - vv.offsetTop;
 				toolbarBottom = kbHeight;
 				keyboardOverlap = kbHeight > 50;
-				if (event.type === 'resize') {
-					const bottom = visibleBottom();
-					if (bottom > lastVisibleBottom) lastVisibleBottom = bottom;
-					else revealCaret(true);
-				}
+				// Never on 'scroll': that would fight a reader moving the page. Until the
+				// toolbar mounts, keep the tallest bottom, so a keyboard that slides up in
+				// steps still counts from the full height.
+				if (event.type !== 'resize') return;
+				if (mobileToolbarEl) revealCaret(true);
+				else lastVisibleBottom = Math.max(lastVisibleBottom, visibleBottom());
 			};
 			visualViewportHandler = updateToolbarPos;
 			window.visualViewport.addEventListener('resize', updateToolbarPos);
@@ -1537,11 +1544,14 @@
 		else dom.setAttribute('aria-readonly', 'true');
 	}
 
+	// The toolbar appearing covers a line of its own: the keyboard opened on a tap low
+	// on the page, with nothing typed yet.
 	$effect(() => {
 		if (!mobileToolbarEl) return;
 		untrack(() => revealCaret(true));
 		return () => {
 			caretReveal.release();
+			lastVisibleBottom = visibleBottom();
 		};
 	});
 

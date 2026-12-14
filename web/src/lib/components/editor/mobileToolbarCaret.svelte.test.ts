@@ -190,6 +190,16 @@ describe('mobile toolbar caret reveal', () => {
 		expect(scroller.scrollTop).toBe(110);
 	});
 
+	it('reveals the caret when the keyboard grows by less than the toolbar height', () => {
+		// Limit 418, then a suggestion strip takes 33px more: limit 385, overlap = 410 + 8 - 385 = 33.
+		mountEditor({ top: 390, bottom: 410 }, 463);
+		expect(scroller.scrollTop).toBe(0);
+
+		visualViewport.height = 430;
+		visualViewport.dispatchEvent(new Event('resize'));
+		expect(scroller.scrollTop).toBe(33);
+	});
+
 	it('does not pull a caret that was already below the fold on resize', () => {
 		// Start with toolbar visible at height 600 (limit = 555). Caret initially visible so lastVisibleBottom = 555.
 		const coords = mountEditor({ top: 200, bottom: 220 }, 600);
