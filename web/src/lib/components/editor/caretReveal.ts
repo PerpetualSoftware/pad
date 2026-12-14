@@ -75,8 +75,14 @@ export function createCaretReveal(): CaretReveal {
 			if (!padded) {
 				padded = { el: scroller, originalPaddingBottom: scroller.style.paddingBottom };
 			}
+			// Content shorter than the scroller leaves unfilled height that padding has
+			// to use up before it scrolls anything, and scrollHeight hides how much. Pad
+			// by a full height, so it must overflow, then give back what was not needed.
 			const computed = parseFloat(getComputedStyle(scroller).paddingBottom) || 0;
-			scroller.style.paddingBottom = `${computed + shortfall}px`;
+			const ample = computed + scroller.clientHeight + shortfall;
+			scroller.style.paddingBottom = `${ample}px`;
+			const spare = scroller.scrollHeight - scroller.clientHeight - (before + by);
+			scroller.style.paddingBottom = `${ample - Math.max(0, spare)}px`;
 			scroller.scrollTop = before + by;
 		}
 	}

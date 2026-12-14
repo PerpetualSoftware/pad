@@ -10,13 +10,15 @@ import {
 
 const PARAGRAPH_COUNT = 30;
 const KEYBOARD_HEIGHT = 350;
-const BODY = Array.from({ length: PARAGRAPH_COUNT }, (_, i) => `Paragraph ${i + 1} short line.`).join('\n\n');
+const body = (paragraphs: number) =>
+	Array.from({ length: paragraphs }, (_, i) => `Paragraph ${i + 1} short line.`).join('\n\n');
 
 async function openSeededDoc(
 	page: Page,
 	fixture: SuiteFixture,
 	request: APIRequestContext,
 	title: string,
+	paragraphs = PARAGRAPH_COUNT,
 ): Promise<Locator> {
 	const { slug } = await seedDoc(fixture, request, title);
 	const patched = await request.patch(`/api/v1/workspaces/${fixture.workspaceSlug}/items/${slug}`, {
@@ -24,7 +26,7 @@ async function openSeededDoc(
 			Authorization: `Bearer ${fixture.apiToken}`,
 			'Content-Type': 'application/json',
 		},
-		data: { content: BODY, replace: true },
+		data: { content: body(paragraphs), replace: true },
 	});
 	expect(patched.ok(), await patched.text()).toBe(true);
 
@@ -32,7 +34,7 @@ async function openSeededDoc(
 	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs/${slug}`);
 	const editor = await expectEditorMounted(page);
 	await expect(page.locator(SYNCED_BADGE_SELECTOR)).toBeVisible({ timeout: SYNC_TIMEOUT });
-	await expect(editor.locator('p')).toHaveCount(PARAGRAPH_COUNT, { timeout: SYNC_TIMEOUT });
+	await expect(editor.locator('p')).toHaveCount(paragraphs, { timeout: SYNC_TIMEOUT });
 	await expect(editor).toHaveAttribute('contenteditable', 'true');
 	return editor;
 }
@@ -89,6 +91,40 @@ async function expectCaretAboveToolbar(page: Page, label: string): Promise<void>
 		.toBe(true);
 }
 
+// A keyboard that covers the page: the visual viewport shrinks, the layout does not.
+async function stubOverlayingKeyboard(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		class VisualViewportStub extends EventTarget {
+			width = window.innerWidth;
+			height = window.innerHeight;
+			offsetTop = 0;
+			offsetLeft = 0;
+			pageTop = 0;
+			pageLeft = 0;
+			scale = 1;
+		}
+		const stub = new VisualViewportStub();
+		Object.defineProperty(window, 'visualViewport', {
+			configurable: true,
+			get: () => stub,
+		});
+		(window as unknown as { __setVisualViewportHeight?: (height: number) => void }).__setVisualViewportHeight = (
+			height: number,
+		) => {
+			stub.height = height;
+			stub.dispatchEvent(new Event('resize'));
+		};
+	});
+}
+
+async function raiseOverlayingKeyboard(page: Page, fullHeight: number): Promise<void> {
+	await page.evaluate((nextHeight) => {
+		(window as unknown as { __setVisualViewportHeight: (height: number) => void }).__setVisualViewportHeight(
+			nextHeight,
+		);
+	}, fullHeight - KEYBOARD_HEIGHT);
+}
+
 test.beforeEach(() => {
 	test.skip(test.info().project.name !== 'mobile-chromium', 'phone formatting toolbar only');
 });
@@ -130,38 +166,12 @@ test('keeps the caret line above the toolbar when the keyboard opens, while typi
 });
 
 test('keeps the caret line above the toolbar with an overlaying keyboard', async ({ page, fixture, request }) => {
-	await page.addInitScript(() => {
-		class VisualViewportStub extends EventTarget {
-			width = window.innerWidth;
-			height = window.innerHeight;
-			offsetTop = 0;
-			offsetLeft = 0;
-			pageTop = 0;
-			pageLeft = 0;
-			scale = 1;
-		}
-		const stub = new VisualViewportStub();
-		Object.defineProperty(window, 'visualViewport', {
-			configurable: true,
-			get: () => stub,
-		});
-		(window as unknown as { __setVisualViewportHeight?: (height: number) => void }).__setVisualViewportHeight = (
-			height: number,
-		) => {
-			stub.height = height;
-			stub.dispatchEvent(new Event('resize'));
-		};
-	});
-
+	await stubOverlayingKeyboard(page);
 	const full = page.viewportSize()!;
 	const editor = await openSeededDoc(page, fixture, request, 'Caret overlay keyboard');
 
 	await tapLowParagraph(page, editor, full.height);
-	await page.evaluate((nextHeight) => {
-		(window as unknown as { __setVisualViewportHeight: (height: number) => void }).__setVisualViewportHeight(
-			nextHeight,
-		);
-	}, full.height - KEYBOARD_HEIGHT);
+	await raiseOverlayingKeyboard(page, full.height);
 	await expect(page.locator('.mobile-toolbar')).toBeVisible();
 	await expectCaretAboveToolbar(page, 'after raising overlaying keyboard');
 
@@ -193,5 +203,27 @@ test('keeps the caret line above the toolbar when typing at the end of the last 
 		await page.keyboard.press('Enter');
 		await page.keyboard.type(`Appended line ${i}`);
 		await expectCaretAboveToolbar(page, `last paragraph after line ${i}`);
+	}
+});
+
+test('keeps the caret line above an overlaying keyboard in a one-paragraph document', async ({
+	page,
+	fixture,
+	request,
+}) => {
+	await stubOverlayingKeyboard(page);
+	const full = page.viewportSize()!;
+	const editor = await openSeededDoc(page, fixture, request, 'Caret short doc', 1);
+
+	await editor.locator('p').last().tap({ position: { x: 40, y: 10 } });
+	await page.keyboard.press('End');
+	await raiseOverlayingKeyboard(page, full.height);
+	await expect(page.locator('.mobile-toolbar')).toBeVisible();
+	await expectCaretAboveToolbar(page, 'one-paragraph document after raising keyboard');
+
+	for (let i = 1; i <= 3; i++) {
+		await page.keyboard.press('Enter');
+		await page.keyboard.type(`Short line ${i}`);
+		await expectCaretAboveToolbar(page, `one-paragraph document after line ${i}`);
 	}
 });

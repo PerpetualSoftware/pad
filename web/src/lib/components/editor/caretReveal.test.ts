@@ -247,6 +247,21 @@ describe('createCaretReveal', () => {
 		expect(scroller.style.paddingBottom).toBe('12px');
 	});
 
+	it('adds enough room when the content is shorter than the scroller', () => {
+		const scroller = makeScroller({ overflowY: 'auto', clientHeight: 775, contentHeight: 500 });
+		const editorDom = document.createElement('div');
+		scroller.appendChild(editorDom);
+		container.appendChild(scroller);
+
+		const reveal = createCaretReveal();
+		// overlap = 500 + 8 - 418 = 90. 275px of padding only fills the box; 365 scrolls it by 90.
+		reveal.reveal(editorDom, { top: 480, bottom: 500 }, 418);
+		expect(scroller.scrollTop).toBe(90);
+		expect(scroller.style.paddingBottom).toBe('365px');
+		reveal.release();
+		expect(scroller.style.paddingBottom).toBe('');
+	});
+
 	it('releases the first scroller when a later reveal uses a different scroller', () => {
 		const first = makeScroller({
 			overflowY: 'auto',
