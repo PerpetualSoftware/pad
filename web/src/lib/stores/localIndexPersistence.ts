@@ -705,6 +705,7 @@ async function writeUpserts(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -793,6 +794,7 @@ async function writeRetag(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 
@@ -1257,6 +1259,7 @@ async function writeRemovals(
 		await tx.done;
 	} catch {
 		/* swallow — best-effort cache */
+		missedWrites.add(key(userId, ws));
 	}
 }
 

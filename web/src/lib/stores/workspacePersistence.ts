@@ -118,9 +118,9 @@ function workspaceStorageKey(key: string, ws: string): boolean {
 export function preventWorkspacePersistence(ws: string, state: 'support' | 'closed'): void {
 	if (!admin) return;
 	privateWorkspaces.set(ws, state);
-	// Newer than any answer collected so far.
+	// Outranks every question asked so far, except the newest one's own answer.
 	const asked = pending.get(ws);
-	if (asked) asked.earlier = undefined;
+	if (asked) asked.earlier = { token: asked.token, answer: 'private' };
 	confirmed.delete(ws);
 	if (state === 'closed') {
 		for (const listener of closeListeners) listener(ws);

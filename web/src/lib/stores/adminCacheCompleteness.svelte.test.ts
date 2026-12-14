@@ -7,7 +7,7 @@ import { api } from '$lib/api/client';
 import type { ItemIndexRow, Workspace, WorkspaceMembership } from '$lib/types';
 import { authStore } from './auth.svelte';
 import { localIndex } from './localIndex.svelte';
-import { hydrate, persistDelta, persistReplace, wipe } from './localIndexPersistence';
+import { hydrate, persistDelta, persistRemovals, persistReplace, persistRetag, persistUpserts, wipe } from './localIndexPersistence';
 import { workspaceStore } from './workspace.svelte';
 import { beginMembership, canPersistWorkspace, finishMembership, preventWorkspacePersistence, setPersistenceAdmin } from './workspacePersistence';
 
@@ -124,6 +124,19 @@ describe('an admin\'s saved copy', () => {
 		expect(await saved(user)).toEqual({ ids: ['i1', 'i2'], cursor: '2' });
 	});
 
+	it.each(['upsert', 'removal', 'rename'])('takes no later change after a failed %s', async (kind) => {
+		user = `small-${kind}`;
+		await delta(user, [1, 2], '2');
+		const failing = vi.spyOn(IDBDatabase.prototype, 'transaction')
+			.mockImplementationOnce(() => { throw new DOMException('full', 'QuotaExceededError'); });
+		if (kind === 'upsert') await persistUpserts(user, 'a', [row(3)], 'e1');
+		else if (kind === 'removal') await persistRemovals(user, 'a', ['i1']);
+		else await persistRetag(user, 'a', 'c1', ['i1'], 'renamed');
+		failing.mockRestore();
+		await delta(user, [4], '4');
+		expect(await saved(user)).toEqual({ ids: ['i1', 'i2'], cursor: '2' });
+	});
+
 	it('drops a change issued before a wipe, and saves a fresh copy after it', async () => {
 		setPersistenceAdmin((user = 'wiped'));
 		const asking = beginMembership('a');
@@ -172,6 +185,12 @@ describe('an admin\'s saved copy', () => {
 		finishMembership('a', fourth, 'member');
 		preventWorkspacePersistence('a', 'support');
 		finishMembership('a', fifth, 'unknown');
+		expect(canPersistWorkspace('a')).toBe(false);
+
+		const [sixth, seventh] = [beginMembership('a'), beginMembership('a')];
+		preventWorkspacePersistence('a', 'support');
+		finishMembership('a', sixth, 'member');
+		finishMembership('a', seventh, 'unknown');
 		expect(canPersistWorkspace('a')).toBe(false);
 	});
 
