@@ -28,7 +28,11 @@ it('explains scope and confirms the selected length and workspace before grantin
 	vi.mocked(confirmDialog.request).mockResolvedValueOnce(false);
 	render(Settings, props);
 	await give();
-	expect(screen.getByText(/Nobody at Pad/)).toHaveTextContent(/view-only.*restricted collections/);
+	const scope = screen.getByText(/Nobody at Pad/);
+	expect(scope).toHaveTextContent(
+		'Nobody at Pad can open this workspace in Pad unless they are a member, it is shared with them, or you give access here.'
+	);
+	expect(scope).toHaveTextContent(/view-only.*restricted collections/);
 	expect(screen.getByRole('button', { name: '24 hours' })).toHaveAttribute('aria-pressed', 'true');
 	expect(screen.getByText(/Nobody has been given access/)).toBeVisible();
 	await fireEvent.click(screen.getByRole('button', { name: '3 days' }));
@@ -52,7 +56,9 @@ it('retries a failed load and reloads on a concurrent grant', async () => {
 	vi.spyOn(access, 'create').mockRejectedValue(new PadApiError({ code: 'support_access_open', message: 'Open' }));
 	render(Settings, props);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-	expect(await screen.findByText(/This server's administrators can't open/)).toBeVisible();
+	expect(await screen.findByText(/This server's administrators can't open/)).toHaveTextContent(
+		"This server's administrators can't open this workspace in Pad unless they are members, it is shared with them, or you give access here."
+	);
 	vi.mocked(access.get).mockResolvedValue({ open: grant, history: [] });
 	await fireEvent.click(await give());
 	expect(await screen.findByText(/This server's administrators can view/)).toBeVisible();

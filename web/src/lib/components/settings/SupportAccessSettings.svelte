@@ -154,8 +154,8 @@
 			{@render activity(grant)}
 		{:else}
 			<p>{authStore.cloudMode
-				? 'Nobody at Pad can open this workspace unless you give access here.'
-				: supportName() + " can't open this workspace in Pad unless they are members or you give access here."}
+				? 'Nobody at Pad can open this workspace in Pad unless they are a member, it is shared with them, or you give access here.'
+				: supportName() + " can't open this workspace in Pad unless they are members, it is shared with them, or you give access here."}
 				Access is view-only, covers everything in the workspace, including restricted collections, and ends on its own.</p>
 			<p>You can stop access at any time. Each visit is recorded here for workspace owners.</p>
 			<div class="length">
