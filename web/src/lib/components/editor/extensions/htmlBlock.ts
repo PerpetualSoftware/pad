@@ -394,11 +394,11 @@ export const HtmlBlock = Node.create({
 				// in that case.
 				if (!editor.isEditable) return;
 				// Don't flip if the user clicked an interactive element
-				// inside the rendered preview (links, iframes, embedded
+				// inside the rendered preview (links, iframes, click-to-load embed placeholders, embedded
 				// form controls). Those are part of the legitimate use case
 				// and should respond to clicks naturally.
 				const target = e.target as Element | null;
-				if (target?.closest('a, button, iframe, input, textarea, select, video, audio')) {
+				if (target?.closest('a, button, iframe, input, textarea, select, video, audio, .html-block-embed-facade')) {
 					return;
 				}
 				flipToSource();
