@@ -38,8 +38,10 @@ func (s *Server) reminderPaused(workspaceID string, before, after *models.Item) 
 	if err != nil {
 		return "", err
 	}
+	// Paused, not Armed: the list computes it with the fire scan's own filter, so
+	// the warning never names a reminder that will still fire.
 	for _, r := range reminders {
-		if r.Armed() {
+		if r.Paused {
 			return r.RemindAt, nil
 		}
 	}
