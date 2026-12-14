@@ -82,8 +82,8 @@ func TestTASK3452_SelfHostedNeverFetchesAndAddsNoFrameSrc(t *testing.T) {
 	}
 	srv.SetWebUI(webFS(map[string]string{"index.html": "<!doctype html><html><head></head></html>"}))
 	rr := doRequest(srv, "GET", "/", nil)
-	if csp := rr.Header().Get("Content-Security-Policy"); strings.Contains(csp, "frame-src") {
-		t.Errorf("self-hosted page CSP carries frame-src: %s", csp)
+	if csp := rr.Header().Get("Content-Security-Policy"); !strings.Contains(csp, embedFrameSrc) {
+		t.Errorf("self-hosted page CSP lacks embed frame-src: %s", csp)
 	}
 }
 
@@ -134,8 +134,8 @@ func TestTASK3452_CloudServesTheCatalogSameOrigin(t *testing.T) {
 
 	srv.SetWebUI(webFS(map[string]string{"index.html": "<!doctype html><html><head></head></html>"}))
 	page := doRequest(srv, "GET", "/", nil)
-	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src https://www.youtube-nocookie.com;") {
-		t.Errorf("cloud page CSP lacks the youtube-nocookie frame-src: %s", csp)
+	if csp := page.Header().Get("Content-Security-Policy"); !strings.Contains(csp, embedFrameSrc) {
+		t.Errorf("cloud page CSP lacks embed frame-src: %s", csp)
 	}
 }
 

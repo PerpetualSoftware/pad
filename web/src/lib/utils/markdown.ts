@@ -373,8 +373,14 @@ const HTML_BLOCK_ALLOWED_ATTR = [
 
 /**
  * iframe `src` allowlist — only iframes pointing at one of these embed
- * hosts survive sanitization. Adding a new host = one PR amending this
- * array + a test case. Keep it small.
+ * hosts survive sanitization. Adding a new host also requires adding the
+ * same host to the page CSP `frame-src` (`embedFrameSrc`) in
+ * `internal/server/server.go`, plus a test case and provider name in
+ * `web/src/lib/components/editor/extensions/embedFacade.ts`. Keep it small.
+ *
+ * Surviving iframes are mounted only after a click: HTML block previews
+ * replace them with click-to-load facades (`embedFacade.ts`) so nothing is
+ * requested from a third-party provider until the viewer presses play.
  *
  * The leading `^https:` is intentional: http: embeds are rejected (no
  * mixed-content for embeds), and the host literals match the canonical
