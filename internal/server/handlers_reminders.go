@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -299,7 +300,16 @@ func (s *Server) ackReminder(w http.ResponseWriter, r *http.Request, workspaceID
 		return
 	}
 	if errors.Is(err, store.ErrOccurrenceNotFired) {
-		writeError(w, http.StatusConflict, "reminder_not_fired", "This reminder has not fired yet, so there is nothing to acknowledge.")
+		msg := "This reminder has not fired yet, so there is nothing to acknowledge."
+		if item != nil {
+			open, checkErr := s.store.ItemOpen(workspaceID, item.ID)
+			if checkErr != nil {
+				slog.Warn("ack reminder closed check failed", "item_id", item.ID, "reminder_id", reminderID, "workspace_id", workspaceID, "error", checkErr)
+			} else if !open {
+				msg = "This reminder is paused because its item is closed. Reopen the item and it fires once its time has passed."
+			}
+		}
+		writeError(w, http.StatusConflict, "reminder_not_fired", msg)
 		return
 	}
 	if s.writeReminderItemGone(w, r, workspaceID, item, err) || s.writeResolveError(w, r, err) {

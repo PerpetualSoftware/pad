@@ -27,6 +27,11 @@ type Reminder struct {
 	// Terminal items pause firing; reopening resumes their commitment.
 	AckedAt *string `json:"acked_at,omitempty"`
 
+	// Paused is response-only, never stored: true when the reminder has not
+	// fired and its item is closed, so it will not fire until the item is
+	// reopened.
+	Paused bool `json:"paused,omitempty"`
+
 	// ScheduleID identifies the commitment. OccurrenceAt is its outstanding
 	// instant. Pointers retain decoding compatibility with historical events.
 	ScheduleID   *string `json:"schedule_id,omitempty"`

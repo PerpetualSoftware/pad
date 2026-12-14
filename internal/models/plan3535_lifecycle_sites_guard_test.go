@@ -53,6 +53,7 @@ var lifecycleSites = map[string]string{
 	"internal/store/items.go::listItemsFTS::nonTerminalFilter":                            "keep: the same filter on the search-backed list",
 	"internal/store/search.go::prepareNonTerminal::buildChildrenDoneExpr":                 "keep: search's non_terminal filter, the item list's open rule over the search scope (TASK-5111); reference items stay, as in list",
 	"internal/store/reminders.go::dueReminderCandidates::nonTerminalFilter":               "keep: a closed item's managed reminder is skipped so it takes no batch slot; a schedule on a reference item is deliberate (TASK-4585)",
+	"internal/store/reminders.go::ItemOpen::nonTerminalFilter":                            "keep: checks whether one reminder's item is open; a reminder on a reference item is deliberate and pauses when closed",
 	"internal/store/reminders.go::fireOneReminder::nonTerminalFilter":                     "keep: the fire UPDATE rechecks the terminal rule the scan used, so a closed item's managed reminder never fires; a schedule on a reference item is deliberate (TASK-4585)",
 	"internal/store/schedule_deadline_eval.go::openDeadlineCandidates::nonTerminalFilter": "keep: skips terminal items so a done item shows no overdue work; a deadline on a reference item is deliberate, like its schedule (TASK-4351)",
 	"internal/store/schedule_deadline_eval.go::evaluateDeadline::nonTerminalFilter":       "keep: rechecks under the pin the terminal rule the scan page used, so a done item is neither missed nor lapsed; a deadline on a reference item is deliberate, like its schedule (TASK-4413)",
@@ -114,6 +115,7 @@ var lifecycleSites = map[string]string{
 	"internal/store/item_stars.go::isTerminalWithContext::IsTerminalItem":               "keep: starred items are the user's own picks",
 	"internal/server/handlers_me_needs.go::needsForWorkspace::IsTerminalItem":           "keep: an @mention is a real ask of a person in any non-system collection, reference collections included (TASK-3920); only a terminal item is dropped",
 	"internal/server/needs_unrouted_ask.go::unroutedAsk::IsTerminalItem":                "keep: the same candidate rule as needsForWorkspace for one written item; only a terminal item is dropped",
+	"internal/server/reminder_paused.go::reminderPaused::IsTerminalItem":                "keep: checks whether this update closed an item with an unfired reminder; a reminder on a reference item is deliberate and pauses when closed",
 	"internal/server/needs_scorers.go::isOpen::IsTerminalItem":                          "keep: the importance scorer counts what an item BLOCKS over explicit blocks links, as the dashboard keeps a reference blocker; an explicit link names held-up work in any collection, and only a terminal item is left out (TASK-3959)",
 }
 

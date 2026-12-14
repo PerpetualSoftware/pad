@@ -3110,6 +3110,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	}
 
 	s.attachUnroutedAsk(workspaceID, updated)
+	s.attachReminderPaused(workspaceID, before, updated)
 	writeJSON(w, http.StatusOK, updated)
 }
 

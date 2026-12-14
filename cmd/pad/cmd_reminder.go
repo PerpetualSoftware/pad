@@ -181,10 +181,11 @@ func remindersCmd() *cobra.Command {
 		Use:     "reminders <ref>",
 		Short:   "Show an item's reminders",
 		Example: `  pad item reminders TASK-5`,
-		Long: `List every reminder on an item — armed, fired, and acknowledged.
+		Long: `List every reminder on an item — armed, paused, fired, and acknowledged.
 
 Fired reminders are kept rather than deleted: the row is the record that a
-reminder existed and went out.`,
+reminder existed and went out. An unfired reminder on a closed item shows as
+paused (item closed) and will not fire until the item is reopened.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, _ := getClient()
@@ -219,6 +220,8 @@ reminder existed and went out.`,
 					state = "acknowledged"
 				case r.FiredAt != nil:
 					state = "FIRED — needs ack"
+				case r.Paused:
+					state = "paused (item closed)"
 				}
 				fmt.Fprintf(w, "%s\t%s\t%s\n", r.ID, r.RemindAt, state)
 			}

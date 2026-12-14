@@ -217,10 +217,51 @@ func (s *Store) ListRemindersForItem(workspaceID, itemID string) ([]*models.Remi
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate reminders: %w", err)
 	}
+	rows.Close()
 	if err := s.fillOccurrenceAt(s.db, out...); err != nil {
 		return nil, err
 	}
+	hasArmed := false
+	for _, r := range out {
+		if r.Armed() {
+			hasArmed = true
+			break
+		}
+	}
+	if hasArmed {
+		open, err := s.ItemOpen(workspaceID, itemID)
+		if err != nil {
+			return nil, fmt.Errorf("check reminder item open: %w", err)
+		}
+		if !open {
+			for _, r := range out {
+				if r.Armed() {
+					r.Paused = true
+				}
+			}
+		}
+	}
 	return out, nil
+}
+
+// itemOpenQ evaluates a precomputed nonTerminalFilter(workspaceID, "i") clause
+// for one item. Callers inside a transaction must compute the filter through
+// the pool before Begin, because SQLite can run on one connection.
+func (s *Store) itemOpenQ(q Queryer, clause string, filterArgs []any, itemID string) (bool, error) {
+	var open bool
+	args := append(append([]any{}, filterArgs...), itemID)
+	if err := q.QueryRow(s.q(`SELECT `+clause+` FROM items i WHERE i.id = ?`), args...).Scan(&open); err != nil {
+		return false, err
+	}
+	return open, nil
+}
+
+// ItemOpen reports whether an item is non-terminal under the same
+// nonTerminalFilter the reminder fire scan uses. Call outside a transaction
+// and after any rows cursor has closed.
+func (s *Store) ItemOpen(workspaceID, itemID string) (bool, error) {
+	clause, args := s.nonTerminalFilter(workspaceID, "i")
+	return s.itemOpenQ(s.db, clause, args, itemID)
 }
 
 // ListPendingReminders returns a workspace's fired-and-unacked reminders,
@@ -476,8 +517,8 @@ func (s *Store) dueReminderCandidates(nowTS string, limit int) ([]string, error)
 				filter.clause, filter.args = s.nonTerminalFilter(c.workspace, "i")
 				openFilters[c.workspace] = filter
 			}
-			var open bool
-			if err := s.db.QueryRow(s.q(`SELECT `+filter.clause+` FROM items i WHERE i.id = ?`), append(append([]any{}, filter.args...), c.item)...).Scan(&open); err != nil {
+			open, err := s.itemOpenQ(s.db, filter.clause, filter.args, c.item)
+			if err != nil {
 				slog.Error("reminder scan: terminal item read failed", "reminder", c.id, "error", err)
 				continue
 			}

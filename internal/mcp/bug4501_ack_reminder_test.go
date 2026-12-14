@@ -79,3 +79,22 @@ func TestReminderCommitmentErrorParity(t *testing.T) {
 		})
 	}
 }
+
+func TestPausedAckReminderErrorParity(t *testing.T) {
+	const msg = "This reminder is paused because its item is closed. Reopen the item and it fires once its time has passed."
+	body := `{"error":{"code":"reminder_not_fired","message":"` + msg + `"}}`
+	remote := classifyHTTPStatus(context.Background(), "item ack", 409, []byte(body), nil)
+	local := extractStructuredCLIError(structuredErrorMarker + body)
+	if local == nil {
+		t.Fatal("stdio discarded structured error")
+	}
+	for _, res := range []*CallToolResult{remote, local} {
+		p := envelopeFrom(res).Error
+		if p.Code != ErrReminderNotFired {
+			t.Fatalf("code = %q, want %q", p.Code, ErrReminderNotFired)
+		}
+		if p.Message != msg {
+			t.Fatalf("message = %q, want %q", p.Message, msg)
+		}
+	}
+}

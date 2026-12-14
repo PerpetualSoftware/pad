@@ -1291,6 +1291,11 @@ export interface ItemWriteWarnings {
 	 * stored.
 	 */
 	unrouted_ask?: boolean;
+	/**
+	 * RFC3339 instant of an unfired reminder paused when this write closed its
+	 * item. It will not fire unless the item is reopened.
+	 */
+	reminder_paused?: string;
 }
 
 // ─── Items index (skinny projection) ─────────────────────────────────────────
