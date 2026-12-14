@@ -19,6 +19,7 @@ import { InputRule, Node, type Editor } from '@tiptap/core';
 import type MarkdownIt from 'markdown-it';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { sanitizeHtmlBlock } from '$lib/utils/markdown';
+import { renderWithEmbedFacades } from './embedFacade';
 import {
 	detectHiddenContent,
 	isHiddenContentAcknowledged,
@@ -200,7 +201,8 @@ export const HtmlBlock = Node.create({
 			// through the source-view textarea below.
 			wrapper.setAttribute('contenteditable', 'false');
 
-			// Preview pane — sanitized live HTML.
+			// Preview pane — sanitized live HTML. Embeds render as click-to-load
+			// facades so third-party iframes mount only after the viewer presses play.
 			const preview = document.createElement('div');
 			preview.className = 'html-block-preview';
 
@@ -319,7 +321,9 @@ export const HtmlBlock = Node.create({
 					preview.innerHTML =
 						'<span class="html-block-empty">Empty HTML block — click to edit</span>';
 				} else {
-					preview.innerHTML = sanitizeHtmlBlock(lastHtml);
+					// Embeds render as click-to-load facades so nothing is fetched
+					// from a provider until the viewer presses play.
+					preview.replaceChildren(renderWithEmbedFacades(sanitizeHtmlBlock(lastHtml)));
 				}
 				updateWarning();
 				renderInspector();
@@ -390,11 +394,11 @@ export const HtmlBlock = Node.create({
 				// in that case.
 				if (!editor.isEditable) return;
 				// Don't flip if the user clicked an interactive element
-				// inside the rendered preview (links, iframes, embedded
+				// inside the rendered preview (links, iframes, click-to-load embed placeholders, embedded
 				// form controls). Those are part of the legitimate use case
 				// and should respond to clicks naturally.
 				const target = e.target as Element | null;
-				if (target?.closest('a, button, iframe, input, textarea, select, video, audio')) {
+				if (target?.closest('a, button, iframe, input, textarea, select, video, audio, .html-block-embed-facade')) {
 					return;
 				}
 				flipToSource();

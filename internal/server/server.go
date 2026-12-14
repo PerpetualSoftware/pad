@@ -2891,6 +2891,12 @@ func (s *Server) publicBaseURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+// embedFrameSrc lists the hosts allowed in the page CSP frame-src directive.
+// These must match IFRAME_HOST_ALLOWLIST in web/src/lib/utils/markdown.ts;
+// frames mount only after the viewer presses play (the HTML block embed facade
+// and the tutorial player).
+const embedFrameSrc = "frame-src https://www.youtube-nocookie.com https://youtube-nocookie.com https://www.youtube.com https://youtube.com https://player.vimeo.com https://www.loom.com https://loom.com https://codesandbox.io;"
+
 func (s *Server) spaHandler() http.Handler {
 	fileServer := http.FileServer(http.FS(s.webFS))
 	indexHTML, err := fs.ReadFile(s.webFS, "index.html")
@@ -2946,16 +2952,14 @@ func (s *Server) spaHandler() http.Handler {
 		//   form that reached rendered content could post to any origin (BUG-3669).
 		//   Every SPA form submits via fetch, and the OAuth consent page sets its
 		//   own policy.
-		// - frame-src: Pad Cloud only, the in-app tutorial player's
-		//   youtube-nocookie iframe (TASK-3452), mounted only after the viewer
-		//   presses play. A self-hosted server adds nothing: it links out.
-		frameSrc := ""
-		if s.cloudMode {
-			frameSrc = " frame-src https://www.youtube-nocookie.com;"
-		}
+		// - frame-src: allowed third-party embed hosts (matching
+		//   IFRAME_HOST_ALLOWLIST in web/src/lib/utils/markdown.ts), sent in
+		//   both self-hosted and Pad Cloud modes. Frames mount only after the
+		//   viewer presses play (the HTML block embed facade and the tutorial
+		//   player).
 		w.Header().Set("Content-Security-Policy", fmt.Sprintf(
-			"default-src 'self'; script-src 'self' 'nonce-%s' 'strict-dynamic'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self';%s frame-ancestors 'none'",
-			nonce, frameSrc))
+			"default-src 'self'; script-src 'self' 'nonce-%s' 'strict-dynamic'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; %s frame-ancestors 'none'",
+			nonce, embedFrameSrc))
 
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")

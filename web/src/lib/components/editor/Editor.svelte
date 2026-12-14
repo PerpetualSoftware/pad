@@ -2407,6 +2407,73 @@
 		border-color: var(--accent-blue);
 	}
 
+	/* Click-to-load embed facades inside HTML blocks */
+	.editor-content :global(.html-block-embed-facade) {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		background: var(--bg-secondary);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-sizing: border-box;
+		overflow: hidden;
+	}
+	.editor-content :global(.html-block-embed-play) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.editor-content :global(.html-block-embed-play:focus-visible) {
+		outline: 2px solid var(--accent-blue);
+		outline-offset: 4px;
+	}
+	.editor-content :global(.html-block-embed-play-disc) {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 4rem;
+		height: 4rem;
+		border-radius: 999px;
+		background: var(--accent-blue);
+		color: #fff;
+		transition: opacity 0.12s, transform 0.12s;
+	}
+	.editor-content :global(.html-block-embed-play:hover .html-block-embed-play-disc) {
+		opacity: 0.9;
+		transform: scale(1.04);
+	}
+	.editor-content :global(.html-block-embed-play-disc svg) {
+		width: 1.75rem;
+		height: 1.75rem;
+		margin-left: 0.25rem;
+	}
+	.editor-content :global(.html-block-embed-from) {
+		color: var(--text-secondary);
+		font-size: 0.8em;
+		text-align: center;
+		line-height: 1.4;
+	}
+	@media (max-width: 480px) {
+		.editor-content :global(.html-block-embed-play-disc) {
+			width: 3rem;
+			height: 3rem;
+		}
+		.editor-content :global(.html-block-embed-play-disc svg) {
+			width: 1.35rem;
+			height: 1.35rem;
+			margin-left: 0.2rem;
+		}
+	}
+
 	/* Mobile keyboard toolbar. The outer bar is fixed; the row inside it
 	   scrolls sideways, and the edge fades say which way more buttons are
 	   (TASK-4521). */
