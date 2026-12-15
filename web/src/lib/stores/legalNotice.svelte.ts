@@ -35,7 +35,13 @@ export function createLegalNoticeStore() {
 	// Plain `let` trackers (never `$state`) so lifecycle bookkeeping cannot
 	// trigger reactive re-runs.
 	let started = false;
+	// generation cancels in-flight loads; epoch moves only on identity change
+	// or stop, so a background load never cancels a dismissal in flight.
 	let generation = 0;
+	let epoch = 0;
+	// The version this page dismissed: a load answering with it, possibly read
+	// before the dismissal was recorded, never shows it again.
+	let dismissedVersion = '';
 	let channel: BroadcastChannel | null = null;
 	let channelUserId = '';
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -120,6 +126,7 @@ export function createLegalNoticeStore() {
 		try {
 			const res = await api.legalNotice.get(userId);
 			if (!sameIdentity() || gen !== generation) return;
+			if (res?.notice && res.notice.version === dismissedVersion) return;
 			if (!res || res.notice === null) {
 				notice = null;
 				pending = null;
@@ -149,17 +156,20 @@ export function createLegalNoticeStore() {
 		if (!current) return;
 		const userId = untrack(() => authStore.userId);
 		const sameIdentity = authStore.identityFence();
-		const gen = ++generation;
+		const ep = epoch;
+		// Cancel loads already in flight; later ones skip the dismissed version.
+		generation++;
+		dismissedVersion = current.version;
 		try {
 			await api.legalNotice.markSeen(current.version, userId);
-			if (!sameIdentity() || gen !== generation) return;
+			if (!sameIdentity() || ep !== epoch) return;
 			notice = null;
 			if (untrack(() => pending?.version === current.version)) {
 				pending = null;
 			}
 			broadcastDismissed(userId, current.version);
 		} catch (err) {
-			if (!sameIdentity() || gen !== generation) return;
+			if (!sameIdentity() || ep !== epoch) return;
 			if (isNoticeSupersededError(err)) {
 				notice = null;
 				pending = null;
@@ -178,9 +188,12 @@ export function createLegalNoticeStore() {
 	function start(): void {
 		if (started) return;
 		started = true;
+		visibility.init();
 
 		unsubIdentity = authStore.onIdentityChange(() => {
 			generation++;
+			epoch++;
+			dismissedVersion = '';
 			notice = null;
 			pending = null;
 			const nextUserId = untrack(() => authStore.userId);
@@ -217,6 +230,7 @@ export function createLegalNoticeStore() {
 		}
 		started = false;
 		generation++;
+		epoch++;
 		if (pollTimer !== null) {
 			clearInterval(pollTimer);
 			pollTimer = null;

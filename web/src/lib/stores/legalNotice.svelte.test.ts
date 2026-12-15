@@ -34,6 +34,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
 const vis = vi.hoisted(() => {
 	const listeners = new Set<() => void>();
 	return {
+		init: vi.fn(),
 		onTabResume(fn: () => void) {
 			listeners.add(fn);
 			return () => listeners.delete(fn);
@@ -152,6 +153,49 @@ afterEach(() => {
 });
 
 describe('legalNoticeStore', () => {
+	it('start turns on the tab-resume listener', async () => {
+		const mod = await loadMod();
+		const s = mod.createLegalNoticeStore();
+		server.get.mockResolvedValue({ notice: null });
+		vis.init.mockClear();
+		s.start();
+		expect(vis.init).toHaveBeenCalled();
+		s.stop();
+	});
+
+	it('a background load during an in-flight dismiss neither cancels it nor brings the notice back', async () => {
+		const mod = await loadMod();
+		const tabA = mod.createLegalNoticeStore();
+		const tabB = mod.createLegalNoticeStore();
+		const n = makeNotice('v1');
+		server.get.mockResolvedValue({ notice: n });
+		tabA.start();
+		tabB.start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(tabA.notice).toEqual(n);
+
+		const post = deferred<{ notice: null }>();
+		server.markSeen.mockReturnValueOnce(post.promise);
+		const dismissing = tabA.dismiss();
+
+		// A resume fetch starts while the POST is in flight and reads the old state.
+		vis.triggerResume();
+		await vi.advanceTimersByTimeAsync(0);
+
+		post.resolve({ notice: null });
+		await dismissing;
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(tabA.notice).toBeNull();
+		expect(tabA.pending).toBeNull();
+		expect(tabB.notice).toBeNull();
+		tabA.onNavigate();
+		expect(tabA.notice).toBeNull();
+
+		tabA.stop();
+		tabB.stop();
+	});
+
 	it('immediate load shows the notice', async () => {
 		const mod = await loadMod();
 		const s = mod.createLegalNoticeStore();
