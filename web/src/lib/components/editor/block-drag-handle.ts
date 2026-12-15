@@ -34,6 +34,8 @@ import '@tiptap/extension-task-list';
 // module augmentations across non-importing files).
 import './attachment-upload';
 import { TURN_INTO_ITEMS } from './block-types';
+import { placePopup } from './caretPopup';
+import { fixedTop, visibleArea } from './visibleArea';
 
 const LIST_CONTAINERS = new Set(['bulletList', 'orderedList', 'taskList']);
 const LIST_ITEMS = new Set(['listItem', 'taskItem']);
@@ -433,6 +435,45 @@ export const BlockDragHandle = Extension.create({
 					}
 
 					// --- Context menu ---
+					let menuRAF: number | null = null;
+
+					function placeMenu() {
+						// Measure the visible rows without a previous placement's height limit.
+						menu.style.maxHeight = '';
+						menu.style.top = '';
+						menu.style.bottom = '';
+						const height = menu.offsetHeight || 80;
+						const handleRect = handle.getBoundingClientRect();
+						const area = visibleArea();
+						const areaTop = Math.max(0, area?.top ?? 0);
+						let areaBottom = window.innerHeight;
+						if (area) areaBottom = Math.min(areaBottom, area.bottom);
+						const nav = document.querySelector('nav.bottom-nav');
+						if (nav && getComputedStyle(nav).display !== 'none') {
+							areaBottom = Math.min(areaBottom, nav.getBoundingClientRect().top);
+						}
+
+						const p = placePopup(
+							{ left: handleRect.left - 8, top: handleRect.top, bottom: handleRect.bottom },
+							{ width: menu.offsetWidth, height },
+							{ width: window.innerWidth, height: areaBottom - areaTop, top: areaTop },
+							window.innerHeight,
+						);
+						menu.style.left = `${p.left}px`;
+						if (p.top !== undefined) menu.style.top = `${fixedTop(p.top)}px`;
+						else if (p.bottom !== undefined) menu.style.bottom = `${p.bottom}px`;
+						if (p.maxHeight < height) menu.style.maxHeight = `${p.maxHeight}px`;
+					}
+
+					// Blurring the editor can move the handle as the keyboard closes.
+					function scheduleMenuPlacement() {
+						if (menuRAF !== null) return;
+						menuRAF = requestAnimationFrame(() => {
+							menuRAF = null;
+							if (menuOpen) placeMenu();
+						});
+					}
+
 					function showMenu() {
 						// Reactive-freeze bail (PLAN-2179 DR-1): no context menu on a
 						// frozen editor. The handle should already be hidden, but a
@@ -467,31 +508,21 @@ export const BlockDragHandle = Extension.create({
 						menu.style.display = 'block';
 						menuBackdrop.style.display = 'block';
 
-						// Position menu next to handle. Use measured height
-						// rather than a fixed estimate so the atom menu (only
-						// Duplicate / Delete, ~80px) doesn't get pushed
-						// offscreen by the 380px assumption.
-						const handleRect = handle.getBoundingClientRect();
-						const menuHeight = menu.offsetHeight || 80;
-						const spaceBelow = window.innerHeight - handleRect.bottom;
-						const spaceAbove = handleRect.top;
-						const margin = 4;
-
-						let top: number;
-						if (spaceBelow >= menuHeight + margin) {
-							top = handleRect.bottom + margin;
-						} else if (spaceAbove >= menuHeight + margin) {
-							top = handleRect.top - menuHeight - margin;
-						} else {
-							// Neither side fits comfortably — clamp to viewport.
-							top = Math.max(margin, window.innerHeight - menuHeight - margin);
-						}
-						menu.style.top = `${top}px`;
-						menu.style.left = `${Math.max(8, handleRect.left - 8)}px`;
+						placeMenu();
+						window.visualViewport?.addEventListener('resize', scheduleMenuPlacement);
+						window.visualViewport?.addEventListener('scroll', scheduleMenuPlacement);
+						window.addEventListener('resize', scheduleMenuPlacement);
 					}
 
 					function hideMenu() {
 						menuOpen = false;
+						window.visualViewport?.removeEventListener('resize', scheduleMenuPlacement);
+						window.visualViewport?.removeEventListener('scroll', scheduleMenuPlacement);
+						window.removeEventListener('resize', scheduleMenuPlacement);
+						if (menuRAF !== null) {
+							cancelAnimationFrame(menuRAF);
+							menuRAF = null;
+						}
 						menu.style.display = 'none';
 						menuBackdrop.style.display = 'none';
 					}
