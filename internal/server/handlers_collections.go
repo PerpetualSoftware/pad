@@ -740,6 +740,7 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	before := s.collectionGrantReach(workspaceID, coll.ID)
 	if err := s.store.DeleteCollection(coll.ID, expectedUpdatedAt); err != nil {
 		if conflict, ok := asCollectionUpdateConflictError(err); ok {
 			writeCollectionUpdateConflictError(w, coll.Slug, conflict)
@@ -770,6 +771,7 @@ func (s *Server) handleDeleteCollection(w http.ResponseWriter, r *http.Request) 
 	// TASK-3365: the collection's grants stop applying and its items leave
 	// every view, so connections on this workspace re-check now.
 	s.invalidateWorkspaceAccess(coll.WorkspaceID)
+	s.publishReachChanges(r, workspaceID, before)
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -886,6 +888,7 @@ func (s *Server) handleRestoreCollection(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusNotFound, "not_found", notArchived)
 		return
 	}
+	before := s.collectionGrantReach(workspaceID, id)
 	coll, err := s.store.RestoreCollection(workspaceID, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found", notArchived)
@@ -901,6 +904,7 @@ func (s *Server) handleRestoreCollection(w http.ResponseWriter, r *http.Request)
 	// epoch fingerprints the live collection set, so delta clients resync and
 	// receive the restored items (BUG-3428).
 	s.invalidateWorkspaceAccess(workspaceID)
+	s.publishReachChanges(r, workspaceID, before)
 	s.publishCollectionEvent(events.CollectionUpdated, workspaceID, coll.ID, coll.Slug, "", true)
 	writeJSON(w, http.StatusOK, coll)
 }
