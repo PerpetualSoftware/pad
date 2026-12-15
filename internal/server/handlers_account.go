@@ -682,6 +682,14 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	legalNotices, err := withinExportDeadline(ctx, func() ([]models.LegalNoticeSeen, error) {
+		return s.store.ListLegalNoticesSeen(user.ID)
+	})
+	if err != nil {
+		refuseAccountExportBeforeBody(w, user.ID, "listing legal notices", err)
+		return
+	}
+
 	// Any caller gets these two, as their own endpoints serve bearers too.
 	starred, err := withinExportDeadline(ctx, func() ([]accountExportStarredItem, error) {
 		return s.accountExportStarredItems(readReq, user)
@@ -740,6 +748,9 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(",\n  \"recent_items\": "))
 		enc.Encode(recent)
 	}
+
+	w.Write([]byte(",\n  \"legal_notices\": "))
+	enc.Encode(legalNotices)
 
 	w.Write([]byte(",\n  \"starred_items\": "))
 	enc.Encode(starred)

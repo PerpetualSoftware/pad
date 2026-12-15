@@ -361,6 +361,15 @@ func (s *Server) handleAdminGetUserDetail(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	legalNotices, err := s.store.ListLegalNoticesSeen(userID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if legalNotices == nil {
+		legalNotices = []models.LegalNoticeSeen{}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"user": map[string]interface{}{
 			"id":              user.ID,
@@ -380,7 +389,8 @@ func (s *Server) handleAdminGetUserDetail(w http.ResponseWriter, r *http.Request
 			"created_at":      user.CreatedAt,
 			"updated_at":      user.UpdatedAt,
 		},
-		"workspaces": workspaces,
+		"workspaces":    workspaces,
+		"legal_notices": legalNotices,
 	})
 }
 
