@@ -182,6 +182,76 @@ describe('legalNoticeStore', () => {
 		expect(s.notice).toBeNull();
 	});
 
+	it('dismiss hides at once, and a second click sends nothing', async () => {
+		const mod = await loadMod();
+		const s = mod.createLegalNoticeStore();
+		const n = makeNotice('v1');
+		server.get.mockResolvedValue({ notice: n });
+		s.start();
+		await vi.advanceTimersByTimeAsync(0);
+
+		const post = deferred<{ notice: null }>();
+		server.markSeen.mockClear();
+		server.markSeen.mockReturnValueOnce(post.promise);
+		const first = s.dismiss();
+		expect(s.notice).toBeNull();
+		await s.dismiss();
+		expect(server.markSeen).toHaveBeenCalledTimes(1);
+		post.resolve({ notice: null });
+		await first;
+		s.stop();
+	});
+
+	it('a broadcast received while this tab has a load in flight keeps the stale answer out', async () => {
+		const mod = await loadMod();
+		const tabA = mod.createLegalNoticeStore();
+		const tabB = mod.createLegalNoticeStore();
+		server.get.mockResolvedValue({ notice: null });
+		tabA.start();
+		tabB.start();
+		await vi.advanceTimersByTimeAsync(0);
+
+		// Tab B starts a resume load that will answer with v1 (read before the dismissal).
+		const n = makeNotice('v1');
+		const slow = deferred<{ notice: LegalNotice }>();
+		server.get.mockReturnValueOnce(slow.promise);
+		void tabB.load({ immediate: false });
+
+		// Tab A dismisses v1 and broadcasts it.
+		server.get.mockResolvedValueOnce({ notice: n });
+		await tabA.load({ immediate: true });
+		server.markSeen.mockResolvedValueOnce({ notice: null });
+		await tabA.dismiss();
+
+		slow.resolve({ notice: n });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(tabB.pending).toBeNull();
+		tabB.onNavigate();
+		expect(tabB.notice).toBeNull();
+
+		tabA.stop();
+		tabB.stop();
+	});
+
+	it('a background load showing the notice on screen clears a different pending one', async () => {
+		const mod = await loadMod();
+		const s = mod.createLegalNoticeStore();
+		const v1 = makeNotice('v1');
+		const v2 = makeNotice('v2');
+		server.get.mockResolvedValueOnce({ notice: v1 });
+		await s.load({ immediate: true });
+		server.get.mockResolvedValueOnce({ notice: v2 });
+		await s.load({ immediate: false });
+		expect(s.pending).toEqual(v2);
+
+		// The operator puts v1 back: v2 must not open at the next navigation.
+		server.get.mockResolvedValueOnce({ notice: v1 });
+		await s.load({ immediate: false });
+		expect(s.pending).toBeNull();
+		s.onNavigate();
+		expect(s.notice).toEqual(v1);
+	});
+
 	it('start turns on the tab-resume listener', async () => {
 		const mod = await loadMod();
 		const s = mod.createLegalNoticeStore();

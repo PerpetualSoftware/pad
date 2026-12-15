@@ -61,21 +61,20 @@ export function createLegalNoticeStore() {
 		}
 	}
 
+	// Every way a version stops being shown goes through here: this page or
+	// another tab dismissed it. Remember it, cancel loads already in flight,
+	// and clear it wherever it sits.
+	function suppress(version: string) {
+		dismissedVersion = version;
+		generation++;
+		if (untrack(() => notice?.version === version)) notice = null;
+		if (untrack(() => pending?.version === version)) pending = null;
+	}
+
 	function handleBroadcastMessage(data: BroadcastPayload) {
 		const version = typeof data?.version === 'string' ? data.version : '';
 		if (!version) return;
-		let cleared = false;
-		if (untrack(() => notice?.version === version)) {
-			notice = null;
-			cleared = true;
-		}
-		if (untrack(() => pending?.version === version)) {
-			pending = null;
-			cleared = true;
-		}
-		if (cleared) {
-			generation++;
-		}
+		suppress(version);
 	}
 
 	function openChannel(userId: string) {
@@ -126,21 +125,24 @@ export function createLegalNoticeStore() {
 		try {
 			const res = await api.legalNotice.get(userId);
 			if (!sameIdentity() || gen !== generation) return;
-			if (res?.notice && res.notice.version === dismissedVersion) {
-				if (untrack(() => notice?.version === dismissedVersion)) notice = null;
-				if (untrack(() => pending?.version === dismissedVersion)) pending = null;
-				return;
-			}
-			if (!res || res.notice === null) {
+			const next = res?.notice ?? null;
+			if (!next) {
 				notice = null;
 				pending = null;
 				return;
 			}
+			if (next.version === dismissedVersion) {
+				suppress(next.version);
+				return;
+			}
 			if (opts.immediate) {
-				notice = res.notice;
+				notice = next;
 				pending = null;
-			} else if (untrack(() => notice?.version !== res.notice?.version)) {
-				pending = res.notice;
+			} else if (untrack(() => notice?.version === next.version)) {
+				// Already on screen: nothing waits behind it.
+				pending = null;
+			} else {
+				pending = next;
 			}
 		} catch {
 			// Background load failures stay quiet.
@@ -161,31 +163,20 @@ export function createLegalNoticeStore() {
 		const userId = untrack(() => authStore.userId);
 		const sameIdentity = authStore.identityFence();
 		const ep = epoch;
-		// Cancel loads already in flight; later ones skip the dismissed version.
-		generation++;
-		dismissedVersion = current.version;
+		// Hide at once, so the dialog answers the click; a second click has no
+		// notice left to dismiss, so it sends nothing.
+		suppress(current.version);
 		try {
 			await api.legalNotice.markSeen(current.version, userId);
 			if (!sameIdentity() || ep !== epoch) return;
-			notice = null;
-			if (untrack(() => pending?.version === current.version)) {
-				pending = null;
-			}
 			broadcastDismissed(userId, current.version);
 		} catch (err) {
 			if (!sameIdentity() || ep !== epoch) return;
 			if (isNoticeSupersededError(err)) {
-				notice = null;
-				pending = null;
 				await load({ immediate: true });
-				return;
 			}
-			// Network or transient error: hide for this page load only,
-			// without recording or broadcasting to other tabs.
-			notice = null;
-			if (untrack(() => pending?.version === current.version)) {
-				pending = null;
-			}
+			// A network or transient error leaves it hidden for this page load
+			// only: nothing was recorded, and other tabs are not told.
 		}
 	}
 
