@@ -63,14 +63,20 @@ describe('LegalNoticeDialog', () => {
 		expect(screen.getAllByRole('link').map(a => a.textContent)).toEqual(['Privacy policy', 'Terms of service']);
 	});
 
+	const extra = {
+		privacy_previous_url: 'https://example.com/old-privacy',
+		terms_previous_url: 'https://example.com/old-terms',
+		dpa_url: 'https://example.com/dpa',
+		subprocessors_url: 'https://example.com/subprocessors'
+	};
+
+	it('only links to current and previous terms for a terms-only notice with all URLs set', () => {
+		show({ ...extra, documents: ['terms'] });
+		expect(screen.getAllByRole('link').map(a => a.textContent)).toEqual(['Terms of service', 'Previous terms']);
+	});
+
 	it('opens each supplied document in a separate tab without an opener or referrer', () => {
-		const extra = {
-			privacy_previous_url: 'https://example.com/old-privacy',
-			terms_previous_url: 'https://example.com/old-terms',
-			dpa_url: 'https://example.com/dpa',
-			subprocessors_url: 'https://example.com/subprocessors'
-		};
-		show(extra);
+		show({ ...extra, documents: ['privacy', 'terms', 'dpa', 'subprocessors'] });
 		for (const [name, url] of [
 			['Privacy policy', notice.privacy_url],
 			['Terms of service', notice.terms_url],

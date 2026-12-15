@@ -83,6 +83,23 @@ describe('admin policy notice', () => {
 		});
 	});
 
+	it('prevents Enter from inserting a line break in the summary', async () => {
+		await openSettings();
+		const summary = screen.getByLabelText('Summary');
+		expect(await fireEvent.keyDown(summary, { key: 'Enter' })).toBe(false);
+	});
+
+	it.each(['\n', '\r\n\r\n'])('replaces %j with one space in the published summary', async (breaks) => {
+		await openSettings();
+		const summary = screen.getByLabelText('Summary');
+		await fireEvent.input(summary, { target: { value: 'first line' + breaks + 'second line' } });
+		expect(summary).toHaveValue('first line second line');
+		await fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+		expect(notices.put).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			summary: 'first line second line'
+		}));
+	});
+
 	it('limits the summary to 400 characters counted like the server', async () => {
 		await openSettings();
 		const summary = screen.getByLabelText('Summary');

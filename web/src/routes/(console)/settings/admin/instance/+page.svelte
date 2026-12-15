@@ -545,7 +545,12 @@
 								rows="4"
 								required
 								aria-describedby="summary-count"
-								bind:value={() => draft!.summary, value => (draft!.summary = Array.from(value).slice(0, 400).join(''))}
+								onkeydown={event => {
+									if (event.key === 'Enter') event.preventDefault();
+								}}
+								bind:value={() => draft!.summary, value => {
+									draft!.summary = Array.from(value.replace(/[\r\n]+/g, ' ')).slice(0, 400).join('');
+								}}
 							></textarea>
 							<span class="save-msg" id="summary-count">{Array.from(draft.summary).length}/400</span>
 						</div>

@@ -2,7 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import Button from '$lib/components/common/Button.svelte';
 	import Modal from '$lib/components/common/Modal.svelte';
-	import type { LegalNotice } from '$lib/types';
+	import type { LegalNotice, LegalNoticeDocument } from '$lib/types';
 
 	let { notice, ondismiss }: { notice: LegalNotice; ondismiss: () => void } = $props();
 	let gotIt = $state<HTMLButtonElement>();
@@ -32,8 +32,8 @@
 	});
 </script>
 
-{#snippet documentLink(label: string, url?: string)}
-	{#if url}
+{#snippet documentLink(doc: LegalNoticeDocument, label: string, url?: string)}
+	{#if url && notice.documents.includes(doc)}
 		<a href={url} target="_blank" rel="noopener noreferrer">{label}</a>
 	{/if}
 {/snippet}
@@ -47,12 +47,12 @@
 		<p>{notice.summary}</p>
 		<p>{effective}</p>
 		<div class="links">
-			{@render documentLink('Privacy policy', notice.privacy_url)}
-			{@render documentLink('Terms of service', notice.terms_url)}
-			{@render documentLink('Previous privacy policy', notice.privacy_previous_url)}
-			{@render documentLink('Previous terms', notice.terms_previous_url)}
-			{@render documentLink('Data processing agreement', notice.dpa_url)}
-			{@render documentLink('Sub-processors', notice.subprocessors_url)}
+			{@render documentLink('privacy', 'Privacy policy', notice.privacy_url)}
+			{@render documentLink('terms', 'Terms of service', notice.terms_url)}
+			{@render documentLink('privacy', 'Previous privacy policy', notice.privacy_previous_url)}
+			{@render documentLink('terms', 'Previous terms', notice.terms_previous_url)}
+			{@render documentLink('dpa', 'Data processing agreement', notice.dpa_url)}
+			{@render documentLink('subprocessors', 'Sub-processors', notice.subprocessors_url)}
 		</div>
 	</div>
 	<div class="modal-footer">
