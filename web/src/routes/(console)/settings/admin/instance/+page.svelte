@@ -9,7 +9,10 @@
 		type LimitTiers
 	} from '$lib/stores/admin.svelte';
 	import { api } from '$lib/api/client';
-	import type { AppsSettings, DecisionSettings, DecisionSettingsInput, MCPSettings } from '$lib/types';
+	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
+	import type {
+		AdminLegalNotice, AppsSettings, DecisionSettings, DecisionSettingsInput, LegalNotice, MCPSettings
+	} from '$lib/types';
 
 	// Plan limits
 	let limits = $state<LimitTiers | null>(null);
@@ -169,6 +172,86 @@
 		}
 	}
 
+	const noticeDocuments = [
+		['privacy', 'Privacy policy'],
+		['terms', 'Terms of service'],
+		['dpa', 'Data processing agreement'],
+		['subprocessors', 'Sub-processors']
+	] as const;
+	const noticeLinks = [
+		['privacy_url', 'Privacy policy URL', true],
+		['terms_url', 'Terms URL', true],
+		['privacy_previous_url', 'Previous privacy policy URL', false],
+		['terms_previous_url', 'Previous terms URL', false],
+		['dpa_url', 'DPA URL', true, 'dpa'],
+		['subprocessors_url', 'Sub-processors URL', true, 'subprocessors']
+	] as const;
+
+	let draft = $state<LegalNotice>();
+	let publishedAt = $state('');
+	let noticeLoadError = $state('');
+	let savingNotice = $state(false);
+	let noticeStatus = $state<{ message: string; type: 'saved' | 'error' } | null>(null);
+
+	function applyNotice(notice: AdminLegalNotice | null) {
+		publishedAt = notice?.published_at ?? '';
+		if (notice) {
+			const { published_at, ...fields } = notice;
+			draft = fields;
+		} else {
+			draft = {
+				version: '', documents: [], summary: '', effective_date: '', privacy_url: '', terms_url: ''
+			};
+		}
+	}
+
+	async function loadNotice() {
+		try {
+			applyNotice((await api.admin.legalNotice.get()).notice);
+		} catch (e) {
+			noticeLoadError = e instanceof Error ? e.message : 'Failed to load';
+		}
+	}
+
+	async function publishNotice(event: SubmitEvent) {
+		event.preventDefault();
+		if (!draft || savingNotice) return;
+		savingNotice = true;
+		noticeStatus = null;
+		try {
+			const fields = $state.snapshot(draft);
+			if (!fields.documents.includes('dpa')) delete fields.dpa_url;
+			if (!fields.documents.includes('subprocessors')) delete fields.subprocessors_url;
+			applyNotice((await api.admin.legalNotice.put(fields)).notice);
+			noticeStatus = { message: 'Saved', type: 'saved' };
+		} catch (e) {
+			noticeStatus = { message: e instanceof Error ? e.message : 'Failed to publish', type: 'error' };
+		} finally {
+			savingNotice = false;
+		}
+	}
+
+	async function removeNotice() {
+		const confirmed = await confirmDialog.request({
+			title: 'Remove policy notice',
+			message: "Remove the policy notice? People who have not seen it yet won't see it. Records of who saw it are kept.",
+			confirmLabel: 'Remove',
+			danger: true
+		});
+		if (!confirmed) return;
+		savingNotice = true;
+		noticeStatus = null;
+		try {
+			await api.admin.legalNotice.delete();
+			applyNotice(null);
+			noticeStatus = { message: 'Removed', type: 'saved' };
+		} catch (e) {
+			noticeStatus = { message: e instanceof Error ? e.message : 'Failed to remove', type: 'error' };
+		} finally {
+			savingNotice = false;
+		}
+	}
+
 	let loading = $state(true);
 
 	async function loadSettings() {
@@ -272,6 +355,7 @@
 		loadDecision();
 		loadMcp();
 		loadApps();
+		loadNotice();
 	});
 </script>
 
@@ -424,6 +508,72 @@
 						{/if}
 					</div>
 				</div>
+			{/if}
+		</section>
+
+		<section class="section">
+			<h2 class="section-title">Policy notice</h2>
+			{#if publishedAt}
+				<p class="section-desc">Published {new Date(publishedAt).toLocaleString()}</p>
+			{/if}
+			{#if noticeLoadError}
+				<p class="save-msg error-msg">Could not load: {noticeLoadError}</p>
+			{:else if !draft}
+				<p class="save-msg">Loading…</p>
+			{:else}
+				<form onsubmit={publishNotice} oninput={() => (noticeStatus = null)}>
+					<fieldset class="email-card" disabled={savingNotice}>
+						<div class="email-field">
+							<label for="notice-version">Version</label>
+							<input id="notice-version" type="text" required bind:value={draft.version} aria-describedby="version-hint" />
+							<span class="save-msg" id="version-hint">Any new value shows the notice again to everyone, e.g. 2027-01-20</span>
+						</div>
+						<fieldset class="documents">
+							<legend>Documents</legend>
+							{#each noticeDocuments as [key, label]}
+								<label class="toggle-row">
+									<input type="checkbox" value={key} bind:group={draft.documents} />
+									{label}
+								</label>
+							{/each}
+						</fieldset>
+						<div class="email-field">
+							<label for="notice-summary">Summary</label>
+							<!-- Count Unicode code points like the API, including for pasted text. -->
+							<textarea
+								id="notice-summary"
+								rows="4"
+								required
+								aria-describedby="summary-count"
+								bind:value={() => draft!.summary, value => (draft!.summary = Array.from(value).slice(0, 400).join(''))}
+							></textarea>
+							<span class="save-msg" id="summary-count">{Array.from(draft.summary).length}/400</span>
+						</div>
+						<div class="email-field">
+							<label for="notice-date">Effective date</label>
+							<input id="notice-date" type="date" required bind:value={draft.effective_date} />
+						</div>
+						{#each noticeLinks as [key, label, required, doc]}
+							{#if !doc || draft.documents.includes(doc)}
+								<div class="email-field">
+									<label for={key}>{label}</label>
+									<input id={key} type="url" {required} bind:value={draft[key]} />
+								</div>
+							{/if}
+						{/each}
+						<div class="edit-actions">
+							<button class="btn primary" type="submit">Publish</button>
+							{#if publishedAt}
+								<button class="btn" type="button" onclick={removeNotice}>Remove</button>
+							{/if}
+							{#if noticeStatus}
+								<span class="save-msg" class:error-msg={noticeStatus.type === 'error'} role="status">
+									{noticeStatus.message}
+								</span>
+							{/if}
+						</div>
+					</fieldset>
+				</form>
 			{/if}
 		</section>
 
@@ -881,12 +1031,30 @@
 		flex-direction: column;
 		gap: var(--space-1);
 	}
+	fieldset {
+		min-width: 0;
+	}
+	.documents {
+		display: grid;
+		gap: var(--space-2);
+		border: none;
+		padding: var(--space-1) 0 0;
+	}
+	fieldset .edit-actions {
+		flex-wrap: wrap;
+	}
+	.email-field textarea {
+		font-family: inherit;
+		resize: vertical;
+	}
+	.documents legend,
 	.email-field label {
 		font-size: 0.8rem;
 		color: var(--text-muted);
 		font-weight: 500;
 	}
 	.email-field select,
+	.email-field textarea,
 	.email-field input {
 		padding: var(--space-2) var(--space-3);
 		background: var(--bg-tertiary);
@@ -897,6 +1065,7 @@
 		max-width: 400px;
 	}
 	.email-field select:focus,
+	.email-field textarea:focus,
 	.email-field input:focus {
 		border-color: var(--accent-blue);
 	}

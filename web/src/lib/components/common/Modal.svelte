@@ -115,6 +115,8 @@
 	class={['modal', klass]}
 	style:--modal-max-width={maxWidth}
 	data-placement={placement}
+	role={open ? 'dialog' : undefined}
+	aria-modal={open ? 'true' : undefined}
 	aria-labelledby={labelledby}
 	aria-label={ariaLabel}
 	oncancel={handleCancel}

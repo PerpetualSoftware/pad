@@ -5,7 +5,7 @@
 	import { modKeyLabel } from '$lib/utils/platform';
 	import '../app.css';
 	import { onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { tabsStore } from '$lib/stores/tabs.svelte';
@@ -14,6 +14,7 @@
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import TimezoneSync from '$lib/components/TimezoneSync.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { legalNoticeStore } from '$lib/stores/legalNotice.svelte';
 	import {
 		reloadForIdentityChange,
 		clearPersistentIdentityState,
@@ -43,6 +44,7 @@
 	import OpenChildrenDialog from '$lib/components/OpenChildrenDialog.svelte';
 	import PendingEditsDialog from '$lib/components/PendingEditsDialog.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import LegalNoticeDialog from '$lib/components/LegalNoticeDialog.svelte';
 	import { isMod, isInputFocused } from '$lib/utils/keyboard';
 	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
@@ -333,6 +335,18 @@
 		}
 	});
 
+	const showNotices = $derived(authReady && authStore.authenticated && !isAuthPage && !isSharePage);
+	$effect(() => {
+		if (!showNotices) return;
+		untrack(() => legalNoticeStore.start());
+		return () => untrack(() => legalNoticeStore.stop());
+	});
+
+	// Resume and poll results wait until the user leaves the current page.
+	afterNavigate((nav) => {
+		if (!nav.shallow && showNotices) legalNoticeStore.onNavigate();
+	});
+
 	// The chat unread count (TASK-4044) runs only while the signed-in user has
 	// Chat on. While it is off, signed out or not yet known, the store is
 	// STOPPED, not merely unstarted: a never-started store still answers an
@@ -602,6 +616,10 @@
 	<PendingEditsDialog />
 	<ConfirmDialog />
 	<KeyboardShortcuts visible={uiStore.shortcutsOpen} onclose={() => uiStore.closeShortcuts()} />
+{/if}
+
+{#if showNotices && legalNoticeStore.notice}
+	<LegalNoticeDialog notice={legalNoticeStore.notice} ondismiss={() => legalNoticeStore.dismiss()} />
 {/if}
 
 <style>
