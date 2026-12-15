@@ -5,7 +5,9 @@
 	import type { LegalNotice, LegalNoticeDocument } from '$lib/types';
 
 	let { notice, ondismiss }: { notice: LegalNotice; ondismiss: () => void } = $props();
-	let gotIt = $state<HTMLButtonElement>();
+	const DISMISS_GUARD_MS = 1000;
+	let mountedAt: number;
+	let heading = $state<HTMLHeadingElement>();
 
 	const title = $derived.by(() => {
 		const privacy = notice.documents.includes('privacy');
@@ -27,9 +29,16 @@
 	});
 
 	onMount(async () => {
+		mountedAt = performance.now();
 		await tick();
-		gotIt?.focus();
+		// The notice can open while someone is typing. Keep focus off the buttons.
+		heading?.focus();
 	});
+
+	function handleModalClose() {
+		if (performance.now() - mountedAt < DISMISS_GUARD_MS) return;
+		ondismiss();
+	}
 </script>
 
 {#snippet documentLink(doc: LegalNoticeDocument, label: string, url?: string)}
@@ -38,9 +47,9 @@
 	{/if}
 {/snippet}
 
-<Modal open onclose={ondismiss} labelledby="legal-notice-title" maxWidth="500px">
+<Modal open onclose={handleModalClose} labelledby="legal-notice-title" maxWidth="500px">
 	<div class="modal-header">
-		<h2 id="legal-notice-title">{title}</h2>
+		<h2 id="legal-notice-title" tabindex="-1" bind:this={heading}>{title}</h2>
 		<Button variant="ghost" touch aria-label="Close" onclick={ondismiss}>&#10005;</Button>
 	</div>
 	<div class="modal-body">
@@ -56,7 +65,7 @@
 		</div>
 	</div>
 	<div class="modal-footer">
-		<Button variant="primary" touch autofocus bind:element={gotIt} onclick={ondismiss}>Got it</Button>
+		<Button variant="primary" touch onclick={ondismiss}>Got it</Button>
 	</div>
 </Modal>
 
@@ -76,6 +85,9 @@
 		margin: 0;
 		font-size: 1.05em;
 		font-weight: 600;
+	}
+	h2:focus {
+		outline: none;
 	}
 	.modal-body {
 		padding: var(--space-5) var(--space-6);
