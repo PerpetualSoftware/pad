@@ -213,9 +213,7 @@ func (s *Server) handleMarkLegalNoticeSeen(w http.ResponseWriter, r *http.Reques
 
 // handleAdminGetLegalNotice serves GET /api/v1/admin/legal-notice.
 func (s *Server) handleAdminGetLegalNotice(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(r)
-	if user == nil || user.Role != "admin" {
-		writeError(w, http.StatusForbidden, "forbidden", "Admin access required")
+	if !requireAdmin(w, r) {
 		return
 	}
 	notice, err := s.readLegalNotice()
@@ -228,9 +226,7 @@ func (s *Server) handleAdminGetLegalNotice(w http.ResponseWriter, r *http.Reques
 
 // handleAdminPutLegalNotice serves PUT /api/v1/admin/legal-notice.
 func (s *Server) handleAdminPutLegalNotice(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(r)
-	if user == nil || user.Role != "admin" {
-		writeError(w, http.StatusForbidden, "forbidden", "Admin access required")
+	if !requireAdmin(w, r) {
 		return
 	}
 
@@ -274,9 +270,7 @@ func (s *Server) handleAdminPutLegalNotice(w http.ResponseWriter, r *http.Reques
 
 // handleAdminDeleteLegalNotice serves DELETE /api/v1/admin/legal-notice.
 func (s *Server) handleAdminDeleteLegalNotice(w http.ResponseWriter, r *http.Request) {
-	user := currentUser(r)
-	if user == nil || user.Role != "admin" {
-		writeError(w, http.StatusForbidden, "forbidden", "Admin access required")
+	if !requireAdmin(w, r) {
 		return
 	}
 	if err := s.store.DeletePlatformSetting(settingLegalNotice); err != nil {

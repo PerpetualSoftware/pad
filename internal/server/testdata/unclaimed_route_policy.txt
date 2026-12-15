@@ -18,6 +18,8 @@ refuse PUT /api/v1/admin/apps
 refuse PUT /api/v1/admin/decision-provider
 refuse DELETE /api/v1/admin/invitations/{invID}
 refuse POST /api/v1/admin/invitations/{invID}/resend
+refuse DELETE /api/v1/admin/legal-notice
+refuse PUT /api/v1/admin/legal-notice
 refuse PATCH /api/v1/admin/limits
 refuse PUT /api/v1/admin/mcp
 refuse POST /api/v1/admin/payment-failed
@@ -84,6 +86,7 @@ refuse DELETE /api/v1/me/conversations/{n}/messages/{seq}
 refuse POST /api/v1/me/conversations/{n}/read
 refuse POST /api/v1/me/invitations/{id}/accept
 refuse POST /api/v1/me/invitations/{id}/decline
+refuse POST /api/v1/me/legal-notice/seen
 refuse PUT /api/v1/me/notification-settings
 refuse DELETE /api/v1/me/push-devices/{connection_id}
 refuse PUT /api/v1/me/push-devices/{connection_id}
