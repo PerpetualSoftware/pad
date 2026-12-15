@@ -1,10 +1,55 @@
 package store
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
+
+func TestGrantHolderIDsIncludeArchivedResources(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	owner := createTestUser(t, s, "owner@example.com", "Owner", "password123")
+	direct := createTestUser(t, s, "direct@example.com", "Direct", "password123")
+	nested := createTestUser(t, s, "nested@example.com", "Nested", "password123")
+	both := createTestUser(t, s, "both@example.com", "Both", "password123")
+	ws := createTestWorkspace(t, s, "Shared")
+	coll := createTestCollection(t, s, ws.ID, "Research")
+	item := createTestItem(t, s, ws.ID, coll.ID, "Article", "")
+	for _, id := range []string{direct.ID, both.ID} {
+		if _, err := s.CreateCollectionGrant(ws.ID, coll.ID, id, "view", owner.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{nested.ID, both.ID} {
+		if _, err := s.CreateItemGrant(ws.ID, item.ID, id, "view", owner.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteItem(item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteCollection(coll.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(got []string, err error, want ...string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("grant holders = %v, want %v", got, want)
+		}
+	}
+	ids, err := s.ListGrantHolderIDsForItem(item.ID)
+	check(ids, err, nested.ID, both.ID)
+	ids, err = s.ListGrantHolderIDsForCollection(coll.ID)
+	check(ids, err, direct.ID, nested.ID, both.ID)
+}
 
 // TestResolveUserPermission_GrantsDoNotCrossWorkspaces pins PLAN-2391 DR-5.
 //

@@ -471,6 +471,23 @@ func (s *Store) UserHasGrantsInWorkspaceQ(q Queryer, workspaceID, userID string)
 	return count > 0, nil
 }
 
+// ListGrantHolderIDsForItem includes grants retained by an archived item.
+func (s *Store) ListGrantHolderIDsForItem(itemID string) ([]string, error) {
+	return s.collectIDs(s.db, "SELECT DISTINCT user_id FROM item_grants WHERE item_id = ?", itemID)
+}
+
+// ListGrantHolderIDsForCollection includes direct and item grants, even
+// when the collection or the granted item is archived.
+func (s *Store) ListGrantHolderIDsForCollection(collectionID string) ([]string, error) {
+	return s.collectIDs(s.db, `
+		SELECT user_id FROM collection_grants WHERE collection_id = ?
+		UNION
+		SELECT ig.user_id FROM item_grants ig
+		JOIN items i ON i.id = ig.item_id
+		WHERE i.collection_id = ?
+	`, collectionID, collectionID)
+}
+
 // ListWorkspaceAccessUserIDs returns every user who reaches a workspace: its
 // members, plus every user holding a live grant in it (the same live-grant
 // filter as UserHasGrantsInWorkspace). It does NOT read workspaces.deleted_at,

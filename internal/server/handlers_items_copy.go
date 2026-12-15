@@ -488,6 +488,10 @@ func (s *Server) handleCopyItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ---- The copy. ONE call, no automatic server-side retry (DR-13). -----
+	var before map[string]bool
+	if input.ArchiveSource {
+		before = s.itemGrantReach(sourceWorkspaceID, item.ID)
+	}
 	res, err := s.copyItemAcrossWorkspaces(store.CrossWorkspaceCopyRequest{
 		SourceChildReadable: readableChildren,
 		LinkEndReadable:     linkEndReadable,
@@ -563,7 +567,7 @@ func (s *Server) handleCopyItem(w http.ResponseWriter, r *http.Request) {
 	// different collection and either collection can be renamed. Reporting the
 	// pre-transaction slug would attribute the source's archive event to a
 	// collection the copy did not touch and hand the client a stale slug.
-	s.afterCopyCommit(r, res)
+	s.afterCopyCommit(r, res, before)
 
 	writeJSON(w, http.StatusCreated, copyResult(res, src, dst, input))
 }
@@ -760,7 +764,7 @@ type copyAuthorizedResources struct {
 // The recover handler itself reads only pre-captured strings. Dereferencing
 // res inside a deferred recover would let a malformed result panic AGAIN
 // while recovering, which is unrecoverable and takes the process with it.
-func (s *Server) afterCopyCommit(r *http.Request, res *store.CrossWorkspaceCopyResult) {
+func (s *Server) afterCopyCommit(r *http.Request, res *store.CrossWorkspaceCopyResult, before map[string]bool) {
 	// Captured eagerly so the deferred handler can never dereference res.
 	var sourceWorkspaceID, targetWorkspaceID, targetItemID string
 	if res != nil {
@@ -791,7 +795,7 @@ func (s *Server) afterCopyCommit(r *http.Request, res *store.CrossWorkspaceCopyR
 		s.storageInfoCache.invalidate(targetWorkspaceID)
 	}
 
-	s.emitCopyFanout(r, res)
+	s.emitCopyFanout(r, res, before)
 }
 
 // emitCopyFanout is DR-14's emission contract, in full. It is the whole of
@@ -800,7 +804,8 @@ func (s *Server) afterCopyCommit(r *http.Request, res *store.CrossWorkspaceCopyR
 //   - ALWAYS, in the DESTINATION: activity `created`, SSE ItemCreated,
 //     webhook `item.created`.
 //   - ONLY on archive_source, in the SOURCE: activity `archived`, SSE
-//     ItemArchived, webhook `item.deleted`.
+//     ItemArchived, webhook `item.deleted`, and workspace_access_changed
+//     for grant holders who lose access to the source workspace.
 //   - A PLAIN COPY EMITS NOTHING AT ALL IN THE SOURCE. Not a "copied"
 //     activity row, not an ItemUpdated. The source row is untouched by a
 //     plain copy — its seq does not move — so any event there would tell A's
@@ -851,7 +856,7 @@ func (s *Server) afterCopyCommit(r *http.Request, res *store.CrossWorkspaceCopyR
 //
 // It is called only from afterCopyCommit, which owns the panic containment
 // for this and for the cache invalidation alike.
-func (s *Server) emitCopyFanout(r *http.Request, res *store.CrossWorkspaceCopyResult) {
+func (s *Server) emitCopyFanout(r *http.Request, res *store.CrossWorkspaceCopyResult, before map[string]bool) {
 	actor, actorSource := actorFromRequest(r)
 	actorName := actorNameFromRequest(r)
 
@@ -868,6 +873,8 @@ func (s *Server) emitCopyFanout(r *http.Request, res *store.CrossWorkspaceCopyRe
 	if res.SourceSeq == nil {
 		return
 	}
+	s.invalidateWorkspaceAccess(res.SourceWorkspaceID)
+	s.publishReachChanges(r, res.SourceWorkspaceID, before)
 	s.logActivity(res.SourceWorkspaceID, res.Source.ID, "archived", r)
 	s.publishItemEventWithCollectionID(r.Context(), sseItemArchived, res.SourceWorkspaceID, res.Source.ID, res.SourceCollection.ID, res.Source.Title,
 		res.SourceCollection.Slug, actor, actorName, actorSource, *res.SourceSeq)

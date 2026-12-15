@@ -116,6 +116,57 @@ func (s *Server) workspaceOwnerUsers(workspaceID string) []string {
 	return ids
 }
 
+func (s *Server) itemGrantReach(workspaceID, itemID string) map[string]bool {
+	ids, err := s.store.ListGrantHolderIDsForItem(itemID)
+	if err != nil {
+		slog.Warn("workspace_access_changed: could not read item grant holders", "item_id", itemID, "error", err)
+		return nil
+	}
+	return s.reachSnapshot(workspaceID, ids)
+}
+
+func (s *Server) collectionGrantReach(workspaceID, collectionID string) map[string]bool {
+	ids, err := s.store.ListGrantHolderIDsForCollection(collectionID)
+	if err != nil {
+		slog.Warn("workspace_access_changed: could not read collection grant holders", "collection_id", collectionID, "error", err)
+		return nil
+	}
+	return s.reachSnapshot(workspaceID, ids)
+}
+
+// reachSnapshot records access before an archive or restore. Omit failed
+// reads so an unknown prior state can never be mistaken for a gain.
+func (s *Server) reachSnapshot(workspaceID string, userIDs []string) map[string]bool {
+	before := make(map[string]bool, len(userIDs))
+	for _, id := range userIDs {
+		reaches, err := s.userReachesWorkspace(workspaceID, id)
+		if err != nil {
+			slog.Warn("workspace_access_changed: could not read prior access", "workspace_id", workspaceID, "user_id", id, "error", err)
+			continue
+		}
+		before[id] = reaches
+	}
+	return before
+}
+
+func (s *Server) publishReachChanges(r *http.Request, workspaceID string, before map[string]bool) {
+	for id, reached := range before {
+		reaches, err := s.userReachesWorkspace(workspaceID, id)
+		if err != nil {
+			slog.Warn("workspace_access_changed: could not recheck access", "workspace_id", workspaceID, "user_id", id, "error", err)
+			continue
+		}
+		if reaches == reached {
+			continue
+		}
+		change := watchevents.AccessLost
+		if reaches {
+			change = watchevents.AccessGained
+		}
+		s.publishWorkspaceAccessChangedFromRequest(r, workspaceID, change, id)
+	}
+}
+
 // publishLostIfUnreachable publishes "lost" for a user after a per-user loss
 // write (member removal, grant revoke) when nothing is left that reaches the
 // workspace: a member removed while keeping a grant, or a guest losing one of

@@ -295,6 +295,129 @@ func TestWorkspaceAccessChanged_ItemGrants(t *testing.T) {
 	})
 }
 
+func (f *accessFixture) grantItem(it models.Item, user *models.User) {
+	f.t.Helper()
+	f.must(f.do("POST", "/api/v1/workspaces/"+f.wsSlug+"/items/"+it.Slug+"/grants", f.ownerTok,
+		map[string]any{"user_id": user.ID}), http.StatusCreated, "item grant")
+}
+
+func TestWorkspaceAccessChanged_ItemArchiveRestore(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		guest := mkUser(t, f.srv, "guest@example.com")
+		it := f.seedItem()
+		f.grantItem(it, guest)
+		path := "/api/v1/workspaces/" + f.wsSlug + "/items/" + it.Slug
+
+		since := f.mark()
+		f.must(f.do("DELETE", path, f.ownerTok, nil), http.StatusNoContent, "archive item")
+		f.expect(since, f.line("lost", guest.Email))
+
+		since = f.mark()
+		f.must(f.do("POST", path+"/restore", f.ownerTok, nil), http.StatusOK, "restore item")
+		f.expect(since, f.line("gained", guest.Email))
+	})
+}
+
+func TestWorkspaceAccessChanged_ItemArchiveStillReachable(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		guest := mkUser(t, f.srv, "guest@example.com")
+		it := f.seedItem()
+		f.grantItem(it, guest)
+		f.grantItem(f.seedItem(), guest)
+		f.grantItem(it, f.member("member@example.com", "editor"))
+
+		since := f.mark()
+		f.must(f.do("DELETE", "/api/v1/workspaces/"+f.wsSlug+"/items/"+it.Slug, f.ownerTok, nil),
+			http.StatusNoContent, "archive item")
+		f.expect(since)
+	})
+}
+
+func TestWorkspaceAccessChanged_CollectionArchiveRestore(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		guest := mkUser(t, f.srv, "guest@example.com")
+		itemGuest := mkUser(t, f.srv, "item-guest@example.com")
+		base := "/api/v1/workspaces/" + f.wsSlug
+		f.must(f.do("POST", base+"/collections", f.ownerTok, map[string]any{"name": "Shared"}),
+			http.StatusCreated, "create collection")
+		path := base + "/collections/shared"
+		f.must(f.do("POST", path+"/grants", f.ownerTok, map[string]any{"user_id": guest.ID}),
+			http.StatusCreated, "collection grant")
+		rr := f.do("POST", path+"/items", f.ownerTok, map[string]any{"title": "Granted"})
+		f.must(rr, http.StatusCreated, "create item")
+		var it models.Item
+		parseJSON(t, rr, &it)
+		f.grantItem(it, itemGuest)
+
+		since := f.mark()
+		f.must(f.do("DELETE", path, f.ownerTok, nil), http.StatusNoContent, "archive collection")
+		f.expect(since, f.line("lost", guest.Email), f.line("lost", itemGuest.Email))
+
+		since = f.mark()
+		f.must(f.do("POST", base+"/archived-collections/shared/restore", f.ownerTok, nil),
+			http.StatusOK, "restore collection")
+		f.expect(since, f.line("gained", guest.Email), f.line("gained", itemGuest.Email))
+	})
+}
+
+func TestWorkspaceAccessChanged_BulkArchiveRestore(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		guest := mkUser(t, f.srv, "guest@example.com")
+		it := f.seedItem()
+		f.grantItem(it, guest)
+		ids := []string{it.ID, f.seedItem().ID}
+		bulk := func(op, change string) {
+			t.Helper()
+			since := f.mark()
+			rr := f.do("POST", "/api/v1/workspaces/"+f.wsSlug+"/items/bulk", f.ownerTok,
+				map[string]any{"ids": ids, "op": op})
+			f.must(rr, http.StatusOK, op)
+			var result bulkItemsResponse
+			parseJSON(t, rr, &result)
+			if len(result.Updated) != len(ids) {
+				t.Fatalf("bulk %s: %+v", op, result)
+			}
+			f.expect(since, f.line(change, guest.Email))
+		}
+		bulk("archive", "lost")
+		bulk("restore", "gained")
+	})
+}
+
+func TestWorkspaceAccessChanged_CrossWorkspaceMove(t *testing.T) {
+	t.Parallel()
+	forEachDialect(t, func(t *testing.T, d store.DriverType) {
+		f := newAccessFixture(t, d)
+		guest := mkUser(t, f.srv, "guest@example.com")
+		it := f.seedItem()
+		f.grantItem(it, guest)
+		rr := f.do("POST", "/api/v1/workspaces", f.ownerTok,
+			map[string]any{"name": "Destination", "template": "startup"})
+		f.must(rr, http.StatusCreated, "create destination")
+		var dst models.Workspace
+		parseJSON(t, rr, &dst)
+		path := "/api/v1/workspaces/" + f.wsSlug + "/items/" + it.Slug + "/copy"
+		body := map[string]any{"target_workspace": dst.Slug, "target_collection": "tasks"}
+
+		since := f.mark()
+		f.must(f.do("POST", path, f.ownerTok, body), http.StatusCreated, "copy")
+		f.expect(since)
+
+		since = f.mark()
+		body["archive_source"] = true
+		f.must(f.do("POST", path, f.ownerTok, body), http.StatusCreated, "move")
+		f.expect(since, f.line("lost", guest.Email))
+	})
+}
+
 func TestWorkspaceAccessChanged_MemberRemoval(t *testing.T) {
 	t.Parallel()
 	forEachDialect(t, func(t *testing.T, d store.DriverType) {

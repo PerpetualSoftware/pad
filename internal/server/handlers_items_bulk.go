@@ -503,12 +503,14 @@ func bulkStoreError(err error) *bulkOpError {
 func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.Item, req *bulkItemsRequest, actor, source string, visibleIDs []string, resolvedTarget *models.Collection, batchID string, droppedFields *[]string) (*models.Item, *bulkOpError) {
 	switch req.Op {
 	case "archive":
+		before := s.itemGrantReach(workspaceID, item.ID)
 		if err := s.store.DeleteItem(item.ID, store.WithEventBatch(batchID)); err != nil {
 			return nil, bulkStoreError(err)
 		}
 		// TASK-3365: see handleDeleteItem. Per item; kicks coalesce per
 		// connection, so a bulk archive costs each connection one re-check.
 		s.invalidateWorkspaceAccess(item.WorkspaceID)
+		s.publishReachChanges(r, workspaceID, before)
 		// DeleteItem bumps seq; re-read so the batch event carries the
 		// post-archive cursor. Falls back to the pre-delete row on a
 		// lookup miss (downstream backfills on a stale/zero seq).
@@ -527,6 +529,7 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 			return nil, bulkStoreError(err)
 		}
 		opts := append([]store.MutationOption{store.WithEventBatch(batchID)}, s.restoreLimitOpts()...)
+		before := s.itemGrantReach(workspaceID, item.ID)
 		restored, err := s.store.RestoreItem(item.ID, opts...)
 		if err != nil {
 			var ple *store.PlanLimitError
@@ -548,6 +551,7 @@ func (s *Server) applyBulkOp(r *http.Request, workspaceID string, item *models.I
 		// TASK-3365: a restored item is reachable again through grants it
 		// kept, so connections on this workspace re-check now.
 		s.invalidateWorkspaceAccess(item.WorkspaceID)
+		s.publishReachChanges(r, workspaceID, before)
 
 		return restored, nil
 

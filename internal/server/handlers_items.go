@@ -3139,6 +3139,7 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := s.itemGrantReach(workspaceID, item.ID)
 	if err := s.store.DeleteItem(item.ID); err != nil {
 		writeInternalError(w, err)
 		return
@@ -3146,6 +3147,7 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	// TASK-3365: an archived item leaves every view and its collab room;
 	// connections on this workspace re-check now.
 	s.invalidateWorkspaceAccess(item.WorkspaceID)
+	s.publishReachChanges(r, workspaceID, before)
 
 	// Fetch the post-delete row so the SSE event carries the new
 	// `seq` (DeleteItem bumps it). Falls back to 0 if the row is
@@ -3211,6 +3213,7 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	before := s.itemGrantReach(workspaceID, item.ID)
 	restored, err := s.store.RestoreItem(item.ID, s.restoreLimitOpts()...)
 	if err != nil {
 		if writeStorePlanLimitError(w, r, err, "") {
@@ -3234,6 +3237,7 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 	// TASK-3365: a restored item is reachable again through grants it kept,
 	// so connections on this workspace re-check now.
 	s.invalidateWorkspaceAccess(item.WorkspaceID)
+	s.publishReachChanges(r, workspaceID, before)
 
 	actor, source := actorFromRequest(r)
 	s.logActivity(workspaceID, restored.ID, "restored", r)
