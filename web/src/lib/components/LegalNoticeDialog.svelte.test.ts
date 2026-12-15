@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LegalNotice } from '$lib/types';
 import LegalNoticeDialog from './LegalNoticeDialog.svelte';
@@ -20,6 +21,7 @@ function show(overrides: Partial<LegalNotice> = {}) {
 
 afterEach(() => {
 	cleanup();
+	vi.restoreAllMocks();
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
 });
@@ -39,10 +41,25 @@ describe('LegalNoticeDialog', () => {
 		expect(dialog).toHaveAttribute('aria-modal', 'true');
 	});
 
-	it('shows the summary literally and focuses Got it', async () => {
+	it('shows the summary literally and focuses the heading on open', async () => {
 		show();
+		await tick();
 		expect(screen.getByText(notice.summary)).toBeInTheDocument();
-		expect(await screen.findByRole('button', { name: 'Got it' })).toHaveFocus();
+		expect(screen.getByRole('heading')).toHaveFocus();
+		expect(screen.getByRole('button', { name: 'Got it' })).not.toHaveFocus();
+	});
+
+	it('ignores Enter and Space on the initially focused element', async () => {
+		const ondismiss = show();
+		await tick();
+		for (const key of ['Enter', ' ']) {
+			const target = document.activeElement!;
+			await fireEvent.keyDown(target, { key });
+			await fireEvent.keyUp(target, { key });
+			// jsdom does not generate a native button click from keyboard events.
+			if (target instanceof HTMLButtonElement) target.click();
+		}
+		expect(ondismiss).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -93,19 +110,31 @@ describe('LegalNoticeDialog', () => {
 		}
 	});
 
-	it.each(['Got it', 'Close', 'Escape', 'backdrop'])('dismisses exactly once via %s', async (path) => {
+	it.each(['Got it', 'Close'])('dismisses immediately via %s', async (name) => {
+		const ondismiss = show();
+		await fireEvent.click(screen.getByRole('button', { name }));
+		expect(ondismiss).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['Escape', 'backdrop'])('ignores %s only during the first second', async (path) => {
+		const now = vi.spyOn(performance, 'now').mockReturnValue(5000);
 		const ondismiss = show();
 		const dialog = screen.getByRole('dialog');
-		if (path === 'Escape') {
-			// Native modal dialogs receive a cancel event on Escape.
-			dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
-		} else if (path === 'backdrop') {
-			await fireEvent.pointerDown(dialog);
-			await fireEvent.pointerUp(dialog);
-			await fireEvent.click(dialog);
-		} else {
-			await fireEvent.click(screen.getByRole('button', { name: path }));
+		async function requestClose() {
+			if (path === 'Escape') {
+				// Native modal dialogs receive a cancel event on Escape.
+				dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+			} else {
+				await fireEvent.pointerDown(dialog);
+				await fireEvent.pointerUp(dialog);
+				await fireEvent.click(dialog);
+			}
 		}
+		now.mockReturnValue(5999);
+		await requestClose();
+		expect(ondismiss).not.toHaveBeenCalled();
+		now.mockReturnValue(6000);
+		await requestClose();
 		expect(ondismiss).toHaveBeenCalledTimes(1);
 	});
 });

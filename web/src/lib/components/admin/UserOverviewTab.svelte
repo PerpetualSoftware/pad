@@ -1,6 +1,6 @@
 <!--
   Overview tab — first thing an admin sees when opening a user modal.
-  Vitals header + 3 engagement metric tiles + recent items list.
+  Vitals header, engagement metrics, recent items, and policy notices.
 
   A sparkline was deliberately omitted per PLAN-1542 decisions; api_requests_7d
   metric also omitted pending IDEA-1556. PLAN-1542 / TASK-1553.
@@ -9,10 +9,12 @@
 
   Consumes:
     GET /admin/users/{id}/metrics  (T1547)
-    GET /admin/users/{id}/activity?limit=5  (T1546, filtered to item writes)
+    GET /admin/users/{id}/activity?limit=20  (filtered to five item writes)
+    GET /admin/users/{id}/detail
 -->
 <script lang="ts">
 	import { adminFetch, type AdminUser } from '$lib/stores/admin.svelte';
+	import type { AdminUserDetail, LegalNoticeSeen } from '$lib/types';
 	import { agentNameFromMetadata } from '$lib/utils/agentActor';
 	import Chip from '$lib/components/common/Chip.svelte';
 
@@ -52,6 +54,10 @@
 	let recentError = $state('');
 	let recentLoading = $state(false);
 
+	let notices = $state<LegalNoticeSeen[]>([]);
+	let noticesError = $state('');
+	let noticesLoading = $state(false);
+
 	let fetchedForUserId = $state<string | null>(null);
 
 	$effect(() => {
@@ -64,17 +70,18 @@
 		const userId = user.id;
 		// Claim this userId BEFORE the await so a second hydration trigger
 		// (e.g. parent re-passes user with same id but new object ref) can't
-		// race in and fire a duplicate concurrent fetch. Cleared on error
-		// so retries via re-activation still work.
+		// race in and fire a duplicate concurrent fetch.
 		fetchedForUserId = userId;
 		metricsLoading = true;
 		recentLoading = true;
+		noticesLoading = true;
 		metricsError = '';
 		recentError = '';
+		noticesError = '';
 		metrics = null;
 		recentItems = [];
-		// Fire both in parallel; commit independently so a slow metrics
-		// fetch doesn't block the recent-items list (or vice versa).
+		notices = [];
+		// Load in parallel so each section can render as soon as it is ready.
 		const metricsP = adminFetch(`/admin/users/${userId}/metrics`)
 			.then((m: Metrics) => {
 				if (user.id !== userId) return;
@@ -107,7 +114,22 @@
 				if (user.id === userId) recentLoading = false;
 			});
 
-		await Promise.all([metricsP, recentP]);
+		const noticesP = adminFetch(`/admin/users/${userId}/detail`)
+			.then((detail: AdminUserDetail) => {
+				if (user.id !== userId) return;
+				notices = [...(detail.legal_notices ?? [])].sort(
+					(a, b) => Date.parse(b.seen_at) - Date.parse(a.seen_at)
+				);
+			})
+			.catch((e) => {
+				if (user.id !== userId) return;
+				noticesError = e instanceof Error ? e.message : 'Failed to load policy notices';
+			})
+			.finally(() => {
+				if (user.id === userId) noticesLoading = false;
+			});
+
+		await Promise.all([metricsP, recentP, noticesP]);
 		// fetchedForUserId stays set on failure. Clearing it while the
 		// tab is still active would re-trigger the gating $effect and
 		// fire loadAll() again immediately — under a persistent outage
@@ -244,6 +266,30 @@
 	{/if}
 </section>
 
+<section class="notices" aria-label="Policy notices">
+	<h4>Policy notices</h4>
+	<p>Notices of privacy policy and terms changes this account has closed.</p>
+	{#if noticesLoading}
+		<div class="state-msg">Loading…</div>
+	{:else if noticesError}
+		<div class="state-msg error">
+			{noticesError}
+			<button class="btn-retry" type="button" onclick={loadAll}>Retry</button>
+		</div>
+	{:else if notices.length === 0}
+		<div class="state-msg empty">None</div>
+	{:else}
+		<ul class="recent-list">
+			{#each notices as notice}
+				<li class="recent-row">
+					<code>{notice.version}</code>
+					<span class="recent-time" title={notice.seen_at}>{relativeTime(notice.seen_at)}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
 <style>
 	.vitals {
 		display: flex;
@@ -315,7 +361,22 @@
 		font-size: 0.7rem;
 		color: var(--text-muted);
 	}
-	.recent h4 {
+	.notices {
+		margin-top: var(--space-4);
+	}
+	.notices p {
+		margin: 0 0 var(--space-2);
+		color: var(--text-muted);
+		font-size: 0.8rem;
+	}
+	.notices code {
+		font-family: var(--font-mono);
+		overflow-wrap: anywhere;
+	}
+	.notices .recent-time {
+		white-space: nowrap;
+	}
+	h4 {
 		margin: 0 0 var(--space-2);
 		font-size: 0.9rem;
 	}
