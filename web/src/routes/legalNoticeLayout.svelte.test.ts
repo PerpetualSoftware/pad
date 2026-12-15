@@ -46,7 +46,7 @@ afterEach(async () => {
 });
 
 describe('policy notices in the root layout', () => {
-	it.each(['/login', '/s/abc'])('keeps an existing notice off %s', async (path) => {
+	it.each(['/login', '/s/abc', '/verify-email/tok'])('keeps an existing notice off %s', async (path) => {
 		page.url = new URL(path, 'http://localhost');
 		await authStore.load();
 		vi.mocked(api.legalNotice.get).mockResolvedValue({ notice });

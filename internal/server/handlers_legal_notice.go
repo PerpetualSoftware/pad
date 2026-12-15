@@ -133,6 +133,18 @@ func (s *Server) readLegalNotice() (*models.LegalNotice, error) {
 	return &notice, nil
 }
 
+// legalNoticeAppliesTo reports whether user is shown notice: accounts created
+// before the start (UTC) of its effective date, or with no creation time. An
+// account created on or after it signed up under the new text.
+func legalNoticeAppliesTo(notice *models.LegalNotice, user *models.User) bool {
+	effectiveStart, err := time.Parse("2006-01-02", notice.EffectiveDate)
+	if err != nil {
+		slog.Warn("ignoring legal_notice with invalid effective_date", "effective_date", notice.EffectiveDate, "error", err)
+		return false
+	}
+	return user.CreatedAt.IsZero() || user.CreatedAt.Before(effectiveStart)
+}
+
 // handleGetLegalNotice serves GET /api/v1/me/legal-notice.
 func (s *Server) handleGetLegalNotice(w http.ResponseWriter, r *http.Request) {
 	user, ok := browserSessionCaller(w, r, "Legal notice requires a signed-in browser session")
@@ -151,13 +163,7 @@ func (s *Server) handleGetLegalNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	effectiveStart, err := time.Parse("2006-01-02", notice.EffectiveDate)
-	if err != nil {
-		slog.Warn("ignoring legal_notice with invalid effective_date", "effective_date", notice.EffectiveDate, "error", err)
-		writeJSON(w, http.StatusOK, map[string]any{"notice": nil})
-		return
-	}
-	if !user.CreatedAt.IsZero() && !user.CreatedAt.Before(effectiveStart) {
+	if !legalNoticeAppliesTo(notice, user) {
 		writeJSON(w, http.StatusOK, map[string]any{"notice": nil})
 		return
 	}
@@ -199,7 +205,8 @@ func (s *Server) handleMarkLegalNoticeSeen(w http.ResponseWriter, r *http.Reques
 		writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load legal notice")
 		return
 	}
-	if notice == nil || input.Version != notice.Version {
+	// A notice this account is not shown can't be recorded as seen either.
+	if notice == nil || input.Version != notice.Version || !legalNoticeAppliesTo(notice, user) {
 		writeError(w, http.StatusConflict, "notice_superseded", "Legal notice version is no longer current")
 		return
 	}

@@ -335,7 +335,14 @@
 		}
 	});
 
-	const showNotices = $derived(authReady && authStore.authenticated && !isAuthPage && !isSharePage);
+	// Not over email verification either, which signed-in people also reach.
+	const showNotices = $derived(
+		authReady &&
+			authStore.authenticated &&
+			!isAuthPage &&
+			!isSharePage &&
+			!page.url.pathname.startsWith('/verify-email/')
+	);
 	$effect(() => {
 		if (!showNotices) return;
 		untrack(() => legalNoticeStore.start());

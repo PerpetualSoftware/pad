@@ -426,3 +426,29 @@ func TestLegalNotice_NeverSendsEmail(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+// An account the notice is not shown to (created on or after the effective
+// date) cannot record a dismissal of it either.
+func TestLegalNotice_IneligibleAccountCannotRecord(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	setServerClock(srv, time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC))
+	adminCookie := bootstrapFirstUser(t, srv, "admin@example.test", "Admin")
+	publishNotice(t, srv, adminCookie, sampleLegalNotice("v1", "2026-05-01"))
+
+	user := mustUser(t, srv, "late@example.test", "late", "")
+	setUserCreatedAt(t, srv, user.ID, time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC))
+	tok := recentCookie(t, srv, user)
+
+	rr := doRequestWithCookie(srv, "POST", meLegalNoticeSeenPath, map[string]string{"version": "v1"}, tok)
+	if rr.Code != http.StatusConflict || errorCode(t, rr) != "notice_superseded" {
+		t.Fatalf("ineligible POST /seen: status=%d code=%s body=%s", rr.Code, errorCode(t, rr), rr.Body.String())
+	}
+	seen, err := srv.store.HasSeenLegalNotice(user.ID, "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen {
+		t.Fatal("an ineligible account recorded a dismissal")
+	}
+}
