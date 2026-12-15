@@ -1959,6 +1959,7 @@ func (s *Store) eraseUserTxCtx(ctx context.Context, tx *sql.Tx, userID string) e
 		// An unclaimed account's signup row (TASK-4930). The FK cascade
 		// would remove it with the users row; deleting it here says so.
 		{"delete agent signup", "DELETE FROM agent_signups WHERE user_id = ?"},
+		{"delete legal notice records", "DELETE FROM user_legal_notices WHERE user_id = ?"},
 	}
 	for _, stmt := range deletes {
 		if err := exec(stmt.what, stmt.query); err != nil {

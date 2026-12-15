@@ -2088,6 +2088,9 @@ func (s *Server) setupRouter() {
 				r.Put("/mcp", s.handleUpdateMCPSettings)
 				r.Get("/apps", s.handleGetAppsSettings)
 				r.Put("/apps", s.handleUpdateAppsSettings)
+				r.Get("/legal-notice", s.handleAdminGetLegalNotice)
+				r.Put("/legal-notice", s.handleAdminPutLegalNotice)
+				r.Delete("/legal-notice", s.handleAdminDeleteLegalNotice)
 				r.Post("/test-email", s.handleTestEmail)
 
 				// Cloud sidecar endpoints — only exist in cloud mode. requireCloudMode
@@ -2288,6 +2291,10 @@ func (s *Server) setupRouter() {
 			r.Get("/me/recent-items", s.handleListRecentItems)
 			r.Post("/me/recent-items", s.handleRecordRecentItems)
 			r.Delete("/me/recent-items", s.handleClearRecentItems)
+
+			// Operator-published privacy policy and terms notice. Browser session only. Web client only.
+			r.Get("/me/legal-notice", s.handleGetLegalNotice)
+			r.Post("/me/legal-notice/seen", s.handleMarkLegalNoticeSeen)
 
 			// Pending invitations addressed to the caller's verified email,
 			// and accepting one by id (PLAN-3002 U4b / TASK-3277). Web

@@ -66,9 +66,10 @@ func recentItemsBrowserSession(r *http.Request) bool {
 	return appContextFrom(r) == nil && !isBearerAuth(r)
 }
 
-// recentItemsCaller returns the signed-in user, or writes the refusal. An app
-// principal is answered first, since app contexts also set a current user.
-func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
+// browserSessionCaller returns the signed-in user for a browser-session-only
+// endpoint, or writes the refusal. An app principal is answered first, since
+// app contexts also set a current user.
+func browserSessionCaller(w http.ResponseWriter, r *http.Request, msg string) (*models.User, bool) {
 	if appContextFrom(r) != nil {
 		writeError(w, http.StatusNotFound, "not_found", "Not found")
 		return nil, false
@@ -79,7 +80,7 @@ func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bo
 		return nil, false
 	}
 	if !recentItemsBrowserSession(r) {
-		writeError(w, http.StatusForbidden, "session_required", "Recently viewed items require a signed-in browser session")
+		writeError(w, http.StatusForbidden, "session_required", msg)
 		return nil, false
 	}
 	if expected := r.Header.Get(expectedUserHeader); expected != "" && expected != user.ID {
@@ -87,6 +88,11 @@ func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bo
 		return nil, false
 	}
 	return user, true
+}
+
+// recentItemsCaller returns the signed-in user, or writes the refusal.
+func recentItemsCaller(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
+	return browserSessionCaller(w, r, "Recently viewed items require a signed-in browser session")
 }
 
 // readableItemPlaces returns, by item id, the workspace of every place user may

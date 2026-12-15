@@ -22,6 +22,7 @@ compress /api/v1/admin/billing-stats
 compress /api/v1/admin/billing-users
 compress /api/v1/admin/decision-provider
 compress /api/v1/admin/invitations
+compress /api/v1/admin/legal-notice
 compress /api/v1/admin/limits
 compress /api/v1/admin/mcp
 compress /api/v1/admin/mcp-audit
@@ -67,6 +68,7 @@ compress /api/v1/me/conversations
 compress /api/v1/me/conversations/{n}
 compress /api/v1/me/conversations/{n}/messages
 compress /api/v1/me/invitations
+compress /api/v1/me/legal-notice
 compress /api/v1/me/needs
 compress /api/v1/me/notification-settings
 compress /api/v1/me/notifications/{id}

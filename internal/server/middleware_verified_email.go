@@ -120,7 +120,8 @@ func verifiedEmailExemptPath(path string) bool {
 		"/api/v1/auth/resend-verification",
 		"/api/v1/auth/delete-account",
 		"/api/v1/activate/claim",
-		"/api/v1/activate/lookup":
+		"/api/v1/activate/lookup",
+		"/api/v1/me/legal-notice/seen":
 		return true
 	}
 	return false

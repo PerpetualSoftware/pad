@@ -327,6 +327,77 @@ export interface AdminOpenSupportGrantsResponse {
 	grants: AdminOpenSupportGrant[];
 }
 
+export type LegalNoticeDocument = 'privacy' | 'terms' | 'dpa' | 'subprocessors';
+
+export interface LegalNotice {
+	version: string;
+	documents: LegalNoticeDocument[];
+	summary: string;
+	effective_date: string;
+	privacy_url: string;
+	terms_url: string;
+	privacy_previous_url?: string;
+	terms_previous_url?: string;
+	dpa_url?: string;
+	subprocessors_url?: string;
+}
+
+export interface LegalNoticeResponse {
+	notice: LegalNotice | null;
+}
+
+export interface AdminLegalNotice extends LegalNotice {
+	published_at: string;
+}
+
+export interface AdminLegalNoticeResponse {
+	notice: AdminLegalNotice | null;
+}
+
+export interface LegalNoticeSeen {
+	version: string;
+	seen_at: string;
+}
+
+export interface AdminUserWorkspaceDetail {
+	workspace_id: string;
+	workspace_name: string;
+	workspace_slug: string;
+	owner_username: string;
+	can_open: boolean;
+	role: string;
+	joined_at: string;
+	collections_count: number;
+	items_open: number;
+	items_total: number;
+	members_count: number;
+	storage_bytes: number;
+	last_activity_at?: string;
+}
+
+export interface AdminUserDetail {
+	user: {
+		id: string;
+		email: string;
+		username: string;
+		name: string;
+		role: string;
+		plan: string;
+		plan_expires_at: string | null;
+		plan_expired: boolean;
+		plan_source: string;
+		plan_overrides: string | null;
+		totp_enabled: boolean;
+		disabled_at: string | null;
+		last_active_at: string | null;
+		last_write_at: string | null;
+		created_at: string;
+		updated_at: string;
+	};
+	workspaces: AdminUserWorkspaceDetail[];
+	legal_notices: LegalNoticeSeen[];
+}
+
 // ─── Workspace ────────────────────────────────────────────────────────────────
 
 // ClaimCodeResponse is the wire shape returned by

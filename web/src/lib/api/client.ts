@@ -171,6 +171,9 @@ import type {
 	NeedsNotMineRequest,
 	RecentItemsResponse,
 	RecentItemView,
+	LegalNotice,
+	LegalNoticeResponse,
+	AdminLegalNoticeResponse,
 } from '$lib/types';
 import { runSessionExpiryKeepers } from '$lib/stores/sessionExpiryKeep';
 import { reportWorkspaceWrite } from './workspaceWrites';
@@ -1666,6 +1669,21 @@ export const api = {
 			}),
 		clear: (userId: string) =>
 			request<void>('/me/recent-items', { method: 'DELETE', expectedUser: userId })
+	},
+	// Operator-published privacy policy and terms change notice (browser session only).
+	legalNotice: {
+		get: (userId?: string) =>
+			request<LegalNoticeResponse>('/me/legal-notice', {
+				background: true,
+				expectedUser: userId ?? currentIdentity() ?? undefined
+			}),
+		markSeen: (version: string, userId?: string) =>
+			request<LegalNoticeResponse>('/me/legal-notice/seen', {
+				method: 'POST',
+				body: JSON.stringify({ version }),
+				background: true,
+				expectedUser: userId ?? currentIdentity() ?? undefined
+			})
 	},
 	// ── Health / Version ──────────────────────────────────────────────────────
 
@@ -4284,7 +4302,16 @@ export const api = {
 		// List all currently open, unexpired support access grants across workspaces
 		// (admin browser cookie session only).
 		listSupportAccess: () =>
-			request<AdminOpenSupportGrantsResponse>('/admin/support-access')
+			request<AdminOpenSupportGrantsResponse>('/admin/support-access'),
+		legalNotice: {
+			get: () => request<AdminLegalNoticeResponse>('/admin/legal-notice'),
+			put: (notice: LegalNotice) =>
+				request<AdminLegalNoticeResponse>('/admin/legal-notice', {
+					method: 'PUT',
+					body: JSON.stringify(notice)
+				}),
+			delete: () => request<void>('/admin/legal-notice', { method: 'DELETE' })
+		}
 	},
 
 	// ── Billing (user-facing Stripe Checkout / Portal) ────────────────────

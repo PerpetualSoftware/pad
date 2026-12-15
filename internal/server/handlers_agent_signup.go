@@ -455,6 +455,12 @@ func (s *Server) provisionAgentSignup(w http.ResponseWriter, r *http.Request, ne
 	return
 }
 
+// validHTTPURL reports whether s parses as an http or https URL with a host.
+func validHTTPURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
+}
+
 // validateAgentSignupSetting checks an admin's value for an agent signup
 // setting; any other key passes. Enabled is "true" or "false", the cap is a
 // positive integer, the lifetime a positive integer up to
@@ -478,8 +484,7 @@ func validateAgentSignupSetting(key, value string) error {
 		if value == "" {
 			return nil
 		}
-		u, err := url.Parse(value)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		if !validHTTPURL(value) {
 			return errors.New(key + " must be an http or https URL")
 		}
 	}
