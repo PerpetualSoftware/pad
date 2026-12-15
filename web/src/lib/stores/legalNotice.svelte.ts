@@ -126,7 +126,11 @@ export function createLegalNoticeStore() {
 		try {
 			const res = await api.legalNotice.get(userId);
 			if (!sameIdentity() || gen !== generation) return;
-			if (res?.notice && res.notice.version === dismissedVersion) return;
+			if (res?.notice && res.notice.version === dismissedVersion) {
+				if (untrack(() => notice?.version === dismissedVersion)) notice = null;
+				if (untrack(() => pending?.version === dismissedVersion)) pending = null;
+				return;
+			}
 			if (!res || res.notice === null) {
 				notice = null;
 				pending = null;
@@ -231,6 +235,11 @@ export function createLegalNoticeStore() {
 		started = false;
 		generation++;
 		epoch++;
+		// Nothing outlives a stop: a later start (perhaps as another account)
+		// loads fresh, and a page-load suppression ends with the page.
+		notice = null;
+		pending = null;
+		dismissedVersion = '';
 		if (pollTimer !== null) {
 			clearInterval(pollTimer);
 			pollTimer = null;

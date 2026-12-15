@@ -153,6 +153,35 @@ afterEach(() => {
 });
 
 describe('legalNoticeStore', () => {
+	it('stop clears the shown notice and the page-load suppression', async () => {
+		const mod = await loadMod();
+		const s = mod.createLegalNoticeStore();
+		const n = makeNotice('v1');
+		server.get.mockResolvedValue({ notice: n });
+		s.start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(s.notice).toEqual(n);
+
+		// A network error hides it for this page load only.
+		server.markSeen.mockRejectedValueOnce(new TypeError('network'));
+		await s.dismiss();
+		expect(s.notice).toBeNull();
+
+		// Leaving for a page without notices stops the store and clears its state.
+		s.stop();
+		expect(s.notice).toBeNull();
+		expect(s.pending).toBeNull();
+
+		// Coming back: nothing was recorded, so the notice shows again.
+		s.start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(s.notice).toEqual(n);
+
+		// A shown notice does not survive a stop.
+		s.stop();
+		expect(s.notice).toBeNull();
+	});
+
 	it('start turns on the tab-resume listener', async () => {
 		const mod = await loadMod();
 		const s = mod.createLegalNoticeStore();
