@@ -13,6 +13,9 @@
 	import type { WorkspaceTab } from '$lib/types';
 	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
+	import ItemHistory from './ItemHistory.svelte';
+	import WorkspaceRecents from './WorkspaceRecents.svelte';
+	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
 	import PadLogo from '$lib/components/layout/PadLogo.svelte';
 	import WorkspaceSwitcher from '$lib/components/layout/WorkspaceSwitcher.svelte';
 	import UserMenuResources from '$lib/components/layout/UserMenuResources.svelte';
@@ -26,6 +29,17 @@
 	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
 
 	let { mobile = false }: { mobile?: boolean } = $props();
+
+	let recentMenu = $state.raw<{ tab: WorkspaceTab; trigger: HTMLButtonElement } | null>(null);
+
+	function closeRecents() {
+		recentMenu = null;
+	}
+
+	function openRecentItem(href: string) {
+		closeRecents();
+		void goto(href);
+	}
 
 	let userMenuOpen = $state(false);
 	let userTriggerEl: HTMLButtonElement | undefined = $state(undefined);
@@ -41,6 +55,7 @@
 	});
 	afterNavigate((nav) => {
 		if (nav.shallow) return;
+		closeRecents();
 		void pendingInvitations.refresh();
 	});
 
@@ -621,6 +636,7 @@
 		<div class="topbar-left">
 			<PadLogo />
 		</div>
+		<ItemHistory />
 		<!--
 			The workspace tab bar (PLAN-3002 U3): the open set, in bar order,
 			in ONE dndzone with plain horizontal scroll, then "+". The tab
@@ -698,6 +714,24 @@
 							</span>
 							<span class="workspace-name">{tab.name}</span>
 						</a>
+						{#if itemHistorySetting.enabled}
+							<button
+								type="button"
+								class="workspace-tab-recent"
+								aria-label="Recent items in {tab.name}"
+								title="Recent items in {tab.name}"
+								aria-haspopup="menu"
+								aria-expanded={recentMenu?.tab.slug === tab.slug}
+								tabindex={tab.slug === focusSlug ? 0 : -1}
+								onmousedown={(e) => e.stopPropagation()}
+								ontouchstart={(e) => e.stopPropagation()}
+								onclick={(e) => {
+									recentMenu = recentMenu?.trigger === e.currentTarget ? null : { tab, trigger: e.currentTarget };
+								}}
+							>
+								<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6 4 4 4-4" /></svg>
+							</button>
+						{/if}
 						{#if tab.ephemeral}
 							<!-- "Keep open" (PLAN-3002 Q9): the explicit way to keep a
 							     tab a landing opened, beside double-click and drag. -->
@@ -728,6 +762,15 @@
 
 
 		</div>
+
+		{#if recentMenu && itemHistorySetting.enabled}
+			<Menu open trigger={recentMenu.trigger} onclose={closeRecents} mode="portal" align="left" width={300}
+				ariaLabel="Recent items in {recentMenu.tab.name}">
+				<WorkspaceRecents workspace={recentMenu.tab} onselect={openRecentItem} />
+				<div class="dropdown-divider"></div>
+				<MenuItem onclick={() => { closeRecents(); uiStore.openSearch(); }}>Search all</MenuItem>
+			</Menu>
+		{/if}
 
 		<div class="topbar-right">
 			<button
@@ -1079,6 +1122,7 @@
 		box-shadow: inset 0 2px 0 var(--accent-primary);
 		z-index: 1;
 	}
+	.workspace-tab-recent,
 	.workspace-tab-close {
 		display: flex;
 		align-items: center;
@@ -1101,11 +1145,18 @@
 	   once they are narrow, on hover, keyboard focus and the active tab only.
 	   The Keep-open pin keeps the reveal-only rule at every width. */
 	.workspace-list:not(.narrow) .workspace-tab-close:not(.workspace-tab-keep),
+	.workspace-tab:hover .workspace-tab-recent,
+	.workspace-tab:focus-within .workspace-tab-recent,
+	.workspace-tab.active .workspace-tab-recent,
+	.workspace-tab-recent[aria-expanded="true"],
 	.workspace-tab:hover .workspace-tab-close,
 	.workspace-tab:focus-within .workspace-tab-close,
 	.workspace-tab.active .workspace-tab-close {
 		opacity: 1;
 	}
+	.workspace-tab-recent:hover,
+	.workspace-tab-recent:focus-visible,
+	.workspace-tab-recent[aria-expanded="true"],
 	.workspace-tab-close:hover,
 	.workspace-tab-close:focus-visible {
 		background: var(--bg-hover);

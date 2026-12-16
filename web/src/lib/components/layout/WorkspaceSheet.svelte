@@ -14,6 +14,8 @@
 	import { isAgentCollection } from '$lib/types';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getPrimaryDestinations, getActiveKey } from '$lib/nav/destinations';
+	import WorkspaceRecents from './WorkspaceRecents.svelte';
+	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
@@ -57,6 +59,9 @@
 	<div class="ws">
 		<WorkspaceSwitcher mobile card />
 		{#if wsPrefix}
+		{#if open && itemHistorySetting.enabled && workspaceStore.current}
+			<WorkspaceRecents mobile workspace={workspaceStore.current} onselect={navigate} />
+		{/if}
 		<!-- Navigate -->
 		<div class="ws-label">Navigate</div>
 		<div class="ws-grid">

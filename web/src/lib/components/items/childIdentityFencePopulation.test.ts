@@ -185,6 +185,7 @@ const POPULATION: string[] = [
 	// TASK-2221: no requests and no awaits; it renders the save/sync props it
 	// is given and a polite status region.
 	'lib/components/items/SaveSyncStatus.svelte',
+	'lib/components/layout/ItemHistory.svelte',
 	// SPEC-6 U9d (TASK-3413): installed apps' item actions; its list load and
 	// its mint each fence with authStore.identityFence() after the await.
 	'lib/components/items/ItemAppActions.svelte',

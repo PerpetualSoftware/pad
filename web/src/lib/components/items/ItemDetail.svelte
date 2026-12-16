@@ -18,6 +18,8 @@
 	import type { PendingEditsReason } from '$lib/stores/pendingEditsDialog.svelte';
 	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
 	import { registerSignOutGuard, signOutDiscarding } from '$lib/stores/signOutGuard.svelte';
+	import ItemHistory from '$lib/components/layout/ItemHistory.svelte';
+	import { itemHistory } from '$lib/stores/itemHistory.svelte';
 	import { recentItems } from '$lib/stores/recentItems.svelte';
 	import { registerCrashDraftKeeper, keeperOwnsDraft } from '$lib/items/crashDraft';
 	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
@@ -2063,7 +2065,9 @@
 	// closure-captured props.
 	let destroyed = false;
 
+	const historyToken = Symbol();
 	onDestroy(() => {
+		itemHistory.release(historyToken);
 		destroyed = true;
 		// A held strip must not run for the unmounted instance when a heal settles.
 		renameHeal.reset();
@@ -2394,6 +2398,9 @@
 				collection_name: itemData.collection_name ?? '',
 				icon: itemData.collection_icon ?? '',
 			});
+			itemHistory.viewed(historyToken, {
+				item_id: itemData.id, ws: reqWsSlug, owner_username: reqUsername
+			}, embedded);
 			// A change to THIS item delivered while the load was in flight
 			// (BUG-3198): the read above may predate it, so read again. One read,
 			// issued now, after the change. OUTSIDE the itemGen gate on purpose:
@@ -6917,6 +6924,7 @@
 						</button>
 					{/if}
 					<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} />
+					{#if viewport.isMobile}<ItemHistory />{/if}
 				</nav>
 			</div>
 		{:else}
@@ -9096,6 +9104,14 @@
 	.breadcrumb a {
 		color: var(--text-secondary);
 		text-decoration: none;
+	}
+	@media (max-width: 768px) {
+		.sticky-header .breadcrumb a, .sticky-header .breadcrumb .current {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
 	}
 	.breadcrumb a:hover {
 		color: var(--accent-blue);
