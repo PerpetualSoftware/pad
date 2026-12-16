@@ -177,6 +177,9 @@ export const authStore = {
 	get session() { return session; },
 	get user() { return session?.user ?? null; },
 	get userId() { return session?.user?.id ?? ''; },
+	get itemHistoryEnabled() {
+		return session?.item_history_available === true && (!session.user || session.user.item_history === true);
+	},
 	get authenticated() { return session?.authenticated ?? false; },
 	get cloudMode() { return session?.cloud_mode ?? false; },
 	// mcpPublicUrl is the URL clients paste into their MCP-capable agent.
@@ -243,6 +246,11 @@ export const authStore = {
 	setTouchEditButton(userId: string, enabled: boolean) {
 		if (!session?.user || session.user.id !== userId) return;
 		session.user.touch_edit_button = enabled;
+	},
+
+	setItemHistory(userId: string, enabled: boolean) {
+		if (!session?.user || session.user.id !== userId) return;
+		session.user.item_history = enabled;
 	},
 
 	// Mirrors setTimezone: ignored unless the signed-in user is still userId (TASK-4699).

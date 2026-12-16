@@ -153,6 +153,14 @@ describe('CommandPalette recently viewed (TASK-5110)', () => {
 		vi.useRealTimers();
 	});
 
+	it('records and lists recently viewed items with item history off', async () => {
+		api.auth.session.mockResolvedValue({ authenticated: true, item_history_available: true, user: { id: user, item_history: false } });
+		await authStore.load();
+		recentItems.recordView({ ws: 'alpha', owner_username: 'alice', ws_name: 'Alpha', item_id: 'three',
+			ref: 'TASK-3', title: 'Item three', collection_slug: 'tasks', collection_name: 'Tasks', icon: '' });
+		expect(viewedTitles(render(CommandPalette))).toEqual(['Item three', 'Item one', 'Item two']);
+	});
+
 	it('keeps search text out of storage until admin membership is known', async () => {
 		api.auth.session.mockResolvedValue({ authenticated: true, user: { id: user, role: 'admin' } });
 		await authStore.load();
