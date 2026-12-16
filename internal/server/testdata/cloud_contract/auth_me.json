@@ -5,6 +5,7 @@
   "day_start": null,
   "email": "<string>",
   "id": "<string>",
+  "item_history": true,
   "name": "<string>",
   "oauth_providers": [
     "<string>"

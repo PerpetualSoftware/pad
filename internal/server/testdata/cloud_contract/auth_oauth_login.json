@@ -7,6 +7,7 @@
     "email": "<string>",
     "email_verified": true,
     "id": "<string>",
+    "item_history": true,
     "name": "<string>",
     "plan": "<string>",
     "role": "<string>",
