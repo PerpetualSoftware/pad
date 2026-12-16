@@ -1198,7 +1198,7 @@
 						/>
 						<span>Show item history and recent items</span>
 					</label>
-					<p id="item-history-help" class="plan-desc">Back and forward through items you viewed, and recent items on each workspace tab. The search palette's Recently viewed list is separate; clear it there.</p>
+					<p id="item-history-help" class="plan-desc">Back and forward through items you viewed, and recent items on each workspace tab. When this is off, the search palette still records recently viewed items; you can clear them there.</p>
 					{#if historySaving}<p role="status">Saving...</p>{/if}
 					{#if historyError}<p class="error" role="alert">{historyError}</p>{/if}
 				</div>

@@ -35,7 +35,7 @@ afterEach(() => {
 it('shows the Navigation preference and explains separate palette recording', async () => {
 	await mount();
 	expect(screen.getByRole('heading', { name: 'Navigation' })).toBeInTheDocument();
-	expect(screen.getByText("Back and forward through items you viewed, and recent items on each workspace tab. The search palette's Recently viewed list is separate; clear it there.")).toBeInTheDocument();
+	expect(screen.getByText("Back and forward through items you viewed, and recent items on each workspace tab. When this is off, the search palette still records recently viewed items; you can clear them there.")).toBeInTheDocument();
 	const box = screen.getByRole('checkbox', { name: label });
 	await waitFor(() => expect(box).toBeEnabled());
 	expect(box).toBeChecked();
