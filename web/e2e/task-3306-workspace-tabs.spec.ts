@@ -26,13 +26,19 @@ test.describe('TASK-3306 workspace tabs', () => {
 
 		const tabs = await tabBoxes(page);
 		const logo = (await page.locator('.topbar-left').boundingBox())!;
-		// Left-aligned: the first tab starts just after the logo, not centered.
-		expect(tabs[0].x - (logo.x + logo.width), 'first tab starts right after the logo').toBeLessThan(40);
+		const history = page.getByRole('group', { name: 'Item history' });
+		const arrows = (await history.boundingBox())!;
+		// Left-aligned: the history arrows follow the logo and the first tab
+		// follows the arrows, not centered.
+		const arrowGap = arrows.x - (logo.x + logo.width);
+		expect(arrowGap, 'the arrows start right after the logo').toBeGreaterThanOrEqual(4);
+		expect(arrowGap, 'the arrows start right after the logo').toBeLessThan(20);
+		expect(tabs[0].x - (arrows.x + arrows.width), 'first tab starts right after the arrows').toBeLessThan(40);
 		// ...with room to breathe (TASK-3545): about 17px, and the same however
 		// wide the wordmark renders. Its width depends on the system font, so
 		// the gap must not: widen the wordmark and the gap is unchanged.
 		const gap = tabs[0].x - (logo.x + logo.width);
-		expect(gap, 'a visible gap between the wordmark and the first tab').toBeGreaterThanOrEqual(12);
+		expect(tabs[0].x - (arrows.x + arrows.width), 'a visible gap between the arrows and the first tab').toBeGreaterThanOrEqual(12);
 		await page.addStyleTag({ content: '.pad-logo .wordmark { font-size: 2.2rem !important; }' });
 		const wideLogo = (await page.locator('.topbar-left').boundingBox())!;
 		const wideTab = (await page.locator('.workspace-tab').first().boundingBox())!;
@@ -70,9 +76,9 @@ test.describe('TASK-3306 workspace tabs', () => {
 
 	test('shrink equally to 120px, then scroll with fades and keep the active tab in view', async ({ page }) => {
 		test.setTimeout(120_000);
-		// 1460, not 1440: six 200px tabs had about 4px to spare at 1440, and
-		// the gap after the wordmark took 10px of the row (TASK-3545).
-		await page.setViewportSize({ width: 1460, height: 900 });
+		// Wide enough for six 200px tabs beside the wordmark, its gap
+		// (TASK-3545) and the 66px the history arrows take.
+		await page.setViewportSize({ width: 1526, height: 900 });
 		const { username, slugs } = await asNewUser(page);
 
 		// Six fit at 200px each.
@@ -86,6 +92,15 @@ test.describe('TASK-3306 workspace tabs', () => {
 		await show(page, username, slugs[0], 15);
 		const widths = (await tabBoxes(page)).map((t) => Math.round(t.width));
 		expect(new Set(widths), `tab widths ${widths}`).toEqual(new Set([120]));
+		// A hidden recent items chevron takes no width from the name; it shows on
+		// the active tab, and on the others on hover.
+		const chevron = (slug: string) => page.locator(`.workspace-tab[data-ws-slug="${slug}"] .workspace-tab-recent`);
+		await page.mouse.move(450, 600);
+		await expect(chevron(slugs[0])).toBeVisible();
+		await expect(chevron(slugs[1])).toBeHidden();
+		await page.locator(`.workspace-tab[data-ws-slug="${slugs[1]}"]`).hover();
+		await expect(chevron(slugs[1])).toBeVisible();
+		await page.mouse.move(450, 600);
 		const list = page.locator('.workspace-list');
 		const m = await list.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth, sl: el.scrollLeft }));
 		expect(m.sw).toBeGreaterThan(m.cw);
@@ -136,7 +151,10 @@ test.describe('TASK-3306 workspace tabs', () => {
 		// Moving focus did not navigate.
 		expect(new URL(page.url()).pathname).toBe(`/${username}/${slugs[1]}`);
 
-		// Tab from the focused tab reaches its own close button next.
+		// Tab from the focused tab reaches its own recent items chevron, then
+		// its own close button.
+		await page.keyboard.press('Tab');
+		await expect(page.locator(`.workspace-tab[data-ws-slug="${slugs[0]}"] .workspace-tab-recent`)).toBeFocused();
 		await page.keyboard.press('Tab');
 		await expect(page.locator(`.workspace-tab[data-ws-slug="${slugs[0]}"] .workspace-tab-close`).last()).toBeFocused();
 	});

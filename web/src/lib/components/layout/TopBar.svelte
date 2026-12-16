@@ -1154,6 +1154,10 @@
 	.workspace-tab.active .workspace-tab-close {
 		opacity: 1;
 	}
+	/* On a narrow tab the hidden chevron gives its width to the name. */
+	.workspace-list.narrow .workspace-tab:not(:hover, :focus-within, .active) .workspace-tab-recent:not([aria-expanded="true"]) {
+		display: none;
+	}
 	.workspace-tab-recent:hover,
 	.workspace-tab-recent:focus-visible,
 	.workspace-tab-recent[aria-expanded="true"],
