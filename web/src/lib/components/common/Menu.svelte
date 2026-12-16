@@ -188,8 +188,10 @@
 	});
 
 	function close() {
+		// The parent can clear the state that supplies the trigger in onclose.
+		const returnTo = trigger;
 		onclose();
-		trigger?.focus();
+		returnTo?.focus();
 	}
 
 	function items(): HTMLElement[] {

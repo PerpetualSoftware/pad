@@ -59,3 +59,25 @@ it('hides the arrows and chevron when disabled', async () => {
 	expect(screen.queryByRole('group', { name: 'Item history' })).toBeNull();
 	expect(screen.queryByRole('button', { name: /Recent items/ })).toBeNull();
 });
+
+it('closes recent items on Escape without errors and returns focus to the chevron', async () => {
+	await mount();
+	const chevron = screen.getByRole('button', { name: /Recent items.*Work/ });
+	await fireEvent.click(chevron);
+	const row = screen.getByRole('menuitem', { name: 'Search all' });
+	expect(row).toHaveFocus();
+	const errors: string[] = [];
+	function capture(event: ErrorEvent) {
+		errors.push(event.message);
+		event.preventDefault();
+	}
+	window.addEventListener('error', capture);
+	try {
+		await fireEvent.keyDown(row, { key: 'Escape' });
+	} finally {
+		window.removeEventListener('error', capture);
+	}
+	expect(errors).toEqual([]);
+	expect(screen.queryByRole('menu')).toBeNull();
+	expect(chevron).toHaveFocus();
+});
