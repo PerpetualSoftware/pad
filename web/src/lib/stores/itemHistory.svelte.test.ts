@@ -149,6 +149,18 @@ it('keeps support views out of storage even after another workspace writes', asy
 	expect(saved()).toEqual({ v: 1, cursor: 0, entries: [{ item_id: '2', ws: 'home', owner_username: 'owner' }] });
 });
 
+it('stores no forward entry as current when only support views are at or before the cursor', async () => {
+	await signIn('u', true, 'admin');
+	preventWorkspacePersistence('support', 'support');
+	finishMembership('home', beginMembership('home'), 'member');
+	visit(1, token, false, 'support');
+	visit(2);
+	visit(3);
+	await itemHistory.go(itemHistory.backList[1]);
+	expect(itemHistory.forward?.item_id).toBe('2');
+	expect(saved()).toBeNull();
+});
+
 it('does not subscribe an effect that records views to stack mutations', () => {
 	const effect = watch(() => itemHistory.viewed(token, { item_id: '1', ws: 'home', owner_username: 'owner' }));
 	try {

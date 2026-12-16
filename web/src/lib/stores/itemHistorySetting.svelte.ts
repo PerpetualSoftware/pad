@@ -8,7 +8,9 @@ const channel = typeof window !== 'undefined' && window.BroadcastChannel
 
 if (channel) {
 	channel.onmessage = ({ data }) => {
-		if (typeof data?.enabled === 'boolean') authStore.setItemHistory(data.userId, data.enabled);
+		if (typeof data?.enabled !== 'boolean' || data.userId !== authStore.userId) return;
+		authStore.setItemHistory(data.userId, data.enabled);
+		if (!data.enabled) itemHistory.clear();
 	};
 }
 

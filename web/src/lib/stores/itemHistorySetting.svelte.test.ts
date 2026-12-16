@@ -46,3 +46,20 @@ it('ignores an answer from an earlier sign-in to the same account', async () => 
 	await save;
 	expect(itemHistorySetting.enabled).toBe(true);
 });
+
+it('clears this tab when another tab turns the preference off for the same account', async () => {
+	await load(true);
+	itemHistory.viewed(Symbol(), { ws: 'ws', owner_username: 'a', item_id: '1' });
+	const other = new BroadcastChannel('pad-item-history-setting');
+	try {
+		other.postMessage({ userId: 'someone-else', enabled: false });
+		other.postMessage({ userId: 'u', enabled: true });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(sessionStorage.getItem('pad-item-history:u')).toBeTruthy();
+		other.postMessage({ userId: 'u', enabled: false });
+		await vi.waitFor(() => expect(authStore.user?.item_history).toBe(false));
+		expect(sessionStorage.getItem('pad-item-history:u')).toBeNull();
+	} finally {
+		other.close();
+	}
+});

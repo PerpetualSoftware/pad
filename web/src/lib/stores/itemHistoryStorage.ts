@@ -44,8 +44,9 @@ export function writeHistory(userId: string, stack: Stack): void {
 			entries.push({ item_id, ws, owner_username });
 			if (index <= stack.cursor) cursor = entries.length - 1;
 		});
-		if (!entries.length) sessionStorage.removeItem(prefix + userId);
-		else sessionStorage.setItem(prefix + userId, JSON.stringify({ v: 1, entries, cursor: Math.max(0, cursor) }));
+		// Without a stored entry at or before the cursor, a forward entry would read as the current one.
+		if (cursor < 0) sessionStorage.removeItem(prefix + userId);
+		else sessionStorage.setItem(prefix + userId, JSON.stringify({ v: 1, entries, cursor }));
 	} catch {
 		// Keep the in-memory stack when storage is unavailable.
 	}

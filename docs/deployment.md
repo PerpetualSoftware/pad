@@ -1639,9 +1639,10 @@ On Pad Cloud, enable them with `PATCH /api/v1/admin/settings` and
 
 The account preference under Navigation defaults to on. Back and Forward
 keep up to 50 item identifiers and their workspace routes in each tab’s
-session storage. Turning the preference off clears that tab’s stack.
+session storage. Turning the preference off clears the stack in every open tab.
 The search palette still records recently viewed items. Clear them in the
-palette. The separate `recent_items_sync` setting controls sync across devices.
+palette; Back and Forward take their titles from that list, so clearing it
+empties them too. The separate `recent_items_sync` setting controls sync across devices.
 
 ### Recently viewed items
 
