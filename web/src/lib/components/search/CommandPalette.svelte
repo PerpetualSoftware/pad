@@ -18,6 +18,7 @@
 	import { statusColor } from '$lib/utils/fieldColors';
 	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
+	import { storeWorkspaceName } from '$lib/utils/workspaceName';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
@@ -931,10 +932,6 @@
 
 	// ── Filter tokens (TASK-5099) ──────────────────────────────────────────
 
-	function storeWorkspaceName(slug: string): string {
-		return workspaceStore.workspaces.find((w) => w.slug === slug)?.name || slug;
-	}
-
 	/** A result row's workspace: its own name, else its slug, else the current one. */
 	function rowWorkspaceName(r: AugmentedSearchResult): string {
 		return (
@@ -1748,7 +1745,7 @@
 						</div>
 						<div role="listbox" id={VIEWED_LISTBOX_ID} aria-labelledby="cp-viewed-label">
 							{#each viewedRows as v, i (v.item_id)}
-								{@const wsName = v.ws_name || storeWorkspaceName(v.ws)}
+								{@const wsName = v.ws_name || storeWorkspaceName(v.ws, v.owner_username)}
 								{@const typeName = v.collection_name || v.collection_slug}
 								{@const viewed = `viewed ${relativeTime(v.viewed_at)}`}
 								<button

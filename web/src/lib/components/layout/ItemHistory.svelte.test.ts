@@ -7,6 +7,12 @@ import { itemHistory } from '$lib/stores/itemHistory.svelte';
 import { recentItems } from '$lib/stores/recentItems.svelte';
 import ItemHistory from './ItemHistory.svelte';
 
+vi.mock('$lib/stores/workspace.svelte', () => ({
+	workspaceStore: { workspaces: [
+		{ slug: 'ws', owner_username: 'other', name: 'Other Workspace' },
+		{ slug: 'ws', owner_username: 'u', name: 'Acme App' }
+	] }
+}));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async (href) => { page.url = new URL(href, page.url); }) }));
 vi.mock('$lib/api/client', () => ({ api: { auth: { session: async () => ({
 	item_history_available: true, user: { id: 'u', item_history: true }
@@ -66,4 +72,12 @@ it.each([['hover', 350], ['long press', 500]] as const)('opens on %s without ste
 		await fireEvent.click(back);
 	}
 	expect(goto).not.toHaveBeenCalled();
+});
+
+it('uses the workspace name for the matching owner when a local view has no name', async () => {
+	const back = mount();
+	recentItems.recordView({ ...itemHistory.back!, ws_name: '' });
+	await fireEvent.keyDown(back, { key: 'ArrowDown' });
+	expect(screen.getByRole('menuitem', { name: /TASK-2/ })).toHaveTextContent('Acme App');
+	expect(screen.getByRole('menuitem', { name: /TASK-1/ })).toHaveTextContent('WS');
 });

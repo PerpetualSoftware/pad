@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import Menu from '$lib/components/common/Menu.svelte';
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import { storeWorkspaceName } from '$lib/utils/workspaceName';
 	import { itemHistory } from '$lib/stores/itemHistory.svelte';
 	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
 
@@ -74,7 +75,7 @@
 		<Menu open={open && !!back} {trigger} onclose={() => open = false} mode="portal" align="left" width={300}
 			ariaLabel="Previous items" sheetOnMobile sheetMenu sheetTitle="Previous items">
 			{#each itemHistory.backList as row (row.item_id)}
-				<MenuItem onclick={() => step(row)} hint={row.ws_name || row.ws} title={row.title}>
+				<MenuItem onclick={() => step(row)} hint={row.ws_name || storeWorkspaceName(row.ws, row.owner_username)} title={row.title}>
 					<span class="ref">{row.ref}</span> {row.title}
 				</MenuItem>
 			{/each}
