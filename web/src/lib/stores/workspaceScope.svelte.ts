@@ -23,6 +23,15 @@ import { authStore } from './auth.svelte';
 import { workspaceStore } from './workspace.svelte';
 import { collectionStore } from './collections.svelte';
 
+/** Resolve a history or search label independently of the current workspace. */
+export function storeWorkspaceName(slug: string, owner?: string): string {
+	const matches = workspaceStore.workspaces.filter((w) => w.slug === slug);
+	const workspace = owner
+		? matches.find((w) => w.owner_username === owner) ?? matches.find((w) => !w.owner_username)
+		: matches[0];
+	return workspace?.name || slug;
+}
+
 export interface WorkspaceScope {
 	readonly slug: string;
 	readonly username: string;

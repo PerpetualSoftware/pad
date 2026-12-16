@@ -18,7 +18,7 @@
 	import { statusColor } from '$lib/utils/fieldColors';
 	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
-	import { storeWorkspaceName } from '$lib/utils/workspaceName';
+	import { storeWorkspaceName } from '$lib/stores/workspaceScope.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
