@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import Menu from '$lib/components/common/Menu.svelte';
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import { portal } from '$lib/utils/portalAction';
 	import { storeWorkspaceName } from '$lib/utils/workspaceName';
 	import { itemHistory } from '$lib/stores/itemHistory.svelte';
 	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
@@ -34,6 +35,8 @@
 		timer = setTimeout(() => {
 			if (!back) return;
 			held = source === 'press';
+			// A touch hold opens before the native click can focus the sheet's return target.
+			if (held) trigger?.focus({ preventScroll: true });
 			openedBy = source;
 		}, source === 'press' ? 500 : 350);
 	}
@@ -80,14 +83,19 @@
 		<button type="button" title={forwardLabel} aria-label={forwardLabel} disabled={!forward} onclick={() => step(forward)}>
 			<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
 		</button>
-		<Menu open={!!openedBy && !!back} hover={openedBy === 'hover'} {trigger} onclose={() => openedBy = null} mode="portal" align="left" width={300}
-			ariaLabel="Previous items" sheetOnMobile={openedBy !== 'hover'} sheetMenu sheetTitle="Previous items">
-			{#each itemHistory.backList as row (row.item_id)}
-				<MenuItem onclick={() => step(row)} hint={row.ws_name || storeWorkspaceName(row.ws, row.owner_username)} title={row.title}>
-					<span class="ref">{row.ref}</span> {row.title}
-				</MenuItem>
-			{/each}
-		</Menu>
+		{#if openedBy && back}
+			<div use:portal>
+				<Menu open {trigger} onclose={() => openedBy = null} mode="portal" align="left" width={300}
+					hover={openedBy === 'hover'} sheetOnMobile={openedBy !== 'hover'} sheetMenu
+					ariaLabel="Previous items" sheetTitle="Previous items">
+					{#each itemHistory.backList as row (row.item_id)}
+						<MenuItem onclick={() => step(row)} hint={row.ws_name || storeWorkspaceName(row.ws, row.owner_username)} title={row.title}>
+							<span class="ref">{row.ref}</span> {row.title}
+						</MenuItem>
+					{/each}
+				</Menu>
+			</div>
+		{/if}
 	</div>
 {/if}
 

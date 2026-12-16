@@ -169,6 +169,28 @@ it('moves focus into a hovered menu on ArrowDown and keeps it open until Escape'
 	expect(back).toHaveFocus();
 });
 
+it('places the phone sheet outside the header and supports backdrop and last-row taps', async () => {
+	vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
+	vi.useFakeTimers();
+	const back = mount();
+	await fireEvent.pointerDown(back, touch);
+	await vi.advanceTimersByTimeAsync(500);
+	await fireEvent.pointerUp(back, touch);
+	await fireEvent.click(back);
+	const sheet = screen.getByRole('dialog', { name: 'Previous items' });
+	expect(back.closest('[role="group"]')).not.toContainElement(sheet);
+	const overlay = sheet.parentElement!;
+	await fireEvent.pointerDown(overlay, touch);
+	await fireEvent.pointerUp(overlay, touch);
+	await fireEvent.click(overlay);
+	expect(sheet).not.toBeInTheDocument();
+	expect(back).toHaveFocus();
+	await fireEvent.keyDown(back, { key: 'ArrowDown' });
+	await fireEvent.click(screen.getByRole('menuitem', { name: /TASK-1/ }));
+	expect(goto).toHaveBeenLastCalledWith('/u/ws/tasks/TASK-1');
+	expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('uses the workspace name for the matching owner when a local view has no name', async () => {
 	const back = mount();
 	recentItems.recordView({ ...itemHistory.back!, ws_name: '' });
