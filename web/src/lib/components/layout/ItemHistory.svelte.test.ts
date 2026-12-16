@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { authStore } from '$lib/stores/auth.svelte';
+import { viewport } from '$lib/stores/breakpoint.svelte';
 import { itemHistory } from '$lib/stores/itemHistory.svelte';
 import { recentItems } from '$lib/stores/recentItems.svelte';
 import ItemHistory from './ItemHistory.svelte';
@@ -26,6 +27,7 @@ afterEach(() => {
 	cleanup();
 	authStore.clear();
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 function mount() {
@@ -57,21 +59,114 @@ it('opens the back menu with ArrowDown and jumps to an older item', async () => 
 	expect(screen.queryByRole('menu')).toBeNull();
 });
 
-it.each([['hover', 350], ['long press', 500]] as const)('opens on %s without stepping back', async (action, delay) => {
+const mouse = { pointerType: 'mouse' };
+const touch = { pointerType: 'touch', button: 0 };
+
+it('navigates once on a tap and ignores compatibility mouse events after remount', async () => {
+	vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
 	vi.useFakeTimers();
 	const back = mount();
 	vi.mocked(goto).mockClear();
-	if (action === 'hover') await fireEvent.mouseEnter(back);
-	else await fireEvent.pointerDown(back, { pointerType: 'touch', button: 0 });
-	await vi.advanceTimersByTimeAsync(delay - 1);
+	await fireEvent.pointerEnter(back, touch);
+	await fireEvent.pointerDown(back, touch);
+	await vi.advanceTimersByTimeAsync(100);
+	await fireEvent.pointerUp(back, touch);
+	await fireEvent.mouseEnter(back);
+	await fireEvent.click(back);
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/u/ws/tasks/TASK-2');
+	cleanup();
+	render(ItemHistory);
+	const next = screen.getByRole('button', { name: /Back to TASK-1/ });
+	await fireEvent.pointerEnter(next, touch);
+	await fireEvent.mouseEnter(next);
+	await vi.advanceTimersByTimeAsync(500);
+	expect(next).toHaveAttribute('aria-expanded', 'false');
+	expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it.each([['mouse', 0], ['pen', 2]] as const)('ignores a held %s button %i', async (pointerType, button) => {
+	vi.useFakeTimers();
+	const back = mount();
+	await fireEvent.pointerDown(back, { pointerType, button });
+	await vi.advanceTimersByTimeAsync(500);
+	expect(back).toHaveAttribute('aria-expanded', 'false');
+});
+
+it.each(['touch', 'pen'])('opens on a primary %s hold without navigating on release', async (pointerType) => {
+	vi.useFakeTimers();
+	const back = mount();
+	vi.mocked(goto).mockClear();
+	await fireEvent.pointerDown(back, { pointerType, button: 0 });
+	await vi.advanceTimersByTimeAsync(499);
 	expect(screen.queryByRole('menu')).toBeNull();
 	await vi.advanceTimersByTimeAsync(1);
-	expect(screen.getByRole('menu')).toBeInTheDocument();
-	if (action === 'long press') {
-		await fireEvent.pointerUp(back);
-		await fireEvent.click(back);
-	}
+	await fireEvent.pointerUp(back, { pointerType });
+	await fireEvent.click(back);
 	expect(goto).not.toHaveBeenCalled();
+	await fireEvent.pointerLeave(back, mouse);
+	await vi.advanceTimersByTimeAsync(300);
+	const first = screen.getByRole('menuitem', { name: /TASK-2/ });
+	expect(first).toHaveFocus();
+	await fireEvent.keyDown(first, { key: 'Escape' });
+	expect(back).toHaveFocus();
+});
+
+async function hover(back: HTMLElement) {
+	await fireEvent.pointerEnter(back, mouse);
+	await fireEvent.mouseEnter(back);
+	await vi.advanceTimersByTimeAsync(349);
+	expect(screen.queryByRole('menu')).toBeNull();
+	await vi.advanceTimersByTimeAsync(1);
+	return screen.getByRole('menu');
+}
+
+it('preserves editor focus while hovering and when Escape dismisses the menu', async () => {
+	vi.useFakeTimers();
+	const back = mount();
+	const editor = document.createElement('textarea');
+	document.body.append(editor);
+	try {
+		editor.focus();
+		await hover(back);
+		expect(editor).toHaveFocus();
+		await fireEvent.keyDown(editor, { key: 'Escape' });
+		expect(screen.queryByRole('menu')).toBeNull();
+		expect(editor).toHaveFocus();
+	} finally {
+		editor.remove();
+	}
+});
+
+it('keeps the menu open across the gap and closes after leaving the panel', async () => {
+	vi.useFakeTimers();
+	const back = mount();
+	const panel = await hover(back);
+	await fireEvent.pointerLeave(back, mouse);
+	await vi.advanceTimersByTimeAsync(150);
+	await fireEvent.pointerEnter(panel, mouse);
+	await vi.advanceTimersByTimeAsync(300);
+	expect(panel).toBeInTheDocument();
+	await fireEvent.pointerLeave(panel, mouse);
+	await vi.advanceTimersByTimeAsync(249);
+	expect(panel).toBeInTheDocument();
+	await vi.advanceTimersByTimeAsync(1);
+	expect(panel).not.toBeInTheDocument();
+});
+
+it('moves focus into a hovered menu on ArrowDown and keeps it open until Escape', async () => {
+	vi.useFakeTimers();
+	const back = mount();
+	back.focus();
+	await hover(back);
+	expect(back).toHaveFocus();
+	await fireEvent.keyDown(back, { key: 'ArrowDown' });
+	await fireEvent.pointerLeave(back, mouse);
+	await vi.advanceTimersByTimeAsync(300);
+	const first = screen.getByRole('menuitem', { name: /TASK-2/ });
+	expect(first).toHaveFocus();
+	await fireEvent.keyDown(first, { key: 'Escape' });
+	expect(screen.queryByRole('menu')).toBeNull();
+	expect(back).toHaveFocus();
 });
 
 it('uses the workspace name for the matching owner when a local view has no name', async () => {

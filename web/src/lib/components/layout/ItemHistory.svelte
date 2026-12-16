@@ -7,7 +7,7 @@
 	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
 
 	let trigger: HTMLButtonElement | undefined = $state();
-	let open = $state(false);
+	let openedBy = $state<'hover' | 'press' | 'keyboard' | null>(null);
 	let timer: ReturnType<typeof setTimeout>;
 	let held = false;
 	const back = $derived(itemHistory.back);
@@ -20,19 +20,27 @@
 	}
 	onDestroy(cancel);
 
-	function schedule(press: boolean) {
+	function startPress(event: PointerEvent) {
+		held = false;
+		if (event.button === 0 && (event.pointerType === 'touch' || event.pointerType === 'pen')) {
+			schedule('press');
+		} else {
+			cancel();
+		}
+	}
+
+	function schedule(source: 'hover' | 'press') {
 		cancel();
-		if (press) held = false;
 		timer = setTimeout(() => {
 			if (!back) return;
-			held = press;
-			open = true;
-		}, press ? 500 : 350);
+			held = source === 'press';
+			openedBy = source;
+		}, source === 'press' ? 500 : 350);
 	}
 
 	function step(target: typeof back) {
 		cancel();
-		open = false;
+		openedBy = null;
 		if (target) void itemHistory.go(target);
 	}
 
@@ -41,7 +49,7 @@
 		event.preventDefault();
 		event.stopPropagation();
 		cancel();
-		open = true;
+		openedBy = 'keyboard';
 	}
 </script>
 
@@ -53,11 +61,11 @@
 			title={backLabel}
 			aria-label={backLabel}
 			aria-haspopup="menu"
-			aria-expanded={open}
+			aria-expanded={!!openedBy}
 			disabled={!back}
-			onmouseenter={() => schedule(false)}
-			onmouseleave={cancel}
-			onpointerdown={() => schedule(true)}
+			onpointerenter={(event) => { if (event.pointerType === 'mouse' && !openedBy) schedule('hover'); }}
+			onpointerleave={cancel}
+			onpointerdown={startPress}
 			onpointerup={cancel}
 			onpointercancel={cancel}
 			oncontextmenu={(e) => e.preventDefault()}
@@ -72,8 +80,8 @@
 		<button type="button" title={forwardLabel} aria-label={forwardLabel} disabled={!forward} onclick={() => step(forward)}>
 			<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
 		</button>
-		<Menu open={open && !!back} {trigger} onclose={() => open = false} mode="portal" align="left" width={300}
-			ariaLabel="Previous items" sheetOnMobile sheetMenu sheetTitle="Previous items">
+		<Menu open={!!openedBy && !!back} hover={openedBy === 'hover'} {trigger} onclose={() => openedBy = null} mode="portal" align="left" width={300}
+			ariaLabel="Previous items" sheetOnMobile={openedBy !== 'hover'} sheetMenu sheetTitle="Previous items">
 			{#each itemHistory.backList as row (row.item_id)}
 				<MenuItem onclick={() => step(row)} hint={row.ws_name || storeWorkspaceName(row.ws, row.owner_username)} title={row.title}>
 					<span class="ref">{row.ref}</span> {row.title}
