@@ -60,7 +60,7 @@ func (s *Store) comparePasswordHash(hash, password []byte) error {
 }
 
 // user SELECT columns — used by all user queries.
-const userColumns = `id, email, username, name, password_hash, role, avatar_url, totp_secret, totp_enabled, recovery_codes, plan, plan_expires_at, plan_source, stripe_customer_id, plan_overrides, oauth_providers, password_set, disabled_at, email_verified_at, last_active_at, last_write_at, created_at, updated_at, credential_epoch, kind, timezone, chat_enabled, totp_enabled_at, day_start_minute, unclaimed_until, touch_edit_button`
+const userColumns = `id, email, username, name, password_hash, role, avatar_url, totp_secret, totp_enabled, recovery_codes, plan, plan_expires_at, plan_source, stripe_customer_id, plan_overrides, oauth_providers, password_set, disabled_at, email_verified_at, last_active_at, last_write_at, created_at, updated_at, credential_epoch, kind, timezone, chat_enabled, totp_enabled_at, day_start_minute, unclaimed_until, touch_edit_button, item_history`
 
 // dayStartPtr reads users.day_start_minute: NULL is nil (never set).
 func dayStartPtr(v sql.NullInt64) *int {
@@ -81,7 +81,7 @@ func scanUser(row interface{ Scan(...interface{}) error }) (*models.User, error)
 
 	var disabledAt, emailVerifiedAt, lastActiveAt, lastWriteAt, timezone, unclaimedUntil sql.NullString
 	var totpSecretUnused string
-	var chatEnabled, touchEditButton int
+	var chatEnabled, touchEditButton, itemHistory int
 	var totpEnabledAt *string
 	var dayStart sql.NullInt64
 	err := row.Scan(
@@ -90,13 +90,14 @@ func scanUser(row interface{ Scan(...interface{}) error }) (*models.User, error)
 		&u.Plan, &u.PlanExpiresAt, &u.PlanSource, &u.StripeCustomerID, &u.PlanOverrides, &u.OAuthProviders,
 		&u.PasswordSet,
 		&disabledAt, &emailVerifiedAt, &lastActiveAt, &lastWriteAt, &createdAt, &updatedAt,
-		&u.CredentialEpoch, &u.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil, &touchEditButton,
+		&u.CredentialEpoch, &u.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil, &touchEditButton, &itemHistory,
 	)
 	if unclaimedUntil.Valid {
 		u.UnclaimedUntil = unclaimedUntil.String
 	}
 	u.ChatEnabled = chatEnabled != 0
 	u.TouchEditButton = touchEditButton != 0
+	u.ItemHistory = itemHistory != 0
 	u.DayStartMinute = dayStartPtr(dayStart)
 	u.TOTPEnabledAt = parseTimePtr(totpEnabledAt)
 	if disabledAt.Valid {
@@ -354,6 +355,14 @@ func (s *Store) UpdateUser(id string, input models.UserUpdate) (*models.User, er
 			v = 1
 		}
 		sets = append(sets, "touch_edit_button = ?")
+		args = append(args, v)
+	}
+	if input.ItemHistory != nil {
+		v := 0
+		if *input.ItemHistory {
+			v = 1
+		}
+		sets = append(sets, "item_history = ?")
 		args = append(args, v)
 	}
 	if input.DayStartMinute != nil {
@@ -732,7 +741,7 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 		var workspaceCount int
 		var storageBytes int64
 		var totpSecretUnused string
-		var chatEnabled, touchEditButton int
+		var chatEnabled, touchEditButton, itemHistory int
 		var totpEnabledAt *string
 		var dayStart sql.NullInt64
 		if err := rows.Scan(
@@ -741,7 +750,7 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 			&entry.Plan, &entry.PlanExpiresAt, &entry.PlanSource, &entry.StripeCustomerID, &entry.PlanOverrides, &entry.OAuthProviders,
 			&entry.PasswordSet,
 			&disabledAt, &emailVerifiedAt, &lastActiveAt, &lastWriteAt, &createdAt, &updatedAt,
-			&entry.CredentialEpoch, &entry.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil, &touchEditButton,
+			&entry.CredentialEpoch, &entry.Kind, &timezone, &chatEnabled, &totpEnabledAt, &dayStart, &unclaimedUntil, &touchEditButton, &itemHistory,
 			&workspaceCount, &storageBytes,
 		); err != nil {
 			return nil, fmt.Errorf("search users scan: %w", err)
@@ -764,6 +773,7 @@ func (s *Store) SearchUsers(params AdminUserSearchParams) (*AdminUserSearchResul
 		}
 		entry.ChatEnabled = chatEnabled != 0
 		entry.TouchEditButton = touchEditButton != 0
+		entry.ItemHistory = itemHistory != 0
 		entry.DayStartMinute = dayStartPtr(dayStart)
 		if unclaimedUntil.Valid {
 			entry.UnclaimedUntil = unclaimedUntil.String

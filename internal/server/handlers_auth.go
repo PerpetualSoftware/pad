@@ -90,6 +90,7 @@ func sessionUserPayload(user *models.User) map[string]interface{} {
 		// The caller's own display preference (TASK-4988): never on any
 		// other principal's payload.
 		"touch_edit_button": user.TouchEditButton,
+		"item_history":      user.ItemHistory,
 	}
 	// An unclaimed account says so (TASK-4930). Only then: every other
 	// account's payload stays byte-identical.
@@ -199,6 +200,14 @@ func (s *Server) webMCPEnabled() bool {
 	return v == "true"
 }
 
+func (s *Server) itemHistoryAvailable() bool {
+	if !s.cloudMode {
+		return true
+	}
+	v, err := s.store.GetPlatformSetting(settingItemHistory)
+	return err == nil && v == "true"
+}
+
 // recentItemsSync reports whether server-side recently viewed items sync is
 // active. Self-hosted instances always return true. On Cloud, it returns true
 // only when the recent_items_sync platform setting reads "true"; unset, any
@@ -250,7 +259,8 @@ func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[
 		// recent_items_sync gates server-side /me/recent-items syncing.
 		// Always true on self-hosted; on Cloud, true only when the
 		// recent_items_sync platform setting reads "true".
-		"recent_items_sync": s.recentItemsSync(),
+		"recent_items_sync":      s.recentItemsSync(),
+		"item_history_available": s.itemHistoryAvailable(),
 		// version is the server build version (same source as /health),
 		// surfaced here so the mobile shells can read it in the
 		// /auth/session call they already make on connect and warn when a
@@ -1581,6 +1591,7 @@ func (s *Server) handleGetCurrentUser(w http.ResponseWriter, r *http.Request) {
 		"chat_enabled":      user.ChatEnabled,
 		"day_start":         dayStartPayload(user.DayStartMinute),
 		"touch_edit_button": user.TouchEditButton,
+		"item_history":      user.ItemHistory,
 		"created_at":        user.CreatedAt,
 		"updated_at":        user.UpdatedAt,
 	}
@@ -1636,6 +1647,7 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 		// leave it, a non-boolean is refused at decode, and the target is
 		// always the authenticated caller.
 		TouchEditButton *bool `json:"touch_edit_button,omitempty"`
+		ItemHistory     *bool `json:"item_history,omitempty"`
 		// DayStart is the caller's own day start, 24-hour "HH:MM"
 		// (TASK-4699). Absent/null = leave it. It cannot be cleared: "" is
 		// invalid_day_start, as "" is invalid_tz for timezone.
@@ -1763,6 +1775,7 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 	}
 	update.ChatEnabled = input.ChatEnabled
 	update.TouchEditButton = input.TouchEditButton
+	update.ItemHistory = input.ItemHistory
 	update.DayStartMinute = dayStartMinute
 	if !input.NewPassword.IsZero() {
 		newPassword := input.NewPassword.Reveal()
@@ -1804,6 +1817,7 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 		"chat_enabled":      updated.ChatEnabled,
 		"day_start":         dayStartPayload(updated.DayStartMinute),
 		"touch_edit_button": updated.TouchEditButton,
+		"item_history":      updated.ItemHistory,
 		"created_at":        updated.CreatedAt,
 		"updated_at":        updated.UpdatedAt,
 	}
