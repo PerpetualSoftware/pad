@@ -280,9 +280,16 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	// Match the pattern before lowercasing: strings.ToLower maps some
+	// non-ASCII runes to ASCII letters (U+212A KELVIN SIGN to "k").
+	input.Email = strings.TrimSpace(input.Email)
+	if input.Email == "" || !emailRegexp.MatchString(input.Email) {
+		writeError(w, http.StatusBadRequest, "bad_request", "valid email is required")
+		return
+	}
+	input.Email = strings.ToLower(input.Email)
 	// No provider can vouch for an installed app's address (TASK-3392).
-	if input.Email == "" || !emailRegexp.MatchString(input.Email) || models.IsReservedPrincipalEmail(input.Email) {
+	if models.IsReservedPrincipalEmail(input.Email) {
 		writeError(w, http.StatusBadRequest, "bad_request", "valid email is required")
 		return
 	}
@@ -828,8 +835,14 @@ func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 4. Find user by email (the sidecar passes the OAuth email)
-	input.Email = strings.ToLower(strings.TrimSpace(input.Email))
+	// 4. Find user by email (the sidecar passes the OAuth email). Match the
+	// pattern before lowercasing, as oauth-login does.
+	input.Email = strings.TrimSpace(input.Email)
+	if input.Email == "" || !emailRegexp.MatchString(input.Email) {
+		writeError(w, http.StatusBadRequest, "bad_request", "valid email is required")
+		return
+	}
+	input.Email = strings.ToLower(input.Email)
 	user, err := s.store.GetUserByEmail(input.Email)
 	if err != nil {
 		writeInternalError(w, err)
