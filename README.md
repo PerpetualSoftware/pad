@@ -703,13 +703,15 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 The plugin's Claude Code hooks report activity through `pad session activity`:
 the hook returns immediately and sends the report in a detached background
 process, so a prompt never waits on the network. `UserPromptSubmit` sets busy
-and `Stop` clears it. Client timestamps keep a late busy report from overwriting
-a newer idle report within a 10-second reorder window; larger gaps apply as
-clock steps. Claude Code fires no `Stop` when the user interrupts a turn
-with Esc, so an interrupted session reads busy until its record expires 30
-minutes after the prompt report reaches the server. Nothing refreshes the record
-mid-turn: a single turn longer than 30 minutes reads `online` or
-`connected_not_accepting` for the rest of the turn, according to its armed state.
+with a short lease (`PAD_ACTIVITY_LEASE=short`), and `PostToolUse` and
+`PostToolUseFailure` refresh it with `--heartbeat`, at most once a minute per
+session. `Stop`, `StopFailure`, `SessionEnd` and the `idle_prompt` notification
+clear it. Client timestamps keep a late busy report from overwriting a newer
+idle report within a 10-second reorder window; larger gaps apply as clock
+steps. Claude Code fires no `Stop` when the user interrupts a turn with Esc, so
+a short-lease record expires 5 minutes after the last report reaches the server;
+a long stretch with no tool call expires the same way. A report without a lease
+(from an older CLI) keeps the 30-minute expiry and no heartbeat.
 For `pad session activity`, argument errors, flag errors, configuration failures,
 network failures and spawn failures are silent and exit 0. `--help` prints help
 to stdout; the shipped hooks never pass it. An OS-level kill cannot be converted
