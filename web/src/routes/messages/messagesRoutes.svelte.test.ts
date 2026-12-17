@@ -911,19 +911,21 @@ describe('/messages/[n] thread (TASK-4044 PR 3a)', () => {
 	});
 
 	it.each([
-		[true, 'Active 40s ago · armed'],
-		[false, 'Live · armed']
-	] as const)('shows activity in the header and receipt only with a short busy report (%s)', async (short, label) => {
+		[0, 'Live · armed', ''],
+		[1, 'Active 40s ago · armed', ' · session active 40s ago'],
+		[2, '2 sessions active · latest 40s ago', ' · 2 sessions active · latest 40s ago']
+	] as const)('shows header and receipt activity for %i active sessions', async (count, label, suffix) => {
 		h.coarse = true;
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date('2026-10-26T12:00:40Z'));
 		page.params = { n: '3' };
 		const at = '2026-10-26T12:00:00Z';
-		const activity = short ? { state: 'busy', at, window_seconds: 300 } : undefined;
-		h.sessions.mockResolvedValue({
-			sessions: [{ id: 's', agent: 'agent-3', state: 'busy', armed: true, connected_at: at, activity }],
-			count: 1
-		});
+		const earlier = '2026-10-26T11:59:30Z';
+		const session = { agent: 'agent-3', state: 'busy', armed: true, connected_at: earlier };
+		const activity = { state: 'busy', at, window_seconds: 300 };
+		const sessions = [{ ...session, id: 's', activity: count ? activity : undefined }];
+		if (count === 2) sessions.push({ ...session, id: 's2', activity: { ...activity, at: earlier } });
+		h.sessions.mockResolvedValue({ sessions, count: sessions.length });
 		const own = { mine: true, author_is_human: true, author_agent_key: '', received: { at, sessions: 1 } };
 		h.listMessages.mockResolvedValue(pageOf([message(1, own), message(2, own)], { read_seq: 2 }));
 		const { container } = render(ThreadPage);
@@ -932,13 +934,12 @@ describe('/messages/[n] thread (TASK-4044 PR 3a)', () => {
 		expect(container.querySelectorAll('.receipt')).toHaveLength(1);
 		const receipt = container.querySelector('.receipt')!;
 		expect(receipt.textContent).toContain('Received by @agent-3 session');
-		if (short) {
-			expect(receipt.textContent).toMatch(/ · session active 40s ago$/);
+		const base = receipt.querySelector('time')!.textContent;
+		expect(receipt.textContent).toBe(base + suffix);
+		if (count) {
 			await vi.advanceTimersByTimeAsync(10_000);
 			await settle();
-			expect(receipt.textContent).toMatch(/ · session active 50s ago$/);
-		} else {
-			expect(receipt.textContent).not.toContain('session active');
+			expect(receipt.textContent).toBe(base + suffix.replace('40s', '50s'));
 		}
 	});
 
