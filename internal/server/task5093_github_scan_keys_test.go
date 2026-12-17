@@ -199,3 +199,28 @@ func TestGitHubKeys_NonCurrentKeyAccepted(t *testing.T) {
 	}))
 	task3868Want(t, f.post("[]", "old", scanSign(t, f.key, "[]")), 200, "")
 }
+
+func TestGitHubKeys_PanicReleasesFlight(t *testing.T) {
+	s := &Server{}
+	now := time.Now()
+	s.githubScanKeys.now = func() time.Time { return now }
+	key := scanPEM(t, scanKey(t, elliptic.P256()).Public())
+	var calls atomic.Int32
+	s.githubScanHTTP = &http.Client{Transport: scanTransport(func(*http.Request) (*http.Response, error) {
+		if calls.Add(1) == 1 {
+			panic("fetch panicked")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(scanListing(map[string]string{"current": key})))}, nil
+	})}
+	start := time.Now()
+	if _, err := s.githubScanKeyFor(t.Context(), "current"); err != errGitHubScanKeysUnavailable {
+		t.Fatal("expected unavailable after a panicked fetch")
+	}
+	if time.Since(start) >= githubScanFetchTimeout {
+		t.Fatal("waiter was not released by the panicked fetch")
+	}
+	now = now.Add(githubScanMinInterval)
+	if pub, err := s.githubScanKeyFor(t.Context(), "current"); err != nil || pub == nil || calls.Load() != 2 {
+		t.Fatal("a panicked fetch blocked later refreshes")
+	}
+}

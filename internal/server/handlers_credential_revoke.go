@@ -159,9 +159,7 @@ func (s *Server) revokeExposedAPIKeys(keys []exposedKey, reporter exposureReport
 	for _, k := range keys {
 		tok, err := s.store.RevokeAPITokenByPlaintext(k.token.Reveal())
 		if err != nil {
-			if reporter.via != githubScanVia {
-				slog.Error("credential revoke: revoke failed", "error", err)
-			}
+			slog.Error("credential revoke: revoke failed", "error", err)
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -194,11 +192,6 @@ func (s *Server) revokeExposedAPIKeys(keys []exposedKey, reporter exposureReport
 // emails its owner. The reporter lands only in the row's ip_address and
 // user_agent columns, which only the instance-admin audit reads select.
 func (s *Server) recordExposedKeyRevoked(sender *email.Sender, tok *models.APIToken, reporter exposureReporter, foundURL string, at time.Time) {
-	// GitHub reports produce a single batch count instead of per-key logs.
-	logger := slog.Default()
-	if reporter.via == githubScanVia {
-		logger = slog.New(slog.DiscardHandler)
-	}
 	meta := auditMeta(map[string]string{
 		"token_id": tok.ID,
 		"name":     tok.Name,
@@ -218,28 +211,28 @@ func (s *Server) recordExposedKeyRevoked(sender *email.Sender, tok *models.APITo
 		a.WorkspaceID = tok.WorkspaceID
 	}
 	if _, err := s.store.CreateActivity(a); err != nil {
-		logger.Error("credential revoke: activity row failed", "error", err, "token_id", tok.ID)
+		slog.Error("credential revoke: activity row failed", "error", err, "token_id", tok.ID)
 	}
 
 	if tok.UserID == "" {
-		logger.Info("credential revoke: token has no user; no notice sent", "token_id", tok.ID, "workspace_id", tok.WorkspaceID)
+		slog.Info("credential revoke: token has no user; no notice sent", "token_id", tok.ID, "workspace_id", tok.WorkspaceID)
 		return
 	}
 	if sender == nil {
-		logger.Info("credential revoke: no email configured for the notice", "token_id", tok.ID, "user_id", tok.UserID)
+		slog.Info("credential revoke: no email configured for the notice", "token_id", tok.ID, "user_id", tok.UserID)
 		return
 	}
 	owner, err := s.store.GetUser(tok.UserID)
 	if err != nil {
-		logger.Error("credential revoke: owner lookup failed", "error", err, "token_id", tok.ID, "user_id", tok.UserID)
+		slog.Error("credential revoke: owner lookup failed", "error", err, "token_id", tok.ID, "user_id", tok.UserID)
 		return
 	}
 	if owner == nil || owner.IsApp() || owner.Email == "" || models.IsReservedPrincipalEmail(owner.Email) {
-		logger.Info("credential revoke: owner has no address for the notice", "token_id", tok.ID, "user_id", tok.UserID)
+		slog.Info("credential revoke: owner has no address for the notice", "token_id", tok.ID, "user_id", tok.UserID)
 		return
 	}
 	source := email.APIKeyRevokedSource{GitHub: reporter.via == githubScanVia, FoundURL: foundURL}
 	if err := sender.SendAPIKeyRevoked(context.Background(), owner.Email, owner.Name, tok.Name, tok.Prefix, at, source); err != nil {
-		logger.Error("credential revoke: notice failed", "error", err, "token_id", tok.ID, "user_id", tok.UserID)
+		slog.Error("credential revoke: notice failed", "error", err, "token_id", tok.ID, "user_id", tok.UserID)
 	}
 }

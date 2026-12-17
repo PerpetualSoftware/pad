@@ -79,17 +79,22 @@ func (s *Server) githubScanKeyFor(ctx context.Context, id string) (*ecdsa.Public
 	return c.keys[id], nil
 }
 
+// The in-flight channel is closed even if the fetch panics, so waiters are
+// released and later misses can refresh again.
 func (s *Server) refreshGitHubScanKeys() {
-	keys := s.fetchGitHubScanKeys()
+	var keys map[string]*ecdsa.PublicKey
 	c := &s.githubScanKeys
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(keys) > 0 {
-		c.keys = keys
-		c.fetchedAt = c.clock()
-	}
-	close(c.inFlight)
-	c.inFlight = nil
+	defer func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if len(keys) > 0 {
+			c.keys = keys
+			c.fetchedAt = c.clock()
+		}
+		close(c.inFlight)
+		c.inFlight = nil
+	}()
+	keys = s.fetchGitHubScanKeys()
 }
 
 // A failed fetch or an unusable listing leaves the last good set intact.
