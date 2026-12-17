@@ -107,7 +107,7 @@ func TestSessionActivityTimestampOrdering(t *testing.T) {
 					t.Run(tc.name, func(t *testing.T) {
 						// Seed a legacy idle record at the injected server time T.
 						// With no client_at, even T - 2s must change its state.
-						if err := srv.sessionPresence.SetActivity(user.ID, presenceWorkerA, false, now, nil); err != nil {
+						if err := srv.sessionPresence.SetActivity(user.ID, presenceWorkerA, false, now, nil, ""); err != nil {
 							t.Fatal(err)
 						}
 						check(t, false)
@@ -207,7 +207,7 @@ func TestSessionActivityReceiptExpiry(t *testing.T) {
 				advance = func(d time.Duration) { now = now.Add(d); mr.FastForward(d) }
 			}
 			for _, clientAt := range []time.Time{now.Add(-24 * time.Hour), now.Add(24 * time.Hour)} {
-				if err := p.SetActivity("A", presenceWorkerA, true, now, &clientAt); err != nil {
+				if err := p.SetActivity("A", presenceWorkerA, true, now, &clientAt, ""); err != nil {
 					t.Fatal(err)
 				}
 				for _, step := range []struct {
@@ -222,12 +222,12 @@ func TestSessionActivityReceiptExpiry(t *testing.T) {
 				}
 			}
 			clientAt := now
-			if err := p.SetActivity("A", presenceWorkerA, true, now, &clientAt); err != nil {
+			if err := p.SetActivity("A", presenceWorkerA, true, now, &clientAt, ""); err != nil {
 				t.Fatal(err)
 			}
 			advance(29 * time.Minute)
 			stale := clientAt.Add(-time.Nanosecond)
-			if err := p.SetActivity("A", presenceWorkerA, false, now, &stale); err != nil {
+			if err := p.SetActivity("A", presenceWorkerA, false, now, &stale, ""); err != nil {
 				t.Fatal(err)
 			}
 			got, err := p.BusyWorkers("A", []string{presenceWorkerA})
@@ -241,12 +241,12 @@ func TestSessionActivityReceiptExpiry(t *testing.T) {
 			}
 			t.Run("expired record does not order next write", func(t *testing.T) {
 				clientAt := now
-				if err := p.SetActivity("A", presenceWorkerA, false, now, &clientAt); err != nil {
+				if err := p.SetActivity("A", presenceWorkerA, false, now, &clientAt, ""); err != nil {
 					t.Fatal(err)
 				}
 				advance(sessionActivityTTL + time.Second)
 				older := clientAt.Add(-time.Nanosecond)
-				if err := p.SetActivity("A", presenceWorkerA, true, now, &older); err != nil {
+				if err := p.SetActivity("A", presenceWorkerA, true, now, &older, ""); err != nil {
 					t.Fatal(err)
 				}
 				got, err := p.BusyWorkers("A", []string{presenceWorkerA})
@@ -286,19 +286,19 @@ func TestSessionActivityRedisWritesOnlyThroughScript(t *testing.T) {
 	t.Parallel()
 	p, reader, _ := newRedisPresencePair(t)
 	now := time.Now().UTC()
-	if err := p.SetActivity("A", presenceWorkerA, false, now, &now); err != nil {
+	if err := p.SetActivity("A", presenceWorkerA, false, now, &now, ""); err != nil {
 		t.Fatal(err)
 	}
 	hook := &activityScriptOnlyHook{t: t}
 	p.client.AddHook(hook)
 	stale := now.Add(-time.Nanosecond)
-	if err := p.SetActivity("A", presenceWorkerA, true, now, &stale); err != nil {
+	if err := p.SetActivity("A", presenceWorkerA, true, now, &stale, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := reader.BusyWorkers("A", []string{presenceWorkerA}); err != nil || got[presenceWorkerA] {
 		t.Fatalf("older busy overwrote newer idle: %v %v", got, err)
 	}
-	if err := p.SetActivity("A", presenceWorkerA, true, now, nil); err != nil {
+	if err := p.SetActivity("A", presenceWorkerA, true, now, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := reader.BusyWorkers("A", []string{presenceWorkerA}); err != nil || !got[presenceWorkerA] {

@@ -327,25 +327,42 @@ It records activity under the credential's user plus worker, independently of
 session ids. A different user claiming the exact same worker cannot change the
 caller's presence.
 
-A session is `busy` when its worker has an unexpired busy record. Activity
-expires 30 minutes after server receipt, independently of client clock skew,
-and an accepted idle report clears busy immediately. Client timestamps order
-reports from the same worker; server receipt time controls the busy window and TTL.
-Otherwise `state` is `online` when `armed` is true, or
-`connected_not_accepting` when false. A session without a worker is never
-busy. State does not change push consent or delivery rules.
+The session reports its own activity. Pad does not verify what the agent is
+doing or whether it has seen a message. An optional `"lease":"short"` in the
+POST body sets a five-minute window. Omitting `lease` keeps the legacy
+30-minute window. Any other value, including `null` or an empty string,
+returns `400 validation_error` with the message `lease must be short`.
 
-The Claude Code hooks set busy on `UserPromptSubmit` and clear it on `Stop`.
-Claude Code fires no `Stop` when the user interrupts a turn with Esc, so an
-interrupted session reads `busy` until its record expires 30 minutes after
-the prompt report reaches the server. Nothing refreshes the record mid-turn:
-a single turn longer than 30 minutes reads `online` or `connected_not_accepting`
-for the rest of the turn, according to its armed state.
+Each accepted report replaces the previous one. The window starts at server
+receipt, independent of client clock skew. An idle report clears busy
+immediately. Both short and legacy busy records set the session row's
+`state` to `"busy"` until expiry. Otherwise `state` is `online` when `armed`
+is true, or `connected_not_accepting` when false. A session without a worker
+is never busy. State does not change push consent or delivery rules.
+
+Only an unexpired short report adds an `activity` object to a
+`GET /api/v1/sessions` row, for example
+`{"state":"busy","at":"2026-10-23T12:00:00Z","window_seconds":300}`.
+Its `state` is `busy` or `idle`, and its RFC3339 `at` is the server receipt
+time of the latest accepted report. A missing `activity` gives no indication
+of whether the session is idle or offline.
+
+The Claude Code hooks request a short lease on `UserPromptSubmit` and refresh
+it on `PostToolUse` and `PostToolUseFailure`. The CLI throttles these
+`--heartbeat` reports to at most one per worker every 60 seconds. Prompts
+and idle reports bypass the throttle. `Stop`, `StopFailure`, `SessionEnd`,
+and an `idle_prompt` notification report idle. If an interruption leaves
+no idle report, the short lease expires five minutes after the last busy
+report. A long gap between tool calls can also let the lease expire.
+
+An older CLI ignores `PAD_ACTIVITY_LEASE=short` and rejects the unknown
+`--heartbeat` flag without sending a report. It keeps the 30-minute legacy
+window and reports busy only on prompt submission.
 
 Both endpoints require a resolved user (`401 unauthorized` otherwise) and
 answer `503 unavailable` when the presence registry is absent or cannot be
 read/written. The list endpoint reads activity in one batch. A failed batch
-leaves all sessions `online` or `connected_not_accepting`; an undecodable entry
+omits `activity` and leaves all sessions `online` or `connected_not_accepting`. An undecodable entry
 only affects that worker's sessions, and other workers retain their activity
 state. Either failure logs one warning per request and the list still answers
 `200`. Workspace-pinned PATs are refused by the existing pin policy.
@@ -357,8 +374,9 @@ network. The child has a three-second overall deadline and a two-second HTTP
 request timeout within it. Argument errors, flag errors, configuration failures,
 network failures and spawn failures are silent and exit 0. `--help` prints help
 to stdout; the shipped hooks never pass it. An OS-level kill cannot be converted
-to exit 0. If session identity cannot be resolved within 500ms, that report is
-sent without a worker id and the server drops it with `400 invalid_worker_id`.
+to exit 0. If session identity cannot be resolved within 500ms, the CLI skips
+heartbeats. It sends other reports without a worker id and the server drops
+them with `400 invalid_worker_id`.
 The next prompt or stop retries resolution and corrects activity once identity
 resolves. It is not an MCP tool.
 

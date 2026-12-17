@@ -12,6 +12,13 @@ import (
 
 const sessionActivityTTL = 30 * time.Minute
 
+func activityTTL(lease string) time.Duration {
+	if lease == "short" {
+		return 5 * time.Minute
+	}
+	return sessionActivityTTL
+}
+
 const reorderSlack = 7 * time.Second
 
 // Two reports from one worker can only race while both are in flight, so their
@@ -19,10 +26,16 @@ const reorderSlack = 7 * time.Second
 // scheduling slack. Any larger gap must be a clock step.
 const reorderWindow = models.SessionActivityReportBound + reorderSlack
 
+// ActivityRecord is the latest unexpired report, timestamped on server receipt.
+type ActivityRecord struct {
+	Busy  bool      `json:"busy"`
+	At    time.Time `json:"at"`
+	Lease string    `json:"lease,omitempty"`
+}
+
 type sessionActivityKey struct{ userID, workerID string }
 type sessionActivity struct {
-	Busy     bool                      `json:"busy"`
-	At       time.Time                 `json:"at"` // Server receipt, for expiry.
+	ActivityRecord
 	ClientAt *sessionActivityTimestamp `json:"client_at,omitempty"`
 }
 
@@ -51,13 +64,13 @@ func presenceNow(now func() time.Time) time.Time {
 	return time.Now()
 }
 
-func (p *MemorySessionPresence) SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time) error {
+func (p *MemorySessionPresence) SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time, lease string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := presenceNow(p.now)
 	// Prune on writes too, so workers that never reconnect leave no permanent entry.
 	for key, record := range p.activity {
-		if !now.Before(record.At.Add(sessionActivityTTL)) {
+		if !now.Before(record.At.Add(activityTTL(record.Lease))) {
 			delete(p.activity, key)
 		}
 	}
@@ -72,39 +85,35 @@ func (p *MemorySessionPresence) SetActivity(userID, workerID string, busy bool, 
 			return nil
 		}
 	}
-	if !now.Before(at.Add(sessionActivityTTL)) {
+	if !now.Before(at.Add(activityTTL(lease))) {
 		delete(p.activity, key)
 		return nil
 	}
-	p.activity[key] = sessionActivity{Busy: busy, At: at, ClientAt: timestamp}
+	p.activity[key] = sessionActivity{ActivityRecord: ActivityRecord{Busy: busy, At: at, Lease: lease}, ClientAt: timestamp}
 	return nil
 }
 
-func (p *MemorySessionPresence) BusyWorkers(userID string, workerIDs []string) (map[string]bool, error) {
+func (p *MemorySessionPresence) WorkerActivity(userID string, workerIDs []string) (map[string]ActivityRecord, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	busy := make(map[string]bool, len(workerIDs))
+	records := make(map[string]ActivityRecord, len(workerIDs))
 	now := presenceNow(p.now)
 	for _, workerID := range workerIDs {
 		if workerID == "" {
 			continue
 		}
-		if _, seen := busy[workerID]; seen {
-			continue
-		}
-		busy[workerID] = false
 		key := sessionActivityKey{userID, workerID}
 		record, ok := p.activity[key]
 		if !ok {
 			continue
 		}
-		if !now.Before(record.At.Add(sessionActivityTTL)) {
+		if !now.Before(record.At.Add(activityTTL(record.Lease))) {
 			delete(p.activity, key)
 			continue
 		}
-		busy[workerID] = record.Busy
+		records[workerID] = record.ActivityRecord
 	}
-	return busy, nil
+	return records, nil
 }
 
 func (p *RedisSessionPresence) activityKey(userID, workerID string) string {
@@ -142,12 +151,12 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 return 1
 `)
 
-func (p *RedisSessionPresence) SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time) error {
+func (p *RedisSessionPresence) SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time, lease string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
 	defer cancel()
 	key := p.activityKey(userID, workerID)
-	ttl := at.Add(sessionActivityTTL).Sub(presenceNow(p.now))
-	payload, err := json.Marshal(sessionActivity{Busy: busy, At: at, ClientAt: activityTimestamp(clientAt)})
+	ttl := at.Add(activityTTL(lease)).Sub(presenceNow(p.now))
+	payload, err := json.Marshal(sessionActivity{ActivityRecord: ActivityRecord{Busy: busy, At: at, Lease: lease}, ClientAt: activityTimestamp(clientAt)})
 	if err != nil {
 		return err
 	}
@@ -155,29 +164,30 @@ func (p *RedisSessionPresence) SetActivity(userID, workerID string, busy bool, a
 	return sessionActivityWriteScript.Run(ctx, p.client, []string{key}, payload, ttl.Milliseconds(), int64(reorderWindow/time.Second)).Err()
 }
 
-func (p *RedisSessionPresence) BusyWorkers(userID string, workerIDs []string) (map[string]bool, error) {
-	busy := make(map[string]bool, len(workerIDs))
+func (p *RedisSessionPresence) WorkerActivity(userID string, workerIDs []string) (map[string]ActivityRecord, error) {
+	records := make(map[string]ActivityRecord, len(workerIDs))
+	seen := make(map[string]bool, len(workerIDs))
 	workers := make([]string, 0, len(workerIDs))
 	keys := make([]string, 0, len(workerIDs))
 	for _, workerID := range workerIDs {
 		if workerID == "" {
 			continue
 		}
-		if _, seen := busy[workerID]; seen {
+		if seen[workerID] {
 			continue
 		}
-		busy[workerID] = false
+		seen[workerID] = true
 		workers = append(workers, workerID)
 		keys = append(keys, p.activityKey(userID, workerID))
 	}
 	if len(keys) == 0 {
-		return busy, nil
+		return records, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), p.timeout())
 	defer cancel()
 	values, err := p.client.MGet(ctx, keys...).Result()
 	if err != nil {
-		return busy, err
+		return records, err
 	}
 	now := presenceNow(p.now)
 	var decodeErr error
@@ -199,7 +209,25 @@ func (p *RedisSessionPresence) BusyWorkers(userID string, workerIDs []string) (m
 			}
 			continue
 		}
-		busy[workers[i]] = record.Busy && now.Before(record.At.Add(sessionActivityTTL))
+		if now.Before(record.At.Add(activityTTL(record.Lease))) {
+			records[workers[i]] = record.ActivityRecord
+		}
 	}
-	return busy, decodeErr
+	return records, decodeErr
+}
+
+func busyWorkers(records map[string]ActivityRecord, err error) (map[string]bool, error) {
+	busy := make(map[string]bool, len(records))
+	for worker, record := range records {
+		busy[worker] = record.Busy
+	}
+	return busy, err
+}
+
+func (p *MemorySessionPresence) BusyWorkers(userID string, workers []string) (map[string]bool, error) {
+	return busyWorkers(p.WorkerActivity(userID, workers))
+}
+
+func (p *RedisSessionPresence) BusyWorkers(userID string, workers []string) (map[string]bool, error) {
+	return busyWorkers(p.WorkerActivity(userID, workers))
 }

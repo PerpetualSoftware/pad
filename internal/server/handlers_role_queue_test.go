@@ -100,7 +100,7 @@ func TestRoleQueue_ReadyStopsAtLine(t *testing.T) {
 	}
 	leasedNow, _ = f.srv.store.GetItem(leasedNow.ID)
 	presence.Add(f.owner.ID, SessionIdentity{Agent: "agent-owner", WorkerID: ownerWorker}, SessionOrigin{})
-	if err := presence.SetActivity(f.owner.ID, ownerWorker, true, time.Now().UTC(), nil); err != nil {
+	if err := presence.SetActivity(f.owner.ID, ownerWorker, true, time.Now().UTC(), nil, ""); err != nil {
 		t.Fatalf("SetActivity: %v", err)
 	}
 
