@@ -1,6 +1,7 @@
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { untrack } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { authStore } from './auth.svelte';
 import { recentItems, type RecentItem } from './recentItems.svelte';
 import { historyLimit, purgeItemHistory, readHistory, writeHistory, type HistoryEntry, type Stack } from './itemHistoryStorage';
@@ -10,7 +11,7 @@ type Target = RecentItem & { index: number };
 const empty = (): Stack => ({ entries: [], cursor: -1 });
 let stack = $state.raw<Stack | null>(null);
 let pane: { token: symbol; at: number } | null = null;
-const visible = new Map<symbol, string>();
+const visible = new SvelteMap<symbol, string>();
 
 authStore.onIdentityChange((previous) => {
 	if (!authStore.userId) purgeItemHistory();
@@ -19,6 +20,7 @@ authStore.onIdentityChange((previous) => {
 	pane = null;
 	visible.clear();
 });
+authStore.onItemHistoryDisabled?.(clear);
 
 function current(): Stack {
 	return stack ?? readHistory(authStore.userId);
@@ -64,9 +66,10 @@ function targets(direction: -1 | 1): Target[] {
 	const { entries, cursor } = current();
 	if (cursor < 0) return [];
 	const rows = new Map(recentItems.items.map(row => [row.item_id, row]));
-	const seen = new Set([entries[cursor].item_id]);
+	const includeCursor = direction === -1 && visible.size === 0;
+	const seen = new Set(includeCursor ? [] : [entries[cursor].item_id]);
 	const result: Target[] = [];
-	for (let index = cursor + direction; entries[index]; index += direction) {
+	for (let index = includeCursor ? cursor : cursor + direction; entries[index]; index += direction) {
 		const { item_id, ws, owner_username } = entries[index];
 		const row = rows.get(item_id);
 		if (!row || seen.has(item_id) || row.ws !== ws || row.owner_username !== owner_username ||

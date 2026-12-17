@@ -143,9 +143,9 @@
 		// The page leaves Escape to text fields while the editor has focus.
 		const offEscape = on(document, 'keydown', (event) => {
 			if (event.key !== 'Escape' || topEscapePriority() !== ESCAPE_PRIORITY.menu) return;
+			if (!runTopEscape(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
-			runTopEscape(event);
 		}, { capture: true });
 		return () => {
 			clearTimeout(timer);

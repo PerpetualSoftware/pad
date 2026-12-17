@@ -68,11 +68,10 @@
 	// menu it fed are gone, because an open set is chosen by the user and
 	// stays short, where the workspace list did not.
 	//
-	// dndzone needs an `id`; a tab is keyed by its slug (one row per
-	// workspace), so the zone's items carry `id: slug`.
+	// Workspace slugs are unique within an owner.
 	type TabItem = WorkspaceTab & { id: string };
 	const flipDurationMs = 150;
-	const toItems = (tabs: WorkspaceTab[]): TabItem[] => tabs.map((t) => ({ ...t, id: t.slug }));
+	const toItems = (tabs: WorkspaceTab[]): TabItem[] => tabs.map((t) => ({ ...t, id: `${t.owner_username}/${t.slug}` }));
 
 	let dndTabs: TabItem[] = $state([]);
 	let isDragging = $state(false);
@@ -721,7 +720,7 @@
 								aria-label="Recent items in {tab.name}"
 								title="Recent items in {tab.name}"
 								aria-haspopup="menu"
-								aria-expanded={recentMenu?.tab.slug === tab.slug}
+								aria-expanded={recentMenu?.tab.slug === tab.slug && recentMenu?.tab.owner_username === tab.owner_username}
 								tabindex={tab.slug === focusSlug ? 0 : -1}
 								onmousedown={(e) => e.stopPropagation()}
 								ontouchstart={(e) => e.stopPropagation()}
