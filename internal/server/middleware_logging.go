@@ -19,6 +19,11 @@ func StructuredLogger(next http.Handler) http.Handler {
 
 		next.ServeHTTP(withFlushError(ww), r) // BUG-3827: chi drops flush errors
 
+		// GitHub reports log counts only. Even the request ID can be a
+		// caller-supplied header.
+		if r.URL.Path == githubScanPath {
+			return
+		}
 		duration := time.Since(start)
 		status := ww.Status()
 

@@ -158,3 +158,9 @@ func TestTokenAuth_ProtectedPath_StillRejectsInvalidBearer(t *testing.T) {
 		t.Fatalf("protected /workspaces with invalid Bearer: expected 401, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestGitHubScan_PublicPath(t *testing.T) {
+	if !isPublicAPIPath("/api/v1/credentials/revoke/github") {
+		t.Fatal("GitHub reports authenticate by signature alone")
+	}
+}

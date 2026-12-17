@@ -256,6 +256,7 @@
 			case 'token_revoked':
 				// A key someone reported as exposed is revoked by the server,
 				// not by this user (TASK-3868).
+				if (viaOf(ev) === 'github_secret_scanning') return 'API key revoked after GitHub secret scanning found it';
 				if (viaOf(ev) === 'exposure_report') return 'API key revoked after an exposure report';
 				return 'Revoked an API token';
 			case 'token_rotated':

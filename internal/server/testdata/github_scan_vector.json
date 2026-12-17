@@ -1,0 +1,6 @@
+{
+  "privateKey": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgjo75+md89w1sKEkd\nLt1pOo+y4qTQEs0t3WzJ9yVhOSKhRANCAAQ8upnQ0B4ykL2LA5Lcwdlk0C0in1hm\nHZr2DH/u9uZ3EcwKhyJQQBYVUcDquZn+8558UZ6gbklZRWFdZjmGID9J\n-----END PRIVATE KEY-----\n",
+  "publicKey": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEPLqZ0NAeMpC9iwOS3MHZZNAtIp9Y\nZh2a9gx/7vbmdxHMCociUEAWFVHA6rmZ/vOefFGeoG5JWUVhXWY5hiA/SQ==\n-----END PUBLIC KEY-----\n",
+  "body": "[ {\"token\":\"test-vector\",\"type\":\"pad\",\"url\":\"\",\"source\":\"npm\"} ]",
+  "signature": "MEUCIC3fDo5CuOOWuHIlpBEeDcsAdHPbF2Rab+W2HWIU1EeLAiEAkvEPdIRX/57rpNotl6g2O/XLlgEgXakX1jDJGsrRC98="
+}

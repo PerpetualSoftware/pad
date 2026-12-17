@@ -173,6 +173,10 @@
 					break;
 				case 'token_revoked':
 					// A key revoked because someone reported it as exposed (TASK-3868).
+					if (data.via === 'github_secret_scanning') {
+						const label = 'API key revoked after GitHub secret scanning found it';
+						return data.name ? `${label}: ${data.name}` : label;
+					}
 					if (data.via === 'exposure_report') {
 						const label = 'API key revoked after an exposure report';
 						return data.name ? `${label}: ${data.name}` : label;

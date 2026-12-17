@@ -33,6 +33,9 @@ function row(metadata: Record<string, string>) {
 
 const exposure = { token_id: 't1', name: 'ci deploy key', prefix: 'pad_1a2b', via: 'exposure_report' };
 
+const github = { ...exposure, via: 'github_secret_scanning' };
+const githubLabel = 'API key revoked after GitHub secret scanning found it';
+
 let host: HTMLElement;
 let app: Record<string, unknown> | null = null;
 
@@ -58,14 +61,17 @@ afterEach(() => {
 });
 
 describe('exposure report label (TASK-3868)', () => {
-	it('names the cause in the admin user activity tab', async () => {
-		adminFetchMock.mockResolvedValue({ events: [row(exposure)], next_offset: null });
+	it.each([
+		[exposure, LABEL],
+		[github, githubLabel]
+	] as const)('names the cause in the admin user activity tab for %s', async (metadata, label) => {
+		adminFetchMock.mockResolvedValue({ events: [row(metadata)], next_offset: null });
 		app = mount(UserActivityTab, {
 			target: host,
 			props: { user: { id: 'u1' } as never, active: true }
 		}) as Record<string, unknown>;
 		await settle();
-		expect(host.querySelector('.activity-action')?.textContent).toBe(LABEL);
+		expect(host.querySelector('.activity-action')?.textContent).toBe(label);
 	});
 
 	it('keeps the ordinary revoke wording in the activity tab', async () => {
@@ -78,12 +84,15 @@ describe('exposure report label (TASK-3868)', () => {
 		expect(host.querySelector('.activity-action')?.textContent).toBe('Revoked an API token');
 	});
 
-	it('names the cause in the admin audit log details', async () => {
-		adminFetchMock.mockResolvedValue([row(exposure)]);
+	it.each([
+		[exposure, LABEL],
+		[github, githubLabel]
+	] as const)('names the cause in the admin audit log details for %s', async (metadata, label) => {
+		adminFetchMock.mockResolvedValue([row(metadata)]);
 		app = mount(AuditLogPage, { target: host, props: {} }) as Record<string, unknown>;
 		await settle();
 		const cell = host.querySelectorAll('tbody tr td')[3] as HTMLElement;
-		expect(cell.textContent).toContain(LABEL);
+		expect(cell.textContent).toContain(label);
 		expect(cell.textContent).toContain('ci deploy key');
 	});
 });

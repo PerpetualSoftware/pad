@@ -44,7 +44,8 @@ var unclaimedAllowedRoutes = map[string]bool{
 	// Exposed-key revocation (TASK-3868) is mounted outside this gate and
 	// acts only on the key it is sent, never as its caller, so it is open to
 	// anyone, an unclaimed account included.
-	"POST /api/v1/credentials/revoke": true,
+	"POST /api/v1/credentials/revoke":        true,
+	"POST /api/v1/credentials/revoke/github": true,
 	// Ending the request or the account; harmless (an unclaimed account has
 	// no session, and delete-account needs one).
 	"POST /api/v1/auth/delete-account":                                                 true,

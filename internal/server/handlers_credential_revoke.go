@@ -40,12 +40,20 @@ const (
 // hex, no case folding.
 var credentialRevokeKeyPattern = regexp.MustCompile(`^pad_[0-9a-f]{64}$`)
 
-// exposureReporter is what the post-response work keeps of the request that
-// reported a key. It is written only to the activity row's admin-only
-// ip_address and user_agent columns.
+type exposedKey struct {
+	token    secret.Secret
+	foundURL string
+}
+
+// Only the admin-only audit columns receive the reporter's IP and user agent.
 type exposureReporter struct {
+	via       string
 	ip        string
 	userAgent string
+}
+
+func newExposureReporter(r *http.Request, via string) exposureReporter {
+	return exposureReporter{via: via, ip: clientIP(r), userAgent: requestUserAgent(r)}
 }
 
 func (s *Server) handleCredentialRevoke(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +88,7 @@ func (s *Server) handleCredentialRevoke(w http.ResponseWriter, r *http.Request) 
 			map[string]interface{}{"field": "keys", "code": "range"})
 		return
 	}
-	keys := make([]secret.Secret, 0, len(in.Keys))
+	keys := make([]exposedKey, 0, len(in.Keys))
 	seen := make(map[string]bool, len(in.Keys))
 	for i, k := range in.Keys {
 		v := strings.TrimSpace(k.Reveal())
@@ -93,7 +101,7 @@ func (s *Server) handleCredentialRevoke(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		seen[v] = true
-		keys = append(keys, secret.New(v))
+		keys = append(keys, exposedKey{token: secret.New(v)})
 	}
 
 	if s.rateLimiters != nil && !s.rateLimiters.CredentialRevokeKeys.allowN(addr, len(keys)) {
@@ -103,8 +111,8 @@ func (s *Server) handleCredentialRevoke(w http.ResponseWriter, r *http.Request) 
 	}
 
 	t0 := time.Now()
-	reporter := exposureReporter{ip: clientIP(r), userAgent: requestUserAgent(r)}
-	revokeErr := s.revokeExposedAPIKeys(keys, reporter)
+	reporter := newExposureReporter(r, credentialRevokeVia)
+	_, revokeErr := s.revokeExposedAPIKeys(keys, reporter)
 	s.waitCredentialRevokeFloor(r.Context(), t0)
 	if revokeErr != nil {
 		writeInternalError(w, revokeErr)
@@ -141,11 +149,15 @@ func (s *Server) waitCredentialRevokeFloor(ctx context.Context, t0 time.Time) {
 // asynchronously. Keys that authenticate as nothing are no-ops. Every key is
 // tried even after a store error; the first error is returned. Callers other
 // than the public handler (a signed partner report) may share it.
-func (s *Server) revokeExposedAPIKeys(keys []secret.Secret, reporter exposureReporter) error {
+func (s *Server) revokeExposedAPIKeys(keys []exposedKey, reporter exposureReporter) (int, error) {
+	type revokedKey struct {
+		token    *models.APIToken
+		foundURL string
+	}
 	var firstErr error
-	var revoked []*models.APIToken
+	var revoked []revokedKey
 	for _, k := range keys {
-		tok, err := s.store.RevokeAPITokenByPlaintext(k.Reveal())
+		tok, err := s.store.RevokeAPITokenByPlaintext(k.token.Reveal())
 		if err != nil {
 			slog.Error("credential revoke: revoke failed", "error", err)
 			if firstErr == nil {
@@ -161,30 +173,30 @@ func (s *Server) revokeExposedAPIKeys(keys []secret.Secret, reporter exposureRep
 		} else {
 			s.invalidateWorkspaceAccess(tok.WorkspaceID)
 		}
-		revoked = append(revoked, tok)
+		revoked = append(revoked, revokedKey{tok, k.foundURL})
 	}
 	if len(revoked) > 0 {
 		at := time.Now()
 		// Read on the request goroutine, as sendProviderLinkedNotice does.
 		sender := s.email
 		s.goAsync(func() {
-			for _, tok := range revoked {
-				s.recordExposedKeyRevoked(sender, tok, reporter, at)
+			for _, key := range revoked {
+				s.recordExposedKeyRevoked(sender, key.token, reporter, key.foundURL, at)
 			}
 		})
 	}
-	return firstErr
+	return len(revoked), firstErr
 }
 
 // recordExposedKeyRevoked writes the activity row for one revoked key and
 // emails its owner. The reporter lands only in the row's ip_address and
 // user_agent columns, which only the instance-admin audit reads select.
-func (s *Server) recordExposedKeyRevoked(sender *email.Sender, tok *models.APIToken, reporter exposureReporter, at time.Time) {
+func (s *Server) recordExposedKeyRevoked(sender *email.Sender, tok *models.APIToken, reporter exposureReporter, foundURL string, at time.Time) {
 	meta := auditMeta(map[string]string{
 		"token_id": tok.ID,
 		"name":     tok.Name,
 		"prefix":   tok.Prefix,
-		"via":      credentialRevokeVia,
+		"via":      reporter.via,
 	})
 	a := models.Activity{
 		Action:    models.ActionTokenRevoked,
@@ -219,7 +231,8 @@ func (s *Server) recordExposedKeyRevoked(sender *email.Sender, tok *models.APITo
 		slog.Info("credential revoke: owner has no address for the notice", "token_id", tok.ID, "user_id", tok.UserID)
 		return
 	}
-	if err := sender.SendAPIKeyRevoked(context.Background(), owner.Email, owner.Name, tok.Name, tok.Prefix, at); err != nil {
+	source := email.APIKeyRevokedSource{GitHub: reporter.via == githubScanVia, FoundURL: foundURL}
+	if err := sender.SendAPIKeyRevoked(context.Background(), owner.Email, owner.Name, tok.Name, tok.Prefix, at, source); err != nil {
 		slog.Error("credential revoke: notice failed", "error", err, "token_id", tok.ID, "user_id", tok.UserID)
 	}
 }
