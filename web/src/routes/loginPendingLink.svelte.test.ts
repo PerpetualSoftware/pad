@@ -93,6 +93,13 @@ async function submitPassword(password: string) {
 	await settle();
 }
 
+it('directs users with an unverified provider email to Account settings', async () => {
+	await mountAt('/login?error=unverified_email');
+	const message = host.querySelector('.oauth-banner-msg')?.textContent;
+	expect(message).toContain('Account settings');
+	expect(message).not.toMatch(/claude/i);
+});
+
 describe('login page pending provider link (TASK-4745)', () => {
 	it('the fallback no longer says the provider account is not linked to a Pad account', async () => {
 		await mountAt('/login?error=oauth_provider_not_linked&provider=google');

@@ -312,19 +312,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Require verified email from OAuth provider
-	if !input.EmailVerified {
-		slog.Warn("oauth-login: rejected unverified email", "provider", input.Provider, "email", input.Email)
-		s.logAuditEvent(models.ActionOAuthLoginFailed, r, auditMeta(map[string]string{
-			"provider": input.Provider,
-			"email":    input.Email,
-			"reason":   "email_not_verified",
-		}))
-		writeError(w, http.StatusForbidden, "forbidden", "Only verified email addresses are accepted from OAuth providers")
-		return
-	}
-
-	// 4. Sanitize inputs
+	// 3. Sanitize inputs
 	input.Name = strings.TrimSpace(input.Name)
 	if len(input.Name) > 200 {
 		input.Name = textguard.CutBytes(input.Name, 200)
@@ -335,20 +323,32 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// 5. Find or create user
+	// 4. Look up the account and provider identity.
 	user, err := s.store.GetUserByEmail(input.Email)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	// A provider account bound to a DIFFERENT pad account (its address
-	// changed at the provider) neither creates an account nor signs in to
-	// this one (TASK-3351). Checked before anything is created.
 	owner, err := s.store.OAuthIdentityOwner(input.Provider, input.Subject)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
+	// An unverified address can only locate an existing binding. Refuse
+	// before reporting a mismatch so the response reveals no account state.
+	if !input.EmailVerified && (owner == "" || user == nil || owner != user.ID ||
+		!user.HasOAuthProvider(input.Provider) || !user.IsEmailVerified()) {
+		slog.Warn("oauth-login: rejected unverified email", "provider", input.Provider, "email", input.Email)
+		s.logAuditEvent(models.ActionOAuthLoginFailed, r, auditMeta(map[string]string{
+			"provider": input.Provider,
+			"email":    input.Email,
+			"reason":   "email_not_verified",
+		}))
+		writeError(w, http.StatusForbidden, "oauth_email_unverified", "This sign-in provider has not verified your email address. Sign in another way, then link it from account settings.")
+		return
+	}
+	// A provider account bound elsewhere cannot create or sign in to
+	// another account when its address changes at the provider.
 	if owner != "" && (user == nil || owner != user.ID) {
 		refusedFor := owner
 		if user != nil {
@@ -358,6 +358,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 5. Create a new account or check the existing provider link.
 	isNewUser := false
 	var created *models.Workspace
 	var claim *store.AccountClaim
@@ -537,11 +538,15 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 7. Audit log
-	s.logAuditEventForUser(models.ActionOAuthLogin, r, user.ID, auditMeta(map[string]string{
+	metadata := map[string]string{
 		"provider": input.Provider,
 		"email":    input.Email,
 		"new_user": strconv.FormatBool(isNewUser),
-	}))
+	}
+	if !input.EmailVerified {
+		metadata["email_verified"] = "false"
+	}
+	s.logAuditEventForUser(models.ActionOAuthLogin, r, user.ID, auditMeta(metadata))
 
 	// 8. Return session info
 	resp := map[string]interface{}{
@@ -797,18 +802,30 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 
 // --- OAuth Provider Linking (TASK-504) ---
 
+func (s *Server) freshOAuthLinkSession(r *http.Request, token secret.Secret, userID string) bool {
+	if token.IsZero() {
+		return false
+	}
+	info, err := s.store.ValidateSessionContext(r.Context(), token.Reveal())
+	if err != nil || info == nil || info.User == nil || info.User.ID != userID ||
+		info.Kind == store.SessionKindCLI || info.Kind == store.SessionKindWebView || info.SignInStamp == nil {
+		return false
+	}
+	age := time.Since(*info.SignInStamp)
+	return age >= 0 && age <= accountDeleteReauthWindow
+}
+
 // handleOAuthLink handles POST /api/v1/auth/oauth-link.
 // Called by the pad-cloud sidecar after an OAuth flow initiated from account settings.
-// Links the account at the verified address supplied by the sidecar.
+// Links a provider to a Pad account with a verified email address.
 func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Provider      string        `json:"provider"`
 		Email         string        `json:"email"`
 		EmailVerified bool          `json:"email_verified"`
 		CloudSecret   secret.Secret `json:"cloud_secret"`
-		// Subject: the provider's stable account id, bound on link
-		// (TASK-3351). Optional here; oauth-login requires one (BUG-3797).
-		Subject string `json:"subject"`
+		SessionToken  secret.Secret `json:"session_token"`
+		Subject       string        `json:"subject"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
@@ -829,9 +846,9 @@ func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. Require verified email
-	if !input.EmailVerified {
-		writeError(w, http.StatusForbidden, "forbidden", "Only verified email addresses are accepted")
+	// 3. Linking with an unverified provider email must bind a subject.
+	if !input.EmailVerified && input.Subject == "" {
+		writeError(w, http.StatusBadRequest, "oauth_subject_required", "subject is required")
 		return
 	}
 
@@ -859,6 +876,11 @@ func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 	// else can also read.
 	if !user.IsEmailVerified() {
 		writeError(w, http.StatusForbidden, "email_not_verified", "Verify this account's email address before linking a sign-in provider")
+		return
+	}
+
+	if !input.EmailVerified && !s.freshOAuthLinkSession(r, input.SessionToken, user.ID) {
+		writeError(w, http.StatusForbidden, "reauth_required", "Sign in again, then link this provider within 10 minutes")
 		return
 	}
 

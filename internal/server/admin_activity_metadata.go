@@ -45,7 +45,7 @@ var adminActivityMetadataKeys = map[string][]string{
 	models.ActionSessionUAChanged:               {"session_ip", "client_ip"},
 	models.ActionCLIAuthApproved:                {"requester_ip", "method"},
 	models.ActionCLIAuthDenied:                  {"requester_ip", "method"},
-	models.ActionOAuthLogin:                     {"provider", "email", "new_user", "action", "via"},
+	models.ActionOAuthLogin:                     {"provider", "email", "email_verified", "new_user", "action", "via"},
 	models.ActionOAuthLoginFailed:               {"provider", "email", "reason", "via"},
 	"oauth_connection_revoked":                  {"connection_id", "app_install_id", "client_id"},
 	models.ActionAgentSignupClaimed:             {"workspace", "via", "kept_agent_access", "claimer_email_verified", "paused_playbooks", "paused_conventions", "collections_reset"},

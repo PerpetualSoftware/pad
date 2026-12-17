@@ -155,8 +155,8 @@ func TestOAuthLogin_Claude_UnverifiedRefused(t *testing.T) {
 	srv.SetCloudMode(oauthProviderTestSecret)
 	setClaudeMode(t, srv, "on")
 	rr := claudeLogin(t, srv, claudeEmail, false)
-	if rr.Code != http.StatusForbidden || errorCode(t, rr) != "forbidden" {
-		t.Fatalf("expected unverified email refusal, got %d", rr.Code)
+	if rr.Code != http.StatusForbidden || errorCode(t, rr) != "oauth_email_unverified" {
+		t.Fatalf("expected 403 oauth_email_unverified, got %d", rr.Code)
 	}
 	if user, err := srv.store.GetUserByEmail(claudeEmail); err != nil || user != nil {
 		t.Fatalf("expected no new account, lookup error %v", err)
