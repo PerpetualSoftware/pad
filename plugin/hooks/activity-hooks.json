@@ -1,11 +1,26 @@
 {
-  "description": "Report this session's busy/idle activity to Pad presence (TASK-4040).",
+  "description": "Report session activity to Pad presence.",
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [ { "type": "command", "command": "pad session activity busy >/dev/null 2>&1 || true", "timeout": 5 } ] }
+      { "hooks": [ { "type": "command", "command": "PAD_ACTIVITY_LEASE=short pad session activity busy >/dev/null 2>&1 || true", "timeout": 5 } ] }
+    ],
+    "PostToolUse": [
+      { "hooks": [ { "type": "command", "command": "PAD_ACTIVITY_LEASE=short pad session activity busy --heartbeat >/dev/null 2>&1 || true", "timeout": 5 } ] }
+    ],
+    "PostToolUseFailure": [
+      { "hooks": [ { "type": "command", "command": "PAD_ACTIVITY_LEASE=short pad session activity busy --heartbeat >/dev/null 2>&1 || true", "timeout": 5 } ] }
     ],
     "Stop": [
       { "hooks": [ { "type": "command", "command": "pad session activity idle >/dev/null 2>&1 || true", "timeout": 5 } ] }
+    ],
+    "StopFailure": [
+      { "hooks": [ { "type": "command", "command": "pad session activity idle >/dev/null 2>&1 || true", "timeout": 5 } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "command": "pad session activity idle >/dev/null 2>&1 || true", "timeout": 5 } ] }
+    ],
+    "Notification": [
+      { "matcher": "idle_prompt", "hooks": [ { "type": "command", "command": "pad session activity idle >/dev/null 2>&1 || true", "timeout": 5 } ] }
     ]
   }
 }

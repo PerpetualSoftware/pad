@@ -21,7 +21,7 @@ const (
 	claudeMarketplace    = "../../.claude-plugin/marketplace.json"
 )
 
-func TestClaudePlugin_ActivityHooks(t *testing.T) {
+func TestActivityHooksDeclareLeaseAndIdleEvents(t *testing.T) {
 	b, err := os.ReadFile(claudePluginManifest)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,8 @@ func TestClaudePlugin_ActivityHooks(t *testing.T) {
 	}
 	var config struct {
 		Hooks map[string][]struct {
-			Hooks []struct {
+			Matcher json.RawMessage
+			Hooks   []struct {
 				Type, Command string
 				Timeout       int
 			}
@@ -48,17 +49,35 @@ func TestClaudePlugin_ActivityHooks(t *testing.T) {
 	if err := json.Unmarshal(b, &config); err != nil {
 		t.Fatal(err)
 	}
-	if len(config.Hooks) != 2 {
-		t.Fatalf("expected just UserPromptSubmit and Stop, got %v", config.Hooks)
+	const busy = "PAD_ACTIVITY_LEASE=short pad session activity busy"
+	const idle = "pad session activity idle"
+	want := map[string]string{
+		"UserPromptSubmit":   busy,
+		"PostToolUse":        busy + " --heartbeat",
+		"PostToolUseFailure": busy + " --heartbeat",
+		"Stop":               idle,
+		"StopFailure":        idle,
+		"SessionEnd":         idle,
+		"Notification":       idle,
 	}
-	for event, state := range map[string]string{"UserPromptSubmit": "busy", "Stop": "idle"} {
+	if len(config.Hooks) != len(want) {
+		t.Errorf("expected %d hook events, got %d", len(want), len(config.Hooks))
+	}
+	for event, command := range want {
 		groups := config.Hooks[event]
 		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
 			t.Fatalf("%s must have one command hook: %+v", event, groups)
 		}
+		matcher := ""
+		if event == "Notification" {
+			matcher = `"idle_prompt"`
+		}
+		if string(groups[0].Matcher) != matcher {
+			t.Errorf("unexpected %s matcher: %s", event, groups[0].Matcher)
+		}
 		hook := groups[0].Hooks[0]
 		// UserPromptSubmit stdout reaches the model, so discarding output is part of the contract.
-		if hook.Type != "command" || hook.Command != "pad session activity "+state+" >/dev/null 2>&1 || true" || hook.Timeout != 5 {
+		if hook.Type != "command" || hook.Command != command+" >/dev/null 2>&1 || true" || hook.Timeout != 5 {
 			t.Errorf("unexpected %s hook: %+v", event, hook)
 		}
 	}

@@ -786,7 +786,7 @@ var sessionActivityResolveIdentity = func() (agent, worker string) {
 	return cli.ResolveAgentName(), cli.ResolveWorkerID()
 }
 
-func reportSessionActivity(ctx context.Context, state, at, agent, worker string) {
+func reportSessionActivity(ctx context.Context, state, at, agent, worker, lease string) {
 	// Avoid getClient/getConfiguredConfig: they can start a server, prompt,
 	// or exit nonzero. Hooks silently tolerate configuration failures too.
 	cfg, err := config.Load()
@@ -805,10 +805,10 @@ func reportSessionActivity(ctx context.Context, state, at, agent, worker string)
 		worker = ""
 	}
 	_ = client.SetWorkerID(worker)
-	_ = client.SetSessionActivity(ctx, state, at)
+	_ = client.SetSessionActivity(ctx, state, at, lease)
 }
 
-func spawnSessionActivity(state, at, agent, worker string) error {
+func spawnSessionActivity(state, at, agent, worker, lease string) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -819,7 +819,7 @@ func spawnSessionActivity(state, at, agent, worker string) error {
 	}
 	defer null.Close()
 	args := []string{"session", "activity", state, "--detached-at", at,
-		"--detached-agent", agent, "--detached-worker", worker}
+		"--detached-agent", agent, "--detached-worker", worker, "--detached-lease", lease}
 	if urlFlag != "" {
 		args = append(args, "--url", urlFlag)
 	}
@@ -837,7 +837,8 @@ func spawnSessionActivity(state, at, agent, worker string) error {
 // sessionActivityCmd is hook plumbing: no prompting, server startup or output.
 // A missed activity update must never fail a Claude Code hook.
 func sessionActivityCmd() *cobra.Command {
-	var detachedAt, detachedAgent, detachedWorker string
+	var detachedAt, detachedAgent, detachedWorker, detachedLease string
+	var heartbeat bool
 	cmd := &cobra.Command{
 		Use:           "activity <busy|idle>",
 		Short:         "Report this worker's activity (best effort, for hooks)",
@@ -851,6 +852,9 @@ func sessionActivityCmd() *cobra.Command {
 		Run: func(cmd *cobra.Command, args []string) {
 			at := time.Now().UTC().Format(time.RFC3339Nano)
 			if len(args) != 1 || (args[0] != "busy" && args[0] != "idle") {
+				return
+			}
+			if heartbeat && args[0] != "busy" {
 				return
 			}
 			if !cmd.Flags().Changed("detached-at") {
@@ -871,7 +875,14 @@ func sessionActivityCmd() *cobra.Command {
 				case id = <-resolved:
 				case <-ctx.Done():
 				}
-				_ = sessionActivitySpawn(args[0], at, id.agent, id.worker)
+				if heartbeat && !cli.ClaimActivityHeartbeat(id.worker) {
+					return
+				}
+				lease := ""
+				if os.Getenv("PAD_ACTIVITY_LEASE") == "short" {
+					lease = "short"
+				}
+				_ = sessionActivitySpawn(args[0], at, id.agent, id.worker, lease)
 				return
 			}
 			if _, err := time.Parse(time.RFC3339Nano, detachedAt); err != nil {
@@ -881,7 +892,7 @@ func sessionActivityCmd() *cobra.Command {
 			defer cancel()
 			done := make(chan struct{})
 			go func() {
-				sessionActivityBody(ctx, args[0], detachedAt, detachedAgent, detachedWorker)
+				sessionActivityBody(ctx, args[0], detachedAt, detachedAgent, detachedWorker, detachedLease)
 				close(done)
 			}()
 			// Configuration and credentials can block before
@@ -893,6 +904,9 @@ func sessionActivityCmd() *cobra.Command {
 			}
 		},
 	}
+	cmd.Flags().BoolVar(&heartbeat, "heartbeat", false, "throttled tool-call heartbeat for hooks")
+	cmd.Flags().StringVar(&detachedLease, "detached-lease", "", "Previously resolved activity lease")
+	_ = cmd.Flags().MarkHidden("detached-lease")
 	cmd.Flags().StringVar(&detachedAt, "detached-at", "", "Send a previously timestamped activity report in this process")
 	_ = cmd.Flags().MarkHidden("detached-at")
 	cmd.Flags().StringVar(&detachedAgent, "detached-agent", "", "Previously resolved agent name")

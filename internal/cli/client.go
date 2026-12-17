@@ -940,10 +940,14 @@ const SessionActivityHTTPTimeout = 2 * time.Second
 // SetSessionActivity reports this worker's activity with a short deadline.
 // It never probes capabilities, starts a server or retries; hook callers may
 // ignore any error so an unavailable Pad cannot interrupt the agent.
-func (c *Client) SetSessionActivity(ctx context.Context, state, at string) error {
+func (c *Client) SetSessionActivity(ctx context.Context, state, at, lease string) error {
 	ctx, cancel := context.WithTimeout(ctx, SessionActivityHTTPTimeout)
 	defer cancel()
-	data, err := json.Marshal(map[string]string{"state": state, "at": at})
+	body := map[string]string{"state": state, "at": at}
+	if lease == "short" {
+		body["lease"] = lease
+	}
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}

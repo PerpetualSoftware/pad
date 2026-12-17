@@ -26,10 +26,10 @@ func TestSessionActivityParentNeverReports(t *testing.T) {
 	} {
 		t.Run(strings.Join(tc.args, "_"), func(t *testing.T) {
 			called := false
-			sessionActivityBody = func(context.Context, string, string, string, string) { called = true }
+			sessionActivityBody = func(context.Context, string, string, string, string, string) { called = true }
 			spawns := 0
 			start := time.Now()
-			sessionActivitySpawn = func(state, at, agent, worker string) error {
+			sessionActivitySpawn = func(state, at, agent, worker, lease string) error {
 				spawns++
 				parsed, err := time.Parse(time.RFC3339Nano, at)
 				if state != tc.args[0] || err != nil || !strings.HasSuffix(at, "Z") || parsed.Before(start) || parsed.After(time.Now()) {
@@ -61,14 +61,15 @@ func TestSessionActivityParentNeverReports(t *testing.T) {
 func TestSessionActivityDetachedTimestamp(t *testing.T) {
 	oldBody, oldSpawn := sessionActivityBody, sessionActivitySpawn
 	t.Cleanup(func() { sessionActivityBody, sessionActivitySpawn = oldBody, oldSpawn })
-	sessionActivitySpawn = func(string, string, string, string) error { t.Error("child tried to spawn"); return nil }
+	sessionActivitySpawn = func(string, string, string, string, string) error { t.Error("child tried to spawn"); return nil }
+	t.Setenv("PAD_ACTIVITY_LEASE", "long")
 	const timestamp = "2026-10-23T00:00:00.123456789Z"
 	for _, at := range []string{timestamp, "", "invalid"} {
 		called := false
-		sessionActivityBody = func(ctx context.Context, state, got, agent, worker string) {
+		sessionActivityBody = func(ctx context.Context, state, got, agent, worker, lease string) {
 			called = true
-			if state != "busy" || got != timestamp {
-				t.Errorf("child body: %q %q", state, got)
+			if state != "busy" || got != timestamp || lease != "short" {
+				t.Errorf("child body: %q %q %q", state, got, lease)
 			}
 			deadline, ok := ctx.Deadline()
 			remaining := time.Until(deadline)
@@ -80,7 +81,7 @@ func TestSessionActivityDetachedTimestamp(t *testing.T) {
 		if flag := cmd.Flags().Lookup("detached-at"); flag == nil || !flag.Hidden {
 			t.Fatal("detached-at must be hidden")
 		}
-		cmd.SetArgs([]string{"busy", "--detached-at", at})
+		cmd.SetArgs([]string{"busy", "--detached-at", at, "--detached-lease", "short"})
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +111,7 @@ func TestSessionActivityParentIdentityResolution(t *testing.T) {
 				return "Captured/Agent", "wk_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 			}
 			spawns := 0
-			sessionActivitySpawn = func(state, at, agent, worker string) error {
+			sessionActivitySpawn = func(state, at, agent, worker, lease string) error {
 				spawns++
 				wantAgent, wantWorker := "Captured/Agent", "wk_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 				if blocked {

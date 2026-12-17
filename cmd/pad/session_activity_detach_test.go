@@ -32,6 +32,7 @@ func TestSessionActivityRealBinaryReturnsBeforeResponse(t *testing.T) {
 	}
 	// Build before isolating HOME: the nested build uses the run's Go cache.
 	record := sessionActivityRegistry(t)
+	t.Setenv("PAD_ACTIVITY_LEASE", "short")
 	t.Setenv("PAD_WORKER_ID", "") // The worker must come from the registry.
 	t.Setenv("PAD_AGENT", "")
 	if err := os.Unsetenv("PAD_AGENT"); err != nil {
@@ -76,7 +77,7 @@ func TestSessionActivityRealBinaryReturnsBeforeResponse(t *testing.T) {
 		}
 		body := req.body
 		at, err := time.Parse(time.RFC3339Nano, body["at"])
-		if body["state"] != "busy" || err != nil || at.Before(start) || at.After(time.Now()) {
+		if body["state"] != "busy" || body["lease"] != "short" || err != nil || at.Before(start) || at.After(time.Now()) {
 			t.Fatalf("request: %v, timestamp error: %v", body, err)
 		}
 	case <-time.After(5 * time.Second):

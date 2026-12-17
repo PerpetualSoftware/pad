@@ -29,7 +29,7 @@ func TestSessionActivityHookProcess(t *testing.T) {
 	if os.Getenv("PAD_TEST_ACTIVITY_HOOK") != "1" {
 		return
 	}
-	sessionActivitySpawn = func(string, string, string, string) error { return os.ErrPermission }
+	sessionActivitySpawn = func(string, string, string, string, string) error { return os.ErrPermission }
 	root := newRootCmd()
 	for i, arg := range os.Args {
 		if arg == "--" {
@@ -83,7 +83,7 @@ func TestSessionActivityBlockedBodyProcess(t *testing.T) {
 		return
 	}
 	sessionActivityTimeout = 25 * time.Millisecond
-	sessionActivityBody = func(context.Context, string, string, string, string) { select {} }
+	sessionActivityBody = func(context.Context, string, string, string, string, string) { select {} }
 	root := newRootCmd()
 	root.SetArgs([]string{"session", "activity", "busy", "--detached-at", "2026-10-23T00:00:00Z"})
 	if root.Execute() != nil {
