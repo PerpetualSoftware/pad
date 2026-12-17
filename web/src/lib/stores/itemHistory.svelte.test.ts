@@ -208,3 +208,27 @@ it('does not subscribe an effect that records views to stack mutations', () => {
 		expect(effect.values).toHaveLength(1);
 	} finally { effect.stop(); }
 });
+
+it('stores an admin view made while membership of its workspace is still pending once it is confirmed', async () => {
+	await signIn('u', true, 'admin');
+	finishMembership('home', beginMembership('home'), 'member');
+	visit(1);
+	const asked = beginMembership('home');
+	visit(2);
+	expect(saved().entries.map((e: { item_id: string }) => e.item_id)).toEqual(['1']);
+	finishMembership('home', asked, 'member');
+	await vi.waitFor(() => expect(saved()).toEqual({
+		v: 1, cursor: 1, entries: [
+			{ item_id: '1', ws: 'home', owner_username: 'owner' },
+			{ item_id: '2', ws: 'home', owner_username: 'owner' }
+		]
+	}));
+});
+
+it('keeps an admin view out of storage when its workspace turns out to be private', async () => {
+	await signIn('u', true, 'admin');
+	visit(1);
+	finishMembership('home', beginMembership('home'), 'private');
+	await new Promise(resolve => setTimeout(resolve, 0));
+	expect(saved()).toBeNull();
+});
