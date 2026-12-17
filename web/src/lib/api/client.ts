@@ -108,6 +108,7 @@ import type {
 	WorkspaceTabsResponse,
 	WorkspaceGroup,
 	WorkspaceGroupsResponse,
+	SecurityLogPage,
 	CalendarFeed,
 	CalendarFeedLayer,
 	CalendarFeedCreateResponse,
@@ -1644,6 +1645,10 @@ function workspaceExportCheckUrl(slug: string, opts: WorkspaceExportOptions = {}
 }
 
 export const api = {
+	me: {
+		securityLog: (params?: { limit?: number; before?: string; before_id?: string }) =>
+			request<SecurityLogPage>(`/me/security-log${qs(params)}`)
+	},
 	calendarFeeds: {
 		list: async () => (await request<{ feeds: CalendarFeed[] }>('/me/calendar-feeds')).feeds,
 		create: (data: { layer: CalendarFeedLayer; workspace_ids: string[]; name?: string }) =>
