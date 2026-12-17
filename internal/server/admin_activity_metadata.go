@@ -47,15 +47,15 @@ var adminActivityMetadataKeys = map[string][]string{
 	models.ActionCLIAuthDenied:                  {"requester_ip", "method"},
 	models.ActionOAuthLogin:                     {"provider", "email", "email_verified", "new_user", "action", "via"},
 	models.ActionOAuthLoginFailed:               {"provider", "email", "reason", "via"},
-	"oauth_connection_revoked":                  {"connection_id", "app_install_id", "client_id"},
+	models.ActionOAuthConnectionRevoked:         {"connection_id", "app_install_id", "client_id"},
 	models.ActionAgentSignupClaimed:             {"workspace", "via", "kept_agent_access", "claimer_email_verified", "paused_playbooks", "paused_conventions", "collections_reset"},
 	models.ActionAgentSignupExpired:             {"deleted_user_id", "workspace_id"},
 	models.ActionAgentClaimLinkRotated:          {},
 
 	// API tokens
 	models.ActionTokenCreated: {"name", "workspace_id"},
-	models.ActionTokenRevoked: {"token_id", "name", "prefix", "via"},
-	models.ActionTokenRotated: {"token_id"},
+	models.ActionTokenRevoked: {"token_id", "name", "prefix", "via", "target_user_id"},
+	models.ActionTokenRotated: {"token_id", "name", "prefix"},
 	models.ActionTokenUpdated: {"token_id", "old_scopes", "new_scopes", "step_up", "old_name", "name"},
 
 	// Plan and billing

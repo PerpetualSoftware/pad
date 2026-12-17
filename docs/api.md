@@ -164,6 +164,7 @@ One browser tab's content writes to an item are ordered by the server, also **pe
 - `GET /api/v1/collab/{itemID}?schema_version=N` — WebSocket upgrade for real-time collaborative editing (Yjs binary protocol; client must announce schema version). An out-of-reach item answers the same `404 not_found` ("Item not found", no details) as an unknown UUID; principal-only refusals, including cloud `403 email_not_verified`, run before the item lookup (BUG-4006)
 - `GET /workspaces/{ws}/members` — list members + pending invitations. An installed app's bot principal (`users.kind = 'app'`, SPEC-6 §3, TASK-3392) is never in `members`: it is listed in its own additive `apps` array (`{id, display_name, app_name?, role}`), and is not a seat (SPEC-6 §11 Q2, DOC-3371). Both are switches in `store.appPrincipalMemberPolicy`, pinned in both positions, so revisiting the decision is a one-line change. A bot can never sign in or be claimed: every sign-in door answers it as an unknown account before looking at a credential, every credential mint and resolution (sessions, PATs, OAuth grants, reset and verification links) refuses it, and the `apps.pad.invalid` domain its address lives in is refused at register, bootstrap, invite and provider sign-in. It is never an admin, an owner or a workspace creator; it is absent from `UserCount`, the admin user list and the billing counts; admin per-user routes answer it as an unknown user, and a membership PATCH/DELETE naming it answers 409 `app_principal`. Deleting an account purges the bots of the workspaces it owned, with their credentials
 - `GET/POST/PUT /api/v1/me/workspace-tabs`, `PATCH/DELETE /api/v1/me/workspace-tabs/{slug}` — the caller's open set of workspace tabs (PLAN-3002 U1 / TASK-3256), stored server-side in `user_workspace_tabs` so the bar is the same on every device. POST `{slug, ephemeral}` opens (a durable open pins an ephemeral tab; an ephemeral open replaces the caller's one ephemeral tab in its position), PUT `[slug…]` reorders (unlisted open tabs keep their order after the listed ones), PATCH `{pin?, last_route?}`, DELETE closes. Every call answers `{tabs: [...]}`, filtered on READ to the caller's visible set (members and guests, live workspaces, the token allow-list), so a tab never names a workspace the caller cannot open even when a loss path left its row; member removal, grant revoke, soft delete, purge and owner account deletion also delete rows, as hygiene. Every answer also carries `revision` (BUG-3285), a per-user counter (`users.workspace_tabs_revision`) that every tab write bumps under the per-user tabs lock, and the member-removal, grant-revoke and soft-delete deletes bump for each user whose row they delete (the users row before the tab rows, the lock order tab writes take); purge does not (soft delete already took the rows), and neither does account deletion's delete of other users' tabs on the deleted account's workspaces: it already holds the deleting user's row, so bumping the holders would lock users rows out of id order and could deadlock, and those workspaces are soft-deleted in the same transaction, so every answer filters them out anyway. A write answers with the list as THAT write left it, read in the same transaction; rows and revision are read in one statement. A higher revision was processed later and equal revisions hold the same rows, so the web store commits a list only when its revision is not below the one it holds: two requests the server processed in the other order than they were sent can no longer put an older list in the bar. A revision only goes down when the database is restored or re-migrated, which freezes an open page's bar until reload. A workspace outside that set answers the workspace 404 on POST/PATCH, byte-identical to an unknown slug, and is ignored with the same 200 on PUT/DELETE. `last_route` is accepted only under the workspace's own `/{owner}/{ws}` prefix (no `.`/`..` or empty segments, no backslash, control or space characters, max 2048), and never for an owner with no username, whose path would be protocol-relative. Migration 098 seeded each user's first six live member workspaces in (sort_order, name) order; `workspace_members.sort_order` and `PUT /workspaces/reorder` remain the MEMBERSHIP order the CLI, MCP and export read. Web client only: no CLI or MCP surface
+- `GET /api/v1/me/security-log` — [Owner security log](#owner-security-log) for the signed-in account, available with a browser session.
 - `GET/POST/DELETE /api/v1/me/recent-items`: the caller's recently viewed items (TASK-5110), stored in `user_recent_items` when sync is enabled. With `recent_items_sync: false` all three handlers return `404 not_found` without reading or changing the list. The following behavior applies when sync is enabled. GET answers `{items: [{item_id, ref, title, collection_slug, collection_name, icon, workspace: {slug, name, owner_username}, age_ms}]}`, newest first, `[]` when empty, with `Cache-Control: private, no-store`. POST `{views: [{item_id, age_ms}]}`, 1 to 50 views, records them and answers with the same list after the write. DELETE clears the whole list, answers 204 and is idempotent. `age_ms` is how long ago the view happened and stands in for a timestamp both ways, so a wrong device clock does not matter; an age outside 0 to 366 days is clamped, never refused, and for a repeated id the smallest age wins. An older view never moves a stored one back. The newest 50 rows per user are kept, with no age limit. Only this POST records a view: reading an item by any route or credential records nothing. **Who can read it:** only the owner, over a browser session. No parameter names another user, and no admin or workspace-owner endpoint carries it (someone with direct database access can still read the rows). A bearer credential of any kind, including the owner's own API token or CLI session, is 403 `session_required`; no user is 401 `unauthorized`; an app principal is 404 `not_found`. A request may name the user it is for in `X-Pad-Expected-User` (a user id); when that is not the session's user, all three answer 409 `user_mismatch` and do nothing. The web client always sends it, because tabs share one cookie and another tab may have signed in as someone else. Every answer is filtered to what the caller can read now: an archived item or collection, a deleted workspace, or lost access hides a row without deleting it, and it shows again if access returns. Titles and labels are read at list time, never stored. An unknown, an archived and a forbidden id in a POST are all ignored with the same 200 and nothing in the answer says so. Malformed JSON is 400 `bad_request`; 0 or more than 50 views is 400 `validation_error`. Account deletion, a workspace purge and an account claim delete the rows. Web client only: no CLI or MCP surface
 - `GET /api/v1/me/legal-notice`, `POST /api/v1/me/legal-notice/seen` — operator-published in-app notice of privacy policy and terms changes, stored under `platform_settings` key `legal_notice` with per-account dismissal records in `user_legal_notices`. Nothing is ever emailed; when no notice is configured, nothing shows. **Browser session only:** both routes apply the same caller gate as `/me/recent-items` (`404 not_found` for an app principal, `401 unauthorized` with no user, `403 session_required` for any bearer credential, and `409 user_mismatch` when `X-Pad-Expected-User` does not match the session user). `GET` answers `200 {"notice": {...} | null}` with `Cache-Control: private, no-store`; the notice object carries `{version, documents, summary, effective_date, privacy_url, terms_url, privacy_previous_url?, terms_previous_url?, dpa_url?, subprocessors_url?}` and omits `published_at`. A notice is returned only when configured and readable, the caller has no dismissal row for its `version`, and the account was created before `00:00 UTC` on `effective_date` (a zero `created_at` sees it; an account created on or after `00:00 UTC` on `effective_date` never sees it; an account created after `published_at` and before `effective_date` sees it). `POST /api/v1/me/legal-notice/seen` takes `{"version": "..."}` and is exempt from the Cloud verified-email gate so unverified users can dismiss: malformed JSON or an empty version is `400 bad_request`, no configured notice, a non-matching version, or an account the notice is not shown to is `409 notice_superseded` (nothing written), and a match records `(user_id, version, seen_at)` with first-write-wins idempotency and answers `200 {"notice": null}`. Account deletion and an account claim remove the user's rows. A notice found by the web client on a tab resume or its hourly check waits for the next navigation before it opens. Web client only: no CLI or MCP surface
 - `POST /workspaces/{ws}/members/invite` — invite user to workspace. `role` defaults to `editor`; any value other than `owner`, `editor` or `viewer` answers `400 bad_request` ("role must be owner, editor or viewer"), the same answer the member PATCH gives (BUG-3861; it used to be a 500 from the column's CHECK constraint). An invitation records its inviter, so a request with no resolved user is refused (BUG-3544): before the first account exists it answers `409 setup_required` ("This Pad instance must be initialized with pad auth setup"), as sign-in does, and otherwise `401 unauthorized`. It used to answer 500 from the inviter foreign key. A caller restricted to specific collections gets `403 forbidden` (BUG-3634): an invitation carries no scope, and the member it makes sees every collection. The same rule applies to `PATCH /workspaces/{ws}/members/{userID}`: a restricted owner may change the role only of a member whose collection scope lies within its own, and otherwise gets `403` (the target sees every collection) or `404` (a collection the caller cannot see). The scope is checked again under the row lock the write takes: if another owner widened the target in between, the change answers `409 member_scope_changed` (reload and retry)
@@ -886,6 +887,59 @@ endpoint is absent or verification fails, the command still succeeds, omits the
 fingerprint, and reports `Server identity could not be verified` through
 `connection.identity_error` and the table.
 
+### Owner security log
+
+`GET /api/v1/me/security-log?limit=20` returns security events for the signed-in
+account over the last 90 days. The retention sweep removes older events.
+Only a browser session can read this log. Workspace activity is excluded.
+
+The response has `Cache-Control: private, no-store`. Its `events` array is
+ordered by `created_at` and then `id`, both descending. The default page size
+is 20 and the maximum is 50. For the next page, send `next_before` (an RFC 3339
+timestamp) as `before` and `next_before_id` as `before_id`. These values come
+from the last event on the page. Both are `null` on the final page.
+
+Each event has `id`, `action`, `created_at`, `actor_kind` (`self`, `admin`,
+`workspace_owner`, or `system`), and a `details` object, which can be empty.
+The log omits user and workspace IDs, actor names, and email addresses.
+
+**IP principle — acting as the account vs. acting on it.** The owner can see
+the IP address and user agent of someone acting as their account, including
+sign-ins, session changes, and the CLI device requesting a session. Someone
+acting on the account from outside (an administrator, a workspace owner, an
+exposure reporter, or the system) never shares these details with the owner.
+Only events whose user ID matches the caller and whose actor is not `system`
+can include `ip_address`, `user_agent`, or the IP fields in `details` listed
+below. Behind a reverse proxy that `PAD_TRUSTED_PROXIES` does not cover, the
+IP shown is the proxy's.
+
+| Action | Possible fields in `details` |
+| --- | --- |
+| `login` | `2fa` (`verified` for TOTP or `recovery_code` for a recovery code) |
+| `oauth_login` | `provider`, `action`, `new_user` |
+| `account_claimed` | `provider` |
+| `password_changed`, `password_reset`, `totp_enabled`, `totp_disabled`, `oauth_connection_revoked` | None |
+| `password_reset_by_admin` | `method` |
+| `user_disabled`, `user_enabled` | None |
+| `role_changed` | `old_role`, `new_role` |
+| `token_created` | `name` |
+| `token_revoked` | `token_id`, `name`, `prefix`, `via` |
+| `token_rotated` | `token_id`, `name`, `prefix` |
+| `token_updated` | `token_id`, `old_scopes`, `new_scopes`, `old_name`, `name`, `step_up` |
+| `cli_auth.approved`, `cli_auth.denied` | `method`, `requester_ip` |
+| `session_ip_changed` | `old_ip`, `new_ip` |
+| `session_ua_changed` | `session_ip`, `client_ip` |
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_cursor` | Incomplete cursor, invalid timestamp, or use of `offset`. |
+| 401 | `unauthorized` | No signed-in user. |
+| 403 | `session_required` | Bearer credentials, including a PAT or `padsess_` bearer. |
+| 404 | `not_found` | App caller. |
+| 409 | `user_mismatch` | The browser session belongs to a different user than expected. |
+| 500 | `internal_error` | The log could not be read. |
+| 503 | `database_busy` | The database was too busy. |
+
 ### Exposed API key revocation (TASK-3868)
 
 `POST /api/v1/credentials/revoke` lets anyone who finds a leaked `pad_` API key
@@ -1183,8 +1237,8 @@ No CLI command and no MCP action exist for support access.
 | `agent_signup_claimed` | `workspace`, `via`, `kept_agent_access`, `claimer_email_verified`, `paused_playbooks`, `paused_conventions`, `collections_reset` |
 | `agent_signup_expired` | `deleted_user_id`, `workspace_id` |
 | `token_created` | `name`, `workspace_id` |
-| `token_revoked` | `token_id`, `name`, `prefix`, `via` |
-| `token_rotated` | `token_id` |
+| `token_revoked` | `token_id`, `name`, `prefix`, `via`, `target_user_id` |
+| `token_rotated` | `token_id`, `name`, `prefix` |
 | `token_updated` | `token_id`, `old_scopes`, `new_scopes`, `step_up`, `old_name`, `name` |
 | `plan_changed` | `target_user_id`, `old_plan`, `new_plan`, `expires_at`, `source`, `stripe_customer_id`, `action` |
 | `plan_overrides_changed` | `target_user_id`, `old_overrides`, `new_overrides` |

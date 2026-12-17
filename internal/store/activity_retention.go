@@ -100,6 +100,10 @@ func (s *Store) scrubUserActivitiesTxCtx(ctx context.Context, tx *sql.Tx, userID
 		return fmt.Errorf("activities: scrub user rows: %w", err)
 	}
 
+	if _, err := tx.ExecContext(ctx, s.q(`UPDATE activities SET subject_user_id = NULL WHERE subject_user_id = ?`), userID); err != nil {
+		return fmt.Errorf("activities: clear subject: %w", err)
+	}
+
 	email = normalizeUserEmail(email)
 	if email == "" {
 		return nil

@@ -238,7 +238,7 @@ func (s *Server) handleRevokeConnectedApp(w http.ResponseWriter, r *http.Request
 		}
 		metaJSON, _ := json.Marshal(map[string]string{"connection_id": id, "app_install_id": installID})
 		if _, err := s.store.CreateActivity(models.Activity{
-			Action: "oauth_connection_revoked", Actor: "user", Source: "web", UserID: user.ID,
+			Action: models.ActionOAuthConnectionRevoked, Actor: "user", Source: "web", UserID: user.ID,
 			Metadata: string(metaJSON), IPAddress: clientIP(r), UserAgent: requestUserAgent(r),
 		}); err != nil {
 			slog.Warn("connected-apps: audit log write failed", "error", err, "user_id", user.ID, "connection_id", id)
@@ -286,7 +286,7 @@ func (s *Server) handleRevokeConnectedApp(w http.ResponseWriter, r *http.Request
 	}
 	metaJSON, _ := json.Marshal(meta)
 	if _, err := s.store.CreateActivity(models.Activity{
-		Action:    "oauth_connection_revoked",
+		Action:    models.ActionOAuthConnectionRevoked,
 		Actor:     "user",
 		Source:    "web",
 		UserID:    user.ID,

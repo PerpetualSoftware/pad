@@ -67,6 +67,26 @@ func (s *Store) CreateActivity(a models.Activity) (string, error) {
 	return s.createActivityQ(s.db, a)
 }
 
+// securitySubjectIDs returns candidates in priority order. The INSERT resolves
+// each against users so a deleted account leaves the audit row intact.
+func securitySubjectIDs(a models.Activity) (primary, fallback string) {
+	rule, ok := models.SecurityLogSubjects[a.Action]
+	if !ok || a.WorkspaceID != "" {
+		return "", ""
+	}
+	if rule == models.SubjectSelf {
+		return a.UserID, ""
+	}
+	var meta map[string]any
+	if json.Unmarshal([]byte(a.Metadata), &meta) == nil {
+		primary, _ = meta["target_user_id"].(string)
+	}
+	if rule == models.SubjectTargetElseSelf {
+		fallback = a.UserID
+	}
+	return primary, fallback
+}
+
 // createActivityQ is CreateActivity against an executor, so a caller that
 // must commit the activity row together with the row that references it
 // (comments.activity_id, BUG-2716) can run it inside its own transaction.
@@ -77,10 +97,14 @@ func (s *Store) createActivityQ(q execQueryer, a models.Activity) (string, error
 	}
 	ts := now()
 
+	subject, fallback := securitySubjectIDs(a)
 	_, err := q.Exec(s.q(`
-		INSERT INTO activities (id, workspace_id, document_id, action, actor, source, metadata, user_id, ip_address, user_agent, created_at, via_app)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), a.ID, nilIfEmpty(a.WorkspaceID), nilIfEmpty(a.DocumentID), a.Action, a.Actor, a.Source, a.Metadata, nilIfEmpty(a.UserID), nilIfEmpty(a.IPAddress), nilIfEmpty(a.UserAgent), ts, nilIfEmpty(a.ViaApp))
+		INSERT INTO activities (id, workspace_id, document_id, action, actor, source, metadata, user_id, ip_address, user_agent, created_at, via_app, subject_user_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+		        COALESCE((SELECT id FROM users WHERE id = ?), (SELECT id FROM users WHERE id = ?)))
+	`), a.ID, nilIfEmpty(a.WorkspaceID), nilIfEmpty(a.DocumentID), a.Action, a.Actor, a.Source, a.Metadata,
+		nilIfEmpty(a.UserID), nilIfEmpty(a.IPAddress), nilIfEmpty(a.UserAgent), ts, nilIfEmpty(a.ViaApp),
+		nilIfEmpty(subject), nilIfEmpty(fallback))
 	if err != nil {
 		// No id alongside an error (BUG-2779). The id in hand names a row
 		// that was NOT written, and a caller who ignores the error — as one
@@ -768,7 +792,7 @@ func collapseChanges(s string) string {
 // readers include viewers and guests holding a grant, so the member's
 // ip_address and user_agent are NOT selected: the two trailing positions are
 // empty literals, which keeps scanActivitiesWithUser shared. Only the
-// instance-admin audit reads (ListAuditLog, ListUserActivity) select the real
+// instance-admin audit reads and the owner security log select the real
 // columns (BUG-3314). activities_member_cols_test.go fails if any of the three
 // member reads returns either value again.
 const memberActivityCols = `a.id, COALESCE(a.workspace_id, ''), COALESCE(a.document_id, ''), a.action, a.actor, a.source, a.metadata, COALESCE(a.user_id, ''), a.created_at, COALESCE(u.name, ''), '', ''`
@@ -778,6 +802,33 @@ const memberActivityCols = `a.id, COALESCE(a.workspace_id, ''), COALESCE(a.docum
 // recent activity, document/item activity). The platform audit log keeps them.
 const memberExcludedActivityFilter = ` AND a.action NOT IN ('support_access.granted', 'support_access.used', 'support_access.revoked', 'support_access.expired')`
 
+// ListSecurityLog returns account events about this user, newest first.
+// The owner response filters actor details and metadata separately.
+func (s *Store) ListSecurityLog(userID string, p models.ActivityListParams) ([]models.Activity, error) {
+	args := []any{userID}
+	for action := range models.SecurityLogSubjects {
+		args = append(args, action)
+	}
+	query := `
+		SELECT a.id, '', '', a.action, a.actor, a.source, a.metadata, COALESCE(a.user_id, ''),
+		       a.created_at, '', COALESCE(a.ip_address, ''), COALESCE(a.user_agent, '')
+		FROM activities a
+		WHERE a.subject_user_id = ? AND a.workspace_id IS NULL
+		  AND a.action IN (` + placeholders(len(models.SecurityLogSubjects)) + `)`
+	query += activityKeysetClause(p.Before, p.BeforeID, &args)
+	query += " ORDER BY a.created_at DESC, a.id DESC LIMIT ?"
+	if p.Limit <= 0 {
+		p.Limit = 20
+	}
+	args = append(args, min(p.Limit, 100))
+	rows, err := s.db.Query(s.q(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list security log: %w", err)
+	}
+	defer rows.Close()
+	return scanActivitiesWithUser(rows)
+}
+
 // ListUserActivity returns activities originated by the given user, in
 // reverse-chronological order. Powers the Activity tab of the admin user
 // modal (T1554 consumer). Filters to activities where a.user_id = userID —
@@ -785,8 +836,7 @@ const memberExcludedActivityFilter = ` AND a.action NOT IN ('support_access.gran
 //
 // Admin actions targeting this user (e.g. role_changed where this user is
 // the target rather than the actor) live in metadata.target_user_id and
-// are NOT included here; that's a separate "received" sub-feed that would
-// need a JSON predicate. Filed as follow-up when needed.
+// are excluded here. ListSecurityLog reads by subject instead.
 //
 // Pagination is by the (created_at, id) keyset cursor in params.Before /
 // params.BeforeID, like its siblings (BUG-2781); params.Offset is still

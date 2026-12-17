@@ -258,7 +258,7 @@ func TestUpdateUserAPITokenCASAndOwnerScope(t *testing.T) {
 		if err != nil || valid != nil {
 			t.Fatal("edit changed token expiry")
 		}
-		if err := s.DeleteUserAPIToken(tok.ID, u.ID); err != nil {
+		if _, err := s.DeleteUserAPIToken(tok.ID, u.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.UpdateUserAPIToken(tok.ID, u.ID, &name, nil, scopes); !errors.Is(err, sql.ErrNoRows) {

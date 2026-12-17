@@ -183,11 +183,11 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "totp_required", "A 2FA code is required to delete your account")
 			return
 		}
-		verified, answered := s.checkSecondFactor(w, fullUser, "user:"+fullUser.ID, code, "")
+		verification, answered := s.checkSecondFactor(w, fullUser, "user:"+fullUser.ID, code, "")
 		if answered {
 			return
 		}
-		if !verified {
+		if verification == "" {
 			time.Sleep(500 * time.Millisecond)
 			writeError(w, http.StatusUnauthorized, "totp_invalid", "Invalid 2FA code")
 			return

@@ -296,7 +296,7 @@ func TestListAndDeleteAPITokens(t *testing.T) {
 	}
 
 	// Delete one
-	err = s.DeleteUserAPIToken(tokens[0].ID, u.ID)
+	_, err = s.DeleteUserAPIToken(tokens[0].ID, u.ID)
 	if err != nil {
 		t.Fatalf("DeleteUserAPIToken error: %v", err)
 	}

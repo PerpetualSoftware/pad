@@ -178,7 +178,7 @@ func TestMCP_BUG3837_RevokedPATEndsGETAndListen(t *testing.T) {
 			f := newBug3837Fixture(t, 0)
 			done := f.open(t, f.pat.Token, listen)
 			f.assertStaysOpen(t, done, 20)
-			if err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
+			if _, err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
 				t.Fatal(err)
 			}
 			f.assertEnds(t, done, "PAT revoked")
@@ -272,7 +272,7 @@ func TestMCP_BUG3837_LowercaseBearerIsReadLikeAdmission(t *testing.T) {
 		f := newBug3837Fixture(t, 0)
 		done := f.openWithScheme(t, "bearer", f.pat.Token)
 		f.assertStaysOpen(t, done, 20)
-		if err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
+		if _, err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
 			t.Fatal(err)
 		}
 		f.assertEnds(t, done, "PAT revoked")
@@ -420,7 +420,7 @@ func TestMCP_BUG3837_ToolCallIsNotTicked(t *testing.T) {
 	if held := f.srv.admission().heldTotal(); held != 0 {
 		t.Fatalf("instrument: a tool call took a stream slot (%d)", held)
 	}
-	if err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
+	if _, err := f.srv.store.DeleteAPITokenScoped(f.pat.ID, f.pat.WorkspaceID); err != nil {
 		t.Fatal(err)
 	}
 	f.assertStaysOpen(t, done, 20)

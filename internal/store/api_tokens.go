@@ -272,45 +272,32 @@ func (s *Store) ListUserAPITokens(userID string) ([]models.APIToken, error) {
 // belongs to the given workspace. Prevents cross-workspace revocation (TASK-266):
 // an owner of one workspace must not be able to revoke another workspace's token
 // by ID. Returns sql.ErrNoRows when no token matches both id and workspace.
-func (s *Store) DeleteAPITokenScoped(id, workspaceID string) error {
-	result, err := s.db.Exec(s.q("DELETE FROM api_tokens WHERE id = ? AND workspace_id = ?"), id, workspaceID)
-	if err != nil {
-		return fmt.Errorf("delete api token: %w", err)
-	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+func (s *Store) DeleteAPITokenScoped(id, workspaceID string) (*models.APIToken, error) {
+	return s.deleteAPIToken("id = ? AND workspace_id = ?", id, workspaceID)
 }
 
 // DeleteUserAPIToken removes an API token by ID, verifying it belongs to the user.
-func (s *Store) DeleteUserAPIToken(id, userID string) error {
-	result, err := s.db.Exec(s.q("DELETE FROM api_tokens WHERE id = ? AND user_id = ?"), id, userID)
-	if err != nil {
-		return fmt.Errorf("delete user api token: %w", err)
-	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+func (s *Store) DeleteUserAPIToken(id, userID string) (*models.APIToken, error) {
+	return s.deleteAPIToken("id = ? AND user_id = ?", id, userID)
 }
 
 // DeleteUserAPITokenInWorkspace removes a user's API token by ID only when it
 // is pinned to workspaceID (BUG-3982): the revoke a workspace-pinned token may
 // do. Returns sql.ErrNoRows when no token matches all three, so a token of the
 // user's pinned elsewhere or unpinned reads exactly like a missing one.
-func (s *Store) DeleteUserAPITokenInWorkspace(id, userID, workspaceID string) error {
-	result, err := s.db.Exec(s.q("DELETE FROM api_tokens WHERE id = ? AND user_id = ? AND workspace_id = ?"), id, userID, workspaceID)
-	if err != nil {
-		return fmt.Errorf("delete user api token in workspace: %w", err)
+func (s *Store) DeleteUserAPITokenInWorkspace(id, userID, workspaceID string) (*models.APIToken, error) {
+	return s.deleteAPIToken("id = ? AND user_id = ? AND workspace_id = ?", id, userID, workspaceID)
+}
+
+func (s *Store) deleteAPIToken(where string, args ...any) (*models.APIToken, error) {
+	var token models.APIToken
+	var userID sql.NullString // Legacy workspace tokens have no owner.
+	query := "DELETE FROM api_tokens WHERE " + where + " RETURNING id, user_id, name, prefix"
+	if err := s.db.QueryRow(s.q(query), args...).Scan(&token.ID, &userID, &token.Name, &token.Prefix); err != nil {
+		return nil, err
 	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	token.UserID = userID.String
+	return &token, nil
 }
 
 // ValidateToken hashes the provided plaintext token, looks it up in the
