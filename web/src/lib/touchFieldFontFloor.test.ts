@@ -25,8 +25,16 @@ it('leaves pinch zoom available', () => {
 	expect(viewport![0]).not.toMatch(/maximum-scale|user-scalable/i);
 });
 
+// The scan reads only the markup and the <style> block, so script bodies are
+// blanked before parsing, which was most of the cost. Every character but a
+// newline becomes a space, so offsets into the source still hold.
+function withoutScripts(source: string) {
+	return source.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g,
+		(_, open: string, body: string, close: string) => open + body.replace(/[^\n]/g, ' ') + close);
+}
+
 function scan(source: string) {
-	const { fragment, css } = parse(source, { modern: true });
+	const { fragment, css } = parse(withoutScripts(source), { modern: true });
 	const fields: { tag: string; classes: string[]; attributes: Map<string, string> }[] = [];
 	const issues: string[] = [];
 
@@ -129,12 +137,19 @@ it('allows declared larger fields, unrelated controls and print styles', () => {
 	`)).toEqual({ count: 1, issues: [] });
 });
 
+// scan() finds nothing in a component without one of these: every field it
+// counts and every selector it flags needs one of them in the source. Parsing
+// is the cost, so a file without any is skipped unparsed (BUG-5199).
+const fieldMarkers = /<(?:input|textarea|select)\b|contenteditable|ProseMirror/;
+
 it('checks field styles in the components that load app.css', () => {
 	let count = 0;
 	const issues: string[] = [];
 	for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
 		if (!file.endsWith('.svelte') || file.startsWith('mcp-app' + sep)) continue;
-		const result = scan(readFileSync(join(src, file), 'utf8'));
+		const source = readFileSync(join(src, file), 'utf8');
+		if (!fieldMarkers.test(source)) continue;
+		const result = scan(source);
 		count += result.count;
 		issues.push(...result.issues.map(issue => `${file} ${issue}`));
 	}
