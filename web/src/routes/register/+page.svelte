@@ -7,6 +7,7 @@
 	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
 	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
 	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
 	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
 	import AuthIntentBanner from '$lib/components/auth/AuthIntentBanner.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -69,6 +70,7 @@
 	// drives the "Last used" pill on whichever SSO button matches. Same
 	// behavior as /login for cross-page consistency.
 	let lastMethod = $state<AuthMethod | null>(null);
+	const showClaude = $derived(claudeButtonVisible(authStore.session?.claude_signin, page.url.searchParams));
 
 	// Validated redirect target. /register supports `?redirect=` for the
 	// register-during-OAuth flow: agent clients send unauth users to
@@ -296,6 +298,7 @@
 			<!-- TASK-3595: the one-click options come first; email signup is the
 			     alternative below them. Renders nothing off cloud. -->
 			<AuthOAuthButtons
+				{showClaude}
 				cloudMode={authStore.cloudMode}
 				{redirectTarget}
 				{lastMethod}

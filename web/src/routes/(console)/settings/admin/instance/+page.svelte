@@ -8,7 +8,7 @@
 		adminStore,
 		type LimitTiers
 	} from '$lib/stores/admin.svelte';
-	import { api } from '$lib/api/client';
+	import { api, type PlatformSettings } from '$lib/api/client';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import type {
 		AdminLegalNotice, AppsSettings, DecisionSettings, DecisionSettingsInput, LegalNotice, MCPSettings
@@ -29,8 +29,8 @@
 		'automated_backups'
 	] as const;
 
-	// Email settings
-	let platformSettings = $state<Record<string, string>>({});
+	// Platform settings
+	let platformSettings = $state<PlatformSettings>({});
 	// GET /admin/settings returns the Maileroo key masked (abcd...wxyz / ****).
 	// Track whether the admin actually re-typed it so we never persist the mask
 	// back over the real stored key (BUG-1890).
@@ -325,7 +325,11 @@
 		savingIntegrations = true;
 		integrationsStatus = 'idle';
 		try {
-			await adminPatch('/admin/settings', { webmcp_enabled: platformSettings.webmcp_enabled ?? 'false' });
+			const payload: PlatformSettings = { webmcp_enabled: platformSettings.webmcp_enabled ?? 'false' };
+			if (adminStore.stats?.cloud_mode) {
+				payload.claude_signin = platformSettings.claude_signin ?? 'off';
+			}
+			await adminPatch('/admin/settings', payload);
 			integrationsStatus = 'saved';
 		} catch {
 			integrationsStatus = 'error';
@@ -896,6 +900,18 @@
 					/>
 					<span>Enable WebMCP (browser AI agent tools)</span>
 				</label>
+
+				{#if adminStore.stats?.cloud_mode}
+					<div class="email-field">
+						<label for="claude-signin">Sign in with Claude</label>
+						<select id="claude-signin" bind:value={platformSettings.claude_signin} aria-describedby="claude-signin-hint">
+							<option value="off">Off</option>
+							<option value="preview">Preview</option>
+							<option value="on">On</option>
+						</select>
+						<span class="save-msg" id="claude-signin-hint">Preview shows the button only on pages opened with ?preview=claude.</span>
+					</div>
+				{/if}
 
 				<div class="edit-actions">
 					<button class="btn primary" disabled={savingIntegrations} onclick={saveIntegrations}>

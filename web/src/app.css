@@ -179,11 +179,11 @@ html, body {
 	-webkit-font-smoothing: antialiased;
 }
 
-a {
+a:where(:not(.claude-button)) {
 	color: var(--accent-blue);
 	text-decoration: none;
 }
-a:hover {
+a:where(:not(.claude-button)):hover {
 	text-decoration: underline;
 }
 

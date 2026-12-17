@@ -1,12 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { api, PadApiError, type PendingLinkResult, type PendingLinkState } from '$lib/api/client';
+	import { api, PadApiError, type ClaudeSignInMode, type PendingLinkResult, type PendingLinkState } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
 	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
 	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
+	import ClaudeButton from '$lib/components/auth/ClaudeButton.svelte';
 	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
 	import AuthIntentBanner from '$lib/components/auth/AuthIntentBanner.svelte';
 	import {
@@ -28,6 +30,7 @@
 	let loading = $state(false);
 
 	let cloudMode = $state(false);
+	let claudeMode = $state<ClaudeSignInMode>();
 	let step = $state<'credentials' | '2fa'>('credentials');
 	let challengeToken = $state('');
 	let totpCode = $state('');
@@ -56,6 +59,7 @@
 	// drives a soft "you used X last time" banner and a visual lift on the
 	// matching CTA. Never blocks any flow; first-time visitors see no banner.
 	let lastMethod = $state<AuthMethod | null>(null);
+	const showClaude = $derived(claudeButtonVisible(claudeMode, page.url.searchParams));
 
 	// Validation + query-string helpers live in $lib/auth/redirect so /register
 	// can share them. `redirectTarget` is the validated target (or '/'
@@ -80,7 +84,7 @@
 			case 'oauth_provider_not_linked':
 				oauthBanner = {
 					kind: 'not_linked',
-					provider: provider === 'github' || provider === 'google' ? provider : null
+					provider: provider === 'github' || provider === 'google' || provider === 'claude' ? provider : null
 				};
 				break;
 			case 'oauth_failed':
@@ -88,6 +92,13 @@
 					kind: 'generic',
 					tone: 'error',
 					message: "We couldn't finish the sign-in. Please try again."
+				};
+				break;
+			case 'unverified_email':
+				oauthBanner = {
+					kind: 'generic',
+					tone: 'error',
+					message: "Your Claude account's email address isn't verified, so it can't be used to sign in to Pad. Sign in another way."
 				};
 				break;
 			case 'no_email':
@@ -173,12 +184,15 @@
 		if (provider === 'github') return 'GitHub';
 		if (provider === 'google') return 'Google';
 		if (provider === 'apple') return 'Apple';
+		if (provider === 'claude') return 'Claude';
 		return 'your sign-in provider';
 	}
 
 	// The providers the page can send the user through to finish the link.
 	const pendingLinkProviders = $derived([
-		...new Set((pendingLink?.providers ?? []).filter((p): p is 'github' | 'google' => p === 'github' || p === 'google'))
+		...new Set((pendingLink?.providers ?? []).filter(
+			(p) => p === 'github' || p === 'google' || (p === 'claude' && showClaude)
+		))
 	]);
 
 	// Consent rides with the sign-in only when a link is on offer; absent, the
@@ -232,6 +246,7 @@
 		try {
 			const session = await api.auth.session();
 			cloudMode = session.cloud_mode ?? false;
+			claudeMode = session.claude_signin;
 			accountDisabled = session.account_disabled === true;
 			if (session.setup_required) {
 				setupRequired = true;
@@ -409,9 +424,13 @@
 				{#if pendingLinkProviders.length > 0 && step !== '2fa'}
 					<div class="oauth-banner-actions">
 						{#each pendingLinkProviders as p (p)}
-							<a href="/auth/{p}?pending_link=1{oauthRedirectAmpQuery}" data-sveltekit-reload class="oauth-banner-btn">
-								Sign in with {providerLabel(p)}
-							</a>
+							{#if p === 'claude'}
+								<ClaudeButton href="/auth/claude?pending_link=1{oauthRedirectAmpQuery}" onclick={() => handleOAuthClick('claude')} />
+							{:else}
+								<a href="/auth/{p}?pending_link=1{oauthRedirectAmpQuery}" data-sveltekit-reload class="oauth-banner-btn">
+									Sign in with {providerLabel(p)}
+								</a>
+							{/if}
 						{/each}
 					</div>
 				{/if}
@@ -422,12 +441,10 @@
 			<div class="last-used-banner" role="status" aria-live="polite">
 				<span class="last-used-emoji" aria-hidden="true">👋</span>
 				<span class="last-used-text">
-					{#if lastMethod === 'github'}
-						Last time, you used <strong>GitHub</strong> to sign in.
-					{:else if lastMethod === 'google'}
-						Last time, you used <strong>Google</strong> to sign in.
-					{:else}
+					{#if lastMethod === 'password'}
 						Last time, you signed in with your <strong>password</strong>.
+					{:else}
+						Last time, you used <strong>{providerLabel(lastMethod)}</strong> to sign in.
 					{/if}
 				</span>
 			</div>
@@ -530,6 +547,7 @@
 			</form>
 
 			<AuthOAuthButtons
+				{showClaude}
 				{cloudMode}
 				{redirectTarget}
 				{lastMethod}

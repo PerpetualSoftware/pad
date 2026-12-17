@@ -1,8 +1,6 @@
 <script lang="ts">
-	// Cloud-mode SSO buttons (Continue with GitHub / Continue with Google),
-	// shared between /login and /register so both pages offer the same
-	// one-click sign-in/sign-up affordance and pass `redirect=` through
-	// identically.
+	// Login, registration, and invitation pages share the same cloud
+	// sign-in buttons and pass the same redirect query to each provider.
 	//
 	// Self-hosted (cloudMode === false) renders nothing — pad-cloud owns the
 	// OAuth provider integrations. Same gate-on-cloudMode pattern as the
@@ -13,17 +11,20 @@
 	// without needing an extra spacer wrapper. `divider="below"` is for a
 	// page that puts the buttons FIRST (/register, TASK-3595).
 
+	import ClaudeButton from './ClaudeButton.svelte';
 	import type { AuthMethod } from '$lib/auth/lastMethod';
 	import { redirectQueryFragment } from '$lib/auth/redirect';
 
 	let {
 		cloudMode = false,
+		showClaude = false,
 		redirectTarget,
 		lastMethod = null,
 		onProviderClick,
 		divider = 'above'
 	}: {
 		cloudMode?: boolean;
+		showClaude?: boolean;
 		/** Already-validated redirect target (use validateRedirect from $lib/auth/redirect). */
 		redirectTarget: string;
 		lastMethod?: AuthMethod | null;
@@ -86,6 +87,9 @@
 				<span class="last-used-pill">Last used</span>
 			{/if}
 		</a>
+		{#if showClaude}
+			<ClaudeButton href="/auth/claude{oauthRedirectQuery}" onclick={() => onProviderClick('claude')} />
+		{/if}
 	</div>
 	{#if divider === 'below'}
 		<div class="oauth-divider">
