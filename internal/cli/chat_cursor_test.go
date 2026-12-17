@@ -161,3 +161,26 @@ func TestPruneSessionsRemovesChatCursor(t *testing.T) {
 		t.Fatalf("a live session's cursor must stay: %v", err)
 	}
 }
+
+func TestPruneSessionsRemovesActivityStamp(t *testing.T) {
+	dir := registryEnv(t)
+	dead := exitedProcessPID(t)
+	writeV2Record(t, dir, SessionRegistration{SessionOwner: SessionOwner{PID: dead, PIDSource: "CLAUDE_PID"}, Agent: "gone", WorkerID: cursorWorkerA, Cwd: "/b", RegisteredAt: "2026-08-01T00:00:00Z"})
+	writeV2Record(t, dir, SessionRegistration{SessionOwner: SessionOwner{PID: os.Getpid(), PIDSource: "CLAUDE_PID"}, Agent: "live", WorkerID: cursorWorkerB, Cwd: "/a", RegisteredAt: "2026-08-01T00:00:00Z"})
+	for _, w := range []string{cursorWorkerA, cursorWorkerB} {
+		if !ClaimActivityHeartbeat(w) {
+			t.Fatalf("first heartbeat for %s must create its stamp", w)
+		}
+	}
+	rep, err := PruneSessions(0, time.Now())
+	if err != nil || rep.DeadRemoved != 1 {
+		t.Fatalf("prune: %+v %v", rep, err)
+	}
+	sessions, _ := SessionsDir()
+	if _, err := os.Stat(filepath.Join(sessions, "activity-"+cursorWorkerA+".stamp")); !os.IsNotExist(err) {
+		t.Fatalf("a dead session's activity stamp must go with its record: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sessions, "activity-"+cursorWorkerB+".stamp")); err != nil {
+		t.Fatalf("a live session's activity stamp must stay: %v", err)
+	}
+}

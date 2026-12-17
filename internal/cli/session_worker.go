@@ -61,6 +61,23 @@ func ClaimActivityHeartbeat(worker string) bool {
 	return err == nil && now.Sub(info.ModTime()) >= time.Minute && os.Chtimes(path, now, now) == nil
 }
 
+// RemoveActivityStamp deletes a worker's heartbeat stamp. A missing stamp is
+// not an error.
+func RemoveActivityStamp(worker string) error {
+	if !models.ValidWorkerID(worker) {
+		return nil
+	}
+	dir, err := SessionsDir()
+	if err != nil {
+		return err
+	}
+	err = os.Remove(filepath.Join(dir, "activity-"+worker+".stamp"))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // MintWorkerID returns a fresh worker id: "wk_" + 128 random bits in hex.
 func MintWorkerID() (string, error) {
 	var b [16]byte

@@ -571,6 +571,8 @@ func pruneLocked(olderThan time.Duration, now time.Time) (PruneReport, error) {
 		// prune. The directory lock is already held here.
 		if worker != "" {
 			_ = RemoveChatCursor(worker)
+			// Its heartbeat stamp too, so stamps do not pile up one per session.
+			_ = RemoveActivityStamp(worker)
 		}
 		// The session's chat-seen log goes with its record (TASK-4071).
 		// Best effort: a log left behind is display state, not a reason to
