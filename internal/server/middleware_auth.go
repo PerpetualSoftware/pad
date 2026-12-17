@@ -446,6 +446,7 @@ func isPublicAPIPath(path string) bool {
 		// Exposed-key revocation (TASK-3868): the posted key is the only
 		// authority, and its route is mounted ahead of this stack.
 		path == "/api/v1/credentials/revoke" ||
+		path == githubScanPath ||
 		// Calendar feeds authenticate with the secret in their own path,
 		// and their route is mounted ahead of this stack.
 		strings.HasPrefix(path, "/api/v1/feeds/ics/")

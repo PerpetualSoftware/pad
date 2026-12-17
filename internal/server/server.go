@@ -777,6 +777,9 @@ type Server struct {
 	// tests set a shorter one before serving.
 	credentialRevokeFloor time.Duration
 
+	githubScanKeys githubScanKeyCache
+	githubScanHTTP *http.Client
+
 	// In-app tutorials (TASK-3452): the catalog and posters fetched from
 	// getpad.dev on Pad Cloud, and the client tests swap in.
 	tutorials     tutorialsCache
@@ -1916,6 +1919,8 @@ func (s *Server) setupRouter() {
 	// reads no credential of the caller's. The handler caps its own body
 	// and charges its own limiters (CredentialRevokeAddr, CredentialRevokeKeys).
 	r.Post("/api/v1/credentials/revoke", s.handleCredentialRevoke)
+	// GitHub authenticates the raw body with a signature, independently of Pad credentials.
+	r.Post(githubScanPath, s.handleGitHubSecretScanning)
 
 	// Public feed URLs authenticate with their path credential alone.
 	r.Group(func(r chi.Router) {

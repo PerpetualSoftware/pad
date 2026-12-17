@@ -991,6 +991,42 @@ the row's admin-only audit columns.
 Limits are per instance. Per-address limits rely on `PAD_TRUSTED_PROXIES` being
 set correctly behind a proxy.
 
+#### GitHub secret scanning (TASK-5093)
+
+`POST /api/v1/credentials/revoke/github` accepts signed GitHub alerts on Pad
+Cloud only. Self-hosted instances return `404 not_found`. A key minted on a
+self-hosted instance is a no-op on Cloud. Its owner can revoke it through
+`POST /api/v1/credentials/revoke` on the instance that issued it.
+
+GitHub sends a JSON array of alerts with `token`, `type`, `url` (possibly
+empty), and `source`. The raw body is capped at 1 MiB. Pad verifies the
+signature before decoding the array or looking up a token.
+
+- `Github-Public-Key-Identifier` selects a key from
+  `https://api.github.com/meta/public_keys/secret_scanning`.
+- `Github-Public-Key-Signature` contains a base64-encoded ASN.1 DER ECDSA
+  P-256 signature over the SHA-256 digest of the exact request bytes.
+
+Pad ignores unknown fields and tokens that do not match `^pad_[0-9a-f]{64}$`
+exactly. A duplicate token counts once, with the first alert's URL. Live keys
+are deleted as above. The activity row records `via: "github_secret_scanning"`.
+The owner's email can include the location as plain text for HTTPS URLs on
+`github.com` or `gist.github.com` up to 2,048 characters long.
+
+There is no response time floor. The response carries no feedback labels.
+GitHub feedback is handled separately by email. Pad does not assume GitHub
+will retry. The pre-body limit can reject a genuine batch, so each 429 logs
+a warning with a count and no request content.
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 200 | — | Accepted. The JSON body is `{}`, including when no keys were revoked. |
+| 400 | `invalid_body` | Body unreadable, over 1 MiB, or invalid as a JSON array of alerts. |
+| 401 | `invalid_signature` | Missing or invalid signature headers, unknown key, or signature mismatch. |
+| 429 | `rate_limited` | 60 requests per minute per address per instance, burst 60, charged before reading the body. `Retry-After` is set. |
+| 500 | `internal_error` | A store operation failed. |
+| 503 | `signature_keys_unavailable` | No usable signing keys after a failed fetch. `Retry-After: 120`. |
+
 ### Reopen the last schedule resolution (TASK-4539)
 
 `POST /api/v1/workspaces/{ws}/items/{ref}/commitment/reopen` accepts the strict

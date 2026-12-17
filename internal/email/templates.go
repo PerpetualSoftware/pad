@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -391,11 +393,29 @@ func (s *Sender) SendStepUpCode(ctx context.Context, to, code string) error {
 	return s.Send(ctx, to, "", "Verify your API key access change", buildHTMLShell(body, note, cloud), buildPlainShell(fmt.Sprintf("Your verification code is: %s\n\nThis code expires in 10 minutes and can be used once.", code), note, cloud))
 }
 
-// SendAPIKeyRevoked tells a key's owner that the key was revoked because
-// someone reported it as exposed (TASK-3868). It names the key by its name and
-// prefix only: the caller never has the secret to pass, and the reporter is
-// not named.
-func (s *Sender) SendAPIKeyRevoked(ctx context.Context, to, name, keyName, keyPrefix string, at time.Time) error {
+// APIKeyRevokedSource describes where an exposed key was reported.
+type APIKeyRevokedSource struct {
+	GitHub   bool
+	FoundURL string
+}
+
+var padKeyInURL = regexp.MustCompile(`pad_[0-9a-f]{64}`)
+
+func (source APIKeyRevokedSource) location() string {
+	raw := source.FoundURL
+	if !source.GitHub || raw == "" || len(raw) > 2048 || padKeyInURL.MatchString(raw) {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || (u.Host != "github.com" && u.Host != "gist.github.com") {
+		return ""
+	}
+	return "Found at: " + raw
+}
+
+// SendAPIKeyRevoked names the key by name and prefix only. Omitting the
+// source preserves the original exposure report notice.
+func (s *Sender) SendAPIKeyRevoked(ctx context.Context, to, name, keyName, keyPrefix string, at time.Time, sources ...APIKeyRevokedSource) error {
 	subject := "A Pad API key was revoked"
 	cloudMode := s.CloudMode()
 
@@ -404,13 +424,26 @@ func (s *Sender) SendAPIKeyRevoked(ctx context.Context, to, name, keyName, keyPr
 	if name != "" {
 		greeting = "Hi " + name + ","
 	}
-	intro := fmt.Sprintf("your Pad API key \"%s\" (%s…) was revoked on %s because it was reported as exposed. It no longer works.",
-		keyName, keyPrefix, when)
+	var source APIKeyRevokedSource
+	if len(sources) > 0 {
+		source = sources[0]
+	}
+	reason := "it was reported as exposed"
+	if source.GitHub {
+		reason = "GitHub secret scanning found it in a public location"
+	}
+	intro := fmt.Sprintf("your Pad API key \"%s\" (%s…) was revoked on %s because %s. It no longer works.",
+		keyName, keyPrefix, when, reason)
 	advice := "Create a new key to replace it wherever it was used, and remove the leaked copy from where it was found, such as a repository, log or paste."
 
-	bodyHTML := `  <p style="font-size: 16px; line-height: 1.5;">` + html.EscapeString(greeting+" "+intro) + "</p>\n" +
-		`  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(advice) + "</p>\n"
-	bodyPlain := greeting + " " + intro + "\n\n" + advice
+	bodyHTML := `  <p style="font-size: 16px; line-height: 1.5;">` + html.EscapeString(greeting+" "+intro) + "</p>\n"
+	bodyPlain := greeting + " " + intro
+	if location := source.location(); location != "" {
+		bodyHTML += `  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(location) + "</p>\n"
+		bodyPlain += "\n\n" + location
+	}
+	bodyHTML += `  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(advice) + "</p>\n"
+	bodyPlain += "\n\n" + advice
 
 	footer := "You received this because an API key on your Pad account was revoked."
 	htmlBody := buildHTMLShell(bodyHTML, footer, cloudMode)

@@ -488,6 +488,8 @@ type RateLimiters struct {
 	// key is 256 random bits, so this and CredentialRevokeKeys bound load and
 	// owner mail, not guessing.
 	CredentialRevokeAddr *ipRateLimiter
+	// GitHubScanAddr limits signed reports before reading the request body.
+	GitHubScanAddr *ipRateLimiter
 	// CredentialRevokeKeys caps the keys one address may report: 100 an hour,
 	// burst 100, charged for the whole batch (its distinct keys) once it has
 	// validated and before any key is looked up. A refused batch revokes
@@ -727,6 +729,10 @@ func NewRateLimiters() *RateLimiters {
 			Rate:  rate.Limit(0.1),
 			Burst: 30,
 		}),
+		GitHubScanAddr: newIPRateLimiter(rateLimitConfig{
+			Rate:  rate.Limit(1), // 60 per minute
+			Burst: 60,
+		}),
 		CredentialRevokeAddr: newIPRateLimiter(rateLimitConfig{
 			Rate:  rate.Limit(10.0 / 60.0),
 			Burst: 10,
@@ -790,6 +796,7 @@ func (rls *RateLimiters) Stop() {
 		rls.AppRedeemInstall,
 		rls.WebViewSession,
 		rls.CredentialRevokeAddr,
+		rls.GitHubScanAddr,
 		rls.CredentialRevokeKeys,
 	} {
 		rl.Stop() // nil-safe via the receiver guard in (*ipRateLimiter).Stop
