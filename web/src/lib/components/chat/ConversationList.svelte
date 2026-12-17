@@ -129,7 +129,6 @@
 		flex-shrink: 0;
 		font-size: 12px;
 		color: var(--text-secondary);
-		white-space: nowrap;
 	}
 	.preview {
 		color: var(--text-secondary);

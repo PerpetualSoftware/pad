@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import PresenceDot from './PresenceDot.svelte';
+import source from './PresenceDot.svelte?raw';
 import type { AgentPresence } from '$lib/chat/presence';
 
 const active = { state: 'active', at: '2026-01-01T00:00:00Z', count: 1 } as const;
@@ -55,6 +56,13 @@ describe('PresenceDot', () => {
 			'Last prompt or tool call this session reported to Pad. It does not mean the agent has read or is acting on your message.'
 		);
 		expect(container.textContent).not.toMatch(/typing|working on|reading|thinking|streaming|May be working/i);
+	});
+
+	it('allows the latest activity time to wrap on narrow rows', () => {
+		// jsdom does not lay out text, so check the scoped rule directly.
+		const label = source.match(/\.presence-label\s*\{([^}]*)\}/)?.[1];
+		expect(label).toMatch(/white-space:\s*normal/);
+		expect(label).not.toMatch(/nowrap|ellipsis|overflow:\s*hidden/);
 	});
 
 	it('refreshes elapsed seconds every ten seconds and switches to minutes and hours', async () => {

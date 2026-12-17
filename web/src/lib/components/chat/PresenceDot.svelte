@@ -66,9 +66,7 @@
 	.presence-label {
 		color: var(--text-secondary);
 		font-size: 0.8rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		white-space: normal;
 	}
 	.presence-dot {
 		display: inline-block;
