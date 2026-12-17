@@ -22,6 +22,7 @@
 	import Modal from '$lib/components/common/Modal.svelte';
 	import NotificationSettings from '$lib/components/settings/NotificationSettings.svelte';
 	import CalendarFeedsSettings from '$lib/components/settings/CalendarFeedsSettings.svelte';
+	import SecurityLogSettings from '$lib/components/settings/SecurityLogSettings.svelte';
 	import ChatEnterSendsToggle from '$lib/components/settings/ChatEnterSendsToggle.svelte';
 	import CharacterShortcutsToggle from '$lib/components/common/CharacterShortcutsToggle.svelte';
 	import type { User, APIToken, APITokenWithSecret, TOTPSetupResponse, StepUpStatus } from '$lib/types';
@@ -1614,6 +1615,17 @@
 					</div>
 				{:else}
 					<p class="empty-text">No API tokens yet.</p>
+				{/if}
+			</div>
+		</section>
+
+		<section class="card" id="security-log">
+			<h2 class="card-title">Security log</h2>
+			<div class="card-body">
+				{#if authStore.authenticated}
+					{#key authStore.identityEpoch}
+						<SecurityLogSettings />
+					{/key}
 				{/if}
 			</div>
 		</section>

@@ -561,6 +561,22 @@ export interface WorkspaceGroupsResponse {
 	groups: WorkspaceGroup[];
 }
 
+export interface SecurityEvent {
+	id: string;
+	action: string;
+	created_at: string;
+	actor_kind: 'self' | 'admin' | 'workspace_owner' | 'system';
+	details: Record<string, unknown>;
+	ip_address?: string;
+	user_agent?: string;
+}
+
+export interface SecurityLogPage {
+	events: SecurityEvent[];
+	next_before: string | null;
+	next_before_id: string | null;
+}
+
 export type CalendarFeedLayer = 'mine' | 'agent';
 
 export interface CalendarFeed {
