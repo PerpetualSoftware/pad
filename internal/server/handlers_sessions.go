@@ -24,7 +24,14 @@ type sessionsResponse struct {
 // sessionResponse adds current activity without persisting it in session JSON.
 type sessionResponse struct {
 	LiveSession
-	State string `json:"state"`
+	State    string                   `json:"state"`
+	Activity *sessionActivityResponse `json:"activity,omitempty"`
+}
+
+type sessionActivityResponse struct {
+	State         string    `json:"state"`
+	At            time.Time `json:"at"`
+	WindowSeconds int       `json:"window_seconds"`
 }
 
 // handleListSessions returns the caller's OWN live event-stream
@@ -107,7 +114,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	for _, sess := range sessions {
 		workers = append(workers, sess.WorkerID)
 	}
-	busy, err := s.sessionPresence.BusyWorkers(user.ID, workers)
+	records, err := s.sessionPresence.WorkerActivity(user.ID, workers)
 	if err != nil {
 		slog.Warn("sessions: activity read failed", "error", err, "user_id", user.ID)
 	}
@@ -117,11 +124,23 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		if sess.Armed {
 			state = "online"
 		}
-		if sess.WorkerID != "" && busy[sess.WorkerID] {
+		record := records[sess.WorkerID]
+		if record.Busy {
 			state = "busy"
 		}
 		sess.WorkerID = models.ShortWorkerID(sess.WorkerID)
-		rows = append(rows, sessionResponse{LiveSession: sess, State: state})
+		row := sessionResponse{LiveSession: sess, State: state}
+		if record.Lease == "short" {
+			activityState := "idle"
+			if record.Busy {
+				activityState = "busy"
+			}
+			row.Activity = &sessionActivityResponse{
+				State: activityState, At: record.At,
+				WindowSeconds: int(activityTTL(record.Lease) / time.Second),
+			}
+		}
+		rows = append(rows, row)
 	}
 	writeJSON(w, http.StatusOK, sessionsResponse{Sessions: rows, Count: len(rows)})
 }
@@ -146,6 +165,7 @@ func (s *Server) handleSessionActivity(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		State string          `json:"state"`
 		At    json.RawMessage `json:"at"`
+		Lease json.RawMessage `json:"lease"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, http.StatusBadRequest, "validation_error", "Invalid activity body")
@@ -153,6 +173,11 @@ func (s *Server) handleSessionActivity(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.State != "busy" && body.State != "idle" {
 		writeError(w, http.StatusBadRequest, "validation_error", "state must be busy or idle")
+		return
+	}
+	var lease string
+	if len(body.Lease) > 0 && (json.Unmarshal(body.Lease, &lease) != nil || lease != "short") {
+		writeError(w, http.StatusBadRequest, "validation_error", "lease must be short")
 		return
 	}
 	var clientAt *time.Time
@@ -169,7 +194,7 @@ func (s *Server) handleSessionActivity(w http.ResponseWriter, r *http.Request) {
 		}
 		clientAt = &parsed
 	}
-	if err := s.sessionPresence.SetActivity(user.ID, worker, body.State == "busy", time.Now().UTC(), clientAt); err != nil {
+	if err := s.sessionPresence.SetActivity(user.ID, worker, body.State == "busy", time.Now().UTC(), clientAt, lease); err != nil {
 		slog.Warn("sessions: activity write failed", "error", err, "user_id", user.ID)
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Session presence is not available")
 		return

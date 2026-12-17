@@ -653,7 +653,7 @@ describe('target and delivery wording (DOC-4316 sections 5 and 7)', () => {
 		expect(container.querySelector('.presence-note')!.textContent).toBe('Session status unavailable.');
 	});
 
-	it.each([['online'], ['busy_uncertain']])('has no warning for a %s agent', (presence) => {
+	it.each([['online'], [{ state: 'active', at: '2026-01-01T00:00:00Z', count: 1 }]])('has no warning for a %s agent', (presence) => {
 		const { container } = mount({ agentKey: 'a', presence });
 		expect(container.querySelector('.presence-note')!.textContent).toBe('');
 	});

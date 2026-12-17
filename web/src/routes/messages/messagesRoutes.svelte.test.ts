@@ -910,17 +910,37 @@ describe('/messages/[n] thread (TASK-4044 PR 3a)', () => {
 		expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(false);
 	});
 
-	// U19: busy is never certain. It reads "May be working" only for an ARMED session
-	// (an unarmed busy one cannot receive), and never as Live.
-	it('a busy armed agent reads "May be working", never "Live"', async () => {
+	it.each([
+		[0, 'Live · armed', ''],
+		[1, 'Active 40s ago · armed', ' · session active 40s ago'],
+		[2, '2 sessions active · latest 40s ago', ' · 2 sessions active · latest 40s ago']
+	] as const)('shows header and receipt activity for %i active sessions', async (count, label, suffix) => {
+		h.coarse = true;
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-10-26T12:00:40Z'));
 		page.params = { n: '3' };
-		h.sessions.mockResolvedValue({
-			sessions: [{ id: 's', agent: 'agent-3', state: 'busy', armed: true, connected_at: '' }],
-			count: 1
-		});
+		const at = '2026-10-26T12:00:00Z';
+		const earlier = '2026-10-26T11:59:30Z';
+		const session = { agent: 'agent-3', state: 'busy', armed: true, connected_at: earlier };
+		const activity = { state: 'busy', at, window_seconds: 300 };
+		const sessions = [{ ...session, id: 's', activity: count ? activity : undefined }];
+		if (count === 2) sessions.push({ ...session, id: 's2', activity: { ...activity, at: earlier } });
+		h.sessions.mockResolvedValue({ sessions, count: sessions.length });
+		const own = { mine: true, author_is_human: true, author_agent_key: '', received: { at, sessions: 1 } };
+		h.listMessages.mockResolvedValue(pageOf([message(1, own), message(2, own)], { read_seq: 2 }));
 		const { container } = render(ThreadPage);
 		await settle();
-		expect(container.querySelector('header .presence-label')!.textContent).toBe('May be working · armed');
+		expect(container.querySelector('header .presence-label')!.textContent).toBe(label);
+		expect(container.querySelectorAll('.receipt')).toHaveLength(1);
+		const receipt = container.querySelector('.receipt')!;
+		expect(receipt.textContent).toContain('Received by @agent-3 session');
+		const base = receipt.querySelector('time')!.textContent;
+		expect(receipt.textContent).toBe(base + suffix);
+		if (count) {
+			await vi.advanceTimersByTimeAsync(10_000);
+			await settle();
+			expect(receipt.textContent).toBe(base + suffix.replace('40s', '50s'));
+		}
 	});
 
 	it('a busy session that is not armed reads "Connected · not accepting"', async () => {

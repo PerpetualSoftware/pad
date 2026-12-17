@@ -10,7 +10,7 @@
 	import { registerComposer, type LateOutcome } from '$lib/chat/composerRegistry';
 	import { getDraft, setDraft, clearDraft } from '$lib/chat/draftKeeper';
 	import { inputMode } from '$lib/chat/inputMode.svelte';
-	import type { AgentPresence } from '$lib/chat/presence';
+	import { presenceState, type AgentPresence } from '$lib/chat/presence';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
@@ -161,7 +161,7 @@
 	}
 
 	// Presence only words the send; it never blocks it (the API stores the message).
-	let agentLive = $derived(presence === 'online' || presence === 'busy_uncertain');
+	let agentLive = $derived(presence === 'online' || presenceState(presence) === 'active');
 	let presenceNote = $derived(
 		presence === 'unknown'
 			? 'Session status unavailable.'

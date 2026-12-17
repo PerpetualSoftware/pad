@@ -1,21 +1,31 @@
 // TASK-4044 2b-i: the presence dot. Shape and label carry the state, not colour.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import PresenceDot from './PresenceDot.svelte';
+import source from './PresenceDot.svelte?raw';
 import type { AgentPresence } from '$lib/chat/presence';
 
-afterEach(cleanup);
+const active = { state: 'active', at: '2026-01-01T00:00:00Z', count: 1 } as const;
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.setSystemTime(new Date('2026-01-01T00:00:40Z'));
+});
+afterEach(() => {
+	cleanup();
+	expect(vi.getTimerCount()).toBe(0);
+	vi.useRealTimers();
+});
 
 const STATES: Array<[AgentPresence, string]> = [
 	['online', 'Live · armed'],
-	['busy_uncertain', 'May be working · armed'],
+	[active, 'Active 40s ago · armed'],
 	['connected_not_accepting', 'Connected · not accepting'],
 	['offline', 'Offline'],
 	['unknown', 'Status unknown']
 ];
 
-describe('PresenceDot (TASK-4044 2b-i)', () => {
-	it.each(STATES)('%s is labelled %s', (state, label) => {
+describe('PresenceDot', () => {
+	it.each(STATES)('%s is labeled %s', (state, label) => {
 		const { getByLabelText } = render(PresenceDot, { props: { state } });
 		expect(getByLabelText(label)).toBeTruthy();
 	});
@@ -29,25 +39,41 @@ describe('PresenceDot (TASK-4044 2b-i)', () => {
 			render(PresenceDot, { props: { state } }).container.querySelector('.presence-dot')!.getAttribute('data-shape');
 		expect(shape('unknown')).toBe('dashed');
 		expect(shape('offline')).toBe('solid');
-		expect(shape('busy_uncertain')).toBe('hollow');
+		expect(shape(active)).toBe('ring');
 		expect(shape('online')).toBe('solid');
 		expect(shape('connected_not_accepting')).toBe('square');
 	});
 
-	it('busy says "May be working" with the last-checked time, never Online', () => {
-		const at = new Date(2026, 9, 26, 14, 5, 9).getTime();
-		const { container, queryByLabelText } = render(PresenceDot, {
-			props: { state: 'busy_uncertain', checkedAt: at }
+	it.each([
+		[1, 'Active 40s ago · armed'],
+		[2, '2 sessions active · latest 40s ago']
+	] as const)('shows the latest report for %i active sessions', (count, label) => {
+		const { container, getByLabelText } = render(PresenceDot, {
+			props: { state: { ...active, count }, showLabel: true }
 		});
-		const el = container.querySelector('.presence-dot')!;
-		expect(el.getAttribute('title')).toBe('May be working · armed. Last checked 14:05:09');
-		expect(el.getAttribute('aria-label')).toBe('May be working · armed');
-		expect(queryByLabelText('Live · armed')).toBeNull();
+		expect(container.querySelector('.presence-label')?.textContent).toBe(label);
+		expect(getByLabelText(label).getAttribute('title')).toBe(
+			'Last prompt or tool call this session reported to Pad. It does not mean the agent has read or is acting on your message.'
+		);
+		expect(container.textContent).not.toMatch(/typing|working on|reading|thinking|streaming|May be working/i);
 	});
 
-	it('busy without a checkedAt omits the clause', () => {
-		const { container } = render(PresenceDot, { props: { state: 'busy_uncertain' } });
-		expect(container.querySelector('.presence-dot')?.getAttribute('title')).toBe('May be working · armed');
+	it('allows the latest activity time to wrap on narrow rows', () => {
+		// jsdom does not lay out text, so check the scoped rule directly.
+		const label = source.match(/\.presence-label\s*\{([^}]*)\}/)?.[1];
+		expect(label).toMatch(/white-space:\s*normal/);
+		expect(label).not.toMatch(/nowrap|ellipsis|overflow:\s*hidden/);
+	});
+
+	it('refreshes elapsed seconds every ten seconds and switches to minutes and hours', async () => {
+		const { getByLabelText } = render(PresenceDot, { props: { state: active } });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(getByLabelText('Active 50s ago · armed')).toBeTruthy();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(getByLabelText('Active 1m ago · armed')).toBeTruthy();
+		vi.setSystemTime(new Date('2026-01-01T01:00:00Z'));
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(getByLabelText('Active 1h ago · armed')).toBeTruthy();
 	});
 
 	// Section 7: shape AND text. With showLabel the words sit beside the dot, so

@@ -237,6 +237,8 @@
 	}
 
 	let conversation = $derived(thread.conversation);
+	let agentPresence = $derived(conversation ? chatInbox.presenceFor(conversation.agent_key) : 'unknown');
+	let activePresence = $derived(typeof agentPresence === 'object' ? agentPresence : undefined);
 	// TASK-4317: the receipt line sits on the newest own live message only, and
 	// only when that message has its own receipt (detached sends are newest).
 	let receiptAt = $derived(
@@ -266,8 +268,7 @@
 {#snippet presence()}
 	{#if conversation}
 		<PresenceDot
-			state={chatInbox.presenceFor(conversation.agent_key)}
-			checkedAt={chatInbox.checkedAt}
+			state={agentPresence}
 			detail={chatInbox.armedCount(conversation.agent_key) > 1
 				? `${chatInbox.armedCount(conversation.agent_key)} armed sessions`
 				: ''}
@@ -334,6 +335,7 @@
 					<MessageBubble
 						message={item.message}
 						head={layout[i]?.head ?? true}
+						{activePresence}
 						receiptBy={item.message.seq === receiptAt ? (conversation?.agent_key ?? '') : undefined}
 						canDelete={canDeleteMessage({ message: item.message, conversation, emailVerified: authStore.emailVerified })}
 						refs={thread.refs}
@@ -397,6 +399,7 @@
 				<MessageBubble
 					message={m}
 					head={row?.head ?? true}
+					{activePresence}
 					receiptBy={m.seq === receiptAt ? (conversation?.agent_key ?? '') : undefined}
 					canDelete={canDeleteMessage({ message: m, conversation, emailVerified: authStore.emailVerified })}
 					refs={thread.refs}
@@ -415,7 +418,7 @@
 				{n}
 				agentKey={conversation?.agent_key ?? ''}
 				title={conversation?.title ?? ''}
-				presence={conversation ? chatInbox.presenceFor(conversation.agent_key) : 'unknown'}
+				presence={agentPresence}
 				{replyTo}
 				messages={thread.messages}
 				onClearReply={() => (replyTo = null)}

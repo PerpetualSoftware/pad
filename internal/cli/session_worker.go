@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
@@ -28,6 +29,53 @@ func ResolveWorkerID() string {
 		return v
 	}
 	return sessionWorkerID()
+}
+
+// ClaimActivityHeartbeat reserves one report per minute for this worker.
+// Parallel tool hooks must never wait on each other or send an unthrottled report.
+func ClaimActivityHeartbeat(worker string) bool {
+	if !models.ValidWorkerID(worker) {
+		return false
+	}
+	dir, err := SessionsDir()
+	if err != nil {
+		return false
+	}
+	path := filepath.Join(dir, "activity-"+worker+".stamp")
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		return err == nil && file.Close() == nil
+	}
+	if err != nil || !info.Mode().IsRegular() || time.Since(info.ModTime()) < time.Minute {
+		return false
+	}
+	// Recheck a stale stamp under the same nonblocking file lock used for credentials.
+	unlock, err := lockCredentialsFile(path, true)
+	if err != nil {
+		return false
+	}
+	defer unlock()
+	info, err = os.Lstat(path)
+	now := time.Now()
+	return err == nil && now.Sub(info.ModTime()) >= time.Minute && os.Chtimes(path, now, now) == nil
+}
+
+// RemoveActivityStamp deletes a worker's heartbeat stamp. A missing stamp is
+// not an error.
+func RemoveActivityStamp(worker string) error {
+	if !models.ValidWorkerID(worker) {
+		return nil
+	}
+	dir, err := SessionsDir()
+	if err != nil {
+		return err
+	}
+	err = os.Remove(filepath.Join(dir, "activity-"+worker+".stamp"))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // MintWorkerID returns a fresh worker id: "wk_" + 128 random bits in hex.

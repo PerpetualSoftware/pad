@@ -4,10 +4,14 @@ import type { LiveSession } from '$lib/types';
 
 export type AgentPresence =
 	| 'online'
-	| 'busy_uncertain'
+	| { state: 'active'; at: string; count: number }
 	| 'connected_not_accepting'
 	| 'offline'
 	| 'unknown';
+
+export function presenceState(presence: AgentPresence) {
+	return typeof presence === 'string' ? presence : presence.state;
+}
 
 const MAX_AGENT_NAME_RUNES = 64;
 
@@ -51,11 +55,9 @@ export function normalizeAgentName(raw: string): string {
 /**
  * One presence state per agent (DOC-4316 section 7). The roster is the union of
  * the DM agent keys and the distinct session agent names (empty names skipped).
- * Only an ARMED session can receive a chat notice, and the server reports `busy`
- * over `armed` (handlers_sessions.go), so a busy session may be unarmed. Per agent:
- * an armed session that is not busy is `online`; else armed sessions that are all
- * busy read `busy_uncertain`; else any connected session is
- * `connected_not_accepting` (an unarmed busy one included); else `offline`.
+ * Only armed sessions can receive chat notices. Every armed session must
+ * report recent activity for the agent to appear active. Legacy busy reports
+ * are too long-lived for that label.
  * `'unavailable'` (the sessions endpoint could not answer) maps every agent to
  * `unknown`: "cannot tell" is never rendered as offline.
  */
@@ -80,14 +82,19 @@ export function rollupPresence(
 	for (const k of keys) out.set(k, 'offline');
 	for (const [name, list] of byAgent) {
 		const armed = list.filter((s) => s.armed);
-		out.set(
-			name,
-			armed.some((s) => s.state !== 'busy')
-				? 'online'
-				: armed.length > 0
-					? 'busy_uncertain'
-					: 'connected_not_accepting'
-		);
+		if (!armed.length) {
+			out.set(name, 'connected_not_accepting');
+			continue;
+		}
+		let latest = '';
+		for (const { activity } of armed) {
+			if (activity?.state !== 'busy') {
+				latest = '';
+				break;
+			}
+			if (!latest || Date.parse(activity.at) > Date.parse(latest)) latest = activity.at;
+		}
+		out.set(name, latest ? { state: 'active', at: latest, count: armed.length } : 'online');
 	}
 	return out;
 }

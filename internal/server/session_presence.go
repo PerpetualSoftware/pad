@@ -308,12 +308,14 @@ type SessionPresence interface {
 	ClaimStartOffer(userID, workerID, workspaceID, playbookID string) (bool, error)
 
 	// SetActivity records activity for this credential user and worker,
-	// independently of any connection. Entries expire 30 minutes after the
+	// independently of any connection. The lease determines expiry from the
 	// server receipt time at. A strictly older clientAt is ignored only when
 	// its gap from the stored timestamp is within reorderWindow (inclusive).
 	// A larger gap applies as a clock step. A nil clientAt always applies and
 	// clears the ordering timestamp.
-	SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time) error
+	SetActivity(userID, workerID string, busy bool, at time.Time, clientAt *time.Time, lease string) error
+	// WorkerActivity returns unexpired reports for the requested workers.
+	WorkerActivity(userID string, workers []string) (map[string]ActivityRecord, error)
 	// BusyWorkers reads this user's activity in one batch, ignoring empty
 	// and duplicate workers and expired records. On error, known states may
 	// still be returned; missing or undecodable entries are not busy.

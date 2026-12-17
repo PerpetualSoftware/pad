@@ -31,11 +31,12 @@ func TestSetSessionActivity(t *testing.T) {
 			}))
 			defer server.Close()
 			c := NewClientFromURL(server.URL)
+			c.SetHTTPClient(server.Client())
 			c.SetAuthToken("activity-test")
 			if err := c.SetWorkerID(worker); err != nil {
 				t.Fatal(err)
 			}
-			if err := c.SetSessionActivity(context.Background(), "busy", "2026-10-23T00:00:00.123456789Z"); (err != nil) != (status >= 400) {
+			if err := c.SetSessionActivity(context.Background(), "busy", "2026-10-23T00:00:00.123456789Z", ""); (err != nil) != (status >= 400) {
 				t.Fatalf("status %d: %v", status, err)
 			}
 		})
@@ -50,11 +51,12 @@ func TestSetSessionActivityTimeout(t *testing.T) {
 	}))
 	defer server.Close()
 	c := NewClientFromURL(server.URL)
+	c.SetHTTPClient(server.Client())
 	if err := c.SetWorkerID("wk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if err := c.SetSessionActivity(context.Background(), "idle", time.Now().UTC().Format(time.RFC3339Nano)); err == nil {
+	if err := c.SetSessionActivity(context.Background(), "idle", time.Now().UTC().Format(time.RFC3339Nano), ""); err == nil {
 		t.Fatal("expected timeout")
 	}
 	if elapsed := time.Since(start); elapsed < time.Second || elapsed > 3*time.Second {

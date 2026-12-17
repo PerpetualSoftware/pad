@@ -13,38 +13,34 @@ function sess(
 }
 
 describe('rollupPresence', () => {
-	it('online beats busy beats connected_not_accepting', () => {
-		const out = rollupPresence([], [
-			sess('a', 'connected_not_accepting'),
-			sess('a', 'busy', true),
-			sess('a', 'online'),
-			sess('b', 'connected_not_accepting'),
-			sess('b', 'busy', true),
-			sess('c', 'connected_not_accepting')
-		]);
-		expect(out.get('a')).toBe('online');
-		expect(out.get('b')).toBe('busy_uncertain');
-		expect(out.get('c')).toBe('connected_not_accepting');
+	const at = '2026-01-01T00:00:40Z';
+	const busy = (when = at): LiveSession => ({
+		...sess('a', 'busy', true),
+		activity: { state: 'busy', at: when, window_seconds: 300 }
 	});
 
-	// The server reports busy over armed (handlers_sessions.go), so a busy session
-	// may be unarmed. Only an armed session can receive, so only it may read as
-	// "May be working": an unarmed busy one is connected, not accepting (TASK-4315 unit 5).
-	it('a busy session that is not armed reads connected, not accepting', () => {
-		const out = rollupPresence([], [sess('a', 'busy', false), sess('b', 'busy', true)]);
-		expect(out.get('a')).toBe('connected_not_accepting');
-		expect(out.get('b')).toBe('busy_uncertain');
+	it('an armed short busy report carries its timestamp and count', () => {
+		expect(rollupPresence([], [busy()]).get('a')).toEqual({ state: 'active', at, count: 1 });
 	});
 
-	it('an idle armed session beside a busy one is live, and beside an unarmed busy one too', () => {
-		const out = rollupPresence([], [
-			sess('a', 'online'),
-			sess('a', 'busy', true),
-			sess('b', 'online'),
-			sess('b', 'busy', false)
-		]);
-		expect(out.get('a')).toBe('online');
-		expect(out.get('b')).toBe('online');
+	it('counts only armed sessions and uses their newest report', () => {
+		const sessions = [busy(), busy('2026-01-01T00:00:01Z'), { ...busy('2026-01-01T00:00:50Z'), armed: false }];
+		expect(rollupPresence([], sessions).get('a')).toEqual({ state: 'active', at, count: 2 });
+	});
+
+	it('legacy busy is online even beside an active session', () => {
+		const legacy = sess('a', 'busy', true);
+		expect(rollupPresence([], [legacy]).get('a')).toBe('online');
+		expect(rollupPresence([], [busy(), legacy]).get('a')).toBe('online');
+	});
+
+	it('an idle armed session beside an active one is online', () => {
+		const idle: LiveSession = { ...sess('a', 'online'), activity: { state: 'idle', at, window_seconds: 300 } };
+		expect(rollupPresence([], [idle, busy()]).get('a')).toBe('online');
+	});
+
+	it('an unarmed busy session is connected without accepting messages', () => {
+		expect(rollupPresence([], [{ ...busy(), armed: false }]).get('a')).toBe('connected_not_accepting');
 	});
 
 	it('an agent with a DM but no session is offline', () => {

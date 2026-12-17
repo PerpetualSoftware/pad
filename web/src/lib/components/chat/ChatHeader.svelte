@@ -151,8 +151,6 @@
 	}
 	.sub :global(.presence-label) {
 		font-size: 12px;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	@media (max-width: 768px) {
 		.chat-header {

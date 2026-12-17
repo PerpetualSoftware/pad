@@ -493,10 +493,10 @@ func TestMeAgents_LiveOnlyOwnSessions(t *testing.T) {
 	presence.Add(alice.ID, SessionIdentity{Agent: "a-busy", WorkerID: wBusy}, SessionOrigin{})
 	presence.Add(alice.ID, SessionIdentity{Agent: "a-idle", WorkerID: wIdle}, SessionOrigin{})
 	presence.Add(bob.ID, SessionIdentity{Agent: "b-busy", WorkerID: wBob}, SessionOrigin{})
-	if err := presence.SetActivity(alice.ID, wBusy, true, time.Now().UTC(), nil); err != nil {
+	if err := presence.SetActivity(alice.ID, wBusy, true, time.Now().UTC(), nil, ""); err != nil {
 		t.Fatalf("set busy alice: %v", err)
 	}
-	if err := presence.SetActivity(bob.ID, wBob, true, time.Now().UTC(), nil); err != nil {
+	if err := presence.SetActivity(bob.ID, wBob, true, time.Now().UTC(), nil, ""); err != nil {
 		t.Fatalf("set busy bob: %v", err)
 	}
 
