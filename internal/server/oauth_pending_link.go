@@ -34,7 +34,7 @@ const pendingLinkCookieName = "__Host-pad_pending_link"
 const (
 	pendingLinkCodeInvalid      = "pending_link_invalid"       // unknown, spent, expired, or another account's
 	pendingLinkCodeNotRequested = "pending_link_not_requested" // the user unticked the link
-	pendingLinkCodeIneligible   = "pending_link_ineligible"    // the account changed since (address, verification, disabled)
+	pendingLinkCodeIneligible   = "pending_link_ineligible"    // the account or provider is no longer eligible
 	pendingLinkCodeSubjectBound = "oauth_subject_mismatch"     // the provider account is bound to another Pad account
 	pendingLinkCodeFailed       = "pending_link_failed"        // a store error, logged
 )
@@ -127,6 +127,10 @@ func (s *Server) completePendingLink(r *http.Request, user *models.User, token s
 	}
 	if !consent {
 		return notLinked(pendingLinkCodeNotRequested)
+	}
+	// The provider may have been disabled since the token was issued.
+	if s.oauthProviderDisabled(pl.Provider) {
+		return notLinked(pendingLinkCodeIneligible)
 	}
 	current, err := s.store.GetUser(user.ID)
 	if err != nil {
@@ -225,7 +229,7 @@ func (s *Server) writePendingLinkPeek(w http.ResponseWriter, tok secret.Secret) 
 		none()
 		return
 	}
-	if pl == nil {
+	if pl == nil || s.oauthProviderDisabled(pl.Provider) {
 		none()
 		return
 	}

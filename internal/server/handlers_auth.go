@@ -166,6 +166,7 @@ func (s *Server) setupStatePayload(setupMethod string) map[string]interface{} {
 		// rather than cloud_mode. Both are evaluated per request.
 		"mcp_available":   mcp.Available,
 		"oauth_available": mcp.OAuth,
+		"claude_signin":   s.claudeSignInMode(),
 		"version":         s.version,
 	}
 	s.addBillingFields(payload)
@@ -198,6 +199,17 @@ func (s *Server) webMCPEnabled() bool {
 		return false
 	}
 	return v == "true"
+}
+
+func (s *Server) claudeSignInMode() string {
+	if !s.cloudMode {
+		return "off"
+	}
+	mode, err := s.store.GetPlatformSetting(settingClaudeSignIn)
+	if err != nil || !validClaudeSignInMode(mode) {
+		return "off"
+	}
+	return mode
 }
 
 func (s *Server) itemHistoryAvailable() bool {
@@ -251,6 +263,7 @@ func (s *Server) sessionStatePayload(authenticated bool, user *models.User) map[
 		// cloud). The console keys Connected Apps on oauth_available.
 		"mcp_available":   mcp.Available,
 		"oauth_available": mcp.OAuth,
+		"claude_signin":   s.claudeSignInMode(),
 		// webmcp_enabled gates the browser-side WebMCP surface. Read from the
 		// platform_settings kv table; default false when unset/absent or on
 		// any read error (fail closed). The web client uses it to decide
