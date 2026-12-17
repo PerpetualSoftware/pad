@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
+import * as escapeStack from '$lib/stores/escapeStack';
 import Menu from './Menu.svelte';
 
 vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: false } }));
@@ -23,6 +24,23 @@ async function setup(mode: 'anchored' | 'portal', disabled: boolean) {
 	await view.rerender({ open: true });
 	return { ...view, trigger, onclose, panel: screen.getByRole('menu') };
 }
+
+it('lets Escape reach the trigger when the hover menu stack declines it', async () => {
+	const { trigger, rerender } = await setup('portal', false);
+	await rerender({ hover: true });
+	const run = vi.spyOn(escapeStack, 'runTopEscape').mockReturnValue(false);
+	const onKeydown = vi.fn();
+	trigger.addEventListener('keydown', onKeydown);
+	try {
+		const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+		trigger.dispatchEvent(event);
+		expect(run).toHaveBeenCalledWith(event);
+		expect(event.defaultPrevented).toBe(false);
+		expect(onKeydown).toHaveBeenCalledOnce();
+	} finally {
+		run.mockRestore();
+	}
+});
 
 describe.each(['anchored', 'portal'] as const)('Menu desktop focus (%s)', mode => {
 	it('focuses the panel when its only item is disabled; Escape closes and restores trigger focus', async () => {

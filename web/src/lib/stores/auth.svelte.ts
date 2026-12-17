@@ -33,6 +33,12 @@ let generation = 0;
 // The direction of the dependency is unchanged: `workspace.svelte.ts` imports
 // this module and registers here, so this module still imports nothing of it.
 const identityListeners = new Set<(previousUserId: string) => void>();
+const itemHistoryDisabledListeners = new Set<() => void>();
+
+function notifyItemHistoryDisabled() {
+	for (const fn of itemHistoryDisabledListeners) fn();
+}
+
 // The id whose listeners have already been notified. Compared rather than
 // assumed, so a `load()` that returns the SAME user (the common case — the root
 // layout fetches the session on every cold start) notifies nobody and cannot
@@ -250,7 +256,14 @@ export const authStore = {
 
 	setItemHistory(userId: string, enabled: boolean) {
 		if (!session?.user || session.user.id !== userId) return;
+		const wasEnabled = authStore.itemHistoryEnabled;
 		session.user.item_history = enabled;
+		if (wasEnabled && !enabled) notifyItemHistoryDisabled();
+	},
+
+	onItemHistoryDisabled(fn: () => void): () => void {
+		itemHistoryDisabledListeners.add(fn);
+		return () => itemHistoryDisabledListeners.delete(fn);
 	},
 
 	// Mirrors setTimezone: ignored unless the signed-in user is still userId (TASK-4699).
@@ -267,8 +280,10 @@ export const authStore = {
 		inflight = api.auth.session()
 			.then((s) => {
 				if (isCurrent()) {
+					const historyWasEnabled = session?.user && session.user.id === s?.user?.id && authStore.itemHistoryEnabled;
 					session = s;
 					notifyIdentityChange();
+					if (historyWasEnabled && !authStore.itemHistoryEnabled) notifyItemHistoryDisabled();
 				}
 				return session;
 			})

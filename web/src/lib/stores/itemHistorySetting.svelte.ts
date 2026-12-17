@@ -1,6 +1,6 @@
 import { api } from '$lib/api/client';
 import { authStore } from './auth.svelte';
-import { itemHistory } from './itemHistory.svelte';
+import './itemHistory.svelte';
 
 // Share only the preference. Each tab owns its navigation stack.
 const channel = typeof window !== 'undefined' && window.BroadcastChannel
@@ -10,7 +10,6 @@ if (channel) {
 	channel.onmessage = ({ data }) => {
 		if (typeof data?.enabled !== 'boolean' || data.userId !== authStore.userId) return;
 		authStore.setItemHistory(data.userId, data.enabled);
-		if (!data.enabled) itemHistory.clear();
 	};
 }
 
@@ -28,7 +27,6 @@ export const itemHistorySetting = {
 		const enabled = updated.item_history ?? next;
 		if (sameIdentity() && userId === authStore.userId) {
 			authStore.setItemHistory(userId, enabled);
-			if (!enabled) itemHistory.clear();
 			channel?.postMessage({ userId, enabled });
 		}
 		return enabled;

@@ -7,6 +7,9 @@ import { recentItems } from '$lib/stores/recentItems.svelte';
 import TopBar from './TopBar.svelte';
 
 const session = vi.hoisted(() => vi.fn());
+const listTabs = vi.hoisted(() => vi.fn(async () => ({
+	revision: 1, tabs: [{ slug: 'ws', name: 'Work', owner_username: 'a' }]
+})));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: { slug: 'ws', owner_username: 'a' }, workspaces: [] } }));
 vi.mock('$lib/stores/pendingInvitations.svelte', () => ({ pendingInvitations: { count: 0, invitations: [], refresh: vi.fn() } }));
@@ -14,7 +17,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		auth: { session },
-		workspaces: { tabs: { list: async () => ({ revision: 1, tabs: [{ slug: 'ws', name: 'Work', owner_username: 'a' }] }) }, listDeleted: async () => [] }
+		workspaces: { tabs: { list: listTabs }, listDeleted: async () => [] }
 	}
 }));
 afterEach(() => {
@@ -47,6 +50,18 @@ it('shows eight newest items for the tab owner, excludes visible items and opens
 	await fireEvent.click(screen.getByRole('menuitem', { name: 'Search all' }));
 	expect(uiStore.searchOpen).toBe(true);
 	expect(screen.queryByRole('menu')).toBeNull();
+});
+it('expands only the selected owner’s chevron when tabs share a slug', async () => {
+	listTabs.mockResolvedValueOnce({ revision: 1, tabs: [
+		{ slug: 'ws', name: 'Work', owner_username: 'a' },
+		{ slug: 'ws', name: 'Shared', owner_username: 'b' }
+	] });
+	await mount();
+	const first = screen.getByRole('button', { name: 'Recent items in Work' });
+	const second = screen.getByRole('button', { name: 'Recent items in Shared' });
+	await fireEvent.click(first);
+	expect(first).toHaveAttribute('aria-expanded', 'true');
+	expect(second).toHaveAttribute('aria-expanded', 'false');
 });
 it('offers search when the tab has no recent items', async () => {
 	await mount();

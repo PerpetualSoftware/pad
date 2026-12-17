@@ -38,14 +38,52 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-it('writes nothing while disabled and drops an earlier stack on the next view', async () => {
+it('drops the stack on refresh and keeps it empty when history is enabled again', async () => {
 	visit(1);
 	expect(saved().cursor).toBe(0);
 	await signIn('u', false);
+	expect(sessionStorage.getItem(key)).toBeNull();
+	await signIn('u', true);
+	expect(itemHistory.back).toBeNull();
+	expect(sessionStorage.getItem(key)).toBeNull();
+});
+
+it('clears history on refresh and still records recents while disabled', async () => {
+	visit(1);
+	expect(saved().cursor).toBe(0);
+	await signIn('u', false);
+	expect(sessionStorage.getItem(key)).toBeNull();
 	visit(2);
 	expect(saved()).toBeNull();
 	expect(itemHistory.back).toBeNull();
 	expect(recentItems.items[0].item_id).toBe('2');
+});
+
+it('returns to the last item from a list without adding another entry', async () => {
+	visit(1);
+	visit(2);
+	const before = saved();
+	itemHistory.release(token);
+	expect(itemHistory.back?.item_id).toBe('2');
+	expect(itemHistory.backList.map(row => row.item_id)).toEqual(['2', '1']);
+	expect(itemHistory.forward).toBeNull();
+	await itemHistory.go(itemHistory.back!);
+	expect(goto).toHaveBeenCalledWith('/owner/home/tasks/TASK-2');
+	visit(2);
+	expect(saved()).toEqual(before);
+	expect(itemHistory.back?.item_id).toBe('1');
+});
+
+it('updates Back from the previous item to the current item when the last view closes', () => {
+	visit(1);
+	visit(2);
+	const effect = watch(() => itemHistory.back?.item_id);
+	try {
+		expect(effect.values).toEqual(['1']);
+		itemHistory.release(token);
+		effect.flush();
+		expect(effect.values).toEqual(['1', '2']);
+	} finally { effect.stop(); }
 });
 
 it('moves across workspaces, preserves forward on arrival and truncates on a new view', async () => {
@@ -74,6 +112,7 @@ it('caps the stack at 50 identifiers and restores the cursor after reload', asyn
 	const { authStore: auth } = await import('./auth.svelte');
 	await auth.load();
 	const { itemHistory: restored } = await import('./itemHistory.svelte');
+	restored.viewed(token, { item_id: '50', ws: 'home', owner_username: 'owner' });
 	expect(restored.back?.item_id).toBe('49');
 	expect(restored.forward?.item_id).toBe('51');
 });
