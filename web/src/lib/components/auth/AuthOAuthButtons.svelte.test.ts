@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import AuthOAuthButtons from './AuthOAuthButtons.svelte';
@@ -5,6 +6,23 @@ import AuthOAuthButtons from './AuthOAuthButtons.svelte';
 afterEach(cleanup);
 
 const props = { cloudMode: true, redirectTarget: '/', onProviderClick: vi.fn() };
+
+it.each(['github', 'google'] as const)('keeps the Last used badge inside the %s link', (lastMethod) => {
+	const { container } = render(AuthOAuthButtons, { ...props, lastMethod });
+	const button = container.querySelector(`a[href="/auth/${lastMethod}"]`);
+	expect(button?.querySelector('.last-used-pill')).toHaveTextContent(/^Last used$/);
+});
+
+it('positions the Last used badge outside the centered flex layout', () => {
+	// Vitest does not inject scoped component CSS into jsdom.
+	const source = readFileSync('src/lib/components/auth/AuthOAuthButtons.svelte', 'utf8');
+	const styles = source.match(/<style>([\s\S]*?)<\/style>/)![1];
+	const pill = styles.match(/\.last-used-pill\s*\{([^}]+)\}/)![1];
+	const button = styles.match(/\.oauth-btn\s*\{([^}]+)\}/)![1];
+	expect(pill).toMatch(/position:\s*absolute/);
+	expect(pill).not.toMatch(/margin-left:\s*auto/);
+	expect(button).toMatch(/position:\s*relative/);
+});
 
 it('hides the Claude sign-in link when disabled', () => {
 	const { container } = render(AuthOAuthButtons, { ...props, showClaude: false });

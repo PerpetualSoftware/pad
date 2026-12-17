@@ -123,6 +123,7 @@
 	}
 
 	.oauth-btn {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -159,10 +160,17 @@
 	}
 
 	.last-used-pill {
-		margin-left: auto;
+		position: absolute;
+		top: 0;
+		right: var(--space-3);
+		transform: translateY(-50%);
+		white-space: nowrap;
+		pointer-events: none;
 		padding: 2px var(--space-2);
-		background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+		background: color-mix(in srgb, var(--accent-blue) 5%, var(--bg-secondary));
 		color: var(--accent-blue);
+		border: 1px solid;
+		border-color: inherit;
 		border-radius: var(--radius-sm);
 		font-size: 0.7rem;
 		font-weight: 500;
