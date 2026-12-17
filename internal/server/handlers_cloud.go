@@ -20,8 +20,15 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/textguard"
 )
 
-// The sidecar verifies the provider response before calling the cloud
-// endpoints. Unlink accepts every supported provider, even when disabled.
+// supportedOAuthProviders is the set of OAuth providers pad accepts for
+// cloud login/linking. The pad-cloud sidecar verifies the provider response
+// (GitHub/Google/Claude via the browser redirect flow; Apple via native
+// identity-token verification — PLAN-1772) before calling these endpoints,
+// so this is a defense-in-depth allowlist, not the primary trust boundary.
+// Storage (users.oauth_providers) is a free-form JSON array with no DB
+// constraint, so adding a provider here is the only gate to widen.
+// Unlink accepts every supported provider, even one that is disabled
+// (claude_signin off), so a linked identity can always be removed.
 var supportedOAuthProviders = map[string]bool{
 	"github": true,
 	"google": true,
