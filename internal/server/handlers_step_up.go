@@ -213,8 +213,8 @@ func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "validation_error", "code or recovery_code is required")
 			return
 		}
-		verified, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
-		if !verified {
+		verification, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
+		if verification == "" {
 			failed()
 			if !answered {
 				writeError(w, http.StatusForbidden, "invalid_code", "Invalid verification code")

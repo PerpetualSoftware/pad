@@ -239,7 +239,7 @@ func TestEventsStream_StopsWhenThePATIsRevoked(t *testing.T) {
 		t.Fatalf("stream status = %d, want 200 — the connection under test never opened", resp.StatusCode)
 	}
 
-	if err := srv.store.DeleteUserAPIToken(id, owner.ID); err != nil {
+	if _, err := srv.store.DeleteUserAPIToken(id, owner.ID); err != nil {
 		t.Fatalf("revoke PAT: %v", err)
 	}
 	if tok, err := srv.store.ValidateToken(secret); err == nil && tok != nil {
@@ -286,7 +286,7 @@ func TestWatchStream_StopsWhenThePATIsRevoked(t *testing.T) {
 		t.Fatalf("stream status = %d, want 200 — the connection under test never opened", resp.StatusCode)
 	}
 
-	if err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
+	if _, err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
 		t.Fatalf("revoke PAT: %v", err)
 	}
 	if tok, err := srv.store.ValidateToken(secret); err == nil && tok != nil {
@@ -434,7 +434,7 @@ func TestCollab_StopsWhenThePATIsRevoked(t *testing.T) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	if err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
+	if _, err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
 		t.Fatalf("revoke PAT: %v", err)
 	}
 	if tok, err := srv.store.ValidateToken(secret); err == nil && tok != nil {
@@ -991,7 +991,7 @@ func TestMCPBearerAuth_PATPathRecordsTheAPITokenKind(t *testing.T) {
 	// And the recorded kind is the one that makes revocation reachable: revoke
 	// the PAT and the same request is now closable. Without this the test would
 	// pass on a kind that was merely spelled right.
-	if err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
+	if _, err := srv.store.DeleteUserAPIToken(id, user.ID); err != nil {
 		t.Fatalf("revoke PAT: %v", err)
 	}
 	rr := call()

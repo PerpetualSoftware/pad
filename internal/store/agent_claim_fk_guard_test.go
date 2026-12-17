@@ -12,6 +12,7 @@ var agentClaimUserRefClasses = map[string]string{
 	"workspaces.owner_id": "move", "workspace_members.user_id": "move", "api_tokens.user_id": "move",
 	"items.created_by_user_id": "repoint", "items.last_modified_by_user_id": "repoint", "items.assigned_user_id": "repoint", "items.lease_user_id": "repoint",
 	"comments.user_id": "repoint", "comment_reactions.user_id": "repoint", "item_links.user_id": "repoint", "item_versions.user_id": "repoint", "activities.user_id": "repoint",
+	"activities.subject_user_id":      "not_content", // Account security history stays with its subject.
 	"agent_roles.park_set_by_user_id": "repoint", "attachments.uploaded_by": "repoint", "item_verifications.user_id": "repoint",
 	"milestone_children.added_by": "repoint", "milestone_children.removed_by": "repoint", "schedule_forecasts.set_by": "repoint", "schedule_forecast_events.set_by": "repoint", "item_workspace_moves.created_by": "repoint",
 	"agent_signups.user_id": "erase", "sessions.user_id": "erase", "email_verification_tokens.user_id": "erase", "password_reset_tokens.user_id": "erase", "step_up_codes.user_id": "erase", "mcp_audit_log.user_id": "erase", "idempotency_keys.user_id": "erase",

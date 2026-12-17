@@ -2292,6 +2292,8 @@ func (s *Server) setupRouter() {
 			r.Post("/me/recent-items", s.handleRecordRecentItems)
 			r.Delete("/me/recent-items", s.handleClearRecentItems)
 
+			r.Get("/me/security-log", s.handleSecurityLog)
+
 			// Operator-published privacy policy and terms notice. Browser session only. Web client only.
 			r.Get("/me/legal-notice", s.handleGetLegalNotice)
 			r.Post("/me/legal-notice/seen", s.handleMarkLegalNoticeSeen)

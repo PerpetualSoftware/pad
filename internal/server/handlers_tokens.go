@@ -168,7 +168,8 @@ func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	// so an unscoped delete-by-id is a cross-workspace IDOR (TASK-266). Mirrors
 	// DeleteUserAPIToken's user-scoped guard.
 	tokenID := chi.URLParam(r, "tokenID")
-	if err := s.store.DeleteAPITokenScoped(tokenID, workspaceID); err != nil {
+	deleted, err := s.store.DeleteAPITokenScoped(tokenID, workspaceID)
+	if err != nil {
 		if err == sql.ErrNoRows {
 			writeError(w, http.StatusNotFound, "not_found", "Token not found")
 			return
@@ -180,7 +181,11 @@ func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	// reached through the workspace; they re-check their credential now.
 	s.invalidateWorkspaceAccess(workspaceID)
 
-	s.logAuditEvent(models.ActionTokenRevoked, r, auditMeta(map[string]string{"token_id": tokenID}))
+	meta := map[string]string{"token_id": tokenID, "name": deleted.Name, "prefix": deleted.Prefix}
+	if deleted.UserID != "" && deleted.UserID != currentUserID(r) {
+		meta["target_user_id"] = deleted.UserID
+	}
+	s.logAuditEvent(models.ActionTokenRevoked, r, auditMeta(meta))
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -303,11 +308,12 @@ func (s *Server) handleDeleteUserToken(w http.ResponseWriter, r *http.Request) {
 	}
 
 	tokenID := chi.URLParam(r, "tokenID")
+	var deleted *models.APIToken
 	var err error
 	if pin := tokenPinFrom(r.Context()); pin != nil {
-		err = s.store.DeleteUserAPITokenInWorkspace(tokenID, userID, pin.ID)
+		deleted, err = s.store.DeleteUserAPITokenInWorkspace(tokenID, userID, pin.ID)
 	} else {
-		err = s.store.DeleteUserAPIToken(tokenID, userID)
+		deleted, err = s.store.DeleteUserAPIToken(tokenID, userID)
 	}
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -320,7 +326,9 @@ func (s *Server) handleDeleteUserToken(w http.ResponseWriter, r *http.Request) {
 	// TASK-3365: connections opened with this token re-check it now.
 	s.invalidateUserAccess(userID)
 
-	s.logAuditEvent(models.ActionTokenRevoked, r, auditMeta(map[string]string{"token_id": tokenID}))
+	s.logAuditEvent(models.ActionTokenRevoked, r, auditMeta(map[string]string{
+		"token_id": tokenID, "name": deleted.Name, "prefix": deleted.Prefix,
+	}))
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -371,7 +379,9 @@ func (s *Server) handleRotateUserToken(w http.ResponseWriter, r *http.Request) {
 	// re-check now.
 	s.invalidateUserAccess(userID)
 
-	s.logAuditEvent(models.ActionTokenRotated, r, auditMeta(map[string]string{"token_id": tokenID}))
+	s.logAuditEvent(models.ActionTokenRotated, r, auditMeta(map[string]string{
+		"token_id": tokenID, "name": rotated.Name, "prefix": rotated.Prefix,
+	}))
 
 	writeJSON(w, http.StatusOK, rotated)
 }

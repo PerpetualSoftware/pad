@@ -40,13 +40,14 @@ const (
 	ActionMemberInvited         = "member_invited"
 	// ActionMemberInviteDeclined: the invitee declined a pending invitation
 	// (BUG-2136). The invitation row is deleted; this is its trail.
-	ActionMemberInviteDeclined = "member_invite_declined"
-	ActionMemberRemoved        = "member_removed"
-	ActionRoleChanged          = "role_changed"
-	ActionSettingsChanged      = "settings_changed"
-	ActionOAuthLogin           = "oauth_login"
-	ActionOAuthLoginFailed     = "oauth_login_failed"
-	ActionPlanChanged          = "plan_changed"
+	ActionMemberInviteDeclined   = "member_invite_declined"
+	ActionMemberRemoved          = "member_removed"
+	ActionRoleChanged            = "role_changed"
+	ActionSettingsChanged        = "settings_changed"
+	ActionOAuthLogin             = "oauth_login"
+	ActionOAuthLoginFailed       = "oauth_login_failed"
+	ActionOAuthConnectionRevoked = "oauth_connection_revoked"
+	ActionPlanChanged            = "plan_changed"
 	// ActionPlanOverridesChanged is logged when an admin updates a
 	// user's plan_overrides JSON via the admin user-detail page.
 	// Surfaces per-user storage / workspace / API-token quota
@@ -119,6 +120,40 @@ const (
 	ActionSupportAccessRevoked = "support_access.revoked"
 	ActionSupportAccessExpired = "support_access.expired"
 )
+
+// SubjectRule identifies whose account a security event concerns.
+type SubjectRule int
+
+const (
+	SubjectSelf SubjectRule = iota
+	SubjectTarget
+	SubjectTargetElseSelf
+)
+
+// SecurityLogSubjects lists the workspace-less actions visible to account owners.
+// Keep the SQLite and Postgres activity subject backfills in sync.
+var SecurityLogSubjects = map[string]SubjectRule{
+	ActionLogin:                  SubjectSelf,
+	ActionOAuthLogin:             SubjectSelf,
+	ActionPasswordChanged:        SubjectSelf,
+	ActionPasswordReset:          SubjectSelf,
+	ActionAccountClaimed:         SubjectSelf,
+	ActionTOTPEnabled:            SubjectSelf,
+	ActionTOTPDisabled:           SubjectSelf,
+	ActionTokenCreated:           SubjectSelf,
+	ActionTokenRotated:           SubjectSelf,
+	ActionTokenUpdated:           SubjectSelf,
+	ActionCLIAuthApproved:        SubjectSelf,
+	ActionCLIAuthDenied:          SubjectSelf,
+	ActionSessionIPChanged:       SubjectSelf,
+	ActionSessionUAChanged:       SubjectSelf,
+	ActionOAuthConnectionRevoked: SubjectSelf,
+	ActionPasswordResetByAdmin:   SubjectTarget,
+	ActionUserDisabled:           SubjectTarget,
+	ActionUserEnabled:            SubjectTarget,
+	ActionRoleChanged:            SubjectTarget,
+	ActionTokenRevoked:           SubjectTargetElseSelf,
+}
 
 type Activity struct {
 	ID          string    `json:"id"`

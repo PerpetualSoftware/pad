@@ -239,11 +239,11 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 				"This account has no password: enter a code from your authenticator app, or a recovery code, to disable 2FA")
 			return
 		}
-		verified, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
+		verification, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
 		if answered {
 			return
 		}
-		if !verified {
+		if verification == "" {
 			time.Sleep(500 * time.Millisecond)
 			writeError(w, http.StatusForbidden, "invalid_code", "Invalid verification code")
 			return
@@ -351,12 +351,12 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 	// Keyed on the challenge (hashed, so the limiter map never holds the raw
 	// HMAC token): a captured challenge is not a license to grind codes.
 	ch := sha256.Sum256([]byte(input.ChallengeToken.Reveal()))
-	verified, answered := s.checkSecondFactor(w, user, hex.EncodeToString(ch[:]), input.Code.Reveal(), input.RecoveryCode.Reveal())
+	verification, answered := s.checkSecondFactor(w, user, hex.EncodeToString(ch[:]), input.Code.Reveal(), input.RecoveryCode.Reveal())
 	if answered {
 		return
 	}
 
-	if !verified {
+	if verification == "" {
 		time.Sleep(500 * time.Millisecond)
 		writeError(w, http.StatusUnauthorized, "invalid_code", "Invalid verification code")
 		return
@@ -373,7 +373,7 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.logAuditEventForUser(models.ActionLogin, r, user.ID, auditMeta(map[string]string{"email": user.Email, "2fa": "verified"}))
+	s.logAuditEventForUser(models.ActionLogin, r, user.ID, auditMeta(map[string]string{"email": user.Email, "2fa": verification}))
 
 	resp := map[string]interface{}{
 		"user":  sessionUserPayload(user),
@@ -404,16 +404,16 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 // since that branch does not need the secret; one carrying both is answered by
 // the TOTP branch first, so it gets the 500.
 // answered is true when it already wrote the response (rate limited, or a store
-// error); the caller then returns. A false verified with answered false is a
-// wrong, replayed or missing code.
-func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, attemptKey, code, recoveryCode string) (verified, answered bool) {
+// error). On success verification is the login audit value for the factor
+// consumed. A wrong, replayed or missing code returns an empty string.
+func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, attemptKey, code, recoveryCode string) (verification string, answered bool) {
 	// Try TOTP code first
 	if code != "" {
 		if s.rateLimiters != nil && s.rateLimiters.RecoveryCode != nil {
 			if !s.rateLimiters.RecoveryCode.allow("totp:" + attemptKey) {
 				slog.Warn("rate limited", "user_id", user.ID, "limiter", "totp")
 				writeRateLimitResponse(w, s.rateLimiters.RecoveryCode.config)
-				return false, true
+				return "", true
 			}
 		}
 		// This is the check's one read of the secret, after the limiter charge:
@@ -429,11 +429,11 @@ func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, att
 			// would log it a second time, so a busy database is answered here.
 			if store.IsDBRetryable(err) {
 				writeBusy(w, err, false)
-				return false, true
+				return "", true
 			}
 			// 500: not a bound (an undecryptable or unreadable secret); IsDBBusy is answered above.
 			writeError(w, http.StatusInternalServerError, "internal_error", "An internal error occurred")
-			return false, true
+			return "", true
 		}
 		// 2FA on with no secret behind it (an emptied column) cannot verify a
 		// code, so the user is held to recovery codes; say so to the operator,
@@ -462,16 +462,17 @@ func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, att
 				// Single-use enforcement (BUG-2054): a valid TOTP code is otherwise
 				// replayable within its ~30s window (plus skew). Derive the step
 				// the code actually matched and atomically claim it; a step already
-				// consumed means this is a replay, so leave verified=false and let
-				// it fall through to the same invalid-code response (no replay
-				// signal is leaked to the caller).
+				// consumed means this is a replay. Let it fall through like
+				// any other invalid code.
 				if step, ok := deriveTOTPStep(code, secret, now); ok {
 					consumed, err := s.store.ConsumeTOTPStep(user.ID, secret, step)
 					if err != nil {
 						writeInternalError(w, err)
-						return false, true
+						return "", true
 					}
-					verified = consumed
+					if consumed {
+						return "verified", false
+					}
 				}
 			}
 		}
@@ -480,12 +481,12 @@ func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, att
 	// Try recovery code (hashed comparison), rate-limited the same way. 6
 	// tries is enough for a legitimate user who mistypes a dash or two;
 	// anything more than that is almost certainly automation.
-	if !verified && recoveryCode != "" {
+	if recoveryCode != "" {
 		if s.rateLimiters != nil && s.rateLimiters.RecoveryCode != nil {
 			if !s.rateLimiters.RecoveryCode.allow("rc:" + attemptKey) {
 				slog.Warn("rate limited", "user_id", user.ID, "limiter", "recovery_code")
 				writeRateLimitResponse(w, s.rateLimiters.RecoveryCode.config)
-				return false, true
+				return "", true
 			}
 		}
 		// Normalize so users can type/paste codes however they were
@@ -498,7 +499,7 @@ func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, att
 		consumed, err := s.store.ConsumeRecoveryCode(user.ID, normalized)
 		if err != nil {
 			writeInternalError(w, err)
-			return false, true
+			return "", true
 		}
 		if !consumed {
 			// Legacy-code fallback: pre-TASK-658 codes were generated
@@ -514,13 +515,15 @@ func (s *Server) checkSecondFactor(w http.ResponseWriter, user *models.User, att
 				consumed, err = s.store.ConsumeRecoveryCode(user.ID, trimmed)
 				if err != nil {
 					writeInternalError(w, err)
-					return false, true
+					return "", true
 				}
 			}
 		}
-		verified = consumed
+		if consumed {
+			return "recovery_code", false
+		}
 	}
-	return verified, false
+	return "", false
 }
 
 // normalizeRecoveryCode prepares a user-entered recovery code for
