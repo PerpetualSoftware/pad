@@ -311,7 +311,7 @@
 					}
 					break;
 				case 'unverified_email':
-					providerError = "Your sign-in provider hasn't verified this email address, so it can't sign you in to Pad yet. Sign in another way, then link it from Account settings.";
+					providerError = `${name} hasn't verified this email address, so it can't be linked right now. Sign in again, then link it within 10 minutes.`;
 					break;
 				case 'reauth_required':
 					providerError = 'For your security, sign in again, then link this provider within 10 minutes.';

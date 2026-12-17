@@ -189,6 +189,15 @@ func TestOAuthLink_UnverifiedRequiresProof(t *testing.T) {
 		if _, err := srv.store.DB().Exec(`UPDATE sessions SET signed_in_at = ? WHERE id = ?`, stamp, info.ID); err != nil {
 			t.Fatal(err)
 		}
+		// The planted time must read back, or a stale or future case would
+		// pass only because the stamp failed to parse.
+		info, err = srv.store.ValidateSession(token)
+		if err != nil || info == nil {
+			t.Fatalf("session lookup failed: %v", err)
+		}
+		if (stamp == nil) != (info.SignInStamp == nil) {
+			t.Fatalf("planted sign-in time %v read back as %v", stamp, info.SignInStamp)
+		}
 		return token
 	}
 	srv.SetCloudMode(oauthProviderTestSecret)
