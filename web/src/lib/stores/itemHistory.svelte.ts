@@ -5,7 +5,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { authStore } from './auth.svelte';
 import { recentItems, type RecentItem } from './recentItems.svelte';
 import { historyLimit, purgeItemHistory, readHistory, writeHistory, type HistoryEntry, type Stack } from './itemHistoryStorage';
-import { workspaceClosed } from './workspacePersistence';
+import { pendingMembership, workspaceClosed } from './workspacePersistence';
 
 type Target = RecentItem & { index: number };
 const empty = (): Stack => ({ entries: [], cursor: -1 });
@@ -28,7 +28,23 @@ function current(): Stack {
 
 function save(next: Stack) {
 	stack = next;
-	writeHistory(authStore.userId, next);
+	persist(next);
+}
+
+// An admin's entries are stored only while membership of their workspace is confirmed, and it is
+// asked again on page load and when support access changes. A write while that answer is pending
+// would leave the workspace's entries out of storage, so wait for it, then write the stack if it
+// is still the current one.
+function persist(next: Stack) {
+	const userId = authStore.userId;
+	const waits = [...new Set(next.entries.map(e => e.ws))].map(pendingMembership).filter(wait => wait);
+	if (!waits.length) {
+		writeHistory(userId, next);
+		return;
+	}
+	void Promise.all(waits).then(() => {
+		if (stack === next && authStore.userId === userId) persist(next);
+	});
 }
 
 function clear() {
