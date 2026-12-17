@@ -36,7 +36,8 @@ describe('securityEventLabel', () => {
 	it('distinguishes recovery codes and formats provider names for sign-ins, sign-ups and claims', () => {
 		expect(securityEventLabel(event('login', { '2fa': 'recovery_code' }))).toBe('Signed in with a recovery code');
 		expect(securityEventLabel(event('oauth_login', { provider: 'github' }))).toBe('Signed in with GitHub');
-		expect(securityEventLabel(event('oauth_login', { provider: 'google', new_user: true }))).toBe('Signed up with Google');
+		expect(securityEventLabel(event('oauth_login', { provider: 'google', new_user: 'true' }))).toBe('Signed up with Google');
+		expect(securityEventLabel(event('oauth_login', { provider: 'google', new_user: 'false' }))).toBe('Signed in with Google');
 		expect(securityEventLabel(event('account_claimed', { provider: 'exampleID' }))).toBe('Account claimed with ExampleID');
 	});
 

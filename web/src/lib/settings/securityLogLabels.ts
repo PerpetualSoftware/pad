@@ -31,7 +31,7 @@ export function securityEventLabel({ action, details }: SecurityEvent): string {
 		case 'login':
 			return details['2fa'] === 'recovery_code' ? 'Signed in with a recovery code' : 'Signed in';
 		case 'oauth_login':
-			return (details.new_user === true ? 'Signed up' : 'Signed in') + withProvider(details.provider);
+			return (details.new_user === true || details.new_user === 'true' ? 'Signed up' : 'Signed in') + withProvider(details.provider);
 		case 'password_changed': return 'Password changed';
 		case 'password_reset': return 'Password reset';
 		case 'account_claimed': return 'Account claimed' + withProvider(details.provider);
