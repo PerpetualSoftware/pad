@@ -22,6 +22,7 @@ import { chatStore } from '$lib/stores/chat.svelte';
 import {
 	armedSessionCounts,
 	normalizeAgentName,
+	presenceState,
 	rollupPresence,
 	type AgentPresence
 } from '$lib/chat/presence';
@@ -34,9 +35,9 @@ export interface RosterEntry {
 	number: number | null;
 }
 
-const ROSTER_RANK: Record<AgentPresence, number> = {
+const ROSTER_RANK: Record<ReturnType<typeof presenceState>, number> = {
 	online: 0,
-	busy_uncertain: 1,
+	active: 1,
 	connected_not_accepting: 2,
 	unknown: 3,
 	offline: 4
@@ -91,7 +92,8 @@ class ChatInboxStore {
 			out.push({ key, presence, number: numbers.get(key) ?? null });
 		}
 		return out.sort(
-			(a, b) => ROSTER_RANK[a.presence] - ROSTER_RANK[b.presence] || a.key.localeCompare(b.key)
+			(a, b) => ROSTER_RANK[presenceState(a.presence)] - ROSTER_RANK[presenceState(b.presence)] ||
+				a.key.localeCompare(b.key)
 		);
 	});
 

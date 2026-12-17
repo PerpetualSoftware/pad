@@ -86,7 +86,6 @@
 				<li>
 					<RosterRow
 						{entry}
-						checkedAt={chatInbox.checkedAt}
 						pending={chatInbox.ensuring.has(entry.key)}
 						rateLimited={!!chatInbox.rateLimited[entry.key]}
 						failed={!!chatInbox.ensureFailed[entry.key]}

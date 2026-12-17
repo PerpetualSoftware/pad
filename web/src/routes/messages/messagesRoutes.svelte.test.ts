@@ -910,17 +910,36 @@ describe('/messages/[n] thread (TASK-4044 PR 3a)', () => {
 		expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(false);
 	});
 
-	// U19: busy is never certain. It reads "May be working" only for an ARMED session
-	// (an unarmed busy one cannot receive), and never as Live.
-	it('a busy armed agent reads "May be working", never "Live"', async () => {
+	it.each([
+		[true, 'Active 40s ago · armed'],
+		[false, 'Live · armed']
+	] as const)('shows activity in the header and receipt only with a short busy report (%s)', async (short, label) => {
+		h.coarse = true;
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-10-26T12:00:40Z'));
 		page.params = { n: '3' };
+		const at = '2026-10-26T12:00:00Z';
+		const activity = short ? { state: 'busy', at, window_seconds: 300 } : undefined;
 		h.sessions.mockResolvedValue({
-			sessions: [{ id: 's', agent: 'agent-3', state: 'busy', armed: true, connected_at: '' }],
+			sessions: [{ id: 's', agent: 'agent-3', state: 'busy', armed: true, connected_at: at, activity }],
 			count: 1
 		});
+		const own = { mine: true, author_is_human: true, author_agent_key: '', received: { at, sessions: 1 } };
+		h.listMessages.mockResolvedValue(pageOf([message(1, own), message(2, own)], { read_seq: 2 }));
 		const { container } = render(ThreadPage);
 		await settle();
-		expect(container.querySelector('header .presence-label')!.textContent).toBe('May be working · armed');
+		expect(container.querySelector('header .presence-label')!.textContent).toBe(label);
+		expect(container.querySelectorAll('.receipt')).toHaveLength(1);
+		const receipt = container.querySelector('.receipt')!;
+		expect(receipt.textContent).toContain('Received by @agent-3 session');
+		if (short) {
+			expect(receipt.textContent).toMatch(/ · session active 40s ago$/);
+			await vi.advanceTimersByTimeAsync(10_000);
+			await settle();
+			expect(receipt.textContent).toMatch(/ · session active 50s ago$/);
+		} else {
+			expect(receipt.textContent).not.toContain('session active');
+		}
 	});
 
 	it('a busy session that is not armed reads "Connected · not accepting"', async () => {

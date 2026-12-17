@@ -10,6 +10,7 @@
 	import ChatAvatar from '$lib/components/chat/ChatAvatar.svelte';
 	import { copyToClipboard } from '$lib/utils/clipboard';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { activityAgo, activityClock } from '$lib/chat/activityTime';
 	import { receiptLabel } from '$lib/chat/receipt';
 
 	// One confirmed row. Only a ref the server called `visible` becomes a link;
@@ -25,7 +26,8 @@
 		onReply,
 		onDelete,
 		canDelete = false,
-		receiptBy
+		receiptBy,
+		activeAt
 	}: {
 		message: ChatMessage;
 		/**
@@ -33,6 +35,7 @@
 		 * own message; the receipt line shows only then, and only with a receipt.
 		 */
 		receiptBy?: string;
+		activeAt?: string;
 		head?: boolean;
 		canDelete?: boolean;
 		/** The thread's ref verdicts; absent means every ref stays literal. */
@@ -183,7 +186,7 @@
 		{#if receipt}
 			<!-- TASK-4317: printed into a session, nothing stronger; no line means unconfirmed. -->
 			<p class="receipt">
-				<time datetime={receipt.at} title={new Date(receipt.at).toLocaleString()}>{receiptLabel(receiptBy ?? '', receipt)}</time>
+				<time datetime={receipt.at} title={new Date(receipt.at).toLocaleString()}>{receiptLabel(receiptBy ?? '', receipt)}</time>{#if activeAt}{` · session active ${activityAgo(activeAt, $activityClock)}`}{/if}
 			</p>
 		{/if}
 	{/if}

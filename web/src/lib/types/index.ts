@@ -3096,8 +3096,10 @@ export interface LiveSession {
 	agent?: string;
 	/** Short worker display id (wk_3f2a), never the full worker id. */
 	worker?: string;
-	/** Busy activity expires after 30 minutes; otherwise state follows armed. */
+	/** Includes legacy busy reports. Otherwise state follows armed. */
 	state: 'online' | 'busy' | 'connected_not_accepting';
+	/** Latest unexpired short report, timestamped on receipt by the server. */
+	activity?: { state: 'busy' | 'idle'; at: string; window_seconds: number };
 	/** Server-generated per CONNECTION, not per client: a reconnect (including
 	 *  a Last-Event-ID resume) gets a new id. Not a stable client identity. */
 	id: string;

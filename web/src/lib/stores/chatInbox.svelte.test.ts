@@ -74,7 +74,7 @@ const sess = (agent: string, state: 'online' | 'busy' | 'connected_not_accepting
 	id: `s-${agent}`,
 	agent,
 	state,
-	// A busy session reads "May be working" only when armed (DOC-4316 section 7).
+	activity: state === 'busy' ? { state, at: '2026-01-01T00:00:00Z', window_seconds: 300 } : undefined,
 	armed: state !== 'connected_not_accepting',
 	connected_at: ''
 });
@@ -478,7 +478,7 @@ describe('chatInbox presence (TASK-4044 2b-i)', () => {
 		expect(inbox.sessions).toBe('unavailable');
 		h.sessions.mockResolvedValue(sessResp(sess('claude', 'busy')));
 		await vi.advanceTimersByTimeAsync(PRESENCE_POLL_MS);
-		expect(inbox.presenceFor('claude')).toBe('busy_uncertain');
+		expect(inbox.presenceFor('claude')).toEqual({ state: 'active', at: '2026-01-01T00:00:00Z', count: 1 });
 	});
 
 	it('an identity change clears the sessions and drops an in-flight answer', async () => {
@@ -574,7 +574,7 @@ describe('chatInbox roster (TASK-4044 2b-ii)', () => {
 		await flush();
 	}
 
-	it('orders online, busy, connected-not-accepting, unknown, offline, ties by name', async () => {
+	it('orders online, active, connected-not-accepting, unknown, offline, ties by name', async () => {
 		const named = (n: number, key: string) => ({ ...conv(n), agent_key: key });
 		await loadWith(
 			[named(1, 'zed'), named(2, 'amy'), named(3, 'bob'), named(4, 'cat'), named(5, 'dan'), named(6, 'eve')],
@@ -589,7 +589,7 @@ describe('chatInbox roster (TASK-4044 2b-ii)', () => {
 		expect(inbox.roster.map((r) => r.presence)).toEqual([
 			'online',
 			'online',
-			'busy_uncertain',
+			{ state: 'active', at: '2026-01-01T00:00:00Z', count: 1 },
 			'connected_not_accepting',
 			'offline',
 			'offline'

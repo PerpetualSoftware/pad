@@ -51,7 +51,6 @@
 							{#if c.kind === 'direct'}
 								<PresenceDot
 									state={chatInbox.presenceFor(c.agent_key)}
-									checkedAt={chatInbox.checkedAt}
 									detail={armedDetail(c)}
 									showLabel
 								/>
@@ -120,7 +119,13 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* Let a long activity label move below the name on narrow cards. */
+	.line:has(:global(.presence-dot.active)) {
+		flex-wrap: wrap;
+		row-gap: 0;
+	}
 	.line :global(.presence-wrap) {
+		max-width: 100%;
 		flex-shrink: 0;
 		font-size: 12px;
 		color: var(--text-secondary);

@@ -8,14 +8,12 @@
 
 	let {
 		entry,
-		checkedAt = null,
 		pending = false,
 		rateLimited = false,
 		failed = false,
 		onensure
 	}: {
 		entry: RosterEntry;
-		checkedAt?: number | null;
 		pending?: boolean;
 		rateLimited?: boolean;
 		failed?: boolean;
@@ -34,7 +32,7 @@
 		<ChatAvatar key={entry.key} size="lg" />
 		<span class="main">
 			<span class="name" title={entry.key}>{entry.key}</span>
-			<PresenceDot state={entry.presence} {checkedAt} showLabel />
+			<PresenceDot state={entry.presence} showLabel />
 		</span>
 		<UnreadBadge count={chatStore.unreadByNumber[entry.number] ?? 0} />
 	</a>
@@ -48,7 +46,7 @@
 		<ChatAvatar key={entry.key} size="lg" />
 		<span class="main">
 			<span class="name" title={entry.key}>{entry.key}</span>
-			<PresenceDot state={entry.presence} {checkedAt} showLabel />
+			<PresenceDot state={entry.presence} showLabel />
 		</span>
 		<span class="action">Start chat</span>
 	</button>

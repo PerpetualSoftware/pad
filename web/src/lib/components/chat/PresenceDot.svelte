@@ -1,54 +1,49 @@
 <script lang="ts">
-	import type { AgentPresence } from '$lib/chat/presence';
+	import { activityAgo, activityClock } from '$lib/chat/activityTime';
+	import { presenceState, type AgentPresence } from '$lib/chat/presence';
 
-	// With showLabel the state is written beside the dot (DOC-4316 section 7: shape
-	// and text, never colour alone) and the dot itself is decoration. `detail` is
-	// extra tooltip text, such as "2 armed sessions".
 	let {
 		state,
-		checkedAt = null,
 		showLabel = false,
 		detail = ''
-	}: { state: AgentPresence; checkedAt?: number | null; showLabel?: boolean; detail?: string } = $props();
+	}: { state: AgentPresence; showLabel?: boolean; detail?: string } = $props();
 
-	const LABELS: Record<AgentPresence, string> = {
+	const LABELS = {
 		online: 'Live · armed',
-		busy_uncertain: 'May be working · armed',
 		connected_not_accepting: 'Connected · not accepting',
 		offline: 'Offline',
 		unknown: 'Status unknown'
 	};
 
-	// Shape is what tells the states apart without colour.
-	const SHAPES: Record<AgentPresence, string> = {
+	const SHAPES = {
 		online: 'solid',
-		busy_uncertain: 'hollow',
+		active: 'ring',
 		connected_not_accepting: 'square',
 		offline: 'solid',
 		unknown: 'dashed'
 	};
 
-	let label = $derived(LABELS[state]);
-
-	// Busy is a guess (activity expires on its own), so the tooltip says when the
-	// guess was last checked.
+	let kind = $derived(presenceState(state));
+	let label = $derived.by(() => {
+		if (typeof state === 'string') return LABELS[state];
+		const ago = activityAgo(state.at, $activityClock);
+		return state.count > 1 ? `${state.count} sessions active · latest ${ago}` : `Active ${ago} · armed`;
+	});
 	let title = $derived.by(() => {
-		let out = label;
-		if (state === 'busy_uncertain' && checkedAt != null) {
-			const time = new Date(checkedAt).toLocaleTimeString([], { hour12: false });
-			out += `. Last checked ${time}`;
+		if (kind === 'active') {
+			return 'Last prompt or tool call this session reported to Pad. It does not mean the agent has read or is acting on your message.';
 		}
-		return detail ? `${out}. ${detail}` : out;
+		return detail ? `${label}. ${detail}` : label;
 	});
 </script>
 
 {#if showLabel}
-	<span class="presence-wrap" {title}>
-		<span class="presence-dot {state}" data-shape={SHAPES[state]} aria-hidden="true"></span>
+	<span class="presence-wrap" role="img" aria-label={label} {title}>
+		<span class="presence-dot {kind}" data-shape={SHAPES[kind]} aria-hidden="true"></span>
 		<span class="presence-label">{label}</span>
 	</span>
 {:else}
-	<span class="presence-dot {state}" data-shape={SHAPES[state]} role="img" aria-label={label} {title}></span>
+	<span class="presence-dot {kind}" data-shape={SHAPES[kind]} role="img" aria-label={label} {title}></span>
 {/if}
 
 <style>
@@ -71,6 +66,8 @@
 	.presence-label {
 		color: var(--text-secondary);
 		font-size: 0.8rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.presence-dot {
@@ -85,7 +82,7 @@
 	.online {
 		background: var(--accent-green);
 	}
-	.busy_uncertain {
+	.active {
 		border: 2px solid var(--accent-amber);
 	}
 	.connected_not_accepting {
