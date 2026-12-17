@@ -311,7 +311,10 @@
 					}
 					break;
 				case 'unverified_email':
-					providerError = "Your Claude account's email address isn't verified, so it can't be linked to Pad.";
+					providerError = "Your sign-in provider hasn't verified this email address, so it can't sign you in to Pad yet. Sign in another way, then link it from Account settings.";
+					break;
+				case 'reauth_required':
+					providerError = 'For your security, sign in again, then link this provider within 10 minutes.';
 					break;
 				case 'link_failed':
 					providerError = `Couldn't link ${name}. Try again in a moment.`;

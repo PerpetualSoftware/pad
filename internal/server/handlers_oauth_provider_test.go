@@ -96,8 +96,8 @@ func TestOAuthLogin_AppleProvider_StillRequiresVerifiedEmail(t *testing.T) {
 		"email_verified": false,
 		"subject":        "apple-unverified",
 	})
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("unverified apple email: got %d, want 403: %s", rr.Code, rr.Body.String())
+	if rr.Code != http.StatusForbidden || errorCode(t, rr) != "oauth_email_unverified" {
+		t.Fatalf("unverified apple email returned %d, want 403 oauth_email_unverified", rr.Code)
 	}
 }
 

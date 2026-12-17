@@ -145,8 +145,16 @@ func TestBUG3348_OAuthLinkRefusesUnverifiedAccount(t *testing.T) {
 	// The real owner of the address must not end up signing in, through
 	// their provider, to an account somebody else registered and holds the
 	// password of.
-	if rr := link(); rr.Code == http.StatusOK {
-		t.Fatalf("oauth-link attached a provider to an unverified account: %s", rr.Body.String())
+	if rr := link(); rr.Code != http.StatusForbidden || errorCode(t, rr) != "email_not_verified" {
+		t.Fatalf("verified provider email returned %d, want 403 email_not_verified", rr.Code)
+	}
+	token := createTestWebSession(t, srv, squatter.ID)
+	rr := postOAuthLink(t, srv, map[string]any{
+		"provider": "google", "email": squatter.Email, "email_verified": false,
+		"subject": "google-account", "session_token": token,
+	})
+	if rr.Code != http.StatusForbidden || errorCode(t, rr) != "email_not_verified" {
+		t.Fatalf("unverified provider email returned %d, want 403 email_not_verified", rr.Code)
 	}
 	u, err := srv.store.GetUserByEmail("victim@example.com")
 	if err != nil || u == nil {

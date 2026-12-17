@@ -98,7 +98,7 @@
 				oauthBanner = {
 					kind: 'generic',
 					tone: 'error',
-					message: "Your Claude account's email address isn't verified, so it can't be used to sign in to Pad. Sign in another way."
+					message: "Your sign-in provider hasn't verified this email address, so it can't sign you in to Pad yet. Sign in another way, then link it from Account settings."
 				};
 				break;
 			case 'no_email':
