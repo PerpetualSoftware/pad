@@ -74,7 +74,9 @@ L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/>
   background: var(--claude-button-fill);
   font: 500 0.875rem/1.4286 ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     Roboto, "Helvetica Neue", Arial, sans-serif;
-  font-size: 0.875rem;
+  /* The only size knob the brand rules allow. Pad's root is 14px, so the
+     sample's 0.875rem would render 12.25px text and a 35px-tall button. */
+  font-size: 14px;
   letter-spacing: normal;
   text-transform: none;
   cursor: pointer;
