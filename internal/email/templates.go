@@ -270,6 +270,8 @@ func providerLabel(provider string) string {
 		return "Google"
 	case "apple":
 		return "Apple"
+	case "claude":
+		return "Claude"
 	}
 	return provider
 }

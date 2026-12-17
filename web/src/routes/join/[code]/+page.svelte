@@ -4,13 +4,14 @@
 	import { untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type InvitationPreview } from '$lib/api/client';
+	import { api, type ClaudeSignInMode, type InvitationPreview } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
 	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
 	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
 	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
 	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
 	import { recordAuthMethod, getLastAuthMethod, type AuthMethod } from '$lib/auth/lastMethod';
 	import { validateRedirect } from '$lib/auth/redirect';
@@ -68,9 +69,9 @@
 	let challengeToken = $state('');
 	let totpCode = $state('');
 
-	// Last-used auth method (github/google/password) → drives the "Last used"
-	// pill on the matching OAuth button, mirroring /login and /register.
 	let lastMethod = $state<AuthMethod | null>(null);
+	let claudeMode = $state<ClaudeSignInMode>();
+	const showClaude = $derived(claudeButtonVisible(claudeMode, page.url.searchParams));
 
 	let usernameManuallyEdited = $state(false);
 	let usernameChecking = $state(false);
@@ -101,6 +102,7 @@
 		flowSeq++;
 		const current = flowFence();
 		status = 'loading';
+		claudeMode = undefined;
 		invitedWorkspaceName = '';
 		invitedEmail = null;
 		email = '';
@@ -150,6 +152,7 @@
 		try {
 			const session = await api.auth.session();
 			if (!current()) return;
+			claudeMode = session.claude_signin;
 			if (session.authenticated) {
 				// Already signed in: ASK (BUG-2136). Opening the link
 				// is not consent; the card offers accept or decline.
@@ -671,6 +674,7 @@
 			</form>
 
 			<AuthOAuthButtons
+				{showClaude}
 				cloudMode={authStore.cloudMode}
 				redirectTarget={oauthRedirectTarget}
 				{lastMethod}

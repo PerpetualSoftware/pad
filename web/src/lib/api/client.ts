@@ -1435,6 +1435,12 @@ export interface HealthResponse {
 	cloud_mode?: boolean;
 }
 
+export type ClaudeSignInMode = 'off' | 'preview' | 'on';
+
+export type PlatformSettings = Record<string, string> & {
+	claude_signin?: ClaudeSignInMode;
+};
+
 export interface AuthSession {
 	authenticated: boolean;
 	setup_required: boolean;
@@ -1498,6 +1504,7 @@ export interface AuthSession {
 	// Absent on older servers and default false on fresh instances — treat
 	// absent as false.
 	webmcp_enabled?: boolean;
+	claude_signin?: ClaudeSignInMode;
 	// recent_items_sync gates server-side /me/recent-items syncing.
 	// Absent on older servers — treat absent as false.
 	recent_items_sync?: boolean;
@@ -4260,8 +4267,8 @@ export const api = {
 	// ── Admin ────────────────────────────────────────────────────────────────
 
 	admin: {
-		getSettings: () => request<Record<string, string>>('/admin/settings'),
-		updateSettings: (settings: Record<string, string>) =>
+		getSettings: () => request<PlatformSettings>('/admin/settings'),
+		updateSettings: (settings: PlatformSettings) =>
 			request<{ ok: boolean }>('/admin/settings', {
 				method: 'PATCH',
 				body: JSON.stringify(settings)

@@ -1,6 +1,6 @@
 // Last-used auth method hint (TASK-923).
 //
-// Stores the auth method (`password`, `github`, `google`) the user most
+// Stores the auth method (`password`, `github`, `google`, `claude`) the user most
 // recently used to sign in, in the browser's own localStorage. Read on the
 // /login page to render a soft "you used X last time" banner so returning
 // users don't have to re-decide which button to click.
@@ -17,7 +17,7 @@
 // pad backend creates the session and redirects), so the web client never
 // receives a "OAuth succeeded" callback in JS. Instead, the /login page
 // records the chosen method *speculatively* when the user clicks
-// "Continue with GitHub/Google" — see `recordAuthMethod` callsites. If the
+// a provider button — see `recordAuthMethod` callsites. If the
 // user bails out at the provider's consent screen, the value still
 // reflects "what the user tried last", which is the right answer for the
 // banner ("you used GitHub last time" stays accurate).
@@ -26,13 +26,13 @@
 // Safari private mode (localStorage throws on write), or a paranoid CSP
 // can't break the auth pages.
 
-export type AuthMethod = 'password' | 'github' | 'google';
+export type AuthMethod = 'password' | 'github' | 'google' | 'claude';
 
 const METHOD_KEY = 'pad_last_auth_method';
 const AT_KEY = 'pad_last_auth_at';
 
 function isAuthMethod(value: unknown): value is AuthMethod {
-	return value === 'password' || value === 'github' || value === 'google';
+	return value === 'password' || value === 'github' || value === 'google' || value === 'claude';
 }
 
 /**

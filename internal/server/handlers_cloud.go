@@ -22,20 +22,40 @@ import (
 
 // supportedOAuthProviders is the set of OAuth providers pad accepts for
 // cloud login/linking. The pad-cloud sidecar verifies the provider response
-// (GitHub/Google via the browser redirect flow; Apple via native
+// (GitHub/Google/Claude via the browser redirect flow; Apple via native
 // identity-token verification — PLAN-1772) before calling these endpoints,
 // so this is a defense-in-depth allowlist, not the primary trust boundary.
 // Storage (users.oauth_providers) is a free-form JSON array with no DB
 // constraint, so adding a provider here is the only gate to widen.
+// Unlink accepts every supported provider, even one that is disabled
+// (claude_signin off), so a linked identity can always be removed.
 var supportedOAuthProviders = map[string]bool{
 	"github": true,
 	"google": true,
 	"apple":  true,
+	"claude": true,
 }
 
 // isSupportedOAuthProvider reports whether provider is one pad accepts.
 func isSupportedOAuthProvider(provider string) bool {
 	return supportedOAuthProviders[provider]
+}
+
+func (s *Server) oauthProviderDisabled(provider string) bool {
+	return provider == "claude" && s.claudeSignInMode() == "off"
+}
+
+// Check availability before login or linking looks up the account.
+func (s *Server) validateSignInProvider(w http.ResponseWriter, provider string) bool {
+	if !isSupportedOAuthProvider(provider) {
+		writeError(w, http.StatusBadRequest, "bad_request", "provider must be 'github', 'google', 'apple', or 'claude'")
+		return false
+	}
+	if s.oauthProviderDisabled(provider) {
+		writeError(w, http.StatusForbidden, "oauth_provider_disabled", "Sign in with Claude is not available.")
+		return false
+	}
+	return true
 }
 
 // validOAuthSubject accepts a provider account id: 1-255 bytes, no control
@@ -256,8 +276,7 @@ func (s *Server) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "provider is required")
 		return
 	}
-	if !isSupportedOAuthProvider(input.Provider) {
-		writeError(w, http.StatusBadRequest, "bad_request", "provider must be 'github', 'google', or 'apple'")
+	if !s.validateSignInProvider(w, input.Provider) {
 		return
 	}
 
@@ -773,7 +792,7 @@ func (s *Server) handleSetPlan(w http.ResponseWriter, r *http.Request) {
 
 // handleOAuthLink handles POST /api/v1/auth/oauth-link.
 // Called by the pad-cloud sidecar after an OAuth flow initiated from account settings.
-// Requires an active session (the user must be logged in) and links the provider.
+// Links the account at the verified address supplied by the sidecar.
 func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Provider      string        `json:"provider"`
@@ -795,8 +814,7 @@ func (s *Server) handleOAuthLink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 2. Validate provider
-	if !isSupportedOAuthProvider(input.Provider) {
-		writeError(w, http.StatusBadRequest, "bad_request", "provider must be 'github', 'google', or 'apple'")
+	if !s.validateSignInProvider(w, input.Provider) {
 		return
 	}
 	if input.Subject != "" && !validOAuthSubject(input.Subject) {
@@ -896,7 +914,7 @@ func (s *Server) handleOAuthUnlink(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !isSupportedOAuthProvider(input.Provider) {
-		writeError(w, http.StatusBadRequest, "bad_request", "provider must be 'github', 'google', or 'apple'")
+		writeError(w, http.StatusBadRequest, "bad_request", "provider must be 'github', 'google', 'apple', or 'claude'")
 		return
 	}
 

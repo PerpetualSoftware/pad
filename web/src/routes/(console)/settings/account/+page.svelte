@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
+	import { page } from '$app/state';
+	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
+	import ClaudeButton from '$lib/components/auth/ClaudeButton.svelte';
 	import StepUpPrompt from '$lib/components/auth/StepUpPrompt.svelte';
 	import EditTokenAccessDialog from '$lib/components/auth/EditTokenAccessDialog.svelte';
 	import PasswordRuleHint from '$lib/components/auth/PasswordRuleHint.svelte';
@@ -181,17 +184,13 @@
 	let disablePassword = $state('');
 	let showDisableConfirm = $state(false);
 
-	// OAuth providers shown in Linked Accounts. `webLinkable` is whether the
-	// provider can be LINKED from the browser: GitHub/Google have a
-	// /auth/<provider>/link redirect flow; Apple does NOT — Sign in with
-	// Apple is native-iOS-only (PLAN-1772), so there's no web link route to
-	// point a button at. Apple still appears here (badge + Unlink) once it's
-	// linked from the app; it's just never offered a "Link" button.
-	const linkProviders = [
+	// Linked providers always offer Unlink, including native-only Apple and disabled Claude.
+	const linkProviders = $derived([
 		{ id: 'github', name: 'GitHub', webLinkable: true },
 		{ id: 'google', name: 'Google', webLinkable: true },
-		{ id: 'apple', name: 'Apple', webLinkable: false }
-	];
+		{ id: 'apple', name: 'Apple', webLinkable: false },
+		{ id: 'claude', name: 'Claude', webLinkable: claudeButtonVisible(authStore.session?.claude_signin, page.url.searchParams) }
+	]);
 
 	function providerName(provider: string): string {
 		return linkProviders.find((p) => p.id === provider)?.name ?? 'the provider';
@@ -307,6 +306,12 @@
 					break;
 				case 'email_mismatch':
 					providerError = `The ${name} account uses a different email than your Pad account. Sign into ${name} as your Pad email, then retry.`;
+					if (provider === 'claude') {
+						providerError += ' Your Claude account may use a hidden Apple email address.';
+					}
+					break;
+				case 'unverified_email':
+					providerError = "Your Claude account's email address isn't verified, so it can't be linked to Pad.";
 					break;
 				case 'link_failed':
 					providerError = `Couldn't link ${name}. Try again in a moment.`;
@@ -1466,7 +1471,9 @@
 								</div>
 								{#if linked}
 									<Button variant="danger" size="sm" onclick={() => unlinkProvider(p.id)}>Unlink</Button>
-								{:else if p.webLinkable}
+								{:else if p.id === 'claude'}
+									<ClaudeButton href="/auth/claude/link" label="Link your Claude account" />
+								{:else}
 									<a href="/auth/{p.id}/link" data-sveltekit-reload class="primary-btn small">Link {p.name}</a>
 								{/if}
 							</div>
@@ -2229,6 +2236,8 @@
 
 	.provider-row {
 		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
 		align-items: center;
 		justify-content: space-between;
 		padding: var(--space-3) var(--space-4);

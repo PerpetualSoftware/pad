@@ -27,6 +27,7 @@ const (
 	// WebMCP opt-in. "true" enables the browser-side WebMCP surface; any other
 	// value (including unset) means disabled. Default off (PLAN-1888 DR-6).
 	settingWebMCPEnabled = "webmcp_enabled"
+	settingClaudeSignIn  = "claude_signin"
 
 	// Server-side recently viewed items sync opt-in on Cloud. "true" enables
 	// /me/recent-items and account export sync on Cloud; any other value or
@@ -54,6 +55,7 @@ var adminManagedSettings = map[string]bool{
 	settingTokenDefaultExpiryDays: true,
 	settingTokenMaxLifetimeDays:   true,
 	settingWebMCPEnabled:          true,
+	settingClaudeSignIn:           true,
 	settingRecentItemsSync:        true,
 	settingItemHistory:            true,
 	// Agent signup (TASK-4930), validated by validateAgentSignupSetting.
@@ -61,6 +63,10 @@ var adminManagedSettings = map[string]bool{
 	settingAgentSignupHourlyCap:    true,
 	settingAgentSignupLifetimeDays: true,
 	settingAgentSignupTermsURL:     true,
+}
+
+func validClaudeSignInMode(mode string) bool {
+	return mode == "off" || mode == "preview" || mode == "on"
 }
 
 // handleGetPlatformSettings returns the admin-managed platform settings.
@@ -92,6 +98,9 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	// admin UI toggles always have a value to bind to on a fresh instance.
 	if _, ok := settings[settingWebMCPEnabled]; !ok {
 		settings[settingWebMCPEnabled] = "false"
+	}
+	if !validClaudeSignInMode(settings[settingClaudeSignIn]) {
+		settings[settingClaudeSignIn] = "off"
 	}
 	// The effective value: self-hosted always syncs, whatever is stored.
 	settings[settingRecentItemsSync] = strconv.FormatBool(s.recentItemsSync())
@@ -129,15 +138,27 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	var input map[string]string
-	if err := decodeJSON(r, &input); err != nil {
+	var raw map[string]json.RawMessage
+	if err := decodeJSON(r, &raw); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
 		return
 	}
 
 	// Every value is checked before any is written, so a refused request
 	// changes nothing.
-	for key, value := range input {
+	input := make(map[string]string, len(raw))
+	for key, data := range raw {
+		var value string
+		err := json.Unmarshal(data, &value)
+		if key == settingClaudeSignIn && (err != nil || !validClaudeSignInMode(value)) {
+			writeError(w, http.StatusBadRequest, "validation_error", "claude_signin must be 'off', 'preview', or 'on'")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
+			return
+		}
+		input[key] = value
 		if err := validateAgentSignupSetting(key, value); err != nil {
 			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 			return
