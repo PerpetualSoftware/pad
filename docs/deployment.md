@@ -1630,6 +1630,20 @@ live workspace with no members and supplies any remaining missing owner IDs.
 Without an eligible admin the fallback does nothing. Cloud logs affected
 workspace IDs once at startup and skips this fallback.
 
+### Item navigation
+
+Self-hosted servers always offer item history and workspace recent items.
+On Pad Cloud, enable them with `PATCH /api/v1/admin/settings` and
+`{"item_history":"true"}`. Only the exact string `"true"` enables them.
+`GET /api/v1/auth/session` reports `item_history_available` even when signed out.
+
+The account preference under Navigation defaults to on. Back and Forward
+keep up to 50 item identifiers and their workspace routes in each tab’s
+session storage. Turning the preference off clears the stack in every open tab.
+The search palette still records recently viewed items. Clear them in the
+palette; Back and Forward take their titles from that list, so clearing it
+empties them too. The separate `recent_items_sync` setting controls sync across devices.
+
 ### Recently viewed items
 
 Self-hosted servers always sync recent items across devices. On Pad Cloud,

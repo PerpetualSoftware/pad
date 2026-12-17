@@ -32,6 +32,7 @@ const (
 	// /me/recent-items and account export sync on Cloud; any other value or
 	// unset means disabled. Self-hosted instances always sync.
 	settingRecentItemsSync = "recent_items_sync"
+	settingItemHistory     = "item_history"
 )
 
 // adminManagedSettings is the canonical allowlist of admin-editable platform
@@ -54,6 +55,7 @@ var adminManagedSettings = map[string]bool{
 	settingTokenMaxLifetimeDays:   true,
 	settingWebMCPEnabled:          true,
 	settingRecentItemsSync:        true,
+	settingItemHistory:            true,
 	// Agent signup (TASK-4930), validated by validateAgentSignupSetting.
 	settingAgentSignupEnabled:      true,
 	settingAgentSignupHourlyCap:    true,
@@ -93,6 +95,7 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	}
 	// The effective value: self-hosted always syncs, whatever is stored.
 	settings[settingRecentItemsSync] = strconv.FormatBool(s.recentItemsSync())
+	settings[settingItemHistory] = strconv.FormatBool(s.itemHistoryAvailable())
 
 	// Mask sensitive values
 	if key, ok := settings[settingMailerooAPIKey]; ok && key != "" {

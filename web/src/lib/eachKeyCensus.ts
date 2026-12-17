@@ -189,6 +189,8 @@ export const EACH_KEY_CENSUS: Record<string, { reason: EachKeyReason; note: stri
 	"lib/components/layout/Sidebar.svelte :: each agentCollections as collection (collection.id)": { reason: 'db-primary-key', note: "collections list" },
 	"lib/components/layout/Sidebar.svelte :: each pickerCollections as coll, i (coll.id)": { reason: 'db-primary-key', note: "collections list" },
 	"lib/components/layout/Sidebar.svelte :: each sidebarCollections as collection (collection.id)": { reason: 'db-primary-key', note: "collections list (GROUP BY c.id), replaced whole; a drag swaps an entry for its shadow" },
+	"lib/components/layout/ItemHistory.svelte :: each itemHistory.backList as row (row.item_id)": { reason: 'deduped', note: "targets keeps only the nearest visit per item ID using a Set." },
+	"lib/components/layout/WorkspaceRecents.svelte :: each rows as row (row.item_id)": { reason: 'deduped', note: "workspaceRecents filters the recentItems snapshot, which stores one row per item ID." },
 	"lib/components/layout/TopBar.svelte :: each dndTabs as tab, i (tab.id)": { reason: 'db-primary-key', note: "`tabsStore.tabs` (server answers only) \u2190 `user_workspace_tabs` | PRIMARY KEY(user_id, workspace_id); the id is the slug, which is globally unique; the store never builds tabs local" },
 	"lib/components/layout/UserMenuResources.svelte :: each links as link (link.label)": { reason: 'static-literal', note: "static `cloudLinks` / `selfHostedLinks` | Distinct labels in each list." },
 	"lib/components/layout/WorkspaceSheet.svelte :: each agentCollections as coll (coll.id)": { reason: 'db-primary-key', note: "collections list" },

@@ -11,6 +11,7 @@ export interface User {
 	// coarse-pointer device the item body is read-only until Edit is tapped.
 	// Carried only on the caller's own /auth/me and session payloads.
 	touch_edit_button?: boolean;
+	item_history?: boolean;
 	// Day start (TASK-4699): 24-hour "HH:MM", null when never set (read as
 	// 09:00). Carried only on the caller's own /auth/me and session payloads.
 	day_start?: string | null;
@@ -52,6 +53,7 @@ export interface UserProfileUpdate {
 	timezone?: string;
 	chat_enabled?: boolean;
 	touch_edit_button?: boolean;
+	item_history?: boolean;
 	day_start?: string;
 	if_unset?: boolean;
 	name?: string;

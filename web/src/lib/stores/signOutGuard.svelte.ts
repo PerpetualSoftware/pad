@@ -14,6 +14,7 @@
 // the user (refusedRawDraft), on every item, not only the open ones: kept
 // drafts now include text kept when the user was signed out under it, and an
 // explicit sign-out leaves nothing of theirs on the device.
+import { purgeItemHistory } from './itemHistoryStorage';
 import { purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
 import { confirmDialog } from './confirmDialog.svelte';
 import { authStore } from './auth.svelte';
@@ -51,7 +52,9 @@ export function signOutFailed(): void {
  */
 export async function signOutLogout<T>(logout: () => Promise<T>): Promise<T> {
 	try {
-		return await logout();
+		const result = await logout();
+		purgeItemHistory();
+		return result;
 	} catch (err) {
 		signOutFailed();
 		throw err;

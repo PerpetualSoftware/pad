@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { on } from 'svelte/events';
 	import type { Snippet } from 'svelte';
-	import { pushEscapeHandler, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+	import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
 	import { clickOutside } from '$lib/utils/clickOutside';
 	import { portal } from '$lib/utils/portalAction';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
@@ -15,6 +16,8 @@
 		/** The trigger element — focus returns here on close and it is
 		 *  exempt from outside-click. */
 		trigger?: HTMLElement;
+		/** Keep focus in place and dismiss after the mouse leaves the trigger and panel. */
+		hover?: boolean;
 		/** anchored = absolute below a position:relative wrapper;
 		 *  portal = fixed coords portaled to <body> (escapes overflow and
 		 *  content-visibility containment; flips above when cramped). */
@@ -66,6 +69,7 @@
 		open,
 		onclose,
 		trigger,
+		hover = false,
 		mode = 'anchored',
 		align = 'right',
 		width = 220,
@@ -113,11 +117,41 @@
 	$effect(() => {
 		focusKey;
 		if (open && !useSheet) {
+			const takeFocus = !hover;
 			tick().then(() => {
 				if (mode === 'portal') place();
-				(firstItem() ?? panelEl)?.focus();
+				if (takeFocus) (firstItem() ?? panelEl)?.focus();
 			});
 		}
+	});
+
+	$effect(() => {
+		if (!open || !hover || useSheet || !trigger || !panelEl) return;
+		let timer: ReturnType<typeof setTimeout>;
+		const enter = (event: PointerEvent) => {
+			if (event.pointerType === 'mouse') clearTimeout(timer);
+		};
+		const leave = (event: PointerEvent) => {
+			if (event.pointerType !== 'mouse') return;
+			clearTimeout(timer);
+			timer = setTimeout(onclose, 250);
+		};
+		const remove = [trigger, panelEl].flatMap((el) => [
+			on(el, 'pointerenter', enter),
+			on(el, 'pointerleave', leave)
+		]);
+		// The page leaves Escape to text fields while the editor has focus.
+		const offEscape = on(document, 'keydown', (event) => {
+			if (event.key !== 'Escape' || topEscapePriority() !== ESCAPE_PRIORITY.menu) return;
+			event.preventDefault();
+			event.stopPropagation();
+			runTopEscape(event);
+		}, { capture: true });
+		return () => {
+			clearTimeout(timer);
+			remove.forEach((off) => off());
+			offEscape();
+		};
 	});
 
 	// ESC chain registration while open (desktop panel only — BottomSheet
@@ -188,8 +222,10 @@
 	});
 
 	function close() {
+		// The parent can clear the state that supplies the trigger in onclose.
+		const returnTo = !hover || panelEl?.contains(document.activeElement) ? trigger : undefined;
 		onclose();
-		trigger?.focus();
+		returnTo?.focus();
 	}
 
 	function items(): HTMLElement[] {

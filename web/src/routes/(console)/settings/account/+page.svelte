@@ -8,6 +8,7 @@
 	import { api, isPlanLimitError, PadApiError } from '$lib/api/client';
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
+	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
 	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
 	import { browserZone, noteExplicitTimezoneWrite, zoneOptions } from '$lib/timezone';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -109,6 +110,22 @@
 			if (isSameIdentity()) chatError = err instanceof Error ? err.message : 'Failed to update the Chat setting';
 		} finally {
 			if (isSameIdentity()) chatSaving = false;
+		}
+	}
+
+	let historySaving = $state(false);
+	let historyError = $state('');
+	async function toggleHistory(box: HTMLInputElement) {
+		const sameIdentity = authStore.identityFence();
+		historySaving = true;
+		historyError = '';
+		try {
+			await itemHistorySetting.set(box.checked);
+		} catch (err) {
+			if (sameIdentity()) historyError = err instanceof Error ? err.message : 'Failed to update Navigation';
+		} finally {
+			box.checked = itemHistorySetting.enabled;
+			if (sameIdentity()) historySaving = false;
 		}
 	}
 
@@ -433,6 +450,8 @@
 			// And so did a touch-device write.
 			touchSaving = false;
 			touchError = '';
+			historySaving = false;
+			historyError = '';
 			// Signed out: nothing to load, and its 401s would race the caller's own navigation (#2342 E2E).
 			if (authStore.userId) void loadProfile();
 		});
@@ -1163,6 +1182,28 @@
 				{#if touchError}<p class="error" role="alert">{touchError}</p>{/if}
 			</div>
 		</section>
+
+		{#if itemHistorySetting.available}
+			<section class="card" id="navigation">
+				<h2 class="card-title">Navigation</h2>
+				<div class="card-body">
+					<label class="chat-toggle" for="item-history">
+						<input
+							id="item-history"
+							type="checkbox"
+							checked={itemHistorySetting.enabled}
+							disabled={!profileReady || historySaving}
+							aria-describedby="item-history-help"
+							onchange={(e) => toggleHistory(e.currentTarget)}
+						/>
+						<span>Show item history and recent items</span>
+					</label>
+					<p id="item-history-help" class="plan-desc">Back and forward through items you viewed, and recent items on each workspace tab. When this is off, the search palette still records recently viewed items; you can clear them there.</p>
+					{#if historySaving}<p role="status">Saving...</p>{/if}
+					{#if historyError}<p class="error" role="alert">{historyError}</p>{/if}
+				</div>
+			</section>
+		{/if}
 
 		<!-- Keyboard (BUG-3465): the single-key switch lives here too, because
 		     the shortcuts modal is opened by `?`, which the switch turns off. -->

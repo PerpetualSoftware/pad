@@ -119,6 +119,7 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 			get userId() { fake.signal!.get('v'); return fake.userId; },
 			get user() { fake.signal!.get('v'); return { id: fake.userId, name: 'A' }; },
 			get authenticated() { return true; },
+			get itemHistoryEnabled() { return fake.mobile; },
 			identityFence: () => () => true,
 			onIdentityChange: () => () => {},
 		},
@@ -128,6 +129,7 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 // The inputs of the read-mode / FAB decision, reactive the way the real stores are.
 const fake = vi.hoisted(() => ({
 	pref: false,
+	mobile: false,
 	coarse: false,
 	userId: 'u1',
 	chatOpen: false,
@@ -147,7 +149,7 @@ vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => {
 	return {
 		...actual,
 		viewport: {
-			get isMobile() { return actual.viewport.isMobile; },
+			get isMobile() { return fake.mobile || actual.viewport.isMobile; },
 			get isCoarsePointer() { fake.signal!.get('v'); return fake.coarse; },
 			get dragDisabled() { fake.signal!.get('v'); return fake.coarse; },
 		},
@@ -268,6 +270,7 @@ beforeEach(() => {
 	prov.opts = [];
 	gate.canEdit = true;
 	fake.pref = false;
+	fake.mobile = false;
 	fake.coarse = false;
 	fake.userId = 'u1';
 	fake.chatOpen = false;
@@ -278,6 +281,19 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	delete (globalThis as { __stubProps?: Props[] }).__stubProps;
+});
+
+it.each([false, true])('places phone item history only in the full-page breadcrumb (embedded=%s)', async (embedded) => {
+	fake.mobile = true;
+	const { container } = await mountItem({ embedded });
+	const arrows = within(container).queryByRole('group', { name: 'Item history' });
+	if (embedded) {
+		expect(container.querySelector('.pane-header')).not.toBeNull();
+		expect(arrows).toBeNull();
+	} else {
+		expect(container.querySelector('.sticky-header .breadcrumb')).toContainElement(arrows);
+		expect(arrows).toBeInTheDocument();
+	}
 });
 
 describe('the default is unchanged (TASK-4988)', () => {

@@ -1501,9 +1501,10 @@ export interface AuthSession {
 	// recent_items_sync gates server-side /me/recent-items syncing.
 	// Absent on older servers — treat absent as false.
 	recent_items_sync?: boolean;
+	item_history_available?: boolean;
 	// Cloud accounts can start unverified, including admin-created accounts.
 	// Older servers omit email_verified.
-	user?: { id: string; email: string; username: string; name: string; role: string; plan?: string; email_verified?: boolean; timezone?: string | null; chat_enabled?: boolean; touch_edit_button?: boolean; day_start?: string | null };
+	user?: { id: string; email: string; username: string; name: string; role: string; plan?: string; email_verified?: boolean; timezone?: string | null; chat_enabled?: boolean; touch_edit_button?: boolean; item_history?: boolean; day_start?: string | null };
 }
 
 // ── WebMCP tool-surface (PLAN-1888 / TASK-1892) ────────────────────────────
@@ -3582,6 +3583,8 @@ export const api = {
 			api.auth.updateProfile({ chat_enabled }),
 		setTouchEditButton: (touch_edit_button: boolean) =>
 			api.auth.updateProfile({ touch_edit_button }),
+		setItemHistory: (item_history: boolean) =>
+			api.auth.updateProfile({ item_history }),
 		// 24-hour "HH:MM"; anything else is 400 invalid_day_start (TASK-4699).
 		setDayStart: (day_start: string) =>
 			api.auth.updateProfile({ day_start }),

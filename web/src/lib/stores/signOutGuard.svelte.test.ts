@@ -187,3 +187,13 @@ describe('chat records on sign-out', () => {
 		} finally { off(); }
 	});
 });
+
+it('removes all tab history keys on successful logout before a full page redirect', async () => {
+	sessionStorage.setItem('pad-item-history:u1', 'one');
+	sessionStorage.setItem('pad-item-history:u2', 'two');
+	sessionStorage.setItem('other', 'keep');
+	await signOutLogout(async () => 'ok');
+	expect(sessionStorage.getItem('pad-item-history:u1')).toBeNull();
+	expect(sessionStorage.getItem('pad-item-history:u2')).toBeNull();
+	expect(sessionStorage.getItem('other')).toBe('keep');
+});

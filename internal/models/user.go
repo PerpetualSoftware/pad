@@ -52,6 +52,7 @@ type User struct {
 	// taps Edit. Off by default. A display preference, not access control. Not
 	// serialized: only the caller's own auth payloads emit it.
 	TouchEditButton bool `json:"-"`
+	ItemHistory     bool `json:"-"`
 	// UnclaimedUntil is set, RFC3339, on an account an agent signed up for
 	// itself and no person has claimed yet; empty on every other account.
 	// Not serialized: the session payload says unclaimed explicitly.
@@ -208,6 +209,7 @@ type UserUpdate struct {
 	DayStartMinute *int `json:"-"`
 	// TouchEditButton sets the touch-device preference (TASK-4988).
 	TouchEditButton *bool `json:"-"`
+	ItemHistory     *bool `json:"-"`
 	// ExpectedEpoch, when set with Password, makes the password write
 	// conditional on the account's credential_epoch still being this value:
 	// the epoch the caller's authority (the current password, a reset token)
