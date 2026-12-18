@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -118,6 +119,17 @@ func TestMaskAPIKey(t *testing.T) {
 	}
 }
 
+func checkMailerooKey(t *testing.T, srv *Server, want string) {
+	t.Helper()
+	raw, err := srv.store.GetPlatformSetting(settingMailerooAPIKey)
+	if err != nil || !strings.HasPrefix(raw, "enc:") {
+		t.Fatalf("Maileroo key is not stored encrypted, err=%v", err)
+	}
+	if got, err := srv.store.GetSecretPlatformSetting(settingMailerooAPIKey); err != nil || got != want {
+		t.Errorf("unexpected decrypted Maileroo key, err=%v", err)
+	}
+}
+
 // TestAdminSettings_MaskedKeyNotPersisted is the core BUG-1890 regression: the
 // admin GETs settings (key comes back masked), then PATCHes the whole object back
 // without re-typing the key. The masked placeholder must NOT overwrite the real
@@ -125,10 +137,11 @@ func TestMaskAPIKey(t *testing.T) {
 func TestAdminSettings_MaskedKeyNotPersisted(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
 	adminToken := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
 
 	const realKey = "mlr-liveSecret-9f8e7d6c5b4a"
-	if err := srv.store.SetPlatformSetting(settingMailerooAPIKey, realKey); err != nil {
+	if err := srv.store.SetSecretPlatformSetting(settingMailerooAPIKey, realKey); err != nil {
 		t.Fatalf("seed key: %v", err)
 	}
 
@@ -143,13 +156,13 @@ func TestAdminSettings_MaskedKeyNotPersisted(t *testing.T) {
 	}
 	masked := got[settingMailerooAPIKey]
 	if masked == realKey {
-		t.Fatalf("GET returned the raw key %q — should be masked", masked)
+		t.Fatal("GET returned the raw key")
 	}
 	if masked != maskAPIKey(realKey) {
-		t.Fatalf("GET mask=%q, want %q", masked, maskAPIKey(realKey))
+		t.Fatal("GET returned the wrong mask")
 	}
 
-	// PATCH the masked value straight back (the pre-fix client behaviour).
+	// PATCH the masked value straight back (the pre-fix client behavior).
 	body := map[string]any{
 		settingEmailProvider:  "maileroo",
 		settingMailerooAPIKey: masked,
@@ -162,13 +175,7 @@ func TestAdminSettings_MaskedKeyNotPersisted(t *testing.T) {
 	}
 
 	// The real key must survive — the guard treated the mask as "unchanged".
-	stored, err := srv.store.GetPlatformSetting(settingMailerooAPIKey)
-	if err != nil {
-		t.Fatalf("read back: %v", err)
-	}
-	if stored != realKey {
-		t.Errorf("stored key corrupted: got %q, want %q", stored, realKey)
-	}
+	checkMailerooKey(t, srv, realKey)
 
 	// The other email fields the admin *did* set should still round-trip.
 	if from, _ := srv.store.GetPlatformSetting(settingEmailFrom); from != "noreply@example.com" {
@@ -183,10 +190,11 @@ func TestAdminSettings_MaskedKeyNotPersisted(t *testing.T) {
 func TestAdminSettings_ShortKeyMaskNotPersisted(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
 	adminToken := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
 
 	const realKey = "short123" // 8 chars -> masks to "****"
-	if err := srv.store.SetPlatformSetting(settingMailerooAPIKey, realKey); err != nil {
+	if err := srv.store.SetSecretPlatformSetting(settingMailerooAPIKey, realKey); err != nil {
 		t.Fatalf("seed key: %v", err)
 	}
 	if maskAPIKey(realKey) != "****" {
@@ -199,13 +207,7 @@ func TestAdminSettings_ShortKeyMaskNotPersisted(t *testing.T) {
 		t.Fatalf("patch: status=%d body=%s", rr.Code, rr.Body.String())
 	}
 
-	stored, err := srv.store.GetPlatformSetting(settingMailerooAPIKey)
-	if err != nil {
-		t.Fatalf("read back: %v", err)
-	}
-	if stored != realKey {
-		t.Errorf("short key corrupted: got %q, want %q", stored, realKey)
-	}
+	checkMailerooKey(t, srv, realKey)
 }
 
 // TestAdminSettings_RealKeyUpdateWins confirms the guard only skips the mask, not
@@ -213,9 +215,10 @@ func TestAdminSettings_ShortKeyMaskNotPersisted(t *testing.T) {
 func TestAdminSettings_RealKeyUpdateWins(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
 	adminToken := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
 
-	if err := srv.store.SetPlatformSetting(settingMailerooAPIKey, "mlr-old-0000111122223333"); err != nil {
+	if err := srv.store.SetSecretPlatformSetting(settingMailerooAPIKey, "mlr-old-0000111122223333"); err != nil {
 		t.Fatalf("seed key: %v", err)
 	}
 
@@ -226,13 +229,7 @@ func TestAdminSettings_RealKeyUpdateWins(t *testing.T) {
 		t.Fatalf("patch: status=%d body=%s", rr.Code, rr.Body.String())
 	}
 
-	stored, err := srv.store.GetPlatformSetting(settingMailerooAPIKey)
-	if err != nil {
-		t.Fatalf("read back: %v", err)
-	}
-	if stored != newKey {
-		t.Errorf("new key not persisted: got %q, want %q", stored, newKey)
-	}
+	checkMailerooKey(t, srv, newKey)
 }
 
 // TestAdminSettings_DisableTearsDownLiveSender pins the BUG-1890 follow-up: when a
@@ -242,10 +239,11 @@ func TestAdminSettings_RealKeyUpdateWins(t *testing.T) {
 func TestAdminSettings_DisableTearsDownLiveSender(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
 	adminToken := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
 
 	// Configure email through the platform-settings path (no env sender).
-	body := map[string]any{
+	body := map[string]string{
 		settingEmailProvider:  "maileroo",
 		settingMailerooAPIKey: "mlr-live-configured-123456",
 		settingEmailFrom:      "noreply@example.com",
@@ -254,12 +252,13 @@ func TestAdminSettings_DisableTearsDownLiveSender(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("configure patch: status=%d body=%s", rr.Code, rr.Body.String())
 	}
+	checkMailerooKey(t, srv, body[settingMailerooAPIKey])
 	if srv.email == nil {
 		t.Fatal("expected live email sender after configuring a key")
 	}
 
 	// Disable: provider None + cleared key (what the fixed client sends).
-	body = map[string]any{settingEmailProvider: "", settingMailerooAPIKey: ""}
+	body = map[string]string{settingEmailProvider: "", settingMailerooAPIKey: ""}
 	rr = doRequestWithCookie(srv, "PATCH", "/api/v1/admin/settings", body, adminToken)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("disable patch: status=%d body=%s", rr.Code, rr.Body.String())
@@ -268,7 +267,7 @@ func TestAdminSettings_DisableTearsDownLiveSender(t *testing.T) {
 		t.Error("live sender not torn down after clearing key — email still active until restart")
 	}
 	if !srv.emailAPIKey.IsZero() {
-		t.Errorf("emailAPIKey=%q after disable, want empty", srv.emailAPIKey.Reveal())
+		t.Error("emailAPIKey was not cleared after disable")
 	}
 }
 
@@ -296,9 +295,10 @@ func TestReconfigureEmail_EnvSenderPreserved(t *testing.T) {
 func TestAdminSettings_EmptyKeyClears(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
 	adminToken := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
 
-	if err := srv.store.SetPlatformSetting(settingMailerooAPIKey, "mlr-to-be-cleared-8888"); err != nil {
+	if err := srv.store.SetSecretPlatformSetting(settingMailerooAPIKey, "mlr-to-be-cleared-8888"); err != nil {
 		t.Fatalf("seed key: %v", err)
 	}
 
@@ -313,6 +313,13 @@ func TestAdminSettings_EmptyKeyClears(t *testing.T) {
 		t.Fatalf("read back: %v", err)
 	}
 	if stored != "" {
-		t.Errorf("key not cleared: got %q, want empty", stored)
+		t.Error("key not cleared")
+	}
+	settings, err := srv.store.GetPlatformSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := settings[settingMailerooAPIKey]; ok {
+		t.Error("clearing the Maileroo key left a row behind")
 	}
 }

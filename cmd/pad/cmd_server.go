@@ -194,6 +194,13 @@ func serveCmd() *cobra.Command {
 				slog.Info("Encrypted plaintext webhook secrets", "count", n)
 			}
 
+			// Backfill: encrypt the secret platform settings older releases stored in plaintext.
+			if n, err := s.EncryptSecretPlatformSettingsAtRest(); err != nil {
+				return fmt.Errorf("encrypt secret platform settings at rest: %w", err)
+			} else if n > 0 {
+				slog.Info("Encrypted plaintext secret platform settings", "count", n)
+			}
+
 			// Backfill: populate item_wiki_links from existing item bodies
 			// (PLAN-1593 / TASK-1594). Idempotent — items already indexed
 			// at write time get a cheap EXISTS-skip; only newly-introduced

@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -92,9 +94,8 @@ var ErrSecretNotEncrypted = errors.New("store: secret platform setting is not en
 //
 // A row WITHOUT the encrypted prefix is refused rather than returned: the
 // generic decrypt() passes plaintext through for callers that predate
-// encryption, but a secret setting has only ever been written encrypted, so a
-// plaintext row came from somewhere other than SetSecretPlatformSetting and
-// must not become a live credential.
+// encryption. Startup encrypts known legacy rows before readers use them.
+// Any remaining plaintext must not become a live credential.
 func (s *Store) GetSecretPlatformSetting(key string) (string, error) {
 	v, err := s.GetPlatformSetting(key)
 	if err != nil || v == "" {
@@ -104,4 +105,63 @@ func (s *Store) GetSecretPlatformSetting(key string) (string, error) {
 		return "", ErrSecretNotEncrypted
 	}
 	return s.decrypt(v)
+}
+
+// legacyPlaintextSecretSettings are the secret platform settings that older
+// releases wrote in plaintext. They must match the server's key names
+// (settingMailerooAPIKey, and the 2FA key in Server.Init2FASecret).
+// decision_api_key is deliberately NOT listed: it has only ever been written
+// encrypted, so a plaintext row of it is refused, never laundered.
+var legacyPlaintextSecretSettings = []string{"maileroo_api_key", "2fa_challenge_secret"}
+
+// LegacyPlaintextSecretSettings returns a copy of the list (for the server's tests).
+func LegacyPlaintextSecretSettings() []string {
+	return slices.Clone(legacyPlaintextSecretSettings)
+}
+
+// Tests use this hook to simulate a change between the backfill reads and writes.
+var encryptSecretSettingsAfterReadHook func()
+
+// EncryptSecretPlatformSettingsAtRest encrypts legacy plaintext rows at startup.
+// Readers handle decryption errors for rows already marked as encrypted.
+func (s *Store) EncryptSecretPlatformSettingsAtRest() (int, error) {
+	if !s.HasEncryptionKey() {
+		return 0, nil
+	}
+
+	type setting struct{ key, value string }
+	var pending []setting
+	for _, key := range legacyPlaintextSecretSettings {
+		value, err := s.GetPlatformSetting(key)
+		if err != nil {
+			return 0, fmt.Errorf("read setting %s: %w", key, err)
+		}
+		if value == "" || strings.HasPrefix(value, encryptedPrefix) {
+			continue
+		}
+		pending = append(pending, setting{key, value})
+	}
+	if encryptSecretSettingsAfterReadHook != nil {
+		encryptSecretSettingsAfterReadHook()
+	}
+
+	// Match the value we read so a concurrent rotation or deletion wins.
+	count := 0
+	for _, row := range pending {
+		encrypted, err := s.encrypt(row.value)
+		if err != nil {
+			return count, fmt.Errorf("encrypt setting %s: %w", row.key, err)
+		}
+		result, err := s.db.Exec(s.q(`UPDATE platform_settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?`),
+			encrypted, now(), row.key, row.value)
+		if err != nil {
+			return count, fmt.Errorf("update setting %s: %w", row.key, err)
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return count, fmt.Errorf("update setting %s: rows affected: %w", row.key, err)
+		}
+		count += int(n)
+	}
+	return count, nil
 }
