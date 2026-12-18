@@ -237,10 +237,15 @@ func (f *readFixture) checkMemoryFallback(t *testing.T) {
 func TestUpdateCorruptMemoryFallsBack(t *testing.T) {
 	f := newReadFixture(t, "A", 41, "A")
 	f.show(t)
-	if err := os.WriteFile(f.path, []byte("garbage"), 0600); err != nil {
-		t.Fatal(err)
+	for _, data := range []string{
+		"garbage",
+		fmt.Sprintf(`{"version":1,"base_url":%q,"items":{%q:null}}`, f.baseURL, f.item.ID),
+	} {
+		if err := os.WriteFile(f.path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.checkMemoryFallback(t)
 	}
-	f.checkMemoryFallback(t)
 }
 
 func TestUpdateUnreadableMemoryFallsBack(t *testing.T) {

@@ -170,6 +170,11 @@ func LookupRead(worker, baseURL, itemID string) (ReadMemoryEntry, bool, error) {
 		return ReadMemoryEntry{}, false, err
 	}
 	entry, ok := memory.Items[itemID]
+	// JSON null decodes into a zero entry. Sending seq 0 would turn a
+	// damaged local record into a rejected write.
+	if ok && (entry.Seq < 1 || len(entry.ContentSHA256) != 2*sha256.Size || entry.RecordedAt.IsZero()) {
+		return ReadMemoryEntry{}, false, errors.New("invalid read memory entry")
+	}
 	return entry, ok, nil
 }
 
