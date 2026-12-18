@@ -140,3 +140,44 @@ func TestSecretSettings_LegacyKeyNames(t *testing.T) {
 		}
 	}
 }
+
+// A Maileroo key the server cannot read (here, encrypted under a different
+// key) must not lock the admin out: GET still answers and leaves the key out,
+// and a PATCH with a new key replaces the unreadable row.
+func TestAdminSettings_UnreadableMailerooKeyCanBeReplaced(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{9}, 32))
+	if err := srv.store.SetSecretPlatformSetting(settingMailerooAPIKey, "mlr-old-key-under-other-key"); err != nil {
+		t.Fatal(err)
+	}
+	srv.store.SetEncryptionKey(bytes.Repeat([]byte{7}, 32))
+	token := bootstrapFirstUser(t, srv, "admin@test.com", "Admin")
+
+	rr := doRequestWithCookie(srv, "GET", "/api/v1/admin/settings", nil, token)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET returned %d with an unreadable key, want 200", rr.Code)
+	}
+	var settings map[string]string
+	if err := json.Unmarshal(rr.Body.Bytes(), &settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := settings[settingMailerooAPIKey]; ok {
+		t.Error("GET returned a value for an unreadable key")
+	}
+	if strings.Contains(rr.Body.String(), "enc:") {
+		t.Error("GET exposed ciphertext")
+	}
+
+	const newKey = "mlr-new-4444555566667777"
+	rr = doRequestWithCookie(srv, "PATCH", "/api/v1/admin/settings", map[string]string{settingMailerooAPIKey: newKey}, token)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("PATCH returned %d, want 200: %s", rr.Code, rr.Body.String())
+	}
+	if got, err := srv.store.GetSecretPlatformSetting(settingMailerooAPIKey); err != nil || got != newKey {
+		t.Errorf("new key not stored readable: got %q err=%v", got, err)
+	}
+	if srv.email == nil {
+		t.Error("email sender not configured from the replacement key")
+	}
+}

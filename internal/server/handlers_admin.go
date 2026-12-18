@@ -111,12 +111,13 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	settings[settingItemHistory] = strconv.FormatBool(s.itemHistoryAvailable())
 
 	if adminManagedSettings[settingMailerooAPIKey] && stored[settingMailerooAPIKey] != "" {
+		// An unreadable key (not ciphertext, or encrypted under another key)
+		// is left out rather than failing the page: the admin can then enter
+		// a new key, which the PATCH below accepts.
 		plain, err := s.store.GetSecretPlatformSetting(settingMailerooAPIKey)
 		if err != nil {
-			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load settings")
-			return
-		}
-		if plain != "" {
+			slog.Error("admin settings: stored Maileroo API key could not be read", "error", err)
+		} else if plain != "" {
 			settings[settingMailerooAPIKey] = maskAPIKey(plain)
 		}
 	}
@@ -207,12 +208,13 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 		// change by another admin wouldn't be caught — an accepted, negligible gap
 		// for the backstop given the client never sends the mask on a no-op save.
 		if key == settingMailerooAPIKey && value != "" {
+			// An unreadable stored key has no mask the GET could have
+			// returned, so the incoming value is a new key: write it, which
+			// is how an admin recovers from an unreadable row.
 			current, err := s.store.GetSecretPlatformSetting(settingMailerooAPIKey)
 			if err != nil {
-				writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load setting: "+key)
-				return
-			}
-			if current != "" && value == maskAPIKey(current) {
+				slog.Warn("admin settings: stored Maileroo API key could not be read; replacing it", "error", err)
+			} else if current != "" && value == maskAPIKey(current) {
 				continue
 			}
 		}
