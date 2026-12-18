@@ -90,7 +90,8 @@ func loadReadMemory(path string) (ReadMemory, error) {
 	return memory, nil
 }
 
-// RecordRead merges a full item read under the same lock as session pruning.
+// RecordRead merges a full item read under the same lock as session pruning,
+// waiting for it only as long as the credentials lock does.
 func RecordRead(worker, baseURL, itemID string, seq int64, content string) error {
 	path, err := readMemoryPath(worker)
 	if err != nil {
@@ -103,7 +104,9 @@ func RecordRead(worker, baseURL, itemID string, seq int64, content string) error
 	if err != nil {
 		return err
 	}
-	unlock, err := lockSessionsDir(sessions)
+	// Bounded, like LookupRead: recording is best effort, so a holder that
+	// never lets go skips the record instead of hanging pad item show.
+	unlock, err := lockCredentialsRetrying(filepath.Join(sessions, sessionsLockName), true)
 	if err != nil {
 		return err
 	}

@@ -276,3 +276,16 @@ func TestShowRecordFailureDoesNotAffectShow(t *testing.T) {
 		t.Fatalf("unexpected write through symlink: %v", err)
 	}
 }
+
+// When the body matched the session's read, the seq sent is the pre-write
+// GET's; a conflict then names both, not the newer seq as the read.
+func TestAutoGuardConflictLineNamesBothSeqs(t *testing.T) {
+	same := autoGuardConflictLine("DOC-3", 41, 41)
+	if !strings.Contains(same, "read of DOC-3 at seq 41.") || strings.Contains(same, "sent as") {
+		t.Fatalf("unadvanced line: %q", same)
+	}
+	advanced := autoGuardConflictLine("DOC-3", 41, 50)
+	if !strings.Contains(advanced, "read of DOC-3 at seq 41 (sent as seq 50, since only fields had changed after it).") {
+		t.Fatalf("advanced line: %q", advanced)
+	}
+}

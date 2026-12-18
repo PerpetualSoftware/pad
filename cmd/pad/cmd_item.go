@@ -1666,9 +1666,10 @@ with the seq of the copy you actually edited to protect against that gap.`,
 			}
 
 			var autoSeq *int64
+			var readSeq int64
 			var warningSuffix string
 			if input.Content != nil && input.ExpectedSeq == nil && !cmd.Flags().Changed("expected-updated-at") && !input.Replace {
-				autoSeq, warningSuffix = bodyWriteGuard(client.WorkerID(), cfg.BaseURL(), item)
+				autoSeq, readSeq, warningSuffix = bodyWriteGuard(client.WorkerID(), cfg.BaseURL(), item)
 				input.ExpectedSeq = autoSeq
 			}
 			readRef := cmp.Or(item.Ref, cli.ItemRef(*item), slug)
@@ -1695,7 +1696,7 @@ with the seq of the copy you actually edited to protect against that gap.`,
 					if uc := apiErr.AsUpdateConflict(); uc != nil {
 						cli.WriteUpdateConflictError(os.Stderr, apiErr, uc)
 						if autoSeq != nil {
-							fmt.Fprintf(os.Stderr, "this write was guarded automatically by your session's read of %s at seq %d. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.\n", readRef, *autoSeq, readRef)
+							fmt.Fprintln(os.Stderr, autoGuardConflictLine(readRef, readSeq, *autoSeq))
 						}
 						return fmt.Errorf("update rejected: item was modified by another writer")
 					}
@@ -4974,24 +4975,37 @@ func warnContentPendingFlush(item *models.Item) {
 
 // bodyWriteGuard advances past field-only changes when the full body still
 // matches. The server checks for changes between this GET and the PATCH.
-func bodyWriteGuard(worker, baseURL string, item *models.Item) (seq *int64, warningSuffix string) {
+// readSeq is the seq the session's show recorded; seq is the one sent, which
+// is the pre-write GET's when the body still matches that read.
+func bodyWriteGuard(worker, baseURL string, item *models.Item) (seq *int64, readSeq int64, warningSuffix string) {
 	if worker == "" {
-		return nil, " This session is not registered (pad session register), so pad cannot send the version you read."
+		return nil, 0, " This session is not registered (pad session register), so pad cannot send the version you read."
 	}
 	entry, found, err := cli.LookupRead(worker, baseURL, item.ID)
 	if err != nil {
 		if pathErr, ok := errors.AsType[*os.PathError](err); ok {
 			err = pathErr.Err
 		}
-		return nil, fmt.Sprintf(" (read memory unavailable: %v)", err)
+		return nil, 0, fmt.Sprintf(" (read memory unavailable: %v)", err)
 	}
 	if !found {
-		return nil, ""
+		return nil, 0, ""
 	}
 	if entry.ContentSHA256 == cli.ContentHash(item.Content) {
-		return &item.Seq, ""
+		return &item.Seq, entry.Seq, ""
 	}
-	return &entry.Seq, ""
+	return &entry.Seq, entry.Seq, ""
+}
+
+// autoGuardConflictLine follows the conflict output of an automatically
+// guarded write. When the seq sent was advanced past field-only changes, it
+// names both, so the reader is not told the read itself was at the newer seq.
+func autoGuardConflictLine(ref string, readSeq, sentSeq int64) string {
+	at := fmt.Sprintf("at seq %d", sentSeq)
+	if readSeq != sentSeq {
+		at = fmt.Sprintf("at seq %d (sent as seq %d, since only fields had changed after it)", readSeq, sentSeq)
+	}
+	return fmt.Sprintf("this write was guarded automatically by your session's read of %s %s. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.", ref, at, ref)
 }
 
 // warnUnguardedContentWrite tells the caller, on stderr, that its body write

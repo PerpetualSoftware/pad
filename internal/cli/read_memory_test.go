@@ -237,3 +237,33 @@ func TestReadMemoryLookupLockTimeout(t *testing.T) {
 		t.Fatalf("want lock timeout, got %v", err)
 	}
 }
+
+// A held sessions lock must not hang pad item show: the record gives up after
+// the bounded wait and leaves the stored entry as it was.
+func TestReadMemoryRecordLockTimeout(t *testing.T) {
+	dir := registryEnv(t)
+	id := uuid.NewString()
+	recordTestRead(t, cursorWorkerA, id, 41, "A")
+	unlock, err := lockSessionsDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := credentialsLockWait
+	credentialsLockWait = 0
+	t.Cleanup(func() { credentialsLockWait = previous })
+	done := make(chan error, 1)
+	go func() { done <- RecordRead(cursorWorkerA, readServer, id, 42, "B") }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("recorded while the sessions lock was held")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("RecordRead blocked on a held sessions lock")
+	}
+	unlock()
+	entry, ok, err := LookupRead(cursorWorkerA, readServer, id)
+	if err != nil || !ok || entry.Seq != 41 {
+		t.Fatalf("entry changed: entry=%+v ok=%v err=%v", entry, ok, err)
+	}
+}
