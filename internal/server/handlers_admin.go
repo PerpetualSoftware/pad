@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
 // Known platform setting keys. Values are stored in the platform_settings table.
@@ -43,8 +44,8 @@ const (
 // Deny-by-default is load-bearing for security: the platform_settings table also
 // holds server secrets (2fa_challenge_secret — the 2FA challenge HMAC key) and
 // plan-limit rows (plan_limits_*). Returning the whole table leaked the 2FA
-// secret to any admin client (BUG-1909). GET emits only these keys; a value that
-// is settable but sensitive (maileroo_api_key) is additionally masked. Any key
+// secret to any admin client (BUG-1909). GET emits only these keys. The Maileroo
+// API key is stored encrypted and GET masks its decrypted value. Any key
 // not listed here is neither exposed nor writable through this endpoint.
 var adminManagedSettings = map[string]bool{
 	settingEmailProvider:          true,
@@ -89,6 +90,9 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	// rows that also live in platform_settings (BUG-1909).
 	settings := make(map[string]string, len(adminManagedSettings))
 	for key := range adminManagedSettings {
+		if key == settingMailerooAPIKey {
+			continue // Never copy ciphertext into the response.
+		}
 		if v, ok := stored[key]; ok {
 			settings[key] = v
 		}
@@ -106,9 +110,15 @@ func (s *Server) handleGetPlatformSettings(w http.ResponseWriter, r *http.Reques
 	settings[settingRecentItemsSync] = strconv.FormatBool(s.recentItemsSync())
 	settings[settingItemHistory] = strconv.FormatBool(s.itemHistoryAvailable())
 
-	// Mask sensitive values
-	if key, ok := settings[settingMailerooAPIKey]; ok && key != "" {
-		settings[settingMailerooAPIKey] = maskAPIKey(key)
+	if adminManagedSettings[settingMailerooAPIKey] && stored[settingMailerooAPIKey] != "" {
+		plain, err := s.store.GetSecretPlatformSetting(settingMailerooAPIKey)
+		if err != nil {
+			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load settings")
+			return
+		}
+		if plain != "" {
+			settings[settingMailerooAPIKey] = maskAPIKey(plain)
+		}
 	}
 
 	writeJSON(w, http.StatusOK, settings)
@@ -172,13 +182,19 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Whitelist known settings — same canonical set the GET handler exposes, so a
-	// caller can neither read nor write server secrets (2fa_challenge_secret) or
-	// plan-limit rows through this endpoint (BUG-1909 / BUG-1890).
-	for key, value := range input {
-		if !adminManagedSettings[key] {
-			continue
+	// Write the secret first so a refusal leaves all other settings unchanged.
+	// Use the same allowlist as GET and keep the keys for the audit log.
+	var keys []string
+	if _, ok := input[settingMailerooAPIKey]; ok && adminManagedSettings[settingMailerooAPIKey] {
+		keys = append(keys, settingMailerooAPIKey)
+	}
+	for key := range input {
+		if key != settingMailerooAPIKey && adminManagedSettings[key] {
+			keys = append(keys, key)
 		}
+	}
+	for _, key := range keys {
+		value := input[key]
 		// Defensive guard against BUG-1890: the GET handler returns the API key
 		// masked (abcd...wxyz / ****). If a client echoes that mask back unchanged
 		// (e.g. an admin saving the email form without re-typing the key), persisting
@@ -191,7 +207,7 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 		// change by another admin wouldn't be caught — an accepted, negligible gap
 		// for the backstop given the client never sends the mask on a no-op save.
 		if key == settingMailerooAPIKey && value != "" {
-			current, err := s.store.GetPlatformSetting(settingMailerooAPIKey)
+			current, err := s.store.GetSecretPlatformSetting(settingMailerooAPIKey)
 			if err != nil {
 				writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to load setting: "+key)
 				return
@@ -200,7 +216,17 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 				continue
 			}
 		}
-		if err := s.store.SetPlatformSetting(key, value); err != nil {
+		var err error
+		if key == settingMailerooAPIKey {
+			err = s.store.SetSecretPlatformSetting(key, value)
+			if errors.Is(err, store.ErrEncryptionUnavailable) {
+				writeError(w, http.StatusConflict, "encryption_unavailable", "This server has no encryption key (PAD_ENCRYPTION_KEY), so it cannot store the email API key. Set PAD_MAILEROO_API_KEY in the environment instead.")
+				return
+			}
+		} else {
+			err = s.store.SetPlatformSetting(key, value)
+		}
+		if err != nil {
 			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to save setting: "+key)
 			return
 		}
@@ -210,12 +236,6 @@ func (s *Server) handleUpdatePlatformSettings(w http.ResponseWriter, r *http.Req
 	s.reconfigureEmail()
 
 	// Log which settings were changed (keys only, not values for security)
-	var keys []string
-	for key := range input {
-		if adminManagedSettings[key] {
-			keys = append(keys, key)
-		}
-	}
 	s.logAuditEvent(models.ActionSettingsChanged, r, settingsChangedMeta(keys))
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})

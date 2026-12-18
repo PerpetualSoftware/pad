@@ -984,14 +984,14 @@ func (s *Server) refuseAPITokenForAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// Init2FASecret loads the 2FA challenge signing key from platform_settings.
+// Init2FASecret loads the 2FA challenge signing key stored encrypted in platform_settings.
 // If no key exists (first run), a new random key is generated and persisted.
 // This must be called before the server handles requests so that challenge
 // tokens survive process restarts and work across multiple instances.
 func (s *Server) Init2FASecret() error {
 	const settingKey = "2fa_challenge_secret"
 
-	existing, err := s.store.GetPlatformSetting(settingKey)
+	existing, err := s.store.GetSecretPlatformSetting(settingKey)
 	if err != nil {
 		return fmt.Errorf("load 2FA secret: %w", err)
 	}
@@ -1013,13 +1013,13 @@ func (s *Server) Init2FASecret() error {
 		return err
 	}
 	encoded := base64.StdEncoding.EncodeToString(secret)
-	if err := s.store.SetPlatformSetting(settingKey, encoded); err != nil {
+	if err := s.store.SetSecretPlatformSetting(settingKey, encoded); err != nil {
 		return fmt.Errorf("persist 2FA secret: %w", err)
 	}
 
 	// Re-read to pick up whichever instance won the race (upsert may have
 	// been overwritten by a concurrent instance between our check and write).
-	final, err := s.store.GetPlatformSetting(settingKey)
+	final, err := s.store.GetSecretPlatformSetting(settingKey)
 	if err != nil {
 		return fmt.Errorf("re-read 2FA secret: %w", err)
 	}
@@ -1716,7 +1716,11 @@ func (s *Server) SetIPChangeEnforce(mode string) {
 // reconfigureEmail reads email settings from the platform_settings table
 // and updates (or creates) the email sender. Called after admin settings change.
 func (s *Server) reconfigureEmail() {
-	apiKey, _ := s.store.GetPlatformSetting(settingMailerooAPIKey)
+	apiKey, err := s.store.GetSecretPlatformSetting(settingMailerooAPIKey)
+	if err != nil {
+		slog.Error("email: stored Maileroo API key could not be read; email settings left unchanged", "error", err)
+		return
+	}
 	fromAddr, _ := s.store.GetPlatformSetting(settingEmailFrom)
 	fromName, _ := s.store.GetPlatformSetting(settingEmailFromName)
 
