@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -918,7 +919,7 @@ verbatim, for redirecting into a file and writing back with "item update
 on stderr instead. --format json carries it as the content_state field.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client, _ := getClient()
+			client, cfg := getClient()
 			ws := getWorkspace()
 
 			// PLAN-3578: numbered lines, for targeting a patch. Parsed before the
@@ -936,6 +937,9 @@ on stderr instead. --format json carries it as the content_state field.`,
 			item, err := client.GetItem(ws, args[0])
 			if err != nil {
 				return err
+			}
+			if worker := client.WorkerID(); worker != "" {
+				_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)
 			}
 			if agentOutput {
 				return cli.PrintJSONCompact(cli.ToItemAgentView(*item))
@@ -1314,12 +1318,15 @@ duration.
 whitespace-only) is refused before anything is sent, because it is what a lost
 heredoc looks like. To empty a body on purpose, use --clear-content.
 
-A body write replaces whatever is stored, so guard it with the version you
-read: --expected-seq <seq from pad item show --agent>. A conflict means the item
-changed after your read. Re-read it and apply your edit to the CURRENT body;
-resending yours would undo the other change. --replace overwrites on purpose.
-A body write with neither prints a warning, and a future release refuses it
-(PLAN-3555).`,
+In a registered session, a body write without a version token uses the seq
+from your last pad item show of that item. If the body changed since then,
+the write is refused with a conflict. Field-only changes advance the seq
+automatically. Without a recorded read, pad warns that the write is unguarded.
+Use --expected-seq to choose the version or --replace to overwrite on purpose.
+
+Pad remembers only the newest show of each item. If you edit an older copy
+after a newer show, the newer read guards your write. Pass --expected-seq
+with the seq of the copy you actually edited to protect against that gap.`,
 		Example: `  pad item update TASK-5 --status done
   pad item update TASK-5 --status done --comment "Fixed the login bug"
   pad item update PLAN-2 --status active --priority high
@@ -1389,7 +1396,7 @@ A body write with neither prints a warning, and a future release refuses it
 				stdinBody = b
 			}
 
-			client, _ := getClient()
+			client, cfg := getClient()
 			ws := getWorkspace()
 			slug := args[0]
 
@@ -1658,6 +1665,13 @@ A body write with neither prints a warning, and a future release refuses it
 				input.ClearAgentRole = true
 			}
 
+			var autoSeq *int64
+			var warningSuffix string
+			if input.Content != nil && input.ExpectedSeq == nil && !cmd.Flags().Changed("expected-updated-at") && !input.Replace {
+				autoSeq, warningSuffix = bodyWriteGuard(client.WorkerID(), cfg.BaseURL(), item)
+				input.ExpectedSeq = autoSeq
+			}
+			readRef := cmp.Or(item.Ref, cli.ItemRef(*item), slug)
 			updated, err := client.UpdateItem(ws, slug, input)
 			if err != nil {
 				// IDEA-1494: render the open-children list when the
@@ -1680,6 +1694,9 @@ A body write with neither prints a warning, and a future release refuses it
 					// from the same structured payload MCP clients consume.
 					if uc := apiErr.AsUpdateConflict(); uc != nil {
 						cli.WriteUpdateConflictError(os.Stderr, apiErr, uc)
+						if autoSeq != nil {
+							fmt.Fprintf(os.Stderr, "this write was guarded automatically by your session's read of %s at seq %d. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.\n", readRef, *autoSeq, readRef)
+						}
 						return fmt.Errorf("update rejected: item was modified by another writer")
 					}
 					// BUG-3133: rendered from the same structured payload, so
@@ -1700,7 +1717,11 @@ A body write with neither prints a warning, and a future release refuses it
 			// create path.
 			warnUndeclaredFields(updated)
 			warnContentPendingFlush(updated)
-			warnUnguardedContentWrite(&input)
+			if autoSeq != nil {
+				fmt.Fprintf(os.Stderr, "note: guarded by this session's read of %s (seq %d); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n", readRef, *autoSeq)
+			} else {
+				warnUnguardedContentWrite(&input, warningSuffix)
+			}
 			warnUnroutedAsk(updated)
 			warnReminderPaused(updated)
 
@@ -4951,20 +4972,42 @@ func warnContentPendingFlush(item *models.Item) {
 		"stored form may end up differing slightly from what you sent.")
 }
 
+// bodyWriteGuard advances past field-only changes when the full body still
+// matches. The server checks for changes between this GET and the PATCH.
+func bodyWriteGuard(worker, baseURL string, item *models.Item) (seq *int64, warningSuffix string) {
+	if worker == "" {
+		return nil, " This session is not registered (pad session register), so pad cannot send the version you read."
+	}
+	entry, found, err := cli.LookupRead(worker, baseURL, item.ID)
+	if err != nil {
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok {
+			err = pathErr.Err
+		}
+		return nil, fmt.Sprintf(" (read memory unavailable: %v)", err)
+	}
+	if !found {
+		return nil, ""
+	}
+	if entry.ContentSHA256 == cli.ContentHash(item.Content) {
+		return &item.Seq, ""
+	}
+	return &entry.Seq, ""
+}
+
 // warnUnguardedContentWrite tells the caller, on stderr, that its body write
 // carried no version token and no --replace (PLAN-3555 phase 1). Decided from
 // what this command SENT, not from the server's warning, so it also prints
 // against a server that predates the warning. It names no seq: the one this
 // command fetched just before the write would guard only the milliseconds
 // between them, which is the false safety the plan rules out.
-func warnUnguardedContentWrite(input *models.ItemUpdate) {
+func warnUnguardedContentWrite(input *models.ItemUpdate, suffix string) {
 	if input.Content == nil || input.ExpectedSeq != nil || input.ExpectedUpdatedAt != "" || input.Replace {
 		return
 	}
 	fmt.Fprintln(os.Stderr, "warning: unguarded content write: this replaced the body without checking that "+
 		"it is still the one you read, so anything written since then is gone (version history keeps it). "+
 		"Pass --expected-seq <the seq from your pad item show>, or --replace to overwrite deliberately. "+
-		"A future release refuses an unguarded body write.")
+		"A future release refuses an unguarded body write."+suffix)
 }
 
 // warnPrunedPendingEdits tells the caller, on stderr, that a direct content
