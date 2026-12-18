@@ -162,8 +162,32 @@ func TestReadMemoryOversizeRefused(t *testing.T) {
 	if _, _, err := LookupRead(cursorWorkerA, readServer, id); err == nil {
 		t.Fatal("accepted oversized memory")
 	}
-	if err := RecordRead(cursorWorkerA, readServer, id, 42, "B"); err == nil {
-		t.Fatal("merged oversized memory")
+	// The next read replaces the damaged file instead of merging into it.
+	if err := RecordRead(cursorWorkerA, readServer, id, 42, "B"); err != nil {
+		t.Fatalf("record over oversized memory: %v", err)
+	}
+	entry, ok, err := LookupRead(cursorWorkerA, readServer, id)
+	if err != nil || !ok || entry.Seq != 42 || entry.ContentSHA256 != ContentHash("B") {
+		t.Fatalf("after replace: entry=%+v ok=%v err=%v", entry, ok, err)
+	}
+}
+
+func TestReadMemoryCorruptFileReplacedOnRecord(t *testing.T) {
+	path := readMemoryTestPath(t)
+	id := uuid.NewString()
+	recordTestRead(t, cursorWorkerA, id, 41, "A")
+	if err := os.WriteFile(path, []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LookupRead(cursorWorkerA, readServer, id); err == nil {
+		t.Fatal("accepted corrupt memory")
+	}
+	if err := RecordRead(cursorWorkerA, readServer, id, 43, "C"); err != nil {
+		t.Fatalf("record over corrupt memory: %v", err)
+	}
+	entry, ok, err := LookupRead(cursorWorkerA, readServer, id)
+	if err != nil || !ok || entry.Seq != 43 {
+		t.Fatalf("after replace: entry=%+v ok=%v err=%v", entry, ok, err)
 	}
 }
 

@@ -109,11 +109,10 @@ func RecordRead(worker, baseURL, itemID string, seq int64, content string) error
 	}
 	defer unlock()
 
+	// A damaged or oversized file is replaced, not kept: otherwise every later
+	// read fails to record and the session's body writes stay unguarded.
 	memory, err := loadReadMemory(path)
-	if err != nil {
-		return err
-	}
-	if memory.BaseURL != baseURL || memory.Items == nil {
+	if err != nil || memory.BaseURL != baseURL || memory.Items == nil {
 		memory = ReadMemory{Version: readMemoryVersion, BaseURL: baseURL, Items: make(map[string]ReadMemoryEntry)}
 	}
 	if prev, ok := memory.Items[itemID]; ok && prev.Seq > seq {
