@@ -148,3 +148,23 @@ func TestPLAN3555_CLIAndMCPAgreeOnContentConflictHint(t *testing.T) {
 		t.Errorf("hints differ:\n cli %q\n mcp %q", cli.UpdateConflictContentHint, UpdateConflictContentHint)
 	}
 }
+
+func TestStdioAutoGuardConflictClassifies(t *testing.T) {
+	expected, actual := int64(41), int64(44)
+	apiErr := &cli.APIError{Code: "update_conflict", Message: "Body changed"}
+	details := &cli.UpdateConflictDetails{
+		Ref: "doc", ExpectedSeq: &expected, ActualSeq: &actual, ConflictType: "seq", ContentWrite: true,
+	}
+	var stderr bytes.Buffer
+	cli.WriteUpdateConflictError(&stderr, apiErr, details)
+	classify := func() ErrorPayload {
+		result := classifyExecError(context.Background(), []string{"item", "update"}, apiErr, stderr.String(), nil)
+		return result.StructuredContent.(ErrorEnvelope).Error
+	}
+	before := classify()
+	stderr.WriteString("this write was guarded automatically by your session's read of doc at seq 41. Re-read with pad item show doc --agent and apply your edit to the current body; resending yours would undo the other change.\n")
+	after := classify()
+	if after.Code != ErrUpdateConflict || len(before.Details) == 0 || !bytes.Equal(before.Details, after.Details) || before.Hint != after.Hint {
+		t.Fatalf("classification before %v, after %v", before, after)
+	}
+}

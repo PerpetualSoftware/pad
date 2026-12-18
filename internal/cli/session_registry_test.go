@@ -708,3 +708,22 @@ func TestReadSessionRecord_InputHardening(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneRemovesReadMemory(t *testing.T) {
+	dir := registryEnv(t)
+	for worker, pid := range map[string]int{cursorWorkerA: exitedProcessPID(t), cursorWorkerB: os.Getpid()} {
+		writeV2Record(t, dir, SessionRegistration{
+			SessionOwner: SessionOwner{PID: pid, PIDSource: "PAD_SESSION_PID"},
+			WorkerID:     worker, Agent: "test", Cwd: "/test", RegisteredAt: "2026-01-01T00:00:00Z",
+		})
+		recordTestRead(t, worker, "doc", 41, "A")
+	}
+	if rep, err := PruneSessions(0, time.Now()); err != nil || rep.DeadRemoved != 1 {
+		t.Fatalf("prune: %+v, %v", rep, err)
+	}
+	for worker, want := range map[string]bool{cursorWorkerA: false, cursorWorkerB: true} {
+		if _, ok, err := LookupRead(worker, readServer, "doc"); err != nil || ok != want {
+			t.Errorf("worker %s: found %v, want %v, err %v", worker, ok, want, err)
+		}
+	}
+}

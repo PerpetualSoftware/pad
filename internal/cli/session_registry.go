@@ -571,6 +571,7 @@ func pruneLocked(olderThan time.Duration, now time.Time) (PruneReport, error) {
 		// prune. The directory lock is already held here.
 		if worker != "" {
 			_ = RemoveChatCursor(worker)
+			_ = RemoveReadMemory(worker)
 			// Its heartbeat stamp too, so stamps do not pile up one per session.
 			_ = RemoveActivityStamp(worker)
 		}
