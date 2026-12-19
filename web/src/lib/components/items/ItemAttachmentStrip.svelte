@@ -55,6 +55,12 @@
 	import AttachmentDeleteConfirm, {
 		attachmentDeletePrompt,
 	} from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
+	import {
+		encodeAttachmentDrag,
+		PAD_ATTACHMENT_DRAG_MIME,
+		type BodyInsertPort,
+		type BodyInsertSubject,
+	} from '$lib/attachments/bodyInsert';
 	import { attachmentRefsIn } from '$lib/utils/commentAttachments';
 	import { invalidateAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
 	import { toastStore } from '$lib/stores/toast.svelte';
@@ -85,6 +91,10 @@
 		 * (PLAN-2382 DR-6; the BUG-2264 / BUG-2265 active-side-only precedent).
 		 */
 		canDelete?: boolean;
+		/** Enables dragging tiles when the owning body editor is available. */
+		canInsertIntoBody?: boolean;
+		/** Checks the live body and item membership when a drag starts. */
+		bodyInsert?: BodyInsertPort | null;
 		/**
 		 * The item's markdown, used ONLY to warn when a delete would break a
 		 * live reference in this body (DR-5). Never used to filter the strip —
@@ -135,6 +145,8 @@
 		username,
 		itemId,
 		canDelete = false,
+		canInsertIntoBody = false,
+		bodyInsert = null,
 		itemContent = null,
 		liveContent = null,
 		hostToken = '',
@@ -1016,6 +1028,37 @@
 		});
 	});
 
+	/** Include rows behind the overflow button, but never a stale or deleting row. */
+	export function stripAttachment(id: string): BodyInsertSubject | null {
+		if (!paint.isCurrent() || isDeleting(id) || deletedIds.has(id)) return null;
+		const row = attachments.find(att => att.id === id);
+		return row ? { id: row.id, filename: row.filename, mime_type: row.mime_type } : null;
+	}
+
+	function startAttachmentDrag(event: DragEvent, att: StripAttachment) {
+		const data = event.dataTransfer;
+		if (!data || !canInsertIntoBody || !bodyInsert || !paint.isCurrent()) {
+			event.preventDefault();
+			return;
+		}
+		const verdict = bodyInsert.candidate(att.id);
+		if (!verdict.ok) {
+			event.preventDefault();
+			if (verdict.reason === 'referenced') toastStore.show('Already in the body', 'info');
+			return;
+		}
+		data.effectAllowed = 'copy';
+		data.setData(PAD_ATTACHMENT_DRAG_MIME, encodeAttachmentDrag({
+			v: 1,
+			attachmentId: att.id,
+			filename: att.filename ?? '',
+			mimeType: att.mime_type ?? '',
+			workspaceSlug: wsSlug,
+			itemId: itemId ?? '',
+			hostToken,
+		}));
+	}
+
 	let visible = $derived(expanded ? attachments : attachments.slice(0, COLLAPSED_TILES));
 	// Overflow is derived from the FETCHED ROWS, never the response's `total`
 	// (DR-9) — otherwise an item with >50 attachments advertises a count that
@@ -1448,11 +1491,14 @@
 								<button
 									type="button"
 									class="att-tile"
+									draggable={canInsertIntoBody}
+									ondragstart={(event) => startAttachmentDrag(event, att)}
 									title={tileLabel(att)}
 									aria-label={tileActionLabel(att)}
 									onclick={(e) => openLightbox(att, e.currentTarget)}
 								>
 									<img
+										draggable="false"
 										src={api.attachments.downloadUrl(wsSlug, att.id, 'thumb-sm')}
 										alt=""
 										loading="lazy"
@@ -1474,6 +1520,8 @@
 								<button
 									type="button"
 									class="att-tile"
+									draggable={canInsertIntoBody}
+									ondragstart={(event) => startAttachmentDrag(event, att)}
 									title={tileLabel(att)}
 									aria-label={tileActionLabel(att)}
 									onclick={(e) => openOptions(att, e.currentTarget)}
