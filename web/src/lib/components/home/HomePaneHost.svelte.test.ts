@@ -234,6 +234,17 @@ describe('HomePaneHost (TASK-4902)', () => {
 		expect(document.activeElement).toBe(document.querySelector('section[aria-label="Agents"]'));
 	});
 
+	it('returns focus to the page fallback when a deep link has no matching trigger', async () => {
+		at('/needs?item=TASK-1&item_in=mara/pad/tasks');
+		const fallback = document.createElement('section');
+		fallback.tabIndex = -1;
+		document.body.appendChild(fallback);
+		render(HomePaneHost, { fallbackFocus: () => fallback });
+		await waitFor(() => expect(stub()).not.toBeNull());
+		await navigate('/needs');
+		expect(document.activeElement).toBe(fallback);
+	});
+
 	it('an identity change closes the pane in place', async () => {
 		at('/?item=TASK-1&item_in=mara%2Fpad%2Ftasks');
 		render(HomePaneHost);
