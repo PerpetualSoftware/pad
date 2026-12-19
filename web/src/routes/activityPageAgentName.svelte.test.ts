@@ -181,17 +181,15 @@ describe('activity page — Audit view', () => {
 });
 
 describe('activity page — Live view', () => {
-	it('labels an episode with the stamped name', async () => {
+	it('shows the stamped agent name in the item event list', async () => {
 		await mountPage('live', [act()]);
 
-		expect(host.querySelector('.ep-actor')!.textContent!.trim()).toBe('wren');
+		expect(host.querySelector('.episode-card li .ep-actor')!.textContent!.trim()).toBe('wren');
 	});
 
 	it('labels a generic-looking client id verbatim', async () => {
-		// The counterfactual for the retired shim: it turned exactly this
-		// value back into 'agent', collapsing every such client into one card.
 		await mountPage('live', [act({ metadata: JSON.stringify({ agent: 'claude-code' }) })]);
 
-		expect(host.querySelector('.ep-actor')!.textContent!.trim()).toBe('claude-code');
+		expect(host.querySelector('.episode-card li .ep-actor')!.textContent!.trim()).toBe('claude-code');
 	});
 });

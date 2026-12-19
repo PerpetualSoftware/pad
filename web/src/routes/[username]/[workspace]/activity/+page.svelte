@@ -4,6 +4,7 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { browser } from '$app/env';
 	import { onMount, onDestroy, untrack } from 'svelte';
+	import { activityVerb } from '$lib/activity/activityVerb';
 	import { collapseReorderBatches, type CollapsedActivity } from '$lib/activity/reorderBatches';
 	import { api } from '$lib/api/client';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -404,27 +405,6 @@
 		}
 		return groups;
 	});
-
-	function activityVerb(action: string): string {
-		switch (action) {
-			case 'created':
-				return 'Created';
-			case 'updated':
-				return 'Updated';
-			case 'archived':
-				return 'Archived';
-			case 'restored':
-				return 'Restored';
-			case 'moved':
-				return 'Moved';
-			case 'reordered':
-				return 'Reordered';
-			case 'field_changed':
-				return 'Changed';
-			default:
-				return action;
-		}
-	}
 
 	function activityIcon(action: string): string {
 		if (action === 'created') return '+';
