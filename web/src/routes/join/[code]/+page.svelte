@@ -439,6 +439,8 @@
 	}
 
 	async function handleVerify2FA() {
+		// A complete code submits on its own, so a second submit can arrive while the first is in flight.
+		if (submitting) return;
 		formError = '';
 		const code = totpCode.trim();
 

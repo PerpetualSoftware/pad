@@ -179,9 +179,10 @@ describe('login page pending provider link (TASK-4745)', () => {
 		const code = host.querySelector<HTMLInputElement>('#login-totp')!;
 		code.value = '123456';
 		code.dispatchEvent(new Event('input', { bubbles: true }));
+		// A second submit while the first is in flight must not send the code again.
 		host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 		await settle();
-		expect(verify2FA).toHaveBeenCalledWith('ch', '123456', undefined, true);
+		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined, true);
 		expect(toastShow).toHaveBeenCalledWith(expect.stringContaining('Google is now linked'), 'success');
 	});
 });
