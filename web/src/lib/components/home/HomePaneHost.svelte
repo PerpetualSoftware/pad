@@ -1,12 +1,9 @@
 <script lang="ts">
-	// The item pane on home (TASK-4902): a ref clicked in the Agents panel opens
-	// the item in the right-docked PaneHost beside the panel, in its OWN
-	// workspace's context. Home is outside every workspace route, so the URL
-	// carries the item's owner, workspace and collection in `item_in` beside
-	// `?item=`, and the pane gets a workspace scope fetched for that workspace
-	// (HomePaneScope) rather than the shell workspace the global stores describe.
+	// Home, Needs you and the agenda mount this host beside their content.
+	// These pages live outside workspace routes, so item_in supplies the owner,
+	// workspace and collection for ?item=. HomePaneScope loads that workspace.
 	//
-	// Always mounted on home. It owns the pane controller, the mint settle, ESC,
+	// The host stays mounted and owns the pane controller, the mint settle, ESC,
 	// focus return, click-away and the `{#key}` that remounts the pane when the
 	// minted workspace changes. A same-workspace item switch stays a prop update
 	// (PLAN-2105: no `{#key}` across item switches).
@@ -26,6 +23,10 @@
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { ITEM_IN_PARAM, formatItemIn, homePaneKey, parseItemIn, type HomePaneTarget } from './homePane';
+
+	let { fallbackFocus = () => document.querySelector<HTMLElement>('section[aria-label="Agents"][tabindex="-1"]') }: {
+		fallbackFocus?: () => HTMLElement | null;
+	} = $props();
 
 	let openItemRef = $derived(page.url.searchParams.get('item'));
 	let itemIn = $derived(parseItemIn(page.url.searchParams.get(ITEM_IN_PARAM)));
@@ -63,7 +64,7 @@
 
 	let paneHostEl = $state<PaneHost | undefined>();
 
-	// Focus return (TASK-2122's rules, home's targets). Plain lets: written by
+	// Focus return (TASK-2122). Plain lets: written by
 	// the controller's first-open capture and by the close tracker below, never
 	// read reactively.
 	let pendingTarget: HomePaneTarget | null = null;
@@ -97,11 +98,7 @@
 		const link = closedKey ? refLinkFor(closedKey) : null;
 		const agent = agentToggleFor(link) ?? returnAgent;
 		const toggle = agent ? document.querySelector<HTMLElement>(`[data-agent-toggle="${CSS.escape(agent)}"]`) : null;
-		const target =
-			captured ??
-			link ??
-			toggle ??
-			document.querySelector<HTMLElement>('section[aria-label="Agents"][tabindex="-1"]');
+		const target = captured ?? link ?? toggle ?? fallbackFocus();
 		returnFocusEl = null;
 		returnAgent = null;
 		target?.focus();
@@ -118,14 +115,14 @@
 	const { openItemPaneByRef, navigatePaneTo, handleOpenTarget, handlePaneBack, closeItemPane, currentPaneState, paneNavInFlight, clearPaneGo } =
 		paneController;
 
-	/** Open `target` in the pane (a desktop ref click on home). */
+	/** Open `target` in the pane. */
 	export function open(target: HomePaneTarget) {
 		pendingTarget = target;
 		openItemPaneByRef(target.ref, formatItemIn(target));
 		pendingTarget = null;
 	}
 
-	/** The click-away dismiss, for the home column's `onclick`. */
+	/** The click-away dismiss, for the content column's `onclick`. */
 	export function dismissOnBackgroundClick(e: MouseEvent) {
 		dismissPaneOnBackgroundClick(e, { open: showPane, mobile: viewport.isMobile, close: closeItemPane });
 	}
@@ -137,7 +134,7 @@
 		if (plan.kind === 'retarget') navigatePaneTo(plan.target);
 	}
 
-	// Close tracker: on a truthy -> null `?item=` on home (ESC, the close
+	// Close tracker: on a truthy -> null `?item=` on this page (ESC, the close
 	// button, click-away, Back, a deleted item), return focus. Plain-let
 	// trackers; the effect writes no state.
 	const hostPathname = page.url.pathname;
@@ -147,8 +144,8 @@
 	$effect(() => {
 		const current = openItemRef;
 		const inn = itemIn;
-		const onHome = page.url.pathname === hostPathname;
-		const justClosed = !!prevOpen && !current && onHome;
+		const onHostPage = page.url.pathname === hostPathname;
+		const justClosed = !!prevOpen && !current && onHostPage;
 		const closedKey = prevKey;
 		prevOpen = current;
 		if (current && inn) prevKey = homePaneKey(inn.owner, inn.workspace, current);

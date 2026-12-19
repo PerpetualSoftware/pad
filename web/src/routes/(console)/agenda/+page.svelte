@@ -18,6 +18,9 @@
 	import EmptyState from '$lib/components/common/EmptyState.svelte';
 	import WorkspaceGroupsDialog from '$lib/components/calendar/WorkspaceGroupsDialog.svelte';
 	import { attentionFirst, dayLabel as calendarDayLabel, entryCount, monthLabel, monthWindow, moveMonth } from '$lib/calendar/monthGrid';
+	import HomePaneHost from '$lib/components/home/HomePaneHost.svelte';
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
+	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
 	import MonthGrid from '$lib/components/calendar/MonthGrid.svelte';
 	import CalendarEntry from '$lib/components/calendar/CalendarEntry.svelte';
 	import AgendaAttention from '$lib/components/calendar/AgendaAttention.svelte';
@@ -71,6 +74,15 @@
 	let mode = $state<'week' | 'day' | 'month'>('week');
 	const month = $derived(day.slice(0, 7));
 	let mobile = $state(false);
+	let paneHost = $state<HomePaneHost>();
+	const openInPane = $derived(mobile ? undefined : (target: HomePaneTarget) => paneHost?.open(target));
+
+	function monthOpener(entry?: AgendaEntry) {
+		if (!openInPane || !entry?.owner_username || !entry.workspace) return;
+		const { owner_username: owner, workspace, collection, item_ref: ref } = entry;
+		return () => openInPane?.({ owner, workspace, collection, ref });
+	}
+
 	const periodLabel = $derived(mode === 'month' ? monthLabel(month) : mode === 'week' ? weekLabel(day, mobile) : mobile ? longDay(day, 'short', 'short') : dayLabel(day));
 	// One clock for every deadline and forecast pill, so an open page moves them from soon to passed.
 	let now = $state(new Date(Date.now()));
@@ -944,7 +956,14 @@
 </script>
 
 <svelte:head><title>Agenda</title></svelte:head>
-<svelte:window onkeydown={event => { if (event.key === 'Escape') clearDrag(); }} />
+<svelte:window onkeydown={event => { if (dragging && event.key === 'Escape') clearDrag(); }} />
+
+<div class="console-row">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<div class="console-column" inert={paneOverlay.mobileOverlayActive}
+	onclick={(e) => { if (!(e.target as Element).closest('dialog')) paneHost?.dismissOnBackgroundClick(e); }}>
+<div class="console-content">
 {#key `${authStore.user?.id}:${authStore.identityEpoch}`}
 <AgendaToolbar {audience} {counts} onaudience={setAudience} {mode} period={periodLabel} {zone} {mobile} groups={workspaceGroups} {selection} workspaces={listedWorkspaces} {workspaceLabel} {workspacesLoading} {workspacesError} onretryworkspaces={loadWorkspaces} onretrygroups={() => refreshGroups()} onworkspace={setWorkspace} {showCompleted} bind:heading={periodHeading}
 	onmode={setMode} onmove={movePeriod} ontoday={goToday} ongroup={setGroup} onmanage={() => manageGroups = {}} onshowcompleted={setShowCompleted} />
@@ -1002,6 +1021,7 @@
 	</EmptyState>
 {:else if mode === 'month'}
 	{#if loadError && !savedRefreshError}{@render failed()}{/if}
+	<div class="month-scroll">
 	<MonthGrid bind:this={monthGrid} {month} today={todayIn(zone)} selected={day} {mobile} loaded={data}
 		cellLabel={monthCellLabel} heading={longDay} summary={(date) => dayIncomplete(date) ? 'Not fully loaded' : daySummary(monthDays.get(date) ?? [])}
 		count={monthCount} empty={(date) => !dayIncomplete(date) && !monthDays.get(date)?.length && !monthCompleted.get(date)?.length && !monthAttentionCounts.get(date)}
@@ -1013,18 +1033,22 @@
 				{#if monthDays.get(date)?.length || monthCompleted.get(date)?.length}
 					<ul class="card month-day">
 						{#each monthDays.get(date) ?? [] as entry (entryKey(entry))}
-							<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} onaction={action} />
+							<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} onaction={action} onopenitem={openInPane} />
 						{/each}
-						<AgendaCompleted {audience} {isAgent} completed={monthCompleted.get(date) ?? []} {zone} {now} compact onaction={action} />
+						<AgendaCompleted {audience} {isAgent} completed={monthCompleted.get(date) ?? []} {zone} {now} compact onaction={action} onopenitem={openInPane} />
 					</ul>
 				{/if}
 			{:else}
-				{#each (monthRows.get(date) ?? []).slice(0, 3) as row (row.key)}<CalendarEntry {audience} {isAgent} audienceEntry={monthEntries.find(entry => entryKey(entry) === row.key)} {row} {zone} preview keyboard={false} />{/each}
+				{#each (monthRows.get(date) ?? []).slice(0, 3) as row (row.key)}
+					{@const audienceEntry = monthEntries.find(entry => entryKey(entry) === row.key)}
+					<CalendarEntry {audience} {isAgent} {audienceEntry} {row} {zone} preview keyboard={false} onopen={monthOpener(audienceEntry)} />
+				{/each}
 				{#if (monthRows.get(date)?.length ?? 0) > 3}<button class="more" tabindex="-1" onclick={() => openDay(date)}>+{monthRows.get(date)!.length - 3} more</button>{/if}
 			{/if}
 			{#if dayIncomplete(date)}<p class="incomplete-day">Not fully loaded</p>{/if}
 		{/snippet}
 	</MonthGrid>
+	</div>
 	{#if nothing}
 		{#if selection.kind === 'workspace'}
 			<p class="quiet-note">No commitments or dated items in “{selectedScopeName}” this month.</p>
@@ -1032,7 +1056,7 @@
 		{:else}<p class="quiet-note">No entries this month.</p>{/if}
 	{/if}
 	<AgendaDayDialog {audience} {isAgent} day={openedDay} today={todayIn(zone)} entries={openedDay ? monthDays.get(openedDay) ?? [] : []} completed={openedDay ? monthCompleted.get(openedDay) ?? [] : []} {zone} {now} {mobile}
-		incomplete={!!openedDay && dayIncomplete(openedDay)} error={actionError} {pending} {saved} onclose={() => openedDay = null} onaction={dayAction} />
+		incomplete={!!openedDay && dayIncomplete(openedDay)} error={actionError} {pending} {saved} onclose={() => openedDay = null} onaction={dayAction} onopenitem={openInPane} />
 	{#if data && !(loadError && !savedRefreshError)}<div class="card below"><WeekSummary range="month" {data} {today} counts={countsState} /></div>{/if}
 {:else}
 	{@const switching = mobile && mode === 'week'}
@@ -1074,12 +1098,12 @@
 							</EmptyState>
 						</div>
 					{:else if data && (entries.length > 0 || attention.length > 0)}
-						{#if attention.length}<AgendaAttention {audience} {isAgent} items={attention} {zone} {now} {pending} {saved} compact={mobile} onaction={action} />{/if}
+						{#if attention.length}<AgendaAttention {audience} {isAgent} items={attention} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} />{/if}
 						{#each listDays as date (date)}
 							<AgendaDayGroup {audience} {isAgent} day={date} {today} entries={dayRows(date).filter(entry => !lifted.has(entryKey(entry)))} lifted={dayRows(date).filter(entry => lifted.has(entryKey(entry))).length} summary={summary(date)}
 								deadlines={markers.get(date)?.deadlines} forecasts={markers.get(date)?.forecasts} {zone} {now} complete={!dayIncomplete(date)}
 								{pending} {saved} compact={mobile} movable={mode === 'week' && !mobile} {dragging} hover={hoverDay === date} impact={dragImpact} titles={linkedTitles}
-								onaction={action} ondragstart={startDrag} ondragend={endDrag} onenter={enterDay} ondrop={dropDay} />
+								onaction={action} onopenitem={openInPane} ondragstart={startDrag} ondragend={endDrag} onenter={enterDay} ondrop={dropDay} />
 						{/each}
 					{/if}
 					{#if dragNote && !mobile}
@@ -1105,13 +1129,18 @@
 						<div class="card rail-note">Not loaded.</div>
 					{:else if data}
 						<div class="card"><WeekSummary range={mode} {data} {today} counts={countsState} /></div>
-						{#if mode === 'week'}<div class="card"><OutstandingPanel {data} {zone} {now} {pending} {saved} compact={mobile} onaction={action} ondismiss={dismissEnded} /></div>{/if}
+						{#if mode === 'week'}<div class="card"><OutstandingPanel {data} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} ondismiss={dismissEnded} /></div>{/if}
 					{/if}
 				</aside>
 			{/if}
 		</div>
 	</div>
 {/if}
+</div>
+</div>
+<HomePaneHost bind:this={paneHost} fallbackFocus={() => periodHeading ?? null} />
+</div>
+
 {#if manageGroups && workspaceGroups}
 	<WorkspaceGroupsDialog groups={workspaceGroups} {workspaces} {mobile} initialEdit={manageGroups.edit} onclose={() => manageGroups = null} onchanged={refreshGroups} />
 {/if}
@@ -1185,6 +1214,16 @@
 	.dragbar .esc { color: var(--text-muted); white-space: nowrap; }
 	kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; }
 
+	/* The dock can leave less room than the viewport suggests. Keep all seven
+	   days reachable without squeezing the titles out of the month chips. */
+	:global(.console-main.split) .month-scroll { overflow-x: auto; }
+	:global(.console-main.split) .month-scroll :global(.month-grid) { min-width: 49rem; }
+	:global(.console-main.split) .layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+	:global(.console-main.split) .rail {
+		position: static; max-height: none; overflow: visible; display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start;
+	}
+	:global(.console-main.split) .rail.single { max-width: 420px; }
 	@media (max-width: 1099px) {
 		.layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 		.rail { position: static; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }

@@ -1,12 +1,14 @@
 <script lang="ts">
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
 	import type { AudienceView } from '$lib/calendar/audience';
 	import type { AgendaEntry } from '$lib/types';
 	import { dayLabel, entryCount } from '$lib/calendar/monthGrid';
 	import { daySummary, entryKey, type AgendaAction } from '$lib/calendar/presentation';
+	import { tick } from 'svelte';
 	import DialogShell from '../common/DialogShell.svelte';
 	import AgendaCompleted from './AgendaCompleted.svelte';
 	import AgendaRow from './AgendaRow.svelte';
-	let { audience = 'mine', isAgent = false, day, today, entries, completed = [], zone, now, mobile, incomplete, error = '', pending, saved, onclose, onaction }: {
+	let { audience = 'mine', isAgent = false, day, today, entries, completed = [], zone, now, mobile, incomplete, error = '', pending, saved, onclose, onaction, onopenitem }: {
 		audience?: AudienceView;
 		isAgent?: boolean;
 		day: string | null; today: string;
@@ -16,10 +18,17 @@
 		completed?: AgendaEntry[];
 		zone: string; now?: Date; mobile: boolean; incomplete: boolean; error?: string;
 		pending: Record<string, boolean>; saved: Record<string, boolean>;
+		onopenitem?: (target: HomePaneTarget) => void;
 		onclose: () => void; onaction: (entry: AgendaEntry, action: AgendaAction) => void;
 	} = $props();
 	const title = $derived(day ? `${dayLabel(day, true)}${day === today ? ', Today' : ''}` : '');
 	const subject = $derived(entries.length ? [entryCount(entries.length), daySummary(entries)].filter(Boolean).join(' · ') : '');
+	// Let the modal restore focus before the pane captures its return target.
+	async function openFromDay(target: HomePaneTarget) {
+		onclose();
+		await tick();
+		onopenitem?.(target);
+	}
 </script>
 
 <DialogShell open={!!day} {mobile} {title} {subject} maxWidth="800px" {onclose}>
@@ -29,9 +38,9 @@
 	{#if day && entries.length + completed.length}
 		<ul>
 			{#each entries as entry (entryKey(entry))}
-				<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact={mobile} pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} {onaction} />
+				<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact={mobile} pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} {onaction} onopenitem={onopenitem && openFromDay} />
 			{/each}
-			<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} compact={mobile} {onaction} />
+			<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} compact={mobile} {onaction} onopenitem={onopenitem && openFromDay} />
 		</ul>
 	{/if}
 </DialogShell>

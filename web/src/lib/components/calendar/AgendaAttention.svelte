@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
 	import type { AudienceView } from '$lib/calendar/audience';
 	import AgendaRow from './AgendaRow.svelte';
 	import { entryKey, type AgendaAction } from '$lib/calendar/presentation';
@@ -14,17 +15,18 @@
 		pending: Record<string, boolean>;
 		saved: Record<string, boolean>;
 		compact?: boolean;
+		onopenitem?: (target: HomePaneTarget) => void;
 		onaction: (entry: AgendaEntry, action: AgendaAction) => void;
 	}
 
-	let { audience = 'mine', isAgent = false, items, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction }: Props = $props();
+	let { audience = 'mine', isAgent = false, items, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction, onopenitem }: Props = $props();
 </script>
 
 <section class="attention" aria-label="Needs attention">
 	<h2>Needs attention</h2><span class="badge">{items.length}</span>
 	<ul>
 		{#each items as item (item.key)}
-			<AgendaRow {audience} {isAgent} entry={item.entry} {zone} {now} {compact} showDay pending={pending[entryKey(item.entry)]} saved={saved[entryKey(item.entry)]} {onaction} />
+			<AgendaRow {audience} {isAgent} entry={item.entry} {zone} {now} {compact} showDay pending={pending[entryKey(item.entry)]} saved={saved[entryKey(item.entry)]} {onaction} {onopenitem} />
 		{/each}
 	</ul>
 </section>

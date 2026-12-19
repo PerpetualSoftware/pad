@@ -22,8 +22,8 @@
 		ready = true;
 	});
 	const wide = $derived(page.url.pathname === '/' || page.url.pathname === '/agenda' || page.url.pathname.startsWith('/agenda/'));
-	// Home with the item pane open goes full width, so the Agents table keeps its columns (TASK-4902).
-	const split = $derived(page.url.pathname === '/' && !!page.url.searchParams.get('item') && !!parseItemIn(page.url.searchParams.get(ITEM_IN_PARAM)));
+	const panePaths = ['/', '/needs', '/agenda'];
+	const split = $derived(panePaths.includes(page.url.pathname) && !!page.url.searchParams.get('item') && !!parseItemIn(page.url.searchParams.get(ITEM_IN_PARAM)));
 </script>
 {#if ready}
 	<div class="console-layout" class:desktop={!viewport.isMobile}>
@@ -40,5 +40,26 @@
 	.console-main { max-width: 960px; margin: 0 auto; padding: var(--space-8) var(--space-6); }
 	.console-main.wide { max-width: 1240px; }
 	.console-main.split { max-width: none; }
+
+	/* Keep the docked pane in view as the content column scrolls. */
+	.console-main :global(.console-row) { display: flex; align-items: flex-start; }
+	.console-main :global(.console-row > .console-column) { flex: 1 1 0; min-width: 0; }
+	@media (min-width: 769px) {
+		/* A wide pane or an expanded sidebar can leave less than a row of
+		   controls. Scroll only that column so the divider stays reachable. */
+		.console-main.split :global(.console-column) { container: console-column / inline-size; }
+		@container console-column (width < 400px) {
+			.console-main :global(.console-content) { overflow-x: auto; }
+			.console-main :global(.console-content > :not(dialog)) { min-width: 400px; }
+		}
+		.console-main :global(.console-row > .pane-divider) { margin-left: var(--space-4); }
+		.console-main :global(.console-row > .item-pane),
+		.console-main :global(.console-row > .pane-divider) {
+			position: sticky;
+			top: 0;
+			align-self: flex-start;
+			height: calc(100dvh - var(--topbar-height));
+		}
+	}
 	@media (max-width: 768px) { .console-main { padding: var(--space-5) var(--space-3); } }
 </style>

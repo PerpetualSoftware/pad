@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
+	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
 	import SnoozeLabel from './SnoozeLabel.svelte';
 	import Chip from '$lib/components/common/Chip.svelte';
 	import MenuItem from '$lib/components/common/MenuItem.svelte';
@@ -19,12 +21,19 @@
 		saved: Record<string, boolean>;
 		/** Phone layout: taller rows and 44 px menu buttons. */
 		compact?: boolean;
+		onopenitem?: (target: HomePaneTarget) => void;
 		onaction: (entry: AgendaEntry, action: AgendaAction) => void;
 		/** Dismiss a schedule_ended row: the item stays open (TASK-4537). Its pending key is endedKey(row). */
 		ondismiss?: (row: AgendaWorkEntry) => void;
 	}
 
-	let { data, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction, ondismiss }: Props = $props();
+	let { data, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction, ondismiss, onopenitem }: Props = $props();
+
+	function openTitle(event: MouseEvent, row: AgendaWorkEntry) {
+		if (compact || !onopenitem || !row.owner_username || !row.workspace || !shouldOpenInPane(event, true)) return;
+		event.preventDefault();
+		onopenitem({ owner: row.owner_username, workspace: row.workspace, collection: row.collection, ref: row.item_ref });
+	}
 
 	type Tab = 'priority' | 'waiting' | 'none';
 	const id = $props.id();
@@ -74,7 +83,7 @@
 			<li data-work={row.item_ref}>
 				<div class="text">
 					<div class="t">
-						{#if href}<a {href} title={row.item_title}>{row.item_title}</a>{:else}<span title={row.item_title}>{row.item_title}</span>{/if}
+						{#if href}<a {href} title={row.item_title} onclick={(e) => openTitle(e, row)}>{row.item_title}</a>{:else}<span title={row.item_title}>{row.item_title}</span>{/if}
 					</div>
 					<div class="m">
 						{#if row.workspace_name}<WorkspaceTile name={row.workspace_name} />{/if}
