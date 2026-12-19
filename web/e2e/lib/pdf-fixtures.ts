@@ -52,6 +52,17 @@ export function buildMultiPagePdf(pages: number, pageHeight = 792): Buffer {
 	return assemble(objects, 1);
 }
 
+/** Two lines near the top of the page for mouse selection and rotation checks. */
+export function buildTextPdf({ rotate = 0 }: { rotate?: 0 | 90 } = {}): Buffer {
+	return assemble([
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Rotate ${rotate} /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
+		stream('BT /F1 32 Tf 60 700 Td (Pad text layer alpha) Tj 0 -60 Td (second line beta) Tj ET'),
+		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+	], 1);
+}
+
 /** Japanese text in Shift-JIS (日本語) with a predefined CMap and no embedded font. */
 export function buildJapanesePdf(): Buffer {
 	return assemble([
@@ -82,7 +93,7 @@ export function buildStandardFontsPdf(): Buffer {
  * E2: a PDF that tries every way a document can reach out. A JavaScript
  * OpenAction (app.alert), a Link annotation with a URI action, a Link
  * annotation with a JavaScript action, and a GoToR-style launch. The viewer
- * draws a canvas and nothing else, so none of it may produce a dialog, a
+ * skips annotations and scripting, so none of it may produce a dialog, a
  * navigation, or an anchor.
  */
 export function buildHostilePdf(): Buffer {

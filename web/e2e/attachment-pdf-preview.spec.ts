@@ -23,7 +23,8 @@ import {
 	buildOversizeImagePdf,
 	buildPaddedPdf,
 	buildPostScriptFunctionPdf,
-	buildStandardFontsPdf
+	buildStandardFontsPdf,
+	buildTextPdf
 } from './lib/pdf-fixtures';
 
 /**
@@ -50,6 +51,7 @@ const PDF_FIXTURES = resolve(HERE, 'fixtures', 'pdf');
 
 const ARM = `${VIEWER} .lightbox-pdf`;
 const CANVAS = `${ARM} canvas`;
+const TEXT_LAYER = `${ARM} .textLayer`;
 const SCROLL = `${ARM} .attachment-pdf-scroll`;
 const STATUS = `${ARM} .attachment-pdf-sr`;
 
@@ -258,7 +260,7 @@ function paint(page: Page, selector = CANVAS): Promise<Paint> {
 
 /**
  * Click the page canvas at the fraction (fx, fy) of its size, after scrolling that
- * point to the middle of the scroll region, and first prove the point IS the canvas
+ * point to the middle of the scroll region, and first prove the point hits the page
  * (TASK-4075 r6a-L2): a click off the canvas or below the viewport hits nothing, and
  * every negative asserted after it would then hold vacuously.
  */
@@ -273,11 +275,27 @@ async function clickCanvasAt(page: Page, fx: number, fy: number): Promise<void> 
 	const x = box.x + box.width * fx;
 	const y = box.y + box.height * fy;
 	const onCanvas = await page.evaluate(
-		([x, y]) => document.elementFromPoint(x, y)?.matches('.lightbox-pdf canvas') ?? false,
+		([x, y]) => {
+			const hit = document.elementFromPoint(x, y);
+			return !!hit?.closest('.lightbox-pdf .textLayer') &&
+				document.elementsFromPoint(x, y).includes(document.querySelector('.lightbox-pdf canvas')!);
+		},
 		[x, y]
 	);
 	expect(onCanvas, `the click point (${fx}, ${fy}) is on the canvas, in view`).toBe(true);
 	await page.mouse.click(x, y);
+}
+
+async function expectAlignedText(page: Page) {
+	const layer = page.locator(TEXT_LAYER);
+	await expect(layer.locator('.endOfContent')).toBeAttached();
+	await expect(layer.locator('span').first()).toHaveCSS('user-select', 'text');
+	const canvas = (await page.locator(CANVAS).boundingBox())!;
+	const text = (await layer.boundingBox())!;
+	for (const key of ['x', 'y', 'width', 'height'] as const) {
+		expect(Math.abs(text[key] - canvas[key]), key).toBeLessThanOrEqual(1);
+	}
+	return canvas.width;
 }
 
 /** Wait for the current page to be painted, not merely mounted. */
@@ -310,6 +328,43 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop legs only');
 		await page.setViewportSize(DESKTOP);
 	});
+
+	test('dragging across the first line selects and copies only plain text', async ({ page, fixture, request }) => {
+		await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+		const inst = await instrument(page);
+		await openPdf(page, fixture, request, 'PDF selection', [{ name: 'text.pdf', bytes: buildTextPdf() }]);
+		const line = page.locator(TEXT_LAYER).getByText('Pad text layer alpha', { exact: true });
+		await expect(line).toBeVisible();
+		const { x, y, width, height } = (await line.boundingBox())!;
+		await page.mouse.move(x + 1, y + height / 2);
+		await page.mouse.down();
+		await page.mouse.move(x + width - 1, y + height / 2, { steps: 16 });
+		await page.mouse.move(x + width + 12, y + height / 2);
+		await expect(page.locator(TEXT_LAYER)).toHaveClass(/selecting/);
+		await page.mouse.up();
+		await expect(page.locator(TEXT_LAYER)).not.toHaveClass(/selecting/);
+		const selected = await page.evaluate(() => getSelection()?.toString());
+		expect(selected).toBe('Pad text layer alpha');
+		await page.keyboard.press('ControlOrMeta+c');
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
+		expect(await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types))).toEqual(['text/plain']);
+		expect(await allViolations(page, inst)).toEqual([]);
+		expect(inst.errors).toEqual([]);
+	});
+
+	for (const rotate of [0, 90] as const) {
+		test(`the text layer matches the canvas at 100% and 200% with rotation ${rotate}`, async ({ page, fixture, request }) => {
+			const inst = await instrument(page);
+			await openPdf(page, fixture, request, 'PDF alignment', [{ name: 'text.pdf', bytes: buildTextPdf({ rotate }) }]);
+			await expect(page.locator(TEXT_LAYER)).toHaveAttribute('data-main-rotation', String(rotate));
+			const width = await expectAlignedText(page);
+			for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+			await expect(page.locator(`${ARM} .attachment-pdf-zoom`)).toHaveText('200%');
+			expect(await expectAlignedText(page)).toBeCloseTo(width * 2, 0);
+			expect(await allViolations(page, inst)).toEqual([]);
+			expect(inst.errors).toEqual([]);
+		});
+	}
 
 	test('E1: a real multi-page PDF paints, pages, and runs under the real CSP with NO violation in the document OR the worker', async ({ page, fixture, request }) => {
 		const inst = await instrument(page);
@@ -477,6 +532,7 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		const inst = await instrument(page);
 		await openPdf(page, fixture, request, 'PDF E2', [{ name: 'hostile.pdf', bytes: buildHostilePdf() }]);
 		await painted(page);
+		await expect(page.locator(TEXT_LAYER)).toContainText('Hostile');
 		// CONTROL: the dialog and popup instruments can see what they claim to. Without this,
 		// "no dialog, no popup" below would hold just as well with the listeners unwired.
 		await page.evaluate(() => {
@@ -728,6 +784,7 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), phone sheet', () =
 		await openPdf(page, fixture, request, 'PDF E4', [{ name: 'tall.pdf', bytes: buildMultiPagePdf(2, 2400) }]);
 		await expect(page.locator(VIEWER_SHEET)).toHaveCount(1);
 		await painted(page);
+		await expectAlignedText(page);
 		const vp = page.viewportSize()!;
 		const sheet = await page.locator(VIEWER_SHEET).boundingBox();
 		expect(Math.abs(sheet!.width - vp.width), 'the sheet spans the phone width').toBeLessThan(2);

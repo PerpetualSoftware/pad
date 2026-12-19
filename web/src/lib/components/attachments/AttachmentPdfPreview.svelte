@@ -1,18 +1,16 @@
 <script lang="ts">
-	// TASK-4075: the in-pane PDF viewer. Untrusted bytes in, a canvas out.
-	//
-	// WHAT THIS DOES NOT DO, on purpose, each pinned by a test: no text layer, no
-	// annotation layer, and so no `<a>`, `{@html}`, `<iframe>`, `<embed>` or
-	// `<object>` built from anything in the PDF; no scripting; no `blob:` URL; no
-	// URL handed to pdf.js (it gets a buffer). Page content is drawn to ONE
-	// <canvas> and nothing else of the document reaches the DOM.
+	// The in-pane PDF viewer draws one canvas and builds selectable page text
+	// only through pdf.js TextLayer, which writes textContent. No annotation
+	// layer, <a> elements, raw HTML rendering, scripting or blob: URLs.
+	// pdf.js receives a copy of the bytes and no document URL.
 	//
 	// pdf.js is imported on mount, so it is its own lazy chunk and the main entry
 	// chunk does not grow. The worker is our own Vite asset, served by the same
 	// origin under the baseline CSP (`script-src 'self'`), so no CSP changes.
 	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '$lib/attachments/pdfjsAssets';
 	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS, PDF_RENDER_TIMEOUT_MS } from '$lib/attachments/pdfRenderSize';
-	import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask } from 'pdfjs-dist';
+	import { capTextContent, PDF_MAX_TEXT_CHARS, PDF_MAX_TEXT_ITEMS } from '$lib/attachments/pdfTextContent';
+	import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask, TextLayer } from 'pdfjs-dist';
 
 	let {
 		bytes,
@@ -31,6 +29,9 @@
 	let pageInput = $state('1');
 	let scrollWidth = $state(0);
 	let canvasEl = $state<HTMLCanvasElement>();
+	let textLayerEl = $state<HTMLDivElement>();
+	let pdfjsLib: typeof import('pdfjs-dist');
+	let textLayer: TextLayer | undefined;
 	let scrollEl = $state<HTMLDivElement>();
 	let cssSize = $state({ width: 0, height: 0 });
 	let renderFailed = $state(false);
@@ -85,6 +86,7 @@
 			if (closed) return;
 			closed = true;
 			abandonRun?.();
+			clearTextLayer();
 			doc = null;
 			if (!worker) return;
 			if (!task) return worker.destroy();
@@ -107,6 +109,7 @@
 					import('pdfjs-dist/build/pdf.worker.min.mjs?url')
 				]);
 				if (closed) return;
+				pdfjsLib = pdfjs;
 				pdfjs.GlobalWorkerOptions.workerSrc = workerSrc.default;
 				worker = new pdfjs.PDFWorker();
 				await worker.promise;
@@ -159,7 +162,24 @@
 		return close;
 	});
 
+	function stopSelecting() {
+		textLayerEl?.classList.remove('selecting');
+	}
+
+	function copyText(e: ClipboardEvent) {
+		e.clipboardData?.setData('text/plain', (getSelection()?.toString() ?? '').replaceAll('\0', ''));
+		e.preventDefault();
+	}
+
+	function clearTextLayer() {
+		textLayer?.cancel();
+		textLayer = undefined;
+		textLayerEl?.replaceChildren();
+		stopSelecting();
+	}
+
 	function clearCanvas(canvas: HTMLCanvasElement) {
+		clearTextLayer();
 		canvas.width = 0;
 		canvas.height = 0;
 		cssSize = { width: 0, height: 0 };
@@ -176,12 +196,13 @@
 		const z = zoom;
 		const w = scrollWidth;
 		const canvas = canvasEl;
+		const container = textLayerEl;
 		if (stuck) {
 			if (stuck.page === n && stuck.zoom === z) return;
 			stuck = undefined;
 			renderFailed = false;
 		}
-		if (!d || !canvas || w <= 0) return;
+		if (!d || !canvas || !container || w <= 0) return;
 
 		let canceled = false;
 		let task: RenderTask | undefined;
@@ -189,6 +210,7 @@
 			canceled = true;
 			task?.cancel();
 			task = undefined;
+			clearTextLayer();
 		}
 
 		const draw = async () => {
@@ -203,11 +225,27 @@
 					throw new Error('page has no drawable size');
 				}
 				const viewport = page.getViewport({ scale: size.pixelWidth / base.width });
+				clearTextLayer();
 				canvas.width = size.pixelWidth;
 				canvas.height = size.pixelHeight;
 				cssSize = { width: size.cssWidth, height: size.cssHeight };
 				task = page.render({ canvas, viewport });
 				await task.promise;
+				if (canceled) return;
+				const raw = await page.getTextContent({ includeMarkedContent: false });
+				if (canceled) return;
+				const content = capTextContent(raw, PDF_MAX_TEXT_ITEMS, PDF_MAX_TEXT_CHARS);
+				// The canvas backing store includes DPR and pixel caps. Text follows the CSS box.
+				const cssViewport = page.getViewport({ scale: size.cssWidth / base.width });
+				container.style.setProperty('--total-scale-factor', String(cssViewport.scale * (cssViewport.userUnit ?? 1)));
+				container.style.setProperty('--scale-round-x', '1px');
+				container.style.setProperty('--scale-round-y', '1px');
+				textLayer = new pdfjsLib.TextLayer({ textContentSource: content, container, viewport: cssViewport });
+				await textLayer.render();
+				if (canceled) return;
+				const end = document.createElement('div');
+				end.className = 'endOfContent';
+				container.append(end);
 			} finally {
 				task = undefined;
 				page.cleanup();
@@ -267,6 +305,14 @@
 	}
 </script>
 
+<svelte:document
+	onpointerup={stopSelecting}
+	onpointercancel={stopSelecting}
+	onselectionchange={() => {
+		if (!getSelection()?.rangeCount) stopSelecting();
+	}}
+/>
+
 <div class="attachment-pdf-preview" class:compact>
 	{#if phase === 'loading'}
 		<p class="attachment-pdf-status" role="status">Loading PDF…</p>
@@ -313,13 +359,27 @@
 			bind:this={scrollEl}
 			bind:clientWidth={scrollWidth}
 		>
-			<canvas
-				bind:this={canvasEl}
-				class="attachment-pdf-canvas"
-				aria-label={`${label}, page ${pageNo}`}
+			<div
+				class="attachment-pdf-page"
 				style:width={cssSize.width ? `${cssSize.width}px` : undefined}
 				style:height={cssSize.height ? `${cssSize.height}px` : undefined}
-			></canvas>
+			>
+				<canvas
+					bind:this={canvasEl}
+					class="attachment-pdf-canvas"
+					aria-label={`${label}, page ${pageNo}`}
+					style:width={cssSize.width ? `${cssSize.width}px` : undefined}
+					style:height={cssSize.height ? `${cssSize.height}px` : undefined}
+				></canvas>
+				<div
+					class="textLayer"
+					role="presentation"
+					translate="no"
+					bind:this={textLayerEl}
+					onpointerdown={(e) => e.currentTarget.classList.add('selecting')}
+					oncopy={copyText}
+				></div>
+			</div>
 		</div>
 		{#if renderFailed}
 			<p class="attachment-pdf-status" role="alert">This page couldn't be drawn.</p>
@@ -397,13 +457,99 @@
 		scrollbar-gutter: stable;
 		touch-action: pan-x pan-y;
 	}
+	.attachment-pdf-page {
+		position: relative;
+		margin: 0 auto;
+	}
 	.attachment-pdf-canvas {
 		display: block;
-		margin: 0 auto;
+		user-select: none;
 		background: #fff;
 		/* The box is sized by inline style from the render; this is the pre-render floor. */
 		max-width: none;
 	}
+	/* Adapted from pdfjs-dist 6.5.438 web/pdf_viewer.css, Apache-2.0. */
+	.attachment-pdf-page .textLayer {
+		color-scheme: only light;
+		position: absolute;
+		text-align: initial;
+		inset: 0;
+		overflow: clip;
+		opacity: 1;
+		line-height: 1;
+		letter-spacing: normal;
+		word-spacing: normal;
+		-webkit-text-size-adjust: none;
+		-moz-text-size-adjust: none;
+		text-size-adjust: none;
+		forced-color-adjust: none;
+		transform-origin: 0 0;
+		caret-color: CanvasText;
+		z-index: 0;
+		--scale-round-x: 1px;
+		--scale-round-y: 1px;
+		--min-font-size: 1;
+		--text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+		--min-font-size-inv: calc(1 / var(--min-font-size));
+	}
+	.attachment-pdf-page .textLayer :global(:is(span, br)) {
+		color: transparent;
+		position: absolute;
+		white-space: pre;
+		cursor: text;
+		transform-origin: 0 0;
+		-webkit-user-select: text;
+		-moz-user-select: text;
+		user-select: text;
+	}
+	.attachment-pdf-page .textLayer > :global(:not(.markedContent)),
+	.attachment-pdf-page .textLayer :global(.markedContent span:not(.markedContent)) {
+		z-index: 1;
+		--font-height: 0;
+		font-size: calc(var(--text-scale-factor) * var(--font-height));
+		--scale-x: 1;
+		--rotate: 0deg;
+		transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+	}
+	.attachment-pdf-page .textLayer :global(.markedContent) {
+		display: contents;
+	}
+	.attachment-pdf-page .textLayer :global(span[role="img"]) {
+		-webkit-user-select: none;
+		-moz-user-select: none;
+		user-select: none;
+		cursor: default;
+	}
+	.attachment-pdf-page .textLayer :global(::selection) {
+		background: rgb(0 90 255 / 30%);
+		color: transparent;
+	}
+	.attachment-pdf-page .textLayer :global(br::selection) {
+		background: transparent;
+	}
+	.attachment-pdf-page .textLayer :global(.endOfContent) {
+		display: block;
+		position: absolute;
+		inset: 100% 0 0;
+		z-index: 0;
+		cursor: default;
+		-webkit-user-select: none;
+		-moz-user-select: none;
+		user-select: none;
+	}
+	.attachment-pdf-page :global(.textLayer.selecting .endOfContent) {
+		top: 0;
+	}
+	.attachment-pdf-page :global(.textLayer[data-main-rotation="90"]) {
+		transform: rotate(90deg) translateY(-100%);
+	}
+	.attachment-pdf-page :global(.textLayer[data-main-rotation="180"]) {
+		transform: rotate(180deg) translate(-100%, -100%);
+	}
+	.attachment-pdf-page :global(.textLayer[data-main-rotation="270"]) {
+		transform: rotate(270deg) translateX(-100%);
+	}
+
 	.attachment-pdf-status {
 		margin: auto;
 		padding: 1rem;
