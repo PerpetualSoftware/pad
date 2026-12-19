@@ -127,6 +127,7 @@
 		announceAttachmentParentRestored,
 		createAttachmentHostToken,
 	} from '$lib/attachments/events';
+	import { uploadFilesToItem } from '$lib/attachments/uploadToItem';
 	import { reconcileArchivedState } from '$lib/attachments/archivedItemRegistry';
 	import { createViewerResourceGen } from '$lib/attachments/viewerResource.svelte';
 	import { copyToClipboard } from '$lib/utils/clipboard';
@@ -1301,6 +1302,38 @@
 	// half of the address changes with the item; the token does not, and does
 	// not need to — the pair is what disambiguates.)
 	const attachmentHostToken = createAttachmentHostToken();
+
+	// The pane can still show the previous item while the next one loads.
+	const attachmentItemId = $derived(
+		mutationsEnabled && !isArchived && wsSlug && itemMatchesRef ? item?.id : null
+	);
+	let attachmentInput = $state<HTMLInputElement>();
+	let dropZone = $state<'header' | 'fields' | null>(null);
+
+	function attachFiles(files: FileList | null) {
+		if (attachmentItemId && files?.length) {
+			void uploadFilesToItem(wsSlug, attachmentItemId, Array.from(files));
+		}
+	}
+
+	function handleAttachmentDrag(event: DragEvent, zone: 'header' | 'fields') {
+		if (!attachmentItemId || !event.dataTransfer?.types.includes('Files')) return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = 'copy';
+		dropZone = zone;
+	}
+
+	function handleAttachmentLeave(event: DragEvent) {
+		if (event.relatedTarget instanceof Node && (event.currentTarget as HTMLElement).contains(event.relatedTarget)) return;
+		dropZone = null;
+	}
+
+	function handleAttachmentDrop(event: DragEvent) {
+		dropZone = null;
+		if (!attachmentItemId || !event.dataTransfer?.types.includes('Files')) return;
+		event.preventDefault();
+		attachFiles(event.dataTransfer.files);
+	}
 
 	/**
 	 * Archive → restore, announced on the attachment bus (BUG-2509).
@@ -7089,6 +7122,17 @@
 			</div>
 		{/if}
 
+		<div
+			class="attachment-drop-zone"
+			role="group"
+			aria-label="Item header"
+			ondragover={(event) => handleAttachmentDrag(event, 'header')}
+			ondragleave={handleAttachmentLeave}
+			ondrop={handleAttachmentDrop}
+		>
+		{#if attachmentItemId && dropZone === 'header'}
+			<span class="attachment-drop-hint">Drop to attach</span>
+		{/if}
 		<!-- Title -->
 		<div class="title-row">
 			{#if formatItemRef(item)}
@@ -7224,6 +7268,8 @@
 					<span class="collab-state-label">{collabStateLabel(collabProvider.state)}</span>
 				</span>
 			{/if}
+		</div>
+
 		</div>
 
 		{#if offlineRecovery && item && offlineRecovery.itemId === item.id}
@@ -7429,6 +7475,21 @@
 			     these dispatch side-independent REST/dialog actions); opening the
 			     menu on a peeking side activates it like any other control. -->
 			<div class="menu-anchor">
+				{#if attachmentItemId}
+					{#key attachmentItemId}
+						<input
+							bind:this={attachmentInput}
+							type="file"
+							multiple
+							hidden
+							aria-label="Attach files"
+							onchange={(event) => {
+								attachFiles(event.currentTarget.files);
+								event.currentTarget.value = '';
+							}}
+						/>
+					{/key}
+				{/if}
 				<button
 					class="action-btn pane-more-btn"
 					bind:this={paneMenuTrigger}
@@ -7457,6 +7518,11 @@
 					focusKey={paneMenuView}
 				>
 					{#if paneMenuView === 'root'}
+						{#if attachmentItemId}
+							<MenuItem icon="📎" onclick={() => { paneMenuOpen = false; attachmentInput?.click(); }}>
+								Attach file…
+							</MenuItem>
+						{/if}
 						{#if graphFocusRef}
 							<MenuItem icon="🕸" onclick={() => { paneMenuOpen = false; openGraph(); }}>
 								Dependency graph
@@ -7665,7 +7731,17 @@
 			     Keyed on itemSlug (URL/ref identity), not item.id, so it resets
 			     the instant the ref changes. -->
 			{#key itemSlug}
-			<div class="fields-panel">
+			<div
+				class="fields-panel attachment-drop-zone"
+				role="group"
+				aria-label="Item properties"
+				ondragover={(event) => handleAttachmentDrag(event, 'fields')}
+				ondragleave={handleAttachmentLeave}
+				ondrop={handleAttachmentDrop}
+			>
+				{#if attachmentItemId && dropZone === 'fields'}
+					<span class="attachment-drop-hint">Drop to attach</span>
+				{/if}
 				{#if commitmentPanelMounted}
 					{#key identityKey}
 					{@const handedDown = identityKey}
@@ -9168,6 +9244,22 @@
 	}
 
 	/* Title */
+	.attachment-drop-zone:has(> .attachment-drop-hint) {
+		position: relative;
+	}
+	.attachment-drop-hint {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		pointer-events: none;
+		display: grid;
+		place-items: center;
+		border: 2px dashed var(--accent-blue);
+		border-radius: var(--radius);
+		background: color-mix(in srgb, var(--accent-blue) 8%, var(--bg-secondary));
+		color: var(--text-primary);
+		font-weight: 600;
+	}
 	.title-row { margin-bottom: var(--space-2); display: flex; align-items: baseline; gap: var(--space-2); }
 	.header-tags {
 		display: flex;
