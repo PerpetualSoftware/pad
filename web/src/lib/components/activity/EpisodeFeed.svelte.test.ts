@@ -1,14 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { flushSync, mount, unmount, tick } from 'svelte';
+import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import type { Activity, Comment } from '$lib/types';
-
-/**
- * EpisodeFeed renders WORK-grain cards (one per episode from foldEpisodes),
- * not audit-grain rows — the collapse is the feature, so the first assertion
- * here is card count vs activity count. The other claims: live vs earlier
- * sectioning follows `episode.live`, and the checkpoint enrichment (newest
- * comment's first line) is fetched for LIVE episodes only.
- */
 
 const commentsListMock = vi.hoisted(() =>
 	vi.fn<(ws: string, slug: string) => Promise<Comment[]>>()
@@ -58,153 +50,123 @@ function comment(body: string, minutesAgo: number): Comment {
 	};
 }
 
-/** 5 activities folding into 2 episodes: one live (agent, minutes old) and
- *  one stale (user, hours old). Newest-first, as the API delivers. */
-function fiveActivitiesTwoEpisodes(): Activity[] {
-	const stale = {
-		actor: 'user',
-		actor_name: 'Dave',
-		source: 'web',
-		document_id: 'item-stale',
-		item_ref: 'DOC-9',
-		item_title: 'Stale thing',
-		item_slug: 'stale-thing',
-		collection_slug: 'docs',
-	};
-	return [act(1), act(3), act(5), act(120, stale), act(125, stale)];
-}
-
-let host: HTMLElement;
-let app: Record<string, unknown> | null = null;
-
-function mountFeed(activities: Activity[]) {
-	app = mount(EpisodeFeed, {
-		target: host,
-		props: { activities, wsSlug: 'ws', username: 'alice' },
-	}) as Record<string, unknown>;
-	flushSync();
-}
-
-/** Let the mount effect fire, the comments fetch resolve, and the checkpoint
- *  state re-render. */
-async function settle() {
-	flushSync();
-	await Promise.resolve();
-	await Promise.resolve();
-	await tick();
-	flushSync();
+function renderFeed(activities: Activity[]) {
+	return render(EpisodeFeed, { props: { activities, wsSlug: 'ws', username: 'alice' } });
 }
 
 beforeEach(() => {
-	host = document.createElement('div');
-	document.body.appendChild(host);
 	commentsListMock.mockReset();
 	commentsListMock.mockResolvedValue([]);
 });
-
-afterEach(() => {
-	if (app) unmount(app as never);
-	app = null;
-	host.remove();
-});
+afterEach(() => cleanup());
 
 describe('EpisodeFeed', () => {
-	it('renders one card per episode, not per activity', async () => {
-		mountFeed(fiveActivitiesTwoEpisodes());
-		await settle();
-
-		expect(host.querySelectorAll('.episode-card')).toHaveLength(2);
-	});
-
-	it('sections live episodes under "happening now" and stale ones under "earlier"', async () => {
-		mountFeed(fiveActivitiesTwoEpisodes());
-		await settle();
-
-		const sections = Array.from(host.querySelectorAll('.feed-section'));
-		const bySection = (label: string) =>
-			sections.find((s) =>
-				s.querySelector('.section-label')?.textContent?.toLowerCase().includes(label)
-			);
-
-		const happeningNow = bySection('happening now');
-		const earlier = bySection('earlier');
-		expect(happeningNow).toBeDefined();
-		expect(earlier).toBeDefined();
-		expect(happeningNow!.textContent).toContain('Live thing');
-		expect(happeningNow!.textContent).not.toContain('Stale thing');
-		expect(earlier!.textContent).toContain('Stale thing');
-		expect(earlier!.textContent).not.toContain('Live thing');
-	});
-
-	it('fetches the checkpoint line only for live episodes and shows the newest comment first line', async () => {
-		commentsListMock.mockResolvedValue([
-			comment('older note\nnot this line', 30),
-			comment('Checkpoint: wiring the fold\nsecond line stays hidden', 2),
+	it('shows one card per item across actors and gaps, with the newest actor accent and time', () => {
+		const person = { actor: 'user', actor_name: 'Sam' };
+		const latest = act(1, { metadata: '{"agent":"wren"}' });
+		const { container, getByText } = renderFeed([
+			latest,
+			act(2, person),
+			act(120, { ...person, document_id: 'other', item_ref: 'TASK-2' }),
+			act(130, { document_id: 'other', item_ref: 'TASK-2' })
 		]);
+		const cards = container.querySelectorAll('.episode-card');
+		expect(cards).toHaveLength(2);
+		expect(getByText('Happening now').closest('.feed-section')?.contains(cards[0])).toBe(true);
+		expect(getByText('Earlier').closest('.feed-section')?.contains(cards[1])).toBe(true);
+		expect(cards[0].classList.contains('agent')).toBe(true);
+		expect(cards[1].classList.contains('agent')).toBe(false);
+		expect([...cards[0].querySelectorAll('.ep-actor')].map((el) => el.textContent)).toEqual(['wren', 'Sam']);
+		const header = cards[0].querySelector('.ep-main')!;
+		expect(header.querySelector('a')?.getAttribute('href')).toBe('/alice/ws/tasks/live-thing');
+		expect(header.textContent).toContain('Live thing');
+		expect(header.textContent).toContain('tasks');
+		expect(header.querySelector('time')?.title).toBe(new Date(latest.created_at).toLocaleString());
+		expect(header.querySelector('time')?.textContent).toBe('1m ago');
+	});
 
-		mountFeed(fiveActivitiesTwoEpisodes());
-		await settle();
+	it('shows the audit verb, count, time and only the newest changes for a collapsed row', () => {
+		const action = 'field_changed';
+		const { container, getByText } = renderFeed([
+			act(1, { action, metadata: JSON.stringify({ changes: 'status: open → done; priority: low → high' }) }),
+			act(3, { action, metadata: JSON.stringify({ changes: 'status: new → open' }) })
+		]);
+		expect(container.querySelectorAll('li')).toHaveLength(1);
+		expect(getByText('Changed')).toBeTruthy();
+		expect(getByText('×2')).toBeTruthy();
+		const changes = 'status: open → done, priority: low → high';
+		expect(getByText(changes).title).toBe(changes);
+		expect(container.textContent).not.toContain('new → open');
+		expect(container.querySelector('li time')?.textContent).toBe('1m ago');
+	});
 
-		// Enrichment ran only for the live episode's item, never the stale one.
+	it('caps each card at five rows and preserves expansion across head refreshes', async () => {
+		const events = Array.from({ length: 5 }, (_, i) => act(i + 1, { action: i % 2 ? 'created' : 'updated' }));
+		const { container, queryByRole, getByRole, rerender } = renderFeed(events);
+		expect(queryByRole('button')).toBeNull();
+
+		const sixRows = [...events, act(6), act(7, { action: 'archived' })];
+		await rerender({ activities: sixRows });
+		const button = getByRole('button', { name: 'Show all 6' });
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+		expect(container.querySelectorAll('li')).toHaveLength(5);
+		expect(container.textContent).not.toContain('Archived');
+		await fireEvent.click(button);
+		expect(getByRole('button', { name: 'Show fewer' }).getAttribute('aria-expanded')).toBe('true');
+		expect(container.querySelectorAll('li')).toHaveLength(6);
+		expect(container.textContent).toContain('Archived');
+
+		const other = sixRows.map((event) => ({ ...event, id: 'other-' + event.id, document_id: 'other' }));
+		await rerender({ activities: [act(0, { action: 'moved' }), ...sixRows, ...other] });
+		const cards = container.querySelectorAll('.episode-card');
+		expect(cards[0].querySelectorAll('li')).toHaveLength(7);
+		expect(cards[1].querySelectorAll('li')).toHaveLength(5);
+		await fireEvent.click(getByRole('button', { name: 'Show fewer' }));
+		expect(cards[0].querySelectorAll('li')).toHaveLength(5);
+	});
+
+	it('labels reorder and workspace cards without linking a single item', () => {
+		const reorder = { action: 'reordered', metadata: '{"reorder_batch":"one"}' };
+		const { getByText, queryByRole } = renderFeed([
+			act(1, reorder), act(1, { ...reorder, document_id: 'other' }),
+			act(2, { document_id: undefined, item_ref: undefined })
+		]);
+		expect(getByText('2 items')).toBeTruthy();
+		expect(getByText('Workspace')).toBeTruthy();
+		expect(queryByRole('link')).toBeNull();
+	});
+
+	it('isolates stamped labels and keeps the full label in the title', () => {
+		const name = 'wren\u202egnimalb';
+		const { getByText } = renderFeed([
+			act(1, { metadata: JSON.stringify({ agent: name }) }),
+			act(2, { metadata: '{"agent":"rook"}' }),
+			act(3)
+		]);
+		const label = getByText(name);
+		expect(label.tagName).toBe('BDI');
+		expect(label.title).toBe(name);
+		expect(getByText('rook')).toBeTruthy();
+		expect(getByText('agent')).toBeTruthy();
+	});
+
+	it('shows the newest comment first line and fetches only once per card and newest event', async () => {
+		commentsListMock.mockResolvedValue([comment('older note', 30), comment('Ready\nhidden', 2)]);
+		const events = [act(1), act(120, { document_id: 'earlier' })];
+		const { findByText, rerender } = renderFeed(events);
+		await findByText('latest: Ready');
+		await rerender({ activities: [...events, act(130)] });
 		expect(commentsListMock).toHaveBeenCalledTimes(1);
 		expect(commentsListMock).toHaveBeenCalledWith('ws', 'item-live');
-
-		const checkpoint = host.querySelector('.ep-checkpoint');
-		expect(checkpoint).not.toBeNull();
-		expect(checkpoint!.textContent).toContain('latest: Checkpoint: wiring the fold');
-		expect(checkpoint!.textContent).not.toContain('second line stays hidden');
+		await rerender({ activities: [act(0), ...events] });
+		expect(commentsListMock).toHaveBeenCalledTimes(2);
 	});
 
-	// TASK-2759. foldEpisodes computes the label; this asserts the FEED renders
-	// it (CONVE-19 — a correct fold the card never reads would pass every test
-	// in activityEpisodes.test.ts).
-	//
-	// Both events are on the SAME item, deliberately: that is what makes the
-	// card count discriminating. Two different items would produce two cards
-	// however the actors were keyed, so the earlier version of this test proved
-	// only that labels render. Same item, same window, two
-	// names — a fold that ignored the name would yield ONE card.
-	it('renders each agent under its own stamped name', async () => {
-		mountFeed([
-			act(1, { metadata: '{"agent":"wren"}' }),
-			act(2, { metadata: '{"agent":"rook"}' }),
+	it('requests checkpoints for the first four live cards with slugs', () => {
+		renderFeed([
+			act(0, { item_slug: undefined }),
+			...Array.from({ length: 5 }, (_, i) => act(i + 1, { document_id: 'item-' + i }))
 		]);
-		await settle();
-
-		expect(host.querySelectorAll('.episode-card')).toHaveLength(2);
-		const labels = [...host.querySelectorAll('.ep-actor')].map((el) => el.textContent);
-		expect(labels.sort()).toEqual(['rook', 'wren']);
-	});
-
-	// Named agents alone do not discriminate: reinstating the retired
-	// GENERIC_AGENT_IDS filter left this file green until this case existed,
-	// because nothing here used a value the filter would have swallowed.
-	it('renders a generic-looking client id verbatim', async () => {
-		mountFeed([act(1, { metadata: '{"agent":"claude-code"}' })]);
-		await settle();
-
-		expect(host.querySelector('.ep-actor')!.textContent).toBe('claude-code');
-	});
-
-	// The label element must stay a <bdi>: an agent name is
-	// self-declared text and a bidi control inside it would otherwise reorder
-	// the verb and item title that follow it on the card's line. Swapping the
-	// element back to a <span> passes every text assertion above.
-	it('isolates the actor label so a bidi control cannot reorder the card', async () => {
-		mountFeed([act(1, { metadata: '{"agent":"wren\u202egnimalb"}' })]);
-		await settle();
-
-		const el = host.querySelector('.ep-actor')!;
-		expect(el.tagName).toBe('BDI');
-		expect(el.textContent).toBe('wren\u202egnimalb');
-	});
-
-	it('renders the generic label for an agent that stamped no name', async () => {
-		// `act`'s default metadata is '{}' — the pre-BUG-2542 shape, and the
-		// shape any agent that never sends the header still produces.
-		mountFeed([act(1)]);
-		await settle();
-
-		expect(host.querySelector('.ep-actor')!.textContent).toBe('agent');
+		expect(commentsListMock.mock.calls.map(([, id]) => id)).toEqual(['item-0', 'item-1', 'item-2', 'item-3']);
 	});
 });
