@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 
+import { intercepted } from '../../../test/paneClick';
+import { homePaneHostStubCalls as pane } from '$lib/components/home/__fixtures__/homePaneHostStubCalls';
+import { viewport } from '$lib/stores/breakpoint.svelte';
+
+vi.mock('$lib/components/home/HomePaneHost.svelte', () => import('$lib/components/home/__fixtures__/HomePaneHostStub.svelte'));
+
 /**
  * TASK-3923 (IDEA-3906 A6): the "Needs you" page. The API client is stubbed;
  * what is pinned is what the page does with the server's answers.
@@ -166,6 +172,33 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = null;
 	host.remove();
+});
+
+describe('Needs you item pane', () => {
+	beforeEach(() => { pane.open.length = 0; });
+	it('opens the row in its workspace only on a plain desktop click', async () => {
+		await mountWith(resp([row('alpha', 'TASK-7')]));
+		const link = host.querySelector('a.title')!;
+		for (const init of [{ metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
+			expect(intercepted(link, init)).toBe(false);
+		}
+		expect(pane.open).toEqual([]);
+		expect(intercepted(link)).toBe(true);
+		expect(pane.open).toEqual([{ owner: 'dave', workspace: 'alpha', collection: 'tasks', ref: 'TASK-7' }]);
+	});
+
+	it('keeps normal item navigation on phones', async () => {
+		const mobile = vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
+		try {
+			await mountWith(resp([row('alpha', 'TASK-7')]));
+			const link = host.querySelector('a.title')!;
+			expect(link).toHaveAttribute('href', '/dave/alpha/tasks/task-7');
+			expect(intercepted(link)).toBe(false);
+			expect(pane.open).toEqual([]);
+		} finally {
+			mobile.mockRestore();
+		}
+	});
 });
 
 describe('needs page: grouping', () => {

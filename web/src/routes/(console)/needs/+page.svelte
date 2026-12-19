@@ -4,6 +4,10 @@
 	import { api } from '$lib/api/client';
 	import Button from '$lib/components/common/Button.svelte';
 	import PageHeader from '$lib/components/common/PageHeader.svelte';
+	import HomePaneHost from '$lib/components/home/HomePaneHost.svelte';
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
 	import NeedsRowView from '$lib/components/needs/NeedsRow.svelte';
 	import type { GiveTarget } from '$lib/components/needs/NotMinePicker.svelte';
 	import {
@@ -23,6 +27,10 @@
 	// "Needs you" (TASK-3923, IDEA-3906 unit A6): what is waiting on this person
 	// across every workspace, oldest first by default. Dismiss and Defer hide a
 	// row for this person only; Restore brings it back.
+
+	let column = $state<HTMLElement>();
+	let paneHost = $state<HomePaneHost>();
+	const openInPane = $derived(viewport.isMobile ? undefined : (target: HomePaneTarget) => paneHost?.open(target));
 
 	const SORTS: { value: NeedsSort; label: string }[] = [
 		{ value: 'age', label: 'Oldest waiting' },
@@ -418,6 +426,13 @@
 
 <svelte:head><title>Needs you · Pad</title></svelte:head>
 
+<div class="console-row">
+<!-- DeferMenu handles Escape at window. Mark the key first so the pane stays open. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="console-column" bind:this={column} tabindex="-1" inert={paneOverlay.mobileOverlayActive}
+	onkeydown={(e) => { if (openMenu && e.key === 'Escape') e.preventDefault(); }}
+	onclick={(e) => paneHost?.dismissOnBackgroundClick(e)}>
+<div class="console-content">
 <PageHeader
 	title={view === 'hidden' ? 'Hidden' : 'Needs you'}
 	count={loading ? undefined : total}
@@ -472,6 +487,7 @@
 				{#each g.rows as row (keyOf(row))}
 					<NeedsRowView
 						{row}
+						onopenitem={openInPane}
 						{view}
 						menuOpen={openMenu === keyOf(row)}
 						onmenu={(open) => (openMenu = open ? keyOf(row) : openMenu === keyOf(row) ? '' : openMenu)}
@@ -505,6 +521,10 @@
 		</section>
 	{/each}
 {/if}
+</div>
+</div>
+<HomePaneHost bind:this={paneHost} fallbackFocus={() => column ?? null} />
+</div>
 
 <style>
 	.sorts {
