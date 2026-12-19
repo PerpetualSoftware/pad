@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HomePaneTarget } from '$lib/components/home/homePane';
 	import type { AudienceView } from '$lib/calendar/audience';
 	import Chip from '$lib/components/common/Chip.svelte';
 	import AgendaCompleted from './AgendaCompleted.svelte';
@@ -36,6 +37,7 @@
 		hover?: boolean;
 		impact?: CommitmentMoveResult | null;
 		titles?: Record<string, string>;
+		onopenitem?: (target: HomePaneTarget) => void;
 		onaction: (entry: AgendaEntry, action: AgendaAction) => void;
 		ondragstart?: (entry: AgendaEntry, event: DragEvent) => void;
 		ondragend?: () => void;
@@ -44,7 +46,7 @@
 	}
 
 	let { audience = 'mine', isAgent = false, day, today, entries, summary = '', lifted = 0, deadlines = [], forecasts = [], zone, now = new Date(Date.now()), complete = true, pending, saved, compact = false, movable = false, heading = true,
-		dragging = null, hover = false, impact = null, titles = {}, onaction, ondragstart, ondragend, onenter, ondrop }: Props = $props();
+		dragging = null, hover = false, impact = null, titles = {}, onaction, onopenitem, ondragstart, ondragend, onenter, ondrop }: Props = $props();
 
 	const uid = $props.id();
 	const rows = $derived(entries.filter(entry => !isCompleted(entry)));
@@ -68,10 +70,10 @@
 	<ul class="list">
 		{#each rows as entry (entryKey(entry))}
 			<AgendaRow {audience} {isAgent} {entry} {zone} {now} {compact} {movable} dragging={!!dragging && entryKey(dragging) === entryKey(entry)}
-				pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} {onaction} {ondragstart} {ondragend} />
+				pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} {onaction} {onopenitem} {ondragstart} {ondragend} />
 		{/each}
-		{#each deadlines as entry, index (index)}<AgendaRow {audience} {isAgent} {entry} {zone} {now} {compact} marker="deadline" {onaction} />{/each}
-		{#each forecasts as entry, index (index)}<AgendaRow {audience} {isAgent} {entry} {zone} {now} {compact} marker="forecast" {onaction} />{/each}
+		{#each deadlines as entry, index (index)}<AgendaRow {audience} {isAgent} {entry} {zone} {now} {compact} marker="deadline" {onaction} {onopenitem} />{/each}
+		{#each forecasts as entry, index (index)}<AgendaRow {audience} {isAgent} {entry} {zone} {now} {compact} marker="forecast" {onaction} {onopenitem} />{/each}
 		{#if landing}
 			<li class="ghost" aria-hidden="true">
 				<span class="time">{isAllDay(landing) ? 'All day' : localTime(landing.at, zone)}</span>
@@ -86,7 +88,7 @@
 				{#if impact?.violations?.some(violation => violation.item_id === change.item_id && violation.role === change.role)}<Chip size="sm" color="var(--accent-red)">Outside its bound</Chip>{/if}
 			</li>
 		{/each}
-		<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} {compact} {onaction} />
+		<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} {compact} {onaction} {onopenitem} />
 		{#if empty && complete && !landing && !linked.length}<li class="empty">{lifted > 0 ? 'Listed under Needs attention.' : 'Nothing scheduled.'}</li>{/if}
 	</ul>
 </section>

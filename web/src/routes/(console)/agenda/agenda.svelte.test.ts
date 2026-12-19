@@ -1,13 +1,34 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/svelte';
+import { page } from '$app/state';
+import { intercepted } from '../../../test/paneClick';
 import { swipeStrip } from '../../../test/weekStripGesture';
 import { flushSync } from 'svelte';
 import type { AgendaEntry, AgendaResponse, AgendaWorkEntry, CommitmentMoveResult, WorkspaceGroup, WorkspaceGroupsResponse } from '$lib/types';
 
 const h = vi.hoisted(() => ({ arrive: vi.fn(), toast: vi.fn(), reopen: vi.fn(), agenda: vi.fn(), counts: vi.fn(), groups: vi.fn(), workspaces: vi.fn(), createGroup: vi.fn(), updateGroup: vi.fn(), removeGroup: vi.fn(), view: vi.fn(), resolve: vi.fn(), setForecast: vi.fn(), clearForecast: vi.fn(), preview: vi.fn(), move: vi.fn(), item: vi.fn(), update: vi.fn(), dismiss: vi.fn(), user: { id: 'user-a', timezone: 'America/New_York' } as { id: string; timezone?: string } | null, epoch: 0, signal: null as null | { set(key: string, value: number): unknown }, browserZone: 'Europe/London' as string | null }));
 vi.mock('$lib/stores/homeOverview.svelte', () => ({ homeOverview: { arrive: h.arrive } }));
-vi.mock('$app/navigation', () => ({ afterNavigate: vi.fn(), replaceState: vi.fn(), goto: async (url: URL) => { window.history.replaceState({}, '', url); } }));
-vi.mock('$lib/api/client', () => ({ api: { getMyAgenda: h.agenda, getMyAgendaCounts: h.counts, workspaceGroups: { list: h.groups, create: h.createGroup, update: h.updateGroup, remove: h.removeGroup }, workspaces: { list: h.workspaces }, getCommitment: h.view, setCommitmentForecast: h.setForecast, clearCommitmentForecast: h.clearForecast, resolveCommitment: h.resolve, reopenCommitment: h.reopen, previewCommitmentMove: h.preview, moveCommitment: h.move, dismissEndedCommitment: h.dismiss, items: { get: h.item, update: h.update } } }));
+vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
+vi.mock('$app/navigation', async importOriginal => {
+ const afterNavigate = vi.fn();
+ return {
+  ...await importOriginal<typeof import('$app/navigation')>(),
+  afterNavigate,
+  goto: async (url: string | URL) => {
+   const from = page.url;
+   // Kit finishes navigation after the click handler saves the audience preference.
+   await Promise.resolve();
+   window.history.replaceState({}, '', url);
+   page.url = new URL(window.location.href);
+   for (const [callback] of afterNavigate.mock.calls) callback({ type: 'goto', from: { url: from }, to: { url: page.url }, shallow: false });
+  }
+ };
+});
+vi.mock('$lib/components/items/itemDetailLoader', async () => {
+ const stub = (await import('$lib/components/home/__fixtures__/ScopedItemDetailStub.svelte')).default;
+ return { loadItemDetailComponent: async () => stub, prefetchItemDetail: () => {} };
+});
+vi.mock('$lib/api/client', () => ({ api: { getMyAgenda: h.agenda, getMyAgendaCounts: h.counts, workspaceGroups: { list: h.groups, create: h.createGroup, update: h.updateGroup, remove: h.removeGroup }, workspaces: { list: h.workspaces, me: async () => ({ role: 'viewer' }) }, collections: { list: async () => [] }, getCommitment: h.view, setCommitmentForecast: h.setForecast, clearCommitmentForecast: h.clearForecast, resolveCommitment: h.resolve, reopenCommitment: h.reopen, previewCommitmentMove: h.preview, moveCommitment: h.move, dismissEndedCommitment: h.dismiss, items: { get: h.item, update: h.update } } }));
 vi.mock('$lib/timezone', () => ({ browserZone: () => h.browserZone }));
 vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: h.toast } }));
 vi.mock('$lib/stores/auth.svelte', async () => {
@@ -74,6 +95,81 @@ beforeEach(() => {
  h.resolve.mockResolvedValue({ schedule: {}, resolution: { occurrence_at: frozenAt, state: 'done', missed_recorded: 0 } });
 });
 afterEach(() => { confirmDialog.abandonAll(); cleanup(); vi.restoreAllMocks(); });
+
+describe('agenda item pane', () => {
+ function at(search = '') {
+  window.history.replaceState({}, '', '/agenda' + search);
+  page.url = new URL(window.location.href);
+ }
+ beforeEach(() => at());
+ afterEach(() => at());
+
+ async function open(link: HTMLElement, ref = 'EX-30', itemIn = 'alice/work/tasks') {
+  for (const init of [{ metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
+   expect(intercepted(link, init)).toBe(false);
+  }
+  await settle();
+  expect(page.url.searchParams.has('item')).toBe(false);
+  expect(intercepted(link)).toBe(true);
+  expect(await screen.findByTestId('item-detail-stub')).toHaveAttribute('data-ref', ref);
+  expect(page.url.searchParams.get('item')).toBe(ref);
+  expect(page.url.searchParams.get('item_in')).toBe(itemIn);
+ }
+
+ it.each(['week', 'deadline', 'attention', 'Outstanding'])('opens the %s title only on a plain desktop click', async surface => {
+  h.agenda.mockResolvedValue(response([
+   row({ roles: { ...row().roles!, deadline: '2026-11-06T14:00:00Z' } }),
+   row({ item_ref: 'EX-31', item_title: 'Missed', schedule_id: 's2', state: 'missed' })
+  ], { priority_list: [workRow({ item_ref: 'EX-32', item_title: 'Rail', owner_username: 'bob', workspace: 'other' })] }));
+  await mount();
+  if (surface === 'Outstanding') await open(screen.getByRole('link', { name: 'Rail' }), 'EX-32', 'bob/other/tasks');
+  else if (surface === 'attention') await open(within(screen.getByRole('region', { name: 'Needs attention' })).getByRole('link', { name: 'Missed' }), 'EX-31');
+  else await open(within(daySection(surface === 'week' ? '2026-11-05' : '2026-11-06')).getByRole('link', { name: 'First item' }));
+ });
+
+ it.each(['chip', 'day dialog'])('opens a month %s title and leaves no dialog open', async surface => {
+  localStorage.setItem('pad-agenda-mode:user-a', 'month');
+  await mount();
+  if (surface === 'day dialog') await fireEvent.click(document.querySelector('button.date[data-day="2026-11-05"]')!);
+  const scope = screen.getByRole(surface === 'chip' ? 'grid' : 'dialog');
+  await open(within(scope).getByRole('link', { name: /^First item/ }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+ });
+
+ it('leaves schedule and Outstanding links alone on phones', async () => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  vi.spyOn(window, 'matchMedia').mockImplementation(query => ({ matches: query === '(max-width: 768px)', media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
+  h.agenda.mockResolvedValue(response([row()], { priority_list: [workRow({ item_title: 'Rail' })] }));
+  await mount();
+  expect(intercepted(screen.getByRole('link', { name: 'First item' }))).toBe(false);
+  await fireEvent.click(screen.getByRole('tab', { name: /^Outstanding/ }));
+  expect(intercepted(screen.getByRole('link', { name: 'Rail' }))).toBe(false);
+  await settle();
+  expect(page.url.searchParams.has('item')).toBe(false);
+ });
+
+ it.each(['month', 'week'])('leaves incomplete targets alone in the %s view', async mode => {
+  localStorage.setItem('pad-agenda-mode:user-a', mode);
+  const missing = [{ owner_username: '', item_title: 'No owner' }, { workspace: '', item_title: 'No workspace', item_ref: 'EX-31', schedule_id: 's2' }];
+  h.agenda.mockResolvedValue(response(missing.map(row), { priority_list: missing.map(workRow) }));
+  render(Agenda);
+  const scope = mode === 'month' ? await screen.findByRole('grid') : await screen.findByRole('region', { name: 'Outstanding' });
+  for (const { item_title } of missing) expect(intercepted(within(scope).getByText(item_title))).toBe(false);
+  await settle();
+  expect(page.url.searchParams.has('item')).toBe(false);
+ });
+
+ it('keeps the pane through day cleanup and an audience change, then keeps audience on Escape', async () => {
+  at('?day=2026-11-05&item=EX-30&item_in=alice/work/tasks');
+  await mount();
+  await screen.findByTestId('item-detail-stub');
+  await fireEvent.click(within(screen.getByRole('group', { name: 'Audience' })).getByRole('button', { name: /^Agents / }));
+  expect(Object.fromEntries(page.url.searchParams)).toEqual({ audience: 'agents', item: 'EX-30', item_in: 'alice/work/tasks' });
+  await fireEvent.keyDown(window, { key: 'Escape' });
+  expect(page.url.search).toBe('?audience=agents');
+  expect(screen.queryByTestId('item-detail-stub')).toBeNull();
+ });
+});
 
 describe('agenda Day page', () => {
  beforeEach(() => localStorage.setItem('pad-agenda-mode:user-a', 'day'));
