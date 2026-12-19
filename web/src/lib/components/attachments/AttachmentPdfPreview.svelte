@@ -1,13 +1,16 @@
 <script lang="ts">
 	// The in-pane PDF viewer draws one canvas and builds selectable page text
-	// only through pdf.js TextLayer, which writes textContent. No annotation
-	// layer, <a> elements, raw HTML rendering, scripting or blob: URLs.
+	// through pdf.js TextLayer, which writes textContent. Our own layer uses
+	// only Link annotations for HTTP/HTTPS links in a new tab and in-document
+	// page links. No pdf.js annotation layer, raw HTML rendering, scripting or blob: URLs.
 	// pdf.js receives a copy of the bytes and no document URL.
 	//
 	// pdf.js is imported on mount, so it is its own lazy chunk and the main entry
 	// chunk does not grow. The worker is our own Vite asset, served by the same
 	// origin under the baseline CSP (`script-src 'self'`), so no CSP changes.
 	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '$lib/attachments/pdfjsAssets';
+	import { buildPdfLinks, type PdfLink, type PdfNav } from '$lib/attachments/pdfLinks';
+	import PdfLinkLayer from './PdfLinkLayer.svelte';
 	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS, PDF_RENDER_TIMEOUT_MS } from '$lib/attachments/pdfRenderSize';
 	import { capTextContent, PDF_MAX_TEXT_CHARS, PDF_MAX_TEXT_ITEMS } from '$lib/attachments/pdfTextContent';
 	import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask, TextLayer } from 'pdfjs-dist';
@@ -32,6 +35,7 @@
 	let textLayerEl = $state<HTMLDivElement>();
 	let pdfjsLib: typeof import('pdfjs-dist');
 	let textLayer: TextLayer | undefined;
+	let links = $state.raw<PdfLink[]>([]);
 	let scrollEl = $state<HTMLDivElement>();
 	let cssSize = $state({ width: 0, height: 0 });
 	let renderFailed = $state(false);
@@ -52,6 +56,15 @@
 		if (scrollEl) {
 			scrollEl.scrollTop = 0;
 			scrollEl.scrollLeft = 0;
+		}
+	}
+
+	function navigate(action: PdfNav): void {
+		switch (action) {
+			case 'next': return pageBy(1);
+			case 'prev': return pageBy(-1);
+			case 'first': return goTo(1);
+			case 'last': return goTo(numPages);
 		}
 	}
 
@@ -86,7 +99,7 @@
 			if (closed) return;
 			closed = true;
 			abandonRun?.();
-			clearTextLayer();
+			clearLayers();
 			doc = null;
 			if (!worker) return;
 			if (!task) return worker.destroy();
@@ -171,7 +184,8 @@
 		e.preventDefault();
 	}
 
-	function clearTextLayer() {
+	function clearLayers() {
+		links = [];
 		textLayer?.cancel();
 		textLayer = undefined;
 		textLayerEl?.replaceChildren();
@@ -179,7 +193,7 @@
 	}
 
 	function clearCanvas(canvas: HTMLCanvasElement) {
-		clearTextLayer();
+		clearLayers();
 		canvas.width = 0;
 		canvas.height = 0;
 		cssSize = { width: 0, height: 0 };
@@ -210,7 +224,7 @@
 			canceled = true;
 			task?.cancel();
 			task = undefined;
-			clearTextLayer();
+			clearLayers();
 		}
 
 		const draw = async () => {
@@ -225,7 +239,7 @@
 					throw new Error('page has no drawable size');
 				}
 				const viewport = page.getViewport({ scale: size.pixelWidth / base.width });
-				clearTextLayer();
+				clearLayers();
 				canvas.width = size.pixelWidth;
 				canvas.height = size.pixelHeight;
 				cssSize = { width: size.cssWidth, height: size.cssHeight };
@@ -250,7 +264,18 @@
 					end.className = 'endOfContent';
 					container.append(end);
 				} catch {
-					if (!canceled) clearTextLayer();
+					if (!canceled) clearLayers();
+				}
+				if (canceled) return;
+				try {
+					const annotations = await page.getAnnotations({ intent: 'display' });
+					if (canceled) return;
+					const built = await buildPdfLinks(annotations, base, d, () => canceled);
+					if (canceled) return;
+					links = built;
+				} catch {
+					// Link extraction is optional. Keep the drawn page and selectable text.
+					if (!canceled) links = [];
 				}
 			} finally {
 				task = undefined;
@@ -346,7 +371,10 @@
 						commitPageInput();
 					}
 				}}
-				onblur={commitPageInput}
+				onblur={() => {
+					// Reapplying the current page would scroll a link away between pointer down and click.
+					if (pageInput !== String(pageNo)) commitPageInput();
+				}}
 			/>
 			<span class="attachment-pdf-count">of {numPages}</span>
 			<button type="button" aria-label="Next page" disabled={pageNo >= numPages} onclick={() => goTo(pageNo + 1)}>›</button>
@@ -385,6 +413,7 @@
 					onpointerdown={(e) => e.currentTarget.classList.add('selecting')}
 					oncopy={copyText}
 				></div>
+				<PdfLinkLayer {links} onpage={goTo} onnav={navigate} />
 			</div>
 		</div>
 		{#if renderFailed}

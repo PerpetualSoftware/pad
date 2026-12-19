@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import type { Page, Response } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import {
 import {
 	buildHostilePdf,
 	buildJapanesePdf,
+	buildLinksPdf,
 	buildMultiPagePdf,
 	buildOversizeImagePdf,
 	buildPaddedPdf,
@@ -52,6 +53,7 @@ const PDF_FIXTURES = resolve(HERE, 'fixtures', 'pdf');
 const ARM = `${VIEWER} .lightbox-pdf`;
 const CANVAS = `${ARM} canvas`;
 const TEXT_LAYER = `${ARM} .textLayer`;
+const LINKS = `${ARM} .attachment-pdf-links`;
 const SCROLL = `${ARM} .attachment-pdf-scroll`;
 const STATUS = `${ARM} .attachment-pdf-sr`;
 
@@ -286,6 +288,32 @@ async function clickCanvasAt(page: Page, fx: number, fy: number): Promise<void> 
 	await page.mouse.click(x, y);
 }
 
+async function dragSelect(page: Page, text: string) {
+	const line = page.locator(TEXT_LAYER).getByText(text, { exact: true });
+	await expect(line).toBeVisible();
+	const { x, y, width, height } = (await line.boundingBox())!;
+	await page.mouse.move(x + 1, y + height / 2);
+	await page.mouse.down();
+	await page.mouse.move(x + width - 1, y + height / 2, { steps: 16 });
+	await page.mouse.move(x + width + 12, y + height / 2);
+	await expect(page.locator(TEXT_LAYER)).toHaveClass(/selecting/);
+	await page.mouse.up();
+	await expect(page.locator(TEXT_LAYER)).not.toHaveClass(/selecting/);
+	const selected = await page.evaluate(() => getSelection()?.toString());
+	expect(selected).toBe(text);
+	return selected;
+}
+
+async function expectExternalLink(anchor: Locator, href: string) {
+	await expect(anchor).toHaveAttribute('href', href);
+	await expect(anchor).toHaveAttribute('target', '_blank');
+	await expect(anchor).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+	await expect(anchor).toHaveAttribute('referrerpolicy', 'no-referrer');
+	await expect(anchor).toHaveAttribute('data-sveltekit-preload-data', 'off');
+	await expect(anchor).toHaveAttribute('title', href);
+	await expect(anchor).toHaveAttribute('aria-label', `Open link: ${href}`);
+}
+
 async function expectAlignedText(page: Page) {
 	const layer = page.locator(TEXT_LAYER);
 	await expect(layer.locator('.endOfContent')).toBeAttached();
@@ -333,18 +361,7 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
 		const inst = await instrument(page);
 		await openPdf(page, fixture, request, 'PDF selection', [{ name: 'text.pdf', bytes: buildTextPdf() }]);
-		const line = page.locator(TEXT_LAYER).getByText('Pad text layer alpha', { exact: true });
-		await expect(line).toBeVisible();
-		const { x, y, width, height } = (await line.boundingBox())!;
-		await page.mouse.move(x + 1, y + height / 2);
-		await page.mouse.down();
-		await page.mouse.move(x + width - 1, y + height / 2, { steps: 16 });
-		await page.mouse.move(x + width + 12, y + height / 2);
-		await expect(page.locator(TEXT_LAYER)).toHaveClass(/selecting/);
-		await page.mouse.up();
-		await expect(page.locator(TEXT_LAYER)).not.toHaveClass(/selecting/);
-		const selected = await page.evaluate(() => getSelection()?.toString());
-		expect(selected).toBe('Pad text layer alpha');
+		const selected = await dragSelect(page, 'Pad text layer alpha');
 		await page.keyboard.press('ControlOrMeta+c');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(selected);
 		expect(await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((item) => item.types))).toEqual(['text/plain']);
@@ -528,7 +545,68 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		expect(inst.errors).toEqual([]);
 	});
 
-	test('E2: a PDF with a JavaScript OpenAction and link annotations causes no dialog, no navigation, no popup, no request and no anchor', async ({ page, fixture, request }) => {
+	test('PDF links open isolated tabs, navigate pages and leave unsupported rows inert', async ({ page, fixture, request }) => {
+		const inst = await instrument(page);
+		const context = page.context();
+		const headers: Record<string, string>[] = [];
+		await context.route('https://links-a.example.test/**', async route => {
+			headers.push(await route.request().allHeaders());
+			await route.fulfill({ status: 200, contentType: 'text/html', body: '<p>Link target</p>' });
+		});
+		await openPdf(page, fixture, request, 'PDF links', [{ name: 'links.pdf', bytes: buildLinksPdf() }]);
+		const anchors = page.locator(`${ARM} a`);
+		await expect(anchors).toHaveCount(2);
+		await expectExternalLink(anchors.nth(0), 'https://links-a.example.test/one');
+		await expectExternalLink(anchors.nth(1), 'https://links-b.example.test/two');
+		const layer = page.locator(LINKS);
+		await expect(layer.locator('button')).toHaveCount(2);
+		await dragSelect(page, 'Selectable heading');
+
+		const url = page.url();
+		const navigationsBefore = inst.navigations.length;
+		const origin = new URL(url).origin;
+		const offOrigin: string[] = [];
+		context.on('request', r => {
+			if (new URL(r.url()).origin !== origin) offOrigin.push(r.url());
+		});
+		// Rows three through seven are centered at 90-point intervals in PDF coordinates.
+		for (let i = 2; i <= 6; i++) {
+			await clickCanvasAt(page, 175 / 612, (200 + i * 90) / 1800);
+		}
+		await page.waitForTimeout(500);
+		expect(inst.dialogs).toEqual([]);
+		expect(inst.popups).toEqual([]);
+		expect(offOrigin).toEqual([]);
+		expect(inst.navigations.slice(navigationsBefore)).toEqual([]);
+		expect(page.url()).toBe(url);
+		await expect(page.locator(STATUS)).toHaveText('Page 1 of 3');
+
+		const popupOpened = context.waitForEvent('page');
+		await anchors.first().click();
+		const popup = await popupOpened;
+		await expect(popup).toHaveURL('https://links-a.example.test/one');
+		expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+		expect(headers).toHaveLength(1);
+		expect(headers[0]).not.toHaveProperty('referer');
+		await popup.close();
+		expect(page.url()).toBe(url);
+		expect(inst.dialogs).toEqual([]);
+
+		await layer.getByRole('button', { name: 'Go to page 3' }).click();
+		await expect(page.locator(STATUS)).toHaveText('Page 3 of 3');
+		await expect(page.locator(TEXT_LAYER)).toContainText('Page 3');
+		const input = page.getByRole('textbox', { name: 'Page number' });
+		await input.fill('1');
+		await input.press('Enter');
+		await expect(page.locator(STATUS)).toHaveText('Page 1 of 3');
+		await layer.getByRole('button', { name: 'Next page' }).click();
+		await expect(page.locator(STATUS)).toHaveText('Page 2 of 3');
+		await expect(page.locator(TEXT_LAYER)).toContainText('Page 2');
+		expect(inst.navigations.slice(navigationsBefore)).toEqual([]);
+		expect(await allViolations(page, inst)).toEqual([]);
+	});
+
+	test('E2: a PDF with a JavaScript OpenAction stays inert and only its HTTPS link becomes an anchor', async ({ page, fixture, request }) => {
 		const inst = await instrument(page);
 		await openPdf(page, fixture, request, 'PDF E2', [{ name: 'hostile.pdf', bytes: buildHostilePdf() }]);
 		await painted(page);
@@ -549,11 +627,10 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 		const url = page.url();
 		const navigationsBefore = inst.navigations.length;
 		const requestsBefore = inst.requests.length;
-		// Click the CENTRE of each link's rect (buildHostilePdf, 612 x 792 pt page): the URI
-		// link [40 300 440 600] is x 0.39, y 0.43; the JavaScript link [40 100 440 200] is
-		// x 0.39, y 0.81. The proof stops at the source pins: the viewer has no annotation
-		// layer, so these clicks are inert by construction.
-		await clickCanvasAt(page, 0.39, 0.43);
+		const anchor = page.locator(`${ARM} a`);
+		await expect(anchor).toHaveCount(1);
+		await expectExternalLink(anchor, 'https://example.invalid/should-never-load');
+		// Click only the center of the JavaScript link, [40 100 440 200] on a 612 x 792 page.
 		await clickCanvasAt(page, 0.39, 0.81);
 		await page.waitForTimeout(500);
 		expect(inst.dialogs).toEqual([]);
@@ -569,7 +646,7 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 			inst.requests.slice(requestsBefore).filter((r) => new URL(r.split(' ')[1]).origin !== origin),
 			'requests to another origin after the clicks'
 		).toEqual([]);
-		await expect(page.locator(`${ARM} a`)).toHaveCount(0);
+		await expect(anchor).toHaveCount(1);
 		expect(await allViolations(page, inst)).toEqual([]);
 		// The viewer is still the viewer.
 		await expect(page.locator(VIEWER)).toHaveCount(1);
@@ -774,6 +851,32 @@ test.describe('attachment viewer — in-pane PDF (TASK-4075), desktop', () => {
 test.describe('attachment viewer — in-pane PDF (TASK-4075), phone sheet', () => {
 	test.beforeEach(async ({ page }, testInfo) => {
 		test.skip(testInfo.project.name !== 'mobile-chromium', 'phone sheet is Pixel 7 only');
+	});
+
+	test('PDF links align with their labels and allow touch scrolling', async ({ page, fixture, request }) => {
+		const inst = await instrument(page);
+		await openPdf(page, fixture, request, 'PDF links phone', [{ name: 'links.pdf', bytes: buildLinksPdf() }]);
+		const anchors = page.locator(`${ARM} a`);
+		await expect(anchors).toHaveCount(2);
+		for (const [i, label] of ['External A', 'External B'].entries()) {
+			const text = page.locator(TEXT_LAYER).getByText(label, { exact: true });
+			const hit = await text.evaluate(el => {
+				const r = el.getBoundingClientRect();
+				return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('a')?.href;
+			});
+			expect(hit).toBe(['https://links-a.example.test/one', 'https://links-b.example.test/two'][i]);
+		}
+		const touch = await CdpTouch.attach(page);
+		const region = (await page.locator(SCROLL).boundingBox())!;
+		const x = region.x + region.width / 2;
+		const y = region.y + region.height * 0.8;
+		await touch.down(0, x, y);
+		for (let i = 1; i <= 10; i++) await touch.move(0, x, y - i * 30);
+		await touch.lift(0);
+		await expect.poll(() => page.locator(SCROLL).evaluate(el => el.scrollTop)).toBeGreaterThan(50);
+		await expect(page.locator(STATUS)).toHaveText('Page 1 of 3');
+		expect(inst.popups).toEqual([]);
+		expect(await allViolations(page, inst)).toEqual([]);
 	});
 
 	test('E4: the sheet is full-screen, the page fits the width, and a touch pan scrolls the page without paging the gallery', async ({ page, fixture, request }) => {

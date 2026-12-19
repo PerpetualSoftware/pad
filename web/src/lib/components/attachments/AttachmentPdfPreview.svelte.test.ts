@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import source from './AttachmentPdfPreview.svelte?raw';
+import layerSource from './PdfLinkLayer.svelte?raw';
+import policySource from '$lib/attachments/pdfLinks.ts?raw';
 import AttachmentPdfPreview from './AttachmentPdfPreview.svelte';
 import { PDF_MAX_PIXELS } from '$lib/attachments/pdfRenderSize';
 
@@ -54,6 +56,9 @@ const pdf = vi.hoisted(() => {
 		textRequests: [] as unknown[],
 		extraction: undefined as Promise<void> | undefined,
 		textRender: undefined as Promise<void> | undefined,
+		getAnnotations: vi.fn<() => Promise<unknown[]>>(),
+		getDestination: vi.fn<(id: string) => Promise<unknown[] | null>>(),
+		getPageIndex: vi.fn<(ref: unknown) => Promise<number>>(),
 		layers: [] as TextLayer[],
 		destroy: new Map<number, Promise<void>>()
 	};
@@ -65,6 +70,8 @@ const pdf = vi.hoisted(() => {
 		structuredClone(params.data.buffer, { transfer: [params.data.buffer] });
 		const doc = {
 			numPages: state.numPages,
+			getDestination: state.getDestination,
+			getPageIndex: state.getPageIndex,
 			getPage: async (page: number) => {
 				currentPage = page;
 				state.pages.push([documentNo, page]);
@@ -74,8 +81,10 @@ const pdf = vi.hoisted(() => {
 						scale,
 						userUnit: 2,
 						width: state.pageSize.width * scale,
-						height: state.pageSize.height * scale
+						height: state.pageSize.height * scale,
+						convertToViewportPoint: (x: number, y: number) => [x * scale, (state.pageSize.height - y) * scale]
 					}),
+					getAnnotations: state.getAnnotations,
 					getTextContent: async (options: unknown) => {
 						state.textRequests.push(options);
 						await state.extraction;
@@ -155,6 +164,9 @@ beforeEach(() => {
 	pdf.state.textRequests.length = 0;
 	pdf.state.extraction = undefined;
 	pdf.state.textRender = undefined;
+	pdf.state.getAnnotations.mockReset().mockResolvedValue([]);
+	pdf.state.getDestination.mockReset().mockResolvedValue(null);
+	pdf.state.getPageIndex.mockReset().mockResolvedValue(2);
 	pdf.state.layers.length = 0;
 	pdf.state.destroy.clear();
 	pdf.state.tasks.length = 0;
@@ -267,6 +279,55 @@ describe('AttachmentPdfPreview — paging (U4)', () => {
 	});
 });
 
+const link = { annotationType: 2, subtype: 'Link', rect: [0, 396, 306, 792] };
+const linkLayer = () => q('.attachment-pdf-links');
+
+describe('AttachmentPdfPreview — links', () => {
+	it('requests display annotations after text renders and binds only honored links', async () => {
+		const text = Promise.withResolvers<void>();
+		pdf.state.textRender = text.promise;
+		const href = 'https://example.test/path';
+		pdf.state.getAnnotations.mockResolvedValue([
+			{ ...link, url: href }, { ...link, url: 'javascript:alert(1)' }, { ...link, dest: [1] },
+			{ ...link, action: 'NextPage' }, { ...link, action: 'Print' }, { ...link, annotationType: 1, url: href }
+		]);
+		await open();
+		expect(pdf.state.getAnnotations).not.toHaveBeenCalled();
+		text.resolve();
+		await settle();
+		expect(pdf.state.getAnnotations.mock.calls).toEqual([[{ intent: 'display' }]]);
+		expect(linkLayer().children).toHaveLength(3);
+		const anchor = linkLayer().querySelector('a')!;
+		expect(anchor.getAttribute('href')).toBe(href);
+		expect(anchor.getAttribute('target')).toBe('_blank');
+		expect(anchor.getAttribute('rel')).toBe('noopener noreferrer nofollow');
+		expect(anchor.getAttribute('referrerpolicy')).toBe('no-referrer');
+		expect(anchor.getAttribute('data-sveltekit-preload-data')).toBe('off');
+		expect(anchor.title).toBe(href);
+		expect(anchor.getAttribute('aria-label')).toBe(`Open link: ${href}`);
+		expect(anchor.style.width).toBe('50%');
+		expect(linkLayer().querySelectorAll('button[type="button"]')).toHaveLength(2);
+	});
+
+	it('jumps to a named destination and navigates relative to the current page', async () => {
+		const ref = { num: 7, gen: 0 };
+		pdf.state.getDestination.mockResolvedValue([ref]);
+		pdf.state.getAnnotations.mockResolvedValue([
+			{ ...link, dest: 'end' }, { ...link, action: 'NextPage' }, { ...link, action: 'PrevPage' },
+			{ ...link, action: 'FirstPage' }, { ...link, action: 'LastPage' }
+		]);
+		await open();
+		expect(pdf.state.getPageIndex).toHaveBeenCalledWith(ref);
+		for (const [label, n] of [
+			['Go to page 3', 3], ['Previous page', 2], ['Next page', 3], ['First page', 1], ['Last page', 3]
+		]) {
+			linkLayer().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+			await settle();
+			expect(status()).toBe(`Page ${n} of 3`);
+		}
+	});
+});
+
 describe('AttachmentPdfPreview — selectable text', () => {
 	it('builds text at CSS scale after the canvas finishes and before cleanup', async () => {
 		vi.stubGlobal('devicePixelRatio', 2);
@@ -293,12 +354,15 @@ describe('AttachmentPdfPreview — selectable text', () => {
 	});
 
 	it.each(['Next page', 'Zoom in'])('clears the old layer before drawing after %s', async (label) => {
+		pdf.state.getAnnotations.mockResolvedValueOnce([{ ...link, dest: [1] }]);
 		await open();
+		expect(linkLayer().children).toHaveLength(1);
 		const layer = pdf.state.layers[0];
 		expect(layer.options.container.textContent).toBe('Page 1');
 		button(label).click();
 		flushSync();
 		expect(layer.canceled).toBe(true);
+		expect(linkLayer().children).toHaveLength(0);
 		expect(layer.options.container.childNodes).toHaveLength(0);
 		expect(pdf.state.renders).toHaveLength(1);
 		await settle();
@@ -513,6 +577,44 @@ describe('AttachmentPdfPreview — page time limit', () => {
 		expect(q('.textLayer').textContent).toBe('Page 2');
 	});
 
+	it.each(['getAnnotations', 'getDestination'] as const)('shares the canvas deadline with stalled %s and reopens once', async (stage) => {
+		const text = Promise.withResolvers<void>();
+		pdf.state.textRender = text.promise;
+		if (stage === 'getDestination') pdf.state.getAnnotations.mockResolvedValueOnce([{ ...link, dest: 'end' }]);
+		pdf.state[stage].mockReturnValueOnce(new Promise<never>(() => {}));
+		await open();
+		await advance(20_000);
+		text.resolve();
+		await advance(9_999);
+		expect(pdf.state[stage]).toHaveBeenCalledTimes(1);
+		expect(q('.textLayer').textContent).toBe('Page 1');
+		expect(alert()).toBeUndefined();
+		await advance(1);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		expect(q<HTMLCanvasElement>('canvas').width).toBe(0);
+		expect(q('.textLayer').childNodes).toHaveLength(0);
+		expect(linkLayer().children).toHaveLength(0);
+		expect(worker(0).destroyed).toBe(true);
+		await advance(60_000);
+		expect(pdf.state.tasks).toHaveLength(2);
+		expect(drawn()).toEqual([1]);
+		await click('Next page');
+		expect(alert()).toBeUndefined();
+		expect(drawn()).toEqual([1, 2]);
+		expect(q('.textLayer').textContent).toBe('Page 2');
+	});
+
+	it('keeps the canvas and text when annotation extraction rejects', async () => {
+		pdf.state.getAnnotations.mockRejectedValueOnce(new Error('annotations failed'));
+		await open();
+		expect(pdf.state.getAnnotations).toHaveBeenCalledOnce();
+		expect(alert()).toBeUndefined();
+		expect(q<HTMLCanvasElement>('canvas').width).toBeGreaterThan(0);
+		expect(q('.textLayer').textContent).toBe('Page 1');
+		expect(linkLayer().children).toHaveLength(0);
+		expect(pdf.state.cleanups).toBe(1);
+	});
+
 	it('skips the stuck page on reopen and resize until zoom changes', async () => {
 		pdf.state.render.set(1, never);
 		await open();
@@ -673,6 +775,20 @@ describe('AttachmentPdfPreview — page time limit', () => {
 			pending.resolve();
 			await settle();
 			expect(pdf.state.layers).toHaveLength(0);
+		});
+
+		it('removes the timer and listener on unmount during annotation extraction', async () => {
+			const pending = Promise.withResolvers<unknown[]>();
+			pdf.state.getAnnotations.mockReturnValueOnce(pending.promise);
+			await open();
+			expect(pdf.state.getAnnotations).toHaveBeenCalledOnce();
+			expect(listeners.size).toBe(1);
+			await close();
+			expect(listeners.size).toBe(0);
+			expect(vi.getTimerCount()).toBe(0);
+			pending.resolve([{ ...link, dest: 'late' }]);
+			await settle();
+			expect(pdf.state.getDestination).not.toHaveBeenCalled();
 		});
 
 		it('gives a stuck page a fresh 30 seconds on return, then times out once', async () => {
@@ -869,7 +985,7 @@ describe('AttachmentPdfPreview — lifecycle (U4)', () => {
 });
 
 describe('AttachmentPdfPreview — canvas and text (U5)', () => {
-	it('renders no PDF-derived markup: no anchors, frames, embeds or objects', async () => {
+	it('renders no anchors, frames, embeds or objects on a page without annotations', async () => {
 		await open();
 		for (const tag of ['a', 'iframe', 'embed', 'object', 'img', 'svg', 'form', 'script']) {
 			expect(document.querySelector(tag), tag).toBeNull();
@@ -881,7 +997,7 @@ describe('AttachmentPdfPreview — canvas and text (U5)', () => {
 	// pipeline: the layers and sinks this slice excludes must not even be named.
 	it.each([
 		['AnnotationLayer', /AnnotationLayer/],
-		['getAnnotations', /getAnnotations/],
+		['unsafeUrl', /unsafeUrl/],
 		['marked content', /includeMarkedContent\s*:\s*true/],
 		['innerHTML', /innerHTML/],
 		['outerHTML', /outerHTML/],
@@ -903,5 +1019,16 @@ describe('AttachmentPdfPreview — canvas and text (U5)', () => {
 		// Strip comments: the header documents what is excluded, by name.
 		const code = source.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 		expect(code).not.toMatch(re);
+	});
+
+	it.each([
+		['PdfLinkLayer.svelte', layerSource],
+		['pdfLinks.ts', policySource]
+	])('%s only handles link data and uses no HTML or navigation APIs', (_, code) => {
+		for (const forbidden of [
+			/unsafeUrl/, /innerHTML/, /outerHTML/, /insertAdjacentHTML/, /DOMParser/, /\{@html/,
+			/AnnotationLayer/, /enableScripting/, /\battachment\b(?!-pdf-links)/, /\bactions\b/, /setOCGState/,
+			/window\s*\.\s*open/, /location\s*\.\s*href\s*=/, /location\s*\.\s*assign/
+		]) expect(code).not.toMatch(forbidden);
 	});
 });

@@ -89,13 +89,7 @@ export function buildStandardFontsPdf(): Buffer {
 	], 1);
 }
 
-/**
- * E2: a PDF that tries every way a document can reach out. A JavaScript
- * OpenAction (app.alert), a Link annotation with a URI action, a Link
- * annotation with a JavaScript action, and a GoToR-style launch. The viewer
- * skips annotations and scripting, so none of it may produce a dialog, a
- * navigation, or an anchor.
- */
+/** Only the HTTPS link becomes an anchor. The OpenAction and JavaScript link stay inert. */
 export function buildHostilePdf(): Buffer {
 	const objects = [
 		// 1 Catalog, with a JavaScript OpenAction
@@ -160,4 +154,41 @@ export function buildOversizeImagePdf(): Buffer {
 		`<< /Type /XObject /Subtype /Image /Width ${OVERSIZE_IMAGE_SIDE} /Height ${OVERSIZE_IMAGE_SIDE} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${data.length} >>\nstream\n${data}\nendstream`
 	];
 	return assemble(objects, 1);
+}
+
+/** A tall page with selectable text and separate labeled rows, followed by two navigation targets. */
+export function buildLinksPdf(): Buffer {
+	const rows = [
+		['External A', '/A << /S /URI /URI (https://links-a.example.test/one) >>'],
+		['External B', '/A << /S /URI /URI (https://links-b.example.test/two) >>'],
+		['Script URI', '/A << /S /URI /URI (javascript:alert\\(1\\)) >>'],
+		['Email', '/A << /S /URI /URI (mailto:someone@example.test) >>'],
+		['Data', '/A << /S /URI /URI (data:text/html,\\074b\\076x\\074/b\\076) >>'],
+		['Launch', '/A << /S /Launch /F (calc.exe) >>'],
+		['Script action', '/A << /S /JavaScript /JS (app.alert\\(1\\)) >>'],
+		['Page three', '/Dest [8 0 R /XYZ null null null]'],
+		['Next', '/A << /S /Named /N /NextPage >>']
+	];
+	const text = ['BT /F1 32 Tf 60 1730 Td (Selectable heading) Tj ET'];
+	const annotations = [
+		'<< /Type /Annot /Subtype /Link /Rect [0 0 612 1800] /Border [0 0 0] /A << /S /URI /URI (https://full.example.test/) >> >>'
+	];
+	rows.forEach(([label, action], i) => {
+		const y = 1600 - i * 90;
+		text.push(`BT /F1 28 Tf 60 ${y - 10} Td (${label}) Tj ET`);
+		annotations.push(`<< /Type /Annot /Subtype /Link /Rect [50 ${y - 30} 300 ${y + 30}] /Border [0 0 0] ${action} >>`);
+	});
+	const refs = annotations.map((_, i) => `${10 + i} 0 R`).join(' ');
+	return assemble([
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R] /Count 3 /MediaBox [0 0 612 1800] /Resources << /Font << /F1 3 0 R >> >> >>',
+		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+		`<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Annots [${refs}] >>`,
+		stream(text.join('\n')),
+		'<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>',
+		stream('BT /F1 32 Tf 60 1730 Td (Page 2) Tj ET'),
+		'<< /Type /Page /Parent 2 0 R /Contents 9 0 R >>',
+		stream('BT /F1 32 Tf 60 1730 Td (Page 3) Tj ET'),
+		...annotations
+	], 1);
 }
