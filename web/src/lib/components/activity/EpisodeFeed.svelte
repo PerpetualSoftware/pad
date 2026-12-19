@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { api } from '$lib/api/client';
 	import { relativeTime } from '$lib/utils/markdown';
-	import { foldEpisodes, type Episode } from '$lib/utils/activityEpisodes';
+	import { activityVerb } from '$lib/activity/activityVerb';
+	import { parseFieldChanges } from '$lib/utils/activityChanges';
+	import { foldItemCards, type ItemCard } from '$lib/utils/activityEpisodes';
 	import EmptyState from '$lib/components/common/EmptyState.svelte';
 	import type { Activity } from '$lib/types';
 
@@ -13,118 +15,144 @@
 
 	let { activities, wsSlug, username }: Props = $props();
 
-	let episodes = $derived(foldEpisodes(activities));
-	let liveEpisodes = $derived(episodes.filter((e) => e.live));
-	let earlierEpisodes = $derived(episodes.filter((e) => !e.live));
+	const rowLimit = 5;
+	let expanded = $state<Record<string, boolean>>({});
+	let cards = $derived(foldItemCards(activities));
+	let liveCards = $derived(cards.filter((card) => card.live));
+	let earlierCards = $derived(cards.filter((card) => !card.live));
 
-	function episodeVerb(actions: string[]): string {
-		if (actions.length > 1) return 'working on';
-		switch (actions[0]) {
-			case 'created':
-				return 'created';
-			case 'commented':
-				return 'commenting on';
-			case 'updated':
-			case 'field_changed':
-				return 'working on';
-			default:
-				return actions[0];
+	function changeText(metadata: string): string {
+		try {
+			const changes = JSON.parse(metadata)?.changes;
+			if (typeof changes !== 'string') return '';
+			return parseFieldChanges(changes)
+				.map(({ field, from, to }) => `${field}: ${from} → ${to}`)
+				.join(', ');
+		} catch {
+			return '';
 		}
 	}
 
-	// Checkpoint lines (newest comment's first line) keyed by episode key.
-	// Best-effort enrichment for the first few LIVE episodes only; `fetched`
-	// remembers which (episode, latest event id) pairs were already requested,
-	// so a card re-fetches only when its latest.id moves. No polling.
+	// A late response for an older event must not overwrite the current checkpoint.
+	function checkpointKey(card: ItemCard) {
+		return `${card.key}:${card.latest.id}`;
+	}
+
 	let checkpoints = $state<Record<string, string>>({});
 	const fetched = new Set<string>();
 
 	$effect(() => {
-		for (const ep of liveEpisodes.filter((e) => e.itemSlug).slice(0, 4)) {
-			const fetchKey = `${ep.key}:${ep.latest.id}`;
+		for (const card of liveCards.filter((card) => card.itemSlug).slice(0, 4)) {
+			const fetchKey = checkpointKey(card);
 			if (fetched.has(fetchKey)) continue;
 			fetched.add(fetchKey);
-			loadCheckpoint(ep);
+			loadCheckpoint(card);
 		}
 	});
 
-	async function loadCheckpoint(ep: Episode) {
-		if (!ep.itemSlug) return;
+	async function loadCheckpoint(card: ItemCard) {
+		if (!card.itemSlug) return;
 		try {
-			const comments = await api.comments.list(wsSlug, ep.latest.document_id || ep.itemRef || ep.itemSlug);
+			const comments = await api.comments.list(wsSlug, card.latest.document_id || card.itemRef || card.itemSlug);
 			if (!comments || comments.length === 0) return;
 			let newest = comments[0];
 			for (const c of comments) {
 				if (c.created_at > newest.created_at) newest = c;
 			}
 			const line = newest.body.split('\n')[0].slice(0, 160).trim();
-			if (line) checkpoints[ep.key] = line;
+			if (line) checkpoints[checkpointKey(card)] = line;
 		} catch {
 			// best-effort: the card simply renders without a checkpoint line
 		}
 	}
 </script>
 
-{#snippet card(ep: Episode, live: boolean)}
-	<div class="episode-card" class:agent={ep.actorKind === 'agent'} class:earlier={!live}>
+{#snippet timestamp(date: string)}
+	<time datetime={date} title={new Date(date).toLocaleString()}>{relativeTime(date)}</time>
+{/snippet}
+
+{#snippet itemCard(card: ItemCard)}
+	{@const href = card.itemSlug && card.collectionSlug
+		? `/${username}/${wsSlug}/${card.collectionSlug}/${card.itemSlug}`
+		: undefined}
+	{@const isExpanded = expanded[card.key] ?? false}
+	<div class="episode-card" class:agent={card.actorKind === 'agent'} class:earlier={!card.live}>
 		<div class="ep-main">
-			<bdi class="ep-actor" title={ep.actorLabel}>{ep.actorLabel}</bdi>
-			<span class="ep-verb">{episodeVerb(ep.actions)}</span>
-			{#if ep.reorder}
-				<span class="ep-title">{ep.count} {ep.count === 1 ? 'item' : 'items'}</span>
-			{/if}
-			{#if ep.itemRef}
-				{#if ep.itemSlug && ep.collectionSlug}
-					<a class="ep-ref" href="/{username}/{wsSlug}/{ep.collectionSlug}/{ep.itemSlug}"
-						>{ep.itemRef}</a
-					>
-				{:else}
-					<span class="ep-ref">{ep.itemRef}</span>
+			{#if card.reorder}
+				<span class="ep-title">{card.count} {card.count === 1 ? 'item' : 'items'}</span>
+			{:else if card.key === 'workspace'}
+				<span class="ep-title">Workspace</span>
+			{:else}
+				{#if card.itemRef && href}
+					<a class="ep-ref" {href}>{card.itemRef}</a>
+				{:else if card.itemRef}
+					<span class="ep-ref">{card.itemRef}</span>
+				{/if}
+				{#if card.itemTitle && !card.itemRef && href}
+					<a class="ep-title" {href}>{card.itemTitle}</a>
+				{:else if card.itemTitle}
+					<span class="ep-title">{card.itemTitle}</span>
+				{/if}
+				{#if card.collectionSlug}
+					<span class="ep-collection">{card.collectionSlug}</span>
 				{/if}
 			{/if}
-			{#if ep.itemTitle}
-				{#if !ep.itemRef && ep.itemSlug && ep.collectionSlug}
-					<a class="ep-title" href="/{username}/{wsSlug}/{ep.collectionSlug}/{ep.itemSlug}"
-						>{ep.itemTitle}</a
-					>
-				{:else}
-					<span class="ep-title">{ep.itemTitle}</span>
-				{/if}
-			{/if}
-			<span class="ep-meta"
-				>{relativeTime(ep.first.created_at)} · {ep.count}
-				{ep.count === 1 ? 'event' : 'events'}</span
-			>
+			{@render timestamp(card.latest.created_at)}
 		</div>
-		{#if live && checkpoints[ep.key]}
-			<div class="ep-checkpoint">latest: {checkpoints[ep.key]}</div>
+		{#if card.live && checkpoints[checkpointKey(card)]}
+			<div class="ep-checkpoint">latest: {checkpoints[checkpointKey(card)]}</div>
+		{/if}
+		<ul class="ep-events">
+			{#each isExpanded ? card.rows : card.rows.slice(0, rowLimit) as row}
+				{@const changes = changeText(row.latest.metadata)}
+				<li>
+					<bdi class="ep-actor" title={row.actorLabel}>{row.actorLabel}</bdi>
+					<span class="ep-verb">{activityVerb(row.action)}</span>
+					{#if row.count > 1}
+						<span>×{row.count}</span>
+					{/if}
+					{#if changes}
+						<span class="ep-changes" title={changes}>{changes}</span>
+					{/if}
+					{@render timestamp(row.latest.created_at)}
+				</li>
+			{/each}
+		</ul>
+		{#if card.rows.length > rowLimit}
+			<button
+				type="button"
+				aria-expanded={isExpanded}
+				onclick={() => (expanded[card.key] = !isExpanded)}
+			>
+				{isExpanded ? 'Show fewer' : `Show all ${card.rows.length}`}
+			</button>
 		{/if}
 	</div>
 {/snippet}
 
-{#if episodes.length === 0}
+{#if cards.length === 0}
 	<EmptyState icon="~" title="No activity yet" />
 {:else}
 	<div class="episode-feed">
-		{#if liveEpisodes.length > 0}
+		{#if liveCards.length > 0}
 			<div class="feed-section">
 				<div class="section-label">
 					<span class="live-dot" aria-hidden="true"></span>
 					Happening now
 				</div>
 				<div class="cards">
-					{#each liveEpisodes as ep (ep.key)}
-						{@render card(ep, true)}
+					{#each liveCards as card (card.key)}
+						{@render itemCard(card)}
 					{/each}
 				</div>
 			</div>
 		{/if}
-		{#if earlierEpisodes.length > 0}
+		{#if earlierCards.length > 0}
 			<div class="feed-section">
 				<div class="section-label">Earlier</div>
 				<div class="cards">
-					{#each earlierEpisodes as ep (ep.key)}
-						{@render card(ep, false)}
+					{#each earlierCards as card (card.key)}
+						{@render itemCard(card)}
 					{/each}
 				</div>
 			</div>
@@ -170,7 +198,6 @@
 		gap: var(--space-2);
 	}
 
-	/* ── Episode Card ─────────────────────────────────────────────────── */
 	.episode-card {
 		display: flex;
 		flex-direction: column;
@@ -194,27 +221,19 @@
 	.ep-main {
 		display: flex;
 		align-items: baseline;
-		gap: var(--space-2);
-		min-width: 0;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
+		overflow-wrap: anywhere;
 	}
-	.ep-actor {
-		font-size: 12.5px;
-		font-weight: 700;
-		color: var(--text-primary);
-		white-space: nowrap;
-		/* An actor label is arbitrary text for agents (whatever went in
-		   X-Pad-Agent) as well as for people. `nowrap` without a bound lets
-		   one long name push the rest of the card's line out; the full value
-		   stays in the title attribute. 24ch matches the activity page's
-		   badge, where the number's reasoning and its limits are written
-		   out. */
-		max-width: 24ch;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.ep-verb {
-		font-size: 12.5px;
+	.ep-collection,
+	time {
+		font-size: 12px;
 		color: var(--text-muted);
+	}
+	time {
+		margin-left: auto;
+		flex-shrink: 0;
+		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 	.ep-ref {
@@ -225,8 +244,7 @@
 		padding: 1px 6px;
 		border-radius: 5px;
 		text-decoration: none;
-		white-space: nowrap;
-		flex-shrink: 0;
+		max-width: 100%;
 	}
 	a.ep-ref:hover {
 		text-decoration: underline;
@@ -238,22 +256,70 @@
 		text-decoration: underline;
 	}
 	.ep-title {
-		flex: 1;
-		min-width: 0;
 		font-size: 0.875em;
 		font-weight: 600;
 		color: var(--text-primary);
+	}
+
+	.ep-events {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: 12.5px;
+		color: var(--text-muted);
+	}
+	.ep-events li {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.ep-actor {
+		max-width: 24ch;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+	.ep-verb {
+		overflow-wrap: anywhere;
+	}
+	.ep-changes {
+		flex: 1 1 0;
+	}
+	.ep-actor,
+	.ep-changes {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.ep-meta {
-		margin-left: auto;
-		flex-shrink: 0;
-		font-size: 0.8em;
-		color: var(--text-muted);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
+
+	.episode-card button {
+		align-self: flex-start;
+		background: none;
+		border: none;
+		padding: var(--space-1) 0;
+		color: var(--accent-primary);
+		font-size: 12px;
+		cursor: pointer;
+	}
+	.episode-card button:hover {
+		text-decoration: underline;
+	}
+
+	@media (max-width: 540px) {
+		.ep-events li {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+		.ep-actor {
+			max-width: min(24ch, 35%);
+		}
+		.ep-changes {
+			order: 1;
+			flex-basis: 100%;
+		}
 	}
 
 	.ep-checkpoint {
@@ -262,6 +328,7 @@
 		color: var(--text-secondary);
 		border-left: 2px solid var(--border);
 		padding-left: 10px;
+		overflow-wrap: anywhere;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
