@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
+import { toastStore } from '$lib/stores/toast.svelte';
 import Lightbox from './Lightbox.svelte';
 import { renderAttachmentImage } from '$lib/markdown/attachments';
 import {
@@ -183,6 +185,7 @@ interface Props {
 	onClose: () => void;
 	invoker?: HTMLElement | null;
 	// Toolbar context (TASK-2474).
+	bodyInsert?: BodyInsertPort;
 	mutationsEnabled?: boolean;
 	getItemContent?: () => string | null;
 	getLiveContent?: () => string | null;
@@ -4266,6 +4269,25 @@ describe('Lightbox — action toolbar (TASK-2474)', () => {
 		mountViewer();
 		expect(toolbar()).not.toBeNull();
 		expect(toolLabels()).not.toContain('Delete');
+	});
+
+	it('inserts the displayed attachment at the cursor, confirms success and closes', () => {
+		const toast = vi.spyOn(toastStore, 'show').mockReturnValue('');
+		const insert = vi.fn().mockReturnValue('inserted');
+		const onClose = vi.fn();
+		mountViewer({
+			mutationsEnabled: true, onClose,
+			bodyInsert: {
+				candidate: id => ({ ok: true, subject: { id, filename: 'image.png', mime_type: 'image/png' } }),
+				insert
+			}
+		});
+		tool('Insert into body').click();
+		expect(insert).toHaveBeenCalledWith(IMG_A, { kind: 'cursor' });
+		expect(toast).toHaveBeenCalledWith('Inserted into the body', 'success');
+		expect(insert).toHaveBeenCalledBefore(toast);
+		expect(toast).toHaveBeenCalledBefore(onClose);
+		expect(onClose).toHaveBeenCalledOnce();
 	});
 
 	it('offers Delete when the host granted mutationsEnabled', () => {

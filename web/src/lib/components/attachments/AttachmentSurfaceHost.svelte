@@ -57,6 +57,7 @@
 	— the host must not preempt it.
 -->
 <script lang="ts">
+	import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
 	import { untrack } from 'svelte';
 	import Lightbox from '$lib/components/common/Lightbox.svelte';
 	import {
@@ -78,6 +79,8 @@
 		resourceGen?: number;
 		/** The host's own mutation gate — `canEdit && !peeking`. Forwarded to `Lightbox`. */
 		mutationsEnabled?: boolean;
+		/** Insert into the body editor owned by this surface's host. */
+		bodyInsert?: BodyInsertPort;
 		/** Toolbar delete-warning content getters, forwarded verbatim to `Lightbox`. */
 		getItemContent?: () => string | null;
 		getLiveContent?: () => string | null;
@@ -90,6 +93,7 @@
 		hostToken,
 		resourceGen = 0,
 		mutationsEnabled = false,
+		bodyInsert,
 		getItemContent,
 		getLiveContent,
 		parentArchived = false,
@@ -218,6 +222,7 @@
 			wsSlug={request?.workspaceSlug ?? ''}
 			invoker={request?.invoker ?? null}
 			{mutationsEnabled}
+			{bodyInsert}
 			{getItemContent}
 			{getLiveContent}
 			parentArchived={parentArchived === true}

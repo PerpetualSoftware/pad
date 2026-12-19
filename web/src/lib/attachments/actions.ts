@@ -50,9 +50,10 @@ import { offerAttachmentUndo } from '$lib/attachments/undo';
 import { authStore } from '$lib/stores/auth.svelte';
 import { canBrowserPreview } from '$lib/attachments/display';
 import { copyToClipboard } from '$lib/utils/clipboard';
+import type { BodyInsertPort } from './bodyInsert';
 import type { ActionIconId } from '$lib/attachments/icons/index';
 
-export type AttachmentActionId = 'open' | 'download' | 'copy-link' | 'delete';
+export type AttachmentActionId = 'open' | 'download' | 'copy-link' | 'insert-into-body' | 'delete';
 
 /**
  * The attachment an action acts on. Deliberately the three fields every
@@ -81,6 +82,8 @@ export interface AttachmentActionContext {
 	 * or a pane whose mutation gate is closed. Delete is disabled without it.
 	 */
 	mutationsEnabled: boolean;
+	bodyInsert?: BodyInsertPort;
+	onInserted?: (id: string) => void;
 	/**
 	 * Origin for the absolute copy-link URL. Defaults to `location.origin`;
 	 * present so the URL builder is testable outside a DOM.
@@ -222,6 +225,21 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 			const ok = await copy(url);
 			if (!ok) throw new Error('Could not copy the link to the clipboard');
 			ctx.onCopied?.(url);
+		},
+	} satisfies ButtonAttachmentAction,
+	{
+		id: 'insert-into-body',
+		label: 'Insert into body',
+		icon: 'action-insert',
+		element: 'button',
+		applies: (ctx) => ctx.mutationsEnabled && ctx.bodyInsert?.candidate(ctx.attachment.id).ok === true,
+		enabled: (ctx) => ctx.mutationsEnabled && !!ctx.bodyInsert && addressable(ctx),
+		async run(ctx) {
+			const id = ctx.attachment.id;
+			const result = ctx.bodyInsert?.insert(id, { kind: 'cursor' });
+			if (result === 'referenced') throw new Error('Already in the body');
+			if (result !== 'inserted') throw new Error("Couldn't insert into the body");
+			ctx.onInserted?.(id);
 		},
 	} satisfies ButtonAttachmentAction,
 	{

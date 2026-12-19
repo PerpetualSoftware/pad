@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
 import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
 import type { LightboxImage } from '$lib/attachments/events';
 
 // TASK-2487 / TASK-2490. The UNIFIED surface host is exercised through a DIRECT
@@ -66,6 +67,7 @@ interface HostProps {
 	itemId: string | null;
 	hostToken: string;
 	resourceGen: number;
+	bodyInsert?: BodyInsertPort;
 	mutationsEnabled: boolean;
 	getItemContent?: () => string | null;
 	getLiveContent?: () => string | null;
@@ -177,6 +179,18 @@ afterEach(() => {
 });
 
 describe('AttachmentSurfaceHost — the surface channel (TASK-2487 / TASK-2490)', () => {
+	it('forwards only the addressed host’s insertion port to the Lightbox', async () => {
+		const candidate = vi.fn().mockReturnValue({ ok: true, subject: img(ATT_A) });
+		const other = vi.fn();
+		mountHost({ ...propsA, bodyInsert: { candidate, insert: vi.fn() } });
+		mountHost({ ...propsB, bodyInsert: { candidate: other, insert: vi.fn() } });
+		notifyAttachmentSurfaceOpen(surfaceEvent());
+		await settle();
+		expect(candidate).toHaveBeenCalledWith(ATT_A);
+		expect(other).not.toHaveBeenCalled();
+		expect(surfaces()[0].querySelector('[aria-label="Insert into body"]')).not.toBeNull();
+	});
+
 	it('opens the surface for an event on the SURFACE channel', async () => {
 		mountHost(propsA);
 		notifyAttachmentSurfaceOpen(surfaceEvent());

@@ -92,13 +92,43 @@ beforeEach(() => {
 });
 
 describe('attachment action descriptors', () => {
-	it('exposes exactly the four in-scope actions, in render order', () => {
+	it('exposes the attachment actions, in render order', () => {
 		expect(ATTACHMENT_ACTIONS.map((a) => a.id)).toEqual([
 			'open',
 			'download',
 			'copy-link',
+			'insert-into-body',
 			'delete',
 		]);
+	});
+
+	it('offers insertion only with permission and an eligible attachment', () => {
+		const subject = { id: 'file', filename: 'file.pdf', mime_type: 'application/pdf' };
+		const bodyInsert = { candidate: () => ({ ok: true as const, subject }), insert: vi.fn() };
+		const canInsert = (values: Partial<Ctx>) =>
+			attachmentActionsFor(ctx({ attachment: subject, ...values })).some(a => a.id === 'insert-into-body');
+		expect(canInsert({})).toBe(false);
+		expect(canInsert({ bodyInsert, mutationsEnabled: false })).toBe(false);
+		expect(canInsert({ bodyInsert: { ...bodyInsert, candidate: () => ({ ok: false, reason: 'referenced' }) } })).toBe(false);
+		expect(canInsert({ bodyInsert })).toBe(true);
+	});
+
+	it('inserts at the cursor before notifying the surface and reports a stale candidate', async () => {
+		const insert = vi.fn()
+			.mockReturnValueOnce('inserted')
+			.mockReturnValueOnce('referenced')
+			.mockReturnValueOnce('not-member');
+		const onInserted = vi.fn();
+		const c = ctx({ bodyInsert: { candidate: vi.fn(), insert }, onInserted });
+		const button = action('insert-into-body');
+		if (button.element !== 'button') throw new Error('Expected a button');
+		await button.run(c);
+		expect(insert).toHaveBeenCalledWith(c.attachment.id, { kind: 'cursor' });
+		expect(onInserted).toHaveBeenCalledWith(c.attachment.id);
+		expect(insert).toHaveBeenCalledBefore(onInserted);
+		await expect(button.run(c)).rejects.toThrow('Already in the body');
+		await expect(button.run(c)).rejects.toThrow("Couldn't insert into the body");
+		expect(onInserted).toHaveBeenCalledOnce();
 	});
 
 	it('omits Open entirely for a type the browser cannot preview', () => {
@@ -404,9 +434,12 @@ describe('attachment action descriptors', () => {
 	});
 
 	it('disables the addressable actions when the workspace or id is missing', () => {
-		const unaddressable = ctx({ workspaceSlug: '' });
-		for (const id of ['open', 'download', 'copy-link', 'delete']) {
-			expect(action(id).enabled(unaddressable)).toBe(false);
+		const unaddressable = ctx({
+			workspaceSlug: '',
+			bodyInsert: { candidate: vi.fn(), insert: vi.fn() },
+		});
+		for (const descriptor of ATTACHMENT_ACTIONS) {
+			expect(descriptor.enabled(unaddressable)).toBe(false);
 		}
 	});
 });

@@ -167,11 +167,11 @@ describe('iconSvg', () => {
 	});
 
 	it('registers every ACTION icon with a non-empty currentColor path (TASK-2472)', () => {
-		// Drift guard: the four action ids the descriptors reference must exist in
+		// Drift guard: the action ids the descriptors reference must exist in
 		// the registry and render a real SVG path — a descriptor pointing at a
 		// missing id would otherwise fall back to the generic file silently.
 		expect([...ACTION_ICON_IDS].sort()).toEqual(
-			['action-copy-link', 'action-delete', 'action-download', 'action-open'].sort()
+			['action-copy-link', 'action-delete', 'action-download', 'action-insert', 'action-open'].sort()
 		);
 		for (const id of ACTION_ICON_IDS) {
 			expect(ATTACHMENT_ICON_PATHS[id], `${id} has a path`).toBeTruthy();

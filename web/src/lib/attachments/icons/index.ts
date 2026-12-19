@@ -45,6 +45,7 @@ export const ACTION_ICON_IDS = [
 	'action-open',
 	'action-download',
 	'action-copy-link',
+	'action-insert',
 	'action-delete',
 ] as const;
 
@@ -96,6 +97,7 @@ export const ATTACHMENT_ICON_PATHS: Record<IconId, string> = {
 	'action-copy-link':
 		'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 ' +
 		'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+	'action-insert': `${PAGE} M9 14h6 M12 11v6`,
 	// Delete: a trash can with a lid, handle, and two body strokes.
 	'action-delete': 'M3 6h18 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M10 11v6 M14 11v6',
 };
