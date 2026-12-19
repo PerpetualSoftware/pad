@@ -3,6 +3,8 @@ import { safeLinkHref } from '$lib/chat/urlPolicy';
 export const PDF_MAX_LINKS = 1000;
 export const PDF_MAX_LINK_URL = 4096;
 export const PDF_MAX_LINK_AREA = 0.9;
+/** Entries examined per page, honored or not: the scan runs on the main thread and no deadline can interrupt it. */
+export const PDF_MAX_ANNOTATIONS = 10_000;
 
 type Viewport = {
 	width: number;
@@ -92,7 +94,7 @@ export async function buildPdfLinks(
 ): Promise<PdfLink[]> {
 	if (!Array.isArray(annotations)) return [];
 	const links: PdfLink[] = [];
-	for (const entry of annotations) {
+	for (const entry of annotations.slice(0, PDF_MAX_ANNOTATIONS)) {
 		if (isCanceled()) return [];
 		if (!entry || typeof entry !== 'object') continue;
 		const data = entry as Record<string, unknown>;

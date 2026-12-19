@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	buildPdfLinks, externalHref, linkBox, resolveDestPage,
-	PDF_MAX_LINK_AREA, PDF_MAX_LINK_URL, PDF_MAX_LINKS
+	PDF_MAX_ANNOTATIONS, PDF_MAX_LINK_AREA, PDF_MAX_LINK_URL, PDF_MAX_LINKS
 } from './pdfLinks';
 
 const origin = 'https://pad.test';
@@ -126,6 +126,15 @@ describe('buildPdfLinks', () => {
 		const links = await buildPdfLinks([null, ...many], viewport, doc, active);
 		expect(links).toHaveLength(1000);
 		expect(links.at(-1)).toEqual({ box, kind: 'external', href: 'https://x.test/999' });
+	});
+
+	it('examines at most 10,000 annotations, honored or not', async () => {
+		expect(PDF_MAX_ANNOTATIONS).toBe(10_000);
+		const ignored = Array.from({ length: 10_000 }, () => ({ annotationType: 1, subtype: 'Text', rect }));
+		const links = await buildPdfLinks([...ignored, { ...link, url: 'https://x.test/late' }], viewport, doc, active);
+		expect(links).toEqual([]);
+		const within = await buildPdfLinks([...ignored.slice(1), { ...link, url: 'https://x.test/last' }], viewport, doc, active);
+		expect(within).toEqual([{ box, kind: 'external', href: 'https://x.test/last' }]);
 	});
 
 	it('stops between lookups if canceled during a named destination', async () => {
