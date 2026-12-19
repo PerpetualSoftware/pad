@@ -33,36 +33,32 @@
 		}
 	}
 
-	// A late response for an older event must not overwrite the current checkpoint.
-	function checkpointKey(card: ItemCard) {
-		return `${card.key}:${card.latest.id}`;
-	}
-
 	let checkpoints = $state<Record<string, string>>({});
-	const fetched = new Set<string>();
+	const requested = new Map<string, string>();
 
 	$effect(() => {
 		for (const card of liveCards.filter((card) => card.itemSlug).slice(0, 4)) {
-			const fetchKey = checkpointKey(card);
-			if (fetched.has(fetchKey)) continue;
-			fetched.add(fetchKey);
+			if (requested.get(card.key) === card.latest.id) continue;
+			requested.set(card.key, card.latest.id);
 			loadCheckpoint(card);
 		}
 	});
 
 	async function loadCheckpoint(card: ItemCard) {
 		if (!card.itemSlug) return;
+		const eventId = card.latest.id;
 		try {
 			const comments = await api.comments.list(wsSlug, card.latest.document_id || card.itemRef || card.itemSlug);
+			if (requested.get(card.key) !== eventId) return;
 			if (!comments || comments.length === 0) return;
 			let newest = comments[0];
 			for (const c of comments) {
 				if (c.created_at > newest.created_at) newest = c;
 			}
 			const line = newest.body.split('\n')[0].slice(0, 160).trim();
-			if (line) checkpoints[checkpointKey(card)] = line;
+			if (line) checkpoints[card.key] = line;
 		} catch {
-			// best-effort: the card simply renders without a checkpoint line
+			// Keep the previous checkpoint if the refresh fails.
 		}
 	}
 </script>
@@ -99,15 +95,15 @@
 			{/if}
 			{@render timestamp(card.latest.created_at)}
 		</div>
-		{#if card.live && checkpoints[checkpointKey(card)]}
-			<div class="ep-checkpoint">latest: {checkpoints[checkpointKey(card)]}</div>
+		{#if card.live && checkpoints[card.key]}
+			<div class="ep-checkpoint">latest: {checkpoints[card.key]}</div>
 		{/if}
 		<ul class="ep-events">
 			{#each isExpanded ? card.rows : card.rows.slice(0, rowLimit) as row}
 				{@const changes = changeText(row.latest.metadata)}
 				<li>
 					<bdi class="ep-actor" title={row.actorLabel}>{row.actorLabel}</bdi>
-					<span class="ep-verb">{activityVerb(row.action)}</span>
+					<span class="ep-verb">{activityVerb(row.action).toLowerCase()}</span>
 					{#if row.count > 1}
 						<span>×{row.count}</span>
 					{/if}

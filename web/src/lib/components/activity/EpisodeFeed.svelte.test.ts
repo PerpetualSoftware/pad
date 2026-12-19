@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import type { Activity, Comment } from '$lib/types';
 
 const commentsListMock = vi.hoisted(() =>
@@ -66,7 +67,7 @@ describe('EpisodeFeed', () => {
 		const latest = act(1, { metadata: '{"agent":"wren"}' });
 		const { container, getByText } = renderFeed([
 			latest,
-			act(2, person),
+			act(2, { ...person, action: 'commented' }),
 			act(120, { ...person, document_id: 'other', item_ref: 'TASK-2' }),
 			act(130, { document_id: 'other', item_ref: 'TASK-2' })
 		]);
@@ -77,6 +78,7 @@ describe('EpisodeFeed', () => {
 		expect(cards[0].classList.contains('agent')).toBe(true);
 		expect(cards[1].classList.contains('agent')).toBe(false);
 		expect([...cards[0].querySelectorAll('.ep-actor')].map((el) => el.textContent)).toEqual(['wren', 'Sam']);
+		expect([...cards[0].querySelectorAll('.ep-verb')].map((el) => el.textContent)).toEqual(['updated', 'commented']);
 		const header = cards[0].querySelector('.ep-main')!;
 		expect(header.querySelector('a')?.getAttribute('href')).toBe('/alice/ws/tasks/live-thing');
 		expect(header.textContent).toContain('Live thing');
@@ -85,14 +87,14 @@ describe('EpisodeFeed', () => {
 		expect(header.querySelector('time')?.textContent).toBe('1m ago');
 	});
 
-	it('shows the audit verb, count, time and only the newest changes for a collapsed row', () => {
+	it('shows the lowercase verb, count, time and only the newest changes for a collapsed row', () => {
 		const action = 'field_changed';
 		const { container, getByText } = renderFeed([
 			act(1, { action, metadata: JSON.stringify({ changes: 'status: open → done; priority: low → high' }) }),
 			act(3, { action, metadata: JSON.stringify({ changes: 'status: new → open' }) })
 		]);
 		expect(container.querySelectorAll('li')).toHaveLength(1);
-		expect(getByText('Changed')).toBeTruthy();
+		expect(getByText('changed')).toBeTruthy();
 		expect(getByText('×2')).toBeTruthy();
 		const changes = 'status: open → done, priority: low → high';
 		expect(getByText(changes).title).toBe(changes);
@@ -110,11 +112,11 @@ describe('EpisodeFeed', () => {
 		const button = getByRole('button', { name: 'Show all 6' });
 		expect(button.getAttribute('aria-expanded')).toBe('false');
 		expect(container.querySelectorAll('li')).toHaveLength(5);
-		expect(container.textContent).not.toContain('Archived');
+		expect(container.textContent).not.toContain('archived');
 		await fireEvent.click(button);
 		expect(getByRole('button', { name: 'Show fewer' }).getAttribute('aria-expanded')).toBe('true');
 		expect(container.querySelectorAll('li')).toHaveLength(6);
-		expect(container.textContent).toContain('Archived');
+		expect(container.textContent).toContain('archived');
 
 		const other = sixRows.map((event) => ({ ...event, id: 'other-' + event.id, document_id: 'other' }));
 		await rerender({ activities: [act(0, { action: 'moved' }), ...sixRows, ...other] });
@@ -160,6 +162,34 @@ describe('EpisodeFeed', () => {
 		expect(commentsListMock).toHaveBeenCalledWith('ws', 'item-live');
 		await rerender({ activities: [act(0), ...events] });
 		expect(commentsListMock).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps the checkpoint visible while a newer event’s request is pending', async () => {
+		commentsListMock
+			.mockResolvedValueOnce([comment('Ready', 2)])
+			.mockReturnValueOnce(new Promise<Comment[]>(() => {}));
+		const event = act(1);
+		const { findByText, getByText, rerender } = renderFeed([event]);
+		await findByText('latest: Ready');
+
+		await rerender({ activities: [act(0), event] });
+		expect(commentsListMock).toHaveBeenCalledTimes(2);
+		expect(getByText('latest: Ready')).toBeTruthy();
+	});
+
+	it('ignores an older checkpoint response that arrives after the newer one', async () => {
+		const older = Promise.withResolvers<Comment[]>();
+		commentsListMock
+			.mockReturnValueOnce(older.promise)
+			.mockResolvedValueOnce([comment('Done', 0)]);
+		const event = act(1);
+		const { findByText, getByText, rerender } = renderFeed([event]);
+		await rerender({ activities: [act(0), event] });
+		await findByText('latest: Done');
+
+		older.resolve([comment('In progress', 1)]);
+		await tick();
+		expect(getByText('latest: Done')).toBeTruthy();
 	});
 
 	it('requests checkpoints for the first four live cards with slugs', () => {
