@@ -73,6 +73,11 @@ const item = {
 
 vi.mock('$lib/api/client', () => ({
 	api: {
+		attachments: {
+			upload: vi.fn(async (_ws: string, file: File) => ({
+				id: file.name, filename: file.name, mime: file.type, size: file.size,
+			})),
+		},
 		items: {
 			get: vi.fn(async () => item),
 			update: vi.fn(async () => item),
@@ -102,7 +107,7 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 	localIndex: { bootstrap: vi.fn(async () => {}), getAll: () => [], retagCollection: vi.fn(), bootstrapStateFor: () => 'cold' },
 }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
-	workspaceStore: { canEditItem: () => true, get isOwner() { return true; }, setCurrent: vi.fn(async () => {}) },
+	workspaceStore: { canEditItem: vi.fn(() => true), get isOwner() { return true; }, setCurrent: vi.fn(async () => {}) },
 }));
 vi.mock('$lib/stores/auth.svelte', () => ({
 	authStore: {
@@ -116,6 +121,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 import { api } from '$lib/api/client';
+import { workspaceStore } from '$lib/stores/workspace.svelte';
 import ItemDetail from './ItemDetail.svelte';
 import { page } from '$app/state';
 
@@ -252,5 +258,97 @@ describe('peek-begin dismisses every open mutation surface (TASK-2337)', () => {
 		await peek(r);
 		expect(r.container.querySelector('.add-link-close'), 'the add-relationship box stayed open while peeking').toBeNull();
 		expect(r.container.querySelector('.add-relationship-btn')).not.toBeNull();
+	});
+});
+
+describe('item attachments outside the editor', () => {
+	const files = [new File(['a'], 'a.txt'), new File(['b'], 'b.txt')];
+	const upload = vi.mocked(api.attachments.upload);
+
+	beforeEach(() => {
+		upload.mockClear();
+		vi.mocked(api.items.update).mockClear();
+		vi.mocked(workspaceStore.canEditItem).mockReturnValue(true);
+	});
+
+	function drag(target: Element, type: string, types = ['Files']) {
+		const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+			dataTransfer: { types, files: type === 'drop' ? files : [] },
+		});
+		target.dispatchEvent(event);
+		flushSync();
+		return event.defaultPrevented;
+	}
+
+	async function expectFilesAttached() {
+		await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+		expect(upload).toHaveBeenNthCalledWith(1, 'ws', files[0], item.id);
+		expect(upload).toHaveBeenNthCalledWith(2, 'ws', files[1], item.id);
+		expect(api.items.update).not.toHaveBeenCalled();
+	}
+
+	it('opens a multiple file picker, closes the menu, and attaches the selection', async () => {
+		const r = await mount();
+		await openPaneMenu(r);
+		const attach = menuItem('Attach file…');
+		expect(attach).toBeDefined();
+		const input = r.container.querySelector<HTMLInputElement>('input[type="file"][multiple]')!;
+		expect(input.hidden).toBe(true);
+		const click = vi.spyOn(input, 'click');
+		await fireEvent.click(attach!);
+		expect(click).toHaveBeenCalledOnce();
+		expect(menuButton(r)).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.change(input, { target: { files } });
+		await expectFilesAttached();
+	});
+
+	it.each(['.title', '.field-label'])('highlights %s and attaches only on drop', async (selector) => {
+		const { container } = await mount();
+		const target = container.querySelector(selector)!;
+		expect(drag(target, 'dragover')).toBe(true);
+		expect(container).toHaveTextContent('Drop to attach');
+		drag(target, 'dragleave');
+		expect(container).not.toHaveTextContent('Drop to attach');
+		drag(target, 'dragover');
+		expect(upload).not.toHaveBeenCalled();
+		expect(drag(target, 'drop')).toBe(true);
+		expect(container).not.toHaveTextContent('Drop to attach');
+		await expectFilesAttached();
+	});
+
+	it.each(['read-only', 'peeking', 'archived', 'missing workspace'])(
+		'hides the menu entry and ignores file drags when %s', async (mode) => {
+			vi.mocked(workspaceStore.canEditItem).mockReturnValue(mode !== 'read-only');
+			if (mode === 'archived') {
+				vi.mocked(api.items.get).mockResolvedValueOnce({ ...item, deleted_at: item.updated_at } as Awaited<ReturnType<typeof api.items.get>>);
+			}
+			const r = await mount();
+			if (mode === 'missing workspace') await r.rerender({ wsSlug: '' });
+			if (mode === 'peeking') await peek(r);
+			await openPaneMenu(r);
+			expect(menuItem('Attach file…')).toBeUndefined();
+			for (const selector of ['.title', '.fields-panel']) {
+				const target = r.container.querySelector(selector)!;
+				expect(drag(target, 'dragover')).toBe(false);
+				expect(r.container).not.toHaveTextContent('Drop to attach');
+				expect(drag(target, 'drop')).toBe(false);
+			}
+			expect(upload).not.toHaveBeenCalled();
+		}
+	);
+
+	it('leaves non-file drags and editor drops alone', async () => {
+		const { container } = await mount();
+		for (const [selector, types] of [
+			['.title', ['text/plain', 'text/uri-list']],
+			['.fields-panel', ['text/plain']],
+			['.content-panel', ['Files']],
+		] as const) {
+			const target = container.querySelector(selector)!;
+			expect(drag(target, 'dragover', [...types])).toBe(false);
+			expect(container).not.toHaveTextContent('Drop to attach');
+			expect(drag(target, 'drop', [...types])).toBe(false);
+		}
+		expect(upload).not.toHaveBeenCalled();
 	});
 });
