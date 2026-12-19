@@ -169,6 +169,44 @@ describe('login page pending provider link (TASK-4745)', () => {
 		expect(login).toHaveBeenCalledWith('someone@example.com', 'pw-123456789', undefined);
 	});
 
+	it('submits a complete 2FA code on its own, once, when no link is offered', async () => {
+		let finish: (value: unknown) => void = () => {};
+		verify2FA.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+		login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
+		await mountAt('/login');
+		const email = host.querySelector<HTMLInputElement>('#login-email')!;
+		email.value = 'owner@example.com';
+		email.dispatchEvent(new Event('input', { bubbles: true }));
+		await submitPassword('pw-123456789');
+		const code = host.querySelector<HTMLInputElement>('#login-totp')!;
+		code.value = '123456';
+		code.dispatchEvent(new Event('input', { bubbles: true }));
+		// A second submit while the first is in flight must not send the code again.
+		host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+		finish({ token: 't', user: { id: 'u' } });
+		await settle();
+		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined, undefined);
+	});
+
+	it('waits for Verify when the 2FA step offers a link, so the box can be unchecked first', async () => {
+		pendingLink.mockResolvedValue(pending);
+		login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
+		verify2FA.mockResolvedValue({ token: 't', user: { id: 'u' } });
+		await mountAt('/login');
+		await submitPassword('pw-123456789');
+		const code = host.querySelector<HTMLInputElement>('#login-totp')!;
+		code.value = '123456';
+		code.dispatchEvent(new Event('input', { bubbles: true }));
+		await settle();
+		expect(verify2FA).not.toHaveBeenCalled();
+		const box = host.querySelector<HTMLInputElement>('input[name="link_pending"]')!;
+		box.click();
+		await settle();
+		host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+		await settle();
+		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined, false);
+	});
+
 	it('carries the consent to the 2FA step', async () => {
 		pendingLink.mockResolvedValue(pending);
 		login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
@@ -181,7 +219,7 @@ describe('login page pending provider link (TASK-4745)', () => {
 		code.dispatchEvent(new Event('input', { bubbles: true }));
 		host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 		await settle();
-		expect(verify2FA).toHaveBeenCalledWith('ch', '123456', undefined, true);
+		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined, true);
 		expect(toastShow).toHaveBeenCalledWith(expect.stringContaining('Google is now linked'), 'success');
 	});
 });

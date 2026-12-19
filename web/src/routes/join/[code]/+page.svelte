@@ -11,6 +11,7 @@
 	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
 	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
 	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { autoSubmitCode } from '$lib/auth/autoSubmitCode';
 	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
 	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
 	import { recordAuthMethod, getLastAuthMethod, type AuthMethod } from '$lib/auth/lastMethod';
@@ -438,6 +439,8 @@
 	}
 
 	async function handleVerify2FA() {
+		// A complete code submits on its own, so a second submit can arrive while the first is in flight.
+		if (submitting) return;
 		formError = '';
 		const code = totpCode.trim();
 
@@ -551,6 +554,7 @@
 					type="text"
 					placeholder="123456"
 					bind:value={totpCode}
+					use:autoSubmitCode
 					disabled={submitting}
 					autocomplete="one-time-code"
 					inputmode="numeric"

@@ -64,7 +64,7 @@ describe('EditTokenAccessDialog', () => {
 		expect([...footer!.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Cancel', 'Verify']);
 		expect(verify).toBeDisabled();
 		await waitFor(() => expect(screen.getByRole('button', { name: 'Send code' })).toHaveFocus());
-		await fireEvent.input(screen.getByLabelText('Email code'), { target: { value: '123456' } });
+		await fireEvent.input(screen.getByLabelText('Email code'), { target: { value: '12345' } });
 		expect(verify).toBeEnabled();
 	});
 	it.each(['send', 'verify'])('ignores Escape while step-up %s is in flight', async (action) => {
@@ -73,13 +73,17 @@ describe('EditTokenAccessDialog', () => {
 		else vi.mocked(api.auth.stepUp.verify).mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
 		const { onclose } = await openStepUp();
 		if (action === 'verify') await fireEvent.input(screen.getByLabelText('Email code'), { target: { value: '123456' } });
-		await fireEvent.click(screen.getByRole('button', { name: action === 'send' ? 'Send code' : 'Verify' }));
+		else await fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 		await fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
 		expect(onclose).not.toHaveBeenCalled();
 		expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
 		reject(new Error('Try again'));
 		expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
 		expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+		if (action === 'verify') {
+			expect(screen.getByLabelText('Email code')).toHaveValue('123456');
+			expect(api.auth.stepUp.verify).toHaveBeenCalledExactlyOnceWith({ code: '123456' });
+		}
 	});
 	it('passes the unavailable reason to the step-up prompt (TASK-4602)', async () => {
 		vi.mocked(api.auth.tokens.update).mockRejectedValueOnce(new PadApiError({ code: 'step_up_required', message: 'Verify identity' }));

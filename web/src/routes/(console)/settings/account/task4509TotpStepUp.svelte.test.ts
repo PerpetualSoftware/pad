@@ -66,7 +66,7 @@ it.each(['password', 'email'])('checks status and prompts for %s before creating
 		await fireEvent.click(screen.getByRole('button', {name:'Send code'}));
 		await waitFor(() => expect(api.auth.stepUp.sendEmailCode).toHaveBeenCalledOnce());
 		await fireEvent.input(screen.getByLabelText('Email code'), {target:{value:'123456'}});
-		await fireEvent.click(screen.getByRole('button', {name:'Verify'}));
+		expect(api.auth.stepUp.verify).toHaveBeenCalledExactlyOnceWith({ code: '123456' });
 	}
 	await waitFor(() => expect(api.auth.totp.setup).toHaveBeenCalledOnce());
 });

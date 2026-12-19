@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { api } from '$lib/api/client';
+	import { autoSubmitCode } from '$lib/auth/autoSubmitCode';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import Button from '$lib/components/common/Button.svelte';
 	import type { StepUpStatus, StepUpProof } from '$lib/types';
@@ -118,7 +119,7 @@
 					</div>
 				{/if}
 				<label for="step-up-code">{recovery ? 'Recovery code' : factor === 'totp' ? 'Authenticator code' : 'Email code'}</label>
-				<input id="step-up-code" type="text" inputmode={recovery ? 'text' : 'numeric'} autocomplete="one-time-code" bind:this={codeEl} bind:value={code} disabled={busy} required aria-invalid={error ? 'true' : undefined} aria-describedby={error ? errorId : undefined} />
+				<input id="step-up-code" type="text" inputmode={recovery ? 'text' : 'numeric'} autocomplete="one-time-code" bind:this={codeEl} bind:value={code} use:autoSubmitCode={!recovery} disabled={busy} required aria-invalid={error ? 'true' : undefined} aria-describedby={error ? errorId : undefined} />
 				{#if factor === 'totp'}
 					<div class="toggle-row">
 						<Button variant="ghost" onclick={toggleRecovery} disabled={busy}>{recovery ? 'Use an authenticator code' : 'Use a recovery code'}</Button>
