@@ -588,6 +588,8 @@
 	} from './attachment-image';
 	import { AttachmentChip } from './attachment-chip';
 	import type { AttachmentHostAddress } from '$lib/attachments/hostAddress';
+	import { noteEditorFocused, type BodyInsertPort } from '$lib/attachments/bodyInsert';
+	import { AttachmentInsertDrop } from './attachment-insert-drop';
 	import { AttachmentUpload, uploadFailedMessage } from './attachment-upload';
 
 	// The upload callback's refusal across an identity change (BUG-3105), matched
@@ -600,6 +602,7 @@
 		editable = true,
 		itemId,
 		hostToken = '',
+		bodyInsert = null,
 		ydoc,
 		awareness,
 		collabUser,
@@ -634,6 +637,7 @@
 		 * panel addressing rather than broadcasting.
 		 */
 		hostToken?: string;
+		bodyInsert?: BodyInsertPort | null;
 		/**
 		 * Optional Yjs document to bind this editor to via the Tiptap
 		 * Collaboration extension (PLAN-1248). When set, the y-tiptap
@@ -1310,6 +1314,10 @@
 						}),
 					]
 				: []),
+			AttachmentInsertDrop.configure({
+				address: readHostAddress,
+				port: () => bodyInsert,
+			}),
 			AttachmentUpload.configure({
 				upload: async (file) => {
 					if (!wsSlug) {
@@ -1373,6 +1381,7 @@
 		editor = new Editor({
 			element,
 			editable,
+			onFocus: ({ editor }) => noteEditorFocused(editor),
 			onCreate: ({ editor: created }) => syncReadonlyAria(created, editable),
 			extensions,
 			content,
