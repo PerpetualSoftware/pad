@@ -471,7 +471,7 @@
 					type="text"
 					placeholder="123456"
 					bind:value={totpCode}
-					use:autoSubmitCode
+					use:autoSubmitCode={!pendingLink}
 					disabled={loading}
 					autocomplete="one-time-code"
 					inputmode="numeric"

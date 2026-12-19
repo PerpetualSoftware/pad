@@ -33,6 +33,17 @@ describe('autoSubmitCode', () => {
 		expect(requestSubmit).toHaveBeenCalledTimes(1);
 	});
 
+	it('submits the same code again after being turned off and on (leaving recovery mode)', () => {
+		const { enter, input, action, requestSubmit } = setup();
+		enter('123456');
+		expect(requestSubmit).toHaveBeenCalledTimes(1);
+		action.update(false);
+		input.value = '';
+		action.update(true);
+		enter('123456');
+		expect(requestSubmit).toHaveBeenCalledTimes(2);
+	});
+
 	it('submits a pasted code in one input event', () => {
 		const { enter, requestSubmit } = setup();
 		enter('123456');

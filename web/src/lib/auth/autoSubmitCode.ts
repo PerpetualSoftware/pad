@@ -19,6 +19,8 @@ export function autoSubmitCode(node: HTMLInputElement, enabled: boolean = true) 
 	}
 
 	function update(enabled: boolean) {
+		// The page clears the field when it switches modes, without an input event, so start fresh.
+		lastSubmitted = '';
 		if (enabled) node.addEventListener('input', onInput);
 		else node.removeEventListener('input', onInput);
 	}
