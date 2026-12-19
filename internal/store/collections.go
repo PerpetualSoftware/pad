@@ -864,7 +864,7 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	// the token strictly increasing without drifting meaningfully ahead of
 	// wall-clock.
 	if !parseTime(ts).After(current) {
-		args[0] = current.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)
+		args[0] = fixedNano(current.Add(time.Nanosecond))
 	}
 
 	if _, err := tx.Exec(s.q(query), args...); err != nil {
@@ -1703,7 +1703,7 @@ func (s *Store) retargetRelationFieldsTx(tx *sql.Tx, workspaceID, oldSlug, newSl
 		// client should have lost.
 		stamp := fmt.Sprint(updatedAt)
 		if cur := parseTime(rowUpdatedAt); !renameToken.After(cur) {
-			stamp = cur.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)
+			stamp = fixedNano(cur.Add(time.Nanosecond))
 		}
 		updates = append(updates, pending{id: id, schema: rewritten, stampAt: stamp})
 	}

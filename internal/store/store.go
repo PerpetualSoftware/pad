@@ -1658,6 +1658,12 @@ func now() string {
 	return time.Now().UTC().Format(time.RFC3339)
 }
 
+const fixedNanoLayout = "2006-01-02T15:04:05.000000000Z"
+
+// fixedNano keeps UTC timestamps in chronological order when SQL sorts them
+// as TEXT. RFC3339Nano drops trailing zeros, so .1Z sorts after .12Z.
+func fixedNano(t time.Time) string { return t.UTC().Format(fixedNanoLayout) }
+
 // nowNano is a sub-second (nanosecond) UTC timestamp. Used where a stored
 // timestamp doubles as an optimistic-concurrency token and must distinguish
 // writes that land within the same wall-clock second (BUG-2265 collections):
@@ -1668,7 +1674,7 @@ func now() string {
 // (time.Parse(time.RFC3339, …) accepts the fractional seconds), so it
 // round-trips through parseTime and the JSON API unchanged.
 func nowNano() string {
-	return time.Now().UTC().Format(time.RFC3339Nano)
+	return fixedNano(time.Now())
 }
 
 func parseTime(s string) time.Time {

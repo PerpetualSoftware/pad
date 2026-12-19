@@ -138,15 +138,11 @@ type decisionSetsPtr = atomic.Pointer[DecisionSetResolver]
 // decisionDebouncePtr is the debounce field's type, named for the same reason.
 type decisionDebouncePtr = atomic.Pointer[DecisionDebounce]
 
-// decisionTimeFormat is FIXED-WIDTH, unlike RFC3339Nano, which drops trailing
-// zeros. These columns are compared and ordered as TEXT, and a variable-width
-// fractional part sorts `…05.5Z` after `…05.123Z` but `…05Z` after both —
-// the same hazard BUG-3037 measured on updated_at. Nanosecond width because
-// two evaluations of one item inside a second are ordinary (an edit, then a
-// comment), and "latest" must still mean latest.
-const decisionTimeFormat = "2006-01-02T15:04:05.000000000Z"
+// decisionTimeFormat parses the fixedNano timestamps used for TEXT ordering
+// of evaluations within the same second (BUG-3037).
+const decisionTimeFormat = fixedNanoLayout
 
-func decisionTime(t time.Time) string { return t.UTC().Format(decisionTimeFormat) }
+func decisionTime(t time.Time) string { return fixedNano(t) }
 
 // enqueueDecisionJobsTx makes an evaluation owed for every question set that
 // applies to the item, on the caller's transaction.
