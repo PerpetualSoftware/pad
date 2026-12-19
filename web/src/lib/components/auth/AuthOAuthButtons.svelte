@@ -88,7 +88,12 @@
 			{/if}
 		</a>
 		{#if showClaude}
-			<ClaudeButton href="/auth/claude{oauthRedirectQuery}" onclick={() => onProviderClick('claude')} />
+			<div class="claude-slot">
+				<ClaudeButton href="/auth/claude{oauthRedirectQuery}" onclick={() => onProviderClick('claude')} />
+				{#if lastMethod === 'claude'}
+					<span class="last-used-pill">Last used</span>
+				{/if}
+			</div>
 		{/if}
 	</div>
 	{#if divider === 'below'}
@@ -175,5 +180,16 @@
 		font-size: 0.7rem;
 		font-weight: 500;
 		letter-spacing: 0.02em;
+	}
+
+	.claude-slot {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.claude-slot .last-used-pill {
+		font-family: var(--font-ui);
+		border-color: color-mix(in srgb, var(--accent-blue) 50%, var(--border));
 	}
 </style>

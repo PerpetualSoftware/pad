@@ -37,6 +37,38 @@ it('keeps the Claude button label and logo unchanged even when last used', () =>
 	expect(button).not.toHaveClass('last-used');
 });
 
+it('shows a single Last used badge immediately after the Claude link', () => {
+	const { container } = render(AuthOAuthButtons, { ...props, showClaude: true, lastMethod: 'claude' });
+	const button = container.querySelector('a[href="/auth/claude"]');
+	const pills = container.querySelectorAll('.last-used-pill');
+	expect(pills).toHaveLength(1);
+	expect(pills[0].textContent).toBe('Last used');
+	expect(button).not.toContainElement(pills[0]);
+	expect(button?.nextElementSibling).toBe(pills[0]);
+});
+
+it.each(['github', 'google'] as const)('shows the badge only inside the %s link when Claude is visible', (lastMethod) => {
+	const { container } = render(AuthOAuthButtons, { ...props, showClaude: true, lastMethod });
+	const pills = container.querySelectorAll('.last-used-pill');
+	expect(pills).toHaveLength(1);
+	expect(container.querySelector(`a[href="/auth/${lastMethod}"]`)).toContainElement(pills[0]);
+});
+
+it('shows no badge when Claude is visible and no method was last used', () => {
+	const { container } = render(AuthOAuthButtons, { ...props, showClaude: true, lastMethod: null });
+	expect(container.querySelector('.last-used-pill')).toBeNull();
+});
+
+it('shows no badge when Claude was last used but is hidden', () => {
+	const { container } = render(AuthOAuthButtons, { ...props, showClaude: false, lastMethod: 'claude' });
+	expect(container.querySelector('.last-used-pill')).toBeNull();
+});
+
+it('positions the Last used badge relative to the Claude wrapper', () => {
+	const source = readFileSync('src/lib/components/auth/AuthOAuthButtons.svelte', 'utf8');
+	expect(source).toMatch(/\.claude-slot\s*\{[^}]*position:\s*relative/);
+});
+
 it('forwards the same redirect to Claude as to Google', () => {
 	const { container } = render(AuthOAuthButtons, { ...props, showClaude: true, redirectTarget: '/join/abc' });
 	expect(container.querySelector('a[href^="/auth/claude"]')).toHaveAttribute('href', '/auth/claude?redirect=%2Fjoin%2Fabc');
