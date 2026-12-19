@@ -7482,6 +7482,7 @@
 							type="file"
 							multiple
 							hidden
+							aria-label="Attach files"
 							onchange={(event) => {
 								attachFiles(event.currentTarget.files);
 								event.currentTarget.value = '';
