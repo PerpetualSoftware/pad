@@ -466,6 +466,24 @@ describe('AttachmentPdfPreview — page time limit', () => {
 		expect(canvas.width).toBe(1000);
 	});
 
+	it.each(['extraction', 'textRender'] as const)('keeps a drawn page when %s fails, with no text layer and no alert', async (stage) => {
+		const failure = Promise.withResolvers<void>();
+		failure.promise.catch(() => {});
+		failure.reject(new Error('text failed'));
+		pdf.state[stage] = failure.promise;
+		await open();
+		await settle();
+		expect(alert()).toBeUndefined();
+		expect(q<HTMLCanvasElement>('canvas').width).toBeGreaterThan(0);
+		expect(q('.textLayer').childNodes).toHaveLength(0);
+		expect(pdf.state.cleanups).toBe(1);
+		expect(pdf.state.tasks).toHaveLength(1);
+		pdf.state[stage] = undefined;
+		await click('Next page');
+		expect(alert()).toBeUndefined();
+		expect(q('.textLayer').textContent).toBe('Page 2');
+	});
+
 	it.each(['extraction', 'textRender'] as const)('includes stalled %s in the canvas deadline and skips the stuck page', async (stage) => {
 		const canvas = Promise.withResolvers<void>();
 		pdf.state.render.set(1, canvas.promise);

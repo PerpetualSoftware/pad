@@ -232,20 +232,26 @@
 				task = page.render({ canvas, viewport });
 				await task.promise;
 				if (canceled) return;
-				const raw = await page.getTextContent({ includeMarkedContent: false });
-				if (canceled) return;
-				const content = capTextContent(raw, PDF_MAX_TEXT_ITEMS, PDF_MAX_TEXT_CHARS);
-				// The canvas backing store includes DPR and pixel caps. Text follows the CSS box.
-				const cssViewport = page.getViewport({ scale: size.cssWidth / base.width });
-				container.style.setProperty('--total-scale-factor', String(cssViewport.scale * (cssViewport.userUnit ?? 1)));
-				container.style.setProperty('--scale-round-x', '1px');
-				container.style.setProperty('--scale-round-y', '1px');
-				textLayer = new pdfjsLib.TextLayer({ textContentSource: content, container, viewport: cssViewport });
-				await textLayer.render();
-				if (canceled) return;
-				const end = document.createElement('div');
-				end.className = 'endOfContent';
-				container.append(end);
+				// The page is drawn. A text extraction error leaves it drawn with no
+				// selectable text; only the shared deadline turns a text stall into a failure.
+				try {
+					const raw = await page.getTextContent({ includeMarkedContent: false });
+					if (canceled) return;
+					const content = capTextContent(raw, PDF_MAX_TEXT_ITEMS, PDF_MAX_TEXT_CHARS);
+					// The canvas backing store includes DPR and pixel caps. Text follows the CSS box.
+					const cssViewport = page.getViewport({ scale: size.cssWidth / base.width });
+					container.style.setProperty('--total-scale-factor', String(cssViewport.scale * (cssViewport.userUnit ?? 1)));
+					container.style.setProperty('--scale-round-x', '1px');
+					container.style.setProperty('--scale-round-y', '1px');
+					textLayer = new pdfjsLib.TextLayer({ textContentSource: content, container, viewport: cssViewport });
+					await textLayer.render();
+					if (canceled) return;
+					const end = document.createElement('div');
+					end.className = 'endOfContent';
+					container.append(end);
+				} catch {
+					if (!canceled) clearTextLayer();
+				}
 			} finally {
 				task = undefined;
 				page.cleanup();
