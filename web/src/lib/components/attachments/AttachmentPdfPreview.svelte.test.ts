@@ -19,6 +19,25 @@ const pdf = vi.hoisted(() => {
 			this.destroyed = true;
 		}
 	}
+	class TextLayer {
+		canceled = false;
+		constructor(readonly options: {
+			container: HTMLElement;
+			viewport: { scale: number };
+			textContentSource: { items: { str: string }[] };
+		}) {
+			state.layers.push(this);
+		}
+		render() {
+			const span = document.createElement('span');
+			span.textContent = this.options.textContentSource.items[0].str;
+			this.options.container.append(span);
+			return state.textRender ?? Promise.resolve();
+		}
+		cancel() {
+			this.canceled = true;
+		}
+	}
 	const state = {
 		workers: [] as PDFWorker[],
 		ready: Promise.resolve(),
@@ -32,6 +51,10 @@ const pdf = vi.hoisted(() => {
 		open: undefined as Promise<void> | undefined,
 		getPage: new Map<number, Promise<void>>(),
 		render: new Map<number, Promise<void>>(),
+		textRequests: [] as unknown[],
+		extraction: undefined as Promise<void> | undefined,
+		textRender: undefined as Promise<void> | undefined,
+		layers: [] as TextLayer[],
 		destroy: new Map<number, Promise<void>>()
 	};
 	const getDocument = (params: { data: Uint8Array }) => {
@@ -48,9 +71,16 @@ const pdf = vi.hoisted(() => {
 				await state.getPage.get(page);
 				return {
 					getViewport: ({ scale }: { scale: number }) => ({
+						scale,
+						userUnit: 2,
 						width: state.pageSize.width * scale,
 						height: state.pageSize.height * scale
 					}),
+					getTextContent: async (options: unknown) => {
+						state.textRequests.push(options);
+						await state.extraction;
+						return { items: [{ str: `Page ${page}` }], styles: {}, lang: 'en' };
+					},
 					render: ({ canvas, viewport }: { canvas: HTMLCanvasElement; viewport: { width: number } }) => {
 						const rec = { page, canvas, scale: viewport.width / state.pageSize.width, cancelled: false };
 						state.renders.push(rec);
@@ -72,7 +102,7 @@ const pdf = vi.hoisted(() => {
 			}
 		};
 	};
-	return { state, PDFWorker, getDocument, GlobalWorkerOptions: {} as { workerSrc?: string } };
+	return { state, PDFWorker, TextLayer, getDocument, GlobalWorkerOptions: {} as { workerSrc?: string } };
 });
 vi.mock('pdfjs-dist', () => pdf);
 vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/_app/immutable/assets/pdf.worker.min-HASH.mjs' }));
@@ -122,6 +152,10 @@ beforeEach(() => {
 	pdf.state.open = undefined;
 	pdf.state.getPage.clear();
 	pdf.state.render.clear();
+	pdf.state.textRequests.length = 0;
+	pdf.state.extraction = undefined;
+	pdf.state.textRender = undefined;
+	pdf.state.layers.length = 0;
 	pdf.state.destroy.clear();
 	pdf.state.tasks.length = 0;
 	pdf.state.renders.length = 0;
@@ -230,6 +264,60 @@ describe('AttachmentPdfPreview — paging (U4)', () => {
 		flushSync();
 		expect(status()).toBe('Page 1 of 3');
 		await unmount(inst);
+	});
+});
+
+describe('AttachmentPdfPreview — selectable text', () => {
+	it('builds text at CSS scale after the canvas finishes and before cleanup', async () => {
+		vi.stubGlobal('devicePixelRatio', 2);
+		const canvas = Promise.withResolvers<void>();
+		const text = Promise.withResolvers<void>();
+		pdf.state.render.set(1, canvas.promise);
+		pdf.state.textRender = text.promise;
+		await open();
+		expect(pdf.state.textRequests).toEqual([]);
+		expect(pdf.state.layers).toHaveLength(0);
+		canvas.resolve();
+		await settle();
+		expect(pdf.state.textRequests).toEqual([{ includeMarkedContent: false }]);
+		const { container, viewport } = pdf.state.layers[0].options;
+		expect(container).toBe(q('.attachment-pdf-page .textLayer[translate="no"]'));
+		expect(viewport.scale).toBe(800 / 612);
+		expect(container.style.getPropertyValue('--total-scale-factor')).toBe(String(2 * viewport.scale));
+		expect(pdf.state.cleanups).toBe(0);
+		expect(container.querySelector('.endOfContent')).toBeNull();
+		text.resolve();
+		await settle();
+		expect(container.lastElementChild?.className).toBe('endOfContent');
+		expect(pdf.state.cleanups).toBe(1);
+	});
+
+	it.each(['Next page', 'Zoom in'])('clears the old layer before drawing after %s', async (label) => {
+		await open();
+		const layer = pdf.state.layers[0];
+		expect(layer.options.container.textContent).toBe('Page 1');
+		button(label).click();
+		flushSync();
+		expect(layer.canceled).toBe(true);
+		expect(layer.options.container.childNodes).toHaveLength(0);
+		expect(pdf.state.renders).toHaveLength(1);
+		await settle();
+		expect(pdf.state.layers).toHaveLength(2);
+		expect(layer.options.container.textContent).toBe(label === 'Next page' ? 'Page 2' : 'Page 1');
+	});
+
+	it('copies only plain text with null characters removed', async () => {
+		await open();
+		const span = q('.textLayer span');
+		span.textContent = 'a\0b\0c';
+		const selection = window.getSelection()!;
+		selection.selectAllChildren(span);
+		const copy = new Event('copy', { bubbles: true, cancelable: true });
+		const setData = vi.fn();
+		Object.defineProperty(copy, 'clipboardData', { value: { setData } });
+		span.dispatchEvent(copy);
+		expect(setData.mock.calls).toEqual([['text/plain', 'abc']]);
+		expect(copy.defaultPrevented).toBe(true);
 	});
 });
 
@@ -378,6 +466,53 @@ describe('AttachmentPdfPreview — page time limit', () => {
 		expect(canvas.width).toBe(1000);
 	});
 
+	it.each(['extraction', 'textRender'] as const)('keeps a drawn page when %s fails, with no text layer and no alert', async (stage) => {
+		const failure = Promise.withResolvers<void>();
+		failure.promise.catch(() => {});
+		failure.reject(new Error('text failed'));
+		pdf.state[stage] = failure.promise;
+		await open();
+		await settle();
+		expect(alert()).toBeUndefined();
+		expect(q<HTMLCanvasElement>('canvas').width).toBeGreaterThan(0);
+		expect(q('.textLayer').childNodes).toHaveLength(0);
+		expect(pdf.state.cleanups).toBe(1);
+		expect(pdf.state.tasks).toHaveLength(1);
+		pdf.state[stage] = undefined;
+		await click('Next page');
+		expect(alert()).toBeUndefined();
+		expect(q('.textLayer').textContent).toBe('Page 2');
+	});
+
+	it.each(['extraction', 'textRender'] as const)('includes stalled %s in the canvas deadline and skips the stuck page', async (stage) => {
+		const canvas = Promise.withResolvers<void>();
+		pdf.state.render.set(1, canvas.promise);
+		pdf.state[stage] = never;
+		await open();
+		await advance(20_000);
+		canvas.resolve();
+		await settle();
+		expect(pdf.state.textRequests).toHaveLength(1);
+		if (stage === 'textRender') expect(q('.textLayer').textContent).toBe('Page 1');
+		await advance(9_999);
+		expect(alert()).toBeUndefined();
+		await advance(1);
+		expect(alert()).toBe("This page couldn't be drawn.");
+		expect(q<HTMLCanvasElement>('canvas').width).toBe(0);
+		expect(q('.textLayer').childNodes).toHaveLength(0);
+		if (stage === 'textRender') expect(pdf.state.layers[0].canceled).toBe(true);
+		expect(worker(0).destroyed).toBe(true);
+		pdf.state[stage] = undefined;
+		await changeWidth(700);
+		await advance(60_000);
+		expect(pdf.state.tasks).toHaveLength(2);
+		expect(pdf.state.pages).toEqual([[1, 1]]);
+		await click('Next page');
+		expect(alert()).toBeUndefined();
+		expect(pdf.state.pages).toEqual([[1, 1], [2, 2]]);
+		expect(q('.textLayer').textContent).toBe('Page 2');
+	});
+
 	it('skips the stuck page on reopen and resize until zoom changes', async () => {
 		pdf.state.render.set(1, never);
 		await open();
@@ -507,6 +642,37 @@ describe('AttachmentPdfPreview — page time limit', () => {
 			expect(pdf.state.tasks).toHaveLength(1);
 			expect(vi.getTimerCount()).toBe(0);
 			expect(listeners.size).toBe(0);
+		});
+
+		it('pauses the deadline during hidden text extraction and finishes on return', async () => {
+			const pending = Promise.withResolvers<void>();
+			pdf.state.extraction = pending.promise;
+			await open();
+			expect(pdf.state.textRequests).toHaveLength(1);
+			await show('hidden');
+			await advance(120_000);
+			await show('visible');
+			pending.resolve();
+			await settle();
+			expect(alert()).toBeUndefined();
+			expect(pdf.state.tasks).toHaveLength(1);
+			expect(q('.textLayer').textContent).toBe('Page 1');
+			expect(vi.getTimerCount()).toBe(0);
+			expect(listeners.size).toBe(0);
+		});
+
+		it('cancels the run on unmount during extraction and ignores late text', async () => {
+			const pending = Promise.withResolvers<void>();
+			pdf.state.extraction = pending.promise;
+			await open();
+			expect(pdf.state.textRequests).toHaveLength(1);
+			await close();
+			expect(pdf.state.renders[0].cancelled).toBe(true);
+			expect(vi.getTimerCount()).toBe(0);
+			expect(listeners.size).toBe(0);
+			pending.resolve();
+			await settle();
+			expect(pdf.state.layers).toHaveLength(0);
 		});
 
 		it('gives a stuck page a fresh 30 seconds on return, then times out once', async () => {
@@ -702,7 +868,7 @@ describe('AttachmentPdfPreview — lifecycle (U4)', () => {
 	});
 });
 
-describe('AttachmentPdfPreview — canvas only (U5)', () => {
+describe('AttachmentPdfPreview — canvas and text (U5)', () => {
 	it('renders no PDF-derived markup: no anchors, frames, embeds or objects', async () => {
 		await open();
 		for (const tag of ['a', 'iframe', 'embed', 'object', 'img', 'svg', 'form', 'script']) {
@@ -715,7 +881,13 @@ describe('AttachmentPdfPreview — canvas only (U5)', () => {
 	// pipeline: the layers and sinks this slice excludes must not even be named.
 	it.each([
 		['AnnotationLayer', /AnnotationLayer/],
-		['TextLayer', /TextLayer/],
+		['getAnnotations', /getAnnotations/],
+		['marked content', /includeMarkedContent\s*:\s*true/],
+		['innerHTML', /innerHTML/],
+		['outerHTML', /outerHTML/],
+		['insertAdjacentHTML', /insertAdjacentHTML/],
+		['DOMParser', /DOMParser/],
+		['docBaseUrl', /docBaseUrl/],
 		['PDFViewer / EventBus', /PDFViewer|EventBus/],
 		['{@html}', /\{@html/],
 		['an <a> element', /<a[\s>]/],
