@@ -97,7 +97,8 @@ describe('TASK-3867: editing API key access', () => {
 		expect(api.auth.stepUp.status).not.toHaveBeenCalled();
 	});
 	it('verifies TOTP and retries the same edit once', async () => {
-		const dialog = await widen('totp'); await verify(dialog, 'Authenticator code', '123456');
+		const dialog = await widen('totp');
+		await fireEvent.input(await within(dialog).findByLabelText('Authenticator code'), { target: { value: '123456' } });
 		await waitFor(() => expect(api.auth.stepUp.verify).toHaveBeenCalledWith({ code: '123456' }));
 		await waitFor(() => expect(api.auth.tokens.update).toHaveBeenCalledTimes(2));
 		expect(vi.mocked(api.auth.tokens.update).mock.calls[0]).toEqual(vi.mocked(api.auth.tokens.update).mock.calls[1]);
@@ -112,7 +113,7 @@ describe('TASK-3867: editing API key access', () => {
 		const dialog = await widen('email');
 		await fireEvent.click(await within(dialog).findByRole('button', { name: 'Send code' }));
 		await waitFor(() => expect(api.auth.stepUp.sendEmailCode).toHaveBeenCalledOnce());
-		await verify(dialog, 'Email code', '654321');
+		await fireEvent.input(await within(dialog).findByLabelText('Email code'), { target: { value: '654321' } });
 		await waitFor(() => expect(api.auth.stepUp.verify).toHaveBeenCalledWith({ code: '654321' }));
 		await waitFor(() => expect(api.auth.tokens.update).toHaveBeenCalledTimes(2));
 	});

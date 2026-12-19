@@ -171,11 +171,8 @@ describe('/join/[code] asks before joining (BUG-2136)', () => {
 		await settle();
 		const totp = document.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;
 		await fireEvent.input(totp, { target: { value: '123456' } });
-		await fireEvent.click(
-			Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'Verify')!
-		);
 		await settle();
-		expect(mocks.verify2FA).toHaveBeenCalled();
+		expect(mocks.verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined);
 		expect(byTestId('join-accept')).not.toBeNull();
 		expect(mocks.accept).not.toHaveBeenCalled();
 	});
