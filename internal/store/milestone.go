@@ -770,7 +770,7 @@ func importStamp(v string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	return t.UTC().Format(time.RFC3339Nano), true
+	return fixedNano(t), true
 }
 
 // importMilestoneTx stores a bundle schedule's forecast and milestone members on

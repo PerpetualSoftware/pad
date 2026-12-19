@@ -238,8 +238,10 @@ func classifyScheduleChanges(changes []models.ScheduleChangeExport, items, sched
 		source, known := sources[c.ScheduleID]
 		bad := items[c.ItemID] == "" || c.ScheduleID == "" || (known && (schedules[c.ScheduleID] == "" || source.ItemID != c.ItemID)) || !oneOf(c.ChangeType, scheduleChangeTypes) || !oneOf(c.ReasonSource, []string{"system", "user"}) || (c.Role != nil && !oneOf(*c.Role, commitmentRoles))
 		if !bad {
-			if _, err := time.Parse(time.RFC3339Nano, c.RecordedAt); err != nil || hasNUL(c.Actor, c.Reason, c.RecordedAt, c.ScheduleID, c.ItemID, derefStr(c.OccurrenceKey), derefStr(c.Role)) || hasJSONNUL(derefStr(c.BeforeJSON), derefStr(c.AfterJSON)) {
+			if at, err := time.Parse(time.RFC3339Nano, c.RecordedAt); err != nil || hasNUL(c.Actor, c.Reason, c.RecordedAt, c.ScheduleID, c.ItemID, derefStr(c.OccurrenceKey), derefStr(c.Role)) || hasJSONNUL(derefStr(c.BeforeJSON), derefStr(c.AfterJSON)) {
 				bad = true
+			} else {
+				c.RecordedAt = fixedNano(at)
 			}
 		}
 		if !bad && !known {
