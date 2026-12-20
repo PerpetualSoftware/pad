@@ -21,6 +21,7 @@
 
 	let tabs = $derived([
 		{ label: 'Users', href: '/settings/admin' },
+		{ label: 'Analytics', href: '/settings/admin/analytics' },
 		{ label: 'Invitations', href: '/settings/admin/invitations' },
 		{ label: 'Support access', href: '/settings/admin/support-access' },
 		{ label: 'Audit log', href: '/settings/admin/audit-log' },
