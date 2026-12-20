@@ -48,6 +48,31 @@ func TestSessionActivitySurvivesParentProcessGroupKill(t *testing.T) {
 	// Build before isolating HOME so the build uses the run's Go cache.
 	sessionActivityRegistry(t)
 	t.Setenv("PAD_WORKER_ID", "")
+	diags, ok := retryLoadedMeasurement(3, func() string {
+		return measureSessionActivitySurvival(t, bin, parentExitBound)
+	})
+	if !ok {
+		var b strings.Builder
+		for i, diag := range diags {
+			fmt.Fprintf(&b, "\nattempt %d: %s", i+1, diag)
+		}
+		t.Fatalf("runner too loaded to measure child liveness across %d attempts:%s", len(diags), b.String())
+	}
+}
+
+func retryLoadedMeasurement(attempts int, attempt func() (loadedDiag string)) (diags []string, ok bool) {
+	for i := 0; i < attempts; i++ {
+		diag := attempt()
+		if diag == "" {
+			return diags, true
+		}
+		diags = append(diags, diag)
+	}
+	return diags, false
+}
+
+func measureSessionActivitySurvival(t *testing.T, bin string, parentExitBound time.Duration) string {
+	t.Helper()
 	arrived := make(chan time.Time, 1)
 	completed := make(chan error, 1)
 	release := make(chan struct{})
@@ -115,13 +140,24 @@ func TestSessionActivitySurvivesParentProcessGroupKill(t *testing.T) {
 	childPID, err := sessionActivityChildPID(ctx, srv.URL, cmd.Process.Pid)
 	lookupElapsed := time.Since(lookupStart)
 	const minimumLiveness = 200 * time.Millisecond
-	failLoaded := func(observed time.Duration) {
-		t.Helper()
-		t.Fatalf("runner too loaded to measure child liveness: parent exit after arrival=%v, child lookup=%v, elapsed since arrival=%v, remaining budget=%v, observed liveness=%v (need at least %v)",
+	loadedDiag := func(observed time.Duration) string {
+		return fmt.Sprintf("runner too loaded to measure child liveness: parent exit after arrival=%v, child lookup=%v, elapsed since arrival=%v, remaining budget=%v, observed liveness=%v (need at least %v)",
 			parentExitElapsed, lookupElapsed, time.Since(arrivedAt), time.Until(latestPollEnd), observed, minimumLiveness)
 	}
+	cleanupLoaded := func(diag string) string {
+		// Release the held response so a live child finishes and exits on its
+		// own. Never signal it by pid: a child that already exited may have
+		// had its pid reused by an unrelated process.
+		releaseResponse()
+		select {
+		case <-completed:
+		case <-time.After(time.Second):
+		}
+		srv.Close()
+		return diag
+	}
 	if time.Until(latestPollEnd) < minimumLiveness {
-		failLoaded(0)
+		return cleanupLoaded(loadedDiag(0))
 	}
 	if err != nil {
 		t.Fatalf("find child: %v", err)
@@ -142,7 +178,7 @@ func TestSessionActivitySurvivesParentProcessGroupKill(t *testing.T) {
 		out, err := exec.CommandContext(ctx, "ps", "-o", "stat=", "-p", strconv.Itoa(childPID)).Output()
 		now := time.Now()
 		if !now.Before(latestPollEnd) {
-			failLoaded(lastAlive.Sub(firstAlive))
+			return cleanupLoaded(loadedDiag(lastAlive.Sub(firstAlive)))
 		}
 		state := strings.TrimSpace(string(out))
 		if err != nil || state == "" || strings.HasPrefix(state, "Z") {
@@ -155,7 +191,7 @@ func TestSessionActivitySurvivesParentProcessGroupKill(t *testing.T) {
 		time.Sleep(min(20*time.Millisecond, time.Until(deadline)))
 	}
 	if observed := lastAlive.Sub(firstAlive); observed < minimumLiveness {
-		failLoaded(observed)
+		return cleanupLoaded(loadedDiag(observed))
 	}
 	releaseResponse()
 	select {
@@ -166,6 +202,7 @@ func TestSessionActivitySurvivesParentProcessGroupKill(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("child request did not complete after releasing the response")
 	}
+	return ""
 }
 
 func sessionActivityChildPID(ctx context.Context, url string, parentPID int) (int, error) {
@@ -189,4 +226,66 @@ func sessionActivityChildPID(ctx context.Context, url string, parentPID int) (in
 		}
 	}
 	return 0, fmt.Errorf("no child with --url %s (parent pid %d)", url, parentPID)
+}
+
+func TestRetryLoadedMeasurement(t *testing.T) {
+	t.Run("success on first call", func(t *testing.T) {
+		calls := 0
+		diags, ok := retryLoadedMeasurement(3, func() string {
+			calls++
+			return ""
+		})
+		if calls != 1 {
+			t.Fatalf("calls = %d, want 1", calls)
+		}
+		if !ok {
+			t.Fatalf("ok = false, want true")
+		}
+		if len(diags) != 0 {
+			t.Fatalf("diags = %v, want empty", diags)
+		}
+	})
+
+	t.Run("loaded then success", func(t *testing.T) {
+		calls := 0
+		diags, ok := retryLoadedMeasurement(3, func() string {
+			calls++
+			if calls == 1 {
+				return "loaded once"
+			}
+			return ""
+		})
+		if calls != 2 {
+			t.Fatalf("calls = %d, want 2", calls)
+		}
+		if !ok {
+			t.Fatalf("ok = false, want true")
+		}
+		if len(diags) != 1 || diags[0] != "loaded once" {
+			t.Fatalf("diags = %q, want [\"loaded once\"]", diags)
+		}
+	})
+
+	t.Run("always loaded", func(t *testing.T) {
+		calls := 0
+		diags, ok := retryLoadedMeasurement(3, func() string {
+			calls++
+			return fmt.Sprintf("loaded %d", calls)
+		})
+		if calls != 3 {
+			t.Fatalf("calls = %d, want 3", calls)
+		}
+		if ok {
+			t.Fatalf("ok = true, want false")
+		}
+		want := []string{"loaded 1", "loaded 2", "loaded 3"}
+		if len(diags) != len(want) {
+			t.Fatalf("diags = %q, want %q", diags, want)
+		}
+		for i := range want {
+			if diags[i] != want[i] {
+				t.Fatalf("diags[%d] = %q, want %q (all=%q)", i, diags[i], want[i], diags)
+			}
+		}
+	})
 }
