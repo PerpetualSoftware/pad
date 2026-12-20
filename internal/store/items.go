@@ -1054,6 +1054,13 @@ func itemIdentifierHasUpper(identifier string) bool {
 	return false
 }
 
+// ParseItemRef parses "PREFIX-123" into ("PREFIX", 123, true).
+// Returns false if the string is not a valid item ref.
+// Case-insensitive: "task-5", "Task-5", and "TASK-5" all parse to ("TASK", 5, true).
+func ParseItemRef(s string) (string, int, bool) {
+	return parseItemRef(s)
+}
+
 // parseItemRef parses "PREFIX-123" into ("PREFIX", 123, true).
 // Returns false if the string is not a valid item ref.
 // Case-insensitive: "task-5", "Task-5", and "TASK-5" all parse to ("TASK", 5, true).

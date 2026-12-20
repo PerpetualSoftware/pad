@@ -155,6 +155,11 @@ type Server struct {
 	// TestVisibleCollectionIDsFaultIsNilInProduction holds New to leaving it
 	// nil. Same synchronisation rule as afterItemPreRead.
 	visibleCollectionIDsFault func() error
+	// itemHintFault is a TEST-ONLY seam, nil in production. When set,
+	// itemElsewhereHint consults it before the candidate query ("candidates")
+	// and before each GetItem ("get_item") so tests can verify that store
+	// errors degrade cleanly to a plain 404 without a hint.
+	itemHintFault func(stage string) error
 	// needsScorers are the importance and simplicity scorers GET /me/needs
 	// runs per workspace (TASK-3920). New registers the two real ones
 	// (TASK-3959); tests replace the slice.
@@ -3795,6 +3800,19 @@ func (s *Server) requireCollectionFullyVisible(w http.ResponseWriter, r *http.Re
 	return true
 }
 
+// itemVisibleForRequest reports whether the request may see item in
+// workspaceID, enforcing the app read ceiling before delegating to
+// checkItemVisible.
+func (s *Server) itemVisibleForRequest(r *http.Request, workspaceID string, item *models.Item) (bool, error) {
+	// The app ceiling first (SPEC-6 U6a): checkItemVisible reads the store's
+	// visibility directly, so a ceiling only in visibleCollectionIDs would
+	// not reach it. Same 404 as any invisible item.
+	if item != nil && !appCeilingAllows(r, item.CollectionID) {
+		return false, nil
+	}
+	return s.checkItemVisible(workspaceID, item, currentUser(r), workspaceRole(r), isBearerAuth(r))
+}
+
 // requireItemVisible checks that the item's collection is visible to the
 // requesting user. For guests with item-level grants, also verifies that the
 // specific item is granted (not just the collection). Writes a 404 and returns
@@ -3807,14 +3825,7 @@ func (s *Server) requireCollectionFullyVisible(w http.ResponseWriter, r *http.Re
 // (e.g. handlers_ref_resolver.go) should use checkItemVisible directly with
 // a manually-derived role.
 func (s *Server) requireItemVisible(w http.ResponseWriter, r *http.Request, workspaceID string, item *models.Item) bool {
-	// The app ceiling first (SPEC-6 U6a): checkItemVisible reads the store's
-	// visibility directly, so a ceiling only in visibleCollectionIDs would
-	// not reach it. Same 404 as any invisible item.
-	if item != nil && !appCeilingAllows(r, item.CollectionID) {
-		writeError(w, http.StatusNotFound, "not_found", "Item not found")
-		return false
-	}
-	visible, err := s.checkItemVisible(workspaceID, item, currentUser(r), workspaceRole(r), isBearerAuth(r))
+	visible, err := s.itemVisibleForRequest(r, workspaceID, item)
 	if err != nil {
 		writeInternalError(w, err)
 		return false

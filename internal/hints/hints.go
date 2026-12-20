@@ -42,10 +42,21 @@ func Nearest(input string, cands []string, max int) []string {
 		seen[candLower] = struct{}{}
 
 		candRunes := []rune(candLower)
-		dist := osaDistance(inRunes, candRunes)
-
-		matched := dist <= thresh
-		if !matched && len(inRunes) >= 2 && strings.HasPrefix(candLower, inLower) {
+		// The distance is at least the length difference, so when that alone
+		// exceeds the threshold only a prefix match can succeed, and a prefix's
+		// distance is exactly the difference. Skipping the matrix there keeps
+		// the work bounded by the candidate's length however long the input
+		// is (a server passes URL path segments here).
+		diff := len(candRunes) - len(inRunes)
+		var dist int
+		matched := false
+		if diff <= thresh && -diff <= thresh {
+			dist = osaDistance(inRunes, candRunes)
+			matched = dist <= thresh
+		} else {
+			dist = diff
+		}
+		if !matched && diff > 0 && len(inRunes) >= 2 && strings.HasPrefix(candLower, inLower) {
 			matched = true
 		}
 		if !matched && isPluralMatch(inLower, candLower) {
