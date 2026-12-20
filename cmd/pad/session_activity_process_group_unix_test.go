@@ -145,11 +145,9 @@ func measureSessionActivitySurvival(t *testing.T, bin string, parentExitBound ti
 			parentExitElapsed, lookupElapsed, time.Since(arrivedAt), time.Until(latestPollEnd), observed, minimumLiveness)
 	}
 	cleanupLoaded := func(diag string) string {
-		// Kill the child while the server still holds its request, so the pid
-		// still names this test's child and not a process that reused it.
-		if childPID > 0 {
-			_ = syscall.Kill(childPID, syscall.SIGKILL)
-		}
+		// Release the held response so a live child finishes and exits on its
+		// own. Never signal it by pid: a child that already exited may have
+		// had its pid reused by an unrelated process.
 		releaseResponse()
 		select {
 		case <-completed:
