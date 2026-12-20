@@ -4,7 +4,8 @@
 	A docked sheet (DockedSheet, anchored above the nav): the current workspace
 	with a Switch button (WorkspaceSwitcher in card mode, TASK-4546), then a
 	Navigate tile grid (Dashboard/Activity/Insights/Roles/Starred/Tags/Settings)
-	and the Collections list.
+	and the Collections list with item counts and per-collection "+" quick
+	capture for editable regular collections.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -20,7 +21,15 @@
 	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
 
-	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
+	let {
+		open,
+		onclose,
+		oncapture
+	}: {
+		open: boolean;
+		onclose: () => void;
+		oncapture?: (slug: string) => void;
+	} = $props();
 
 	// '' when no link can be built (BUG-4802): no tiles or collections render then.
 	let wsPrefix = $derived(workspacePrefix(workspaceStore.current, page.params));
@@ -83,26 +92,46 @@
 			<div class="ws-label">Collections</div>
 			<div class="ws-collections">
 				{#each regularCollections as coll (coll.id)}
-					<button
-						class="coll"
-						class:active={activeKey === `collection:${coll.slug}`}
-						type="button"
-						onclick={() => navigate(`${wsPrefix}/${coll.slug}`)}
-					>
-						<span class="coll-icon" aria-hidden="true">{coll.icon}</span>
-						<span class="coll-name">{coll.name}</span>
-					</button>
+					{@const singular = coll.name.replace(/s$/, '')}
+					<div class="coll-row">
+						<button
+							class="coll"
+							class:active={activeKey === `collection:${coll.slug}`}
+							type="button"
+							onclick={() => navigate(`${wsPrefix}/${coll.slug}`)}
+						>
+							<span class="coll-icon" aria-hidden="true">{coll.icon}</span>
+							<span class="coll-name">{coll.name}</span>
+							{#if coll.item_count != null && coll.item_count > 0 && coll.active_item_count != null}
+								<span class="coll-count">{coll.active_item_count}</span>
+							{/if}
+						</button>
+						{#if oncapture && workspaceStore.canEditCollection(coll.id)}
+							<button
+								class="coll-add"
+								type="button"
+								title="New {singular}"
+								aria-label="New {singular}"
+								onclick={() => oncapture(coll.slug)}
+							>+</button>
+						{/if}
+					</div>
 				{/each}
 				{#each agentCollections as coll (coll.id)}
-					<button
-						class="coll"
-						class:active={activeKey === `collection:${coll.slug}`}
-						type="button"
-						onclick={() => navigate(`${wsPrefix}/${coll.slug}`)}
-					>
-						<span class="coll-icon" aria-hidden="true">{coll.icon}</span>
-						<span class="coll-name">{coll.name}</span>
-					</button>
+					<div class="coll-row">
+						<button
+							class="coll"
+							class:active={activeKey === `collection:${coll.slug}`}
+							type="button"
+							onclick={() => navigate(`${wsPrefix}/${coll.slug}`)}
+						>
+							<span class="coll-icon" aria-hidden="true">{coll.icon}</span>
+							<span class="coll-name">{coll.name}</span>
+							{#if coll.item_count != null}
+								<span class="coll-count">{coll.item_count}</span>
+							{/if}
+						</button>
+					</div>
 				{/each}
 			</div>
 		{/if}
@@ -168,11 +197,19 @@
 		flex-direction: column;
 		gap: 2px;
 	}
+	.coll-row {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
+	}
 	.coll {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		width: 100%;
+		min-height: 44px;
 		padding: var(--space-2) var(--space-3);
 		background: none;
 		border: none;
@@ -195,5 +232,47 @@
 		width: 1.4em;
 		text-align: center;
 		flex-shrink: 0;
+	}
+	.coll-name {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.coll-count {
+		flex-shrink: 0;
+		font-size: 0.8em;
+		color: var(--text-muted);
+		background: var(--bg-tertiary);
+		padding: 1px 6px;
+		border-radius: 10px;
+		min-width: 1.5em;
+		text-align: center;
+	}
+	.coll.active .coll-count {
+		background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+		color: var(--accent-blue);
+	}
+	.coll-add {
+		flex-shrink: 0;
+		min-width: 44px;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: none;
+		border: none;
+		border-radius: var(--radius-sm);
+		cursor: pointer;
+		color: var(--text-muted);
+		font-size: 1.2em;
+		line-height: 1;
+		padding: 0;
+	}
+	.coll-add:hover,
+	.coll-add:active {
+		background: var(--bg-hover);
+		color: var(--text-primary);
 	}
 </style>
