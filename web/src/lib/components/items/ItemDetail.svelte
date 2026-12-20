@@ -111,6 +111,7 @@
 	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
 	// Its own statement, so units that only use the other helpers keep their reviewed hash.
 	import { editCaretPoint } from './touchEditMode';
+	import { createOneShotFlag } from './oneShotFlag.svelte';
 	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
 	import ContentError from '$lib/components/common/ContentError.svelte';
 	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
@@ -2889,6 +2890,19 @@
 			bodyUnlockedFor = id;
 		});
 		editorInstance?.commands.focus(pos ?? undefined);
+	}
+
+	// IDEA-5053: repeated single taps on a locked body (Editor's
+	// onReadonlyTapHint) say how to edit and shake the floating Edit button
+	// once. The shake clears on animationend, or after 700 ms when no animation
+	// runs (reduced motion).
+	const fabShake = createOneShotFlag(700);
+	onDestroy(() => fabShake.clear());
+
+	function handleBodyTapHint() {
+		if (!bodyReadMode || !showFab || peeking || recoveryFrozen) return;
+		toastStore.show('Double-tap or tap Edit', 'info');
+		fabShake.trigger();
 	}
 	// Gated on `itemMatchesRef` (PLAN-2105 / TASK-2112 switch-safety): the
 	// instant `ref` changes, `item` still holds the PREVIOUS item until the
@@ -8328,6 +8342,7 @@
 									onImportInserted={handleImportInserted}
 									onReadonlyLinkTap={bodyReadMode ? handleBodyLinkTap : undefined}
 									onReadonlyDoubleTap={bodyReadMode ? handleBodyDoubleTap : undefined}
+									onReadonlyTapHint={bodyReadMode ? handleBodyTapHint : undefined}
 									acceptanceVerdicts={acVerdicts}
 								/>
 							{/key}
@@ -9005,11 +9020,13 @@
 	<button
 		type="button"
 		class="body-edit-fab"
+		class:shake={fabShake.active}
 		data-body-edit-fab
 		aria-label={bodyReadMode ? 'Edit' : 'Done'}
 		style:top={fabTop}
 		style:bottom={fabTop ? 'auto' : null}
 		onclick={onFabClick}
+		onanimationend={() => fabShake.clear()}
 	>
 		{#if bodyReadMode}
 			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -10249,6 +10266,21 @@
 	.body-edit-fab:focus-visible {
 		outline: 2px solid var(--accent-primary-soft);
 		outline-offset: 3px;
+	}
+	.body-edit-fab.shake {
+		animation: body-edit-fab-shake 450ms ease-in-out;
+	}
+	@keyframes body-edit-fab-shake {
+		0%, 100% { transform: translateX(0); }
+		20% { transform: translateX(-5px); }
+		40% { transform: translateX(5px); }
+		60% { transform: translateX(-4px); }
+		80% { transform: translateX(3px); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.body-edit-fab.shake {
+			animation: none;
+		}
 	}
 	/* On the full-page item route the phone bottom bar is fixed at the bottom: sit above it. */
 	:global(body.has-bottom-nav) .body-edit-fab {

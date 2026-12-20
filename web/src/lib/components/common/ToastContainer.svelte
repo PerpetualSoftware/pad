@@ -103,7 +103,7 @@
 <style>
 	.toast-container {
 		position: fixed;
-		bottom: 20px;
+		bottom: calc(20px + var(--toast-fab-lift, 0px) + var(--toast-fab-safe, 0px));
 		right: 20px;
 		z-index: 100;
 		display: flex;
@@ -111,6 +111,16 @@
 		gap: var(--space-2);
 		pointer-events: none;
 		max-width: 360px;
+	}
+
+	/* Touch read mode shows a 56px floating Edit button at the bottom corner
+	   above the bottom safe area; lift bottom-anchored toasts above it (56px +
+	   16px gap, plus the bottom safe-area inset) via variables so specificity
+	   stays below the top-anchored phone sheet rules. --toast-fab-safe is added
+	   only where an offset has no safe-area term of its own. */
+	:global(body:has([data-body-edit-fab])) .toast-container {
+		--toast-fab-lift: 72px;
+		--toast-fab-safe: env(safe-area-inset-bottom, 0px);
 	}
 
 	.toast-stack {
@@ -233,7 +243,7 @@
 
 	@media (max-width: 768px) {
 		.toast-container {
-			bottom: 12px;
+			bottom: calc(12px + var(--toast-fab-lift, 0px) + var(--toast-fab-safe, 0px));
 			right: 12px;
 			left: 12px;
 			max-width: none;
@@ -242,7 +252,7 @@
 		   the keyboard is up): sit above it and its safe-area inset rather
 		   than over its icons (TASK-4581). */
 		:global(body.has-bottom-nav) .toast-container {
-			bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
+			bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 12px + var(--toast-fab-lift, 0px));
 		}
 		/* A bottom-anchored surface with controls is open: the docked sheet
 		   (Quick capture, Workspace, Account, phone chat), the bottom sheet

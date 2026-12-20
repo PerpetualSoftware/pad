@@ -208,6 +208,7 @@ vi.mock('$app/navigation', async (importOriginal) => ({
 
 import ItemDetail from './ItemDetail.svelte';
 import { collectionStore } from '$lib/stores/collections.svelte';
+import { toastStore } from '$lib/stores/toast.svelte';
 import { api } from '$lib/api/client';
 
 page.params = { username: 'u', workspace: 'ws' };
@@ -276,9 +277,11 @@ beforeEach(() => {
 	fake.chatOpen = false;
 	fake.fitBox = null;
 	nav.goto.mockClear();
+	toastStore.clearAll();
 });
 afterEach(() => {
 	cleanup();
+	toastStore.clearAll();
 	vi.restoreAllMocks();
 	delete (globalThis as { __stubProps?: Props[] }).__stubProps;
 });
@@ -591,6 +594,120 @@ describe('the floating Edit button and double-tap (preference on, coarse pointer
 		await settle();
 		expect(btn.style.top).toBe('');
 		expect(btn.style.bottom).toBe('');
+	});
+
+	it('an empty-body single tap through the captured Editor callback unlocks the body like a double tap', async () => {
+		setEnv({ pref: true, coarse: true });
+		vi.mocked(api.items.get).mockResolvedValueOnce({ ...itemFor('i1'), content: '' });
+		const r = await mountItem();
+		const first = lastCollab();
+		expect(first.content).toBe('');
+		expect(typeof first.onReadonlyDoubleTap).toBe('function');
+
+		(first.onReadonlyDoubleTap as (pos: number | null) => void)(1);
+		await settle();
+		expect(first.editable).toBe(true);
+		expect(editBtn(r.container)).toHaveAttribute('aria-label', 'Done');
+		expect(first.onReadonlyDoubleTap).toBeUndefined();
+		expect(first.onReadonlyTapHint).toBeUndefined();
+		const focusCalls = editors.flatMap((ed) => ed.commands.focus.mock.calls);
+		expect(focusCalls).toEqual([[1]]);
+	});
+
+	it('onReadonlyTapHint shows the toast and shakes the FAB, clearing on animationend', async () => {
+		setEnv({ pref: true, coarse: true });
+		const showSpy = vi.spyOn(toastStore, 'show');
+		const r = await mountItem();
+		const first = lastCollab();
+		expect(typeof first.onReadonlyTapHint).toBe('function');
+		const btn = fabEl(r.container)!;
+		expect(btn).not.toHaveClass('shake');
+
+		(first.onReadonlyTapHint as () => void)();
+		flushSync();
+		expect(showSpy).toHaveBeenCalledTimes(1);
+		expect(showSpy).toHaveBeenCalledWith('Double-tap or tap Edit', 'info');
+		expect(btn).toHaveClass('shake');
+
+		await fireEvent.animationEnd(btn);
+		flushSync();
+		expect(btn).not.toHaveClass('shake');
+	});
+
+	it('onReadonlyTapHint clears the shake class via the 700ms timer if animationend never fires, and a second hint during shake still shows the toast', async () => {
+		setEnv({ pref: true, coarse: true });
+		const showSpy = vi.spyOn(toastStore, 'show');
+		const r = await mountItem();
+		const hint = lastCollab().onReadonlyTapHint as () => void;
+		const btn = fabEl(r.container)!;
+
+		vi.useFakeTimers();
+		try {
+			hint();
+			flushSync();
+			expect(showSpy).toHaveBeenCalledTimes(1);
+			expect(btn).toHaveClass('shake');
+
+			// Second hint while shake is already running: shows toast, keeps shaking.
+			hint();
+			flushSync();
+			expect(showSpy).toHaveBeenCalledTimes(2);
+			expect(btn).toHaveClass('shake');
+
+			vi.advanceTimersByTime(699);
+			flushSync();
+			expect(btn).toHaveClass('shake');
+
+			vi.advanceTimersByTime(1);
+			flushSync();
+			expect(btn).not.toHaveClass('shake');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('onReadonlyTapHint shows no toast while peeking or while Chat is open', async () => {
+		setEnv({ pref: true, coarse: true });
+		const showSpy = vi.spyOn(toastStore, 'show');
+		const r = await mountItem();
+		const capturedHint = lastCollab().onReadonlyTapHint as () => void;
+		expect(typeof capturedHint).toBe('function');
+
+		// While peeking (no FAB):
+		await r.rerender(props({ peeking: true }));
+		await settle();
+		expect(fabEl(r.container)).toBeNull();
+		capturedHint();
+		flushSync();
+		expect(showSpy).not.toHaveBeenCalled();
+
+		// Stop peeking, open Chat (no FAB):
+		await r.rerender(props({ peeking: false }));
+		await settle();
+		setEnv({ chatOpen: true });
+		await settle();
+		expect(fabEl(r.container)).toBeNull();
+		capturedHint();
+		flushSync();
+		expect(showSpy).not.toHaveBeenCalled();
+	});
+
+	it('with the body unlocked the Editor gets no onReadonlyTapHint', async () => {
+		setEnv({ pref: true, coarse: true });
+		const showSpy = vi.spyOn(toastStore, 'show');
+		const r = await mountItem();
+		const first = lastCollab();
+		const capturedHint = first.onReadonlyTapHint as () => void;
+		expect(typeof capturedHint).toBe('function');
+
+		await fireEvent.click(editBtn(r.container)!);
+		await settle();
+		expect(first.editable).toBe(true);
+		expect(first.onReadonlyTapHint).toBeUndefined();
+
+		capturedHint();
+		flushSync();
+		expect(showSpy).not.toHaveBeenCalled();
 	});
 });
 

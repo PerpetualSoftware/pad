@@ -7,10 +7,15 @@ import {
 	EDIT_CARET_INSET_PX,
 	DOUBLE_TAP_MS,
 	DOUBLE_TAP_PX,
+	HINT_TAPS,
+	HINT_WINDOW_MS,
+	INITIAL_READONLY_TAP,
+	planReadonlyTap,
 	planReadonlyLinkTap,
 	type BodyEditFabInput,
 	type ReadonlyLinkTapContext,
 	type ReadonlyLinkTapPlan,
+	type ReadonlyTapState,
 } from './touchEditMode';
 
 // TASK-4988: the item body is read-only on a coarse-pointer device when the
@@ -129,6 +134,111 @@ describe('isDoubleTap', () => {
 
 	it('returns false for a negative time interval', () => {
 		expect(isDoubleTap(p0, { t: 999, x: 100, y: 200 })).toBe(false);
+	});
+});
+
+describe('planReadonlyTap', () => {
+	const at = (t: number, x = 100, y = 200) => ({ t, x, y });
+
+	it('empty body: a single tap returns edit and resets state', () => {
+		const res = planReadonlyTap(INITIAL_READONLY_TAP, at(1000), { empty: true });
+		expect(res).toEqual({ action: 'edit', state: INITIAL_READONLY_TAP });
+	});
+
+	it('non-empty body: a double tap returns edit and resets state', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(1000), { empty: false });
+		expect(r1.action).toBe('none');
+		const r2 = planReadonlyTap(r1.state, at(1100), { empty: false });
+		expect(r2).toEqual({ action: 'edit', state: INITIAL_READONLY_TAP });
+	});
+
+	it('three spaced single taps within 1500 ms return hint on the third and none before', () => {
+		expect(HINT_TAPS).toBe(3);
+		expect(HINT_WINDOW_MS).toBe(1500);
+
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		expect(r1.action).toBe('none');
+		const r2 = planReadonlyTap(r1.state, at(500), { empty: false });
+		expect(r2.action).toBe('none');
+		const r3 = planReadonlyTap(r2.state, at(1000), { empty: false });
+		expect(r3).toEqual({ action: 'hint', state: { last: at(1000), singles: [] } });
+	});
+
+	it('third single tap at exactly 1500 ms after the first returns hint', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		const r2 = planReadonlyTap(r1.state, at(750), { empty: false });
+		const r3 = planReadonlyTap(r2.state, at(1500), { empty: false });
+		expect(r3).toEqual({ action: 'hint', state: { last: at(1500), singles: [] } });
+	});
+
+	it('third single tap at 1501 ms after the first returns none', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		const r2 = planReadonlyTap(r1.state, at(750), { empty: false });
+		const r3 = planReadonlyTap(r2.state, at(1501), { empty: false });
+		expect(r3.action).toBe('none');
+		expect(r3.state.singles).toEqual([750, 1501]);
+	});
+
+	it('after a hint, a fourth tap alone returns none and three more trigger hint again', () => {
+		let state = INITIAL_READONLY_TAP;
+		for (const t of [0, 500, 1000]) {
+			const res = planReadonlyTap(state, at(t), { empty: false });
+			state = res.state;
+			if (t === 1000) expect(res.action).toBe('hint');
+		}
+		// Fourth tap starts a fresh count.
+		const r4 = planReadonlyTap(state, at(1500), { empty: false });
+		expect(r4.action).toBe('none');
+		const r5 = planReadonlyTap(r4.state, at(2000), { empty: false });
+		expect(r5.action).toBe('none');
+		const r6 = planReadonlyTap(r5.state, at(2500), { empty: false });
+		expect(r6).toEqual({ action: 'hint', state: { last: at(2500), singles: [] } });
+	});
+
+	it('the tap that raises the hint can still start a double tap', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		const r2 = planReadonlyTap(r1.state, at(600), { empty: false });
+		const r3 = planReadonlyTap(r2.state, at(1200), { empty: false });
+		expect(r3.action).toBe('hint');
+		const r4 = planReadonlyTap(r3.state, at(1300), { empty: false });
+		expect(r4).toEqual({ action: 'edit', state: INITIAL_READONLY_TAP });
+	});
+
+	it('a double tap in the middle resets the single-tap count', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		const r2 = planReadonlyTap(r1.state, at(500), { empty: false });
+		// Double tap completes with the tap at 500.
+		const r3 = planReadonlyTap(r2.state, at(600), { empty: false });
+		expect(r3).toEqual({ action: 'edit', state: INITIAL_READONLY_TAP });
+		// Next single tap starts from 1, not 3.
+		const r4 = planReadonlyTap(r3.state, at(1100), { empty: false });
+		expect(r4.action).toBe('none');
+		expect(r4.state.singles).toEqual([1100]);
+	});
+
+	it('sliding window drops taps older than 1500 ms and keeps newer ones', () => {
+		const r1 = planReadonlyTap(INITIAL_READONLY_TAP, at(0), { empty: false });
+		expect(r1.action).toBe('none');
+		const r2 = planReadonlyTap(r1.state, at(1000), { empty: false });
+		expect(r2.action).toBe('none');
+		// 1600 - 0 > 1500 drops 0, leaving [1000, 1600].
+		const r3 = planReadonlyTap(r2.state, at(1600), { empty: false });
+		expect(r3.action).toBe('none');
+		expect(r3.state.singles).toEqual([1000, 1600]);
+		// 2400 - 1000 = 1400 <= 1500 keeps [1000, 1600, 2400] -> hint.
+		const r4 = planReadonlyTap(r3.state, at(2400), { empty: false });
+		expect(r4).toEqual({ action: 'hint', state: { last: at(2400), singles: [] } });
+	});
+
+	it('does not mutate the input state', () => {
+		const input: ReadonlyTapState = { last: at(0), singles: [0] };
+		Object.freeze(input);
+		Object.freeze(input.singles);
+		const res = planReadonlyTap(input, at(500), { empty: false });
+		expect(res.action).toBe('none');
+		expect(input.last).toEqual(at(0));
+		expect(input.singles).toEqual([0]);
+		expect(res.state.singles).toEqual([0, 500]);
 	});
 });
 

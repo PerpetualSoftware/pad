@@ -2,12 +2,14 @@
 // factored out of `ItemDetail.svelte` so they are unit-testable without
 // mounting it.
 //
-// Four questions live here:
+// Five questions live here:
 //
 //  1. Is the item body held read-only right now? (`computeBodyReadMode`)
 //  2. Is the floating Edit/Done button shown? (`showBodyEditFab`)
 //  3. Do two taps complete a double-tap? (`isDoubleTap`)
-//  4. A finger tapped a link in a read-only body: what, if anything, opens?
+//  4. What does a non-link tap in a read-only body do — edit, hint, or wait?
+//     (`planReadonlyTap`)
+//  5. A finger tapped a link in a read-only body: what, if anything, opens?
 //     (`planReadonlyLinkTap`)
 //
 // The last is a security surface: the href is author-controlled markdown. It
@@ -120,6 +122,55 @@ export function isDoubleTap(prev: TapPoint | null, next: TapPoint): boolean {
 	const dx = next.x - prev.x;
 	const dy = next.y - prev.y;
 	return dx * dx + dy * dy <= DOUBLE_TAP_PX * DOUBLE_TAP_PX;
+}
+
+export const HINT_TAPS = 3;
+export const HINT_WINDOW_MS = 1500;
+
+export interface ReadonlyTapState {
+	/** Previous uncompleted single tap, used to recognize a double-tap. */
+	last: TapPoint | null;
+	/** Timestamps of uncompleted single taps within the hint sliding window. */
+	singles: number[];
+}
+
+export const INITIAL_READONLY_TAP: ReadonlyTapState = { last: null, singles: [] };
+
+export type ReadonlyTapAction = 'edit' | 'hint' | 'none';
+
+/**
+ * Decide what a non-link tap on a read-only body does, returning the action and
+ * the next tap state without mutating the input state:
+ *
+ *  - An empty body unlocks on a single tap (`edit`) and resets the state.
+ *  - A tap that completes a double-tap with `state.last` unlocks (`edit`) and
+ *    resets the state.
+ *  - Otherwise the tap is recorded in a sliding window of `HINT_WINDOW_MS`
+ *    (inclusive); once `HINT_TAPS` uncompleted single taps land in the window,
+ *    return `hint` and restart the count, keeping this tap as `last` so the
+ *    next tap can still complete a double-tap.
+ */
+export function planReadonlyTap(
+	state: ReadonlyTapState,
+	next: TapPoint,
+	opts: { empty: boolean }
+): { action: ReadonlyTapAction; state: ReadonlyTapState } {
+	if (opts.empty) {
+		return { action: 'edit', state: { last: null, singles: [] } };
+	}
+	if (isDoubleTap(state.last, next)) {
+		return { action: 'edit', state: { last: null, singles: [] } };
+	}
+	const singles = [...state.singles, next.t].filter((s) => {
+		const dt = next.t - s;
+		return dt >= 0 && dt <= HINT_WINDOW_MS;
+	});
+	if (singles.length >= HINT_TAPS) {
+		// The count starts over, but this tap stays the previous one: a user who
+		// reacts by double-tapping completes the double tap with their next tap.
+		return { action: 'hint', state: { last: next, singles: [] } };
+	}
+	return { action: 'none', state: { last: next, singles } };
 }
 
 /**
