@@ -741,10 +741,6 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 // var so tests can shrink it without waiting a real minute.
 var sseMembershipRevalInterval = 60 * time.Second
 
-// sseVisibility is the per-connection event-filter state. All four
-// fields are rebuilt atomically on each revalidation tick so that
-// permission-tightening changes take effect for the very next event
-// without tearing down and rebuilding the stream.
 // sseWireEvent returns the copy of e written to one subscriber: it tells the
 // subscriber whether they performed the action and strips the actor's id.
 func sseWireEvent(sseUserID string, e events.Event) events.Event {
@@ -753,6 +749,10 @@ func sseWireEvent(sseUserID string, e events.Event) events.Event {
 	return e
 }
 
+// sseVisibility is the per-connection event-filter state. All four
+// fields are rebuilt atomically on each revalidation tick so that
+// permission-tightening changes take effect for the very next event
+// without tearing down and rebuilding the stream.
 // sseEventVisibleFor decides whether a single event should be delivered
 // to a subscriber with the given visibility snapshot. Extracted from the
 // per-connection closure so the rule matrix is unit-testable in
