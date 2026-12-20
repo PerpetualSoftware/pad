@@ -24,6 +24,7 @@ const APP_NAME = 'Pad';
 let workspace = $state<string | undefined>(undefined);
 let sectionValue = $state<string | undefined>(undefined);
 let itemValue = $state<string | undefined>(undefined);
+let unreadCount = $state(0);
 
 // The pathname each part was set FOR (TASK-2245). `section` and `item` belong
 // to a route; `workspace` does not, and is deliberately unstamped.
@@ -63,9 +64,10 @@ const title = $derived.by(() => {
 	const item = itemPath === here ? itemValue : undefined;
 	const section = sectionPath === here ? sectionValue : undefined;
 	if (item) {
+		const prefix = unreadCount > 0 ? `(${unreadCount > 99 ? '99+' : unreadCount}) ` : '';
 		return workspace
-			? `${item}${SEP}${workspace}${SEP}${APP_NAME}`
-			: `${item}${SEP}${APP_NAME}`;
+			? `${prefix}${item}${SEP}${workspace}${SEP}${APP_NAME}`
+			: `${prefix}${item}${SEP}${APP_NAME}`;
 	}
 	if (section) {
 		return workspace
@@ -94,6 +96,13 @@ export const titleStore = {
 	get section() { return sectionPath === currentPath() ? sectionValue : undefined; },
 	/** Current item ref (for debugging/inspection), route-scoped. */
 	get item() { return itemPath === currentPath() ? itemValue : undefined; },
+	/** Unread activity count shown as a tab-title prefix on item pages. */
+	get unreadCount() { return unreadCount; },
+
+	/** Set the unread activity count displayed on item titles (non-positive resets to 0). */
+	setUnreadCount(n: number) {
+		unreadCount = n > 0 ? Math.floor(n) : 0;
+	},
 
 	/**
 	 * Merge the provided keys into title state.
@@ -127,6 +136,7 @@ export const titleStore = {
 		itemValue = undefined;
 		sectionPath = undefined;
 		itemPath = undefined;
+		unreadCount = 0;
 	},
 };
 

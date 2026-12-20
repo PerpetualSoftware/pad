@@ -742,9 +742,9 @@ describe('continuations started under the previous identity do not commit', () =
 
 describe('the SSE callback refuses a continuation that spans an identity change', () => {
 	function sse() {
-		const cb = sseCallbacks.at(-1);
-		if (!cb) throw new Error('no SSE subscription');
-		return cb;
+		if (sseCallbacks.length === 0) throw new Error('no SSE subscription');
+		const snapshot = [...sseCallbacks];
+		return (event: unknown) => Promise.all(snapshot.map((cb) => cb(event)));
 	}
 
 	/**
