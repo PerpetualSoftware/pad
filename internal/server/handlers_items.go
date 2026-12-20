@@ -612,7 +612,7 @@ func (s *Server) handleListCollectionItems(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if coll == nil {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 
@@ -623,7 +623,7 @@ func (s *Server) handleListCollectionItems(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if !isCollectionVisible(coll.ID, visibleIDs) {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 
@@ -733,7 +733,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if coll == nil {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 
@@ -749,7 +749,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isCollectionVisible(coll.ID, visibleIDs) {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 
@@ -1335,10 +1335,16 @@ func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if item == nil {
-		writeError(w, http.StatusNotFound, "not_found", "Item not found")
+		s.writeItemNotFound(w, r, workspaceID, itemSlug)
 		return
 	}
-	if !s.requireItemVisible(w, r, workspaceID, item) {
+	visible, err := s.itemVisibleForRequest(r, workspaceID, item)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if !visible {
+		s.writeItemNotFound(w, r, workspaceID, itemSlug)
 		return
 	}
 
