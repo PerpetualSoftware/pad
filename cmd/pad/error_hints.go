@@ -76,8 +76,7 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 
 	root := newRootCmd()
 	root.SetArgs(args)
-	root.SetOut(stdout)
-	root.SetErr(stderr)
+	setRootStreams(root, stdout, stderr)
 
 	cmd, err := root.ExecuteC()
 	if err != nil {
@@ -86,6 +85,19 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// setRootStreams points cobra at stdout and stderr, but leaves its defaults
+// alone for the real process streams: with no writer set, OutOrStderr()
+// prints to stderr, and setting os.Stdout would move those lines onto
+// stdout, where scripts read results.
+func setRootStreams(root *cobra.Command, stdout, stderr io.Writer) {
+	if stdout != io.Writer(os.Stdout) {
+		root.SetOut(stdout)
+	}
+	if stderr != io.Writer(os.Stderr) {
+		root.SetErr(stderr)
+	}
 }
 
 // writeHintLine prints a single trailing `Hint: <text>` line when hints are
@@ -122,14 +134,34 @@ func resolveHint(cmd *cobra.Command, err error) string {
 	return ""
 }
 
-// isDestructiveCommandName reports commands that recovery hints must never suggest.
+// isDestructiveCommandName reports commands that recovery hints must never
+// suggest: anything that deletes, removes, overwrites, revokes, resets,
+// undoes a relationship or otherwise discards state. The "un" prefix covers
+// unlink, unblock, unremind, uninstall and their kin.
 func isDestructiveCommandName(name string) bool {
-	switch strings.ToLower(name) {
-	case "delete", "rm", "move", "mv", "bulk-update", "restore", "purge":
+	lower := strings.ToLower(name)
+	switch lower {
+	case "delete", "rm", "remove", "prune", "purge", "move", "mv", "bulk-update", "restore",
+		"reset", "reset-password", "revoke", "redact", "rotate", "migrate-to-pg", "set-aside",
+		"clear", "disable", "disarm", "stop", "decline", "dismiss", "waive", "logout",
+		"release-cloud", "repair-nul":
 		return true
 	}
+	if strings.HasPrefix(lower, "un") {
+		return true
+	}
+	return strings.HasSuffix(lower, "-delete") || strings.HasSuffix(lower, "-purge") || strings.HasSuffix(lower, "-remove")
+}
+
+// isDestructiveFlagName reports flags a nearest-flag hint must never suggest:
+// ones that force, overwrite, clear or remove, or skip a safety check.
+func isDestructiveFlagName(name string) bool {
 	lower := strings.ToLower(name)
-	return strings.HasSuffix(lower, "-delete") || strings.HasSuffix(lower, "-purge")
+	switch lower {
+	case "force", "replace", "yes", "overwrite-pending-edits", "allow-dirty", "allow-draft":
+		return true
+	}
+	return strings.HasPrefix(lower, "clear-") || strings.HasPrefix(lower, "remove-") || strings.HasPrefix(lower, "delete")
 }
 
 // subcommandHint suggests up to three non-hidden, non-destructive subcommands
@@ -269,7 +301,7 @@ func flagHint(cmd *cobra.Command, name string) string {
 	seen := make(map[string]struct{})
 	addFlags := func(fs *pflag.FlagSet) {
 		fs.VisitAll(func(f *pflag.Flag) {
-			if f.Hidden {
+			if f.Hidden || isDestructiveFlagName(f.Name) {
 				return
 			}
 			if _, dup := seen[f.Name]; dup {

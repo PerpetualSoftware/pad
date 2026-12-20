@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
 )
@@ -540,4 +544,99 @@ func TestWorkspaceGuessHint(t *testing.T) {
 			t.Errorf("last line = %q, want %q", got, "Hint: server hint wins")
 		}
 	})
+}
+
+// suggestedNames pulls the command or flag names out of a "did you mean"
+// hint, e.g. "did you mean: pad remind child list?" or "did you mean --a, --b?".
+func suggestedNames(hint string) []string {
+	hint = strings.TrimSuffix(strings.TrimSpace(hint), "?")
+	hint = strings.TrimPrefix(hint, "did you mean:")
+	hint = strings.TrimPrefix(hint, "did you mean")
+	var out []string
+	for _, part := range strings.Split(hint, ",") {
+		fields := strings.Fields(part)
+		if len(fields) == 0 {
+			continue
+		}
+		out = append(out, strings.TrimPrefix(fields[len(fields)-1], "--"))
+	}
+	return out
+}
+
+func walkVisibleCommands(c *cobra.Command, fn func(*cobra.Command)) {
+	for _, sub := range c.Commands() {
+		if sub.Hidden {
+			continue
+		}
+		fn(sub)
+		walkVisibleCommands(sub, fn)
+	}
+}
+
+func TestSubcommandHintNeverSuggestsDestructive(t *testing.T) {
+	root := newRootCmd()
+	checked := 0
+	walkVisibleCommands(root, func(c *cobra.Command) {
+		name := c.Name()
+		if !isDestructiveCommandName(name) || len(name) < 3 || !c.HasParent() {
+			return
+		}
+		input := name[:len(name)-1]
+		hint := subcommandHint(c.Parent(), input)
+		for _, s := range suggestedNames(hint) {
+			if isDestructiveCommandName(s) {
+				t.Errorf("%s %q: hint %q suggests destructive %q", c.Parent().CommandPath(), input, hint, s)
+			}
+		}
+		checked++
+	})
+	if checked == 0 {
+		t.Fatal("no destructive commands found in the tree; the census checked nothing")
+	}
+
+	remind, _, err := root.Find([]string{"remind", "child"})
+	if err != nil {
+		t.Fatalf("find pad remind child: %v", err)
+	}
+	if hint := subcommandHint(remind, "remov"); strings.Contains(hint, "remove") {
+		t.Errorf("pad remind child remov: hint %q suggests remove", hint)
+	}
+}
+
+func TestFlagHintNeverSuggestsDestructive(t *testing.T) {
+	root := newRootCmd()
+	checked := 0
+	walkVisibleCommands(root, func(c *cobra.Command) {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if f.Hidden || !isDestructiveFlagName(f.Name) || len(f.Name) < 3 {
+				return
+			}
+			input := f.Name[:len(f.Name)-1]
+			hint := flagHint(c, input)
+			for _, s := range suggestedNames(hint) {
+				if isDestructiveFlagName(s) {
+					t.Errorf("%s --%s: hint %q suggests destructive --%s", c.CommandPath(), input, hint, s)
+				}
+			}
+			checked++
+		})
+	})
+	if checked == 0 {
+		t.Fatal("no destructive flags found in the tree; the census checked nothing")
+	}
+}
+
+func TestSetRootStreamsLeavesProcessStreamsToCobra(t *testing.T) {
+	root := newRootCmd()
+	setRootStreams(root, os.Stdout, os.Stderr)
+	if root.OutOrStderr() != io.Writer(os.Stderr) {
+		t.Errorf("OutOrStderr() moved off stderr when runRoot got the process streams")
+	}
+
+	var out, errOut bytes.Buffer
+	root = newRootCmd()
+	setRootStreams(root, &out, &errOut)
+	if root.OutOrStdout() != io.Writer(&out) || root.ErrOrStderr() != io.Writer(&errOut) {
+		t.Errorf("custom writers were not applied")
+	}
 }
