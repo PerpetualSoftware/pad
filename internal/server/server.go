@@ -528,6 +528,12 @@ type Server struct {
 	supportUseRecordFault atomic.Pointer[func() error]
 	supportViewFault      atomic.Pointer[func() error]
 	sessionLivenessFault  atomic.Pointer[func() error]
+	// sseRevalReadHook exists only so tests can commit a write inside the
+	// SSE revalidation tick's read window.
+	sseRevalReadHook atomic.Pointer[func(stage string)]
+	// sseRevalSnapshotFault, when set by a test, makes the SSE revalidation
+	// tick's read snapshot fail to open.
+	sseRevalSnapshotFault atomic.Pointer[func() error]
 
 	// decisionTick holds the typed-decision runner and its evaluation loop
 	// (TASK-3117). Same shape as reminderTick; started via StartDecisionTick
@@ -3698,12 +3704,18 @@ func (s *Server) getWorkspace(w http.ResponseWriter, r *http.Request) (*models.W
 // when it answers zero WITHOUT an error: a count that cannot be read is not
 // an empty instance.
 func (s *Server) userCount() (int, error) {
+	return s.userCountQ(s.store.Q())
+}
+
+// userCountQ is userCount on a caller-supplied executor, for a check that
+// runs inside a read snapshot and must not take a second pool connection.
+func (s *Server) userCountQ(q store.Queryer) (int, error) {
 	if s.userCountFault != nil {
 		if err := s.userCountFault(); err != nil {
 			return 0, err
 		}
 	}
-	return s.store.UserCount()
+	return s.store.UserCountQ(q)
 }
 
 // visibleCollectionIDs returns the set of collection IDs the current user can

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -433,5 +434,79 @@ func TestSupportAccess_SSEEvent(t *testing.T) {
 				}
 			})
 		}
+	})
+
+	runWindowTest := func(t *testing.T, targetStage string) {
+		if err := srv.store.AddWorkspaceMember(ws.ID, admin.ID, "editor"); err != nil {
+			t.Fatalf("add admin member: %v", err)
+		}
+		t.Cleanup(func() {
+			srv.sseRevalReadHook.Store(nil)
+			_ = srv.store.RemoveWorkspaceMember(ws.ID, admin.ID)
+		})
+		if err := srv.store.SetMemberCollectionAccess(ws.ID, admin.ID, "specific", []string{collVisible.ID}); err != nil {
+			t.Fatalf("restrict admin collection access: %v", err)
+		}
+
+		resp, frames, cancel := openSSE(t, adminCookie, "")
+		defer func() {
+			cancel()
+			resp.Body.Close()
+		}()
+
+		first := nextSSEFrame(t, frames, "member connect")
+		if first.Event != "connected" {
+			t.Fatalf("member connect got %q, want connected", first.Event)
+		}
+
+		var fired atomic.Bool
+		hook := func(stage string) {
+			if stage != targetStage {
+				return
+			}
+			if !fired.CompareAndSwap(false, true) {
+				return
+			}
+			if err := srv.store.RemoveWorkspaceMember(ws.ID, admin.ID); err != nil {
+				t.Errorf("remove admin member at %s: %v", stage, err)
+			}
+		}
+		srv.sseRevalReadHook.Store(&hook)
+
+		for {
+			f := nextSSEFrame(t, frames, "post-hook transition")
+			if f.Event == "unauthorized" {
+				t.Fatalf("unexpected unauthorized frame: %s", f.Data)
+			}
+			if f.Event == "support_view" || f.Event == "sync_required" {
+				assertSupportViewFrame(t, f, wantExpiry, "post-hook support_view")
+				break
+			}
+		}
+
+		for {
+			f := nextSSEFrame(t, frames, "post-hook sync_required")
+			if f.Event == "unauthorized" {
+				t.Fatalf("unexpected unauthorized frame: %s", f.Data)
+			}
+			if f.Event == "support_view" {
+				t.Fatalf("unexpected duplicate support_view before sync_required")
+			}
+			if f.Event == "sync_required" {
+				break
+			}
+		}
+
+		if !fired.Load() {
+			t.Fatalf("expected hook stage %q to fire", targetStage)
+		}
+	}
+
+	t.Run("admin removed inside the tick read window (after access check) gets support_view before any sync_required", func(t *testing.T) {
+		runWindowTest(t, "after_access_check")
+	})
+
+	t.Run("admin removed inside the tick read window (after support view read) gets support_view before any sync_required", func(t *testing.T) {
+		runWindowTest(t, "after_support_view_read")
 	})
 }
