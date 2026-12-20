@@ -14,10 +14,12 @@
 	previously a full-screen common/BottomSheet that covered the nav and
 	stacked on top of an open Search/Workspace/You surface (BUG-1765).
 
-	Accepts an optional `preselectSlug` prop: on each closed-to-open transition,
-	selects that collection if it is in the editable list (otherwise falls back
-	to tasks or the first collection), without overriding subsequent user changes
-	while the sheet stays open.
+	Accepts an optional `preselect` prop (`{ workspace, collection }`): on each
+	closed-to-open transition, sets the target workspace when not bound to a
+	route workspace and selects that collection once its editable list is loaded
+	(ignoring preselect if `wsSlug` is bound to a different workspace, and
+	falling back to tasks or the first collection when absent), without
+	overriding subsequent user changes while the sheet stays open.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -47,13 +49,13 @@
 		onclose,
 		wsSlug,
 		wsPrefix,
-		preselectSlug = null
+		preselect = null
 	}: {
 		open: boolean;
 		onclose: () => void;
 		wsSlug: string | undefined;
 		wsPrefix: string;
-		preselectSlug?: string | null;
+		preselect?: { workspace: string; collection: string } | null;
 	} = $props();
 
 	// Agent/system collections (conventions, playbooks) are structured forms,
@@ -71,6 +73,26 @@
 	// '' when no link can be built (BUG-4802): the capture is confirmed without one.
 	const targetPrefix = $derived(wsSlug ? wsPrefix : selectedWorkspace ? (workspaceHomePath(selectedWorkspace) ?? '') : '');
 	const collections = $derived((wsSlug ? collectionStore.collections : targetCollections).filter(c => !isAgentCollection(c) && (wsSlug ? workspaceStore.canEditCollection(c.id) : canEditCollection(targetMembership, c.id))));
+
+	// Apply a workspace preselect on the closed-to-open edge before the
+	// target-loading effect runs, so off-route opens load the preselected
+	// workspace rather than a stale dropdown pick. Plain let edge tracker so
+	// writing chosenWorkspace never self-invalidates.
+	let wasOpenForWorkspace = false;
+	$effect(() => {
+		if (!open) {
+			wasOpenForWorkspace = false;
+			return;
+		}
+		if (!wasOpenForWorkspace) {
+			wasOpenForWorkspace = true;
+			const pre = untrack(() => preselect);
+			if (!untrack(() => wsSlug) && pre) {
+				chosenWorkspace = pre.workspace;
+			}
+		}
+	});
+
 	let request = 0;
 	async function loadTarget(slug: string) {
 		const ticket = ++request;
@@ -99,7 +121,8 @@
 
 	// Track the closed-to-open edge with plain lets (not $state) so writing
 	// selectedSlug never re-triggers this effect. On each open, select
-	// preselectSlug when present in collections, else tasks (or the first).
+	// preselect.collection once the matching workspace's collections are ready
+	// (ignoring preselect when targetSlug differs), else tasks (or the first).
 	// While open, user changes stick; only a stale slug re-defaults (e.g.
 	// the workspace changed since last open) so submit() never silently no-ops
 	// (PLAN-1694).
@@ -115,12 +138,15 @@
 			wasOpen = true;
 			needsInitialSelection = true;
 		}
+		if (!wsSlug && loadingWorkspace) return;
 		if (!collections.length) return;
 		const fallback = (collections.find((c) => c.slug === 'tasks') ?? collections[0]).slug;
 		if (needsInitialSelection) {
 			needsInitialSelection = false;
-			const pre = untrack(() => preselectSlug);
-			selectedSlug = pre && collections.some((c) => c.slug === pre) ? pre : fallback;
+			const pre = untrack(() => preselect);
+			const slug = untrack(() => targetSlug);
+			const match = pre && pre.workspace === slug && collections.some((c) => c.slug === pre.collection);
+			selectedSlug = match ? pre.collection : fallback;
 			return;
 		}
 		const selected = untrack(() => selectedSlug);

@@ -30,18 +30,58 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {},
 	},
 }));
-vi.mock('$lib/api/client', () => ({
-	api: {
-		needs: { list: vi.fn(async () => ({ rows: [], total: 0, hidden: 0, workspaces: [] })) },
-		getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] })),
+const otherWorkspaceCollections = vi.hoisted(() => [
+	{
+		id: 'c-other-tasks',
+		workspace_id: 'ws-2',
+		slug: 'tasks',
+		name: 'Tasks',
+		icon: '✅',
+		description: '',
+		prefix: 'TASK',
+		schema: '{"fields":[]}',
+		settings: '{}',
+		sort_order: 0,
+		is_default: true,
+		is_system: false,
+		created_at: '2026-01-01T00:00:00Z',
+		updated_at: '2026-01-01T00:00:00Z',
 	},
-	isPlanLimitError: () => false,
-}));
+]);
+
+vi.mock('$lib/api/client', async () => {
+	const { defaultWorkspaceSheetCollections } = await import('./workspaceSheet.fixture.svelte');
+	return {
+		api: {
+			needs: { list: vi.fn(async () => ({ rows: [], total: 0, hidden: 0, workspaces: [] })) },
+			getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] })),
+			workspaces: { me: vi.fn(async () => ({ role: 'owner' })) },
+			collections: {
+				list: vi.fn(async (slug: string) =>
+					slug === 'ws' ? defaultWorkspaceSheetCollections() : otherWorkspaceCollections
+				),
+			},
+			items: {
+				create: vi.fn(async (_ws: string, _coll: string, body: { title: string }) => ({
+					id: 'i1',
+					slug: 's1',
+					title: body.title,
+					collection_prefix: 'IDEA',
+					item_number: 1,
+				})),
+			},
+		},
+		isPlanLimitError: () => false,
+	};
+});
 vi.mock('$app/state', async () => await import('./youNavPage.fixture.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
 	workspaceStore: {
-		workspaces: [{ id: 'ws-1', slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false }],
+		workspaces: [
+			{ id: 'ws-1', slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false },
+			{ id: 'ws-2', slug: 'other', owner_username: 'u', name: 'Other', is_guest: false },
+		],
 		current: { id: 'ws-1', slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false },
 		currentMembership: null,
 		canEditCollection: () => true,
@@ -67,6 +107,8 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 
 import BottomNav from './BottomNav.svelte';
 import { page } from '$app/state';
+import { api } from '$lib/api/client';
+import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
 import { phoneNav } from './phoneNav.svelte';
 import { resetWorkspaceSheetCollections } from './workspaceSheet.fixture.svelte';
 
@@ -80,6 +122,7 @@ async function flushFrames() {
 beforeEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+	lastWorkspace.clear();
 	resetWorkspaceSheetCollections();
 	phoneNav.sheet = null;
 	page.url = new URL('http://localhost/u/ws/tasks');
@@ -136,5 +179,57 @@ describe('BottomNav Workspace quick capture handoff', () => {
 		expect(screen.getByRole('dialog', { name: 'Quick capture' })).toBeTruthy();
 		const reopenedSelect = screen.getByRole('combobox', { name: 'Collection' }) as HTMLSelectElement;
 		expect(reopenedSelect.value).toBe('tasks');
+	});
+
+	it('on route /, tapping New Idea in WorkspaceSheet targets the current workspace even after choosing another workspace in Quick capture', async () => {
+		page.url = new URL('http://localhost/');
+		page.params = {};
+
+		render(BottomNav);
+		await tick();
+
+		// Open Quick capture via center "+" and switch its workspace dropdown to "other".
+		await fireEvent.click(screen.getByRole('button', { name: 'Quick capture' }));
+		flushSync();
+		await flushFrames();
+
+		const wsSelect = screen.getByRole('combobox', { name: 'Workspace' }) as HTMLSelectElement;
+		await fireEvent.change(wsSelect, { target: { value: 'other' } });
+		flushSync();
+		await flushFrames();
+		expect(wsSelect.value).toBe('other');
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		flushSync();
+		await flushFrames();
+
+		// Open WorkspaceSheet (which lists workspaceStore.current = "ws") and tap "New Idea".
+		await fireEvent.click(screen.getByRole('button', { name: /Workspace/ }));
+		flushSync();
+		await flushFrames();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'New Idea' }));
+		flushSync();
+		await flushFrames();
+
+		expect(screen.queryByRole('dialog', { name: 'Workspace' })).toBeNull();
+		expect(screen.getByRole('dialog', { name: 'Quick capture' })).toBeTruthy();
+
+		const targetWsSelect = screen.getByRole('combobox', { name: 'Workspace' }) as HTMLSelectElement;
+		expect(targetWsSelect.value).toBe('ws');
+
+		const collSelect = screen.getByRole('combobox', { name: 'Collection' }) as HTMLSelectElement;
+		expect(collSelect.value).toBe('ideas');
+
+		await fireEvent.input(screen.getByRole('textbox', { name: 'New item title' }), {
+			target: { value: 'Off-route idea' },
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		flushSync();
+		await flushFrames();
+
+		expect(api.items.create).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(api.items.create).mock.calls[0][0]).toBe('ws');
+		expect(vi.mocked(api.items.create).mock.calls[0][1]).toBe('ideas');
 	});
 });

@@ -5,7 +5,7 @@
 	with a Switch button (WorkspaceSwitcher in card mode, TASK-4546), then a
 	Navigate tile grid (Dashboard/Activity/Insights/Roles/Starred/Tags/Settings)
 	and the Collections list with item counts and per-collection "+" quick
-	capture for editable regular collections.
+	capture into the current workspace for editable regular collections.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
@@ -28,7 +28,7 @@
 	}: {
 		open: boolean;
 		onclose: () => void;
-		oncapture?: (slug: string) => void;
+		oncapture?: (workspaceSlug: string, collectionSlug: string) => void;
 	} = $props();
 
 	// '' when no link can be built (BUG-4802): no tiles or collections render then.
@@ -106,13 +106,14 @@
 								<span class="coll-count">{coll.active_item_count}</span>
 							{/if}
 						</button>
-						{#if oncapture && workspaceStore.canEditCollection(coll.id)}
+						{#if oncapture && workspaceStore.current && workspaceStore.canEditCollection(coll.id)}
+							{@const currentWorkspaceSlug = workspaceStore.current.slug}
 							<button
 								class="coll-add"
 								type="button"
 								title="New {singular}"
 								aria-label="New {singular}"
-								onclick={() => oncapture(coll.slug)}
+								onclick={() => oncapture(currentWorkspaceSlug, coll.slug)}
 							>+</button>
 						{/if}
 					</div>

@@ -7,9 +7,9 @@
 	    You pages (/, /needs, /agenda).
 	  - Workspace opens WorkspaceSheet (current workspace + Switch, Navigate,
 	    Collections) for the current or last workspace; tapping a collection's
-	    "+" closes the sheet and opens QuickCaptureSheet preselected to that
-	    collection. With no workspace it goes to Home, which also offers
-	    workspace creation.
+	    "+" closes the sheet and opens QuickCaptureSheet targeting that
+	    workspace and collection. With no workspace it goes to Home, which also
+	    offers workspace creation.
 	  - ＋ opens QuickCaptureSheet (BUG-1765) with no preselected collection so
 	    the default applies; outside a workspace it captures into the last
 	    workspace.
@@ -56,7 +56,7 @@
 	let workspaceOpen = $derived(phoneNav.sheet === 'workspace');
 	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
 	let captureOpen = $derived(!supportView && phoneNav.sheet === 'capture');
-	let captureSlug = $state<string | null>(null);
+	let capturePreselect = $state<{ workspace: string; collection: string } | null>(null);
 	let homeActive = $derived(['/', '/needs', '/agenda'].includes(page.url.pathname));
 
 	// "Workspace" owns all in-workspace navigation, Activity included, so light it
@@ -96,13 +96,13 @@
 		afterChat(() => {
 			const next = !captureOpen;
 			closeAllSurfaces();
-			captureSlug = null;
+			capturePreselect = null;
 			if (next) phoneNav.sheet = 'capture';
 		});
 	}
-	function captureInto(slug: string) {
+	function captureInto(workspaceSlug: string, collectionSlug: string) {
 		closeAllSurfaces();
-		captureSlug = slug;
+		capturePreselect = { workspace: workspaceSlug, collection: collectionSlug };
 		phoneNav.sheet = 'capture';
 	}
 
@@ -206,7 +206,7 @@
 		onclose={() => (phoneNav.sheet = null)}
 		wsSlug={inWorkspace ? wsSlug : undefined}
 		wsPrefix={inWorkspace ? wsPrefix : ''}
-		preselectSlug={captureSlug}
+		preselect={capturePreselect}
 	/>
 {/if}
 

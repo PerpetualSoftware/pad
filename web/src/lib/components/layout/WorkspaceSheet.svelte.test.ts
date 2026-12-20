@@ -6,7 +6,7 @@ import type { Collection } from '$lib/types';
 
 const h = vi.hoisted(() => ({
 	page: { url: new URL('http://localhost/u/ws/activity'), params: {} as Record<string, string> },
-	current: { slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false } as Record<string, unknown>,
+	current: { slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false } as Record<string, unknown> | null,
 	canEdit: (_id: string) => true
 }));
 vi.mock('$app/state', () => ({ page: h.page }));
@@ -153,15 +153,27 @@ describe('WorkspaceSheet collection counts and quick capture', () => {
 		expect(queryByRole('button', { name: 'New Convention' })).toBeNull();
 	});
 
-	it('clicking New Idea calls oncapture with ideas and does not navigate', async () => {
+	it('clicking New Idea calls oncapture with the current workspace slug and ideas and does not navigate', async () => {
 		const oncapture = vi.fn();
 		const { getByRole } = render(WorkspaceSheet, { open: true, onclose: vi.fn(), oncapture });
 		await tick();
 
 		await fireEvent.click(getByRole('button', { name: 'New Idea' }));
 		expect(oncapture).toHaveBeenCalledTimes(1);
-		expect(oncapture).toHaveBeenCalledWith('ideas');
+		expect(oncapture).toHaveBeenCalledWith('ws', 'ideas');
 		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('omits quick-add buttons when workspaceStore.current is null', async () => {
+		h.current = null;
+		const { queryByRole } = render(WorkspaceSheet, {
+			open: true,
+			onclose: vi.fn(),
+			oncapture: vi.fn()
+		});
+		await tick();
+
+		expect(queryByRole('button', { name: /^New / })).toBeNull();
 	});
 
 	it('omits the quick-add button when canEditCollection is false for a collection', async () => {
