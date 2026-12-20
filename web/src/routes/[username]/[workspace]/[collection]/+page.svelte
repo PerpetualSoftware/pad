@@ -12,6 +12,7 @@
 	import { api, PadApiError, isPlanLimitError, isConflictOrNotFound } from '$lib/api/client';
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
 	import type { BulkItemFailure, BulkItemsRequest, Collection, Item, PaneTarget, QuickAction, View, ViewConfig } from '$lib/types';
+	import type { ItemIndexRow } from '$lib/types';
 	import { parseSettings, parseFields, parseSchema, parseTags, getStatusOptions, itemUrlId, formatItemRef } from '$lib/types';
 	import { parseStoredSchema } from '$lib/types';
 	import { plansProgressToMap, fetchCollectionProgress } from '$lib/collections/progressMerge';
@@ -51,6 +52,16 @@
 	import { titleStore } from '$lib/stores/title.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { planLaneOrder, persistReorder } from '$lib/collections/reorderPlan';
+	import {
+		MoveHistory,
+		checkStep,
+		moveUndoChord,
+		snapshotField,
+		stepTargets,
+		undoKeyTargetAllowed,
+		type MoveRecord,
+		type MoveStepDir,
+	} from '$lib/collections/moveUndo';
 	import { sleep } from '$lib/utils/sleep';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
@@ -1042,6 +1053,7 @@
 		// route effect does — so on a same-route identity reload it stayed true
 		// and the NEW user's default view was never applied.
 		defaultViewApplied = false;
+		moveHistory.clear();
 	}
 
 	const stopIdentityReload = authStore.onIdentityChange(() => {
@@ -2353,40 +2365,25 @@
 	 * one prop serves both the drag and the chip — that needs a second callback
 	 * through those components rather than an argument here, and is BUG-3068.
 	 */
-	async function handleStatusChange(item: Item, newValue: string, fieldKey: string = groupField) {
-		if (!wsSlug) return;
+	// Single-move undo/redo state for this collection page. Plain values, NOT
+	// `$state`: nothing renders from them.
+	const moveHistory = new MoveHistory();
+	let pageAlive = true;
+	onDestroy(() => {
+		pageAlive = false;
+		moveHistory.clear();
+	});
+
+	async function commitFieldWrite(
+		ws: string,
+		item: Item | ItemIndexRow,
+		fieldKey: string,
+		value: unknown,
+		opts: { expectedSeq?: number } = {}
+	): Promise<Item | null> {
 		const epochAtEntry = captureIdentity();
-		// BUG-3049: patch ONLY the group field. This used to read the item's
-		// fields, set one key and send the whole blob back as a full replace,
-		// so a concurrent field edit landing between the read and the write was
-		// reverted. `fields_patch` merges per key under the row lock
-		// (internal/store/items.go::mergeFieldsPatch), so no other field is
-		// reachable by this write at all.
-		// BUG-3057: a lane key is a STRING projection of the value, and assigning
-		// it straight back sent a string to a field the schema says holds
-		// something else. The server REFUSES those writes (`"0"` into a number,
-		// `"c"` into a multi_select), so a legitimate drag between lanes simply
-		// failed on any board not grouped by a string-shaped field. Convert
-		// through the declared type; see `laneWriteValue` for the measured
-		// server behaviour behind each case.
-		const targetFieldDef = schema?.fields.find((f) => f.key === fieldKey);
-		const laneWrite = laneWriteValue(targetFieldDef, newValue);
-		if (!laneWrite.ok) {
-			// Thrown, not swallowed: BoardView unwinds its optimistic reorder on
-			// a rejection, which is the same contract the catch below relies on.
-			const label = targetFieldDef?.label || fieldKey;
-			const msg = laneWriteRefusalMessage(laneWrite.reason, label);
-			toastStore.show(msg, 'error');
-			throw new Error(msg);
-		}
-		const fieldsPatch = { [fieldKey]: laneWrite.value };
-		const ws = wsSlug;
+		const fieldsPatch = { [fieldKey]: value };
 		const parentRef = formatItemRef(item) ?? item.slug;
-		// A priority set from a card is not a move (TASK-2214).
-		const doneMessage =
-			fieldKey === 'priority' && fieldKey !== groupField
-				? `Priority: ${formatLabel(newValue)}`
-				: `Moved to ${formatLabel(newValue)}`;
 
 		// Record the scope epoch at each request's issue time (BUG-2098). The
 		// force-retry below can fire seconds later, after a user confirmation —
@@ -2397,7 +2394,11 @@
 		let epoch = localIndex.scopeEpochFor(ws);
 		const doUpdate = (force: boolean) => {
 			epoch = localIndex.scopeEpochFor(ws);
-			return api.items.update(ws, item.id, { fields_patch: fieldsPatch, ...(force ? { force: true } : {}) });
+			return api.items.update(ws, item.id, {
+				fields_patch: fieldsPatch,
+				...(opts.expectedSeq !== undefined ? { expected_seq: opts.expectedSeq } : {}),
+				...(force ? { force: true } : {}),
+			});
 		};
 
 		try {
@@ -2406,12 +2407,15 @@
 			// identity: `localIndex.upsert`'s own comment says its three
 			// refusals bump only on this tab's resync, so none of them moves
 			// when the user changes (BUG-3084).
-			if (!identityHeld(epochAtEntry)) return;
+			if (!identityHeld(epochAtEntry)) return null;
 			// Push the canonical post-update row into the local index;
 			// the `items` derived view re-renders automatically.
 			localIndex.upsert(ws, updated, epoch);
-			toastStore.show(doneMessage, 'success');
+			return updated;
 		} catch (e) {
+			if (opts.expectedSeq !== undefined && e instanceof PadApiError && e.code === 'update_conflict') {
+				throw e;
+			}
 			// BUG-1538 / TASK-1539: the server's open-children guard
 			// (IDEA-1494) returns a structured 409 when transitioning a
 			// parent to a terminal status while it still has open
@@ -2429,6 +2433,9 @@
 						identityHeld(epochAtEntry)
 					);
 				} catch (retryErr) {
+					if (opts.expectedSeq !== undefined && retryErr instanceof PadApiError && retryErr.code === 'update_conflict') {
+						throw retryErr;
+					}
 					// The retry-with-force itself failed (network /
 					// 500 / fresh validation error). Surface that
 					// distinctly from the original guard.
@@ -2445,12 +2452,11 @@
 					// The force-retry sits behind a USER CONFIRMATION, so its
 					// window is the widest on this page — seconds, not the
 					// round-trip (BUG-3084).
-					if (!identityHeld(epochAtEntry)) return;
+					if (!identityHeld(epochAtEntry)) return null;
 					localIndex.upsert(ws, forced, epoch);
-					toastStore.show(doneMessage, 'success');
-					return;
+					return forced;
 				}
-				// User cancelled the override. Quiet info toast — this
+				// User canceled the override. Quiet info toast — this
 				// is an intentional no-op, not a failure. Re-throw so
 				// the BoardView drag-handler can unwind its optimistic
 				// reorder.
@@ -2464,6 +2470,69 @@
 		}
 	}
 
+	async function handleStatusChange(item: Item, newValue: string, fieldKey: string = groupField) {
+		if (!wsSlug) return;
+		const epochAtEntry = captureIdentity();
+		// BUG-3049: patch ONLY the group field. This used to read the item's
+		// fields, set one key and send the whole blob back as a full replace,
+		// so a concurrent field edit landing between the read and the write was
+		// reverted. `fields_patch` merges per key under the row lock
+		// (internal/store/items.go::mergeFieldsPatch), so no other field is
+		// reachable by this write at all.
+		// BUG-3057: a lane key is a STRING projection of the value, and assigning
+		// it straight back sent a string to a field the schema says holds
+		// something else. The server REFUSES those writes (`"0"` into a number,
+		// `"c"` into a multi_select), so a legitimate drag between lanes simply
+		// failed on any board not grouped by a string-shaped field. Convert
+		// through the declared type; see `laneWriteValue` for the measured
+		// server behavior behind each case.
+		const targetFieldDef = schema?.fields.find((f) => f.key === fieldKey);
+		const laneWrite = laneWriteValue(targetFieldDef, newValue);
+		if (!laneWrite.ok) {
+			// Thrown, not swallowed: BoardView unwinds its optimistic reorder on
+			// a rejection, which is the same contract the catch below relies on.
+			const label = targetFieldDef?.label || fieldKey;
+			const msg = laneWriteRefusalMessage(laneWrite.reason, label);
+			toastStore.show(msg, 'error');
+			throw new Error(msg);
+		}
+		const ws = wsSlug;
+		// A priority set from a card is not a move (TASK-2214).
+		const isMove = !(fieldKey === 'priority' && fieldKey !== groupField);
+		const doneMessage = isMove
+			? `Moved to ${formatLabel(newValue)}`
+			: `Priority: ${formatLabel(newValue)}`;
+		const before = isMove ? snapshotField(parseFields(item), fieldKey) : null;
+		const record =
+			isMove && collection
+				? moveHistory.begin({ ws, collectionId: collection.id, epoch: epochAtEntry }, item.id)
+				: null;
+
+		try {
+			const updated = await commitFieldWrite(ws, item, fieldKey, laneWrite.value);
+			if (!identityHeld(epochAtEntry) || !updated) {
+				if (record) moveHistory.fail(record);
+				return;
+			}
+			if (record && before) {
+				moveHistory.setField(record, fieldKey, before, snapshotField(parseFields(updated), fieldKey));
+				moveHistory.holdOpen(record);
+				moveHistory.end(record);
+				toastStore.show(doneMessage, 'success', UNDO_TOAST_MS, undefined, {
+					label: 'Undo',
+					onAction: () => {
+						if (identityHeld(epochAtEntry)) void runMoveStep(record, 'undo');
+					},
+				});
+			} else {
+				toastStore.show(doneMessage, 'success');
+			}
+		} catch (e) {
+			if (record) moveHistory.fail(record);
+			throw e;
+		}
+	}
+
 	// Which reorder last wrote each card locally (BUG-3699). A reorder settles,
 	// rolls back or restores a card only while the card still holds ITS write,
 	// so an overlapping reorder's optimistic row is never replaced by an older
@@ -2473,45 +2542,17 @@
 	// order a total read-back failure restores. A reorder that starts on a card
 	// another reorder still holds finds that one's optimistic row, not a
 	// confirmed one, so the stamped row is kept from the first (#2150).
-	const lastConfirmed = new Map<string, Item>();
+	const lastConfirmed = new Map<string, ItemIndexRow>();
 	// Read-back retry delays for a reorder's cards: bounded, then the scope is
 	// marked stale for a full resync instead of retrying forever (BUG-3699).
 	const REORDER_READBACK_DELAYS_MS = [0, 500, 1000, 2000];
 
-	async function handleReorder(updates: { slug: string; sort_order: number }[], movedId?: string) {
-		if (!wsSlug) return;
-		const ws = wsSlug;
+	async function commitSortWrites(
+		ws: string,
+		rows: ItemIndexRow[],
+		writes: { id: string; sort_order: number }[]
+	): Promise<{ landed: boolean }> {
 		const epochAtEntry = captureIdentity();
-		// The views hand over a whole lane in its new on-screen order, as dense
-		// indices. A card the caller may only VIEW (an item grant beats a
-		// collection grant) cannot be renumbered, so the plan leaves it where it
-		// is and fits the others around it, writing only cards whose value
-		// changes (BUG-3259). With every card editable the plan is exactly the
-		// dense renumber this used to send.
-		const lane = [...updates]
-			.sort((a, b) => a.sort_order - b.sort_order)
-			.map(({ slug }) => items.find((i) => i.slug === slug || i.id === slug))
-			.filter((i): i is Item => !!i);
-		// The moved card is written alone when that is enough, so its
-		// 'reordered' row is on the card the user moved (TASK-3525).
-		const plan = planLaneOrder(lane, (i) => workspaceStore.canEditItem(i), movedId);
-		if (!plan.ok) {
-			// No integer room between view-only cards for the card that moved.
-			// Nothing is written, so the lane re-renders from the stored order.
-			toastStore.show("Couldn't keep that order: a card you can only view is in the way.", 'error');
-			return;
-		}
-		// A card another reorder still holds unconfirmed is written too, at the
-		// value on screen: this drop asserts it, so the drop holds whether that
-		// reorder lands or is refused (#2150).
-		const planned = new Set(plan.writes.map((w) => w.id));
-		const writes = [
-			...plan.writes,
-			...lane
-				.filter((i) => reorderOwner.has(i.id) && !planned.has(i.id) && workspaceStore.canEditItem(i))
-				.map((i) => ({ id: i.id, sort_order: i.sort_order })),
-		];
-		if (writes.length === 0) return;
 		// Optimistic local writes first: the callers (e.g. ListView) don't await
 		// onReorder and resync their rendered groups from `items` at once, so
 		// without them the rows snap back until the PATCH returns. Clearing
@@ -2525,9 +2566,9 @@
 		const owns = (id: string) => reorderOwner.get(id) === token;
 		// The card's row as this reorder found it: stamped, the last order the
 		// server confirmed for it.
-		const originals = new Map(lane.map((i) => [i.id, i]));
+		const originals = new Map(rows.map((i) => [i.id, i]));
 		const landedSeqs = new Map<string, number>();
-		const landed = await persistReorder<Item>(writes, {
+		const landed = await persistReorder<ItemIndexRow>(writes, {
 			original: (id) => originals.get(id),
 			applyLocal: (row) => {
 				const found = originals.get(row.id);
@@ -2576,7 +2617,7 @@
 				return true;
 			}
 		});
-		if (!identityHeld(epochAtEntry)) return;
+		if (!identityHeld(epochAtEntry)) return { landed: false };
 		if (!landed) console.error('Failed to persist sort order');
 		// Read each written card back from the server, landed or refused, and
 		// let upsert's seq guard keep the newest (BUG-3699, BUG-3700). A
@@ -2627,7 +2668,7 @@
 		};
 		const ids = writes.map((w) => w.id);
 		const read = await Promise.all(ids.map((id) => readBack(id)));
-		if (!identityHeld(epochAtEntry)) return;
+		if (!identityHeld(epochAtEntry)) return { landed: false };
 		let unconfirmed = false;
 		for (const [i, id] of ids.entries()) {
 			const ok = read[i];
@@ -2643,6 +2684,190 @@
 			if (row?.seq === undefined && confirmedRow) localIndex.upsert(ws, confirmedRow, epoch);
 		}
 		if (unconfirmed) localIndex.markScopeStale(ws);
+		return { landed };
+	}
+
+	async function handleReorder(updates: { slug: string; sort_order: number }[], movedId?: string) {
+		if (!wsSlug) return;
+		const ws = wsSlug;
+		const epochAtEntry = captureIdentity();
+		// The views hand over a whole lane in its new on-screen order, as dense
+		// indices. A card the caller may only VIEW (an item grant beats a
+		// collection grant) cannot be renumbered, so the plan leaves it where it
+		// is and fits the others around it, writing only cards whose value
+		// changes (BUG-3259). With every card editable the plan is exactly the
+		// dense renumber this used to send.
+		const lane = [...updates]
+			.sort((a, b) => a.sort_order - b.sort_order)
+			.map(({ slug }) => items.find((i) => i.slug === slug || i.id === slug))
+			.filter((i): i is Item => !!i);
+		// The moved card is written alone when that is enough, so its
+		// 'reordered' row is on the card the user moved (TASK-3525).
+		const plan = planLaneOrder(lane, (i) => workspaceStore.canEditItem(i), movedId);
+		if (!plan.ok) {
+			// No integer room between view-only cards for the card that moved.
+			// Nothing is written, so the lane re-renders from the stored order.
+			toastStore.show("Couldn't keep that order: a card you can only view is in the way.", 'error');
+			return;
+		}
+		// A card another reorder still holds unconfirmed is written too, at the
+		// value on screen: this drop asserts it, so the drop holds whether that
+		// reorder lands or is refused (#2150).
+		const planned = new Set(plan.writes.map((w) => w.id));
+		const writes = [
+			...plan.writes,
+			...lane
+				.filter((i) => reorderOwner.has(i.id) && !planned.has(i.id) && workspaceStore.canEditItem(i))
+				.map((i) => ({ id: i.id, sort_order: i.sort_order })),
+		];
+		if (writes.length === 0) return;
+
+		const resolvedMovedId = movedId
+			? (items.find((i) => i.id === movedId || i.slug === movedId)?.id ?? movedId)
+			: undefined;
+		const befores = resolvedMovedId ? new Map(lane.map((i) => [i.id, i.sort_order])) : null;
+		const record =
+			resolvedMovedId && collection
+				? moveHistory.begin({ ws, collectionId: collection.id, epoch: epochAtEntry }, resolvedMovedId)
+				: null;
+
+		try {
+			const { landed } = await commitSortWrites(ws, lane, writes);
+			if (!identityHeld(epochAtEntry)) {
+				if (record) moveHistory.fail(record);
+				return;
+			}
+			if (record && befores && landed) {
+				const changes = writes
+					.filter((w) => {
+						const before = befores.get(w.id);
+						return before !== undefined && before !== w.sort_order;
+					})
+					.map((w) => ({ id: w.id, before: befores.get(w.id)!, after: w.sort_order }));
+				if (changes.length > 0) moveHistory.addOrders(record, changes);
+			}
+		} finally {
+			if (record) moveHistory.end(record);
+		}
+	}
+
+	async function runMoveStep(r: MoveRecord, dir: MoveStepDir) {
+		const epochAtEntry = captureIdentity();
+		const V = dir === 'undo' ? "Can't undo" : "Can't redo";
+		if (!identityHeld(r.epoch)) return;
+		if (!pageAlive || r.ws !== wsSlug || r.collectionId !== collection?.id) {
+			toastStore.show(`${V}: that move was made on another page.`, 'info');
+			return;
+		}
+		const inSlot = dir === 'undo' ? moveHistory.last === r : moveHistory.redo === r;
+		if (!inSlot) {
+			const msg =
+				dir === 'undo'
+					? moveHistory.redo === r
+						? 'That move is already undone.'
+						: 'Only the last move can be undone.'
+					: 'Only the last undone move can be redone.';
+			toastStore.show(msg, 'info');
+			return;
+		}
+		if (moveHistory.stepping) return;
+		const ws = r.ws;
+		if (r.inFlight > 0) {
+			toastStore.show('Still saving that move. Try again in a moment.', 'info');
+			return;
+		}
+		const check = checkStep(
+			r,
+			dir,
+			(id) => localIndex.findByIdOrSlug(ws, id) ?? undefined,
+			(row) => workspaceStore.canEditItem(row),
+			(id) => reorderOwner.has(id)
+		);
+		if (!check.ok) {
+			if (check.reason === 'busy') {
+				toastStore.show('Still saving that move. Try again in a moment.', 'info');
+				return;
+			}
+			const reasonMsg =
+				check.reason === 'gone'
+					? `${V}: that item is no longer in this collection.`
+					: check.reason === 'forbidden'
+						? `${V}: you can no longer edit that item.`
+						: `${V}: that item changed after the move.`;
+			toastStore.show(reasonMsg, 'info');
+			moveHistory.drop(r);
+			return;
+		}
+
+		const targets = stepTargets(r, dir);
+		moveHistory.stepping = true;
+		try {
+			let wroteField = false;
+			if (targets.field) {
+				const row = localIndex.findByIdOrSlug(ws, r.itemId);
+				if (!row) {
+					toastStore.show(`${V}: that item is no longer in this collection.`, 'info');
+					moveHistory.drop(r);
+					return;
+				}
+				try {
+					const updated = await commitFieldWrite(ws, row, targets.field.key, targets.field.value, {
+						expectedSeq: row.seq,
+					});
+					if (!identityHeld(epochAtEntry)) return;
+					if (!updated) return;
+					wroteField = true;
+				} catch (e) {
+					if (!identityHeld(epochAtEntry)) return;
+					if (e instanceof PadApiError && e.code === 'update_conflict') {
+						toastStore.show(`${V}: that item changed after the move.`, 'info');
+						moveHistory.drop(r);
+					}
+					return;
+				}
+			}
+
+			if (targets.writes.length > 0) {
+				const touchedRows: ItemIndexRow[] = [];
+				for (const w of targets.writes) {
+					const found = localIndex.findByIdOrSlug(ws, w.id);
+					if (found) touchedRows.push(found);
+				}
+				const { landed } = await commitSortWrites(ws, touchedRows, targets.writes);
+				if (!identityHeld(epochAtEntry)) return;
+				if (!landed) {
+					if (wroteField) {
+						const msg =
+							dir === 'undo'
+								? "Undid the lane change, but the card order couldn't be restored."
+								: "Redid the lane change, but the card order couldn't be restored.";
+						toastStore.show(msg, 'error');
+						moveHistory.drop(r);
+					} else {
+						const msg = dir === 'undo' ? "Couldn't undo the move." : "Couldn't redo the move.";
+						toastStore.show(msg, 'error');
+					}
+					return;
+				}
+			}
+
+			moveHistory.stepped(r, dir);
+			const other: MoveStepDir = dir === 'undo' ? 'redo' : 'undo';
+			toastStore.show(
+				dir === 'undo' ? 'Move undone' : 'Move redone',
+				'success',
+				UNDO_TOAST_MS,
+				undefined,
+				{
+					label: dir === 'undo' ? 'Redo' : 'Undo',
+					onAction: () => {
+						if (identityHeld(epochAtEntry)) void runMoveStep(r, other);
+					},
+				}
+			);
+		} finally {
+			moveHistory.stepping = false;
+		}
 	}
 
 	async function handleGroupReorder(newOrder: string[]) {
@@ -3555,6 +3780,23 @@
 		// viewer's Escape with no owner at all: a silently dead key, and the
 		// exact regression TASK-2429 exists to prevent.
 		if (isBlockedByModal(null)) return;
+		const chord = moveUndoChord(e);
+		if (chord) {
+			if (
+				e.repeat ||
+				!undoKeyTargetAllowed(target) ||
+				quickCreateOpen ||
+				saveViewOpen ||
+				(viewport.isMobile && openItemRef)
+			) {
+				return;
+			}
+			const r = chord === 'undo' ? moveHistory.last : moveHistory.redo;
+			if (!r || !pageAlive || r.ws !== wsSlug || r.collectionId !== collection?.id) return;
+			e.preventDefault();
+			void runMoveStep(r, chord);
+			return;
+		}
 		// The calendar owns its date-grid keys; list navigation has no rows here.
 		if (viewMode === 'calendar') return;
 
@@ -3815,6 +4057,7 @@
 		});
 	}
 	function handleBulkMove(items: Item[], status: string) {
+		moveHistory.clear();
 		const ws = wsSlug;
 		// All lane items shared the lane's status; undo moves them back. Only a
 		// STRING status is written back (BUG-3052 unit 2): the lane key is the
