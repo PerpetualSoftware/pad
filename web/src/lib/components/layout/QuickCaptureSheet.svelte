@@ -13,6 +13,11 @@
 	lit, and BottomNav's mutual-exclusion toggles work symmetrically. It was
 	previously a full-screen common/BottomSheet that covered the nav and
 	stacked on top of an open Search/Workspace/You surface (BUG-1765).
+
+	Accepts an optional `preselectSlug` prop: on each closed-to-open transition,
+	selects that collection if it is in the editable list (otherwise falls back
+	to tasks or the first collection), without overriding subsequent user changes
+	while the sheet stays open.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -41,12 +46,14 @@
 		open,
 		onclose,
 		wsSlug,
-		wsPrefix
+		wsPrefix,
+		preselectSlug = null
 	}: {
 		open: boolean;
 		onclose: () => void;
 		wsSlug: string | undefined;
 		wsPrefix: string;
+		preselectSlug?: string | null;
 	} = $props();
 
 	// Agent/system collections (conventions, playbooks) are structured forms,
@@ -90,15 +97,35 @@
 	// (TASK-3599, retro of #2067). Not $state: only submit reads it.
 	let inputVersion = 0;
 
-	// Default to tasks (or the first collection) when the sheet opens. Also
-	// re-default if the remembered slug is no longer a valid collection (e.g.
-	// the workspace changed since last open) — otherwise submit() would
-	// silently no-op on a stale slug (PLAN-1694).
+	// Track the closed-to-open edge with plain lets (not $state) so writing
+	// selectedSlug never re-triggers this effect. On each open, select
+	// preselectSlug when present in collections, else tasks (or the first).
+	// While open, user changes stick; only a stale slug re-defaults (e.g.
+	// the workspace changed since last open) so submit() never silently no-ops
+	// (PLAN-1694).
+	let wasOpen = false;
+	let needsInitialSelection = false;
 	$effect(() => {
-		if (!open || !collections.length) return;
+		if (!open) {
+			wasOpen = false;
+			needsInitialSelection = false;
+			return;
+		}
+		if (!wasOpen) {
+			wasOpen = true;
+			needsInitialSelection = true;
+		}
+		if (!collections.length) return;
+		const fallback = (collections.find((c) => c.slug === 'tasks') ?? collections[0]).slug;
+		if (needsInitialSelection) {
+			needsInitialSelection = false;
+			const pre = untrack(() => preselectSlug);
+			selectedSlug = pre && collections.some((c) => c.slug === pre) ? pre : fallback;
+			return;
+		}
 		const selected = untrack(() => selectedSlug);
 		if (!selected || !collections.some((c) => c.slug === selected)) {
-			selectedSlug = (collections.find((c) => c.slug === 'tasks') ?? collections[0]).slug;
+			selectedSlug = fallback;
 		}
 	});
 

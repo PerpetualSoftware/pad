@@ -8,6 +8,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
+// jsdom has no Web Animations API, which DockedSheet's fly/fade outros use.
+if (!('animate' in Element.prototype)) {
+	(Element.prototype as unknown as { animate: unknown }).animate = function () {
+		const animation = {
+			onfinish: null as null | (() => void),
+			cancel() {},
+			finish() {},
+			currentTime: 0,
+			addEventListener() {},
+			finished: Promise.resolve(),
+		};
+		queueMicrotask(() => animation.onfinish?.());
+		return animation;
+	};
+}
+
 const created = vi.hoisted(() => ({ n: 0 }));
 
 vi.mock('$lib/api/client', () => ({
@@ -25,7 +41,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
 	workspaceStore: { canEditCollection: () => true },
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('$lib/stores/collections.svelte', async () => await import('./workspaceSheet.fixture.svelte'));
 
 import QuickCaptureSheet from './QuickCaptureSheet.svelte';
 import { goto } from '$app/navigation';
@@ -149,5 +165,83 @@ describe('QuickCaptureSheet keeps your place (TASK-3590)', () => {
 		await settle();
 		expect(vi.mocked(api.items.create).mock.calls[0][0]).toBe('ws');
 		expect(toastStore.toasts.at(-1)?.link).toBe('/u/ws/tasks/TASK-1?new=1');
+	});
+});
+
+describe('QuickCaptureSheet preselectSlug', () => {
+	function collectionSelect(): HTMLSelectElement {
+		return screen.getByRole('combobox', { name: 'Collection' }) as HTMLSelectElement;
+	}
+
+	it('selects preselectSlug when opening', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: 'ideas',
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+	});
+
+	it('reverts to tasks when closed and reopened with preselectSlug null', async () => {
+		const onclose = vi.fn();
+		const view = render(QuickCaptureSheet, {
+			open: true,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: 'ideas',
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+
+		await view.rerender({
+			open: false,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: 'ideas',
+		});
+		await settle();
+
+		await view.rerender({
+			open: true,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: null,
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+	});
+
+	it('preserves user select changes while the sheet remains open', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: 'docs',
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('docs');
+
+		await fireEvent.change(collectionSelect(), { target: { value: 'tasks' } });
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+	});
+
+	it('falls back to tasks when preselectSlug is not in the collections list', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselectSlug: 'unknown-slug',
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
 	});
 });
