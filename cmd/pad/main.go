@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
@@ -22,6 +23,7 @@ var (
 	workspaceFlag string
 	formatFlag    string
 	urlFlag       string
+	noHintsFlag   bool
 )
 
 // truthyEnv reports whether an environment-variable value means "on".
@@ -57,9 +59,8 @@ func main() {
 		return
 	}
 
-	if err := newRootCmd().Execute(); err != nil {
-		writeRootStructuredError(os.Stderr, err)
-		os.Exit(1)
+	if code := runRoot(os.Args[1:], os.Stdout, os.Stderr); code != 0 {
+		os.Exit(code)
 	}
 }
 
@@ -227,12 +228,19 @@ func newRootCmd() *cobra.Command {
 	// line (SilenceErrors stays off), so the message isn't duplicated.
 	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		cmd.PrintErrln(cmd.UsageString())
+		var notExist *pflag.NotExistError
+		if errors.As(err, &notExist) {
+			if h := flagHint(cmd, notExist.GetSpecifiedName()); h != "" {
+				return &recoveryHintError{err: err, hint: h}
+			}
+		}
 		return err
 	})
 
 	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "workspace slug override")
 	rootCmd.PersistentFlags().StringVar(&formatFlag, "format", "table", "output format: table, json, markdown")
 	rootCmd.PersistentFlags().StringVar(&urlFlag, "url", "", "server URL override (e.g., https://app.getpad.dev)")
+	rootCmd.PersistentFlags().BoolVar(&noHintsFlag, "no-hints", false, "do not print recovery hints on errors")
 
 	rootCmd.AddCommand(
 		padInitCmd(),
@@ -386,7 +394,7 @@ func getClient() (*cli.Client, *config.Config) {
 func getWorkspace() string {
 	ws, err := cli.DetectWorkspace(workspaceFlag)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		writeWorkspaceDetectError(os.Stderr, err)
 		os.Exit(1)
 	}
 	return ws

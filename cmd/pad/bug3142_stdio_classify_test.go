@@ -25,13 +25,7 @@ func TestMain(m *testing.M) {
 	if os.Getenv(padHelperEnv) == "1" {
 		// Same shape as main(): the root command's own error printing and
 		// exit status, with the argv the dispatcher passed.
-		root := newRootCmd()
-		root.SetArgs(os.Args[1:])
-		if err := root.Execute(); err != nil {
-			writeRootStructuredError(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
+		os.Exit(runRoot(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
 }

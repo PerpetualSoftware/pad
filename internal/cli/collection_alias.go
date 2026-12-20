@@ -111,11 +111,9 @@ func WithCollectionAliasFallback[T any](rawSlug string, notFoundIsAuthoritative 
 func wrapCollectionNotFound(err error, rawSlug string) error {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && isCollectionNotFound(err) {
-		return &APIError{
-			Code:    apiErr.Code,
-			Message: fmt.Sprintf("collection %q not found", rawSlug),
-			Details: apiErr.Details,
-		}
+		cp := *apiErr
+		cp.Message = fmt.Sprintf("collection %q not found", rawSlug)
+		return &cp
 	}
 	return err
 }
