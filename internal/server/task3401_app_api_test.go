@@ -595,7 +595,7 @@ func TestTask3401_EveryVisibilityCallerIsCeilinged(t *testing.T) {
 		"handlers_me.go::handleGetMe":                   "not an app route (TokenAuth refuses an app token); the store ceilings a bot",
 		"handlers_reports.go::reportVisibleCollections": "not an app route; the store ceilings a bot",
 		"handlers_collab.go::authorizeCollabAccess":     "not an app route; the store ceilings a bot",
-		"handlers_events.go::computeSSEVisibility":      "not an app route; the store ceilings a bot",
+		"handlers_events.go::computeSSEVisibilityQ":     "not an app route; the store ceilings a bot",
 	}
 	fset := token.NewFileSet()
 	files, _ := filepath.Glob("*.go")

@@ -305,6 +305,12 @@ func (s *Store) GetWorkspaceByID(id string) (*models.Workspace, error) {
 	return s.getWorkspaceByIDQ(s.db, id)
 }
 
+// GetWorkspaceByIDQ is GetWorkspaceByID parameterized over its executor
+// (see Queryer).
+func (s *Store) GetWorkspaceByIDQ(q Queryer, id string) (*models.Workspace, error) {
+	return s.getWorkspaceByIDQ(q, id)
+}
+
 func (s *Store) getWorkspaceByIDQ(q rowQueryer, id string) (*models.Workspace, error) {
 	var w models.Workspace
 	var createdAt, updatedAt string

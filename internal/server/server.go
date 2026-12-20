@@ -528,6 +528,9 @@ type Server struct {
 	supportUseRecordFault atomic.Pointer[func() error]
 	supportViewFault      atomic.Pointer[func() error]
 	sessionLivenessFault  atomic.Pointer[func() error]
+	// sseRevalReadHook exists only so tests can commit a write inside the
+	// SSE revalidation tick's read window.
+	sseRevalReadHook atomic.Pointer[func(stage string)]
 
 	// decisionTick holds the typed-decision runner and its evaluation loop
 	// (TASK-3117). Same shape as reminderTick; started via StartDecisionTick

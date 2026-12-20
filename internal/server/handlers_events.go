@@ -10,6 +10,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/events"
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
 // sseKeepaliveInterval is how often we write a comment line to an
@@ -646,10 +647,35 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				slog.Warn("SSE: credential re-check failed, keeping the connection until the next tick",
 					"workspace", ws.Slug, "auth_kind", authKind(r))
 			}
-			// Re-verify access. If the subscriber has been removed from
-			// the workspace (or had all grants or support access revoked/expired)
-			// since the SSE connection was established, stop streaming to them.
-			stillOK, revalGrant := s.sseSubscriberAccessCheck(r, ws.ID, isSupportView)
+			// Re-verify access and compute visibility from one read-only
+			// snapshot so both see the same instant of membership and support
+			// grant. Otherwise a removal committed between the reads can move
+			// the visibility epoch before the access check sees the support
+			// view, emitting sync_required with no preceding support_view.
+			// Roll back before any write (recordSupportUse) or network I/O.
+			stillOK, revalGrant, nextVis := func() (bool, *models.SupportAccessGrant, sseVisibility) {
+				var q store.Queryer
+				degraded := false
+				if tx, err := s.store.BeginReadSnapshot(r.Context()); err != nil {
+					slog.Warn("SSE: failed to begin revalidation read snapshot; falling back to pool reads without epoch advance",
+						"workspace", ws.Slug, "user_id", sseUserID, "error", err)
+					q = s.store.Q()
+					degraded = true
+				} else {
+					defer func() { _ = tx.Rollback() }()
+					q = tx
+				}
+				ok, grant := s.sseSubscriberAccessCheckQ(q, r, ws.ID, isSupportView)
+				if !ok {
+					return false, grant, sseVisibility{}
+				}
+				s.runSSERevalReadHook("after_access_check")
+				computed := s.computeSSEVisibilityQ(q, r, ws.ID)
+				if degraded {
+					computed.degraded = true
+				}
+				return true, grant, computed
+			}()
 			if stillOK && revalGrant != nil {
 				if recErr := s.recordSupportUse(r, revalGrant, models.SupportAccessKindList, "", ""); recErr != nil {
 					slog.Warn("SSE: failed to record support use on revalidation; closing connection",
@@ -677,8 +703,10 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
-			// The stream just became a support view. Say so before any
-			// sync_required below, so the client saves nothing it then fetches.
+			// The stream just became a support view. Because both decisions
+			// above came from one snapshot, this frame always precedes any
+			// sync_required caused by the support view, so the client saves
+			// nothing it then fetches.
 			if revalGrant != nil && !isSupportView {
 				if err := writeSSESupportViewEvent(w, revalGrant); err != nil {
 					slog.Debug("SSE: support_view write failed, closing",
@@ -688,12 +716,11 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				flusher.Flush()
 			}
 			isSupportView = revalGrant != nil
-			// Still a member — but the scope of that membership may have
-			// narrowed since the stream opened (role downgraded, collection
-			// access tightened to "specific", item grants revoked). Rebuild
-			// the filter set so the next event dispatched respects the
-			// current grants rather than the ones captured at connect time.
-			vis = s.computeSSEVisibility(r, ws.ID)
+			// Apply the filter set computed from the same snapshot so the next
+			// event dispatched reflects any permission narrowing (role
+			// downgrade, collection access tightened to "specific", or revoked
+			// item grants).
+			vis = nextVis
 			// IDEA-2898. Rebuilding the filter set stops the LEAK — no further
 			// event for a revoked collection is dispatched — but it says
 			// nothing to the client, whose local index is still holding the
@@ -740,6 +767,12 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 // "don't hammer the DB for every open tab". Exposed as a package-level
 // var so tests can shrink it without waiting a real minute.
 var sseMembershipRevalInterval = 60 * time.Second
+
+func (s *Server) runSSERevalReadHook(stage string) {
+	if fn := s.sseRevalReadHook.Load(); fn != nil && *fn != nil {
+		(*fn)(stage)
+	}
+}
 
 // sseWireEvent returns the copy of e written to one subscriber: it tells the
 // subscriber whether they performed the action and strips the actor's id.
@@ -935,12 +968,19 @@ type sseVisibility struct {
 // currentUser(r) snapshot is only used to look up which user to
 // refresh.
 func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVisibility {
+	return s.computeSSEVisibilityQ(s.store.Q(), r, workspaceID)
+}
+
+// computeSSEVisibilityQ is computeSSEVisibility against a caller-supplied
+// queryer so a revalidation tick can read access and visibility from one
+// consistent read snapshot.
+func (s *Server) computeSSEVisibilityQ(q store.Queryer, r *http.Request, workspaceID string) sseVisibility {
 	var v sseVisibility
 
 	// The live collection set every epoch fingerprints (BUG-3428 phase 2).
 	// It filters no event, so a failed read only marks the snapshot
 	// degraded: the tick then neither announces nor moves its base.
-	if live, err := s.store.LiveCollectionIDs(workspaceID); err != nil {
+	if live, err := s.store.LiveCollectionIDsQ(q, workspaceID); err != nil {
 		slog.Warn("SSE: failed to resolve live collections; epoch not compared this tick", "error", err)
 		v.degraded = true
 	} else {
@@ -956,7 +996,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 	// this filter is the fail-closed line.
 	var user *models.User
 	if cached := currentUser(r); cached != nil {
-		fresh, err := s.store.GetUser(cached.ID)
+		fresh, err := s.store.GetUserQ(q, cached.ID)
 		if err != nil || fresh == nil {
 			if err != nil {
 				slog.Warn("SSE: GetUser failed during visibility recompute; denying all events",
@@ -985,7 +1025,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 		v.degraded = true
 		return v
 	}
-	if grant, svErr := s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearerAuth(r), s.now()); svErr != nil {
+	if grant, svErr := s.store.SupportViewQ(q, workspaceID, user, isBearerAuth(r), s.now()); svErr != nil {
 		slog.Warn("SSE: support view check failed during visibility recompute; denying all events", "error", svErr)
 		v.visibleSlugSet = make(map[string]bool)
 		v.isGuest = true
@@ -994,8 +1034,9 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 	} else if grant != nil {
 		return v
 	}
+	s.runSSERevalReadHook("after_support_view_read")
 
-	visibleIDs, err := s.store.VisibleCollectionIDs(workspaceID, user.ID)
+	visibleIDs, err := s.store.VisibleCollectionIDsQ(q, workspaceID, user.ID)
 	if err != nil {
 		// Fail closed: if we can't determine visibility, deny all
 		// collection-scoped events rather than leaking hidden data.
@@ -1007,14 +1048,14 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 		v.visibleCollIDSet = make(map[string]bool, len(visibleIDs))
 		for _, id := range visibleIDs {
 			v.visibleCollIDSet[id] = true
-			coll, _ := s.store.GetCollection(id)
+			coll, _ := s.store.GetCollectionQ(q, id)
 			if coll != nil {
 				v.visibleSlugSet[coll.Slug] = true
 			}
 		}
 	}
 
-	member, merr := s.store.GetWorkspaceMember(workspaceID, user.ID)
+	member, merr := s.store.GetWorkspaceMemberQ(q, workspaceID, user.ID)
 	if merr != nil {
 		// Filtered as a guest, as before (the most restricted reading);
 		// only the epoch learns it was a fault.
@@ -1033,7 +1074,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 		// An unreadable grant set needs the filter (BUG-3334): skipping it
 		// would let item-grant-anchored collections through whole. The
 		// lookup below runs again and fails closed on its own error.
-		_, itemGrants, gerr := s.store.GuestVisibleResources(workspaceID, user.ID)
+		_, itemGrants, gerr := s.store.GuestVisibleResourcesQ(q, workspaceID, user.ID)
 		needsItemFilter = gerr != nil || len(itemGrants) > 0
 		if gerr != nil {
 			v.degraded = true
@@ -1043,7 +1084,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 		return v
 	}
 
-	fullCollIDs, grantedItemIDs, grantErr := s.store.GuestVisibleResources(workspaceID, user.ID)
+	fullCollIDs, grantedItemIDs, grantErr := s.store.GuestVisibleResourcesQ(q, workspaceID, user.ID)
 	if grantErr != nil {
 		// Fail closed: if we can't resolve grants, install an empty item
 		// filter so no collection-scoped events leak through.
@@ -1067,7 +1108,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 		fullCollIDSet[id] = true
 	}
 	if member != nil {
-		memberColls, mcErr := s.store.GetMemberCollectionAccess(workspaceID, user.ID)
+		memberColls, mcErr := s.store.GetMemberCollectionAccessQ(q, workspaceID, user.ID)
 		if mcErr != nil {
 			// The filter stays as narrow as before: those collections are
 			// then gated item by item. The epoch would hash an incomplete
@@ -1081,7 +1122,7 @@ func (s *Server) computeSSEVisibility(r *http.Request, workspaceID string) sseVi
 	v.fullCollIDSet = fullCollIDSet
 	v.fullCollSet = make(map[string]bool, len(fullCollIDSet))
 	for id := range fullCollIDSet {
-		coll, _ := s.store.GetCollection(id)
+		coll, _ := s.store.GetCollectionQ(q, id)
 		if coll != nil {
 			v.fullCollSet[coll.Slug] = true
 		}
@@ -1110,14 +1151,21 @@ func (s *Server) sseSubscriberStillHasAccess(r *http.Request, workspaceID string
 // (stillAllowed, activeSupportGrant). For a support view, any store error
 // fails closed and ends the stream rather than keeping it open.
 func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, wasSupportView bool) (bool, *models.SupportAccessGrant) {
+	return s.sseSubscriberAccessCheckQ(s.store.Q(), r, workspaceID, wasSupportView)
+}
+
+// sseSubscriberAccessCheckQ is sseSubscriberAccessCheck against a
+// caller-supplied queryer so a revalidation tick can read access and
+// visibility from one consistent read snapshot.
+func (s *Server) sseSubscriberAccessCheckQ(q store.Queryer, r *http.Request, workspaceID string, wasSupportView bool) (bool, *models.SupportAccessGrant) {
 	// The WORKSPACE first (BUG-3273). A soft delete keeps membership and
 	// grant rows so a restore can bring them back, so every principal branch
 	// below still answers yes afterwards, while the entry check refuses a
-	// deleted workspace to everyone. GetWorkspaceByID reads only live rows:
+	// deleted workspace to everyone. GetWorkspaceByIDQ reads only live rows:
 	// nil means deleted or purged, and ends the stream for every principal,
 	// the fresh-install window included. For a member, a store error is not a
 	// deletion and keeps the connection, like the checks below.
-	live, err := s.store.GetWorkspaceByID(workspaceID)
+	live, err := s.store.GetWorkspaceByIDQ(q, workspaceID)
 	if err != nil {
 		if wasSupportView {
 			slog.Warn("SSE revalidation: GetWorkspaceByID failed for support view; closing connection",
@@ -1157,7 +1205,7 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 	// Re-fetch the user FRESH — the cached snapshot in request context
 	// is only as current as session validation. An admin demoted mid-
 	// stream should lose support-view access on the next tick.
-	user, err := s.store.GetUser(cachedUser.ID)
+	user, err := s.store.GetUserQ(q, cachedUser.ID)
 	if err != nil {
 		if wasSupportView {
 			slog.Warn("SSE revalidation: GetUser failed for support view; closing connection",
@@ -1177,7 +1225,7 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 		return false, nil
 	}
 	// Direct workspace member? Membership always wins.
-	member, err := s.store.GetWorkspaceMember(workspaceID, user.ID)
+	member, err := s.store.GetWorkspaceMemberQ(q, workspaceID, user.ID)
 	if err != nil {
 		if wasSupportView {
 			slog.Warn("SSE revalidation: GetWorkspaceMember failed for support view; closing connection",
@@ -1202,12 +1250,12 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 	}
 	// Open support grant (cookie-session non-member admin). A failed grant read
 	// MUST close the stream for a support view. An ordinary share keeps its
-	// stream, as with the other lookups here: computeSSEVisibility runs next and
+	// stream, as with the other lookups here: computeSSEVisibilityQ runs next and
 	// denies every event while it cannot read the grant.
 	var grant *models.SupportAccessGrant
 	svErr := s.checkSupportViewFault()
 	if svErr == nil {
-		grant, svErr = s.store.SupportViewQ(s.store.Q(), workspaceID, user, isBearer, s.now())
+		grant, svErr = s.store.SupportViewQ(q, workspaceID, user, isBearer, s.now())
 	}
 	if svErr != nil {
 		if wasSupportView {
@@ -1223,7 +1271,7 @@ func (s *Server) sseSubscriberAccessCheck(r *http.Request, workspaceID string, w
 		return true, grant
 	}
 	// Not a member and no support grant — check guest shares.
-	has, err := s.store.UserHasGrantsInWorkspace(workspaceID, user.ID)
+	has, err := s.store.UserHasGrantsInWorkspaceQ(q, workspaceID, user.ID)
 	if err != nil {
 		if wasSupportView {
 			slog.Warn("SSE revalidation: UserHasGrantsInWorkspace failed for support view; closing connection",

@@ -355,7 +355,7 @@ func TestSupportAccess_SourceCheck_AdminRoleComparisons(t *testing.T) {
 		"internal/server/authz_cross_workspace.go:crossWorkspaceRole":           {reason: "bearer admin denied guest-grant fallback (membership only)", count: 1},
 		"internal/server/handlers_collab.go:authorizeCollabAccess":              {reason: "bearer admin denied guest-grant fallback (membership only)", count: 1},
 		"internal/server/handlers_events.go:handleSSE":                          {reason: "bearer admin denied guest-grant fallback (membership only)", count: 1},
-		"internal/server/handlers_events.go:sseSubscriberAccessCheck":           {reason: "bearer admin denied guest-grant fallback on SSE revalidation", count: 1},
+		"internal/server/handlers_events.go:sseSubscriberAccessCheckQ":          {reason: "bearer admin denied guest-grant fallback on SSE revalidation", count: 1},
 		"internal/server/handlers_ref_resolver.go:resolverWorkspaceRole":        {reason: "bearer admin denied guest-grant fallback on ref resolver", count: 1},
 		"internal/server/handlers_search.go:searchAccessForQ":                   {reason: "bearer admin denied guest-grant fallback in search", count: 1},
 		"internal/server/handlers_watch_access.go:resolveWatchAccessVisibility": {reason: "bearer admin denied guest-grant fallback on watch/push visibility", count: 1},

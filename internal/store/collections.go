@@ -415,7 +415,13 @@ func (s *Store) ListCollectionsMinimal(workspaceID string) ([]models.Collection,
 // so deleting, restoring or creating a collection tells a warm client to
 // resync.
 func (s *Store) LiveCollectionIDs(workspaceID string) ([]string, error) {
-	rows, err := s.db.Query(s.q(`SELECT id FROM collections WHERE workspace_id = ? AND deleted_at IS NULL`), workspaceID)
+	return s.LiveCollectionIDsQ(s.db, workspaceID)
+}
+
+// LiveCollectionIDsQ is LiveCollectionIDs parameterized over its executor
+// (see Queryer).
+func (s *Store) LiveCollectionIDsQ(q Queryer, workspaceID string) ([]string, error) {
+	rows, err := q.Query(s.q(`SELECT id FROM collections WHERE workspace_id = ? AND deleted_at IS NULL`), workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("live collection ids: %w", err)
 	}
