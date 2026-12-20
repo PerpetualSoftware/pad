@@ -49,8 +49,11 @@ identityGateSuite({
 				reviewed: '48ba9e0394e6',
 				why: `${ENTRY}; plans lane order, delegates persistence and read-back to commitSortWrites, fails the MoveHistory record if identity moved, and records landed sort_order changes under moveHistory`,
 			},
+			// Re-reviewed: a step whose touched card left the index stops before
+			// commitSortWrites (a toast and a history drop, no await, after the
+			// identity check that follows commitFieldWrite); no fence moved.
 			runMoveStep: {
-				reviewed: '6d6b0684c84c',
+				reviewed: '26da745f00ba',
 				why: `${ENTRY}; verifies identityHeld(r.epoch) at entry and identityHeld(epochAtEntry) after commitFieldWrite and commitSortWrites before any toast or history swap; Undo/Redo toast action re-checks identityHeld(epochAtEntry) at click time`,
 			},
 			// BUG-4377: re-reviewed. The retarget's claim and goto are now one healRoute call, still inside the

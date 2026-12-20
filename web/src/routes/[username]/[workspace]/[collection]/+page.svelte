@@ -2833,6 +2833,22 @@
 					const found = localIndex.findByIdOrSlug(ws, w.id);
 					if (found) touchedRows.push(found);
 				}
+				// A card that left the index while the field write was awaited
+				// would have its order write skipped, and the step would still
+				// look complete. Stop instead: the step did not happen in full.
+				if (touchedRows.length !== targets.writes.length) {
+					if (wroteField) {
+						const msg =
+							dir === 'undo'
+								? "Undid the lane change, but the card order couldn't be restored."
+								: "Redid the lane change, but the card order couldn't be restored.";
+						toastStore.show(msg, 'error');
+					} else {
+						toastStore.show(`${V}: that item is no longer in this collection.`, 'info');
+					}
+					moveHistory.drop(r);
+					return;
+				}
 				const { landed } = await commitSortWrites(ws, touchedRows, targets.writes);
 				if (!identityHeld(epochAtEntry)) return;
 				if (!landed) {
