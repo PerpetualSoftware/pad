@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	workspaces: [] as { id: string; slug: string; name: string; owner_username: string }[],
 	tabs: { list: vi.fn(), open: vi.fn(), close: vi.fn(), reorder: vi.fn(), update: vi.fn() },
 	listDeleted: vi.fn(async () => []),
+	session: vi.fn(),
 	listMyInvitations: vi.fn(),
 	acceptMyInvitation: vi.fn(),
 }));
@@ -16,6 +17,7 @@ vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 	api: {
+		auth: { session: mocks.session },
 		workspaces: { tabs: mocks.tabs, listDeleted: mocks.listDeleted, restore: vi.fn() },
 		members: { listMyInvitations: mocks.listMyInvitations, acceptMyInvitation: mocks.acceptMyInvitation },
 	},
@@ -237,6 +239,21 @@ describe('mobile WorkspaceSwitcher', () => {
 		pending.reject(new Error('offline'));
 		await vi.waitFor(() => expect(rows()[0].dataset.wsSlug).toBe('alpha'));
 		expect(mocks.tabs.update).not.toHaveBeenCalled();
+	});
+
+	it('shows only the next identity\'s open workspaces when the previous identity\'s reorder never settles', async () => {
+		mocks.session.mockResolvedValueOnce({ user: { id: 'user-a', role: 'member' } });
+		await authStore.load();
+		await mount([tab('alpha', 'Alpha'), tab('beta', 'Beta')]);
+		mocks.tabs.reorder.mockReturnValueOnce(new Promise(() => {}));
+		await dropReversed('beta');
+		authStore.clear();
+		await tick();
+		mocks.tabs.list.mockResolvedValueOnce({ revision: 1, tabs: [tab('gamma', 'Gamma')] });
+		await tabsStore.load();
+		await tick();
+		const open = Array.from(document.querySelectorAll<HTMLButtonElement>('.open-row .item'));
+		expect(open.map(row => row.dataset.wsSlug)).toEqual(['gamma']);
 	});
 
 	it('reorders from the keyboard handle and resumes store updates after dropping', async () => {

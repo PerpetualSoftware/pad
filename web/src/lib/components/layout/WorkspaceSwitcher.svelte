@@ -177,7 +177,16 @@
 	}
 
 	$effect(() => {
-		if (!isMobile || !open || !tabsStore.loaded) {
+		if (!tabsStore.loaded) {
+			// The store resets on a sign-out or account switch. Drop the local
+			// copy and any write still counted for the previous identity, so
+			// its workspaces never show, or hold the sync, for the next one.
+			dragging = null;
+			pendingReorders = 0;
+			untrack(() => { dndTabs = []; });
+			return;
+		}
+		if (!isMobile || !open) {
 			dragging = null;
 			return;
 		}
@@ -207,7 +216,8 @@
 		} catch {
 			// Restore the store's last committed order when all writes settle.
 		} finally {
-			pendingReorders--;
+			// A write from before an identity change was already uncounted.
+			if (isSameIdentity()) pendingReorders--;
 			syncTabs();
 		}
 	}
