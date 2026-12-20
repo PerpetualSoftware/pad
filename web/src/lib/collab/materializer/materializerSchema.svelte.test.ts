@@ -46,6 +46,8 @@ const { page } = await import('$app/state');
 const LIVE_ONLY = new Set([
 	'extension:collaboration',
 	'extension:collaborationCaret',
+	// The attachment drop handler only listens for browser drag events.
+	'extension:attachmentInsertDrop',
 	'extension:selfMentionHighlight',
 	'extension:acceptanceVerdicts'
 ]);

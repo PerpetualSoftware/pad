@@ -141,7 +141,7 @@ export const EACH_KEY_CENSUS: Record<string, { reason: EachKeyReason; note: stri
 	"lib/components/common/EmojiPicker.svelte :: each group.emojis as emoji (emoji)": { reason: 'static-literal', note: "each group has 12 distinct emoji" },
 	"lib/components/common/KeyboardShortcuts.svelte :: each group.shortcuts as shortcut (shortcut.description)": { reason: 'static-literal', note: "descriptions distinct within each group (checked)" },
 	"lib/components/common/KeyboardShortcuts.svelte :: each groups as group (group.title)": { reason: 'static-literal', note: "distinct group titles" },
-	"lib/components/common/Lightbox.svelte :: each toolbarActions as action (action.id)": { reason: 'static-literal', note: "`ATTACHMENT_ACTIONS.filter` (attachments/actions.ts:172) | static literal ids open/download/copy-link/delete." },
+	"lib/components/common/Lightbox.svelte :: each toolbarActions as action (action.id)": { reason: 'static-literal', note: "`ATTACHMENT_ACTIONS.filter` (attachments/actions.ts) | static literal ids open/download/copy-link/insert-into-body/delete." },
 	"lib/components/common/NotificationPanel.svelte :: each toastStore.history as entry (entry.id)": { reason: 'position-or-counter', note: "toast ids carry a counter" },
 	"lib/components/common/ToastContainer.svelte :: each errors as toast (toast.id)": { reason: 'position-or-counter', note: "toast ids carry a counter" },
 	"lib/components/common/ToastContainer.svelte :: each others as toast (toast.id)": { reason: 'position-or-counter', note: "toast ids carry a counter" },

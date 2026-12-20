@@ -118,6 +118,12 @@
 	import CopyItemDialog from '$lib/components/items/CopyItemDialog.svelte';
 	import { copyResultToast } from '$lib/items/copyResultToast';
 	import PushToAgentDialog from '$lib/components/items/PushToAgentDialog.svelte';
+	import {
+		insertAttachmentIntoEditor,
+		resolveBodyInsert,
+		type BodyInsertPort,
+		type BodyInsertSubject,
+	} from '$lib/attachments/bodyInsert';
 	import ItemAttachmentStrip from '$lib/components/items/ItemAttachmentStrip.svelte';
 	import DecisionChips from '$lib/components/items/DecisionChips.svelte';
 	import AcceptanceVerdictFeed from '$lib/components/items/AcceptanceVerdictFeed.svelte';
@@ -2798,6 +2804,34 @@
 			if (!hadTabIndex) dom.removeAttribute('tabindex');
 		};
 	});
+
+	let attachmentStrip = $state<{ stripAttachment(id: string): BodyInsertSubject | null } | undefined>();
+	const canInsertIntoBody = $derived(
+		mutationsEnabled && !recoveryFrozen && !rawMode && !bodyReadMode && !!editorInstance
+	);
+
+	// Each pane resolves membership and the live body through its own mounted components.
+	const bodyInsert: BodyInsertPort = {
+		candidate(id) {
+			return resolveBodyInsert({
+				mutationsEnabled,
+				recoveryFrozen,
+				rawMode,
+				itemMatchesRef,
+				editor: editorInstance,
+				member: attachmentStrip?.stripAttachment(id) ?? null,
+				liveMarkdown: liveEditorMarkdown(),
+			}, id);
+		},
+		insert(id, target) {
+			const verdict = bodyInsert.candidate(id);
+			if (!verdict.ok) return verdict.reason;
+			return editorInstance && insertAttachmentIntoEditor(editorInstance, verdict.subject, target)
+				? 'inserted'
+				: 'unavailable';
+		},
+	};
+
 	// The button is rendered outside the loaded-item branch (it is fixed, so it
 	// must not scroll with the body), so it repeats that branch's condition: no
 	// button over the skeleton or the error state, where `item` can still be
@@ -7906,6 +7940,9 @@
 			     contents are keyed on item_id, never on body refs (DR-1). -->
 			{#if visibility.seenVisible}
 			<ItemAttachmentStrip
+				bind:this={attachmentStrip}
+				{canInsertIntoBody}
+				{bodyInsert}
 				{wsSlug}
 				{username}
 				itemId={itemMatchesRef ? item?.id : null}
@@ -8279,6 +8316,7 @@
 									onUpdate={handleContentUpdate}
 									onLocalChange={handleLocalChange}
 									editable={!peeking && !recoveryFrozen && !bodyReadMode}
+									{bodyInsert}
 									itemId={item.id}
 									hostToken={attachmentHostToken}
 									ydoc={ydoc}
@@ -8953,6 +8991,7 @@
      longer takes a `wsSlug` — the surface channel captures its own workspace at
      emit. -->
 <AttachmentSurfaceHost
+	{bodyInsert}
 	itemId={itemMatchesRef ? item?.id : null}
 	hostToken={attachmentHostToken}
 	resourceGen={viewerResource.current}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
 import type { AttachmentListItem, AttachmentListResponse } from '$lib/types';
 import type { UploadedAttachment } from '$lib/attachments/events';
 import {
@@ -168,6 +169,8 @@ const props = $state<{
 	wsSlug: string;
 	username: string;
 	itemId: string | null;
+	canInsertIntoBody?: boolean;
+	bodyInsert?: BodyInsertPort;
 	canDelete: boolean;
 	itemContent: string | null;
 	liveContent: (() => string | null) | null;
@@ -213,6 +216,8 @@ describe('ItemAttachmentStrip', () => {
 		props.wsSlug = 'ws';
 		props.username = 'dave';
 		props.itemId = null;
+		props.canInsertIntoBody = false;
+		props.bodyInsert = undefined;
 		props.canDelete = false;
 		props.itemContent = null;
 		props.liveContent = null;
@@ -254,8 +259,10 @@ describe('ItemAttachmentStrip', () => {
 
 	function mountStrip(itemId: string | null) {
 		props.itemId = itemId;
-		instance = mount(ItemAttachmentStrip, { target, props });
+		const strip = mount(ItemAttachmentStrip, { target, props });
+		instance = strip;
 		flushSync();
+		return strip;
 	}
 
 	function tiles(): HTMLElement[] {
@@ -267,6 +274,72 @@ describe('ItemAttachmentStrip', () => {
 		await Promise.resolve();
 		flushSync();
 	}
+
+	function startDrag(tile: HTMLElement) {
+		const event = new Event('dragstart', { bubbles: true, cancelable: true });
+		const data = { effectAllowed: 'none', setData: vi.fn() };
+		Object.defineProperty(event, 'dataTransfer', { value: data });
+		tile.dispatchEvent(event);
+		return { event, data };
+	}
+
+	it('enables image and file drags together and writes only the addressed attachment payload', async () => {
+		const rows = [att({ id: crypto.randomUUID() }), att({
+			id: crypto.randomUUID(), filename: 'notes.pdf', mime_type: 'application/pdf'
+		})];
+		listMock.mockResolvedValue(response(rows));
+		props.bodyInsert = {
+			candidate: (id) => ({ ok: true, subject: rows.find(row => row.id === id)! }),
+			insert: vi.fn()
+		};
+		mountStrip('item-a');
+		await settle();
+		expect(tiles().map(tile => tile.draggable)).toEqual([false, false]);
+		props.canInsertIntoBody = true;
+		flushSync();
+		expect(tiles().map(tile => tile.draggable)).toEqual([true, true]);
+		expect(tiles()[0].querySelector('img')?.getAttribute('draggable')).toBe('false');
+		for (const [i, row] of rows.entries()) {
+			const { data, event } = startDrag(tiles()[i]);
+			expect(event.defaultPrevented).toBe(false);
+			expect(data.effectAllowed).toBe('copy');
+			expect(data.setData).toHaveBeenCalledOnce();
+			const [mime, raw] = data.setData.mock.calls[0];
+			expect(mime).toBe('application/x-pad-attachment+json');
+			expect(JSON.parse(raw)).toEqual({
+				v: 1, attachmentId: row.id, filename: row.filename, mimeType: row.mime_type,
+				workspaceSlug: props.wsSlug, itemId: props.itemId, hostToken: props.hostToken
+			});
+		}
+	});
+
+	it('cancels a referenced drag and explains why', async () => {
+		listMock.mockResolvedValue(response([att({ id: 'pic' })]));
+		props.canInsertIntoBody = true;
+		props.bodyInsert = { candidate: () => ({ ok: false, reason: 'referenced' }), insert: vi.fn() };
+		mountStrip('item-a');
+		await settle();
+		const { data, event } = startDrag(tiles()[0]);
+		expect(event.defaultPrevented).toBe(true);
+		expect(data.setData).not.toHaveBeenCalled();
+		expect(toastMock).toHaveBeenCalledWith('Already in the body', 'info');
+	});
+
+	it('looks up overflow rows until deletion or an item switch', async () => {
+		const rows = Array.from({ length: 10 }, (_, i) => att({ id: 'file-' + i }));
+		listMock.mockResolvedValueOnce(response(rows)).mockResolvedValue(response([]));
+		const strip = mountStrip('item-a');
+		await settle();
+		expect(tiles()).toHaveLength(8);
+		expect(strip.stripAttachment('file-9')).toEqual({
+			id: 'file-9', filename: 'file-9.png', mime_type: 'image/png'
+		});
+		broadcastDeletion('file-9');
+		expect(strip.stripAttachment('file-9')).toBeNull();
+		expect(strip.stripAttachment('file-8')).not.toBeNull();
+		props.itemId = 'item-b';
+		expect(strip.stripAttachment('file-8')).toBeNull();
+	});
 
 	it('renders nothing at all when the item has no attachments', async () => {
 		listMock.mockResolvedValue(response([]));

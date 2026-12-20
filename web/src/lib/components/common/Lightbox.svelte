@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
 	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
 	import { relativeTime } from '$lib/utils/markdown';
 	import { IMPORTED_TITLE } from '$lib/utils/imported';
@@ -139,6 +140,8 @@
 		 * source — a peeked master must show no Delete.
 		 */
 		mutationsEnabled?: boolean;
+		/** Insert into the body editor owned by this surface's host. */
+		bodyInsert?: BodyInsertPort;
 		/**
 		 * The persisted item body + the editor's LIVE markdown, as getters — the
 		 * pattern the retired options panel used. Used ONLY to warn when a delete
@@ -187,6 +190,7 @@
 		onClose,
 		invoker = null,
 		mutationsEnabled = false,
+		bodyInsert,
 		getItemContent,
 		getLiveContent,
 		parentArchived = false,
@@ -532,6 +536,13 @@
 		},
 		get mutationsEnabled() {
 			return mutationsEnabled;
+		},
+		get bodyInsert() {
+			return bodyInsert;
+		},
+		onInserted: () => {
+			toastStore.show('Inserted into the body', 'success');
+			onClose();
 		},
 		confirmDelete: () => deleteConfirm.request(),
 		// NO `onDeleted` (TASK-2477): the panel uses it to close on delete, but the
