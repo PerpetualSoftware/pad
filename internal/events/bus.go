@@ -119,9 +119,19 @@ type Event struct {
 	DocType      string `json:"doc_type,omitempty"`
 	Actor        string `json:"actor,omitempty"`
 	ActorName    string `json:"actor_name,omitempty"`
-	Source       string `json:"source,omitempty"`
-	UserID       string `json:"user_id,omitempty"` // For user-scoped events (e.g. star/unstar)
-	Timestamp    int64  `json:"timestamp"`
+	// ActorUserID is the acting user's ID, internal to the event bus (kept on
+	// JSON so cross-instance Redis pub/sub preserves it). It is never written
+	// to an SSE stream; the SSE handler strips it after computing
+	// ActorIsViewer. Do not reuse UserID, which is a delivery filter
+	// (sseEventVisibleFor drops events whose UserID differs from the
+	// subscriber).
+	ActorUserID string `json:"actor_user_id,omitempty"`
+	// ActorIsViewer is set per subscriber at SSE write time only: true when
+	// the subscriber performed the action, omitted otherwise.
+	ActorIsViewer bool   `json:"actor_is_viewer,omitempty"`
+	Source        string `json:"source,omitempty"`
+	UserID        string `json:"user_id,omitempty"` // For user-scoped events (e.g. star/unstar)
+	Timestamp     int64  `json:"timestamp"`
 	// Seq is the workspace-scoped monotonic mutation cursor of the
 	// item the event references (PLAN-1343 / TASK-1352). Populated
 	// for item lifecycle events (created / updated / archived /

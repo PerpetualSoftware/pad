@@ -279,7 +279,7 @@ func (s *Server) appCreateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	comment, at := cw.Comment, cw.Item
-	s.publishCommentEvent(sseCommentCreated, ac.WorkspaceID, at.ID, comment.ID, at.Title, at.CollectionSlug, appActorKind(ac), "app")
+	s.publishCommentEvent(r.Context(), sseCommentCreated, ac.WorkspaceID, at.ID, comment.ID, at.Title, at.CollectionSlug, appActorKind(ac), "app")
 	s.publishWatchNotification(watchevents.Notification{
 		WorkspaceID:  ac.WorkspaceID,
 		ItemID:       at.ID,
@@ -349,7 +349,7 @@ func (s *Server) appUpdateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	at := cw.Item
-	s.publishCommentEvent(sseCommentUpdated, ac.WorkspaceID, at.ID, cw.Comment.ID, at.Title, at.CollectionSlug, appActorKind(ac), "app")
+	s.publishCommentEvent(r.Context(), sseCommentUpdated, ac.WorkspaceID, at.ID, cw.Comment.ID, at.Title, at.CollectionSlug, appActorKind(ac), "app")
 	writeAppJSON(w, http.StatusOK, appCommentDTO(cw.Comment, appCommentAuthorKind(ac)))
 }
 

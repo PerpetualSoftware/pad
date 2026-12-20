@@ -685,7 +685,7 @@ func (s *Server) resolveItemSchedule(w http.ResponseWriter, r *http.Request) {
 	if res.Comment != nil {
 		resolution["comment_id"] = res.Comment.ID
 		s.touchUserWrite(r, writeKindComment)
-		s.publishCommentEvent(sseCommentCreated, workspaceID, item.ID, res.Comment.ID, item.Title, item.CollectionSlug, commentInput.CreatedBy, commentInput.Source)
+		s.publishCommentEvent(r.Context(), sseCommentCreated, workspaceID, item.ID, res.Comment.ID, item.Title, item.CollectionSlug, commentInput.CreatedBy, commentInput.Source)
 		s.publishWatchNotification(watchevents.Notification{
 			WorkspaceID:  workspaceID,
 			ItemID:       item.ID,
