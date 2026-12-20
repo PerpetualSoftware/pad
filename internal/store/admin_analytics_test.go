@@ -172,8 +172,10 @@ func TestAdminAnalyticsUnclaimedLiveBuckets(t *testing.T) {
 	}
 
 	b := got.Signups.UnclaimedLive
-	if b.Total != 4 || b.ExpiresWithin1d != 2 || b.Within7d != 1 || b.Later != 1 {
-		t.Errorf("unclaimed_live = %+v, want {Total:4 ExpiresWithin1d:2 Within7d:1 Later:1}", b)
+	// A row past expires_at waits for the sweep but is no longer a live
+	// trial, so it is in no bucket and not in the total.
+	if b.Total != 3 || b.ExpiresWithin1d != 1 || b.Within7d != 1 || b.Later != 1 {
+		t.Errorf("unclaimed_live = %+v, want {Total:3 ExpiresWithin1d:1 Within7d:1 Later:1}", b)
 	}
 }
 

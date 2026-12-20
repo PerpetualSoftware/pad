@@ -209,6 +209,9 @@ func (s *Store) AdminAnalytics(now time.Time, days int) (*models.AdminAnalytics,
 		historySince = &v
 	}
 
+	// Rows past expires_at are waiting for the expiry sweep and are no longer
+	// live trials, so they are left out of the total and every bucket.
+	nowStr := nowUTC.Format(time.RFC3339)
 	in1d := nowUTC.Add(24 * time.Hour).Format(time.RFC3339)
 	in7d := nowUTC.Add(7 * 24 * time.Hour).Format(time.RFC3339)
 	var unclaimedLive models.AdminUnclaimedLive
@@ -219,7 +222,8 @@ func (s *Store) AdminAnalytics(now time.Time, days int) (*models.AdminAnalytics,
 			COALESCE(SUM(CASE WHEN expires_at > ? AND expires_at <= ? THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN expires_at > ? THEN 1 ELSE 0 END), 0)
 		FROM agent_signups
-	`), in1d, in1d, in7d, in7d).Scan(
+		WHERE expires_at > ?
+	`), in1d, in1d, in7d, in7d, nowStr).Scan(
 		&unclaimedLive.Total,
 		&unclaimedLive.ExpiresWithin1d,
 		&unclaimedLive.Within7d,
