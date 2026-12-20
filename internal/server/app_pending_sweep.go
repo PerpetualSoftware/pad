@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
+	"github.com/PerpetualSoftware/pad/internal/store"
 )
 
 // The expired pending-install sweep (SPEC-6 U8a, DOC-3371 §2: "expiry (1
@@ -120,6 +121,10 @@ func (s *Server) runAppPendingSweep() {
 			Action: models.ActionAgentSignupExpired, Actor: "system", Source: "system", UserID: "",
 			Metadata: auditMeta(map[string]string{"deleted_user_id": e.UserID, "workspace_id": e.WorkspaceID}),
 		})
+		s.recordAnalytics(store.AdminMetricAgentExpired, "")
+		if s.metrics != nil && s.metrics.AgentSignupExpiriesTotal != nil {
+			s.metrics.AgentSignupExpiriesTotal.Inc()
+		}
 	}
 	if err != nil {
 		slog.Warn("agent signup: expiry failed", "error", err)
@@ -127,4 +132,5 @@ func (s *Server) runAppPendingSweep() {
 	if deleted > 0 {
 		slog.Info("agent signup: expired unclaimed accounts", "count", deleted)
 	}
+	s.flushAnalytics()
 }

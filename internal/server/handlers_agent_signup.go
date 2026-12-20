@@ -273,6 +273,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.agentSignupEnabled() {
+		s.recordAgentSignupRefusal(store.AgentRefusalDisabled)
 		http.NotFound(w, r)
 		return
 	}
@@ -281,6 +282,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 	// never a raw forwarded header.
 	ip := clientIP(r)
 	if rl := s.rateLimiters; rl != nil && rl.AgentSignup != nil && !rl.AgentSignup.allow(rateLimitAddr(ip)) {
+		s.recordAgentSignupRefusal(store.AgentRefusalRateLimited)
 		writeRateLimitResponse(w, rl.AgentSignup.config)
 		return
 	}
@@ -324,6 +326,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 		wsName = name + " workspace"
 	}
 	if !in.AcceptTerms {
+		s.recordAgentSignupRefusal(store.AgentRefusalTermsNotAccepted)
 		writeError(w, http.StatusBadRequest, "terms_not_accepted", "accept_terms must be true: the agent accepts the terms for the unclaimed trial")
 		return
 	}
@@ -334,6 +337,7 @@ func (s *Server) handleAgentSignup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.recordSignup(r, "agent")
+	s.recordAnalytics(store.AdminMetricAgentSignup, "")
 	s.logAuditEventForUser(models.ActionRegister, r, user.ID, auditMeta(map[string]string{"method": "agent"}))
 
 	base := s.agentSignupBaseURL(r)
@@ -363,6 +367,7 @@ func (s *Server) agentSignupCapRefused(w http.ResponseWriter, net string, now ti
 		writeInternalError(w, err)
 		return true
 	} else if n >= agentSignupNetDailyCap {
+		s.recordAgentSignupRefusal(store.AgentRefusalNetworkCap)
 		writeError(w, http.StatusTooManyRequests, "agent_signup_throttled", "Too many agent signups from this network today. Try again tomorrow.")
 		return true
 	}
@@ -371,6 +376,7 @@ func (s *Server) agentSignupCapRefused(w http.ResponseWriter, net string, now ti
 		writeInternalError(w, err)
 		return true
 	} else if n >= hourlyCap {
+		s.recordAgentSignupRefusal(store.AgentRefusalHourlyCap)
 		w.Header().Set("Retry-After", "3600")
 		writeError(w, http.StatusServiceUnavailable, "agent_signup_paused", "Agent signup is paused for the next hour. Try again later.")
 		return true
