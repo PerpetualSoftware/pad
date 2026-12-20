@@ -48,6 +48,10 @@ type AdminAnalyticsSignups struct {
 	Refusals      AdminAnalyticsRefusals `json:"refusals"`
 	UnclaimedLive AdminUnclaimedLive     `json:"unclaimed_live"`
 	HistorySince  *string                `json:"history_since"`
+	// RecordingSince is the first day the live recorder ran (it writes an
+	// active_users row every day, zero included). Refusal counts and the DAU
+	// series exist only from this day; backfilled series reach further back.
+	RecordingSince *string `json:"recording_since"`
 }
 
 // AdminAnalyticsActive holds active human user counts and daily active history.

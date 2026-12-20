@@ -342,6 +342,33 @@ func TestAdminAnalyticsTopWorkspacesExcludesDeletedAndOrders(t *testing.T) {
 	}
 }
 
+func TestAdminAnalyticsRecordingSinceIsFirstActiveUsersRow(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+
+	// A backfilled signup and a refusal predate the first recorder flush, and a
+	// recorded day with zero active users still counts as recorded.
+	if err := s.AddAdminDailyCounts([]AdminDailyCount{
+		{Day: "2026-12-01", Metric: AdminMetricAgentSignup, Count: 3},
+		{Day: "2026-12-05", Metric: AdminMetricAgentRefused, Reason: AgentRefusalRateLimited, Count: 1},
+		{Day: "2026-12-10", Metric: AdminMetricActiveUsers, Count: 0},
+		{Day: "2026-12-12", Metric: AdminMetricActiveUsers, Count: 4},
+	}); err != nil {
+		t.Fatalf("AddAdminDailyCounts: %v", err)
+	}
+
+	got, err := s.AdminAnalytics(time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC), 30)
+	if err != nil {
+		t.Fatalf("AdminAnalytics: %v", err)
+	}
+	if got.Signups.HistorySince == nil || *got.Signups.HistorySince != "2026-12-01" {
+		t.Errorf("history_since = %v, want 2026-12-01", got.Signups.HistorySince)
+	}
+	if got.Signups.RecordingSince == nil || *got.Signups.RecordingSince != "2026-12-10" {
+		t.Errorf("recording_since = %v, want 2026-12-10", got.Signups.RecordingSince)
+	}
+}
+
 func TestAdminAnalyticsSeriesZeroFilled(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
@@ -357,6 +384,9 @@ func TestAdminAnalyticsSeriesZeroFilled(t *testing.T) {
 	}
 	if got.Signups.HistorySince != nil {
 		t.Errorf("history_since = %v, want nil", *got.Signups.HistorySince)
+	}
+	if got.Signups.RecordingSince != nil {
+		t.Errorf("recording_since = %v, want nil", *got.Signups.RecordingSince)
 	}
 
 	checkSeries := func(name string, pts []models.AdminDailyPoint) {
