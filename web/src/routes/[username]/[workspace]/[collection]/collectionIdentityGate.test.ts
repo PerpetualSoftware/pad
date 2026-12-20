@@ -33,12 +33,29 @@ identityGateSuite({
 				reviewed: '806b355f4895',
 				why: 'loadSeq then identityHeld(epochAtEntry) after every await, with collection writes also gated on collectionGen; re-stamps identityEpochAtLoad at entry; the finally clears metaLoading on loadSeq alone, deliberately',
 			},
-			// TASK-5131: re-reviewed; only the canceled-status toast text changed (spelling).
-			handleStatusChange: {
-				reviewed: '1d6bbc4549ce',
-				why: `${ENTRY}; the closing-guard confirm (open_children or schedule_active, TASK-4538) gets identityHeld as its re-check, and the forced re-send checks again; the rethrows stay unfenced so BoardView can undo its optimistic move`,
+			commitFieldWrite: {
+				reviewed: '1c1c9a1b9beb',
+				why: `${ENTRY}; extracted field-write core from handleStatusChange: the closing-guard confirm (open_children or schedule_active, TASK-4538) gets identityHeld as its re-check, the forced re-send checks again, and expected_seq update_conflict rethrows without toasting so callers handle conflicts`,
 			},
-			handleReorder: { reviewed: '6b5001d2be7c', why: 'optimistic upserts before any await (persistReorder applies them before its one request); identityHeld(epochAtEntry) after the request, before each settle, and before a refusal restores the original rows (BUG-3259, TASK-3517). TASK-3525: the moved card id is passed to the synchronous planner; no await or check moved. BUG-3699/3700 rework: each card carries the token of the reorder that wrote it; a settle, rollback or final restore touches only a card still holding it, never writes a landed write without a seq, and never over a row at or past the landed seq; after the request it returns unless identityHeld(epochAtEntry), reads every written card back on a bounded retry, re-checks identityHeld(epochAtEntry) after the reads, restores an unconfirmed card to its last stamped row (kept across overlapping reorders in lastConfirmed) and marks the scope stale; writes every card another reorder still holds, at its visible value' },
+			handleStatusChange: {
+				reviewed: '44c4b869241d',
+				why: `${ENTRY}; delegates the field write to commitFieldWrite, fails the MoveHistory record on lost identity or throw, records the move and attaches an Undo toast action guarded by identityHeld(epochAtEntry) at click time`,
+			},
+			commitSortWrites: {
+				reviewed: 'ff34eb06e1cb',
+				why: 'extracted sort-order write core from handleReorder: optimistic upserts before any await, identityHeld(epochAtEntry) after the request, before each settle, before a refusal restores original rows, and after bounded read-backs; restores unconfirmed cards to lastConfirmed and marks scope stale',
+			},
+			handleReorder: {
+				reviewed: '48ba9e0394e6',
+				why: `${ENTRY}; plans lane order, delegates persistence and read-back to commitSortWrites, fails the MoveHistory record if identity moved, and records landed sort_order changes under moveHistory`,
+			},
+			// Re-reviewed: a step whose touched card left the index stops before
+			// commitSortWrites (a toast and a history drop, no await, after the
+			// identity check that follows commitFieldWrite); no fence moved.
+			runMoveStep: {
+				reviewed: '26da745f00ba',
+				why: `${ENTRY}; verifies identityHeld(r.epoch) at entry and identityHeld(epochAtEntry) after commitFieldWrite and commitSortWrites before any toast or history swap; Undo/Redo toast action re-checks identityHeld(epochAtEntry) at click time`,
+			},
 			// BUG-4377: re-reviewed. The retarget's claim and goto are now one healRoute call, still inside the
 			// same collGen, route and identityHeld(epochAtEntry) checks; no await or fence moved.
 			handleGroupReorder: {
@@ -64,7 +81,7 @@ identityGateSuite({
 			{ body: /event\.type === 'collection_updated'/, why: "SSE item events: pageIdentityHeld() at entry; the refresh arm checks collGen, the slug, then identityHeld(epochAtEntry) before its write", reviewed: '6c3491d95973' },
 			{ body: /result\.workspace !== wsSlug/, why: 'sync results: pageIdentityHeld() at entry, identityHeld(epochAtEntry) after the progress refresh', reviewed: '9fdbdcd835e5' },
 			{ body: /BODY_SEARCH_PAGE/, why: 'search timer, as an async function: identityHeld(epochAtSchedule) at fire time and after EVERY page of the search, with the query, route and archived-flag snapshots (TASK-2864) and the timer it fired under (a newer run of the effect supersedes it), on the success AND catch arms; one commit after the walk (BUG-3710); the cap flag commits beside the rank map under the same fence', reviewed: '0a4e19e8c85e' },
-			{ body: /REORDER_READBACK_DELAYS_MS/, why: 'reorder read-back per card (BUG-3699/3700, landed or refused): identityHeld(epochAtEntry) after every wait and after the read, before the upsert, which the scope epoch and the seq guard also fence; a failed read commits nothing and retries on the bounded schedule; a refused card always reads back, a landed one stops once a stamped row at or past its seq is held, and a read older than its write is retried; a read for a card a later reorder holds optimistically is not applied, over a stamped row the seq guard decides', reviewed: '4f0b499f34d7' },
+			{ body: /REORDER_READBACK_DELAYS_MS/, why: 'reorder read-back per card (BUG-3699/3700, landed or refused, moved into commitSortWrites): identityHeld(epochAtEntry) after every wait and after the read, before the upsert, which the scope epoch and the seq guard also fence; a failed read commits nothing and retries on the bounded schedule; a refused card always reads back, a landed one stops once a stamped row at or past its seq is held, and a read older than its write is retried; a read for a card a later reorder holds optimistically is not applied, over a stamped row the seq guard decides', reviewed: '01f4a3137584' },
 		],
 		markup: [],
 		continuations: [

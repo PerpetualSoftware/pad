@@ -409,7 +409,10 @@ describe('the collection page fences every async commit point', () => {
 		// ItemDetail. The guard doing exactly this on the deletion is it
 		// working: the population is asserted so a member cannot leave
 		// unnoticed any more than it can arrive unnoticed.
-		expect(src.asyncFunctions().size, 'a top-level async function was added or removed').toBe(14);
+		// 14 → 17: extracted commitFieldWrite and commitSortWrites cores and
+		// added runMoveStep for single-move undo/redo; each captures identity
+		// at entry and fences every await.
+		expect(src.asyncFunctions().size, 'a top-level async function was added or removed').toBe(17);
 		expect(src.markupAsyncArrows(), 'an inline async arrow appeared in the markup').toHaveLength(0);
 		// 4 → 3 (BUG-3181): the bootstrap `$effect`'s async IIFE left this page.
 		// Its bootstrap → identity check → reconcile sequence is now the shared

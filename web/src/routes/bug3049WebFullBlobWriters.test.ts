@@ -82,11 +82,16 @@ describe('BUG-3049 — browser item-field writers send a patch, not a blob', () 
 		// multi_select field and the server refuses those writes. `laneWrite`
 		// IS `newValue` converted, so "patches only the group field" holds
 		// exactly as before — only the literal this guard anchors on changed.
-		const body = functionBody(
-			source('./[username]/[workspace]/[collection]/+page.svelte'),
-			'async function handleStatusChange(',
+		// The write itself lives in `commitFieldWrite`, which the move and its
+		// undo/redo share; `handleStatusChange` hands it the converted value.
+		const page = source('./[username]/[workspace]/[collection]/+page.svelte');
+		const writer = functionBody(page, 'async function commitFieldWrite(');
+		expectPatchOnly(writer, 'commitFieldWrite', ['const fieldsPatch = { [fieldKey]: value };']);
+		const mover = functionBody(page, 'async function handleStatusChange(');
+		expect(mover, 'handleStatusChange: the move writes something other than the converted lane value').toContain(
+			'commitFieldWrite(ws, item, fieldKey, laneWrite.value)',
 		);
-		expectPatchOnly(body, 'handleStatusChange', ['[fieldKey]: laneWrite.value']);
+		expect(/\bfields:\s/.test(mover), 'handleStatusChange: passes a full `fields:` blob').toBe(false);
 	});
 
 	it('the conventions status toggle patches only status', () => {

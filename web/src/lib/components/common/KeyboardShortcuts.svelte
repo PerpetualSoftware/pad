@@ -2,7 +2,7 @@
 	import Modal from './Modal.svelte';
 	import CharacterShortcutsToggle from './CharacterShortcutsToggle.svelte';
 	import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
-	import { modKeyLabel } from '$lib/utils/platform';
+	import { detectPlatform, modKeyLabel } from '$lib/utils/platform';
 
 	interface Props {
 		visible: boolean;
@@ -46,7 +46,12 @@
 				{ keys: '← / →', single: 'h / l', description: 'Move between board columns' },
 				{ keys: 'Enter', description: 'Open selected item' },
 				{ keys: 'Tab', description: 'Move into the open item pane' },
-				{ keys: 'Esc', description: 'Go back / Close' }
+				{ keys: 'Esc', description: 'Go back / Close' },
+				{ keys: modKeyLabel('Z'), description: 'Undo the last move' },
+				{
+					keys: modKeyLabel(detectPlatform() === 'macos' ? '⇧Z' : 'Shift+Z'),
+					description: 'Redo the move'
+				}
 			]
 		},
 		{
