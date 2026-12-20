@@ -411,6 +411,12 @@ describe('inflateEntry: yields to the event loop', () => {
 		let ranAt = -1;
 		let chunks = 0;
 		setTimeout(() => (ranAt = chunks), 0);
+		// Wait on real wall time (performance.now is mocked above) so the timer is
+		// already due when the first MessageChannel yield returns to the event loop.
+		const queuedAt = Date.now();
+		while (Date.now() - queuedAt < 5) {
+			// busy-wait until the timer is due
+		}
 		for await (const chunk of inflateEntry(dir, 'a', createInflateBudget())) if (chunk.length > 0) chunks++;
 		expect(chunks).toBeGreaterThan(4);
 		expect(ranAt, 'the queued task ran before the entry finished').toBeGreaterThanOrEqual(0);
