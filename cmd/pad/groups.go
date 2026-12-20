@@ -25,7 +25,11 @@ func unknownSubcommandRun(cmd *cobra.Command, args []string) error {
 				return fmt.Errorf("unknown command %q for %q; %s", args[0], path, hint)
 			}
 		}
-		return fmt.Errorf("unknown command %q for %q", args[0], path)
+		err := fmt.Errorf("unknown command %q for %q", args[0], path)
+		if hint := subcommandHint(cmd, args[0]); hint != "" {
+			return &recoveryHintError{err: err, hint: hint}
+		}
+		return err
 	}
 	return cmd.Help()
 }

@@ -9,6 +9,6 @@ import "testing"
 // points the next test's CLI at a closed stub server (BUG-4086).
 func preserveRootFlagGlobals(t testing.TB) {
 	t.Helper()
-	ws, format, url := workspaceFlag, formatFlag, urlFlag
-	t.Cleanup(func() { workspaceFlag, formatFlag, urlFlag = ws, format, url })
+	ws, format, url, noHints := workspaceFlag, formatFlag, urlFlag, noHintsFlag
+	t.Cleanup(func() { workspaceFlag, formatFlag, urlFlag, noHintsFlag = ws, format, url, noHints })
 }

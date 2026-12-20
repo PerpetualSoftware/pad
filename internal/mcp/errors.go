@@ -732,10 +732,61 @@ func extractStructuredCLIError(stderr string) *CallToolResult {
 	})
 }
 
+// splitTrailingHintLine splits off the last non-empty line of stderr when it
+// starts with "Hint: " so cobra usage stripping and error classification never
+// see the CLI's recovery hint line. A "Hint: " line that is not the last
+// non-empty line is left untouched.
+func splitTrailingHintLine(stderr string) (string, string) {
+	lines := strings.Split(stderr, "\n")
+	last := len(lines) - 1
+	for last >= 0 && strings.TrimSpace(lines[last]) == "" {
+		last--
+	}
+	if last < 0 {
+		return stderr, ""
+	}
+	line := strings.TrimRight(lines[last], "\r")
+	if !strings.HasPrefix(line, "Hint: ") {
+		return stderr, ""
+	}
+	hint := strings.TrimSpace(strings.TrimPrefix(line, "Hint: "))
+	return strings.Join(lines[:last], "\n"), hint
+}
+
+// prependHintToResult merges a CLI or upstream recovery hint ahead of an error
+// result's existing Hint (separated by a space), skipping duplicates and
+// workspace-error codes that already carry workspace hints.
+func prependHintToResult(res *CallToolResult, hint string) *CallToolResult {
+	hint = strings.TrimSpace(hint)
+	if res == nil || hint == "" {
+		return res
+	}
+	env := envelopeFrom(res)
+	if env.Error.Code == "" || env.Error.Code == ErrNoWorkspace || env.Error.Code == ErrUnknownWorkspace {
+		return res
+	}
+	if env.Error.Hint == "" {
+		env.Error.Hint = hint
+	} else if !strings.Contains(env.Error.Hint, hint) {
+		env.Error.Hint = hint + " " + env.Error.Hint
+	}
+	out := NewErrorResult(env.Error)
+	// Keep any result metadata (an auth challenge, for one) the rebuilt
+	// envelope would otherwise drop.
+	out.Meta = res.Meta
+	return out
+}
+
 // classifyExecError turns an exec.Cmd failure (err + stderr) into a
 // structured envelope. lookup is optional — when supplied, no_workspace
 // errors get available_workspaces enrichment.
 func classifyExecError(ctx context.Context, cmdPath []string, runErr error, stderr string, lookup WorkspaceLister) *CallToolResult {
+	stderr, trailingHint := splitTrailingHintLine(stderr)
+	res := classifyExecErrorInner(ctx, cmdPath, runErr, stderr, lookup)
+	return prependHintToResult(res, trailingHint)
+}
+
+func classifyExecErrorInner(ctx context.Context, cmdPath []string, runErr error, stderr string, lookup WorkspaceLister) *CallToolResult {
 	// IDEA-1494: the CLI emits a single `pad-error: {json}` line
 	// on stderr when surfacing the open-children rejection (see
 	// internal/cli/client.go::WriteOpenChildrenError). Detect it
@@ -1204,6 +1255,22 @@ func classifyHTTPStatusKind(
 	kind ResourceKind,
 	refOrSlug string,
 ) *CallToolResult {
+	res := classifyHTTPStatusKindInner(ctx, cmdKey, route, status, body, lookup, kind, refOrSlug)
+	if up := extractUpstreamErrorEnvelope(string(body)); up.Hint != "" {
+		res = prependHintToResult(res, up.Hint)
+	}
+	return res
+}
+
+func classifyHTTPStatusKindInner(
+	ctx context.Context,
+	cmdKey, route string,
+	status int,
+	body []byte,
+	lookup WorkspaceLister,
+	kind ResourceKind,
+	refOrSlug string,
+) *CallToolResult {
 	if res := classifyHTTPRefusal(cmdKey, route, status, body); res != nil {
 		return res
 	}
@@ -1490,6 +1557,7 @@ func extractUpstreamMessage(body string) string {
 type upstreamErrorEnvelope struct {
 	Code    string          `json:"code"`
 	Message string          `json:"message"`
+	Hint    string          `json:"hint,omitempty"`
 	Details json.RawMessage `json:"details,omitempty"`
 }
 

@@ -35,9 +35,10 @@ type Client struct {
 	// that can transfer multi-GiB payloads (workspace export
 	// bundles). Sharing the default 10s timeout would kill those
 	// transfers mid-flight on anything but a local network.
-	streamClient *http.Client
-	authToken    secret.Secret // session or API token, sent as Authorization: Bearer
-	agentName    string        // optional agent name, sent as X-Pad-Agent header
+	streamClient  *http.Client
+	authToken     secret.Secret // session or API token, sent as Authorization: Bearer
+	agentName     string        // optional agent name, sent as X-Pad-Agent header
+	hintsDisabled bool          // when true, sends X-Pad-Hints: off on every request
 	// workerOnce/workerID: the lease worker id sent as X-Pad-Worker
 	// (TASK-3613), resolved on the first request rather than at
 	// construction, since resolving it may mint one into the registry.
@@ -151,6 +152,11 @@ func (c *Client) SetAuthToken(token string) {
 // SetHTTPClient sets the HTTP client used for API requests. Configure it before use.
 func (c *Client) SetHTTPClient(client *http.Client) {
 	c.httpClient = client
+}
+
+// SetHintsDisabled controls whether this client sends X-Pad-Hints: off.
+func (c *Client) SetHintsDisabled(disabled bool) {
+	c.hintsDisabled = disabled
 }
 
 // ServerIdentity proves possession of the returned server key with a fresh challenge.
@@ -730,11 +736,9 @@ func wrapItemNotFound(err error, itemSlug, wsSlug string) error {
 	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) && apiErr.Code == "not_found" {
-		return &APIError{
-			Code:    apiErr.Code,
-			Message: fmt.Sprintf("item %s not found in workspace %s", itemSlug, wsSlug),
-			Details: apiErr.Details,
-		}
+		cp := *apiErr
+		cp.Message = fmt.Sprintf("item %s not found in workspace %s", itemSlug, wsSlug)
+		return &cp
 	}
 	return err
 }
@@ -2738,6 +2742,7 @@ func (c *Client) GetAuditLog(params models.AuditLogParams) ([]models.Activity, e
 type APIError struct {
 	Code    string          `json:"code"`
 	Message string          `json:"message"`
+	Hint    string          `json:"hint,omitempty"`
 	Details json.RawMessage `json:"details,omitempty"`
 
 	// From the RESPONSE rather than its body, so never part of the JSON
@@ -3630,6 +3635,9 @@ func (c *Client) newRequest(method, path string, body io.Reader) (*http.Request,
 	// Marks the CLI's sign-ins so the server issues a CLI session, which is
 	// never accepted as a browser cookie (BUG-3350).
 	req.Header.Set("X-Pad-Client", "cli")
+	if c.hintsDisabled || HintsDisabled() {
+		req.Header.Set("X-Pad-Hints", "off")
+	}
 	return req, nil
 }
 
