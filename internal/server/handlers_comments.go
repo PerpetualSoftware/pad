@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -166,7 +167,7 @@ func (s *Server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 	s.touchUserWrite(r, writeKindComment)
 
 	// Publish SSE event
-	s.publishCommentEvent(sseCommentCreated, workspaceID, item.ID, comment.ID, item.Title, item.CollectionSlug, actor, source)
+	s.publishCommentEvent(r.Context(), sseCommentCreated, workspaceID, item.ID, comment.ID, item.Title, item.CollectionSlug, actor, source)
 
 	s.publishWatchNotification(watchevents.Notification{
 		WorkspaceID:  workspaceID,
@@ -314,7 +315,7 @@ func (s *Server) handleUpdateComment(w http.ResponseWriter, r *http.Request) {
 		title = item.Title
 		collSlug = item.CollectionSlug
 	}
-	s.publishCommentEvent(sseCommentUpdated, workspaceID, updated.ItemID, updated.ID, title, collSlug, actor, source)
+	s.publishCommentEvent(r.Context(), sseCommentUpdated, workspaceID, updated.ItemID, updated.ID, title, collSlug, actor, source)
 
 	one := []models.Comment{*updated}
 	s.hydrateCommentsAppAttribution(one) // SPEC-6 U9c
@@ -450,7 +451,7 @@ func (s *Server) handleCreateReply(w http.ResponseWriter, r *http.Request) {
 		replyItemRef = replyItem.Ref
 		replyCollID = replyItem.CollectionID
 	}
-	s.publishCommentEvent(sseCommentCreated, workspaceID, parentComment.ItemID, comment.ID, parentComment.ItemTitle, replyCollSlug, actor, source)
+	s.publishCommentEvent(r.Context(), sseCommentCreated, workspaceID, parentComment.ItemID, comment.ID, parentComment.ItemTitle, replyCollSlug, actor, source)
 
 	// TASK-2533: a reply is a SEPARATE code
 	// path from handleCreateComment — it calls store.CreateComment
@@ -600,9 +601,15 @@ func (s *Server) requireCommentVisible(w http.ResponseWriter, r *http.Request, w
 }
 
 // publishCommentEvent publishes a real-time event for comment changes.
-func (s *Server) publishCommentEvent(eventType, workspaceID, itemID, commentID, title, collection, actor, source string) {
+func (s *Server) publishCommentEvent(ctx context.Context, eventType, workspaceID, itemID, commentID, title, collection, actor, source string) {
 	if s.events == nil {
 		return
+	}
+	var actorUserID string
+	if ctx != nil {
+		if u, ok := CurrentUserFromContext(ctx); ok {
+			actorUserID = u.ID
+		}
 	}
 	s.publishActivityEvent(events.Event{
 		Type:        eventType,
@@ -611,6 +618,7 @@ func (s *Server) publishCommentEvent(eventType, workspaceID, itemID, commentID, 
 		Collection:  collection,
 		Title:       title,
 		Actor:       actor,
+		ActorUserID: actorUserID,
 		Source:      source,
 	})
 }

@@ -3014,7 +3014,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 			slog.Warn("failed to create comment on item update", "item_id", updated.ID, "error", cerr)
 		}
 		if cerr == nil && comment != nil {
-			s.publishCommentEvent(sseCommentCreated, workspaceID, updated.ID, comment.ID, updated.Title, updated.CollectionSlug, actor, source)
+			s.publishCommentEvent(r.Context(), sseCommentCreated, workspaceID, updated.ID, comment.ID, updated.Title, updated.CollectionSlug, actor, source)
 			// item.updated_with_comment is RETIRED (SPEC-3 v1.2): a hand-rolled composite with no
 			// flood argument, which folds into the item event this update emitted plus
 			// comment.created.
@@ -3817,6 +3817,12 @@ func (s *Server) publishItemEventWithCollectionID(ctx context.Context, eventType
 // verdicts) pass hintHome=false.
 func (s *Server) publishItemEventWithHint(ctx context.Context, eventType, workspaceID, itemID, collectionID, title, collection, actor, actorName, source string, seq int64, hintHome bool) {
 	if s.events != nil {
+		var actorUserID string
+		if ctx != nil {
+			if u, ok := CurrentUserFromContext(ctx); ok {
+				actorUserID = u.ID
+			}
+		}
 		s.publishActivityEvent(events.Event{
 			Type:        eventType,
 			WorkspaceID: workspaceID,
@@ -3825,6 +3831,7 @@ func (s *Server) publishItemEventWithHint(ctx context.Context, eventType, worksp
 			Title:       title,
 			Actor:       actor,
 			ActorName:   actorName,
+			ActorUserID: actorUserID,
 			Source:      source,
 			Seq:         seq,
 		})

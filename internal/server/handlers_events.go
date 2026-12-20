@@ -408,7 +408,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				"workspace", ws.Slug, "last_event_id", lastID, "count", len(missed))
 			for _, event := range missed {
 				if sseEventVisible(event) {
-					if err := writeSSEEvent(w, event.Type, event.ID, event); err != nil {
+					if err := writeSSEEvent(w, event.Type, event.ID, sseWireEvent(sseUserID, event)); err != nil {
 						slog.Debug("SSE: replay write failed, closing",
 							"workspace", ws.Slug, "error", err)
 						return
@@ -512,7 +512,7 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 				// surfacing the write error closes the gap where the
 				// client TCP went away but the cancellation hasn't
 				// propagated yet. BUG-1532.
-				if err := writeSSEEvent(w, event.Type, event.ID, event); err != nil {
+				if err := writeSSEEvent(w, event.Type, event.ID, sseWireEvent(sseUserID, event)); err != nil {
 					slog.Debug("SSE: event write failed, closing",
 						"workspace", ws.Slug, "event_type", event.Type, "error", err)
 					return
@@ -740,6 +740,14 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 // "don't hammer the DB for every open tab". Exposed as a package-level
 // var so tests can shrink it without waiting a real minute.
 var sseMembershipRevalInterval = 60 * time.Second
+
+// sseWireEvent returns the copy of e written to one subscriber: it tells the
+// subscriber whether they performed the action and strips the actor's id.
+func sseWireEvent(sseUserID string, e events.Event) events.Event {
+	e.ActorIsViewer = sseUserID != "" && e.ActorUserID == sseUserID
+	e.ActorUserID = ""
+	return e
+}
 
 // sseVisibility is the per-connection event-filter state. All four
 // fields are rebuilt atomically on each revalidation tick so that

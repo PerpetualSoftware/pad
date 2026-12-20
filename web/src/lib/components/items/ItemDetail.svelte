@@ -147,6 +147,7 @@
 	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
 	import { starredStore } from '$lib/stores/starred.svelte';
 	import { titleStore } from '$lib/stores/title.svelte';
+	import { tabUnread } from '$lib/stores/tabUnread.svelte';
 	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
 	import { tabsStore } from '$lib/stores/tabs.svelte';
 	import { createLinksRetry, type LinksRetryTarget } from '$lib/items/linksRetry';
@@ -1528,12 +1529,21 @@
 	// The pane wins — so the peeking master yields here (mirrors the collection
 	// page's `!openItemRef` gate). `peeking` defaults false, so the non-host
 	// full-page view still owns the title exactly as before.
+	// Derive primitive ref/id so refetching the same item on SSE item_updated
+	// does not re-run the title effect and clear the accumulated unread count.
+	let titleItemRef = $derived(item ? (formatItemRef(item) || null) : null);
+	let titleItemId = $derived(item?.id ?? null);
 	$effect(() => {
 		if (peeking) return;
 		titleStore.setPageTitle({
 			section: null,
-			item: item ? (formatItemRef(item) || null) : null,
+			item: titleItemRef,
 		});
+		const unreadId = titleItemId;
+		untrack(() => tabUnread.setTarget(unreadId));
+		return () => {
+			tabUnread.release(unreadId);
+		};
 	});
 
 	// PLAN-2154 Phase 2 (TASK-2172): master-freeze TRANSITION effects.

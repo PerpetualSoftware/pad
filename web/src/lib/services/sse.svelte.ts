@@ -87,6 +87,8 @@ export interface ItemEvent {
 	items_changed?: boolean;
 	actor: string;
 	actor_name?: string;
+	// True when the stream's authenticated subscriber performed the action; omitted otherwise.
+	actor_is_viewer?: boolean;
 	source: string;
 	timestamp: number;
 	// `seq` is the workspace-scoped monotonic mutation cursor of the
