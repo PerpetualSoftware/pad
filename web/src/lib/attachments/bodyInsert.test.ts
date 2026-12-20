@@ -116,6 +116,18 @@ describe('insertAttachmentIntoEditor', () => {
 		]);
 	});
 
+	it('places a cursor insert after a code block when the caret is inside it', () => {
+		setup('<pre><code>code</code></pre><p>end</p>').commands.setTextSelection(3);
+		noteEditorFocused(editor);
+		expect(insertAttachmentIntoEditor(editor, subject, { kind: 'cursor' })).toBe(true);
+		expect(editor.getJSON().content).toMatchObject([
+			{ type: 'codeBlock', content: [{ text: 'code' }] },
+			{ type: 'paragraph', content: [{ type: 'attachmentChip', attrs: { uuid: id, filename: subject.filename } }] },
+			{ content: [{ text: 'end' }] }
+		]);
+		expect(editor.state.doc.childCount).toBe(3);
+	});
+
 	it.each([[-1, 0], [3, 1], [99, 2]])('wraps the node at a clamped block boundary %i', (pos, index) => {
 		setup('<p>a</p><p>b</p>');
 		insertAttachmentIntoEditor(editor, subject, { kind: 'at', pos });

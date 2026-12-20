@@ -96,8 +96,11 @@ export function insertAttachmentIntoEditor(
 
 	let pos: number;
 	let wrap = false;
-	if (target.kind === 'at') {
-		pos = Math.max(0, Math.min(target.pos, end));
+	if (target.kind === 'at' || editorHasHeldFocus(editor)) {
+		// A drop position and a remembered caret get the same placement rules:
+		// a code block only holds text, so the insert goes in a new paragraph
+		// after it, and a block boundary gets a paragraph of its own.
+		pos = Math.max(0, Math.min(target.kind === 'at' ? target.pos : selection.to, end));
 		const $pos = doc.resolve(pos);
 		if ($pos.parent.type.spec.code) {
 			pos = $pos.after();
@@ -105,8 +108,6 @@ export function insertAttachmentIntoEditor(
 		} else {
 			wrap = !$pos.parent.inlineContent;
 		}
-	} else if (editorHasHeldFocus(editor)) {
-		pos = selection.to;
 	} else {
 		const last = doc.lastChild;
 		wrap = last?.type.name !== 'paragraph' || last.content.size !== 0;
