@@ -140,6 +140,7 @@ func (s *Server) handleActivateClaim(w http.ResponseWriter, r *http.Request) {
 	if s.metrics != nil && s.metrics.AgentClaimsTotal != nil {
 		s.metrics.AgentClaimsTotal.WithLabelValues(via, kept).Inc()
 	}
+	s.recordAnalytics(store.AdminMetricAgentClaimed, "")
 	for _, id := range res.UpdatedItemIDs {
 		item, err := s.store.GetItemIncludeDeleted(id)
 		if err != nil || item == nil {

@@ -511,6 +511,10 @@ type Server struct {
 	// bytes (TASK-3397). Started via StartAppPendingSweep.
 	appPendingSweep appPendingSweepConfig
 
+	// analytics accumulates daily admin analytics counters in memory between
+	// maintenance flushes, admin reads, and shutdown.
+	analytics analyticsRecorder
+
 	// supportAccessSweep expires open support grants past expires_at once a
 	// minute and records support_access.expired audit rows.
 	supportAccessSweep supportAccessSweepConfig
@@ -895,6 +899,9 @@ func (s *Server) Stop() {
 		s.collab.Close()
 	}
 	s.bg.Wait()
+	// Flush buffered analytics after background sweepers have exited and before
+	// the store closes.
+	s.flushAnalytics()
 	// The worker PROCESS goes after bg.Wait, when nothing can hand it a job.
 	s.closeMaterializer()
 	// Stop any pending home_changed coalescing timers and cross-instance hint
@@ -2156,6 +2163,7 @@ func (s *Server) setupRouter() {
 
 				// Platform stats
 				r.Get("/stats", s.handleAdminStats)
+				r.Get("/analytics", s.handleAdminAnalytics)
 
 				// MCP audit log — admin-only full-table view (TASK-960).
 				// Powers /settings/admin/mcp-audit. Per-connection

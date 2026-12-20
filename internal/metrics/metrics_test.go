@@ -67,6 +67,12 @@ func TestNew(t *testing.T) {
 	if m.OAuthTokenTTLSeconds == nil {
 		t.Fatal("OAuthTokenTTLSeconds should not be nil")
 	}
+	if m.AgentSignupExpiriesTotal == nil {
+		t.Fatal("AgentSignupExpiriesTotal should not be nil")
+	}
+	if m.AgentSignupRefusalsTotal == nil {
+		t.Fatal("AgentSignupRefusalsTotal should not be nil")
+	}
 
 	// Verify all metrics can be gathered without error
 	families, err := m.Registry.Gather()

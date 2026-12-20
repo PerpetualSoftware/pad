@@ -17,6 +17,7 @@ compress /api/app/v1/workspaces/{ws}/collections/{collSlug}/items
 compress /api/app/v1/workspaces/{ws}/items/{itemID}
 compress /api/app/v1/workspaces/{ws}/items/{itemID}/comments
 compress /api/app/v1/workspaces/{ws}/me
+compress /api/v1/admin/analytics
 compress /api/v1/admin/apps
 compress /api/v1/admin/billing-stats
 compress /api/v1/admin/billing-users

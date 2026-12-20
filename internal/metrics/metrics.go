@@ -549,10 +549,12 @@ type Metrics struct {
 	// account's first write within its first 30 days, by what it wrote and
 	// from which client, and FirstWriteAgeSeconds is how long after signup
 	// that first write came. Fixed label sets only: no ids, emails or slugs.
-	AgentClaimsTotal     *prometheus.CounterVec   // via, kept
-	SignupsTotal         *prometheus.CounterVec   // method, client
-	FirstWritesTotal     *prometheus.CounterVec   // kind, client
-	FirstWriteAgeSeconds *prometheus.HistogramVec // client
+	AgentClaimsTotal         *prometheus.CounterVec // via, kept
+	AgentSignupExpiriesTotal prometheus.Counter
+	AgentSignupRefusalsTotal *prometheus.CounterVec   // reason
+	SignupsTotal             *prometheus.CounterVec   // method, client
+	FirstWritesTotal         *prometheus.CounterVec   // kind, client
+	FirstWriteAgeSeconds     *prometheus.HistogramVec // client
 
 	// HomeHintsTotal counts home_changed refetch hints published.
 	HomeHintsTotal prometheus.Counter
@@ -562,9 +564,10 @@ type Metrics struct {
 // client set on pad_signups_total; WriteClients adds the two that can only
 // write (a CLI or API token, and an agent).
 var (
-	SignupClients   = []string{"app", "web"}
-	WriteClients    = []string{"app", "web", "cli", "agent"}
-	FirstWriteKinds = []string{"item", "comment", "attachment"}
+	SignupClients             = []string{"app", "web"}
+	WriteClients              = []string{"app", "web", "cli", "agent"}
+	FirstWriteKinds           = []string{"item", "comment", "attachment"}
+	AgentSignupRefusalReasons = []string{"disabled", "rate_limited", "network_cap", "hourly_cap", "terms_not_accepted"}
 )
 
 // New creates a new Metrics instance with a custom registry and registers
@@ -741,6 +744,17 @@ func New() *Metrics {
 	}, []string{"set", "direction"})
 
 	agentClaimsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "pad_agent_claims_total", Help: "Claimed agent workspaces by credential form and retained agent access."}, []string{"via", "kept"})
+	agentSignupExpiriesTotal := prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "pad_agent_signup_expiries_total",
+		Help: "Total number of unclaimed agent accounts deleted after expiration.",
+	})
+	agentSignupRefusalsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "pad_agent_signup_refusals_total",
+		Help: "Total number of refused agent signup requests by reason (disabled, rate_limited, network_cap, hourly_cap, terms_not_accepted).",
+	}, []string{"reason"})
+	for _, reason := range AgentSignupRefusalReasons {
+		agentSignupRefusalsTotal.WithLabelValues(reason).Add(0)
+	}
 	signupsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "pad_signups_total",
 		Help: "Registrations that signed the new user in, by method (email) and client (app|web). OAuth signups are counted by pad-cloud (TASK-3926).",
@@ -989,6 +1003,8 @@ func New() *Metrics {
 		oauthResourceMissingTotal,
 		planWritesTotal,
 		agentClaimsTotal,
+		agentSignupExpiriesTotal,
+		agentSignupRefusalsTotal,
 		signupsTotal,
 		firstWritesTotal,
 		firstWriteAgeSeconds,
@@ -1059,6 +1075,8 @@ func New() *Metrics {
 		OAuthFlowDuration:            oauthFlowDuration,
 		OAuthTokenRevocationsTotal:   oauthTokenRevocationsTotal,
 		AgentClaimsTotal:             agentClaimsTotal,
+		AgentSignupExpiriesTotal:     agentSignupExpiriesTotal,
+		AgentSignupRefusalsTotal:     agentSignupRefusalsTotal,
 		SignupsTotal:                 signupsTotal,
 		FirstWritesTotal:             firstWritesTotal,
 		FirstWriteAgeSeconds:         firstWriteAgeSeconds,

@@ -312,6 +312,7 @@ var migratedExcludedTables = map[string]string{
 
 	// BOOKKEEPING: short-lived, lease or retry rows, or instance-local
 	// records, none of which a migration promises to carry (BUG-3958).
+	"admin_daily_counts":        "bookkeeping",
 	"schema_migrations":         "bookkeeping",
 	"mcp_audit_log":             "bookkeeping",
 	"share_link_views":          "bookkeeping",
