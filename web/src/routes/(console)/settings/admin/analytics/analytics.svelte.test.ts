@@ -11,7 +11,7 @@ afterEach(() => {
 	getAnalytics.mockReset();
 });
 
-function fixture(empty = false): AdminAnalytics {
+function fixture(empty = false, recordingSince: string | null = empty ? null : '2026-06-02'): AdminAnalytics {
 	const value = (n: number) => empty ? 0 : n;
 	const series = (...counts: number[]) => Array.from({ length: 30 }, (_, i) => ({
 		date: `2026-06-${String(i + 1).padStart(2, '0')}`,
@@ -34,7 +34,8 @@ function fixture(empty = false): AdminAnalytics {
 				series: []
 			},
 			unclaimed_live: { total: value(15), expires_within_1d: value(2), within_7d: value(5), later: value(8) },
-			history_since: empty ? null : '2026-06-02'
+			history_since: empty ? null : '2026-05-01',
+			recording_since: recordingSince
 		},
 		active: {
 			dau: value(13), wau: value(21), mau: value(36), new_active: value(10),
@@ -102,8 +103,16 @@ it('renders zero counts and missing history on an empty instance', async () => {
 	for (const label of ['Human signups', 'DAU', 'MCP calls']) {
 		expect(screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent).toBe('0');
 	}
-	expect(screen.getByText('Refusal counts start on the first recorded day.')).toBeInTheDocument();
+	expect(screen.getByText('Refusal counts have not been recorded yet.')).toBeInTheDocument();
 	expect(screen.getByRole('img', { name: 'Daily active users, 2026-06-30, Not recorded' })).toBeInTheDocument();
+});
+
+it('treats zero days after recording began as recorded, with no refusal note', async () => {
+	getAnalytics.mockResolvedValue(fixture(true, '2026-05-01'));
+	render(Analytics);
+	await screen.findByRole('heading', { name: 'Plans' });
+	expect(screen.getByRole('img', { name: 'Daily active users, 2026-06-01, 0' })).toBeInTheDocument();
+	expect(screen.queryByText(/Refusal counts/)).toBeNull();
 });
 
 it('shows loading and retries a failed request', async () => {

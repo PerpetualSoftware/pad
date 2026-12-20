@@ -209,6 +209,19 @@ func (s *Store) AdminAnalytics(now time.Time, days int) (*models.AdminAnalytics,
 		historySince = &v
 	}
 
+	// The recorder writes an active_users row on every flush, zero included,
+	// and the backfill never writes that metric, so its first row is the day
+	// live recording began.
+	var minRecorded sql.NullString
+	if err := s.db.QueryRow(s.q(`SELECT MIN(day) FROM admin_daily_counts WHERE metric = ?`), AdminMetricActiveUsers).Scan(&minRecorded); err != nil {
+		return nil, fmt.Errorf("admin analytics recording_since: %w", err)
+	}
+	var recordingSince *string
+	if minRecorded.Valid && minRecorded.String != "" {
+		v := minRecorded.String
+		recordingSince = &v
+	}
+
 	// Rows past expires_at are waiting for the expiry sweep and are no longer
 	// live trials, so they are left out of the total and every bucket.
 	nowStr := nowUTC.Format(time.RFC3339)
@@ -396,8 +409,9 @@ func (s *Store) AdminAnalytics(now time.Time, days int) (*models.AdminAnalytics,
 				Totals: refusalTotals,
 				Series: refusalSeries,
 			},
-			UnclaimedLive: unclaimedLive,
-			HistorySince:  historySince,
+			UnclaimedLive:  unclaimedLive,
+			HistorySince:   historySince,
+			RecordingSince: recordingSince,
 		},
 		Active: active,
 		Usage: models.AdminAnalyticsUsage{

@@ -3004,6 +3004,7 @@ export interface AdminAnalyticsSignups {
 	refusals: AdminAnalyticsRefusals;
 	unclaimed_live: AdminUnclaimedLive;
 	history_since: string | null;
+	recording_since: string | null;
 }
 
 export interface AdminAnalyticsActive {
