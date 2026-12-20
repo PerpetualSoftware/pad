@@ -184,14 +184,19 @@ describe('ToastContainer opacity and phone placement (TASK-4581)', () => {
 		const style = (toastSource.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 		const squash = (s: string) => s.replace(/\s+/g, ' ');
 		const mobile = squash(style.slice(style.indexOf('@media (max-width: 768px)')));
-		expect(mobile).toMatch(
-			/:global\(body\.has-bottom-nav\) \.toast-container \{[^}]*bottom: calc\(var\(--bottom-nav-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ 12px \+ var\(--toast-fab-lift, 0px\)\);/
+		const bottomNavRule = mobile.match(/:global\(body\.has-bottom-nav\) \.toast-container \{([^}]*)\}/);
+		expect(bottomNavRule, 'has-bottom-nav rule exists').not.toBeNull();
+		expect(bottomNavRule![1]).toMatch(
+			/bottom: calc\(var\(--bottom-nav-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ 12px \+ var\(--toast-fab-lift, 0px\)\);/
 		);
-		// Without the bar (or with the keyboard up) the phone keeps 12px (plus any FAB lift).
-		expect(mobile).toMatch(/\.toast-container \{ bottom: calc\(12px \+ var\(--toast-fab-lift, 0px\)\);/);
-		// Desktop placement keeps 20px (plus any FAB lift).
+		expect(bottomNavRule![1]).not.toContain('--toast-fab-safe');
+		// Without the bar (or with the keyboard up) the phone keeps 12px (plus any FAB lift and safe area).
+		expect(mobile).toMatch(
+			/\.toast-container \{ bottom: calc\(12px \+ var\(--toast-fab-lift, 0px\) \+ var\(--toast-fab-safe, 0px\)\);/
+		);
+		// Desktop placement keeps 20px (plus any FAB lift and safe area).
 		expect(squash(style)).toMatch(
-			/^ ?\.toast-container \{ position: fixed; bottom: calc\(20px \+ var\(--toast-fab-lift, 0px\)\); right: 20px;/
+			/^ ?\.toast-container \{ position: fixed; bottom: calc\(20px \+ var\(--toast-fab-lift, 0px\) \+ var\(--toast-fab-safe, 0px\)\); right: 20px;/
 		);
 	});
 
@@ -227,8 +232,9 @@ describe('ToastContainer opacity and phone placement (TASK-4581)', () => {
 	});
 
 	// While touch read mode shows the floating Edit button (`[data-body-edit-fab]`),
-	// bottom-anchored toasts lift by 72px (56px button + 16px gap) at every width
-	// via a CSS variable, so the top-anchored phone sheet rules keep winning.
+	// bottom-anchored toasts lift by 72px (56px button + 16px gap) plus the bottom
+	// safe-area inset (only where an offset has none of its own) via CSS variables,
+	// so the top-anchored phone sheet rules keep winning.
 	it('lifts bottom-anchored toasts above the floating Edit button without setting bottom or top', () => {
 		const style = (toastSource.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 		const squash = (s: string) => s.replace(/\s+/g, ' ');
@@ -241,14 +247,20 @@ describe('ToastContainer opacity and phone placement (TASK-4581)', () => {
 			/:global\(body:has\(\[data-body-edit-fab\]\)\) \.toast-container \{[^}]*--toast-fab-lift: 72px;/
 		);
 		expect(outsideMedia).toMatch(
-			/\.toast-container \{[^}]*bottom: calc\(20px \+ var\(--toast-fab-lift, 0px\)\);/
+			/:global\(body:has\(\[data-body-edit-fab\]\)\) \.toast-container \{[^}]*--toast-fab-safe: env\(safe-area-inset-bottom, 0px\);/
+		);
+		expect(outsideMedia).toMatch(
+			/\.toast-container \{[^}]*bottom: calc\(20px \+ var\(--toast-fab-lift, 0px\) \+ var\(--toast-fab-safe, 0px\)\);/
 		);
 		expect(mobile).toMatch(
-			/\.toast-container \{[^}]*bottom: calc\(12px \+ var\(--toast-fab-lift, 0px\)\);/
+			/\.toast-container \{[^}]*bottom: calc\(12px \+ var\(--toast-fab-lift, 0px\) \+ var\(--toast-fab-safe, 0px\)\);/
 		);
-		expect(mobile).toMatch(
-			/:global\(body\.has-bottom-nav\) \.toast-container \{[^}]*bottom: calc\(var\(--bottom-nav-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ 12px \+ var\(--toast-fab-lift, 0px\)\);/
+		const bottomNavRule = mobile.match(/:global\(body\.has-bottom-nav\) \.toast-container \{([^}]*)\}/);
+		expect(bottomNavRule, 'has-bottom-nav rule exists').not.toBeNull();
+		expect(bottomNavRule![1]).toMatch(
+			/bottom: calc\(var\(--bottom-nav-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ 12px \+ var\(--toast-fab-lift, 0px\)\);/
 		);
+		expect(bottomNavRule![1]).not.toContain('--toast-fab-safe');
 
 		const fabRules = [...squash(style).matchAll(/([^{}]*data-body-edit-fab[^{}]*)\{([^}]*)\}/g)];
 		expect(fabRules.length, 'at least one rule keyed on data-body-edit-fab').toBeGreaterThan(0);

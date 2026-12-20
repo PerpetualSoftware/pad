@@ -103,7 +103,7 @@
 <style>
 	.toast-container {
 		position: fixed;
-		bottom: calc(20px + var(--toast-fab-lift, 0px));
+		bottom: calc(20px + var(--toast-fab-lift, 0px) + var(--toast-fab-safe, 0px));
 		right: 20px;
 		z-index: 100;
 		display: flex;
@@ -113,11 +113,14 @@
 		max-width: 360px;
 	}
 
-	/* Touch read mode shows a 56px floating Edit button at the bottom corner;
-	   lift bottom-anchored toasts above it (56px + 16px gap) via a variable so
-	   specificity stays below the top-anchored phone sheet rules. */
+	/* Touch read mode shows a 56px floating Edit button at the bottom corner
+	   above the bottom safe area; lift bottom-anchored toasts above it (56px +
+	   16px gap, plus the bottom safe-area inset) via variables so specificity
+	   stays below the top-anchored phone sheet rules. --toast-fab-safe is added
+	   only where an offset has no safe-area term of its own. */
 	:global(body:has([data-body-edit-fab])) .toast-container {
 		--toast-fab-lift: 72px;
+		--toast-fab-safe: env(safe-area-inset-bottom, 0px);
 	}
 
 	.toast-stack {
@@ -240,7 +243,7 @@
 
 	@media (max-width: 768px) {
 		.toast-container {
-			bottom: calc(12px + var(--toast-fab-lift, 0px));
+			bottom: calc(12px + var(--toast-fab-lift, 0px) + var(--toast-fab-safe, 0px));
 			right: 12px;
 			left: 12px;
 			max-width: none;
