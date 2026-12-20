@@ -17,16 +17,6 @@ const (
 	collectionHintMaxList = 10
 )
 
-type errorHintBody struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Hint    string `json:"hint"`
-}
-
-type errorHintEnvelope struct {
-	Error errorHintBody `json:"error"`
-}
-
 // writeErrorHint writes the standard error envelope with an optional advisory
 // hint string. When hint is empty, it delegates to writeError so the response
 // bytes remain identical.
@@ -35,11 +25,12 @@ func writeErrorHint(w http.ResponseWriter, status int, code, message, hint strin
 		writeError(w, status, code, message)
 		return
 	}
-	writeJSON(w, status, errorHintEnvelope{
-		Error: errorHintBody{
-			Code:    code,
-			Message: message,
-			Hint:    hint,
+	// The same map shape as writeError, plus the hint key.
+	writeJSON(w, status, map[string]interface{}{
+		"error": map[string]string{
+			"code":    code,
+			"message": message,
+			"hint":    hint,
 		},
 	})
 }

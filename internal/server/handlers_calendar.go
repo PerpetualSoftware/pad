@@ -70,13 +70,14 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 	// The gates, in the item list's order and with its bytes: a collection the
 	// caller cannot see answers like one that does not exist, before any
 	// parameter is read.
-	coll, err := s.resolveItemCollectionSlug(workspaceID, chi.URLParam(r, "collSlug"))
+	collSlug := chi.URLParam(r, "collSlug")
+	coll, err := s.resolveItemCollectionSlug(workspaceID, collSlug)
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
 	if coll == nil {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 	visibleIDs, err := s.visibleCollectionIDs(r, workspaceID)
@@ -85,7 +86,7 @@ func (s *Server) handleGetCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isCollectionVisible(coll.ID, visibleIDs) {
-		writeError(w, http.StatusNotFound, "not_found", "Collection not found")
+		writeErrorHint(w, http.StatusNotFound, "not_found", "Collection not found", s.collectionHint(r, workspaceID, collSlug))
 		return
 	}
 
