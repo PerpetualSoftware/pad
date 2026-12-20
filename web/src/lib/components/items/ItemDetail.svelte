@@ -2806,7 +2806,9 @@
 	});
 
 	let attachmentStrip = $state<{ stripAttachment(id: string): BodyInsertSubject | null } | undefined>();
-	const canInsertIntoBody = $derived(mutationsEnabled && !recoveryFrozen && !rawMode && !!editorInstance);
+	const canInsertIntoBody = $derived(
+		mutationsEnabled && !recoveryFrozen && !rawMode && !bodyReadMode && !!editorInstance
+	);
 
 	// Each pane resolves membership and the live body through its own mounted components.
 	const bodyInsert: BodyInsertPort = {

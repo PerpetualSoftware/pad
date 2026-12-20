@@ -60,7 +60,10 @@ export function resolveBodyInsert(input: {
 	liveMarkdown: string | null;
 }, id: string): BodyInsertVerdict {
 	if (!input.mutationsEnabled || input.recoveryFrozen || input.rawMode ||
-		!input.itemMatchesRef || !input.editor || input.editor.isDestroyed) {
+		!input.itemMatchesRef || !input.editor || input.editor.isDestroyed ||
+		// Commands apply even to a read-only view, so follow the editor's own
+		// lock (peeking, recovery and touch read mode all clear it).
+		!input.editor.isEditable) {
 		return { ok: false, reason: 'unavailable' };
 	}
 	if (!input.member) return { ok: false, reason: 'not-member' };

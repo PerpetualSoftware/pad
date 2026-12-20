@@ -65,6 +65,11 @@ describe('resolveBodyInsert', () => {
 			.toEqual({ ok: false, reason: 'unavailable' });
 	});
 
+	it('refuses a read-only editor (touch read mode, peeking, recovery)', () => {
+		setup().setEditable(false);
+		expect(resolveBodyInsert({ ...input, editor }, id)).toEqual({ ok: false, reason: 'unavailable' });
+	});
+
 	it('refuses a destroyed editor', () => {
 		setup().destroy();
 		expect(resolveBodyInsert({ ...input, editor }, id)).toEqual({ ok: false, reason: 'unavailable' });
