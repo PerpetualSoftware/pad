@@ -20,7 +20,7 @@
 		<span>Peak {peak}</span>
 	</figcaption>
 	<div class="bars" style:color>
-		{#each points as point (point.date)}
+		{#each points as point}
 			{@const missing = point.recorded === false}
 			{@const title = `${label}, ${point.date}, ${missing ? 'Not recorded' : point.count}`}
 			<div role="img" aria-label={title} {title}>
