@@ -1,5 +1,11 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import {
+		dragHandle, dragHandleZone, SHADOW_ITEM_MARKER_PROPERTY_NAME,
+		SOURCES, TRIGGERS, type DndEvent
+	} from 'svelte-dnd-action';
 	import { avatarColor } from '$lib/utils/avatar';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import { portal } from '$lib/utils/portalAction';
@@ -16,9 +22,10 @@
 	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { workspacePrefix, workspaceRestoreTarget } from '$lib/utils/workspace-route';
+	import { tabLanding } from '$lib/utils/tabLanding';
 	import { page } from '$app/state';
 	import RecentlyDeletedWorkspaces from '$lib/components/layout/RecentlyDeletedWorkspaces.svelte';
-	import type { Workspace } from '$lib/types';
+	import type { Workspace, WorkspaceTab } from '$lib/types';
 
 	interface Props {
 		/**
@@ -130,6 +137,99 @@
 		goto(workspaceRestoreTarget(ws));
 	}
 
+	const closing = new Set<string>();
+	async function closeTab(event: MouseEvent, tab: WorkspaceTab) {
+		event.stopPropagation();
+		if (closing.has(tab.slug)) return;
+		closing.add(tab.slug);
+		const before = tabsStore.tabs.slice();
+		const wasCurrent = tab.slug === workspaceStore.current?.slug;
+		const isSameIdentity = authStore.identityFence();
+		try {
+			await tabsStore.close(tab.slug);
+		} catch {
+			return;
+		} finally {
+			closing.delete(tab.slug);
+		}
+		if (!wasCurrent || !isSameIdentity()) return;
+		const landing = tabLanding(before, tab.slug, tabsStore.tabs);
+		open = false;
+		if (landing) {
+			await goto(workspaceRestoreTarget(landing));
+		} else {
+			await goto('/');
+			uiStore.highlightAddWorkspace();
+		}
+	}
+
+	type TabItem = WorkspaceTab & { id: string; [SHADOW_ITEM_MARKER_PROPERTY_NAME]?: boolean };
+	const flipDurationMs = $derived(prefersReducedMotion.current ? 0 : 150);
+	let dndTabs = $state.raw<TabItem[]>([]);
+	let dragging: SOURCES | null = null;
+	let pendingReorders = 0;
+	let ignoreClicksUntil = 0;
+
+	function syncTabs() {
+		const tabs = tabsStore.tabs;
+		if (dragging || pendingReorders) return;
+		untrack(() => { dndTabs = tabs.map(tab => ({ ...tab, id: tab.slug })); });
+	}
+
+	$effect(() => {
+		if (!tabsStore.loaded) {
+			// The store resets on a sign-out or account switch. Drop the local
+			// copy and any write still counted for the previous identity, so
+			// its workspaces never show, or hold the sync, for the next one.
+			dragging = null;
+			pendingReorders = 0;
+			untrack(() => { dndTabs = []; });
+			return;
+		}
+		if (!isMobile || !open) {
+			dragging = null;
+			return;
+		}
+		syncTabs();
+	});
+
+	function handleConsider({ detail }: CustomEvent<DndEvent<TabItem>>) {
+		// Keyboard moves finalize on each arrow press and end with a separate stop.
+		dragging = detail.info.trigger === TRIGGERS.DRAG_STOPPED ? null : detail.info.source;
+		if (dragging) dndTabs = detail.items;
+		else syncTabs();
+	}
+
+	async function handleFinalize({ detail }: CustomEvent<DndEvent<TabItem>>) {
+		const items = detail.items.filter(tab => !tab[SHADOW_ITEM_MARKER_PROPERTY_NAME]);
+		dndTabs = items;
+		if (detail.info.source === SOURCES.POINTER) {
+			dragging = null;
+			ignoreClicksUntil = performance.now() + 100;
+		}
+		const dragged = items.find(tab => tab.id === detail.info.id);
+		const isSameIdentity = authStore.identityFence();
+		pendingReorders++;
+		try {
+			await tabsStore.reorder(items.map(tab => tab.slug));
+			if (dragged?.ephemeral && isSameIdentity()) await tabsStore.pin(dragged.slug);
+		} catch {
+			// Restore the store's last committed order when all writes settle.
+		} finally {
+			// A write from before an identity change was already uncounted.
+			if (isSameIdentity()) pendingReorders--;
+			syncTabs();
+		}
+	}
+
+	// The synthetic click can arrive during the drop animation or just after it.
+	function guardDropClick(event: MouseEvent) {
+		if (dragging === SOURCES.POINTER || performance.now() < ignoreClicksUntil) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}
+
 </script>
 
 {#snippet workspaceList()}
@@ -148,18 +248,45 @@
 {/snippet}
 
 {#snippet mobileWorkspaceList()}
-	{#each tabsStore.tabs as tab (tab.slug)}
-		<button
-			class="item"
-			class:active={tab.slug === workspaceStore.current?.slug}
-			data-ws-slug={tab.slug}
-			style:font-style={tab.ephemeral ? 'italic' : undefined}
-			onclick={() => select(tab)}
+	{#if dndTabs.length}
+		<div
+			aria-label="Open workspaces"
+			use:dragHandleZone={{
+				items: dndTabs, flipDurationMs, type: 'mobile-workspace', zoneTabIndex: -1,
+				dropTargetStyle: { outline: '2px solid var(--accent-blue)' }
+			}}
+			onconsider={handleConsider}
+			onfinalize={handleFinalize}
+			onclickcapture={guardDropClick}
 		>
-			{tab.name}
-		</button>
-	{/each}
-	{#if tabsStore.tabs.length > 0 && otherWorkspaces.length > 0}
+			{#each dndTabs as tab (tab.id)}
+				<div
+					class="open-row"
+					class:active={tab.slug === workspaceStore.current?.slug}
+					aria-label={tab.name}
+					animate:flip={{ duration: flipDurationMs }}
+				>
+					<span class="row-control grip" use:dragHandle aria-label="Reorder {tab.name}">⋮⋮</span>
+					<button
+						type="button"
+						class="item"
+						data-ws-slug={tab.slug}
+						style:font-style={tab.ephemeral ? 'italic' : undefined}
+						onclick={() => select(tab)}
+					>
+						{tab.name}
+					</button>
+					<button
+						type="button"
+						class="row-control"
+						aria-label="Close {tab.name}"
+						onclick={(event) => closeTab(event, tab)}
+					>×</button>
+				</div>
+			{/each}
+		</div>
+	{/if}
+	{#if dndTabs.length > 0 && otherWorkspaces.length > 0}
 		<hr class="workspace-divider" />
 	{/if}
 	{#each otherWorkspaces as ws (ws.slug)}
@@ -296,7 +423,11 @@
 		cursor: pointer;
 		font-size: 0.95em;
 	}
-	.item:hover { background: var(--bg-hover); }
+	/* Touch screens keep :hover on the last tapped spot, so a row that slides
+	   under the finger after a close would stay highlighted. */
+	@media (hover: hover) {
+		.item:hover { background: var(--bg-hover); }
+	}
 	.item.active { background: var(--bg-active); color: var(--accent-blue); }
 	.create-trigger { color: var(--text-muted); border-top: 1px solid var(--border); }
 	.workspace-divider { width: 100%; margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--border); }
@@ -313,5 +444,35 @@
 		font-size: 1em;
 		border-radius: var(--radius-sm);
 	}
+	.open-row {
+		display: flex;
+		border-radius: var(--radius-sm);
+	}
+	.open-row.active { background: var(--bg-active); }
+	.open-row.active .item { color: var(--accent-blue); background: none; }
+	.open-row .item {
+		flex: 1;
+		min-width: 0;
+		padding-inline: var(--space-1);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.row-control {
+		display: grid;
+		place-items: center;
+		flex: 0 0 44px;
+		min-height: 44px;
+		padding: 0;
+		border: none;
+		border-radius: var(--radius-sm);
+		background: none;
+		color: var(--text-muted);
+		font-size: 1.25em;
+		cursor: pointer;
+	}
+	.grip { touch-action: none; user-select: none; font-size: 1em; }
+	.row-control:hover, .row-control:focus { color: var(--text-primary); }
+	.row-control:focus-visible { outline: 2px solid var(--accent-blue); outline-offset: -2px; }
 
 </style>
