@@ -413,7 +413,11 @@
 		cursor: pointer;
 		font-size: 0.95em;
 	}
-	.item:hover { background: var(--bg-hover); }
+	/* Touch screens keep :hover on the last tapped spot, so a row that slides
+	   under the finger after a close would stay highlighted. */
+	@media (hover: hover) {
+		.item:hover { background: var(--bg-hover); }
+	}
 	.item.active { background: var(--bg-active); color: var(--accent-blue); }
 	.create-trigger { color: var(--text-muted); border-top: 1px solid var(--border); }
 	.workspace-divider { width: 100%; margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--border); }
