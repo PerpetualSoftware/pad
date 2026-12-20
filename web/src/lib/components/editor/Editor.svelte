@@ -13,7 +13,12 @@
 <script lang="ts">
 	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '$lib/billing/planLimitToast';
 	import { onMount, onDestroy, untrack } from 'svelte';
-	import { isDoubleTap, type TapPoint } from '$lib/components/items/touchEditMode';
+	import {
+		INITIAL_READONLY_TAP,
+		planReadonlyTap,
+		type ReadonlyTapState,
+		type TapPoint,
+	} from '$lib/components/items/touchEditMode';
 	import { Editor } from '@tiptap/core';
 	import { Plugin } from '@tiptap/pm/state';
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -614,6 +619,7 @@
 		onImportInserted,
 		onReadonlyLinkTap,
 		onReadonlyDoubleTap,
+		onReadonlyTapHint,
 		acceptanceVerdicts,
 	}: {
 		content?: string;
@@ -722,11 +728,19 @@
 		onReadonlyLinkTap?: (e: MouseEvent, href: string) => void;
 		/**
 		 * Two taps on non-link text of a NOT-editable body within the
-		 * double-tap bounds (TASK-4990); `pos` is the document position under
-		 * the second tap (`view.posAtCoords`), or null when none resolves.
-		 * Never called while the editor is editable.
+		 * double-tap bounds (TASK-4990), or a single non-link tap when the
+		 * body is empty; `pos` is the document position under the tap
+		 * (`view.posAtCoords`), or null when none resolves. Never called while
+		 * the editor is editable.
 		 */
 		onReadonlyDoubleTap?: (pos: number | null) => void;
+		/**
+		 * Repeated uncompleted single taps on a non-empty NOT-editable body
+		 * within the hint window; lets the host nudge the user toward double-
+		 * tapping or using the Edit button. Never called while the editor is
+		 * editable.
+		 */
+		onReadonlyTapHint?: () => void;
 		/**
 		 * Verdict rows for the body's acceptance criteria (TASK-5074), drawn as
 		 * decoration chips after each `AC-N:` label. Display only: a change
@@ -743,6 +757,7 @@
 	let editorFocused = $state(false);
 	let editorTick = $state(0);
 	let toolbarBottom = $state(0);
+	let readonlyTapState: ReadonlyTapState = INITIAL_READONLY_TAP;
 	let mobileToolbarEl = $state<HTMLDivElement>();
 	// Which ends of the sideways-scrolling toolbar hide buttons (TASK-4521).
 	let toolbarMore = $state<ScrollHint>({ start: false, end: false });
@@ -1547,27 +1562,30 @@
 		// Prevent link navigation in edit mode — Tiptap's openOnClick:false
 		// doesn't fully prevent the browser default on all platforms (especially touch).
 		// Links are opened intentionally via the link popover's "Open" button.
-		let lastTap: TapPoint | null = null;
+		readonlyTapState = INITIAL_READONLY_TAP;
 		editor.view.dom.addEventListener('click', (e) => {
 			const target = e.target as HTMLElement;
 			const link = target.closest('a');
 			if (link && editor?.view.dom.contains(link)) {
 				e.preventDefault();
-				lastTap = null;
+				readonlyTapState = INITIAL_READONLY_TAP;
 				// Read-only: hand the tap to the host (TASK-4988). Read live, so a
 				// body that locks or unlocks without a remount is followed.
 				if (!editor.view.editable) onReadonlyLinkTap?.(e, link.dataset.href ?? '');
 				return;
 			}
-			// Read-only double-tap on non-link text (TASK-4990). Props are read
-			// live so a body that locks or unlocks without a remount is followed.
+			// Read-only taps on non-link content (TASK-4990): a single tap on an
+			// empty body or a double-tap on non-empty content unlocks editing;
+			// repeated uncompleted single taps raise the hint. Props are read live
+			// so a body that locks or unlocks without a remount is followed.
 			if (!editor || editor.view.editable || !onReadonlyDoubleTap) {
-				lastTap = null;
+				readonlyTapState = INITIAL_READONLY_TAP;
 				return;
 			}
 			const next: TapPoint = { t: e.timeStamp, x: e.clientX, y: e.clientY };
-			if (isDoubleTap(lastTap, next)) {
-				lastTap = null;
+			const planned = planReadonlyTap(readonlyTapState, next, { empty: editor.isEmpty });
+			readonlyTapState = planned.state;
+			if (planned.action === 'edit') {
 				let pos: number | null = null;
 				try {
 					pos = editor.view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos ?? null;
@@ -1575,8 +1593,8 @@
 					pos = null;
 				}
 				onReadonlyDoubleTap(pos);
-			} else {
-				lastTap = next;
+			} else if (planned.action === 'hint') {
+				onReadonlyTapHint?.();
 			}
 		});
 
@@ -1695,6 +1713,10 @@
 			editor?.setEditable(shouldBeEditable);
 			syncReadonlyAria(editor, shouldBeEditable);
 		});
+	});
+
+	$effect(() => {
+		if (editable) readonlyTapState = INITIAL_READONLY_TAP;
 	});
 
 	// Master-freeze (PLAN-2179 DR-1 / TASK-2180): when the editor goes read-only

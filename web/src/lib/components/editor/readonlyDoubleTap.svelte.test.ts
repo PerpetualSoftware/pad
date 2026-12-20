@@ -43,7 +43,8 @@ function mountEditor(props: Record<string, unknown>) {
 	// Each prop is read through a getter, so a reactive `props` object stays live.
 	const merged: Record<string, unknown> = {};
 	for (const src of [base, props])
-		for (const key of Object.keys(src)) Object.defineProperty(merged, key, { enumerable: true, get: () => src[key] });
+		for (const key of Object.keys(src))
+			Object.defineProperty(merged, key, { enumerable: true, configurable: true, get: () => src[key] });
 	instance = mount(BodyEditor, { target, props: merged }) as Record<string, unknown>;
 	flushSync();
 }
@@ -187,6 +188,104 @@ describe('Editor onReadonlyDoubleTap (TASK-4990)', () => {
 
 		tap(paragraph(), { t: 1000, x: 40, y: 50 });
 		tap(paragraph(), { t: 1100, x: 40, y: 50 });
+		expect(onDoubleTap).not.toHaveBeenCalled();
+	});
+
+	it('empty read-only body: a single tap calls onReadonlyDoubleTap once with pos', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		mountEditor({ content: '', editable: false, onReadonlyDoubleTap: onDoubleTap, onReadonlyTapHint: onHint });
+		expect(tiptap!.isEditable).toBe(false);
+		expect(tiptap!.isEmpty).toBe(true);
+		const posSpy = vi.spyOn(tiptap!.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: -1 });
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		expect(posSpy).toHaveBeenCalledWith({ left: 40, top: 50 });
+		expect(onDoubleTap).toHaveBeenCalledTimes(1);
+		expect(onDoubleTap).toHaveBeenCalledWith(1);
+		expect(onHint).not.toHaveBeenCalled();
+	});
+
+	it('non-empty read-only body: a single tap does not call onReadonlyDoubleTap or onReadonlyTapHint', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		mountEditor({ editable: false, onReadonlyDoubleTap: onDoubleTap, onReadonlyTapHint: onHint });
+		expect(tiptap!.isEmpty).toBe(false);
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		expect(onDoubleTap).not.toHaveBeenCalled();
+		expect(onHint).not.toHaveBeenCalled();
+	});
+
+	it('non-empty read-only body: three taps 500ms apart at the same point call onReadonlyTapHint once and onReadonlyDoubleTap never', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		mountEditor({ editable: false, onReadonlyDoubleTap: onDoubleTap, onReadonlyTapHint: onHint });
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		tap(paragraph(), { t: 1500, x: 40, y: 50 });
+		expect(onHint).not.toHaveBeenCalled();
+		tap(paragraph(), { t: 2000, x: 40, y: 50 });
+
+		expect(onHint).toHaveBeenCalledTimes(1);
+		expect(onDoubleTap).not.toHaveBeenCalled();
+	});
+
+	it('a link tap between single taps resets the hint count', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		const onLinkTap = vi.fn();
+		mountEditor({
+			editable: false,
+			onReadonlyDoubleTap: onDoubleTap,
+			onReadonlyTapHint: onHint,
+			onReadonlyLinkTap: onLinkTap,
+		});
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		tap(paragraph(), { t: 1500, x: 40, y: 50 });
+		tap(anchor('the task'), { t: 1800, x: 40, y: 50 });
+		tap(paragraph(), { t: 2000, x: 40, y: 50 });
+
+		expect(onLinkTap).toHaveBeenCalledTimes(1);
+		expect(onHint).not.toHaveBeenCalled();
+		expect(onDoubleTap).not.toHaveBeenCalled();
+	});
+
+	it('editable editor calls neither onReadonlyDoubleTap nor onReadonlyTapHint (even on empty body or repeated taps)', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		mountEditor({ content: '', editable: true, onReadonlyDoubleTap: onDoubleTap, onReadonlyTapHint: onHint });
+		expect(tiptap!.isEditable).toBe(true);
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		tap(paragraph(), { t: 1500, x: 40, y: 50 });
+		tap(paragraph(), { t: 2000, x: 40, y: 50 });
+		expect(onDoubleTap).not.toHaveBeenCalled();
+		expect(onHint).not.toHaveBeenCalled();
+	});
+
+	it('editor becoming editable resets the single-tap hint count', () => {
+		const onDoubleTap = vi.fn();
+		const onHint = vi.fn();
+		const props = $state<Record<string, unknown>>({
+			editable: false,
+			onReadonlyDoubleTap: onDoubleTap,
+			onReadonlyTapHint: onHint,
+		});
+		mountEditor(props);
+
+		tap(paragraph(), { t: 1000, x: 40, y: 50 });
+		tap(paragraph(), { t: 1500, x: 40, y: 50 });
+
+		// Flip editable on and back off without clicking inside the editor.
+		props.editable = true;
+		flushSync();
+		props.editable = false;
+		flushSync();
+
+		tap(paragraph(), { t: 2000, x: 40, y: 50 });
+		expect(onHint).not.toHaveBeenCalled();
 		expect(onDoubleTap).not.toHaveBeenCalled();
 	});
 });
