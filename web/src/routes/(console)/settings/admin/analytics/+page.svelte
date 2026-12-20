@@ -90,7 +90,7 @@
 	{:else}
 		{@const { signups, active, usage, plans } = data}
 		{@const live = signups.unclaimed_live}
-		{@const history = analyticsHistory(active.dau_series, signups.history_since)}
+		{@const history = analyticsHistory(active.dau_series)}
 		<div class="analytics">
 			<section>
 				<h2>Signups</h2>

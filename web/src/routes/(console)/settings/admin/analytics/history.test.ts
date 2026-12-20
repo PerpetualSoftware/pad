@@ -9,13 +9,13 @@ const days = [
 ];
 
 it('marks only DAU days before the first positive count as unrecorded', () => {
-	const { dau } = analyticsHistory(days, '2026-05-01');
+	const { dau } = analyticsHistory(days);
 	expect(dau.map(day => day.recorded)).toEqual([false, false, true, true]);
 });
 
-it('shows a refusal note for missing or partial history only', () => {
-	expect(analyticsHistory(days, null).refusalNote).toBe('Refusal counts start on the first recorded day.');
-	expect(analyticsHistory(days, '2026-06-02').refusalNote).toBe('Refusal counts start on 2026-06-02.');
-	expect(analyticsHistory(days, '2026-06-01').refusalNote).toBe('');
-	expect(analyticsHistory(days, '2026-05-31').refusalNote).toBe('');
+it('dates the refusal note from the first recorded DAU day', () => {
+	expect(analyticsHistory(days).refusalNote).toBe('Refusal counts start on 2026-06-03.');
+	expect(analyticsHistory(days.map(day => ({ ...day, count: 0 }))).refusalNote)
+		.toBe('Refusal counts start on the first recorded day.');
+	expect(analyticsHistory(days.map(day => ({ ...day, count: 1 }))).refusalNote).toBe('');
 });
