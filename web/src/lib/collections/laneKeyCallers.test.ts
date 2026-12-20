@@ -177,7 +177,11 @@ describe('BUG-3057: the collection page writes a CONVERTED lane value', () => {
 		// The mutant this kills is the original line, restored. The patched key
 		// is `fieldKey` rather than `groupField` because the writer now takes its
 		// target explicitly — see the status-chip leg below.
-		expect(page).toContain('const fieldsPatch = { [fieldKey]: laneWrite.value };');
+		// The patch is built in `commitFieldWrite` (shared with move undo/redo)
+		// from the value it is handed, and the move hands it the converted value.
+		expect(page).toContain('const fieldsPatch = { [fieldKey]: value };');
+		expect(page).toContain('await commitFieldWrite(ws, item, fieldKey, laneWrite.value);');
+		expect(page).not.toContain('commitFieldWrite(ws, item, fieldKey, newValue');
 		expect(page).not.toContain('const fieldsPatch = { [groupField]: newValue };');
 	});
 
