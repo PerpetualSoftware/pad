@@ -17,9 +17,10 @@
 	Accepts an optional `preselect` prop (`{ workspace, collection }`): on each
 	closed-to-open transition, sets the target workspace when not bound to a
 	route workspace and selects that collection once its editable list is loaded
-	(ignoring preselect if `wsSlug` is bound to a different workspace, and
-	falling back to tasks or the first collection when absent), without
-	overriding subsequent user changes while the sheet stays open.
+	(ignoring preselect if `wsSlug` is bound to a different workspace). Without
+	a preselect it keeps the pick from the last open, re-defaulting to tasks or
+	the first collection only when that pick is missing or stale. User changes
+	stick while the sheet stays open.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -122,10 +123,10 @@
 	// Track the closed-to-open edge with plain lets (not $state) so writing
 	// selectedSlug never re-triggers this effect. On each open, select
 	// preselect.collection once the matching workspace's collections are ready
-	// (ignoring preselect when targetSlug differs), else tasks (or the first).
-	// While open, user changes stick; only a stale slug re-defaults (e.g.
-	// the workspace changed since last open) so submit() never silently no-ops
-	// (PLAN-1694).
+	// (ignoring preselect when targetSlug differs). Without a preselect the
+	// remembered pick from the last open is kept. Only a missing or stale slug
+	// re-defaults to tasks (or the first), e.g. when the workspace changed
+	// since last open, so submit() never silently no-ops (PLAN-1694).
 	let wasOpen = false;
 	let needsInitialSelection = false;
 	$effect(() => {
@@ -145,9 +146,10 @@
 			needsInitialSelection = false;
 			const pre = untrack(() => preselect);
 			const slug = untrack(() => targetSlug);
-			const match = pre && pre.workspace === slug && collections.some((c) => c.slug === pre.collection);
-			selectedSlug = match ? pre.collection : fallback;
-			return;
+			if (pre && pre.workspace === slug && collections.some((c) => c.slug === pre.collection)) {
+				selectedSlug = pre.collection;
+				return;
+			}
 		}
 		const selected = untrack(() => selectedSlug);
 		if (!selected || !collections.some((c) => c.slug === selected)) {

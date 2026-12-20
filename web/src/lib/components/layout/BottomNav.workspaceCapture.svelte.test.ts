@@ -137,7 +137,7 @@ afterEach(() => {
 });
 
 describe('BottomNav Workspace quick capture handoff', () => {
-	it('tapping New Idea in WorkspaceSheet opens QuickCaptureSheet on ideas with textarea focused, and center "+" resets to tasks', async () => {
+	it('tapping New Idea in WorkspaceSheet opens QuickCaptureSheet on ideas with textarea focused, and center "+" keeps the last pick', async () => {
 		render(BottomNav);
 		await tick();
 
@@ -164,7 +164,7 @@ describe('BottomNav Workspace quick capture handoff', () => {
 		const titleInput = screen.getByRole('textbox', { name: 'New item title' });
 		expect(document.activeElement).toBe(titleInput);
 
-		// Close quick capture, then open via the center "+" slot: defaults back to tasks.
+		// Close quick capture, then open via the center "+" slot: the last pick is kept.
 		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 		flushSync();
 		await flushFrames();
@@ -178,7 +178,7 @@ describe('BottomNav Workspace quick capture handoff', () => {
 
 		expect(screen.getByRole('dialog', { name: 'Quick capture' })).toBeTruthy();
 		const reopenedSelect = screen.getByRole('combobox', { name: 'Collection' }) as HTMLSelectElement;
-		expect(reopenedSelect.value).toBe('tasks');
+		expect(reopenedSelect.value).toBe('ideas');
 	});
 
 	it('on route /, tapping New Idea in WorkspaceSheet targets the current workspace even after choosing another workspace in Quick capture', async () => {

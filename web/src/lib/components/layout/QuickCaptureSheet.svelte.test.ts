@@ -260,7 +260,7 @@ describe('QuickCaptureSheet preselect', () => {
 		expect(collectionSelect().value).toBe('ideas');
 	});
 
-	it('reverts to tasks when closed and reopened with preselect null', async () => {
+	it('keeps the last pick when closed and reopened with preselect null', async () => {
 		const onclose = vi.fn();
 		const view = render(QuickCaptureSheet, {
 			open: true,
@@ -289,7 +289,23 @@ describe('QuickCaptureSheet preselect', () => {
 			preselect: null,
 		});
 		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+	});
+
+	it('keeps a pick made without a preselect across close and reopen', async () => {
+		const onclose = vi.fn();
+		const props = { onclose, wsSlug: 'ws', wsPrefix: '/u/ws', preselect: null };
+		const view = render(QuickCaptureSheet, { ...props, open: true });
+		await settle();
 		expect(collectionSelect().value).toBe('tasks');
+		await fireEvent.change(collectionSelect(), { target: { value: 'docs' } });
+		await settle();
+
+		await view.rerender({ ...props, open: false });
+		await settle();
+		await view.rerender({ ...props, open: true });
+		await settle();
+		expect(collectionSelect().value).toBe('docs');
 	});
 
 	it('preserves user select changes while the sheet remains open', async () => {
