@@ -13,6 +13,14 @@
 	lit, and BottomNav's mutual-exclusion toggles work symmetrically. It was
 	previously a full-screen common/BottomSheet that covered the nav and
 	stacked on top of an open Search/Workspace/You surface (BUG-1765).
+
+	Accepts an optional `preselect` prop (`{ workspace, collection }`): on each
+	closed-to-open transition, sets the target workspace when not bound to a
+	route workspace and selects that collection once its editable list is loaded
+	(ignoring preselect if `wsSlug` is bound to a different workspace). Without
+	a preselect it keeps the pick from the last open, re-defaulting to tasks or
+	the first collection only when that pick is missing or stale. User changes
+	stick while the sheet stays open.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -41,12 +49,14 @@
 		open,
 		onclose,
 		wsSlug,
-		wsPrefix
+		wsPrefix,
+		preselect = null
 	}: {
 		open: boolean;
 		onclose: () => void;
 		wsSlug: string | undefined;
 		wsPrefix: string;
+		preselect?: { workspace: string; collection: string } | null;
 	} = $props();
 
 	// Agent/system collections (conventions, playbooks) are structured forms,
@@ -64,6 +74,26 @@
 	// '' when no link can be built (BUG-4802): the capture is confirmed without one.
 	const targetPrefix = $derived(wsSlug ? wsPrefix : selectedWorkspace ? (workspaceHomePath(selectedWorkspace) ?? '') : '');
 	const collections = $derived((wsSlug ? collectionStore.collections : targetCollections).filter(c => !isAgentCollection(c) && (wsSlug ? workspaceStore.canEditCollection(c.id) : canEditCollection(targetMembership, c.id))));
+
+	// Apply a workspace preselect on the closed-to-open edge before the
+	// target-loading effect runs, so off-route opens load the preselected
+	// workspace rather than a stale dropdown pick. Plain let edge tracker so
+	// writing chosenWorkspace never self-invalidates.
+	let wasOpenForWorkspace = false;
+	$effect(() => {
+		if (!open) {
+			wasOpenForWorkspace = false;
+			return;
+		}
+		if (!wasOpenForWorkspace) {
+			wasOpenForWorkspace = true;
+			const pre = untrack(() => preselect);
+			if (!untrack(() => wsSlug) && pre) {
+				chosenWorkspace = pre.workspace;
+			}
+		}
+	});
+
 	let request = 0;
 	async function loadTarget(slug: string) {
 		const ticket = ++request;
@@ -90,15 +120,40 @@
 	// (TASK-3599, retro of #2067). Not $state: only submit reads it.
 	let inputVersion = 0;
 
-	// Default to tasks (or the first collection) when the sheet opens. Also
-	// re-default if the remembered slug is no longer a valid collection (e.g.
-	// the workspace changed since last open) — otherwise submit() would
-	// silently no-op on a stale slug (PLAN-1694).
+	// Track the closed-to-open edge with plain lets (not $state) so writing
+	// selectedSlug never re-triggers this effect. On each open, select
+	// preselect.collection once the matching workspace's collections are ready
+	// (ignoring preselect when targetSlug differs). Without a preselect the
+	// remembered pick from the last open is kept. Only a missing or stale slug
+	// re-defaults to tasks (or the first), e.g. when the workspace changed
+	// since last open, so submit() never silently no-ops (PLAN-1694).
+	let wasOpen = false;
+	let needsInitialSelection = false;
 	$effect(() => {
-		if (!open || !collections.length) return;
+		if (!open) {
+			wasOpen = false;
+			needsInitialSelection = false;
+			return;
+		}
+		if (!wasOpen) {
+			wasOpen = true;
+			needsInitialSelection = true;
+		}
+		if (!wsSlug && loadingWorkspace) return;
+		if (!collections.length) return;
+		const fallback = (collections.find((c) => c.slug === 'tasks') ?? collections[0]).slug;
+		if (needsInitialSelection) {
+			needsInitialSelection = false;
+			const pre = untrack(() => preselect);
+			const slug = untrack(() => targetSlug);
+			if (pre && pre.workspace === slug && collections.some((c) => c.slug === pre.collection)) {
+				selectedSlug = pre.collection;
+				return;
+			}
+		}
 		const selected = untrack(() => selectedSlug);
 		if (!selected || !collections.some((c) => c.slug === selected)) {
-			selectedSlug = (collections.find((c) => c.slug === 'tasks') ?? collections[0]).slug;
+			selectedSlug = fallback;
 		}
 	});
 

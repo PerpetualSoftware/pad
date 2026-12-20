@@ -8,10 +8,87 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, cleanup, fireEvent, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
+// jsdom has no Web Animations API, which DockedSheet's fly/fade outros use.
+if (!('animate' in Element.prototype)) {
+	(Element.prototype as unknown as { animate: unknown }).animate = function () {
+		const animation = {
+			onfinish: null as null | (() => void),
+			cancel() {},
+			finish() {},
+			currentTime: 0,
+			addEventListener() {},
+			finished: Promise.resolve(),
+		};
+		queueMicrotask(() => animation.onfinish?.());
+		return animation;
+	};
+}
+
 const created = vi.hoisted(() => ({ n: 0 }));
+
+const workspaceCollections = vi.hoisted(() => ({
+	a: [
+		{
+			id: 'c-a-tasks',
+			workspace_id: 'ws-a',
+			slug: 'tasks',
+			name: 'Tasks',
+			icon: '✅',
+			description: '',
+			prefix: 'TASK',
+			schema: '{"fields":[]}',
+			settings: '{}',
+			sort_order: 0,
+			is_default: true,
+			is_system: false,
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T00:00:00Z',
+		},
+		{
+			id: 'c-a-ideas',
+			workspace_id: 'ws-a',
+			slug: 'ideas',
+			name: 'Ideas',
+			icon: '💡',
+			description: '',
+			prefix: 'IDEA',
+			schema: '{"fields":[]}',
+			settings: '{}',
+			sort_order: 1,
+			is_default: false,
+			is_system: false,
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T00:00:00Z',
+		},
+	],
+	b: [
+		{
+			id: 'c-b-tasks',
+			workspace_id: 'ws-b',
+			slug: 'tasks',
+			name: 'Tasks',
+			icon: '✅',
+			description: '',
+			prefix: 'TASK',
+			schema: '{"fields":[]}',
+			settings: '{}',
+			sort_order: 0,
+			is_default: true,
+			is_system: false,
+			created_at: '2026-01-01T00:00:00Z',
+			updated_at: '2026-01-01T00:00:00Z',
+		},
+	],
+}));
 
 vi.mock('$lib/api/client', () => ({
 	api: {
+		workspaces: {
+			me: vi.fn(async (_slug: string) => ({ role: 'owner' })),
+		},
+		collections: {
+			list: vi.fn(async (slug: string) => workspaceCollections[slug as keyof typeof workspaceCollections] ?? []),
+		},
 		items: {
 			create: vi.fn(async (_ws: string, _coll: string, body: { title: string }) => {
 				created.n++;
@@ -23,13 +100,20 @@ vi.mock('$lib/api/client', () => ({
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/stores/workspace.svelte', () => ({
-	workspaceStore: { canEditCollection: () => true },
+	workspaceStore: {
+		canEditCollection: () => true,
+		workspaces: [
+			{ id: 'ws-a', slug: 'a', name: 'Workspace A', owner_username: 'u' },
+			{ id: 'ws-b', slug: 'b', name: 'Workspace B', owner_username: 'u' },
+		],
+	},
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('$lib/stores/collections.svelte', async () => await import('./workspaceSheet.fixture.svelte'));
 
 import QuickCaptureSheet from './QuickCaptureSheet.svelte';
 import { goto } from '$app/navigation';
 import { api } from '$lib/api/client';
+import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
 import { toastStore } from '$lib/stores/toast.svelte';
 
 function title(): HTMLTextAreaElement {
@@ -49,8 +133,11 @@ function mount() {
 beforeEach(() => {
 	cleanup();
 	created.n = 0;
+	lastWorkspace.clear();
 	vi.mocked(goto).mockClear();
 	vi.mocked(api.items.create).mockClear();
+	vi.mocked(api.collections.list).mockClear();
+	vi.mocked(api.workspaces.me).mockClear();
 	for (const t of [...toastStore.toasts]) toastStore.dismiss(t.id);
 });
 
@@ -149,5 +236,164 @@ describe('QuickCaptureSheet keeps your place (TASK-3590)', () => {
 		await settle();
 		expect(vi.mocked(api.items.create).mock.calls[0][0]).toBe('ws');
 		expect(toastStore.toasts.at(-1)?.link).toBe('/u/ws/tasks/TASK-1?new=1');
+	});
+});
+
+describe('QuickCaptureSheet preselect', () => {
+	function collectionSelect(): HTMLSelectElement {
+		return screen.getByRole('combobox', { name: 'Collection' }) as HTMLSelectElement;
+	}
+
+	function workspaceSelect(): HTMLSelectElement {
+		return screen.getByRole('combobox', { name: 'Workspace' }) as HTMLSelectElement;
+	}
+
+	it('selects preselect.collection when opening in the matching workspace', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: { workspace: 'ws', collection: 'ideas' },
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+	});
+
+	it('keeps the last pick when closed and reopened with preselect null', async () => {
+		const onclose = vi.fn();
+		const view = render(QuickCaptureSheet, {
+			open: true,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: { workspace: 'ws', collection: 'ideas' },
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+
+		await view.rerender({
+			open: false,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: { workspace: 'ws', collection: 'ideas' },
+		});
+		await settle();
+
+		await view.rerender({
+			open: true,
+			onclose,
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: null,
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('ideas');
+	});
+
+	it('keeps a pick made without a preselect across close and reopen', async () => {
+		const onclose = vi.fn();
+		const props = { onclose, wsSlug: 'ws', wsPrefix: '/u/ws', preselect: null };
+		const view = render(QuickCaptureSheet, { ...props, open: true });
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+		await fireEvent.change(collectionSelect(), { target: { value: 'docs' } });
+		await settle();
+
+		await view.rerender({ ...props, open: false });
+		await settle();
+		await view.rerender({ ...props, open: true });
+		await settle();
+		expect(collectionSelect().value).toBe('docs');
+	});
+
+	it('preserves user select changes while the sheet remains open', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: { workspace: 'ws', collection: 'docs' },
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('docs');
+
+		await fireEvent.change(collectionSelect(), { target: { value: 'tasks' } });
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+	});
+
+	it('falls back to tasks when preselect.collection is not in the collections list', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'ws',
+			wsPrefix: '/u/ws',
+			preselect: { workspace: 'ws', collection: 'unknown-slug' },
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+	});
+
+	it('ignores preselect when wsSlug is set and differs from preselect.workspace', async () => {
+		render(QuickCaptureSheet, {
+			open: true,
+			onclose: vi.fn(),
+			wsSlug: 'a',
+			wsPrefix: '/u/a',
+			preselect: { workspace: 'b', collection: 'ideas' },
+		});
+		await settle();
+		expect(collectionSelect().value).toBe('tasks');
+	});
+
+	it('targets preselect.workspace and loads its collections off a workspace route even after picking another workspace', async () => {
+		const onclose = vi.fn();
+		const view = render(QuickCaptureSheet, {
+			open: true,
+			onclose,
+			wsSlug: undefined,
+			wsPrefix: '',
+			preselect: null,
+		});
+		await settle();
+
+		await fireEvent.change(workspaceSelect(), { target: { value: 'b' } });
+		await settle();
+		expect(workspaceSelect().value).toBe('b');
+
+		await view.rerender({
+			open: false,
+			onclose,
+			wsSlug: undefined,
+			wsPrefix: '',
+			preselect: null,
+		});
+		await settle();
+		vi.mocked(api.collections.list).mockClear();
+		vi.mocked(api.workspaces.me).mockClear();
+
+		await view.rerender({
+			open: true,
+			onclose,
+			wsSlug: undefined,
+			wsPrefix: '',
+			preselect: { workspace: 'a', collection: 'ideas' },
+		});
+		await settle();
+
+		expect(workspaceSelect().value).toBe('a');
+		expect(api.collections.list).toHaveBeenCalledWith('a');
+		expect(api.collections.list).not.toHaveBeenCalledWith('b');
+		expect(collectionSelect().value).toBe('ideas');
+
+		await fireEvent.input(title(), { target: { value: 'New idea in A' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		await settle();
+
+		expect(api.items.create).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(api.items.create).mock.calls[0][0]).toBe('a');
+		expect(vi.mocked(api.items.create).mock.calls[0][1]).toBe('ideas');
 	});
 });

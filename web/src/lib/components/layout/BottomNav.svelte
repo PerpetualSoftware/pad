@@ -6,10 +6,13 @@
 	  - Home links to / and carries the Needs you count; it is active on the
 	    You pages (/, /needs, /agenda).
 	  - Workspace opens WorkspaceSheet (current workspace + Switch, Navigate,
-	    Collections) for the current or last workspace; with no workspace it
-	    goes to Home, which also offers workspace creation.
-	  - ＋ opens QuickCaptureSheet (BUG-1765); outside a workspace it captures
-	    into the last workspace.
+	    Collections) for the current or last workspace; tapping a collection's
+	    "+" closes the sheet and opens QuickCaptureSheet targeting that
+	    workspace and collection. With no workspace it goes to Home, which also
+	    offers workspace creation.
+	  - ＋ opens QuickCaptureSheet (BUG-1765) with no preselected collection so
+	    the default applies; outside a workspace it captures into the last
+	    workspace.
 	  - Chat is ChatSlot (ChatHost's phone sheet); while Chat is off, an empty,
 	    aria-hidden spacer holds its place so the ＋ stays centered.
 	  - Search opens the command palette.
@@ -53,6 +56,7 @@
 	let workspaceOpen = $derived(phoneNav.sheet === 'workspace');
 	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
 	let captureOpen = $derived(!supportView && phoneNav.sheet === 'capture');
+	let capturePreselect = $state<{ workspace: string; collection: string } | null>(null);
 	let homeActive = $derived(['/', '/needs', '/agenda'].includes(page.url.pathname));
 
 	// "Workspace" owns all in-workspace navigation, Activity included, so light it
@@ -92,8 +96,14 @@
 		afterChat(() => {
 			const next = !captureOpen;
 			closeAllSurfaces();
+			capturePreselect = null;
 			if (next) phoneNav.sheet = 'capture';
 		});
+	}
+	function captureInto(workspaceSlug: string, collectionSlug: string) {
+		closeAllSurfaces();
+		capturePreselect = { workspace: workspaceSlug, collection: collectionSlug };
+		phoneNav.sheet = 'capture';
 	}
 
 	function openHome(event: MouseEvent) {
@@ -189,13 +199,14 @@
 	</nav>
 	{/if}
 
-	<WorkspaceSheet open={workspaceOpen} onclose={() => (phoneNav.sheet = null)} />
+	<WorkspaceSheet open={workspaceOpen} onclose={() => (phoneNav.sheet = null)} oncapture={captureInto} />
 
 	<QuickCaptureSheet
 		open={captureOpen}
 		onclose={() => (phoneNav.sheet = null)}
 		wsSlug={inWorkspace ? wsSlug : undefined}
 		wsPrefix={inWorkspace ? wsPrefix : ''}
+		preselect={capturePreselect}
 	/>
 {/if}
 
