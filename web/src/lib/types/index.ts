@@ -2966,6 +2966,75 @@ export interface ApiError {
 	details?: Record<string, unknown>;
 }
 
+export interface AdminAnalytics {
+	window_days: number;
+	generated_at: string;
+	signups: AdminAnalyticsSignups;
+	active: AdminAnalyticsActive;
+	usage: AdminAnalyticsUsage;
+	plans: AdminAnalyticsPlans;
+}
+
+export interface AdminDailyPoint {
+	date: string;
+	count: number;
+}
+
+export interface AdminRefusalPoint extends AdminDailyPoint {
+	reason: string;
+}
+
+export interface AdminAnalyticsRefusals {
+	totals: Record<string, number>;
+	series: AdminRefusalPoint[];
+}
+
+export interface AdminUnclaimedLive {
+	total: number;
+	expires_within_1d: number;
+	within_7d: number;
+	later: number;
+}
+
+export interface AdminAnalyticsSignups {
+	human: AdminDailyPoint[];
+	agent: AdminDailyPoint[];
+	claimed: AdminDailyPoint[];
+	expired: AdminDailyPoint[];
+	refusals: AdminAnalyticsRefusals;
+	unclaimed_live: AdminUnclaimedLive;
+	history_since: string | null;
+}
+
+export interface AdminAnalyticsActive {
+	dau: number;
+	wau: number;
+	mau: number;
+	new_active: number;
+	returning_active: number;
+	dau_series: AdminDailyPoint[];
+}
+
+export interface AdminTopWorkspace {
+	workspace_id: string;
+	slug: string;
+	owner_username: string;
+	events: number;
+	items_created: number;
+}
+
+export interface AdminAnalyticsUsage {
+	workspaces_created: AdminDailyPoint[];
+	items_created: AdminDailyPoint[];
+	by_surface: Record<string, number>;
+	mcp_calls: number;
+	top_workspaces: AdminTopWorkspace[];
+}
+
+export interface AdminAnalyticsPlans {
+	by_plan: Record<string, number>;
+}
+
 // ─── Admin Billing Stats (PLAN-825) ──────────────────────────────────────────
 
 // Returned by GET /api/v1/admin/billing-stats. Merges Stripe-derived metrics

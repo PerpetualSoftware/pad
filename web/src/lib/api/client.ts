@@ -117,6 +117,7 @@ import type {
 	TOTPSetupResponse,
 	TOTPVerifyResponse,
 	TOTPDisableResponse,
+	AdminAnalytics,
 	AdminBillingStats,
 	AttachmentUploadResult,
 	AttachmentTransformRequest,
@@ -4272,6 +4273,8 @@ export const api = {
 	// ── Admin ────────────────────────────────────────────────────────────────
 
 	admin: {
+		getAnalytics: (days: 7 | 30 | 90) =>
+			request<AdminAnalytics>(`/admin/analytics?days=${days}`),
 		getSettings: () => request<PlatformSettings>('/admin/settings'),
 		updateSettings: (settings: PlatformSettings) =>
 			request<{ ok: boolean }>('/admin/settings', {
