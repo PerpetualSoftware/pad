@@ -846,10 +846,15 @@ func prefixColumns(cols, prefix string) string {
 
 // UserCount returns the total number of registered users.
 func (s *Store) UserCount() (int, error) {
+	return s.UserCountQ(s.db)
+}
+
+// UserCountQ is UserCount parameterized over its executor (see Queryer).
+func (s *Store) UserCountQ(q Queryer) (int, error) {
 	var count int
 	// People only (TASK-3392): an installed app's bot is not a user of the
 	// instance. All 19 callers are census rows on TASK-3392.
-	err := s.db.QueryRow(s.q("SELECT COUNT(*) FROM users WHERE kind = 'human'")).Scan(&count)
+	err := q.QueryRow(s.q("SELECT COUNT(*) FROM users WHERE kind = 'human'")).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("count users: %w", err)
 	}

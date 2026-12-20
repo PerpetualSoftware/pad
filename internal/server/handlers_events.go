@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -648,34 +650,8 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 					"workspace", ws.Slug, "auth_kind", authKind(r))
 			}
 			// Re-verify access and compute visibility from one read-only
-			// snapshot so both see the same instant of membership and support
-			// grant. Otherwise a removal committed between the reads can move
-			// the visibility epoch before the access check sees the support
-			// view, emitting sync_required with no preceding support_view.
-			// Roll back before any write (recordSupportUse) or network I/O.
-			stillOK, revalGrant, nextVis := func() (bool, *models.SupportAccessGrant, sseVisibility) {
-				var q store.Queryer
-				degraded := false
-				if tx, err := s.store.BeginReadSnapshot(r.Context()); err != nil {
-					slog.Warn("SSE: failed to begin revalidation read snapshot; falling back to pool reads without epoch advance",
-						"workspace", ws.Slug, "user_id", sseUserID, "error", err)
-					q = s.store.Q()
-					degraded = true
-				} else {
-					defer func() { _ = tx.Rollback() }()
-					q = tx
-				}
-				ok, grant := s.sseSubscriberAccessCheckQ(q, r, ws.ID, isSupportView)
-				if !ok {
-					return false, grant, sseVisibility{}
-				}
-				s.runSSERevalReadHook("after_access_check")
-				computed := s.computeSSEVisibilityQ(q, r, ws.ID)
-				if degraded {
-					computed.degraded = true
-				}
-				return true, grant, computed
-			}()
+			// snapshot (sseRevalRead says why), released before any write.
+			stillOK, revalGrant, nextVis := s.sseRevalRead(r, ws.ID, isSupportView)
 			if stillOK && revalGrant != nil {
 				if recErr := s.recordSupportUse(r, revalGrant, models.SupportAccessKindList, "", ""); recErr != nil {
 					slog.Warn("SSE: failed to record support use on revalidation; closing connection",
@@ -767,6 +743,53 @@ func (s *Server) handleSSE(w http.ResponseWriter, r *http.Request) {
 // "don't hammer the DB for every open tab". Exposed as a package-level
 // var so tests can shrink it without waiting a real minute.
 var sseMembershipRevalInterval = 60 * time.Second
+
+// sseRevalRead runs one revalidation tick's reads: the access check, then,
+// while access holds, the visibility snapshot. Both read from one read-only
+// snapshot, so they see the same instant of membership and support grant.
+// Read separately, a removal committed between them could move the access
+// epoch while the access check still saw a member, and the tick would send
+// sync_required with no support_view before it. The snapshot is rolled back
+// before this returns, so the caller holds no connection across its write
+// (recordSupportUse) or the stream writes.
+//
+// Every read here goes through the snapshot: a pool read inside it needs a
+// second connection while the snapshot holds one, which stalls once enough
+// ticks hold the pool.
+//
+// When the snapshot cannot be opened the tick reads nothing. A support view
+// closes, as on any store error. Any other stream stays open with every event
+// denied and the epoch not compared until a later tick reads again: unrelated
+// pool reads could widen visibility without the access check having seen why.
+func (s *Server) sseRevalRead(r *http.Request, workspaceID string, wasSupportView bool) (bool, *models.SupportAccessGrant, sseVisibility) {
+	tx, err := s.beginSSERevalSnapshot(r.Context())
+	if err != nil {
+		if wasSupportView {
+			slog.Warn("SSE revalidation: read snapshot failed for support view; closing connection",
+				"workspace_id", workspaceID, "error", err)
+			return false, nil, sseVisibility{}
+		}
+		slog.Warn("SSE revalidation: read snapshot failed; denying all events this tick",
+			"workspace_id", workspaceID, "error", err)
+		return true, nil, sseVisibility{visibleSlugSet: make(map[string]bool), isGuest: true, degraded: true}
+	}
+	defer func() { _ = tx.Rollback() }()
+	ok, grant := s.sseSubscriberAccessCheckQ(tx, r, workspaceID, wasSupportView)
+	if !ok {
+		return false, grant, sseVisibility{}
+	}
+	s.runSSERevalReadHook("after_access_check")
+	return true, grant, s.computeSSEVisibilityQ(tx, r, workspaceID)
+}
+
+func (s *Server) beginSSERevalSnapshot(ctx context.Context) (*sql.Tx, error) {
+	if fn := s.sseRevalSnapshotFault.Load(); fn != nil && *fn != nil {
+		if err := (*fn)(); err != nil {
+			return nil, err
+		}
+	}
+	return s.store.BeginReadSnapshot(ctx)
+}
 
 func (s *Server) runSSERevalReadHook(stage string) {
 	if fn := s.sseRevalReadHook.Load(); fn != nil && *fn != nil {
@@ -1184,7 +1207,7 @@ func (s *Server) sseSubscriberAccessCheckQ(q store.Queryer, r *http.Request, wor
 	// Matches RequireWorkspaceAccess. Cheap to recheck. A count that cannot
 	// be read does not short-circuit to "everyone has access": the principal
 	// checks below still decide (BUG-3334).
-	if count, err := s.userCount(); err == nil && count == 0 {
+	if count, err := s.userCountQ(q); err == nil && count == 0 {
 		return true, nil
 	}
 
