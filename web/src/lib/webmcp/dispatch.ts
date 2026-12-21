@@ -304,6 +304,8 @@ function collectionSettings(args: Record<string, unknown>): string | undefined {
 	if (defaultView !== undefined) settings.default_view = defaultView;
 	const boardGroupBy = str(args, 'board_group_by');
 	if (boardGroupBy !== undefined) settings.board_group_by = boardGroupBy;
+	const newItems = str(args, 'new_items');
+	if (newItems !== undefined) settings.new_items = newItems;
 	if (Object.keys(settings).length === 0) return undefined;
 	return JSON.stringify(settings);
 }

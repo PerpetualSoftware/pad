@@ -160,6 +160,7 @@ func collectionsCreateCmd() *cobra.Command {
 		boardGroup  string
 		tracksWork  string
 		awaitsHuman string
+		newItems    string
 	)
 
 	cmd := &cobra.Command{
@@ -248,6 +249,22 @@ the --fields DSL does. Set "label" explicitly when you want a custom display nam
 				input.AwaitsHuman = &v
 				wantAwaitsHuman = &v
 			}
+			var wantNewItems string
+			if cmd.Flags().Changed("new-items") {
+				v, err := parseNewItemsFlag(newItems)
+				if err != nil {
+					return err
+				}
+				if !client.ServerSupportsCollectionNewItems() {
+					return fmt.Errorf("this server cannot set --new-items; upgrade it")
+				}
+				set, err := models.SetNewItems(input.Settings, v)
+				if err != nil {
+					return err
+				}
+				input.Settings = set
+				wantNewItems = v
+			}
 
 			coll, err := client.CreateCollection(ws, input)
 			if err != nil {
@@ -257,6 +274,9 @@ the --fields DSL does. Set "label" explicitly when you want a custom display nam
 			// requested true would be reported as done without this check.
 			if wantAwaitsHuman != nil && models.CollectionAwaitsHumanJSON(coll.Settings) != *wantAwaitsHuman {
 				return fmt.Errorf("the server did not apply --awaits-human=%v; it may predate IDEA-3906 (awaits_human collections); collection %s was created without it", *wantAwaitsHuman, coll.Slug)
+			}
+			if wantNewItems != "" && models.CollectionNewItemsJSON(coll.Settings) != wantNewItems {
+				return fmt.Errorf("the server did not apply --new-items=%s", wantNewItems)
 			}
 
 			if formatFlag == "json" {
@@ -282,6 +302,7 @@ the --fields DSL does. Set "label" explicitly when you want a custom display nam
 	cmd.Flags().StringVar(&tracksWork, "tracks-work", "", "true: items count as work (progress, parent completion, Insights); false: reference material. Default: work when the done field can finish")
 	cmd.Flags().StringVar(&awaitsHuman, "awaits-human", "", "true: the collection's items are asks of a person, routed to their assignee's needs-you list; false: an ordinary collection. Default: false")
 	cmd.Flags().Lookup("awaits-human").NoOptDefVal = "true"
+	cmd.Flags().StringVar(&newItems, "new-items", "", "where new items land in the manual order: top (default) or bottom")
 
 	return cmd
 }
@@ -313,6 +334,7 @@ func collectionsUpdateCmd() *cobra.Command {
 		sortOrder   int
 		tracksWork  string
 		awaitsHuman string
+		newItems    string
 	)
 
 	cmd := &cobra.Command{
@@ -384,6 +406,23 @@ issue-ID equivalent for collections themselves.`,
 				input.AwaitsHuman = &v
 				wantAwaitsHuman = &v
 			}
+			var wantNewItems string
+			if cmd.Flags().Changed("new-items") {
+				v, err := parseNewItemsFlag(newItems)
+				if err != nil {
+					return err
+				}
+				if !client.ServerSupportsCollectionNewItems() {
+					return fmt.Errorf("this server cannot set --new-items; upgrade it")
+				}
+				settingsBytes, err := json.Marshal(map[string]string{"new_items": v})
+				if err != nil {
+					return err
+				}
+				settingsStr := string(settingsBytes)
+				input.Settings = &settingsStr
+				wantNewItems = v
+			}
 
 			// Schema is only resolved when the user passed --schema or --fields.
 			// Calling the helper with both empty returns "{}" which would wipe
@@ -406,6 +445,9 @@ issue-ID equivalent for collections themselves.`,
 			}
 			if wantAwaitsHuman != nil && models.CollectionAwaitsHumanJSON(updated.Settings) != *wantAwaitsHuman {
 				return fmt.Errorf("the server did not apply --awaits-human=%v; it may predate IDEA-3906 (awaits_human collections)", *wantAwaitsHuman)
+			}
+			if wantNewItems != "" && models.CollectionNewItemsJSON(updated.Settings) != wantNewItems {
+				return fmt.Errorf("the server did not apply --new-items=%s", wantNewItems)
 			}
 			warnOrphanedValues(updated)
 
@@ -432,6 +474,7 @@ issue-ID equivalent for collections themselves.`,
 	cmd.Flags().StringVar(&tracksWork, "tracks-work", "", "true: items count as work (progress, parent completion, Insights); false: the collection is reference material")
 	cmd.Flags().StringVar(&awaitsHuman, "awaits-human", "", "true: the collection's items are asks of a person, routed to their assignee's needs-you list; false: an ordinary collection")
 	cmd.Flags().Lookup("awaits-human").NoOptDefVal = "true"
+	cmd.Flags().StringVar(&newItems, "new-items", "", "where new items land in the manual order: top (default) or bottom")
 
 	return cmd
 }
@@ -674,4 +717,14 @@ func parseAwaitsHumanFlag(v string) (bool, error) {
 		return false, nil
 	}
 	return false, fmt.Errorf("--awaits-human must be true or false, got %q", v)
+}
+
+func parseNewItemsFlag(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case models.NewItemsTop:
+		return models.NewItemsTop, nil
+	case models.NewItemsBottom:
+		return models.NewItemsBottom, nil
+	}
+	return "", fmt.Errorf("--new-items must be top or bottom, got %q", s)
 }

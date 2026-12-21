@@ -736,6 +736,9 @@ func mapCollectionCreate(input map[string]any) (string, string, []byte, error) {
 		"default_view":   defaultView,
 		"board_group_by": boardGroupBy,
 	}
+	if v, _ := input["new_items"].(string); v != "" {
+		settings["new_items"] = v
+	}
 	settingsJSON, err := json.Marshal(settings)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("encode settings: %w", err)
@@ -1136,6 +1139,9 @@ func mapCollectionUpdate(input map[string]any) (string, string, []byte, error) {
 	// server-side, so the rest of settings is untouched.
 	if v, ok := input["tracks_work"].(bool); ok {
 		payload["tracks_work"] = v
+	}
+	if v, _ := input["new_items"].(string); v != "" {
+		payload["settings"] = map[string]any{"new_items": v}
 	}
 
 	body, err := json.Marshal(payload)

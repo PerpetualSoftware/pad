@@ -775,6 +775,11 @@ export interface CollectionSettings {
 	 * collectionAwaitsHuman.
 	 */
 	awaits_human?: boolean;
+	/**
+	 * Where newly created parentless items land in manual order ('top' or 'bottom').
+	 * Absent means 'top'. Read it through collectionNewItems, never directly.
+	 */
+	new_items?: 'top' | 'bottom';
 }
 
 export interface Collection {
@@ -3705,6 +3710,19 @@ export function collectionAwaitsHuman(collection: Pick<Collection, 'settings'>):
 		return JSON.parse(collection.settings || '{}')?.awaits_human === true;
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Where newly created parentless items land in manual order for a collection.
+ * Returns 'bottom' only on an exact match; absent, invalid, or unparseable
+ * settings return 'top'.
+ */
+export function collectionNewItems(collection: Pick<Collection, 'settings'>): 'top' | 'bottom' {
+	try {
+		return JSON.parse(collection.settings || '{}')?.new_items === 'bottom' ? 'bottom' : 'top';
+	} catch {
+		return 'top';
 	}
 }
 

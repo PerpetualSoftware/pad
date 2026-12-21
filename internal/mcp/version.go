@@ -2443,7 +2443,11 @@ const CmdhelpVersion = "0.1"
 // text line) on pad_item list and get (omitted for get with lines), backed by
 // X-Pad-Next-Steps remotely and pad-next stderr JSON on stdio. No tool name,
 // action enum, parameter, or annotation moved.
-const ToolSurfaceVersion = "0.141"
+// v0.142 — additive new_items ("top" or "bottom", default "top") parameter on
+// pad_collection create and update to control where newly created parentless
+// items land in manual order. No existing tool name, action enum, parameter,
+// or annotation moved.
+const ToolSurfaceVersion = "0.142"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

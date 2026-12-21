@@ -101,6 +101,10 @@ type serverCapabilities struct {
 	// older build ignores the parameter and still exports history, so the CLI
 	// checks this flag before sending --no-versions.
 	ExportIncludeVersions bool `json:"export_include_versions"`
+
+	// CollectionNewItems is true when collections honor settings.new_items
+	// ("top" or "bottom") for parentless item placement in manual order.
+	CollectionNewItems bool `json:"collection_new_items"`
 }
 
 // WHAT A BUILD THAT CANNOT DECODE A FORMAT ACTUALLY COSTS THE READER
@@ -143,7 +147,7 @@ type serverCapabilities struct {
 // rather than 500-ing — that signals to the editor "uploads still work,
 // but disable transformation tools."
 func (s *Server) handleServerCapabilities(w http.ResponseWriter, r *http.Request) {
-	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, AttachmentRestore: true, AttachmentDeletedList: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true}
+	resp := serverCapabilities{CollectionResolution: true, ItemFieldAppend: true, SearchCollectionResolution: true, ItemScopedCommentWrites: true, AttachmentAttach: true, AttachmentRestore: true, AttachmentDeletedList: true, LibraryActivate: true, BuiltinUpdate: true, ItemSortOrderBulk: true, ItemPatch: true, IdempotencyKeys: true, ExportIncludeVersions: true, CollectionNewItems: true}
 	if s.imageProcessor != nil {
 		resp.Image = s.imageProcessor.Capabilities()
 	} else {

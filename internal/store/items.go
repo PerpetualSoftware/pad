@@ -295,6 +295,56 @@ func topSortOrder(min int) int {
 	return math.MinInt32
 }
 
+// bottomSortOrder is the sort_order of a new item landing below max, clamped
+// at the 32-bit signed integer ceiling so max + 1 cannot overflow Postgres.
+func bottomSortOrder(max int) int {
+	if v := int64(max) + 1; v <= math.MaxInt32 {
+		return int(v)
+	}
+	return math.MaxInt32
+}
+
+// collectionSettingsForSortOrderSQL reads the settings a parentless create
+// consults for its placement.
+const collectionSettingsForSortOrderSQL = `SELECT settings FROM collections WHERE id = ?`
+
+// parentlessEdgeSQL is the query for the edge a new parentless item lands
+// next to: the MAX sort_order of the collection's parentless live items when
+// it lands at the bottom, else the MIN. It builds SQL only; it runs nothing.
+func parentlessEdgeSQL(bottom bool) string {
+	agg := "MIN"
+	if bottom {
+		agg = "MAX"
+	}
+	return `SELECT COALESCE(` + agg + `(i.sort_order), 0) FROM items i
+		WHERE i.collection_id = ? AND i.deleted_at IS NULL AND ` + unparentedItemPredicate
+}
+
+// parentlessSortOrderFrom turns the edge read by parentlessEdgeSQL into the
+// new item's sort_order.
+func parentlessSortOrderFrom(bottom bool, edge int) int {
+	if bottom {
+		return bottomSortOrder(edge)
+	}
+	return topSortOrder(edge)
+}
+
+// newParentlessSortOrderTx computes the initial sort_order for a newly created
+// parentless item according to the collection's settings.new_items preference.
+// FencedTx.newParentlessSortOrder is its twin on the app fence's transaction.
+func (s *Store) newParentlessSortOrderTx(tx *sql.Tx, collectionID string) (int, error) {
+	var settings sql.NullString
+	if err := tx.QueryRow(s.q(collectionSettingsForSortOrderSQL), collectionID).Scan(&settings); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("read collection settings for sort_order: %w", err)
+	}
+	bottom := models.CollectionNewItemsJSON(settings.String) == models.NewItemsBottom
+	var edge int
+	if err := tx.QueryRow(s.q(parentlessEdgeSQL(bottom)), collectionID).Scan(&edge); err != nil {
+		return 0, fmt.Errorf("read parentless sort_order edge: %w", err)
+	}
+	return parentlessSortOrderFrom(bottom, edge), nil
+}
+
 // insertItemTx is the write half of item creation: the items INSERT
 // (item_number, workspace seq, content-flush watermarks), the initial
 // item_versions row, wiki-link indexing + broken-title resolution, and the
@@ -360,18 +410,18 @@ func (s *Store) insertItemTx(tx *sql.Tx, id, workspaceID, collectionID, slug, ts
 	// MAX(...) per workspace and would otherwise race in Postgres. It covers
 	// the sort_order read too (BUG-4005): a PARENTLESS new item is created at
 	// the MIN(sort_order) - 1 of the collection's parentless live items, so it
-	// lands on top of a lane; two concurrent creates must not read the same
-	// MIN. A child (UnderParent, or a ParentID column value) is created at 0
+	// lands on top of a lane, or at MAX(sort_order) + 1 when the collection's
+	// settings.new_items is "bottom"; two concurrent creates must not read the
+	// same MIN or MAX. A child (UnderParent, or a ParentID column value) is created at 0
 	// and appends under its parent by created_at ASC then item_number ASC (the
 	// workspace sequence, so same-second siblings keep creation order), the
 	// order ship and decompose rely on (BUG-3527, BUG-4005).
 	sortOrder := 0
 	if !input.UnderParent && !input.Append && (input.ParentID == nil || *input.ParentID == "") {
-		if err := tx.QueryRow(s.q(`SELECT COALESCE(MIN(i.sort_order), 0) FROM items i
-			WHERE i.collection_id = ? AND i.deleted_at IS NULL AND `+unparentedItemPredicate), collectionID).Scan(&sortOrder); err != nil {
-			return fmt.Errorf("read top sort_order: %w", err)
+		sortOrder, err = s.newParentlessSortOrderTx(tx, collectionID)
+		if err != nil {
+			return err
 		}
-		sortOrder = topSortOrder(sortOrder)
 	}
 	roleSortOrder := 0
 	if input.AgentRoleID != nil && *input.AgentRoleID != "" {

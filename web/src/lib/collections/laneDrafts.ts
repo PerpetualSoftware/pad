@@ -228,3 +228,16 @@ export function draftTargets(
 	}
 	return out;
 }
+
+/**
+ * Reports whether an inline board lane draft card should render at the bottom
+ * of the lane rather than at the top. Only manual sort order places new items
+ * by position; reversing a manual lane flips top and bottom visually.
+ */
+export function draftAtEnd(
+	mode: string,
+	reversed: boolean,
+	newItemsAtBottom: boolean
+): boolean {
+	return mode === 'manual' && newItemsAtBottom !== reversed;
+}
