@@ -123,7 +123,7 @@ test.describe('TASK-5254: compact item page on a phone', () => {
 		await expectNoSideScroll(page, 'landscape');
 	});
 
-	test('content-primary shows the toggle on a full row; fields-primary starts open', async ({ page, fixture, request }) => {
+	test('content-primary shows the toggle on a full row; fields-primary starts collapsed too', async ({ page, fixture, request }) => {
 		const content = await seed(request, fixture, 'content-primary');
 		await open(page, fixture, `${content.collSlug}/${content.item.slug}`);
 		await expect(toggle(page)).toBeVisible();
@@ -133,7 +133,9 @@ test.describe('TASK-5254: compact item page on a phone', () => {
 
 		const fields = await seed(request, fixture, 'fields-primary');
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${fields.collSlug}/${fields.item.slug}`);
-		await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+		await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+		await expect(rows(page, 'Note')).toBeHidden();
+		await toggle(page).tap();
 		await expect(rows(page, 'Note')).toBeVisible();
 
 		// Open, narrow and at the largest text, neither layout widens the page.

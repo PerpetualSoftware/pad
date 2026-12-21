@@ -989,13 +989,13 @@
 		document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth' });
 	}
 
-	// Phones collapse the properties to one row, so the body starts on the first
-	// screen. The rows are hidden with CSS only, never unmounted: an unsaved
+	// Phones collapse the properties to one row in every layout, so the body
+	// starts on the first screen. The rows are hidden with CSS only, never unmounted: an unsaved
 	// draft and a pending save live in them, and print shows them all. The
 	// reader's choice belongs to this item, is not stored, and resets with
 	// activeTab below. It writes nothing, so viewers have it too.
 	let propsOverride = $state<boolean | undefined>(undefined);
-	const propsOpen = $derived(!viewport.isPhone || (propsOverride ?? layout === 'fields-primary'));
+	const propsOpen = $derived(!viewport.isPhone || (propsOverride ?? false));
 	const keptFieldKey = $derived(
 		(schema.fields.find((f) => f.key === 'status') ?? schema.fields.find((f) => !f.computed))?.key,
 	);

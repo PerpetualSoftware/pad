@@ -154,7 +154,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the phone Properties toggle (TASK-5254)', () => {
-	it.each(['balanced', 'content-primary'])('starts collapsed to the status row in %s', async (layout) => {
+	it.each(['balanced', 'content-primary', 'fields-primary'])('starts collapsed to the status row in %s', async (layout) => {
 		const { container } = await mount({ layout });
 		const btn = toggle(container)!;
 		// Total, Note, Tags, Assigned to, Role.
@@ -170,15 +170,6 @@ describe('the phone Properties toggle (TASK-5254)', () => {
 		expect(btn.textContent!.trim()).toBe('Properties');
 		expect(btn.getAttribute('aria-expanded')).toBe('true');
 		expect(collapsed(container)).toBe(false);
-	});
-
-	it('starts open in fields-primary, and collapses', async () => {
-		const { container } = await mount({ layout: 'fields-primary' });
-		expect(toggle(container)!.textContent!.trim()).toBe('Properties');
-		expect(collapsed(container)).toBe(false);
-		await fireEvent.click(toggle(container)!);
-		expect(toggle(container)!.textContent!.trim()).toBe('Properties, 5 more');
-		expect(collapsed(container)).toBe(true);
 	});
 
 	it('without a status field keeps the first field that is not computed', async () => {
