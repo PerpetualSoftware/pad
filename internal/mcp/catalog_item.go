@@ -946,7 +946,7 @@ func actionItemList(ctx context.Context, input map[string]any, env ActionEnv) (*
 	if err != nil || res == nil || res.IsError {
 		return res, err
 	}
-	return markItemListTruncation(res, limit), nil
+	return appendNextStepsText(markItemListTruncation(res, limit)), nil
 }
 
 // actionItemStarred handles pad_item.action=starred. Like list it never pages
@@ -1216,7 +1216,11 @@ func actionItemImport(ctx context.Context, input map[string]any, env ActionEnv) 
 func actionItemGet(ctx context.Context, input map[string]any, env ActionEnv) (*CallToolResult, error) {
 	spec, has := input["lines"]
 	if !has {
-		return env.Dispatch(ctx, []string{"item", "show"}, input)
+		res, err := env.Dispatch(ctx, []string{"item", "show"}, input)
+		if err != nil || res == nil || res.IsError {
+			return res, err
+		}
+		return appendNextStepsText(res), nil
 	}
 	s, _ := spec.(string)
 	start, end, err := bodypatch.ParseLineRange(s)

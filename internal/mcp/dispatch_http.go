@@ -706,6 +706,9 @@ func (d *HTTPHandlerDispatcher) buildAuthedRequest(
 	if caller.Name != "" {
 		req.Header.Set("X-Pad-Agent", caller.Name)
 	}
+	if nextStepsWanted(ctx) {
+		req.Header.Set("X-Pad-Hints", "next")
+	}
 	if d.Apply != nil {
 		req = d.Apply(req)
 	}
@@ -840,7 +843,11 @@ func packageHTTPResponse(ctx context.Context, cmdKey string, resp *http.Response
 	// Use the shared packager so both transports produce the same
 	// structured-vs-text shape. In particular, top-level arrays get
 	// wrapped in `{items: [...]}` for MCP host validators (BUG-985).
-	return packageJSONResult(body), nil
+	res := packageJSONResult(body)
+	if nextStepsWanted(ctx) {
+		res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	}
+	return res, nil
 }
 
 // mapItemCreate translates an `item create` MCP call into a POST to
