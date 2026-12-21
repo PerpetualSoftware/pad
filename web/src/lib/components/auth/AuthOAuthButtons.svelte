@@ -10,6 +10,9 @@
 	// so callers can drop it directly under their primary submit button
 	// without needing an extra spacer wrapper. `divider="below"` is for a
 	// page that puts the buttons FIRST (/register, TASK-3595).
+	//
+	// It also shows the Terms and Privacy line under the buttons, because a
+	// first OAuth tap can create an account.
 
 	import ClaudeButton from './ClaudeButton.svelte';
 	import type { AuthMethod } from '$lib/auth/lastMethod';
@@ -96,6 +99,14 @@
 			</div>
 		{/if}
 	</div>
+
+	<p class="oauth-consent">
+		By continuing, you agree to our
+		<a href="https://getpad.dev/terms" target="_blank" rel="noopener noreferrer">Terms</a>
+		and
+		<a href="https://getpad.dev/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+	</p>
+
 	{#if divider === 'below'}
 		<div class="oauth-divider">
 			<span>or</span>
@@ -191,5 +202,22 @@
 	.claude-slot .last-used-pill {
 		font-family: var(--font-ui);
 		border-color: color-mix(in srgb, var(--accent-blue) 50%, var(--border));
+	}
+
+	.oauth-consent {
+		margin: var(--space-3) 0 0;
+		color: var(--text-muted);
+		font-size: 0.78rem;
+		line-height: 1.4;
+		text-align: center;
+	}
+
+	.oauth-consent a {
+		color: var(--text-secondary);
+		text-decoration: underline;
+	}
+
+	.oauth-consent a:hover {
+		color: var(--text-primary);
 	}
 </style>

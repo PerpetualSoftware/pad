@@ -89,3 +89,48 @@ it('follows changes to the Pad theme', async () => {
 		else root.setAttribute('data-theme', saved);
 	}
 });
+
+it.each([true, false])(
+	'shows the Terms and Privacy line under the buttons in cloud mode (showClaude=%s)',
+	(showClaude) => {
+		const { container } = render(AuthOAuthButtons, { ...props, cloudMode: true, showClaude });
+		const lines = container.querySelectorAll('p.oauth-consent');
+		expect(lines).toHaveLength(1);
+		const line = lines[0];
+		expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'By continuing, you agree to our Terms and Privacy Policy.'
+		);
+		const terms = line.querySelector('a[href="https://getpad.dev/terms"]');
+		const privacy = line.querySelector('a[href="https://getpad.dev/privacy"]');
+		expect(terms).not.toBeNull();
+		expect(terms).toHaveAttribute('target', '_blank');
+		expect(terms).toHaveAttribute('rel', 'noopener noreferrer');
+		expect(privacy).not.toBeNull();
+		expect(privacy).toHaveAttribute('target', '_blank');
+		expect(privacy).toHaveAttribute('rel', 'noopener noreferrer');
+	}
+);
+
+it.each(['above', 'below'] as const)(
+	'places the line after the buttons (divider=%s)',
+	(divider) => {
+		const { container } = render(AuthOAuthButtons, { ...props, cloudMode: true, divider });
+		const buttons = container.querySelector('div.oauth-buttons');
+		const consent = container.querySelector('p.oauth-consent');
+		expect(buttons).not.toBeNull();
+		expect(consent).not.toBeNull();
+		expect(buttons?.nextElementSibling).toBe(consent);
+		if (divider === 'below') {
+			const dividerEl = container.querySelector('.oauth-divider');
+			expect(dividerEl).not.toBeNull();
+			expect(consent?.nextElementSibling).toBe(dividerEl);
+		}
+	}
+);
+
+it('renders no line off cloud', () => {
+	const { container } = render(AuthOAuthButtons, { ...props, cloudMode: false });
+	expect(container.querySelector('.oauth-consent')).toBeNull();
+	expect(container.children).toHaveLength(0);
+	expect(container.textContent).toBe('');
+});
