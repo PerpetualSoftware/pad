@@ -826,6 +826,24 @@ func TestUnauthorizedHint(t *testing.T) {
 		}
 	})
 
+	t.Run("userinfo in URL is never printed", func(t *testing.T) {
+		stub(t, &config.Config{
+			Mode:           config.ModeRemote,
+			URL:            "https://alice:s3cret@app.getpad.dev/",
+			LoadedFromFile: true,
+		}, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		out := stderr.String()
+		if strings.Contains(out, "s3cret") || strings.Contains(out, "alice") {
+			t.Errorf("hint leaked userinfo: %q", out)
+		}
+		want := "Hint: https://app.getpad.dev refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(out); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
 	t.Run("defaultSignInStored", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)

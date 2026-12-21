@@ -389,17 +389,33 @@ func unauthorizedHint(cmd *cobra.Command, err error) string {
 	if baseURL == "" {
 		return ""
 	}
+	shown := hintDisplayURL(baseURL)
+	if shown == "" {
+		return ""
+	}
 	stored := unauthorizedHintSignInStored(baseURL)
 	if cfg.ManagesLocalServer() {
 		if stored {
-			return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run pad auth login to sign in again, or to reach another server, run from a directory linked to it or pass --url", baseURL)
+			return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run pad auth login to sign in again, or to reach another server, run from a directory linked to it or pass --url", shown)
 		}
-		return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run pad auth login", baseURL)
+		return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run pad auth login", shown)
 	}
 	if stored {
-		return fmt.Sprintf("%s refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server", baseURL)
+		return fmt.Sprintf("%s refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
 	}
-	return fmt.Sprintf("no sign-in is stored for %s. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server", baseURL)
+	return fmt.Sprintf("no sign-in is stored for %s. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
+}
+
+// hintDisplayURL returns baseURL without any userinfo, so a hint never
+// prints a password embedded in a configured URL. A URL that does not parse
+// returns "" and the hint is skipped.
+func hintDisplayURL(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	u.User = nil
+	return strings.TrimRight(u.String(), "/")
 }
 
 func isUnauthorizedError(err error) bool {
