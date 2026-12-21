@@ -388,3 +388,77 @@ func TestGetLines_DropsNextSteps(t *testing.T) {
 		}
 	}
 }
+
+func TestFloorNextStepCounts(t *testing.T) {
+	got := floorNextStepCounts([]string{"3 unassigned (action: assign)", "2+ blocked; first: x", "parent: y", "10 in-progress: z"})
+	want := []string{"3+ unassigned (action: assign)", "2+ blocked; first: x", "parent: y", "10+ in-progress: z"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("step %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+	// Every list action rendered on a non-empty page starts with its count,
+	// which is what lets floorNextStepCounts mark it.
+	for _, n := range []hints.Next{
+		{Action: hints.ActionDeps, Count: 3, Args: map[string]string{"ref": "TASK-1", "scope": "list"}},
+		{Action: hints.ActionListStatus, Count: 4, Args: map[string]string{"collection": "tasks", "status": "open"}},
+		{Action: hints.ActionAssign, Count: 5},
+	} {
+		r := hints.RenderMCP(n, "acme")
+		if r == "" || r[0] < '0' || r[0] > '9' {
+			t.Errorf("RenderMCP(%s) = %q, want a leading count", n.Action, r)
+		}
+	}
+}
+
+// The probe row is counted by the server, so a trimmed list's counts are floors.
+func TestTruncation_FloorsNextSteps(t *testing.T) {
+	steps := []string{"3 unassigned (action: assign)"}
+	res, err := actionItemList(t.Context(), map[string]any{"workspace": "acme", "limit": float64(2)}, ActionEnv{
+		Doc:       fixtureDoc(),
+		Workspace: NewWorkspaceState("acme"),
+		Dispatcher: dispatchFunc(func(_ context.Context, _ []string, _ []string) (*CallToolResult, error) {
+			return structuredResult(map[string]any{
+				"items":      []any{map[string]any{"ref": "TASK-1"}, map[string]any{"ref": "TASK-2"}, map[string]any{"ref": "TASK-3"}},
+				"next_steps": steps,
+			}, `[{"ref":"TASK-1"},{"ref":"TASK-2"},{"ref":"TASK-3"}]`), nil
+		}),
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("actionItemList: err=%v res=%+v", err, res)
+	}
+	obj := res.StructuredContent.(map[string]any)
+	got, _ := obj["next_steps"].([]string)
+	if len(got) != 1 || got[0] != "3+ unassigned (action: assign)" {
+		t.Errorf("next_steps = %#v, want the count marked as a floor", got)
+	}
+	if last := lastTextContent(res); last != "Next: 3+ unassigned (action: assign)" {
+		t.Errorf("last text content = %q", last)
+	}
+}
+
+// get with lines discards hints, so the remote dispatcher must not ask for them.
+func TestGetLines_RemoteDoesNotRequestHints(t *testing.T) {
+	var gotHintsHeader string
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHintsHeader = r.Header.Get("X-Pad-Hints")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"i1","ref":"TASK-1","title":"One","seq":3,"content":"a\nb\nc"}`))
+	})
+	d := &HTTPHandlerDispatcher{
+		Handler:      handler,
+		UserResolver: fixedUserResolver(&models.User{ID: "u1", Email: "u@example.com"}),
+	}
+	input := map[string]any{"workspace": "acme", "ref": "TASK-1", "lines": "1-2"}
+	res, err := actionItemGet(WithDispatchInput(t.Context(), input), input, ActionEnv{
+		Doc:        fixtureDoc(),
+		Workspace:  NewWorkspaceState("acme"),
+		Dispatcher: d,
+	})
+	if err != nil || res == nil || res.IsError {
+		t.Fatalf("actionItemGet: err=%v res=%+v", err, res)
+	}
+	if gotHintsHeader == "next" {
+		t.Errorf("request X-Pad-Hints = %q, want no next opt-in for a lines read", gotHintsHeader)
+	}
+}

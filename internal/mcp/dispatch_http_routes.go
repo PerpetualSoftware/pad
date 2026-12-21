@@ -1830,7 +1830,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemShow(
 		return validationFailedResult(cmdKey, err.Error(),
 			"Pass workspace=<slug> and ref=<issue id or slug>."), nil
 	}
-	ctx = withNextStepsWanted(ctx)
+	if !nextStepsSuppressed(ctx) {
+		ctx = withNextStepsWanted(ctx)
+	}
 	if agent, _ := input["agent"].(bool); !agent {
 		return d.executeRequest(ctx, cmdKey, user, method, urlPath, body)
 	}

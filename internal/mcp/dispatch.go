@@ -152,7 +152,6 @@ func (d *ExecDispatcher) Dispatch(ctx context.Context, cmdPath []string, cliArgs
 	full := append(append([]string{}, cmdPath...), cliArgs...)
 	cmd := exec.CommandContext(ctx, d.Binary, full...)
 	cmd.Env = withEnvVar(os.Environ(), padHintsEmitEnv, "json")
-	emittedJSON := true
 	limit := d.responseMaxBytes()
 	stdout, stderr, exceeded, err := runCapped(cmd, limit)
 	if exceeded {
@@ -170,11 +169,7 @@ func (d *ExecDispatcher) Dispatch(ctx context.Context, cmdPath []string, cliArgs
 	// the text fallback. This is what `--format json` emits for most
 	// pad commands; clients that parse structured content (Claude
 	// Desktop, Cursor) get richer rendering.
-	res := packageJSONResult(out)
-	if emittedJSON {
-		res = attachNextSteps(res, parsePadNextStderr(stderr))
-	}
-	return res, nil
+	return attachNextSteps(packageJSONResult(out), parsePadNextStderr(stderr)), nil
 }
 
 // packageJSONResult converts a CLI stdout string into an MCP tool

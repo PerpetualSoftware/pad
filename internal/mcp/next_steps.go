@@ -17,6 +17,19 @@ const (
 
 type nextStepsWantedKey struct{}
 
+type nextStepsSuppressedKey struct{}
+
+// withoutNextSteps marks ctx so a dispatcher does not opt into next-step hints:
+// the caller discards them (pad_item get with lines).
+func withoutNextSteps(ctx context.Context) context.Context {
+	return context.WithValue(ctx, nextStepsSuppressedKey{}, true)
+}
+
+func nextStepsSuppressed(ctx context.Context) bool {
+	v, _ := ctx.Value(nextStepsSuppressedKey{}).(bool)
+	return v
+}
+
 // withNextStepsWanted marks ctx so HTTPHandlerDispatcher requests
 // X-Pad-Hints: next and decodes X-Pad-Next-Steps on the response.
 func withNextStepsWanted(ctx context.Context) context.Context {
@@ -109,6 +122,26 @@ func appendNextStepsText(res *CallToolResult) *CallToolResult {
 	}
 	res.Content = append(res.Content, mcp.NewTextContent("Next: "+strings.Join(steps, " | ")))
 	return res
+}
+
+// floorNextStepCounts marks the leading count of each rendered list step as a
+// floor ("3" becomes "3+"). markItemListTruncation calls it when it trims the
+// probe row: the server counted that row, and more rows exist than the page
+// shows. Every list action RenderMCP produces on a non-empty page (deps,
+// list_status, assign) starts with its count; TestFloorNextStepCounts pins it.
+func floorNextStepCounts(steps []string) []string {
+	out := make([]string, len(steps))
+	for i, s := range steps {
+		j := 0
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j++
+		}
+		if j > 0 && (j == len(s) || s[j] != '+') {
+			s = s[:j] + "+" + s[j:]
+		}
+		out[i] = s
+	}
+	return out
 }
 
 func extractNextStepsStrings(raw any) []string {

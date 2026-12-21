@@ -317,8 +317,18 @@ func (s *Server) computeShowNextSteps(
 	if err != nil {
 		return "", nil, err
 	}
-	openChildren := len(children)
+	// Children in reference collections (tracks_work false) are not open
+	// work, as progress logic treats them.
+	openChildren := 0
+	for i := range children {
+		if !isReferenceCollection(children[i].CollectionID, ctxMap) {
+			openChildren++
+		}
+	}
 	openChildrenFloor := false
+	if len(children) > maxShowChildrenWindow {
+		openChildrenFloor = true
+	}
 	if openChildren > maxShowChildrenWindow {
 		openChildren = maxShowChildrenWindow
 		openChildrenFloor = true

@@ -988,6 +988,10 @@ func markItemListTruncation(res *CallToolResult, limit int) *CallToolResult {
 	}
 	marked["items"] = rows[:limit]
 	marked["has_more"] = true
+	// The server counted the probe row, so its next-step counts are floors.
+	if steps := extractNextStepsStrings(obj["next_steps"]); len(steps) > 0 {
+		marked["next_steps"] = floorNextStepCounts(steps)
+	}
 	text, err := json.Marshal(rows[:limit])
 	if err != nil {
 		return res
@@ -1233,7 +1237,7 @@ func actionItemGet(ctx context.Context, input map[string]any, env ActionEnv) (*C
 			out[k] = v
 		}
 	}
-	res, err := env.Dispatch(ctx, []string{"item", "show"}, out)
+	res, err := env.Dispatch(withoutNextSteps(ctx), []string{"item", "show"}, out)
 	if err != nil || res == nil || res.IsError {
 		return res, err
 	}

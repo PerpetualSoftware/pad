@@ -572,3 +572,39 @@ func TestListNext_ReferenceRowsNotCounted(t *testing.T) {
 		}
 	}
 }
+
+// Children in reference collections are not open work, so they are not counted.
+func TestShowNext_ReferenceChildrenNotCounted(t *testing.T) {
+	f := newNextHintFixture(t)
+	docs, err := f.srv.store.CreateCollection(f.ws.ID, models.CollectionCreate{Name: "Docs", Prefix: "DOC", Settings: `{"tracks_work":false}`})
+	if err != nil {
+		t.Fatalf("CreateCollection(docs): %v", err)
+	}
+	parent := f.createItem(f.plans.ID, "Plan", `{"status":"open"}`, nil)
+	for _, ch := range []*models.Item{
+		f.createItem(f.tasks.ID, "Task child", `{"status":"open"}`, nil),
+		f.createItem(docs.ID, "Doc child 1", `{"status":"open"}`, nil),
+		f.createItem(docs.ID, "Doc child 2", `{"status":"open"}`, nil),
+	} {
+		if _, err := f.srv.store.CreateItemLink(f.ws.ID, models.ItemLinkCreate{
+			TargetID: parent.ID,
+			LinkType: models.ItemLinkTypeParent,
+		}, ch.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := f.doGET(f.mustPAT(f.owner.ID), "/api/v1/workspaces/"+f.ws.Slug+"/items/"+parent.Ref, map[string]string{"X-Pad-Hints": "next"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	ns := decodeNextHeader(t, rec)
+	if ns == nil {
+		t.Fatal("expected next steps, got none")
+	}
+	for _, s := range ns.Next {
+		if s.Action == hints.ActionListChildren && s.Count != 1 {
+			t.Fatalf("open children = %d, want 1 (reference children are not work)", s.Count)
+		}
+	}
+}
