@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, within } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
+import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
 import { ACTIONS } from '$lib/keybindings/actions';
 import { resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
 import { modKeyLabel } from '$lib/utils/platform';
@@ -20,6 +21,7 @@ function getDialog(): HTMLDialogElement {
 
 afterEach(() => {
 	cleanup();
+	characterShortcuts.set(true);
 	resetAll();
 	localStorage.clear();
 	document.body.innerHTML = '';
@@ -40,13 +42,29 @@ describe('KeyboardShortcuts.svelte', () => {
 		);
 		const help = within(dialog);
 		expect(help.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-			'Global', 'Navigation', 'Item Detail', 'Editor'
+			'Global', 'Navigation', 'Search palette', 'Item Detail', 'Editor'
 		]);
 		for (const action of ACTIONS) {
 			expect(help.getByText(action.label)).toBeVisible();
 		}
 		expect(help.getByText('[[')).toBeVisible();
 		expect(help.getByText('/')).toBeVisible();
+	});
+
+	it('keeps palette and detail shortcuts available when single-key shortcuts are off', async () => {
+		characterShortcuts.set(false);
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const help = within(getDialog());
+		for (const [name, label, keys] of [
+			['Search palette', 'Go to that item by number or ref', '42 / TASK-42, Enter'],
+			['Item Detail', 'Cancel editing', 'Esc']
+		]) {
+			const group = within(help.getByRole('heading', { name }).parentElement!);
+			const row = group.getByText(label).closest<HTMLElement>('.shortcut-row')!;
+			expect(row).not.toHaveClass('off');
+			expect(within(row).getByText(keys)).not.toHaveClass('disabled');
+		}
 	});
 
 	it('shows changes to effective bindings while open, including unbound actions', async () => {

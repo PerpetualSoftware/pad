@@ -18,7 +18,7 @@
 	<div>
 		<label for={id}>Single-key shortcuts</label>
 		<p id="{id}-desc" class="desc">
-			Includes custom character shortcuts, j / k / h / l for navigation, and + − 0 in the image viewer.
+			C, ?, j / k / h / l, any single-key shortcuts you set, and + − 0 in the image viewer.
 			Turn off if stray key presses or speech input trigger them. Saved on this device.
 		</p>
 	</div>

@@ -98,7 +98,9 @@ describe('parseCombo & formatCombo', () => {
 	});
 
 	it('round-trips parseCombo and formatCombo for every shipped single-keystroke default', () => {
-		const singleKeyDefaults = ACTIONS.flatMap((a) => a.defaults).filter((d) => d !== '[[');
+		const singleKeyDefaults = ACTIONS.flatMap((a) => a.defaults).filter(
+			(d) => d !== '[[' && d !== '42 / TASK-42, Enter'
+		);
 		expect(singleKeyDefaults.length).toBeGreaterThan(0);
 		for (const combo of singleKeyDefaults) {
 			const canonical = parseCombo(combo);
@@ -126,6 +128,7 @@ describe('parseCombo & formatCombo', () => {
 		expect(parseCombo('Mod')).toBeNull();
 		expect(parseCombo('Shift')).toBeNull();
 		expect(parseCombo('[[')).toBeNull();
+		expect(parseCombo('42 / TASK-42, Enter')).toBeNull();
 	});
 });
 

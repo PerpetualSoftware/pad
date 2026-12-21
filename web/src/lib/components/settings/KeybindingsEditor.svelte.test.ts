@@ -106,6 +106,18 @@ describe('KeybindingsEditor', () => {
 		expect(effective('open-search')).toEqual(['a', 'b', 'd', 'e']);
 	});
 
+	it.each([false, true])('allows Tab navigation during capture (shiftKey=%s)', async (shiftKey) => {
+		render(KeybindingsEditor);
+		await startCapture();
+		const event = new KeyboardEvent('keydown', {
+			key: 'Tab', shiftKey, bubbles: true, cancelable: true
+		});
+		await fireEvent(document.activeElement!, event);
+		expect(event.defaultPrevented).toBe(false);
+		expect(screen.queryByText('That shortcut is reserved by the browser or the app.')).toBeNull();
+		expect(effective('open-search')).toEqual(['Mod+k']);
+	});
+
 	it('cancels capture on Escape', async () => {
 		render(KeybindingsEditor);
 		await startCapture();

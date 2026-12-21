@@ -34,6 +34,14 @@ describe('keybindings store', () => {
 		expect(conflicts()).toEqual([]);
 	});
 
+	it.each([
+		['palette-go-to', '42 / TASK-42, Enter'],
+		['cancel-editing', 'Escape']
+	])('keeps %s out of remapping and dispatch', (id, combo) => {
+		expect(setBindings(id, ['Mod+g'])).toEqual({ ok: false, reason: 'refused' });
+		expect(actionForCombo(combo)).toBeUndefined();
+	});
+
 	it('stores overrides and reads them back', () => {
 		const res = setBindings('toggle-chrome', ['Mod+Shift+b']);
 		expect(res).toEqual({ ok: true });

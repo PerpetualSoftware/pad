@@ -54,6 +54,7 @@
 	function capture(event: KeyboardEvent, id: string) {
 		if (capturing !== id) return;
 		const combo = normalizeEvent(event);
+		if (combo === 'Tab' || combo === 'Shift+Tab') return;
 		// While confirming, keep normal keyboard navigation and button activation.
 		if (!combo || (pending && combo !== 'Escape')) return;
 		event.preventDefault();

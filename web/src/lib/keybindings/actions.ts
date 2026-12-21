@@ -69,7 +69,7 @@ export const ACTIONS: readonly ActionDef[] = [
 		allowInInput: false
 	},
 
-	// Fixed navigation, detail, and editor entries (rendered in the help modal)
+	// Fixed shortcuts shown in the help modal
 	{
 		id: 'nav-down',
 		label: 'Move down',
@@ -143,10 +143,28 @@ export const ACTIONS: readonly ActionDef[] = [
 		allowInInput: false
 	},
 	{
+		id: 'palette-go-to',
+		label: 'Go to that item by number or ref',
+		group: 'Search palette',
+		defaults: ['42 / TASK-42, Enter'],
+		scope: 'page',
+		remappable: false,
+		allowInInput: true
+	},
+	{
 		id: 'save-item',
 		label: 'Save',
 		group: 'Item Detail',
 		defaults: ['Mod+Enter'],
+		scope: 'page',
+		remappable: false,
+		allowInInput: true
+	},
+	{
+		id: 'cancel-editing',
+		label: 'Cancel editing',
+		group: 'Item Detail',
+		defaults: ['Escape'],
 		scope: 'page',
 		remappable: false,
 		allowInInput: true
