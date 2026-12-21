@@ -64,9 +64,23 @@ if (browser) {
 }
 
 /**
+ * Phones only, in either orientation. iPads and touch laptops never match.
+ * `isMobile` (768px) still drives the app chrome.
+ */
+export const PHONE_MEDIA_QUERY = '(pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 480px)';
+
+let phone = $state(browser ? window.matchMedia(PHONE_MEDIA_QUERY).matches : false);
+
+if (browser) {
+	window.matchMedia(PHONE_MEDIA_QUERY).addEventListener('change', (e) => {
+		phone = e.matches;
+	});
+}
+
+/**
  * Reactive viewport flags. Read them in components (`viewport.isMobile`,
- * `viewport.isCoarsePointer`) or templates and they track the device
- * automatically. Both `false` during SSR.
+ * `viewport.isCoarsePointer`, `viewport.isPhone`) or templates and they track
+ * the device automatically. All `false` during SSR.
  */
 export const viewport = {
 	get isMobile() {
@@ -74,6 +88,9 @@ export const viewport = {
 	},
 	get isCoarsePointer() {
 		return coarsePointer;
+	},
+	get isPhone() {
+		return phone;
 	},
 	/**
 	 * THE predicate every drag zone asks (BUG-3158): drag is withheld on a
