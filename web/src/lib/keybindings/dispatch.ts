@@ -8,7 +8,7 @@ import {
 	comboToken,
 	formatCombo,
 	hasModOrAlt,
-	normalizeEvent,
+	normalizeEventCandidates,
 	type ComboPlatform
 } from './combo';
 
@@ -61,11 +61,17 @@ export function handleKeydown(e: KeyboardEvent): boolean {
 	if (e.defaultPrevented || e.repeat) return false;
 	if (e.isComposing || e.keyCode === 229) return false;
 
-	const combo = normalizeEvent(e);
-	if (!combo) return false;
-
-	const actionId = keybindings.actionForCombo(combo);
-	if (!actionId) return false;
+	let combo: string | null = null;
+	let actionId: string | undefined;
+	for (const candidate of normalizeEventCandidates(e)) {
+		const matched = keybindings.actionForCombo(candidate);
+		if (matched) {
+			combo = candidate;
+			actionId = matched;
+			break;
+		}
+	}
+	if (!combo || !actionId) return false;
 
 	const action = getAction(actionId);
 	if (!action || !action.remappable) return false;

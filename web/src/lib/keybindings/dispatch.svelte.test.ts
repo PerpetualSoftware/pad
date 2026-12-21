@@ -180,4 +180,40 @@ describe('keybinding dispatch', () => {
 		expect(setBindings('open-search', [])).toEqual({ ok: true });
 		expect(bindingLabel('open-search', 'mac')).toBe('');
 	});
+
+	it('toggles chrome on German Mac Cmd+Option+Shift+7 via the default Mod+\\ binding', () => {
+		const toggleChrome = vi.fn();
+		cleanups.push(registerHandler('toggle-chrome', toggleChrome));
+
+		const evt = makeEvent({
+			key: '\\',
+			code: 'Digit7',
+			metaKey: true,
+			altKey: true,
+			shiftKey: true
+		});
+		expect(handleKeydown(evt)).toBe(true);
+		expect(evt.defaultPrevented).toBe(true);
+		expect(toggleChrome).toHaveBeenCalledTimes(1);
+	});
+
+	it('ignores Windows Polish AltGr+E in a focused input even when Mod+Alt+e is bound', () => {
+		const toggleChrome = vi.fn();
+		cleanups.push(registerHandler('toggle-chrome', toggleChrome));
+		expect(setBindings('toggle-chrome', ['Mod+Alt+e'])).toEqual({ ok: true });
+
+		const input = document.createElement('input');
+		document.body.appendChild(input);
+		input.focus();
+
+		const evt = makeEvent({
+			key: 'ę',
+			code: 'KeyE',
+			ctrlKey: true,
+			altKey: true
+		});
+		expect(handleKeydown(evt)).toBe(false);
+		expect(evt.defaultPrevented).toBe(false);
+		expect(toggleChrome).not.toHaveBeenCalled();
+	});
 });

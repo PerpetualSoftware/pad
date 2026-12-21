@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeEvent, parseCombo, formatCombo } from './combo';
+import { normalizeEvent, normalizeEventCandidates, parseCombo, formatCombo } from './combo';
 import { ACTIONS } from './actions';
 import { classifyCombo } from './reserved';
 
@@ -73,6 +73,73 @@ describe('normalizeEvent', () => {
 		expect(normalizeEvent(keyEvent({ key: ' ', code: 'Space' }))).toBe('Space');
 		expect(normalizeEvent(keyEvent({ key: 'Enter', metaKey: true }))).toBe('Mod+Enter');
 		expect(normalizeEvent(keyEvent({ key: '«', altKey: true, code: 'Backslash' }))).toBe('Alt+\\');
+	});
+
+	it('returns null for Windows AltGr non-ASCII input (Polish AltGr+E)', () => {
+		expect(
+			normalizeEvent(keyEvent({ key: 'ę', code: 'KeyE', ctrlKey: true, altKey: true }))
+		).toBeNull();
+	});
+
+	it('returns null for Windows AltGr composed ASCII symbols (German AltGr+ß)', () => {
+		expect(
+			normalizeEvent(keyEvent({ key: '\\', code: 'Minus', ctrlKey: true, altKey: true }))
+		).toBeNull();
+	});
+
+	it('preserves Windows US Ctrl+Alt+E as Mod+Alt+e', () => {
+		expect(
+			normalizeEvent(keyEvent({ key: 'e', code: 'KeyE', ctrlKey: true, altKey: true }))
+		).toBe('Mod+Alt+e');
+	});
+});
+
+describe('normalizeEventCandidates', () => {
+	it('includes composed symbol candidate for German Mac Cmd+Option+Shift+7 (\\)', () => {
+		const candidates = normalizeEventCandidates(
+			keyEvent({
+				key: '\\',
+				code: 'Digit7',
+				metaKey: true,
+				altKey: true,
+				shiftKey: true
+			})
+		);
+		expect(candidates).toEqual(['Mod+Alt+7', 'Mod+\\']);
+		expect(candidates).toContain('Mod+\\');
+	});
+
+	it('returns only Mod+Alt+k for US Cmd+Option+K', () => {
+		expect(
+			normalizeEventCandidates(
+				keyEvent({
+					key: '˚',
+					code: 'KeyK',
+					metaKey: true,
+					altKey: true
+				})
+			)
+		).toEqual(['Mod+Alt+k']);
+	});
+
+	it('does not add a Mod+7 or Mod+¶ candidate for US Cmd+Option+7', () => {
+		const candidates = normalizeEventCandidates(
+			keyEvent({
+				key: '¶',
+				code: 'Digit7',
+				metaKey: true,
+				altKey: true
+			})
+		);
+		expect(candidates).toEqual(['Mod+Alt+7']);
+		expect(candidates).not.toContain('Mod+7');
+		expect(candidates).not.toContain('Mod+¶');
+	});
+
+	it('returns an empty array for Windows AltGr text input', () => {
+		expect(
+			normalizeEventCandidates(keyEvent({ key: 'ę', code: 'KeyE', ctrlKey: true, altKey: true }))
+		).toEqual([]);
 	});
 });
 

@@ -184,15 +184,31 @@ function buildCanonical(mod: boolean, alt: boolean, shift: boolean, token: strin
 	return parts.join('+');
 }
 
+function usCodeToken(code: string | undefined): string | undefined {
+	return code && Object.hasOwn(US_CODE_MAP, code) ? US_CODE_MAP[code] : undefined;
+}
+
 /**
  * Normalizes a KeyboardEvent into canonical `[Mod+][Alt+][Shift+]<token>` form,
- * or returns null during IME composition, for bare modifier presses, or for
- * unrecognized keys.
+ * or returns null during IME composition, for bare modifier presses, for
+ * Windows AltGr text input, or for unrecognized keys.
  */
 export function normalizeEvent(e: KeyboardEvent): string | null {
 	if (e.isComposing || e.keyCode === 229) return null;
 	const rawKey = e.key ?? '';
 	if (!rawKey || BARE_MODIFIERS.has(rawKey)) return null;
+
+	// On Windows, AltGr sets both ctrlKey and altKey. When the key produces a
+	// non-ASCII character or an ASCII character different from the physical US
+	// key, treat it as AltGr text input rather than a Ctrl+Alt shortcut.
+	if (e.ctrlKey && e.altKey && !e.metaKey && rawKey.length === 1) {
+		const isNonAscii = rawKey.charCodeAt(0) > 0x7f;
+		const expected = usCodeToken(e.code);
+		const comparable = rawKey === ' ' ? 'Space' : rawKey.toLowerCase();
+		if (isNonAscii || comparable !== expected) {
+			return null;
+		}
+	}
 
 	let token: string | null = null;
 
@@ -217,6 +233,38 @@ export function normalizeEvent(e: KeyboardEvent): string | null {
 
 	if (!token) return null;
 	return buildCanonical(isMod(e), e.altKey, e.shiftKey, token);
+}
+
+/**
+ * Returns candidate canonical combos for a KeyboardEvent in matching order.
+ * Normally contains the single result of `normalizeEvent(e)` (or an empty
+ * array when null). On macOS, when Cmd+Option composes a printable ASCII
+ * non-letter that differs from the physical US key (such as German
+ * Cmd+Option+Shift+7 producing `\`), appends the composed `Mod+<key>` combo
+ * so layout-composed defaults like `Mod+\` still match.
+ */
+export function normalizeEventCandidates(e: KeyboardEvent): string[] {
+	if (e.isComposing || e.keyCode === 229) return [];
+
+	const primary = normalizeEvent(e);
+	const candidates: string[] = primary ? [primary] : [];
+
+	const rawKey = e.key ?? '';
+	if (
+		e.metaKey &&
+		e.altKey &&
+		!e.ctrlKey &&
+		isPrintableNonSpaceAscii(rawKey) &&
+		!isAsciiLetter(rawKey) &&
+		rawKey !== usCodeToken(e.code)
+	) {
+		const composed = buildCanonical(true, false, e.shiftKey, rawKey);
+		if (!candidates.includes(composed)) {
+			candidates.push(composed);
+		}
+	}
+
+	return candidates;
 }
 
 /**
