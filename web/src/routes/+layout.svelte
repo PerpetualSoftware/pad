@@ -51,6 +51,7 @@
 		registerHandler
 	} from '$lib/keybindings/dispatch';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	import { startDynamicType } from '$lib/a11y/dynamicType';
 	import KeyboardShortcuts from '$lib/components/common/KeyboardShortcuts.svelte';
 
 	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
@@ -124,6 +125,9 @@
 			document.querySelector<HTMLElement>('.collapse-sidebar-btn')?.focus({ preventScroll: true });
 		});
 	});
+
+	// Run before first paint in the browser (skipped during SSR) to track iOS Dynamic Type.
+	$effect.pre(() => startDynamicType());
 
 	// `body.has-mobile-topbar` gates the .app-layout top padding in app.css so
 	// the offset only applies when the fixed mobile TopBar is actually rendered.
