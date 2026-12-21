@@ -288,14 +288,16 @@ func (s *Server) computeShowNextSteps(
 		if l.LinkType != models.ItemLinkTypeBlocks || l.TargetID != item.ID || l.SourceID == item.ID {
 			continue
 		}
+		// Only links the caller can see count toward the cap, so the floor
+		// never reveals that hidden blocker links exist.
+		if !visible(l.SourceID) {
+			continue
+		}
 		if examined >= maxShowBlockerLinks {
 			moreBlockerLinks = true
 			break
 		}
 		examined++
-		if !visible(l.SourceID) {
-			continue
-		}
 		if err := s.checkNextHintFault("blocker_item"); err != nil {
 			return "", nil, err
 		}

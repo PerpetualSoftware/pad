@@ -37,14 +37,16 @@ func writeErrorHint(w http.ResponseWriter, status int, code, message, hint strin
 
 // hintsWanted reports whether the request accepts advisory error hints.
 // Clients suppress hints by sending "X-Pad-Hints: off" (case-insensitive,
-// trimmed).
+// trimmed, as any comma-separated value), as nextHintsWanted reads it.
 func hintsWanted(r *http.Request) bool {
 	if r == nil {
 		return true
 	}
 	for _, v := range r.Header.Values("X-Pad-Hints") {
-		if strings.EqualFold(strings.TrimSpace(v), "off") {
-			return false
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), "off") {
+				return false
+			}
 		}
 	}
 	return true

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -635,6 +636,83 @@ func TestListNext_CreateHiddenForGrantOnlyEditor(t *testing.T) {
 		for _, s := range ns.Next {
 			if s.Action == hints.ActionCreate {
 				t.Fatalf("grant-only editor got a create hint: %+v", ns)
+			}
+		}
+	}
+}
+
+// "off" anywhere in a comma-separated value turns off error hints too, as it
+// does next-step hints.
+func TestHintsWanted_CommaSeparatedOff(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Header.Set("X-Pad-Hints", "next, off")
+	if hintsWanted(r) {
+		t.Error("hintsWanted = true for \"next, off\", want false")
+	}
+	if nextHintsWanted(r) {
+		t.Error("nextHintsWanted = true for \"next, off\", want false")
+	}
+}
+
+// Blocker links the caller cannot see never fill the cap: a visible open
+// blocker after ten hidden ones is still counted, with no floor.
+func TestShowNext_HiddenBlockerLinksDoNotFillCap(t *testing.T) {
+	f := newNextHintFixture(t)
+	restricted := mustUser(t, f.srv, "cap@example.com", "capuser", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, restricted.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.srv.store.SetMemberCollectionAccess(f.ws.ID, restricted.ID, "specific", []string{f.tasks.ID}); err != nil {
+		t.Fatal(err)
+	}
+	target := f.createItem(f.tasks.ID, "Target", `{"status":"open"}`, nil)
+	block := func(src *models.Item) {
+		if _, err := f.srv.store.CreateItemLink(f.ws.ID, models.ItemLinkCreate{TargetID: target.ID, LinkType: models.ItemLinkTypeBlocks}, src.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < maxShowBlockerLinks; i++ {
+		block(f.createItem(f.secret.ID, fmt.Sprintf("Hidden blocker %d", i), `{"status":"open"}`, nil))
+	}
+	block(f.createItem(f.tasks.ID, "Visible blocker", `{"status":"open"}`, nil))
+
+	rec := f.doGET(f.mustPAT(restricted.ID), "/api/v1/workspaces/"+f.ws.Slug+"/items/"+target.Ref, map[string]string{"X-Pad-Hints": "next"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	ns := decodeNextHeader(t, rec)
+	if ns == nil {
+		t.Fatal("expected a deps step for the visible blocker, got no header")
+	}
+	for _, s := range ns.Next {
+		if s.Action == hints.ActionDeps {
+			if s.Count != 1 || s.Floor {
+				t.Fatalf("deps = count %d floor %v, want count 1 with no floor", s.Count, s.Floor)
+			}
+			return
+		}
+	}
+	t.Fatalf("no deps step in %+v", ns)
+}
+
+// A parent filter narrows the list, so no status hint is offered.
+func TestListNext_ParentFilterIsFiltered(t *testing.T) {
+	f := newNextHintFixture(t)
+	plan := f.createItem(f.plans.ID, "Plan", `{"status":"open"}`, nil)
+	for _, st := range []string{"open", "in-progress", "in-progress"} {
+		ch := f.createItem(f.tasks.ID, "Child "+st, `{"status":"`+st+`"}`, nil)
+		if _, err := f.srv.store.CreateItemLink(f.ws.ID, models.ItemLinkCreate{TargetID: plan.ID, LinkType: models.ItemLinkTypeParent}, ch.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec := f.doGET(f.mustPAT(f.owner.ID), "/api/v1/workspaces/"+f.ws.Slug+"/collections/tasks/items?non_terminal=true&parent="+plan.Ref, map[string]string{"X-Pad-Hints": "next"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if ns := decodeNextHeader(t, rec); ns != nil {
+		for _, s := range ns.Next {
+			if s.Action == hints.ActionListStatus || s.Action == hints.ActionCreate {
+				t.Fatalf("parent-filtered list got %s: %+v", s.Action, ns)
 			}
 		}
 	}
