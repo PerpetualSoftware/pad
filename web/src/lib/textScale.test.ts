@@ -125,6 +125,20 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
 		value: 'max(11px, 0.65rem)',
 		reason: 'Floors the bottom bar needs-count badge at 11px while scaling with root rem above that.',
 	},
+	{
+		id: 'ItemGraph.svelte node ref',
+		file: 'lib/components/graph/ItemGraph.svelte',
+		selector: '.node-ref',
+		value: '11px',
+		reason: 'SVG text inside a node box of fixed size; the graph has its own zoom.',
+	},
+	{
+		id: 'ItemGraph.svelte node title',
+		file: 'lib/components/graph/ItemGraph.svelte',
+		selector: '.node-title',
+		value: '10px',
+		reason: 'SVG text with a fixed wrap length and line step; the graph has its own zoom.',
+	},
 ];
 
 describe('textScale scanner', () => {

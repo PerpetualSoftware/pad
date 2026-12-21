@@ -214,6 +214,18 @@ for (const [name, viewport] of [
 			.poll(async () => (await nav.boundingBox())?.x ?? -1, { timeout: 3000 })
 			.toBeGreaterThanOrEqual(0);
 
+		// Whether a row is cut depends on the row height, which follows the text
+		// size. Move the edge to the middle of the row nearest it.
+		const nudge = await nav.evaluate((n) => {
+			const edge = n.getBoundingClientRect().bottom;
+			const mids = [...n.querySelectorAll('.nav-item')].map((r) => {
+				const b = r.getBoundingClientRect();
+				return (b.top + b.bottom) / 2 - edge;
+			});
+			return Math.round(mids.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)));
+		});
+		await page.setViewportSize({ width: viewport.width, height: viewport.height + nudge });
+
 		const premise = await page.evaluate(() => {
 			const n = document.querySelector('.collection-nav') as HTMLElement;
 			const nb = n.getBoundingClientRect();
