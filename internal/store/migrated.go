@@ -320,6 +320,7 @@ var migratedExcludedTables = map[string]string{
 	"app_install_pending_blobs": "bookkeeping",
 	"app_install_codes":         "bookkeeping",
 	"app_context_codes":         "bookkeeping",
+	"app_code_redemptions":      "bookkeeping",
 	"app_delivery_inflight":     "bookkeeping",
 	"idempotency_keys":          "bookkeeping",
 	"webhook_deliveries":        "bookkeeping",

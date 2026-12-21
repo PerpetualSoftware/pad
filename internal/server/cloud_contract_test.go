@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"golang.org/x/time/rate"
@@ -159,6 +161,17 @@ func TestCloudContract(t *testing.T) {
 	})
 	shapes["admin_stripe_event_unmark"] = call("POST", "/api/v1/admin/stripe-event-unmark", map[string]any{
 		"event_id": "evt_contract", "processed_at": unmarkAt, "cloud_secret": cloudContractSecret,
+	})
+	appCodeID := strings.Repeat("a", 64)
+	appCodeExp := time.Now().UTC().Add(time.Minute).Format(time.RFC3339)
+	shapes["admin_app_code_redeem"] = call("POST", "/api/v1/admin/app-code-redeem", map[string]any{
+		"code_id": appCodeID, "expires_at": appCodeExp, "cloud_secret": cloudContractSecret,
+	})
+	shapes["admin_app_code_redeem_replay"] = call("POST", "/api/v1/admin/app-code-redeem", map[string]any{
+		"code_id": appCodeID, "expires_at": appCodeExp, "cloud_secret": cloudContractSecret,
+	})
+	shapes["admin_app_code_redeem_bad_request"] = callCode(http.StatusBadRequest, "POST", "/api/v1/admin/app-code-redeem", map[string]any{
+		"code_id": "not-hex", "expires_at": appCodeExp, "cloud_secret": cloudContractSecret,
 	})
 
 	// /auth/me is how pad-cloud validates a browser session. Its checkout

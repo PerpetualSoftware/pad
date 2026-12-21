@@ -621,6 +621,10 @@ func NULProtectedColumns() []nulColumn {
 // dispatcher's claim and send columns (TASK-3939) do not exist yet.
 // user_notification_settings is written by PutNotificationSettings.
 var nulExcluded = map[string]string{
+	"app_code_redemptions.code_id":     "validated as 64 lowercase hex characters by handleAppCodeRedeem before storage (migration 215)",
+	"app_code_redemptions.expires_at":  "server timestamp formatted from parsed time.Time in UTC RFC3339 by RedeemAppCode (migration 215)",
+	"app_code_redemptions.redeemed_at": "server timestamp from time.Now().UTC() in RFC3339 written by RedeemAppCode (migration 215)",
+
 	"admin_daily_counts.day":    "server value: UTC date YYYY-MM-DD written by the analytics recorder and migration backfill",
 	"admin_daily_counts.metric": "fixed analytics metric constant written by the server",
 	"admin_daily_counts.reason": "fixed refusal reason constant or empty string written by the server",

@@ -324,6 +324,10 @@ type RateLimiters struct {
 	OAuthLogin *ipRateLimiter
 	// Cloud admin: per-IP for sidecar-to-pad admin endpoints (plan, stripe, user lookup)
 	CloudAdmin *ipRateLimiter
+	// CloudAppCodeRedeem: per-IP for POST /api/v1/admin/app-code-redeem. Kept
+	// separate from CloudAdmin so native-app sign-ins do not compete with
+	// Stripe billing webhooks for the same bucket.
+	CloudAppCodeRedeem *ipRateLimiter
 	// API: per-user (authenticated)
 	API *ipRateLimiter
 	// Search: per-user or per-IP
@@ -565,6 +569,12 @@ func NewRateLimiters() *RateLimiters {
 			Rate:  rate.Limit(30.0 / 60.0),
 			Burst: 10,
 		}),
+		// Cloud app-code redemption: 120 per minute per IP, burst 30. Isolated
+		// from CloudAdmin so sign-ins do not starve billing webhooks.
+		CloudAppCodeRedeem: newIPRateLimiter(rateLimitConfig{
+			Rate:  rate.Limit(120.0 / 60.0),
+			Burst: 30,
+		}),
 		// API: 600 requests per minute per user/IP (= 10 per second, burst 60)
 		// Local-first tool with SSE-driven UI needs headroom for cascading refreshes.
 		API: newIPRateLimiter(rateLimitConfig{
@@ -775,6 +785,7 @@ func (rls *RateLimiters) Stop() {
 		rls.Register,
 		rls.OAuthLogin,
 		rls.CloudAdmin,
+		rls.CloudAppCodeRedeem,
 		rls.API,
 		rls.Search,
 		rls.Health,
@@ -906,6 +917,14 @@ func (s *Server) RateLimit(next http.Handler) http.Handler {
 					writeRateLimitResponse(w, s.rateLimiters.CloudAdmin.config)
 					return
 				}
+			case "/api/v1/admin/app-code-redeem":
+				if !s.rateLimiters.CloudAppCodeRedeem.allow(addr) {
+					slog.Warn("rate limited", "ip", ip, "path", logging.RedactPath(path), "limiter", "cloud_app_code_redeem")
+					writeRateLimitResponse(w, s.rateLimiters.CloudAppCodeRedeem.config)
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
 			}
 			// Other admin endpoints fall through to general API limit below
 		}

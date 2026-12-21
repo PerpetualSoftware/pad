@@ -173,6 +173,7 @@ var cloudOnlyAdminRoutes = []string{
 	"GET /api/v1/admin/billing-users",
 	"GET /api/v1/admin/user-by-customer",
 	"GET /api/v1/admin/user-by-id",
+	"POST /api/v1/admin/app-code-redeem",
 	"POST /api/v1/admin/payment-failed",
 	"POST /api/v1/admin/plan",
 	"POST /api/v1/admin/stripe-customer-id",
@@ -209,6 +210,13 @@ func TestBUG1926_CloudBillingRoutesTakeAnAdminSessionNotAnAdminPAT(t *testing.T)
 			"browser session": doRequestWithCookie(f.srv, method, path, body, f.session),
 			"CLI session":     doRequestWithBearer(f.srv, method, path, f.session, body),
 		} {
+			// /api/v1/admin/app-code-redeem is cloud-secret only (no admin-session bypass).
+			if mr == "POST /api/v1/admin/app-code-redeem" {
+				if got.Code != http.StatusForbidden {
+					t.Errorf("admin %s %s without cloud secret: got %d %s, want 403", kind, mr, got.Code, got.Body.String())
+				}
+				continue
+			}
 			if got.Code == http.StatusForbidden {
 				t.Errorf("admin %s %s: refused %d %s", kind, mr, got.Code, got.Body.String())
 			}

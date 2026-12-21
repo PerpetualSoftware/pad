@@ -2138,6 +2138,7 @@ func (s *Server) setupRouter() {
 					r.Post("/stripe-event-unmark", s.handleStripeEventUnmark)       // Cloud: sidecar handler-failure rollback (TASK-736)
 					r.Post("/stripe-event-complete", s.handleStripeEventComplete)   // Cloud: sidecar reports a claimed event handled (BUG-3561)
 					r.Post("/payment-failed", s.handlePaymentFailed)                // Cloud: sidecar forwards invoice.payment_failed to trigger email (TASK-712)
+					r.Post("/app-code-redeem", s.handleAppCodeRedeem)               // Cloud: sidecar single-use native-app sign-in code redemption
 
 					// Admin Billing dashboard data (TASK-827 / PLAN-825). Proxies
 					// pad-cloud's /admin/metrics/billing for Stripe-derived stats

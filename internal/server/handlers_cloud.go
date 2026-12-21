@@ -155,6 +155,7 @@ var cloudAdminPaths = map[string]struct{}{
 	"/api/v1/admin/stripe-event-unmark":    {},
 	"/api/v1/admin/stripe-event-complete":  {},
 	"/api/v1/admin/payment-failed":         {},
+	"/api/v1/admin/app-code-redeem":        {},
 }
 
 // isCloudAdminPath returns true if the request targets one of the three
