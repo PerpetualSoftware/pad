@@ -1931,11 +1931,19 @@
 			text-overflow: ellipsis;
 			white-space: nowrap;
 		}
+		/* A fixed label with no count beside it: it wraps rather than being cut. */
+		.coll-card-new .coll-card-name {
+			white-space: normal;
+		}
 		.coll-statuses,
 		.coll-progress-bar {
 			display: none;
 		}
-		/* Activity rows fit 320px at the largest text: the actor shortens. */
+		/* Activity rows fit 320px at the largest text: the title gives way
+		   first, then the actor shortens. */
+		.activity-row .activity-item {
+			flex-shrink: 4;
+		}
 		.activity-row {
 			padding-inline: 0;
 		}

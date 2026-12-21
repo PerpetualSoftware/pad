@@ -162,6 +162,8 @@ test.describe('phone dashboard (TASK-5254)', () => {
 						await expect(page.locator('.coll-statuses:visible, .coll-progress-bar:visible')).toHaveCount(0);
 						const long = page.locator('.coll-card-name', { hasText: LONG_COLLECTION });
 						expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth), 'the long name is truncated').toBe(true);
+						const create = page.locator('.coll-card-new .coll-card-name');
+						expect(await create.evaluate((el) => el.scrollWidth - el.clientWidth), 'New Collection is whole').toBeLessThanOrEqual(0);
 
 						expect(await sidewaysScroll(page)).toEqual([]);
 						expect(await tapAreaProblems(page)).toEqual({ checked: 7, problems: [] });
