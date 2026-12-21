@@ -3,7 +3,7 @@ import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
 import { isInputFocused } from '$lib/utils/keyboard';
 import { detectPlatform } from '$lib/utils/platform';
 import { getAction, isAllowedInInput } from './actions';
-import { keybindings } from './bindings.svelte';
+import { advertised, keybindings } from './bindings.svelte';
 import {
 	comboToken,
 	formatCombo,
@@ -101,14 +101,14 @@ export function handleKeydown(e: KeyboardEvent): boolean {
 }
 
 /**
- * Returns the formatted first effective binding for an action, or '' if
- * unbound, for use in tooltips and menus.
+ * Returns the first advertised binding formatted for tooltips and menus,
+ * or '' if there is none.
  */
 export function bindingLabel(
 	id: string,
 	platform: ComboPlatform = detectPlatform() === 'macos' ? 'mac' : 'other'
 ): string {
-	const list = keybindings.effective(id);
+	const list = advertised(id);
 	if (list.length === 0) return '';
 	return formatCombo(list[0], platform);
 }

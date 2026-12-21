@@ -5,6 +5,8 @@ export interface ActionDef {
 	label: string;
 	group: string;
 	defaults: string[];
+	/** Defaults that stay bound but are not advertised, because most browsers never deliver them. */
+	hiddenDefaults?: string[];
 	scope: 'global' | 'page';
 	remappable: boolean;
 	allowInInput: boolean;
@@ -42,6 +44,7 @@ export const ACTIONS: readonly ActionDef[] = [
 		label: 'New item',
 		group: 'Global',
 		defaults: ['c', 'Mod+n'],
+		hiddenDefaults: ['Mod+n'],
 		scope: 'global',
 		remappable: true,
 		allowInInput: true

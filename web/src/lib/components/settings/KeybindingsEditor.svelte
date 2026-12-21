@@ -55,6 +55,7 @@
 		if (capturing !== id) return;
 		const combo = normalizeEvent(event);
 		if (combo === 'Tab' || combo === 'Shift+Tab') return;
+		if (combo === 'Enter' || combo === 'Space') return;
 		// While confirming, keep normal keyboard navigation and button activation.
 		if (!combo || (pending && combo !== 'Escape')) return;
 		event.preventDefault();

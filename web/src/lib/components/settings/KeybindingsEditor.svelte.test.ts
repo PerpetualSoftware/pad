@@ -118,6 +118,22 @@ describe('KeybindingsEditor', () => {
 		expect(effective('open-search')).toEqual(['Mod+k']);
 	});
 
+	it.each([['Enter', 'Enter'], ['Space', ' ']])('lets %s activate Cancel during capture', async (_, key) => {
+		render(KeybindingsEditor);
+		await startCapture();
+		const cancel = screen.getByRole('button', { name: 'Cancel' });
+		expect(cancel).toHaveFocus();
+		const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+		await fireEvent(cancel, event);
+		expect(event.defaultPrevented).toBe(false);
+		expect(screen.queryByText('That shortcut is reserved by the browser or the app.')).toBeNull();
+
+		// jsdom doesn't synthesize a button click from keyboard activation.
+		await fireEvent.click(cancel);
+		expect(screen.queryByText(prompt)).toBeNull();
+		expect(row('open-search').getByRole('button', { name: 'Add' })).toHaveFocus();
+	});
+
 	it('cancels capture on Escape', async () => {
 		render(KeybindingsEditor);
 		await startCapture();

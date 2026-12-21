@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { ACTIONS, type ActionDef } from './actions';
+import { ACTIONS, getAction, type ActionDef } from './actions';
 import { parseCombo } from './combo';
 import { classifyCombo } from './reserved';
 
@@ -223,7 +223,8 @@ export function createKeybindingsStore(actions: readonly ActionDef[] = ACTIONS):
 		}
 
 		const next: Record<string, string[]> = { ...overrides };
-		if (arraysEqual(normalized, action.defaults)) {
+		// An explicit override makes hidden defaults visible even when the lists match.
+		if (!action.hiddenDefaults?.length && arraysEqual(normalized, action.defaults)) {
 			delete next[id];
 		} else {
 			next[id] = normalized;
@@ -315,6 +316,13 @@ export const keybindings = createKeybindingsStore(ACTIONS);
 
 export function effective(id: string): string[] {
 	return keybindings.effective(id);
+}
+
+export function advertised(id: string): string[] {
+	const combos = effective(id);
+	const hidden = getAction(id)?.hiddenDefaults;
+	if (!hidden || keybindings.hasOverride(id)) return combos;
+	return combos.filter((combo) => !hidden.includes(combo));
 }
 
 export function setBindings(id: string, combos: string[]): SetBindingsResult {

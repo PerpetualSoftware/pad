@@ -174,7 +174,8 @@ describe('keybinding dispatch', () => {
 		expect(quickAdd).toHaveBeenCalledTimes(1);
 	});
 
-	it('bindingLabel returns the formatted first effective binding or empty string when unbound', () => {
+	it('bindingLabel returns the formatted first advertised binding or empty string when unbound', () => {
+		expect(bindingLabel('quick-add')).toBe('C');
 		expect(bindingLabel('open-search', 'mac')).toBe('⌘K');
 		expect(bindingLabel('open-search', 'other')).toBe('Ctrl+K');
 		expect(setBindings('open-search', [])).toEqual({ ok: true });

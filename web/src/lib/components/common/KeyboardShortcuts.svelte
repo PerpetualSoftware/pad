@@ -3,7 +3,7 @@
 	import CharacterShortcutsToggle from './CharacterShortcutsToggle.svelte';
 	import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
 	import { ACTIONS } from '$lib/keybindings/actions';
-	import { effective } from '$lib/keybindings/bindings.svelte';
+	import { advertised } from '$lib/keybindings/bindings.svelte';
 	import { comboToken, formatCombo, hasModOrAlt } from '$lib/keybindings/combo';
 	import { detectPlatform } from '$lib/utils/platform';
 
@@ -51,7 +51,7 @@
 				<h3 class="group-title">{group.title}</h3>
 				<div class="shortcut-list">
 					{#each group.actions as action (action.id)}
-						{@const combos = effective(action.id)}
+						{@const combos = advertised(action.id)}
 						{@const off = action.group !== 'Editor' && combos.length > 0 && combos.every(singleKeyOff)}
 						<div class="shortcut-row" class:off>
 							<div class="keys">

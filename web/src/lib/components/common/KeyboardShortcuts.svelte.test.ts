@@ -9,7 +9,7 @@ import { render, cleanup, within } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
 import { ACTIONS } from '$lib/keybindings/actions';
-import { resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
+import { reset, resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
 import { modKeyLabel } from '$lib/utils/platform';
 import KeyboardShortcuts from './KeyboardShortcuts.svelte';
 
@@ -49,6 +49,31 @@ describe('KeyboardShortcuts.svelte', () => {
 		}
 		expect(help.getByText('[[')).toBeVisible();
 		expect(help.getByText('/')).toBeVisible();
+	});
+
+	it('shows only C for New item by default and dims the row when single-key shortcuts are off', async () => {
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const row = within(getDialog()).getByText('New item').closest<HTMLElement>('.shortcut-row')!;
+		expect(within(row).getByText('C')).toBeVisible();
+		expect(row).not.toHaveTextContent(/Ctrl\+N|⌘N/);
+
+		characterShortcuts.set(false);
+		await tick();
+		expect(row).toHaveClass('off');
+		expect(row).toHaveTextContent('(single-key shortcuts are off)');
+	});
+
+	it('shows an explicitly bound Mod+N for New item until reset', async () => {
+		setBindings('quick-add', ['c', 'Mod+n']);
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const row = within(getDialog()).getByText('New item').closest<HTMLElement>('.shortcut-row')!;
+		expect(within(row).getByText(modKeyLabel('N'))).toBeVisible();
+
+		reset('quick-add');
+		await tick();
+		expect(within(row).queryByText(modKeyLabel('N'))).toBeNull();
 	});
 
 	it('keeps palette and detail shortcuts available when single-key shortcuts are off', async () => {
