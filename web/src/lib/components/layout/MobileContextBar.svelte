@@ -175,6 +175,13 @@
 		min-width: 0;
 		max-width: 62%;
 	}
+	/* Phone text scales up; keep room for a short title or ref beside the
+	   switcher (100px is Back, the avatar and the gaps). */
+	@media (pointer: coarse) {
+		.cb-ws {
+			max-width: min(62%, calc(100% - 100px - 5em));
+		}
+	}
 	/* The embedded <WorkspaceSwitcher> paints its trigger with the same
 	   --bg-secondary as this bar, so it'd vanish. Lift it onto --bg-tertiary
 	   and size it to fill the bar's height (without growing the bar) so it

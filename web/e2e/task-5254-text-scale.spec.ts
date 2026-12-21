@@ -87,3 +87,21 @@ test('TASK-5254: desktop keeps html at 14px and converted selectors at their ori
 		expect(await fontSizePx(locator), label).toBeCloseTo(expectedPx, 1);
 	}
 });
+
+test('TASK-5254: the phone top bar shows a short title whole beside the workspace switcher', async ({
+	page,
+	fixture
+}, testInfo) => {
+	test.skip(testInfo.project.name !== 'mobile-chromium', 'phone top bar');
+
+	await browserLogin(page);
+	for (const [width, factor] of [[320, '1'], [375, '3']] as const) {
+		await page.setViewportSize({ width, height: 740 });
+		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks`);
+		await page.evaluate((f) => document.documentElement.style.setProperty('--system-text-factor', f), factor);
+		const title = page.locator('.context-bar .cb-title');
+		await expect(title).toHaveText('Tasks');
+		const m = await title.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+		expect(m.scroll, `${width}px, factor ${factor}: title not cut off`).toBeLessThanOrEqual(m.client);
+	}
+});
