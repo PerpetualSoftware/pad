@@ -2,6 +2,7 @@
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
+	import { bindingLabel } from '$lib/keybindings/dispatch';
 	import { onMount, tick } from 'svelte';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
@@ -38,6 +39,9 @@
 	import Modal from '$lib/components/common/Modal.svelte';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
+
+	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
+	const searchShortcut = $derived(bindingLabel('open-search'));
 
 	let notificationPanelOpen = $state(false);
 	let showCreateCollection = $state(false);
@@ -824,7 +828,7 @@
 
 		<div class="sidebar-footer">
 			<button class="search-btn" onclick={() => { uiStore.openSearch(); uiStore.onNavigate(); }}>
-				🔍 Search <kbd>{modKeyLabel('K')}</kbd>
+				🔍 Search {#if searchShortcut}<kbd>{searchShortcut}</kbd>{/if}
 			</button>
 			<div class="footer-row">
 				{#if wsPrefix && !isGuest}
@@ -836,7 +840,7 @@
 					<button
 						class="collapse-sidebar-btn"
 						onclick={() => uiStore.closeSidebar()}
-						title="Hide sidebar ({modKeyLabel('\\')} hides both bars)"
+						title="Hide sidebar{toggleShortcut ? ` (${toggleShortcut} hides both bars)` : ''}"
 						aria-label="Hide sidebar"
 					>
 						<svg width="16" height="16" viewBox="0 0 16 16" fill="none">

@@ -5,8 +5,12 @@
 // points at the visible heading, and the close button asks the parent to
 // flip `visible` (single source of truth) rather than closing itself.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, within } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
+import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
+import { ACTIONS } from '$lib/keybindings/actions';
+import { reset, resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
+import { modKeyLabel } from '$lib/utils/platform';
 import KeyboardShortcuts from './KeyboardShortcuts.svelte';
 
 function getDialog(): HTMLDialogElement {
@@ -17,6 +21,9 @@ function getDialog(): HTMLDialogElement {
 
 afterEach(() => {
 	cleanup();
+	characterShortcuts.set(true);
+	resetAll();
+	localStorage.clear();
 	document.body.innerHTML = '';
 });
 
@@ -33,11 +40,80 @@ describe('KeyboardShortcuts.svelte', () => {
 		expect(document.getElementById('keyboard-shortcuts-title')?.textContent).toBe(
 			'Keyboard Shortcuts'
 		);
-		// The shortcut groups render inside the dialog.
-		const text = dialog.textContent ?? '';
-		for (const group of ['Global', 'Navigation', 'Item Detail']) {
-			expect(text).toContain(group);
+		const help = within(dialog);
+		expect(help.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+			'Global', 'Navigation', 'Search palette', 'Item Detail', 'Editor'
+		]);
+		for (const action of ACTIONS) {
+			expect(help.getByText(action.label)).toBeVisible();
 		}
+		expect(help.getByText('[[')).toBeVisible();
+		expect(help.getByText('/')).toBeVisible();
+	});
+
+	it('shows only C for New item by default and dims the row when single-key shortcuts are off', async () => {
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const row = within(getDialog()).getByText('New item').closest<HTMLElement>('.shortcut-row')!;
+		expect(within(row).getByText('C')).toBeVisible();
+		expect(row).not.toHaveTextContent(/Ctrl\+N|⌘N/);
+
+		characterShortcuts.set(false);
+		await tick();
+		expect(row).toHaveClass('off');
+		expect(row).toHaveTextContent('(single-key shortcuts are off)');
+	});
+
+	it('shows an explicitly bound Mod+N for New item until reset', async () => {
+		setBindings('quick-add', ['c', 'Mod+n']);
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const row = within(getDialog()).getByText('New item').closest<HTMLElement>('.shortcut-row')!;
+		expect(within(row).getByText(modKeyLabel('N'))).toBeVisible();
+
+		reset('quick-add');
+		await tick();
+		expect(within(row).queryByText(modKeyLabel('N'))).toBeNull();
+	});
+
+	it('keeps palette and detail shortcuts available when single-key shortcuts are off', async () => {
+		characterShortcuts.set(false);
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const help = within(getDialog());
+		for (const [name, label, keys] of [
+			['Search palette', 'Go to that item by number or ref', '42 / TASK-42, Enter'],
+			['Item Detail', 'Cancel editing', 'Esc']
+		]) {
+			const group = within(help.getByRole('heading', { name }).parentElement!);
+			const row = group.getByText(label).closest<HTMLElement>('.shortcut-row')!;
+			expect(row).not.toHaveClass('off');
+			expect(within(row).getByText(keys)).not.toHaveClass('disabled');
+		}
+	});
+
+	it('shows changes to effective bindings while open, including unbound actions', async () => {
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const help = within(getDialog());
+		setBindings('open-search', ['Mod+g']);
+		await tick();
+		expect(help.getByText(modKeyLabel('G'))).toBeVisible();
+		expect(help.queryByText(modKeyLabel('K'))).toBeNull();
+		setBindings('open-search', []);
+		await tick();
+		expect(help.getByText('Unbound')).toBeVisible();
+	});
+
+	it('links to account settings and asks the parent to close on navigation', async () => {
+		const onclose = vi.fn();
+		render(KeyboardShortcuts, { props: { visible: true, onclose } });
+		await tick();
+		const link = within(getDialog()).getByRole('link', { name: 'Customize shortcuts' });
+		expect(link).toHaveAttribute('href', '/settings/account');
+		link.addEventListener('click', (event) => event.preventDefault());
+		link.click();
+		expect(onclose).toHaveBeenCalledOnce();
 	});
 
 	it('stays closed (content torn down) while visible=false', async () => {

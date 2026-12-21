@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
-	import { modKeyLabel } from '$lib/utils/platform';
+	import { bindingLabel } from '$lib/keybindings/dispatch';
 	import { dndzone, SHADOW_ITEM_MARKER_PROPERTY_NAME } from 'svelte-dnd-action';
 	import type { DndEvent } from 'svelte-dnd-action';
 	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
@@ -27,6 +27,8 @@
 	import AccountButton from './AccountButton.svelte';
 	import ChatLink from '$lib/components/chat/ChatLink.svelte';
 	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
+
+	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
 
 	let { mobile = false }: { mobile?: boolean } = $props();
 
@@ -775,7 +777,7 @@
 			<button
 				class="collapse-btn"
 				onclick={() => uiStore.closeTopbar()}
-				title="Hide workspace bar ({modKeyLabel('\\')} hides both bars)"
+				title="Hide workspace bar{toggleShortcut ? ` (${toggleShortcut} hides both bars)` : ''}"
 				aria-label="Hide workspace bar"
 			>
 				<svg width="14" height="14" viewBox="0 0 16 16" fill="none">

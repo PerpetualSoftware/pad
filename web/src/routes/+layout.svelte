@@ -2,7 +2,6 @@
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
 	import { purgeNotUser } from '$lib/chat/chatRecords';
-	import { modKeyLabel } from '$lib/utils/platform';
 	import '../app.css';
 	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -45,10 +44,16 @@
 	import PendingEditsDialog from '$lib/components/PendingEditsDialog.svelte';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import LegalNoticeDialog from '$lib/components/LegalNoticeDialog.svelte';
-	import { isMod, isInputFocused } from '$lib/utils/keyboard';
-	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
+	import { installStorageSync } from '$lib/keybindings/bindings.svelte';
+	import {
+		bindingLabel,
+		handleKeydown as dispatchKeydown,
+		registerHandler
+	} from '$lib/keybindings/dispatch';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
 	import KeyboardShortcuts from '$lib/components/common/KeyboardShortcuts.svelte';
+
+	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
 
 	let { children } = $props();
 
@@ -372,6 +377,27 @@
 		});
 	});
 
+	onMount(() => {
+		const cleanups = [
+			installStorageSync(),
+			registerHandler('open-search', () => uiStore.toggleSearch()),
+			registerHandler('toggle-chrome', () => uiStore.toggleChrome()),
+			registerHandler('quick-add', () => uiStore.requestQuickAdd()),
+			// Only intercept filter-list when a page has registered a handler
+			// (e.g. the collection list page opens its filter search). On other
+			// pages — notably item/document views — let Mod+F fall through to
+			// the browser's native find so users can search the document
+			// contents. (BUG-986)
+			registerHandler('filter-list', () => uiStore.triggerCollectionSearch(), {
+				isAvailable: () => uiStore.hasCollectionSearchHandler
+			}),
+			registerHandler('show-shortcuts', () => uiStore.toggleShortcuts())
+		];
+		return () => {
+			for (const cleanup of cleanups) cleanup();
+		};
+	});
+
 	function handleKeydown(e: KeyboardEvent) {
 		// TASK-2430 — the root app-shell shortcuts were entirely unguarded. Every
 		// one of them mutates SHELL state (search palette, sidebar/topbar, detail
@@ -399,56 +425,7 @@
 		// up; they remain as the backstop for the non-modal `searchOpen` palette,
 		// which is a plain overlay and not a dialog.
 		if (isBlockedByModal(null)) return;
-		if (isMod(e) && e.key === 'k') {
-			e.preventDefault();
-			uiStore.toggleSearch();
-			return;
-		}
-		if (isMod(e) && e.key === '\\') {
-			e.preventDefault();
-			uiStore.toggleChrome();
-			return;
-		}
-		// Nothing here binds Mod+[ or Mod+] (BUG-2666): they are Back/Forward in
-		// Chrome and Safari on macOS and in Firefox on macOS and Linux, and a
-		// page that prevents them takes the browser's history keys away.
-		// Chrome does not reserve them, so it delivers them here, and the ⌘]
-		// that used to sit here cancelled Forward to toggle state no component
-		// rendered.
-		// Quick-add is `c` (BUG-3465). Mod+N stays bound but reaches a page only
-		// in an installed-app window: Chrome and Edge reserve it for a new window
-		// (Chromium IsReservedCommandOrKey), Firefox declares accel+N
-		// reserved="true", and Safari reportedly does not dispatch it (no Apple
-		// statement; evidence on BUG-3465).
-		if (isMod(e) && e.key === 'n') {
-			e.preventDefault();
-			uiStore.requestQuickAdd();
-			return;
-		}
-		// Single-character shortcuts go through characterKey(), so the
-		// "single-key shortcuts" switch (WCAG 2.1.4) turns every one of them off.
-		const ch = characterKey(e);
-		if (ch === 'c' && !isInputFocused()) {
-			e.preventDefault();
-			uiStore.requestQuickAdd();
-			return;
-		}
-		if (isMod(e) && e.key === 'f') {
-			// Only intercept Cmd+F if a page has registered a handler (e.g. the
-			// collection list page opens its filter search). On other pages —
-			// notably item/document views — let it fall through to the browser's
-			// native find so users can search the document contents. (BUG-986)
-			if (uiStore.hasCollectionSearchHandler) {
-				e.preventDefault();
-				uiStore.triggerCollectionSearch();
-			}
-			return;
-		}
-		if (ch === '?' && !isInputFocused()) {
-			e.preventDefault();
-			uiStore.toggleShortcuts();
-			return;
-		}
+		if (dispatchKeydown(e)) return;
 		if (e.key === 'Escape' && uiStore.shortcutsOpen) {
 			uiStore.closeShortcuts();
 			return;
@@ -566,7 +543,7 @@
 				class="topbar-expand-btn"
 				onclick={() => uiStore.openTopbar()}
 				aria-label="Show workspace bar"
-				title="Show workspace bar ({modKeyLabel('\\')} shows both bars)"
+				title="Show workspace bar{toggleShortcut ? ` (${toggleShortcut} shows both bars)` : ''}"
 			>
 				<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
 					<path d="M3 6L8 11L13 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -582,7 +559,7 @@
 					class="sidebar-expand-btn"
 					onclick={() => uiStore.openSidebar()}
 					aria-label="Open sidebar"
-					title="Open sidebar ({modKeyLabel('\\')} shows both bars)"
+					title="Open sidebar{toggleShortcut ? ` (${toggleShortcut} shows both bars)` : ''}"
 				>
 					<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
 						<path d="M6 3L11 8L6 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>

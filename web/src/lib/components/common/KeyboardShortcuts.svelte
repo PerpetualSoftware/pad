@@ -2,7 +2,10 @@
 	import Modal from './Modal.svelte';
 	import CharacterShortcutsToggle from './CharacterShortcutsToggle.svelte';
 	import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
-	import { detectPlatform, modKeyLabel } from '$lib/utils/platform';
+	import { ACTIONS } from '$lib/keybindings/actions';
+	import { advertised } from '$lib/keybindings/bindings.svelte';
+	import { comboToken, formatCombo, hasModOrAlt } from '$lib/keybindings/combo';
+	import { detectPlatform } from '$lib/utils/platform';
 
 	interface Props {
 		visible: boolean;
@@ -11,67 +14,14 @@
 
 	let { visible, onclose }: Props = $props();
 
-	interface Shortcut {
-		/** Keys that always work. */
-		keys: string;
-		/** The single-character alias, if any; governed by the single-key switch. */
-		single?: string;
-		description: string;
-	}
+	const platform = detectPlatform() === 'macos' ? 'mac' : 'other';
+	const groups = [...new Set(ACTIONS.map((action) => action.group))].map((title) => ({
+		title,
+		actions: ACTIONS.filter((action) => action.group === title)
+	}));
 
-	interface ShortcutGroup {
-		title: string;
-		shortcuts: Shortcut[];
-	}
-
-	// Labels name the key this platform has: ⌘ on macOS, Ctrl elsewhere.
-	const groups: ShortcutGroup[] = [
-		{
-			title: 'Global',
-			shortcuts: [
-				{ keys: modKeyLabel('K'), description: 'Search / Command palette' },
-				// ⌘N/Ctrl+N is still bound, but browsers keep it for a new window and
-				// never deliver it to the page (BUG-3465), so it is not advertised.
-				{ keys: '', single: 'C', description: 'New item' },
-				{ keys: modKeyLabel('\\'), description: 'Show or hide the sidebar and workspace bar' },
-				{ keys: modKeyLabel('F'), description: 'Filter the list (on a collection page)' },
-				{ keys: '', single: '?', description: 'Show keyboard shortcuts' }
-			]
-		},
-		{
-			title: 'Navigation',
-			shortcuts: [
-				{ keys: '↓', single: 'j', description: 'Move down' },
-				{ keys: '↑', single: 'k', description: 'Move up' },
-				{ keys: '← / →', single: 'h / l', description: 'Move between board columns' },
-				{ keys: 'Enter', description: 'Open selected item' },
-				{ keys: 'Tab', description: 'Move into the open item pane' },
-				{ keys: 'Esc', description: 'Go back / Close' },
-				{ keys: modKeyLabel('Z'), description: 'Undo the last move' },
-				{
-					keys: modKeyLabel(detectPlatform() === 'macos' ? '⇧Z' : 'Shift+Z'),
-					description: 'Redo the move'
-				}
-			]
-		},
-		{
-			title: 'Search palette',
-			shortcuts: [
-				{ keys: '42 / TASK-42, Enter', description: 'Go to that item by number or ref' }
-			]
-		},
-		{
-			title: 'Item Detail',
-			shortcuts: [
-				{ keys: modKeyLabel('Enter'), description: 'Save' },
-				{ keys: 'Esc', description: 'Cancel editing' }
-			]
-		}
-	];
-
-	function label(s: Shortcut): string {
-		if (!s.single || !characterShortcuts.enabled) return s.keys;
-		return s.keys ? `${s.single} / ${s.keys}` : s.single;
+	function singleKeyOff(combo: string) {
+		return !characterShortcuts.enabled && !hasModOrAlt(combo) && comboToken(combo).length === 1;
 	}
 </script>
 
@@ -100,12 +50,21 @@
 			<div class="group">
 				<h3 class="group-title">{group.title}</h3>
 				<div class="shortcut-list">
-					{#each group.shortcuts as shortcut (shortcut.description)}
-						{@const keys = label(shortcut)}
-						<div class="shortcut-row" class:off={!keys}>
-							<kbd class="key">{keys || shortcut.single}</kbd>
+					{#each group.actions as action (action.id)}
+						{@const combos = advertised(action.id)}
+						{@const off = action.group !== 'Editor' && combos.length > 0 && combos.every(singleKeyOff)}
+						<div class="shortcut-row" class:off>
+							<div class="keys">
+								{#each combos as combo (combo)}
+									<kbd class="key" class:disabled={action.group !== 'Editor' && singleKeyOff(combo)}>
+										{formatCombo(combo, platform) || combo}
+									</kbd>
+								{:else}
+									<span class="off-note">Unbound</span>
+								{/each}
+							</div>
 							<span class="description">
-								{shortcut.description}{#if !keys}<span class="off-note"> (single-key shortcuts are off)</span>{/if}
+								{action.label}{#if off}<span class="off-note"> (single-key shortcuts are off)</span>{/if}
 							</span>
 						</div>
 					{/each}
@@ -113,6 +72,7 @@
 			</div>
 		{/each}
 		<CharacterShortcutsToggle />
+		<a href="/settings/account" onclick={onclose}>Customize shortcuts</a>
 	</div>
 </Modal>
 
@@ -166,7 +126,7 @@
 		margin-bottom: var(--space-2);
 	}
 
-	.shortcut-row.off .key,
+	.key.disabled,
 	.shortcut-row.off .description {
 		opacity: 0.55;
 	}
@@ -185,12 +145,25 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: var(--space-2);
 		padding: var(--space-1) var(--space-2);
 		border-radius: var(--radius-sm);
 	}
 
 	.shortcut-row:hover {
 		background: var(--bg-tertiary);
+	}
+
+	.keys {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1);
+	}
+
+	a {
+		color: var(--accent-blue);
+		font-size: 0.875em;
+		align-self: flex-start;
 	}
 
 	.key {

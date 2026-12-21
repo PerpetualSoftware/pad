@@ -72,6 +72,8 @@ test.describe('TASK-2261: chrome wayfinding', () => {
 		await expect(sheet).toContainText('Filter the list');
 		await expect(sheet).toContainText('Move into the open item pane');
 		await expect(sheet).toContainText('Go to that item by number or ref');
+		await expect(sheet).toContainText('Link to an item');
+		await expect(sheet.getByRole('link', { name: 'Customize shortcuts' })).toHaveAttribute('href', '/settings/account');
 		await expect(sheet).toContainText('Show or hide the sidebar and workspace bar');
 		await page.keyboard.press('Escape');
 		await expect(sheet).toHaveCount(0);
