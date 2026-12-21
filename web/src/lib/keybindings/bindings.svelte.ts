@@ -20,6 +20,7 @@ export interface BindingConflict {
 }
 
 export interface KeybindingsStore {
+	hasOverride(id: string): boolean;
 	effective(id: string): string[];
 	setBindings(id: string, combos: string[]): SetBindingsResult;
 	reset(id: string): void;
@@ -298,6 +299,7 @@ export function createKeybindingsStore(actions: readonly ActionDef[] = ACTIONS):
 	}
 
 	return {
+		hasOverride: (id) => Object.hasOwn(overrides, id),
 		effective,
 		setBindings,
 		reset,

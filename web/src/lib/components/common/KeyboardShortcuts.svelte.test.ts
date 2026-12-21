@@ -5,8 +5,11 @@
 // points at the visible heading, and the close button asks the parent to
 // flip `visible` (single source of truth) rather than closing itself.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, within } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
+import { ACTIONS } from '$lib/keybindings/actions';
+import { resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
+import { modKeyLabel } from '$lib/utils/platform';
 import KeyboardShortcuts from './KeyboardShortcuts.svelte';
 
 function getDialog(): HTMLDialogElement {
@@ -17,6 +20,8 @@ function getDialog(): HTMLDialogElement {
 
 afterEach(() => {
 	cleanup();
+	resetAll();
+	localStorage.clear();
 	document.body.innerHTML = '';
 });
 
@@ -33,11 +38,39 @@ describe('KeyboardShortcuts.svelte', () => {
 		expect(document.getElementById('keyboard-shortcuts-title')?.textContent).toBe(
 			'Keyboard Shortcuts'
 		);
-		// The shortcut groups render inside the dialog.
-		const text = dialog.textContent ?? '';
-		for (const group of ['Global', 'Navigation', 'Item Detail']) {
-			expect(text).toContain(group);
+		const help = within(dialog);
+		expect(help.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+			'Global', 'Navigation', 'Item Detail', 'Editor'
+		]);
+		for (const action of ACTIONS) {
+			expect(help.getByText(action.label)).toBeVisible();
 		}
+		expect(help.getByText('[[')).toBeVisible();
+		expect(help.getByText('/')).toBeVisible();
+	});
+
+	it('shows changes to effective bindings while open, including unbound actions', async () => {
+		render(KeyboardShortcuts, { props: { visible: true, onclose: vi.fn() } });
+		await tick();
+		const help = within(getDialog());
+		setBindings('open-search', ['Mod+g']);
+		await tick();
+		expect(help.getByText(modKeyLabel('G'))).toBeVisible();
+		expect(help.queryByText(modKeyLabel('K'))).toBeNull();
+		setBindings('open-search', []);
+		await tick();
+		expect(help.getByText('Unbound')).toBeVisible();
+	});
+
+	it('links to account settings and asks the parent to close on navigation', async () => {
+		const onclose = vi.fn();
+		render(KeyboardShortcuts, { props: { visible: true, onclose } });
+		await tick();
+		const link = within(getDialog()).getByRole('link', { name: 'Customize shortcuts' });
+		expect(link).toHaveAttribute('href', '/settings/account');
+		link.addEventListener('click', (event) => event.preventDefault());
+		link.click();
+		expect(onclose).toHaveBeenCalledOnce();
 	});
 
 	it('stays closed (content torn down) while visible=false', async () => {

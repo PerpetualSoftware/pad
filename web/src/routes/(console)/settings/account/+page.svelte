@@ -25,6 +25,7 @@
 	import SecurityLogSettings from '$lib/components/settings/SecurityLogSettings.svelte';
 	import ChatEnterSendsToggle from '$lib/components/settings/ChatEnterSendsToggle.svelte';
 	import CharacterShortcutsToggle from '$lib/components/common/CharacterShortcutsToggle.svelte';
+	import KeybindingsEditor from '$lib/components/settings/KeybindingsEditor.svelte';
 	import type { User, APIToken, APITokenWithSecret, TOTPSetupResponse, StepUpStatus } from '$lib/types';
 	import { describeTokenScopes } from '$lib/settings/tokenScopes';
 
@@ -1220,6 +1221,7 @@
 			<h2 class="card-title">Keyboard</h2>
 			<div class="card-body">
 				<CharacterShortcutsToggle />
+				<KeybindingsEditor />
 			</div>
 		</section>
 

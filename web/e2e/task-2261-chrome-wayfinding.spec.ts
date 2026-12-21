@@ -8,7 +8,7 @@ import { browserLogin } from './lib/collab-helpers';
  *  - C101: Mod+\ toggled the sidebar and the workspace bar independently, so
  *    with one hidden it showed that one and hid the other. It is one state.
  *  - C102: the shortcuts sheet opened only with `?`. The account menu opens
- *    it, and it lists Mod+F, Tab into the pane and the palette's go-to.
+ *    it, and it lists shortcuts for filtering, pane navigation, and editing.
  */
 
 const DESKTOP = { width: 1280, height: 900 };
@@ -71,7 +71,8 @@ test.describe('TASK-2261: chrome wayfinding', () => {
 		await expect(sheet).toBeVisible();
 		await expect(sheet).toContainText('Filter the list');
 		await expect(sheet).toContainText('Move into the open item pane');
-		await expect(sheet).toContainText('Go to that item by number or ref');
+		await expect(sheet).toContainText('Link to an item');
+		await expect(sheet.getByRole('link', { name: 'Customize shortcuts' })).toHaveAttribute('href', '/settings/account');
 		await expect(sheet).toContainText('Show or hide the sidebar and workspace bar');
 		await page.keyboard.press('Escape');
 		await expect(sheet).toHaveCount(0);

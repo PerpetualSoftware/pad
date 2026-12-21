@@ -2,7 +2,6 @@
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
 	import { purgeNotUser } from '$lib/chat/chatRecords';
-	import { modKeyLabel } from '$lib/utils/platform';
 	import '../app.css';
 	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -47,11 +46,14 @@
 	import LegalNoticeDialog from '$lib/components/LegalNoticeDialog.svelte';
 	import { installStorageSync } from '$lib/keybindings/bindings.svelte';
 	import {
+		bindingLabel,
 		handleKeydown as dispatchKeydown,
 		registerHandler
 	} from '$lib/keybindings/dispatch';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
 	import KeyboardShortcuts from '$lib/components/common/KeyboardShortcuts.svelte';
+
+	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
 
 	let { children } = $props();
 
@@ -541,7 +543,7 @@
 				class="topbar-expand-btn"
 				onclick={() => uiStore.openTopbar()}
 				aria-label="Show workspace bar"
-				title="Show workspace bar ({modKeyLabel('\\')} shows both bars)"
+				title="Show workspace bar{toggleShortcut ? ` (${toggleShortcut} shows both bars)` : ''}"
 			>
 				<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
 					<path d="M3 6L8 11L13 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -557,7 +559,7 @@
 					class="sidebar-expand-btn"
 					onclick={() => uiStore.openSidebar()}
 					aria-label="Open sidebar"
-					title="Open sidebar ({modKeyLabel('\\')} shows both bars)"
+					title="Open sidebar{toggleShortcut ? ` (${toggleShortcut} shows both bars)` : ''}"
 				>
 					<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
 						<path d="M6 3L11 8L6 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
