@@ -559,7 +559,9 @@ func chatGPTHandler(t ChatGPTTool, source server.ToolHandlerFunc) server.ToolHan
 		// its in-process request from this context, and the item update
 		// handler then saves a version before every content change, which is
 		// what update_item's description promises.
-		res, err := source(padserver.WithChatGPTSurface(ctx), out)
+		// Next-step hints name /mcp tools (pad_item action=...) that this
+		// surface does not offer, so it never asks for them.
+		res, err := source(withoutNextSteps(padserver.WithChatGPTSurface(ctx)), out)
 		if err != nil {
 			// A Go error would reach the client as a protocol error carrying
 			// its text; answer a plain failure instead.

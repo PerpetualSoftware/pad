@@ -89,6 +89,8 @@ var lifecycleSites = map[string]string{
 	"internal/server/handlers_dashboard.go::buildDashboard::isItemDone":                     "exclude: overdue, blocked, suggested_next and by_role read workItems; active-plan suggested_next and orphaned_task check isReferenceCollection first; the blocker check keeps a reference BLOCKER, an explicit link",
 	"internal/server/handlers_dashboard.go::firstActiveBlockers::isItemDone":                "keep: the done check on a BLOCKER, moved out of buildDashboardResponse (TASK-3615); a reference blocker is an explicit link and still blocks",
 	"internal/server/handlers_dashboard.go::firstActiveBlockersWithVisibilityQ::isItemDone": "keep: Queryer variant of firstActiveBlockers; a reference blocker is an explicit link and still blocks",
+	"internal/server/next_hints.go::computeListNextSteps::isItemDone":                       "exclude: list next-step hints count open work; isReferenceCollection skips reference rows first",
+	"internal/server/next_hints.go::computeShowNextSteps::isItemDone":                       "keep: the done check on a BLOCKER of the shown item; a reference blocker is an explicit link and still blocks",
 	"internal/server/handlers_catch_up.go::catchUpNeedsYou::isItemDone":                     "exclude: needs_you's blocked items skip isReferenceCollection first, as the dashboard's blocked attention reads workItems (TASK-3615)",
 
 	// Close guard.

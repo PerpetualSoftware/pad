@@ -160,6 +160,10 @@ type Server struct {
 	// and before each GetItem ("get_item") so tests can verify that store
 	// errors degrade cleanly to a plain 404 without a hint.
 	itemHintFault func(stage string) error
+	// nextHintFault is a TEST-ONLY seam, nil in production. When set,
+	// computeListNextSteps and computeShowNextSteps consult it before each
+	// hint lookup so tests can verify fault isolation.
+	nextHintFault func(stage string) error
 	// needsScorers are the importance and simplicity scorers GET /me/needs
 	// runs per workspace (TASK-3920). New registers the two real ones
 	// (TASK-3959); tests replace the slice.

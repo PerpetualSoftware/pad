@@ -607,6 +607,11 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 			var page cli.ItemListPage
 			var err error
 
+			if !autoPage {
+				client.SetWantNextSteps(true)
+				defer client.SetWantNextSteps(false)
+			}
+
 			if len(args) > 0 {
 				// Raw slug first so an exact collection name is never shadowed
 				// by its singular alias (BUG-2630); the fallback preserves
@@ -637,9 +642,11 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 				fmt.Fprintf(os.Stderr, "warning: filtered on %s, which no schema declares (matched against the value items store)\n", strings.Join(page.UndeclaredKeys, ", "))
 			}
 			// The truncation notice goes to stderr after the output, in every
-			// format (BUG-3704).
+			// format (BUG-3704). Register printNextSteps BEFORE it so LIFO defer
+			// order prints next steps after the truncation notice.
 			// The auto-page path read to the end, so there is nothing to say.
 			if !autoPage {
+				defer printNextSteps(page.Next)
 				defer printItemListTruncation(page, len(items), effectiveLimit)
 			}
 
@@ -934,9 +941,16 @@ on stderr instead. --format json carries it as the content_state field.`,
 					return perr
 				}
 			}
-			item, err := client.GetItem(ws, args[0])
+			if linesFlag == "" {
+				client.SetWantNextSteps(true)
+				defer client.SetWantNextSteps(false)
+			}
+			item, nextSteps, err := client.GetItemReport(ws, args[0])
 			if err != nil {
 				return err
+			}
+			if linesFlag == "" {
+				defer printNextSteps(nextSteps)
 			}
 			if worker := client.WorkerID(); worker != "" {
 				_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)

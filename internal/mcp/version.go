@@ -2439,7 +2439,11 @@ const CmdhelpVersion = "0.1"
 // collection delete returned the server's 204 as empty text; it now returns
 // {slug, archived: true}, which stdio also prints. No tool name, action enum,
 // parameter or annotation moved, and the wire goldens are unchanged.
-const ToolSurfaceVersion = "0.140"
+// v0.141 — TASK-5247: additive next_steps array (and trailing "Next: ..."
+// text line) on pad_item list and get (omitted for get with lines), backed by
+// X-Pad-Next-Steps remotely and pad-next stderr JSON on stdio. No tool name,
+// action enum, parameter, or annotation moved.
+const ToolSurfaceVersion = "0.141"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

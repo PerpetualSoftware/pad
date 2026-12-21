@@ -946,7 +946,7 @@ func actionItemList(ctx context.Context, input map[string]any, env ActionEnv) (*
 	if err != nil || res == nil || res.IsError {
 		return res, err
 	}
-	return markItemListTruncation(res, limit), nil
+	return appendNextStepsText(markItemListTruncation(res, limit)), nil
 }
 
 // actionItemStarred handles pad_item.action=starred. Like list it never pages
@@ -988,6 +988,10 @@ func markItemListTruncation(res *CallToolResult, limit int) *CallToolResult {
 	}
 	marked["items"] = rows[:limit]
 	marked["has_more"] = true
+	// The server counted the probe row, so its next-step counts are floors.
+	if steps := extractNextStepsStrings(obj["next_steps"]); len(steps) > 0 {
+		marked["next_steps"] = floorNextStepCounts(steps)
+	}
 	text, err := json.Marshal(rows[:limit])
 	if err != nil {
 		return res
@@ -1216,7 +1220,11 @@ func actionItemImport(ctx context.Context, input map[string]any, env ActionEnv) 
 func actionItemGet(ctx context.Context, input map[string]any, env ActionEnv) (*CallToolResult, error) {
 	spec, has := input["lines"]
 	if !has {
-		return env.Dispatch(ctx, []string{"item", "show"}, input)
+		res, err := env.Dispatch(ctx, []string{"item", "show"}, input)
+		if err != nil || res == nil || res.IsError {
+			return res, err
+		}
+		return appendNextStepsText(res), nil
 	}
 	s, _ := spec.(string)
 	start, end, err := bodypatch.ParseLineRange(s)
@@ -1229,7 +1237,7 @@ func actionItemGet(ctx context.Context, input map[string]any, env ActionEnv) (*C
 			out[k] = v
 		}
 	}
-	res, err := env.Dispatch(ctx, []string{"item", "show"}, out)
+	res, err := env.Dispatch(withoutNextSteps(ctx), []string{"item", "show"}, out)
 	if err != nil || res == nil || res.IsError {
 		return res, err
 	}

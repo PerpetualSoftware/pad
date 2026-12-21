@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/PerpetualSoftware/pad/internal/hints"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 	"github.com/PerpetualSoftware/pad/internal/serveridentity"
@@ -39,6 +40,7 @@ type Client struct {
 	authToken     secret.Secret // session or API token, sent as Authorization: Bearer
 	agentName     string        // optional agent name, sent as X-Pad-Agent header
 	hintsDisabled bool          // when true, sends X-Pad-Hints: off on every request
+	wantNextSteps bool          // when true (and hints enabled), sends X-Pad-Hints: next
 	// workerOnce/workerID: the lease worker id sent as X-Pad-Worker
 	// (TASK-3613), resolved on the first request rather than at
 	// construction, since resolving it may mint one into the registry.
@@ -157,6 +159,12 @@ func (c *Client) SetHTTPClient(client *http.Client) {
 // SetHintsDisabled controls whether this client sends X-Pad-Hints: off.
 func (c *Client) SetHintsDisabled(disabled bool) {
 	c.hintsDisabled = disabled
+}
+
+// SetWantNextSteps controls whether this client opts into X-Pad-Hints: next
+// when hints are not disabled.
+func (c *Client) SetWantNextSteps(want bool) {
+	c.wantNextSteps = want
 }
 
 // ServerIdentity proves possession of the returned server key with a fresh challenge.
@@ -376,10 +384,14 @@ type ItemListPage struct {
 	Known      bool
 	HasMore    bool
 	NextOffset int
+	Next       *hints.NextSet
 }
 
 func itemListPage(h http.Header) ItemListPage {
-	p := ItemListPage{UndeclaredKeys: undeclaredFilterKeys(h)}
+	p := ItemListPage{
+		UndeclaredKeys: undeclaredFilterKeys(h),
+		Next:           hints.DecodeHeader(h.Get("X-Pad-Next-Steps")),
+	}
 	switch h.Get("X-Pad-Has-More") {
 	case "true":
 		p.Known, p.HasMore = true, true
@@ -666,11 +678,19 @@ func (c *Client) probeServerCapabilities() (serverCapabilityFlags, bool) {
 }
 
 func (c *Client) GetItem(wsSlug, itemSlug string) (*models.Item, error) {
+	item, _, err := c.GetItemReport(wsSlug, itemSlug)
+	return item, err
+}
+
+// GetItemReport retrieves a single item and any advisory next-step hints from
+// the response headers, preserving GetItem's not-found wrapping.
+func (c *Client) GetItemReport(wsSlug, itemSlug string) (*models.Item, *hints.NextSet, error) {
 	var result models.Item
-	if err := c.get("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemSlug), &result); err != nil {
-		return nil, wrapItemNotFound(err, itemSlug, wsSlug)
+	h, err := c.getWithHeader("/workspaces/"+url.PathEscape(wsSlug)+"/items/"+url.PathEscape(itemSlug), &result)
+	if err != nil {
+		return nil, nil, wrapItemNotFound(err, itemSlug, wsSlug)
 	}
-	return &result, nil
+	return &result, hints.DecodeHeader(h.Get("X-Pad-Next-Steps")), nil
 }
 
 func (c *Client) UpdateItem(wsSlug, itemSlug string, input models.ItemUpdate) (*models.Item, error) {
@@ -3637,6 +3657,8 @@ func (c *Client) newRequest(method, path string, body io.Reader) (*http.Request,
 	req.Header.Set("X-Pad-Client", "cli")
 	if c.hintsDisabled || HintsDisabled() {
 		req.Header.Set("X-Pad-Hints", "off")
+	} else if c.wantNextSteps {
+		req.Header.Set("X-Pad-Hints", "next")
 	}
 	return req, nil
 }

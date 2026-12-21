@@ -1772,6 +1772,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemList(
 		return validationFailedResult(cmdKey, err.Error(),
 			"Check the input shape against the tool's schema."), nil
 	}
+	if !nextStepsSuppressed(ctx) {
+		ctx = withNextStepsWanted(ctx)
+	}
 	if full, _ := input["full"].(bool); full {
 		// Complete bodies requested — plain forward, same as the old
 		// routeTable path (and the same shape stdio's --full emits).
@@ -1809,7 +1812,11 @@ func (d *HTTPHandlerDispatcher) dispatchItemList(
 	}
 	// packageJSONResult wraps the top-level array as {items: [...]}
 	// (BUG-985), matching every other proxied GET.
-	return packageJSONResult(string(enc)), nil
+	res := packageJSONResult(string(enc))
+	if nextStepsWanted(ctx) {
+		res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	}
+	return res, nil
 }
 
 // dispatchItemShow keeps the default HTTP result byte-for-byte compatible and
@@ -1826,6 +1833,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemShow(
 	if err != nil {
 		return validationFailedResult(cmdKey, err.Error(),
 			"Pass workspace=<slug> and ref=<issue id or slug>."), nil
+	}
+	if !nextStepsSuppressed(ctx) {
+		ctx = withNextStepsWanted(ctx)
 	}
 	if agent, _ := input["agent"].(bool); !agent {
 		return d.executeRequest(ctx, cmdKey, user, method, urlPath, body)
@@ -1855,7 +1865,11 @@ func (d *HTTPHandlerDispatcher) dispatchItemShow(
 	if err != nil {
 		return dispatcherErrorResult(cmdKey, "encode agent item view", err), nil
 	}
-	return packageJSONResult(string(enc)), nil
+	res := packageJSONResult(string(enc))
+	if nextStepsWanted(ctx) {
+		res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	}
+	return res, nil
 }
 
 // itemVersionSummary mirrors the token-light projection the CLI's
