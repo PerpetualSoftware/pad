@@ -240,7 +240,7 @@ func newRootCmd() *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "workspace slug override")
 	rootCmd.PersistentFlags().StringVar(&formatFlag, "format", "table", "output format: table, json, markdown")
 	rootCmd.PersistentFlags().StringVar(&urlFlag, "url", "", "server URL override (e.g., https://app.getpad.dev)")
-	rootCmd.PersistentFlags().BoolVar(&noHintsFlag, "no-hints", false, "do not print recovery hints on errors")
+	rootCmd.PersistentFlags().BoolVar(&noHintsFlag, "no-hints", false, "do not print recovery or next-step hints")
 
 	rootCmd.AddCommand(
 		padInitCmd(),

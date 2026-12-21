@@ -293,6 +293,9 @@ Shuts down cleanly on EOF, SIGINT, or SIGTERM.`,
 			if err := config.CheckDataDir(); err != nil {
 				return err
 			}
+			if noHintsFlag {
+				_ = os.Setenv("PAD_NO_HINTS", "1")
+			}
 			srv := mcpserver.NewServer(mcpserver.Options{
 				Version: fullVersion(),
 				Debug:   debug,
