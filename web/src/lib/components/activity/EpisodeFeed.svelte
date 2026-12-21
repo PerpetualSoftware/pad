@@ -173,7 +173,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
@@ -223,7 +223,7 @@
 	}
 	.ep-collection,
 	time {
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-muted);
 	}
 	time {
@@ -234,7 +234,7 @@
 	}
 	.ep-ref {
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		color: var(--accent-primary);
 		background: color-mix(in srgb, var(--accent-primary) 12%, transparent);
 		padding: 1px 6px;
@@ -264,7 +264,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: 12.5px;
+		font-size: calc(12.5px * var(--text-scale, 1));
 		color: var(--text-muted);
 	}
 	.ep-events li {
@@ -297,7 +297,7 @@
 		border: none;
 		padding: var(--space-1) 0;
 		color: var(--accent-primary);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		cursor: pointer;
 	}
 	.episode-card button:hover {
@@ -319,7 +319,7 @@
 	}
 
 	.ep-checkpoint {
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		font-style: italic;
 		color: var(--text-secondary);
 		border-left: 2px solid var(--border);

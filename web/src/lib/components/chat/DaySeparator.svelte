@@ -13,7 +13,7 @@
 		align-items: center;
 		gap: var(--space-3);
 		margin: var(--space-4) 0 var(--space-2);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		font-weight: 600;
 		color: var(--text-muted);
 	}

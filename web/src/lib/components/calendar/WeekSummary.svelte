@@ -103,23 +103,23 @@
 
 <style>
 	.summary { padding: var(--space-4); min-width: 0; }
-	h2 { margin: 0 0 10px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+	h2 { margin: 0 0 10px; font-size: calc(11.5px * var(--text-scale, 1)); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
 	.nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
-	.stat b { display: block; font-size: 22px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text-primary); }
-	.stat span { font-size: 12px; color: var(--text-muted); }
+	.stat b { display: block; font-size: calc(22px * var(--text-scale, 1)); font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+	.stat span { font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); }
 	.stat.warn b { color: var(--accent-red); }
 	/* Reserve the legend's two possible lines, chart and range captions in every state. */
 	.counts-space { display: flow-root; min-height: calc(var(--space-3) + 112px); }
 	.counts-space.day { min-height: calc(var(--space-3) + 92px); }
 	.placeholder rect { fill: var(--border); }
 	.spark { margin-top: var(--space-3); }
-	.legend { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin-bottom: 6px; font-size: 11px; color: var(--text-muted); }
+	.legend { display: flex; flex-wrap: wrap; gap: 2px var(--space-3); margin-bottom: 6px; font-size: calc(11px * var(--text-scale, 1)); color: var(--text-muted); }
 	.legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 2px; background: var(--accent-primary); }
 	svg { display: block; }
 	rect { fill: var(--accent-primary); }
 	rect[data-empty='true'] { fill: var(--border); }
-	.cap { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11px; color: var(--text-muted); }
+	.cap { display: flex; justify-content: space-between; margin-top: 4px; font-size: calc(11px * var(--text-scale, 1)); color: var(--text-muted); }
 	/* One initial under each bar. */
 	.cap.each span { flex: 1; text-align: center; }
-	.note { margin: var(--space-3) 0 0; font-size: 13px; color: var(--text-secondary); }
+	.note { margin: var(--space-3) 0 0; font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
 </style>

@@ -10412,7 +10412,7 @@
 	   so Menu's `[role^="menuitem"]` arrow-key walk skips this. */
 	.menu-confirm-note {
 		padding: 6px 9px 4px;
-		font-size: 12.5px;
+		font-size: calc(12.5px * var(--text-scale, 1));
 		line-height: 1.35;
 		font-weight: 500;
 		color: var(--accent-orange);

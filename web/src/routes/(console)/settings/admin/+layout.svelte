@@ -114,7 +114,7 @@
 
 	/* Link segments share the raised-tile styling of SegmentedControl. */
 	.admin-segments { display: flex; flex-wrap: wrap; align-self: flex-start; max-width: 100%; gap: 2px; padding: 2px; background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius); }
-	.admin-segment { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 6px; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1.5; white-space: nowrap; text-decoration: none; }
+	.admin-segment { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; padding: 3px 12px; border: 1px solid transparent; border-radius: 6px; color: var(--text-secondary); font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; line-height: 1.5; white-space: nowrap; text-decoration: none; }
 	.admin-segment:hover { background: var(--bg-hover); color: var(--text-primary); }
 	.admin-segment.active { background: var(--bg-raised); border-color: var(--border-strong); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 	.admin-segment:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }

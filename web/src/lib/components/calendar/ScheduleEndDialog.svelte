@@ -96,16 +96,16 @@
 <style>
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 	p { margin: 0; }
-	.lead { font-size: 13px; color: var(--text-secondary); }
+	.lead { font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
 	.status { font-weight: 600; color: var(--text-primary); }
 	fieldset { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
 	.choice { display: flex; align-items: flex-start; gap: var(--space-3); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 	.choice:has(input:checked) { border-color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 8%, transparent); }
 	.choice input { margin: 2px 0 0; flex: 0 0 auto; }
-	.name { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); }
-	.hint { display: block; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+	.name { display: block; font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; color: var(--text-primary); }
+	.hint { display: block; margin-top: 2px; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); }
 	.field { min-width: 0; padding-left: calc(var(--space-3) + 24px); }
-	.field label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-	select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+	.field label { display: block; margin-bottom: 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
+	select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
 	@media (max-width: 768px) { .choice { min-height: 44px; } select { min-height: 44px; } }
 </style>

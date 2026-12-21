@@ -17,7 +17,7 @@
 		width: 20px;
 		height: 20px;
 		border-radius: 6px;
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 700;
 		line-height: 1;
 		background: color-mix(in srgb, var(--tone) 22%, transparent);
@@ -27,6 +27,6 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 10px;
-		font-size: 15px;
+		font-size: calc(15px * var(--text-scale, 1));
 	}
 </style>

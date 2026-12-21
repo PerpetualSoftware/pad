@@ -469,7 +469,7 @@
 	}
 	.banner {
 		color: var(--text-secondary);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 	}
 	.notice {
 		display: flex;
@@ -480,7 +480,7 @@
 		border-radius: var(--radius);
 		border: 1px solid color-mix(in srgb, var(--accent-red) 40%, transparent);
 		background: color-mix(in srgb, var(--accent-red) 10%, transparent);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		color: var(--text-primary);
 	}
 	.notice span {

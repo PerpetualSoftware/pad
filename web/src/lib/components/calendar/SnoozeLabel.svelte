@@ -10,6 +10,6 @@
 {/if}
 
 <style>
- .snooze { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; font-size: 11.5px; font-weight: 400; color: var(--text-muted); white-space: normal; }
+ .snooze { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; font-size: calc(11.5px * var(--text-scale, 1)); font-weight: 400; color: var(--text-muted); white-space: normal; }
  svg { flex: 0 0 12px; align-self: center; }
 </style>

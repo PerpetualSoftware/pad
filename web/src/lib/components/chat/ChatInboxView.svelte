@@ -116,7 +116,7 @@
 	/* The sidebar's section-label style ("COLLECTIONS"). */
 	.section-label {
 		margin: 0 0 var(--space-2) var(--space-1);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
@@ -143,7 +143,7 @@
 		border: 1px solid color-mix(in srgb, var(--accent-red) 40%, transparent);
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--accent-red) 10%, transparent);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		color: var(--text-primary);
 	}
 	.notice span {

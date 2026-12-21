@@ -108,7 +108,7 @@
 	.attachment-delete-prompt {
 		padding-block: 4px 6px;
 		padding-inline: 9px;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		line-height: 1.35;
 		font-weight: 500;
 		color: var(--accent-orange);

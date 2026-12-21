@@ -14,5 +14,5 @@
 
 <style>
 	.ws { display: inline-flex; align-items: center; gap: 5px; color: var(--text-secondary); }
-	.ws i { width: 14px; height: 14px; border-radius: 4px; display: inline-grid; place-items: center; font-style: normal; font-size: 9px; font-weight: 800; color: #1a1a22; }
+	.ws i { width: 14px; height: 14px; border-radius: 4px; display: inline-grid; place-items: center; font-style: normal; font-size: calc(9px * var(--text-scale, 1)); font-weight: 800; color: #1a1a22; }
 </style>

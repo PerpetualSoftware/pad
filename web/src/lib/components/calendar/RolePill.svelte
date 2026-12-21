@@ -49,7 +49,7 @@
 		padding: 0 7px;
 		border: 1px solid transparent;
 		border-radius: 6px;
-		font-size: 11.5px;
+		font-size: calc(11.5px * var(--text-scale, 1));
 		font-weight: 500;
 		line-height: 1.6;
 		white-space: nowrap;

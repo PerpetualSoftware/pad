@@ -21,7 +21,7 @@
  </details>{#if onretry}<Button tabindex={keyboard ? 0 : -1} size="sm" onclick={onretry}>Try again</Button>{/if}</div>
 {/if}
 <style>
- .notice { padding:var(--space-2); background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-primary); font-size:12px; overflow-wrap:anywhere; }
+ .notice { padding:var(--space-2); background:var(--bg-secondary); border:1px solid var(--border); border-radius:var(--radius-sm); color:var(--text-primary); font-size:calc(12px * var(--text-scale, 1)); overflow-wrap:anywhere; }
  p { margin:0 0 var(--space-2); }
  .actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
  @media (pointer:coarse) { .actions :global(button) { min-height:44px; } }

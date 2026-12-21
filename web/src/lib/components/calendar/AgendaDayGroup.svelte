@@ -96,16 +96,16 @@
 <style>
 	.day { margin-bottom: var(--space-5); min-width: 0; }
 	.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: 0 var(--space-1) var(--space-2); }
-	h2 { margin: 0; font-size: 14px; font-weight: 700; scroll-margin-top: var(--space-4); }
+	h2 { margin: 0; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; scroll-margin-top: var(--space-4); }
 	h2:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
-	.today { font-size: 11px; font-weight: 700; color: var(--text-on-accent); background: var(--accent-primary-strong); border-radius: 99px; padding: 0 8px; }
-	.sum { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+	.today { font-size: calc(11px * var(--text-scale, 1)); font-weight: 700; color: var(--text-on-accent); background: var(--accent-primary-strong); border-radius: 99px; padding: 0 8px; }
+	.sum { margin-left: auto; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); }
 	.list { list-style: none; margin: 0; padding: 0; }
 	.list { overflow: hidden; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 	.list > :global(* + *) { border-top: 1px solid var(--border-subtle); }
 	.drop .list { outline: 2px dashed var(--accent-primary); outline-offset: 2px; }
-	.empty { padding: 10px var(--space-4); color: var(--text-muted); font-size: 13px; }
-	.ghost { display: flex; align-items: center; gap: var(--space-3); min-height: 34px; margin: 4px; padding: 5px var(--space-3); border: 1px dashed var(--accent-primary); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent-primary) 6%, transparent); font-size: 13px; }
-	.ghost .time { flex: 0 0 56px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.empty { padding: 10px var(--space-4); color: var(--text-muted); font-size: calc(13px * var(--text-scale, 1)); }
+	.ghost { display: flex; align-items: center; gap: var(--space-3); min-height: 34px; margin: 4px; padding: 5px var(--space-3); border: 1px dashed var(--accent-primary); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent-primary) 6%, transparent); font-size: calc(13px * var(--text-scale, 1)); }
+	.ghost .time { flex: 0 0 56px; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.ghost .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 </style>

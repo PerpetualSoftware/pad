@@ -33,8 +33,8 @@
 
 <style>
 	.attention { margin-bottom: var(--space-5); min-width: 0; }
-	h2 { display: inline-block; margin: 0 var(--space-2) var(--space-2) 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
-	.badge { font-size: 11px; font-weight: 600; color: var(--text-muted); background: var(--bg-tertiary); border-radius: 99px; padding: 0 7px; font-variant-numeric: tabular-nums; }
+	h2 { display: inline-block; margin: 0 var(--space-2) var(--space-2) 0; font-size: calc(11.5px * var(--text-scale, 1)); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary); }
+	.badge { font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; color: var(--text-muted); background: var(--bg-tertiary); border-radius: 99px; padding: 0 7px; font-variant-numeric: tabular-nums; }
 	ul { list-style: none; margin: 0; padding: 0; overflow: hidden; background: var(--card-bg); border: 1px solid var(--card-border); border-left: 3px solid var(--accent-orange); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 	ul > :global(* + *) { border-top: 1px solid var(--border-subtle); }
 </style>

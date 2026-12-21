@@ -63,7 +63,7 @@
 <style>
  .snooze-line { flex-basis: 100%; min-width: 0; }
  .with-owner { flex-wrap: wrap; }
- .owner-meta { display: flex; align-items: center; flex-basis: 100%; padding-left: 14px; font-size: 11px; }
+ .owner-meta { display: flex; align-items: center; flex-basis: 100%; padding-left: 14px; font-size: calc(11px * var(--text-scale, 1)); }
  .forecast, .forecast-marker { border: 1px dashed var(--border-strong); }
  .forecast { display: block; padding: var(--space-1); font-size: 0.85rem; }
  .forecast-marker .forecast { border: 0; }
@@ -77,14 +77,14 @@
  .struck .name, .struck .t { text-decoration:line-through; text-decoration-thickness:1px; }
  .bad .name { color:var(--accent-red); }
  .meta { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1); color:var(--text-secondary); }
- .range { display:block; color:var(--text-secondary); font-size:12px; }
+ .range { display:block; color:var(--text-secondary); font-size:calc(12px * var(--text-scale, 1)); }
  /* The month cell line: mark, time, title. */
- .line { --state-mark-size:9px; display:flex; align-items:center; gap:5px; min-width:0; padding:1px 4px; border-radius:4px; font-size:12px; line-height:1.55; color:var(--text-primary); text-decoration:none; }
- .line time { flex:0 0 auto; color:var(--text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+ .line { --state-mark-size:9px; display:flex; align-items:center; gap:5px; min-width:0; padding:1px 4px; border-radius:4px; font-size:calc(12px * var(--text-scale, 1)); line-height:1.55; color:var(--text-primary); text-decoration:none; }
+ .line time { flex:0 0 auto; color:var(--text-muted); font-size:calc(11px * var(--text-scale, 1)); font-variant-numeric:tabular-nums; }
  /* The forecast label, as the agenda row's: small and muted. It keeps its width; the title truncates. */
- .kind { flex:0 0 auto; font-size:11px; font-weight:500; color:var(--text-muted); white-space:nowrap; }
+ .kind { flex:0 0 auto; font-size:calc(11px * var(--text-scale, 1)); font-weight:500; color:var(--text-muted); white-space:nowrap; }
  .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
  .attention .t { color:var(--accent-red); font-weight:600; }
  @media (pointer:coarse) { .entry, .line { min-height:44px; } }
- @media (max-width:768px) { .line { font-size:14px; } .line time { font-size:13px; } }
+ @media (max-width:768px) { .line { font-size:calc(14px * var(--text-scale, 1)); } .line time { font-size:calc(13px * var(--text-scale, 1)); } }
 </style>

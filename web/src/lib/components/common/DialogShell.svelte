@@ -72,8 +72,8 @@
 <style>
 	.head { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border); }
 	.names { flex: 1; min-width: 0; }
-	h2 { margin: 0; font-size: 16px; font-weight: 700; outline: none; }
-	.subject { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
+	h2 { margin: 0; font-size: calc(16px * var(--text-scale, 1)); font-weight: 700; outline: none; }
+	.subject { margin: 2px 0 0; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
 	.ref { font-family: var(--font-mono); }
 	.close { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
 	.close:hover { background: var(--bg-hover); color: var(--text-primary); }

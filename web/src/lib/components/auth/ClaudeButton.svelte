@@ -76,7 +76,7 @@ L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/>
     Roboto, "Helvetica Neue", Arial, sans-serif;
   /* The only size knob the brand rules allow. Pad's root is 14px, so the
      sample's 0.875rem would render 12.25px text and a 35px-tall button. */
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale, 1));
   letter-spacing: normal;
   text-transform: none;
   cursor: pointer;

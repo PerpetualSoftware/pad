@@ -54,11 +54,11 @@
 		justify-content: flex-end;
 		min-height: 24px;
 		margin-bottom: 2px;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-muted);
 	}
 	.author {
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		font-weight: 600;
 		color: var(--text-primary);
 	}
@@ -71,7 +71,7 @@
 		border-radius: 14px 14px 4px 14px;
 		background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
 		color: var(--text-primary);
-		font-size: 14px;
+		font-size: calc(14px * var(--text-scale, 1));
 		line-height: 1.5;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
@@ -92,7 +92,7 @@
 	}
 	.state {
 		margin: 0;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-muted);
 	}
 	.failed .state { color: var(--accent-red); }

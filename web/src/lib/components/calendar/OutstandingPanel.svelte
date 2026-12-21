@@ -166,31 +166,31 @@
 <style>
 	.outstanding { min-width: 0; }
 	.head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
-	h2 { margin: 0; font-size: 14px; font-weight: 700; }
-	.scope { margin-left: auto; font-size: 11.5px; color: var(--text-muted); }
+	h2 { margin: 0; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; }
+	.scope { margin-left: auto; font-size: calc(11.5px * var(--text-scale, 1)); color: var(--text-muted); }
 	.tabs { margin: var(--space-3) var(--space-4) var(--space-2); }
 	[role='tabpanel'] { padding-bottom: var(--space-2); }
-	h3 { display: flex; gap: 6px; margin: 0; padding: var(--space-2) var(--space-4) 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
-	.badge { font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--text-muted); background: var(--bg-tertiary); border-radius: 99px; padding: 0 7px; font-variant-numeric: tabular-nums; }
+	h3 { display: flex; gap: 6px; margin: 0; padding: var(--space-2) var(--space-4) 2px; font-size: calc(11px * var(--text-scale, 1)); font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+	.badge { font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; letter-spacing: 0; color: var(--text-muted); background: var(--bg-tertiary); border-radius: 99px; padding: 0 7px; font-variant-numeric: tabular-nums; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); padding: 7px var(--space-4); }
 	li + li { border-top: 1px solid var(--border-subtle); }
 	.text { min-width: 0; }
-	.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+	.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--text-scale, 1)); font-weight: 600; color: var(--text-primary); }
 	.t a { color: inherit; text-decoration: none; }
 	.t a:hover { text-decoration: underline; }
 	.t a:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; border-radius: var(--radius-sm); }
-	.m { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 1px; font-size: 11.5px; color: var(--text-muted); }
+	.m { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 1px; font-size: calc(11.5px * var(--text-scale, 1)); color: var(--text-muted); }
 	/* Wraps rather than truncates: who and when are both the point of the line. */
-	.ack { margin-top: 1px; font-size: 11.5px; color: var(--text-secondary); }
+	.ack { margin-top: 1px; font-size: calc(11.5px * var(--text-scale, 1)); color: var(--text-secondary); }
 	.when { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 	.when.passed { color: var(--accent-red); font-weight: 600; }
 	.busy { display: grid; place-items: center; width: 32px; height: 32px; }
 	.spinner { width: 12px; height: 12px; border: 2px solid var(--border-strong); border-top-color: var(--text-primary); border-radius: 50%; animation: spin 0.8s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
 	@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
-	.note { margin: 0; padding: var(--space-2) var(--space-4); font-size: 13px; color: var(--text-muted); }
-	.foot { margin: 0; padding: var(--space-2) var(--space-4); font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
+	.note { margin: 0; padding: var(--space-2) var(--space-4); font-size: calc(13px * var(--text-scale, 1)); color: var(--text-muted); }
+	.foot { margin: 0; padding: var(--space-2) var(--space-4); font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
 	.foot button { font: inherit; font-weight: 600; color: var(--accent-primary); background: none; border: 0; padding: 0; cursor: pointer; border-radius: var(--radius-sm); }
 	.foot button:hover { text-decoration: underline; }
 	.foot button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }

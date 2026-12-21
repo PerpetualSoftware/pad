@@ -1278,7 +1278,7 @@
 	.att-file-icon {
 		display: flex;
 		color: var(--text-secondary);
-		font-size: 24px;
+		font-size: calc(24px * var(--text-scale, 1));
 		line-height: 1;
 	}
 

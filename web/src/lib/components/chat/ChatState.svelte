@@ -78,19 +78,19 @@
 	}
 	.title {
 		margin: 0;
-		font-size: 18px;
+		font-size: calc(18px * var(--text-scale, 1));
 		font-weight: 650;
 		letter-spacing: -0.01em;
 		color: var(--text-primary);
 	}
 	p.title {
-		font-size: 15px;
+		font-size: calc(15px * var(--text-scale, 1));
 		font-weight: 600;
 	}
 	/* :where() adds nothing for the paragraph, so a caller's own p.class rule wins. */
 	.chat-state :global(:where(p)) {
 		margin: 0;
-		font-size: 14px;
+		font-size: calc(14px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	.actions {

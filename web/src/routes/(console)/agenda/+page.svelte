@@ -1162,13 +1162,13 @@
 {/if}
 
 <style>
-	.month-attention { display: block; font-size: 11px; color: var(--accent-red); padding: 0 4px; }
-	.more { font: inherit; color: var(--text-secondary); border: 0; background: transparent; cursor: pointer; border-radius: 4px; text-align: left; font-size: 11.5px; font-weight: 600; padding: 1px 4px; }
+	.month-attention { display: block; font-size: calc(11px * var(--text-scale, 1)); color: var(--accent-red); padding: 0 4px; }
+	.more { font: inherit; color: var(--text-secondary); border: 0; background: transparent; cursor: pointer; border-radius: 4px; text-align: left; font-size: calc(11.5px * var(--text-scale, 1)); font-weight: 600; padding: 1px 4px; }
 	.month-day { list-style: none; margin: 0; padding: 0; overflow: hidden; }
 	.month-day > :global(* + *) { border-top: 1px solid var(--border-subtle); }
 	.more:hover { background: var(--bg-hover); }
 	.more:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
-	.incomplete-day { color: var(--text-secondary); font-size: 11px; margin: 0; padding: 0 4px; }
+	.incomplete-day { color: var(--text-secondary); font-size: calc(11px * var(--text-scale, 1)); margin: 0; padding: 0 4px; }
 	@media (pointer: coarse) { .more { min-height: 44px; min-width: 44px; } }
 
 	/* A quiet reload keeps the content and runs a thin line under the toolbar. */
@@ -1184,18 +1184,18 @@
 	.card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 	.card.below { margin-top: var(--space-5); max-width: 420px; }
 	.rail .card { min-width: 0; }
-	.rail-note { padding: var(--space-4); color: var(--text-muted); font-size: 13px; }
+	.rail-note { padding: var(--space-4); color: var(--text-muted); font-size: calc(13px * var(--text-scale, 1)); }
 	.rail-skeleton { display: grid; gap: 12px; padding: var(--space-4); }
 	.rail-skeleton .bar.head { margin: 0 0 2px; width: 90px; }
 	.surface-switch { margin-top: var(--space-2); }
-	.quiet-note { color: var(--text-secondary); font-size: 13px; margin: var(--space-3) 0; }
+	.quiet-note { color: var(--text-secondary); font-size: calc(13px * var(--text-scale, 1)); margin: var(--space-3) 0; }
 
-	.notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); padding: 10px var(--space-4); border: 1px solid color-mix(in srgb, var(--accent-amber) 45%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-amber) 10%, transparent); font-size: 13px; }
+	.notice { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); padding: 10px var(--space-4); border: 1px solid color-mix(in srgb, var(--accent-amber) 45%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-amber) 10%, transparent); font-size: calc(13px * var(--text-scale, 1)); }
 	.notice.info { border-color: var(--border); background: var(--bg-secondary); }
 	.spacer { flex: 1; }
 
 	.state { padding: var(--space-10) var(--space-6); text-align: center; color: var(--text-secondary); }
-	.state h3 { margin: 0 0 4px; font-size: 15px; color: var(--text-primary); }
+	.state h3 { margin: 0 0 4px; font-size: calc(15px * var(--text-scale, 1)); color: var(--text-primary); }
 	.state p { margin: 0; }
 	.acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-4); }
 
@@ -1207,12 +1207,12 @@
 	.sk + .sk { border-top: 1px solid var(--border-subtle); }
 	.sk .bar:first-child { width: 36px; }
 
-	.dragbar { position: sticky; bottom: var(--space-4); z-index: 2; display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: 10px var(--space-4); border: 1px solid var(--accent-primary); border-radius: var(--radius); background: var(--bg-raised); box-shadow: var(--shadow-lg); font-size: 13px; }
+	.dragbar { position: sticky; bottom: var(--space-4); z-index: 2; display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: 10px var(--space-4); border: 1px solid var(--accent-primary); border-radius: var(--radius); background: var(--bg-raised); box-shadow: var(--shadow-lg); font-size: calc(13px * var(--text-scale, 1)); }
 	.dragbar .what { flex: 1; min-width: 0; }
 	.dragbar b { font-weight: 600; }
 	.dragbar .review { color: var(--accent-red); font-weight: 600; }
 	.dragbar .esc { color: var(--text-muted); white-space: nowrap; }
-	kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; }
+	kbd { font-family: var(--font-mono); font-size: calc(11px * var(--text-scale, 1)); padding: 1px 5px; border: 1px solid var(--border); border-radius: 4px; }
 
 	/* The dock can leave less room than the viewport suggests. Keep all seven
 	   days reachable without squeezing the titles out of the month chips. */

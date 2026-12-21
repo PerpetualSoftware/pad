@@ -17,7 +17,7 @@
 		gap: var(--space-3);
 		margin: var(--space-3) 0 var(--space-1);
 		color: var(--accent-primary);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		font-weight: 600;
 	}
 	.divider::before,

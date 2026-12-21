@@ -231,9 +231,9 @@
 	.day:hover { background: var(--bg-hover); }
 	.day:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 	.date { display: flex; flex-direction: column; }
-	.dow { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
-	.num { font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-	.load { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; max-width: 100%; overflow: hidden; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+	.dow { font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+	.num { font-size: calc(18px * var(--text-scale, 1)); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+	.load { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; max-width: 100%; overflow: hidden; font-size: calc(11px * var(--text-scale, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 	.n { white-space: nowrap; }
 	.pips { display: flex; gap: 3px; min-height: 6px; max-width: 100%; overflow: hidden; }
 	.pip { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--border-strong); }
@@ -260,7 +260,7 @@
 		.days { gap: 4px; }
 		.day { flex-direction: column; align-items: center; gap: 1px; min-height: 58px; padding: 6px 0 7px; }
 		.date { align-items: center; }
-		.num { font-size: 16px; }
+		.num { font-size: calc(16px * var(--text-scale, 1)); }
 		.load { margin: 2px 0 0; align-items: center; }
 		.day .n { display: none; }
 	}

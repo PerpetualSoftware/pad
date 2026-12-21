@@ -284,7 +284,7 @@
 	/* Closing the last tab highlights the way back in (PLAN-3002 Q2). */
 	.workspaces :global(.btn.add-highlighted) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-blue) 35%, transparent); }
 	.workspaces > header > span { flex: 1; }
-	.strip-week { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: 12px; }
+	.strip-week { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); font-size: calc(12px * var(--text-scale, 1)); }
 	.invitations-toggle { color: var(--accent-blue); background: none; border: none; font: inherit; cursor: pointer; padding: 0; }
 	.home-invitations { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); overflow: hidden; margin: 0 0 var(--space-3); }
 	.home :global(.strip) { margin-top: 0; }

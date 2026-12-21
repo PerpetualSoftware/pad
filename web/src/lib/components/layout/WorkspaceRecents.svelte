@@ -73,5 +73,5 @@
 	.recent:hover { background: var(--bg-hover); }
 	.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.ref { color: var(--text-muted); font-size: 0.9em; flex: none; }
-	.empty { color: var(--text-muted); font-size: 13px; padding: var(--space-3) var(--space-2); }
+	.empty { color: var(--text-muted); font-size: calc(13px * var(--text-scale, 1)); padding: var(--space-3) var(--space-2); }
 </style>

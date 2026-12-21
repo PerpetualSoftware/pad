@@ -149,19 +149,19 @@
 	.agenda-row { display: grid; grid-template-columns: 64px 20px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); padding: 9px var(--space-4); min-height: 52px; list-style: none; }
 	.agenda-row[draggable='true'] { cursor: grab; }
 	.agenda-row.dragging { opacity: 0.45; }
-	.time { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-	.time small { display: block; font-size: 11px; color: var(--text-muted); }
+	.time { font-size: calc(12.5px * var(--text-scale, 1)); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.time small { display: block; font-size: calc(11px * var(--text-scale, 1)); color: var(--text-muted); }
 	.mark, .flag { display: grid; place-items: center; }
 	.body { min-width: 0; }
 	.title { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; color: var(--text-primary); }
 	.title a, .untitled { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
 	.title a:hover { text-decoration: underline; }
 	.title a:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
-	.meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+	.meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); margin-top: 1px; }
 	/* Its own flex item, so the dot keeps its space and a wrap never strands it at the end of a line. */
 	.ack { display: inline-flex; gap: 6px; min-width: 0; color: var(--text-secondary); }
-	.ref { font-family: var(--font-mono); font-size: 11.5px; }
-	.inline-meta { flex: 0 0 auto; font-size: 12px; font-weight: 400; color: var(--text-muted); white-space: nowrap; }
+	.ref { font-family: var(--font-mono); font-size: calc(11.5px * var(--text-scale, 1)); }
+	.inline-meta { flex: 0 0 auto; font-size: calc(12px * var(--text-scale, 1)); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
 	.row-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
 	.row-pills, .trail { display: contents; }
 	.chips { display: contents; }
@@ -175,7 +175,7 @@
 	.done .title a, .done .untitled { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 	[data-density='marker'] { min-height: 34px; padding-top: 5px; padding-bottom: 5px; background: color-mix(in srgb, var(--bg-tertiary) 55%, transparent); }
-	[data-density='marker'] .title { font-weight: 500; font-size: 13px; color: var(--text-secondary); }
+	[data-density='marker'] .title { font-weight: 500; font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
 	[data-role='deadline'] .flag { color: var(--accent-red); }
 	[data-role='forecast'] .flag { color: var(--text-muted); }
 	/* A marker row has no time of its own: the flag leads, with no empty time column before it. */

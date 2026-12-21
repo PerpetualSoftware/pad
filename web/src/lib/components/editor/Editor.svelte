@@ -2714,7 +2714,7 @@
 		position: absolute;
 		top: -1.4em;
 		left: -1px;
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 600;
 		line-height: 1;
 		color: #fff;

@@ -116,7 +116,7 @@
 	/* The inbox's section label (TASK-4515), the sidebar's "COLLECTIONS" style. */
 	.heading {
 		margin: 0 0 var(--space-2) var(--space-1);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
@@ -138,7 +138,7 @@
 		gap: 4px;
 	}
 	.label {
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	.cmd {
@@ -155,12 +155,12 @@
 	code {
 		flex: 1;
 		font-family: var(--font-mono);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		overflow-wrap: anywhere;
 	}
 	p.status {
 		min-height: 1.2em;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 	}
 	p.status:empty {
 		min-height: 0;
@@ -172,6 +172,6 @@
 		border-top: 1px solid var(--border-subtle);
 		text-align: left;
 		color: var(--text-muted);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 	}
 </style>

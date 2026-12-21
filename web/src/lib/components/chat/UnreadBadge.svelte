@@ -16,7 +16,7 @@
 		border-radius: 999px;
 		background: var(--accent-primary-strong);
 		color: var(--text-on-accent);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 600;
 		line-height: 20px;
 		text-align: center;

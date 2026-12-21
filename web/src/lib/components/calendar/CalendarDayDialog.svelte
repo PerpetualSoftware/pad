@@ -31,7 +31,7 @@
 <style>
  .detail { padding:var(--space-4); }
  .heading { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-2); }
- h2 { font-size:18px; margin:0; } p { color:var(--text-secondary); }
+ h2 { font-size:calc(18px * var(--text-scale, 1)); margin:0; } p { color:var(--text-secondary); }
  .entries { max-height:65vh; overflow:auto; overscroll-behavior:contain; }
  @media (pointer:coarse) { .heading :global(button) { min-height:44px; } }
 </style>

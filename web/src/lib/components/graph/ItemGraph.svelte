@@ -1120,12 +1120,12 @@
 	}
 	.node-ref {
 		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		font-weight: 700;
 		fill: var(--text-primary);
 	}
 	.node-title {
-		font-size: 10px;
+		font-size: calc(10px * var(--text-scale, 1));
 		fill: var(--text-secondary);
 	}
 

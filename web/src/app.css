@@ -258,7 +258,7 @@ input:focus, textarea:focus, select:focus {
 /* Prose styles for rendered markdown */
 .prose {
 	font-family: var(--font-content);
-	font-size: 15px;
+	font-size: calc(15px * var(--text-scale, 1));
 	line-height: 1.7;
 	color: var(--text-primary);
 	max-width: var(--content-max-width);
@@ -419,7 +419,7 @@ input:focus, textarea:focus, select:focus {
 	border: none;
 	background: transparent;
 	color: #fff;
-	font-size: 18px;
+	font-size: calc(18px * var(--text-scale, 1));
 	line-height: 1;
 	border-radius: 4px;
 	cursor: pointer;
