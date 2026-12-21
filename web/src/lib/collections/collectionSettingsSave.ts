@@ -18,6 +18,7 @@ export interface CollectionSettingsForm {
 	quickActions: QuickAction[];
 	tracksWork: boolean;
 	awaitsHuman: boolean;
+	newItems: 'top' | 'bottom';
 }
 
 export function buildCollectionSettings(
@@ -32,10 +33,11 @@ export function buildCollectionSettings(
 		board_group_by: form.boardGroupBy || null,
 		list_group_by: form.listGroupBy || null,
 		list_sort_by: form.listSortBy || null,
-		// The server refuses null for these two, so they are always a boolean,
-		// false included.
+		// The server refuses null for these settings, so they are always written
+		// with their explicit values.
 		tracks_work: form.tracksWork,
 		awaits_human: form.awaitsHuman,
+		new_items: form.newItems,
 		quick_actions: form.quickActions.length > 0 ? form.quickActions : null
 	};
 	return out;

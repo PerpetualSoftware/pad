@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	blockedDraftMessage,
+	draftAtEnd,
 	draftCreateFields,
 	draftSaveTarget,
 	draftTargets,
@@ -224,5 +225,23 @@ describe('draft keys carry the group field (BUG-3214)', () => {
 		const t = draftSaveTarget(draftKey('status', 'open'), score, {});
 		expect(t).toEqual({ kind: 'blocked', lostLane: 'open', lostField: 'status', reason: 'required' });
 		expect(lostLaneLabel(t as never, (k) => (k === 'status' ? 'Status' : k))).toBe('Open (Status)');
+	});
+});
+
+describe('draftAtEnd', () => {
+	it.each([
+		// Manual mode: end iff newItemsAtBottom !== reversed
+		{ mode: 'manual', reversed: false, newItemsAtBottom: false, want: false },
+		{ mode: 'manual', reversed: false, newItemsAtBottom: true, want: true },
+		{ mode: 'manual', reversed: true, newItemsAtBottom: false, want: true },
+		{ mode: 'manual', reversed: true, newItemsAtBottom: true, want: false },
+		// Non-manual mode: always false
+		{ mode: 'created', reversed: false, newItemsAtBottom: false, want: false },
+		{ mode: 'created', reversed: false, newItemsAtBottom: true, want: false },
+		{ mode: 'created', reversed: true, newItemsAtBottom: false, want: false },
+		{ mode: 'created', reversed: true, newItemsAtBottom: true, want: false },
+		{ mode: 'priority', reversed: false, newItemsAtBottom: true, want: false },
+	])('mode=$mode reversed=$reversed newItemsAtBottom=$newItemsAtBottom -> $want', ({ mode, reversed, newItemsAtBottom, want }) => {
+		expect(draftAtEnd(mode, reversed, newItemsAtBottom)).toBe(want);
 	});
 });

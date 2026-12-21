@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { collectionNewItems } from '$lib/types';
 import { buildCollectionSettings, type CollectionSettingsForm } from './collectionSettingsSave';
 
 // PLAN-3535: the editor's settings write keeps the keys it does not edit.
@@ -12,6 +13,7 @@ const form = (over: Partial<CollectionSettingsForm> = {}): CollectionSettingsFor
 	quickActions: [],
 	tracksWork: true,
 	awaitsHuman: false,
+	newItems: 'top',
 	...over
 });
 
@@ -60,7 +62,28 @@ describe('buildCollectionSettings (PLAN-3535)', () => {
 		expect([set.board_group_by, set.list_group_by, set.list_sort_by]).toEqual(['status', 'priority', 'created']);
 	});
 
+	it('writes new_items, always as a string and never null', () => {
+		const bottom = buildCollectionSettings({ settings: '{}' }, form({ newItems: 'bottom' }));
+		expect(bottom.new_items).toBe('bottom');
+		const top = buildCollectionSettings({ settings: '{"new_items":"bottom"}' }, form({ newItems: 'top' }));
+		expect('new_items' in top).toBe(true);
+		expect(top.new_items).toBe('top');
+	});
+
 	it('survives unparseable stored settings', () => {
 		expect(buildCollectionSettings({ settings: 'not json' }, form()).layout).toBe('balanced');
+	});
+});
+
+describe('collectionNewItems', () => {
+	it('returns bottom only on exact match and falls back to top otherwise', () => {
+		expect(collectionNewItems({ settings: '' })).toBe('top');
+		expect(collectionNewItems({ settings: '{}' })).toBe('top');
+		expect(collectionNewItems({ settings: 'not json' })).toBe('top');
+		expect(collectionNewItems({ settings: JSON.stringify({ new_items: 'bottom' }) })).toBe('bottom');
+		expect(collectionNewItems({ settings: JSON.stringify({ new_items: 'top' }) })).toBe('top');
+		expect(collectionNewItems({ settings: JSON.stringify({ new_items: 'Bottom' }) })).toBe('top');
+		expect(collectionNewItems({ settings: JSON.stringify({ new_items: 5 }) })).toBe('top');
+		expect(collectionNewItems({ settings: JSON.stringify({ new_items: null }) })).toBe('top');
 	});
 });

@@ -157,7 +157,7 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Manage collection types.\n\nActions:\n  list — Schemas + counts. Required: workspace. Read schemas here; no read-by-slug action.\n  create — Required: workspace, name. Optional: fields OR schema (mutually exclusive), icon, description, layout, default_view, board_group_by. DSL: fields=\"status:select:open,done; priority:select:high,medium,low\". Relations require a target collection slug in part 3, not options: fields=\"reviewer:relation:people\"; no target refuses (cannot accept values). Schema: {\"fields\":[{\"key\":\"status\",\"type\":\"select\",\"options\":[\"new\",\"done\"],\"terminal_options\":[\"done\"]}]}. Use schema for terminal_options (dashboard active/complete counts), defaults, computed flags or suffixes; the DSL cannot express them.\n  update — Owner-only. Required: workspace, slug. Optional: name, icon, description, prefix, fields OR schema (mutually exclusive), sort_order. Only supplied fields change. Adapt seeded collections to project vocabulary with /pad onboard. Removed fields/options keep item values; warnings.orphaned counts affected items.\n  delete — Owner-only archive; collection and items leave every view. Required: workspace, slug. Items stay stored, hidden until restore. Default (template-seeded) collections cannot be deleted: rename/reshape them via update. Reversible with restore.\n  list-archived — Owner-only. Required: workspace. Returns slug, id, prefix, item_count, archived_at.\n  restore — Owner-only; restores collection and items. Required: workspace, slug (archived slug or id from list-archived).",
+      "description": "Manage collection types.\n\nActions:\n  list — Schemas + counts. Required: workspace. Read schemas here; no read-by-slug action.\n  create — Required: workspace, name. Optional: fields OR schema (mutually exclusive), icon, description, layout, default_view, board_group_by, new_items. DSL: fields=\"status:select:open,done; priority:select:high,medium,low\". Relations require a target collection slug in part 3, not options: fields=\"reviewer:relation:people\"; no target refuses (cannot accept values). Schema: {\"fields\":[{\"key\":\"status\",\"type\":\"select\",\"options\":[\"new\",\"done\"],\"terminal_options\":[\"done\"]}]}. Use schema for terminal_options (dashboard active/complete counts), defaults, computed flags or suffixes; the DSL cannot express them.\n  update — Owner-only. Required: workspace, slug. Optional: name, icon, description, prefix, fields OR schema (mutually exclusive), sort_order, new_items. Only supplied fields change. Adapt seeded collections to project vocabulary with /pad onboard. Removed fields/options keep item values; warnings.orphaned counts affected items.\n  delete — Owner-only archive; collection and items leave every view. Required: workspace, slug. Items stay stored, hidden until restore. Default (template-seeded) collections cannot be deleted: rename/reshape them via update. Reversible with restore.\n  list-archived — Owner-only. Required: workspace. Returns slug, id, prefix, item_count, archived_at.\n  restore — Owner-only; restores collection and items. Required: workspace, slug (archived slug or id from list-archived).",
       "inputSchema": {
         "properties": {
           "action": {
@@ -208,6 +208,14 @@
           },
           "name": {
             "description": "Collection display name. Required: create; update renames.",
+            "type": "string"
+          },
+          "new_items": {
+            "description": "Where new items land in manual order. Default top.",
+            "enum": [
+              "top",
+              "bottom"
+            ],
             "type": "string"
           },
           "prefix": {

@@ -6,7 +6,7 @@ Pad is a project tracker for developers and AI agents — issues (TASK, BUG), pl
 
 Skip this server for general code questions with no project-management thread.
 
-## Tool surface (v0.141)
+## Tool surface (v0.142)
 
 Twelve resource × action tools, plus `pad_set_workspace`. Thirteen tools total.
 

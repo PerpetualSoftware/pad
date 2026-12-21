@@ -2,7 +2,7 @@
 	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '$lib/collections/relationGroups';
 	import type { Item, Collection } from '$lib/types';
 	import { untrack } from 'svelte';
-	import { getStatusOptions, parseSchema, parseFields } from '$lib/types';
+	import { getStatusOptions, parseSchema, parseFields, collectionNewItems } from '$lib/types';
 	import { doneFieldKey, doneFieldTerminalOptions } from '$lib/types';
 	import { laneCap, laneWindow, rebuildLane } from '$lib/collections/laneWindow';
 	import { itemComparator, isReorderable, type SortMode } from '$lib/collections/itemSort';
@@ -34,7 +34,7 @@
 	import LaneActionsMenu from './LaneActionsMenu.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { clickOutside } from '$lib/utils/clickOutside';
-	import { draftKey, lostLaneLabel, type DraftSaveTarget } from '$lib/collections/laneDrafts';
+	import { draftAtEnd, draftKey, lostLaneLabel, type DraftSaveTarget } from '$lib/collections/laneDrafts';
 	import { uniqueStrings } from '$lib/utils/unique';
 
 
@@ -214,6 +214,20 @@
 	// this component) — the page also owns the leave guard + dialog. Blur
 	// keeps the card; Escape hides it but retains text (page state).
 	let draftInputs: Record<string, HTMLTextAreaElement | undefined> = {};
+
+	const newItemsAtBottom = $derived(collectionNewItems(collection) === 'bottom');
+
+	function laneDraftAtEnd(colValue: string): boolean {
+		const s = laneSortFor(colValue);
+		return draftAtEnd(s.mode, s.reversed, newItemsAtBottom);
+	}
+
+	function openLaneDraft(colValue: string) {
+		if (laneDraftAtEnd(colValue)) {
+			expandLane(colValue);
+		}
+		openDraft(draftKey(groupField, colValue));
+	}
 
 	function openDraft(col: string) {
 		if (!onCreateInColumn) return;
@@ -1006,7 +1020,7 @@
 							class="lane-btn lane-add-btn"
 							title="Add item to {formatLaneLabel(colValue).toLowerCase()}"
 							aria-label="Add item to {formatLaneLabel(colValue)}"
-							onclick={() => openDraft(draftKey(groupField, colValue))}
+							onclick={() => openLaneDraft(colValue)}
 						>+</button>
 					{/if}
 					<!-- Kebab shows for create OR any non-empty lane (sort is
@@ -1042,7 +1056,7 @@
 									onSetLaneSort={(m) => setLaneSort(colValue, m)}
 									onClose={closeMenu}
 									onAddItem={onCreateInColumn && !isUncategorized && !isRelationGroup && !groupingRefusal
-										? () => openDraft(draftKey(groupField, colValue))
+										? () => openLaneDraft(colValue)
 										: undefined}
 									onArchive={onArchiveColumn ? () => onArchiveColumn?.(colItems) : undefined}
 									onMove={/* The FIFTH affordance that writes the group value —
@@ -1064,7 +1078,7 @@
 					{/if}
 				</div>
 			</div>
-			{#if draftOpen[draftKey(groupField, colValue)]}
+			{#if draftOpen[draftKey(groupField, colValue)] && !laneDraftAtEnd(colValue)}
 				<!-- Inline draft card (TASK-1676). Lives ABOVE the dndzone so
 				     it isn't draggable and isn't a real item until saved. -->
 				{@render draftCard(draftKey(groupField, colValue), null)}
@@ -1135,6 +1149,9 @@
 					<div class="column-empty">No {formatLaneLabel(colValue).toLowerCase()} items</div>
 				{/if}
 			</div>
+			{#if draftOpen[draftKey(groupField, colValue)] && laneDraftAtEnd(colValue)}
+				{@render draftCard(draftKey(groupField, colValue), null)}
+			{/if}
 			<!-- OUTSIDE the dndzone (TASK-2230): svelte-dnd-action reads every child
 			     of the zone as an item, so a control inside it would shift every
 			     drop index past it. Below the scrolling list, it stays in view. -->

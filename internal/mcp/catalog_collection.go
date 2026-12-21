@@ -90,6 +90,12 @@ var padCollectionTool = ToolDef{
 				Type:        "boolean",
 				Description: "false: reference, not work.",
 			},
+			{
+				Name:        "new_items",
+				Type:        "string",
+				Description: "Where new items land in manual order. Default top.",
+				Enum:        []string{"top", "bottom"},
+			},
 		},
 	},
 	Actions: map[string]ActionFn{
@@ -108,7 +114,7 @@ const padCollectionToolDescription = `Manage collection types.
 Actions:
   list — Schemas + counts. Required: workspace. Read schemas here; no read-by-slug action.
   create — Required: workspace, name. Optional: fields OR schema (mutually exclusive),
-    icon, description, layout, default_view, board_group_by.
+    icon, description, layout, default_view, board_group_by, new_items.
     DSL: fields="status:select:open,done; priority:select:high,medium,low".
     Relations require a target collection slug in part 3, not options:
     fields="reviewer:relation:people"; no target refuses (cannot accept values).
@@ -116,7 +122,7 @@ Actions:
     Use schema for terminal_options (dashboard active/complete counts), defaults,
     computed flags or suffixes; the DSL cannot express them.
   update — Owner-only. Required: workspace, slug. Optional: name, icon, description,
-    prefix, fields OR schema (mutually exclusive), sort_order. Only supplied fields change.
+    prefix, fields OR schema (mutually exclusive), sort_order, new_items. Only supplied fields change.
     Adapt seeded collections to project vocabulary with /pad onboard.
     Removed fields/options keep item values; warnings.orphaned counts affected items.
   delete — Owner-only archive; collection and items leave every view. Required: workspace, slug.

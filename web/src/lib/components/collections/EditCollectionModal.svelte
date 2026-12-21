@@ -5,7 +5,7 @@
 	import { api, isConflictOrNotFound } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import type { Collection, CollectionUpdate, FieldDef, FieldMigration, QuickAction } from '$lib/types';
-	import { parseSchema, parseSettings, collectionTracksWork, collectionAwaitsHuman } from '$lib/types';
+	import { parseSchema, parseSettings, collectionTracksWork, collectionAwaitsHuman, collectionNewItems } from '$lib/types';
 	import { schemaRenderRepairs } from '$lib/types';
 	import { buildCollectionSettings } from '$lib/collections/collectionSettingsSave';
 	import EmojiPickerButton from '$lib/components/common/EmojiPickerButton.svelte';
@@ -332,6 +332,7 @@
 	let tracksWork = $state(true);
 	// IDEA-3906: whether the collection's items are asks of a person.
 	let awaitsHuman = $state(false);
+	let newItems = $state<'top' | 'bottom'>('top');
 
 	// Which field drives backend done-detection for this collection.
 	// Mirrors the DoneFieldKey() resolution in internal/models/terminal.go:
@@ -413,7 +414,7 @@
 	const editKey = $derived(
 		JSON.stringify([
 			name, selectedIcon, description, existingFields, newFields,
-			defaultView, layout, boardGroupBy, listGroupBy, listSortBy, quickActions
+			defaultView, layout, boardGroupBy, listGroupBy, listSortBy, newItems, quickActions
 		])
 	);
 	const editDirty = $derived(editSeedKey !== null && editKey !== editSeedKey);
@@ -502,6 +503,7 @@
 			listSortBy = s.list_sort_by || '';
 			tracksWork = collectionTracksWork(collection);
 			awaitsHuman = collectionAwaitsHuman(collection);
+			newItems = collectionNewItems(collection);
 
 			// Sync quick actions
 			quickActions = (s.quick_actions ?? []).map((a) => ({
@@ -857,7 +859,8 @@
 				listSortBy,
 				quickActions: savedActions,
 				tracksWork,
-				awaitsHuman
+				awaitsHuman,
+				newItems
 			});
 
 			const data: CollectionUpdate = {
@@ -1124,6 +1127,17 @@
 							{selectFieldKeys}
 							{sortableFieldKeys}
 						/>
+						<div class="form-group">
+							<label class="form-label" for="edit-new-items">New items appear</label>
+							<select id="edit-new-items" class="form-input" bind:value={newItems}>
+								<option value="top">At the top</option>
+								<option value="bottom">At the bottom</option>
+							</select>
+							<p class="form-hint">
+								Where an item created in this collection lands in the manual order, on every board lane and list.
+								Existing items keep their places, and sub-items still join the end of their parent list.
+							</p>
+						</div>
 						<div class="form-group">
 							<label class="setting-toggle">
 								<input type="checkbox" bind:checked={tracksWork} />

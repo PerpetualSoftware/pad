@@ -74,6 +74,7 @@ type serverCapabilityFlags struct {
 	ItemPatch                  bool `json:"item_patch"`
 	IdempotencyKeys            bool `json:"idempotency_keys"`
 	ExportIncludeVersions      bool `json:"export_include_versions"`
+	CollectionNewItems         bool `json:"collection_new_items"`
 }
 
 func NewClient(host string, port int) *Client {
@@ -1419,6 +1420,14 @@ func (c *Client) ServerSupportsItemPatch() bool {
 func (c *Client) ServerSupportsExportWithoutVersions() bool {
 	caps, definitive := c.serverCapabilities()
 	return definitive && caps.ExportIncludeVersions
+}
+
+// ServerSupportsCollectionNewItems reports whether this server honors
+// settings.new_items on collections. Both a definitive false and an
+// indeterminate probe return false so --new-items refuses before writing.
+func (c *Client) ServerSupportsCollectionNewItems() bool {
+	caps, definitive := c.serverCapabilities()
+	return definitive && caps.CollectionNewItems
 }
 
 // PatchResult is the answer to a patch write (PLAN-3578).
