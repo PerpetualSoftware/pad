@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
+	"github.com/PerpetualSoftware/pad/internal/config"
 	"github.com/PerpetualSoftware/pad/internal/hints"
 )
 
@@ -122,6 +124,9 @@ func resolveHint(cmd *cobra.Command, err error) string {
 	var apiErr *cli.APIError
 	if errors.As(err, &apiErr) && strings.TrimSpace(apiErr.Hint) != "" {
 		return apiErr.Hint
+	}
+	if h := unauthorizedHint(cmd, err); h != "" {
+		return h
 	}
 	if h := rootGuessHint(cmd, err); h != "" {
 		return h
@@ -334,17 +339,113 @@ func writeWorkspaceDetectError(w io.Writer, err error) {
 	}
 }
 
-// newWorkspaceHintClient constructs a client for best-effort workspace lookup
-// on scope=workspace errors. Replaced in tests to inject an isolated client.
-var newWorkspaceHintClient = defaultWorkspaceHintClient
-
-func defaultWorkspaceHintClient() *cli.Client {
+func loadHintConfig() *config.Config {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil
 	}
 	applyPadTomlOverride(cfg)
 	if !cfg.IsConfigured() {
+		return nil
+	}
+	return cfg
+}
+
+// unauthorizedHintConfig loads the configured server target for 401 hints.
+// Replaced in tests.
+var unauthorizedHintConfig = defaultUnauthorizedHintConfig
+
+func defaultUnauthorizedHintConfig() *config.Config {
+	return loadHintConfig()
+}
+
+// unauthorizedHintSignInStored reports whether PAD_TOKEN or a saved
+// credential is present for baseURL. Replaced in tests.
+var unauthorizedHintSignInStored = defaultSignInStored
+
+func defaultSignInStored(baseURL string) bool {
+	if cli.EnvTokenFor(baseURL) != "" {
+		return true
+	}
+	store, err := cli.LoadStore()
+	if err != nil {
+		return false
+	}
+	return store.Get(baseURL) != nil
+}
+
+// unauthorizedHint names the server that answered 401 and how to sign in or
+// reach another server, because a 401 error carries no host of its own. It
+// makes no network calls and skips commands under `pad auth`.
+func unauthorizedHint(cmd *cobra.Command, err error) string {
+	if !isUnauthorizedError(err) || isUnderAuthCommand(cmd) {
+		return ""
+	}
+	cfg := unauthorizedHintConfig()
+	if cfg == nil {
+		return ""
+	}
+	baseURL := strings.TrimRight(cfg.BaseURL(), "/")
+	if baseURL == "" {
+		return ""
+	}
+	shown := hintDisplayURL(baseURL)
+	if shown == "" {
+		return ""
+	}
+	stored := unauthorizedHintSignInStored(baseURL)
+	if cfg.ManagesLocalServer() {
+		if stored {
+			return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run pad auth login to sign in again, or to reach another server, run from a directory linked to it or pass --url", shown)
+		}
+		return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run pad auth login", shown)
+	}
+	if stored {
+		return fmt.Sprintf("%s refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
+	}
+	return fmt.Sprintf("no sign-in is stored for %s. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
+}
+
+// hintDisplayURL returns baseURL without any userinfo, so a hint never
+// prints a password embedded in a configured URL. A URL that does not parse
+// returns "" and the hint is skipped.
+func hintDisplayURL(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	u.User = nil
+	return strings.TrimRight(u.String(), "/")
+}
+
+func isUnauthorizedError(err error) bool {
+	var apiErr *cli.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code == "unauthorized" || (apiErr.Status == http.StatusUnauthorized && apiErr.Code == "")
+	}
+	var statusErr *cli.StatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.Status == http.StatusUnauthorized
+	}
+	return false
+}
+
+func isUnderAuthCommand(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		if c.Name() == "auth" {
+			return true
+		}
+	}
+	return false
+}
+
+// newWorkspaceHintClient constructs a client for best-effort workspace lookup
+// on scope=workspace errors. Replaced in tests to inject an isolated client.
+var newWorkspaceHintClient = defaultWorkspaceHintClient
+
+func defaultWorkspaceHintClient() *cli.Client {
+	cfg := loadHintConfig()
+	if cfg == nil {
 		return nil
 	}
 	return cli.NewClientFromURL(cfg.BaseURL())
