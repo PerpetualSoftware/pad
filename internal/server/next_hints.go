@@ -77,7 +77,7 @@ func (s *Server) checkNextHintFault(stage string) error {
 func (s *Server) attachListNextSteps(
 	w http.ResponseWriter,
 	r *http.Request,
-	workspaceID, collSlug string,
+	workspaceID, collID, collSlug string,
 	params models.ItemListParams,
 	items []models.Item,
 	visibleIDs, fullCollIDs, grantedItemIDs []string,
@@ -86,7 +86,7 @@ func (s *Server) attachListNextSteps(
 		return
 	}
 	hasMore := w.Header().Get(itemListHasMoreHeader) == "true"
-	wsSlug, steps, err := s.computeListNextSteps(r, workspaceID, collSlug, params, items, hasMore, visibleIDs, fullCollIDs, grantedItemIDs)
+	wsSlug, steps, err := s.computeListNextSteps(r, workspaceID, collID, collSlug, params, items, hasMore, visibleIDs, fullCollIDs, grantedItemIDs)
 	if err != nil {
 		slog.Debug("list next-step hints unavailable", "workspace_id", workspaceID, "error", err)
 		return
@@ -96,7 +96,7 @@ func (s *Server) attachListNextSteps(
 
 func (s *Server) computeListNextSteps(
 	r *http.Request,
-	workspaceID, collSlug string,
+	workspaceID, collID, collSlug string,
 	params models.ItemListParams,
 	items []models.Item,
 	hasMore bool,
@@ -110,7 +110,22 @@ func (s *Server) computeListNextSteps(
 	canCreate := requireRole(r, "editor") && appContextFrom(r) == nil
 
 	if len(items) == 0 {
-		if collSlug == "" || params.Offset != 0 || !unfiltered || !canCreate {
+		if collSlug == "" || collID == "" || params.Offset != 0 || !unfiltered || !canCreate {
+			return "", nil, nil
+		}
+		// The create handler's own decision (requireEditPermission): an editor
+		// who sees this collection only through item grants cannot create here.
+		if err := s.checkNextHintFault("can_edit"); err != nil {
+			return "", nil, err
+		}
+		if !appWriteAllows(r, collID) {
+			return "", nil, nil
+		}
+		ok, err := s.canEditInCollection(r, workspaceID, "", collID)
+		if err != nil {
+			return "", nil, err
+		}
+		if !ok {
 			return "", nil, nil
 		}
 		if err := s.checkNextHintFault("workspace"); err != nil {

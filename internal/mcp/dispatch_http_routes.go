@@ -1772,7 +1772,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemList(
 		return validationFailedResult(cmdKey, err.Error(),
 			"Check the input shape against the tool's schema."), nil
 	}
-	ctx = withNextStepsWanted(ctx)
+	if !nextStepsSuppressed(ctx) {
+		ctx = withNextStepsWanted(ctx)
+	}
 	if full, _ := input["full"].(bool); full {
 		// Complete bodies requested — plain forward, same as the old
 		// routeTable path (and the same shape stdio's --full emits).
@@ -1811,7 +1813,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemList(
 	// packageJSONResult wraps the top-level array as {items: [...]}
 	// (BUG-985), matching every other proxied GET.
 	res := packageJSONResult(string(enc))
-	res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	if nextStepsWanted(ctx) {
+		res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	}
 	return res, nil
 }
 
@@ -1862,7 +1866,9 @@ func (d *HTTPHandlerDispatcher) dispatchItemShow(
 		return dispatcherErrorResult(cmdKey, "encode agent item view", err), nil
 	}
 	res := packageJSONResult(string(enc))
-	res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	if nextStepsWanted(ctx) {
+		res = attachNextSteps(res, renderNextStepsFromHeader(resp.Header.Get(padNextStepsHeader)))
+	}
 	return res, nil
 }
 

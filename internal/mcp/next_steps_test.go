@@ -462,3 +462,38 @@ func TestGetLines_RemoteDoesNotRequestHints(t *testing.T) {
 		t.Errorf("request X-Pad-Hints = %q, want no next opt-in for a lines read", gotHintsHeader)
 	}
 }
+
+// ChatGPT tools name only their own tools, so hints naming pad_item must not
+// reach them: the handler marks the context, and the list dispatcher then
+// does not ask the server for hints.
+func TestChatGPT_DoesNotRequestNextSteps(t *testing.T) {
+	var suppressed bool
+	source := func(ctx context.Context, _ protocol.CallToolRequest) (*CallToolResult, error) {
+		suppressed = nextStepsSuppressed(ctx)
+		return structuredResult(map[string]any{"items": []any{}}, `[]`), nil
+	}
+	tool := ChatGPTTool{Name: "list_items", Source: ChatGPTSource{Tool: "pad_item", Action: "list"}, Hints: ChatGPTHints{ReadOnly: true}}
+	if _, err := chatGPTHandler(tool, source)(t.Context(), protocol.CallToolRequest{}); err != nil {
+		t.Fatalf("chatGPTHandler: %v", err)
+	}
+	if !suppressed {
+		t.Fatal("ChatGPT handler did not mark the context to suppress next steps")
+	}
+
+	var gotHintsHeader string
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHintsHeader = r.Header.Get("X-Pad-Hints")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	})
+	d := &HTTPHandlerDispatcher{
+		Handler:      handler,
+		UserResolver: fixedUserResolver(&models.User{ID: "u1", Email: "u@example.com"}),
+	}
+	if _, err := d.Dispatch(withoutNextSteps(WithDispatchInput(t.Context(), map[string]any{"workspace": "acme", "collection": "tasks"})), []string{"item", "list"}, nil); err != nil {
+		t.Fatalf("Dispatch: %v", err)
+	}
+	if gotHintsHeader == "next" {
+		t.Errorf("suppressed list request sent X-Pad-Hints: next")
+	}
+}

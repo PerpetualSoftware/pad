@@ -608,3 +608,34 @@ func TestShowNext_ReferenceChildrenNotCounted(t *testing.T) {
 		}
 	}
 }
+
+// An editor who sees a collection only through an item grant cannot create
+// there, so the empty list must not suggest a create.
+func TestListNext_CreateHiddenForGrantOnlyEditor(t *testing.T) {
+	f := newNextHintFixture(t)
+	ed := mustUser(t, f.srv, "grant-only@example.com", "grantonly", "")
+	if err := f.srv.store.AddWorkspaceMember(f.ws.ID, ed.ID, "editor"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.srv.store.SetMemberCollectionAccess(f.ws.ID, ed.ID, "specific", []string{f.secret.ID}); err != nil {
+		t.Fatal(err)
+	}
+	done := f.createItem(f.tasks.ID, "Done task", `{"status":"done"}`, nil)
+	if _, err := f.srv.store.CreateItemGrant(f.ws.ID, done.ID, ed.ID, "view", f.owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.doGET(f.mustPAT(ed.ID), "/api/v1/workspaces/"+f.ws.Slug+"/collections/tasks/items?non_terminal=true", map[string]string{"X-Pad-Hints": "next"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("body = %s, want an empty list", rec.Body.String())
+	}
+	if ns := decodeNextHeader(t, rec); ns != nil {
+		for _, s := range ns.Next {
+			if s.Action == hints.ActionCreate {
+				t.Fatalf("grant-only editor got a create hint: %+v", ns)
+			}
+		}
+	}
+}

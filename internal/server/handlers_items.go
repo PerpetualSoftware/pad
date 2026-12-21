@@ -156,7 +156,7 @@ func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.attachListNextSteps(w, r, workspaceID, "", params, result, visibleIDs, fullCollIDs, grantedItemIDs)
+	s.attachListNextSteps(w, r, workspaceID, "", "", params, result, visibleIDs, fullCollIDs, grantedItemIDs)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -713,7 +713,7 @@ func (s *Server) handleListCollectionItems(w http.ResponseWriter, r *http.Reques
 	}
 	s.enrichItemsWithParent(r, workspaceID, result, visibleIDs)
 
-	s.attachListNextSteps(w, r, workspaceID, coll.Slug, params, result, visibleIDs, lcFullCollIDs, lcGrantedItemIDs)
+	s.attachListNextSteps(w, r, workspaceID, coll.ID, coll.Slug, params, result, visibleIDs, lcFullCollIDs, lcGrantedItemIDs)
 	writeJSON(w, http.StatusOK, result)
 }
 
