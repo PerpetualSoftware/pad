@@ -136,4 +136,22 @@
 		button { width: 36px; height: 36px; }
 		svg { width: 19px; height: 19px; }
 	}
+
+	/* Touch: 44 wide, and 44 tall through an extender, so the bar the arrows
+	   sit in keeps its height. */
+	@media (pointer: coarse) {
+		button {
+			position: relative;
+			width: 44px;
+		}
+		button::after {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
+	}
 </style>

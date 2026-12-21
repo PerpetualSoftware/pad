@@ -80,6 +80,8 @@ test.describe('TASK-2209: the balanced fields grid follows the item body, not th
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/ideas/${idea.slug}`);
 		const body = page.locator('.item-body.layout-balanced').first();
 		await expect.poll(() => body.evaluate((el) => getComputedStyle(el).containerType)).toBe('inline-size');
+		// A phone opens with this row collapsed (TASK-5254).
+		await body.locator('button.fields-header').click();
 		await body.locator('.field-row', { hasText: 'Impact' }).locator('button.select-trigger').click();
 		const overlay = page.locator('.bs-overlay');
 		await expect(overlay).toBeVisible();

@@ -9,6 +9,42 @@ import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
  */
 export const ATTENTION_CAP = 6;
 export const PLANS_CAP = 5;
+/** Recent activity never shows more than this, expanded or not. */
+export const RECENT_ACTIVITY_CAP = 10;
+
+// Phones (TASK-5254): shorter heads, so every section is a few swipes away.
+export const PHONE_ATTENTION_CAP = 3;
+export const PHONE_ACTIVE_WORK_CAP = 4;
+export const PHONE_STARRED_CAP = 3;
+export const PHONE_PLANS_CAP = 3;
+export const PHONE_RECENT_ACTIVITY_CAP = 5;
+
+export interface DashboardCaps {
+	attention: number;
+	activeWork: number;
+	starred: number;
+	plans: number;
+	activity: number;
+}
+
+/** The collapsed row count of each list. Infinity is no cap. */
+export function dashboardCaps(isPhone: boolean): DashboardCaps {
+	return isPhone
+		? {
+				attention: PHONE_ATTENTION_CAP,
+				activeWork: PHONE_ACTIVE_WORK_CAP,
+				starred: PHONE_STARRED_CAP,
+				plans: PHONE_PLANS_CAP,
+				activity: PHONE_RECENT_ACTIVITY_CAP,
+			}
+		: {
+				attention: ATTENTION_CAP,
+				activeWork: Infinity,
+				starred: Infinity,
+				plans: PLANS_CAP,
+				activity: RECENT_ACTIVITY_CAP,
+			};
+}
 
 // Most urgent first. A type not listed here (a newer server's) goes after
 // the known ones, in the order the server sent it.
@@ -39,6 +75,11 @@ export function orderAttention<T extends { type: string }>(alerts: readonly T[])
 /** The rows a capped list shows: all of them when expanded. */
 export function visibleRows<T>(items: readonly T[], cap: number, expanded: boolean): readonly T[] {
 	return expanded || items.length <= cap ? items : items.slice(0, cap);
+}
+
+/** Pinned rows first; both groups keep the order they came in. */
+export function pinnedFirst<T>(items: readonly T[], isPinned: (item: T) => boolean): T[] {
+	return [...items.filter(isPinned), ...items.filter((item) => !isPinned(item))];
 }
 
 export type CappedSection = 'attention' | 'plans';

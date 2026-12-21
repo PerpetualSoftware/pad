@@ -989,6 +989,17 @@
 		document.getElementById(anchorId)?.scrollIntoView({ behavior: 'smooth' });
 	}
 
+	// Phones collapse the properties to one row in every layout, so the body
+	// starts on the first screen. The rows are hidden with CSS only, never unmounted: an unsaved
+	// draft and a pending save live in them, and print shows them all. The
+	// reader's choice belongs to this item, is not stored, and resets with
+	// activeTab below. It writes nothing, so viewers have it too.
+	let propsOverride = $state<boolean | undefined>(undefined);
+	const propsOpen = $derived(!viewport.isPhone || (propsOverride ?? false));
+	const keptFieldKey = $derived(
+		(schema.fields.find((f) => f.key === 'status') ?? schema.fields.find((f) => !f.computed))?.key,
+	);
+
 	// Item switch (the no-{#key} A→B retarget) lands on Details — mirrors
 	// the fields/data-panels {#key itemSlug} remounts. Guarded write: only
 	// touches activeTab when the slug actually changed (no read-write loop;
@@ -998,6 +1009,7 @@
 		if (itemSlug !== lastTabSlug) {
 			lastTabSlug = itemSlug;
 			activeTab = 'details';
+			propsOverride = undefined;
 		}
 	});
 	// The graph focuses by issue ref (e.g. TASK-5); null when the item has no
@@ -1166,6 +1178,12 @@
 	// registered here did not exist yet for the first moments of a cold open.
 	let editCollectionSection = $state<'general' | 'fields' | 'display' | 'actions' | undefined>(undefined);
 	let agentRoles = $state<AgentRole[]>([]);
+	// The rows the collapsed panel hides: the other fields, Tags, and the
+	// assignment rows that are rendered.
+	const hiddenRowCount = $derived(
+		schema.fields.length - (keptFieldKey === undefined ? 0 : 1) + 1
+			+ (workspaceMembers.length > 0 ? 1 : 0) + (agentRoles.length > 0 ? 1 : 0),
+	);
 	let childItemIds = $state<Set<string>>(new Set());
 	let hasChildren = $state(false);
 	let copied = $state(false);
@@ -6990,7 +7008,7 @@
 		{#if !embedded}
 			<div class="sticky-header">
 				<nav class="breadcrumb">
-					<a href="/{username}/{wsSlug}">Home</a>
+					<a class="crumb-home" href="/{username}/{wsSlug}">Home</a>
 					<span class="sep">/</span>
 					{#if item.parent_collection_slug && item.parent_slug}
 						{@const parentCollSlug = item.parent_collection_slug}
@@ -7005,7 +7023,7 @@
 					{/if}
 					<span class="current">{formatItemRef(item) || item.title}</span>
 					{#if formatItemRef(item)}
-						<button class="copy-ref-btn" onclick={handleCopyRef} title="Copy item ID">
+						<button class="copy-ref-btn" onclick={handleCopyRef} title="Copy item ID" aria-label="Copy item ID">
 							{#if copied}
 								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
 								<span class="copied-tooltip">Copied!</span>
@@ -7096,7 +7114,7 @@
 				{@const parentCollSlug = breadcrumbTarget.collectionSlug}
 				{@const parentColl = allCollections.find(c => c.slug === parentCollSlug)}
 				<nav class="breadcrumb pane-breadcrumb" aria-label="Breadcrumb">
-					<a href="/{username}/{wsSlug}">Home</a>
+					<a class="crumb-home" href="/{username}/{wsSlug}">Home</a>
 					<span class="sep">/</span>
 					<a href="/{username}/{wsSlug}/{parentCollSlug}">{parentColl?.icon ?? ''} {parentColl?.name ?? parentCollSlug}</a>
 					<span class="sep">/</span>
@@ -7192,7 +7210,7 @@
 			<span class="attachment-drop-hint">Drop to attach</span>
 		{/if}
 		<!-- Title -->
-		<div class="title-row">
+		<div class="title-row" class:ref-in-breadcrumb={!embedded || !!breadcrumbTarget}>
 			{#if formatItemRef(item)}
 				<span class="item-ref">{formatItemRef(item)}</span>
 			{/if}
@@ -7791,6 +7809,8 @@
 			{#key itemSlug}
 			<div
 				class="fields-panel attachment-drop-zone"
+				class:props-collapsed={!propsOpen}
+				id="item-fields-{uid}"
 				role="group"
 				aria-label="Item properties"
 				ondragover={(event) => handleAttachmentDrag(event, 'fields')}
@@ -7814,10 +7834,25 @@
 					/>
 					{/key}
 				{/if}
-				<div class="fields-header">Properties</div>
+				{#if viewport.isPhone}
+					<button
+						type="button"
+						class="fields-header fields-toggle"
+						aria-expanded={propsOpen}
+						aria-controls="item-fields-{uid}"
+						onclick={() => (propsOverride = !propsOpen)}
+					>
+						<span>Properties{#if !propsOpen}<span class="fields-more">, {hiddenRowCount} more</span>{/if}</span>
+						<svg class="fields-chevron" class:open={propsOpen} width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+							<path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+					</button>
+				{:else}
+					<div class="fields-header">Properties</div>
+				{/if}
 				{#each schema.fields as field (field.key)}
 					{#if field.computed}
-						<div class="field-row">
+						<div class="field-row" class:row-kept={field.key === keptFieldKey}>
 							<span class="field-label">{field.label}</span>
 							<div class="field-value">
 								{#if field.type === 'number' && field.suffix === '%'}
@@ -7844,7 +7879,7 @@
 						{@const isFieldEmpty = rawFieldValue == null
 							|| rawFieldValue === ''
 							|| (Array.isArray(rawFieldValue) && rawFieldValue.length === 0)}
-						<div class="field-row" class:print-empty={isFieldEmpty}>
+						<div class="field-row" class:row-kept={field.key === keptFieldKey} class:print-empty={isFieldEmpty}>
 							<span class="field-label">{field.label}</span>
 							<div class="field-value">
 								<FieldEditor
@@ -8519,7 +8554,7 @@
 												<span class="link-status">{formatFieldDisplay(entry.status)}</span>
 											{/if}
 											{#if entry.linkId && canEdit}
-												<button class="link-delete-btn" title="Remove relationship" onclick={() => handleDeleteLink(entry.linkId)}>×</button>
+												<button class="link-delete-btn" title="Remove relationship" aria-label="Remove relationship" onclick={() => handleDeleteLink(entry.linkId)}>×</button>
 											{/if}
 										</span>
 									</div>
@@ -10423,6 +10458,182 @@
 		}
 	}
 
+	/* ── Touch targets: 44x44 with a coarse pointer ───────────────────────
+	   The look stays; an invisible extender makes the area. Every gap between
+	   two extended areas is at least 1px. */
+	@media (pointer: coarse) {
+		.pane-tab,
+		.mode-btn,
+		.pane-header-btn,
+		.meta-actions .action-btn,
+		.meta-actions :global(.quick-actions-menu > .trigger-btn) {
+			position: relative;
+		}
+		.pane-tab::after,
+		.mode-btn::after,
+		.pane-header-btn::after,
+		.meta-actions .action-btn::after,
+		.meta-actions :global(.quick-actions-menu > .trigger-btn::after) {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
+		.mode-btn {
+			min-width: 44px;
+		}
+		.pane-header-btn {
+			width: 44px;
+		}
+		.pane-header {
+			min-height: 45px;
+		}
+		.pane-header-actions {
+			gap: 1px;
+		}
+		/* A zero-height strut: the label's own width can be under 44px once the
+		   band is narrow, and a min-width here would stop a longer label from
+		   holding its button open. */
+		.meta-actions .action-btn::before,
+		.meta-actions :global(.quick-actions-menu > .trigger-btn::before) {
+			content: '';
+			display: block;
+			width: calc(44px - 2 * var(--space-2) - 2px);
+			height: 0;
+		}
+		.sticky-header .breadcrumb {
+			min-height: 30px;
+		}
+		/* The margin clears the extender's overhang on the right. */
+		.copy-ref-btn {
+			flex-shrink: 0;
+			margin-right: 7px;
+		}
+		.copy-ref-btn::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+		/* No hover reveals it on touch. Inside the row's padding. */
+		.link-delete-btn,
+		.link-row:hover .link-delete-btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 44px;
+			height: 44px;
+			margin-block: calc(-1 * var(--space-2));
+		}
+	}
+	@media screen and (pointer: coarse) {
+		.field-row {
+			padding-block: 4px;
+		}
+		.assignment-select {
+			min-height: 44px;
+		}
+	}
+
+	/* ── Phones: the compact page ─────────────────────────────────────────
+	   PHONE_MEDIA_QUERY in stores/breakpoint.svelte.ts. */
+	@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 480px) {
+		.item-page {
+			padding-top: 8px;
+			padding-inline: 16px;
+		}
+		.sticky-header,
+		.pane-header:not(.pane-header--minimal) {
+			margin-inline: -16px;
+			padding-inline: 16px;
+		}
+		.crumb-home,
+		.crumb-home + .sep {
+			display: none;
+		}
+		/* The ref is the one crumb that must stay whole. */
+		.sticky-header .breadcrumb .current:has(+ .copy-ref-btn) {
+			flex-shrink: 0;
+		}
+		.title {
+			overflow-wrap: anywhere;
+		}
+		/* The header chip already says it. In this line its changing width
+		   rewraps the text, and the shift moved the Properties toggle out from
+		   under the tap whose blur had started the save. */
+		.save-status {
+			display: none;
+		}
+		/* Buttons shrink to their labels before the band wraps, and grow back
+		   to the usual 70px where there is room. The gaps below fit the
+		   extenders of the band and of the tabs. */
+		.meta-actions {
+			flex-wrap: wrap;
+			row-gap: 19px;
+			margin-bottom: var(--space-4);
+		}
+		.meta-actions > .action-btn,
+		.meta-actions > :global(div.quick-actions-menu) {
+			flex: 1 1 44px;
+			min-width: min-content;
+			max-width: 70px;
+		}
+		.pane-tabs {
+			flex-wrap: wrap;
+			row-gap: 9px;
+			margin-block: var(--space-4) var(--space-2);
+		}
+		/* A row's min-content (a number input, a long option) must not widen
+		   the page at the largest text. A phone on its side keeps two columns. */
+		@media (max-width: 640px) {
+			.layout-balanced .fields-panel {
+				grid-template-columns: minmax(0, 1fr);
+			}
+		}
+		.layout-content-primary .field-row {
+			max-width: 100%;
+		}
+		.fields-toggle {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			width: 100%;
+			min-height: 44px;
+			margin-bottom: 0;
+			padding: 0;
+			background: none;
+			border: none;
+			font-family: inherit;
+			text-align: left;
+			cursor: pointer;
+		}
+		.layout-content-primary .fields-toggle {
+			display: flex;
+			flex: 1 0 100%;
+		}
+		.fields-chevron {
+			flex-shrink: 0;
+			transition: transform 0.15s;
+		}
+		.fields-chevron.open {
+			transform: rotate(180deg);
+		}
+		/* Screen only, so printing from a phone still shows every row. */
+		@media screen {
+			.title-row.ref-in-breadcrumb > .item-ref,
+			.props-collapsed > .field-row:not(.row-kept),
+			.props-collapsed > .fields-header:not(.fields-toggle) {
+				display: none;
+			}
+		}
+	}
+
 	/* Print footer (fixed-positioned, visible only in print). The
 	   page-1 document header lives in normal flow via `.title-row` +
 	   `.meta-info` — no repeating print header. See BUG-626. */
@@ -10589,6 +10800,15 @@
 		}
 		.fields-panel > .fields-header ~ .fields-header {
 			margin-top: 8pt !important;
+		}
+		/* The phone toggle prints as the plain header. */
+		.fields-toggle {
+			min-height: 0;
+			background: none;
+		}
+		.fields-more,
+		.fields-chevron {
+			display: none;
 		}
 		.field-row {
 			display: grid;

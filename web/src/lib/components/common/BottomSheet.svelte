@@ -274,4 +274,20 @@
 			border-radius: var(--radius-lg);
 		}
 	}
+
+	/* Touch: a 44x44 area around the same look. */
+	@media (pointer: coarse) {
+		.bs-close {
+			position: relative;
+		}
+		.bs-close::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+	}
 </style>

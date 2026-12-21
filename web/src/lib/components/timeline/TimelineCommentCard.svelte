@@ -228,7 +228,7 @@
 			<span class="edited-marker" title={`Edited ${new Date(comment.updated_at).toLocaleString()}`}>· edited</span>
 		{/if}
 		{#if canEditComment(comment) && !editing}
-			<button class="edit-btn" type="button" onclick={() => { editing = true; }} title="Edit comment">
+			<button class="edit-btn" type="button" onclick={() => { editing = true; }} title="Edit comment" aria-label="Edit comment">
 				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
 					<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
@@ -241,6 +241,7 @@
 				type="button"
 				onclick={() => onDelete(comment.id)}
 				title="Delete comment"
+				aria-label="Delete comment"
 			>
 				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<polyline points="3 6 5 6 21 6" />
@@ -353,7 +354,7 @@
 							<span class="edited-marker" title={`Edited ${new Date(reply.updated_at).toLocaleString()}`}>· edited</span>
 						{/if}
 						{#if canEditComment(reply) && editingReplyId !== reply.id}
-							<button class="edit-btn" type="button" onclick={() => { editingReplyId = reply.id; }} title="Edit reply">
+							<button class="edit-btn" type="button" onclick={() => { editingReplyId = reply.id; }} title="Edit reply" aria-label="Edit reply">
 								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
 									<path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
@@ -366,6 +367,7 @@
 								type="button"
 								onclick={() => onDelete(reply.id)}
 								title="Delete reply"
+								aria-label="Delete reply"
 							>
 								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 									<polyline points="3 6 5 6 21 6" />
@@ -751,5 +753,42 @@
 		gap: var(--space-2);
 		flex-wrap: wrap;
 		min-width: 0;
+	}
+
+	/* Touch: no hover reveals Edit and Delete, so they are always shown, at
+	   44x44. Negative block margins let the boxes use the padding and the gap
+	   around the header instead of making the card taller. */
+	@media (pointer: coarse) {
+		.edit-btn,
+		.delete-btn {
+			width: 44px;
+			height: 44px;
+			margin-block: -8px;
+			opacity: 0.65;
+		}
+		.edit-btn {
+			margin-left: auto;
+		}
+		/* The header wraps on a phone. Edit reserves the room of both and
+		   Delete takes none, so they wrap together, 1px apart, and never land
+		   on two lines with their areas overlapping. */
+		.edit-btn:has(+ .delete-btn) {
+			margin-right: 45px;
+		}
+		.edit-btn + .delete-btn {
+			margin-left: calc(-44px - var(--space-2));
+		}
+		.reply-header > .edit-btn,
+		.reply-header > .delete-btn {
+			margin-block: -8px -4px;
+		}
+		.reply-btn {
+			min-width: 44px;
+			min-height: 44px;
+		}
+		.comment-footer,
+		.reply-card > .reactions-row {
+			margin-bottom: -7px;
+		}
 	}
 </style>

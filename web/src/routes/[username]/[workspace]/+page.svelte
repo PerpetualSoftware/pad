@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
-	import { ATTENTION_CAP, PLANS_CAP, orderAttention, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
+	import { RECENT_ACTIVITY_CAP, dashboardCaps, orderAttention, pinnedFirst, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { page } from '$app/state';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { browser } from '$app/env';
@@ -136,6 +137,10 @@
 	// workspace, per browser, like `onboardingDismissed`.
 	let attentionExpanded = $state(false);
 	let plansExpanded = $state(false);
+	// Lists capped only on phones (TASK-5254). Held here, not saved.
+	let activeWorkExpanded = $state(false);
+	let starredExpanded = $state(false);
+	let activityExpanded = $state(false);
 	let connectOpen = $state(false);
 	let showCreateCollection = $state(false);
 
@@ -243,6 +248,9 @@
 		if (browser && wsSlug) {
 			attentionExpanded = loadExpanded(wsSlug, 'attention');
 			plansExpanded = loadExpanded(wsSlug, 'plans');
+			activeWorkExpanded = false;
+			starredExpanded = false;
+			activityExpanded = false;
 			// Storage can throw (blocked site data); the dismissal then defaults
 			// to not dismissed rather than taking the effect down.
 			try {
@@ -262,6 +270,21 @@
 	}
 	// Most urgent first, so a capped list shows the rows that matter.
 	let attentionOrdered = $derived(dashboard ? orderAttention(dashboard.attention) : []);
+
+	// Phones get a shorter board (TASK-5254); every other device is unchanged.
+	let caps = $derived(dashboardCaps(viewport.isPhone));
+	const isJustCreated = (item: { slug: string }) => justCreatedSlugs.has(item.slug);
+	// The cap must not hide an item the agent just created: on a phone those come
+	// first, and the cap grows if there are more of them than it allows.
+	let activeWork = $derived(
+		viewport.isPhone ? pinnedFirst(dashboard?.active_items ?? [], isJustCreated) : (dashboard?.active_items ?? []),
+	);
+	let activeWorkCap = $derived(Math.max(caps.activeWork, activeWork.filter(isJustCreated).length));
+	let recentActivity = $derived(dashboard?.recent_activity.slice(0, RECENT_ACTIVITY_CAP) ?? []);
+	// On a phone the bottom bar's quick capture creates items. The bar shows at
+	// phone chrome width with a session (BottomNav.svelte), so a wide landscape
+	// phone keeps the header buttons.
+	let captureInBottomBar = $derived(viewport.isPhone && viewport.isMobile && authStore.authenticated);
 
 	// Phase F (PLAN-1519 / TASK-1526): consume the post-create Connect-modal
 	// auto-open signal staged by CreateWorkspaceModal via +layout.svelte.
@@ -295,8 +318,10 @@
 	 * declarations: a new piece of interaction state cannot arrive without
 	 * being dispositioned (BUG-3084, the roles board's checkpoint-14 lesson).
 	 *
-	 * Both are modal toggles, and both modals belong to the session that opened
-	 * them. The Connect modal mints a CLAIM CODE for the signed-in user the
+	 * The lists whose expansion is not saved collapse with the session.
+	 *
+	 * The other two are modal toggles, and both modals belong to the session
+	 * that opened them. The Connect modal mints a CLAIM CODE for the signed-in user the
 	 * moment its agent tab is shown, so one left open across a sign-in would
 	 * hand the previous user's code to whoever is signed in now; the
 	 * create-collection form holds the previous user's draft. Closing is the
@@ -312,6 +337,9 @@
 	function resetTransientState() {
 		connectOpen = false;
 		showCreateCollection = false;
+		activeWorkExpanded = false;
+		starredExpanded = false;
+		activityExpanded = false;
 	}
 
 	/**
@@ -623,6 +651,39 @@
 	}
 </script>
 
+{#snippet showAllButton(total: number, expanded: boolean, toggle: () => void)}
+	<button type="button" class="show-all-btn" aria-expanded={expanded} onclick={toggle}>
+		{expanded ? 'Show fewer' : `Show all (${total})`}
+	</button>
+{/snippet}
+
+{#snippet upNext(suggestions: DashboardResponse['suggested_next'])}
+	{#if suggestions.length > 0}
+		<section class="section dual-section">
+			<div class="dual-col">
+				<div class="section-header">
+					<span class="section-label">Up Next</span>
+				</div>
+				<div class="suggested-list">
+					<!-- Keyed by POSITION (BUG-3538): item_slug is not unique here. Two
+					     fired reminders on one item are two entries by design, and a
+					     duplicate key throws during render, which left the whole
+					     dashboard on its skeleton. The list is three static rows. -->
+					{#each suggestions.slice(0, 3) as sug, i (i)}
+						<div class="suggested-card">
+							<span class="sug-num">{i + 1}</span>
+							<div class="sug-content">
+								<a href="/{username}/{wsSlug}/{sug.collection}/{sug.item_slug}" class="sug-title">{sug.item_title}</a>
+								<span class="sug-reason">{sug.reason}</span>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		</section>
+	{/if}
+{/snippet}
+
 <div class="dashboard">
 	{#if loading}
 		<div class="skeleton-dashboard">
@@ -666,14 +727,16 @@
 				     rendering with no staleness cue while its poll failed silently. -->
 				<SSEStatusIndicator compact />
 			</div>
-			<div class="dash-header-actions">
-				{#if firstCollection}
-					<Button variant="secondary" onclick={() => uiStore.requestQuickAdd(firstCollection.slug)}>{firstCollection.icon} New {firstCollection.name.replace(/s$/, '')}</Button>
-				{/if}
-				{#if hasTasksCollection}
-					<Button variant="primary" onclick={() => uiStore.requestQuickAdd('tasks')}>+ New Task</Button>
-				{/if}
-			</div>
+			{#if !captureInBottomBar}
+				<div class="dash-header-actions">
+					{#if firstCollection}
+						<Button variant="secondary" onclick={() => uiStore.requestQuickAdd(firstCollection.slug)}>{firstCollection.icon} New {firstCollection.name.replace(/s$/, '')}</Button>
+					{/if}
+					{#if hasTasksCollection}
+						<Button variant="primary" onclick={() => uiStore.requestQuickAdd('tasks')}>+ New Task</Button>
+					{/if}
+				</div>
+			{/if}
 		</header>
 
 		<!-- Partial-import banner (TASK-896). -->
@@ -765,7 +828,7 @@
 					<span class="section-badge">{dashboard.attention.length}</span>
 				</div>
 				<div class="attention-list">
-					{#each visibleRows(attentionOrdered, ATTENTION_CAP, attentionExpanded) as alert (`${alert.type}:${alert.item_slug}`)}
+					{#each visibleRows(attentionOrdered, caps.attention, attentionExpanded) as alert (`${alert.type}:${alert.item_slug}`)}
 						<div class="attention-card">
 							<span class="attention-icon">{attentionIcon(alert.type)}</span>
 							<div class="attention-content">
@@ -775,16 +838,17 @@
 						</div>
 					{/each}
 				</div>
-				{#if dashboard.attention.length > ATTENTION_CAP}
-					<button type="button" class="show-all-btn" aria-expanded={attentionExpanded} onclick={toggleAttention}>
-						{attentionExpanded ? 'Show fewer' : `Show all (${dashboard.attention.length})`}
-					</button>
+				{#if dashboard.attention.length > caps.attention}
+					{@render showAllButton(dashboard.attention.length, attentionExpanded, toggleAttention)}
 				{/if}
 			</section>
 		{/if}
 
 		<!-- Catch-up digest (TASK-3615): above Active Work, per DOC-3616. -->
 		<CatchUpCard {username} {wsSlug} readOnly={!!workspaceStore.currentMembership?.support_view} />
+
+		<!-- Up Next on a phone (TASK-5254): what to do next, before the inventory. -->
+		{#if viewport.isPhone}{@render upNext(dashboard.suggested_next)}{/if}
 
 		<!-- 3. Active Work -->
 		{#if dashboard.active_items.length > 0}
@@ -794,7 +858,7 @@
 					<span class="section-badge">{dashboard.active_items.length}</span>
 				</div>
 				<div class="active-grid">
-					{#each dashboard.active_items as item (item.slug)}
+					{#each visibleRows(activeWork, activeWorkCap, activeWorkExpanded) as item (item.slug)}
 						<!-- TWO RENDERERS, one defect. Both values are server projections
 						     read BY NAME (`extractFieldValue`), so a retyped field arrives as
 						     a stored item id (BUG-3067). The row carries its collection slug,
@@ -828,6 +892,9 @@
 						</a>
 					{/each}
 				</div>
+				{#if activeWork.length > activeWorkCap}
+					{@render showAllButton(activeWork.length, activeWorkExpanded, () => (activeWorkExpanded = !activeWorkExpanded))}
+				{/if}
 			</section>
 		{/if}
 
@@ -840,7 +907,7 @@
 					<a href="/{username}/{wsSlug}/starred" class="section-link">View all</a>
 				</div>
 				<div class="active-grid">
-					{#each dashboard.starred_items as item (item.slug)}
+					{#each visibleRows(dashboard.starred_items, caps.starred, starredExpanded) as item (item.slug)}
 						<!-- TWO RENDERERS, one defect. Both values are server projections
 						     read BY NAME (`extractFieldValue`), so a retyped field arrives as
 						     a stored item id (BUG-3067). The row carries its collection slug,
@@ -870,6 +937,9 @@
 						</a>
 					{/each}
 				</div>
+				{#if dashboard.starred_items.length > caps.starred}
+					{@render showAllButton(dashboard.starred_items.length, starredExpanded, () => (starredExpanded = !starredExpanded))}
+				{/if}
 			</section>
 		{/if}
 
@@ -880,7 +950,7 @@
 					<span class="section-label">Active Plans</span>
 				</div>
 				<div class="plan-list">
-					{#each visibleRows(dashboard.active_plans, PLANS_CAP, plansExpanded) as plan (plan.slug)}
+					{#each visibleRows(dashboard.active_plans, caps.plans, plansExpanded) as plan (plan.slug)}
 						<a href="/{username}/{wsSlug}/plans/{plan.slug}" class="plan-row">
 							<span class="plan-title" title={plan.title}>{plan.title}</span>
 							<div class="progress-bar">
@@ -890,10 +960,8 @@
 						</a>
 					{/each}
 				</div>
-				{#if dashboard.active_plans.length > PLANS_CAP}
-					<button type="button" class="show-all-btn" aria-expanded={plansExpanded} onclick={togglePlans}>
-						{plansExpanded ? 'Show fewer' : `Show all (${dashboard.active_plans.length})`}
-					</button>
+				{#if dashboard.active_plans.length > caps.plans}
+					{@render showAllButton(dashboard.active_plans.length, plansExpanded, togglePlans)}
 				{/if}
 			</section>
 		{/if}
@@ -956,33 +1024,9 @@
 		</section>
 
 		<!-- 6. Up Next. Needs Attention, when it has anything, renders first
-		     (TASK-3588); with it empty this row is what it always was. -->
-		{#if dashboard.suggested_next.length > 0}
-			<section class="section dual-section">
-				{#if dashboard.suggested_next.length > 0}
-					<div class="dual-col">
-						<div class="section-header">
-							<span class="section-label">Up Next</span>
-						</div>
-						<div class="suggested-list">
-							<!-- Keyed by POSITION (BUG-3538): item_slug is not unique here. Two
-							     fired reminders on one item are two entries by design, and a
-							     duplicate key throws during render, which left the whole
-							     dashboard on its skeleton. The list is three static rows. -->
-							{#each dashboard.suggested_next.slice(0, 3) as sug, i (i)}
-								<div class="suggested-card">
-									<span class="sug-num">{i + 1}</span>
-									<div class="sug-content">
-										<a href="/{username}/{wsSlug}/{sug.collection}/{sug.item_slug}" class="sug-title">{sug.item_title}</a>
-										<span class="sug-reason">{sug.reason}</span>
-									</div>
-								</div>
-							{/each}
-						</div>
-					</div>
-				{/if}
-			</section>
-		{/if}
+		     (TASK-3588); with it empty this row is what it always was. On a phone
+		     it is above, after the catch-up card. -->
+		{#if !viewport.isPhone}{@render upNext(dashboard.suggested_next)}{/if}
 
 		<!-- 7. Recent Activity -->
 		{#if dashboard.recent_activity.length > 0}
@@ -992,7 +1036,7 @@
 					<a href="/{username}/{wsSlug}/activity" class="section-link">View all</a>
 				</div>
 				<div class="activity-list">
-					{#each dashboard.recent_activity.slice(0, 10) as activity, i (i)}
+					{#each visibleRows(recentActivity, caps.activity, activityExpanded) as activity, i (i)}
 						{@const changes = parseActivityChanges(activity.metadata)}
 						{@const agentName = agentNameFromMetadata(activity.metadata)}
 						<div class="activity-row">
@@ -1032,6 +1076,9 @@
 						</div>
 					{/each}
 				</div>
+				{#if recentActivity.length > caps.activity}
+					{@render showAllButton(recentActivity.length, activityExpanded, () => (activityExpanded = !activityExpanded))}
+				{/if}
 			</section>
 		{/if}
 		{/if}
@@ -1842,6 +1889,70 @@
 		}
 		.coll-grid {
 			grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+		}
+	}
+
+	/* ── Phones (TASK-5254) ─────────────────────────────────────────────── */
+	/* The query is PHONE_MEDIA_QUERY in stores/breakpoint.svelte.ts. */
+	@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 480px) {
+		/* 44x44 tap areas. The negative margins give the extra height back to the
+		   space around each control, which keeps clear of the next tap area. */
+		.show-all-btn {
+			display: flex;
+			align-items: center;
+			min-width: 44px;
+			min-height: 44px;
+			margin-top: 1px;
+			margin-bottom: -12px;
+		}
+		.section-link {
+			display: flex;
+			align-items: center;
+			justify-content: flex-end;
+			min-width: 44px;
+			min-height: 44px;
+			margin-block: -14px;
+		}
+		/* Collections: icon, name and total, two to a row. */
+		.coll-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--space-2);
+		}
+		.coll-card {
+			justify-content: center;
+			min-width: 0;
+			min-height: 44px;
+			padding: var(--space-2) var(--space-3);
+		}
+		.coll-card-name {
+			display: block;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		/* A fixed label with no count beside it: it wraps rather than being cut. */
+		.coll-card-new .coll-card-name {
+			white-space: normal;
+		}
+		.coll-statuses,
+		.coll-progress-bar {
+			display: none;
+		}
+		/* Activity rows fit 320px at the largest text: the title gives way
+		   first, then the actor shortens. */
+		.activity-row .activity-item {
+			flex-shrink: 4;
+		}
+		.activity-row {
+			padding-inline: 0;
+		}
+		.activity-row :is(.actor-name, .actor-badge) {
+			flex-shrink: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 	}
 </style>

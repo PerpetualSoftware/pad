@@ -159,4 +159,27 @@
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
 	}
+
+	/* Touch: the look stays, an extender makes the area 44 tall. `clip` cuts
+	   the label sideways without cutting the extender off. */
+	@media (pointer: coarse) {
+		.app-actions {
+			row-gap: 19px;
+		}
+		.app-action-btn {
+			position: relative;
+			min-width: 44px;
+			overflow: visible;
+			overflow-x: clip;
+		}
+		.app-action-btn::after {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
+	}
 </style>

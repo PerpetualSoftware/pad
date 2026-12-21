@@ -2498,4 +2498,45 @@ handlers — onchange is never called.
 	.url-open:hover {
 		color: var(--accent-blue);
 	}
+
+	/* Touch targets. Screen only: a printed row keeps its compact height. */
+	@media screen and (pointer: coarse) {
+		.field-input,
+		.select-trigger,
+		.number-btn,
+		.number-input,
+		.select-option {
+			min-height: 44px;
+		}
+		.number-btn {
+			width: 44px;
+		}
+		.clear-btn,
+		.mismatch-action,
+		.relation-action {
+			min-width: 44px;
+			min-height: 44px;
+		}
+		.url-input {
+			padding-right: 48px;
+		}
+		.url-open {
+			right: 0;
+			width: 44px;
+			height: 44px;
+		}
+		/* The switch keeps its look; the margins reserve its extender. */
+		.toggle {
+			margin: 12px 4px;
+		}
+		.toggle::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+	}
 </style>

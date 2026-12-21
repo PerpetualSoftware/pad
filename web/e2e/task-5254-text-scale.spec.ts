@@ -105,3 +105,36 @@ test('TASK-5254: the phone top bar shows a short title whole beside the workspac
 		expect(m.scroll, `${width}px, factor ${factor}: title not cut off`).toBeLessThanOrEqual(m.client);
 	}
 });
+
+test('TASK-5254: the phone top bar shows an item ref whole', async ({ page, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'mobile-chromium', 'phone top bar');
+
+	// A five-character prefix and the run's two or three digits: as long as TASK-5254, give or take one.
+	const stamp = String(Date.now());
+	const coll = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/collections`, {
+		headers: { Authorization: `Bearer ${fixture.apiToken}` },
+		data: { name: `Top bar ${stamp}`, prefix: `TB${stamp.slice(-3)}`, schema: JSON.stringify({ fields: [] }) }
+	});
+	expect(coll.ok(), await coll.text()).toBeTruthy();
+	const collSlug = (await coll.json()).slug as string;
+	const made = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/collections/${collSlug}/items`, {
+		headers: { Authorization: `Bearer ${fixture.apiToken}` },
+		data: { title: `Top bar ref ${stamp}`, fields: '{}', content: '' }
+	});
+	expect(made.ok(), await made.text()).toBeTruthy();
+	const item = (await made.json()) as { slug: string; ref: string };
+
+	await browserLogin(page);
+	for (const [width, factor] of [[320, '1'], [320, '3'], [375, '3']] as const) {
+		await page.setViewportSize({ width, height: 740 });
+		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${collSlug}/${item.slug}`);
+		await page.evaluate((f) => document.documentElement.style.setProperty('--system-text-factor', f), factor);
+		const title = page.locator('.context-bar .cb-title');
+		await expect(title).toHaveText(item.ref);
+		const m = await title.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+		expect(m.scroll, `${width}px, factor ${factor}: ref not cut off`).toBeLessThanOrEqual(m.client);
+		const [ws, account] = await Promise.all(['.context-bar .cb-ws', '.context-bar .account-avatar'].map((sel) => page.locator(sel).boundingBox()));
+		expect(ws!.width, 'the workspace switcher keeps a tappable width').toBeGreaterThanOrEqual(44);
+		expect(account!.x + account!.width, 'the bar fits the screen').toBeLessThanOrEqual(width);
+	}
+});

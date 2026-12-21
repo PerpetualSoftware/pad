@@ -25,6 +25,8 @@ async function fontSize(field: Locator) {
 test('text entry respects the touch floor and preserves the title size', async ({ page, fixture, request }, info) => {
 	const mobile = info.project.name === 'mobile-chromium';
 	await openItem(page, fixture, request);
+	// A phone opens with these rows collapsed (TASK-5254).
+	if (mobile) await page.locator('button.fields-header').tap();
 	for (const width of mobile ? [360, 393] : [page.viewportSize()!.width]) {
 		await page.setViewportSize({ width, height: page.viewportSize()!.height });
 		for (const selector of ['#item-comments .compose .ProseMirror', '.fields-panel .assignment-select', '.fields-panel .field-input']) {

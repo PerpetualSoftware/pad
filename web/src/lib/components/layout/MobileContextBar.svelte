@@ -80,6 +80,8 @@
 	// last path segment so pages that don't wire titleStore (e.g. /tags/[tag],
 	// playbook detail) still show context instead of a blank bar.
 	let title = $derived(titleStore.item ?? titleStore.section ?? humanize(segments.at(-1)));
+	// A cut item ref names nothing, so it keeps its width (see .is-ref).
+	let isRef = $derived(/^[A-Z][A-Z0-9]*-\d+$/.test(title));
 
 	$effect(() => {
 		if (typeof document === 'undefined') return;
@@ -116,7 +118,7 @@
 				</svg>
 			</button>
 		{/if}
-		<h1 class="cb-title">{title}</h1>
+		<h1 class="cb-title" class:is-ref={isRef}>{title}</h1>
 		<div class="cb-ws">
 			<WorkspaceSwitcher mobile={true} />
 		</div>
@@ -181,6 +183,12 @@
 		.cb-ws {
 			max-width: min(62%, calc(100% - 100px - 5em));
 		}
+		/* A ref stays whole and the workspace name shortens. The cap leaves
+		   the switcher a tappable width beside a very long prefix. */
+		.cb-title.is-ref {
+			flex: 1 0 auto;
+			max-width: calc(100% - 100px - 48px);
+		}
 	}
 	/* The embedded <WorkspaceSwitcher> paints its trigger with the same
 	   --bg-secondary as this bar, so it'd vanish. Lift it onto --bg-tertiary
@@ -195,5 +203,21 @@
 	}
 	.cb-ws :global(.current:hover) {
 		background: var(--bg-hover);
+	}
+
+	/* Touch: a 44x44 area around the same look. */
+	@media (pointer: coarse) {
+		.cb-back {
+			position: relative;
+		}
+		.cb-back::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
 	}
 </style>

@@ -859,6 +859,22 @@
 		border-radius: var(--radius-sm);
 	}
 
+	/* Touch: 44 tall through an extender, so the header keeps its height. */
+	@media (pointer: coarse) {
+		.group-toggle {
+			position: relative;
+		}
+		.group-toggle::after {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 50%;
+			height: 44px;
+			transform: translateY(-50%);
+		}
+	}
+
 	.group-header:hover {
 		background: var(--bg-hover);
 	}
