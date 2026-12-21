@@ -116,6 +116,44 @@ describe('BottomNav slots', () => {
 		expect(children).toHaveLength(5);
 		expect(children[3].matches('[data-chat-slot]')).toBe(true);
 	});
+
+	it('renders inline SVG line glyphs with no emoji and preserves accessible names', async () => {
+		chatStore.unreadTotal = 3;
+		homeOverview.needs = { rows: [], total: 4, hidden: 0, workspaces: [] };
+		render(BottomNav);
+		await tick();
+
+		const nav = document.querySelector<HTMLElement>('.bottom-nav')!;
+		expect(nav.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+		expect(nav.textContent).not.toContain('＋');
+
+		const svgs = [...nav.querySelectorAll('svg')];
+		expect(svgs).toHaveLength(4);
+		const strokeWidths = new Set<string | null>();
+		for (const svg of svgs) {
+			expect(svg.getAttribute('aria-hidden')).toBe('true');
+			expect(svg.getAttribute('width')).toBe('24');
+			expect(svg.getAttribute('height')).toBe('24');
+			expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+			expect(svg.getAttribute('fill')).toBe('none');
+			expect(svg.getAttribute('stroke')).toBe('currentColor');
+			expect(svg.getAttribute('stroke-linecap')).toBe('round');
+			expect(svg.getAttribute('stroke-linejoin')).toBe('round');
+			strokeWidths.add(svg.getAttribute('stroke-width'));
+		}
+		expect(strokeWidths.size).toBe(1);
+		expect([...strokeWidths][0]).toBeTruthy();
+
+		// Workspace keeps its avatar tile initial and accessible names stay unchanged.
+		expect(workspaceSlot().querySelector('.bn-avatar')?.textContent?.trim()).toBe('W');
+		expect(workspaceSlot().querySelector('.bn-avatar')?.getAttribute('aria-hidden')).toBe('true');
+		expect(slot('Home').querySelector('.bn-label')?.textContent).toBe('Home');
+		expect(slot('Home').querySelector('.sr-only')?.textContent).toBe('4 need you');
+		expect(workspaceSlot().querySelector('.bn-label')?.textContent).toBe('Workspace');
+		expect(slot('Quick capture').getAttribute('aria-label')).toBe('Quick capture');
+		expect(chatSlot().getAttribute('aria-label')).toBe('Chat, 3 unread');
+		expect(slot('Search').querySelector('.bn-label')?.textContent).toBe('Search');
+	});
 });
 
 describe('BottomNav Chat slot (TASK-4186, TASK-4315)', () => {

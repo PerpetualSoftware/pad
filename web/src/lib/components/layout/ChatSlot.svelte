@@ -37,7 +37,9 @@
 	}}
 >
 	<span class="bn-icon bn-chat-icon" aria-hidden="true">
-		💬
+		<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M8.2 19.6A8.5 8.5 0 1 0 4.4 15.8L3.5 20.5Z" />
+		</svg>
 		<span class="bn-badge"><UnreadBadge count={unread} /></span>
 	</span>
 	<span class="bn-label" aria-hidden="true">Chat</span>
@@ -60,11 +62,20 @@
 		min-width: 0;
 	}
 	.bn-item.active {
-		color: var(--text-primary);
+		color: var(--accent-primary);
 	}
 	.bn-icon {
-		font-size: 1.2em;
+		width: 24px;
+		height: 24px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
 		line-height: 1;
+	}
+	.bn-icon svg {
+		display: block;
+		flex-shrink: 0;
 	}
 	/* The icon anchors the unread badge (TASK-4186). */
 	.bn-chat-icon {
@@ -78,7 +89,12 @@
 		pointer-events: none;
 	}
 	.bn-label {
-		font-size: 0.68em;
+		font-size: clamp(11px, calc(10px * var(--text-scale, 1)), 12.5px);
 		font-weight: 500;
+		line-height: 1.2;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>

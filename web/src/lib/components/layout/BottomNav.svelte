@@ -149,7 +149,12 @@
 	{#if !uiStore.keyboardVisible}
 	<nav class="bottom-nav" aria-label="Primary">
 		<a class="bn-item" class:active={homeActive} href="/" aria-current={homeActive ? 'page' : undefined} onclick={openHome}>
-			<span class="bn-icon bn-home" aria-hidden="true">🏠
+			<span class="bn-icon bn-home" aria-hidden="true">
+				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M3 10.5 12 3l9 7.5" />
+					<path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+					<path d="M9.5 21v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6" />
+				</svg>
 				{#if homeOverview.needs?.total}<span class="needs-count">{homeOverview.needs.total}</span>{/if}
 			</span>
 			<span class="bn-label">Home</span>
@@ -179,7 +184,11 @@
 			aria-haspopup="dialog"
 			aria-expanded={captureOpen}
 		>
-			<span class="bn-capture-plus" aria-hidden="true">＋</span>
+			<span class="bn-capture-plus" aria-hidden="true">
+				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M12 5v14M5 12h14" />
+				</svg>
+			</span>
 		</button>
 
 		{#if chatSetting.enabled}<ChatSlot onopen={closeAllSurfaces} />{:else}<span class="bn-spacer" aria-hidden="true" data-chat-spacer></span>{/if}
@@ -192,7 +201,12 @@
 			aria-haspopup="dialog"
 			aria-expanded={uiStore.searchOpen}
 		>
-			<span class="bn-icon" aria-hidden="true">🔍</span>
+			<span class="bn-icon" aria-hidden="true">
+				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="11" cy="11" r="7" />
+					<path d="m20 20-3.8-3.8" />
+				</svg>
+			</span>
 			<span class="bn-label">Search</span>
 		</button>
 
@@ -212,7 +226,21 @@
 
 <style>
 	.bn-home { position: relative; }
-	.needs-count { position: absolute; top: -7px; left: 60%; font-size: .65rem; font-weight: 700; min-width: 18px; padding: 2px 4px; border-radius: 99px; background: var(--accent-amber); color: var(--bg-primary); }
+	.needs-count {
+		position: absolute;
+		top: -6px;
+		left: 60%;
+		font-size: max(11px, 0.65rem);
+		font-weight: 700;
+		line-height: 1.1;
+		text-align: center;
+		min-width: 18px;
+		padding: 2px 4px;
+		border-radius: 99px;
+		background: var(--accent-amber);
+		color: var(--bg-primary);
+		pointer-events: none;
+	}
 
 	.bottom-nav {
 		position: fixed;
@@ -252,26 +280,33 @@
 		min-width: 0;
 	}
 	.bn-item.active {
-		color: var(--text-primary);
+		color: var(--accent-primary);
 	}
-	.bottom-nav :global(.bn-icon), .bn-avatar {
-		height: 22px;
+	.bottom-nav :global(.bn-icon) {
+		width: 24px;
+		height: 24px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		flex-shrink: 0;
 	}
+	.bottom-nav :global(.bn-icon svg),
+	.bn-capture-plus svg {
+		display: block;
+		flex-shrink: 0;
+	}
 	.bn-icon {
-		font-size: 1.2em;
 		line-height: 1;
 	}
 	.bn-avatar {
 		width: 22px;
 		height: 22px;
+		margin: 1px 0;
 		border-radius: var(--radius-sm);
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		flex-shrink: 0;
 		color: #fff;
 		font-size: 0.72em;
 		font-weight: 700;
@@ -281,8 +316,9 @@
 		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-blue) 55%, transparent);
 	}
 	.bn-label {
-		font-size: 0.68em;
+		font-size: clamp(11px, calc(10px * var(--text-scale, 1)), 12.5px);
 		font-weight: 500;
+		line-height: 1.2;
 		max-width: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -302,7 +338,6 @@
 		border-radius: 50%;
 		background: var(--accent-blue);
 		color: #fff;
-		font-size: 1.4em;
 		line-height: 1;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 	}
@@ -312,5 +347,15 @@
 		box-shadow:
 			0 0 0 2px color-mix(in srgb, var(--accent-blue) 55%, transparent),
 			0 2px 8px rgba(0, 0, 0, 0.35);
+	}
+	/* Narrow phones (320px): reclaim 10px from the capture slot padding so the
+	   "Workspace" label stays untruncated at the 12.5px scale cap. */
+	@media (max-width: 360px) {
+		.bn-capture {
+			width: 46px;
+		}
+		.bottom-nav :global(.bn-label) {
+			letter-spacing: -0.02em;
+		}
 	}
 </style>

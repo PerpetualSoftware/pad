@@ -118,6 +118,13 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
 		value: '16px',
 		reason: 'Prevents iOS Safari focus zoom on the mobile command palette input.',
 	},
+	{
+		id: 'BottomNav.svelte needs-count badge floor',
+		file: 'lib/components/layout/BottomNav.svelte',
+		selector: '.needs-count',
+		value: 'max(11px, 0.65rem)',
+		reason: 'Floors the bottom bar needs-count badge at 11px while scaling with root rem above that.',
+	},
 ];
 
 describe('textScale scanner', () => {
