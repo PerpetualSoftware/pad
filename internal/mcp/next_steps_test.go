@@ -199,7 +199,10 @@ func TestNextSteps_TransportParity(t *testing.T) {
 	if err := st.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := st.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Prefix: "TASK"})
+	// Schema-less collections default to reference (tracks_work false); this
+	// one holds work, like a real Tasks collection.
+	work := true
+	tasks, err := st.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Prefix: "TASK", TracksWork: &work})
 	if err != nil {
 		t.Fatal(err)
 	}
