@@ -247,7 +247,7 @@ func (f *FencedTx) CreateItem(in FencedItemCreate) (*models.Item, error) {
 	actor := in.Actor
 	// Compute initial sort_order according to the collection's new_items setting;
 	// an app item never has a parent, and the workspace seq lock serializes the read.
-	sortOrder, err := f.s.newParentlessSortOrderTx(f.tx, in.CollectionID)
+	sortOrder, err := f.newParentlessSortOrder(in.CollectionID)
 	if err != nil {
 		return nil, fmt.Errorf("fenced item sort_order: %w", err)
 	}
@@ -538,4 +538,20 @@ func IsItemSlugConflict(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "items_workspace_id_slug_key") || // Postgres default constraint name
 		strings.Contains(msg, "items.workspace_id, items.slug") // SQLite
+}
+
+// newParentlessSortOrder is Store.newParentlessSortOrderTx on the fence's own
+// transaction: it reads the collection's settings.new_items and the parentless
+// MIN or MAX sort_order, and writes nothing.
+func (f *FencedTx) newParentlessSortOrder(collectionID string) (int, error) {
+	var settings sql.NullString
+	if err := f.tx.QueryRow(f.s.q(collectionSettingsForSortOrderSQL), collectionID).Scan(&settings); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("read collection settings for sort_order: %w", err)
+	}
+	bottom := models.CollectionNewItemsJSON(settings.String) == models.NewItemsBottom
+	var edge int
+	if err := f.tx.QueryRow(f.s.q(parentlessEdgeSQL(bottom)), collectionID).Scan(&edge); err != nil {
+		return 0, fmt.Errorf("read parentless sort_order edge: %w", err)
+	}
+	return parentlessSortOrderFrom(bottom, edge), nil
 }

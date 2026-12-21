@@ -304,27 +304,45 @@ func bottomSortOrder(max int) int {
 	return math.MaxInt32
 }
 
+// collectionSettingsForSortOrderSQL reads the settings a parentless create
+// consults for its placement.
+const collectionSettingsForSortOrderSQL = `SELECT settings FROM collections WHERE id = ?`
+
+// parentlessEdgeSQL is the query for the edge a new parentless item lands
+// next to: the MAX sort_order of the collection's parentless live items when
+// it lands at the bottom, else the MIN. It builds SQL only; it runs nothing.
+func parentlessEdgeSQL(bottom bool) string {
+	agg := "MIN"
+	if bottom {
+		agg = "MAX"
+	}
+	return `SELECT COALESCE(` + agg + `(i.sort_order), 0) FROM items i
+		WHERE i.collection_id = ? AND i.deleted_at IS NULL AND ` + unparentedItemPredicate
+}
+
+// parentlessSortOrderFrom turns the edge read by parentlessEdgeSQL into the
+// new item's sort_order.
+func parentlessSortOrderFrom(bottom bool, edge int) int {
+	if bottom {
+		return bottomSortOrder(edge)
+	}
+	return topSortOrder(edge)
+}
+
 // newParentlessSortOrderTx computes the initial sort_order for a newly created
 // parentless item according to the collection's settings.new_items preference.
+// FencedTx.newParentlessSortOrder is its twin on the app fence's transaction.
 func (s *Store) newParentlessSortOrderTx(tx *sql.Tx, collectionID string) (int, error) {
 	var settings sql.NullString
-	if err := tx.QueryRow(s.q(`SELECT settings FROM collections WHERE id = ?`), collectionID).Scan(&settings); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRow(s.q(collectionSettingsForSortOrderSQL), collectionID).Scan(&settings); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read collection settings for sort_order: %w", err)
 	}
-	if models.CollectionNewItemsJSON(settings.String) == models.NewItemsBottom {
-		var bottomMax int
-		if err := tx.QueryRow(s.q(`SELECT COALESCE(MAX(i.sort_order), 0) FROM items i
-			WHERE i.collection_id = ? AND i.deleted_at IS NULL AND `+unparentedItemPredicate), collectionID).Scan(&bottomMax); err != nil {
-			return 0, fmt.Errorf("read bottom sort_order: %w", err)
-		}
-		return bottomSortOrder(bottomMax), nil
+	bottom := models.CollectionNewItemsJSON(settings.String) == models.NewItemsBottom
+	var edge int
+	if err := tx.QueryRow(s.q(parentlessEdgeSQL(bottom)), collectionID).Scan(&edge); err != nil {
+		return 0, fmt.Errorf("read parentless sort_order edge: %w", err)
 	}
-	var topMin int
-	if err := tx.QueryRow(s.q(`SELECT COALESCE(MIN(i.sort_order), 0) FROM items i
-		WHERE i.collection_id = ? AND i.deleted_at IS NULL AND `+unparentedItemPredicate), collectionID).Scan(&topMin); err != nil {
-		return 0, fmt.Errorf("read top sort_order: %w", err)
-	}
-	return topSortOrder(topMin), nil
+	return parentlessSortOrderFrom(bottom, edge), nil
 }
 
 // insertItemTx is the write half of item creation: the items INSERT
