@@ -109,11 +109,11 @@ test('TASK-5254: the phone top bar shows a short title whole beside the workspac
 test('TASK-5254: the phone top bar shows an item ref whole', async ({ page, fixture, request }, testInfo) => {
 	test.skip(testInfo.project.name !== 'mobile-chromium', 'phone top bar');
 
-	// A seven-letter prefix: at least as long as TASK-5254, however few items the run has made.
+	// A five-character prefix and the run's two or three digits: as long as TASK-5254, give or take one.
 	const stamp = String(Date.now());
 	const coll = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/collections`, {
 		headers: { Authorization: `Bearer ${fixture.apiToken}` },
-		data: { name: `Top bar ${stamp}`, prefix: `TBAR${stamp.slice(-3)}`, schema: JSON.stringify({ fields: [] }) }
+		data: { name: `Top bar ${stamp}`, prefix: `TB${stamp.slice(-3)}`, schema: JSON.stringify({ fields: [] }) }
 	});
 	expect(coll.ok(), await coll.text()).toBeTruthy();
 	const collSlug = (await coll.json()).slug as string;
