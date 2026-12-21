@@ -105,3 +105,25 @@ test('TASK-5254: the phone top bar shows a short title whole beside the workspac
 		expect(m.scroll, `${width}px, factor ${factor}: title not cut off`).toBeLessThanOrEqual(m.client);
 	}
 });
+
+test('TASK-5254: the phone top bar shows an item ref whole', async ({ page, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'mobile-chromium', 'phone top bar');
+
+	const made = await request.post(`/api/v1/workspaces/${fixture.workspaceSlug}/collections/tasks/items`, {
+		headers: { Authorization: `Bearer ${fixture.apiToken}` },
+		data: { title: `Top bar ref ${Date.now()}`, fields: JSON.stringify({ status: 'open' }), content: '' }
+	});
+	expect(made.ok(), await made.text()).toBeTruthy();
+	const item = (await made.json()) as { slug: string; ref: string };
+
+	await browserLogin(page);
+	for (const [width, factor] of [[320, '1'], [375, '3']] as const) {
+		await page.setViewportSize({ width, height: 740 });
+		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks/${item.slug}`);
+		await page.evaluate((f) => document.documentElement.style.setProperty('--system-text-factor', f), factor);
+		const title = page.locator('.context-bar .cb-title');
+		await expect(title).toHaveText(item.ref);
+		const m = await title.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+		expect(m.scroll, `${width}px, factor ${factor}: ref not cut off`).toBeLessThanOrEqual(m.client);
+	}
+});
