@@ -196,4 +196,20 @@
 	.cb-ws :global(.current:hover) {
 		background: var(--bg-hover);
 	}
+
+	/* Touch: a 44x44 area around the same look. */
+	@media (pointer: coarse) {
+		.cb-back {
+			position: relative;
+		}
+		.cb-back::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+	}
 </style>

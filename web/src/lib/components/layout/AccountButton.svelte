@@ -29,4 +29,20 @@
 {/if}
 <style>
 	.account-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 50%; color: var(--text-on-accent); font-weight: 700; cursor: pointer; }
+
+	/* Touch: a 44x44 area around the same look. */
+	@media (pointer: coarse) {
+		.account-avatar {
+			position: relative;
+		}
+		.account-avatar::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: 44px;
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+	}
 </style>

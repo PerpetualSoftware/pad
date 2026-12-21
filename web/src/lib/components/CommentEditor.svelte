@@ -464,4 +464,12 @@
 	.ce-cancel:hover:not(:disabled) {
 		background: var(--bg-tertiary);
 	}
+
+	@media (pointer: coarse) {
+		.ce-submit,
+		.ce-cancel {
+			min-width: 44px;
+			min-height: 44px;
+		}
+	}
 </style>

@@ -161,4 +161,34 @@
 		height: 48px;
 		font-size: 1.5em;
 	}
+
+	/* Touch: a 44x44 area through an extender. The margin reserves its height,
+	   so it never covers a reaction on the line above. */
+	@media (pointer: coarse) {
+		.reaction-picker {
+			margin-block: 9px;
+		}
+		.trigger {
+			position: relative;
+			justify-content: center;
+			min-width: 44px;
+		}
+		.trigger::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			width: max(100%, 44px);
+			height: 44px;
+			transform: translate(-50%, -50%);
+		}
+		.emoji-btn {
+			width: 44px;
+			height: 44px;
+		}
+		/* Six 44px choices fit a 320px sheet only with the small gap. */
+		.sheet-body .emoji-grid {
+			gap: var(--space-1);
+		}
+	}
 </style>
