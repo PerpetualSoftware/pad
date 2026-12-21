@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
+	"github.com/PerpetualSoftware/pad/internal/config"
 )
 
 func lastNonEmptyLine(s string) string {
@@ -639,4 +640,208 @@ func TestSetRootStreamsLeavesProcessStreamsToCobra(t *testing.T) {
 	if root.OutOrStdout() != io.Writer(&out) || root.ErrOrStderr() != io.Writer(&errOut) {
 		t.Errorf("custom writers were not applied")
 	}
+}
+
+func TestUnauthorizedHint(t *testing.T) {
+	preserveRootFlagGlobals(t)
+	t.Setenv("PAD_NO_HINTS", "")
+
+	stub := func(t *testing.T, cfg *config.Config, stored bool) {
+		t.Helper()
+		prevCfg := unauthorizedHintConfig
+		prevStored := unauthorizedHintSignInStored
+		unauthorizedHintConfig = func() *config.Config { return cfg }
+		unauthorizedHintSignInStored = func(string) bool { return stored }
+		t.Cleanup(func() {
+			unauthorizedHintConfig = prevCfg
+			unauthorizedHintSignInStored = prevStored
+		})
+	}
+
+	localCfg := &config.Config{
+		Mode:           config.ModeLocal,
+		URL:            "http://127.0.0.1:7777",
+		LoadedFromFile: true,
+	}
+	remoteCfg := &config.Config{
+		Mode:           config.ModeRemote,
+		URL:            "https://app.getpad.dev",
+		LoadedFromFile: true,
+	}
+
+	unauthErr := &cli.APIError{
+		Code:    "unauthorized",
+		Message: "Authentication required",
+		Status:  http.StatusUnauthorized,
+	}
+
+	t.Run("local server with nothing stored", func(t *testing.T) {
+		stub(t, localCfg, false)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		want := "Hint: http://127.0.0.1:7777 is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run pad auth login"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("local server with sign-in stored", func(t *testing.T) {
+		stub(t, localCfg, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		want := "Hint: http://127.0.0.1:7777 is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run pad auth login to sign in again, or to reach another server, run from a directory linked to it or pass --url"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("remote server with nothing stored", func(t *testing.T) {
+		stub(t, remoteCfg, false)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		want := "Hint: no sign-in is stored for https://app.getpad.dev. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("remote server with sign-in stored", func(t *testing.T) {
+		stub(t, remoteCfg, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		want := "Hint: https://app.getpad.dev refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("StatusError 401 prints hint", func(t *testing.T) {
+		stub(t, remoteCfg, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, &cli.StatusError{Status: http.StatusUnauthorized, Body: "Unauthorized"})
+		want := "Hint: https://app.getpad.dev refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("APIError 401 with empty Code prints hint", func(t *testing.T) {
+		stub(t, remoteCfg, false)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, &cli.APIError{Status: http.StatusUnauthorized, Message: "Unauthorized"})
+		want := "Hint: no sign-in is stored for https://app.getpad.dev. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	for _, code := range []string{"session_ip_changed", "session_ua_changed"} {
+		t.Run("401 "+code+" prints no hint", func(t *testing.T) {
+			stub(t, remoteCfg, true)
+			var stderr bytes.Buffer
+			writeHintLine(&stderr, nil, &cli.APIError{
+				Code:    code,
+				Message: "Session changed",
+				Status:  http.StatusUnauthorized,
+			})
+			if strings.Contains(stderr.String(), "Hint:") {
+				t.Errorf("expected no Hint line for %s, got %q", code, stderr.String())
+			}
+		})
+	}
+
+	t.Run("403 forbidden prints no hint", func(t *testing.T) {
+		stub(t, remoteCfg, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, &cli.APIError{
+			Code:    "forbidden",
+			Message: "Forbidden",
+			Status:  http.StatusForbidden,
+		})
+		if strings.Contains(stderr.String(), "Hint:") {
+			t.Errorf("expected no Hint line for 403 forbidden, got %q", stderr.String())
+		}
+	})
+
+	t.Run("server-supplied hint wins", func(t *testing.T) {
+		stub(t, remoteCfg, true)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, &cli.APIError{
+			Code:    "unauthorized",
+			Message: "Authentication required",
+			Hint:    "server says x",
+			Status:  http.StatusUnauthorized,
+		})
+		want := "Hint: server says x"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("under pad auth prints no hint", func(t *testing.T) {
+		stub(t, remoteCfg, false)
+		root := &cobra.Command{Use: "pad"}
+		auth := &cobra.Command{Use: "auth"}
+		login := &cobra.Command{Use: "login"}
+		root.AddCommand(auth)
+		auth.AddCommand(login)
+
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, login, unauthErr)
+		if strings.Contains(stderr.String(), "Hint:") {
+			t.Errorf("expected no Hint line under pad auth, got %q", stderr.String())
+		}
+	})
+
+	t.Run("nil config prints no hint", func(t *testing.T) {
+		stub(t, nil, false)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		if strings.Contains(stderr.String(), "Hint:") {
+			t.Errorf("expected no Hint line with nil config, got %q", stderr.String())
+		}
+	})
+
+	t.Run("PAD_NO_HINTS=1 prints no hint", func(t *testing.T) {
+		stub(t, remoteCfg, false)
+		t.Setenv("PAD_NO_HINTS", "1")
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		if strings.Contains(stderr.String(), "Hint:") {
+			t.Errorf("expected no Hint line when PAD_NO_HINTS=1, got %q", stderr.String())
+		}
+	})
+
+	t.Run("trailing slash in URL is trimmed", func(t *testing.T) {
+		stub(t, &config.Config{
+			Mode:           config.ModeRemote,
+			URL:            "https://app.getpad.dev///",
+			LoadedFromFile: true,
+		}, false)
+		var stderr bytes.Buffer
+		writeHintLine(&stderr, nil, unauthErr)
+		want := "Hint: no sign-in is stored for https://app.getpad.dev. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server"
+		if got := lastNonEmptyLine(stderr.String()); got != want {
+			t.Errorf("last line = %q\nwant      = %q", got, want)
+		}
+	})
+
+	t.Run("defaultSignInStored", func(t *testing.T) {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("USERPROFILE", home)
+		t.Setenv("PAD_TOKEN", "")
+		cli.NotePadTomlURLOverride("", "")
+		t.Cleanup(func() { cli.NotePadTomlURLOverride("", "") })
+
+		const serverURL = "https://app.getpad.dev"
+		if defaultSignInStored(serverURL) {
+			t.Error("defaultSignInStored() = true with empty credentials store and PAD_TOKEN unset, want false")
+		}
+
+		t.Setenv("PAD_TOKEN", "pad_test_token")
+		if !defaultSignInStored(serverURL) {
+			t.Error("defaultSignInStored() = false with PAD_TOKEN set, want true")
+		}
+	})
 }
