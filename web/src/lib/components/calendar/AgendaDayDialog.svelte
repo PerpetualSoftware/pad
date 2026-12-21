@@ -46,7 +46,7 @@
 </DialogShell>
 
 <style>
-	p { margin: 0; font-size: 13px; }
+	p { margin: 0; font-size: calc(13px * var(--text-scale, 1)); }
 	.none { color: var(--text-secondary); }
 	/* The week's notice: amber for what did not load, red for what failed. */
 	.notice { padding: 10px var(--space-4); border: 1px solid color-mix(in srgb, var(--accent-amber) 45%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-amber) 10%, transparent); }

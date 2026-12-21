@@ -344,7 +344,7 @@
 		background: transparent;
 		color: var(--text-primary);
 		font: inherit;
-		font-size: 14px;
+		font-size: calc(14px * var(--text-scale, 1));
 		line-height: 1.45;
 		padding: 5px 6px;
 		min-height: 32px;
@@ -371,7 +371,7 @@
 		border-left: 3px solid var(--accent-primary);
 		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 		background: var(--bg-hover);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	.reply-text {
@@ -387,7 +387,7 @@
 		display: flex;
 		gap: var(--space-3);
 		margin: 6px 4px 0;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		line-height: 1.4;
 		color: var(--text-muted);
 	}

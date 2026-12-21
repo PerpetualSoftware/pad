@@ -102,7 +102,7 @@
 		white-space: nowrap;
 	}
 	.main :global(.presence-wrap) {
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	/* Drawn as Button secondary sm. */
@@ -111,7 +111,7 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-tertiary);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		font-weight: 600;
 		line-height: 1.5;
 		white-space: nowrap;
@@ -124,6 +124,6 @@
 		margin: 0;
 		padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 36px + var(--space-3));
 		color: var(--text-muted);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 	}
 </style>

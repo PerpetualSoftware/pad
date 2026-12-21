@@ -130,14 +130,14 @@
 <style>
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 	p { margin: 0; }
-	.hint { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+	.hint { color: var(--text-muted); font-size: calc(12px * var(--text-scale, 1)); overflow-wrap: anywhere; }
 	.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 	.field { min-width: 0; }
 	.field :global(.day-start) { margin-top: 6px; }
-	label, legend { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+	label, legend { display: block; margin-bottom: 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
 	.optional { font-weight: 400; color: var(--text-muted); }
 	fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-	.check { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: 14px; font-weight: 400; color: var(--text-primary); }
-	input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+	.check { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: calc(14px * var(--text-scale, 1)); font-weight: 400; color: var(--text-primary); }
+	input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
 	@media (max-width: 768px) { .two { grid-template-columns: 1fr; } input:not([type='checkbox']):not([type='radio']), select, .check { min-height: 44px; } }
 </style>

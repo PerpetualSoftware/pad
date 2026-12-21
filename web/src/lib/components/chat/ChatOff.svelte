@@ -52,7 +52,7 @@
 	p.status {
 		margin: 0;
 		min-height: 1.2em;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	p.status:empty {
@@ -60,6 +60,6 @@
 	}
 	.settings {
 		color: var(--text-secondary);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 	}
 </style>

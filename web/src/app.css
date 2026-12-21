@@ -75,6 +75,7 @@
 	--font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 	--font-content: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 	--font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+	--text-scale: 1;
 
 	--space-1: 4px;
 	--space-2: 8px;
@@ -98,6 +99,25 @@
 	--shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.3);
 	--modal-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 	--scrim: rgba(0, 0, 0, 0.5);
+}
+
+/* Base text is 14px on fine-pointer devices; phones read at 16px (16/14 of base).
+   The 1.35 cap keeps fixed-height bars fitting, and --system-text-factor comes
+   from lib/a11y/dynamicType.ts. */
+@media (pointer: coarse) {
+	:root {
+		--text-scale: clamp(1, var(--system-text-factor, 1), 1.35);
+	}
+}
+@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 480px) {
+	:root {
+		--text-scale: clamp(1, calc(var(--system-text-factor, 1) * 16 / 14), 1.35);
+	}
+}
+@media print {
+	:root {
+		--text-scale: 1;
+	}
 }
 
 * {
@@ -172,7 +192,7 @@ body:has(.auth-header) :is(.login-card, .register-card, .setup-card, .join-card,
 html, body {
 	height: 100%;
 	font-family: var(--font-ui);
-	font-size: 14px;
+	font-size: calc(14px * var(--text-scale, 1));
 	line-height: 1.5;
 	color: var(--text-primary);
 	background: var(--bg-primary);
@@ -258,7 +278,7 @@ input:focus, textarea:focus, select:focus {
 /* Prose styles for rendered markdown */
 .prose {
 	font-family: var(--font-content);
-	font-size: 15px;
+	font-size: calc(15px * var(--text-scale, 1));
 	line-height: 1.7;
 	color: var(--text-primary);
 	max-width: var(--content-max-width);
@@ -419,7 +439,7 @@ input:focus, textarea:focus, select:focus {
 	border: none;
 	background: transparent;
 	color: #fff;
-	font-size: 18px;
+	font-size: calc(18px * var(--text-scale, 1));
 	line-height: 1;
 	border-radius: 4px;
 	cursor: pointer;

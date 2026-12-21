@@ -11,7 +11,7 @@
 <style>
  .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-3); margin-bottom:var(--space-4); }
  .navigation { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; }
- h2 { font-size:16px; margin:0; }
- a { color:var(--text-secondary); font-size:12px; overflow-wrap:anywhere; }
+ h2 { font-size:calc(16px * var(--text-scale, 1)); margin:0; }
+ a { color:var(--text-secondary); font-size:calc(12px * var(--text-scale, 1)); overflow-wrap:anywhere; }
  @media (pointer:coarse) { .toolbar :global(button), a { min-height:44px; } }
 </style>

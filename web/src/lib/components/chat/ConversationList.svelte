@@ -127,12 +127,12 @@
 	.line :global(.presence-wrap) {
 		max-width: 100%;
 		flex-shrink: 0;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-secondary);
 	}
 	.preview {
 		color: var(--text-secondary);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -149,7 +149,7 @@
 		flex-direction: column;
 		align-items: flex-end;
 		gap: 4px;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-muted);
 		white-space: nowrap;
 	}

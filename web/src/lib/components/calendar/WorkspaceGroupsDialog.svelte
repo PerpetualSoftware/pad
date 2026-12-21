@@ -160,22 +160,22 @@
 <style>
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 	p { margin: 0; }
-	.intro { font-size: 13px; color: var(--text-secondary); }
+	.intro { font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
 	.list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 	.group { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 6px 12px; }
 	.group + .group, .check + .check { border-top: 1px solid var(--border-subtle); }
 	.names { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 	.name { font-weight: 600; }
-	.members { font-size: 12px; color: var(--text-muted); }
+	.members { font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); }
 	.icon { display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
 	.icon:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
 	.icon:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 	.icon:disabled { opacity: 0.5; cursor: default; }
 	.step { display: flex; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2)); }
-	h3 { margin: 0; font-size: 14px; font-weight: 700; }
-	.lab { display: block; margin-bottom: 6px; padding: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+	h3 { margin: 0; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; }
+	.lab { display: block; margin-bottom: 6px; padding: 0; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
 	.count { font-weight: 400; color: var(--text-muted); }
-	input[type='text'] { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+	input[type='text'] { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
 	fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 	/* The name is the row's label here, so it reads as text, not as the muted cue it is in a row's meta line. */
 	.check :global(.ws) { color: inherit; }

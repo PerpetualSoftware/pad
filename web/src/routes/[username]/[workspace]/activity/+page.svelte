@@ -764,7 +764,7 @@
 		border: none;
 		background: transparent;
 		color: var(--text-secondary);
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		font-weight: 600;
 		padding: 4px 12px;
 		border-radius: 6px;

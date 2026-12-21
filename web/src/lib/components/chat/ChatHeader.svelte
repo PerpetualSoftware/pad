@@ -115,7 +115,7 @@
 	.lead {
 		flex-shrink: 0;
 		padding-left: var(--space-2);
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 	}
 	.actions {
 		display: flex;
@@ -133,7 +133,7 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: 15px;
+		font-size: calc(15px * var(--text-scale, 1));
 		font-weight: 600;
 		line-height: 1.3;
 		color: var(--text-primary);
@@ -145,12 +145,12 @@
 		display: flex;
 		align-items: center;
 		min-width: 0;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		line-height: 1.3;
 		color: var(--text-secondary);
 	}
 	.sub :global(.presence-label) {
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 	}
 	@media (max-width: 768px) {
 		.chat-header {

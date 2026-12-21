@@ -168,8 +168,8 @@
  button { font:inherit; color:var(--text-primary); border:0; background:transparent; cursor:pointer; border-radius:var(--radius-sm); }
  button:hover { background:var(--bg-hover); }
  button:focus-visible { outline:2px solid var(--accent-primary); outline-offset:-2px; }
- .more { text-align:left; font-size:11.5px; font-weight:600; color:var(--text-secondary); padding:1px 4px; }
- .incomplete-day { color:var(--text-secondary); font-size:11px; margin:0; padding:0 4px; }
+ .more { text-align:left; font-size:calc(11.5px * var(--text-scale, 1)); font-weight:600; color:var(--text-secondary); padding:1px 4px; }
+ .incomplete-day { color:var(--text-secondary); font-size:calc(11px * var(--text-scale, 1)); margin:0; padding:0 4px; }
  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
  @media (pointer:coarse) { button, .calendar :global(.btn) { min-height:44px; min-width:44px; } }
  @media (max-width:768px) { .calendar { padding:var(--space-2); } }

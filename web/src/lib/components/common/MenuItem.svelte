@@ -140,7 +140,7 @@
 		background: none;
 		color: var(--text-primary);
 		font: inherit;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		text-align: left;
 		cursor: pointer;
 	}
@@ -180,7 +180,7 @@
 
 	.mi-hint {
 		color: var(--text-muted);
-		font-size: 11.5px;
+		font-size: calc(11.5px * var(--text-scale, 1));
 		flex: 0 0 auto;
 	}
 

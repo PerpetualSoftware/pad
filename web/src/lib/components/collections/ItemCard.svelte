@@ -775,11 +775,12 @@
 	}
 
 	/* Phone width (TASK-3311): each tag is a 44x44 touch target. It grows
-	   visibly to 44 wide and 28 tall (not bigger pills), and an
-	   invisible extender adds the last 16px, 8 above and 8 below. That fills the
-	   16px gap between wrapped rows and the card's 8px gap above the row (the
-	   status chip's extender grows UP, away from the tags), so no neighbouring
-	   control loses area to it. */
+	   visibly to 44 wide and 30 tall (not bigger pills), and an
+	   invisible extender adds the last 14px, 7 above and 7 below. That stays
+	   inside the 16px gap between wrapped rows and the card's 8px gap above the
+	   row (the status chip's extender grows UP, away from the tags), so no
+	   neighbouring control loses area to it. The spare pixel matters: hit
+	   testing rounds to whole pixels, so areas that only touch can overlap. */
 	@media (max-width: 768px) {
 		.card-tags {
 			row-gap: 16px;
@@ -788,7 +789,7 @@
 			position: relative;
 			justify-content: center;
 			min-width: 44px;
-			min-height: 28px;
+			min-height: 30px;
 		}
 		.card-tag::after {
 			content: '';

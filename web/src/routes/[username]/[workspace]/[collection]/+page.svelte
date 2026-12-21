@@ -5621,7 +5621,7 @@
 		background: none;
 		color: var(--text-primary);
 		font: inherit;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		text-align: left;
 		cursor: pointer;
 		min-width: 0;

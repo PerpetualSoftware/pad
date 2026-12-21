@@ -241,13 +241,13 @@
 		min-width: 0;
 		min-height: 24px;
 		margin-bottom: 2px;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		color: var(--text-muted);
 		white-space: nowrap;
 	}
 	.mine .meta { justify-content: flex-end; max-width: 100%; }
 	.author {
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		font-weight: 600;
 		color: var(--text-primary);
 	}
@@ -255,7 +255,7 @@
 		padding: 0 5px;
 		border: 1px solid var(--border);
 		border-radius: 4px;
-		font-size: 10px;
+		font-size: calc(10px * var(--text-scale, 1));
 		font-weight: 600;
 		letter-spacing: 0.04em;
 		line-height: 16px;
@@ -271,7 +271,7 @@
 	.payload {
 		min-width: 0;
 		max-width: 100%;
-		font-size: 14px;
+		font-size: calc(14px * var(--text-scale, 1));
 		line-height: 1.5;
 		overflow-wrap: anywhere;
 	}
@@ -289,7 +289,7 @@
 	/* TASK-4317: a small muted line under the own bubble. */
 	.receipt {
 		margin: 2px 2px 0;
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		line-height: 1.4;
 		color: var(--text-muted);
 		text-align: right;
@@ -299,7 +299,7 @@
 		overflow-wrap: anywhere;
 	}
 	.tombstone {
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		font-style: italic;
 		color: var(--text-muted);
 	}
@@ -317,7 +317,7 @@
 		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 		background: var(--bg-hover);
 		font: inherit;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 		line-height: 1.4;
 		color: var(--text-secondary);
 		text-align: left;

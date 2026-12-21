@@ -1118,6 +1118,8 @@
 		filter: drop-shadow(0 0 9px color-mix(in srgb, #fff 80%, transparent));
 		stroke-width: 3;
 	}
+	/* The node text keeps fixed sizes: the node box, the wrap length and the
+	   line step are fixed too, and the graph has its own zoom. */
 	.node-ref {
 		font-family: var(--font-mono, ui-monospace, monospace);
 		font-size: 11px;

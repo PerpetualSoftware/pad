@@ -51,19 +51,19 @@
 
 	.btn.md {
 		padding: 6px 14px;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 	}
 
 	.btn.sm {
 		padding: 3px 10px;
-		font-size: 12px;
+		font-size: calc(12px * var(--text-scale, 1));
 	}
 
 	@media (max-width: 768px), (pointer: coarse) {
 		.btn.touch {
 			min-height: 44px;
 			min-width: 44px;
-			font-size: 14px;
+			font-size: calc(14px * var(--text-scale, 1));
 		}
 	}
 

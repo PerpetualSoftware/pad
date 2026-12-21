@@ -34,7 +34,8 @@ test('text entry respects the touch floor and preserves the title size', async (
 		}
 		await page.locator('button.title').first().click();
 		const title = page.locator('textarea.title-input');
-		expect(await fontSize(title)).toBeCloseTo(22.4);
+		// 1.6em of the page text: 14px on desktop, 16px on a phone.
+		expect(await fontSize(title)).toBeCloseTo(mobile ? 25.6 : 22.4);
 		await title.blur();
 		if (mobile) {
 			const overflow = await page.locator('.fields-panel .field-row').evaluateAll(rows =>

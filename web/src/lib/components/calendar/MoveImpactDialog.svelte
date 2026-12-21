@@ -108,21 +108,21 @@
 
 <style>
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-	p { margin: 6px 0 0; font-size: 13px; }
-	.callout { overflow-wrap: anywhere; min-width: 0; display: flex; gap: var(--space-3); padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-red) 10%, transparent); font-size: 13px; }
+	p { margin: 6px 0 0; font-size: calc(13px * var(--text-scale, 1)); }
+	.callout { overflow-wrap: anywhere; min-width: 0; display: flex; gap: var(--space-3); padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-red) 10%, transparent); font-size: calc(13px * var(--text-scale, 1)); }
 	.callout svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent-red); }
-	h3, .lab { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+	h3, .lab { display: block; margin: 0 0 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
 	.list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 	.change { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding: 10px 12px; overflow-wrap: anywhere; }
 	.change + .change { border-top: 1px solid var(--border-subtle); }
 	.t { font-weight: 600; }
-	.r { font-size: 12px; color: var(--text-muted); }
-	.mv { font-size: 12.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+	.r { font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); }
+	.mv { font-size: calc(12.5px * var(--text-scale, 1)); color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
 	.mv b { color: var(--text-primary); }
-	.outside { grid-column: 2; justify-self: end; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent-red) 14%, transparent); color: var(--accent-red); font-size: 11.5px; font-weight: 600; }
-	textarea { display: block; box-sizing: border-box; width: 100%; min-height: 72px; padding: 6px 10px; font: inherit; font-size: 14px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); resize: vertical; }
+	.outside { grid-column: 2; justify-self: end; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent-red) 14%, transparent); color: var(--accent-red); font-size: calc(11.5px * var(--text-scale, 1)); font-weight: 600; }
+	textarea { display: block; box-sizing: border-box; width: 100%; min-height: 72px; padding: 6px 10px; font: inherit; font-size: calc(14px * var(--text-scale, 1)); color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); resize: vertical; }
 	[aria-invalid="true"] { border-color: var(--accent-red); }
-	.accept { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+	.accept { display: flex; align-items: center; gap: 10px; font-size: calc(14px * var(--text-scale, 1)); }
 	@media (pointer: coarse) { .accept { min-height: 44px; } }
 	@media (max-width: 768px) { .change { grid-template-columns: minmax(0, 1fr); } .mv { text-align: left; } .outside { grid-column: 1; justify-self: start; } }
 </style>

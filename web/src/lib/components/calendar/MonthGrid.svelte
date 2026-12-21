@@ -100,7 +100,7 @@
 </div>
 <style>
  .week, .weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
- .weekdays { color:var(--text-muted); font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; border-bottom:1px solid var(--border); }
+ .weekdays { color:var(--text-muted); font-size:calc(11px * var(--text-scale, 1)); font-weight:600; letter-spacing:.04em; text-transform:uppercase; border-bottom:1px solid var(--border); }
  .weekdays div { padding:6px 10px; }
  .month-grid { border:1px solid var(--card-border); border-radius:var(--radius-lg); overflow:hidden; background:var(--card-bg); }
  /* Six week rows and the header fit a 900px tall window. */
@@ -114,16 +114,16 @@
  button:focus-visible { outline:2px solid var(--accent-primary); outline-offset:-2px; }
  .head { display:flex; align-items:center; justify-content:space-between; gap:var(--space-1); margin-bottom:2px; }
  .date { padding:0; border-radius:50%; }
- .date b { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+ .date b { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; font-size:calc(12px * var(--text-scale, 1)); font-weight:600; font-variant-numeric:tabular-nums; }
  .today .date b { background:var(--accent-primary-strong); color:var(--text-on-accent); }
- .count { font-size:10.5px; color:var(--text-muted); white-space:nowrap; }
+ .count { font-size:calc(10.5px * var(--text-scale, 1)); color:var(--text-muted); white-space:nowrap; }
  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
  .day-list { list-style:none; padding:0; margin:0; }
  .day-list li { padding:var(--space-2) 0; }
- .day-list .empty-run { padding:6px 4px; color:var(--text-muted); font-size:13px; }
+ .day-list .empty-run { padding:6px 4px; color:var(--text-muted); font-size:calc(13px * var(--text-scale, 1)); }
  h3 { margin:0; }
- .day-header { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); padding:0 4px; text-align:left; font-size:15px; font-weight:700; }
- .day-header span { margin-left:auto; color:var(--text-secondary); font-size:12px; font-weight:normal; }
- .badge { font-style:normal; font-size:11px; font-weight:700; color:var(--text-on-accent); background:var(--accent-primary-strong); border-radius:99px; padding:0 8px; }
+ .day-header { width:100%; min-height:44px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); padding:0 4px; text-align:left; font-size:calc(15px * var(--text-scale, 1)); font-weight:700; }
+ .day-header span { margin-left:auto; color:var(--text-secondary); font-size:calc(12px * var(--text-scale, 1)); font-weight:normal; }
+ .badge { font-style:normal; font-size:calc(11px * var(--text-scale, 1)); font-weight:700; color:var(--text-on-accent); background:var(--accent-primary-strong); border-radius:99px; padding:0 8px; }
  @media (pointer:coarse) { button { min-height:44px; min-width:44px; } }
 </style>

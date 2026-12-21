@@ -239,20 +239,20 @@
 <style>
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 	p { margin: 0; }
-	.hint { color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
-	.review { display: flex; flex-direction: column; gap: var(--space-2); font-size: 14px; overflow-wrap: anywhere; }
+	.hint { color: var(--text-muted); font-size: calc(12px * var(--text-scale, 1)); overflow-wrap: anywhere; }
+	.review { display: flex; flex-direction: column; gap: var(--space-2); font-size: calc(14px * var(--text-scale, 1)); overflow-wrap: anywhere; }
 	.row { display: grid; grid-template-columns: 110px minmax(0, 1fr); column-gap: var(--space-3); align-items: baseline; }
-	.k { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+	.k { color: var(--text-secondary); font-weight: 600; font-size: calc(12px * var(--text-scale, 1)); }
 	/* Amber left rule + tint, primary text: bare light-theme amber is 3.19:1 on white, below AA for body text. */
 	.warn { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--accent-amber); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-amber) 12%, transparent); color: var(--text-primary); }
 	.two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 	.field { min-width: 0; }
 	.field :global(.day-start) { margin-top: 6px; }
-	label, legend { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+	label, legend { display: block; margin-bottom: 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
 	.optional { font-weight: 400; color: var(--text-muted); }
 	fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-	.check { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: 14px; font-weight: 400; color: var(--text-primary); }
-	input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+	.check { display: flex; align-items: center; gap: var(--space-2); min-height: 36px; font-size: calc(14px * var(--text-scale, 1)); font-weight: 400; color: var(--text-primary); }
+	input:not([type='checkbox']):not([type='radio']), select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
 	input:not([type='checkbox']):not([type='radio']):disabled, select:disabled { color: var(--text-muted); background: var(--disabled-bg, var(--bg-tertiary)); border-color: var(--disabled-border, var(--border-subtle)); cursor: not-allowed; opacity: 1; -webkit-text-fill-color: var(--text-muted); }
 	fieldset:disabled .check, .check:has(input:disabled) { color: var(--text-muted); cursor: not-allowed; }
 	/* Light theme: tertiary is barely off the enabled fill, so disabled fields take the active tone. */

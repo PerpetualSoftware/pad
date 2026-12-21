@@ -105,7 +105,7 @@
 		background: transparent;
 		color: var(--text-secondary);
 		font-family: inherit;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		font-weight: 600;
 		line-height: 1.5;
 		white-space: nowrap;
@@ -143,7 +143,7 @@
 	}
 
 	.count {
-		font-size: 11px;
+		font-size: calc(11px * var(--text-scale, 1));
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums;
 	}

@@ -195,14 +195,14 @@
 <style>
  form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
  p { margin: 0; }
- .quiet, .hint, .by { color: var(--text-muted); font-size: 12px; }
+ .quiet, .hint, .by { color: var(--text-muted); font-size: calc(12px * var(--text-scale, 1)); }
  .hint { margin-top: 6px; overflow-wrap: anywhere; }
  .current { display: flex; align-items: center; gap: var(--space-3); padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
  .current svg { flex: 0 0 auto; color: var(--text-secondary); }
  .value { font-weight: 700; }
- .callout { display: flex; gap: var(--space-3); padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-red) 10%, transparent); font-size: 13px; }
+ .callout { display: flex; gap: var(--space-3); padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-red) 10%, transparent); font-size: calc(13px * var(--text-scale, 1)); }
  .callout svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent-red); }
- .children { font-size: 13px; color: var(--text-secondary); }
+ .children { font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
  .children { display: flex; flex-direction: column; gap: var(--space-2); }
  .children ul { margin: 0; padding-left: var(--space-5); }
  .children li + li { margin-top: var(--space-1); }
@@ -214,9 +214,9 @@
  .inline input { flex: 1 1 12rem; min-width: 0; }
  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
  .field { min-width: 0; }
- label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+ label { display: block; margin-bottom: 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
  .optional { font-weight: 400; color: var(--text-muted); }
- input, textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+ input, textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
  textarea { display: block; min-height: 72px; resize: vertical; }
  @media (max-width: 768px) { .two { grid-template-columns: 1fr; } input { min-height: 44px; } }
 </style>

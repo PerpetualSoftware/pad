@@ -160,3 +160,48 @@ describe('viewport.dragDisabled (BUG-3158)', () => {
 		expect(viewport.dragDisabled).toBe(true);
 	});
 });
+
+describe('viewport.isPhone', () => {
+	const WIDE = '(max-width: 768px)';
+	const COARSE = '(pointer: coarse)';
+	const PHONE = '(pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 480px)';
+
+	it('exports the canonical phone media query', async () => {
+		installPerQuery({});
+		const { PHONE_MEDIA_QUERY } = await import('./breakpoint.svelte');
+		expect(PHONE_MEDIA_QUERY).toBe(PHONE);
+	});
+
+	it('is true when the phone query matches on init', async () => {
+		installPerQuery({ [WIDE]: true, [COARSE]: true, [PHONE]: true });
+		const { viewport } = await import('./breakpoint.svelte');
+		expect(viewport.isPhone).toBe(true);
+	});
+
+	it('is false on a coarse tablet or a narrow fine-pointer window', async () => {
+		installPerQuery({ [WIDE]: false, [COARSE]: true, [PHONE]: false });
+		let mod = await import('./breakpoint.svelte');
+		expect(mod.viewport.isCoarsePointer).toBe(true);
+		expect(mod.viewport.isPhone).toBe(false);
+
+		vi.resetModules();
+		installPerQuery({ [WIDE]: true, [COARSE]: false, [PHONE]: false });
+		mod = await import('./breakpoint.svelte');
+		expect(mod.viewport.isMobile).toBe(true);
+		expect(mod.viewport.isPhone).toBe(false);
+	});
+
+	it('tracks change events on the phone query independently of isMobile', async () => {
+		const ctl = installPerQuery({ [WIDE]: false, [COARSE]: true, [PHONE]: false });
+		const { viewport } = await import('./breakpoint.svelte');
+		expect(viewport.isPhone).toBe(false);
+		expect(viewport.isMobile).toBe(false);
+
+		ctl.fire(PHONE, true);
+		expect(viewport.isPhone).toBe(true);
+		expect(viewport.isMobile).toBe(false);
+
+		ctl.fire(PHONE, false);
+		expect(viewport.isPhone).toBe(false);
+	});
+});

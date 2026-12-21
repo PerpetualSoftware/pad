@@ -59,4 +59,18 @@ describe('ChatSlot toggle (BUG-4386)', () => {
 		expect(slot().getAttribute('aria-expanded')).toBe('true');
 		expect(slot().classList.contains('active')).toBe(true);
 	});
+
+	it('renders an aria-hidden SVG glyph with no emoji and keeps its accessible name', async () => {
+		render(ChatSlot);
+		await tick();
+		const btn = slot();
+		expect(btn.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+		const svg = btn.querySelector('svg');
+		expect(svg).not.toBeNull();
+		expect(svg!.getAttribute('aria-hidden')).toBe('true');
+		expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
+		expect(svg!.getAttribute('fill')).toBe('none');
+		expect(svg!.getAttribute('stroke')).toBe('currentColor');
+		expect(btn.getAttribute('aria-label')).toBe('Chat');
+	});
 });

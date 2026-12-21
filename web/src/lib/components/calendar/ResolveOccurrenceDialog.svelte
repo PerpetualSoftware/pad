@@ -81,18 +81,18 @@
 	form { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 	p { margin: 0; }
 	.field { min-width: 0; }
-	label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+	label { display: block; margin-bottom: 6px; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
 	.optional { font-weight: 400; color: var(--text-muted); }
-	.hint { margin-top: 6px; font-size: 12px; color: var(--text-muted); overflow-wrap: anywhere; }
-	.note { font-size: 13px; color: var(--text-secondary); }
-	input, textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: 14px; }
+	.hint { margin-top: 6px; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
+	.note { font-size: calc(13px * var(--text-scale, 1)); color: var(--text-secondary); }
+	input, textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 10px; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; font-size: calc(14px * var(--text-scale, 1)); }
 	textarea { display: block; min-height: 72px; resize: vertical; }
 	[aria-invalid="true"] { border-color: var(--accent-red); }
 	fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-	legend { margin-bottom: 6px; padding: 0; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-	.choice { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font-size: 14px; font-weight: 400; color: var(--text-primary); cursor: pointer; }
+	legend { margin-bottom: 6px; padding: 0; font-size: calc(12px * var(--text-scale, 1)); font-weight: 600; color: var(--text-secondary); }
+	.choice { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; font-size: calc(14px * var(--text-scale, 1)); font-weight: 400; color: var(--text-primary); cursor: pointer; }
 	.choice input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent-primary); }
 	fieldset:disabled .choice { color: var(--text-muted); cursor: default; }
-	.field-error { margin-top: 6px; font-size: 12px; color: var(--accent-red); }
+	.field-error { margin-top: 6px; font-size: calc(12px * var(--text-scale, 1)); color: var(--accent-red); }
 	@media (max-width: 768px) { input { min-height: 44px; } .choice { min-height: 44px; } }
 </style>

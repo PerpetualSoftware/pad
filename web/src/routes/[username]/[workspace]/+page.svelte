@@ -1150,7 +1150,7 @@
 		display: inline-flex;
 		align-items: center;
 		padding: 6px 14px;
-		font-size: 13px;
+		font-size: calc(13px * var(--text-scale, 1));
 		line-height: 1.5;
 		border-radius: var(--radius);
 		background: var(--accent-primary-strong, var(--accent-primary));

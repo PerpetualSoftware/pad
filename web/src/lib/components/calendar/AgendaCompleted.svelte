@@ -38,7 +38,7 @@
 <style>
 	ul { list-style: none; margin: 0; padding: 0; }
 	ul > :global(*) { border-top: 1px solid var(--border-subtle); }
-	button { display: flex; align-items: center; gap: var(--space-1); width: 100%; padding: 7px var(--space-4); border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+	button { display: flex; align-items: center; gap: var(--space-1); width: 100%; padding: 7px var(--space-4); border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: calc(12px * var(--text-scale, 1)); text-align: left; cursor: pointer; }
 	button:hover { background: var(--bg-hover); }
 	button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
 	svg { transition: transform 0.12s; }
