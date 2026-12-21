@@ -28,15 +28,18 @@ func newNextHintFixture(t *testing.T) *nextHintFixture {
 	srv := testServer(t)
 	owner := mustUser(t, srv, "next-owner@example.com", "nextowner", "")
 	ws := mustWorkspace(t, srv, "NextWS", owner.ID)
-	tasks, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Prefix: "TASK"})
+	// Schema-less collections default to reference (tracks_work false); these
+	// three hold work, like a real Tasks collection.
+	work := true
+	tasks, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Prefix: "TASK", TracksWork: &work})
 	if err != nil {
 		t.Fatalf("CreateCollection(tasks): %v", err)
 	}
-	secret, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Secret", Prefix: "SEC"})
+	secret, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Secret", Prefix: "SEC", TracksWork: &work})
 	if err != nil {
 		t.Fatalf("CreateCollection(secret): %v", err)
 	}
-	plans, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Plans", Prefix: "PLAN"})
+	plans, err := srv.store.CreateCollection(ws.ID, models.CollectionCreate{Name: "Plans", Prefix: "PLAN", TracksWork: &work})
 	if err != nil {
 		t.Fatalf("CreateCollection(plans): %v", err)
 	}
@@ -539,6 +542,33 @@ func TestNext_FaultInjectedSameStatusAndBody(t *testing.T) {
 		var check any
 		if err := json.Unmarshal(faulted.Body.Bytes(), &check); err != nil {
 			t.Fatalf("%s faulted body invalid JSON: %v", path, err)
+		}
+	}
+}
+
+// Reference collections (tracks_work false) hold no work, so their rows never
+// count as unassigned, blocked or in an active status on a list hint.
+func TestListNext_ReferenceRowsNotCounted(t *testing.T) {
+	f := newNextHintFixture(t)
+	docs, err := f.srv.store.CreateCollection(f.ws.ID, models.CollectionCreate{Name: "Docs", Prefix: "DOC", Settings: `{"tracks_work":false}`})
+	if err != nil {
+		t.Fatalf("CreateCollection(docs): %v", err)
+	}
+	f.createItem(f.tasks.ID, "Unassigned task", `{"status":"open"}`, nil)
+	f.createItem(docs.ID, "Doc 1", `{"status":"open"}`, nil)
+	f.createItem(docs.ID, "Doc 2", `{"status":"open"}`, nil)
+
+	rec := f.doGET(f.mustPAT(f.owner.ID), "/api/v1/workspaces/"+f.ws.Slug+"/items?non_terminal=true", map[string]string{"X-Pad-Hints": "next"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	ns := decodeNextHeader(t, rec)
+	if ns == nil {
+		t.Fatal("expected next steps, got none")
+	}
+	for _, s := range ns.Next {
+		if s.Action == hints.ActionAssign && s.Count != 1 {
+			t.Fatalf("assign count = %d, want 1 (reference rows are not work)", s.Count)
 		}
 	}
 }

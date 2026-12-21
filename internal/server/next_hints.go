@@ -163,7 +163,10 @@ func (s *Server) computeListNextSteps(
 	)
 	for i := range items {
 		item := &items[i]
-		if item.DeletedAt != nil || isItemDone(item.Fields, item.CollectionID, ctxMap) {
+		// Reference rows (tracks_work false) are not work: they never count as
+		// blocked, unassigned or in an active status.
+		if item.DeletedAt != nil || isReferenceCollection(item.CollectionID, ctxMap) ||
+			isItemDone(item.Fields, item.CollectionID, ctxMap) {
 			continue
 		}
 		if _, blocked := blockers[item.ID]; blocked {
