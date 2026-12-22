@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
 	import { RECENT_ACTIVITY_CAP, dashboardCaps, orderAttention, pinnedFirst, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
@@ -730,7 +731,7 @@
 			{#if !captureInBottomBar}
 				<div class="dash-header-actions">
 					{#if firstCollection}
-						<Button variant="secondary" onclick={() => uiStore.requestQuickAdd(firstCollection.slug)}>{firstCollection.icon} New {firstCollection.name.replace(/s$/, '')}</Button>
+						<Button variant="secondary" onclick={() => uiStore.requestQuickAdd(firstCollection.slug)}>{firstCollection.icon} New {singularCollectionName(firstCollection.name)}</Button>
 					{/if}
 					{#if hasTasksCollection}
 						<Button variant="primary" onclick={() => uiStore.requestQuickAdd('tasks')}>+ New Task</Button>

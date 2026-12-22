@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import type { Snippet } from 'svelte';
 	import { ownValue } from '$lib/utils/ownValue';
 	import type { Collection } from '$lib/types';
@@ -46,14 +47,7 @@
 			: (genericMessage ?? '')
 	);
 
-	let singularName = $derived.by(() => {
-		if (!collection) return '';
-		const name = collection.name;
-		if (name.endsWith('s') && name.length > 1) {
-			return name.slice(0, -1).toLowerCase();
-		}
-		return name.toLowerCase();
-	});
+	let singularName = $derived(collection ? singularCollectionName(collection.name).toLowerCase() : '');
 
 	let agentPrompt = $derived(`/pad create a ${singularName} for...`);
 

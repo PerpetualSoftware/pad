@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
@@ -766,8 +767,8 @@
 								<button
 									type="button"
 									class="nav-quick-add"
-									title="New {collection.name.replace(/s$/, '')}"
-									aria-label="New {collection.name.replace(/s$/, '')}"
+									title="New {singularCollectionName(collection.name)}"
+									aria-label="New {singularCollectionName(collection.name)}"
 									onclick={(e) => { e.stopPropagation(); e.preventDefault(); startQuickAdd(collection); }}
 								>+</button>
 							{/if}
@@ -820,7 +821,7 @@
 					class="new-item-btn"
 					onclick={() => startQuickAdd(activeColl)}
 				>
-					+ New {activeColl.name ? activeColl.name.replace(/s$/, '') : 'Item'}
+					+ New {activeColl.name ? singularCollectionName(activeColl.name) : 'Item'}
 				</button>
 			</div>
 			{/if}
@@ -956,7 +957,7 @@
 					disabled={!canSwitchCollection || quickAddSubmitting}
 				>
 					<span class="quick-add-icon">{quickAddCollection.icon}</span>
-					<span class="quick-add-label">New {quickAddCollection.name.replace(/s$/, '')}</span>
+					<span class="quick-add-label">New {singularCollectionName(quickAddCollection.name)}</span>
 					{#if canSwitchCollection}
 						<span class="quick-add-caret" aria-hidden="true">▾</span>
 					{/if}
@@ -981,7 +982,7 @@
 								onmouseenter={() => { pickerHighlight = i; }}
 							>
 								<span class="quick-add-picker-icon">{coll.icon}</span>
-								<span class="quick-add-picker-name">New {coll.name.replace(/s$/, '')}</span>
+								<span class="quick-add-picker-name">New {singularCollectionName(coll.name)}</span>
 							</button>
 						{/each}
 					</div>

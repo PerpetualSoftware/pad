@@ -8,6 +8,7 @@
 	capture into the current workspace for editable regular collections.
 -->
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -92,7 +93,7 @@
 			<div class="ws-label">Collections</div>
 			<div class="ws-collections">
 				{#each regularCollections as coll (coll.id)}
-					{@const singular = coll.name.replace(/s$/, '')}
+					{@const singular = singularCollectionName(coll.name)}
 					<div class="coll-row">
 						<button
 							class="coll"

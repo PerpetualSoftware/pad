@@ -3,6 +3,7 @@ import { resolutionLabel } from '$lib/calendar/undo';
 import { parseFieldChanges, type FieldChange } from '$lib/utils/activityChanges';
 import { agentNameOf } from '$lib/utils/agentActor';
 import { HISTORY_KINDS } from './feed';
+import { singularCollectionName } from '$lib/collections/singularName';
 
 /**
  * The History tab's unit is an EVENT, not a row (PLAN-2348 checkpoint 2): one
@@ -434,13 +435,10 @@ export function dayLabel(at: string, now: Date = new Date()): string {
 
 /**
  * The item's kind for "created this task", from its collection's name.
- * English plural rules only as far as the default and template collections
- * need them; anything unusual reads as "item" rather than a wrong word.
+ * Anything but plain Latin words reads as "item" rather than a wrong word.
  */
 export function itemNoun(collectionName: string | undefined | null): string {
 	const n = (collectionName ?? '').trim().toLowerCase();
 	if (!/^[a-z][a-z ]*$/.test(n)) return 'item';
-	if (n.endsWith('ies')) return n.slice(0, -3) + 'y';
-	if (n.endsWith('ss') || n.endsWith('us') || !n.endsWith('s')) return n;
-	return n.slice(0, -1);
+	return singularCollectionName(n);
 }

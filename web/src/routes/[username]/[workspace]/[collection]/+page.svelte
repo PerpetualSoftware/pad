@@ -3,6 +3,7 @@
  import CalendarFieldPicker from '$lib/components/calendar/CalendarFieldPicker.svelte';
  import { calendarFilters, type CalendarConfig } from '$lib/calendar/monthGrid';
  import { loadCalendarConfig, storeCalendarConfig } from '$lib/collections/viewPersistence';
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { isRelationType } from '$lib/items/relationFieldTypes';
 	import { ownValue } from '$lib/utils/ownValue';
@@ -2117,13 +2118,7 @@
 	}
 
 	function singularName(): string {
-		if (!collection) return 'item';
-		const name = collection.name;
-		// Simple singular: remove trailing 's' if present
-		if (name.endsWith('s') && name.length > 1) {
-			return name.slice(0, -1);
-		}
-		return name;
+		return collection ? singularCollectionName(collection.name) : 'item';
 	}
 
 	function handleFilterChange(filters: Record<string, string>) {
