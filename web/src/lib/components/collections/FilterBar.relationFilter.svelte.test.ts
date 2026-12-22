@@ -38,10 +38,11 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		findByIdOrSlug: (_ws: string, id: string) => ROWS[id] ?? null,
 		getByCollection,
 		bootstrapStateFor: () => 'ready',
+		pendingResyncFor: () => false,
 	},
 }));
 vi.mock('$lib/stores/collections.svelte', () => ({
-	collectionStore: { collections: [{ slug: 'colors' }, { slug: 'cars' }] },
+	collectionStore: { collections: [{ slug: 'colors', name: 'Paint Colors' }, { slug: 'cars', name: 'Cars' }] },
 }));
 
 import FilterBar from './FilterBar.svelte';
@@ -154,6 +155,16 @@ describe('FilterBar relation filter', () => {
 		expect(picker).not.toBeNull();
 		expect(picker?.getAttribute('aria-label')).toBe('Filter by Colour');
 		expect(getByCollection).toHaveBeenCalledWith('ws', 'colors');
+	});
+
+	it('names an empty target collection by its display name', async () => {
+		getByCollection.mockReturnValue([]);
+		const screen = renderBar();
+		await fireEvent.click(trigger(screen)!);
+		await tick();
+
+		const status = screen.container.querySelector('.relation-filter-picker [role="status"]');
+		expect(status?.textContent?.trim()).toBe('No items to pick in Paint Colors yet.');
 	});
 
 	it('sets the filter to the picked item\'s ID', async () => {

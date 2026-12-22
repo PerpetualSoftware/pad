@@ -276,6 +276,7 @@
 					<ItemPicker
 						{wsSlug}
 						collection={rf.collection}
+						createLabel={collectionStore.collections.find((c) => c.slug === rf.collection)?.name}
 						source="index"
 						autofocus
 						label="Filter by {rf.label ?? rf.key}"

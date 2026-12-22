@@ -181,4 +181,31 @@ describe('ItemPicker upward identity hand-off (BUG-3105)', () => {
 		expect(seen[0]()).toBe(false);
 		expect(seen[1]()).toBe(true);
 	});
+
+	it('a search failure from the previous identity is not reported to the next one', async () => {
+		vi.useFakeTimers();
+		try {
+			localIndexMock.bootstrapStateFor.mockReturnValue('cold');
+			const failures: Array<(e: Error) => void> = [];
+			searchApi.mockImplementation(() => new Promise((_res, rej) => failures.push(rej)));
+			render(ItemPicker, { props: { ...baseProps } });
+
+			// CONTROL: with the identity unchanged the same failure is reported.
+			await type('Purple');
+			await vi.advanceTimersByTimeAsync(250);
+			failures[0](new Error('network'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(document.body.textContent).toContain('Search failed.');
+
+			await type('Crimson');
+			await vi.advanceTimersByTimeAsync(250);
+			auth.moveIdentity();
+			failures[1](new Error('network'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(document.body.textContent).not.toContain('Search failed.');
+			expect(document.body.textContent).not.toContain('No results');
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

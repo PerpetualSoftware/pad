@@ -1153,10 +1153,8 @@ describe('ItemPicker — inline create (PLAN-2857 U8)', () => {
 	});
 
 	it('offers nothing to create when the cold search FAILED', async () => {
-		// A failed search and an empty one leave identical
-		// state — no rows, not loading — and the result list is right to render
-		// both as "No results". The create row is not: an empty answer says no
-		// such item exists, a failed one says nothing at all, and offering to
+		// An empty answer says no such item exists; a failed one says nothing
+		// at all, so it reads "Search failed." and never "No results". Offering to
 		// create on no evidence is how the duplicate gets minted. Same rule the
 		// permission gate follows: no answer must not read as permission.
 		setBootstrapState('cold');
@@ -1166,7 +1164,7 @@ describe('ItemPicker — inline create (PLAN-2857 U8)', () => {
 		await tick();
 
 		await type('Purple');
-		await vi.waitFor(() => expect(document.body.textContent).toContain('No results'));
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Search failed.'));
 		expect(createRow()).toBeNull();
 
 		// And it must not latch: the next query gets a fresh verdict.
@@ -1188,7 +1186,7 @@ describe('ItemPicker — inline create (PLAN-2857 U8)', () => {
 		await tick();
 
 		await type('Purple');
-		await vi.waitFor(() => expect(document.body.textContent).toContain('No results'));
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Search failed.'));
 		expect(createRow()).toBeNull();
 
 		setBootstrapState('ready');
@@ -1359,5 +1357,305 @@ describe('ItemPicker — inline create (PLAN-2857 U8)', () => {
 
 		release();
 		await tick();
+	});
+});
+
+describe('ItemPicker — why there is nothing to choose', () => {
+	const EMPTY = 'No items to pick in Colors yet.';
+	const ALL_PICKED = 'Every item in Colors is already picked.';
+	const FAILED = 'Search failed.';
+	const named = { ...baseProps, createLabel: 'Colors' };
+
+	function status(): HTMLElement {
+		const all = document.querySelectorAll<HTMLElement>('[role="status"]');
+		expect(all).toHaveLength(1);
+		return all[0];
+	}
+	const message = () => (status().textContent ?? '').replace(/\s+/g, ' ').trim();
+	const retry = () =>
+		Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+			(b) => b.textContent?.trim() === 'Try again',
+		);
+	/** Let the debounce elapse and the response land. */
+	async function settle() {
+		await vi.advanceTimersByTimeAsync(250);
+		await tick();
+	}
+	const coldRow = (title: string) =>
+		page([{ item: { id: 'id-7', title, item_number: 7, collection_prefix: 'COLO' } }]);
+
+	/** A cold picker whose search for "red" has just failed. */
+	async function failedPicker(props: Record<string, unknown> = {}) {
+		vi.useFakeTimers();
+		setBootstrapState('cold');
+		searchApi.mockRejectedValueOnce(new Error('network'));
+		const view = render(ItemPicker, { props: { ...named, ...props } });
+		await type('red');
+		await settle();
+		expect(message()).toBe(FAILED);
+		return view;
+	}
+
+	it('says it is searching while a cold search is in flight', async () => {
+		vi.useFakeTimers();
+		setBootstrapState('cold');
+		searchApi.mockReturnValue(new Promise(() => {}));
+		render(ItemPicker, { props: { ...named } });
+		await type('red');
+		expect(message()).toBe('Searching...');
+		await settle();
+		expect(message()).toBe('Searching...');
+		expect(retry()).toBeUndefined();
+	});
+
+	it('says the search failed, never "No results", and offers a real button', async () => {
+		await failedPicker();
+		expect(document.body.textContent).not.toContain('No results');
+		expect(retry()?.type).toBe('button');
+		expect(retry()?.tabIndex).toBe(0);
+		// The action is not part of the announced message.
+		expect(status().contains(retry()!)).toBe(false);
+		expect(input().getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('Try again repeats the same query, returns focus to the input and shows the answer', async () => {
+		await failedPicker();
+		searchApi.mockResolvedValue(coldRow('Dark red'));
+		retry()!.focus();
+		retry()!.click();
+		await tick();
+		expect(document.activeElement).toBe(input());
+		expect(message()).toBe('Searching...');
+		expect(retry()).toBeUndefined();
+
+		await settle();
+		expect(searchApi.mock.calls.map((c) => c[0])).toEqual(['red', 'red']);
+		expect(options()).toHaveLength(1);
+		expect(message()).toBe('');
+	});
+
+	it('Try again can fail again, and an empty answer after it reads "No results"', async () => {
+		await failedPicker();
+		searchApi.mockRejectedValueOnce(new Error('network'));
+		retry()!.click();
+		await settle();
+		expect(message()).toBe(FAILED);
+
+		searchApi.mockResolvedValue(emptyPage());
+		retry()!.click();
+		await settle();
+		expect(message()).toBe('No results');
+		expect(retry()).toBeUndefined();
+	});
+
+	it('editing the query clears the failure at once', async () => {
+		await failedPicker();
+		searchApi.mockResolvedValue(emptyPage());
+		await type('blue');
+		expect(message()).toBe('Searching...');
+		await settle();
+		expect(message()).toBe('No results');
+
+		searchApi.mockRejectedValueOnce(new Error('network'));
+		await type('green');
+		await settle();
+		expect(message()).toBe(FAILED);
+		await type('');
+		expect(message()).toBe('');
+		expect(retry()).toBeUndefined();
+	});
+
+	it('ignores the failure of a superseded search', async () => {
+		vi.useFakeTimers();
+		setBootstrapState('cold');
+		let failFirst!: (e: Error) => void;
+		searchApi
+			.mockReturnValueOnce(new Promise((_res, rej) => (failFirst = rej)))
+			.mockResolvedValue(emptyPage());
+		render(ItemPicker, { props: { ...named } });
+		await type('aa');
+		await settle();
+		await type('bb');
+		await settle();
+		expect(message()).toBe('No results');
+
+		failFirst(new Error('late'));
+		await settle();
+		expect(message()).toBe('No results');
+	});
+
+	it('a state reset clears the failure and claims nothing in its place', async () => {
+		await failedPicker();
+		bumpEpoch();
+		await tick();
+		expect(message()).toBe('');
+		expect(retry()).toBeUndefined();
+	});
+
+	it('hydration replaces the failure with the local answer', async () => {
+		loadIndex(makeRows(3));
+		localSearchMock.search.mockReturnValue([{ id: 'id-2', score: 1 }]);
+		await failedPicker();
+		setBootstrapState('ready');
+		await tick();
+		expect(options()).toHaveLength(1);
+		expect(message()).toBe('');
+	});
+
+	it('a scope change clears the failure and asks again', async () => {
+		vi.useFakeTimers();
+		searchApi.mockRejectedValueOnce(new Error('network')).mockResolvedValue(emptyPage());
+		const probe = render(ItemPickerProbe, {
+			props: { wsSlug: 'ws', collection: 'colors', source: 'server' as const },
+		});
+		await type('red');
+		await settle();
+		expect(message()).toBe(FAILED);
+
+		probe.component.setCollection('sizes');
+		await tick();
+		expect(message()).toBe('Searching...');
+		await settle();
+		expect(message()).toBe('No results');
+	});
+
+	it('unscoped and server-backed: silent when empty, reports a failure, keeps it across a delta', async () => {
+		vi.useFakeTimers();
+		loadIndex([]);
+		searchApi.mockRejectedValue(new Error('network'));
+		render(ItemPicker, { props: { wsSlug: 'ws', source: 'server', onselect: () => {} } });
+		await tick();
+		expect(message()).toBe('');
+
+		await type('red');
+		await settle();
+		expect(message()).toBe(FAILED);
+		expect(retry()).toBeDefined();
+
+		// An index delta neither answers nor repeats a server query.
+		bumpEpoch();
+		await settle();
+		expect(message()).toBe(FAILED);
+		expect(searchApi).toHaveBeenCalledTimes(1);
+	});
+
+	it('says an answered search found nothing', async () => {
+		loadIndex(makeRows(3));
+		render(ItemPicker, { props: { ...named } });
+		await type('zzz');
+		expect(message()).toBe('No results');
+	});
+
+	it('names an empty collection, and mentions creating only where that is offered', async () => {
+		render(ItemPicker, { props: { ...named } });
+		await tick();
+		expect(message()).toBe(EMPTY);
+		expect(input().getAttribute('aria-expanded')).toBe('false');
+		cleanup();
+
+		render(ItemPicker, { props: { ...named, oncreate: vi.fn() } });
+		await tick();
+		expect(message()).toBe(`${EMPTY} Type a name to create one.`);
+		cleanup();
+
+		// No display name: the slug still says which collection.
+		render(ItemPicker, { props: { ...baseProps } });
+		await tick();
+		expect(message()).toBe('No items to pick in colors yet.');
+	});
+
+	it('says every item is picked when a late exclusion hides the last row', async () => {
+		loadIndex(makeRows(2));
+		const probe = render(ItemPickerProbe, { props: { wsSlug: 'ws', collection: 'colors' } });
+		await tick();
+		expect(message()).toBe('');
+
+		probe.component.setExcludeIds(['id-1']);
+		await tick();
+		expect(options()).toHaveLength(1);
+		expect(message()).toBe('');
+
+		probe.component.setExcludeIds(['id-1', 'id-2']);
+		await tick();
+		expect(options()).toHaveLength(0);
+		expect(message()).toBe('Every item in colors is already picked.');
+		expect(input().getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('does not offer creation when every item is picked', async () => {
+		loadIndex(makeRows(2));
+		render(ItemPicker, {
+			props: { ...named, excludeIds: ['id-1', 'id-2'], oncreate: vi.fn() },
+		});
+		await tick();
+		expect(message()).toBe(ALL_PICKED);
+	});
+
+	it.each(['cold', 'loading', 'error'])('claims nothing about the collection while the index is %s', async (state) => {
+		setBootstrapState(state);
+		render(ItemPicker, { props: { ...named, oncreate: vi.fn() } });
+		await tick();
+		expect(message()).toBe('');
+
+		setBootstrapState('ready');
+		await tick();
+		expect(message()).toContain(EMPTY);
+	});
+
+	it.each([
+		['empty', [] as string[], 0, EMPTY],
+		['fully picked', ['id-1', 'id-2'], 2, ALL_PICKED],
+	])('claims nothing about a(n) %s collection until a resync settles', async (_name, excludeIds, count, expected) => {
+		loadIndex(makeRows(count));
+		resyncing.set('ws', true);
+		render(ItemPicker, { props: { ...named, excludeIds } });
+		await tick();
+		expect(message()).toBe('');
+
+		resyncing.set('ws', false);
+		await tick();
+		expect(message()).toBe(expected);
+	});
+
+	it('announces every state from one region that never remounts', async () => {
+		const region = () => document.querySelector('[role="status"]');
+		loadIndex(makeRows(2));
+		const probe = render(ItemPickerProbe, {
+			props: { wsSlug: 'ws', collection: 'colors', source: 'server' as const },
+		});
+		const node = region();
+		expect(node).not.toBeNull();
+		await tick();
+		expect(options()).toHaveLength(2);
+		expect(node!.querySelector('[role="listbox"]')).toBeNull();
+		expect(document.querySelector('[role="listbox"]')!.contains(node)).toBe(false);
+
+		vi.useFakeTimers();
+		const seen: string[] = [];
+		const record = () => {
+			expect(region()).toBe(node);
+			seen.push(message());
+		};
+		probe.component.setExcludeIds(['id-1', 'id-2']);
+		await tick();
+		record();
+		searchApi.mockRejectedValueOnce(new Error('network')).mockResolvedValue(emptyPage());
+		await type('red');
+		record();
+		await settle();
+		record();
+		retry()!.click();
+		await settle();
+		record();
+		loadIndex([]);
+		await type('');
+		record();
+		expect(seen).toEqual([
+			'Every item in colors is already picked.',
+			'Searching...',
+			FAILED,
+			'No results',
+			'No items to pick in colors yet.',
+		]);
 	});
 });

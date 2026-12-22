@@ -117,8 +117,8 @@
 		 */
 		oncreate?: (title: string, isSameIdentity: () => boolean) => void | Promise<void>;
 		/**
-		 * Display name of the target collection for the create row. Falls back to
-		 * the slug, which is the wrong register ("in colors" vs "in Colors") but
+		 * Display name of the target collection, for the create row and the
+		 * empty-list messages. Falls back to the slug, which is the wrong register ("in colors" vs "in Colors") but
 		 * never wrong about WHERE the item would land — the fact the row exists
 		 * to convey.
 		 */
@@ -181,6 +181,14 @@
 	 * itself, and `indexCanProveAbsence` is what asks that question.
 	 */
 	let coldAnswered = $state(false);
+	/**
+	 * What became of the search for the text in the box, on either path. `none`
+	 * covers an empty box, a request still in flight, and dropped state, so
+	 * neither "No results" nor "Search failed." can be shown without an event
+	 * that earned it. Separate from `coldAnswered`, which is stricter: a
+	 * truncated page is an answer to show, but not proof that a title is unused.
+	 */
+	let outcome = $state<'none' | 'answered' | 'failed'>('none');
 	/**
 	 * The highlighted row's ID, not its index. Identity survives the list
 	 * changing under it — a delta landing, a late exclusion arriving — where an
@@ -302,6 +310,30 @@
 	});
 	let activeIndex = $derived(activeId ? options.findIndex((o) => o.id === activeId) : -1);
 
+	let failed = $derived(!loading && options.length === 0 && outcome === 'failed');
+	/** The one line shown and announced when there is nothing to choose from. */
+	let statusText = $derived.by((): string => {
+		if (loading) return 'Searching...';
+		if (options.length > 0) return '';
+		if (query.trim()) {
+			if (failed) return 'Search failed.';
+			return outcome === 'answered' ? 'No results' : '';
+		}
+		if (!collection || !indexCanProveAbsence()) return '';
+		// Asked of the index, not of `rawResults`, which is still empty on the
+		// first render and trails a scope change until the refresh effect runs.
+		const rows = localIndex.getByCollection(wsSlug, collection);
+		const name = createLabel ?? collection;
+		if (rows.length === 0) {
+			// "to pick", because the collection may hold items this viewer cannot see.
+			const base = `No items to pick in ${name} yet.`;
+			return oncreate ? `${base} Type a name to create one.` : base;
+		}
+		return rows.every((row) => excluded.has(row.id))
+			? `Every item in ${name} is already picked.`
+			: '';
+	});
+
 	function isWarm(): boolean {
 		return localIndex.bootstrapStateFor(wsSlug) === 'ready';
 	}
@@ -316,7 +348,7 @@
 	 * row was real when it was cached — but absence is not, and absence is
 	 * exactly what the create row is derived from.
 	 *
-	 * Only `showCreate` asks this. Search and listing deliberately keep using
+	 * `showCreate` and the empty-list messages ask this. Search and listing deliberately keep using
 	 * `isWarm`: showing cached rows during a resync is right, and it is only
 	 * the inference "therefore no such item exists" that the cache cannot bear.
 	 */
@@ -395,12 +427,14 @@
 			// proof either way, so it does not count as an answer.
 			const pageLimit = res.limit ?? 0;
 			coldAnswered = pageLimit > 0 && rows.length < pageLimit;
+			outcome = 'answered';
 			activeId = null;
 		} catch {
 			if (!isSameIdentity()) return;
 			if (mySeq !== seq) return;
 			rawResults = [];
 			coldAnswered = false;
+			outcome = 'failed';
 			activeId = null;
 		} finally {
 			if (mySeq === seq) loading = false;
@@ -415,6 +449,7 @@
 		clearTimeout(debounceTimer);
 		const mySeq = ++seq;
 		const q = query.trim();
+		outcome = 'none';
 
 		if (!q) {
 			loading = false;
@@ -429,6 +464,7 @@
 		if (source === 'index' && isWarm()) {
 			loading = false;
 			rawResults = warmSearch(q);
+			outcome = 'answered';
 			activeId = null;
 			return;
 		}
@@ -443,6 +479,12 @@
 		activeId = null;
 		loading = true;
 		debounceTimer = setTimeout(() => coldSearch(q, mySeq), COLD_SEARCH_DEBOUNCE_MS);
+	}
+
+	/** Focus first: the button that has it is removed once the search starts. */
+	function retry() {
+		inputEl?.focus();
+		runQuery();
 	}
 
 	function choose(row: ItemIndexRow) {
@@ -658,6 +700,7 @@
 				// describes nothing. Without this the picker
 				// offers to create over a purged workspace.
 				coldAnswered = false;
+				outcome = 'none';
 				activeId = null;
 				loading = false;
 				// INVALIDATED, not committed and not left alone. `lastScope` means "the
@@ -716,9 +759,16 @@
 		onkeydown={onKeydown}
 	/>
 
-	{#if loading}
-		<div class="picker-status">Searching...</div>
-	{:else if options.length > 0}
+	<!-- Always mounted: a live region has to exist before its text changes for
+	     the change to be announced. The button stays outside it. -->
+	<div class="picker-status" class:idle={!statusText}>
+		<span role="status">{statusText}</span>
+		{#if failed}
+			<button type="button" class="picker-retry" onclick={retry}>Try again</button>
+		{/if}
+	</div>
+
+	{#if !loading && options.length > 0}
 		<div class="picker-results" role="listbox" id="picker-results-{uid}" aria-label={label}>
 			{#each options as option, i (option.id)}
 				{#if option.kind === 'create'}
@@ -754,8 +804,6 @@
 				{/if}
 			{/each}
 		</div>
-	{:else if query.trim().length > 0}
-		<div class="picker-status">No results</div>
 	{/if}
 </div>
 
@@ -788,9 +836,46 @@
 	}
 
 	.picker-status {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 var(--space-2);
 		padding: var(--space-2);
 		color: var(--text-muted);
 		font-size: 1em;
+		overflow-wrap: anywhere;
+	}
+
+	/* Out of the flow, so the empty region adds no space or gap. Not
+	   `display: none`, which would drop it from the accessibility tree. */
+	.picker-status.idle {
+		position: absolute;
+		padding: 0;
+	}
+
+	.picker-status > span {
+		min-width: 0;
+	}
+
+	.picker-retry {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--text-secondary);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.picker-retry:hover {
+		color: var(--text-primary);
+	}
+
+	@media (pointer: coarse) {
+		.picker-retry {
+			min-width: 44px;
+			min-height: 44px;
+		}
 	}
 
 	.picker-results {
