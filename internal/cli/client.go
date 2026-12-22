@@ -121,8 +121,9 @@ func newClientFromURL(baseURL string) *Client {
 	// Auth resolution order: PAD_TOKEN env override first (explicit,
 	// per-process — lets concurrent agents on one machine act as
 	// different users, issue #879) unless --profile was given, then the
-	// active profile's saved credential for THIS server URL (profile.go). We use the original baseURL (without the /api/v1
-	// suffix added below) so the lookup matches what login/save
+	// active profile's saved credential for THIS server URL (profile.go).
+	// We use the original baseURL (without the /api/v1 suffix added
+	// below) so the lookup matches what login/save
 	// commands key on. Credentials for other servers are left untouched
 	// in the store — see TASK-1228 / IDEA-1226 for the per-server design.
 	if tok := EnvTokenFor(baseURL); tok != "" {
