@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 
 vi.mock('$lib/stores/auth.svelte', () => ({
 	authStore: {
@@ -213,6 +214,48 @@ describe('mobile toolbar caret reveal', () => {
 		visualViewport.height = 463;
 		visualViewport.dispatchEvent(new Event('resize'));
 		expect(scroller.scrollTop).toBe(0);
+	});
+
+	describe('the tapped position arriving after the toolbar opened', () => {
+		// The previous selection is off screen, so the toolbar opening reveals nothing.
+		function focusWithStaleSelection() {
+			const coords = mountEditor({ top: 1600, bottom: 1620 }, 463);
+			expect(scroller.scrollTop).toBe(0);
+			coords.mockReturnValue({ left: 10, right: 10, top: 430, bottom: 450 });
+			return coords;
+		}
+		const select = (pos: number) =>
+			tiptap.view.dispatch(tiptap.state.tr.setSelection(TextSelection.create(tiptap.state.doc, pos)));
+
+		it('reveals the tapped line', () => {
+			focusWithStaleSelection();
+			select(3);
+			expect(scroller.scrollTop).toBe(40);
+		});
+
+		it('reveals once per focus, so a later selection does not move the page', () => {
+			focusWithStaleSelection();
+			select(3);
+			scroller.scrollTop = 0;
+			select(5);
+			expect(scroller.scrollTop).toBe(0);
+		});
+
+		it('ignores a change to the document, and still reveals the tap after it', () => {
+			focusWithStaleSelection();
+			const remote = tiptap.state.tr.insertText('x', 1);
+			tiptap.view.dispatch(remote.setSelection(TextSelection.create(remote.doc, 2)));
+			expect(scroller.scrollTop).toBe(0);
+			select(4);
+			expect(scroller.scrollTop).toBe(40);
+		});
+
+		it('does not treat a selection set long after focus as the tap', () => {
+			focusWithStaleSelection();
+			vi.advanceTimersByTime(1001);
+			select(3);
+			expect(scroller.scrollTop).toBe(0);
+		});
 	});
 
 	it('keeps the added room on blur until the keyboard closes, so a tap does not move the page', () => {

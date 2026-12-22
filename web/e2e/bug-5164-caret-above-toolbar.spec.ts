@@ -234,3 +234,52 @@ test('keeps the caret line above an overlaying keyboard in a one-paragraph docum
 		await expectCaretAboveToolbar(page, `one-paragraph document after line ${i}`);
 	}
 });
+
+// Focus arrives before the editor learns which position was tapped, so the toolbar can
+// open while the editor still holds its old selection, here the end of the document.
+test('keeps the tapped line above the toolbar when the keyboard opens before the editor has the tapped position', async ({
+	page,
+	fixture,
+	request,
+}) => {
+	await stubOverlayingKeyboard(page);
+	const full = page.viewportSize()!;
+	const editor = await openSeededDoc(page, fixture, request, 'Caret keyboard first');
+
+	await editor.evaluate((el, height) => {
+		el.addEventListener(
+			'focusin',
+			() =>
+				(window as unknown as { __setVisualViewportHeight: (height: number) => void }).__setVisualViewportHeight(
+					height,
+				),
+			{ once: true },
+		);
+	}, full.height - KEYBOARD_HEIGHT);
+	await tapLowParagraph(page, editor, full.height);
+	await expect(page.locator('.mobile-toolbar')).toBeVisible();
+	await expectCaretAboveToolbar(page, 'keyboard opened on focus');
+});
+
+test('keeps the tapped line above the toolbar when the keyboard was already up', async ({ page, fixture, request }) => {
+	await stubOverlayingKeyboard(page);
+	const full = page.viewportSize()!;
+	const editor = await openSeededDoc(page, fixture, request, 'Caret keyboard already up');
+
+	// As when moving from another field: the toolbar opens on this tap, over the line it hit.
+	await raiseOverlayingKeyboard(page, full.height);
+	const visibleBottom = full.height - KEYBOARD_HEIGHT;
+	const paragraph = editor.locator('p').nth(3);
+	await paragraph.evaluate((el, bottom) => {
+		let scroller = el.parentElement;
+		while (scroller && !(/auto|scroll/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight))
+			scroller = scroller.parentElement;
+		(scroller ?? document.scrollingElement!).scrollTop += el.getBoundingClientRect().bottom - (bottom - 6);
+	}, visibleBottom);
+	const box = (await paragraph.boundingBox())!;
+	expect(Math.abs(box.y + box.height - (visibleBottom - 6)), 'the tapped line sits where the toolbar opens').toBeLessThan(2);
+
+	await tapToFocus(editor, paragraph);
+	await expect(page.locator('.mobile-toolbar')).toBeVisible();
+	await expectCaretAboveToolbar(page, 'keyboard already up');
+});
