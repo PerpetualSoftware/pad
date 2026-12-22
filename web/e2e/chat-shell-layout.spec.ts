@@ -168,7 +168,7 @@ test.describe('Chat dock and drawer layout', () => {
 	});
 
 	test('docked: Escape inside the dock closes neither the dock nor the item pane', async ({ page, request, fixture }) => {
-		await createAdminDM(request, fixture, uniqueAgent('dock-keys'));
+		const n = await createAdminDM(request, fixture, uniqueAgent('dock-keys'));
 		await seedDoc(fixture, request, 'Dock keys');
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await browserLogin(page);
@@ -179,7 +179,9 @@ test.describe('Chat dock and drawer layout', () => {
 		await chatLink(page).click();
 		const dock = page.getByRole('complementary', { name: 'Chat' });
 		await expect(dock).toBeVisible();
-		await dock.locator('a[href^="/messages/"]').first().click();
+		// Its own conversation, never the first row: every test shares one inbox, and
+		// opening another test's thread marks it read (BUG-5276).
+		await dock.locator(`a[href="/messages/${n}"]`).click();
 		const box = dock.getByRole('textbox', { name: 'Message' });
 		await box.focus();
 		await page.keyboard.press('Escape');

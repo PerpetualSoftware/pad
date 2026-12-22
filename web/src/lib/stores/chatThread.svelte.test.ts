@@ -242,6 +242,22 @@ describe('open', () => {
 		expect(thread.hasNewer).toBe(false);
 	});
 
+	// BUG-5276: the marker can advance between the two reads (the same conversation
+	// open in another tab or on another device).
+	it('keeps the divider when another reader marks it read between the two open reads', async () => {
+		server.fill(4);
+		server.readSeq = 2;
+		h.listMessages.mockImplementationOnce(async (_n: number, o: object) => {
+			server.readSeq = 4;
+			return server.list(o);
+		});
+		await thread.open(1);
+		expect(seqs()).toEqual([3, 4]);
+		expect(thread.openReadSeq).toBe(2);
+		expect(thread.dividerIndex).toBe(0);
+		expect(thread.unreadCount).toBe(2);
+	});
+
 	it('opens on the newest page when nothing is unread', async () => {
 		server.fill(120);
 		server.readSeq = 120;

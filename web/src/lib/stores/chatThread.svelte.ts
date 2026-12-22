@@ -257,7 +257,10 @@ export class ChatThread {
 						? await this.#list(n, { after_seq: conv.read_seq, limit: THREAD_MAX_PAGE }, current)
 						: await this.#list(n, { limit: THREAD_PAGE }, current);
 				if (!current()) return;
-				this.openReadSeq = page.read_seq;
+				// The marker that chose this window. The page's own read_seq is a later read:
+				// another tab or device may have marked the conversation read in between,
+				// and the divider would be lost (BUG-5276).
+				this.openReadSeq = conv.read_seq;
 				this.#readSeq = page.read_seq;
 				this.#win.merge(page.messages);
 				this.#win.pending = listPending(authStore.userId, n)
