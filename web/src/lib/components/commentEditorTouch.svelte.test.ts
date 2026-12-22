@@ -19,6 +19,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('$app/state', () => ({ page: { params: { workspace: 'ws' }, url: new URL('http://localhost/u/ws'), state: {} } }));
 
 import CommentEditor from './CommentEditor.svelte';
 import ItemTimeline from './timeline/ItemTimeline.svelte';
