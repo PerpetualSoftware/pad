@@ -24,23 +24,32 @@ type readFixture struct {
 	baseURL string
 	path    string
 	patches chan map[string]any
+	// created is what a create answers. It starts as the item itself.
+	created models.Item
+	creates chan map[string]any
 }
 
-// The first GET returns the version shown. Subsequent requests see the
-// current version, including any intervening field or body edits.
+// The first GET returns the version shown, unless a create came before it.
+// Subsequent requests see the current version, including any intervening field
+// or body edits.
 func newReadFixture(t *testing.T, body string, currentSeq int64, currentBody string) *readFixture {
 	t.Helper()
 	t.Setenv("PAD_WORKER_ID", readWorker)
 	t.Setenv("PAD_TOKEN", "")
 	number := 1
-	item := models.Item{ID: uuid.NewString(), Slug: "doc", CollectionPrefix: "DOC", ItemNumber: &number, Seq: 41, Content: body}
+	item := models.Item{ID: uuid.NewString(), Slug: "doc", CollectionPrefix: "DOC", ItemNumber: &number, Title: "Doc", Seq: 41, Content: body}
 	item.ComputeRef()
-	f := &readFixture{item: item, patches: make(chan map[string]any, 2)}
+	f := &readFixture{item: item, patches: make(chan map[string]any, 2), created: item, creates: make(chan map[string]any, 2)}
 	var reads atomic.Int32
 	srv := setupFormatRoutingTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/backlinks") {
 			fmt.Fprint(w, "[]")
+			return
+		}
+		// The create reads the collection's schema, which is not an item read.
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/collections/doc") {
+			fmt.Fprint(w, `{"slug":"doc","schema":"{}"}`)
 			return
 		}
 		current := item
@@ -50,6 +59,14 @@ func newReadFixture(t *testing.T, body string, currentSeq int64, currentBody str
 			if reads.Add(1) == 1 {
 				current = item
 			}
+		case http.MethodPost:
+			reads.Add(1)
+			var create map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&create); err != nil {
+				t.Error(err)
+			}
+			f.creates <- create
+			current = f.created
 		case http.MethodPatch:
 			var patch map[string]any
 			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
@@ -126,11 +143,149 @@ func (f *readFixture) update(t *testing.T, wantSeq any, conflict bool, args ...s
 	return stderr
 }
 
+// create runs pad item create with wantBody, which must reach the server
+// unchanged, and returns what the command printed.
+func (f *readFixture) create(t *testing.T, wantBody string, args ...string) (stdout, stderr string) {
+	t.Helper()
+	stdout, stderr, err := runReadCommand(t, createCmd(), append([]string{"doc", "Doc"}, args...)...)
+	if err != nil {
+		t.Fatalf("create: %v, stderr %q", err, stderr)
+	}
+	select {
+	case c := <-f.creates:
+		if c["content"] != wantBody && (wantBody != "" || c["content"] != nil) {
+			t.Errorf("create sent content %q, want %q", c["content"], wantBody)
+		}
+		for i, arg := range args {
+			if arg == "--op-key" && c["op_key"] != args[i+1] {
+				t.Errorf("create sent op_key %v, want %q", c["op_key"], args[i+1])
+			}
+		}
+	default:
+		t.Fatal("missing create request")
+	}
+	return stdout, stderr
+}
+
+// checkNothingRecorded also proves the next body write is a plain unguarded
+// one, not one that trips over a damaged record.
+func (f *readFixture) checkNothingRecorded(t *testing.T, conflict bool) {
+	t.Helper()
+	if _, err := os.Stat(f.path); !os.IsNotExist(err) {
+		t.Errorf("unexpected memory file: %v", err)
+	}
+	stderr := f.update(t, nil, conflict, "--stdin")
+	if strings.Contains(stderr, "unavailable") || strings.Contains(stderr, "guarded by") || strings.Contains(stderr, "guarded automatically") {
+		t.Errorf("unexpected stderr %q", stderr)
+	}
+}
+
+func TestUpdateAutoGuardFromCreate(t *testing.T) {
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			// Trailing whitespace is part of the body, so it is compared too.
+			const body = "first\nsecond  \n\n"
+			f := newReadFixture(t, body, 41, body)
+			formatFlag = format
+			restore := feedStdin(t, body)
+			f.create(t, body, "--stdin")
+			restore()
+			stderr := f.update(t, 41.0, false, "--stdin")
+			if want := "note: guarded by the body of " + f.item.Ref + " this session last read or created (seq 41); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n"; stderr != want {
+				t.Fatalf("stderr = %q, want %q", stderr, want)
+			}
+		})
+	}
+}
+
+func TestUpdateAutoGuardCreateBodyChangedSendsCreateSeq(t *testing.T) {
+	f := newReadFixture(t, "A", 44, "B")
+	f.create(t, "A", "--content", "A")
+	stderr := f.update(t, 41.0, true, "--stdin")
+	want := fmt.Sprintf("this write was guarded automatically by the version of %s your session last read or created, at seq 41. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.\n", f.item.Ref, f.item.Ref)
+	if !strings.HasPrefix(stderr, cli.StructuredErrorMarker) || !strings.Contains(stderr, "  actual seq:   44\n") || !strings.HasSuffix(stderr, want) {
+		t.Fatalf("conflict output = %q", stderr)
+	}
+}
+
+// A retry answers the item as it stands now, which may hold someone else's
+// edit. This session has not read that edit, so it must not guard with it.
+func TestCreateRetryWithEditedBodyDoesNotRecord(t *testing.T) {
+	t.Run("first answer lost", func(t *testing.T) {
+		f := newReadFixture(t, "A", 44, "B")
+		f.created.Seq, f.created.Content = 44, "B"
+		f.create(t, "A", "--content", "A", "--op-key", "k1")
+		f.checkNothingRecorded(t, true)
+	})
+	t.Run("first answer recorded", func(t *testing.T) {
+		f := newReadFixture(t, "A", 44, "B")
+		f.create(t, "A", "--content", "A", "--op-key", "k1")
+		f.created.Seq, f.created.Content = 44, "B"
+		f.create(t, "A", "--content", "A", "--op-key", "k1")
+		f.update(t, 41.0, true, "--stdin")
+	})
+}
+
+func TestCreateEmptyBodyRecords(t *testing.T) {
+	f := newReadFixture(t, "", 41, "")
+	f.create(t, "")
+	f.update(t, 41.0, false, "--stdin")
+}
+
+// A body the server supplied is not one this session wrote.
+func TestCreateTemplateBodyDoesNotRecord(t *testing.T) {
+	f := newReadFixture(t, "## Template", 41, "## Template")
+	f.create(t, "")
+	f.checkNothingRecorded(t, false)
+}
+
+// A server that reports no seq gives nothing to guard with.
+func TestCreateSeqZeroDoesNotRecord(t *testing.T) {
+	f := newReadFixture(t, "A", 41, "A")
+	f.created.Seq = 0
+	f.create(t, "A", "--content", "A")
+	f.checkNothingRecorded(t, false)
+}
+
+func TestCreateNoWorkerNoMemory(t *testing.T) {
+	f := newReadFixture(t, "A", 41, "A")
+	if err := os.Unsetenv("PAD_WORKER_ID"); err != nil {
+		t.Fatal(err)
+	}
+	f.create(t, "A", "--content", "A")
+	if _, err := os.Stat(filepath.Dir(f.path)); !os.IsNotExist(err) {
+		t.Fatalf("unexpected memory directory: %v", err)
+	}
+}
+
+func TestCreateRecordFailureDoesNotAffectCreate(t *testing.T) {
+	f := newReadFixture(t, "A", 41, "A")
+	// The first create records normally and is the output to match.
+	wantOut, wantErr := f.create(t, "A", "--content", "A")
+	dir := filepath.Dir(f.path)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), dir); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr := f.create(t, "A", "--content", "A")
+	if out != wantOut || stderr != wantErr || stderr != "" || !strings.HasPrefix(out, "Created ") {
+		t.Fatalf("create printed %q, %q; want %q, %q", out, stderr, wantOut, wantErr)
+	}
+	if _, err := os.Stat(f.path); !os.IsNotExist(err) {
+		t.Fatalf("unexpected write through symlink: %v", err)
+	}
+}
+
 func TestUpdateAutoGuardFromShow(t *testing.T) {
 	f := newReadFixture(t, "A", 41, "A")
 	f.show(t)
 	stderr := f.update(t, 41.0, false, "--stdin")
-	if want := "note: guarded by this session's read of " + f.item.Ref + " (seq 41); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n"; stderr != want {
+	if want := "note: guarded by the body of " + f.item.Ref + " this session last read or created (seq 41); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n"; stderr != want {
 		t.Fatalf("stderr = %q, want %q", stderr, want)
 	}
 }
@@ -157,7 +312,7 @@ func TestUpdateAutoGuardBodyChangedSendsReadSeq(t *testing.T) {
 	f := newReadFixture(t, "A", 44, "B")
 	f.show(t)
 	stderr := f.update(t, 41.0, true, "--stdin")
-	want := fmt.Sprintf("this write was guarded automatically by your session's read of %s at seq 41. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.\n", f.item.Ref, f.item.Ref)
+	want := fmt.Sprintf("this write was guarded automatically by the version of %s your session last read or created, at seq 41. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.\n", f.item.Ref, f.item.Ref)
 	if !strings.HasPrefix(stderr, cli.StructuredErrorMarker) || !strings.Contains(stderr, "  actual seq:   44\n") || !strings.HasSuffix(stderr, want) {
 		t.Fatalf("conflict output = %q", stderr)
 	}
@@ -282,15 +437,15 @@ func TestShowRecordFailureDoesNotAffectShow(t *testing.T) {
 	}
 }
 
-// When the body matched the session's read, the seq sent is the pre-write
+// When the body matched the recorded version, the seq sent is the pre-write
 // GET's; a conflict then names both, not the newer seq as the read.
 func TestAutoGuardConflictLineNamesBothSeqs(t *testing.T) {
 	same := autoGuardConflictLine("DOC-3", 41, 41)
-	if !strings.Contains(same, "read of DOC-3 at seq 41.") || strings.Contains(same, "sent as") {
+	if !strings.Contains(same, "version of DOC-3 your session last read or created, at seq 41.") || strings.Contains(same, "sent as") {
 		t.Fatalf("unadvanced line: %q", same)
 	}
 	advanced := autoGuardConflictLine("DOC-3", 41, 50)
-	if !strings.Contains(advanced, "read of DOC-3 at seq 41 (sent as seq 50, since only fields had changed after it).") {
+	if !strings.Contains(advanced, "version of DOC-3 your session last read or created, at seq 41 (sent as seq 50, since only fields had changed after it).") {
 		t.Fatalf("advanced line: %q", advanced)
 	}
 }

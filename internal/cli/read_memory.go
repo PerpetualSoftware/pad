@@ -22,7 +22,8 @@ const (
 	maxReadMemoryItems = 1000
 )
 
-// ReadMemory tracks the newest version shown for each item ID on one server.
+// ReadMemory tracks the newest version shown or created for each item ID on one
+// server.
 type ReadMemory struct {
 	Version int                        `json:"version"`
 	BaseURL string                     `json:"base_url"`
@@ -90,8 +91,9 @@ func loadReadMemory(path string) (ReadMemory, error) {
 	return memory, nil
 }
 
-// RecordRead merges a full item read under the same lock as session pruning,
-// waiting for it only as long as the credentials lock does.
+// RecordRead merges a full item read, or a create whose body was stored as
+// sent, under the same lock as session pruning, waiting for it only as long as
+// the credentials lock does.
 func RecordRead(worker, baseURL, itemID string, seq int64, content string) error {
 	path, err := readMemoryPath(worker)
 	if err != nil {
@@ -105,7 +107,7 @@ func RecordRead(worker, baseURL, itemID string, seq int64, content string) error
 		return err
 	}
 	// Bounded, like LookupRead: recording is best effort, so a holder that
-	// never lets go skips the record instead of hanging pad item show.
+	// never lets go skips the record instead of hanging the command.
 	unlock, err := lockCredentialsRetrying(filepath.Join(sessions, sessionsLockName), true)
 	if err != nil {
 		return err

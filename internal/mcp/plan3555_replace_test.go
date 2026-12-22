@@ -162,7 +162,7 @@ func TestStdioAutoGuardConflictClassifies(t *testing.T) {
 		return result.StructuredContent.(ErrorEnvelope).Error
 	}
 	before := classify()
-	stderr.WriteString("this write was guarded automatically by your session's read of doc at seq 41. Re-read with pad item show doc --agent and apply your edit to the current body; resending yours would undo the other change.\n")
+	stderr.WriteString("this write was guarded automatically by the version of doc your session last read or created, at seq 41. Re-read with pad item show doc --agent and apply your edit to the current body; resending yours would undo the other change.\n")
 	after := classify()
 	if after.Code != ErrUpdateConflict || len(before.Details) == 0 || !bytes.Equal(before.Details, after.Details) || before.Hint != after.Hint {
 		t.Fatalf("classification before %v, after %v", before, after)

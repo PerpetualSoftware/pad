@@ -231,7 +231,7 @@ Run with --help-collections to see available collections and their status values
 				stdinBody = b
 			}
 
-			client, _ := getClient()
+			client, cfg := getClient()
 			ws := getWorkspace()
 
 			// Send the RAW slug the user typed; the server's exact-match-first
@@ -370,6 +370,15 @@ Run with --help-collections to see available collections and their status values
 					}
 				}
 				return err
+			}
+
+			// This session wrote that exact body, so it knows it, and a later
+			// body write can be guarded by it as after a show. Only when the
+			// answer holds the body as sent: a retry with the same --op-key
+			// can return the item as someone else has since edited it, and
+			// then nothing is recorded. Best effort, like show.
+			if worker := client.WorkerID(); worker != "" && item.Seq >= 1 && item.Content == input.Content {
+				_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)
 			}
 
 			// Before the JSON early-return, and outside the ref branch below:
@@ -1336,10 +1345,11 @@ In a registered session, a body write without a version token uses the seq
 from your last pad item show of that item. If the body changed since then,
 the write is refused with a conflict. Field-only changes advance the seq
 automatically. Without a recorded read, pad warns that the write is unguarded.
+Creating an item counts as reading it when the server stored the body as sent.
 Use --expected-seq to choose the version or --replace to overwrite on purpose.
 
-Pad remembers only the newest show of each item. If you edit an older copy
-after a newer show, the newer read guards your write. Pass --expected-seq
+Pad remembers only the newest read of each item. If you edit an older copy
+after a newer read, the newer read guards your write. Pass --expected-seq
 with the seq of the copy you actually edited to protect against that gap.`,
 		Example: `  pad item update TASK-5 --status done
   pad item update TASK-5 --status done --comment "Fixed the login bug"
@@ -1733,7 +1743,7 @@ with the seq of the copy you actually edited to protect against that gap.`,
 			warnUndeclaredFields(updated)
 			warnContentPendingFlush(updated)
 			if autoSeq != nil {
-				fmt.Fprintf(os.Stderr, "note: guarded by this session's read of %s (seq %d); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n", readRef, *autoSeq)
+				fmt.Fprintf(os.Stderr, "note: guarded by the body of %s this session last read or created (seq %d); pass --expected-seq to choose the version yourself, or --replace to overwrite.\n", readRef, *autoSeq)
 			} else {
 				warnUnguardedContentWrite(&input, warningSuffix)
 			}
@@ -4989,8 +4999,8 @@ func warnContentPendingFlush(item *models.Item) {
 
 // bodyWriteGuard advances past field-only changes when the full body still
 // matches. The server checks for changes between this GET and the PATCH.
-// readSeq is the seq the session's show recorded; seq is the one sent, which
-// is the pre-write GET's when the body still matches that read.
+// readSeq is the seq the session's show or create recorded; seq is the one
+// sent, which is the pre-write GET's when the body still matches that record.
 func bodyWriteGuard(worker, baseURL string, item *models.Item) (seq *int64, readSeq int64, warningSuffix string) {
 	if worker == "" {
 		return nil, 0, " This session is not registered (pad session register), so pad cannot send the version you read."
@@ -5013,13 +5023,13 @@ func bodyWriteGuard(worker, baseURL string, item *models.Item) (seq *int64, read
 
 // autoGuardConflictLine follows the conflict output of an automatically
 // guarded write. When the seq sent was advanced past field-only changes, it
-// names both, so the reader is not told the read itself was at the newer seq.
+// names both, so the reader is not told the version it knew was the newer seq.
 func autoGuardConflictLine(ref string, readSeq, sentSeq int64) string {
 	at := fmt.Sprintf("at seq %d", sentSeq)
 	if readSeq != sentSeq {
 		at = fmt.Sprintf("at seq %d (sent as seq %d, since only fields had changed after it)", readSeq, sentSeq)
 	}
-	return fmt.Sprintf("this write was guarded automatically by your session's read of %s %s. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.", ref, at, ref)
+	return fmt.Sprintf("this write was guarded automatically by the version of %s your session last read or created, %s. Re-read with pad item show %s --agent and apply your edit to the current body; resending yours would undo the other change.", ref, at, ref)
 }
 
 // warnUnguardedContentWrite tells the caller, on stderr, that its body write
