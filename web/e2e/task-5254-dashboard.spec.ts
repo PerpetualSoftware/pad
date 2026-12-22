@@ -188,8 +188,12 @@ test.describe('phone dashboard (TASK-5254)', () => {
 				await expect(page.getByRole('button', { name: '+ New Task', exact: true })).toBeVisible();
 				await expect(page.locator('nav.bottom-nav .bn-capture')).toHaveCount(0);
 				await expectRows(page, { ...totals, activity: 10 });
-				expect(await sidewaysScroll(page)).toEqual([]);
-				expect(await tapAreaProblems(page)).toEqual({ checked: 7, problems: [] });
+				// The sidebar slides from its phone width (280px) to 260px over 0.25s, and
+				// the page is laid out again on every frame. Measure the layout it settles
+				// on (BUG-5279); overflow that stays still runs out the poll.
+				await expect(page.locator('.sidebar')).toHaveCSS('width', '260px');
+				await expect.poll(() => sidewaysScroll(page)).toEqual([]);
+				await expect.poll(() => tapAreaProblems(page)).toEqual({ checked: 7, problems: [] });
 			});
 		} finally {
 			await deleteWorkspace(fixture, request, ws);
