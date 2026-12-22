@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { asNewUser, openTabs, show } from './lib/workspace-tabs';
+import { shownTheme } from './lib/theme';
 
 /**
  * BUG-3420: in dark mode the selected workspace tab was hard to tell from the
@@ -71,9 +72,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
 		const { username, slugs } = await asNewUser(page);
 		await openTabs(page, slugs, 3);
 		await show(page, username, slugs[1], 3);
-		await expect
-			.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme')))
-			.toBe(colorScheme === 'light' ? 'light' : null);
+		await expect.poll(() => shownTheme(page)).toBe(colorScheme);
 		const r = await activeTabIndicator(page);
 		expect(r.indicator, 'the active tab carries no solid indicator').not.toBeNull();
 		expect(r.vsInactive, `indicator vs an inactive tab (${r.indicator})`).toBeGreaterThanOrEqual(3);

@@ -21,9 +21,8 @@ import { seedReadmeShowcase } from './lib/readme-seed';
  *   cd docs/screenshots && for f in *.png; do \
  *     pngquant --quality=85-98 --speed 1 --force --output "$f" "$f"; done
  *
- * Theme: the layout's onMount forces data-theme="light" only when
- * matchMedia reports light, so each shot emulates the colour scheme before
- * navigating. Dark is Pad's default and getpad.dev's palette.
+ * Theme: with no saved choice the app follows the system scheme, so each shot
+ * emulates it before navigating. Dark is Pad's default and getpad.dev's palette.
  *
  * Output (docs/screenshots/, 2880x1800 pixels each):
  *   dashboard.png      dashboard-light.png

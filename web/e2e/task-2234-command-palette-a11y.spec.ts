@@ -1,4 +1,5 @@
 import { test, expect, type SuiteFixture } from './fixtures';
+import { shownTheme } from './lib/theme';
 import { request, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { quietCrossActorToasts } from './fixtures';
@@ -147,10 +148,11 @@ test('the command palette is a combobox a keyboard and a screen reader can use',
 		expect(withResults.violations.map((v) => `${v.id}: ${v.help}`), 'axe on the open palette with results').toEqual([]);
 		// And in the dark theme: the status pills' text is a mix with the
 		// theme's text colour, which has to clear 4.5:1 in both.
-		// The app pins data-theme, which overrides the media query,
-		// so the dark scan sets the attribute and proves it took.
+		// The attribute overrides the system scheme, so the dark scan sets it
+		// and proves it took.
 		await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+		await expect.poll(() => shownTheme(page)).toBe('dark');
 		// The chips fade their colours (`transition: all 0.15s`), so a scan taken
 		// as the theme flips reads in-between colours that are neither theme's.
 		// That failed CI on #1851 with #9b9baa on #3b3b44 (4.04:1), passing 13/13

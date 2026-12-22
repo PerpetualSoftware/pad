@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Browser } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from './global-setup';
 import { suiteFixture } from './fixtures';
+import { shownTheme } from './lib/theme';
 
 /**
  * TASK-3509: the auth pages follow the theme, with a visible light/dark toggle
@@ -51,6 +52,7 @@ test.describe('auth pages: theme (TASK-3509)', () => {
 			const toggle = page.getByRole('button', { name: 'Switch to light theme' });
 			await expect(toggle).toBeVisible();
 			expect(await htmlTheme(page), 'dark before the toggle').not.toBe('light');
+			expect(await shownTheme(page)).toBe('dark');
 
 			await toggle.click();
 			expect(await htmlTheme(page)).toBe('light');
@@ -77,6 +79,7 @@ test.describe('auth pages: theme (TASK-3509)', () => {
 			// Wait for the app shell, then read the theme it settled on.
 			await page.waitForLoadState('networkidle');
 			expect(await htmlTheme(page)).not.toBe('light');
+			expect(await shownTheme(page)).toBe('dark');
 		} finally {
 			await context.close();
 		}

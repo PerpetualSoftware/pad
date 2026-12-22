@@ -5,6 +5,7 @@
 	import { modKeyLabel } from '$lib/utils/platform';
 	import { bindingLabel } from '$lib/keybindings/dispatch';
 	import { onMount, tick } from 'svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import QuickCaptureSheet from './QuickCaptureSheet.svelte';
@@ -409,22 +410,9 @@
 		}
 	}
 
-	let currentTheme = $state<'dark' | 'light'>('dark');
-
-	function toggleTheme() {
-		currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', currentTheme);
-		localStorage.setItem('pad-theme', currentTheme);
-	}
+	let currentTheme = $derived(themeStore.current);
 
 	onMount(async () => {
-		const saved = localStorage.getItem('pad-theme');
-		if (saved === 'light' || saved === 'dark') {
-			currentTheme = saved;
-		} else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-			currentTheme = 'light';
-		}
-
 		try {
 			const health = await api.health();
 			if (health.version) {
@@ -851,7 +839,7 @@
 				{/if}
 				<button
 					class="theme-btn"
-					onclick={toggleTheme}
+					onclick={themeStore.toggle}
 					title="{currentTheme === 'dark' ? 'Light' : 'Dark'} mode"
 					aria-label="Toggle theme"
 				>

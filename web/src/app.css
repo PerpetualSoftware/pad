@@ -884,6 +884,7 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	/* Force a light color palette for print regardless of the active theme.
 	   We only need to pin the color variables; spacing / radii stay. */
 	:root,
+	:root:not([data-theme="dark"]),
 	:root[data-theme="dark"],
 	:root[data-theme="light"] {
 		--bg-primary: #ffffff;

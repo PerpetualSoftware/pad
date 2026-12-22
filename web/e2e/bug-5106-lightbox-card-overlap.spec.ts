@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { shownTheme } from './lib/theme';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -64,7 +65,7 @@ async function openAttachment(
 	const doc = await seedDoc(fixture, request, title);
 	await uploadAttachment(fixture, request, doc.id, file.name, file.mime, file.bytes);
 	await page.goto(itemUrl(fixture, doc.slug));
-	await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
+	await expect.poll(() => shownTheme(page)).toBe('light');
 	await expect(page.locator(TILE)).toHaveCount(1);
 	if (beforeOpen) await beforeOpen();
 	await page.locator(TILE).first().click();

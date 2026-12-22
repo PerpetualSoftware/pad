@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import { page } from '$app/state';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
 	import { titleStore } from '$lib/stores/title.svelte';
@@ -125,7 +126,7 @@
 	let wsName = $state('');
 	let savingName = $state(false);
 	let nameStatus = $state<'idle' | 'saved' | 'error'>('idle');
-	let theme = $state<'light' | 'dark'>('dark');
+	let theme = $derived(themeStore.current);
 	let showCreateModal = $state(false);
 	let editingCollection = $state<Collection | null>(null);
 	let contextEditor = $state('{}');
@@ -466,12 +467,6 @@
 	let unsubscribeSSE: (() => void) | null = null;
 
 	onMount(() => {
-		const stored = localStorage.getItem('pad-theme');
-		if (stored === 'light' || stored === 'dark') {
-			theme = stored;
-		} else {
-			theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-		}
 		restoreHash();
 		window.addEventListener('hashchange', restoreHash);
 		unsubscribeSSE = sseService.onItemEvent((event) => {
@@ -662,11 +657,6 @@
 		} finally {
 			savingContext = false;
 		}
-	}
-	function toggleTheme() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', theme);
-		localStorage.setItem('pad-theme', theme);
 	}
 	async function handleCollectionCreated() {
 		// Captured at ENTRY, before any await: the only epoch that cannot be
@@ -1258,7 +1248,7 @@
 				<div class="card">
 					<div class="theme-row">
 						<span>Appearance</span>
-						<button class="theme-toggle" onclick={toggleTheme}>
+						<button class="theme-toggle" onclick={themeStore.toggle}>
 							<span class="theme-option" class:active={theme === 'light'}>Light</span>
 							<span class="theme-option" class:active={theme === 'dark'}>Dark</span>
 						</button>

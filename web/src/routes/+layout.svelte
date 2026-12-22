@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
 	import { purgeNotUser } from '$lib/chat/chatRecords';
@@ -253,13 +254,7 @@
 		// BUG-3571 part 2 follow-up: drop every user's kept drafts past their
 		// TTL, which otherwise expire only when read.
 		sweepExpiredRefusedRawDrafts();
-		// Initialize theme
-		const savedTheme = localStorage.getItem('pad-theme');
-		if (savedTheme === 'light' || savedTheme === 'dark') {
-			document.documentElement.setAttribute('data-theme', savedTheme);
-		} else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-			document.documentElement.setAttribute('data-theme', 'light');
-		}
+		themeStore.applySaved();
 
 		// Share pages bypass auth entirely
 		if (isSharePage) {

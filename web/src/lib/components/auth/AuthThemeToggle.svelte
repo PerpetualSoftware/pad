@@ -3,32 +3,15 @@
 	// preference the app reads: localStorage 'pad-theme' and data-theme on
 	// <html>, which the root layout restores on every load. So a choice made on
 	// /login is the theme the app opens in after signing in.
-	import { onMount } from 'svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 
-	let theme = $state<'dark' | 'light'>('dark');
-
-	onMount(() => {
-		// The root layout has already applied the saved choice, or light for a
-		// light system preference; no attribute means the dark default.
-		const attr = document.documentElement.getAttribute('data-theme');
-		theme = attr === 'light' || (!attr && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
-	});
-
-	function toggle() {
-		theme = theme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', theme);
-		try {
-			localStorage.setItem('pad-theme', theme);
-		} catch {
-			// Storage unavailable: the page still switches, the choice is not kept.
-		}
-	}
+	let theme = $derived(themeStore.current);
 </script>
 
 <button
 	type="button"
 	class="auth-theme-toggle"
-	onclick={toggle}
+	onclick={themeStore.toggle}
 	aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
 	title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
 	data-testid="auth-theme-toggle"
