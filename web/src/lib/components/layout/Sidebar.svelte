@@ -38,6 +38,7 @@
 	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
 	import CreateCollectionModal from '$lib/components/collections/CreateCollectionModal.svelte';
 	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import Modal from '$lib/components/common/Modal.svelte';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
@@ -564,7 +565,12 @@
 {#if uiStore.isMobile && uiStore.sidebarOpen}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="backdrop" onclick={() => uiStore.closeSidebar()}></div>
+	<!-- A surface that covers the page makes the drawer inert, so Escape is that surface's. -->
+	<div
+		class="backdrop"
+		onclick={() => uiStore.closeSidebar()}
+		use:escapeLayer={{ close: () => uiStore.closeSidebar(), enabled: !coveredPage.active }}
+	></div>
 {/if}
 
 <!--
