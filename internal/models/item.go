@@ -140,9 +140,9 @@ type ItemWriteWarnings struct {
 	// UnguardedContentWrite marks a content write from an agent door (anything
 	// but a browser session) that carried neither a version token nor replace
 	// (PLAN-3555). It replaced whatever was stored since the caller read the
-	// item. Set for a caller that is not an agent, and for the ChatGPT surface;
-	// any other agent's write is refused with 428 content_write_unguarded
-	// instead. Send expected_seq (the seq you read) or replace: true.
+	// item. Set for a caller that is not an agent; an agent's write is refused
+	// with 428 content_write_unguarded instead. Send expected_seq (the seq you
+	// read) or replace: true.
 	UnguardedContentWrite bool `json:"unguarded_content_write,omitempty"`
 
 	// UnroutedAsk marks an item that, after this write, is an open ask (in a

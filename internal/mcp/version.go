@@ -2452,9 +2452,13 @@ const CmdhelpVersion = "0.1"
 // replace=true is refused with the new structured code content_write_unguarded
 // (HTTP 428; details ref, content_write, actual_seq), and nothing in the
 // request is written. It used to land with warnings.unguarded_content_write.
-// Code, message, details and hint are the same on both transports. The ChatGPT
-// surface is exempt and keeps the warning. No tool name, action enum, parameter
-// or annotation moved.
+// Code, message, details and hint are the same on both transports. No tool
+// name, action enum, parameter or annotation moved.
+//
+// Post-0.143, deliberately NO bump (TASK-5281): the ChatGPT surface, exempt
+// when 0.143 was cut, now refuses the same write, with a message and hint that
+// offer only expected_seq. That surface has its own tool list and version
+// (ChatGPTToolSurfaceVersion); nothing on /mcp or stdio moved.
 const ToolSurfaceVersion = "0.143"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

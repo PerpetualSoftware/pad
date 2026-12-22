@@ -453,11 +453,17 @@ var errorShape = shape{"error": shapeWith(shapeKeys("code", "message", "hint", "
 
 var uuidInText = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
 
+// chatGPTContentWriteUnguardedHint replaces ContentWriteUnguardedHint, which
+// offers replace=true: update_item has no such parameter (TASK-5281).
+const chatGPTContentWriteUnguardedHint = "Nothing was written. Call get_item, apply your edit to the CURRENT content it returns, " +
+	"and call update_item with the result and expected_seq set to the seq from that read."
+
 // projectChatGPTError minimizes an error result: the envelope is projected
 // through errorShape, ids inside its text are masked, and a plan-limit
 // refusal is replaced by a neutral sentence, because the /mcp message and
 // hint point at the upgrade page, which OpenAI's commerce rules forbid a
-// plugin to promote.
+// plugin to promote. A hint naming something update_item does not take is
+// replaced or dropped.
 func projectChatGPTError(res *CallToolResult) *CallToolResult {
 	value, ok := resultJSON(res)
 	env, _ := value.(map[string]any)
@@ -473,6 +479,14 @@ func projectChatGPTError(res *CallToolResult) *CallToolResult {
 	}
 	projected := errorShape.apply(value).(map[string]any)
 	pe := projected["error"].(map[string]any)
+	switch pe["code"] {
+	case string(ErrContentWriteUnguarded):
+		pe["hint"] = chatGPTContentWriteUnguardedHint
+	case string(ErrContentPendingFlush):
+		// The message for this door is already the whole remedy; the /mcp
+		// hints offer overwrite_pending_edits and a CLI command.
+		delete(pe, "hint")
+	}
 	for _, k := range []string{"message", "hint", "field", "expected"} {
 		if s, ok := pe[k].(string); ok {
 			pe[k] = uuidInText.ReplaceAllString(s, "(id)")

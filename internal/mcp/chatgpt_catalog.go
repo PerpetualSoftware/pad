@@ -180,7 +180,7 @@ var ChatGPTCatalog = []ChatGPTTool{
 	},
 	{
 		Name:        "update_item",
-		Description: "Change an item: its title, content, status, priority, parent or fields. Only what you pass changes. Every content change is saved as a version first, so it can be undone from the item's History. Use add_comment to explain a status change.",
+		Description: "Change an item: its title, content, status, priority, parent or fields. Only what you pass changes. A content change needs expected_seq, the seq from the get_item it is based on; other changes do not. Every content change is saved as a version first, so it can be undone from the item's History. Use add_comment to explain a status change.",
 		Source:      ChatGPTSource{"pad_item", "update"},
 		Params:      []string{chatGPTWorkspaceParam, "ref", "title", "content", "status", "priority", "parent", "clear_parent", "tags", "assign", "fields", "expected_seq"},
 		Required:    []string{chatGPTWorkspaceParam, "ref"},

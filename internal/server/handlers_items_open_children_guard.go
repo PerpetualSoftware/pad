@@ -383,14 +383,20 @@ func writeUpdateConflictSeqEnvelope(w http.ResponseWriter, ref string, conflict 
 // (TASK-5221). 428: the request must be made conditional. The message has to be
 // enough on its own, because a client that does not know the code shows only
 // the text. It does not offer actual_seq to resend with: a token nobody read
-// the body at guards nothing.
-func writeContentWriteUnguardedError(w http.ResponseWriter, ref string, actualSeq int64) {
+// the body at guards nothing. The ChatGPT catalog gets its own text (TASK-5281):
+// its update_item takes no replace, and there is no CLI there.
+func writeContentWriteUnguardedError(w http.ResponseWriter, ref string, actualSeq int64, chatGPT bool) {
+	msg := fmt.Sprintf("%s: this body write was refused and nothing was written, because it did not say which version of the item it was based on. "+
+		"Read the item, apply your edit to the CURRENT body, and send that with expected_seq (CLI: --expected-seq) set to the seq you just read. "+
+		"To overwrite the body on purpose, send replace true (CLI: --replace) instead.", ref)
+	if chatGPT {
+		msg = fmt.Sprintf("%s: this content change was refused and nothing was written, because it did not say which version of the item it was based on. "+
+			"Read the item with get_item, apply your edit to the CURRENT content, and call update_item with expected_seq set to the seq you just read.", ref)
+	}
 	writeJSON(w, http.StatusPreconditionRequired, map[string]any{
 		"error": map[string]any{
-			"code": "content_write_unguarded",
-			"message": fmt.Sprintf("%s: this body write was refused and nothing was written, because it did not say which version of the item it was based on. "+
-				"Read the item, apply your edit to the CURRENT body, and send that with expected_seq (CLI: --expected-seq) set to the seq you just read. "+
-				"To overwrite the body on purpose, send replace true (CLI: --replace) instead.", ref),
+			"code":    "content_write_unguarded",
+			"message": msg,
 			"details": map[string]any{
 				"ref":           ref,
 				"content_write": true,

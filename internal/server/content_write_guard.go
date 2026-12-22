@@ -72,15 +72,11 @@ func updateIsUnguarded(in *models.ItemUpdate) bool {
 }
 
 // refuseUnguardedWrite reports whether an unguarded update is refused: a content
-// write by an agent (actorFromRequest) through any door but the web. A person at
-// the CLI and a token caller that names no agent are only warned.
+// write by an agent (actorFromRequest) through any door but the web. A ChatGPT
+// call is a remote MCP call, so it is an agent's whether or not its client gave
+// a name (TASK-5281). A person at the CLI and a token caller that names no agent
+// are only warned.
 func refuseUnguardedWrite(door, kind, actor string) bool {
-	// ChatGPT is a remote MCP caller, so the rule below would catch it. It is
-	// exempt: each of its content writes saves a version first and refuses a
-	// tab's unflushed edits, so what it replaces can always be brought back.
-	if door == writeDoorChatGPT {
-		return false
-	}
 	return kind == writeKindContent && door != writeDoorWeb && actor == "agent"
 }
 

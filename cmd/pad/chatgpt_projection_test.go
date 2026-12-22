@@ -143,6 +143,18 @@ func (f projectionFixture) call(t *testing.T, tool string, args map[string]any) 
 	return res, v
 }
 
+// seq reads ref through get_item, as a caller about to change its content must.
+func (f projectionFixture) seq(t *testing.T, ref string) float64 {
+	t.Helper()
+	_, v := f.call(t, "get_item", map[string]any{"workspace": f.ws, "ref": ref})
+	item, _ := v.(map[string]any)
+	seq, ok := item["seq"].(float64)
+	if !ok {
+		t.Fatalf("get_item %s returned no seq: %v", ref, v)
+	}
+	return seq
+}
+
 // leaks lists every UUID-shaped value, email-shaped string, and id/email
 // key in v, by path. allowed names the comment handle keys.
 func leaks(path string, v any, allowedIDKeys map[string]bool) []string {
@@ -198,7 +210,7 @@ func sweepAllTools(t *testing.T, f projectionFixture) {
 		{"list_items", map[string]any{"workspace": ws}},
 		{"get_item", map[string]any{"workspace": ws, "ref": f.task1}},
 		{"create_item", map[string]any{"workspace": ws, "collection": "tasks", "title": "A new task"}},
-		{"update_item", map[string]any{"workspace": ws, "ref": f.task1, "content": "Edited through ChatGPT."}},
+		{"update_item", map[string]any{"workspace": ws, "ref": f.task1, "content": "Edited through ChatGPT.", "expected_seq": f.seq(t, f.task1)}},
 		{"add_comment", map[string]any{"workspace": ws, "ref": f.task1, "message": "Thanks", "reply_to": f.reply}},
 		{"list_comments", map[string]any{"workspace": ws, "ref": f.task1}},
 		{"item_history", map[string]any{"workspace": ws, "ref": f.task1}},
@@ -342,7 +354,9 @@ var uuidAnywhere = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 func TestChatGPTProjection_HistoryNamesTheEditor(t *testing.T) {
 	for name, want := range map[string]string{"Olivia Owner": "Olivia Owner", "olivia.owner@example.com": "a Pad user"} {
 		f := newProjectionFixtureNamed(t, name)
-		f.call(t, "update_item", map[string]any{"workspace": f.ws, "ref": f.task1, "content": "Edited through ChatGPT."})
+		if res, _ := f.call(t, "update_item", map[string]any{"workspace": f.ws, "ref": f.task1, "content": "Edited through ChatGPT.", "expected_seq": f.seq(t, f.task1)}); res.IsError {
+			t.Fatalf("%s: update_item: %+v", name, res.Content)
+		}
 		_, v := f.call(t, "item_history", map[string]any{"workspace": f.ws, "ref": f.task1})
 		rows, _ := v.(map[string]any)["items"].([]any)
 		if len(rows) == 0 {
@@ -351,5 +365,70 @@ func TestChatGPTProjection_HistoryNamesTheEditor(t *testing.T) {
 		if got := rows[0].(map[string]any)["actor_name"]; got != want {
 			t.Errorf("owner %q: newest row actor_name = %v, want %q", name, got, want)
 		}
+	}
+}
+
+// TASK-5281: a content change must name the version it was based on, and both
+// refusals tell the caller what to do in terms update_item takes.
+func TestTASK5281_ChatGPTContentChangeNeedsExpectedSeq(t *testing.T) {
+	f := newProjectionFixture(t)
+	update := func(extra map[string]any) (*mcp.CallToolResult, any) {
+		args := map[string]any{"workspace": f.ws, "ref": f.task1}
+		for k, v := range extra {
+			args[k] = v
+		}
+		return f.call(t, "update_item", args)
+	}
+	content := func() any {
+		_, v := f.call(t, "get_item", map[string]any{"workspace": f.ws, "ref": f.task1})
+		return v.(map[string]any)["content"]
+	}
+	refused := func(res *mcp.CallToolResult, code string) {
+		t.Helper()
+		for where, v := range map[string]any{"structured": res.StructuredContent, "text": textJSON(t, res)} {
+			b, _ := json.Marshal(v)
+			var env struct {
+				Error struct{ Code, Message, Hint string }
+			}
+			if err := json.Unmarshal(b, &env); err != nil {
+				t.Fatal(err)
+			}
+			if !res.IsError || env.Error.Code != code {
+				t.Fatalf("%s: want %s, got %s", where, code, b)
+			}
+			for field, text := range map[string]string{"message": env.Error.Message, "hint": env.Error.Hint} {
+				if !strings.Contains(text, "expected_seq") {
+					t.Errorf("%s %s does not name expected_seq: %s", where, field, text)
+				}
+				if strings.Contains(text, "replace") || strings.Contains(text, "--") {
+					t.Errorf("%s %s names something update_item does not take: %s", where, field, text)
+				}
+			}
+		}
+	}
+
+	before := content()
+	res, _ := update(map[string]any{"content": "Edited through ChatGPT."})
+	refused(res, "content_write_unguarded")
+	if got := content(); got != before {
+		t.Fatalf("a refused change wrote %v", got)
+	}
+
+	read := f.seq(t, f.task1)
+	if res, _ := update(map[string]any{"content": "Edited through ChatGPT.", "expected_seq": read}); res.IsError {
+		t.Fatalf("with the seq just read: %+v", res.Content)
+	}
+	if got := content(); got != "Edited through ChatGPT." {
+		t.Fatalf("content = %v", got)
+	}
+
+	res, _ = update(map[string]any{"content": "Stale.", "expected_seq": read})
+	refused(res, "update_conflict")
+	if got := content(); got != "Edited through ChatGPT." {
+		t.Fatalf("a stale change wrote %v", got)
+	}
+
+	if res, _ := update(map[string]any{"status": "done"}); res.IsError {
+		t.Fatalf("a field change needs no seq: %+v", res.Content)
 	}
 }

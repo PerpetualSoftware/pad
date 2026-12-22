@@ -2452,7 +2452,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				"refused", refused,
 			)
 			if refused {
-				writeContentWriteUnguardedError(w, itemRefOrSlug(*item), item.Seq)
+				writeContentWriteUnguardedError(w, itemRefOrSlug(*item), item.Seq, input.ChatGPTDoor)
 				return
 			}
 			unguardedContentWrite = kind == writeKindContent && door != writeDoorWeb
