@@ -99,6 +99,7 @@
 	let isMessagesPage = $derived(
 		page.url.pathname === '/messages' || page.url.pathname.startsWith('/messages/')
 	);
+	let isStandalonePhonePage = $derived((isConsolePage || isMessagesPage) && uiStore.isMobile);
 
 	// Inside a workspace route ([username]/[workspace]/…) the mobile chrome is
 	// the BottomNav + AccountSheet + contextual bar (PLAN-1694 Phase 2-3), so the
@@ -385,8 +386,13 @@
 		const cleanups = [
 			installStorageSync(),
 			registerHandler('open-search', () => uiStore.toggleSearch()),
-			registerHandler('toggle-chrome', () => uiStore.toggleChrome()),
-			registerHandler('quick-add', () => uiStore.requestQuickAdd()),
+			// Both act through the Sidebar, which the standalone phone pages do not mount.
+			registerHandler('toggle-chrome', () => uiStore.toggleChrome(), {
+				isAvailable: () => !isStandalonePhonePage
+			}),
+			registerHandler('quick-add', () => uiStore.requestQuickAdd(), {
+				isAvailable: () => !isStandalonePhonePage
+			}),
 			// Only intercept filter-list when a page has registered a handler
 			// (e.g. the collection list page opens its filter search). On other
 			// pages — notably item/document views — let Mod+F fall through to
@@ -479,7 +485,7 @@
 	<!-- Auth check in progress — blank screen to avoid flash -->
 {:else if isAuthPage || isSharePage}
 	{@render children()}
-{:else if (isConsolePage || isMessagesPage) && uiStore.isMobile}
+{:else if isStandalonePhonePage}
 	{@render skipLink()}
 	<!-- Phone You pages and standalone messages keep the document scroller.
 	     The header, chat host, search palette and bar sit outside covered content. -->

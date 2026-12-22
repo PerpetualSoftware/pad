@@ -218,6 +218,23 @@ describe('BUG-5269: shell shortcuts act only where their surfaces are mounted', 
 		await expectOneDialogThatCloses();
 	});
 
+	it.each(['/settings/account', '/messages'])('on a phone %s has no sidebar, so `c` and Mod+\\ are left alone and Mod+K still works', async (path) => {
+		vp.mobile = true;
+		await mountAt(path);
+		const sidebarBefore = uiStore.sidebarOpen;
+
+		const prevented = { c: press('c').defaultPrevented, 'Mod+\\': press('\\', true).defaultPrevented };
+		await settle();
+		expect({ prevented, quickAdd: uiStore.quickAddRequested, sidebar: uiStore.sidebarOpen }).toEqual({
+			prevented: { c: false, 'Mod+\\': false },
+			quickAdd: false,
+			sidebar: sidebarBefore,
+		});
+
+		expect(press('k', true).defaultPrevented).toBe(true);
+		expect(uiStore.searchOpen).toBe(true);
+	});
+
 	it.each(['/login', '/s/abc'])('%s leaves the shell shortcuts to the browser', async (path) => {
 		await mountAt(path);
 		expect(hasChild()).toBe(true);
