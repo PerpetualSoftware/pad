@@ -800,6 +800,9 @@
 	// Where the readable area ended before the latest viewport change: the toolbar's
 	// top while it shows, else the viewport's bottom. Plain, so no effect tracks it.
 	let lastVisibleBottom = 0;
+	// When the editor took focus, until the tap that focused it has set the selection.
+	const TAP_SELECTION_TIMEOUT_MS = 1000;
+	let awaitingTapSelectionSince: number | null = null;
 
 	// Keep the caret line above the mobile toolbar, which ProseMirror's own scrolling
 	// does not know about. `onlyIfWasVisible` leaves a caret the reader scrolled away
@@ -817,6 +820,15 @@
 		lastVisibleBottom = limit;
 		if (onlyIfWasVisible && !wasVisible) return;
 		caretReveal.reveal(editor.view.dom, caret, limit);
+	}
+
+	// Focus comes before the tapped position, so a toolbar that opens in between measured
+	// the previous selection. The line tapped was on screen: reveal it, once per focus.
+	function revealTappedCaret() {
+		if (awaitingTapSelectionSince === null) return;
+		const waited = performance.now() - awaitingTapSelectionSince;
+		awaitingTapSelectionSince = null;
+		if (waited <= TAP_SELECTION_TIMEOUT_MS) revealCaret(false);
 	}
 
 	// Slash command state
@@ -1446,6 +1458,7 @@
 				editor = editor;
 				editorTick++;
 				if (transaction.scrolledIntoView) revealCaret(false);
+				else if (transaction.selectionSet && !transaction.docChanged) revealTappedCaret();
 			},
 			editorProps: {
 				attributes: { 'aria-label': ariaLabel, 'aria-multiline': 'true', role: 'textbox' },
@@ -1551,10 +1564,12 @@
 			// On a refocus the selection is still the previous one, which may
 			// be off screen and must not pull the page there.
 			lastVisibleBottom = visibleBottom();
+			awaitingTapSelectionSince = performance.now();
 			editorFocused = true;
 		});
 		editor.on('blur', () => {
 			editorFocused = false;
+			awaitingTapSelectionSince = null;
 			dropPendingSlash();
 			dropPendingLink();
 		});
