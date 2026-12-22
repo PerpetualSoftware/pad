@@ -181,6 +181,9 @@ func TestEveryCLIMarkerCodeIsInTheStdioVocabulary(t *testing.T) {
 		"WriteUpdateConflictError": func(w *bytes.Buffer) {
 			cli.WriteUpdateConflictError(w, api("update_conflict"), &cli.UpdateConflictDetails{})
 		},
+		"WriteContentWriteUnguardedError": func(w *bytes.Buffer) {
+			cli.WriteContentWriteUnguardedError(w, api("content_write_unguarded"), &cli.ContentWriteUnguardedDetails{})
+		},
 		"WriteContentPendingFlushError": func(w *bytes.Buffer) {
 			cli.WriteContentPendingFlushError(w, api("content_pending_flush"))
 		},

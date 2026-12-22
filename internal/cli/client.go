@@ -3000,6 +3000,53 @@ func WriteUpdateConflictError(w io.Writer, apiErr *APIError, uc *UpdateConflictD
 	fmt.Fprintln(w, "Re-read the item (pad item show) and retry with the current timestamp.")
 }
 
+// ContentWriteUnguardedDetails is the parsed shape of APIError.Details when
+// Code == "content_write_unguarded" (TASK-5221): an agent's body write that
+// carried neither a version token nor replace. The server answers 428 and
+// writes nothing.
+type ContentWriteUnguardedDetails struct {
+	Ref          string `json:"ref"`
+	ContentWrite bool   `json:"content_write"`
+	// ActualSeq is a pointer so a server that reports none is not read as 0.
+	ActualSeq *int64 `json:"actual_seq,omitempty"`
+}
+
+// ContentWriteUnguardedHint is the recovery guidance for
+// content_write_unguarded. Duplicated in internal/mcp
+// (ContentWriteUnguardedHint); a test asserts the two match.
+const ContentWriteUnguardedHint = "Nothing was written. Re-read the item, apply your edit to the CURRENT content, and send that with expected_seq set to the seq from that read. " +
+	"To overwrite the body on purpose, send replace=true instead."
+
+// AsContentWriteUnguarded returns the parsed details when this APIError is the
+// unguarded body write refusal, or nil otherwise.
+func (e *APIError) AsContentWriteUnguarded() *ContentWriteUnguardedDetails {
+	if e == nil || e.Code != "content_write_unguarded" || len(e.Details) == 0 {
+		return nil
+	}
+	var d ContentWriteUnguardedDetails
+	if err := json.Unmarshal(e.Details, &d); err != nil {
+		return nil
+	}
+	return &d
+}
+
+// WriteContentWriteUnguardedError writes the refusal in the same two-track shape
+// as WriteUpdateConflictError: the marker line, then the server's message. The
+// item's current seq stays in the marker's details and is not printed: resending
+// with it, without reading the body, would guard nothing.
+func WriteContentWriteUnguardedError(w io.Writer, apiErr *APIError, d *ContentWriteUnguardedDetails) {
+	envelope := map[string]any{"error": map[string]any{
+		"code":    apiErr.Code,
+		"message": apiErr.Message,
+		"hint":    ContentWriteUnguardedHint,
+		"details": d,
+	}}
+	if data, err := json.Marshal(envelope); err == nil {
+		fmt.Fprintln(w, StructuredErrorMarker+string(data))
+	}
+	fmt.Fprintln(w, apiErr.Message)
+}
+
 // CommentHasRepliesCode is the structured code for BUG-3252's first
 // refusal: a delete of a comment that still has replies. A server with
 // comment tombstones no longer sends it (such a delete leaves a tombstone);

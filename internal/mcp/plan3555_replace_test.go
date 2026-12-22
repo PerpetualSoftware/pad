@@ -11,10 +11,9 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
-// PLAN-3555 phase 1 at the MCP doors: the unguarded-write warning reaches the
-// agent, replace reaches the server and is refused where it contradicts
-// itself, and a content conflict carries the do-not-resend hint on both
-// transports.
+// PLAN-3555 at the MCP doors: an unguarded body write is refused, replace
+// reaches the server and is refused where it contradicts itself, and a content
+// conflict carries the do-not-resend hint on both transports.
 
 func (f *parentFixture) dispatchResult(t *testing.T, input map[string]any) *CallToolResult {
 	t.Helper()
@@ -43,7 +42,7 @@ func unguardedFlag(t *testing.T, res *CallToolResult) bool {
 	return flagged
 }
 
-func TestPLAN3555_MCPReplaceAndWarning(t *testing.T) {
+func TestPLAN3555_MCPReplaceAndRefusal(t *testing.T) {
 	f := newParentFixture(t)
 	base := func() map[string]any {
 		return map[string]any{"workspace": f.workspace.Slug, "ref": f.child.Slug}
@@ -51,8 +50,8 @@ func TestPLAN3555_MCPReplaceAndWarning(t *testing.T) {
 
 	in := base()
 	in["content"] = "unguarded"
-	if !unguardedFlag(t, f.dispatchResult(t, in)) {
-		t.Fatal("an unguarded content update did not carry warnings.unguarded_content_write")
+	if res := f.dispatchResult(t, in); !res.IsError || !strings.Contains(textOf(res), "content_write_unguarded") {
+		t.Fatalf("an unguarded content update was not refused: %s", textOf(res))
 	}
 
 	in = base()

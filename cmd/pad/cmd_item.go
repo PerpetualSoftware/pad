@@ -1344,7 +1344,9 @@ heredoc looks like. To empty a body on purpose, use --clear-content.
 In a registered session, a body write without a version token uses the seq
 from your last pad item show of that item. If the body changed since then,
 the write is refused with a conflict. Field-only changes advance the seq
-automatically. Without a recorded read, pad warns that the write is unguarded.
+automatically. Without a recorded read the write is unguarded: an agent
+session's is refused and nothing is written, a person's goes through with a
+warning.
 Creating an item counts as reading it when the server stored the body as sent.
 Use --expected-seq to choose the version or --replace to overwrite on purpose.
 
@@ -1724,6 +1726,13 @@ with the seq of the copy you actually edited to protect against that gap.`,
 						}
 						return fmt.Errorf("update rejected: item was modified by another writer")
 					}
+					// TASK-5221: an agent session's body write that carried no
+					// version. When the session could not supply one, say why.
+					if d := apiErr.AsContentWriteUnguarded(); d != nil {
+						cli.WriteContentWriteUnguardedError(os.Stderr, apiErr, d)
+						fmt.Fprintln(os.Stderr, unguardedRefusalLine(readRef, warningSuffix))
+						return fmt.Errorf("update rejected: the body write named no version")
+					}
 					// BUG-3133: rendered from the same structured payload, so
 					// the MCP stdio transport lifts the code instead of
 					// reading this as a server_error.
@@ -1796,7 +1805,7 @@ with the seq of the copy you actually edited to protect against that gap.`,
 	cmd.Flags().BoolVar(&force, "force", false, "override the open-children and active recurring schedule guards")
 	cmd.Flags().StringVar(&expectedUpdatedAt, "expected-updated-at", "", "optimistic concurrency: RFC3339 updated_at you last read; the update is rejected with a conflict (exit non-zero) if the item changed since")
 	cmd.Flags().BoolVar(&overwritePendingEdits, "overwrite-pending-edits", false, "with a version token and new content: replace unflushed edits a browser tab holds for this item instead of being refused with content_pending_flush (BUG-3133)")
-	cmd.Flags().BoolVar(&replaceBody, "replace", false, "with --content, --stdin or --clear-content: overwrite the body on purpose, whatever changed since you read it (no version token). A body write with neither this nor --expected-seq is warned about now and will be refused in a future release (PLAN-3555)")
+	cmd.Flags().BoolVar(&replaceBody, "replace", false, "with --content, --stdin or --clear-content: overwrite the body on purpose, whatever changed since you read it (no version token). A body write with neither this nor --expected-seq, that pad could not guard by this session's own read or create, is refused for an agent session and warned about for a person (PLAN-3555)")
 	cmd.Flags().Int64Var(&expectedSeq, "expected-seq", 0, "optimistic concurrency (preferred): the `seq` you last read; rejected with a conflict if the item changed since. Unlike --expected-updated-at this distinguishes two writes inside the same second (BUG-3037)")
 	// UPDATE ONLY, and deliberately asymmetric with `item create` — do NOT
 	// "complete" the pair by adding these there (IDEA-2584). Clearing
@@ -5033,7 +5042,8 @@ func autoGuardConflictLine(ref string, readSeq, sentSeq int64) string {
 }
 
 // warnUnguardedContentWrite tells the caller, on stderr, that its body write
-// carried no version token and no --replace (PLAN-3555 phase 1). Decided from
+// carried no version token and no --replace (PLAN-3555). It is for a write that
+// landed: an agent session's is refused by the server instead. Decided from
 // what this command SENT, not from the server's warning, so it also prints
 // against a server that predates the warning. It names no seq: the one this
 // command fetched just before the write would guard only the milliseconds
@@ -5045,7 +5055,18 @@ func warnUnguardedContentWrite(input *models.ItemUpdate, suffix string) {
 	fmt.Fprintln(os.Stderr, "warning: unguarded content write: this replaced the body without checking that "+
 		"it is still the one you read, so anything written since then is gone (version history keeps it). "+
 		"Pass --expected-seq <the seq from your pad item show>, or --replace to overwrite deliberately. "+
-		"A future release refuses an unguarded body write."+suffix)
+		"The server refuses an unguarded body write from an agent session."+suffix)
+}
+
+// unguardedRefusalLine follows the output of a refused unguarded body write.
+// suffix is bodyWriteGuard's reason this session could not send the version it
+// read; with one, a show would not help by itself, so the line leads to
+// --expected-seq. Without one, a show is what lets pad guard the next write.
+func unguardedRefusalLine(ref, suffix string) string {
+	if suffix != "" {
+		return fmt.Sprintf("%s Pass --expected-seq <the seq from your pad item show %s>.", strings.TrimSpace(suffix), ref)
+	}
+	return fmt.Sprintf("Read it with pad item show %s --agent, apply your edit to that body and update again: pad then sends the version you read (or pass --expected-seq yourself).", ref)
 }
 
 // warnPrunedPendingEdits tells the caller, on stderr, that a direct content

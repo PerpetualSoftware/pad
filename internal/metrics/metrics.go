@@ -480,9 +480,9 @@ type Metrics struct {
 
 	// ContentWritesUnguardedTotal counts item updates that carried neither a
 	// version token nor replace, by door (web, cli, api, mcp_remote, chatgpt)
-	// and kind (content, fields) (PLAN-3555 phase 1). Append-only updates are
-	// not counted. Phase 2 refuses the agent doors' unguarded content writes;
-	// this is the traffic it would refuse.
+	// and kind (content, fields) (PLAN-3555), and by whether the write was
+	// refused (true, false): an agent's content write is, and every other one
+	// lands (TASK-5221). Append-only updates are not counted.
 	ContentWritesUnguardedTotal *prometheus.CounterVec
 
 	// PatchRefusalsTotal counts refused patch writes by reason (PLAN-3578):
@@ -697,8 +697,8 @@ func New() *Metrics {
 
 	contentWritesUnguardedTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "pad_content_writes_unguarded_total",
-		Help: "Item updates with neither a version token nor replace, by door and kind (PLAN-3555).",
-	}, []string{"door", "kind"})
+		Help: "Item updates with neither a version token nor replace, by door, kind and whether the write was refused (PLAN-3555).",
+	}, []string{"door", "kind", "refused"})
 
 	patchRefusalsTotal := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "pad_patch_refusals_total",

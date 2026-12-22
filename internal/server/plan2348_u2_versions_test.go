@@ -31,7 +31,7 @@ func TestItemVersionRoutes_WriterAndDiff(t *testing.T) {
 	decodeAttributionBody(t, authedAgentRequest(t, srv, token, "", "GET", "/api/v1/auth/me", nil), &me)
 
 	authedAgentRequest(t, srv, token, "", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug, map[string]any{"content": "first\n"})
-	authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug, map[string]any{"content": "second\nline\n"})
+	authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug, map[string]any{"content": "second\nline\n", "replace": true})
 
 	vs := listVersions(t, srv, token, ws, slug)
 	if len(vs) == 0 {
@@ -66,8 +66,8 @@ func TestThrottledBodyEdit_MarkerReachesTimeline(t *testing.T) {
 	token, ws, slug := debounceFixture(t, srv)
 	var item models.Item
 	decodeAttributionBody(t, authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug,
-		map[string]any{"content": "one\n"}), &item)
-	authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug, map[string]any{"content": "two\n"})
+		map[string]any{"content": "one\n", "replace": true}), &item)
+	authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug, map[string]any{"content": "two\n", "replace": true})
 
 	acts, err := srv.store.ListDocumentActivity(item.ID, models.ActivityListParams{Action: "updated"})
 	if err != nil {

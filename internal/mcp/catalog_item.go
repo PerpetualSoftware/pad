@@ -409,8 +409,8 @@ var padItemSchemaParams = []ParamDef{
 	{Name: "op_key", Type: "string", Description: "patch/create/comment/note/decide: caller idempotency key (e.g. UUID). Retry same request+key for its first answer; reused key with different request refuses (idempotency_key_reused)."},
 	{Name: "undo", Type: "string", Description: "patch: invert an earlier patch by its patch_id (instead of edits). Refused, writing nothing (patch_anchor_missing), when the text it changed has changed since."},
 	{Name: "lines", Type: "string", Description: "get: return only these body lines, numbered (\"A-B\", \"A-\" or \"A\"; 1-based), with seq and content_state, for targeting a patch."},
-	// PLAN-3555: the deliberate-overwrite opt-out. Phase 1 changes no outcome;
-	// phase 2 refuses a body write that carries neither this nor a token.
+	// PLAN-3555: the deliberate-overwrite opt-out. A body write that
+	// carries neither this nor a token is refused (content_write_unguarded).
 	{Name: "replace", Type: "bool", Description: "update: true overwrites the content on purpose, whatever changed since you read it (no version token). Conflicts with expected_seq."},
 	{Name: "expected_seq", Type: "number", Description: "update: the `seq` you last read, PREFERRED over expected_updated_at; rejected with update_conflict if the item changed since."},
 
@@ -439,7 +439,7 @@ Actions:
     stale returns update_conflict, details.actual_seq. content REPLACES the body: get,
     edit, send with read seq. On details.content_write conflict, NEVER resend stale
     content: re-read, edit CURRENT content, send new seq. replace=true skips seq checks.
-    Neither: warnings.unguarded_content_write now, refusal in a later release.
+    Neither: refused with content_write_unguarded, nothing written.
     warnings.unrouted_ask: as create; @mention or assign a person.
     content_outcome="applied_pending_flush": a browser holds the item; read lags,
     write succeeded. Re-read later, never re-send.

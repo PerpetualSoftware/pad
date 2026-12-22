@@ -106,7 +106,7 @@ func TestTimeline_AgentBodyOnlyEditHasNoEmptyCard(t *testing.T) {
 	token, ws, slug := debounceFixture(t, srv)
 	var item models.Item
 	rr := authedAgentRequest(t, srv, token, "wren", "PATCH", "/api/v1/workspaces/"+ws+"/items/"+slug,
-		map[string]any{"content": "an agent body\n"})
+		map[string]any{"content": "an agent body\n", "replace": true})
 	decodeAttributionBody(t, rr, &item)
 
 	// Precondition: the store holds an "updated" row carrying only the

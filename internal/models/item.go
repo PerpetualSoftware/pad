@@ -139,9 +139,10 @@ type ItemWriteWarnings struct {
 	PrunedPendingEdits int `json:"pruned_pending_edits,omitempty"`
 	// UnguardedContentWrite marks a content write from an agent door (anything
 	// but a browser session) that carried neither a version token nor replace
-	// (PLAN-3555 phase 1). It replaced whatever was stored since the caller
-	// read the item. Phase 2 refuses such a write; send expected_seq (the seq
-	// you read) or replace: true.
+	// (PLAN-3555). It replaced whatever was stored since the caller read the
+	// item. Set for a caller that is not an agent, and for the ChatGPT surface;
+	// any other agent's write is refused with 428 content_write_unguarded
+	// instead. Send expected_seq (the seq you read) or replace: true.
 	UnguardedContentWrite bool `json:"unguarded_content_write,omitempty"`
 
 	// UnroutedAsk marks an item that, after this write, is an open ask (in a
@@ -1632,9 +1633,9 @@ type ItemUpdate struct {
 
 	// Replace is the deliberate-overwrite opt-out (PLAN-3555): the caller means
 	// to replace the body whatever was written since it read it, so the write
-	// carries no version token on purpose. It changes no outcome in phase 1; it
-	// keeps the write out of the unguarded count and its warning, and in phase 2
-	// it is what an agent door sends instead of expected_seq. Distinct from
+	// carries no version token on purpose. It keeps the write out of the
+	// unguarded count and its warning, and is what an agent sends instead of
+	// expected_seq so the write is not refused. Distinct from
 	// OverwritePendingEdits, which lifts the unflushed-edits refusal: a
 	// deliberate replace over a tab's pending edits needs both. A version token
 	// makes it moot.
