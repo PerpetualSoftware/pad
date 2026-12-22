@@ -179,7 +179,7 @@ func TestChatGPTDoorVersionsContentIsTrue(t *testing.T) {
 	item := createTaskWithFields(t, srv, slug, "Item", `{"status":"open"}`)
 	path := "/api/v1/workspaces/" + slug + "/items/" + item.Slug
 	for _, body := range []string{"one", "two"} {
-		if rr := chatGPTPatch(t, srv, path, map[string]any{"content": body}); rr.Code != http.StatusOK {
+		if rr := chatGPTPatch(t, srv, path, map[string]any{"content": body, "expected_seq": itemSeq(t, srv, item.ID)}); rr.Code != http.StatusOK {
 			t.Fatalf("edit: %d %s", rr.Code, rr.Body.String())
 		}
 	}

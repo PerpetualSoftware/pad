@@ -100,8 +100,9 @@ func (f bug3133Fixture) footprint(t *testing.T) string {
 		count(`SELECT COUNT(*) FROM item_yjs_updates WHERE item_id = ?`), keys)
 }
 
-// wantRefused asserts the whole 428 answer.
-func (f bug3133Fixture) wantRefused(t *testing.T, rr *httptest.ResponseRecorder) {
+// refusal asserts the 428 answer's status, code and details, and that its
+// message offers no seq to resend with. It returns the item and the message.
+func (f bug3133Fixture) refusal(t *testing.T, rr *httptest.ResponseRecorder) (*models.Item, string) {
 	t.Helper()
 	if rr.Code != http.StatusPreconditionRequired {
 		t.Fatalf("want 428, got %d: %s", rr.Code, rr.Body.String())
@@ -122,14 +123,38 @@ func (f bug3133Fixture) wantRefused(t *testing.T, rr *httptest.ResponseRecorder)
 	if len(d) != 3 || d["ref"] != it.Ref || d["content_write"] != true || d["actual_seq"] != float64(it.Seq) {
 		t.Fatalf("details = %v, want ref %s, content_write true, actual_seq %d", d, it.Ref, it.Seq)
 	}
-	// Older clients show only this text, so it must be enough on its own.
-	for _, want := range []string{it.Ref, "refused", "nothing was written", "Read the item", "CURRENT body", "expected_seq", "--expected-seq", "replace true", "--replace"} {
-		if !strings.Contains(env.Error.Message, want) {
-			t.Errorf("message lacks %q: %s", want, env.Error.Message)
-		}
-	}
 	if rest := strings.ReplaceAll(env.Error.Message, it.Ref, ""); strings.Contains(rest, "actual_seq") || strings.ContainsAny(rest, "0123456789") {
 		t.Errorf("the message offers the current seq, which would guard nothing: %s", env.Error.Message)
+	}
+	return it, env.Error.Message
+}
+
+// wantRefused asserts the whole 428 answer of every door but ChatGPT's.
+func (f bug3133Fixture) wantRefused(t *testing.T, rr *httptest.ResponseRecorder) {
+	t.Helper()
+	it, message := f.refusal(t, rr)
+	want := it.Ref + ": this body write was refused and nothing was written, because it did not say which version of the item it was based on. " +
+		"Read the item, apply your edit to the CURRENT body, and send that with expected_seq (CLI: --expected-seq) set to the seq you just read. " +
+		"To overwrite the body on purpose, send replace true (CLI: --replace) instead."
+	if message != want {
+		t.Errorf("message = %q\nwant      %q", message, want)
+	}
+}
+
+// wantChatGPTRefused asserts the same answer worded for the ChatGPT catalog,
+// whose update_item takes no replace and which has no CLI.
+func (f bug3133Fixture) wantChatGPTRefused(t *testing.T, rr *httptest.ResponseRecorder) {
+	t.Helper()
+	it, message := f.refusal(t, rr)
+	for _, want := range []string{it.Ref, "refused", "nothing was written", "get_item", "CURRENT content", "update_item", "expected_seq"} {
+		if !strings.Contains(message, want) {
+			t.Errorf("message lacks %q: %s", want, message)
+		}
+	}
+	for _, banned := range []string{"replace", "--", "CLI"} {
+		if strings.Contains(message, banned) {
+			t.Errorf("message names %q, which the ChatGPT tool does not have: %s", banned, message)
+		}
 	}
 }
 
@@ -310,20 +335,83 @@ func TestTASK5221_BuiltinUpdatePasses(t *testing.T) {
 }
 
 // A caller that is not an agent keeps the 200 and the warning.
-func TestTASK5221_PeopleAndChatGPTKeepTheWarning(t *testing.T) {
+func TestTASK5221_PeopleKeepTheWarning(t *testing.T) {
 	t.Parallel()
 	f, pat, _ := newBug3558AuthedFixture(t)
 	auth := "Bearer " + pat
 	for name, c := range map[string]writeCaller{
-		"CLI person":            {headers: map[string]string{"Authorization": auth, "X-Pad-Client": "cli"}},
-		"token with no agent":   {headers: map[string]string{"Authorization": auth}},
-		"ChatGPT":               {headers: map[string]string{"Authorization": auth}, remote: true, chatGPT: true},
-		"ChatGPT, client named": {headers: map[string]string{"Authorization": auth, "X-Pad-Agent": "chatgpt"}, remote: true, chatGPT: true},
+		"CLI person":          {headers: map[string]string{"Authorization": auth, "X-Pad-Client": "cli"}},
+		"token with no agent": {headers: map[string]string{"Authorization": auth}},
 	} {
 		wantFlagged(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": "from " + name}), true)
 		if got := f.current(t).Content; got != "from "+name {
 			t.Fatalf("%s: content = %q", name, got)
 		}
+	}
+}
+
+// TASK-5281: a ChatGPT body change is an agent's, whether or not the client
+// gave a name, so it needs a version like any other; other changes do not.
+func TestTASK5281_ChatGPTUnguardedContentWriteRefused(t *testing.T) {
+	t.Parallel()
+	for name, agent := range map[string]string{"unnamed": "", "client named": "chatgpt"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, pat, _ := newBug3558AuthedFixture(t)
+			c := writeCaller{headers: map[string]string{"Authorization": "Bearer " + pat}, remote: true, chatGPT: true}
+			if agent != "" {
+				c.headers["X-Pad-Agent"] = agent
+			}
+			before := f.footprint(t)
+			f.wantChatGPTRefused(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": "from ChatGPT"}))
+			f.wantChatGPTRefused(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": ""}))
+			f.wantChatGPTRefused(t, f.send(t, c, "PATCH", f.path, map[string]any{
+				"content": "from ChatGPT", "title": "Renamed", "fields_patch": map[string]any{"status": "in-progress"},
+			}))
+			if after := f.footprint(t); after != before {
+				t.Fatalf("a refused write changed the item:\n before %s\n after  %s", before, after)
+			}
+		})
+	}
+}
+
+func TestTASK5281_ChatGPTGuardedAndFieldWrites(t *testing.T) {
+	t.Parallel()
+	f := newBug3133Fixture(t)
+	c := callerChatGPT
+
+	// Two within the version throttle: each saves the body it replaces.
+	read := f.current(t).Seq
+	for i, body := range []string{"first", "second"} {
+		replaced := f.current(t).Content
+		wantFlagged(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": body, "expected_seq": f.current(t).Seq}), false)
+		if got := f.current(t).Content; got != body {
+			t.Fatalf("content = %q, want %q", got, body)
+		}
+		vs, err := f.srv.store.ListItemVersionsResolved(f.item.ID, f.current(t).Content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(vs) != i+1 || vs[0].Source != models.VersionSourceChatGPT || vs[0].Content != replaced {
+			t.Fatalf("after %q: versions = %+v, want the replaced body %q newest, source chatgpt", body, vs, replaced)
+		}
+	}
+
+	before := f.footprint(t)
+	rr := f.send(t, c, "PATCH", f.path, map[string]any{"content": "stale", "expected_seq": read})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("stale seq: want 409, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if code, _ := decodeErrorCode(t, rr); code != "update_conflict" {
+		t.Fatalf("stale seq: code = %q", code)
+	}
+	if after := f.footprint(t); after != before {
+		t.Fatalf("a stale write changed the item:\n before %s\n after  %s", before, after)
+	}
+
+	wantFlagged(t, f.send(t, c, "PATCH", f.path, map[string]any{"fields_patch": map[string]any{"status": "in-progress"}}), false)
+	if got := extractFieldString(f.current(t).Fields, "status"); got != "in-progress" {
+		t.Fatalf("status = %q", got)
 	}
 }
 
@@ -336,7 +424,7 @@ func TestTASK5221_RefusedWritesAreCountedAndLogged(t *testing.T) {
 
 	f.wantRefused(t, f.send(t, callerAgentCLI, "PATCH", f.path, map[string]any{"content": "refused"}))
 	wantFlagged(t, f.send(t, callerPersonCLI, "PATCH", f.path, map[string]any{"content": "warned"}), true)
-	wantFlagged(t, f.send(t, callerChatGPT, "PATCH", f.path, map[string]any{"content": "exempt"}), true)
+	f.wantChatGPTRefused(t, f.send(t, callerChatGPT, "PATCH", f.path, map[string]any{"content": "refused"}))
 	wantFlagged(t, f.send(t, callerAgentCLI, "PATCH", f.path, map[string]any{"fields_patch": map[string]any{"status": "in-progress"}}), false)
 
 	for _, want := range []struct {
@@ -345,8 +433,8 @@ func TestTASK5221_RefusedWritesAreCountedAndLogged(t *testing.T) {
 	}{
 		{"cli", "content", "true", 1},
 		{"cli", "content", "false", 1},
-		{"chatgpt", "content", "false", 1},
-		{"chatgpt", "content", "true", 0},
+		{"chatgpt", "content", "true", 1},
+		{"chatgpt", "content", "false", 0},
 		{"cli", "fields", "false", 1},
 	} {
 		var out dto.Metric
@@ -367,7 +455,7 @@ func TestTASK5221_RefusedWritesAreCountedAndLogged(t *testing.T) {
 	wants := []string{
 		"door=cli kind=content actor_kind=agent refused=true",
 		"door=cli kind=content actor_kind=user refused=false",
-		"door=chatgpt kind=content actor_kind=agent refused=false",
+		"door=chatgpt kind=content actor_kind=agent refused=true",
 		"door=cli kind=fields actor_kind=agent refused=false",
 	}
 	if len(lines) != len(wants) {

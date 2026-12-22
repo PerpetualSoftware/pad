@@ -17,15 +17,28 @@ import (
 // undone from History. The door is a context marker set in-process by the
 // ChatGPT tool handler; nothing on the wire can set it.
 
+// chatGPTPatch sends body the way the ChatGPT catalog does: a remote MCP call
+// carrying the door's marker.
 func chatGPTPatch(t *testing.T, srv *Server, path string, body map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	b, _ := json.Marshal(body)
 	req := httptest.NewRequest("PATCH", path, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
-	req = req.WithContext(WithChatGPTSurface(req.Context()))
+	req = req.WithContext(WithChatGPTSurface(WithRemoteMCPCaller(req.Context(), RemoteMCPCaller{})))
 	rr := httptest.NewRecorder()
 	srv.ServeHTTP(rr, req)
 	return rr
+}
+
+// itemSeq is the seq a content change through the ChatGPT door must name
+// (TASK-5281).
+func itemSeq(t *testing.T, srv *Server, itemID string) int64 {
+	t.Helper()
+	it, err := srv.store.GetItem(itemID)
+	if err != nil || it == nil {
+		t.Fatalf("GetItem: %v", err)
+	}
+	return it.Seq
 }
 
 func versionSources(t *testing.T, srv *Server, itemID string) []string {
@@ -59,7 +72,7 @@ func TestU1b_EveryChatGPTBodyEditIsVersioned(t *testing.T) {
 	path := "/api/v1/workspaces/" + slug + "/items/" + item.Slug
 
 	for i, body := range []string{"first ChatGPT body", "second ChatGPT body"} {
-		if rr := chatGPTPatch(t, srv, path, map[string]any{"content": body}); rr.Code != http.StatusOK {
+		if rr := chatGPTPatch(t, srv, path, map[string]any{"content": body, "expected_seq": itemSeq(t, srv, item.ID)}); rr.Code != http.StatusOK {
 			t.Fatalf("edit %d: %d %s", i, rr.Code, rr.Body.String())
 		}
 	}
@@ -125,7 +138,7 @@ func TestU1b_PendingTabEditsRefuseTheChatGPTEdit(t *testing.T) {
 	}
 	before := len(versionSources(t, srv, item.ID))
 
-	rr := chatGPTPatch(t, srv, path, map[string]any{"content": "a ChatGPT body"})
+	rr := chatGPTPatch(t, srv, path, map[string]any{"content": "a ChatGPT body", "expected_seq": itemSeq(t, srv, item.ID)})
 	if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "content_pending_flush") {
 		t.Fatalf("got %d %s, want 409 content_pending_flush", rr.Code, rr.Body.String())
 	}
@@ -171,7 +184,7 @@ func TestU1b_ApplierPathChatGPTEditIsVersioned(t *testing.T) {
 	t.Cleanup(stop)
 	waitForApplierPath(t, srv, slug, item.Slug, item.ID)
 
-	rr := chatGPTPatch(t, srv, path, map[string]any{"content": "body from ChatGPT"})
+	rr := chatGPTPatch(t, srv, path, map[string]any{"content": "body from ChatGPT", "expected_seq": itemSeq(t, srv, item.ID)})
 	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "applied_pending_flush") {
 		t.Fatalf("got %d %s, want 200 through the applier", rr.Code, rr.Body.String())
 	}

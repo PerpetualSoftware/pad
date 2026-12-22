@@ -38,6 +38,7 @@ Answer with what the user asked for. Quote refs so they can find the items in Pa
 - Before `create_item`, check the collection and its valid field values (from the overview or `list_collections`). Pick the collection that fits: an idea goes to Ideas, a defect to Bugs, a unit of work to Tasks. If the fit is unclear, ask.
 - Show the user what you are about to create or change, and get a yes, before calling `create_item` or `update_item`.
 - `update_item` changes only what you pass. Every content change is saved as a version first, so the user can undo it from the item's History in Pad.
+- Before changing `content`, call `get_item` and pass its seq as `expected_seq`. If the update is refused because the item changed, read it again and re-apply your edit to the current content; never resend the old one.
 - When you change an item's status, also call `add_comment` saying why. The comment is the record of the decision.
 - If `update_item` says the item is being edited in Pad right now, tell the user and try again shortly. Don't retry in a loop.
 - `link_items` records relationships such as one item blocking another.

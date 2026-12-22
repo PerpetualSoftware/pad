@@ -56,8 +56,9 @@ func TestTASK5221_RemoteUnguardedContentWriteRefused(t *testing.T) {
 	}
 }
 
-// The ChatGPT catalog dispatches through the same door and is exempt.
-func TestTASK5221_ChatGPTSurfaceKeepsTheWarning(t *testing.T) {
+// A call carrying the ChatGPT marker is refused too (TASK-5281), and its
+// projected hint offers only what update_item takes.
+func TestTASK5281_ChatGPTSurfaceIsRefused(t *testing.T) {
 	f := newParentFixture(t)
 	d := &HTTPHandlerDispatcher{
 		Handler:      f.srv,
@@ -69,8 +70,20 @@ func TestTASK5221_ChatGPTSurfaceKeepsTheWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !unguardedFlag(t, res) {
-		t.Fatal("the ChatGPT write lost its warning")
+	res = projectChatGPTError(res)
+	var env struct {
+		Error struct{ Code, Message, Hint string }
+	}
+	if err := json.Unmarshal([]byte(textOf(res)), &env); err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || env.Error.Code != string(ErrContentWriteUnguarded) {
+		t.Fatalf("want content_write_unguarded, got %s", textOf(res))
+	}
+	for field, text := range map[string]string{"message": env.Error.Message, "hint": env.Error.Hint} {
+		if !strings.Contains(text, "expected_seq") || strings.Contains(text, "replace") || strings.Contains(text, "--") {
+			t.Errorf("%s = %q, want expected_seq and neither replace nor a flag", field, text)
+		}
 	}
 }
 

@@ -1008,7 +1008,7 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Change an item: its title, content, status, priority, parent or fields. Only what you pass changes. Every content change is saved as a version first, so it can be undone from the item's History. Use add_comment to explain a status change.",
+      "description": "Change an item: its title, content, status, priority, parent or fields. Only what you pass changes. A content change needs expected_seq, the seq from the get_item it is based on; other changes do not. Every content change is saved as a version first, so it can be undone from the item's History. Use add_comment to explain a status change.",
       "inputSchema": {
         "properties": {
           "assign": {
