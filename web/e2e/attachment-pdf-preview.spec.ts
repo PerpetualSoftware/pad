@@ -233,7 +233,7 @@ function stripFontProgram(pdf: Buffer): Buffer {
 interface Paint {
 	w: number;
 	h: number;
-	/** Count of pixels that are not near-white. */
+	/** Count of drawn pixels that are not near-white. */
 	ink: number;
 	/** Mean red of the inked pixels (0 when none): tells one page's fill from another's. */
 	meanRed: number;
@@ -251,7 +251,8 @@ function paint(page: Page, selector = CANVAS): Promise<Paint> {
 		let hash = 2166136261;
 		for (let i = 0; i < data.length; i += 4) {
 			hash = Math.imul(hash ^ data[i] ^ (data[i + 1] << 8) ^ (data[i + 2] << 16), 16777619) >>> 0;
-			if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) {
+			// A canvas nobody has drawn on is transparent black: no ink (BUG-5277).
+			if (data[i + 3] > 0 && (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245)) {
 				ink++;
 				red += data[i];
 			}
@@ -326,10 +327,23 @@ async function expectAlignedText(page: Page) {
 	return canvas.width;
 }
 
-/** Wait for the current page to be painted, not merely mounted. */
+/**
+ * Wait for the current page to be painted, not merely mounted, and return the reading
+ * that proved it. Two equal readings in a row rule out a half-drawn page.
+ */
 async function painted(page: Page, min = 500): Promise<Paint> {
-	await expect.poll(async () => (await paint(page)).ink, { timeout: 15_000 }).toBeGreaterThan(min);
-	return paint(page);
+	let last: Paint | undefined;
+	await expect
+		.poll(
+			async () => {
+				const before = last;
+				last = await paint(page);
+				return last.ink > min && last.hash === before?.hash;
+			},
+			{ timeout: 15_000, intervals: [100], message: `the page is painted (over ${min} inked pixels) and settled` }
+		)
+		.toBe(true);
+	return last!;
 }
 
 async function openPdf(

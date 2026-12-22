@@ -229,8 +229,10 @@ test('a reload or bookmark of /messages/N is the same thread as a route inside P
 	const home = `/${fixture.adminUsername}/${fixture.workspaceSlug}`;
 	await page.goto(home);
 	await chatLink(page).click();
-	await page.getByRole('complementary', { name: 'Chat' }).locator('a[href^="/messages/"]').first().click();
-	await expect.poll(() => pathname(page)).toMatch(/^\/messages\/\d+$/);
+	// Its own conversation, never the first row: every test shares one inbox, and
+	// opening another test's thread marks it read (BUG-5276).
+	await page.getByRole('complementary', { name: 'Chat' }).locator(`a[href="/messages/${n}"]`).click();
+	await expect.poll(() => pathname(page)).toBe(`/messages/${n}`);
 
 	for (const how of ['reload', 'bookmark'] as const) {
 		if (how === 'reload') await page.reload();
