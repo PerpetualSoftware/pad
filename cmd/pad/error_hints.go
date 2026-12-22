@@ -394,16 +394,17 @@ func unauthorizedHint(cmd *cobra.Command, err error) string {
 		return ""
 	}
 	stored := unauthorizedHintSignInStored(baseURL)
+	login := cli.LoginCommand()
 	if cfg.ManagesLocalServer() {
 		if stored {
-			return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run pad auth login to sign in again, or to reach another server, run from a directory linked to it or pass --url", shown)
+			return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and it refused the stored sign-in. Run %s to sign in again, or to reach another server, run from a directory linked to it or pass --url", shown, login)
 		}
-		return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run pad auth login", shown)
+		return fmt.Sprintf("%s is the local server pad starts when no .pad.toml names another, and no sign-in is stored for it. To reach another server, run from a directory linked to it or pass --url; to use this one, run %s", shown, login)
 	}
 	if stored {
-		return fmt.Sprintf("%s refused the stored sign-in. Run pad auth login to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
+		return fmt.Sprintf("%s refused the stored sign-in. Run %s to sign in again, or check --url, PAD_URL and .pad.toml if you meant another server", shown, login)
 	}
-	return fmt.Sprintf("no sign-in is stored for %s. Run pad auth login, or check --url, PAD_URL and .pad.toml if you meant another server", shown)
+	return fmt.Sprintf("no sign-in is stored for %s. Run %s, or check --url, PAD_URL and .pad.toml if you meant another server", shown, login)
 }
 
 // hintDisplayURL returns baseURL without any userinfo, so a hint never

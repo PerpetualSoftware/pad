@@ -748,9 +748,9 @@ a workspace in one step.`,
 					// gate, so piping credentials to it works (BUG-1886
 					// made the shared reader piped-bytes-safe).
 					return fmt.Errorf(
-						"not authenticated. Run 'pad auth login' in an interactive terminal, " +
-							"or pipe credentials to 'pad auth login --interactive' for scripted use; " +
-							"then re-run 'pad workspace init'.")
+						"not authenticated. Run '%s' in an interactive terminal, "+
+							"or pipe credentials to '%s' for scripted use; "+
+							"then re-run 'pad workspace init'.", cli.LoginCommand(), cli.AuthCommand("login --interactive"))
 				}
 				fmt.Println("Log in to continue.")
 				fmt.Println()

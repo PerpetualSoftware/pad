@@ -211,13 +211,17 @@ func newRootCmd() *cobra.Command {
 		// invokes the nearest PersistentPreRunE). The help command binds its
 		// own local --format, which shadows this persistent flag, so `pad help … --format md`
 		// leaves formatFlag at its "table" default and still passes.
+		// An unusable profile name is refused here too: a command must not run
+		// without the identity it was asked to use. A command that skips this
+		// hook has no credentials under such a name (cli.ActiveProfile).
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			switch formatFlag {
 			case "table", "json", "markdown":
-				return nil
 			default:
 				return fmt.Errorf("invalid --format %q: must be one of table, json, markdown", formatFlag)
 			}
+			_, err := cli.ActiveProfile()
+			return err
 		},
 	}
 
@@ -240,6 +244,8 @@ func newRootCmd() *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&workspaceFlag, "workspace", "", "workspace slug override")
 	rootCmd.PersistentFlags().StringVar(&formatFlag, "format", "table", "output format: table, json, markdown")
 	rootCmd.PersistentFlags().StringVar(&urlFlag, "url", "", "server URL override (e.g., https://app.getpad.dev)")
+	cli.ClearProfileFlag()
+	rootCmd.PersistentFlags().Var(profileFlagValue{}, "profile", "saved login to use, set up with 'pad auth login --profile <name>' (overrides PAD_TOKEN and PAD_PROFILE)")
 	rootCmd.PersistentFlags().BoolVar(&noHintsFlag, "no-hints", false, "do not print recovery or next-step hints")
 
 	rootCmd.AddCommand(
@@ -300,6 +306,41 @@ func newRootCmd() *cobra.Command {
 }
 
 // --- helpers ---
+
+// profileFlagValue is --profile. It hands the name straight to the cli package
+// as it is parsed, so the choice also holds where no PreRun hook runs: shell
+// completion and `pad session activity`.
+type profileFlagValue struct{}
+
+func (profileFlagValue) String() string {
+	name, _ := cli.ProfileFlag()
+	return name
+}
+
+func (profileFlagValue) Set(name string) error {
+	cli.SetProfileFlag(name)
+	return nil
+}
+
+func (profileFlagValue) Type() string { return "string" }
+
+// profileSuffix names the active profile at the end of a success line, or is
+// "" for the default one.
+func profileSuffix() string {
+	if name := namedProfile(); name != "" {
+		return fmt.Sprintf(" (profile %q)", name)
+	}
+	return ""
+}
+
+// namedProfile is the active profile, or "" when it is the default one.
+func namedProfile() string {
+	name, err := cli.ActiveProfile()
+	if err != nil || name == cli.DefaultProfile {
+		return ""
+	}
+	return name
+}
 
 // getConfig is loadConfig for commands: a config.toml that fails to load
 // ends the process with the error.

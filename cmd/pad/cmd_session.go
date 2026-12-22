@@ -823,6 +823,11 @@ func spawnSessionActivity(state, at, agent, worker, lease string) error {
 	if urlFlag != "" {
 		args = append(args, "--url", urlFlag)
 	}
+	// As typed, an unusable name included: without it the child would report
+	// under PAD_TOKEN or the default login instead of not at all.
+	if name, set := cli.ProfileFlag(); set {
+		args = append(args, "--profile", name)
+	}
 	cmd := exec.Command(executable, args...)
 	cmd.SysProcAttr = sessionActivityProcessAttrs()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = null, null, null

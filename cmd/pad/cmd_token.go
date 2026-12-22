@@ -405,9 +405,9 @@ func keyStepUpError(err error, unchanged string) error {
 	var apiErr *cli.APIError
 	switch {
 	case errors.Is(err, errStepUpSignInAgain):
-		return &tokenEditErr{msg: signInAgainAfterEnrol + unchanged, err: err}
+		return &tokenEditErr{msg: signInAgainAfterEnrol() + unchanged, err: err}
 	case errors.Is(err, errStepUpUnavailable), errors.As(err, &apiErr) && apiErr.Code == "step_up_unavailable":
-		return &tokenEditErr{msg: signInAgainForKeys + unchanged, err: err}
+		return &tokenEditErr{msg: signInAgainForKeys() + unchanged, err: err}
 	case errors.As(err, &apiErr) && apiErr.Code == "step_up_factor_mismatch":
 		return &tokenEditErr{msg: "your verification method changed; run the command again", err: err}
 	}
@@ -418,12 +418,18 @@ func keyStepUpError(err error, unchanged string) error {
 // Such an account has no password, so only the browser sign-in applies, and a
 // browser-approved CLI session keeps the browser session's sign-in time: the
 // browser must sign in afresh first.
-const signInAgainForKeys = "No verification method is available for this account: sign out of Pad in the browser and sign in again, then run 'pad auth logout' and 'pad auth login' and the command within 10 minutes, or turn on two-factor authentication ('pad auth 2fa setup'); "
+func signInAgainForKeys() string {
+	return fmt.Sprintf("No verification method is available for this account: sign out of Pad in the browser and sign in again, then run '%s' and '%s' and the command within 10 minutes, or turn on two-factor authentication ('%s'); ",
+		cli.AuthCommand("logout"), cli.LoginCommand(), cli.AuthCommand("2fa setup"))
+}
 
 // signInAgainAfterEnrol is the remedy when 2FA was turned on after this
 // session signed in: the same browser-first sign-in, without the advice to
 // turn 2FA on.
-const signInAgainAfterEnrol = "this session started before two-factor authentication was turned on: sign out of Pad in the browser and sign in again, then run 'pad auth logout' and 'pad auth login' and the command within 10 minutes; "
+func signInAgainAfterEnrol() string {
+	return fmt.Sprintf("this session started before two-factor authentication was turned on: sign out of Pad in the browser and sign in again, then run '%s' and '%s' and the command within 10 minutes; ",
+		cli.AuthCommand("logout"), cli.LoginCommand())
+}
 
 // tokenEditErr words a refusal for a person while keeping the server's
 // error reachable through errors.As (the root's rate_limited marker reads it).
@@ -447,7 +453,7 @@ func tokenEditError(id string, err error) error {
 	wrap := func(msg string) error { return &tokenEditErr{msg: msg, err: err} }
 	switch {
 	case apiErr.Code == "session_required":
-		return wrap("Changing a key needs a signed-in session, not an API token: run 'pad auth login' (and unset PAD_TOKEN if it is set)")
+		return wrap(fmt.Sprintf("Changing a key needs a signed-in session, not an API token: run '%s' (and unset PAD_TOKEN if it is set)", cli.LoginCommand()))
 	case apiErr.Status == http.StatusNotFound:
 		return wrap(fmt.Sprintf("token %s not found", id))
 	case apiErr.Code == "step_up_unavailable", apiErr.Code == "step_up_factor_mismatch":

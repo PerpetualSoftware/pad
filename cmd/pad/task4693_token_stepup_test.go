@@ -118,12 +118,12 @@ func TestTask4693SignInAgainNamesBrowserSignOutAndIn(t *testing.T) {
 		"'pad auth login'",
 		"within 10 minutes",
 	} {
-		if !strings.Contains(signInAgainForKeys, want) {
-			t.Errorf("signInAgainForKeys = %q, want it to contain %q", signInAgainForKeys, want)
+		if !strings.Contains(signInAgainForKeys(), want) {
+			t.Errorf("signInAgainForKeys = %q, want it to contain %q", signInAgainForKeys(), want)
 		}
 	}
-	if strings.Contains(signInAgainForKeys, "sign in again ('pad auth login')") {
-		t.Errorf("signInAgainForKeys still says 'pad auth login' alone reopens the window: %q", signInAgainForKeys)
+	if strings.Contains(signInAgainForKeys(), "sign in again ('pad auth login')") {
+		t.Errorf("signInAgainForKeys still says 'pad auth login' alone reopens the window: %q", signInAgainForKeys())
 	}
 }
 
