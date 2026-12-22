@@ -60,6 +60,7 @@ vi.mock('$app/navigation', () => ({
 
 import Layout from './+layout.svelte';
 import { authStore } from '$lib/stores/auth.svelte';
+import { uiStore } from '$lib/stores/ui.svelte';
 import { page } from '$app/state';
 
 const childSnippet = createRawSnippet(() => ({ render: () => `<div data-testid="child">child</div>` }));
@@ -78,6 +79,15 @@ async function mountAt(path: string, params: Record<string, string> = {}) {
 	await settle();
 }
 
+function press(key: string, mod = false): KeyboardEvent {
+	const e = new KeyboardEvent('keydown', { key, metaKey: mod, bubbles: true, cancelable: true });
+	window.dispatchEvent(e);
+	return e;
+}
+
+const shortcutsDialogs = () =>
+	[...document.querySelectorAll<HTMLDialogElement>('dialog[aria-labelledby="keyboard-shortcuts-title"]')];
+
 const hasSidebar = () => document.querySelector('aside') !== null;
 const hasTopBar = () => document.querySelector('header.topbar') !== null;
 const hasChild = () => document.querySelector('[data-testid="child"]') !== null;
@@ -91,6 +101,11 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	uiStore.closeShortcuts();
+	uiStore.closeSearch();
+	uiStore.clearQuickAddRequest();
+	uiStore.openSidebar();
+	uiStore.openTopbar();
 	authStore.clear();
 	document.body.classList.remove('has-mobile-topbar');
 	page.params = {};
@@ -170,4 +185,81 @@ it.each(['/', '/settings/account'])('TASK-4101: %s starts browser timezone sync'
 	await mountAt(path);
 	expect(api.auth.setTimezoneIfUnset).toHaveBeenCalledOnce();
 	expect(api.auth.setTimezoneIfUnset).toHaveBeenCalledWith(expect.any(String));
+});
+
+describe('BUG-5269: shell shortcuts act only where their surfaces are mounted', () => {
+	async function expectOneDialogThatCloses() {
+		const e = press('?');
+		await settle();
+		expect(e.defaultPrevented).toBe(true);
+		// Exactly one: a second mount would stack two modals.
+		expect(shortcutsDialogs().map((dialog) => dialog.open)).toEqual([true]);
+
+		shortcutsDialogs()[0].querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+		await settle();
+		expect(uiStore.shortcutsOpen).toBe(false);
+		expect(shortcutsDialogs().map((dialog) => dialog.open)).toEqual([false]);
+	}
+
+	it.each(['/settings/account', '/messages', '/messages/3'])('`?` opens the shortcuts dialog on a phone at %s', async (path) => {
+		vp.mobile = true;
+		await mountAt(path);
+		await expectOneDialogThatCloses();
+	});
+
+	it('control: `?` opens one shortcuts dialog on a desktop at /settings/account', async () => {
+		await mountAt('/settings/account');
+		await expectOneDialogThatCloses();
+	});
+
+	it('control: `?` opens one shortcuts dialog on a phone workspace route', async () => {
+		vp.mobile = true;
+		await mountAt('/alice/ws', { username: 'alice', workspace: 'ws' });
+		await expectOneDialogThatCloses();
+	});
+
+	it.each(['/settings/account', '/messages'])('on a phone %s has no sidebar, so `c` and Mod+\\ are left alone and Mod+K still works', async (path) => {
+		vp.mobile = true;
+		await mountAt(path);
+		const sidebarBefore = uiStore.sidebarOpen;
+
+		const prevented = { c: press('c').defaultPrevented, 'Mod+\\': press('\\', true).defaultPrevented };
+		await settle();
+		expect({ prevented, quickAdd: uiStore.quickAddRequested, sidebar: uiStore.sidebarOpen }).toEqual({
+			prevented: { c: false, 'Mod+\\': false },
+			quickAdd: false,
+			sidebar: sidebarBefore,
+		});
+
+		expect(press('k', true).defaultPrevented).toBe(true);
+		expect(uiStore.searchOpen).toBe(true);
+	});
+
+	it.each(['/login', '/s/abc'])('%s leaves the shell shortcuts to the browser', async (path) => {
+		await mountAt(path);
+		expect(hasChild()).toBe(true);
+		const sidebarBefore = uiStore.sidebarOpen;
+
+		const prevented = {
+			'?': press('?').defaultPrevented,
+			c: press('c').defaultPrevented,
+			'Mod+K': press('k', true).defaultPrevented,
+			'Mod+\\': press('\\', true).defaultPrevented,
+		};
+		await settle();
+
+		expect({
+			prevented,
+			shortcutsOpen: uiStore.shortcutsOpen,
+			searchOpen: uiStore.searchOpen,
+			quickAddRequested: uiStore.quickAddRequested,
+			sidebarOpen: uiStore.sidebarOpen,
+		}).toEqual({
+			prevented: { '?': false, c: false, 'Mod+K': false, 'Mod+\\': false },
+			shortcutsOpen: false,
+			searchOpen: false,
+			quickAddRequested: false,
+			sidebarOpen: sidebarBefore,
+		});
+	});
 });
