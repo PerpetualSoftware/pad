@@ -234,7 +234,8 @@ test('Escape closes the lane menu, and only it', async ({ page, fixture, request
 	const { slug } = (await created.json()) as { slug: string };
 	await browserLogin(page);
 	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks?view=board`);
-	const trigger = page.locator('.lane-menu-btn').first();
+	// The seeded item's lane: an empty one offers no Tag all.
+	const trigger = page.getByRole('button', { name: 'Open lane actions' });
 	const menu = page.locator('.lane-menu');
 	for (const from of ['body', 'trigger'] as const) {
 		await trigger.tap();
