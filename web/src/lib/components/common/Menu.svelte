@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { on } from 'svelte/events';
 	import type { Snippet } from 'svelte';
-	import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { clickOutside } from '$lib/utils/clickOutside';
 	import { portal } from '$lib/utils/portalAction';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
@@ -140,29 +140,10 @@
 			on(el, 'pointerenter', enter),
 			on(el, 'pointerleave', leave)
 		]);
-		// The page leaves Escape to text fields while the editor has focus.
-		const offEscape = on(document, 'keydown', (event) => {
-			if (event.key !== 'Escape' || topEscapePriority() !== ESCAPE_PRIORITY.menu) return;
-			if (!runTopEscape(event)) return;
-			event.preventDefault();
-			event.stopPropagation();
-		}, { capture: true });
 		return () => {
 			clearTimeout(timer);
 			remove.forEach((off) => off());
-			offEscape();
 		};
-	});
-
-	// ESC chain registration while open (desktop panel only — BottomSheet
-	// owns ESC on mobile).
-	$effect(() => {
-		if (!open || useSheet) return;
-		const unregister = pushEscapeHandler(() => {
-			close();
-			return true;
-		}, ESCAPE_PRIORITY.menu);
-		return unregister;
 	});
 
 	// Portal mode: a scroll that can MOVE THE ANCHOR closes the menu
@@ -248,6 +229,8 @@
 	}
 
 	function onKeydown(e: KeyboardEvent) {
+		// From a text field in the menu that does not use Escape itself; escapeLayer
+		// takes the rest.
 		if (e.key === 'Escape') {
 			e.stopPropagation();
 			close();
@@ -308,6 +291,7 @@
 			bind:this={panelEl}
 			use:portal
 			use:clickOutside={{ onOutside: onclose, extra: () => [trigger, ...(exempt?.() ?? [])], suppress: suppressOutside }}
+			use:escapeLayer={{ close, fieldOwnsEscape: true }}
 			onkeydown={onKeydown}
 		>
 			{@render children()}
@@ -322,6 +306,7 @@
 			tabindex="-1"
 			bind:this={panelEl}
 			use:clickOutside={{ onOutside: onclose, extra: () => [trigger, ...(exempt?.() ?? [])], suppress: suppressOutside }}
+			use:escapeLayer={{ close, fieldOwnsEscape: true }}
 			onkeydown={onKeydown}
 		>
 			{@render children()}

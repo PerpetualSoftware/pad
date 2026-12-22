@@ -2,6 +2,7 @@
 	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { clickOutside } from '$lib/utils/clickOutside';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 
 	interface Props {
 		onSelect: (emoji: string) => void;
@@ -13,6 +14,7 @@
 
 	let open = $state(false);
 	let pickerEl: HTMLDivElement | undefined = $state();
+	let triggerEl: HTMLButtonElement | undefined = $state();
 
 	// Mobile viewport swaps the absolute-positioned popover for a BottomSheet
 	// that never clips off-screen at the edge of narrow comment cards. Uses the
@@ -20,6 +22,11 @@
 
 	function toggle() {
 		open = !open;
+	}
+
+	function closeToTrigger() {
+		open = false;
+		triggerEl?.focus();
 	}
 
 	function select(emoji: string) {
@@ -50,7 +57,7 @@
 	bind:this={pickerEl}
 	use:clickOutside={{ enabled: open && !viewport.isMobile, onOutside: () => (open = false) }}
 >
-	<button class="trigger" type="button" onclick={toggle} title="Add reaction">
+	<button bind:this={triggerEl} class="trigger" type="button" onclick={toggle} title="Add reaction">
 		<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 			<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
 			<circle cx="5.5" cy="6.5" r="1" fill="currentColor" />
@@ -72,7 +79,7 @@
 			</div>
 		</BottomSheet>
 	{:else if open}
-		<div class="popover">
+		<div class="popover" use:escapeLayer={{ close: closeToTrigger }}>
 			{@render emojiGrid()}
 		</div>
 	{/if}
