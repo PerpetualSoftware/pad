@@ -262,17 +262,21 @@ input:focus, textarea:focus, select:focus {
    HORIZONTAL one. Both are needed — without `height` a horizontal scrollbar
    (e.g. the board-view lane track) falls back to the chunky ~15px browser
    default while every vertical scrollbar is a thin 6px, which reads as a
-   "weirdly large" scrollbar (BUG-2127 follow-up). Keep them equal. */
-::-webkit-scrollbar {
-	width: 6px;
-	height: 6px;
-}
-::-webkit-scrollbar-track {
-	background: transparent;
-}
-::-webkit-scrollbar-thumb {
-	background: var(--border);
-	border-radius: 3px;
+   "weirdly large" scrollbar (BUG-2127 follow-up). Keep them equal.
+   Mouse devices only: on touch, any of these rules replaces the browser's
+   overlay scrollbar, which fades, with one that takes space and stays. */
+@media (hover: hover) and (pointer: fine) {
+	::-webkit-scrollbar {
+		width: 6px;
+		height: 6px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background: var(--border);
+		border-radius: 3px;
+	}
 }
 
 /* Prose styles for rendered markdown */
