@@ -8,6 +8,7 @@
 	import ReactionPicker from './ReactionPicker.svelte';
 	import { agentNameOfComment } from '$lib/utils/agentActor';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { highlightSelfMentionsHtml } from '$lib/mentions/selfMention';
 
 	interface Props {
@@ -320,7 +321,7 @@
 				itemId={comment.item_id}
 				{hostToken}
 				ariaLabel="Reply"
-				placeholder="Write a reply… (paste or drop an image to attach)"
+				placeholder={viewport.isCoarsePointer ? 'Write a reply…' : 'Write a reply… (paste or drop an image to attach)'}
 				submitLabel="Reply"
 				autofocus
 				submitting={submittingReply}

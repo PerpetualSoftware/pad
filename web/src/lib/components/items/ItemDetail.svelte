@@ -10308,6 +10308,10 @@
 		box-shadow: var(--shadow-lg);
 		touch-action: manipulation;
 	}
+	/* It edits the body, and with the keyboard up it would sit on the comment button. */
+	:global(body:has(.comment-editor:focus-within)) .body-edit-fab {
+		display: none;
+	}
 	.body-edit-fab:focus-visible {
 		outline: 2px solid var(--accent-primary-soft);
 		outline-offset: 3px;

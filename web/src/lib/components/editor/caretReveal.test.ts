@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createCaretReveal, visibleBottom } from './caretReveal';
+import { createCaretReveal, readableBand, visibleBottom } from './caretReveal';
 
 interface StubScrollerOptions {
 	overflowY?: string;
@@ -303,5 +303,56 @@ describe('createCaretReveal', () => {
 		reveal.reveal(editorB, { top: 410, bottom: 432 }, 400);
 		expect(first.style.paddingBottom).toBe('6px');
 		expect(second.scrollTop).toBe(40);
+	});
+
+	it('keeps shared end room until the last holder lets go', () => {
+		const scroller = makeScroller({ overflowY: 'auto', clientHeight: 500, contentHeight: 500 });
+		const editorA = scroller.appendChild(document.createElement('div'));
+		const editorB = scroller.appendChild(document.createElement('div'));
+		container.appendChild(scroller);
+
+		const a = createCaretReveal();
+		const b = createCaretReveal();
+		a.reveal(editorA, { top: 410, bottom: 432 }, 400);
+		b.reveal(editorB, { top: 410, bottom: 432 }, 400);
+		expect(scroller.style.paddingBottom).toBe('80px');
+
+		a.release();
+		expect(scroller.style.paddingBottom).toBe('80px');
+		b.release();
+		expect(scroller.style.paddingBottom).toBe('');
+	});
+
+	it('brings down a target that starts above the given top, and only then', () => {
+		const scroller = makeScroller({ overflowY: 'auto', clientHeight: 500, contentHeight: 1500, initialScrollTop: 300 });
+		const box = scroller.appendChild(document.createElement('div'));
+		container.appendChild(scroller);
+
+		const reveal = createCaretReveal();
+		reveal.reveal(box, { top: 20, bottom: 120 }, 400);
+		expect(scroller.scrollTop).toBe(300);
+		// 48 + 8 - 20 = 36 back.
+		reveal.reveal(box, { top: 20, bottom: 120 }, 400, 48);
+		expect(scroller.scrollTop).toBe(264);
+	});
+});
+
+describe('readableBand', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		document.body.innerHTML = '';
+	});
+
+	it('runs from under the sticky header to the keyboard', () => {
+		vi.stubGlobal('innerHeight', 800);
+		vi.stubGlobal('visualViewport', { width: 390, height: 450, offsetTop: 0, pageTop: 0, pageLeft: 0 });
+		const scroller = makeScroller({ overflowY: 'auto', clientHeight: 740, contentHeight: 1500, top: 60 });
+		const header = scroller.appendChild(document.createElement('div'));
+		header.style.position = 'sticky';
+		header.style.top = '0px';
+		header.getBoundingClientRect = () => ({ height: 44 }) as DOMRect;
+		const box = scroller.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
+		document.body.appendChild(scroller);
+		expect(readableBand(box)).toEqual({ top: 104, bottom: 450 });
 	});
 });
