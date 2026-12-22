@@ -27,6 +27,7 @@
 	import TimelineEntryList from './TimelineEntryList.svelte';
 	import type { TimelineFeed } from './feed';
 	import CommentEditor from '$lib/components/CommentEditor.svelte';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
 
 	interface Props {
 		wsSlug: string;
@@ -1548,7 +1549,7 @@
 				{wsSlug}
 				{itemId}
 				{hostToken}
-				placeholder="Write a comment… (paste or drop an image to attach)"
+				placeholder={viewport.isCoarsePointer ? 'Write a comment…' : 'Write a comment… (paste or drop an image to attach)'}
 				submitLabel="Comment"
 				{submitting}
 				onSubmit={submitComment}

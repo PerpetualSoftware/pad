@@ -32,3 +32,9 @@ describe('EmptyState for a slug that names an Object.prototype member (BUG-3054)
 		expect(container.textContent).toContain('No tasks yet. Create your first task');
 	});
 });
+
+it('names one item of a collection with an irregular plural', () => {
+	const { container } = render(EmptyState, { props: { collection: coll('groceries', 'Groceries'), wsSlug: 'ws', oncreate: () => {} } });
+	expect(container.textContent).toContain('Create Grocery');
+	expect(container.textContent).toContain('/pad create a grocery for...');
+});

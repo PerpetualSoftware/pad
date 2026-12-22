@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
-	import { onMount } from 'svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
@@ -18,27 +18,7 @@
 
 	let connectOpen = $state(false);
 
-	// Theme toggle — mirrors the app's mechanism (key 'pad-theme', data-theme).
-	let currentTheme = $state<'dark' | 'light'>('dark');
-	onMount(() => {
-		const fromDom = document.documentElement.getAttribute('data-theme');
-		let fromLs: string | null = null;
-		try {
-			fromLs = localStorage.getItem('pad-theme');
-		} catch {
-			fromLs = null;
-		}
-		currentTheme = (fromDom || fromLs) === 'light' ? 'light' : 'dark';
-	});
-	function toggleTheme() {
-		currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', currentTheme);
-		try {
-			localStorage.setItem('pad-theme', currentTheme);
-		} catch {
-			// storage unavailable; in-memory toggle still applies.
-		}
-	}
+	let currentTheme = $derived(themeStore.current);
 
 	// Close on navigation (console links leave the workspace).
 	afterNavigate((nav) => {
@@ -73,7 +53,7 @@
 
 			<div class="rows">
 				<!-- Theme toggle -->
-				<button class="row" type="button" onclick={toggleTheme}>
+				<button class="row" type="button" onclick={themeStore.toggle}>
 					<span class="row-icon" aria-hidden="true">{currentTheme === 'dark' ? '🌙' : '☀️'}</span>
 					<span class="row-label">Dark mode</span>
 					<span class="toggle" class:on={currentTheme === 'dark'} aria-hidden="true">

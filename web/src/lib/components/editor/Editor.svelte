@@ -1150,20 +1150,13 @@
 		//
 		// TWO watchers, because the mode has two inputs.
 		//
-		// The MutationObserver on <html>'s data-theme, rather than a hook in
-		// each toggler: there are FIVE writers of that attribute
-		// (+layout's mount initializer, TopBar, Sidebar, YouSheet, and the
-		// workspace settings page) sharing no store, so observing the
-		// attribute covers all five and covers the next one without it having
-		// to know diagrams exist.
+		// The MutationObserver on <html>'s data-theme covers the user's choice.
 		//
 		// The matchMedia listener for the case the observer structurally
 		// cannot see: with data-theme ABSENT, app.css switches palette on the
 		// OS preference alone, so the page goes light with no attribute
-		// mutation at all. That state is reachable and persistent — load with
-		// the OS dark and nothing in localStorage and +layout writes no
-		// attribute, then switching the OS to light flips the CSS and
-		// nothing would re-render the diagrams.
+		// mutation at all. That is the state of every user who has not chosen
+		// a theme.
 		themeObserver = new MutationObserver(handleModeChange);
 		themeObserver.observe(document.documentElement, {
 			attributes: true,

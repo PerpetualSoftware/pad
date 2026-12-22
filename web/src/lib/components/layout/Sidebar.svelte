@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { focusMain } from '$lib/a11y/focusMain';
 	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
 	import { bindingLabel } from '$lib/keybindings/dispatch';
 	import { onMount, tick } from 'svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import QuickCaptureSheet from './QuickCaptureSheet.svelte';
@@ -408,22 +410,9 @@
 		}
 	}
 
-	let currentTheme = $state<'dark' | 'light'>('dark');
-
-	function toggleTheme() {
-		currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', currentTheme);
-		localStorage.setItem('pad-theme', currentTheme);
-	}
+	let currentTheme = $derived(themeStore.current);
 
 	onMount(async () => {
-		const saved = localStorage.getItem('pad-theme');
-		if (saved === 'light' || saved === 'dark') {
-			currentTheme = saved;
-		} else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-			currentTheme = 'light';
-		}
-
 		try {
 			const health = await api.health();
 			if (health.version) {
@@ -766,8 +755,8 @@
 								<button
 									type="button"
 									class="nav-quick-add"
-									title="New {collection.name.replace(/s$/, '')}"
-									aria-label="New {collection.name.replace(/s$/, '')}"
+									title="New {singularCollectionName(collection.name)}"
+									aria-label="New {singularCollectionName(collection.name)}"
 									onclick={(e) => { e.stopPropagation(); e.preventDefault(); startQuickAdd(collection); }}
 								>+</button>
 							{/if}
@@ -820,7 +809,7 @@
 					class="new-item-btn"
 					onclick={() => startQuickAdd(activeColl)}
 				>
-					+ New {activeColl.name ? activeColl.name.replace(/s$/, '') : 'Item'}
+					+ New {activeColl.name ? singularCollectionName(activeColl.name) : 'Item'}
 				</button>
 			</div>
 			{/if}
@@ -850,7 +839,7 @@
 				{/if}
 				<button
 					class="theme-btn"
-					onclick={toggleTheme}
+					onclick={themeStore.toggle}
 					title="{currentTheme === 'dark' ? 'Light' : 'Dark'} mode"
 					aria-label="Toggle theme"
 				>
@@ -956,7 +945,7 @@
 					disabled={!canSwitchCollection || quickAddSubmitting}
 				>
 					<span class="quick-add-icon">{quickAddCollection.icon}</span>
-					<span class="quick-add-label">New {quickAddCollection.name.replace(/s$/, '')}</span>
+					<span class="quick-add-label">New {singularCollectionName(quickAddCollection.name)}</span>
 					{#if canSwitchCollection}
 						<span class="quick-add-caret" aria-hidden="true">▾</span>
 					{/if}
@@ -981,7 +970,7 @@
 								onmouseenter={() => { pickerHighlight = i; }}
 							>
 								<span class="quick-add-picker-icon">{coll.icon}</span>
-								<span class="quick-add-picker-name">New {coll.name.replace(/s$/, '')}</span>
+								<span class="quick-add-picker-name">New {singularCollectionName(coll.name)}</span>
 							</button>
 						{/each}
 					</div>

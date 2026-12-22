@@ -1,6 +1,6 @@
 import { visibleArea } from './visibleArea';
 
-const GAP = 8;
+export const GAP = 8;
 const SCROLL_TOLERANCE = 1;
 
 export interface CaretVerticalBounds {
@@ -9,9 +9,17 @@ export interface CaretVerticalBounds {
 }
 
 export interface CaretReveal {
-	reveal(editorDom: HTMLElement, caret: CaretVerticalBounds, limit: number): void;
+	/**
+	 * Scroll so `caret` ends above `limit`. With `top`, the highest y that is not
+	 * covered, a target that starts above it is brought down too.
+	 */
+	reveal(editorDom: HTMLElement, caret: CaretVerticalBounds, limit: number, top?: number): void;
 	release(): void;
 }
+
+// End room per scroller. Two editors on one page share a scroller, so the original
+// padding comes back only when the last of them lets go.
+const endRooms = new WeakMap<HTMLElement, { originalPaddingBottom: string; holders: Set<object> }>();
 
 /**
  * Lowest visible y in layout (getBoundingClientRect) coordinates, clamped to
@@ -40,30 +48,63 @@ function findScroller(editorDom: HTMLElement): HTMLElement | null {
 	return root instanceof HTMLElement ? root : null;
 }
 
+/**
+ * The y range of `el`'s scroller that nothing covers: below the sticky headers it
+ * scrolls under, above the keyboard.
+ */
+export function readableBand(el: HTMLElement): { top: number; bottom: number } {
+	const scroller = findScroller(el);
+	const page = !scroller || scroller === document.scrollingElement;
+	const box = page ? null : scroller.getBoundingClientRect();
+	const top = Math.max(0, visibleArea()?.top ?? 0, box?.top ?? 0);
+	let covered = 0;
+	for (let node: Element | null = el; node && node !== scroller; node = node.parentElement) {
+		for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+			const style = getComputedStyle(prev);
+			if (style.position !== 'sticky') continue;
+			const inset = parseFloat(style.top);
+			if (!Number.isNaN(inset)) covered = Math.max(covered, inset + prev.getBoundingClientRect().height);
+		}
+	}
+	return { top: top + covered, bottom: Math.min(visibleBottom(), box?.bottom ?? Infinity) };
+}
+
 export function createCaretReveal(): CaretReveal {
-	let padded: { el: HTMLElement; originalPaddingBottom: string } | null = null;
+	let padded: HTMLElement | null = null;
+	const holder = {};
 
 	function release(): void {
 		if (!padded) return;
-		padded.el.style.paddingBottom = padded.originalPaddingBottom;
+		const room = endRooms.get(padded);
+		room?.holders.delete(holder);
+		if (room && room.holders.size === 0) {
+			padded.style.paddingBottom = room.originalPaddingBottom;
+			endRooms.delete(padded);
+		}
 		padded = null;
 	}
 
-	function reveal(editorDom: HTMLElement, caret: CaretVerticalBounds, limit: number): void {
+	function reveal(editorDom: HTMLElement, caret: CaretVerticalBounds, limit: number, top?: number): void {
 		const overlap = caret.bottom + GAP - limit;
-		if (overlap <= 0) return;
+		const hiddenAbove = top !== undefined && caret.top < top;
+		if (overlap <= 0 && !hiddenAbove) return;
 
 		const scroller = findScroller(editorDom);
 		if (!scroller) return;
+
+		if (hiddenAbove) {
+			scroller.scrollTop -= top + GAP - caret.top;
+			return;
+		}
 
 		const scrollerTop =
 			scroller === document.scrollingElement
 				? 0
 				: Math.max(0, scroller.getBoundingClientRect().top);
-		const by = Math.min(overlap, caret.top - scrollerTop - GAP);
+		const by = Math.min(overlap, caret.top - (top ?? scrollerTop) - GAP);
 		if (by <= 0) return;
 
-		if (padded && padded.el !== scroller) release();
+		if (padded && padded !== scroller) release();
 
 		const before = scroller.scrollTop;
 		scroller.scrollTop = before + by;
@@ -75,7 +116,13 @@ export function createCaretReveal(): CaretReveal {
 			// editor so nothing above or below the editor shifts on screen; a tap
 			// that blurs the editor still lands on its intended target.
 			if (!padded) {
-				padded = { el: scroller, originalPaddingBottom: scroller.style.paddingBottom };
+				padded = scroller;
+				const room = endRooms.get(scroller) ?? {
+					originalPaddingBottom: scroller.style.paddingBottom,
+					holders: new Set<object>()
+				};
+				room.holders.add(holder);
+				endRooms.set(scroller, room);
 			}
 			// Content shorter than the scroller leaves unfilled height that padding has
 			// to use up before it scrolls anything, and scrollHeight hides how much. Pad

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { singularCollectionName } from '$lib/collections/singularName';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { roleIcon } from '$lib/utils/roleIcon';
 	import { page } from '$app/state';
@@ -953,7 +954,7 @@
 			{@const selectedColl = eligibleCollections.find(c => c.slug === newItemCollectionSlug)}
 			<div class="dialog-header">
 				<button class="back-btn" onclick={() => { newItemCollectionSlug = ''; newItemTitle = ''; }} title="Back">←</button>
-				<h2 id="new-item-dialog-title">New {selectedColl?.icon} {selectedColl?.name?.replace(/s$/, '') ?? 'Item'}</h2>
+				<h2 id="new-item-dialog-title">New {selectedColl?.icon} {selectedColl?.name != null ? singularCollectionName(selectedColl.name) : 'Item'}</h2>
 				<button type="button" class="dialog-close" onclick={closeNewItem} aria-label="Close" title="Close"><span aria-hidden="true">✕</span></button>
 			</div>
 			<div class="new-item-form">

@@ -8,24 +8,17 @@ export type MermaidTheme = 'dark' | 'default';
 /**
  * Which mermaid theme the app's CURRENT mode calls for.
  *
- * There is no theme store. FIVE places write `data-theme` on <html> and
- * mirror it to localStorage['pad-theme'] — `+layout.svelte`'s mount
- * initializer, `TopBar`, `Sidebar`, `YouSheet`, and the workspace settings
- * page — so the attribute is the only thing they all agree on.
- *
- * THE ATTRIBUTE IS NOT THE WHOLE ANSWER, and an earlier version of this
- * function claiming "absent means dark" was wrong. `app.css` decides the
- * palette with
+ * `$lib/stores/theme.svelte` writes `data-theme` on <html> once the user has
+ * chosen a theme. THE ATTRIBUTE IS NOT THE WHOLE ANSWER: `app.css` decides
+ * the palette with
  *
  *     @media (prefers-color-scheme: light) {
  *       :root:not([data-theme="dark"]) { ...light... }
  *     }
  *
  * so an ABSENT attribute renders LIGHT when the OS prefers light, and dark
- * otherwise. `+layout` papers over that at mount by writing
- * `data-theme="light"` if the media query matches THEN, but it writes nothing
- * when the OS is dark — so the attribute stays absent, and a later OS switch
- * to light flips the CSS with no attribute mutation for anyone to observe.
+ * otherwise, and an OS switch flips the CSS with no attribute mutation for
+ * anyone to observe.
  *
  * Hence the three-way read, in the CSS's own order of precedence:
  *   - `dark`  -> dark unconditionally (the `:not([data-theme="dark"])` guard

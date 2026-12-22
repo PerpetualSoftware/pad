@@ -29,7 +29,7 @@ it('BUG-4337: an empty collection offers an item and preserves the collection na
 	expect(block).toContain('<h2>No items in {collection.name} yet</h2>');
 	expect(block).toContain('<p>Create your first item to start tracking work.</p>');
 	expect(block).toContain('<button class="empty-cta" onclick={openQuickCreate}>Create item</button>');
-	expect(block).not.toContain('singularName(');
+	expect(block).not.toMatch(/singular(Collection)?Name\(/);
 	expect(block).toContain('{#if emptyHint}');
 	expect(block).toContain('<p>This collection is empty.</p>');
 });

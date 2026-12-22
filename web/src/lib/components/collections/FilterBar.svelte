@@ -4,6 +4,8 @@
 	import { parseSchema } from '$lib/types';
 	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import TagFilter from '$lib/components/collections/TagFilter.svelte';
 	import ItemPicker from '$lib/components/items/ItemPicker.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
@@ -101,6 +103,18 @@
 		wsSlug ? schema.fields.filter((f) => isResolvableRelation(f)) : [],
 	);
 	let openPickerFor = $state<string | null>(null);
+	const pickerTriggers: Record<string, HTMLButtonElement | null> = $state({});
+
+	function closePicker() {
+		const trigger = openPickerFor ? pickerTriggers[openPickerFor] : null;
+		openPickerFor = null;
+		trigger?.focus({ preventScroll: true });
+	}
+
+	// An item opened full screen covers the filters: Escape is then the item's.
+	$effect(() => {
+		if (paneOverlay.mobileOverlayActive) openPickerFor = null;
+	});
 
 	function resolveRelation(id: string, declared: string | undefined) {
 		if (!wsSlug) return null;
@@ -250,6 +264,7 @@
 			<button
 				type="button"
 				class="relation-filter-trigger"
+				bind:this={pickerTriggers[rf.key]}
 				class:active={!!active}
 				aria-haspopup="dialog"
 				aria-expanded={openPickerFor === rf.key}
@@ -272,7 +287,7 @@
 				>×</button>
 			{/if}
 			{#if openPickerFor === rf.key}
-				<div class="relation-filter-picker" role="dialog" aria-label="Filter by {rf.label ?? rf.key}">
+				<div class="relation-filter-picker" role="dialog" aria-label="Filter by {rf.label ?? rf.key}" use:escapeLayer={{ close: closePicker, fieldOwnsEscape: true }}>
 					<ItemPicker
 						{wsSlug}
 						collection={rf.collection}
@@ -282,6 +297,7 @@
 						label="Filter by {rf.label ?? rf.key}"
 						placeholder="Search {rf.collection}…"
 						onselect={(row) => setRelationFilter(rf.key, row.id)}
+						oncancel={closePicker}
 					/>
 				</div>
 			{/if}

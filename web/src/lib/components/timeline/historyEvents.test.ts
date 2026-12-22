@@ -374,6 +374,8 @@ describe('itemNoun', () => {
 		expect(itemNoun('Companies')).toBe('company');
 		expect(itemNoun('Status')).toBe('status');
 		expect(itemNoun('Feedback')).toBe('feedback');
+		expect(itemNoun('Branches')).toBe('branch');
+		expect(itemNoun('Movies')).toBe('movie');
 		expect(itemNoun('🚀 Launches')).toBe('item');
 		expect(itemNoun(undefined)).toBe('item');
 	});

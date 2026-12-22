@@ -16,7 +16,8 @@
 	 * Used for the new-comment composer, the reply box, and (TASK-1665) inline
 	 * edit mode.
 	 */
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { Editor } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Link from '@tiptap/extension-link';
@@ -28,6 +29,10 @@
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { notifyAttachmentUploaded, toUploadedAttachment } from '$lib/attachments/events';
 	import { unescapeDocLinks } from '$lib/utils/markdown';
+	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { uiStore } from '$lib/stores/ui.svelte';
+	import { createComposerReveal, type ComposerReveal } from './editor/composerReveal';
+	import { visibleArea } from './editor/visibleArea';
 	import { AttachmentImage } from './editor/attachment-image';
 	import { AttachmentChip } from './editor/attachment-chip';
 	import { AttachmentUpload, uploadFailedMessage } from './editor/attachment-upload';
@@ -89,6 +94,9 @@
 	}: Props = $props();
 
 	let element: HTMLDivElement | undefined = $state();
+	let rootEl: HTMLDivElement | undefined = $state();
+	let actionsEl: HTMLDivElement | undefined = $state();
+	let composerReveal: ComposerReveal | undefined;
 	let editor: Editor | undefined;
 	let pendingUploads = $state(0);
 	let empty = $state(true);
@@ -326,21 +334,60 @@
 		empty = editor.isEmpty;
 	});
 
+	// An overlap of the layout viewport (iOS Safari), or an embedding view that shrinks
+	// for the keyboard, which only uiStore sees. Touch devices only.
+	function keyboardUp(): boolean {
+		if (!viewport.isCoarsePointer) return false;
+		const area = visibleArea();
+		return uiStore.keyboardVisible || (!!area && window.innerHeight - area.bottom > 50);
+	}
+
+	onMount(() => {
+		if (!rootEl || !element || !actionsEl) return;
+		const reveal = createComposerReveal({ root: rootEl, surface: element, actions: actionsEl }, keyboardUp);
+		composerReveal = reveal;
+		// The frame lets the tap that focused the box finish before the page moves. The
+		// surface only: moving the page as a button takes focus would lose its click.
+		let frame = 0;
+		const offFocus = on(element, 'focusin', () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(reveal.focused);
+		});
+		// Not 'scroll': a reader who moves the page is left where they went.
+		const vv = window.visualViewport;
+		vv?.addEventListener('resize', reveal.viewportChanged);
+		const sizes = new ResizeObserver(reveal.resized);
+		sizes.observe(element);
+		return () => {
+			cancelAnimationFrame(frame);
+			offFocus();
+			vv?.removeEventListener('resize', reveal.viewportChanged);
+			sizes.disconnect();
+			reveal.release();
+		};
+	});
+
+	$effect(() => {
+		void uiStore.keyboardVisible;
+		void viewport.isCoarsePointer;
+		untrack(() => composerReveal?.viewportChanged());
+	});
+
 	onDestroy(() => {
 		editor?.destroy();
 	});
 </script>
 
-<div class="comment-editor" class:busy>
+<div class="comment-editor" class:busy bind:this={rootEl}>
 	<div class="ce-surface prose" bind:this={element}></div>
-	<div class="ce-actions">
-		<span class="ce-hint">
-			{#if pendingUploads > 0}
-				Uploading {pendingUploads} file{pendingUploads === 1 ? '' : 's'}…
-			{:else}
+	<div class="ce-actions" bind:this={actionsEl}>
+		{#if pendingUploads > 0}
+			<span class="ce-hint">Uploading {pendingUploads} file{pendingUploads === 1 ? '' : 's'}…</span>
+		{:else if !viewport.isCoarsePointer}
+			<span class="ce-hint">
 				{onCancel ? 'Ctrl+Enter to submit · Esc to cancel' : 'Ctrl+Enter to submit · paste or drop an image'}
-			{/if}
-		</span>
+			</span>
+		{/if}
 		<div class="ce-buttons">
 			{#if onCancel}
 				<button class="ce-cancel" type="button" onclick={onCancel} disabled={saving}>Cancel</button>
@@ -361,8 +408,9 @@
 
 	.ce-surface {
 		width: 100%;
-		min-height: 60px;
-		max-height: 360px;
+		/* --ce-room: what fits above the on-screen keyboard, set while it is up. */
+		min-height: min(60px, var(--ce-room, 60px));
+		max-height: min(360px, var(--ce-room, 360px));
 		overflow-y: auto;
 		padding: var(--space-2) var(--space-3);
 		background: var(--bg-secondary);
@@ -418,6 +466,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		flex-shrink: 0;
 		gap: var(--space-2);
 	}
 
@@ -428,6 +477,7 @@
 
 	.ce-buttons {
 		display: flex;
+		margin-left: auto;
 		gap: var(--space-2);
 	}
 

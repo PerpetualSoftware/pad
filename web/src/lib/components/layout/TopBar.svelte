@@ -12,6 +12,7 @@
 	import { api } from '$lib/api/client';
 	import type { WorkspaceTab } from '$lib/types';
 	import { onMount, tick, untrack } from 'svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import ItemHistory from './ItemHistory.svelte';
 	import WorkspaceRecents from './WorkspaceRecents.svelte';
@@ -45,7 +46,7 @@
 
 	let userMenuOpen = $state(false);
 	let userTriggerEl: HTMLButtonElement | undefined = $state(undefined);
-	let currentTheme = $state<'dark' | 'light'>('dark');
+	let currentTheme = $derived(themeStore.current);
 	let connectOpen = $state(false);
 	onMount(() => {
 		// A mount is a page load: it skips the throttle, so a remount within the
@@ -426,22 +427,6 @@
 		};
 	});
 
-	// ── Theme ────────────────────────────────────────────────────────────
-	onMount(() => {
-		const saved = localStorage.getItem('pad-theme');
-		if (saved === 'light' || saved === 'dark') {
-			currentTheme = saved;
-		} else if (window.matchMedia('(prefers-color-scheme: light)').matches) {
-			currentTheme = 'light';
-		}
-	});
-
-	function toggleTheme() {
-		currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-		document.documentElement.setAttribute('data-theme', currentTheme);
-		localStorage.setItem('pad-theme', currentTheme);
-	}
-
 	async function handleLogout() {
 		// BUG-3571: unsaved edits in an open item are asked about first.
 		if (!(await confirmSignOut())) return;
@@ -581,7 +566,7 @@
 						the pre-migration behavior (the label flips in place so the
 						user can toggle back without reopening).
 					-->
-					<MenuItem onclick={toggleTheme}>
+					<MenuItem onclick={themeStore.toggle}>
 						{currentTheme === 'dark' ? 'Light mode' : 'Dark mode'}
 					</MenuItem>
 					<!-- The sheet's one entry point used to be the undocumented `?`

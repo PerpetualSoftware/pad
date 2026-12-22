@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Item, Collection } from '$lib/types';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { parseSchema } from '$lib/types';
 	import { SORT_OPTIONS, priorityField, type SortMode } from '$lib/collections/itemSort';
 	import { laneKeyIsBulkMovable } from '$lib/collections/laneWriteValue';
@@ -154,6 +155,13 @@
 		e.stopPropagation();
 		fn();
 	}
+	// Both hosts wrap the menu and its trigger in one element.
+	let menuEl: HTMLDivElement | undefined = $state();
+	function closeToTrigger() {
+		const trigger = menuEl?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+		onClose();
+		trigger?.focus({ preventScroll: true });
+	}
 	function submitTag() {
 		const t = tagInput.trim();
 		if (t) {
@@ -163,7 +171,7 @@
 	}
 </script>
 
-<div class="lane-menu" role="menu" onkeydown={(e) => { if (e.key === 'Escape') onClose(); }} tabindex="-1">
+<div class="lane-menu" role="menu" bind:this={menuEl} use:escapeLayer={{ close: closeToTrigger }} tabindex="-1">
 	{#if view === 'root'}
 		{#if onAddItem}
 			<button class="lane-menu-item" role="menuitem" onclick={(e) => run(e, () => { onAddItem?.(); onClose(); })}>
