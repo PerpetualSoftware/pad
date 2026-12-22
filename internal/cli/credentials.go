@@ -30,12 +30,26 @@ package cli
 // Single-server users see no behavior change: one entry, same shape per
 // entry, identical UX.
 //
+// v3 adds named profiles (#879, TASK-5255), several logins per server, beside
+// the v2 map rather than inside it:
+//
+//   {
+//     "version": 3,
+//     "credentials": {"https://app.getpad.dev": {"token": "...", ...}},
+//     "profiles":    {"https://app.getpad.dev": {"bot": {"token": "...", ...}}}
+//   }
+//
+// The default profile stays exactly where v2 has it, so an older pad on the
+// same machine still reads the default login. Without a named profile the
+// file is written as v2, byte for byte. Residual: an older pad that SAVES
+// (login, logout, setup) does not know "profiles" and drops it. profile.go
+// says how a command chooses its profile.
+//
 // No top-level `default` field. The configured server URL
 // (cfg.BaseURL() from ~/.pad/config.toml or --url) is always the
 // authoritative answer for "which server am I targeting" — a separate
 // `default` would create a second source of truth and the split-brain
-// bugs that follow. The v2 schema can be extended later if a use case
-// shows up; the current map shape is forward compatible.
+// bugs that follow. For the same reason the file stores no current profile.
 
 import (
 	"encoding/json"
@@ -46,6 +60,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,9 +68,13 @@ import (
 	"time"
 )
 
-// credentialsVersion is what new saves write. Bump and add a migration
+// credentialsVersion is what new saves write, and credentialsVersionProfiles
+// what they write once a named profile is saved. Bump and add a migration
 // branch in LoadStore when the on-disk shape changes.
-const credentialsVersion = 2
+const (
+	credentialsVersion         = 2
+	credentialsVersionProfiles = 3
+)
 
 // Credentials is the per-server login blob. The `server_url` JSON tag is
 // kept (with omitempty) so v1 files still parse during the migration
@@ -70,12 +89,15 @@ type Credentials struct {
 	Name      string `json:"name"`
 }
 
-// CredentialStore is the on-disk shape of `~/.pad/credentials.json` (v2).
-// Keyed by canonical server URL (trailing slash + surrounding whitespace
-// stripped — see normalizeServerURL).
+// CredentialStore is the on-disk shape of `~/.pad/credentials.json` (v2, or
+// v3 with named profiles). Keyed by canonical server URL (trailing slash +
+// surrounding whitespace stripped — see normalizeServerURL).
 type CredentialStore struct {
-	Version     int                     `json:"version"`
+	Version int `json:"version"`
+	// Credentials holds the default profile's login per server.
 	Credentials map[string]*Credentials `json:"credentials"`
+	// Profiles holds the named profiles' logins, by server URL then name.
+	Profiles map[string]map[string]*Credentials `json:"profiles,omitempty"`
 }
 
 // CredentialsPath returns ~/.pad/credentials.json.
@@ -100,7 +122,7 @@ func credentialsPath() (string, error) {
 //
 // LoadStore is the only intended way to read credentials. Internal
 // callers that need a single server's entry should call
-// LoadStore().Get(url).
+// LoadStore().Get(url), which reads the active profile.
 //
 // It reads under a shared lock on credentials.json.lock (BUG-3649), so it
 // never sees a save half-written: Save writes in place, as os.WriteFile
@@ -289,12 +311,15 @@ func migrateV1(data []byte) (*CredentialStore, error) {
 	}
 	store := newEmptyStore()
 	if normalizeServerURL(legacy.ServerURL) != "" && legacy.Token != "" {
-		store.Set(legacy.ServerURL, &legacy)
+		// The default profile, whichever one this command selected.
+		if err := store.SetProfile(legacy.ServerURL, DefaultProfile, &legacy); err != nil {
+			return nil, err
+		}
 	}
 	return store, nil
 }
 
-// parseV2 unmarshals a v2 file. Tolerates a missing or zero version
+// parseV2 unmarshals a v2 or v3 file. Tolerates a missing or zero version
 // field and a nil credentials map by normalizing both — anything else
 // (malformed JSON, wrong types) surfaces as an error.
 func parseV2(data []byte) (*CredentialStore, error) {
@@ -318,46 +343,136 @@ func newEmptyStore() *CredentialStore {
 	}
 }
 
-// Get returns the credential for the given server URL, or nil if none
-// exists. URL is canonicalized (trailing slash + whitespace stripped)
-// before lookup. Nil-receiver safe — callers can write
+// Get returns the active profile's credential for the given server URL, or
+// nil if none exists (see GetProfile). An invalid active profile name also
+// returns nil, never the default login. Nil-receiver safe — callers can write
 // `store.Get(url)` without a prior nil check on store.
 func (s *CredentialStore) Get(serverURL string) *Credentials {
-	if s == nil || s.Credentials == nil {
+	name, err := ActiveProfile()
+	if err != nil {
 		return nil
 	}
-	return s.Credentials[normalizeServerURL(serverURL)]
+	return s.GetProfile(serverURL, name)
 }
 
-// Set adds or replaces the credential for the given server URL. The
-// canonical URL is mirrored into the value's ServerURL field so a
-// caller reading the credential standalone still sees a consistent
-// URL. Passing a nil credential is a no-op (use Delete to remove).
+// Set adds or replaces the active profile's credential for the given server
+// URL (see SetProfile). Under an invalid active profile name it changes
+// nothing, and UpdateStore and Save refuse with the reason.
 func (s *CredentialStore) Set(serverURL string, c *Credentials) {
-	if c == nil {
-		return
+	if name, err := ActiveProfile(); err == nil {
+		_ = s.SetProfile(serverURL, name, c)
 	}
-	if s.Credentials == nil {
-		s.Credentials = map[string]*Credentials{}
+}
+
+// Delete removes the active profile's credential for the given server URL
+// (see DeleteProfile). No-op under an invalid active profile name.
+func (s *CredentialStore) Delete(serverURL string) {
+	if name, err := ActiveProfile(); err == nil {
+		s.DeleteProfile(serverURL, name)
+	}
+}
+
+// GetProfile returns the named profile's credential for the given server URL,
+// or nil if none exists: it never falls back to another profile. URL is
+// canonicalized (trailing slash + whitespace stripped) before lookup.
+func (s *CredentialStore) GetProfile(serverURL, name string) *Credentials {
+	if s == nil {
+		return nil
+	}
+	key := normalizeServerURL(serverURL)
+	if name == DefaultProfile {
+		return s.Credentials[key]
+	}
+	return s.Profiles[key][name]
+}
+
+// SetProfile adds or replaces the named profile's credential for the given
+// server URL. The canonical URL is mirrored into the value's ServerURL field
+// so a caller reading the credential standalone still sees a consistent URL.
+// An invalid name is an error. Passing a nil credential is a no-op (use
+// DeleteProfile to remove).
+func (s *CredentialStore) SetProfile(serverURL, name string, c *Credentials) error {
+	if err := ValidateProfileName(name); err != nil {
+		return err
+	}
+	if c == nil {
+		return nil
 	}
 	key := normalizeServerURL(serverURL)
 	c.ServerURL = key
-	s.Credentials[key] = c
+	if name == DefaultProfile {
+		if s.Credentials == nil {
+			s.Credentials = map[string]*Credentials{}
+		}
+		s.Credentials[key] = c
+		return nil
+	}
+	if s.Profiles == nil {
+		s.Profiles = map[string]map[string]*Credentials{}
+	}
+	if s.Profiles[key] == nil {
+		s.Profiles[key] = map[string]*Credentials{}
+	}
+	s.Profiles[key][name] = c
+	return nil
 }
 
-// Delete removes the credential for the given server URL. No-op if the
-// entry isn't present, or if the receiver is nil.
-func (s *CredentialStore) Delete(serverURL string) {
-	if s == nil || s.Credentials == nil {
+// DeleteProfile removes the named profile's credential for the given server
+// URL. No-op if the entry isn't present, or if the receiver is nil.
+func (s *CredentialStore) DeleteProfile(serverURL, name string) {
+	if s == nil {
 		return
 	}
-	delete(s.Credentials, normalizeServerURL(serverURL))
+	key := normalizeServerURL(serverURL)
+	if name == DefaultProfile {
+		delete(s.Credentials, key)
+		return
+	}
+	delete(s.Profiles[key], name)
+	s.pruneProfiles()
 }
 
-// Save writes the store to disk in v2 format, restricted to the current user
-// (mode 0600 on POSIX; a protected owner-only DACL on Windows, BUG-3807).
-// Always writes the current version constant — even if the store was loaded
-// from v1, this is the migration moment.
+// ProfileNames returns the profiles with a login saved for the given server
+// URL, sorted, with DefaultProfile first when present.
+func (s *CredentialStore) ProfileNames(serverURL string) []string {
+	if s == nil {
+		return nil
+	}
+	key := normalizeServerURL(serverURL)
+	var names []string
+	for name, c := range s.Profiles[key] {
+		// A hand-edited file may hold names no command can select.
+		if c != nil && name != DefaultProfile && ValidateProfileName(name) == nil {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	if s.Credentials[key] != nil {
+		names = append([]string{DefaultProfile}, names...)
+	}
+	return names
+}
+
+// pruneProfiles drops null entries and emptied servers, so a file whose last
+// named profile is gone is written as v2 again.
+func (s *CredentialStore) pruneProfiles() {
+	for key, named := range s.Profiles {
+		for name, c := range named {
+			if c == nil {
+				delete(named, name)
+			}
+		}
+		if len(named) == 0 {
+			delete(s.Profiles, key)
+		}
+	}
+}
+
+// Save writes the store to disk in v2 format (v3 when it holds a named
+// profile), restricted to the current user (mode 0600 on POSIX; a protected
+// owner-only DACL on Windows, BUG-3807). Always writes the current version —
+// even if the store was loaded from v1, this is the migration moment. An
+// invalid active profile name is an error: Set changed nothing under it.
 //
 // The write is in place, the shape os.WriteFile had, so a symlinked,
 // bind-mounted, foreign-owned or ACL-carrying credentials.json, or one in a
@@ -380,6 +495,9 @@ func (s *CredentialStore) Delete(serverURL string) {
 // the same lock and would wait on it forever (flock is per open file, so
 // this process's own hold blocks them too).
 func (s *CredentialStore) Save() error {
+	if _, err := ActiveProfile(); err != nil {
+		return err
+	}
 	return withCredentialsLock(true, func(path string, _ bool) error {
 		return s.saveLocked(path)
 	})
@@ -387,7 +505,11 @@ func (s *CredentialStore) Save() error {
 
 // saveLocked is Save for a caller that holds the credentials lock.
 func (s *CredentialStore) saveLocked(path string) error {
+	s.pruneProfiles()
 	s.Version = credentialsVersion
+	if len(s.Profiles) > 0 {
+		s.Version = credentialsVersionProfiles
+	}
 	if s.Credentials == nil {
 		s.Credentials = map[string]*Credentials{}
 	}
@@ -601,7 +723,14 @@ var errNoCredentialsDir = errors.New("no credentials directory")
 // errCredentialsEmptyUnlocked and saves nothing. With the lock it re-reads
 // too, since a writer that waited out the lock may be mid-save, and then
 // treats one that stays empty as empty (BUG-3829, loadStoreLocked).
+//
+// An invalid active profile name fails here, before fn runs: Set and Delete
+// have no error to return, and a save that silently kept nothing would lose a
+// new login (TASK-5255).
 func UpdateStore(fn func(*CredentialStore) error) error {
+	if _, err := ActiveProfile(); err != nil {
+		return err
+	}
 	return withCredentialsLock(true, func(path string, locked bool) error {
 		var store *CredentialStore
 		var err error

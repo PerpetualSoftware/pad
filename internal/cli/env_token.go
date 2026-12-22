@@ -11,7 +11,7 @@ import (
 // EnvToken returns the value of the PAD_TOKEN environment variable,
 // trimmed of surrounding whitespace. When non-empty, it overrides any
 // credential stored in ~/.pad/credentials.json — the same convention as
-// gh's GH_TOKEN (issue #879, layer 1).
+// gh's GH_TOKEN (issue #879, layer 1) — unless --profile is given.
 //
 // Why an env override at all: the credential store is per-server, not
 // per-process, so several agent processes on one machine cannot act as
@@ -63,12 +63,16 @@ func NotePadTomlURLOverride(chosen, override string) {
 }
 
 // EnvTokenFor returns PAD_TOKEN when it may be sent to baseURL, and "" when
-// baseURL is a server only .pad.toml chose (see NotePadTomlURLOverride).
+// baseURL is a server only .pad.toml chose (see NotePadTomlURLOverride) or
+// when --profile was given, which chooses a saved login over it (profile.go).
 // Every decision about whether the env token is in play goes through here, so
 // no command reports the token as in use where it is withheld.
 func EnvTokenFor(baseURL string) string {
 	tok := EnvToken()
 	if tok == "" {
+		return ""
+	}
+	if _, set := ProfileFlag(); set {
 		return ""
 	}
 	padTomlOverrideMu.Lock()

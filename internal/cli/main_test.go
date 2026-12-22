@@ -25,5 +25,7 @@ func TestMain(m *testing.M) {
 	if runtime.GOOS == "linux" && os.Getenv(pidnsHelperEnv) != "1" {
 		pidNamespaceFn = func() (uint64, error) { return initPIDNamespace, nil }
 	}
+	// A developer's own PAD_PROFILE must not choose the login tests read.
+	_ = os.Unsetenv("PAD_PROFILE")
 	os.Exit(m.Run())
 }

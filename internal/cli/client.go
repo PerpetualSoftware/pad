@@ -120,8 +120,8 @@ func newClientFromURL(baseURL string) *Client {
 
 	// Auth resolution order: PAD_TOKEN env override first (explicit,
 	// per-process — lets concurrent agents on one machine act as
-	// different users, issue #879), then the saved credential for THIS
-	// server URL. We use the original baseURL (without the /api/v1
+	// different users, issue #879) unless --profile was given, then the
+	// active profile's saved credential for THIS server URL (profile.go). We use the original baseURL (without the /api/v1
 	// suffix added below) so the lookup matches what login/save
 	// commands key on. Credentials for other servers are left untouched
 	// in the store — see TASK-1228 / IDEA-1226 for the per-server design.
@@ -4037,7 +4037,7 @@ func parseErrorBody(status int, body []byte) error {
 	}
 	if err := json.Unmarshal(body, &errResp); err == nil && errResp.Error.Message != "" {
 		if errResp.Error.Code == "csrf_error" {
-			errResp.Error.Message = "Session authentication error. Run 'pad auth login' to re-authenticate."
+			errResp.Error.Message = "Session authentication error. Run '" + LoginCommand() + "' to re-authenticate."
 		}
 		errResp.Error.Status = status
 		return &errResp.Error
