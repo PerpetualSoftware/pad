@@ -235,6 +235,14 @@ const (
 	// actual_updated_at from the server (TASK-2022).
 	ErrUpdateConflict ErrorCode = "update_conflict"
 
+	// ErrContentWriteUnguarded fires on HTTP 428 responses that carry
+	// error.code="content_write_unguarded" (TASK-5221): a content update by an
+	// agent with neither a version token nor replace. Nothing was written.
+	// Unlike ErrUpdateConflict nothing is known to have changed; the write did
+	// not say what it was based on. Details carries ref/content_write/
+	// actual_seq.
+	ErrContentWriteUnguarded ErrorCode = "content_write_unguarded"
+
 	// ErrContentPendingFlush fires on HTTP 409 responses that carry
 	// error.code="content_pending_flush" (BUG-3133): a content update carrying
 	// expected_seq / expected_updated_at, refused because the item's
@@ -586,6 +594,8 @@ var allowedStructuredErrorCodes = map[string]struct{}{
 	// entry keeps a future one from collapsing it to permission_denied.
 	"workspace_member_limit": {},
 	"update_conflict":        {}, // TASK-2022 (optimistic concurrency)
+	// TASK-5221: an agent's content write with no version token or replace.
+	"content_write_unguarded": {},
 	// BUG-3133: a token-guarded content write refused while a tab holds
 	// unflushed edits. Distinct from update_conflict because re-reading does
 	// not clear it; the way out is overwrite_pending_edits.
@@ -1375,6 +1385,11 @@ func classifyHTTPStatusKindInner(
 			Message: "Conflict — current state changed beneath this update.",
 			Hint:    conflictHintFor(bodyMessage, route),
 		})
+	case http.StatusPreconditionRequired:
+		// TASK-5221: same code, details and hint as the stdio marker carries.
+		if upstream := extractUpstreamErrorEnvelope(bodyText); upstream.Code == string(ErrContentWriteUnguarded) {
+			return NewErrorResult(ErrorPayload{Code: ErrContentWriteUnguarded, Message: upstream.Message, Hint: ContentWriteUnguardedHint, Details: upstream.Details})
+		}
 	case http.StatusUnprocessableEntity, http.StatusBadRequest:
 		// TASK-3585: a reused idempotency key is not a validation failure of
 		// the request; it has its own code and remedy.
@@ -1835,6 +1850,12 @@ const (
 // marker carries it on stdio; a test asserts the two match.
 const UpdateConflictContentHint = "Do not resend your body: it would undo the change you missed. " +
 	"Re-read the item, apply your edit to the CURRENT content, and send that with expected_seq set to the seq you just read."
+
+// ContentWriteUnguardedHint is the recovery guidance for
+// content_write_unguarded (TASK-5221). Duplicated in internal/cli, whose marker
+// carries it on stdio; a test asserts the two match.
+const ContentWriteUnguardedHint = "Nothing was written. Re-read the item, apply your edit to the CURRENT content, and send that with expected_seq set to the seq from that read. " +
+	"To overwrite the body on purpose, send replace=true instead."
 
 // ContentSetAsideHint replaces ContentPendingFlushHint when the refusal is
 // about edits a collab schema-version rebuild set aside (BUG-3244,
