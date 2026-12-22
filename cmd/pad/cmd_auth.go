@@ -118,7 +118,7 @@ legacy in-terminal email/name/password prompts, or supply --email/--name/
 					fmt.Println("Pad is already initialized and you are logged in.")
 					return nil
 				}
-				fmt.Println("Pad is already initialized. Run 'pad auth login' to sign in.")
+				fmt.Printf("Pad is already initialized. Run '%s' to sign in.\n", cli.LoginCommand())
 				return nil
 			}
 
@@ -222,7 +222,7 @@ func runCLISetup(cfg *config.Config, client *cli.Client) error {
 
 	green := color.New(color.FgGreen).SprintFunc()
 	fmt.Printf("%s First admin account created\n", green("✓"))
-	fmt.Printf("%s Logged in as %s (%s)\n", green("✓"), resp.User.Name, resp.User.Email)
+	fmt.Printf("%s Logged in as %s (%s)%s\n", green("✓"), resp.User.Name, resp.User.Email, profileSuffix())
 	printPostSetupNextStepsHint()
 	return nil
 }
@@ -303,7 +303,7 @@ func runHeadlessSetup(cfg *config.Config, client *cli.Client, email, name, passw
 					},
 				})
 			}
-			return fmt.Errorf("setup failed: %s (Pad is already initialized — run 'pad auth login' to sign in)", apiErr.Message)
+			return fmt.Errorf("setup failed: %s (Pad is already initialized — run '%s' to sign in)", apiErr.Message, cli.LoginCommand())
 		}
 		return fmt.Errorf("setup failed: %w", err)
 	}
@@ -315,7 +315,7 @@ func runHeadlessSetup(cfg *config.Config, client *cli.Client, email, name, passw
 
 	green := color.New(color.FgGreen).SprintFunc()
 	fmt.Printf("%s First admin account created\n", green("✓"))
-	fmt.Printf("%s Logged in as %s (%s)\n", green("✓"), resp.User.Name, resp.User.Email)
+	fmt.Printf("%s Logged in as %s (%s)%s\n", green("✓"), resp.User.Name, resp.User.Email, profileSuffix())
 	printPostSetupNextStepsHint()
 	return nil
 }
@@ -383,7 +383,7 @@ func loginCmd() *cobra.Command {
 					client.SetAuthToken(creds.Token)
 					user, err := client.GetCurrentUser()
 					if err == nil && user != nil {
-						fmt.Printf("Already logged in as %s (%s)\n", user.Name, user.Email)
+						fmt.Printf("Already logged in as %s (%s)%s\n", user.Name, user.Email, profileSuffix())
 						return nil
 					}
 				}
@@ -621,11 +621,11 @@ func pollAndSaveCLIAuth(ctx context.Context, client *cli.Client, cfg *config.Con
 				if who == "" {
 					who = status.User.Name // a server that predates username in this payload
 				}
-				fmt.Printf("  %s Logged in as %s (%s)\n", green("✓"), who, status.User.Email)
+				fmt.Printf("  %s Logged in as %s (%s)%s\n", green("✓"), who, status.User.Email, profileSuffix())
 				return nil
 
 			case "expired":
-				return fmt.Errorf("login session expired — run 'pad auth login' to try again")
+				return fmt.Errorf("login session expired — run '%s' to try again", cli.LoginCommand())
 
 			case "pending":
 				// Keep polling
@@ -685,7 +685,7 @@ func doInteractiveLogin(client *cli.Client, cfg *config.Config) error {
 	}
 
 	green := color.New(color.FgGreen).SprintFunc()
-	fmt.Printf("%s Logged in as %s (%s)\n", green("✓"), resp.User.Name, resp.User.Email)
+	fmt.Printf("%s Logged in as %s (%s)%s\n", green("✓"), resp.User.Name, resp.User.Email, profileSuffix())
 	return nil
 }
 
@@ -843,7 +843,7 @@ func printSetupRequiredHint(cfg *config.Config) {
 	switch cfg.Mode {
 	case config.ModeCloud:
 		fmt.Println("You're configured in Cloud mode but don't have an account on Pad Cloud yet.")
-		fmt.Printf("  Sign up at %s/register, then run 'pad auth login'.\n", config.CloudBaseURL)
+		fmt.Printf("  Sign up at %s/register, then run '%s'.\n", config.CloudBaseURL, cli.LoginCommand())
 		fmt.Println("  Or switch to a local server with 'pad auth configure --mode local'.")
 	case config.ModeRemote:
 		fmt.Println("This Pad instance has not been initialized yet.")
@@ -933,11 +933,11 @@ func logoutCmd() *cobra.Command {
 				_ = client.Logout()
 			}
 
-			// Delete only the entry for THIS server. Other servers'
-			// credentials stay intact (TASK-1228 — pre-fix behavior wiped
-			// the whole file). If the entry isn't present, Delete is a
-			// silent no-op which matches what the user expects from
-			// `pad auth logout` against an unauthed server.
+			// Delete only the active profile's entry for THIS server. Other
+			// profiles' and servers' credentials stay intact (TASK-1228 —
+			// pre-fix behavior wiped the whole file). If the entry isn't
+			// present, Delete is a silent no-op which matches what the user
+			// expects from `pad auth logout` against an unauthed server.
 			//
 			// The delete re-reads the file under the credentials lock
 			// (BUG-3649) rather than saving the snapshot read above: the
@@ -951,7 +951,7 @@ func logoutCmd() *cobra.Command {
 			}
 
 			green := color.New(color.FgGreen).SprintFunc()
-			fmt.Printf("%s Logged out\n", green("✓"))
+			fmt.Printf("%s Logged out%s\n", green("✓"), profileSuffix())
 			return nil
 		},
 	}
@@ -973,14 +973,28 @@ func whoamiFailure(err error, envToken bool, baseURL string) error {
 		if status == http.StatusForbidden {
 			// Not an expiry: the server knows the session and refuses it
 			// (a disabled account, say), so logging in again may not help.
-			return errors.New("the server refused your stored session (HTTP 403). Run 'pad auth login', and ask an admin if it persists")
+			return fmt.Errorf("the server refused your stored session (HTTP 403). Run '%s', and ask an admin if it persists", cli.LoginCommand())
 		}
-		return errors.New("session expired. Run 'pad auth login'")
+		return fmt.Errorf("session expired. Run '%s'", cli.LoginCommand())
 	case status != 0:
 		return fmt.Errorf("could not check your credentials: %s answered HTTP %d (%v). They were not rejected; try again", baseURL, status, err)
 	default:
 		return fmt.Errorf("could not check your credentials: no usable answer from %s (%v). They were not rejected; try again", baseURL, err)
 	}
+}
+
+// notLoggedInError is whoami's answer when the active profile has no login for
+// this server, naming the profiles that do. The "not logged in" prefix is what
+// scripts match.
+func notLoggedInError(saved []string) error {
+	msg := "not logged in"
+	if name := namedProfile(); name != "" {
+		msg += fmt.Sprintf(" as profile %q", name)
+	}
+	if len(saved) > 0 {
+		msg += fmt.Sprintf(" (saved for this server: %s)", strings.Join(saved, ", "))
+	}
+	return fmt.Errorf("%s. Run '%s'", msg, cli.LoginCommand())
 }
 
 func whoamiCmd() *cobra.Command {
@@ -1009,7 +1023,7 @@ func whoamiCmd() *cobra.Command {
 				}
 				creds = store.Get(cfg.BaseURL())
 				if creds == nil || creds.Token == "" {
-					return errors.New("not logged in. Run 'pad auth login'")
+					return notLoggedInError(store.ProfileNames(cfg.BaseURL()))
 				}
 			}
 
@@ -1037,6 +1051,8 @@ func whoamiCmd() *cobra.Command {
 				fmt.Printf("Zone:  %s\n", timezoneLabel(user.Timezone))
 				if envToken != "" {
 					fmt.Println("Auth:  PAD_TOKEN environment override")
+				} else if name := namedProfile(); name != "" {
+					fmt.Printf("Profile: %s\n", name)
 				}
 			}
 			return nil
@@ -1260,7 +1276,7 @@ The server must have agent signup switched on; otherwise it answers 404.`,
 				return fmt.Errorf("load credentials: %w", err)
 			}
 			if creds := store.Get(base); creds != nil && creds.Token != "" {
-				return fmt.Errorf("credentials for %s are already saved; agent signup would replace them. Run 'pad auth logout' first, or use the saved account", base)
+				return fmt.Errorf("credentials for %s are already saved; agent signup would replace them. Run '%s' first, or use the saved account", base, cli.AuthCommand("logout"))
 			}
 			envToken := cli.EnvTokenFor(base) != ""
 			if envToken {
@@ -1420,12 +1436,18 @@ func persistAgentSignupClientConfig(base string, fromFlag bool, stderr io.Writer
 
 // agentSignupNextCommand is the command an agent is told to run next. The
 // URL can come from a committed .pad.toml and the slug from the server, so
-// each is shell-quoted unless it is plainly safe to paste.
+// each is shell-quoted unless it is plainly safe to paste. A --profile given
+// to signup is repeated, since the new login was saved under it.
 func agentSignupNextCommand(base, workspaceSlug string, resolvesToBase bool) string {
-	if resolvesToBase {
-		return fmt.Sprintf("pad bootstrap --workspace %s", shellArg(workspaceSlug))
+	command := "pad bootstrap"
+	if !resolvesToBase {
+		command += " --url " + shellArg(strings.TrimRight(base, "/"))
 	}
-	return fmt.Sprintf("pad bootstrap --url %s --workspace %s", shellArg(strings.TrimRight(base, "/")), shellArg(workspaceSlug))
+	command += " --workspace " + shellArg(workspaceSlug)
+	if name, set := cli.ProfileFlag(); set {
+		command += " --profile " + shellArg(name)
+	}
+	return command
 }
 
 // shellArg returns s unchanged when every byte is shell-inert, else s in

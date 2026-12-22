@@ -911,6 +911,10 @@ endpoint is absent or verification fails, the command still succeeds, omits the
 fingerprint, and reports `Server identity could not be verified` through
 `connection.identity_error` and the table.
 
+Its JSON `auth` object describes the active credential profile (#879). It gains
+`profile` when that is a named one, and `profiles`, the names saved for this
+server with `default` first, when any named one is saved.
+
 ### Owner security log
 
 `GET /api/v1/me/security-log?limit=20` returns security events for the signed-in

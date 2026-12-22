@@ -87,12 +87,17 @@ type serverInfoAuth struct {
 	// the ENV token's identity, not the stored credential's — without
 	// this flag a consumer reading credentials_present=false would
 	// wrongly conclude the CLI is unauthenticated.
-	EnvTokenOverride bool           `json:"env_token_override,omitempty"`
-	Authenticated    bool           `json:"authenticated"`
-	SessionValid     bool           `json:"session_valid"`
-	SetupRequired    bool           `json:"setup_required"`
-	SetupMethod      string         `json:"setup_method,omitempty"`
-	User             *cli.LoginUser `json:"user,omitempty"`
+	EnvTokenOverride bool `json:"env_token_override,omitempty"`
+	// Profile is the named profile the Credentials fields above describe,
+	// absent for the default one (TASK-5255). Profiles are the names saved
+	// for this server, absent unless one of them is a named profile.
+	Profile       string         `json:"profile,omitempty"`
+	Profiles      []string       `json:"profiles,omitempty"`
+	Authenticated bool           `json:"authenticated"`
+	SessionValid  bool           `json:"session_valid"`
+	SetupRequired bool           `json:"setup_required"`
+	SetupMethod   string         `json:"setup_method,omitempty"`
+	User          *cli.LoginUser `json:"user,omitempty"`
 }
 
 type serverInfoWorkspace struct {
@@ -211,6 +216,11 @@ func collectServerInfoWithClient(cfg *config.Config, client *cli.Client) (*serve
 		report.Auth.CredentialsPresent = true
 		report.Auth.CredentialsServerURL = creds.ServerURL
 		report.Auth.CredentialsMatchServer = true
+	}
+
+	report.Auth.Profile = namedProfile()
+	if names := store.ProfileNames(cfg.BaseURL()); len(names) > 0 && names[len(names)-1] != cli.DefaultProfile {
+		report.Auth.Profiles = names // the default sorts first, so the last one is named
 	}
 
 	report.Auth.EnvTokenOverride = cli.EnvTokenFor(cfg.BaseURL()) != ""
@@ -366,6 +376,12 @@ func printServerInfo(report *serverInfoReport) {
 	fmt.Println()
 	fmt.Println("Auth")
 	fmt.Fprintf(w, "Credentials file:\t%s\n", report.Auth.CredentialsPath)
+	if report.Auth.Profile != "" {
+		fmt.Fprintf(w, "Profile:\t%s\n", report.Auth.Profile)
+	}
+	if len(report.Auth.Profiles) > 0 {
+		fmt.Fprintf(w, "Saved profiles:\t%s\n", strings.Join(report.Auth.Profiles, ", "))
+	}
 	fmt.Fprintf(w, "Credentials present:\t%s\n", yesNo(report.Auth.CredentialsPresent))
 	if report.Auth.CredentialsPresent {
 		fmt.Fprintf(w, "Credentials server:\t%s\n", report.Auth.CredentialsServerURL)

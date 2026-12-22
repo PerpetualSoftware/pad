@@ -825,7 +825,7 @@ func classifyExecErrorInner(ctx context.Context, cmdPath []string, runErr error,
 	case execStderrMatchesAuthRequired(lower):
 		return NewErrorResult(ErrorPayload{
 			Code:    ErrAuthRequired,
-			Message: "Authentication required. Run `pad auth login` to sign in.",
+			Message: "Authentication required. Run `" + cli.LoginCommand() + "` to sign in.",
 			Hint:    stripErrorPrefix(stderr),
 		})
 	case execStderrMatchesPermissionDenied(lower):

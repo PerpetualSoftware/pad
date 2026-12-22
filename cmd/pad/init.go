@@ -181,7 +181,7 @@ your current status.`,
 					if err != nil {
 						var apiErr *cli.APIError
 						if errors.As(err, &apiErr) && apiErr.Code == "conflict" {
-							return fmt.Errorf("setup failed: %s (Pad is already initialized — run 'pad auth login' to sign in)", apiErr.Message)
+							return fmt.Errorf("setup failed: %s (Pad is already initialized — run '%s' to sign in)", apiErr.Message, cli.LoginCommand())
 						}
 						return fmt.Errorf("setup failed: %w", err)
 					}
@@ -299,9 +299,9 @@ your current status.`,
 					// bufio.Reader with no terminal gate, piped-bytes-safe
 					// since BUG-1886.
 					return fmt.Errorf(
-						"not authenticated. Run 'pad auth login' in an interactive terminal, " +
-							"or pipe credentials to 'pad auth login --interactive' for scripted use; " +
-							"then re-run 'pad init'.")
+						"not authenticated. Run '%s' in an interactive terminal, "+
+							"or pipe credentials to '%s' for scripted use; "+
+							"then re-run 'pad init'.", cli.LoginCommand(), cli.AuthCommand("login --interactive"))
 				}
 
 				if actioned {

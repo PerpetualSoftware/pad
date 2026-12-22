@@ -59,7 +59,7 @@ func TestTask4602CreateNoFactorKeepsTodaysText(t *testing.T) {
 	client := f.staleSession(t, u)
 	var errOut bytes.Buffer
 	_, err := task4693Create(client, "anything\n", &errOut)
-	if err == nil || err.Error() != signInAgainForKeys+"no token was created" {
+	if err == nil || err.Error() != signInAgainForKeys()+"no token was created" {
 		t.Fatalf("err = %v, want today's no-factor text", err)
 	}
 }
@@ -68,8 +68,8 @@ func TestTask4602CreateNoFactorKeepsTodaysText(t *testing.T) {
 func TestTask4602RunStepUpReasons(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
 		{"sign_in_again", `{"factor":"unavailable","unavailable_reason":"sign_in_again","active_until":null}`, task4602SignInAgain + "the key is unchanged"},
-		{"no_factor", `{"factor":"unavailable","unavailable_reason":"no_factor","active_until":null}`, signInAgainForKeys + "the key is unchanged"},
-		{"absent", `{"factor":"unavailable","active_until":null}`, signInAgainForKeys + "the key is unchanged"},
+		{"no_factor", `{"factor":"unavailable","unavailable_reason":"no_factor","active_until":null}`, signInAgainForKeys() + "the key is unchanged"},
+		{"absent", `{"factor":"unavailable","active_until":null}`, signInAgainForKeys() + "the key is unchanged"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

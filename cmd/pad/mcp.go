@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/PerpetualSoftware/pad/internal/cli"
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	"github.com/PerpetualSoftware/pad/internal/config"
 	mcpserver "github.com/PerpetualSoftware/pad/internal/mcp"
@@ -75,6 +77,8 @@ For Cursor or Codex, --compact-results removes the duplicate successful-result
 channel while preserving the channel that client exposes to its model. It
 configures text-only results for Cursor and structured-only results for Codex.
 
+With --profile <name>, the installed server always acts as that saved login.
+
 Existing MCP server entries (other servers configured by the user)
 are preserved — only the "pad" entry is touched.`,
 		ValidArgs: agentValidArgs(),
@@ -99,6 +103,7 @@ are preserved — only the "pad" entry is touched.`,
 				binary = os.Args[0]
 			}
 			inst := &mcpserver.Installer{Binary: binary}
+			inst.Profile, _ = cli.ProfileFlag()
 			if compactResults {
 				agent, err := mcpserver.FindAgent(args[0])
 				if err != nil {
@@ -213,13 +218,7 @@ func runMCPInstallOne(cmd *cobra.Command, inst *mcpserver.Installer, agent strin
 	}
 	w := cmd.OutOrStdout()
 	if modified {
-		serveArgs := "mcp serve"
-		if inst.StructuredOnly {
-			serveArgs += " --structured-only"
-		} else if inst.TextOnly {
-			serveArgs += " --text-only"
-		}
-		fmt.Fprintf(w, "Installed pad MCP entry for %s\n  config: %s\n  command: %s %s\n", agent, path, inst.Binary, serveArgs)
+		fmt.Fprintf(w, "Installed pad MCP entry for %s\n  config: %s\n  command: %s %s\n", agent, path, inst.Binary, strings.Join(inst.ServeArgs(), " "))
 		fmt.Fprintln(w, "  → Restart the client to pick up the new server entry.")
 	} else {
 		fmt.Fprintf(w, "%s already up to date\n  config: %s\n", agent, path)
@@ -331,8 +330,13 @@ Shuts down cleanly on EOF, SIGINT, or SIGTERM.`,
 			// skipped by BuildCLIArgs so this is safe when the user
 			// didn't pass them. --workspace is excluded — it lives in
 			// WorkspaceState and is mutable via pad_set_workspace.
+			// --profile keeps every subprocess acting as the user this server
+			// was started for; a tool input cannot change it (PAD_PROFILE
+			// needs no forwarding, the environment is inherited).
+			profile, _ := cli.ProfileFlag()
 			rootFlags := map[string]string{
-				"url": urlFlag,
+				"url":     urlFlag,
+				"profile": profile,
 			}
 
 			// As of TASK-981 (PLAN-969) Register registers pad_set_workspace

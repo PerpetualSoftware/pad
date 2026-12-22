@@ -85,6 +85,9 @@ func mergeDispatchInput(input map[string]any, sessionWorkspace string, rootFlags
 		out["workspace"] = sessionWorkspace
 	}
 	for k, v := range rootFlags {
+		if startupOnlyRootFlag(rootFlags, k) {
+			delete(out, MCPPropertyName(k))
+		}
 		if v == "" {
 			continue
 		}
@@ -97,6 +100,16 @@ func mergeDispatchInput(input map[string]any, sessionWorkspace string, rootFlags
 		out[propName] = v
 	}
 	return out
+}
+
+// startupOnlyRootFlag reports whether rootFlags captured name at startup and
+// only the startup value counts: a tool input of the same name is ignored, set
+// or not. --profile is the identity the operator started this server with, so
+// an agent must not switch or drop it (TASK-5255). An input may still override
+// any other root flag, such as --url.
+func startupOnlyRootFlag(rootFlags map[string]string, name string) bool {
+	_, captured := rootFlags[name]
+	return captured && name == "profile"
 }
 
 // ExecDispatcher shells out to the pad binary at Binary. stdout is
@@ -401,7 +414,8 @@ func parseWorkspaceListJSON(body string) ([]WorkspaceHint, error) {
 //     input map AND sessionWorkspace is non-empty.
 //   - rootFlags (e.g. `--url` captured at server startup) are
 //     appended when the input doesn't already supply them. Empty
-//     values in rootFlags are skipped.
+//     values in rootFlags are skipped. `--profile` always takes the
+//     startup value (startupOnlyRootFlag).
 //   - `--format json` is appended unless the input explicitly sets a
 //     format flag (e.g. an agent specifically requests markdown).
 //
@@ -558,6 +572,9 @@ func BuildCLIArgs(
 		if _, hidden := flagsHiddenFromMCP[name]; hidden {
 			continue
 		}
+		if startupOnlyRootFlag(rootFlags, name) {
+			continue
+		}
 		flag := cmdInfo.Flags[name]
 		// Input map keys are MCP property names (snake_case per TASK-964),
 		// while `name` is the CLI flag name (kebab-case for compound
@@ -630,7 +647,7 @@ func BuildCLIArgs(
 			if val == "" {
 				continue
 			}
-			if _, alreadyInInput := input[MCPPropertyName(name)]; alreadyInInput {
+			if _, alreadyInInput := input[MCPPropertyName(name)]; alreadyInInput && !startupOnlyRootFlag(rootFlags, name) {
 				continue
 			}
 			out = append(out, "--"+name, val)

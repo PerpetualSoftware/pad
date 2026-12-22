@@ -11,6 +11,8 @@ import (
 // after the suite finishes, so the lazily-built template file doesn't
 // linger past this binary's lifetime.
 func TestMain(m *testing.M) {
+	// A developer's own PAD_PROFILE must not change the commands messages name.
+	_ = os.Unsetenv("PAD_PROFILE")
 	code := m.Run()
 	storetest.Cleanup()
 	os.Exit(code)

@@ -84,7 +84,7 @@ sessions; this one is kept.`,
 func interactiveSessionHint(err error) error {
 	var apiErr *cli.APIError
 	if errors.As(err, &apiErr) && apiErr.Code == "forbidden" && strings.Contains(apiErr.Message, "API token") {
-		return fmt.Errorf("2FA can only be changed from a signed-in session, not an API token: run 'pad auth login' (and unset PAD_TOKEN if it is set)")
+		return fmt.Errorf("2FA can only be changed from a signed-in session, not an API token: run '%s' (and unset PAD_TOKEN if it is set)", cli.LoginCommand())
 	}
 	return err
 }
@@ -170,9 +170,10 @@ func totpEnrolError(err error) error {
 			// A browser-approved CLI session keeps the browser session's
 			// sign-in time, so a fresh 'pad auth login' alone never satisfies
 			// this: the browser has to sign in afresh first.
-			return fmt.Errorf("no verification method is available for this account: sign out of Pad in the browser and sign in again, then run 'pad auth logout' and 'pad auth login' and 'pad auth 2fa setup' within 10 minutes")
+			return fmt.Errorf("no verification method is available for this account: sign out of Pad in the browser and sign in again, then run '%s' and '%s' and '%s' within 10 minutes",
+				cli.AuthCommand("logout"), cli.LoginCommand(), cli.AuthCommand("2fa setup"))
 		case "session_required":
-			return fmt.Errorf("2FA can only be changed from a signed-in session, not an API token: run 'pad auth login' (and unset PAD_TOKEN if it is set)")
+			return fmt.Errorf("2FA can only be changed from a signed-in session, not an API token: run '%s' (and unset PAD_TOKEN if it is set)", cli.LoginCommand())
 		}
 	}
 	return interactiveSessionHint(err)
@@ -255,19 +256,19 @@ func runTwoFactorDisable(client *cli.Client, in *bufio.Reader, out io.Writer, sa
 	// for any script that runs next, not a hint it can read past on exit 0
 	// (BUG-3882).
 	if resp.Token == "" {
-		fmt.Fprintln(out, "Run 'pad auth login' to sign this CLI in again.")
-		return fmt.Errorf("2FA is off, but this CLI is now signed out: the server sent no new session; run 'pad auth login'")
+		fmt.Fprintf(out, "Run '%s' to sign this CLI in again.\n", cli.LoginCommand())
+		return fmt.Errorf("2FA is off, but this CLI is now signed out: the server sent no new session; run '%s'", cli.LoginCommand())
 	}
 	if err := saveToken(resp.Token); err != nil {
-		fmt.Fprintf(out, "This CLI's session was replaced, and saving the new one failed (%v).\nRun 'pad auth login' to sign in again.\n", err)
-		return fmt.Errorf("2FA is off, but this CLI is now signed out: saving its new session failed (%w); run 'pad auth login'", err)
+		fmt.Fprintf(out, "This CLI's session was replaced, and saving the new one failed (%v).\nRun '%s' to sign in again.\n", err, cli.LoginCommand())
+		return fmt.Errorf("2FA is off, but this CLI is now signed out: saving its new session failed (%w); run '%s'", err, cli.LoginCommand())
 	}
 	return nil
 }
 
-// replaceSessionToken swaps the saved session for the one the server issued
-// when it rotated sessions. A PAD_TOKEN session lives in the environment,
-// which the CLI cannot rewrite, so that case is reported instead.
+// replaceSessionToken swaps the active profile's saved session for the one the
+// server issued when it rotated sessions. A PAD_TOKEN session lives in the
+// environment, which the CLI cannot rewrite, so that case is reported instead.
 func replaceSessionToken(cfg *config.Config, token string) error {
 	if cli.EnvTokenFor(cfg.BaseURL()) != "" {
 		return fmt.Errorf("this session came from PAD_TOKEN, which the CLI cannot update")

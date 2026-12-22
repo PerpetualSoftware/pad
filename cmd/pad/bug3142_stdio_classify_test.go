@@ -27,6 +27,9 @@ func TestMain(m *testing.M) {
 		// exit status, with the argv the dispatcher passed.
 		os.Exit(runRoot(os.Args[1:], os.Stdout, os.Stderr))
 	}
+	// A developer's own PAD_PROFILE must not choose the login tests read. Not
+	// done for a helper process above: a test sets it there on purpose.
+	_ = os.Unsetenv("PAD_PROFILE")
 	os.Exit(m.Run())
 }
 
