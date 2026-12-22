@@ -448,15 +448,19 @@ export const STACK_DIALOG_ATTRIBUTE = 'data-escape-stack';
  * Deliberately keyed on LEASE STATE, not on "a `.attachment-viewer` element
  * exists" — a viewer mid-teardown has dropped its lease and its sheets are live
  * again, which is the correct moment for them to reclaim the key.
+ *
+ * A popup passes its own node: the dialog it sits in is behind it, so only a
+ * dialog that does not contain the popup counts.
  */
-export function hasForeignEscapeOwner(): boolean {
+export function hasForeignEscapeOwner(popup?: Element): boolean {
 	if (!hasDocument()) return false;
+	const foreign = (owner: Element) => !popup || !owner.contains(popup);
 	if (modalSelectorSupported !== false) {
 		try {
-			const nativeModal = !!document.querySelector('dialog:modal');
+			const nativeModal = document.querySelector('dialog:modal');
 			modalSelectorSupported = true;
-			if (nativeModal) return true;
-			return hasLiveAriaEscapeOwner();
+			if (nativeModal && (foreign(nativeModal) || openNativeModals().some(foreign))) return true;
+			return hasLiveAriaEscapeOwner(foreign);
 		} catch {
 			modalSelectorSupported = false;
 		}
@@ -479,8 +483,9 @@ export function hasForeignEscapeOwner(): boolean {
 	// every engine that ships `<dialog>` also ships `:modal`, so this branch is
 	// jsdom and legacy only. Fixing it costs the real-modal case above, which is
 	// the one that can actually happen.
-	if (document.querySelector('dialog[open]')) return true;
-	return hasLiveAriaEscapeOwner();
+	const openDialog = document.querySelector('dialog[open]');
+	if (openDialog && (foreign(openDialog) || Array.from(document.querySelectorAll('dialog[open]')).some(foreign))) return true;
+	return hasLiveAriaEscapeOwner(foreign);
 }
 
 /**
@@ -488,11 +493,10 @@ export function hasForeignEscapeOwner(): boolean {
  * viewer backdrop has put behind itself? With no lease every match counts, as
  * it always did; with one, only matches INSIDE the frontmost viewer do.
  */
-function hasLiveAriaEscapeOwner(): boolean {
+function hasLiveAriaEscapeOwner(foreign: (owner: Element) => boolean): boolean {
 	const aria = `[role="dialog"]:not(.item-pane):not(.${VIEWER_ROOT_CLASS}):not([${STACK_DIALOG_ATTRIBUTE}])`;
 	const front = frontRoot();
-	if (!front) return !!document.querySelector(aria);
-	return Array.from(document.querySelectorAll(aria)).some((el) => front.contains(el));
+	return Array.from(document.querySelectorAll(aria)).some((el) => (!front || front.contains(el)) && foreign(el));
 }
 
 /** Test seam: drop all leases and observers without running focus handoff. */
