@@ -113,3 +113,20 @@ func TestTASK5221_CLIAndMCPAgreeOnTheUnguardedHint(t *testing.T) {
 		t.Errorf("hints differ:\n cli %q\n mcp %q", cli.ContentWriteUnguardedHint, ContentWriteUnguardedHint)
 	}
 }
+
+// The pending-edits hints offer overwrite_pending_edits and a CLI command,
+// neither of which the ChatGPT catalog has. The server's message for that door
+// already says what to do, so it stands alone (TASK-5281).
+func TestTASK5281_ChatGPTPendingFlushDropsTheHint(t *testing.T) {
+	const message = "TASK-2 is being edited in Pad right now. Try again shortly."
+	for _, hint := range []string{ContentPendingFlushHint, ContentSetAsideHint} {
+		res := projectChatGPTError(NewErrorResult(ErrorPayload{Code: ErrContentPendingFlush, Message: message, Hint: hint}))
+		text := textOf(res)
+		if !res.IsError || !strings.Contains(text, message) || !strings.Contains(text, string(ErrContentPendingFlush)) {
+			t.Fatalf("the refusal lost its code or message: %s", text)
+		}
+		if strings.Contains(text, `"hint"`) || strings.Contains(text, "overwrite_pending_edits") {
+			t.Errorf("the refusal names something update_item does not take: %s", text)
+		}
+	}
+}

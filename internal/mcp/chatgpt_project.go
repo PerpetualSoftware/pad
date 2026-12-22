@@ -462,8 +462,8 @@ const chatGPTContentWriteUnguardedHint = "Nothing was written. Call get_item, ap
 // through errorShape, ids inside its text are masked, and a plan-limit
 // refusal is replaced by a neutral sentence, because the /mcp message and
 // hint point at the upgrade page, which OpenAI's commerce rules forbid a
-// plugin to promote. A refused unguarded content change gets this catalog's own
-// hint.
+// plugin to promote. A hint naming something update_item does not take is
+// replaced or dropped.
 func projectChatGPTError(res *CallToolResult) *CallToolResult {
 	value, ok := resultJSON(res)
 	env, _ := value.(map[string]any)
@@ -479,8 +479,13 @@ func projectChatGPTError(res *CallToolResult) *CallToolResult {
 	}
 	projected := errorShape.apply(value).(map[string]any)
 	pe := projected["error"].(map[string]any)
-	if pe["code"] == string(ErrContentWriteUnguarded) {
+	switch pe["code"] {
+	case string(ErrContentWriteUnguarded):
 		pe["hint"] = chatGPTContentWriteUnguardedHint
+	case string(ErrContentPendingFlush):
+		// The message for this door is already the whole remedy; the /mcp
+		// hints offer overwrite_pending_edits and a CLI command.
+		delete(pe, "hint")
 	}
 	for _, k := range []string{"message", "hint", "field", "expected"} {
 		if s, ok := pe[k].(string); ok {
