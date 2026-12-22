@@ -429,6 +429,9 @@
 		// up; they remain as the backstop for the non-modal `searchOpen` palette,
 		// which is a plain overlay and not a dialog.
 		if (isBlockedByModal(null)) return;
+		// These pages mount none of the surfaces the shortcuts open: the key belongs
+		// to the browser, and the state must not carry into the app.
+		if (isAuthPage || isSharePage) return;
 		if (dispatchKeydown(e)) return;
 		if (e.key === 'Escape' && uiStore.shortcutsOpen) {
 			uiStore.closeShortcuts();
@@ -503,6 +506,7 @@
 	<OpenChildrenDialog />
 	<PendingEditsDialog />
 	<ConfirmDialog />
+	<KeyboardShortcuts visible={uiStore.shortcutsOpen} onclose={() => uiStore.closeShortcuts()} />
 {:else}
 	{@render skipLink()}
 	{#if showMobileTopbar}
