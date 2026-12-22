@@ -3,6 +3,8 @@ const EXCEPTIONS: Record<string, 'drop-s' | 'keep'> = {
 	movies: 'drop-s',
 	cookies: 'drop-s',
 	caches: 'drop-s',
+	menus: 'drop-s',
+	news: 'keep',
 	series: 'keep',
 	species: 'keep'
 };

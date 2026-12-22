@@ -21,6 +21,8 @@ describe('singularCollectionName', () => {
 		['MOVIES', 'MOVIE'],
 		['Cookies', 'Cookie'],
 		['Caches', 'Cache'],
+		['Menus', 'Menu'],
+		['News', 'News'],
 		['Series', 'Series'],
 		['Species', 'Species'],
 		['Home Movies', 'Home Movie'],
