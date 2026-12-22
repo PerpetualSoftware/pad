@@ -17,16 +17,16 @@ const ARM_WINDOW_MS = 1000;
  *
  * Which 140ms timer is the settle: the collection host's j/k
  * pane-follow debounce is ALSO 140ms, so the wrapper latches only a timer armed
- * AFTER the Back's traversal reached this helper's popstate listener, and
- * within ARM_WINDOW_MS of it. SvelteKit 3's popstate handler is async: it
- * resolves the navigation across tasks and reaches afterNavigate (where the
- * settle is armed) AFTER every popstate listener has run (measured on
- * TASK-3423, 13 runs: our listener at 3-6ms, the arm 2-30ms after it, past a
- * 0ms task and sometimes past a rAF). Under kit 2 the arm ran inside the
- * dispatch, before this listener, which is what the window used to assume.
+ * after this helper calls history.back(), and gives up ARM_WINDOW_MS after the
+ * Back's popstate. The window opens at the call, not at the popstate, because
+ * where the arm falls relative to a popstate listener depends on the kit
+ * version. SvelteKit's popstate handler is async: through 3.5.0 it reached
+ * afterNavigate (where the settle is armed) in a later task, after every
+ * listener had run; at 3.5.3 a Back to a loaded page gets there in microtasks,
+ * before any listener registered after kit's, a capture one included.
  * The pane-follow debounce arms only from a j/k keydown, and no input can
  * interleave this single page.evaluate, so nothing else arms a 140ms timer in
- * the window. A timer armed before the traversal is never taken; if no settle
+ * the window. A timer armed before the call is never taken; if no settle
  * arms within ARM_WINDOW_MS, the helper rejects rather than waiting on a
  * timer that may not be the settle.
  */
@@ -43,7 +43,7 @@ export async function backThenDrillAfterSettleArms(
 					window.setTimeout = orig;
 				};
 				let fired = false;
-				let inArmWindow = false;
+				let inArmWindow = true;
 				window.setTimeout = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) => {
 					if (!inArmWindow || ms !== settleMs || typeof fn !== 'function') return orig(fn, ms, ...rest);
 					restore();
@@ -70,12 +70,11 @@ export async function backThenDrillAfterSettleArms(
 				}) as typeof window.setTimeout;
 				let armDeadline: ReturnType<typeof setTimeout> | undefined;
 				const onPopstate = () => {
-					// The traversal has happened; SvelteKit's async handling of it,
-					// settle included, is still to come: the window opens here.
+					// The traversal has happened, so the settle is armed already or
+					// about to be: the deadline runs from here.
 					clearTimeout(safety);
-					inArmWindow = true;
+					if (window.setTimeout === orig) return;
 					armDeadline = orig(() => {
-						if (window.setTimeout === orig) return;
 						inArmWindow = false;
 						restore();
 						reject(new Error(`the back-settle was not armed within ${armWindowMs}ms of the Back's popstate`));

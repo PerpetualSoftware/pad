@@ -91,7 +91,10 @@ beforeEach(() => {
 	globalThis.sessionStorage?.clear?.();
 });
 
-// jsdom does not implement `window.matchMedia`. Several client-only stores
+// A fixed `window.matchMedia` for every jsdom test. jsdom has implemented it
+// since 31.1, but the real one answers from jsdom's own viewport and color
+// scheme (it matches `prefers-color-scheme: light`), so component tests would
+// depend on jsdom's defaults; this one matches nothing. Several client-only stores
 // (`breakpoint.svelte.ts`, `ui.svelte.ts`) call it at MODULE-LOAD time,
 // guarded behind SvelteKit's `browser` flag — which the jsdom test project
 // forces `true` (see `src/test/mocks/app-environment.ts`). That means any
@@ -99,11 +102,11 @@ beforeEach(() => {
 // (e.g. FilterBar.svelte → breakpoint.svelte.ts) needs `matchMedia` to exist
 // before its top-level `import` runs; a per-test `vi.stubGlobal` (as
 // `breakpoint.svelte.test.ts` uses for a controllable result) is too late
-// for a static import. This default polyfill (match-nothing / desktop
+// for a static import. This default (match-nothing / desktop
 // viewport) covers everyone else; tests that need a specific result install
 // their own `vi.stubGlobal('matchMedia', ...)`, which layers over — and
 // `vi.unstubAllGlobals()` cleanly restores — this default.
-if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+if (typeof window !== 'undefined') {
 	window.matchMedia = function matchMedia(query: string): MediaQueryList {
 		return {
 			matches: false,
