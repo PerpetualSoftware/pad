@@ -217,4 +217,19 @@ describe('keybinding dispatch', () => {
 		expect(evt.defaultPrevented).toBe(false);
 		expect(toggleChrome).not.toHaveBeenCalled();
 	});
+
+	it('matches an Alt letter by the typed character, not its US position (AZERTY Alt+A)', () => {
+		const typed = vi.fn();
+		const positional = vi.fn();
+		cleanups.push(registerHandler('toggle-chrome', typed));
+		cleanups.push(registerHandler('open-search', positional));
+		expect(setBindings('toggle-chrome', ['Alt+a'])).toEqual({ ok: true });
+		expect(setBindings('open-search', ['Alt+q'])).toEqual({ ok: true });
+
+		const evt = makeEvent({ key: 'a', code: 'KeyQ', altKey: true });
+		expect(handleKeydown(evt)).toBe(true);
+		expect(evt.defaultPrevented).toBe(true);
+		expect(typed).toHaveBeenCalledTimes(1);
+		expect(positional).not.toHaveBeenCalled();
+	});
 });

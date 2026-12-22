@@ -92,6 +92,38 @@ describe('normalizeEvent', () => {
 			normalizeEvent(keyEvent({ key: 'e', code: 'KeyE', ctrlKey: true, altKey: true }))
 		).toBe('Mod+Alt+e');
 	});
+
+	it.each([
+		{ key: 'a', code: 'KeyQ', shiftKey: false, want: 'Alt+a' },
+		{ key: 'A', code: 'KeyQ', shiftKey: true, want: 'Alt+Shift+a' },
+		{ key: 'm', code: 'Semicolon', shiftKey: false, want: 'Alt+m' }
+	])('names an Alt letter by the character the layout types (AZERTY $want)', ({ want, ...init }) => {
+		expect(normalizeEvent(keyEvent({ ...init, altKey: true }))).toBe(want);
+	});
+
+	it('keeps the physical key for an Alt digit-row symbol (AZERTY Alt+&)', () => {
+		expect(normalizeEvent(keyEvent({ key: '&', code: 'Digit1', altKey: true }))).toBe('Alt+1');
+	});
+
+	it('accepts AZERTY Ctrl+Alt+A as a shortcut', () => {
+		expect(
+			normalizeEvent(keyEvent({ key: 'a', code: 'KeyQ', ctrlKey: true, altKey: true }))
+		).toBe('Mod+Alt+a');
+	});
+
+	it('returns null for a relocated letter typed with AltGr', () => {
+		expect(
+			normalizeEvent(
+				keyEvent({
+					key: 'a',
+					code: 'KeyQ',
+					ctrlKey: true,
+					altKey: true,
+					getModifierState: (k: string) => k === 'AltGraph'
+				})
+			)
+		).toBeNull();
+	});
 });
 
 describe('normalizeEventCandidates', () => {
