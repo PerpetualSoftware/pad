@@ -580,6 +580,7 @@
 	import { htmlProseExtensions } from './extensions/htmlProse';
 	import { SLASH_ITEMS } from './block-types';
 	import { atCaret, type CaretRect } from './caretPopup';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { createCaretReveal, visibleBottom } from './caretReveal';
 	import { visibleArea } from './visibleArea';
 	import MobileToolbarIcon from './MobileToolbarIcon.svelte';
@@ -1976,7 +1977,7 @@
 {#if slashOpen && editable}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div role="none" style="position:fixed; inset:0; z-index:49;" onclick={closeSlash}></div>
-	<div class="slash-menu" use:atCaret={slashCaret}>
+	<div class="slash-menu" use:atCaret={slashCaret} use:escapeLayer={{ close: closeSlash }}>
 		{#each getFilteredSlash() as item, i}
 			<button
 				class="slash-item"
@@ -1994,7 +1995,7 @@
 {#if linkOpen && editable}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div role="none" style="position:fixed; inset:0; z-index:49;" onclick={closeLink}></div>
-	<div class="slash-menu" use:atCaret={linkCaret}>
+	<div class="slash-menu" use:atCaret={linkCaret} use:escapeLayer={{ close: closeLink }}>
 		{#each getFilteredLinks() as doc, i (doc.id)}
 			<button
 				class="slash-item"

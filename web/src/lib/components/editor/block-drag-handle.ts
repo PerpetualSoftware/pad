@@ -18,6 +18,7 @@ import type { EditorView } from '@tiptap/pm/view';
 // plugin was deferred from that task ("svelte-dnd-action + editor block-drag
 // global gestures") and is the last of them; BUG-2453 is that deferral.
 import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+import { escapeLayer } from '$lib/a11y/escapeLayer';
 // Side-effect imports to register tiptap command-type augmentations on
 // `@tiptap/core`'s `ChainedCommands` interface in this file's compilation
 // context. Required since TS 6 stopped propagating module augmentations
@@ -373,6 +374,7 @@ export const BlockDragHandle = Extension.create({
 					let userHasInteracted = false;
 					let ghost: HTMLElement | null = null;
 					let menuOpen = false;
+					let menuEscape: ReturnType<typeof escapeLayer> | undefined;
 
 					function getScrollContainer(): HTMLElement {
 						// Auto-scroll targets the INNERMOST actually-scrollable ancestor,
@@ -481,6 +483,8 @@ export const BlockDragHandle = Extension.create({
 						if (!activeBlock || !editorView.editable) return;
 						menuOpen = true;
 						editorView.dom.blur();
+						// Closing leaves the editor blurred: focus would raise a phone's keyboard.
+						menuEscape ??= escapeLayer(menu, { close: hideMenu });
 
 						// "Turn into" doesn't apply to atom blocks (e.g. htmlBlock)
 						// — applyBlockType focuses block.pos + 1 which is outside a
@@ -516,6 +520,8 @@ export const BlockDragHandle = Extension.create({
 
 					function hideMenu() {
 						menuOpen = false;
+						menuEscape?.destroy();
+						menuEscape = undefined;
 						window.visualViewport?.removeEventListener('resize', scheduleMenuPlacement);
 						window.visualViewport?.removeEventListener('scroll', scheduleMenuPlacement);
 						window.removeEventListener('resize', scheduleMenuPlacement);
