@@ -2422,22 +2422,25 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		}
 	}
 
-	// PLAN-3555 phase 1: count the unguarded update by door and kind, and mark
-	// an agent door's unguarded content write for the response. A built-in
-	// update is the server's own write and a collab-snapshot flush is the tab
-	// writing its document; neither is a caller's read-then-write.
+	// PLAN-3555: count the unguarded update by door and kind, refuse an agent's
+	// unguarded content write (TASK-5221), and mark any other non-web one for
+	// the response. A built-in update is the server's own write and a
+	// collab-snapshot flush is the tab writing its document; neither is a
+	// caller's read-then-write. The refusal answers before anything is written
+	// or claimed: keep every write, and the client_write mark, below it.
 	var unguardedContentWrite bool
 	if b == nil && !collabSnapshot && updateIsUnguarded(&input) {
 		if kind := updateWriteKind(&input); kind != "" {
 			door := writeDoor(r)
+			actorKind, _ := actorFromRequest(r)
+			refused := refuseUnguardedWrite(door, kind, actorKind)
 			if s.metrics != nil {
-				s.metrics.ContentWritesUnguardedTotal.WithLabelValues(door, kind).Inc()
+				s.metrics.ContentWritesUnguardedTotal.WithLabelValues(door, kind, strconv.FormatBool(refused)).Inc()
 			}
 			// TASK-4062: the counter is zeroed by every restart and has no
 			// scraper, so the same event is logged once per Inc() and the
 			// week's count is read from the log. Identifiers only: never the
 			// body, the title or a field value.
-			actorKind, _ := actorFromRequest(r)
 			slog.Info("content write unguarded",
 				"door", door,
 				"kind", kind,
@@ -2446,7 +2449,12 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				"workspace_id", workspaceID,
 				"actor_kind", actorKind,
 				"actor_user_id", currentUserID(r),
+				"refused", refused,
 			)
+			if refused {
+				writeContentWriteUnguardedError(w, itemRefOrSlug(*item), item.Seq)
+				return
+			}
 			unguardedContentWrite = kind == writeKindContent && door != writeDoorWeb
 		}
 	}

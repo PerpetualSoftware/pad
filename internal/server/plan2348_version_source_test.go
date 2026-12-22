@@ -24,7 +24,7 @@ func TestUpdateItem_VersionSourceIsTheRequestSource(t *testing.T) {
 
 	// Bearer + X-Pad-Agent: the CLI/agent door.
 	var item models.Item
-	rr := authedAgentRequest(t, srv, token, "wren", "PATCH", path, map[string]any{"content": "agent body\n"})
+	rr := authedAgentRequest(t, srv, token, "wren", "PATCH", path, map[string]any{"content": "agent body\n", "replace": true})
 	decodeAttributionBody(t, rr, &item)
 
 	// Cookie session: the web door, on the same account.

@@ -27,7 +27,7 @@ func TestPLAN3555_UnguardedWritesCountedByDoorAndKind(t *testing.T) {
 	count := func(door, kind string) float64 {
 		t.Helper()
 		var out dto.Metric
-		if err := m.ContentWritesUnguardedTotal.WithLabelValues(door, kind).Write(&out); err != nil {
+		if err := m.ContentWritesUnguardedTotal.WithLabelValues(door, kind, "false").Write(&out); err != nil {
 			t.Fatal(err)
 		}
 		return out.GetCounter().GetValue()
