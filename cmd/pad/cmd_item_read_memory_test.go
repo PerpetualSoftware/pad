@@ -71,6 +71,11 @@ func newReadFixture(t *testing.T, body string, currentSeq int64, currentBody str
 	prev := http.DefaultTransport
 	http.DefaultTransport = srv.Client().Transport
 	t.Cleanup(func() { http.DefaultTransport = prev })
+	// newRootCmd installs a process-wide zone resolver that prints a notice to
+	// stderr. Drop one left by an earlier test, so stderr holds only the
+	// command's own output.
+	cli.SetDisplayLocationResolver(nil)
+	t.Cleanup(func() { cli.SetDisplayLocationResolver(nil) })
 	formatFlag = "table"
 	f.baseURL = srv.URL
 	f.path = filepath.Join(os.Getenv("HOME"), ".pad", "read-memory", readWorker+".json")

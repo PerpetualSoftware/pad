@@ -200,19 +200,23 @@ export function normalizeEvent(e: KeyboardEvent): string | null {
 
 	// On Windows, AltGr sets both ctrlKey and altKey. When the key produces a
 	// non-ASCII character or an ASCII character different from the physical US
-	// key, treat it as AltGr text input rather than a Ctrl+Alt shortcut.
+	// key, treat it as AltGr text input rather than a Ctrl+Alt shortcut. A
+	// differing ASCII letter is a shortcut on a layout that moves letters
+	// (AZERTY Ctrl+Alt+A) unless the event reports AltGraph.
 	if (e.ctrlKey && e.altKey && !e.metaKey && rawKey.length === 1) {
 		const isNonAscii = rawKey.charCodeAt(0) > 0x7f;
 		const expected = usCodeToken(e.code);
 		const comparable = rawKey === ' ' ? 'Space' : rawKey.toLowerCase();
-		if (isNonAscii || comparable !== expected) {
+		const isTypedLetter = isAsciiLetter(rawKey) && !e.getModifierState?.('AltGraph');
+		if (isNonAscii || (comparable !== expected && !isTypedLetter)) {
 			return null;
 		}
 	}
 
 	let token: string | null = null;
 
-	if (!e.altKey && isPrintableNonSpaceAscii(rawKey)) {
+	// With Alt held, only a letter is named by the character it types.
+	if (isAsciiLetter(rawKey) || (!e.altKey && isPrintableNonSpaceAscii(rawKey))) {
 		token = isAsciiLetter(rawKey) ? rawKey.toLowerCase() : rawKey;
 	} else if (rawKey.length === 1 && rawKey.charCodeAt(0) === 0x20) {
 		token = 'Space';
@@ -221,13 +225,14 @@ export function normalizeEvent(e: KeyboardEvent): string | null {
 		if (named) {
 			token = named;
 		} else if ((e.altKey || isMod(e)) && e.code && Object.hasOwn(US_CODE_MAP, e.code)) {
-			// Falls back to the physical US-layout key when Alt transforms e.key
-			// (macOS Option+K -> '˚') or on non-Latin layouts with Mod held. A bare
-			// non-Latin character (Cyrillic 'с') is typing, not a shortcut, so it
-			// never maps to a bare-key binding by its physical position.
+			// Falls back to the physical US-layout key when Alt is held and e.key is
+			// not an ASCII letter (macOS Option+K -> '˚', AZERTY Alt+& -> '1'), or on
+			// non-Latin layouts with Mod held. A bare non-Latin character (Cyrillic
+			// 'с') is typing, not a shortcut, so it never maps to a bare-key binding
+			// by its physical position.
 			token = US_CODE_MAP[e.code];
-		} else if (e.altKey && isPrintableNonSpaceAscii(rawKey)) {
-			token = isAsciiLetter(rawKey) ? rawKey.toLowerCase() : rawKey;
+		} else if (isPrintableNonSpaceAscii(rawKey)) {
+			token = rawKey;
 		}
 	}
 
