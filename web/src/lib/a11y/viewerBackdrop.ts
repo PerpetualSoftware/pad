@@ -399,6 +399,9 @@ export function isBlockedByModal(owner?: Element | null, event?: Event | null): 
  */
 export const VIEWER_ROOT_CLASS = 'attachment-viewer';
 
+/** On a popup that closes through the escape stack, so its `role="dialog"` is not a foreign owner. */
+export const STACK_DIALOG_ATTRIBUTE = 'data-escape-stack';
+
 /**
  * Is a modal surface open that owns Escape ITSELF, so an escape-stack driver
  * must stand down entirely?
@@ -486,7 +489,7 @@ export function hasForeignEscapeOwner(): boolean {
  * it always did; with one, only matches INSIDE the frontmost viewer do.
  */
 function hasLiveAriaEscapeOwner(): boolean {
-	const aria = `[role="dialog"]:not(.item-pane):not(.${VIEWER_ROOT_CLASS})`;
+	const aria = `[role="dialog"]:not(.item-pane):not(.${VIEWER_ROOT_CLASS}):not([${STACK_DIALOG_ATTRIBUTE}])`;
 	const front = frontRoot();
 	if (!front) return !!document.querySelector(aria);
 	return Array.from(document.querySelectorAll(aria)).some((el) => front.contains(el));
