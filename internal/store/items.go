@@ -295,7 +295,7 @@ func topSortOrder(min int) int {
 	return math.MinInt32
 }
 
-// bottomSortOrder is the sort_order of a new item landing below max, clamped
+// bottomSortOrder is the sort_order of a new row landing below max, clamped
 // at the 32-bit signed integer ceiling so max + 1 cannot overflow Postgres.
 func bottomSortOrder(max int) int {
 	if v := int64(max) + 1; v <= math.MaxInt32 {

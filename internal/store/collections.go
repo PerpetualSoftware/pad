@@ -181,6 +181,17 @@ func (s *Store) createCollectionTx(tx *sql.Tx, workspaceID string, input models.
 		return "", fmt.Errorf("%w: collection slug %q is not available", ErrAppCollectionSlugTaken, input.Slug)
 	}
 
+	// A new collection goes after the workspace's last live one. Read under the
+	// same lock, so two creates cannot take the same position (BUG-5295).
+	// An update accepts any position, so the next one is clamped like an item's.
+	var lastSortOrder int
+	if err := tx.QueryRow(s.q(`
+		SELECT COALESCE(MAX(sort_order), -1) FROM collections
+		WHERE workspace_id = ? AND deleted_at IS NULL
+	`), workspaceID).Scan(&lastSortOrder); err != nil {
+		return "", fmt.Errorf("last collection sort_order: %w", err)
+	}
+
 	var via any
 	if viaApp != "" {
 		via = viaApp
@@ -188,7 +199,7 @@ func (s *Store) createCollectionTx(tx *sql.Tx, workspaceID string, input models.
 	_, err = tx.Exec(s.q(`
 		INSERT INTO collections (id, workspace_id, name, slug, prefix, icon, description, schema, settings, traits, sort_order, is_default, is_system, via_app, source, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), id, workspaceID, input.Name, slug, prefix, icon, description, schema, settings, traits, 0, s.dialect.BoolToInt(input.IsDefault), s.dialect.BoolToInt(input.IsSystem), via, input.Source, ts, ts)
+	`), id, workspaceID, input.Name, slug, prefix, icon, description, schema, settings, traits, bottomSortOrder(lastSortOrder), s.dialect.BoolToInt(input.IsDefault), s.dialect.BoolToInt(input.IsSystem), via, input.Source, ts, ts)
 	if err != nil {
 		return "", fmt.Errorf("insert collection: %w", err)
 	}
@@ -445,7 +456,7 @@ func (s *Store) ListTraitedCollections(workspaceID string) ([]collections.Traite
 // executor (TASK-3397, U8b: the installer's in-transaction normalization).
 func (s *Store) ListTraitedCollectionsQ(q Queryer, workspaceID string) ([]collections.TraitedCollection, error) {
 	rows, err := q.Query(
-		s.q(`SELECT id, slug, traits FROM collections WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC`),
+		s.q(`SELECT id, slug, traits FROM collections WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC, name ASC, slug ASC`),
 		workspaceID,
 	)
 	if err != nil {
@@ -483,7 +494,7 @@ func (s *Store) ListCollectionsQ(q Queryer, workspaceID string) ([]models.Collec
 		LEFT JOIN items i ON i.collection_id = c.id AND i.deleted_at IS NULL
 		WHERE c.workspace_id = ? AND c.deleted_at IS NULL
 		GROUP BY c.id
-		ORDER BY c.sort_order ASC, c.created_at ASC
+		ORDER BY c.sort_order ASC, c.created_at ASC, c.name ASC, c.slug ASC
 	`), workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)
