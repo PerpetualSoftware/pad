@@ -25,7 +25,8 @@
 	/* In the phone app this is the only bar, and the page runs under the clock: it stays put. */
 	.you-topbar.pinned { position: sticky; top: 0; z-index: 40; }
 	.logo { display: flex; flex-shrink: 0; }
-	nav { display: flex; align-self: stretch; flex: 1; min-width: 0; }
+	/* Large text: the tabs scroll. Wider than the bar, they would widen the page, which puts the bottom bar out of sight. */
+	nav { display: flex; align-self: stretch; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 	nav a { flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 2px solid transparent; color: var(--text-secondary); text-decoration: none; font-size: 1rem; font-weight: 600; white-space: nowrap; }
 	nav a[aria-current="page"] { color: var(--text-primary); border-bottom-color: var(--accent-primary); }
 	.needs-count { border-radius: 99px; padding: 1px 5px; font-size: .7rem; background: color-mix(in srgb, var(--accent-amber) 14%, transparent); color: var(--accent-amber); }
