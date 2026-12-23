@@ -302,7 +302,7 @@ test('TASK-2244: the mobile card ⋯ stars, copies the ID and reorders (board)',
 		.toEqual(moved);
 });
 
-test('TASK-2244: on a host without reorder the mobile ⋯ holds only Star and Copy (starred page)', async ({
+test('TASK-2244: on a host without reorder the mobile ⋯ holds only Star and the copies (starred page)', async ({
 	page,
 	fixture,
 	request,
@@ -321,7 +321,7 @@ test('TASK-2244: on a host without reorder the mobile ⋯ holds only Star and Co
 	await expect(c.locator('.starred-mark')).toBeVisible();
 	await c.locator('.iam-trigger.card').tap();
 	const items = page.getByRole('menuitem');
-	await expect(items).toHaveText(['Unstar', 'Copy item ID'].map((t) => new RegExp(t)));
+	await expect(items).toHaveText(['Unstar', 'Copy item ID', 'Copy link'].map((t) => new RegExp(t)));
 });
 
 /**

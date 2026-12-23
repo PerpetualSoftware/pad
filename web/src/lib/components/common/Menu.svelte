@@ -59,6 +59,9 @@
 		 * beside it. Opt-in, so every other menu keeps today's behaviour.
 		 */
 		bodyScroll?: boolean;
+		/** Portal mode: let the panel grow to the screen's height, and keep all of
+		 *  it on screen, so a long menu shows every row. */
+		fullHeight?: boolean;
 		/** Return true to suppress outside-close for this event (e.g. while
 		 *  a drag interaction is in flight — cf. TopBar pill drags). */
 		suppressOutside?: () => boolean;
@@ -81,6 +84,7 @@
 		suppressOutside,
 		focusKey,
 		bodyScroll = false,
+		fullHeight = false,
 		children
 	}: Props = $props();
 
@@ -96,9 +100,12 @@
 		const r = trigger.getBoundingClientRect();
 		const panelH = panelEl?.offsetHeight ?? 240;
 		const below = r.bottom + 6;
-		const top = below + panelH > window.innerHeight && r.top - panelH - 6 > 0
+		// The phone's clock covers this much of the page.
+		const covered = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+		let top = below + panelH > window.innerHeight && r.top - panelH - 6 > covered
 			? r.top - panelH - 6
 			: below;
+		if (fullHeight) top = Math.max(covered + 8, Math.min(top, window.innerHeight - panelH - 8));
 		let left = align === 'right' ? r.right - width : r.left;
 		left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
 		coords = { top, left };
@@ -282,6 +289,7 @@
 	{#if mode === 'portal'}
 		<div
 			class="menu-panel portal" class:body-scroll={bodyScroll}
+			class:full-height={fullHeight}
 			style:top="{coords.top}px"
 			style:left="{coords.left}px"
 			style:width="{width}px"
@@ -325,6 +333,11 @@
 		max-height: 340px;
 		overflow-y: auto;
 		z-index: 200;
+	}
+
+	.menu-panel.full-height {
+		max-height: calc(100vh - var(--safe-top) - 16px);
+		max-height: calc(100dvh - var(--safe-top) - 16px);
 	}
 
 	/*

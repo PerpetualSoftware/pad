@@ -71,6 +71,9 @@
 			onToggleStar?: () => void;
 			/** Absent when the item has no ref to copy. */
 			onCopyRef?: () => void;
+			onCopyLink?: () => void;
+			/** Absent where the phone has no share sheet to give. */
+			onShareLink?: () => void;
 		};
 	}
 
@@ -124,6 +127,11 @@
 		}
 	}
 
+	/** Open from elsewhere on the card: a finger held on it. */
+	export function show() {
+		open = true;
+	}
+
 	function onTriggerClick(e: MouseEvent) {
 		// The trigger lives inside the card's <a>; stop the click from
 		// navigating (mirrors toggleStar in ItemCard). This is card
@@ -158,6 +166,7 @@
 			trigger={triggerEl}
 			mode="portal"
 			width={188}
+			fullHeight={!!card}
 			ariaLabel={menuLabel}
 		>
 			{#if card}
@@ -170,6 +179,14 @@
 				{#if card.onCopyRef}
 					{@const copy = card.onCopyRef}
 					<MenuItem icon="⧉" onclick={() => cardPick(copy)}>Copy item ID</MenuItem>
+				{/if}
+				{#if card.onCopyLink}
+					{@const copyLink = card.onCopyLink}
+					<MenuItem icon="🔗" onclick={() => cardPick(copyLink)}>Copy link</MenuItem>
+				{/if}
+				{#if card.onShareLink}
+					{@const shareLink = card.onShareLink}
+					<MenuItem icon="↗" onclick={() => cardPick(shareLink)}>Share link</MenuItem>
 				{/if}
 				{#if actions.length > 0}
 					<div class="menu-divider" role="separator"></div>

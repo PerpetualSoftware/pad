@@ -5,6 +5,9 @@
 	import { isRelationType } from '$lib/items/relationFieldTypes';
 	import { parseFields, parseSchema, parseTags, formatItemRef, itemUrlId } from '$lib/types';
 	import { starredStore } from '$lib/stores/starred.svelte';
+	import { padApp } from '$lib/stores/padApp.svelte';
+	import { toastStore } from '$lib/stores/toast.svelte';
+	import { longPress } from '$lib/chat/longPress';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { copyToClipboard } from '$lib/utils/clipboard';
@@ -195,6 +198,34 @@
 		}
 	}
 
+	// A finger held on a phone's card opens the menu its ⋯ opens.
+	let menu = $state<ItemActionsMenu>();
+	function openHeld() {
+		if (!menu) return;
+		// Android's app gives its own tick for a long press.
+		if (!padApp.available || !/Android/.test(navigator.userAgent)) navigator.vibrate?.(10);
+		menu.show();
+	}
+
+	function holdable(node: HTMLElement) {
+		return longPress(node, openHeld, {
+			// Anywhere on the card: the chips' touch areas reach over the title.
+			through: '*',
+			ignore: () => !viewport.isMobile || !menu || !padApp.canHold,
+			onDown: padApp.hold,
+		});
+	}
+
+	const fullUrl = () => new URL(itemUrl, location.origin).href;
+	async function copyLink() {
+		const ok = await copyToClipboard(fullUrl());
+		toastStore.show(ok ? 'Link copied' : "Couldn't copy the link", ok ? 'success' : 'error');
+	}
+	function shareLink() {
+		// Closing the share sheet rejects; there is nothing to say about it.
+		navigator.share({ title: item.title, url: fullUrl() }).catch(() => {});
+	}
+
 	// Split-pane row-click interception (PLAN-2105 / TASK-2111), on the title
 	// link that covers the card. Only a plain left-click opens the pane;
 	// modifier/middle clicks fall through to the native <a href> (cmd/middle-click = full-page popout in a new tab,
@@ -220,7 +251,9 @@
 	into the pane, modifier and middle clicks to the full page, as before), and
 	every control is a SIBLING raised above that overlay.
 -->
-<div class="item-card" data-item-key={itemUrlId(item)} data-item-slug={item.slug} class:compact class:focused class:has-pr={!!pullRequest}>
+<div class="item-card" data-item-key={itemUrlId(item)} data-item-slug={item.slug} class:compact class:focused class:has-pr={!!pullRequest}
+	use:holdable
+>
 	{#if pullRequest}
 		<button
 			type="button"
@@ -273,6 +306,7 @@
 				<span class="starred-mark" aria-label="Starred" role="img">★</span>
 			{/if}
 			<ItemActionsMenu
+				bind:this={menu}
 				{item}
 				{horizontal}
 				disabledDirs={reorderDisabledDirs}
@@ -283,6 +317,8 @@
 					starred,
 					onToggleStar: supportView ? undefined : () => starredStore.toggle(wsSlug, item.id),
 					onCopyRef: itemRef ? () => void writeRef() : undefined,
+					onCopyLink: () => void copyLink(),
+					onShareLink: typeof navigator.share === 'function' ? shareLink : undefined,
 				}}
 			/>
 		{:else}
@@ -470,6 +506,14 @@
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
+	}
+	/* A held finger opens the card's menu, not the phone's link preview or a text selection. */
+	@media (max-width: 768px) and (pointer: coarse) {
+		.item-card {
+			-webkit-touch-callout: none;
+			-webkit-user-select: none;
+			user-select: none;
+		}
 	}
 	.card-link:focus-visible {
 		outline: none;

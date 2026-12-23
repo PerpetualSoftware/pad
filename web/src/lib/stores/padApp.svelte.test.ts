@@ -86,3 +86,25 @@ describe('in the app', () => {
 		expect(sent).toEqual([sheet]);
 	});
 });
+
+describe('a finger held on a card', () => {
+	const agent = (ua: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+	afterEach(() => vi.restoreAllMocks());
+
+	it.each([
+		['a browser', 'Mozilla/5.0 (Linux; Android 16) Chrome/140', true],
+		['the iPhone app, which shows nothing of its own there', 'Mozilla/5.0 (iPhone) PadShell/1.9', true],
+		['an Android app with no channel, which opens its own menu', 'Mozilla/5.0 (Linux; Android 16; wv) PadShell/1.9', false],
+	])('%s', (_, ua, ours) => {
+		agent(ua);
+		expect(padApp.canHold).toBe(ours);
+	});
+
+	it('is told to an app with the channel', () => {
+		agent('Mozilla/5.0 (Linux; Android 16; wv) PadShell/2.0');
+		inApp();
+		expect(padApp.canHold).toBe(true);
+		padApp.hold();
+		expect(sent).toEqual(['hold']);
+	});
+});
