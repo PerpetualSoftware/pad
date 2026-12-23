@@ -43,11 +43,11 @@ describe('in the app', () => {
 
 	it('says shown at once, and hidden once no header has come back', () => {
 		const gone = padApp.headerShown();
-		expect(sent).toEqual(['shown']);
+		expect(sent).toEqual(['shown system']);
 		gone();
-		expect(sent).toEqual(['shown']);
+		expect(sent).toEqual(['shown system']);
 		vi.runAllTimers();
-		expect(sent).toEqual(['shown', 'hidden']);
+		expect(sent).toEqual(['shown system', 'hidden']);
 	});
 
 	it('says nothing when one header takes over from another, in either order', () => {
@@ -57,19 +57,28 @@ describe('in the app', () => {
 		const third = padApp.headerShown();
 		second();
 		vi.runAllTimers();
-		expect(sent).toEqual(['shown']);
+		expect(sent).toEqual(['shown system']);
 		third();
 		third();
 		vi.runAllTimers();
-		expect(sent).toEqual(['shown', 'hidden']);
+		expect(sent).toEqual(['shown system', 'hidden']);
 	});
 
 	it('says it again when Back brings the whole page back', () => {
 		padApp.headerShown();
 		restored(false);
-		expect(sent).toEqual(['shown']);
+		expect(sent).toEqual(['shown system']);
 		restored(true);
-		expect(sent).toEqual(['shown', 'shown']);
+		expect(sent).toEqual(['shown system', 'shown system']);
+	});
+
+	it('says which theme was chosen, and says so again when it changes', () => {
+		padApp.theme('dark');
+		expect(sent).toEqual([]);
+		padApp.headerShown();
+		padApp.theme('dark');
+		padApp.theme('system');
+		expect(sent).toEqual(['shown dark', 'shown system']);
 	});
 
 	it.each(['accounts', 'share', 'settings'] as const)('asks for the %s sheet', (sheet) => {

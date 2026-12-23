@@ -80,6 +80,20 @@ describe('in the phone app', () => {
 		expect(sent).toEqual([message]);
 	});
 
+	it('says the header is on screen, with the theme chosen here', async () => {
+		// The last test's header is given up on only after a moment.
+		await new Promise((done) => setTimeout(done, 450));
+		sent = [];
+		render(AccountButton);
+		await settle();
+		expect(sent).toEqual(['shown system']);
+		document.documentElement.setAttribute('data-theme', 'light');
+		await new Promise((done) => setTimeout(done));
+		await settle();
+		document.documentElement.removeAttribute('data-theme');
+		expect(sent).toEqual(['shown system', 'shown light']);
+	});
+
 	it('does not say the page has a bar in the wide layout, which has no account button', async () => {
 		ui.isMobile = false;
 		render(AccountButton);

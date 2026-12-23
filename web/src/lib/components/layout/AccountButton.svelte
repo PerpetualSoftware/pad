@@ -11,12 +11,14 @@
 	import { phoneNav } from './phoneNav.svelte';
 	import AccountSheet from './AccountSheet.svelte';
 	import { padApp } from '$lib/stores/padApp.svelte';
+	import { themeStore } from '$lib/stores/theme.svelte';
 	const name = $derived(authStore.user?.name || authStore.user?.email || '');
 	// The Chat row is inside the menu, so its count shows here too. Chat off: no count anywhere.
 	const unread = $derived(chatSetting.enabled ? chatStore.unreadTotal : 0);
 	const unreadId = $props.id();
 	const shown = $derived(uiStore.isMobile && authStore.authenticated);
 	// In the phone app, this button is what lets the app drop its own bar.
+	$effect(() => padApp.theme(themeStore.chosen));
 	$effect(() => { if (shown) return padApp.headerShown(); });
 	function toggle() {
 		const run = () => {

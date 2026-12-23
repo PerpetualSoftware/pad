@@ -33,6 +33,13 @@ export const themeStore = {
 		return showing();
 	},
 
+	/** The user's choice alone, or 'system' while the page follows the system. */
+	get chosen(): Theme | 'system' {
+		subscribe();
+		const chosen = browser ? document.documentElement.getAttribute('data-theme') : null;
+		return chosen === 'light' || chosen === 'dark' ? chosen : 'system';
+	},
+
 	/** Apply the saved choice. Without one the page keeps following the system. */
 	applySaved() {
 		let saved: string | null = null;
