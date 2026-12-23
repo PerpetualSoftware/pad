@@ -140,6 +140,23 @@ describe('the Chat row in the account menu', () => {
 		expect(screen.queryByRole('dialog', { name: 'Account' })).toBeNull();
 	});
 
+	it('has cancelled the click before SvelteKit\'s link handler on <html> sees it', async () => {
+		// The menu is portaled to <body>, outside the app root: a delegated handler there runs
+		// at the document, after SvelteKit has already started a full navigation to /messages.
+		render(AccountButton);
+		await tick();
+		picture().click();
+		await settle();
+		const seen: boolean[] = [];
+		const kit = (e: Event) => seen.push(e.defaultPrevented);
+		document.documentElement.addEventListener('click', kit);
+		screen.getByRole('link', { name: 'Chat' }).click();
+		document.documentElement.removeEventListener('click', kit);
+		await settle();
+		expect(seen).toEqual([true]);
+		expect(chatSurfaceMock.open).toHaveBeenCalledTimes(1);
+	});
+
 	it('the picture waits for an open Chat to close, then opens the menu', async () => {
 		cs.open = true;
 		render(AccountButton);
