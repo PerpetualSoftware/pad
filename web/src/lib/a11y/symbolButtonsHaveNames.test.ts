@@ -70,8 +70,13 @@ function onlySymbols(text: string): boolean {
 	return text.trim() !== '' && !/[\p{L}\p{N}]/u.test(text.replace(/\p{Extended_Pictographic}/gu, ''));
 }
 
+/** Empties script and style bodies, keeping line numbers: only the markup is read, and parsing them is most of the cost. */
+const markupOnly = (source: string) =>
+	source.replace(/^(<(script|style)\b(?:"[^"]*"|[^">])*>)([\s\S]*?)(<\/\2>)/gm, (_m, open, _tag, body, close) => open + body.replace(/[^\n]/g, '') + close);
+
 /** Lines of the symbol-only controls in `source` that have no name. */
 function unnamed(source: string): number[] {
+	const markup = markupOnly(source);
 	const out: number[] = [];
 	(function visit(node: unknown) {
 		if (!node || typeof node !== 'object') return;
@@ -83,11 +88,11 @@ function unnamed(source: string): number[] {
 			const named = has(n, 'aria-label') || has(n, 'aria-labelledby') || n.attributes.some((a: Node) => a.type === 'SpreadAttribute');
 			if (control && !named) {
 				const text = textOf(n.fragment);
-				if (text !== null && onlySymbols(text)) out.push(source.slice(0, n.start).split('\n').length);
+				if (text !== null && onlySymbols(text)) out.push(markup.slice(0, n.start).split('\n').length);
 			}
 		}
 		for (const [key, child] of Object.entries(n)) if (key !== 'metadata' && key !== 'parent') visit(child);
-	})(parse(source, { modern: true }).fragment);
+	})(parse(markup, { modern: true }).fragment);
 	return out;
 }
 
@@ -106,7 +111,7 @@ describe('TASK-5298: every symbol-only control has a spoken name', () => {
 		expect(files.length).toBeGreaterThan(200);
 		const offenders = files.flatMap((f) => unnamed(fs.readFileSync(f, 'utf8')).map((line) => `${path.relative(SRC, f)}:${line}`));
 		expect(offenders, 'a symbol (or a title beside one) is not a name: add aria-label').toEqual([]);
-	});
+	}, 30_000);
 
 	it.each([
 		['a symbol', '<button>✕</button>'],
@@ -124,6 +129,10 @@ describe('TASK-5298: every symbol-only control has a spoken name', () => {
 		['a symbol beside an svg', '<button><svg><title>Add</title></svg><span>+</span></button>'],
 	])('CONTROL: flags %s', (_what, source) => {
 		expect(unnamed(source)).toEqual([1]);
+	});
+
+	it('CONTROL: reports the line in the file, past a script', () => {
+		expect(unnamed('<script lang="ts" generics="T extends Record<string, 1>">\n\tlet a = 1;\n</script>\n<button>✕</button>')).toEqual([4]);
 	});
 
 	it.each([
