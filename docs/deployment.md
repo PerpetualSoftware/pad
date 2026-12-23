@@ -1907,7 +1907,6 @@ The Redis up panel stays empty without Redis.
 
 ### Key metrics
 
-
 | Metric | Type | Description |
 |--------|------|-------------|
 | `pad_http_requests_total` | counter | Total HTTP requests by `method`, `route` and `status`. `route` is the route pattern (such as `/api/v1/workspaces/{slug}`), not the requested path. A method outside the standard set (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE) is recorded as `OTHER`, so a caller cannot mint series by inventing methods |
