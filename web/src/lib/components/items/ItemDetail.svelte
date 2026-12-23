@@ -51,6 +51,7 @@
 	import { shouldAdoptCollection } from '$lib/items/adoptCollection';
 	import { syncService } from '$lib/services/sync.svelte';
 	import { sseService } from '$lib/services/sse.svelte';
+	import { onConnectivityRecovered } from '$lib/services/connectivity.svelte';
 	import { visibility } from '$lib/services/visibility.svelte';
 	import Editor from '$lib/components/editor/Editor.svelte';
 	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
@@ -311,6 +312,9 @@
 	let collection = $state<Collection | null>(null);
 	let loading = $state(true);
 	let error = $state('');
+	// Whether `error` is the item GET's own not-found. Plain: only the
+	// connection-recovery listener reads it.
+	let errorIsNotFound = false;
 	// The route a load was last STARTED for (TASK-2228). The route effect that
 	// calls `loadData` runs after the render that carries the new `ref`, so for
 	// one render the body was mounted for the new ref with the previous item
@@ -1531,6 +1535,18 @@
 	});
 	onDestroy(stopIdentityLoad);
 
+	// A failed load retries when the connection returns (TASK-5298). A healthy
+	// page must not reload: it may hold an open editor and unsaved text.
+	const stopRecoveryLoad = onConnectivityRecovered(() => {
+		if (!(wsSlug && collSlug && itemSlug)) return;
+		// Sent before the server came back, so it may still fail: ask again.
+		if (loading) return Promise.resolve(false);
+		if (!error || errorIsNotFound) return;
+		const route = routeKey;
+		return loadData().then(() => route !== routeKey || !error);
+	});
+	onDestroy(stopRecoveryLoad);
+
 	// Surface the item's ref (e.g. IDEA-592) in the browser tab title.
 	// Clear the section so the format reads "{REF} · {Workspace} · Pad".
 	//
@@ -2213,6 +2229,7 @@
 		startedRouteKey = untrack(() => routeKey);
 		loading = true;
 		error = '';
+		errorIsNotFound = false;
 		// Clear per-item state that must NOT leak across navigation.
 		// Without this, navigating from item A (mid-raw-edit) to item B
 		// would either (a) seed B's raw editor with A's live markdown
@@ -2684,6 +2701,7 @@
 			// is dead right now (TASK-2123).
 			if (myGen !== loadGeneration) return;
 			error = e.message ?? 'Failed to load item';
+			errorIsNotFound = itemFetchNotFound;
 			// Scrub the dead item from the workspace's last-route cache so the
 			// workspace switcher (TASK-754) doesn't keep restoring it on re-entry.
 			// An embedded pane persists the collection route with `?item=<ref>`;

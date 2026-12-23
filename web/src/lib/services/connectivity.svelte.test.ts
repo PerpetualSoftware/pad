@@ -125,6 +125,49 @@ describe('onConnectivityRecovered', () => {
 	});
 });
 
+// What the module saw before its first listener is module state, so each case
+// loads a fresh copy.
+describe('an outage already in progress at the first subscription', () => {
+	async function firstListener(status: string) {
+		vi.resetModules();
+		// The reset gives the module a fresh svelte runtime too: the status box
+		// must live on that one, and so must the flush.
+		vi.doMock('./sse.svelte', async () => {
+			const { createStatusBox } = await import('../../test/sseStatusBox.svelte');
+			sse.box = createStatusBox();
+			return { sseService: sse.box };
+		});
+		const { flushSync: flush } = await import('svelte');
+		const fresh = await import('./connectivity.svelte');
+		const set = (s: string) => {
+			sse.box!.status = s;
+			flush();
+		};
+		set(status);
+		vi.useFakeTimers();
+		const heard = vi.fn();
+		const off = fresh.onConnectivityRecovered(heard);
+		flush();
+		return { heard, off, set };
+	}
+
+	it('reconnecting -> connected announces once, with no earlier up state', async () => {
+		const { heard, off, set } = await firstListener('reconnecting');
+		set('connected');
+		vi.advanceTimersByTime(JITTER_MS);
+		expect(heard).toHaveBeenCalledTimes(1);
+		off();
+	});
+
+	it('disconnected -> connected announces nothing', async () => {
+		const { heard, off, set } = await firstListener('disconnected');
+		set('connected');
+		vi.advanceTimersByTime(JITTER_MS);
+		expect(heard).not.toHaveBeenCalled();
+		off();
+	});
+});
+
 describe('recovery follow-ups (BUG-3554)', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
