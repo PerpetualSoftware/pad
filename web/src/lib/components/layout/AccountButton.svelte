@@ -45,6 +45,8 @@
 	   The offsets stay inside the room every header leaves around the picture. A child of
 	   the button, so a tap on it is a tap on the button. */
 	.unread { position: absolute; top: -5px; right: -4px; display: flex; font-size: 1rem; }
+	/* Smaller than the badge in a row, so it leaves your initial readable. */
+	.unread :global(.unread-badge) { min-width: 16px; padding: 0 4px; line-height: 16px; }
 
 	/* Touch: a 44x44 area around the same look. */
 	@media (pointer: coarse) {
