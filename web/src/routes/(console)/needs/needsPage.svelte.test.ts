@@ -58,6 +58,7 @@ vi.mock('$lib/services/homeLive', () => ({
 
 const { toastStore } = await import('$lib/stores/toast.svelte');
 
+const { signalRecovered, __resetConnectivityForTests } = await import('$lib/services/connectivity.svelte');
 const { default: Page } = await import('./+page.svelte');
 
 const marker = (n: number) => ({
@@ -1781,4 +1782,38 @@ it('keeps independent context through a quiet refresh and drops it when a row le
 	expect(host).toHaveTextContent('Opening from two');
 	expect(snooze).not.toHaveBeenCalled();
 	expect(notMine).not.toHaveBeenCalled();
+});
+
+describe('needs page: a failed load and the recovery signal', () => {
+	beforeEach(() => __resetConnectivityForTests());
+
+	async function mountFailed(error: Error) {
+		list.mockRejectedValueOnce(error);
+		await mountWith(resp([row('alpha', 'TASK-1')]));
+		expect(host).toHaveTextContent(error.message);
+		expect(list).toHaveBeenCalledTimes(1);
+	}
+
+	it('loads once more and shows the rows', async () => {
+		await mountFailed(new Error('offline'));
+		signalRecovered();
+		await settle();
+		expect(refs()).toEqual(['TASK-1']);
+		expect(list).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves shown rows alone', async () => {
+		await mountWith(resp([row('alpha', 'TASK-1')]));
+		signalRecovered();
+		await settle();
+		expect(refs()).toEqual(['TASK-1']);
+		expect(list).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		await mountFailed(Object.assign(new Error('Forbidden'), { code: 'forbidden' }));
+		signalRecovered();
+		await settle();
+		expect(list).toHaveBeenCalledTimes(1);
+	});
 });

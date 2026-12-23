@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { homeLive } from '$lib/services/homeLive';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
+	import { loadFailure } from '$lib/api/loadFailure';
 	import { api } from '$lib/api/client';
 	import Button from '$lib/components/common/Button.svelte';
 	import PageHeader from '$lib/components/common/PageHeader.svelte';
@@ -56,6 +58,8 @@
 	// is gone or replaced writes nothing.
 	let showing = $state.raw<Record<string, { request: number; from: HTMLElement | null }>>({});
 	let loadError = $state('');
+	// The failure behind `loadError` is a refusal, which a retry cannot fix. Not rendered.
+	let loadRefused = false;
 	let actionError = $state('');
 	let busy = $state<Record<string, boolean>>({});
 	// The one open row menu: a row key for its defer menu (or the compact
@@ -181,6 +185,7 @@
 			total = 0;
 			degraded = [];
 			loadError = e instanceof Error ? e.message : 'Failed to load';
+			loadRefused = !loadFailure('', e).retryable;
 		} finally {
 			if (mine === ticket) {
 				loading = false;
@@ -273,6 +278,14 @@
 			void load(sort, view, true);
 		})
 	);
+
+	// Only the error card reloads, never a list with rows on screen.
+	onDestroy(reloadFailedOnRecovery({
+		key: () => `${view}/${sort}`,
+		loading: () => loading || refetching,
+		failed: () => !!loadError && !loadRefused && groups.length === 0,
+		load: () => load(sort, view)
+	}));
 
 	// The one effect: refetch whenever the sort or the view changes.
 	$effect(() => {

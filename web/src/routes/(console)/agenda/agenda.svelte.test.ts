@@ -43,6 +43,7 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 });
 import Agenda from './+page.svelte';
 import { homeLive } from '$lib/services/homeLive';
+import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
 import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 
 const row = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({ type: 'schedule', at: '2026-11-05T14:00:00Z', day: '2026-11-05', wall: '2026-11-05T09:00:00', floating: true, item_ref: 'EX-30', item_title: 'First item', collection: 'tasks', workspace: 'work', workspace_name: 'First workspace', owner_username: 'alice', state: 'outstanding', roles: { target: null, earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' }, schedule_id: 'schedule-1', ...extra });
@@ -2550,5 +2551,28 @@ describe('move scope: this and future occurrences (TASK-4494)', () => {
   await mount(); await drop();
   await waitFor(() => expect(h.move).toHaveBeenCalledTimes(1));
   expect(h.preview.mock.calls.every(call => !('scope' in call[2]))).toBe(true); expect('scope' in h.move.mock.calls[0][2]).toBe(false);
+ });
+});
+
+describe('agenda: a failed load and the recovery signal', () => {
+ beforeEach(() => __resetConnectivityForTests());
+ it.each(['day', 'week', 'month'])('loads the failed %s once more and shows the entries', async mode => {
+  localStorage.setItem('pad-agenda-mode:user-a', mode);
+  h.agenda.mockRejectedValue(new Error('offline')); render(Agenda); await screen.findByText(`Could not load this ${mode}`); await settle();
+  const before = h.agenda.mock.calls.length; const asked = h.agenda.mock.lastCall;
+  h.agenda.mockResolvedValue(response()); signalRecovered();
+  await screen.findAllByText('First item'); await settle();
+  expect(h.agenda).toHaveBeenCalledTimes(before + 1); expect(h.agenda.mock.lastCall).toEqual(asked);
+ });
+ it('leaves a loaded agenda alone', async () => {
+  await mount(); await settle(); const before = h.agenda.mock.calls.length;
+  signalRecovered(); await settle();
+  expect(h.agenda).toHaveBeenCalledTimes(before);
+ });
+ it('does not ask again after a refusal', async () => {
+  h.agenda.mockRejectedValue(Object.assign(new Error('Forbidden'), { code: 'forbidden' }));
+  render(Agenda); await screen.findByText(/^Could not load this/); await settle(); const before = h.agenda.mock.calls.length;
+  signalRecovered(); await settle();
+  expect(h.agenda).toHaveBeenCalledTimes(before);
  });
 });

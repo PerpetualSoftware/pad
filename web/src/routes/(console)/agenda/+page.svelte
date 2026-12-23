@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick, untrack, setContext } from 'svelte';
+	import { onDestroy, onMount, tick, untrack, setContext } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
@@ -9,6 +9,8 @@
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { homeOverview } from '$lib/stores/homeOverview.svelte';
 	import { homeLive } from '$lib/services/homeLive';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
+	import { loadFailure } from '$lib/api/loadFailure';
 	import { agendaUndoContext, resolutionLabel, type AgendaUndo } from '$lib/calendar/undo';
 	import { toastStore, type ToastAction } from '$lib/stores/toast.svelte';
 	import { browserZone } from '$lib/timezone';
@@ -144,6 +146,8 @@
 	let loading = $state(true);
 	let updating = $state(false);
 	let loadError = $state(false);
+	// The failure behind `loadError` is a refusal, which a retry cannot fix. Not rendered.
+	let loadRefused = false;
 	let savedRefreshError = $state(false);
 	let actionError = $state('');
 	let announcement = $state('');
@@ -589,7 +593,7 @@
 				return;
 			}
 			if (emptyGroup) { data = null; savedRefreshError = false; return true; }
-			monthGrid?.cancelFocus(); loadError = true; return false;
+			monthGrid?.cancelFocus(); loadError = true; loadRefused = !loadFailure('', error).retryable; return false;
 		} finally {
 			if (current()) {
 				loading = false; updating = false;
@@ -614,6 +618,14 @@
 			else { ticket++; wantRest = false; data = null; loading = true; updating = false; loadError = false; }
 		});
 	});
+	const retryLoad = () => load(mode === 'month' ? `${month}-01` : day, zone, !!data);
+	// Only the failed card reloads. A drag in progress is left alone and asked about again.
+	onDestroy(reloadFailedOnRecovery({
+		key: () => [mode, mode === 'month' ? month : day, zone, selectionKey].join('/'),
+		loading: () => loading || updating || !!dragging,
+		failed: () => loadError && !loadRefused && !savedRefreshError && !emptyGroup,
+		load: retryLoad
+	}));
 	$effect(() => () => { ticket++; groupsTicket++; workspacesTicket++; dragSerial++; });
 	// The window stopped at next_from: ask for the remainder and join it to what is shown.
 	function joinRest(shown: AgendaResponse, rest: AgendaResponse): AgendaResponse {
@@ -977,7 +989,7 @@
 		<h3>Could not load this {mode}</h3>
 		<p>The server did not answer.</p>
 		<div class="acts">
-			<Button variant="primary" onclick={() => load(mode === 'month' ? `${month}-01` : day, zone, !!data)}>Try again</Button>
+			<Button variant="primary" onclick={retryLoad}>Try again</Button>
 			{#if mode === 'month' ? month !== today.slice(0, 7) : day !== today}<Button variant="ghost" onclick={goToday}>Back to this {mode}</Button>{/if}
 		</div>
 	</div>

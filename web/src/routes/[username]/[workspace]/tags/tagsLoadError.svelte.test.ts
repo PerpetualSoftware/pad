@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { page } from '$app/state';
+import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
 import TagsPage from './+page.svelte';
 import { bindReactiveEpoch, isEpochReactive } from '../../../../test/identityEpochMock.svelte';
 
@@ -117,5 +118,49 @@ describe('Tags: a failed load is not an empty workspace (TASK-2203)', () => {
 		await settle();
 		expect(screen.getByText("You don't have access to tags")).toBeTruthy();
 		expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	});
+});
+
+describe('Tags: a failed page reloads when the connection returns', () => {
+	beforeEach(() => {
+		tagCalls.length = 0;
+		__resetConnectivityForTests();
+		page.params = { username: 'dave', workspace: 'ws' };
+		page.url = new URL('http://localhost/dave/ws/tags');
+	});
+	afterEach(() => cleanup());
+
+	it('asks once more and shows the tags', async () => {
+		render(TagsPage);
+		await waitFor(() => expect(tagCalls.length).toBe(1));
+		tagCalls[0]!.reject(new Error('Service unavailable'));
+		await settle();
+		expect(screen.getByText("Couldn't load tags")).toBeTruthy();
+		signalRecovered();
+		expect(tagCalls.length).toBe(2);
+		tagCalls[1]!.resolve([{ tag: 'release', count: 2 }]);
+		await settle();
+		expect(screen.getByText('release')).toBeTruthy();
+		expect(tagCalls.length).toBe(2);
+	});
+
+	it('leaves a healthy page alone', async () => {
+		render(TagsPage);
+		await waitFor(() => expect(tagCalls.length).toBe(1));
+		tagCalls[0]!.resolve([]);
+		await settle();
+		signalRecovered();
+		await settle();
+		expect(tagCalls.length).toBe(1);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		render(TagsPage);
+		await waitFor(() => expect(tagCalls.length).toBe(1));
+		tagCalls[0]!.reject(Object.assign(new Error('Forbidden'), { code: 'forbidden' }));
+		await settle();
+		signalRecovered();
+		await settle();
+		expect(tagCalls.length).toBe(1);
 	});
 });

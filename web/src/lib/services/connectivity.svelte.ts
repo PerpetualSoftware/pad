@@ -116,6 +116,32 @@ export function onConnectivityRecovered(listener: Listener): () => void {
 	};
 }
 
+/** The state of a page that shows a load error. */
+export interface RecoverableLoad {
+	/** What the page shows, such as its workspace. Empty: nothing to load. */
+	key: () => string;
+	/** A load is in flight. */
+	loading: () => boolean;
+	/** The page shows an error that a retry could fix. */
+	failed: () => boolean;
+	load: () => Promise<unknown>;
+}
+
+/**
+ * Reload a failed page when the connection recovers, and follow up while it
+ * still fails. A healthy page is left alone. Returns the unsubscribe.
+ */
+export function reloadFailedOnRecovery({ key, loading, failed, load }: RecoverableLoad): () => void {
+	return onConnectivityRecovered(() => {
+		const shown = key();
+		if (!shown) return;
+		// Sent before the server came back, so it may still fail: ask again.
+		if (loading()) return Promise.resolve(false);
+		if (!failed()) return;
+		return load().then(() => key() !== shown || !failed());
+	});
+}
+
 /** Test-only. */
 export function __resetConnectivityForTests(rng: () => number = Math.random): void {
 	for (const series of listeners.values()) clearTimeout(series.timer);

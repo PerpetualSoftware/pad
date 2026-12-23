@@ -13,6 +13,8 @@
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import { titleLimitError } from '$lib/items/titleLimit';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
+	import { loadFailure } from '$lib/api/loadFailure';
 	import { itemUrlId, isAgentCollection } from '$lib/types';
 	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
 	import type { Item, Collection, RoleBoardLane, AgentRole } from '$lib/types';
@@ -120,6 +122,8 @@
 	let lanes = $state<RoleBoardLane[]>([]);
 	let loading = $state(true);
 	let error = $state('');
+	// The failure behind `error` is a refusal, which a retry cannot fix. Not rendered.
+	let loadRefused = false;
 
 	// Scroll position restoration (BUG-1425). Lanes render as a board, so
 	// page-level scroll is dominantly vertical — board-internal horizontal
@@ -744,6 +748,7 @@
 			if (!identityHeld(epochAtEntry)) return;
 			if (myLoad !== loadGen) return;
 			error = err instanceof Error ? err.message : 'Failed to load role board';
+			loadRefused = !loadFailure('', err).retryable;
 			// CLEARED HERE, because the re-stamp below makes the fence vouch for
 			// whatever is left. On the success path the awaited values replace
 			// these; on this path nothing does.
@@ -774,6 +779,13 @@
 			if (myLoad === loadGen) loading = false;
 		}
 	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!error && !loadRefused,
+		load: loadData
+	}));
 
 	async function saveRole() {
 		if (!editName.trim()) return;

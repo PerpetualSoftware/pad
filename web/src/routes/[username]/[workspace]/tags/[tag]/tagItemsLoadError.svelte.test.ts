@@ -37,10 +37,12 @@ vi.mock('$lib/scroll/restore.svelte', () => ({
 
 import { page } from '$app/state';
 import { fake, resetFake } from '../../../../../test/mocks/indexedPageStores.svelte';
+import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '$lib/services/connectivity.svelte';
 import TagPage from './+page.svelte';
 
 beforeEach(() => {
 	resetFake();
+	__resetConnectivityForTests();
 	fence.ok = true;
 	localStorage.clear();
 	page.params = { username: 'dave', workspace: 'ws', tag: 'release' };
@@ -87,5 +89,68 @@ describe('Tag page: a failed load is not an empty tag (TASK-2203)', () => {
 		// PRECONDITION: the failing request was made, so the absence is the fence's.
 		expect(fake.ensures).toBe(1);
 		expect(screen.queryByText("Couldn't load the items with this tag")).toBeNull();
+	});
+});
+
+describe('Tag page: a failed page reloads when the connection returns', () => {
+	it('reloads the index when it failed', async () => {
+		fake.indexState = 'error';
+		render(TagPage);
+		await screen.findByText("Couldn't load the items with this tag");
+		const before = fake.entries;
+		fake.indexOnEntry = 'ready';
+		signalRecovered();
+		await screen.findByText(/No items tagged/);
+		expect(fake.entries).toBe(before + 1);
+	});
+
+	it('reloads the collection list when it failed', async () => {
+		fake.collectionsFresh = false;
+		fake.collectionFailures = 1;
+		render(TagPage);
+		await screen.findByText("Couldn't load the items with this tag");
+		expect(fake.ensures).toBe(1);
+		signalRecovered();
+		await screen.findByText(/No items tagged/);
+		expect(fake.ensures).toBe(2);
+	});
+
+	it('follows up when the reload fails too', async () => {
+		fake.collectionsFresh = false;
+		fake.collectionFailures = 2;
+		__resetConnectivityForTests(() => 0);
+		render(TagPage);
+		await screen.findByText("Couldn't load the items with this tag");
+		vi.useFakeTimers();
+		try {
+			signalRecovered();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(fake.ensures).toBe(2);
+			await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);
+			expect(fake.ensures).toBe(3);
+			expect(screen.getByText(/No items tagged/)).toBeTruthy();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('leaves a healthy page alone', async () => {
+		render(TagPage);
+		await screen.findByText(/No items tagged/);
+		const before = [fake.entries, fake.ensures];
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect([fake.entries, fake.ensures]).toEqual(before);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		fake.indexState = 'cold';
+		fake.revoked = true;
+		render(TagPage);
+		await screen.findByText("You don't have access to the items with this tag");
+		const before = [fake.entries, fake.ensures];
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect([fake.entries, fake.ensures]).toEqual(before);
 	});
 });

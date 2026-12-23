@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, afterEach } from 'vitest';
+import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 
 /**
@@ -54,6 +54,8 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 }));
 
 import { page } from '$app/state';
+import { api } from '$lib/api/client';
+import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
 import RolesPage from './+page.svelte';
 
 function mountAs(role: string) {
@@ -81,5 +83,40 @@ describe('the roles board with no lanes (BUG-5294)', () => {
 		await waitFor(() => expect(document.body.textContent).toContain('No roles configured'));
 		expect(document.body.textContent).not.toContain('Failed to load');
 		expect(screen.queryByRole('button', { name: 'Create your first role' })).toBeNull();
+	});
+});
+
+describe('the roles board after a failed load', () => {
+	const board = vi.mocked(api.agentRoles.board);
+	beforeEach(() => {
+		board.mockClear();
+		__resetConnectivityForTests();
+	});
+	afterEach(cleanup);
+
+	it('reloads once when the connection returns', async () => {
+		board.mockRejectedValueOnce(new Error('Service unavailable'));
+		mountAs('owner');
+		await screen.findByText('Service unavailable');
+		signalRecovered();
+		await waitFor(() => expect(document.body.textContent).toContain('No roles configured'));
+		expect(board).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves a healthy board alone', async () => {
+		mountAs('owner');
+		await waitFor(() => expect(document.body.textContent).toContain('No roles configured'));
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(board).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		board.mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { code: 'forbidden' }));
+		mountAs('owner');
+		await screen.findByText('Forbidden');
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(board).toHaveBeenCalledTimes(1);
 	});
 });

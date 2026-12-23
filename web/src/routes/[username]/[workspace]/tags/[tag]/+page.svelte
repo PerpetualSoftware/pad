@@ -2,12 +2,13 @@
 	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
 	import { page } from '$app/state';
 	import { titleStore } from '$lib/stores/title.svelte';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { enterWorkspaceIndex } from '$lib/stores/workspaceIndexEntry';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { hasTag, isOpen, byPinnedThenRecent } from '$lib/items/localLists';
 	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
 	import { browser } from '$app/env';
@@ -141,12 +142,22 @@
 		untrack(() => void ensurePageCollections(ws));
 	});
 
-	function retry() {
+	function retry(): Promise<unknown> {
 		collectionsError = null;
-		if (!wsSlug) return;
-		void ensurePageCollections(wsSlug);
-		void enterWorkspaceIndex(wsSlug, authStore.userId || null, authStore.identityEpoch);
+		if (!wsSlug) return Promise.resolve();
+		return Promise.all([
+			ensurePageCollections(wsSlug),
+			enterWorkspaceIndex(wsSlug, authStore.userId || null, authStore.identityEpoch)
+		]);
 	}
+
+	// Keyed by workspace alone: the tag only filters what these loads bring.
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!loadError && loadFailure('', loadError).retryable,
+		load: retry
+	}));
 
 	let fetchedItems = $derived.by<Item[]>(() => {
 		if (loading || !tag) return [];

@@ -10,7 +10,7 @@ vi.mock('./sse.svelte', async () => {
 });
 
 import {
-	onConnectivityRecovered, signalRecovered, __resetConnectivityForTests,
+	onConnectivityRecovered, reloadFailedOnRecovery, signalRecovered, __resetConnectivityForTests,
 	DEDUPE_MS, JITTER_MS, RETRY_DELAYS_MS,
 } from './connectivity.svelte';
 
@@ -295,5 +295,90 @@ describe('recovery follow-ups (BUG-3554)', () => {
 		window.dispatchEvent(new Event('online'));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(retry).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('reloadFailedOnRecovery', () => {
+	let shown = 'ws';
+	let loading = false;
+	let failed = true;
+	const load = vi.fn<() => Promise<void>>();
+	const subscribe = () => reloadFailedOnRecovery({
+		key: () => shown, loading: () => loading, failed: () => failed, load,
+	});
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+		__resetConnectivityForTests(() => 0);
+		shown = 'ws';
+		loading = false;
+		failed = true;
+		load.mockReset().mockImplementation(async () => { failed = false; });
+	});
+
+	afterEach(() => {
+		__resetConnectivityForTests();
+		vi.useRealTimers();
+	});
+
+	it('reloads a failed page once', async () => {
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('does nothing for an empty key, even while loading', async () => {
+		shown = '';
+		loading = true;
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(load).not.toHaveBeenCalled();
+	});
+
+	it('does nothing when the page has not failed', async () => {
+		failed = false;
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(load).not.toHaveBeenCalled();
+	});
+
+	it('waits for a load in flight, then reloads if it failed', async () => {
+		loading = true;
+		failed = false;
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(load).not.toHaveBeenCalled();
+		loading = false;
+		failed = true;
+		await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('follows up while the page still fails, then stops', async () => {
+		load.mockImplementation(async () => {});
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(load).toHaveBeenCalledTimes(1 + RETRY_DELAYS_MS.length);
+	});
+
+	it('does not follow up once the page shows something else', async () => {
+		load.mockImplementation(async () => { shown = 'other'; });
+		subscribe();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('hears nothing after unsubscribing', async () => {
+		subscribe()();
+		signalRecovered();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(load).not.toHaveBeenCalled();
 	});
 });
