@@ -4715,7 +4715,7 @@
 					{/if}
 
 					{#if viewMode !== 'table' && viewMode !== 'calendar'}
-						<div class="menu-anchor">
+						<div class="menu-anchor sort-anchor">
 							<button
 								class="toolbar-icon-btn"
 								bind:this={sortMenuTrigger}
@@ -5333,6 +5333,11 @@
 		overflow-y: auto;
 		padding: var(--space-8) var(--space-6);
 	}
+	/* Beside an open item the board scrolls sideways sooner, so its lanes stay
+	   comfortable to read. BoardView falls back to its own floor. */
+	.collection-page.pane-open {
+		--board-lane-min: 280px;
+	}
 	/* Board manages its own internal height + horizontal scroll, so keep
 	   the column clipped and let the board fill it. Padding: space-4 top/left,
 	   very thin (space-2) right + bottom — same treatment as the non-pane board
@@ -5907,6 +5912,48 @@
 	.save-view-input:focus {
 		border-color: var(--accent-blue);
 		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-blue) 15%, transparent);
+	}
+
+	/* The header answers to its own column, which is narrow beside an open item
+	   however wide the window is. */
+	@media (min-width: 769px) {
+		.page-header {
+			container: collection-header / inline-size;
+		}
+	}
+	@container collection-header (max-width: 440px) {
+		.title-row {
+			gap: var(--space-2);
+		}
+		/* Every control on one row: tighter gaps, and New is its icon (its
+		   accessible name is the aria-label). */
+		.header-actions {
+			position: relative;
+			gap: var(--space-1);
+		}
+		.view-dd-trigger {
+			padding-inline: var(--space-2);
+		}
+		.view-dd-label {
+			max-width: 5em;
+		}
+		.new-btn {
+			padding-inline: var(--space-3);
+		}
+		.new-btn-label {
+			display: none;
+		}
+		/* These two menus are wider than the room to the left of their buttons,
+		   and the column clips them: open them from the row's left edge. */
+		.sort-anchor,
+		.header-actions :global(div.quick-actions-menu) {
+			position: static;
+		}
+		.sort-anchor > :global(.menu-panel),
+		.header-actions :global(.quick-actions-menu > .menu-panel) {
+			left: 0;
+			right: auto;
+		}
 	}
 
 	@media (max-width: 768px) {

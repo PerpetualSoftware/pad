@@ -547,9 +547,11 @@
 
 	/* The Title column is a COLUMN flexbox (.col-title), where align-items is
 	   horizontal: bottom-align its header label with justify-content, or Title
-	   sits one line above a two-line neighbour. */
+	   sits one line above a two-line neighbor, and keep it at the left edge,
+	   over the titles, against the header cells' flex-end above. */
 	.table-header .col-title {
 		justify-content: flex-end;
+		align-items: flex-start;
 	}
 
 	.sort-btn:hover {

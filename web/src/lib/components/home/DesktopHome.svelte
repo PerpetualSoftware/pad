@@ -280,6 +280,10 @@
 			align-self: flex-start;
 			height: calc(100dvh - var(--topbar-height));
 		}
+		/* The column's own width decides its layout: with the pane open it can be
+		   narrow in a wide window. inline-size only: contain, transform or filter
+		   here would trap a position: fixed descendant (see ItemDetail's action bar). */
+		.home { container: home-column / inline-size; }
 	}
 	/* Closing the last tab highlights the way back in (PLAN-3002 Q2). */
 	.workspaces :global(.btn.add-highlighted) { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-blue) 35%, transparent); }
@@ -306,12 +310,27 @@
 	.workspace-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); color: var(--text-secondary); font-size: .75rem; }
 	.workspace-card strong { display: flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-size: .9rem; }
 	.avatar { display: inline-flex; align-items: center; justify-content: center; background: var(--accent-purple); color: var(--bg-primary); width: 22px; height: 22px; border-radius: var(--radius-sm); }
-	@media (max-width: 1100px) { .overview-columns { grid-template-columns: 1fr; } .workspace-cards { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+	@container home-column (max-width: 860px) {
+		.overview-columns { grid-template-columns: minmax(0, 1fr); }
+		.workspace-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		/* Text that no longer fits beside its link or button moves it to a second line. */
+		.summary, .home footer, .workspaces > header { flex-wrap: wrap; row-gap: var(--space-1); }
+		.panel h2, .sort, .workspaces > header > span { white-space: nowrap; }
+		.workspaces > header > span { flex: 1 0 auto; }
+	}
+	@container home-column (max-width: 420px) {
+		.workspace-cards { grid-template-columns: minmax(0, 1fr); }
+		/* The title takes the first line and the audience tabs the whole second one. */
+		.today-panel > header { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+	}
+	@container home-column (max-width: 280px) {
+		.sort, .today-panel :global(.seg .count) { display: none; }
+	}
 	@media (max-width: 768px) {
 		.home { gap: var(--space-3); }
 		.summary { font-size: 1rem; }
 		.summary-date, .summary > a, .sort, .workspace-count { display: none; }
-		.overview-columns { gap: var(--space-4); }
+		.overview-columns { grid-template-columns: 1fr; gap: var(--space-4); }
 		.panel > header { padding: var(--space-3) var(--space-4); min-height: 46px; }
 		.today-panel > header { flex-wrap: wrap; }
 		.today-panel h2 { white-space: nowrap; }
