@@ -539,12 +539,14 @@ export const chatSurface = {
 	/**
 	 * The click handler for an anchor whose href is /messages*. A plain left
 	 * click opens the surface; anything else (modifier, middle button, target,
-	 * download) keeps the href, which is the direct entry.
+	 * download) keeps the href, which is the direct entry. With `ready` the
+	 * surface opens once that settles (a sheet that is closing first).
 	 */
-	handleLinkClick(e: MouseEvent, href: string): void {
+	handleLinkClick(e: MouseEvent, href: string, ready?: void | Promise<void>): void {
 		if (!plainLeftClick(e)) return;
 		e.preventDefault();
-		void this.open(href);
+		if (ready) void ready.then(() => this.open(href));
+		else void this.open(href);
 	}
 };
 

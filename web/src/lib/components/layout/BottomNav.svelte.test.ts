@@ -1,6 +1,6 @@
-// TASK-4315 PR 4: the phone bottom bar. Slots are Workspace, Search, plus, Chat, You;
-// Activity moved into the Workspace sheet. The Chat slot opens the Chat sheet and
-// carries the unread badge (it moved from You, TASK-4186).
+// The phone bottom bar: Home, Workspace, plus, Agenda, Search for everyone, whatever
+// the Chat setting (TASK-5303). Activity is in the Workspace sheet; Chat and its unread
+// count are in the account menu (AccountButton.svelte.test.ts).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
@@ -44,6 +44,7 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 
 import BottomNav from './BottomNav.svelte';
 import { page } from '$app/state';
+import { goto } from '$app/navigation';
 import { workspaceStore } from '$lib/stores/workspace.svelte';
 import { api } from '$lib/api/client';
 import { homeOverview } from '$lib/stores/homeOverview.svelte';
@@ -51,7 +52,9 @@ import { chatStore } from '$lib/stores/chat.svelte';
 
 const slots = () => [...document.querySelectorAll<HTMLElement>('.bottom-nav .bn-item')];
 const slot = (text: string) => slots().find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').includes(text))!;
-const chatSlot = () => document.querySelector<HTMLButtonElement>('.bottom-nav [data-chat-slot]')!;
+const names = () => slots().map((b) => b.getAttribute('aria-label') ?? b.querySelector('.bn-label')?.textContent);
+const lit = () => slots().filter((b) => b.classList.contains('active')).map((b) => b.querySelector('.bn-label')?.textContent);
+const current = () => slots().filter((b) => b.getAttribute('aria-current') === 'page').map((b) => b.querySelector('.bn-label')?.textContent);
 const workspaceSlot = () => slot('Workspace');
 
 beforeEach(() => {
@@ -74,13 +77,17 @@ afterEach(() => {
 });
 
 describe('BottomNav slots', () => {
-	it('are Home, Workspace, Quick capture, Chat, Search, with no You or Activity', async () => {
+	it.each([true, false])('are Home, Workspace, Quick capture, Agenda, Search with Chat on = %s', async (chatOn) => {
+		h.chatOn = chatOn;
 		render(BottomNav);
 		await tick();
-		const names = slots().map((b) => b.getAttribute('aria-label')?.replace(/,.*/, '') ?? b.querySelector('.bn-label')?.textContent);
-		expect(names).toEqual(['Home', 'Workspace', 'Quick capture', 'Chat', 'Search']);
+		expect(names()).toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
+		const children = [...document.querySelector('.bottom-nav')!.children];
+		expect(children).toHaveLength(5);
+		expect(children[2].classList.contains('bn-capture')).toBe(true);
+		expect(document.querySelector('.bn-spacer, [data-chat-spacer], [data-chat-slot]')).toBeNull();
 		expect(document.querySelector('.bottom-nav a[href$="/activity"]')).toBeNull();
-		expect(document.querySelector('.bottom-nav')!.textContent).not.toContain('Activity');
+		expect(document.querySelector('.bottom-nav')!.textContent).not.toMatch(/Activity|Chat/);
 	});
 
 	it('Workspace is lit on the activity page', async () => {
@@ -88,32 +95,6 @@ describe('BottomNav slots', () => {
 		render(BottomNav);
 		await tick();
 		expect(slot('Workspace').classList.contains('active')).toBe(true);
-	});
-
-	it('with Chat off, a spacer holds the Chat place so the ＋ stays centered', async () => {
-		h.chatOn = false;
-		render(BottomNav);
-		await tick();
-		const children = [...document.querySelector('.bottom-nav')!.children];
-		expect(children).toHaveLength(5);
-		expect(children[2].classList.contains('bn-capture')).toBe(true);
-		const spacer = children[3];
-		expect(spacer.classList.contains('bn-spacer')).toBe(true);
-		expect(spacer.getAttribute('aria-hidden')).toBe('true');
-		expect(spacer.hasAttribute('tabindex')).toBe(false);
-		expect(spacer.textContent).toBe('');
-		expect(spacer.classList.contains('bn-item')).toBe(false);
-		const names = slots().map((b) => b.getAttribute('aria-label')?.replace(/,.*/, '') ?? b.querySelector('.bn-label')?.textContent);
-		expect(names).toEqual(['Home', 'Workspace', 'Quick capture', 'Search']);
-	});
-
-	it('with Chat on, there is no spacer', async () => {
-		render(BottomNav);
-		await tick();
-		expect(document.querySelector('.bottom-nav .bn-spacer')).toBeNull();
-		const children = [...document.querySelector('.bottom-nav')!.children];
-		expect(children).toHaveLength(5);
-		expect(children[3].matches('[data-chat-slot]')).toBe(true);
 	});
 
 	it('renders inline SVG line glyphs with no emoji and preserves accessible names', async () => {
@@ -127,7 +108,7 @@ describe('BottomNav slots', () => {
 		expect(nav.textContent).not.toContain('＋');
 
 		const svgs = [...nav.querySelectorAll('svg')];
-		expect(svgs).toHaveLength(4);
+		expect(svgs).toHaveLength(4); // Home, plus, Agenda, Search
 		const strokeWidths = new Set<string | null>();
 		for (const svg of svgs) {
 			expect(svg.getAttribute('aria-hidden')).toBe('true');
@@ -150,84 +131,54 @@ describe('BottomNav slots', () => {
 		expect(slot('Home').querySelector('.sr-only')?.textContent).toBe('4 need you');
 		expect(workspaceSlot().querySelector('.bn-label')?.textContent).toBe('Workspace');
 		expect(slot('Quick capture').getAttribute('aria-label')).toBe('Quick capture');
-		expect(chatSlot().getAttribute('aria-label')).toBe('Chat, 3 unread');
+		expect(slot('Agenda').textContent?.trim()).toBe('Agenda');
 		expect(slot('Search').querySelector('.bn-label')?.textContent).toBe('Search');
 	});
 });
 
-describe('BottomNav Chat slot (TASK-4186, TASK-4315)', () => {
-	it('is a button naming the dialog it opens, with the unread count in its label', async () => {
-		chatStore.unreadTotal = 3;
-		render(BottomNav);
-		await tick();
-		const chat = chatSlot();
-		expect(chat.tagName).toBe('BUTTON');
-		expect(chat.getAttribute('aria-haspopup')).toBe('dialog');
-		expect(chat.getAttribute('aria-label')).toBe('Chat, 3 unread');
-		expect(chat.querySelector('.unread-badge')?.textContent).toBe('3');
-	});
-
-	it('the Workspace slot carries no chat badge', async () => {
-		chatStore.unreadTotal = 3;
-		render(BottomNav);
-		await tick();
-		expect(workspaceSlot().querySelector('.unread-badge')).toBeNull();
-		expect(workspaceSlot().getAttribute('aria-label')).toBeNull();
-		expect(document.querySelectorAll('.bottom-nav .unread-badge')).toHaveLength(1);
-	});
-
-	it('shows no badge and a plain label at zero', async () => {
-		render(BottomNav);
-		await tick();
-		expect(chatSlot().querySelector('.unread-badge')).toBeNull();
-		expect(chatSlot().getAttribute('aria-label')).toBe('Chat');
-	});
-
-	it('follows a live change from 0 to 2', async () => {
-		render(BottomNav);
-		await tick();
-		chatStore.unreadTotal = 2;
-		flushSync();
-		expect(chatSlot().querySelector('.unread-badge')?.textContent).toBe('2');
-		expect(chatSlot().getAttribute('aria-label')).toBe('Chat, 2 unread');
-	});
-
-	it('shows no badge while the Chat setting is off', async () => {
-		h.chatOn = false;
+describe('BottomNav and unread chat messages', () => {
+	it.each([true, false])('shows no unread badge anywhere, with Chat on = %s', async (chatOn) => {
+		h.chatOn = chatOn;
 		chatStore.unreadTotal = 3;
 		render(BottomNav);
 		await tick();
 		expect(document.querySelectorAll('.bottom-nav .unread-badge')).toHaveLength(0);
-		expect(chatSlot()).toBeNull();
+		chatStore.unreadTotal = 5;
+		flushSync();
+		expect(document.querySelectorAll('.bottom-nav .unread-badge')).toHaveLength(0);
 	});
+});
 
-	it('tapping it opens Chat through the surface', async () => {
-		render(BottomNav);
-		await tick();
-		chatSlot().click();
-		expect(chatSurfaceMock.open).toHaveBeenCalledWith('/messages');
-	});
-
-	it('tapping it closes the other sheets', async () => {
+describe('BottomNav Agenda link', () => {
+	it('goes to /agenda and closes an open sheet', async () => {
 		render(BottomNav);
 		await tick();
 		workspaceSlot().click();
 		flushSync();
 		expect(workspaceSlot().getAttribute('aria-expanded')).toBe('true');
-		chatSlot().click();
+		const agenda = slot('Agenda');
+		expect(agenda.tagName).toBe('A');
+		expect(agenda.getAttribute('href')).toBe('/agenda');
+		let held = true;
+		document.addEventListener('click', (e) => { held = e.defaultPrevented; e.preventDefault(); }, { once: true });
+		agenda.click();
 		flushSync();
+		expect(held, 'with Chat closed the link navigates by itself').toBe(false);
 		expect(workspaceSlot().getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it('is lit and expanded while the Chat sheet is open', async () => {
+	it.each([['Home', '/'], ['Agenda', '/agenda']])('%s waits for an open Chat to close, then goes', async (name, href) => {
+		cs.open = true;
 		render(BottomNav);
 		await tick();
-		expect(chatSlot().getAttribute('aria-expanded')).toBe('false');
-		expect(chatSlot().classList.contains('active')).toBe(false);
-		cs.open = true;
-		flushSync();
-		expect(chatSlot().getAttribute('aria-expanded')).toBe('true');
-		expect(chatSlot().classList.contains('active')).toBe(true);
+		const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+		slot(name).dispatchEvent(click);
+		expect(click.defaultPrevented).toBe(true);
+		expect(chatSurfaceMock.closeThen).toHaveBeenCalledTimes(1);
+		expect(goto).not.toHaveBeenCalled();
+		parked.shift()!();
+		expect(goto).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith(href);
 	});
 });
 
@@ -269,7 +220,18 @@ describe('BottomNav while Chat is open', () => {
 });
 
 describe('Home and Workspace active states', () => {
- it.each(['/', '/needs', '/agenda'])('Home is active on %s and shows Needs you count', async path => {
+ it.each([['/', 'Home'], ['/needs', 'Home'], ['/agenda', 'Agenda']])('on %s only %s is active', async (path, name) => {
+  page.url = new URL('http://localhost' + path);
+  render(BottomNav); await tick();
+  expect(lit()).toEqual([name]);
+  expect(current()).toEqual([name]);
+ });
+ it('neither Home nor Agenda is active on a workspace page', async () => {
+  render(BottomNav); await tick();
+  expect(lit()).toEqual(['Workspace']);
+  expect(current()).toEqual([]);
+ });
+ it.each(['/', '/needs'])('Home is active on %s and shows Needs you count', async path => {
   homeOverview.needs = { rows: [], total: 7, hidden: 0, workspaces: [] };
   page.url = new URL('http://localhost' + path);
   render(BottomNav); await tick();

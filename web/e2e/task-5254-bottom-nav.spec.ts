@@ -32,7 +32,7 @@ for (const width of [320, 375, 412] as const) {
 
 			const slots = nav.locator('.bn-item');
 			const slotCount = await slots.count();
-			expect(slotCount, `${width}px ${scaleName}: slot count`).toBeGreaterThanOrEqual(4);
+			expect(slotCount, `${width}px ${scaleName}: slot count`).toBe(5);
 
 			for (let i = 0; i < slotCount; i++) {
 				const box = await slots.nth(i).boundingBox();
@@ -43,7 +43,7 @@ for (const width of [320, 375, 412] as const) {
 
 			const labels = nav.locator('.bn-label');
 			const labelCount = await labels.count();
-			expect(labelCount, `${width}px ${scaleName}: label count`).toBeGreaterThanOrEqual(3);
+			expect(labelCount, `${width}px ${scaleName}: label count`).toBe(4);
 
 			const labelMetrics = await labels.evaluateAll((els) =>
 				els.map((el) => ({

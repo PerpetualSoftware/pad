@@ -3,11 +3,11 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 /**
  * TASK-4044 PR 3c (ruling 687eb810, Option C): the Chat entries on the
- * workspace sidebar and on the / nav bar, against the REAL server.
+ * workspace sidebar and in the phone account menu, against the REAL server.
  *
  * Layout is the question (the sidebar footer row once overflowed on desktop,
  * comment 89264cdd), and jsdom does no layout, so this runs in a real engine at
- * the 1280 desktop width (255 px sidebar) and the phone bar. The badge is
+ * the 1280 desktop width (255 px sidebar) and a phone width. The badge is
  * compared with GET /api/v1/me/chat/unread `total`, never with a constant.
  */
 
@@ -98,16 +98,22 @@ test('E9: Home shows the sidebar Chat link with the same badge', async ({ page, 
 	expect(hrefs).toEqual(['/', '/needs', '/agenda', '/messages']);
 });
 
-test('E9: the Home phone bar Chat slot matches the server badge and opens Chat', async ({ page, request, fixture }, testInfo) => {
+test('E9: the picture and the account menu Chat row on a phone-width Home match the server badge, and the row opens Chat', async ({ page, request, fixture }, testInfo) => {
 	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project drives both widths');
 	await seedUnread(request, fixture);
 	// Narrow Home uses the shared phone bar.
 	await page.setViewportSize({ width: 600, height: 900 });
 	await page.goto('/');
-	const entry = 'nav.bottom-nav [data-chat-slot]';
+	const picture = '.you-topbar button[aria-label="Account"]';
+	const entry = '.ds-panel[aria-label="Account"] a[href="/messages"]';
+	await expect(page.locator(picture)).toBeVisible();
+	await expectBadgeMatchesServer(page, request, fixture, picture);
+	await noHorizontalOverflow(page, 'nav.bottom-nav');
+	await noHorizontalOverflow(page, '.you-topbar');
+	await page.locator(picture).click();
 	await expect(page.locator(entry)).toBeVisible();
 	await expectBadgeMatchesServer(page, request, fixture, entry);
-	await noHorizontalOverflow(page, 'nav.bottom-nav');
+	await noHorizontalOverflow(page, '.ds-panel[aria-label="Account"]');
 	await page.locator(entry).click();
 	await page.waitForURL((u) => u.pathname === '/messages');
 	// At phone width Chat is the sheet over Home (TASK-4315 PR 4), not a page of its own.
