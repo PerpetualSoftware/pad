@@ -10,6 +10,7 @@
 	import { editorStore } from '$lib/stores/editor.svelte';
 	import { sseService } from '$lib/services/sse.svelte';
 	import { syncService } from '$lib/services/sync.svelte';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { api } from '$lib/api/client';
 	import { toastStore, quietExternalToasts } from '$lib/stores/toast.svelte';
 	import { createdToast, foldCreated } from '$lib/items/createdToast';
@@ -160,6 +161,15 @@
 		webmcpTeardown?.();
 		webmcpTeardown = null;
 	});
+
+	// A role read that failed in an outage hides the owner controls, and no sync
+	// result reliably follows a server restart, so ask again on recovery.
+	onDestroy(reloadFailedOnRecovery({
+		key: () => (wsSlug ? `${authStore.userId}\n${wsSlug}` : ''),
+		loading: () => !workspaceStore.membershipKnown,
+		failed: () => workspaceStore.membershipReadFailed(wsSlug),
+		load: () => selectWorkspace(wsSlug, username),
+	}));
 
 	// These two effects are split on purpose:
 	//

@@ -105,12 +105,18 @@ let settledRefreshSeq = 0;
 // call's settle, but not always and not on a bound: a failed workspace GET
 // settles a denial without reaching `/me`, a superseded call returns without
 // settling at all (the newer call settles instead), and a request that never
-// answers leaves the served value standing indefinitely. Nothing SCHEDULES a
-// retry either — `recoverIfMissing` retries on a null or mismatched `current`,
-// not on a null membership, which is pre-existing. The server stays the
-// enforcement boundary throughout; what is at stake here is only what the UI
-// shows.
+// answers leaves the served value standing indefinitely. A denial that was
+// really a failed read is recorded in `failedMembershipReads`, and the
+// workspace layout reads it again when the connection recovers. The server
+// stays the enforcement boundary throughout; what is at stake here is only what
+// the UI shows.
 const answeredMembership = new Map<string, WorkspaceMembership | null>();
+
+// Which of those answers are a failed read rather than the server's word, by
+// the same key. Written only where `settleIfCurrent` publishes, so serving an
+// old answer again or discarding a superseded one leaves it alone. Not a
+// $state: it is read when the connection recovers, never rendered.
+const failedMembershipReads = new Set<string>();
 
 /**
  * The signed-in user's id, read WITHOUT establishing a reactive dependency.
@@ -146,6 +152,22 @@ function settleMembership(userId: string, slug: string, m: WorkspaceMembership |
 	answeredMembership.set(membershipKey(userId, slug), m);
 }
 
+function errorCode(err: unknown): unknown {
+	return (err as { code?: unknown } | undefined)?.code;
+}
+
+/** The server answered, and the answer was no access. */
+function isRefusal(err: unknown): boolean {
+	const code = errorCode(err);
+	return code === 'not_found' || code === 'forbidden' || code === 'permission_denied';
+}
+
+/** Support access does not cover the request. Asking again gets the same answer. */
+function isSupportRefusal(err: unknown): boolean {
+	const code = errorCode(err);
+	return code === 'support_access_not_available' || code === 'support_access_read_only';
+}
+
 /**
  * What a /me result says about saving this workspace in the browser. Only an
  * answer about access changes it: a request that errored on the way says
@@ -159,8 +181,7 @@ function persistenceAnswer(
 ): MembershipAnswer {
 	if (localIndex.isUnreachable(slug, userId)) return 'private';
 	if (m) return m.support_view ? 'private' : 'member';
-	const code = (err as { code?: unknown } | undefined)?.code;
-	return code === 'not_found' || code === 'forbidden' || code === 'permission_denied' ? 'private' : 'unknown';
+	return isRefusal(err) ? 'private' : 'unknown';
 }
 
 /**
@@ -221,6 +242,9 @@ function settleIfCurrent(
 	else if (m && refreshSeq === membershipRefreshSeq && pendingMembership(slug)) localIndex.leaveSupportView(slug);
 	finishMembership(slug, token, persistenceAnswer(userId, slug, m, err));
 	settledRefreshSeq = refreshSeq;
+	const key = membershipKey(userId, slug);
+	if (!m && !isRefusal(err) && !isSupportRefusal(err)) failedMembershipReads.add(key);
+	else failedMembershipReads.delete(key);
 	settleMembership(userId, slug, m);
 }
 
@@ -347,6 +371,14 @@ export const workspaceStore = {
 	 * boundary either way, but the UI should not lie.
 	 */
 	get membershipKnown() { return membershipKnown; },
+
+	/**
+	 * True when the last settled read of the signed-in user's role in `slug`
+	 * errored instead of being answered, so asking again may help. Not reactive.
+	 */
+	membershipReadFailed(slug: string): boolean {
+		return failedMembershipReads.has(membershipKey(currentUserId(), slug));
+	},
 
 	get currentRole() {
 		return currentMembership?.role ?? null;
