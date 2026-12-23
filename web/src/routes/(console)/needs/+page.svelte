@@ -440,10 +440,9 @@
 <svelte:head><title>Needs you · Pad</title></svelte:head>
 
 <div class="console-row">
-<!-- DeferMenu handles Escape at window. Mark the key first so the pane stays open. -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="console-column" bind:this={column} tabindex="-1" inert={paneOverlay.mobileOverlayActive}
-	onkeydown={(e) => { if (openMenu && e.key === 'Escape') e.preventDefault(); }}
 	onclick={(e) => paneHost?.dismissOnBackgroundClick(e)}>
 <div class="console-content">
 <PageHeader

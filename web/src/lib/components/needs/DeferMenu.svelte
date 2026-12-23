@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Button from '$lib/components/common/Button.svelte';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { dateAt9, localDateValue, nextMondayAt9, tomorrowAt9 } from './deferTimes';
 
 	interface Props {
@@ -34,11 +35,11 @@
 		choose(d);
 	}
 
-	function onKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			e.stopPropagation();
-			onclose();
-		}
+	// In the phone sheet there is no `.defer-wrap`, and the sheet returns focus.
+	function closeToTrigger() {
+		const trigger = root?.closest('.defer-wrap')?.querySelector<HTMLElement>('button');
+		onclose();
+		trigger?.focus();
 	}
 
 	// A press outside closes the menu. The row's own Defer button is outside the
@@ -55,9 +56,9 @@
 	});
 </script>
 
-<svelte:window onkeydown={onKeydown} onpointerdown={onPointerdown} />
+<svelte:window onpointerdown={onPointerdown} />
 
-<div class="defer-menu" role="group" aria-label="Defer until" bind:this={root}>
+<div class="defer-menu" role="group" aria-label="Defer until" bind:this={root} use:escapeLayer={{ close: closeToTrigger }}>
 	<Button variant="ghost" size="sm" onclick={() => choose(tomorrowAt9())}>Tomorrow 09:00</Button>
 	<Button variant="ghost" size="sm" onclick={() => choose(nextMondayAt9())}>Next week (Mon 09:00)</Button>
 	<div class="pick">

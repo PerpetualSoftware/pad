@@ -201,7 +201,7 @@ test('Home stacks its panels by its own width while the window stays wide', asyn
 				.map(([x, y]) => el.contains(document.elementFromPoint(x, y)));
 		});
 		expect(painted, 'the Defer menu is not clipped').toEqual([true, true, true, true]);
-		// The button toggles it; Escape would close the pane too.
+		// The button toggles it.
 		await defer.click();
 		await expect(menu).toHaveCount(0);
 	}
