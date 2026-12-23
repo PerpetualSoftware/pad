@@ -5,10 +5,15 @@
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { api } from '$lib/api/client';
+	import { toastStore } from '$lib/stores/toast.svelte';
+	import { serverVersion } from '$lib/stores/serverVersion.svelte';
 	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
 	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
 	import UserMenuResources from '$lib/components/layout/UserMenuResources.svelte';
 	import ConnectWorkspaceModal from '$lib/components/ConnectWorkspaceModal.svelte';
+	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
+	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
+	import { tick } from 'svelte';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
@@ -17,14 +22,30 @@
 	let userEmail = $derived(authStore.user?.email ?? '');
 
 	let connectOpen = $state(false);
+	let notificationsOpen = $state(false);
 
 	let currentTheme = $derived(themeStore.current);
 
 	// Close on navigation (console links leave the workspace).
 	afterNavigate((nav) => {
 		if (nav.shallow) return;
-		if (nav.type !== 'enter' && open) onclose();
+		if (nav.type === 'enter') return;
+		notificationsOpen = false;
+		if (open) onclose();
 	});
+
+	$effect(() => {
+		if (open) void serverVersion.load();
+	});
+
+	async function openNotifications() {
+		onclose();
+		// The sheet returns focus to the avatar one tick after it closes. The panel
+		// opens after that, so it returns focus to the avatar too.
+		await tick();
+		await tick();
+		notificationsOpen = true;
+	}
 
 	async function handleLogout() {
 		// BUG-3571: unsaved edits in an open item are asked about first.
@@ -59,6 +80,17 @@
 					<span class="toggle" class:on={currentTheme === 'dark'} aria-hidden="true">
 						<span class="knob"></span>
 					</span>
+				</button>
+
+				<button
+					class="row"
+					type="button"
+					aria-label={toastStore.unreadCount > 0 ? `Notifications, ${toastStore.unreadCount} unread` : 'Notifications'}
+					onclick={openNotifications}
+				>
+					<span class="row-icon" aria-hidden="true">🔔</span>
+					<span class="row-label">Notifications</span>
+					<UnreadBadge count={toastStore.unreadCount} />
 				</button>
 
 				<a class="row" href="/settings" onclick={onclose}>
@@ -104,8 +136,13 @@
 				<span class="row-label">Sign out</span>
 			</button>
 		{/if}
+		{#if serverVersion.label}
+			<p class="version">{serverVersion.label}</p>
+		{/if}
 	</div>
 </DockedSheet>
+
+<NotificationPanel visible={notificationsOpen} onclose={() => (notificationsOpen = false)} />
 
 {#if wsSlug}
 	<ConnectWorkspaceModal
@@ -212,6 +249,14 @@
 	.signout:hover {
 		color: var(--accent-orange);
 		background: color-mix(in srgb, var(--accent-orange) 12%, transparent);
+	}
+
+	.version {
+		margin: var(--space-2) 0 0;
+		text-align: center;
+		font-size: 0.75em;
+		color: var(--text-muted);
+		user-select: text;
 	}
 
 	/* Theme toggle pill */
