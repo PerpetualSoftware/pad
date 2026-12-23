@@ -46,6 +46,7 @@
 	},
 	"overrides": {
 		"cookie": "^2.0.1",
+		"es-toolkit": "^1.53.1",
 		"linkify-it": "^5.0.2",
 		"lodash-es": "^4.18.1",
 		"markdown-it": "^14.3.3",
