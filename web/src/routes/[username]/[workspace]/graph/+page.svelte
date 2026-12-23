@@ -9,6 +9,9 @@
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy } from 'svelte';
 	import { api } from '$lib/api/client';
+	import { loadFailure, type LoadFailure } from '$lib/api/loadFailure';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
+	import Button from '$lib/components/common/Button.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { titleStore } from '$lib/stores/title.svelte';
 	import { sseService, type ItemEvent } from '$lib/services/sse.svelte';
@@ -26,7 +29,7 @@
 	// ── Data / UI state ─────────────────────────────────────────────────────────
 	let graphData = $state<GraphResponse | null>(null);
 	let loading = $state(true);
-	let error = $state('');
+	let failure = $state<LoadFailure | null>(null);
 	// Toggle: by default the API returns active items only; flip to pull terminal
 	// (completed/closed) items too. Refetches and updates graphData in place —
 	// the renderer instance is never recreated.
@@ -1138,19 +1141,30 @@
 	async function loadGraph(slug: string, withTerminal: boolean) {
 		const seq = ++reqSeq;
 		loading = true;
-		error = '';
+		failure = null;
 		try {
 			const data = await api.graph.get(slug, withTerminal);
 			if (seq !== reqSeq) return;
 			graphData = data;
 		} catch (e) {
 			if (seq !== reqSeq) return;
-			error = e instanceof Error ? e.message : 'Failed to load graph.';
+			failure = loadFailure('the graph', e);
 			graphData = null;
 		} finally {
 			if (seq === reqSeq) loading = false;
 		}
 	}
+
+	function retryLoad() {
+		return loadGraph(wsSlug, showCompleted);
+	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!failure?.retryable,
+		load: retryLoad
+	}));
 
 	// ── Live layer: SSE wiring (TASK-1736) ───────────────────────────────────────
 	// The workspace +layout already calls sseService.connect(wsSlug) (and owns the
@@ -1368,11 +1382,16 @@
 
 	<!-- Overlay states (the canvas stays mounted underneath so the renderer keeps
 	     its WebGL context across reloads). -->
-	{#if error}
+	{#if failure}
 		<div class="overlay">
-			<div class="state-card">
-				<p class="state-title">Couldn't load the graph</p>
-				<p class="state-desc">{error}</p>
+			<div class="state-card" role="alert">
+				<p class="state-title">{failure.title}</p>
+				{#if failure.detail}<p class="state-desc">{failure.detail}</p>{/if}
+				{#if failure.retryable}
+					<div class="state-actions">
+						<Button variant="primary" onclick={retryLoad}>Try again</Button>
+					</div>
+				{/if}
 			</div>
 		</div>
 	{:else if loading && !graphData}
@@ -1444,5 +1463,8 @@
 	.state-desc {
 		font-size: 0.9em;
 		color: var(--text-muted);
+	}
+	.state-actions {
+		margin-top: var(--space-4);
 	}
 </style>
