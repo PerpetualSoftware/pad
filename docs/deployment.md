@@ -1856,11 +1856,61 @@ records the full path, so drop or redact that path there: in nginx, a
 
 ## Monitoring
 
-Pad exposes Prometheus metrics at `/metrics` (unauthenticated). Key metrics:
+Pad exposes Prometheus metrics at `/metrics`. Who may read them depends on `PAD_METRICS_TOKEN`:
+
+| `PAD_METRICS_TOKEN` | Who can scrape |
+|---------------------|----------------|
+| Not set (default) | Only a direct request from the same host over loopback. Anything else gets `403`, including any request with an `X-Forwarded-For` or `X-Real-IP` header, so a scrape through a reverse proxy is refused. |
+| Set | Any caller that sends `Authorization: Bearer <token>`, loopback included. A missing or wrong token gets `401`. |
+
+A Prometheus in another container or on another host is not on loopback, even when the container runs on the same machine, so it needs the token. The same is true when Pad itself runs in a container, as with Docker Compose.
+
+### Prometheus
+
+Without a token, with Prometheus running directly on the Pad host:
+
+```yaml
+scrape_configs:
+  - job_name: pad
+    static_configs:
+      - targets: ["127.0.0.1:7777"]
+```
+
+With a token, generate one with `openssl rand -hex 32`, set it as `PAD_METRICS_TOKEN` and restart Pad. Save the same value in a file that Prometheus can read:
+
+```yaml
+scrape_configs:
+  - job_name: pad
+    # scheme: https   # when scraping through a TLS proxy
+    authorization:
+      credentials_file: /etc/prometheus/pad-metrics-token
+    static_configs:
+      - targets: ["pad.example.com:7777"]
+```
+
+The token crosses the network with every scrape, so use a private network or HTTPS. Metrics are per instance: with several replicas, list each one as its own target instead of the load balancer.
+
+### Grafana dashboards
+
+| Dashboard | Shows |
+|-----------|-------|
+| [`self-host.json`](../monitoring/grafana/self-host.json) | Request traffic and latency, live connections, database pool, process and Redis. Start here. |
+| [`mcp.json`](../monitoring/grafana/mcp.json) | MCP tool calls and OAuth flows. Useful when [MCP](#mcp-for-agents-self-hosted) is on. |
+
+To import one:
+
+1. In Grafana, add your Prometheus server as a data source if it is not there yet.
+2. Go to **Dashboards > New > Import**, upload the JSON file and click **Import**.
+3. Pick your Prometheus data source in the **Datasource** menu at the top of the dashboard. In the self-host dashboard, **Instance** limits it to some of your Pad instances.
+
+The Redis up panel stays empty without Redis.
+
+### Key metrics
+
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `pad_http_requests_total` | counter | Total HTTP requests by method, path, status. A method outside the standard set (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE) is recorded as `OTHER`, so a caller cannot mint series by inventing methods |
+| `pad_http_requests_total` | counter | Total HTTP requests by `method`, `route` and `status`. `route` is the route pattern (such as `/api/v1/workspaces/{slug}`), not the requested path. A method outside the standard set (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, CONNECT, TRACE) is recorded as `OTHER`, so a caller cannot mint series by inventing methods |
 | `pad_http_request_duration_seconds` | histogram | Request latency |
 | `pad_http_response_size_bytes` | histogram | Response body sizes |
 | `pad_mcp_active_stateless_callers` | gauge | Active stateless MCP callers (2026-07-28), keyed by user, token and declared client name; evicted after the session TTL |
@@ -1998,7 +2048,7 @@ curl -s http://localhost:7777/api/v1/health   # {"status":"ok"}
 - [ ] **MCP (optional):** off by default. If you turn it on, serve the origin over https (OAuth needs it), forward `Host` from the proxy, and set `PAD_TRUSTED_PROXIES`
 - [ ] **CORS:** `PAD_CORS_ORIGINS` set if serving from a different domain
 - [ ] **Backups:** PostgreSQL backup strategy in place (see `docs/backup.md`)
-- [ ] **Monitoring:** Prometheus scraping `/metrics`
+- [ ] **Monitoring:** Prometheus scraping `/metrics`, with `PAD_METRICS_TOKEN` set unless it runs on the Pad host and scrapes over loopback, and the [Grafana dashboard](#grafana-dashboards) imported
 - [ ] **Admin account:** Created via `pad auth setup` or web UI on first visit
 - [ ] **Email (optional):** Maileroo configured for invitation emails
 - [ ] **Resource limits:** Set in Docker Compose or K8s manifests
