@@ -1003,7 +1003,7 @@
 						>
 							<div class="child-row-container">
 								{#if canExpand}
-									<button class="expand-toggle" onclick={(e) => { e.preventDefault(); toggleExpand(child); }} title={isExpanded ? 'Collapse' : 'Expand'}>
+									<button class="expand-toggle" onclick={(e) => { e.preventDefault(); toggleExpand(child); }} title={isExpanded ? 'Collapse' : 'Expand'} aria-label="{isExpanded ? 'Collapse' : 'Expand'} {formatItemRef(child) ?? child.title}" aria-expanded={isExpanded}>
 										<span class="expand-icon" class:expanded={isExpanded}>▸</span>
 									</button>
 								{/if}

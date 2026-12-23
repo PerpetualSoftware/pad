@@ -498,6 +498,7 @@
 								type="button"
 								onclick={() => { showCreateCollection = true; }}
 								title="New collection"
+								aria-label="New collection"
 							>+</button>
 						{/if}
 					</div>

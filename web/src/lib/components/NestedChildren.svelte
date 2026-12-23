@@ -103,7 +103,7 @@
 			<div class="nested-item">
 				<div class="nested-row">
 					{#if canExpand}
-						<button class="expand-toggle" onclick={() => toggleExpand(child)} title={isExpanded ? 'Collapse' : 'Expand'}>
+						<button class="expand-toggle" onclick={() => toggleExpand(child)} title={isExpanded ? 'Collapse' : 'Expand'} aria-label="{isExpanded ? 'Collapse' : 'Expand'} {formatItemRef(child) ?? child.title}" aria-expanded={isExpanded}>
 							<span class="expand-icon" class:expanded={isExpanded}>▸</span>
 						</button>
 					{:else}

@@ -134,7 +134,7 @@
 >
 	<div class="modal-header">
 		<h2 id="import-url-title">Insert from URL</h2>
-		<button class="close-btn" type="button" onclick={handleCancel}>&#10005;</button>
+		<button class="close-btn" type="button" aria-label="Close" onclick={handleCancel}>&#10005;</button>
 	</div>
 
 	<div class="modal-body">

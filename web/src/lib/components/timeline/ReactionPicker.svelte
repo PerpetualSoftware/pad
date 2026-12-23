@@ -57,7 +57,7 @@
 	bind:this={pickerEl}
 	use:clickOutside={{ enabled: open && !viewport.isMobile, onOutside: () => (open = false) }}
 >
-	<button bind:this={triggerEl} class="trigger" type="button" onclick={toggle} title="Add reaction">
+	<button bind:this={triggerEl} class="trigger" type="button" onclick={toggle} title="Add reaction" aria-label="Add reaction">
 		<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
 			<circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
 			<circle cx="5.5" cy="6.5" r="1" fill="currentColor" />

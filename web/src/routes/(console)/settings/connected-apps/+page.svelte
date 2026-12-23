@@ -361,6 +361,7 @@
 											<button
 												type="button"
 												class="chip chip-more"
+												aria-label="Show {extraChips} more workspace{extraChips === 1 ? '' : 's'}"
 												onclick={() => toggleChips(app.id)}
 											>
 												+{extraChips}

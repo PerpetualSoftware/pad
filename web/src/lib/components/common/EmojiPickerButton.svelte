@@ -87,6 +87,7 @@
 		class="trigger"
 		class:open
 		class:empty={!value}
+		aria-label={value ? `Change emoji, now ${value}` : 'Choose an emoji'}
 		onclick={toggleOpen}
 	>
 		{value || placeholder}

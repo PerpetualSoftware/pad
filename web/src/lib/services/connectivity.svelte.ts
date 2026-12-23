@@ -2,9 +2,10 @@
 //
 // The browser's `online` event signals recovery immediately. A live stream
 // returning from reconnecting or disconnected to connected or polling signals
-// recovery after a random delay to spread reloads across clients. The first
-// connect doesn't count. An `online` event cancels a pending stream signal,
-// and triggers within DEDUPE_MS count as one recovery.
+// recovery after a random delay to spread reloads across clients. A first
+// connect doesn't count unless the stream was already reconnecting. An `online`
+// event cancels a pending stream signal, and triggers within DEDUPE_MS count
+// as one recovery.
 //
 // Requests can still fail after either signal. A listener that resolves false
 // gets up to three follow-ups with independent jitter. Each delay starts when
@@ -27,10 +28,6 @@ let started = false;
 
 function isUp(s: SSEStatus): boolean {
 	return s === 'connected' || s === 'polling';
-}
-
-function isDown(s: SSEStatus): boolean {
-	return s === 'reconnecting' || s === 'disconnected';
 }
 
 async function attempt(listener: Listener, series: Series, retry: number): Promise<void> {
@@ -85,20 +82,21 @@ function start(): void {
 		pendingStream = undefined;
 		signalRecovered();
 	});
-	// The stream starts `disconnected` before its first connect, so a down
-	// state counts only after the stream has been up once; otherwise every
+	// The stream starts `disconnected` before its first connect, so that state
+	// counts as down only after the stream has been up once; otherwise every
 	// page load would announce a recovery (and spend the dedupe window the
-	// real one may need).
+	// real one may need). `reconnecting` is only ever set after a failure, so
+	// it counts at once: the outage may predate the first listener.
 	let seenUp = false;
 	let wasDown = false;
 	$effect.root(() => {
 		$effect(() => {
 			const s = sseService.status as SSEStatus;
 			if (isUp(s)) {
-				if (seenUp && wasDown) streamRecovered();
+				if (wasDown) streamRecovered();
 				seenUp = true;
 				wasDown = false;
-			} else if (isDown(s) && seenUp) {
+			} else if (s === 'reconnecting' || (s === 'disconnected' && seenUp)) {
 				wasDown = true;
 			}
 		});

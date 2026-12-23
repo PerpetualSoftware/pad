@@ -948,7 +948,7 @@
 		{:else}
 			{@const selectedColl = eligibleCollections.find(c => c.slug === newItemCollectionSlug)}
 			<div class="dialog-header">
-				<button class="back-btn" onclick={() => { newItemCollectionSlug = ''; newItemTitle = ''; }} title="Back">←</button>
+				<button class="back-btn" onclick={() => { newItemCollectionSlug = ''; newItemTitle = ''; }} title="Back" aria-label="Back">←</button>
 				<h2 id="new-item-dialog-title">New {selectedColl?.icon} {selectedColl?.name != null ? singularCollectionName(selectedColl.name) : 'Item'}</h2>
 				<button type="button" class="dialog-close" onclick={closeNewItem} aria-label="Close" title="Close"><span aria-hidden="true">✕</span></button>
 			</div>
@@ -1097,7 +1097,7 @@
 							{/if}
 							<span class="lane-count">{lane.items.length}</span>
 							{#if lane.role && isOwner}
-								<button class="lane-edit-btn" title="Edit role" onclick={() => lane.role && openEditModal(lane.role)}>✎</button>
+								<button class="lane-edit-btn" title="Edit role" aria-label="Edit role {lane.role.name}" onclick={() => lane.role && openEditModal(lane.role)}>✎</button>
 							{/if}
 						</div>
 						{#if lane.role?.tools}

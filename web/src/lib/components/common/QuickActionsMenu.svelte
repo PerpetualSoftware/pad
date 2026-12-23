@@ -692,6 +692,7 @@
 			aria-expanded={open}
 			onclick={handleTriggerClick}
 			title="Quick actions"
+			aria-label="Quick actions"
 		>
 			&#9889;
 		</button>

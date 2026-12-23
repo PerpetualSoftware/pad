@@ -4793,7 +4793,7 @@
 					{/if}
 
 					{#if canEditThisCollection}
-						<button class="new-btn" onclick={handleNewButtonClick} disabled={creatingNew}>
+						<button class="new-btn" aria-label="New {singularName()}" onclick={handleNewButtonClick} disabled={creatingNew}>
 							+ <span class="new-btn-label">New {singularName()}</span>
 						</button>
 					{/if}
