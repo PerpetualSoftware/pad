@@ -39,10 +39,14 @@ vi.mock('$lib/scroll/restore.svelte', () => ({
 }));
 
 import { page } from '$app/state';
+import { api } from '$lib/api/client';
+import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
 import LibraryPage from './+page.svelte';
 
 beforeEach(() => {
 	answers.next = [];
+	vi.mocked(api.library.get).mockClear();
+	__resetConnectivityForTests();
 	page.params = { username: 'dave', workspace: 'ws' };
 });
 afterEach(() => cleanup());
@@ -73,5 +77,41 @@ describe('Library: a failed load is not an empty library (TASK-2203)', () => {
 		render(LibraryPage);
 		await screen.findByText("You don't have access to the convention library");
 		expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	});
+});
+
+describe('Library: a failed page reloads when the connection returns', () => {
+	const get = vi.mocked(api.library.get);
+
+	it.each([
+		['conventions', '', "Couldn't load the convention library", 'No conventions available.'],
+		['playbooks', '?tab=playbooks', "Couldn't load the playbook library", 'No playbooks available.'],
+	])('%s: asks once more and shows the list', async (_tab, search, failure, empty) => {
+		answers.next = ['fail', 'empty'];
+		page.url = new URL('http://localhost/dave/ws/library' + search);
+		render(LibraryPage);
+		await screen.findByText(failure);
+		signalRecovered();
+		await screen.findByText(empty);
+		expect(get).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves a healthy page alone', async () => {
+		page.url = new URL('http://localhost/dave/ws/library');
+		render(LibraryPage);
+		await screen.findByText('No conventions available.');
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(get).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		answers.next = ['forbidden'];
+		page.url = new URL('http://localhost/dave/ws/library');
+		render(LibraryPage);
+		await screen.findByText("You don't have access to the convention library");
+		signalRecovered();
+		await new Promise((r) => setTimeout(r, 20));
+		expect(get).toHaveBeenCalledTimes(1);
 	});
 });

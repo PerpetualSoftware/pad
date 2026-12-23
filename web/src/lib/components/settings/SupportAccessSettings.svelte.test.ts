@@ -5,6 +5,7 @@ import { authStore } from '$lib/stores/auth.svelte';
 import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 import { workspaceStore } from '$lib/stores/workspace.svelte';
 import type { SupportAccessGrant } from '$lib/types';
+import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
 import Settings from './SupportAccessSettings.svelte';
 
 const props = { slug: 'demo', name: 'Demo workspace' };
@@ -16,6 +17,7 @@ const grant: SupportAccessGrant = {
 };
 const give = () => screen.findByRole('button', { name: 'Give support access' });
 beforeEach(() => {
+	__resetConnectivityForTests();
 	vi.spyOn(authStore, 'cloudMode', 'get').mockReturnValue(true);
 	vi.spyOn(access, 'get').mockResolvedValue({ open: null, history: [] });
 	vi.spyOn(workspaceStore, 'refreshCurrentMembership').mockResolvedValue();
@@ -111,4 +113,33 @@ it('drops a confirmation answered after a change of identity', async () => {
 	await fireEvent.click(await give());
 	expect(confirmDialog.request).toHaveBeenCalled();
 	expect(create).not.toHaveBeenCalled();
+});
+
+it('reloads a failed panel once when the connection returns', async () => {
+	vi.mocked(access.get).mockRejectedValueOnce(new Error('offline'));
+	render(Settings, props);
+	await screen.findByRole('button', { name: 'Try again' });
+	const before = vi.mocked(access.get).mock.calls.length;
+	signalRecovered();
+	expect(await give()).toBeVisible();
+	expect(access.get).toHaveBeenCalledTimes(before + 1);
+});
+
+it('leaves a loaded panel alone when the connection returns', async () => {
+	render(Settings, props);
+	await give();
+	const before = vi.mocked(access.get).mock.calls.length;
+	signalRecovered();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(access.get).toHaveBeenCalledTimes(before);
+});
+
+it('does not ask again after a refusal', async () => {
+	vi.mocked(access.get).mockRejectedValue(new PadApiError({ code: 'forbidden', message: 'Forbidden' }));
+	render(Settings, props);
+	await screen.findByText("You don't have access to support access");
+	const before = vi.mocked(access.get).mock.calls.length;
+	signalRecovered();
+	await new Promise((r) => setTimeout(r, 20));
+	expect(access.get).toHaveBeenCalledTimes(before);
 });

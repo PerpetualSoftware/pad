@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { titleStore } from '$lib/stores/title.svelte';
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { starredStore } from '$lib/stores/starred.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
 	import { enterWorkspaceIndex } from '$lib/stores/workspaceIndexEntry';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { isOpen } from '$lib/items/localLists';
 	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
 	import ItemCard from '$lib/components/collections/ItemCard.svelte';
@@ -93,13 +94,22 @@
 		untrack(() => void ensurePageCollections(ws));
 	});
 
-	function retry() {
+	function retry(): Promise<unknown> {
 		collectionsError = null;
-		if (!wsSlug) return;
-		if (starredStore.error) void starredStore.load(wsSlug);
-		void ensurePageCollections(wsSlug);
-		void enterWorkspaceIndex(wsSlug, authStore.userId || null, authStore.identityEpoch);
+		if (!wsSlug) return Promise.resolve();
+		return Promise.all([
+			starredStore.error ? starredStore.load(wsSlug) : undefined,
+			ensurePageCollections(wsSlug),
+			enterWorkspaceIndex(wsSlug, authStore.userId || null, authStore.identityEpoch)
+		]);
 	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!loadError && loadFailure('', loadError).retryable,
+		load: retry
+	}));
 
 	// Starred ids, most recently starred first, that the index holds a live row
 	// for. An id the index does not hold is an item this caller cannot see or

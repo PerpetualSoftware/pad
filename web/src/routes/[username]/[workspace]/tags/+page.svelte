@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { titleStore } from '$lib/stores/title.svelte';
 	import { api } from '$lib/api/client';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
 	import PageHeader from '$lib/components/common/PageHeader.svelte';
 	import EmptyState from '$lib/components/common/EmptyState.svelte';
@@ -58,6 +59,13 @@
 			if (seq === loadSeq && isSameIdentity()) loading = false;
 		}
 	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!loadError && loadFailure('', loadError).retryable,
+		load: () => loadTags(wsSlug)
+	}));
 
 	function tagUrl(tag: string): string {
 		return `/${username}/${wsSlug}/tags/${encodeURIComponent(tag)}`;

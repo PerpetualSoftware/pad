@@ -7,6 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import { authStore } from '$lib/stores/auth.svelte';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
 	import Chip from '$lib/components/common/Chip.svelte';
 	import PlaybookInvokeChips from '$lib/components/playbooks/PlaybookInvokeChips.svelte';
@@ -317,6 +318,14 @@
 			if (myLoad === loadGen) loading = false;
 		}
 	}
+
+	// One load serves both tabs, so one subscription does too.
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!loadError && loadFailure('', loadError).retryable,
+		load: () => loadData(wsSlug)
+	}));
 
 	// Activate renders only for an account that may create in the collection
 	// the activation writes to (BUG-3264); the server refuses the rest.

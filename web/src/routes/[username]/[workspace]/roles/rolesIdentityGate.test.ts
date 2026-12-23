@@ -33,7 +33,9 @@ identityGateSuite({
 				// BUG-3701: fetches the workspace captured at
 				// entry, and stamps workspaceAtLoad beside identityEpochAtLoad on
 				// both arms; no await or check moved.
-				reviewed: '7bd4ad584d02',
+				// TASK-5299: the failure arm also records whether the error was a
+				// refusal, in a plain flag, after both checks; no await or check moved.
+				reviewed: 'fecf09e43a82',
 				why: 'identityHeld(epochAtEntry) then loadGen on both arms before any commit; re-stamps identityEpochAtLoad and workspaceAtLoad only after the data they vouch for; the finally clears loading on loadGen alone, deliberately (#1378)',
 			},
 			saveRole: { reviewed: 'd5057790dac8', why: `${PAGE_AND_ENTRY}, per branch; the failure toast (TASK-2204) after the check` },

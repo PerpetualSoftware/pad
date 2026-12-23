@@ -4,6 +4,7 @@
 	import { api } from '$lib/api/client';
 	import { isolateText } from '$lib/attachments/display';
 	import { loadFailure } from '$lib/api/loadFailure';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
@@ -56,6 +57,13 @@
 			if (current() && request === seq) error = e;
 		}
 	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => slug,
+		loading: () => !data && !error,
+		failed: () => !!error && loadFailure('', error).retryable,
+		load
+	}));
 
 	// Other tabs and other owners change the window through the access stream.
 	const membershipExpiry = $derived(workspaceStore.currentMembership?.support_access?.expires_at);
