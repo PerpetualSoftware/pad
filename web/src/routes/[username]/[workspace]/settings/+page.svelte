@@ -26,6 +26,7 @@
 	import Button from '$lib/components/common/Button.svelte';
 	import ContentError from '$lib/components/common/ContentError.svelte';
 	import { loadFailure } from '$lib/api/loadFailure';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
@@ -123,6 +124,13 @@
 	}
 	let loading = $state(true);
 	let collections = $state<Collection[]>([]);
+	// The collections list's own failure, set only while no list has been read
+	// for this user and workspace: a failed refresh keeps the list on screen.
+	let collectionsError = $state<unknown>(null);
+	let collectionsRead = false;
+	// A retry of the failed list is in flight; collectionsRetry marks the latest.
+	let collectionsLoading = $state(false);
+	let collectionsRetry = 0;
 	let wsName = $state('');
 	let savingName = $state(false);
 	let nameStatus = $state<'idle' | 'saved' | 'error'>('idle');
@@ -139,6 +147,10 @@
 	// TASK-2203: the members list's own failure, so the tab never answers a
 	// refusal (a guest always gets 403) or a blip with "No members yet."
 	let membersError = $state<unknown>(null);
+	// True only while retryMembers() runs; the first load has the page spinner.
+	let membersLoading = $state(false);
+	// The latest members read. An older one that answers late writes nothing.
+	let membersGen = 0;
 	let invitations = $state<{ id: string; email: string; role: string; code: string; join_url?: string }[]>([]);
 	// Installed apps' bot principals (TASK-3392): listed apart from members and
 	// not seats (SPEC-6 §11 Q2); shown in their own section (SPEC-6 U9c).
@@ -381,7 +393,13 @@
 			nameEdited = false;
 			contextEdited = false;
 			collections = [];
+			collectionsError = null;
+			collectionsRead = false;
+			collectionsLoading = false;
+			collectionsRetry++;
 			members = [];
+			membersLoading = false;
+			membersGen++;
 			invitations = [];
 			inviteResult = null;
 			createdInvite = null;
@@ -432,11 +450,18 @@
 	// fetch (e.g. a slow load for workspace A) can't revert a newer one.
 	let collectionsGen = 0;
 	// Dedicated fence for the whole load() path (name/context/collections/
-	// members). Bumped only by load() (each workspace switch re-runs it), so a
-	// slow load for workspace A can't resume after B's load and clobber B — and,
+	// members; membersGen also fences the members write). Bumped only by load()
+	// (each workspace switch re-runs it), so a slow load for workspace A can't
+	// resume after B's load and clobber B — and,
 	// unlike collectionsGen (which an SSE refresh also bumps), an SSE
 	// collections-refresh mid-load doesn't drop load()'s name/members writes.
 	let loadGen = 0;
+	function commitCollections(list: Collection[]) {
+		collections = list;
+		collectionsRead = true;
+		collectionsError = null;
+		collectionsLoading = false;
+	}
 	async function refreshCollections(ws: string) {
 		if (!ws) return;
 		// Captured at ENTRY, before any await: the only epoch that cannot be
@@ -451,7 +476,7 @@
 			// neither of the others answers it.
 			if (gen !== collectionsGen || ws !== wsSlug) return;
 			if (!identityHeld(epochAtEntry)) return;
-			collections = fresh;
+			commitCollections(fresh);
 			// If the edit modal is open, feed it the refreshed object for the
 			// SAME id so a concurrent rename updates its `collection` prop and
 			// its same-id-rename retarget branch fires — otherwise the modal
@@ -460,9 +485,22 @@
 				const refreshed = fresh.find((c) => c.id === editingCollection!.id);
 				if (refreshed) editingCollection = refreshed;
 			}
-		} catch {
-			// Best-effort; a stale token just yields a recoverable 409.
+		} catch (err) {
+			// Best-effort over a loaded list; a stale token just yields a
+			// recoverable 409. With no list yet, the tab shows the failure.
+			if (gen !== collectionsGen || ws !== wsSlug) return;
+			if (!identityHeld(epochAtEntry)) return;
+			if (!collectionsRead) collectionsError = err;
 		}
+	}
+	// Try again and recovery reload one failed list, without the page spinner.
+	async function retryCollections() {
+		if (!wsSlug) return;
+		const epochAtEntry = captureIdentity();
+		const mine = ++collectionsRetry;
+		collectionsLoading = true;
+		await refreshCollections(wsSlug);
+		if (mine === collectionsRetry && identityHeld(epochAtEntry)) collectionsLoading = false;
 	}
 	let unsubscribeSSE: (() => void) | null = null;
 
@@ -484,6 +522,18 @@
 		exportAbort?.abort();
 		exportAbort = null;
 	});
+	onDestroy(reloadFailedOnRecovery({
+		key: () => (wsSlug ? `${sessionUserId}\n${wsSlug}` : ''),
+		loading: () => loading || membersLoading,
+		failed: () => !!membersError && loadFailure('', membersError).retryable,
+		load: retryMembers
+	}));
+	onDestroy(reloadFailedOnRecovery({
+		key: () => (wsSlug ? `${sessionUserId}\n${wsSlug}` : ''),
+		loading: () => loading || collectionsLoading,
+		failed: () => !!collectionsError && loadFailure('', collectionsError).retryable,
+		load: retryCollections
+	}));
 	async function load(slug: string) {
 		loading = true;
 		// Capture generations at ENTRY — BEFORE any await (including setCurrent)
@@ -523,29 +573,53 @@
 			if (myLoad !== loadGen) return;
 			// The name and context are seeded by the effect after the load key
 			// (BUG-3260), not read here: `current` may not be set yet.
-			const fresh = await api.collections.list(slug);
-			if (myLoad !== loadGen) return;
-			if (myColl === collectionsGen) collections = fresh;
+			// Its own try, so a failure here does not skip the members read.
 			try {
-				const memberData = await api.members.list(slug);
+				const fresh = await api.collections.list(slug);
 				if (myLoad !== loadGen) return;
-				members = memberData.members ?? [];
-				applyInvitations(memberData.invitations ?? []);
-				workspaceApps = memberData.apps ?? [];
-				membersError = null;
-				// Note: current-user role no longer derived here. workspaceStore.setCurrent
-				// fetches /me and pins workspaceStore.isOwner / .currentRole.
+				if (myColl === collectionsGen) commitCollections(fresh);
 			} catch (err) {
 				if (myLoad !== loadGen) return;
-				members = [];
-				invitations = [];
-				workspaceApps = [];
-				membersError = err;
+				if (myColl === collectionsGen && !collectionsRead) collectionsError = err;
 			}
+			await loadMembers(slug, () => myLoad === loadGen);
 		} catch { /* allow partial render */
 		} finally {
 			if (myLoad === loadGen) loading = false;
 		}
+	}
+	// `current` is the caller's own fence, checked with membersGen after the read.
+	async function loadMembers(slug: string, current: () => boolean) {
+		const gen = ++membersGen;
+		try {
+			const memberData = await api.members.list(slug);
+			if (gen !== membersGen || !current()) return;
+			members = memberData.members ?? [];
+			applyInvitations(memberData.invitations ?? []);
+			workspaceApps = memberData.apps ?? [];
+			membersError = null;
+			// Note: current-user role no longer derived here. workspaceStore.setCurrent
+			// fetches /me and pins workspaceStore.isOwner / .currentRole.
+		} catch (err) {
+			if (gen !== membersGen || !current()) return;
+			members = [];
+			invitations = [];
+			workspaceApps = [];
+			membersError = err;
+		}
+	}
+	async function retryMembers() {
+		const slug = wsSlug;
+		if (!slug) return;
+		const epochAtEntry = captureIdentity();
+		// An outage fails the role read too, which hides the owner controls.
+		if (!workspaceStore.currentMembership) void workspaceStore.setCurrent(slug);
+		// The error stays set, so an answer that is dropped leaves it showing.
+		membersLoading = true;
+		const read = loadMembers(slug, () => identityHeld(epochAtEntry) && slug === wsSlug);
+		const gen = membersGen;
+		await read;
+		if (gen === membersGen) membersLoading = false;
 	}
 	async function saveName() {
 		if (!wsName.trim() || savingName) return;
@@ -707,6 +781,9 @@
 			// entirely and would hand the new user a join link minted for the
 			// previous one.
 			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
+			// A list asked for before this invite existed would drop its join link.
+			membersGen++;
+			membersLoading = false;
 			if (result.added) {
 				inviteResult = { message: `Added ${result.name || result.email} as ${result.role}`, type: 'success' };
 			} else {
@@ -731,9 +808,13 @@
 				// Check again after the reload: an identity can change during it as
 				// easily as during the first, and this commit is member state.
 				if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
+				// The newest read: an older retry must not overwrite it.
+				membersGen++;
 				members = memberData.members ?? [];
 				applyInvitations(memberData.invitations ?? []);
 				workspaceApps = memberData.apps ?? [];
+				membersError = null;
+				membersLoading = false;
 			} catch {
 				if (!identityHeld(epochAtEntry) || wsSlug !== reqWs || mySeq !== inviteSeq) return;
 			}
@@ -1305,12 +1386,14 @@
 			</section>
 		{:else if activeTab === 'members'}
 			<section class="section">
-				{#if membersError}
+				{#if membersLoading}
+					<p class="empty-text">Loading members…</p>
+				{:else if membersError}
 					{@const failure = loadFailure('the members list', membersError)}
 					<ContentError
 						title={failure.title}
 						detail={failure.detail}
-						onRetry={failure.retryable ? () => { if (wsSlug) load(wsSlug); } : undefined}
+						onRetry={failure.retryable ? retryMembers : undefined}
 					/>
 				{:else if members.length === 0}
 					<p class="empty-text">No members yet.</p>
@@ -1529,7 +1612,16 @@
 			{/if}
 		{:else if activeTab === 'collections'}
 			<section class="section">
-				{#if collections.length === 0}
+				{#if collectionsLoading}
+					<p class="empty-text">Loading collections…</p>
+				{:else if collectionsError}
+					{@const failure = loadFailure('collections', collectionsError)}
+					<ContentError
+						title={failure.title}
+						detail={failure.detail}
+						onRetry={failure.retryable ? retryCollections : undefined}
+					/>
+				{:else if collections.length === 0}
 					<p class="empty-text">No collections yet.</p>
 				{:else}
 					<div class="coll-list">

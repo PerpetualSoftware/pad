@@ -90,7 +90,8 @@ function markupAsyncArrows(): string[] {
  * fencing it merely looks unnecessary.
  */
 const EXEMPT: Record<string, string> = {
-	load: 'the page-level load, fenced by BUG-2991 on (user, workspace) and the site that RE-STAMPS the epoch'
+	load: 'the page-level load, fenced by BUG-2991 on (user, workspace) and the site that RE-STAMPS the epoch',
+	loadMembers: 'the members read of load() and retryMembers(): each hands in its own fence as current(), checked with membersGen after the await on both arms'
 };
 
 /**

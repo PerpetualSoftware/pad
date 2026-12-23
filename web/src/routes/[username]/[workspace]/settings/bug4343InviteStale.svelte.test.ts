@@ -92,7 +92,7 @@ function linkField() {
 }
 
 // Two members-list loads replace `invitations`: the reload inside handleInvite, and the page's own
-// load (reached here through the members error's Try again, which re-runs it without a reset).
+// read (reached here through the members error's Try again, which re-runs it without a reset).
 type Path = 'invite reload' | 'page load';
 
 // Mount with the link on screen, then run `path` with the given members-list answer.
@@ -106,9 +106,11 @@ async function linkThenReload(path: Path, next: ListAnswer) {
 		return;
 	}
 	// The page load fails first, so the members tab offers Try again; the invite form is still there.
+	// The invite's own reload fails too, or it would clear the error and its Try again.
 	answer(new Error('Service unavailable'));
 	await mount();
 	await screen.findByText("Couldn't load the members list");
+	answer(new Error('Service unavailable'));
 	await invite();
 	await screen.findByText(`${CREATED} Link copied`);
 	expect(linkField()?.value).toBe(URL);

@@ -7,7 +7,7 @@ vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks
 // TASK-2203 (audit C46): the Members tab answered every failure of the members
 // list, including the 403 a guest always gets, with "No members yet.".
 
-const answers = vi.hoisted(() => ({ next: [] as Array<'fail' | 'forbidden' | 'empty'> }));
+const answers = vi.hoisted(() => ({ next: [] as Array<'fail' | 'forbidden' | 'empty' | 'one'> }));
 const collections = vi.hoisted(() => ({ failNext: false }));
 
 vi.mock('$lib/api/client', () => ({
@@ -24,6 +24,7 @@ vi.mock('$lib/api/client', () => ({
 				const a = answers.next.shift() ?? 'empty';
 				if (a === 'fail') throw new Error('Service unavailable');
 				if (a === 'forbidden') throw Object.assign(new Error('Forbidden'), { code: 'forbidden' });
+				if (a === 'one') return { members: [{ user_id: 'u-bea', user_name: 'Bea', user_email: 'bea@example.com', role: 'editor' }], invitations: [] };
 				return { members: [], invitations: [] };
 			})
 		}
@@ -79,10 +80,11 @@ describe('Settings, Members: a failed load is not an empty list (TASK-2203)', ()
 		render(SettingsPage);
 		await screen.findByText("Couldn't load the members list");
 		collections.failNext = true;
+		answers.next = ['one'];
 		page.params = { username: 'dave', workspace: 'ws2' };
 		// The Members tab is still the one shown, and it answers for ws2: its
-		// list was never loaded, so it shows the empty line, not ws's failure.
-		await screen.findByText('No members yet.');
+		// own list is read even though its collections read failed.
+		await screen.findByText('Bea');
 		expect(screen.queryByText("Couldn't load the members list")).toBeNull();
 	});
 });
