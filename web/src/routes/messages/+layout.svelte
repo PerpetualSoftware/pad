@@ -100,6 +100,11 @@
 		background: var(--bg-primary);
 	}
 
+	/* Standalone, it starts at the top of the screen, under the clock in the phone app. */
+	.messages-main.standalone:not(.thread) {
+		padding-top: calc(var(--space-8) + var(--safe-top));
+	}
+
 	/* Under the shell the page scrolls inside the shell's own main. */
 	.messages-main:not(.standalone) {
 		min-height: 100%;
