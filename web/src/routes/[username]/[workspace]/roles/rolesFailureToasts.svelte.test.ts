@@ -83,7 +83,7 @@ vi.mock('$lib/stores/collections.svelte', () => ({
 	collectionStore: { get collections() { return []; }, loadCollections: vi.fn(async () => {}) },
 }));
 vi.mock('$lib/stores/ui.svelte', () => ({
-	uiStore: { registerCollectionSearch: () => {}, unregisterCollectionSearch: () => {}, onNavigate: () => () => {} },
+	uiStore: { registerCollectionSearch: () => {}, unregisterCollectionSearch: () => {} },
 }));
 vi.mock('svelte-dnd-action', () => ({
 	dndzone: () => ({ destroy: () => {} }),

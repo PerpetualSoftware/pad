@@ -94,13 +94,6 @@
 
 	function select(ws: { slug: string; owner_username?: string }) {
 		open = false;
-		// IDEA-760: preserve mobile sidebar visibility across workspace
-		// switches. Previously this called uiStore.onNavigate() to mirror
-		// the TopBar's old inline-link behavior, but per the idea the
-		// switcher must work as a navbar control whether the sidebar is
-		// open or hidden, and the user's sidebar state should carry over
-		// to the new workspace.
-		//
 		// Click on the *current* workspace overrides the last-route
 		// restore — gives the user a path back to the workspace
 		// dashboard from any deep route. Mirrors TopBar.handleWsClick.
@@ -119,7 +112,6 @@
 
 	function openCreateModal() {
 		closeDesktop();
-		uiStore.onNavigate();
 		uiStore.openCreateWorkspace();
 	}
 

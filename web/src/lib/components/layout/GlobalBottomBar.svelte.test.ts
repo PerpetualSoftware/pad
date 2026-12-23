@@ -14,7 +14,7 @@ vi.mock('$lib/components/layout/QuickCaptureSheet.svelte', async () => await imp
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
 vi.mock('$app/navigation', () => ({ goto: h.goto, afterNavigate: vi.fn() }));
 vi.mock('$lib/stores/ui.svelte', () => ({
-	uiStore: { closeSearch: vi.fn(), openSearch: vi.fn(), onNavigate: vi.fn(),
+	uiStore: { closeSearch: vi.fn(), openSearch: vi.fn(),
 		get isMobile() {
 			return kb.mobile;
 		},

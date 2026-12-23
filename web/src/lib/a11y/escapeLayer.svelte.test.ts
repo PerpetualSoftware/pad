@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { escapeLayer } from './escapeLayer';
 import { acquire, hasForeignEscapeOwner, __resetViewerBackdropForTests } from './viewerBackdrop';
-import { ESCAPE_PRIORITY, pushEscapeHandler, topEscapePriority, _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
 
 const windowEscape = vi.fn();
 const onWindow = (e: KeyboardEvent) => windowEscape(e.defaultPrevented);
@@ -30,10 +30,10 @@ function topLayer(...modals: Element[]) {
 	vi.spyOn(document, 'querySelectorAll').mockImplementation(((s: string) => (s === 'dialog:modal' ? modals : all(s))) as typeof document.querySelectorAll);
 }
 
-function popup(parent: Element, extra: { enabled?: boolean } = {}) {
+function popup(parent: Element) {
 	const node = add('div', parent);
 	const close = vi.fn(() => layer.destroy());
-	const layer = escapeLayer(node, { close, ...extra });
+	const layer = escapeLayer(node, { close });
 	return { node, close, layer };
 }
 
@@ -154,19 +154,4 @@ it('counts every dialog as an owner when no popup is named', () => {
 	topLayer(modal);
 	expect(hasForeignEscapeOwner()).toBe(true);
 	expect(hasForeignEscapeOwner(add('div', modal))).toBe(false);
-});
-
-it('leaves the stack while it is disabled', () => {
-	const pane = vi.fn(() => true);
-	pushEscapeHandler(pane, ESCAPE_PRIORITY.pane);
-	const { close, layer } = popup(document.body, { enabled: false });
-	expect(topEscapePriority()).toBe(ESCAPE_PRIORITY.pane);
-	press();
-	expect(close).not.toHaveBeenCalled();
-	expect(windowEscape).toHaveBeenCalledTimes(1);
-	layer.update({ close, enabled: true });
-	expect(topEscapePriority()).toBe(ESCAPE_PRIORITY.menu);
-	press();
-	expect(close).toHaveBeenCalledTimes(1);
-	expect(topEscapePriority()).toBe(ESCAPE_PRIORITY.pane);
 });

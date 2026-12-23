@@ -267,6 +267,16 @@ if (!('animate' in Element.prototype)) {
 	};
 }
 
+describe('the plain phone top bar', () => {
+	it('links the logo to Home and has no sidebar button', async () => {
+		await mountAt('/messagesfoo');
+		const top = document.querySelector<HTMLElement>('header.topbar')!;
+		expect(top.querySelector('a[href="/"]')).toHaveAccessibleName('Pad Home');
+		expect(top.querySelector('.mobile-hamburger')).toBeNull();
+		expect(screen.queryByRole('button', { name: /sidebar/i })).toBeNull();
+	});
+});
+
 describe('phone workspace actions from You pages', () => {
  it('opens the last workspace sheet from Home', async () => {
   // Root auth initialization clears identity-scoped stores; pin after mounting.
@@ -386,24 +396,20 @@ describe('shell keyboard navigation', () => {
 		expect(via === 'outside' ? outside : screen.getByRole('button', { name: 'Hide sidebar' })).toHaveFocus();
 	});
 
-	it('falls back to main when the phone workspace drawer has no hamburger', async () => {
-		uiStore.openSidebar();
-		await mountAt('/alice/ws/tasks', { username: 'alice', workspace: 'ws' });
-		document.querySelector<HTMLElement>('aside .search-btn')!.focus();
-		shortcut();
+	it.each([
+		['a workspace page', '/alice/ws/tasks', { username: 'alice', workspace: 'ws' }],
+		['a page with the plain top bar', '/messagesfoo', {}],
+	])('the hide-sidebar shortcut changes nothing on a phone: %s', async (_n, path, params) => {
+		uiStore.closeSidebar();
+		await mountAt(path, params as Record<string, string>);
+		const event = new KeyboardEvent('keydown', { key: '\\', metaKey: true, cancelable: true });
+		window.dispatchEvent(event);
 		await settle();
-		const main = screen.getByRole('main');
-		expect(main).toHaveFocus();
-		main.blur();
-		expect(main).not.toHaveAttribute('tabindex');
-	});
-
-	it('returns focus from a closing phone drawer to its hamburger', async () => {
-		uiStore.openSidebar();
-		await mountAt('/messagesfoo');
-		document.querySelector<HTMLElement>('aside .search-btn')!.focus();
-		shortcut();
-		await settle();
-		expect(screen.getByRole('button', { name: 'Open sidebar' })).toHaveFocus();
+		expect({ sidebar: uiStore.sidebarOpen, topbar: uiStore.topbarOpen, prevented: event.defaultPrevented }).toEqual({
+			sidebar: false,
+			topbar: true,
+			prevented: false,
+		});
+		expect(document.querySelector('aside.sidebar')).toBeNull();
 	});
 });

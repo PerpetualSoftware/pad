@@ -8,8 +8,6 @@ interface EscapeLayerOptions {
 	close: () => void;
 	/** Leave Escape in the popup's own text field to that field. */
 	fieldOwnsEscape?: boolean;
-	/** False while the popup is inert behind another surface, which then owns Escape. */
-	enabled?: boolean;
 }
 
 let releaseHeld: (() => void) | undefined;
@@ -45,21 +43,12 @@ function swallowHeldEscape() {
 export function escapeLayer(node: HTMLElement, options: EscapeLayerOptions) {
 	let opts = options;
 	node.setAttribute(STACK_DIALOG_ATTRIBUTE, '');
-	let leave: (() => void) | undefined;
-	function sync() {
-		if (opts.enabled === false) {
-			leave?.();
-			leave = undefined;
-			return;
-		}
-		leave ??= pushEscapeHandler(() => {
-			opts.close();
-			return true;
-		}, ESCAPE_PRIORITY.menu);
-	}
-	sync();
+	const leave = pushEscapeHandler(() => {
+		opts.close();
+		return true;
+	}, ESCAPE_PRIORITY.menu);
 	const off = on(document, 'keydown', (event) => {
-		if (!leave || event.key !== 'Escape' || event.isComposing) return;
+		if (event.key !== 'Escape' || event.isComposing) return;
 		if (hasForeignEscapeOwner(node) || isBlockedByModal(node, event)) return;
 		if (topEscapePriority() !== ESCAPE_PRIORITY.menu) return;
 		const target = event.target as HTMLElement | null;
@@ -75,11 +64,10 @@ export function escapeLayer(node: HTMLElement, options: EscapeLayerOptions) {
 	return {
 		update(next: EscapeLayerOptions) {
 			opts = next;
-			sync();
 		},
 		destroy() {
 			off();
-			leave?.();
+			leave();
 		}
 	};
 }

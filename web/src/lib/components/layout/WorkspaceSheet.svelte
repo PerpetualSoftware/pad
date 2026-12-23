@@ -14,7 +14,6 @@
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { isAgentCollection } from '$lib/types';
-	import { uiStore } from '$lib/stores/ui.svelte';
 	import { getPrimaryDestinations, getActiveKey } from '$lib/nav/destinations';
 	import WorkspaceRecents from './WorkspaceRecents.svelte';
 	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
@@ -60,7 +59,6 @@
 
 	function navigate(href: string) {
 		onclose();
-		uiStore.onNavigate();
 		goto(href);
 	}
 </script>

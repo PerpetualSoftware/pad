@@ -381,10 +381,11 @@
 		const cleanups = [
 			installStorageSync(),
 			registerHandler('open-search', () => uiStore.toggleSearch()),
-			// Both act through the Sidebar, which the standalone phone pages do not mount.
+			// A phone has neither bar to toggle.
 			registerHandler('toggle-chrome', () => uiStore.toggleChrome(), {
-				isAvailable: () => !isStandalonePhonePage
+				isAvailable: () => !uiStore.isMobile
 			}),
+			// Acts through the Sidebar component, which the standalone phone pages do not mount.
 			registerHandler('quick-add', () => uiStore.requestQuickAdd(), {
 				isAvailable: () => !isStandalonePhonePage
 			}),
@@ -512,20 +513,10 @@
 	{@render skipLink()}
 	{#if showMobileTopbar}
 		<!--
-			Inside a workspace the mobile header is retired in favour of BottomNav
-			+ AccountSheet + contextual bar (PLAN-1694 Phase 2-3); this is gated on
-			`!inWorkspace` so it only serves non-workspace shell pages (the
-			workspace picker / user home), which have no BottomNav.
-
-			Mobile chrome: a single, always-rendered <TopBar mobile /> (IDEA-1121 /
-			TASK-1122). The previous design rendered TopBar only when the sidebar
-			was open and patched in a slim hamburger-only `.mobile-header` inside
-			.main-content for the sidebar-closed case. That two-header split meant
-			every mobile chrome feature (search, notifications, etc.) had to be
-			added in two places. Consolidated to one bar; the hamburger lives in
-			the TopBar's .topbar-left slot and toggles the sidebar in both
-			directions. .app-layout below pads top by --topbar-height on mobile so
-			content doesn't slide under the fixed bar.
+			The phone bar for the few pages with no bar of their own, such as email
+			verification and a page that does not exist. Workspace pages have
+			MobileContextBar and You pages MobileYouBar. .app-layout below pads top by
+			--topbar-height on mobile so content doesn't slide under the fixed bar.
 		-->
 		<div style="display: contents" inert={coveredPage.active}>
 			<TopBar mobile />
@@ -537,8 +528,8 @@
 		a screen reader's browse cursor cannot walk past the overlay into them.
 		<main> is left live when the overlay keeps the bottom nav live (the nav
 		and its sheets live inside it); the workspace layout then inerts the page
-		around the nav. Sidebar inerts its own <aside>, beside which the panel
-		and quick-add render.
+		around the nav. Sidebar inerts its own <aside>, beside which the desktop
+		panel and quick-add render. The phone panel renders beside the account sheet.
 	-->
 	<div class="app-layout">
 		{#if !uiStore.isMobile && uiStore.topbarOpen}
@@ -663,9 +654,7 @@
 		of .app-layout and uses position: fixed (z-index 35). Without an
 		offset the .app-layout content would slide under the bar. Pad the
 		layout's top by --topbar-height on the same breakpoint that
-		uiStore.isMobile uses (≤768px) so the chrome stacks cleanly. The
-		Sidebar already accounts for --topbar-height itself in its mobile
-		fixed positioning, so the fix lives here on the layout container.
+		uiStore.isMobile uses (≤768px) so the chrome stacks cleanly.
 	*/
 	@media (max-width: 768px) {
 		/*

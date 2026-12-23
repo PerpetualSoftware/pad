@@ -68,8 +68,7 @@ describe('chat link census', () => {
 			'lib/components/layout/YouNav.svelte',
 			'lib/components/chat/ConversationList.svelte',
 			'lib/components/chat/RosterRow.svelte',
-			'lib/components/chat/ChatHeader.svelte',
-			'lib/components/layout/Sidebar.svelte'
+			'lib/components/chat/ChatHeader.svelte'
 		]) {
 			expect(have.has(want), want).toBe(true);
 		}

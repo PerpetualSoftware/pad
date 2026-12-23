@@ -35,7 +35,6 @@
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { titleLimitError } from '$lib/items/titleLimit';
 	import { announceCaptured, capturedLabel } from '$lib/items/quickCapture';
@@ -201,7 +200,6 @@
 			}
 			title = '';
 			onclose();
-			uiStore.onNavigate();
 			goto(url);
 		} catch (err: any) {
 			if (isPlanLimitError(err)) {

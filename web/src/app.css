@@ -861,13 +861,6 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	}
 }
 
-/* Responsive */
-@media (max-width: 768px) {
-	:root {
-		--sidebar-width: 280px;
-	}
-}
-
 /* ============================================================================
    Print styles (PLAN-620 / TASK-621).
    Tune Ctrl/Cmd+P output so users can save any Pad page as a clean PDF.
@@ -933,8 +926,6 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	.topbar,
 	.sidebar-expand-btn,
 	.topbar-expand-btn,
-	.mobile-header,
-	.hamburger,
 	.toast-container,
 	.overlay,
 	.palette,

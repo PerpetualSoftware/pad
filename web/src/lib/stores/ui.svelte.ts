@@ -34,9 +34,9 @@ let connectAfterNavigateSlug = $state<string | null>(null);
 if (browser) {
 	// `isMobile` itself is owned by the shared breakpoint store (one app-wide
 	// listener). Here we only run the layout side effects that must fire when
-	// the viewport crosses the mobile breakpoint: collapse the sidebar entering
-	// mobile, restore it leaving. `change` fires only on a crossing, so no
-	// manual before/after comparison is needed.
+	// the viewport crosses the mobile breakpoint: a phone has no sidebar, so mark
+	// it closed entering mobile and restore it leaving. `change` fires only on a
+	// crossing, so no manual before/after comparison is needed.
 	//
 	// The collection page's split-pane detail view (PLAN-2105 / TASK-2121) is
 	// deliberately NOT touched here: pane state is URL-derived (`?item=`), and
@@ -88,7 +88,6 @@ export const uiStore = {
 	get keyboardVisible() { return keyboardVisible; },
 	get createWorkspaceOpen() { return createWorkspaceOpen; },
 
-	toggleSidebar() { sidebarOpen = !sidebarOpen; },
 	openSidebar() { sidebarOpen = true; },
 	closeSidebar() { sidebarOpen = false; },
 
@@ -108,15 +107,12 @@ export const uiStore = {
 	 * Mod+\ (TASK-2261, audit C101): ONE chrome state for both bars. It used to
 	 * toggle each independently, so with one bar hidden it showed that one and
 	 * hid the other, and the two never lined up again. Now: if either bar is
-	 * open, both close; if both are closed, both open. On mobile there is no
-	 * workspace bar to show, so only the sidebar moves (the topbar's state is
-	 * persisted, and flipping it unseen would surprise the desktop later).
+	 * open, both close; if both are closed, both open. A phone has neither bar, so
+	 * nothing moves (the topbar's state is persisted, and flipping it unseen would
+	 * surprise the desktop later).
 	 */
 	toggleChrome() {
-		if (viewport.isMobile) {
-			sidebarOpen = !sidebarOpen;
-			return;
-		}
+		if (viewport.isMobile) return;
 		if (sidebarOpen || topbarOpen) {
 			sidebarOpen = false;
 			this.closeTopbar();
@@ -172,9 +168,4 @@ export const uiStore = {
 	triggerCollectionSearch() { collectionSearchHandler?.(); },
 	registerCollectionSearch(handler: () => void) { collectionSearchHandler = handler; },
 	unregisterCollectionSearch() { collectionSearchHandler = null; },
-
-	/** Close sidebar on mobile after navigation */
-	onNavigate() {
-		if (viewport.isMobile) sidebarOpen = false;
-	},
 };
