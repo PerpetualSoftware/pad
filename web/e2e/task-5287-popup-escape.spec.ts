@@ -15,60 +15,9 @@ async function escapeFromBody(page: Page) {
 	await page.keyboard.press('Escape');
 }
 
-/** A real touch from the left edge, which opens the drawer inside a workspace. */
-async function swipeDrawerOpen(page: Page) {
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 5, y: 500 }] });
-	for (const x of [20, 40, 60, 90]) {
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 500 }] });
-	}
-	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-}
-
 test.describe('on a phone', () => {
 	test.beforeEach(({}, testInfo) => {
 		test.skip(testInfo.project.name !== 'mobile-chromium', 'a phone case');
-	});
-
-	test('Escape closes the drawer, after a panel opened from it', async ({ page, fixture }) => {
-		await browserLogin(page);
-		await page.goto(`${workspace(fixture)}/tasks`);
-		await expect(page.getByRole('button', { name: 'Toggle filters' })).toBeVisible();
-		const drawer = page.locator('aside.sidebar');
-		await expect(drawer).toHaveAttribute('inert', '');
-		const url = page.url();
-
-		await swipeDrawerOpen(page);
-		await expect(drawer).not.toHaveAttribute('inert', '');
-		await escapeFromBody(page);
-		await expect(drawer).toHaveAttribute('inert', '');
-
-		await swipeDrawerOpen(page);
-		await page.getByRole('button', { name: 'Notification history' }).tap();
-		const panel = page.locator('.panel[role="dialog"]');
-		await expect(panel).toBeVisible();
-		await escapeFromBody(page);
-		await expect(panel).toHaveCount(0);
-		await expect(drawer).not.toHaveClass(/collapsed/);
-		await escapeFromBody(page);
-		await expect(drawer).toHaveClass(/collapsed/);
-		expect(page.url()).toBe(url);
-	});
-
-	test('Escape closes the chat sheet over a drawer, then the drawer', async ({ page, fixture }) => {
-		await browserLogin(page);
-		await page.goto(`${workspace(fixture)}/tasks`);
-		await page.locator('[data-chat-slot]').tap();
-		const sheet = page.locator('.ds-panel');
-		await expect(sheet).toBeVisible();
-		await swipeDrawerOpen(page);
-		const drawer = page.locator('aside.sidebar');
-		await expect(drawer).not.toHaveClass(/collapsed/);
-		await escapeFromBody(page);
-		await expect(sheet).toHaveCount(0);
-		await expect(drawer).not.toHaveClass(/collapsed/);
-		await escapeFromBody(page);
-		await expect(drawer).toHaveClass(/collapsed/);
 	});
 
 	test('Escape closes the block menu, and the item stays open', async ({ page, fixture, request }) => {

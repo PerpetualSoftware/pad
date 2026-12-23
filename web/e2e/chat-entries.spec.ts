@@ -7,7 +7,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
  *
  * Layout is the question (the sidebar footer row once overflowed on desktop,
  * comment 89264cdd), and jsdom does no layout, so this runs in a real engine at
- * the 1280 desktop width (255 px sidebar), mobile drawer and phone bar. The badge is
+ * the 1280 desktop width (255 px sidebar) and the phone bar. The badge is
  * compared with GET /api/v1/me/chat/unread `total`, never with a constant.
  */
 
@@ -80,22 +80,6 @@ test('E9: the sidebar Chat entry at desktop 1280 (255 px sidebar)', async ({ pag
 	await noHorizontalOverflow(page, 'aside.sidebar .sidebar-inner');
 	await page.locator(entry).click();
 	await page.waitForURL((u) => u.pathname === '/messages');
-});
-
-test('E9: the sidebar Chat entry in the mobile drawer', async ({ page, request, fixture }, testInfo) => {
-	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project drives both widths');
-	await seedUnread(request, fixture);
-	await page.setViewportSize({ width: 700, height: 900 });
-	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}`);
-	// The drawer starts closed; open it as sidebar-footer-row.spec.ts does.
-	const toggle = page.locator('button[aria-label*="idebar" i]').first();
-	if (await toggle.count()) await toggle.click().catch(() => {});
-	const entry = 'nav.collection-nav a.nav-item[href="/messages"]';
-	await expect(page.locator(entry)).toBeVisible();
-	await expect(page.locator(entry)).toHaveAttribute('href', '/messages');
-	await expectBadgeMatchesServer(page, request, fixture, entry);
-	await noHorizontalOverflow(page, 'nav.collection-nav');
-	await noHorizontalOverflow(page, 'aside.sidebar');
 });
 
 test('E9: Home shows the sidebar Chat link with the same badge', async ({ page, request, fixture }, testInfo) => {

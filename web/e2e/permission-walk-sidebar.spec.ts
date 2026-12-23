@@ -21,8 +21,7 @@ import {
  *
  * This file uses plain @playwright/test, not ./fixtures: that fixture
  * authenticates every context as the suite admin, and here each test must be
- * exactly one walk account. Desktop only, because the mobile project hides
- * the sidebar behind a drawer. Viewport coverage is not what this walk
+ * exactly one walk account. Desktop only, because a phone has no sidebar. Viewport coverage is not what this walk
  * measures.
  */
 
