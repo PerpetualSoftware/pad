@@ -218,6 +218,8 @@
 </li>
 
 <style>
+	/* Query the list, as AgendaRow does, so a row beside an open item adapts to its column. */
+	:global(ul):has(> .needs-row:not(.compact)) { container: needs-list / inline-size; }
 	.needs-row {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
@@ -282,5 +284,15 @@
 		right: 0;
 		top: calc(100% + 4px);
 		z-index: 20;
+	}
+	/* The title takes the row's width and the actions go below it. */
+	@container needs-list (max-width: 420px) {
+		.needs-row:not(.compact) { grid-template-columns: auto minmax(0, 1fr); }
+		.needs-row:not(.compact) .actions { position: relative; grid-column: 1 / -1; grid-row: 2; margin-top: var(--space-1); }
+		/* Placed by the whole action line: from the button, the menu would run out of the
+		   panel, which clips it. The last row opens it upward for the same reason. */
+		.defer-wrap { position: static; }
+		.defer-pop { left: 0; right: auto; }
+		.needs-row:last-child .defer-pop { top: auto; bottom: calc(100% + 4px); }
 	}
 </style>

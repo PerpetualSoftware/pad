@@ -252,8 +252,24 @@
 	.over .n { color: var(--accent-primary); font-weight: 600; }
 	.pinned { border-color: var(--accent-red); }
 	.pinned .n { color: var(--accent-red); font-weight: 600; }
-	@media (max-width: 1099px) {
+	/* The strip answers to its own width: beside an open item it can be narrow in a wide window. */
+	@media (min-width: 769px) {
+		.strip { container: agenda-strip / inline-size; }
+	}
+	@container agenda-strip (max-width: 820px) {
 		.day:not([data-drop]) .n { display: none; }
+	}
+	/* Too narrow for the pips beside the date: they go under it, as on a phone. */
+	@container agenda-strip (max-width: 700px) {
+		.days { gap: 4px; }
+		.day { flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px; padding: 6px 0 7px; }
+		.date { align-items: center; }
+		.load { margin: 2px 0 0; align-items: center; }
+		.n { white-space: normal; text-align: center; }
+		.pips { flex-wrap: wrap; justify-content: center; }
+	}
+	@container agenda-strip (max-width: 420px) {
+		.num { font-size: calc(16px * var(--text-scale, 1)); }
 	}
 	@media (max-width: 768px) {
 		.strip { margin-top: var(--space-3); }

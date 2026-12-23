@@ -198,6 +198,18 @@
 	@container agenda-list (max-width: 480px) {
 		.agenda-row:not(.compact):not([data-density='marker']) .body { grid-column: 3 / -1; }
 		.agenda-row:not(.compact) .trail { grid-column: 3 / -1; grid-row: 3; flex-wrap: wrap; }
+		.row-pills :global(.pill), .row-pills :global(.chip) { max-width: 100%; white-space: normal; }
+	}
+	/* Too narrow for a time column: the time leads as a line of its own, and the title wraps. */
+	@container agenda-list (max-width: 360px) {
+		.agenda-row:not(.compact):not([data-density='marker']) { grid-template-columns: 20px minmax(0, 1fr); row-gap: var(--space-1); }
+		.agenda-row:not(.compact) .mark { grid-column: 1; grid-row: 1; }
+		.agenda-row:not(.compact) .time { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+		.agenda-row:not(.compact):not([data-density='marker']) .body { grid-column: 2; grid-row: 2; }
+		.agenda-row:not(.compact) .title { flex-wrap: wrap; }
+		.agenda-row:not(.compact) .title a, .agenda-row:not(.compact) .untitled { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+		.agenda-row:not(.compact) .row-pills { grid-column: 2; grid-row: 3; }
+		.agenda-row:not(.compact) .trail { grid-column: 1 / -1; grid-row: 4; }
 	}
 
 	.compact { grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 10px; padding: 10px 12px; min-height: 60px; }

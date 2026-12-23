@@ -552,6 +552,31 @@
 	.note { border-top: 1px solid var(--border); padding-top: var(--space-2); }
 	.check { color: var(--accent-green); }
 	.finished .age { white-space: nowrap; }
+	/* The Home column is the container (DesktopHome's home-column): beside an open
+	   item it can be narrow in a wide window. */
+	@container home-column (max-width: 860px) {
+		.lanes { grid-template-columns: minmax(0, 1fr); }
+	}
+	@container home-column (max-width: 720px) {
+		/* The current item takes a line of its own under the name. */
+		.strip { grid-template-columns: 14px 22px minmax(0, 1fr) auto auto 10px; grid-template-areas: 'caret icon name parked queued dot' '. . now now now age'; row-gap: 2px; }
+		.caret { grid-area: caret; } .icon { grid-area: icon; } .name { grid-area: name; } .now { grid-area: now; }
+		.parked-slot { grid-area: parked; } .queued { grid-area: queued; } .dot { grid-area: dot; } .age { grid-area: age; text-align: right; }
+	}
+	@container home-column (max-width: 420px) {
+		.strip { column-gap: var(--space-2); padding-inline: var(--space-3); }
+		.name { white-space: normal; }
+		.now .label, .now .extra, .lanes-count { display: none; }
+		.detail { padding: var(--space-3); }
+		.actions { flex-wrap: wrap; }
+		.lane-head { flex-wrap: wrap; }
+		.stop { flex-wrap: wrap; white-space: normal; border-radius: var(--radius-lg); }
+		/* The title goes under its ref and chips, with the whole row to itself. */
+		.row { flex-wrap: wrap; row-gap: 2px; }
+		.row > .ref { margin-right: auto; }
+		.row .title { flex: 1 0 100%; order: 1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+		.prio-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	}
 	@media (max-width: 768px) {
 		.strip { grid-template-columns: 14px 22px minmax(0, 1fr) auto auto 10px; grid-template-areas: 'caret icon name parked queued dot' '. . now now now age'; row-gap: 2px; padding: var(--space-3); }
 		.caret { grid-area: caret; } .icon { grid-area: icon; } .name { grid-area: name; } .now { grid-area: now; font-size: .78rem; }
