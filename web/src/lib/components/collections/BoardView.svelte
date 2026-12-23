@@ -1201,10 +1201,12 @@
 	.kanban-column {
 		display: flex;
 		flex-direction: column;
-		/* Lanes have a fixed 220px FLOOR and do NOT shrink (flex-shrink 0).
+		/* Lanes have a fixed FLOOR and do NOT shrink (flex-shrink 0): 220px,
+		   or the wider --board-lane-min (280px) the collection page sets while
+		   an item is open beside the board.
 		   flex-grow 1 + basis 0 lets a few lanes GROW to fill a wide board, but
 		   when the lanes don't all fit — many statuses, a narrow window, or the
-		   detail pane open — they hold 220px each and the board SCROLLS
+		   detail pane open — they hold the floor each and the board SCROLLS
 		   HORIZONTALLY (.board-view overflow-x: auto). That horizontal scroll is
 		   the INTENDED behavior of a kanban board, NOT a bug.
 		   DO NOT change this to flex-shrink 1 / min-width 0 to make the lanes
@@ -1212,7 +1214,7 @@
 		   (PR #946 / BUG-2127 did exactly that and it was reverted at the
 		   owner's request). The mobile @media below uses fixed 75vw lanes. */
 		flex: 1 0 0;
-		min-width: 220px;
+		min-width: var(--board-lane-min, 220px);
 		background: var(--bg-secondary);
 		border: 1px solid var(--border);
 		border-radius: var(--radius-lg);

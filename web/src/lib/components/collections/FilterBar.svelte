@@ -569,4 +569,30 @@
 	.search-input:focus {
 		border-color: var(--accent-blue);
 	}
+
+	/* In a narrow column (the collection page's header is the container) the
+	   status options wrap instead of being cut off, and a picker opens across
+	   the bar, inside the column that would clip it. */
+	@container collection-header (max-width: 720px) {
+		.status-filters {
+			flex-wrap: wrap;
+		}
+	}
+	@container collection-header (max-width: 440px) {
+		.filter-bar {
+			position: relative;
+			gap: var(--space-2);
+		}
+		.search-wrapper {
+			max-width: none;
+		}
+		.relation-filter {
+			position: static;
+			max-width: 100%;
+		}
+		.relation-filter-picker {
+			min-width: 0;
+			width: min(22rem, 100%);
+		}
+	}
 </style>
