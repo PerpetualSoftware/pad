@@ -7433,6 +7433,7 @@
 					class:starred={starredStore.isStarred(item.id)}
 					onclick={() => { if (!item) return; starredStore.toggle(wsSlug, item.id); }}
 					title={starredStore.isStarred(item.id) ? 'Unstar' : 'Star'}
+					aria-label={starredStore.isStarred(item.id) ? 'Unstar' : 'Star'}
 				>
 					{starredStore.isStarred(item.id) ? '★' : '☆'}
 				</button>
@@ -7549,6 +7550,7 @@
 				<button
 					class="action-btn"
 					title="Mentioned in {backlinksCount} other item{backlinksCount === 1 ? '' : 's'}"
+					aria-label="Mentioned in {backlinksCount} other item{backlinksCount === 1 ? '' : 's'}"
 					onclick={() => jumpToSection('relationships', 'item-backlinks')}
 				>
 					📎 {backlinksCount}
@@ -7765,6 +7767,9 @@
 					class="pane-tab"
 					class:on={activeTab === t.id}
 					role="tab"
+					aria-label={t.id === 'history' && historyRows.length > 0
+						? `${t.label}, ${historyRows.length} ${historyRows.length === 1 ? 'entry' : 'entries'}`
+						: undefined}
 					aria-selected={activeTab === t.id}
 					aria-controls={`pane-panel-${t.id}-${uid}`}
 					tabindex={activeTab === t.id ? 0 : -1}
@@ -8602,7 +8607,7 @@
 					<div class="add-link-form">
 						<div class="add-link-header">
 							<h4>Add Relationship</h4>
-							<button class="add-link-close" onclick={() => { showAddLink = false; }}>×</button>
+							<button class="add-link-close" aria-label="Close" onclick={() => { showAddLink = false; }}>×</button>
 						</div>
 						<div class="add-link-controls">
 							<select aria-label="Link type" aria-describedby="add-link-reads" bind:value={addLinkType} class="add-link-type-select">

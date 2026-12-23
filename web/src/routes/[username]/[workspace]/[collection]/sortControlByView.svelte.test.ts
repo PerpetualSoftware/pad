@@ -177,3 +177,10 @@ it('keeps collection overflow last, immediately after New', async () => {
 	expect(row.lastElementChild).toBe(overflow.parentElement);
 	expect(create.nextElementSibling).toBe(overflow.parentElement);
 });
+
+// Phones hide the button's words with CSS, which leaves "+" (TASK-5298).
+it('names the New button without its symbol', async () => {
+	await mountPage('list');
+	expect(screen.getByRole('button', { name: 'New Task' })).toHaveClass('new-btn');
+	expect(screen.getByRole('button', { name: 'New Task' })).toHaveAttribute('aria-label', 'New Task');
+});

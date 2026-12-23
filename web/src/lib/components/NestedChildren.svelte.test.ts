@@ -123,3 +123,24 @@ describe('NestedChildren done styling for a status that is not a string (BUG-305
 		expect(done).toEqual(['c0']);
 	});
 });
+
+describe('NestedChildren expand toggle (TASK-5298)', () => {
+	it('names the child it opens, by ref or by title, and says whether it is open', async () => {
+		await render([], []);
+		unmount(instance!);
+		childrenMock.mockResolvedValueOnce([
+			{ ...item('a', 'open'), has_children: true, item_number: 7, collection_prefix: 'TASK' },
+			{ ...item('b', 'open'), has_children: true }
+		]);
+		instance = mount(NestedChildren, { target: target!, props: { wsSlug: 'ws', parentRef: 'p' } });
+		await vi.waitFor(() => expect(target!.querySelectorAll('.expand-toggle')).toHaveLength(2));
+		const [byRef, byTitle] = target!.querySelectorAll<HTMLElement>('.expand-toggle');
+		expect(byRef.getAttribute('aria-label')).toBe('Expand TASK-7');
+		expect(byTitle.getAttribute('aria-label')).toBe('Expand b');
+		expect(byRef.getAttribute('aria-expanded')).toBe('false');
+		byRef.click();
+		flushSync();
+		expect(byRef.getAttribute('aria-label')).toBe('Collapse TASK-7');
+		expect(byRef.getAttribute('aria-expanded')).toBe('true');
+	});
+});
