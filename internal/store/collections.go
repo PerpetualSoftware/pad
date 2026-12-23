@@ -456,7 +456,7 @@ func (s *Store) ListTraitedCollections(workspaceID string) ([]collections.Traite
 // executor (TASK-3397, U8b: the installer's in-transaction normalization).
 func (s *Store) ListTraitedCollectionsQ(q Queryer, workspaceID string) ([]collections.TraitedCollection, error) {
 	rows, err := q.Query(
-		s.q(`SELECT id, slug, traits FROM collections WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC, name ASC`),
+		s.q(`SELECT id, slug, traits FROM collections WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC, name ASC, slug ASC`),
 		workspaceID,
 	)
 	if err != nil {
@@ -494,7 +494,7 @@ func (s *Store) ListCollectionsQ(q Queryer, workspaceID string) ([]models.Collec
 		LEFT JOIN items i ON i.collection_id = c.id AND i.deleted_at IS NULL
 		WHERE c.workspace_id = ? AND c.deleted_at IS NULL
 		GROUP BY c.id
-		ORDER BY c.sort_order ASC, c.created_at ASC, c.name ASC
+		ORDER BY c.sort_order ASC, c.created_at ASC, c.name ASC, c.slug ASC
 	`), workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list collections: %w", err)

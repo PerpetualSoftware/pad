@@ -169,7 +169,7 @@ func TestBUG5295_CreateAfterTheHighestPosition(t *testing.T) {
 func TestBUG5295_TiedCollectionsAreListedByName(t *testing.T) {
 	s := testStore(t)
 	ws := createTestWorkspace(t, s, "Tied")
-	for _, name := range []string{"Golf", "Foxtrot", "Echo", "Delta", "Charlie", "Bravo", "Alpha"} {
+	for _, name := range []string{"Golf", "Foxtrot", "Echo", "Delta", "Charlie", "Bravo", "Alpha", "Alpha"} {
 		bug5295Create(t, s, ws.ID, name)
 	}
 	if _, err := s.db.Exec(s.q(`UPDATE collections SET sort_order = 0, created_at = ? WHERE workspace_id = ?`),
@@ -177,7 +177,8 @@ func TestBUG5295_TiedCollectionsAreListedByName(t *testing.T) {
 		t.Fatalf("tie the collections: %v", err)
 	}
 
-	want := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"}
+	// Two share a name; the slug, unique in a workspace, decides between them.
+	want := []string{"alpha", "alpha-2", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"}
 	for call := 1; call <= 3; call++ {
 		if got, _ := bug5295List(t, s, ws.ID); !slices.Equal(got, want) {
 			t.Errorf("ListCollections call %d = %v, want %v", call, got, want)

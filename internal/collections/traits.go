@@ -44,7 +44,7 @@ type TraitedCollection struct {
 //
 // When several collections declare the same kind the first in the supplied
 // order wins. Do NOT read that as a defined tie-break: ListTraitedCollections
-// orders by sort_order, created_at and name, so the winner depends on how the
+// orders by sort_order, created_at, name and slug, so the winner depends on how the
 // workspace's collections happen to be arranged. Two collections declaring
 // one kind is a misconfiguration, not a supported shape — SPEC-0 L6 wants it
 // rejected at install time, which is pack-installer territory (phase 3) and
