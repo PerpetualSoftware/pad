@@ -424,7 +424,7 @@ func (p *promParser) aggregation(name string) ([]string, error) {
 		return nil, err
 	}
 	if !grouped {
-		if by, grouped, err = p.by(); err != nil {
+		if by, _, err = p.by(); err != nil {
 			return nil, err
 		}
 	}
