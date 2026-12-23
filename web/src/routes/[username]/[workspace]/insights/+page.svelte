@@ -3,6 +3,9 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api } from '$lib/api/client';
+	import { loadFailure, type LoadFailure } from '$lib/api/loadFailure';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
+	import Button from '$lib/components/common/Button.svelte';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { titleStore } from '$lib/stores/title.svelte';
 	import BarChart from '$lib/components/charts/BarChart.svelte';
@@ -31,7 +34,7 @@
 	let report = $state<ReportData | null>(null);
 	let collections = $state<Collection[]>([]);
 	let loading = $state(true);
-	let error = $state('');
+	let failure = $state<LoadFailure | null>(null);
 
 	// Filters
 	let selectedWindow = $state<ReportWindow>('week');
@@ -109,6 +112,9 @@
 	// layout with A's values before B's layout has loaded. Plain `let`
 	// (non-reactive) — it's read by the explicit-action save path, not an effect.
 	let hydrated = false;
+	// The layout read failed and the user has changed no setting since, so a
+	// retry may still apply the saved layout. Plain `let`: not rendered.
+	let layoutFailed = false;
 	// Debounce timer for the save path. Plain `let` so it doesn't create reactivity.
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	onDestroy(() => { if (saveTimer) clearTimeout(saveTimer); });
@@ -144,6 +150,7 @@
 	// Load collections (for the filter) and the per-user layout once per workspace.
 	$effect(() => {
 		if (wsSlug) {
+			layoutFailed = false;
 			loadCollections(wsSlug);
 			loadLayout(wsSlug);
 		}
@@ -198,16 +205,21 @@
 	}
 
 	async function loadLayout(slug: string) {
+		const retrying = layoutFailed;
 		try {
 			const layout = await api.report.getLayout(slug);
 			// Ignore a stale response if the workspace changed mid-flight.
 			if (slug !== wsSlug) return;
+			// A setting changed during a retry wins over the saved layout.
+			if (retrying && !layoutFailed) return;
+			layoutFailed = false;
 			selectedWindow = layout.default_window || 'week';
 			selectedCollections = layout.default_collections ?? [];
 			hiddenCards.clear();
 			for (const id of layout.hidden_cards) hiddenCards.add(id);
 		} catch {
-			// No saved layout (or it failed to load): fall back to defaults.
+			// Fall back to defaults. Having no saved layout is not an error.
+			if (slug === wsSlug && (!retrying || layoutFailed)) layoutFailed = true;
 		} finally {
 			// Mark this workspace hydrated so scheduleSave() may persist subsequent
 			// user changes. Guard on the slug so a stale layout response from
@@ -222,7 +234,7 @@
 	async function loadReport(slug: string, win: ReportWindow, colls: string[], off: number) {
 		const seq = ++reqSeq;
 		loading = true;
-		error = '';
+		failure = null;
 		try {
 			const data = await api.report.get(slug, {
 				window: win,
@@ -238,7 +250,7 @@
 			report = data;
 		} catch (e) {
 			if (seq !== reqSeq) return;
-			error = e instanceof Error ? e.message : 'Failed to load report.';
+			failure = loadFailure('insights', e);
 			report = null;
 		} finally {
 			// Only the latest request clears the loading flag, so an older
@@ -247,12 +259,31 @@
 		}
 	}
 
+	// An outage usually fails the collection list and the saved layout too.
+	// Without them the page has no chips, and the next change would save the
+	// defaults over the saved layout.
+	function retryLoad() {
+		return Promise.all([
+			loadReport(wsSlug, selectedWindow, [...requestCollections], offset),
+			collectionsFailed && loadCollections(wsSlug),
+			layoutFailed && loadLayout(wsSlug)
+		]);
+	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => wsSlug,
+		loading: () => loading,
+		failed: () => !!failure?.retryable,
+		load: retryLoad
+	}));
+
 	// Debounced per-user layout save. Called ONLY from explicit user-change
 	// handlers (never a reactive effect), so merely viewing Insights — or
 	// switching workspaces, which re-hydrates — issues no PUT. That matters on
 	// fresh-install / legacy-token sessions where an unsolicited PUT would 401
 	// and bounce the viewer to /login. Reads the live values at fire time.
 	function scheduleSave() {
+		layoutFailed = false;
 		if (!hydrated || !wsSlug || workspaceStore.currentMembership?.support_view) return;
 		// Capture the workspace at schedule time; if the user switches workspaces
 		// during the debounce, drop the pending save so workspace A's edit can't
@@ -527,10 +558,15 @@
 		</div>
 	{/if}
 
-	{#if error}
-		<div class="error-state">
-			<p class="error-title">Couldn't load insights</p>
-			<p class="error-desc">{error}</p>
+	{#if failure}
+		<div class="error-state" role="alert">
+			<p class="error-title">{failure.title}</p>
+			{#if failure.detail}<p class="error-desc">{failure.detail}</p>{/if}
+			{#if failure.retryable}
+				<div class="error-actions">
+					<Button variant="primary" onclick={retryLoad}>Try again</Button>
+				</div>
+			{/if}
 		</div>
 	{:else if loading && !report}
 		<div class="loading-state">Loading&hellip;</div>
@@ -1024,6 +1060,9 @@
 	.error-desc {
 		font-size: 0.9em;
 		color: var(--text-muted);
+	}
+	.error-actions {
+		margin-top: var(--space-4);
 	}
 
 	.content {
