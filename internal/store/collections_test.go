@@ -838,7 +838,7 @@ func TestCollectionAccessorsShareOneHydration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCollection: %v", err)
 	}
-	// sort_order is 0 on insert, and created_at/updated_at are stamped equal;
+	// sort_order is 0 for a workspace's first collection, and created_at/updated_at are stamped equal;
 	// give all three distinct known values so a dropped or transposed column
 	// cannot pass by matching another column's value.
 	const (
