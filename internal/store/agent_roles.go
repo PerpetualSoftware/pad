@@ -434,7 +434,8 @@ func (s *Store) GetRoleBoardItems(workspaceID string, params RoleBoardParams) ([
 	}
 
 	// Build result in role order, sorting items within each lane in canonical lane order
-	var result []RoleBoardLane
+	// Not nil: the API sends this as a JSON list, and nil encodes as null.
+	result := []RoleBoardLane{}
 	for _, role := range roles {
 		lane := roleMap[role.ID]
 		if us, ok := userSets[role.ID]; ok {
