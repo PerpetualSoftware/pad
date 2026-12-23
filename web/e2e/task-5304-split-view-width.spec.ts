@@ -69,6 +69,12 @@ async function seed(): Promise<Seeded> {
 				roles: { target_days: 0, target_secs: 0, deadline_days: 1, deadline_secs: 3600, deadline_behavior: 'stays_owed' }
 			}
 		}), 'commitment');
+		// An agent with one item in progress and two queued fills Home's Agents panel.
+		await ok(await member.post(`/api/v1/workspaces/${ws}/agent-roles`, { data: { name: 'Release helper', slug: 'release-helper' } }), 'role');
+		const roles = (await ok(await member.get(`/api/v1/workspaces/${ws}/agent-roles`), 'roles')) as Array<{ id: string; slug: string }>;
+		const agent_role_id = roles.find((r) => r.slug === 'release-helper')!.id;
+		for (const status of ['in-progress', 'open', 'open'])
+			await item('tasks', { title: 'Reconnect after an outage without a reload', agent_role_id, fields: JSON.stringify({ status, priority: 'high' }) });
 		return { username, email, ws, coll, ref, ask };
 	} finally {
 		await member.dispose();
@@ -101,7 +107,8 @@ async function cutOff(page: Page, root: string): Promise<string[]> {
 				if (text.width < 2 || text.height < 2) continue;
 				for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
 					const style = getComputedStyle(el);
-					if (style.position === 'absolute' && el.classList.contains('sr-only')) break;
+					// Text hidden on purpose, for screen readers only.
+					if (style.position === 'absolute' && el.offsetWidth <= 1) break;
 					if (style.textOverflow === 'ellipsis') break;
 					if (style.overflowX === 'visible') continue;
 					const box = el.getBoundingClientRect();
@@ -116,7 +123,7 @@ async function cutOff(page: Page, root: string): Promise<string[]> {
 	}, root);
 }
 
-const HOME_PARTS = '.home .greeting, .home .strip, .home .overview-columns, .home .workspaces';
+const HOME_PARTS = '.home .greeting, .home .strip, .home .overview-columns, .home .agent, .home .workspaces';
 
 async function homeLayout(page: Page) {
 	return page.evaluate(() => {
@@ -143,6 +150,7 @@ test('Home stacks its panels by its own width while the window stays wide', asyn
 	const ready = async () => {
 		await expect(page.locator('.needs-panel .needs-row').first()).toBeVisible();
 		await expect(page.locator('.today-panel .agenda-row').first()).toBeVisible();
+		await expect(page.locator('.home [data-agent-toggle]')).toBeVisible();
 	};
 
 	await page.goto('/');
@@ -165,6 +173,10 @@ test('Home stacks its panels by its own width while the window stays wide', asyn
 		for (const panel of [at.needs, at.today])
 			expect(Math.abs(panel.width - at.home.width), `${label}: a panel fills the column`).toBeLessThanOrEqual(1);
 		expect(at.cards, label).toBe(cards);
+		const agent = page.locator('.home [data-agent-toggle]');
+		if ((await agent.getAttribute('aria-expanded')) !== 'true') await agent.click();
+		await expect(page.locator('.home .agent .queue .row')).toHaveCount(2);
+		expect((await agent.locator('.now').boundingBox())!.width, `${label}: the agent's current item has room`).toBeGreaterThanOrEqual(120);
 		expect(await cutOff(page, HOME_PARTS), label).toEqual([]);
 		// Every day and audience tab is there to be read, not only not cut.
 		await expect(page.locator('.home .strip .dow:visible')).toHaveCount(7);
