@@ -2,12 +2,18 @@
 	import { onDestroy } from 'svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
+	import { chatStore } from '$lib/stores/chat.svelte';
+	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
 	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
 	import { portal } from '$lib/utils/portalAction';
+	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
 	import { phoneNav } from './phoneNav.svelte';
 	import AccountSheet from './AccountSheet.svelte';
 	const name = $derived(authStore.user?.name || authStore.user?.email || '');
+	// The Chat row is inside the menu, so its count shows here too. Chat off: no count anywhere.
+	const unread = $derived(chatSetting.enabled ? chatStore.unreadTotal : 0);
+	const unreadId = $props.id();
 	function toggle() {
 		const run = () => {
 			uiStore.closeSearch();
@@ -19,8 +25,13 @@
 </script>
 
 {#if uiStore.isMobile && authStore.authenticated}
-	<button class="account-avatar" style:background={avatarColor(name)} aria-label="Account" aria-haspopup="dialog" aria-expanded={phoneNav.sheet === 'account'} onclick={toggle}>
+	<!-- data-account-button: ChatHost returns focus here when Chat closes and its opener is gone. -->
+	<button class="account-avatar" data-account-button style:background={avatarColor(name)} aria-label="Account" aria-describedby={unread > 0 ? unreadId : undefined} aria-haspopup="dialog" aria-expanded={phoneNav.sheet === 'account'} onclick={toggle}>
 		{avatarInitial(name)}
+		{#if unread > 0}
+			<span class="unread" aria-hidden="true"><UnreadBadge count={unread} /></span>
+			<span class="sr-only" id={unreadId}>{unread} unread chat {unread === 1 ? 'message' : 'messages'}</span>
+		{/if}
 	</button>
 	<!-- The trigger's header becomes inert under the sheet; the sheet must stay live. -->
 	<div use:portal>
@@ -28,13 +39,17 @@
 	</div>
 {/if}
 <style>
-	.account-avatar { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 50%; color: var(--text-on-accent); font-weight: 700; cursor: pointer; }
+	.account-avatar { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 50%; color: var(--text-on-accent); font-weight: 700; cursor: pointer; }
+
+	/* On the corner, out of flow: it moves nothing, and a long count grows over the picture.
+	   The offsets stay inside the room every header leaves around the picture. A child of
+	   the button, so a tap on it is a tap on the button. */
+	.unread { position: absolute; top: -5px; right: -4px; display: flex; font-size: 1rem; }
+	/* Smaller than the badge in a row, so it leaves your initial readable. */
+	.unread :global(.unread-badge) { min-width: 16px; padding: 0 4px; line-height: 16px; }
 
 	/* Touch: a 44x44 area around the same look. */
 	@media (pointer: coarse) {
-		.account-avatar {
-			position: relative;
-		}
 		.account-avatar::after {
 			content: '';
 			position: absolute;

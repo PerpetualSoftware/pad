@@ -86,11 +86,11 @@
 	});
 
 	// The sheet put focus back on the opener; when that is gone (focus fell to <body>),
-	// the Chat slot of the bottom bar is the next best place.
-	function focusSlotIfLost() {
+	// the account button is the next best place: the way into Chat on a phone is its menu.
+	function focusAccountIfLost() {
 		const at = document.activeElement;
 		if (at && at !== document.body && at.isConnected) return;
-		document.querySelector<HTMLElement>('[data-chat-slot]')?.focus({ preventScroll: true });
+		document.querySelector<HTMLElement>('[data-account-button]')?.focus({ preventScroll: true });
 	}
 
 	// Focus moves in on open and back to the invoker on close.
@@ -104,7 +104,7 @@
 		untrack(() => {
 			if (onPhone) {
 				// DockedSheet owns focus on a phone; only the fallback below is ours.
-				if (!isOpen && wasOpen) void tick().then(() => tick()).then(focusSlotIfLost);
+				if (!isOpen && wasOpen) void tick().then(() => tick()).then(focusAccountIfLost);
 				wasOpen = isOpen;
 				shownView = view;
 				return;

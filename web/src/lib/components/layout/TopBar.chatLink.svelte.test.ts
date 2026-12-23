@@ -1,4 +1,4 @@
-// TASK-4044 PR 2a-ii: the Chat row in the desktop user menu.
+// Where Chat is in the top bar's menus: not in the desktop user menu; first in the phone account sheet.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
@@ -85,15 +85,15 @@ describe('desktop TopBar (TASK-4545)', () => {
 		expect(labels).toEqual(['Settings', 'Light mode', 'Keyboard shortcuts', 'GitHub', 'Community', 'Docs', 'Tutorials', 'Connect a project…', 'Sign out']);
 		expect(document.querySelector('.user-dropdown-email')?.textContent).toBe('ada@example.com');
 	});
-	it('opens the phone Account sheet without a Chat row', async () => {
+	it('opens the phone Account sheet with its Chat row and count', async () => {
 		render(TopBar, { mobile: true }); await settle();
 		document.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!.click(); await settle();
-		expect(document.querySelector('[role="dialog"][aria-label="Account"]')).not.toBeNull();
-		expect(row()).toBeNull();
+		const chat = document.querySelector('[role="dialog"][aria-label="Account"] a[href="/messages"]');
+		expect(chat?.getAttribute('aria-label')).toBe('Chat, 2 unread');
 	});
 });
 
-it('the phone bar is unchanged: no Chat button', async () => {
+it('the phone top bar itself has no Chat button', async () => {
 	render(TopBar, { props: { mobile: true } });
 	await settle();
 	expect(document.querySelector('header.topbar a[href^="/messages"]')).toBeNull();

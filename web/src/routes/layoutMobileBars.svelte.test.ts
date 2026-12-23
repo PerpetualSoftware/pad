@@ -165,7 +165,7 @@ describe('the compact bar outside a workspace', () => {
 	])('is shown on a phone at %s', async (_n, path) => {
 		await mountAt(path);
 		expect(bar()).not.toBeNull();
-		expect([...bar()!.querySelectorAll('.bn-label')].map((e) => e.textContent)).toEqual(['Home', 'Workspace', 'Chat', 'Search']);
+		expect([...bar()!.querySelectorAll('.bn-label')].map((e) => e.textContent)).toEqual(['Home', 'Workspace', 'Agenda', 'Search']);
 		expect(document.body.classList.contains('has-bottom-nav')).toBe(true);
 	});
 

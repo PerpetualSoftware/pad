@@ -1151,6 +1151,19 @@ describe('handleLinkClick', () => {
 		expect(gotoMock).not.toHaveBeenCalled();
 	});
 
+	it('with a promise to wait for, cancels the href now and opens once it settles', async () => {
+		let settle!: () => void;
+		const e = click();
+		chatSurface.handleLinkClick(e, '/messages/9', new Promise<void>((r) => (settle = r)));
+		expect(e.defaultPrevented).toBe(true);
+		await Promise.resolve();
+		expect(gotoMock).not.toHaveBeenCalled();
+		settle();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(gotoMock).toHaveBeenCalledWith('/messages/9', expect.objectContaining({ shallow: true }));
+	});
+
 	it('an already-handled click is left alone', () => {
 		const e = click();
 		e.preventDefault();

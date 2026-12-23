@@ -5,7 +5,8 @@ import type { APIRequestContext, Page } from '@playwright/test';
  * TASK-4315 PR 4: Chat on a phone is a full-height sheet above the bottom bar,
  * opened by a shallow navigation over the page (jsdom cannot run that, so this is
  * where it is proven). Runs only on the real phone project (Pixel 7). Covers the
- * Chat slot and its badge, the sheet above the bar, Back / Forward / reload / Close,
+ * way in (your picture, then the Chat row of the account menu) with the unread badge
+ * on both, focus going back to the picture, the sheet above the bar, Back / Forward / reload / Close,
  * the page underneath keeping its place, sibling slots while Chat is open, the
  * standalone route with the shared bar, the soft keyboard (a faked visualViewport),
  * and the long-press menu.
@@ -41,8 +42,18 @@ const FAST_MS = 1500;
 const pathname = (page: Page) => new URL(page.url()).pathname;
 const sheet = (page: Page) => page.locator('.ds-panel[aria-label="Chat"]');
 const bar = (page: Page) => page.locator('nav.bottom-nav[aria-label="Primary"]');
-const chatSlot = (page: Page) => page.locator('nav.bottom-nav [data-chat-slot]');
+const picture = (page: Page) => page.getByRole('button', { name: 'Account', exact: true });
+const accountMenu = (page: Page) => page.locator('.ds-panel[aria-label="Account"]');
+const chatRow = (page: Page) => accountMenu(page).locator('a[href="/messages"]');
 const home = (f: Fixture) => `/${f.adminUsername}/${f.workspaceSlug}`;
+
+async function openChat(page: Page) {
+	await picture(page).click();
+	await chatRow(page).click();
+	await expect(sheet(page)).toBeVisible();
+	// One sheet at a time.
+	await expect(accountMenu(page)).toHaveCount(0);
+}
 
 async function expectBarSlots(page: Page) {
 	await expect
@@ -51,7 +62,7 @@ async function expectBarSlots(page: Page) {
 				els.map((e) => e.querySelector('.bn-label')?.textContent?.trim() ?? e.getAttribute('aria-label'))
 			)
 		)
-		.toEqual(['Home', 'Workspace', 'Quick capture', 'Chat', 'Search']);
+		.toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
 	await expect(bar(page).getByRole('button', { name: 'You', exact: true })).toHaveCount(0);
 }
 
@@ -59,14 +70,23 @@ test.beforeEach(async ({}, testInfo) => {
 	test.skip(testInfo.project.name !== 'mobile-chromium', 'this spec targets the real phone project (Pixel 7)');
 });
 
-test('the bar has Home, Workspace, plus, Chat, Search and no You slot; the badge is on Chat', async ({ page, request, fixture }) => {
+test('the bar has Home, Workspace, plus, Agenda, Search and no You slot; the badge is on the picture and the Chat row', async ({ page, request, fixture }) => {
 	await seedDM(request, fixture, 'slots');
 	await page.goto(home(fixture));
 	await expect(bar(page)).toBeVisible();
 	await expectBarSlots(page);
 	await expect(bar(page).getByText('Activity', { exact: true })).toHaveCount(0);
-	await expect(chatSlot(page).locator('.unread-badge')).toBeVisible({ timeout: 15_000 });
-	await expect(bar(page).locator('.bn-item:not([data-chat-slot]) .unread-badge')).toHaveCount(0);
+	const badge = picture(page).locator('.unread-badge');
+	await expect(badge).toBeVisible({ timeout: 15_000 });
+	await expect(picture(page)).toHaveAccessibleDescription(/^\d+ unread chat messages?$/);
+	await expect(bar(page).locator('.unread-badge')).toHaveCount(0);
+	// Whole on screen, and a tap on it opens the menu.
+	await expect(badge).toBeInViewport({ ratio: 1 });
+	const b = (await badge.boundingBox())!;
+	await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+	await expect(chatRow(page).locator('.unread-badge')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(accountMenu(page)).toHaveCount(0);
 	// Activity is a tile in the Workspace sheet now.
 	await bar(page).locator('button.bn-item', { hasText: 'Workspace' }).click();
 	await expect(page.locator('.ds-panel[aria-label="Workspace"]').getByText('Activity', { exact: true })).toBeVisible();
@@ -76,10 +96,8 @@ test('Chat opens above the bar; Back, Forward, reload and Close behave', async (
 	const { n } = await seedDM(request, fixture, 'sheet');
 	await page.goto(home(fixture));
 	const homePath = pathname(page);
-	await chatSlot(page).click();
-	await expect(sheet(page)).toBeVisible();
+	await openChat(page);
 	await expect.poll(() => pathname(page)).toBe('/messages');
-	await expect(chatSlot(page)).toHaveAttribute('aria-expanded', 'true');
 
 	// Above the bar, never over it.
 	await expect(bar(page)).toBeVisible();
@@ -104,16 +122,15 @@ test('Chat opens above the bar; Back, Forward, reload and Close behave', async (
 	await expect(sheet(page)).toBeHidden({ timeout: FAST_MS });
 	expect(pathname(page)).toBe(homePath);
 
-	// Close Chat.
-	await chatSlot(page).click();
-	await expect(sheet(page)).toBeVisible();
+	// Close Chat: focus goes back to the picture, not to <body>.
+	await openChat(page);
 	await sheet(page).getByRole('button', { name: 'Close Chat' }).click();
 	await expect(sheet(page)).toBeHidden({ timeout: FAST_MS });
 	expect(pathname(page)).toBe(homePath);
+	await expect(picture(page)).toBeFocused();
 
 	// A reload of the shallow URL is the standalone route, with the shared bar.
-	await chatSlot(page).click();
-	await expect(sheet(page)).toBeVisible();
+	await openChat(page);
 	await page.reload();
 	await expect(page.getByRole('main').locator('.messages-main')).toBeVisible();
 	await expect(sheet(page)).toHaveCount(0);
@@ -128,7 +145,7 @@ test('opening Workspace while Chat is open preserves the thread draft', async ({
 }) => {
 	const { n } = await seedDM(request, fixture, 'draft');
 	await page.goto(home(fixture));
-	await chatSlot(page).click();
+	await openChat(page);
 	await sheet(page).locator(`a[href="/messages/${n}"]`).click();
 	const box = sheet(page).getByRole('textbox', { name: 'Message' });
 	await expect(box).toBeVisible();
@@ -139,10 +156,10 @@ test('opening Workspace while Chat is open preserves the thread draft', async ({
 	await expect(sheet(page)).toBeHidden({ timeout: FAST_MS });
 	await expect(page.locator('.ds-panel[aria-label="Workspace"]')).toBeVisible();
 
-	// Reopen Chat from the slot, then the thread: the draft is still there.
-	await chatSlot(page).click();
-	await expect(sheet(page)).toBeVisible();
+	// Close Workspace from its slot, reopen Chat, then the thread: the draft is still there.
+	await bar(page).getByRole('button', { name: 'Workspace', exact: true }).click();
 	await expect(page.locator('.ds-panel[aria-label="Workspace"]')).toBeHidden();
+	await openChat(page);
 	await sheet(page).locator(`a[href="/messages/${n}"]`).click();
 	await expect(sheet(page).getByRole('textbox', { name: 'Message' })).toHaveValue('half written reply');
 });
@@ -174,7 +191,7 @@ test('a soft keyboard: the composer stays inside the visual viewport, no double 
 		window.dispatchEvent(new Event('orientationchange'));
 	});
 	await page.waitForTimeout(500);
-	await chatSlot(page).click();
+	await openChat(page);
 	await sheet(page).locator(`a[href="/messages/${n}"]`).click();
 	const box = sheet(page).getByRole('textbox', { name: 'Message' });
 	await expect(box).toBeVisible();
@@ -223,7 +240,7 @@ test('a long press opens the message menu; a 12px move does not; Escape closes o
 }) => {
 	const { n } = await seedDM(request, fixture, 'press', ['long press me, please']);
 	await page.goto(home(fixture));
-	await chatSlot(page).click();
+	await openChat(page);
 	await sheet(page).locator(`a[href="/messages/${n}"]`).click();
 	const bubble = sheet(page).locator('article.bubble').first();
 	await expect(bubble).toBeVisible();
@@ -261,12 +278,11 @@ test('a long press opens the message menu; a 12px move does not; Escape closes o
 	await expect(sheet(page)).toBeHidden({ timeout: FAST_MS });
 });
 
-test('/ has Home, Workspace, plus, Chat, Search and no You slot; login and a share page have no bar', async ({ page, fixture, browser }) => {
+test('/ has Home, Workspace, plus, Agenda, Search and no You slot; login and a share page have no bar', async ({ page, fixture, browser }) => {
 	await page.goto('/');
 	await expect(bar(page)).toBeVisible();
 	await expectBarSlots(page);
-	await chatSlot(page).click();
-	await expect(sheet(page)).toBeVisible();
+	await openChat(page);
 	await expect(bar(page)).toBeVisible();
 
 	const anon = await browser.newContext({ baseURL: fixture.baseURL });

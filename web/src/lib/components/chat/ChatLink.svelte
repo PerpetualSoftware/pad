@@ -5,14 +5,16 @@
 	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
 
-	// The entry to /messages (TASK-4044 PR 2a-ii, 3c). Three placements share it:
-	// the TopBar user menu, the You sheet and the / nav bar; each passes
+	// The entry to /messages (TASK-4044 PR 2a-ii, 3c). Two placements share it:
+	// the phone account sheet and the TopBar user menu's mobile rows; each passes
 	// the class of its siblings. A parent's scoped styles do not reach into this
 	// element, so the parent styles it with :global(.<class>), and the lead/trail
 	// snippets carry the parent's own scope for its icon and chevron. Not the
 	// Sidebar footer row: it overflows on desktop (TASK-4044, comment 89264cdd,
 	// posted 04:36:46Z). With the user's Chat setting off it renders nothing
-	// (TASK-4315): one gate for all three placements.
+	// (TASK-4315): one gate for both placements.
+	// `onclick` may return a promise (the caller closing its own sheet): a plain click
+	// opens Chat once it settles.
 	let {
 		class: className = '',
 		role,
@@ -22,7 +24,7 @@
 	}: {
 		class?: string;
 		role?: 'menuitem';
-		onclick?: () => void;
+		onclick?: () => void | Promise<void>;
 		lead?: Snippet;
 		trail?: Snippet;
 	} = $props();
@@ -31,13 +33,15 @@
 </script>
 
 {#if chatSetting.enabled}
+<!-- Capture, so the listener is on the link itself. A plain onclick is delegated, and in the
+     portaled account sheet it would run after SvelteKit had already followed the href. -->
 <a
 	href="/messages"
 	class={className}
 	{role}
-	onclick={(e) => {
-		onclick?.();
-		chatSurface.handleLinkClick(e, '/messages');
+	onclickcapture={(e) => {
+		const ready = onclick?.();
+		chatSurface.handleLinkClick(e, '/messages', ready);
 	}}
 	aria-label={count > 0 ? `Chat, ${count} unread` : 'Chat'}
 >

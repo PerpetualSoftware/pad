@@ -426,12 +426,12 @@ describe('focus around the phone sheet', () => {
 		opener.remove();
 	});
 
-	it('falls back to the Chat slot when the opener is gone', async () => {
+	it('falls back to the account button when the opener is gone', async () => {
 		const opener = document.createElement('button');
 		document.body.append(opener);
-		const slot = document.createElement('button');
-		slot.setAttribute('data-chat-slot', '');
-		document.body.append(slot);
+		const account = document.createElement('button');
+		account.setAttribute('data-account-button', '');
+		document.body.append(account);
 		opener.focus();
 		openAt('/messages', { chatDepth: 1 });
 		render(ChatHost);
@@ -439,15 +439,15 @@ describe('focus around the phone sheet', () => {
 		opener.remove();
 		page.shallow = null;
 		await settle();
-		expect(document.activeElement).toBe(slot);
-		slot.remove();
+		expect(document.activeElement).toBe(account);
+		account.remove();
 	});
 
 	it('does not steal focus from somewhere else the reader put it', async () => {
 		const other = document.createElement('button');
-		const slot = document.createElement('button');
-		slot.setAttribute('data-chat-slot', '');
-		document.body.append(other, slot);
+		const account = document.createElement('button');
+		account.setAttribute('data-account-button', '');
+		document.body.append(other, account);
 		openAt('/messages', { chatDepth: 1 });
 		render(ChatHost);
 		await settle();
@@ -456,6 +456,6 @@ describe('focus around the phone sheet', () => {
 		await settle();
 		expect(document.activeElement).toBe(other);
 		other.remove();
-		slot.remove();
+		account.remove();
 	});
 });

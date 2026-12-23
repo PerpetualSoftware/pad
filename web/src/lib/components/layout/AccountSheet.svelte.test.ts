@@ -73,8 +73,28 @@ describe('Account sheet', () => {
   expect(getByRole('button', { name: 'Connect a project…' })).toBeTruthy();
   expect(getByText('Resources')).toBeTruthy();
   expect(getByRole('button', { name: 'Sign out' })).toBeTruthy();
-  for (const name of ['Agenda', 'Chat', 'Workspaces', 'Billing', 'Admin', 'Connected apps'])
+  for (const name of ['Agenda', 'Workspaces', 'Billing', 'Admin', 'Connected apps'])
    expect(queryByRole('link', { name, exact: true })).toBeNull();
+ });
+ it('has Chat as its first row, with the unread count, a row icon and a chevron', async () => {
+  const { getByRole } = render(AccountSheet, { open: true, onclose: vi.fn() }); await tick();
+  const row = getByRole('link', { name: 'Chat, 4 unread' });
+  expect(row.getAttribute('href')).toBe('/messages');
+  expect(document.querySelector('.rows')!.firstElementChild).toBe(row);
+  expect(row.classList.contains('row')).toBe(true);
+  expect(row.querySelector('.unread-badge')?.textContent).toBe('4');
+  expect(row.firstElementChild!.classList.contains('row-icon')).toBe(true);
+  expect(row.lastElementChild!.classList.contains('row-chev')).toBe(true);
+  chatStore.unreadTotal = 0; flushSync();
+  expect(row.querySelector('.unread-badge')).toBeNull();
+  expect(row.getAttribute('aria-label')).toBe('Chat');
+ });
+ it('has no Chat row and no count with Chat off; Dark mode is first', async () => {
+  h.chatOn = false;
+  const { getByRole, queryByRole } = render(AccountSheet, { open: true, onclose: vi.fn() }); await tick();
+  expect(queryByRole('link', { name: /Chat/ })).toBeNull();
+  expect(document.querySelector('.rows .unread-badge')).toBeNull();
+  expect(document.querySelector('.rows')!.firstElementChild).toBe(getByRole('button', { name: 'Dark mode' }));
  });
  it('gates Billing, Admin and Connected apps like Settings', async () => {
   h.commerce = true; h.role = 'admin'; h.oauth = true;

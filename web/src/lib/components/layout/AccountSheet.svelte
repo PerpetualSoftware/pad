@@ -12,6 +12,7 @@
 	import UserMenuResources from '$lib/components/layout/UserMenuResources.svelte';
 	import ConnectWorkspaceModal from '$lib/components/ConnectWorkspaceModal.svelte';
 	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
+	import ChatLink from '$lib/components/chat/ChatLink.svelte';
 	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
 	import { tick } from 'svelte';
 
@@ -38,12 +39,17 @@
 		if (open) void serverVersion.load();
 	});
 
-	async function openNotifications() {
+	// The sheet returns focus to the avatar one tick after it closes. A surface that
+	// opens after that (Notifications, Chat) does not lose its own focus to it, and
+	// can return focus to the avatar too.
+	async function closeSheet() {
 		onclose();
-		// The sheet returns focus to the avatar one tick after it closes. The panel
-		// opens after that, so it returns focus to the avatar too.
 		await tick();
 		await tick();
+	}
+
+	async function openNotifications() {
+		await closeSheet();
 		notificationsOpen = true;
 	}
 
@@ -73,6 +79,12 @@
 			</div>
 
 			<div class="rows">
+				<!-- The phone's way into Chat; renders nothing while Chat is off. -->
+				<ChatLink class="row" onclick={closeSheet}>
+					{#snippet lead()}<span class="row-icon" aria-hidden="true">💬</span>{/snippet}
+					{#snippet trail()}<span class="row-chev" aria-hidden="true">›</span>{/snippet}
+				</ChatLink>
+
 				<!-- Theme toggle -->
 				<button class="row" type="button" onclick={themeStore.toggle}>
 					<span class="row-icon" aria-hidden="true">{currentTheme === 'dark' ? '🌙' : '☀️'}</span>

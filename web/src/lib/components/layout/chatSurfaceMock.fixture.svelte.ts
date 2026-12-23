@@ -17,11 +17,12 @@ export const chatSurfaceMock = {
 	},
 	open: vi.fn(async (_href: string) => {}),
 	close: vi.fn(),
-	// Mirrors the real contract: a plain left click opens the surface on href; anything else is the link.
-	handleLinkClick(e: MouseEvent, href: string) {
+	// Mirrors the real contract: a plain left click opens the surface on href (once `ready` settles); anything else is the link.
+	handleLinkClick(e: MouseEvent, href: string, ready?: void | Promise<void>) {
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		void chatSurfaceMock.open(href);
+		if (ready) void ready.then(() => chatSurfaceMock.open(href));
+		else void chatSurfaceMock.open(href);
 	},
 	// Mirrors the real contract: false (nothing done) when Chat is closed, true once parked.
 	closeThen: vi.fn((run: () => void) => {

@@ -1,5 +1,5 @@
-// TASK-4315 PR 4: the compact phone bar outside a workspace (console, workspace
-// picker, standalone /messages): Workspaces, Chat, You.
+// The phone bar outside a workspace (console, workspace picker, standalone /messages):
+// the same five slots, Chat on or off (TASK-5303).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
@@ -71,28 +71,16 @@ afterEach(() => {
 });
 
 describe('GlobalBottomBar', () => {
-	it('shares the five-slot phone bar', async () => {
-		render(GlobalBottomBar);
-		await tick();
-		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Chat', 'Search']);
-		expect(document.querySelector<HTMLAnchorElement>('nav.bottom-nav a')!.getAttribute('href')).toBe('/');
-		expect(document.querySelector('nav.bottom-nav')!.getAttribute('aria-label')).toBe('Primary');
-	});
-
-	it('carries the unread badge on Chat', async () => {
+	it.each([true, false])('shares the five-slot phone bar with Chat on = %s', async (chatOn) => {
+		h.chatOn = chatOn;
 		chatStore.unreadTotal = 4;
 		render(GlobalBottomBar);
 		await tick();
-		const chat = document.querySelector<HTMLElement>('[data-chat-slot]')!;
-		expect(chat.getAttribute('aria-label')).toBe('Chat, 4 unread');
-		expect(chat.querySelector('.unread-badge')?.textContent).toBe('4');
-	});
-
-	it('has no Chat slot when the Chat setting is off', async () => {
-		h.chatOn = false;
-		render(GlobalBottomBar);
-		await tick();
-		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Search']);
+		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
+		expect(document.querySelector('nav.bottom-nav')!.children).toHaveLength(5);
+		expect(document.querySelector('nav.bottom-nav .unread-badge')).toBeNull();
+		expect(document.querySelector<HTMLAnchorElement>('nav.bottom-nav a')!.getAttribute('href')).toBe('/');
+		expect(document.querySelector('nav.bottom-nav')!.getAttribute('aria-label')).toBe('Primary');
 	});
 
 	it('renders nothing when signed out', async () => {
@@ -130,13 +118,6 @@ describe('GlobalBottomBar', () => {
 		expect(document.body.classList.contains('has-bottom-nav')).toBe(false);
 	});
 
-	it('Chat opens the Chat sheet', async () => {
-		render(GlobalBottomBar);
-		await tick();
-		document.querySelector<HTMLElement>('[data-chat-slot]')!.click();
-		expect(chatSurfaceMock.open).toHaveBeenCalledWith('/messages');
-	});
-
 	it('Workspace waits for an open Chat to close, then opens', async () => {
 		cs.open = true;
 		render(GlobalBottomBar);
@@ -159,6 +140,16 @@ describe('GlobalBottomBar', () => {
 		expect(h.goto).not.toHaveBeenCalled();
 		parked.shift()!();
 		expect(h.goto).toHaveBeenCalledWith('/');
+	});
+
+	it('Agenda waits for an open Chat to close, then goes', async () => {
+		cs.open = true;
+		render(GlobalBottomBar);
+		await tick();
+		items().find((b) => label(b) === 'Agenda')!.click();
+		expect(h.goto).not.toHaveBeenCalled();
+		parked.shift()!();
+		expect(h.goto).toHaveBeenCalledWith('/agenda');
 	});
 });
 

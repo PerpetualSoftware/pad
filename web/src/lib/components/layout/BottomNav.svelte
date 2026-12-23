@@ -2,9 +2,10 @@
 	BottomNav — the phone bar, everywhere a signed-in phone can be (PLAN-1694,
 	reworked in TASK-4546).
 
-	Five slots: Home · Workspace · Quick-capture (center ＋) · Chat · Search.
-	  - Home links to / and carries the Needs you count; it is active on the
-	    You pages (/, /needs, /agenda).
+	Five slots, the same for everyone: Home · Workspace · Quick-capture
+	(center ＋) · Agenda · Search.
+	  - Home links to / and carries the Needs you count; it is active on / and
+	    /needs.
 	  - Workspace opens WorkspaceSheet (current workspace + Switch, Navigate,
 	    Collections) for the current or last workspace; tapping a collection's
 	    "+" closes the sheet and opens QuickCaptureSheet targeting that
@@ -13,11 +14,10 @@
 	  - ＋ opens QuickCaptureSheet (BUG-1765) with no preselected collection so
 	    the default applies; outside a workspace it captures into the last
 	    workspace.
-	  - Chat is ChatSlot (ChatHost's phone sheet); while Chat is off, an empty,
-	    aria-hidden spacer holds its place so the ＋ stays centered.
+	  - Agenda links to /agenda and is active only there.
 	  - Search opens the command palette.
-	The Account sheet opens from the avatar in the top bar (AccountButton), not
-	from this bar. phoneNav holds which docked sheet is open, so only one is.
+	The Account sheet, which holds the Chat row, opens from the avatar in the top
+	bar (AccountButton), not from this bar. phoneNav holds which docked sheet is open, so only one is.
 
 	The workspace layout mounts it directly; GlobalBottomBar mounts the same bar
 	outside a workspace. Shows only on mobile (uiStore.isMobile) when signed in.
@@ -28,7 +28,6 @@
 	import { goto, afterNavigate } from '$app/navigation';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { homeOverview } from '$lib/stores/homeOverview.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
 	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
 	import { tabsStore } from '$lib/stores/tabs.svelte';
 	import { pickShellWorkspace } from '$lib/stores/shellWorkspace';
@@ -39,7 +38,6 @@
 	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
 	import { getActiveKey } from '$lib/nav/destinations';
 	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import ChatSlot from '$lib/components/layout/ChatSlot.svelte';
 	import QuickCaptureSheet from '$lib/components/layout/QuickCaptureSheet.svelte';
 	import WorkspaceSheet from '$lib/components/layout/WorkspaceSheet.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
@@ -57,15 +55,16 @@
 	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
 	let captureOpen = $derived(!supportView && phoneNav.sheet === 'capture');
 	let capturePreselect = $state<{ workspace: string; collection: string } | null>(null);
-	let homeActive = $derived(['/', '/needs', '/agenda'].includes(page.url.pathname));
+	let homeActive = $derived(['/', '/needs'].includes(page.url.pathname));
+	let agendaActive = $derived(page.url.pathname === '/agenda');
 
 	// "Workspace" owns all in-workspace navigation, Activity included, so light it
 	// whenever the active page is workspace content.
 	let onWorkspaceContent = $derived(!!activeKey && !uiStore.searchOpen && !captureOpen && !chatSurface.isOpen);
 
 	// Tap toggles: a second tap on the active slot closes its surface. Opening
-	// any of the surfaces (Workspace / Account / Search / Quick-capture / Chat)
-	// closes the others (BUG-1765).
+	// any of the bar's surfaces (Workspace / Search / Quick-capture) closes the
+	// others, Account and Chat included (BUG-1765).
 	function closeAllSurfaces() {
 		phoneNav.sheet = null;
 		uiStore.closeSearch();
@@ -103,9 +102,10 @@
 		phoneNav.sheet = 'capture';
 	}
 
-	function openHome(event: MouseEvent) {
+	// Home and Agenda are links: with Chat closed the browser's own click goes there.
+	function openPage(event: MouseEvent, href: '/' | '/agenda') {
 		closeAllSurfaces();
-		if (chatSurface.closeThen(() => void goto('/'))) event.preventDefault();
+		if (chatSurface.closeThen(() => void goto(href))) event.preventDefault();
 	}
 	// Own Home and Needs arrivals on phone; Agenda waits for its first list read.
 	// Match YouNav's refresh policy without tracking loader-owned state.
@@ -145,7 +145,7 @@
 	-->
 	{#if !uiStore.keyboardVisible}
 	<nav class="bottom-nav" aria-label="Primary">
-		<a class="bn-item" class:active={homeActive} href="/" aria-current={homeActive ? 'page' : undefined} onclick={openHome}>
+		<a class="bn-item" class:active={homeActive} href="/" aria-current={homeActive ? 'page' : undefined} onclick={(e) => openPage(e, '/')}>
 			<span class="bn-icon bn-home" aria-hidden="true">
 				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 					<path d="M3 10.5 12 3l9 7.5" />
@@ -188,7 +188,15 @@
 			</span>
 		</button>
 
-		{#if chatSetting.enabled}<ChatSlot onopen={closeAllSurfaces} />{:else}<span class="bn-spacer" aria-hidden="true" data-chat-spacer></span>{/if}
+		<a class="bn-item" class:active={agendaActive} href="/agenda" aria-current={agendaActive ? 'page' : undefined} onclick={(e) => openPage(e, '/agenda')}>
+			<span class="bn-icon" aria-hidden="true">
+				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<rect x="3" y="5" width="18" height="16" rx="2" />
+					<path d="M3 10h18M8 3v4M16 3v4" />
+				</svg>
+			</span>
+			<span class="bn-label">Agenda</span>
+		</a>
 
 		<button
 			class="bn-item"
@@ -270,10 +278,6 @@
 		color: var(--text-muted);
 		text-decoration: none;
 		font-family: var(--font-ui);
-		min-width: 0;
-	}
-	.bn-spacer {
-		flex: 1;
 		min-width: 0;
 	}
 	.bn-item.active {
