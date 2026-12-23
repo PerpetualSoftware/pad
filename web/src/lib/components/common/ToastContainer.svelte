@@ -265,7 +265,7 @@
 		:global(body:has(.ds-panel)) .toast-container,
 		:global(body:has(.bs-sheet)) .toast-container,
 		:global(body:has(.mobile-toolbar)) .toast-container {
-			top: calc(env(safe-area-inset-top, 0px) + 12px + var(--toast-top-offset, 0px));
+			top: calc(var(--safe-top) + 12px + var(--toast-top-offset, 0px));
 			bottom: auto;
 		}
 	}

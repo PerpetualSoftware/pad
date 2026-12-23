@@ -10,10 +10,14 @@
 	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
 	import { phoneNav } from './phoneNav.svelte';
 	import AccountSheet from './AccountSheet.svelte';
+	import { padApp } from '$lib/stores/padApp.svelte';
 	const name = $derived(authStore.user?.name || authStore.user?.email || '');
 	// The Chat row is inside the menu, so its count shows here too. Chat off: no count anywhere.
 	const unread = $derived(chatSetting.enabled ? chatStore.unreadTotal : 0);
 	const unreadId = $props.id();
+	const shown = $derived(uiStore.isMobile && authStore.authenticated);
+	// In the phone app, this button is what lets the app drop its own bar.
+	$effect(() => { if (shown) return padApp.headerShown(); });
 	function toggle() {
 		const run = () => {
 			uiStore.closeSearch();
@@ -24,7 +28,7 @@
 	onDestroy(() => { if (phoneNav.sheet === 'account') phoneNav.sheet = null; });
 </script>
 
-{#if uiStore.isMobile && authStore.authenticated}
+{#if shown}
 	<!-- data-account-button: ChatHost returns focus here when Chat closes and its opener is gone. -->
 	<button class="account-avatar" data-account-button style:background={avatarColor(name)} aria-label="Account" aria-describedby={unread > 0 ? unreadId : undefined} aria-haspopup="dialog" aria-expanded={phoneNav.sheet === 'account'} onclick={toggle}>
 		{avatarInitial(name)}

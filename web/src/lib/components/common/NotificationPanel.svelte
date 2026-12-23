@@ -158,6 +158,8 @@
 		width: 320px;
 		height: 100vh;
 		height: 100dvh;
+		box-sizing: border-box;
+		padding-top: var(--safe-top);
 		background: var(--bg-secondary);
 		border-left: 1px solid var(--border);
 		z-index: 100;

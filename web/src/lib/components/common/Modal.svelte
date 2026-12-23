@@ -207,10 +207,10 @@
 
 	@media (max-width: 640px) {
 		dialog.modal {
-			max-height: calc(100vh - var(--space-6, 24px));
+			max-height: calc(100vh - var(--space-6, 24px) - 2 * var(--safe-top));
 		}
 		dialog.modal[data-placement='top'] {
-			margin-top: var(--space-4, 16px);
+			margin-top: calc(var(--space-4, 16px) + var(--safe-top));
 		}
 	}
 </style>

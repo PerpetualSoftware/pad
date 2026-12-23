@@ -9242,6 +9242,16 @@
 		margin: 0;
 		padding: var(--space-4) var(--space-4) 0;
 	}
+	/* The phone overlay starts at the top of the screen, under the clock in the app. In the
+	   header, not the scroller: a sticky header sits inside the scroller's own padding. */
+	@media (max-width: 768px) {
+		.pane-header {
+			padding-top: calc(var(--space-2) + var(--safe-top));
+		}
+		.pane-header--minimal {
+			padding-top: calc(var(--space-4) + var(--safe-top));
+		}
+	}
 	.pane-header-ref {
 		display: flex;
 		align-items: center;
@@ -10413,6 +10423,8 @@
 		right: 0;
 		bottom: 0;
 		width: min(1500px, 94vw);
+		box-sizing: border-box;
+		padding-top: var(--safe-top);
 		display: flex;
 		flex-direction: column;
 		background: var(--bg-primary);

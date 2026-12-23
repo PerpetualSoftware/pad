@@ -886,6 +886,8 @@
 		left: 0;
 		right: 0;
 		z-index: 35;
+		height: calc(var(--topbar-height) + var(--safe-top));
+		padding-top: var(--safe-top);
 		padding-right: var(--space-3);
 	}
 

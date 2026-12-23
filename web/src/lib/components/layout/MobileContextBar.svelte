@@ -136,8 +136,8 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		height: calc(var(--context-bar-height) + env(safe-area-inset-top, 0px));
-		padding-top: env(safe-area-inset-top, 0px);
+		height: calc(var(--context-bar-height) + var(--safe-top));
+		padding-top: var(--safe-top);
 		padding-left: var(--space-2);
 		padding-right: var(--space-2);
 		background: var(--bg-secondary);

@@ -221,7 +221,7 @@ describe('ToastContainer opacity and phone placement (TASK-4581)', () => {
 			expect(selectors, `covers ${member}`).toContain(`:global(body:has(${member})) .toast-container`);
 		}
 		const body = rule![2];
-		expect(body).toMatch(/top: calc\(env\(safe-area-inset-top, 0px\) \+ 12px \+ var\(--toast-top-offset, 0px\)\);/);
+		expect(body).toMatch(/top: calc\(var\(--safe-top\) \+ 12px \+ var\(--toast-top-offset, 0px\)\);/);
 		expect(body).toMatch(/bottom: auto;/);
 		// The context bar, when shown, pushes the top placement below it.
 		expect(mobile).toMatch(/:global\(body\.has-context-bar\) \.toast-container \{[^}]*--toast-top-offset: var\(--context-bar-height\);/);
