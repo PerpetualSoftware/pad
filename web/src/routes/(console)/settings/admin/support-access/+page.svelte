@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { api } from '$lib/api/client';
 	import { loadFailure } from '$lib/api/loadFailure';
+	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
 	import { authStore } from '$lib/stores/auth.svelte';
 	import { localIndex } from '$lib/stores/localIndex.svelte';
 	import { supportClock, timeLeft } from '$lib/supportAccess.svelte';
@@ -15,6 +16,8 @@
 	let grants = $state<AdminOpenSupportGrant[]>();
 	let error = $state<unknown>();
 	let request = 0;
+	// The latest read is in flight. Plain: only the recovery check below reads it.
+	let loading = false;
 	const clock = supportClock(() => grants?.map(g => g.expires_at) ?? []);
 	const open = $derived(grants?.filter(g => Date.parse(g.expires_at) > clock.now));
 
@@ -22,13 +25,23 @@
 		const seq = ++request;
 		const same = authStore.identityFence();
 		error = undefined;
+		loading = true;
 		try {
 			const result = await api.admin.listSupportAccess();
 			if (same() && seq === request) grants = result.grants;
 		} catch (e) {
 			if (same() && seq === request) error = e;
+		} finally {
+			if (seq === request) loading = false;
 		}
 	}
+
+	onDestroy(reloadFailedOnRecovery({
+		key: () => String(authStore.identityEpoch),
+		loading: () => loading,
+		failed: () => !!error && loadFailure('', error).retryable,
+		load
+	}));
 
 	$effect(() => {
 		authStore.identityEpoch;
