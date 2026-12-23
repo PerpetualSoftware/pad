@@ -38,6 +38,7 @@ handlers — onchange is never called.
 	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { clickOutside } from '$lib/utils/clickOutside';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { canonicalValueColor, formatFieldLabel as formatLabel } from '$lib/utils/fieldColors';
 
 	interface Props {
@@ -831,6 +832,11 @@ handlers — onchange is never called.
 
 	function selectOption(opt: string) {
 		onchange(opt);
+		dropdownOpen = false;
+		triggerEl?.focus();
+	}
+
+	function closeToTrigger() {
 		dropdownOpen = false;
 		triggerEl?.focus();
 	}
@@ -1634,6 +1640,7 @@ handlers — onchange is never called.
 			<div
 				bind:this={dropdownEl}
 				use:clickOutside={dropdownOutside}
+				use:escapeLayer={{ close: closeToTrigger }}
 				class="select-dropdown"
 				id="{fieldId}-listbox"
 				role="listbox"
@@ -1964,6 +1971,7 @@ handlers — onchange is never called.
 			<div
 				bind:this={dropdownEl}
 				use:clickOutside={dropdownOutside}
+				use:escapeLayer={{ close: closeToTrigger }}
 				class="select-dropdown"
 				role="listbox"
 				aria-multiselectable="true"

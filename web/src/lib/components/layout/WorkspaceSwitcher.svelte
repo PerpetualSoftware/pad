@@ -10,7 +10,7 @@
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import { portal } from '$lib/utils/portalAction';
 	import { clickOutside } from '$lib/utils/clickOutside';
-	import { pushEscapeHandler, runTopEscape, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
 	import { homeOverview } from '$lib/stores/homeOverview.svelte';
 	import PendingInvitations from './PendingInvitations.svelte';
@@ -65,17 +65,12 @@
 		void tick().then(() => node.querySelector('input')?.focus());
 	}
 	function navigateList(event: KeyboardEvent) {
-		if (event.key === 'Escape') { if (runTopEscape(event)) { event.preventDefault(); event.stopPropagation(); } return; }
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
 		const rows = Array.from(panel?.querySelectorAll<HTMLElement>('button, a') ?? []);
 		const index = rows.indexOf(document.activeElement as HTMLElement);
 		rows[(index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]?.focus();
 	}
-	$effect(() => {
-		if (!open || isMobile) return;
-		return pushEscapeHandler(() => { closeDesktop(); return true; }, ESCAPE_PRIORITY.menu);
-	});
 
 	// On mobile the absolute-positioned dropdown is swapped for a full-width
 	// BottomSheet that reads better when workspace names are long or the list is
@@ -99,13 +94,6 @@
 
 	function select(ws: { slug: string; owner_username?: string }) {
 		open = false;
-		// IDEA-760: preserve mobile sidebar visibility across workspace
-		// switches. Previously this called uiStore.onNavigate() to mirror
-		// the TopBar's old inline-link behavior, but per the idea the
-		// switcher must work as a navbar control whether the sidebar is
-		// open or hidden, and the user's sidebar state should carry over
-		// to the new workspace.
-		//
 		// Click on the *current* workspace overrides the last-route
 		// restore — gives the user a path back to the workspace
 		// dashboard from any deep route. Mirrors TopBar.handleWsClick.
@@ -124,7 +112,6 @@
 
 	function openCreateModal() {
 		closeDesktop();
-		uiStore.onNavigate();
 		uiStore.openCreateWorkspace();
 	}
 
@@ -346,7 +333,7 @@
 			</div>
 		</BottomSheet>
 	{:else if open}
-		<div class="desktop-dropdown" role="dialog" aria-label="Switch workspace" tabindex="-1" bind:this={panel} use:portal use:place use:clickOutside={{ onOutside: closeDesktop, extra: () => [trigger] }} onkeydown={navigateList}>
+		<div class="desktop-dropdown" role="dialog" aria-label="Switch workspace" tabindex="-1" bind:this={panel} use:portal use:place use:clickOutside={{ onOutside: closeDesktop, extra: () => [trigger] }} use:escapeLayer={{ close: closeDesktop }} onkeydown={navigateList}>
 			<input placeholder="Find a workspace…" aria-label="Find a workspace" bind:value={filter} />
 			{#each sections as section}
 				{#if section.rows.length}

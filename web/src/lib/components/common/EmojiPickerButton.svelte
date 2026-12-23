@@ -3,6 +3,7 @@
 	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
 	import { viewport } from '$lib/stores/breakpoint.svelte';
 	import { clickOutside } from '$lib/utils/clickOutside';
+	import { escapeLayer } from '$lib/a11y/escapeLayer';
 
 	interface Props {
 		value: string;
@@ -67,6 +68,11 @@
 		open = !open;
 	}
 
+	function closeToTrigger() {
+		open = false;
+		triggerEl?.focus();
+	}
+
 	function handleSelect(emoji: string) {
 		value = emoji;
 		open = false;
@@ -98,6 +104,7 @@
 			class="epb-dropdown"
 			use:portal
 			use:clickOutside={{ onOutside: () => (open = false), extra: () => [triggerEl] }}
+			use:escapeLayer={{ close: closeToTrigger }}
 			style="position:absolute; z-index:99999; left:{dropdownX}px; top:{dropdownY}px;">
 			<EmojiPicker selected={value} onselect={handleSelect} />
 		</div>

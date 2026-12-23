@@ -19,7 +19,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 	}
 }));
 vi.mock('$lib/stores/collections.svelte', async () => await import('./workspaceSheet.fixture.svelte'));
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { onNavigate: vi.fn() } }));
+vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: {} }));
 
 import WorkspaceSheet from './WorkspaceSheet.svelte';
 import { goto } from '$app/navigation';

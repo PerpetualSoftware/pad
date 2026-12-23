@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { singularCollectionName } from '$lib/collections/singularName';
-	import { focusMain } from '$lib/a11y/focusMain';
-	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
 	import { modKeyLabel } from '$lib/utils/platform';
 	import { bindingLabel } from '$lib/keybindings/dispatch';
-	import { onMount, tick } from 'svelte';
+	import { tick } from 'svelte';
 	import { themeStore } from '$lib/stores/theme.svelte';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
@@ -19,11 +17,6 @@
 	import { collectionStore } from '$lib/stores/collections.svelte';
 	import { uiStore } from '$lib/stores/ui.svelte';
 	import { GITHUB_REPO_URL } from '$lib/brand/links';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
 	import { goto } from '$app/navigation';
 	import { api, isPlanLimitError } from '$lib/api/client';
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
@@ -33,11 +26,11 @@
 	import { getActiveKey } from '$lib/nav/destinations';
 	import type { Collection } from '$lib/types';
 	import { toastStore } from '$lib/stores/toast.svelte';
+	import { serverVersion } from '$lib/stores/serverVersion.svelte';
 	import { announceCaptured, capturedLabel } from '$lib/items/quickCapture';
 	import { titleLimitError } from '$lib/items/titleLimit';
 	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
 	import CreateCollectionModal from '$lib/components/collections/CreateCollectionModal.svelte';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
 	import Modal from '$lib/components/common/Modal.svelte';
 	import { coveredPage } from '$lib/stores/coveredPage.svelte';
 	import { workspacePrefix } from '$lib/utils/workspace-route';
@@ -82,7 +75,6 @@
 	let isActivityPage = $derived(activeKey === 'activity');
 	let isStarredPage = $derived(activeKey === 'starred');
 	let isTagsPage = $derived(activeKey === 'tags');
-	let isMessagesPage = $derived(page.url.pathname === '/messages' || page.url.pathname.startsWith('/messages/'));
 
 	let activeCollectionSlug = $derived(
 		activeKey && activeKey.startsWith('collection:') ? activeKey.slice('collection:'.length) : null
@@ -94,34 +86,18 @@
 			: null
 	);
 
-	// Swipe tracking for mobile
-	let touchStartX = $state(0);
-	let touchCurrentX = $state(0);
-	let isSwiping = $state(false);
 	let sidebarEl = $state<HTMLElement>();
 
-	// Check focus before inert takes it away. The desktop opener mounts
-	// on collapse. Workspace phones have no hamburger, so use main there.
+	// Check focus before inert takes it away. The opener mounts on collapse.
 	$effect.pre(() => {
 		if (uiStore.sidebarOpen || !sidebarEl?.contains(document.activeElement)) return;
 		const focused = document.activeElement;
 		void tick().then(() => {
 			if (uiStore.sidebarOpen || coveredPage.active) return;
 			if (document.activeElement !== focused && document.activeElement !== document.body) return;
-			const opener = document.querySelector<HTMLElement>('.sidebar-expand-btn, .mobile-hamburger');
-			if (opener) opener.focus({ preventScroll: true });
-			else focusMain(document.getElementById('main-content'), { preventScroll: true });
+			document.querySelector<HTMLElement>('.sidebar-expand-btn')?.focus({ preventScroll: true });
 		});
 	});
-
-	const swipeThreshold = 80;
-
-	// Swipe-to-open tracking (separate from swipe-to-close)
-	let openSwipeStartX = $state(0);
-	let openSwipeStartY = $state(0);
-	let openSwipeTracking = $state(false);
-	let openSwipeLocked = $state(false); // true once we confirm it's a horizontal swipe
-	const openSwipeMinDistance = 50; // minimum rightward distance to trigger open
 
 	// Drag-and-drop reordering state
 	let sidebarCollections: Collection[] = $state([]);
@@ -295,7 +271,6 @@
 			// Only close the dialog this submission came from: one the user has
 			// since dismissed or reopened is theirs, not ours.
 			if (quickAddSession === session) cancelQuickAdd();
-			uiStore.onNavigate();
 			goto(url);
 		} catch (err: any) {
 			if (isPlanLimitError(err)) {
@@ -397,196 +372,33 @@
 		return () => document.removeEventListener('mousedown', onDocMouseDown);
 	});
 
-	let versionLabel = $state('');
-
-	async function handleLogout() {
-		// BUG-3571: unsaved edits in an open item are asked about first.
-		if (!(await confirmSignOut())) return;
-		try {
-			await signOutLogout(() => api.auth.logout());
-			window.location.href = '/login';
-		} catch {
-			// The helper has reset the discard; staying put is the whole answer.
-		}
-	}
-
 	let currentTheme = $derived(themeStore.current);
 
-	onMount(async () => {
-		try {
-			const health = await api.health();
-			if (health.version) {
-				const v = health.version === 'dev' ? 'dev' : `v${health.version}`;
-				versionLabel = health.commit ? `${v} (${health.commit.slice(0, 7)})` : v;
-			}
-		} catch {}
+	$effect(() => {
+		if (!uiStore.isMobile) void serverVersion.load();
 	});
-
-	/**
-	 * TASK-2430 — the sidebar's swipe gestures are global surfaces: the OPEN
-	 * swipe is a `<svelte:window>` touch handler that fires anywhere on the page,
-	 * and the CLOSE swipe rides on the `<aside>` itself. Both must stand down
-	 * while a viewer (or a native `showModal()` dialog) is in front — opening or
-	 * closing app chrome underneath a modal surface is exactly the deference this
-	 * task is about.
-	 *
-	 * The owner is the sidebar element, i.e. the surface asking to act, not
-	 * `event.target`. `isBlockedByModal` returns false on an empty stack, so with
-	 * no viewer open both gestures behave exactly as before.
-	 */
-	function swipeBlocked(): boolean {
-		return isBlockedByModal(sidebarEl ?? null);
-	}
-
-	function cancelCloseSwipe() {
-		isSwiping = false;
-		if (sidebarEl) {
-			sidebarEl.style.transform = '';
-			sidebarEl.style.transition = '';
-		}
-	}
-
-	function handleTouchStart(e: TouchEvent) {
-		// Gesture START gate.
-		if (swipeBlocked()) return;
-		// Don't initiate swipe-to-close if the touch started inside a
-		// horizontally scrollable element (e.g. the mobile workspace list)
-		let el = e.target as HTMLElement | null;
-		while (el && el !== sidebarEl) {
-			if (el.scrollWidth > el.clientWidth + 1) return;
-			el = el.parentElement;
-		}
-		touchStartX = e.touches[0].clientX;
-		touchCurrentX = touchStartX;
-		isSwiping = true;
-	}
-
-	function handleTouchMove(e: TouchEvent) {
-		if (!isSwiping) return;
-		// STRADDLE gate — a swipe that began before the viewer opened keeps
-		// delivering moves to its original target afterwards. Abandon it and undo
-		// the in-progress transform rather than keep dragging the drawer.
-		if (swipeBlocked()) {
-			cancelCloseSwipe();
-			return;
-		}
-		touchCurrentX = e.touches[0].clientX;
-
-		const delta = touchCurrentX - touchStartX;
-		if (delta < 0 && sidebarEl) {
-			const translate = Math.max(delta, -300);
-			sidebarEl.style.transform = `translateX(${translate}px)`;
-			sidebarEl.style.transition = 'none';
-		}
-	}
-
-	function handleTouchEnd() {
-		if (!isSwiping || !sidebarEl) return;
-		// STRADDLE gate on the terminal event — this is the one that would
-		// actually call `closeSidebar()`.
-		if (swipeBlocked()) {
-			cancelCloseSwipe();
-			return;
-		}
-		isSwiping = false;
-
-		const delta = touchCurrentX - touchStartX;
-		sidebarEl.style.transform = '';
-		sidebarEl.style.transition = '';
-
-		if (delta < -swipeThreshold) {
-			uiStore.closeSidebar();
-		}
-	}
 </script>
 
-<!-- Swipe from left edge to open (when sidebar is closed on mobile) -->
-<!-- Touch zone: 0-16px from left edge only — skip if touch is inside a horizontally scrollable element -->
-<svelte:window
-	ontouchstart={(e) => {
-		if (!uiStore.isMobile || uiStore.sidebarOpen) return;
-		// Gesture START gate (TASK-2430) — see `swipeBlocked`.
-		if (swipeBlocked()) return;
-		const x = e.touches[0].clientX;
-		if (x <= 16) {
-			// Don't activate if the touch is inside a horizontally scrollable container
-			// (e.g. board view with overflow-x: auto)
-			let el = e.target as HTMLElement | null;
-			while (el) {
-				if (el.scrollWidth > el.clientWidth + 1) return;
-				el = el.parentElement;
-			}
-			openSwipeStartX = x;
-			openSwipeStartY = e.touches[0].clientY;
-			openSwipeTracking = true;
-			openSwipeLocked = false;
-		}
-	}}
-	ontouchmove={(e) => {
-		if (!openSwipeTracking) return;
-		// STRADDLE gate — an edge swipe that began before the viewer opened must
-		// not go on to open the sidebar underneath it.
-		if (swipeBlocked()) {
-			openSwipeTracking = false;
-			return;
-		}
-		const x = e.touches[0].clientX;
-		const y = e.touches[0].clientY;
-		const dx = x - openSwipeStartX;
-		const dy = y - openSwipeStartY;
-
-		if (!openSwipeLocked) {
-			// Wait until we have enough movement to determine direction
-			if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-				// Lock in as horizontal-right swipe, or abort
-				if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-					openSwipeLocked = true;
-				} else {
-					openSwipeTracking = false;
-					return;
-				}
-			} else {
-				return;
-			}
-		}
-
-		// Once locked, open as soon as swipe distance is reached
-		if (dx >= openSwipeMinDistance) {
-			uiStore.openSidebar();
-			openSwipeTracking = false;
-		}
-	}}
-	ontouchend={() => {
-		openSwipeTracking = false;
-	}}
-/>
-
-{#if uiStore.isMobile && uiStore.sidebarOpen}
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="backdrop" onclick={() => uiStore.closeSidebar()}></div>
-{/if}
-
 <!--
-	BUG-2282: collapsed = off-screen/hidden (mobile drawer slid out via
-	translateX; desktop width:0). `pointer-events:none` (see .sidebar.collapsed)
-	blocks the mouse but leaves the nav in the a11y tree + tab order — an SR
-	virtual cursor / Tab reaches off-screen links. `inert` removes it from both,
-	matching the same collapsed condition. The desktop expand button and
-	mobile hamburger live outside the aside. Swipe-to-open runs on window.
+	A phone has no sidebar: BottomNav and its sheets take its place. The component stays
+	mounted there for the dialogs below. A drag in progress when the window narrows keeps
+	the collapsed list until it ends, so the drop still lands.
+
+	BUG-2282: collapsed = off-screen, width 0. `pointer-events:none` (see
+	.sidebar.collapsed) blocks the mouse but leaves the nav in the a11y tree + tab
+	order: an SR virtual cursor / Tab reaches off-screen links. `inert` removes it from
+	both, matching the same collapsed condition. The expand button lives outside the aside.
 -->
+{#if !uiStore.isMobile || isDraggingSidebar}
 <aside
 	class="sidebar"
 	class:collapsed={!uiStore.sidebarOpen}
-	class:mobile={uiStore.isMobile}
 	inert={!uiStore.sidebarOpen || coveredPage.active}
 	bind:this={sidebarEl}
-	ontouchstart={handleTouchStart}
-	ontouchmove={handleTouchMove}
-	ontouchend={handleTouchEnd}
 >
 	<div class="sidebar-inner">
-	{#if !uiStore.isMobile}<YouNav hideCapture={supportView} /><WorkspaceSwitcher current={shellWorkspace} />{/if}
+		<YouNav hideCapture={supportView} />
+		<WorkspaceSwitcher current={shellWorkspace} />
 		{#if wsPrefix}
 			<!--
 				`data-membership` says whether the caller's membership has settled
@@ -605,7 +417,6 @@
 					class="nav-item dashboard"
 					class:active={isDashboardPage}
 					aria-current={isDashboardPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📊</span>
 					<span class="nav-label">Dashboard</span>
@@ -615,7 +426,6 @@
 					class="nav-item"
 					class:active={isInsightsPage}
 					aria-current={isInsightsPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📈</span>
 					<span class="nav-label">Insights</span>
@@ -625,7 +435,6 @@
 					class="nav-item"
 					class:active={isGraphPage}
 					aria-current={isGraphPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🕸</span>
 					<span class="nav-label">Graph</span>
@@ -635,7 +444,6 @@
 					class="nav-item"
 					class:active={isRolesPage}
 					aria-current={isRolesPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🎭</span>
 					<span class="nav-label">Roles</span>
@@ -645,7 +453,6 @@
 					class="nav-item"
 					class:active={isActivityPage}
 					aria-current={isActivityPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">📋</span>
 					<span class="nav-label">Activity</span>
@@ -655,7 +462,6 @@
 					class="nav-item"
 					class:active={isStarredPage}
 					aria-current={isStarredPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">⭐</span>
 					<span class="nav-label">Starred</span>
@@ -665,34 +471,10 @@
 					class="nav-item"
 					class:active={isTagsPage}
 					aria-current={isTagsPage ? 'page' : undefined}
-					onclick={() => uiStore.onNavigate()}
 				>
 					<span class="nav-icon">🏷</span>
 					<span class="nav-label">Tags</span>
 				</a>
-				{/if}
-				<!--
-					TASK-4044 3c (Option C): the Chat entry. Chat is
-					per user, not per workspace, so it is gated on being signed in and
-					sits OUTSIDE the `!isGuest` block: a guest member of this workspace
-					still has their own chat. href is global, not wsPrefix.
-				-->
-				{#if uiStore.isMobile && authStore.authenticated && chatSetting.enabled}
-					<a
-						href="/messages"
-						class="nav-item"
-						class:active={isMessagesPage}
-						aria-current={isMessagesPage ? 'page' : undefined}
-						aria-label={chatStore.unreadTotal > 0 ? `Chat, ${chatStore.unreadTotal} unread` : 'Chat'}
-						onclick={(e) => {
-							uiStore.onNavigate();
-							chatSurface.handleLinkClick(e, '/messages');
-						}}
-					>
-						<span class="nav-icon">💬</span>
-						<span class="nav-label">Chat</span>
-						<UnreadBadge count={chatStore.unreadTotal} />
-					</a>
 				{/if}
 
 				{#if isGuest}
@@ -740,7 +522,6 @@
 								class="nav-item" class:draggable={workspaceStore.isOwner}
 								class:active={activeCollectionSlug === collection.slug}
 								aria-current={activeCollectionSlug === collection.slug ? 'page' : undefined}
-								onclick={() => uiStore.onNavigate()}
 							>
 								{#if workspaceStore.isOwner}
 									<span class="drag-handle" title="Drag to reorder">⠿</span>
@@ -775,7 +556,6 @@
 							class="nav-item"
 							class:active={activeCollectionSlug === collection.slug}
 							aria-current={activeCollectionSlug === collection.slug ? 'page' : undefined}
-							onclick={() => uiStore.onNavigate()}
 						>
 							<span class="nav-icon">{collection.icon}</span>
 							<span class="nav-label">{collection.name}</span>
@@ -794,7 +574,6 @@
 							class="nav-item"
 							class:active={activeKey === 'library'}
 							aria-current={activeKey === 'library' ? 'page' : undefined}
-							onclick={() => uiStore.onNavigate()}
 						>
 							<span class="nav-icon">📚</span>
 							<span class="nav-label">Library</span>
@@ -816,27 +595,25 @@
 		{/if}
 
 		<div class="sidebar-footer">
-			<button class="search-btn" onclick={() => { uiStore.openSearch(); uiStore.onNavigate(); }}>
+			<button class="search-btn" onclick={() => uiStore.openSearch()}>
 				🔍 Search {#if searchShortcut}<kbd>{searchShortcut}</kbd>{/if}
 			</button>
 			<div class="footer-row">
 				{#if wsPrefix && !isGuest}
-					<a href="{wsPrefix}/settings" class="settings-btn" onclick={() => uiStore.onNavigate()}>
-						⚙ {uiStore.isMobile ? 'Settings' : 'Workspace settings'}
+					<a href="{wsPrefix}/settings" class="settings-btn">
+						⚙ Workspace settings
 					</a>
 				{/if}
-				{#if !uiStore.isMobile}
-					<button
-						class="collapse-sidebar-btn"
-						onclick={() => uiStore.closeSidebar()}
-						title="Hide sidebar{toggleShortcut ? ` (${toggleShortcut} hides both bars)` : ''}"
-						aria-label="Hide sidebar"
-					>
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-							<path d="M11 3L6 8L11 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-						</svg>
-					</button>
-				{/if}
+				<button
+					class="collapse-sidebar-btn"
+					onclick={() => uiStore.closeSidebar()}
+					title="Hide sidebar{toggleShortcut ? ` (${toggleShortcut} hides both bars)` : ''}"
+					aria-label="Hide sidebar"
+				>
+					<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+						<path d="M11 3L6 8L11 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+				</button>
 				<button
 					class="theme-btn"
 					onclick={themeStore.toggle}
@@ -891,18 +668,13 @@
 					{/if}
 				</button>
 			</div>
-			{#if uiStore.isMobile && authStore.user}
-				<div class="mobile-user-row">
-					<span class="mobile-user-name">{authStore.user.name}</span>
-					<button class="mobile-logout-btn" onclick={handleLogout}>Sign out</button>
-				</div>
-			{/if}
-			{#if versionLabel}
-				<span class="version-label">{versionLabel}</span>
+			{#if serverVersion.label}
+				<span class="version-label">{serverVersion.label}</span>
 			{/if}
 		</div>
 	</div>
 </aside>
+{/if}
 
 {#if wsSlug}
 	<CreateCollectionModal
@@ -1024,9 +796,9 @@
 <QuickCaptureSheet open={captureOpen && !supportView} onclose={() => captureOpen = false} wsSlug={undefined} wsPrefix="" />
 
 <style>
-	.sidebar:not(.mobile) .footer-row { gap: 2px; }
-	.sidebar:not(.mobile) .settings-btn { white-space: nowrap; padding: var(--space-2) 2px; font-size: .8rem; }
-	.sidebar:not(.mobile) .footer-row button, .sidebar:not(.mobile) .github-btn { width: 24px; min-width: 24px; padding: 4px; }
+	.sidebar .footer-row { gap: 2px; }
+	.sidebar .settings-btn { white-space: nowrap; padding: var(--space-2) 2px; font-size: .8rem; }
+	.sidebar .footer-row button, .sidebar .github-btn { width: 24px; min-width: 24px; padding: 4px; }
 
 	.sidebar {
 		width: var(--sidebar-width);
@@ -1040,51 +812,16 @@
 		transition: transform 0.25s ease, width 0.25s ease, min-width 0.25s ease;
 		transform: translateX(0);
 	}
+	/*
+		BUG-1651: the sidebar is a flex child of .app-shell, so the transform alone
+		would leave its width reserved in the row. Releasing width/min-width lets
+		.main-content fill the space.
+	*/
 	.sidebar.collapsed {
 		transform: translateX(calc(var(--sidebar-width) * -1));
 		pointer-events: none;
-	}
-	/*
-		BUG-1651: on desktop the sidebar is a flex child of .app-shell, so the
-		collapsed transform alone slides it off-screen but leaves its width
-		reserved in the flex row — .main-content can't expand into the gap.
-		Releasing width/min-width lets the row reflow so content fills the
-		space. Excluded on mobile, where the sidebar is position: fixed (out of
-		flow) and the width drives the slide-in drawer.
-	*/
-	.sidebar.collapsed:not(.mobile) {
 		width: 0;
 		min-width: 0;
-	}
-	.sidebar.mobile {
-		position: fixed;
-		z-index: 30;
-		left: 0;
-		top: var(--topbar-height);
-		height: calc(100vh - var(--topbar-height));
-		height: calc(100dvh - var(--topbar-height));
-		box-shadow: 4px 0 24px rgba(0, 0, 0, 0.3);
-	}
-	/*
-		The bottom nav is fixed to the viewport bottom above this drawer, and the
-		footer is pinned (only the collection list scrolls), so end the drawer at
-		the top of the nav or the nav covers the footer user row.
-	*/
-	:global(body.has-bottom-nav) .sidebar.mobile {
-		height: calc(100vh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
-		height: calc(100dvh - var(--topbar-height) - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px));
-	}
-	.sidebar.mobile.collapsed {
-		box-shadow: none;
-	}
-	.backdrop {
-		position: fixed;
-		top: var(--topbar-height);
-		left: 0;
-		right: 0;
-		bottom: 0;
-		background: rgba(0, 0, 0, 0.4);
-		z-index: 25;
 	}
 	.sidebar-inner {
 		display: flex;
@@ -1537,12 +1274,11 @@
 		than taste: this row holds five controls in 235px of usable width, and
 		it did not fit.
 
-		MEASURED, on the desktop sidebar (--sidebar-width: 260px, less the
+		MEASURED, on the sidebar (--sidebar-width: 260px, less the
 		24px of .sidebar-inner padding):
 
 		  before  .settings-btn box 75px, content 51px after its 12px padding;
-		          the label "⚙ Settings" needs 56.3px (measured on the mobile
-		          arm, where it fits on one line). 5.3px short, so the gear and
+		          the label "⚙ Settings" needs 56.3px. 5.3px short, so the gear and
 		          the word landed on separate lines and the row grew from
 		          33.9px to 51.7px.
 
@@ -1551,11 +1287,6 @@
 		space-2 -> space-1 returns 16px and the padding another 8px, giving a
 		75px content box against 56.3px of text — a 33% margin rather than the
 		5% a single change would have left.
-
-		Only the DESKTOP arm was ever broken. Below 768px the sidebar is 280px
-		AND the collapse button is gone, so the row carries four controls in
-		255px and the label had 135px to itself; it measured one line box
-		before this change and still does.
 	*/
 	.footer-row {
 		display: flex;
@@ -1671,30 +1402,6 @@
 		text-align: center;
 		border-radius: 8px;
 		pointer-events: none;
-	}
-	/* Mobile sign-out row */
-	.mobile-user-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: var(--space-2) var(--space-3);
-		margin-top: var(--space-2);
-		border-top: 1px solid var(--border);
-		font-size: 0.8em;
-		color: var(--text-muted);
-	}
-	.mobile-user-name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.mobile-logout-btn {
-		color: var(--text-muted);
-		font-size: 0.85em;
-		flex-shrink: 0;
-	}
-	.mobile-logout-btn:hover {
-		color: var(--text-secondary);
 	}
 	kbd {
 		background: var(--bg-primary);

@@ -17,17 +17,11 @@ import type { Page } from '@playwright/test';
  * BOXES the label occupies: Range.getClientRects() returns one rect per line,
  * so the count IS the question, and a wrap is the only thing that makes it two.
  *
- * BOTH SUPPORTED WIDTHS, because the arithmetic differs and only one was ever
- * broken. Desktop is 260px of sidebar and carries five controls; below the
- * 768px breakpoint it is 280px AND drops the collapse button, so the same row
- * has four controls and 60px more for the label. Measured before the fix: two
- * line boxes on desktop, one on mobile. A desktop-only test would pass on a
- * change that broke the mobile arm, and vice versa.
+ * One width: a phone has no sidebar (BUG-5292), and every wider window shows the
+ * same 260px one. Measured before the fix: two line boxes.
  */
 
 const DESKTOP = { width: 1280, height: 900 };
-// Below the --sidebar-width breakpoint (max-width: 768px).
-const MOBILE = { width: 700, height: 900 };
 
 /**
  * Counts the line boxes the Settings label occupies.
@@ -49,42 +43,22 @@ async function settingsLineBoxes(page: Page): Promise<number> {
 	});
 }
 
-async function openSidebarIfDrawer(page: Page, width: number) {
-	if (width > 768) return;
-	// On mobile the sidebar is a drawer and starts closed; its footer is
-	// off-screen until opened, and measuring it closed reports a geometry no
-	// user ever sees.
-	const toggle = page.locator('button[aria-label*="idebar" i]').first();
-	if (await toggle.count()) {
-		await toggle.click().catch(() => {});
-	}
-}
+test('sidebar footer: the Settings label stays on one line', async ({ page, fixture }) => {
+	await page.setViewportSize(DESKTOP);
+	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}`);
 
-for (const [name, viewport] of [
-	['desktop', DESKTOP],
-	['mobile', MOBILE]
-] as const) {
-	test(`sidebar footer: the Settings label stays on one line (${name})`, async ({
-		page,
-		fixture
-	}) => {
-		await page.setViewportSize(viewport);
-		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}`);
-		await openSidebarIfDrawer(page, viewport.width);
+	const row = page.locator('.sidebar-footer .footer-row');
+	await expect(row).toBeVisible();
 
-		const row = page.locator('.sidebar-footer .footer-row');
-		await expect(row).toBeVisible();
+	// PREMISE FIRST: the row must actually hold the control this bug is
+	// about. Without this the test passes trivially on a build where the
+	// GitHub link — the control whose 32px pushed the label over the edge
+	// (IDEA-2711) — was removed or never rendered.
+	await expect(row.locator('.settings-btn')).toBeVisible();
+	await expect(row.locator('.github-btn')).toBeVisible();
 
-		// PREMISE FIRST: the row must actually hold the control this bug is
-		// about. Without this the test passes trivially on a build where the
-		// GitHub link — the control whose 32px pushed the label over the edge
-		// (IDEA-2711) — was removed or never rendered.
-		await expect(row.locator('.settings-btn')).toBeVisible();
-		await expect(row.locator('.github-btn')).toBeVisible();
-
-		expect(await settingsLineBoxes(page)).toBe(1);
-	});
-}
+	expect(await settingsLineBoxes(page)).toBe(1);
+});
 
 /**
  * The row's own layout, pinned because the fix depends on it.
@@ -165,86 +139,57 @@ async function navFadePeakAlpha(page: Page): Promise<number> {
 	});
 }
 
-for (const [name, viewport] of [
-	['desktop 1280x800', { width: 1280, height: 800 }],
-	['phone 390x844', { width: 390, height: 844 }]
-] as const) {
-	test(`sidebar nav: a row cut by the scroll edge is not covered by an opaque fade (${name})`, async ({
-		page,
-		fixture,
-		request
-	}, testInfo) => {
-		// Each project runs its own viewport, so the two arms are not
-		// duplicated across desktop-chromium and mobile-chromium.
-		test.skip(
-			(viewport.width > 768) !== (testInfo.project.name === 'desktop-chromium'),
-			'viewport belongs to the other project'
-		);
-		const headers = { Authorization: `Bearer ${fixture.apiToken}`, 'Content-Type': 'application/json' };
-		const slug = `bug5064-${viewport.width}-${Date.now().toString(36)}`;
-		const ws = await request.post('/api/v1/workspaces', { headers, data: { name: slug, slug } });
-		expect(ws.ok(), await ws.text()).toBeTruthy();
-		const wsSlug = (await ws.json()).slug;
-		for (let i = 1; i <= 8; i++) {
-			const c = await request.post(`/api/v1/workspaces/${wsSlug}/collections`, {
-				headers,
-				data: { name: `Extra ${i}`, icon: '📁' }
-			});
-			expect(c.ok(), await c.text()).toBeTruthy();
-		}
-
-		await page.setViewportSize(viewport);
-		await page.goto(`/${fixture.adminUsername}/${wsSlug}`);
-		const nav = page.locator('.collection-nav');
-		await expect(nav.locator('.nav-item', { hasText: 'Extra 8' })).toHaveCount(1);
-		if (viewport.width <= 768) {
-			// The phone drawer has no toggle in the chrome; it opens on a left
-			// edge swipe. CDP injects a real touch sequence.
-			const cdp = await page.context().newCDPSession(page);
-			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 5, y: 600 }] });
-			for (const x of [20, 40, 70, 100]) {
-				await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 600 }] });
-			}
-			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-			await expect(page.locator('aside.sidebar')).not.toHaveClass(/collapsed/);
-		}
-		await expect(nav).toBeVisible();
-		// The drawer slides in; measure once it has settled.
-		await expect
-			.poll(async () => (await nav.boundingBox())?.x ?? -1, { timeout: 3000 })
-			.toBeGreaterThanOrEqual(0);
-
-		// Whether a row is cut depends on the row height, which follows the text
-		// size. Move the edge to the middle of the row nearest it.
-		const nudge = await nav.evaluate((n) => {
-			const edge = n.getBoundingClientRect().bottom;
-			const mids = [...n.querySelectorAll('.nav-item')].map((r) => {
-				const b = r.getBoundingClientRect();
-				return (b.top + b.bottom) / 2 - edge;
-			});
-			return Math.round(mids.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)));
+test('sidebar nav: a row cut by the scroll edge is not covered by an opaque fade', async ({ page, fixture, request }, testInfo) => {
+	test.skip(testInfo.project.name !== 'desktop-chromium', 'the same sidebar in both projects');
+	const viewport = { width: 1280, height: 800 };
+	const headers = { Authorization: `Bearer ${fixture.apiToken}`, 'Content-Type': 'application/json' };
+	const slug = `bug5064-${viewport.width}-${Date.now().toString(36)}`;
+	const ws = await request.post('/api/v1/workspaces', { headers, data: { name: slug, slug } });
+	expect(ws.ok(), await ws.text()).toBeTruthy();
+	const wsSlug = (await ws.json()).slug;
+	for (let i = 1; i <= 8; i++) {
+		const c = await request.post(`/api/v1/workspaces/${wsSlug}/collections`, {
+			headers,
+			data: { name: `Extra ${i}`, icon: '📁' }
 		});
-		await page.setViewportSize({ width: viewport.width, height: viewport.height + nudge });
+		expect(c.ok(), await c.text()).toBeTruthy();
+	}
 
-		const premise = await page.evaluate(() => {
-			const n = document.querySelector('.collection-nav') as HTMLElement;
-			const nb = n.getBoundingClientRect();
-			const cut = [...n.querySelectorAll('.nav-item')].find((r) => {
-				const b = r.getBoundingClientRect();
-				return b.top < nb.bottom && b.bottom > nb.bottom;
-			});
-			return {
-				overflowing: n.scrollHeight > n.clientHeight + 1,
-				scrollTop: n.scrollTop,
-				cutRow: !!cut
-			};
+	await page.setViewportSize(viewport);
+	await page.goto(`/${fixture.adminUsername}/${wsSlug}`);
+	const nav = page.locator('.collection-nav');
+	await expect(nav.locator('.nav-item', { hasText: 'Extra 8' })).toHaveCount(1);
+	await expect(nav).toBeVisible();
+	// Whether a row is cut depends on the row height, which follows the text
+	// size. Move the edge to the middle of the row nearest it.
+	const nudge = await nav.evaluate((n) => {
+		const edge = n.getBoundingClientRect().bottom;
+		const mids = [...n.querySelectorAll('.nav-item')].map((r) => {
+			const b = r.getBoundingClientRect();
+			return (b.top + b.bottom) / 2 - edge;
 		});
-		expect(premise).toEqual({ overflowing: true, scrollTop: 0, cutRow: true });
-
-		const peak = await navFadePeakAlpha(page);
-		// Still a fade: the edge signals more content (C116).
-		expect(peak).toBeGreaterThan(0);
-		// Not opaque: the cut row's label shows through it.
-		expect(peak).toBeLessThanOrEqual(0.8);
+		return Math.round(mids.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)));
 	});
-}
+	await page.setViewportSize({ width: viewport.width, height: viewport.height + nudge });
+
+	const premise = await page.evaluate(() => {
+		const n = document.querySelector('.collection-nav') as HTMLElement;
+		const nb = n.getBoundingClientRect();
+		const cut = [...n.querySelectorAll('.nav-item')].find((r) => {
+			const b = r.getBoundingClientRect();
+			return b.top < nb.bottom && b.bottom > nb.bottom;
+		});
+		return {
+			overflowing: n.scrollHeight > n.clientHeight + 1,
+			scrollTop: n.scrollTop,
+			cutRow: !!cut
+		};
+	});
+	expect(premise).toEqual({ overflowing: true, scrollTop: 0, cutRow: true });
+
+	const peak = await navFadePeakAlpha(page);
+	// Still a fade: the edge signals more content (C116).
+	expect(peak).toBeGreaterThan(0);
+	// Not opaque: the cut row's label shows through it.
+	expect(peak).toBeLessThanOrEqual(0.8);
+});

@@ -15,10 +15,11 @@ import {
 } from './lib/attachment-viewer';
 
 /**
- * THE SEVEN GLOBAL KEY / GESTURE OWNERS, DEFERRING TO A FRONTMOST VIEWER
+ * THE GLOBAL KEY / GESTURE OWNERS, DEFERRING TO A FRONTMOST VIEWER
  * (TASK-2430, proven in a browser by TASK-2436).
  *
- * TASK-2430 routed seven global owners through `isBlockedByModal()`. Its own
+ * TASK-2430 routed the global owners through `isBlockedByModal()`. There is no
+ * owner 6: it was the sidebar's edge swipe, which is gone (BUG-5292). Its own
  * tests mount each component in jsdom and drive its handler directly, which
  * proves the GUARD is called — but not that the owner is actually the thing
  * that would have acted on a real page, nor that the app is genuinely inert
@@ -637,101 +638,6 @@ test.describe('attachment viewer — global key & gesture owners (TASK-2436)', (
 		await expect(barTab, 'the tab bar is a LOWER layer and must be untouched').toHaveCount(1);
 		await expect(barTab).toHaveClass(/active/);
 		expect(page.url()).toBe(url);
-	});
-
-	test('owner 6 — the sidebar edge swipe: opens with no viewer, declines under one, and a STRADDLING gesture is abandoned', async ({
-		page,
-		fixture,
-		request
-	}) => {
-		// The gesture owners are the ones a keyboard-only suite cannot reach at
-		// all, and the STRADDLE — a swipe that begins before the viewer opens and
-		// continues after — is the case the start gate alone does not cover:
-		// touch events keep going to their original target.
-		//
-		// Touch events are synthesised rather than driven through
-		// `page.touchscreen` because the straddle needs the viewer to open
-		// BETWEEN two moves of one gesture, which the high-level API cannot
-		// express.
-		await page.setViewportSize(MOBILE);
-		await browserLogin(page);
-		const doc = await seedDoc(fixture, request, 'Owner swipe');
-		await uploadAttachment(fixture, request, doc.id, 'swipe.png');
-		await page.goto(itemUrl(fixture, doc.slug));
-		await expect(page.locator(TILE).first()).toBeVisible();
-
-		const installTouch = () =>
-			page.evaluate(() => {
-				(window as any).__touch = (x: number, type: string) => {
-					const t = new Touch({ identifier: 1, target: document.body, clientX: x, clientY: 400 });
-					window.dispatchEvent(
-						new TouchEvent(type, {
-							touches: type === 'touchend' ? [] : [t],
-							targetTouches: [t],
-							changedTouches: [t],
-							bubbles: true,
-							cancelable: true
-						})
-					);
-				};
-			});
-		await installTouch();
-		const swipeOpen = async () => {
-			await page.evaluate(() => {
-				const t = (window as any).__touch;
-				t(5, 'touchstart');
-				t(90, 'touchmove');
-				t(150, 'touchmove');
-				t(150, 'touchend');
-			});
-			await page.waitForTimeout(250);
-		};
-		const sidebarOpen = () =>
-			page.evaluate(() => !document.querySelector('aside.sidebar')?.classList.contains('collapsed'));
-
-		// BASELINE: the edge swipe opens the drawer.
-		expect(await sidebarOpen()).toBe(false);
-		await swipeOpen();
-		expect(await sidebarOpen(), 'baseline: an edge swipe opens the sidebar').toBe(true);
-
-		// Close it again so the next two cases start from the same place.
-		await page.evaluate(() => {
-			document.querySelector<HTMLElement>('.sidebar-backdrop, .mobile-backdrop')?.click();
-		});
-		await page.reload();
-		await expect(page.locator(TILE).first()).toBeVisible();
-		await installTouch();
-		expect(await sidebarOpen()).toBe(false);
-
-		// WITH A VIEWER: the start gate declines.
-		await openViewer(page);
-		await swipeOpen();
-		expect(await sidebarOpen(), 'the edge swipe must not open the sidebar under a viewer').toBe(
-			false
-		);
-		await page.keyboard.press('Escape');
-		await expect(page.locator(VIEWER)).toHaveCount(0);
-
-		// STRADDLE: the gesture BEGINS with no viewer and ends with one.
-		await page.evaluate(() => {
-			const t = (window as any).__touch;
-			t(5, 'touchstart');
-			// SHORT of the open threshold, so the gesture is genuinely still in
-			// flight when the viewer appears — a longer first move would have
-			// opened the sidebar before there was anything to straddle.
-			t(20, 'touchmove');
-		});
-		await openViewer(page);
-		await page.evaluate(() => {
-			const t = (window as any).__touch;
-			t(150, 'touchmove');
-			t(150, 'touchend');
-		});
-		await page.waitForTimeout(250);
-		expect(
-			await sidebarOpen(),
-			'a swipe that straddles the viewer opening must be abandoned, not completed'
-		).toBe(false);
 	});
 
 	test('owner 7 — the co-mounted item graph stops zooming under the viewer, and zooms again after', async ({

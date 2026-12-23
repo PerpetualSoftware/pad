@@ -5,9 +5,6 @@ import { page } from '$app/state';
 import Sidebar from './Sidebar.svelte';
 
 vi.mock('$app/state', async () => import('../../../test/mocks/app-state-reactive.svelte'));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
-	viewport: { isMobile: true }, MOBILE_MEDIA_QUERY: '(max-width: 768px)',
-}));
 vi.mock('$lib/stores/auth.svelte', async (original) => {
 	const { authStore } = await original<typeof import('$lib/stores/auth.svelte')>();
 	return { authStore: { ...authStore, authenticated: true } };
@@ -28,13 +25,13 @@ vi.mock('$lib/api/client', () => ({
 
 afterEach(cleanup);
 
-it('marks only the current sidebar link, including both kinds of collection and mobile Chat', async () => {
+it('marks only the current sidebar link, including both kinds of collection and Chat', async () => {
 	const { container } = render(Sidebar);
 	const paths = ['', '/insights', '/graph', '/roles', '/activity', '/starred', '/tags', '/tasks', '/guides', '/library']
 		.map(suffix => '/u/ws' + suffix);
 	paths.push('/messages');
 	await tick();
-	const links = [...container.querySelectorAll('a.nav-item')];
+	const links = [...container.querySelectorAll('.collection-nav a.nav-item, nav[aria-label="You"] a[href="/messages"]')];
 	expect(links.map(a => a.getAttribute('href')).sort()).toEqual(paths.sort());
 	for (const path of paths) {
 		page.url = new URL(path, 'http://localhost');

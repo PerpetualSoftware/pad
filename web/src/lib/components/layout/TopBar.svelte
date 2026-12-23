@@ -797,28 +797,12 @@
 		buttons for a single WorkspaceSwitcher trigger that opens a full-
 		width BottomSheet (see TASK-637). Reorder is available on desktop.
 
-		As of IDEA-1121 / TASK-1122 the mobile TopBar is the SOLE mobile
-		header — it renders regardless of sidebar state (see +layout.svelte).
-		The previous slim in-content `.mobile-header` (hamburger + switcher)
-		was deleted; the hamburger lives here in the .topbar-left slot,
-		replacing the PadLogo on mobile so the chrome stays a single coherent
-		bar across both sidebar-open and sidebar-closed states.
+		Only pages with neither the workspace bar nor the You bar show it (see
+		+layout.svelte), such as email verification and a page that does not exist.
 	-->
 	<header class="topbar topbar-mobile">
 		<div class="topbar-left">
-			<button
-				class="mobile-hamburger"
-				onclick={() => uiStore.toggleSidebar()}
-				aria-label={uiStore.sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-				aria-expanded={uiStore.sidebarOpen}
-				title={uiStore.sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-			>
-				<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-					<rect y="3" width="20" height="2" rx="1" fill="currentColor"/>
-					<rect y="9" width="20" height="2" rx="1" fill="currentColor"/>
-					<rect y="15" width="20" height="2" rx="1" fill="currentColor"/>
-				</svg>
-			</button>
+			<a href="/" class="mobile-logo" aria-label="Pad Home"><img src="/pad-mark.svg" width="22" height="22" alt="" /></a>
 		</div>
 		<div class="mobile-switcher-slot">
 			<!--
@@ -833,15 +817,10 @@
 			the sidebar's search button + ⌘K hotkey; mobile had no search
 			affordance until this button. Opens the global CommandPalette
 			mounted in +layout.svelte via uiStore.openSearch().
-
-			Also calls uiStore.onNavigate() — which closes the sidebar on
-			mobile (ui.svelte.ts:87) — so picking a search result doesn't
-			leave the sidebar overlay covering the destination page. Mirrors
-			the desktop sidebar's search button (Sidebar.svelte:522; IDEA-1121).
 		-->
 		<button
 			class="mobile-search-btn"
-			onclick={() => { uiStore.openSearch(); uiStore.onNavigate(); }}
+			onclick={() => uiStore.openSearch()}
 			aria-label="Search"
 			title="Search"
 		>
@@ -900,7 +879,7 @@
 		position: static;
 	}
 
-	/* Mobile: fixed at top, full viewport width, above sidebar + backdrop */
+	/* Mobile: fixed at top, full viewport width */
 	.topbar-mobile {
 		position: fixed;
 		top: 0;
@@ -1307,34 +1286,13 @@
 		background: var(--bg-hover);
 	}
 
-	/*
-		Mobile-only hamburger (IDEA-1121 / TASK-1122). Replaces the desktop
-		PadLogo in the .topbar-left slot on mobile because the hamburger is
-		the universal mobile-app primary affordance and space is tight. Calls
-		uiStore.toggleSidebar() — works in both directions (open when
-		closed, close when open) so a user who opens the sidebar can dismiss
-		it from the same button without hunting for an X. Slightly larger
-		than the icon buttons on the right (32×32 vs 28×28) because it's the
-		primary nav target — easier to thumb-tap and matches typical mobile
-		hamburger sizing. Color tokens mirror the right-cluster icon buttons.
-	*/
-	.mobile-hamburger {
+	/* The mark alone, as in MobileYouBar: the bar's left padding has no room for the wordmark. */
+	.mobile-logo {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-		cursor: pointer;
-		padding: 0;
-		background: none;
-		border: none;
-		transition: color 0.15s, background 0.15s;
-	}
-	.mobile-hamburger:hover {
-		color: var(--text-primary);
-		background: var(--bg-hover);
+		height: 44px;
 	}
 
 	/* Anchored-mode wrapper for the user Menu — the primitive's panel is

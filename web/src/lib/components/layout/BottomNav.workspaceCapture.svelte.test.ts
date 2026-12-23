@@ -95,7 +95,6 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 		searchOpen: false,
 		closeSearch: vi.fn(),
 		openSearch: vi.fn(),
-		onNavigate: vi.fn(),
 	},
 }));
 vi.mock('$lib/stores/chatSurface.svelte', async () => ({

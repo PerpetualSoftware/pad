@@ -26,8 +26,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 		keyboardVisible: false,
 		searchOpen: false,
 		closeSearch: vi.fn(),
-		openSearch: vi.fn(),
-		onNavigate: vi.fn()
+		openSearch: vi.fn()
 	}
 }));
 vi.mock('$lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));

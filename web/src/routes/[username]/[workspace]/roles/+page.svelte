@@ -4,12 +4,11 @@
 	import { roleIcon } from '$lib/utils/roleIcon';
 	import { page } from '$app/state';
 	import { titleStore } from '$lib/stores/title.svelte';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { api, isPlanLimitError } from '$lib/api/client';
 	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
 	import { workspaceStore } from '$lib/stores/workspace.svelte';
 	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
 	import { toastStore } from '$lib/stores/toast.svelte';
 	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
 	import { titleLimitError } from '$lib/items/titleLimit';
@@ -664,10 +663,6 @@
 		if (wsSlug) void loadData();
 	});
 	onDestroy(stopIdentityWatch);
-
-	onMount(() => {
-		uiStore.onNavigate();
-	});
 
 	// LOADS ON THE WORKSPACE, not on mount (BUG-3701). A param-only navigation
 	// (/A/roles -> /B/roles, which the workspace switcher makes through the

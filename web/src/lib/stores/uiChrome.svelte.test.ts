@@ -58,12 +58,13 @@ describe('uiStore.toggleChrome', () => {
 		expect(localStorage.getItem('pad-topbar')).toBe('open');
 	});
 
-	it('on mobile only the sidebar moves: there is no workspace bar to show', () => {
+	it('on a phone nothing moves: neither bar is there', () => {
 		vp.mobile = true;
-		uiStore.toggleChrome();
-		expect(bars()).toEqual({ sidebar: false, topbar: true });
-		uiStore.toggleChrome();
-		expect(bars()).toEqual({ sidebar: true, topbar: true });
+		for (const open of [true, false]) {
+			if (!open) uiStore.closeSidebar();
+			uiStore.toggleChrome();
+			expect(bars()).toEqual({ sidebar: open, topbar: true });
+		}
 	});
 });
 

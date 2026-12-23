@@ -86,10 +86,7 @@
 		afterChat(() => {
 			const next = !uiStore.searchOpen;
 			closeAllSurfaces();
-			if (next) {
-				uiStore.openSearch();
-				uiStore.onNavigate();
-			}
+			if (next) uiStore.openSearch();
 		});
 	}
 	function toggleCapture() {
