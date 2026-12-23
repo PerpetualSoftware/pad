@@ -100,6 +100,11 @@
 		background: var(--bg-primary);
 	}
 
+	/* Standalone, it starts at the top of the screen, under the clock in the phone app. */
+	.messages-main.standalone:not(.thread) {
+		padding-top: calc(var(--space-8) + var(--safe-top));
+	}
+
 	/* Under the shell the page scrolls inside the shell's own main. */
 	.messages-main:not(.standalone) {
 		min-height: 100%;
@@ -116,7 +121,7 @@
 
 	/* A standalone phone thread is edge to edge: its header, scroller and composer pad themselves. */
 	.messages-main.thread.standalone {
-		padding: 0 0 env(safe-area-inset-bottom);
+		padding: var(--safe-top) 0 env(safe-area-inset-bottom);
 	}
 
 	/* The bar below (GlobalBottomBar) reserves space in the root main-content
@@ -131,6 +136,9 @@
 	@media (max-width: 640px) {
 		.messages-main {
 			padding: var(--space-6) var(--space-4);
+		}
+		.messages-main.standalone:not(.thread) {
+			padding-top: calc(var(--space-6) + var(--safe-top));
 		}
 	}
 </style>

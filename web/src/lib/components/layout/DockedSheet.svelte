@@ -346,7 +346,7 @@
 	}
 	/* Phone Chat: the full height above the bar, never under the top safe area. */
 	.ds-panel.ds-fill {
-		height: calc(100dvh - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px) - env(safe-area-inset-top, 0px));
+		height: calc(100dvh - var(--bottom-nav-height) - env(safe-area-inset-bottom, 0px) - var(--safe-top));
 		max-height: none;
 	}
 	.ds-grip {

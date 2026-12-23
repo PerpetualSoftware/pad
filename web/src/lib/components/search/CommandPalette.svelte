@@ -2427,7 +2427,7 @@
 			border: none;
 			border-radius: 0;
 			box-shadow: none;
-			padding-top: env(safe-area-inset-top, 0px);
+			padding-top: var(--safe-top);
 		}
 		.search-row {
 			gap: var(--space-2);

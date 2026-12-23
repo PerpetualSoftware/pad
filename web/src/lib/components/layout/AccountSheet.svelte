@@ -14,6 +14,7 @@
 	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
 	import ChatLink from '$lib/components/chat/ChatLink.svelte';
 	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
+	import { padApp } from '$lib/stores/padApp.svelte';
 	import { tick } from 'svelte';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();
@@ -48,6 +49,12 @@
 		await tick();
 	}
 
+	// The app's own sheets, opened once this one is gone.
+	async function openInApp(sheet: 'accounts' | 'share' | 'settings') {
+		await closeSheet();
+		padApp.open(sheet);
+	}
+
 	async function openNotifications() {
 		await closeSheet();
 		notificationsOpen = true;
@@ -75,6 +82,8 @@
 				<span class="profile-meta">
 					<span class="profile-name">{userName}</span>
 					<span class="profile-email">{userEmail}</span>
+					<!-- The app's own bar used to say which server this is. -->
+					{#if padApp.available}<span class="profile-email">{window.location.host}</span>{/if}
 				</span>
 			</div>
 
@@ -84,6 +93,22 @@
 					{#snippet lead()}<span class="row-icon" aria-hidden="true">💬</span>{/snippet}
 					{#snippet trail()}<span class="row-chev" aria-hidden="true">›</span>{/snippet}
 				</ChatLink>
+
+				<!-- What the phone app's own bar led to, when the page's bar is the only one. -->
+				{#if padApp.available}
+					<button class="row" type="button" onclick={() => openInApp('accounts')}>
+						<span class="row-icon" aria-hidden="true">👥</span>
+						<span class="row-label">Switch account or server</span><span class="row-chev" aria-hidden="true">›</span>
+					</button>
+					<button class="row" type="button" onclick={() => openInApp('share')}>
+						<span class="row-icon" aria-hidden="true">🔗</span>
+						<span class="row-label">Share this page</span><span class="row-chev" aria-hidden="true">›</span>
+					</button>
+					<button class="row" type="button" onclick={() => openInApp('settings')}>
+						<span class="row-icon" aria-hidden="true">📱</span>
+						<span class="row-label">App settings</span><span class="row-chev" aria-hidden="true">›</span>
+					</button>
+				{/if}
 
 				<!-- Theme toggle -->
 				<button class="row" type="button" onclick={themeStore.toggle}>

@@ -3762,6 +3762,12 @@
 		flex-direction: column;
 		align-items: stretch;
 		justify-content: flex-end;
+		/* Clear of the phone's status bar; the backdrop still runs under it. */
+		box-sizing: border-box;
+		padding-top: var(--safe-top);
+	}
+	.lightbox-sheet .lightbox-close {
+		top: calc(var(--space-3) + var(--safe-top));
 	}
 
 	/* The stage fills the space ABOVE the dock and yields its width to the phone.

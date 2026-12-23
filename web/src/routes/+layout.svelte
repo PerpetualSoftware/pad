@@ -610,7 +610,7 @@
 	.skip-link {
 		position: fixed;
 		z-index: 100;
-		top: calc(env(safe-area-inset-top, 0px) + var(--space-3));
+		top: calc(var(--safe-top) + var(--space-3));
 		left: var(--space-3);
 		padding: var(--space-2) var(--space-4);
 		background: var(--bg-raised);
@@ -664,7 +664,7 @@
 			detail bar handles its own offset via body.has-context-bar in app.css.
 		*/
 		:global(body.has-mobile-topbar) .app-layout {
-			padding-top: var(--topbar-height);
+			padding-top: calc(var(--topbar-height) + var(--safe-top));
 		}
 	}
 	/*

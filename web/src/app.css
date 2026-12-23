@@ -67,6 +67,9 @@
 	--status-completed: #4a9eff;
 
 	--topbar-height: 44px;
+	/* The room the phone's status bar takes over the page. Use this, not env(): the
+	   Android app sets it, since its web view can report no inset of its own. */
+	--safe-top: env(safe-area-inset-top, 0px);
 	--bottom-nav-height: 56px;
 	--context-bar-height: 44px;
 	--sidebar-width: 260px;
@@ -1211,7 +1214,7 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 		pattern as the bottom-nav reflow above; safe-area inset clears the notch.
 	*/
 	body.has-context-bar .main-content {
-		padding-top: calc(var(--context-bar-height) + env(safe-area-inset-top, 0px));
+		padding-top: calc(var(--context-bar-height) + var(--safe-top));
 	}
 }
 
