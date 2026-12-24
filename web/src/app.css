@@ -202,6 +202,17 @@ html, body {
 	-webkit-font-smoothing: antialiased;
 }
 
+/* The You pages scroll the document under a sticky phone bar. A sticky element stays
+   within its parent, here the body, so the body has to be as tall as the page: at 100%
+   the bar left after one screen. A place scrolled to stops below the bar. */
+html:has(.you-topbar) {
+	scroll-padding-top: calc(var(--topbar-height) + var(--safe-top));
+}
+body:has(.you-topbar) {
+	height: auto;
+	min-height: 100%;
+}
+
 a:where(:not(.claude-button)) {
 	color: var(--accent-blue);
 	text-decoration: none;
