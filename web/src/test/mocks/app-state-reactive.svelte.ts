@@ -15,5 +15,5 @@ export const page = $state({
 	shallow: null as Shallow,
 });
 
-export const navigating = { from: null, to: null, type: null, complete: null };
+export const navigating = $state({ from: null, to: null, type: null as string | null, complete: null });
 export const updated = { current: false, check: async () => false };

@@ -23,8 +23,11 @@
 		type Gave
 	} from '#lib/components/needs/notMineActions.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { createBackPlace, pageScroller } from '#lib/scroll/backPlace.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
 	import type { NeedsRow, NeedsSort, NeedsView } from '#lib/types/index.ts';
 	import { arrange, groupFromOwn, groupPage, keyOf, replaceGroup, type NeedsGroup } from './needsGroups';
+	import { readNeedsPlace, type NeedsPlace } from './needsPlace';
 
 	// "Needs you" (TASK-3923, IDEA-3906 unit A6): what is waiting on this person
 	// across every workspace, oldest first by default. Dismiss and Defer hide a
@@ -66,6 +69,38 @@
 	// row's sheet), the key plus MORE for its ⋯ menu. Opening another closes it.
 	let openMenu = $state('');
 	const MORE = '#more';
+
+	// Back returns to the sort, the view, the groups opened with Show more and the
+	// scroll offset the page was left with.
+	const scroll = createScrollRestoration({ ready: () => !loading && !loadError, scrollTarget: pageScroller });
+	// The place Back returned to, until the load for it lands. Plain: no effect reads it.
+	let returning: NeedsPlace | null = null;
+	function dropPlace() {
+		returning = null;
+		scroll.snapshot.restore(0);
+	}
+	const place = createBackPlace<NeedsPlace>({
+		id: 'needs-place',
+		capture: () =>
+			returning ?? {
+				sort,
+				view,
+				opened: groups.filter((g) => g.ownRequest > 0 || showing[g.slug]).map((g) => g.slug),
+				top: scroll.snapshot.capture()
+			},
+		read: readNeedsPlace,
+		restore: (to) => {
+			returning = to;
+			sort = to.sort;
+			view = to.view;
+			scroll.snapshot.restore(to.top);
+		},
+		forget: () => {
+			dropPlace();
+			sort = 'age';
+			view = 'active';
+		}
+	});
 
 	// Every list request takes a ticket; only the newest ticket may write state,
 	// so a slow response for an old sort or view cannot overwrite a newer one.
@@ -125,13 +160,15 @@
 	// A quiet load asks again for each group that loaded its own rows, or is
 	// about to, and applies the answers together with page 1, so no group
 	// collapses. A visible load starts over: page 1 only, in the server's order.
+	// The first load after a Back also asks for the groups that were open then.
 	async function load(s: NeedsSort, v: NeedsView, quiet = false) {
 		const mine = ++ticket;
 		const startedAt = actionsDone;
 		const request = ++requests;
 		// A quiet load that supersedes a visible one stands in for it.
 		const fresh = !quiet || loading;
-		const own = fresh ? [] : groups.filter((g) => g.ownRequest > 0 || showing[g.slug]);
+		const reopen = fresh ? (returning?.opened ?? []) : [];
+		const own = fresh ? reopen.map((slug) => ({ slug, name: slug })) : groups.filter((g) => g.ownRequest > 0 || showing[g.slug]);
 		let stale = false;
 		if (fresh) showing = {};
 		if (quiet) {
@@ -145,7 +182,11 @@
 		try {
 			const [res, ...ownRes] = await Promise.all([
 				api.needs.list({ sort: s, view: v }),
-				...own.map((g) => api.needs.list(groupParams(s, v, g.slug)))
+				...own.map((g) => {
+					const rows = api.needs.list(groupParams(s, v, g.slug));
+					// A group that cannot be reopened keeps its rows from page 1.
+					return fresh ? rows.catch(() => null) : rows;
+				})
 			]);
 			if (mine !== ticket) return;
 			stale = startedAt < actionsDone;
@@ -156,7 +197,11 @@
 				next = r.groups;
 				sum += r.delta;
 			};
-			own.forEach((g, i) => put(groupFromOwn(g.slug, g.name, ownRes[i], trusted(ownRes[i].rows ?? [], v, startedAt), request)));
+			own.forEach((g, i) => {
+				const answer = ownRes[i];
+				if (answer) put(groupFromOwn(g.slug, g.name, answer, trusted(answer.rows ?? [], v, startedAt), request));
+			});
+			returning = null;
 			// A group that loaded its own rows after this load started holds newer ones.
 			if (!fresh) groups.filter((g) => g.ownRequest > request).forEach(put);
 			// This answer is newer than a Show more that started before it, so it
@@ -271,9 +316,11 @@
 	}
 
 	// A home_changed hint refetches quietly. It is skipped while a Show more is in
-	// flight; the next hint, action, sort or view change reloads.
+	// flight; the next hint, action, sort or view change reloads. Before the first
+	// load there is nothing to refetch.
 	onMount(() =>
 		homeLive.register(() => {
+			if (!place.arrived) return;
 			if (Object.keys(showing).length > 0) return;
 			void load(sort, view, true);
 		})
@@ -289,9 +336,12 @@
 
 	// The one effect: refetch whenever the sort or the view changes.
 	$effect(() => {
+		if (!place.arrived) return;
 		const s = sort;
 		const v = view;
 		untrack(() => {
+			// Another sort or view than the one returned to starts at its own place.
+			if (returning?.sort !== s || returning.view !== v) dropPlace();
 			void load(s, v);
 		});
 	});
@@ -445,6 +495,7 @@
 <div class="console-column" bind:this={column} tabindex="-1" inert={paneOverlay.mobileOverlayActive}
 	onclick={(e) => paneHost?.dismissOnBackgroundClick(e)}>
 <div class="console-content">
+{#if place.arrived}
 <PageHeader
 	title={view === 'hidden' ? 'Hidden' : 'Needs you'}
 	count={loading ? undefined : total}
@@ -532,6 +583,7 @@
 			{/if}
 		</section>
 	{/each}
+{/if}
 {/if}
 </div>
 </div>
