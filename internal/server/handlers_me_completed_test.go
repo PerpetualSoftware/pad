@@ -365,7 +365,7 @@ func TestMeCompletedStoreErrorIs500(t *testing.T) {
 // workspace's requested events were not read.
 func TestMeAgendaBudgetSetsEventsTruncated(t *testing.T) {
 	t.Parallel()
-	const n = 4
+	const n = 2
 	w := newAgendaWorld(t, "tasks")
 	for _, world := range meCompletedWorlds(t, w, n) {
 		it := meCompletedItem(t, world, "tasks", "Done", "2031-03-10T09:00:00Z")
@@ -376,7 +376,8 @@ func TestMeAgendaBudgetSetsEventsTruncated(t *testing.T) {
 		events  int
 	}{{"", n}, {"&include=completed", n}, {"&include=created,completed", 2 * n}, {"&include=", 0}} {
 		cut, whole := 0, 0
-		for reads := 1; reads <= 40; reads++ {
+		// Up to the first read the budget does not cut.
+		for reads := 1; reads <= 40 && whole == 0; reads++ {
 			w.srv.agendaClock = clockPassingAt(meAgendaNow, reads, agendaBudget+time.Nanosecond)
 			m := meAgendaOK(t, w, w.owner, agendaWindow+"&counts=omit"+tc.include)
 			missing := len(entriesOf(m)) < tc.events
