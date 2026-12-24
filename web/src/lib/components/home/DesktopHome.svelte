@@ -98,7 +98,6 @@
 	// A cut week read may be missing any of today, so its numbers are left out rather than shown short.
 	// These flags, never window_complete: one broken schedule keeps that false for good.
 	const cut = $derived(homeOverview.agenda?.truncated === true);
-	const priorityCut = $derived(cut || homeOverview.agenda?.priority_list_complete === false);
 	// The time limit or a scan cap ends every work list at once. A broken schedule clears only
 	// priority_list_complete, and no retry mends it, so it does not ask for one.
 	const todayCut = $derived(cut || (homeOverview.agenda?.priority_list_complete === false && homeOverview.agenda.waiting_on_complete === false));
@@ -222,7 +221,7 @@
 <div class="home" inert={paneOverlay.mobileOverlayActive} onclick={(e) => paneHost?.dismissOnBackgroundClick(e)}>
 	<header class="greeting">
 		<h1>{greeting}</h1>
-		<div class="summary"><p><span class="summary-date">{`${date} · `}</span><strong>{homeOverview.needs?.total ?? '…'}</strong> need you{#if !cut}{' · '}<strong>{homeOverview.agenda ? owed : '…'}</strong> owed today{/if}{#if !priorityCut}{' · '}<strong>{homeOverview.agenda ? pastDeadline : '…'}</strong> past deadline{/if}</p><a href="/agenda">Open the full agenda →</a></div>
+		<div class="summary"><p><span class="summary-date">{`${date} · `}</span><strong>{homeOverview.needs?.total ?? '…'}</strong> need you{#if !cut}{' · '}<strong>{homeOverview.agenda ? owed : '…'}</strong> owed today{/if}{#if !todayCut}{' · '}<strong>{homeOverview.agenda ? pastDeadline : '…'}</strong> past deadline{/if}</p><a href="/agenda">Open the full agenda →</a></div>
 	</header>
 	{#if homeOverview.error}<p role="alert">{homeOverview.error} <button onclick={() => homeOverview.load('/', true)}>Retry</button></p>{/if}
 	{#if actionError}<p role="alert">{actionError}</p>{/if}

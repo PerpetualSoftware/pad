@@ -194,10 +194,10 @@ it('leaves out only the past-deadline number when the work list was cut (BUG-531
 	expect(today.getByText('Some of today could not be loaded.', { exact: false })).toBeInTheDocument();
 });
 
-it('does not ask for a retry over one broken schedule, which no retry mends (BUG-5314)', async () => {
+it('keeps the numbers, with no retry, over one broken schedule, which no retry mends (BUG-5314)', async () => {
 	const today = await renderCompleted([], weekEntries, { window_complete: false, priority_list_complete: false, waiting_on_complete: true, unavailable: [{ item_ref: 'TASK-9', code: 'internal' }] });
 	expect(today.queryByText('Some of today could not be loaded.', { exact: false })).not.toBeInTheDocument();
-	expect(summary()).toBe('0 need you · 1 owed today');
+	expect(summary()).toBe('0 need you · 1 owed today · 1 past deadline');
 });
 
 it('shows an ellipsis, not a zero, before the week has loaded (BUG-5314)', async () => {
