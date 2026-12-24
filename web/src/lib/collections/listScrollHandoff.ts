@@ -1,12 +1,16 @@
 // Keeps the collection list's reading position across the split pane opening
 // and closing (BUG-3165).
 //
-// The list's scroll container CHANGES with the pane: with no pane the page
-// scrolls in the layout's `.main-content`; with `?item=` open,
+// The list's scroll container CHANGES with the split: with no pane the page
+// scrolls in the layout's `.main-content`; with an item open beside the list,
 // `.collection-page.pane-open` clips to the viewport and the list scrolls in its
 // own `.list-column`. Nothing carried the position across that switch, so
 // opening an item from a scrolled list dropped the list to its top (the clicked
 // row off screen) and closing it jumped the list again.
+//
+// On a phone the item covers the list and the list keeps scrolling in
+// `.main-content`, so opening and closing hand nothing over (BUG-5316,
+// BUG-5317). Crossing the phone breakpoint with an item open does.
 //
 // Table view is the exception (BUG-3164): the table's own `.table-scroll` is
 // the scroller with or without the pane, so the container does not change. The
@@ -29,6 +33,21 @@ export interface ListAnchor {
 	clientTop: number;
 }
 
+/** A position on its way from one layout to the other. */
+export interface ListHandoff {
+	anchor: ListAnchor;
+	/** The layout it is for: the list beside the open item, or on its own. */
+	split: boolean;
+	/** The pane opened or closed, rather than the width changing. */
+	navigated: boolean;
+}
+
+export interface RowWatch {
+	/** Where the row was when the list last stood still; null while it is out of sight. */
+	settled: () => ListAnchor | null;
+	stop: () => void;
+}
+
 function rows(scroller: HTMLElement): HTMLElement[] {
 	return Array.from(scroller.querySelectorAll<HTMLElement>('[data-item-key]'));
 }
@@ -38,6 +57,16 @@ function findRow(scroller: HTMLElement, keyOrSlug: string): HTMLElement | null {
 		if (row.dataset.itemKey === keyOrSlug || row.dataset.itemSlug === keyOrSlug) return row;
 	}
 	return null;
+}
+
+/** The anchor for one row, or null when none of it is inside the scroller's visible band. */
+export function captureRowAnchor(scroller: HTMLElement, keyOrSlug: string): ListAnchor | null {
+	const band = scroller.getBoundingClientRect();
+	const row = findRow(scroller, keyOrSlug);
+	if (!row) return null;
+	const r = row.getBoundingClientRect();
+	if (!(r.height > 0 && r.bottom > band.top && r.top < band.bottom)) return null;
+	return { key: row.dataset.itemKey!, clientTop: r.top };
 }
 
 /**
@@ -52,15 +81,8 @@ export function captureListAnchor(
 ): ListAnchor | null {
 	const band = scroller.getBoundingClientRect();
 	if (band.height <= 0) return null;
-	if (preferred) {
-		const row = findRow(scroller, preferred);
-		if (row) {
-			const r = row.getBoundingClientRect();
-			if (r.height > 0 && r.bottom > band.top && r.top < band.bottom) {
-				return { key: row.dataset.itemKey!, clientTop: r.top };
-			}
-		}
-	}
+	const own = preferred ? captureRowAnchor(scroller, preferred) : null;
+	if (own) return own;
 	for (const row of rows(scroller)) {
 		const r = row.getBoundingClientRect();
 		if (r.height > 0 && r.bottom > band.top + 1) {
@@ -68,6 +90,49 @@ export function captureListAnchor(
 		}
 	}
 	return null;
+}
+
+/**
+ * Remember where one row is. It is read a moment after the last scroll, so a
+ * scroll that a width change itself causes comes too late to replace the place
+ * the row had before.
+ */
+export function watchRowAnchor(getScroller: () => HTMLElement | null, keyOrSlug: string): RowWatch {
+	let anchor: ListAnchor | null = null;
+	let timer: ReturnType<typeof setTimeout>;
+	const settle = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			const scroller = getScroller();
+			anchor = scroller && captureRowAnchor(scroller, keyOrSlug);
+		}, 150);
+	};
+	settle();
+	// Captured on the document: the table's scroller can mount later.
+	document.addEventListener('scroll', settle, { capture: true, passive: true });
+	return {
+		settled: () => anchor,
+		stop: () => {
+			clearTimeout(timer);
+			document.removeEventListener('scroll', settle, { capture: true });
+		},
+	};
+}
+
+/**
+ * `anchor`, moved as little as needed for its whole row to fit inside
+ * `scroller`'s padding (on a phone the bars cover the padding). The top wins
+ * when the row is taller than that.
+ */
+export function anchorInView(scroller: HTMLElement, anchor: ListAnchor): ListAnchor {
+	const row = findRow(scroller, anchor.key);
+	if (!row) return anchor;
+	const band = scroller.getBoundingClientRect();
+	const style = getComputedStyle(scroller);
+	const top = band.top + (parseFloat(style.paddingTop) || 0);
+	const bottom = band.bottom - (parseFloat(style.paddingBottom) || 0);
+	const last = bottom - row.getBoundingClientRect().height;
+	return { key: anchor.key, clientTop: Math.max(top, Math.min(anchor.clientTop, last)) };
 }
 
 /**
@@ -88,33 +153,50 @@ export function applyListAnchor(scroller: HTMLElement, anchor: ListAnchor): numb
  * row). Stops as soon as anything else moves the scroller — the reader
  * scrolling, or a restore that owns it — or after `budgetMs`. Returns a cancel,
  * or null when nothing was applied (no scroller, or the row is not in it).
+ *
+ * `resizing` is for a width change: the sidebar slides in or out and reflows the
+ * rows for many frames, so the hold lasts longer, and the browser's own scroll
+ * anchoring is off meanwhile, or its shifts would read as the reader scrolling.
+ * The row is also kept inside the scroller, which may have become much shorter,
+ * as when a phone is turned.
  */
 export function holdListAnchor(
 	getScroller: () => HTMLElement | null,
 	anchor: ListAnchor,
-	budgetMs = 500,
+	{ resizing = false, budgetMs = resizing ? 1000 : 500 }: { resizing?: boolean; budgetMs?: number } = {},
 ): (() => void) | null {
 	let cancelled = false;
 	let frame = 0;
 	const start = performance.now();
 	const first = getScroller();
 	let scroller = first;
-	let last = first ? applyListAnchor(first, anchor) : null;
+	// Measured on every pass: a row that is not drawn yet has no height.
+	const apply = (el: HTMLElement) => applyListAnchor(el, resizing ? anchorInView(el, anchor) : anchor);
+	let last = first ? apply(first) : null;
 	if (last === null) return null;
+	const prevAnchoring = first!.style.overflowAnchor;
+	if (resizing) first!.style.overflowAnchor = 'none';
+	const finish = () => {
+		if (resizing) first!.style.overflowAnchor = prevAnchoring;
+	};
 	const tick = () => {
 		frame = 0;
 		if (cancelled) return;
 		const now = getScroller();
-		// Another scroller (the pane toggled again) or an outside write: stop.
-		if (now !== scroller || !now || now.scrollTop !== last) return;
-		last = applyListAnchor(now, anchor);
-		if (last === null || performance.now() - start > budgetMs) return;
+		// Another scroller (the split toggled again) or an outside write: stop.
+		if (now !== scroller || !now || now.scrollTop !== last) return finish();
+		last = apply(now);
+		if (last === null || performance.now() - start > budgetMs) return finish();
 		frame = requestAnimationFrame(tick);
 	};
 	frame = requestAnimationFrame(tick);
 	return () => {
+		// Once the hold is over, the style is no longer this hold's to restore.
+		if (frame) {
+			cancelAnimationFrame(frame);
+			finish();
+		}
 		cancelled = true;
-		if (frame) cancelAnimationFrame(frame);
 		scroller = null;
 	};
 }

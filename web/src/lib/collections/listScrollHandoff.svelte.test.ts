@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { captureListAnchor, applyListAnchor, holdListAnchor } from './listScrollHandoff';
+import { anchorInView, captureListAnchor, applyListAnchor, holdListAnchor, watchRowAnchor } from './listScrollHandoff';
 
 // jsdom has no layout, so a fake list lays its rows out from `scrollTop`:
 // the scroller's band is [bandTop, bandTop + height) in the viewport and row i
@@ -56,6 +56,26 @@ describe('captureListAnchor', () => {
 	});
 });
 
+describe('anchorInView', () => {
+	it('leaves an anchor alone when its row fits, or is not in the scroller', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		expect(anchorInView(scroller, { key: 'K-9', clientTop: 350 })).toEqual({ key: 'K-9', clientTop: 350 });
+		expect(anchorInView(scroller, { key: 'gone', clientTop: 5000 })).toEqual({ key: 'gone', clientTop: 5000 });
+	});
+
+	it('brings the row inside the padding when the scroller became shorter', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 300 });
+		scroller.style.padding = '44px 0 56px';
+		expect(anchorInView(scroller, { key: 'K-9', clientTop: 600 })).toEqual({ key: 'K-9', clientTop: 194 });
+		expect(anchorInView(scroller, { key: 'K-9', clientTop: 0 })).toEqual({ key: 'K-9', clientTop: 94 });
+	});
+
+	it('shows the top of a row taller than the scroller', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 400, bandTop: 50, height: 300 });
+		expect(anchorInView(scroller, { key: 'K-9', clientTop: 200 })).toEqual({ key: 'K-9', clientTop: 50 });
+	});
+});
+
 describe('applyListAnchor', () => {
 	it('puts the anchor row back at its viewport top in a scroller with different row heights', () => {
 		const { scroller } = makeList({ rows: 50, rowHeight: 140, bandTop: 50, height: 700 });
@@ -100,5 +120,67 @@ describe('holdListAnchor', () => {
 		flush();
 		expect(scroller.scrollTop).toBe(5);
 		vi.unstubAllGlobals();
+	});
+});
+
+describe('holdListAnchor while the width changes', () => {
+	it('turns scroll anchoring off for the hold, and puts it back when canceled', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		scroller.style.overflowAnchor = 'auto';
+		const anchor = { key: 'K-9', clientTop: 350 };
+		const release = holdListAnchor(() => scroller, anchor, { resizing: true })!;
+		expect(scroller.style.overflowAnchor).toBe('none');
+		release();
+		expect(scroller.style.overflowAnchor).toBe('auto');
+		holdListAnchor(() => scroller, anchor)!();
+		expect(scroller.style.overflowAnchor).toBe('auto');
+	});
+
+	it('follows rows that keep reflowing, and stops when the reader scrolls', async () => {
+		const { scroller, state } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		const frame = () => new Promise((r) => requestAnimationFrame(r));
+		holdListAnchor(() => scroller, { key: 'K-9', clientTop: 350 }, { resizing: true });
+		state.rowHeight = 140;
+		await frame();
+		await frame();
+		expect(scroller.children[9].getBoundingClientRect().top).toBe(350);
+		scroller.scrollTop = 20;
+		await frame();
+		await frame();
+		expect(scroller.scrollTop).toBe(20);
+		expect(scroller.style.overflowAnchor).not.toBe('none');
+	});
+});
+
+describe('watchRowAnchor', () => {
+	it('keeps the place the row had when the list last stood still', () => {
+		vi.useFakeTimers();
+		const { scroller, state } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		const scrollTo = (y: number) => {
+			scroller.scrollTop = y;
+			scroller.dispatchEvent(new Event('scroll'));
+		};
+		const watch = watchRowAnchor(() => scroller, 'slug-9');
+		expect(watch.settled()).toBeNull();
+		scrollTo(600);
+		vi.advanceTimersByTime(150);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 350 });
+
+		// The rows reflow and the browser scrolls: the old place still answers.
+		state.rowHeight = 140;
+		scrollTo(700);
+		vi.advanceTimersByTime(100);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 350 });
+		vi.advanceTimersByTime(50);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 610 });
+
+		scrollTo(3000);
+		vi.advanceTimersByTime(150);
+		expect(watch.settled(), 'scrolled out of sight').toBeNull();
+
+		scrollTo(700);
+		watch.stop();
+		vi.advanceTimersByTime(150);
+		expect(watch.settled(), 'stopped').toBeNull();
 	});
 });
