@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { getStatusOptions, parseSchema, parseFields, collectionNewItems } from '#lib/types/index.ts';
 	import { doneFieldKey, doneFieldTerminalOptions } from '#lib/types/index.ts';
+	import { laneElement } from '#lib/collections/laneElements.ts';
 	import { laneCap, laneWindow, rebuildLane } from '#lib/collections/laneWindow.ts';
 	import { itemComparator, isReorderable, type SortMode } from '#lib/collections/itemSort.ts';
 	import { laneOrderAfterMove, disabledDirections, adjacentColumn, type ReorderDirection } from '#lib/collections/reorder.ts';
@@ -1094,7 +1095,7 @@
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="column-cards"
-				data-lane={laneKey(colValue)}
+				{@attach laneElement(laneKey(colValue))}
 				use:lockableDndzone={{
 					// The WINDOW (TASK-2230): the zone sees only mounted cards, and
 					// handleConsider/handleFinalize rebuild the full lane around it.

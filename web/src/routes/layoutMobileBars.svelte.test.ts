@@ -50,6 +50,7 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: () => {},
 	afterNavigate: () => {},
 	onNavigate: () => {},
+	snapshot: () => {},
 	invalidateAll: vi.fn(),
 	pushState: vi.fn(),
 	replaceState: vi.fn(),

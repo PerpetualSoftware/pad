@@ -5,21 +5,24 @@
 import { untrack } from 'svelte';
 import { page } from '$app/state';
 import { userSnapshot } from '#lib/scroll/backPlace.svelte.ts';
+import { laneOf } from './laneElements.ts';
 import { isRecord, readOffset } from '#lib/scroll/stored.ts';
 
 export interface BoardPlace {
 	/** The field the lanes stand for. The offsets mean nothing under another one. */
 	group: string;
 	left: number;
-	/** Each scrolled lane's offset, by its `data-lane`. */
+	/** Each scrolled lane's offset, by its lane key. */
 	lanes: Record<string, number>;
 }
 
-const lanesOf = (board: HTMLElement) => board.querySelectorAll<HTMLElement>('.column-cards[data-lane]');
+/** The board's lanes, each with its key. */
+const lanesOf = (board: HTMLElement) =>
+	[...board.querySelectorAll<HTMLElement>('.column-cards')].map((lane) => ({ lane, key: laneOf(lane) ?? '' }));
 
 export function captureBoardPlace(board: HTMLElement, group: string): BoardPlace {
 	const lanes: Record<string, number> = {};
-	for (const lane of lanesOf(board)) if (lane.scrollTop > 0) lanes[lane.dataset.lane!] = lane.scrollTop;
+	for (const { lane, key } of lanesOf(board)) if (key && lane.scrollTop > 0) lanes[key] = lane.scrollTop;
 	return { group, left: board.scrollLeft, lanes };
 }
 
@@ -99,8 +102,8 @@ export function holdBoardPlace(find: () => HTMLElement | null, place: BoardPlace
 			take(found);
 			there = true;
 			let heights = '';
-			for (const lane of lanesOf(found)) {
-				const top = place.lanes[lane.dataset.lane!];
+			for (const { lane, key } of lanesOf(found)) {
+				const top = place.lanes[key];
 				if (!top) continue;
 				renderTo(lane, top);
 				if (Math.abs(lane.scrollTop - top) > 0.5) lane.scrollTop = top;

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { laneElement, laneOf } from './laneElements.ts';
 import { captureBoardPlace, holdBoardPlace, readBoardPlace } from './boardPlace.svelte.ts';
 
 /** jsdom has no layout: every lane can scroll to any offset, and nothing moves by itself. */
@@ -7,12 +8,12 @@ function boardOf(...lanes: string[]) {
 	for (const lane of lanes) {
 		const el = document.createElement('div');
 		el.className = 'column-cards';
-		el.dataset.lane = `lane:${lane}`;
+		laneElement(`lane:${lane}`)(el);
 		el.append(document.createElement('div'));
 		board.append(el);
 	}
 	document.body.append(board);
-	return { board, lane: (name: string) => board.querySelector<HTMLElement>(`[data-lane="lane:${name}"]`)! };
+	return { board, lane: (name: string) => ([...board.children] as HTMLElement[]).find((el) => laneOf(el) === `lane:${name}`)! };
 }
 
 let frames: FrameRequestCallback[] = [];
