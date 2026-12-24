@@ -211,6 +211,17 @@ On your phone? See [Mobile apps](#mobile-apps) for the iOS and Android apps.
 brew install PerpetualSoftware/tap/pad
 ```
 
+### Debian, Ubuntu, Fedora and RHEL
+
+Releases after v0.29.0 include `.deb` and `.rpm` packages. Download the one for your CPU (`amd64` or `arm64`) from the [Releases page](https://github.com/PerpetualSoftware/pad/releases), then install it:
+
+```bash
+sudo apt install ./pad_<version>_linux_<arch>.deb   # Debian, Ubuntu
+sudo dnf install ./pad_<version>_linux_<arch>.rpm   # Fedora, RHEL
+```
+
+There is no apt or dnf repository, so to upgrade, download and install the newer file.
+
 ### Build from Source
 
 ```bash
