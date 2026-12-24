@@ -571,14 +571,14 @@
 		}
 	}
 
-	/* Status chip touch extender (TASK-2244). At phone
-	   width the chip's tappable area grows to 44x44 through an invisible ::after,
-	   so the chip does not change size. It grows UPWARD only, into the title,
-	   which is the card link and not a control. The row below can be tag
-	   BUTTONS, and a centred extender took the top of the first tag (measured).
-	   The wrapper is display: contents, so the meta row's layout is untouched.
-	   The e2e probes both sides: the area hits the chip, and no neighbour
-	   control (a tag, the card ⋯) loses any of its own area to it. */
+	/* Status and priority chip touch extender (TASK-2244, BUG-5324). At phone
+	   width an invisible ::after makes each chip's touch area at least 44 wide,
+	   and reach 7px above the chip and 8px below it, so the chip does not change
+	   size. The title is 8px above, and a tap on it opens the card. Hit testing
+	   rounds to whole pixels, which adds 0.5 to 1.5px to the area, so the top
+	   offset is 6.5px: 7px takes the last part of a pixel of some titles. The
+	   tag row leaves room for the area below. The wrapper is display: contents,
+	   so the meta row's layout is untouched. */
 	.status-hit {
 		display: contents;
 	}
@@ -590,9 +590,9 @@
 			content: '';
 			position: absolute;
 			left: 50%;
-			bottom: 0;
+			top: -6.5px;
+			bottom: -8px;
 			width: max(100%, 44px);
-			height: 44px;
 			transform: translateX(-50%);
 		}
 	}
@@ -821,13 +821,15 @@
 	/* Phone width (TASK-3311): each tag is a 44x44 touch target. It grows
 	   visibly to 44 wide and 30 tall (not bigger pills), and an
 	   invisible extender adds the last 14px, 7 above and 7 below. That stays
-	   inside the 16px gap between wrapped rows and the card's 8px gap above the
-	   row (the status chip's extender grows UP, away from the tags), so no
-	   neighbouring control loses area to it. The spare pixel matters: hit
-	   testing rounds to whole pixels, so areas that only touch can overlap. */
+	   inside the 16px gap between wrapped rows. The gap above the first row is
+	   16px too (the card's gap plus the margin), because the chips' touch areas
+	   reach 8px into it from above. So no neighboring control loses area to a
+	   tag. The spare pixel matters: hit testing rounds to whole pixels, so areas
+	   that only touch can overlap. */
 	@media (max-width: 768px) {
 		.card-tags {
 			row-gap: 16px;
+			margin-top: calc(16px - var(--space-2));
 		}
 		.card-tag {
 			position: relative;

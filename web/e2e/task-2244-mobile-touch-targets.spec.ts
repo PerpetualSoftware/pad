@@ -361,18 +361,14 @@ for (const view of ['list', 'board'] as const) {
 /**
  * The extender does not change the chip's box, so boundingBox cannot prove it.
  * The instrument is elementFromPoint, from both sides:
- *   1. every point of the 44x44 area hits the chip. The area is centred
- *      horizontally and grows UPWARD from the chip's bottom edge, because a
- *      centred square took the top of the first tag (measured on this leg);
- *   2. no point of a neighbour control's box (both tag buttons below, and the
- *      card ⋯ above) lands on the chip. Asked that way, not as "every point
- *      hits the neighbour": a rounded tag's corner pixel hits its row, with or
- *      without any extender, and that is not what this asserts. A
- *      centred extender DID land 20 of tag 0's 40 sampled points on the chip
- *      (list and board alike; the upward one lands 0), which is the measurement
- *      that made it upward-only.
+ *   1. every point of the chip's area hits the chip. The area is 44 wide,
+ *      centered on the chip, and reaches 7px above it and 8px below it;
+ *   2. no point of a neighbor's box (the title and the card ⋯ above, both tag
+ *      buttons below) lands on the chip. Asked that way, not as "every point
+ *      hits the neighbor": a rounded tag's corner pixel hits its row, with or
+ *      without any extender, and that is not what this asserts.
  * The card carries tags on purpose: without them the row below is plain text,
- * and half 2 would pass on any extender, however large.
+ * and half 2 would pass on an extender that reaches too far down.
  */
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -398,7 +394,7 @@ async function probe(target: Locator, box: Box, want: 'hits' | 'avoids') {
 }
 
 for (const view of ['list', 'board'] as const) {
-	test(`TASK-2244: the status chip is tappable across 44x44 and takes nothing from the tags (${view})`, async ({
+	test(`TASK-2244: the status chip is tappable 44 wide, from 7px above to 8px below, and takes nothing from its neighbors (${view})`, async ({
 		page,
 		fixture,
 		request,
@@ -422,10 +418,11 @@ for (const view of ['list', 'board'] as const) {
 		await expect(tags, 'precondition: the tag row the extender must not cover').toHaveCount(2);
 
 		const b = (await chip.boundingBox())!;
-		const area = { x: b.x + b.width / 2 - MIN / 2, y: b.y + b.height - MIN, w: MIN, h: MIN };
-		expect(await probe(chip, area, 'hits'), 'points in the 44x44 area that miss the chip').toEqual([]);
+		const area = { x: b.x + b.width / 2 - MIN / 2, y: b.y - 7, w: MIN, h: b.height + 7 + 8 };
+		expect(await probe(chip, area, 'hits'), "points in the chip's area that miss it").toEqual([]);
 
 		const neighbours: Array<[string, Locator]> = [
+			['title', c.locator('.card-title')],
 			['tag 0', tags.nth(0)],
 			['tag 1', tags.nth(1)],
 			['card ⋯', c.locator('.iam-trigger.card')],
