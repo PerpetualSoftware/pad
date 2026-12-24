@@ -1,4 +1,4 @@
-import type { ClientWriteStamp } from '$lib/types';
+import type { ClientWriteStamp } from '#lib/types/index.ts';
 
 /**
  * This page load's content-write sequence (BUG-3080).

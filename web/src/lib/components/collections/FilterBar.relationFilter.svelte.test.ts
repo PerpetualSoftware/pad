@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, ItemIndexRow } from '$lib/types';
+import type { Collection, ItemIndexRow } from '#lib/types/index.ts';
 
 /**
  * TASK-2998 / PLAN-2857 U7 — the filter half.
@@ -33,7 +33,7 @@ const ROWS: Record<string, ItemIndexRow> = {
 
 // vi.hoisted, because vi.mock factories are hoisted above ordinary consts.
 const getByCollection = vi.hoisted(() => vi.fn(() => [] as unknown[]));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		findByIdOrSlug: (_ws: string, id: string) => ROWS[id] ?? null,
 		getByCollection,
@@ -41,7 +41,7 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		pendingResyncFor: () => false,
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'colors', name: 'Paint Colors' }, { slug: 'cars', name: 'Cars' }] },
 }));
 

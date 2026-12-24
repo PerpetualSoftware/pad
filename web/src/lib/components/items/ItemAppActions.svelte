@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { ItemAppAction } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { ItemAppAction } from '#lib/types/index.ts';
 
 	/**
 	 * Item actions installed apps offer on this item (SPEC-6 U9d over U11,

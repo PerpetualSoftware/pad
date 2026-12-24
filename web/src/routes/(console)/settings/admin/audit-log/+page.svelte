@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { adminFetch } from '$lib/stores/admin.svelte';
-	import { agentNameOf } from '$lib/utils/agentActor';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import { appendUnique, cursorAfter } from '$lib/utils/activityPaging';
+	import { adminFetch } from '#lib/stores/admin.svelte.ts';
+	import { agentNameOf } from '#lib/utils/agentActor.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import { appendUnique, cursorAfter } from '#lib/utils/activityPaging.ts';
 
 	interface Activity {
 		id: string;
@@ -280,7 +280,7 @@
 			if (filterAction) params.set('action', filterAction);
 			params.set('days', String(filterDays));
 			params.set('limit', String(LIMIT));
-			// Keyset, not offset (BUG-2781): see $lib/utils/activityPaging.
+			// Keyset, not offset (BUG-2781): see #lib/utils/activityPaging.ts.
 			const cursor = append ? cursorAfter(entries) : null;
 			if (cursor) {
 				params.set('before', cursor.before);

@@ -9,14 +9,14 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
  */
 const auth = vi.hoisted(() => ({ role: 'admin' }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/settings/admin') } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get user() {
 			return { role: auth.role };
 		}
 	}
 }));
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminStore: {
 		loadStats: vi.fn(),
 		loading: false,

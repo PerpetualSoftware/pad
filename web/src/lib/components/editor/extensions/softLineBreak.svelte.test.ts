@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDocument, type Editor, type JSONContent } from '@tiptap/core';
 import * as Y from 'yjs';
 import { prosemirrorToYDoc, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
-import { createHeadlessEditor } from '$lib/collab/materializer/headless';
-import { canonicalEditorMarkdown } from '$lib/collab/canonicalMarkdown';
+import { createHeadlessEditor } from '#lib/collab/materializer/headless.ts';
+import { canonicalEditorMarkdown } from '#lib/collab/canonicalMarkdown.ts';
 
 const editors: Editor[] = [];
 function editor() {

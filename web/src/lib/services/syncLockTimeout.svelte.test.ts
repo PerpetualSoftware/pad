@@ -48,14 +48,14 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-	const client = await import('$lib/api/client');
+	const client = await import('#lib/api/client.ts');
 	client.setRequestTimeoutForTests();
 	vi.unstubAllGlobals();
 });
 
 describe('the sync lock survives a request the server never answers (BUG-3211)', () => {
 	it('a hung /changes times out, releases `syncing`, and the next trigger syncs', async () => {
-		const client = await import('$lib/api/client');
+		const client = await import('#lib/api/client.ts');
 		client.setRequestTimeoutForTests(T);
 		const { syncService } = await import('./sync.svelte');
 		await syncService.setWorkspace('ws');

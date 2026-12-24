@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, PadApiError } from '$lib/api/client';
-import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-import type { AdminLegalNotice } from '$lib/types';
+import { api, PadApiError } from '#lib/api/client.ts';
+import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+import type { AdminLegalNotice } from '#lib/types/index.ts';
 import SettingsPage from './+page.svelte';
 
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminFetch: vi.fn(async () => null),
 	adminPatch: vi.fn(),
 	adminPost: vi.fn(),

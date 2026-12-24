@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { expectTypeOf } from 'vitest';
-import type { CommitmentResolveResult, CommitmentMoveResult } from '$lib/types';
+import type { CommitmentResolveResult, CommitmentMoveResult } from '#lib/types/index.ts';
 import { api, PadApiError } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,7 +38,7 @@ describe('schedule client', () => {
 });
 
 // Labels follow the same deadline-first table as the Go callers.
-import { commitmentKind } from '$lib/commitment';
+import { commitmentKind } from '#lib/commitment.ts';
 it.each([
  [null, null, 'check'],
  ['2099-01-01', null, 'deadline_hard'],

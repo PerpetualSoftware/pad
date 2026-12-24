@@ -29,7 +29,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { get: vi.fn(), me: vi.fn(), list: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	setAccessRevokedHandler: () => {},
 	// BUG-2983 added this seam; the layout calls it at module scope, so a mock
@@ -52,11 +52,11 @@ const ITEM_ROW = vi.hoisted(() => ({
 	updated_at: '2026-01-01T00:00:00Z',
 	created_at: '2026-01-01T00:00:00Z',
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { bootstrapStateFor: () => 'ready', accessRevokedFor: () => false, isUnreachable: () => false, getAll: () => [ITEM_ROW] },
 }));
-vi.mock('$lib/stores/workspaceIndexEntry', () => ({ enterWorkspaceIndex: async () => true }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/workspaceIndexEntry.ts', () => ({ enterWorkspaceIndex: async () => true }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		collectionsAreFreshFor: () => true,
 		collections: [{ id: 'c-ideas', slug: 'ideas', name: 'Ideas', icon: '💡', sort_order: 1, schema: '{"fields":[]}', settings: '{}' }],
@@ -74,8 +74,8 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import StarredPage from './+page.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { starredStore } from '$lib/stores/starred.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { starredStore } from '#lib/stores/starred.svelte.ts';
 import { page } from '$app/state';
 
 function sessionFor(id: string) {

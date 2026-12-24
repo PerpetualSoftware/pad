@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { TimelineEntry, Version } from '$lib/types';
+import type { TimelineEntry, Version } from '#lib/types/index.ts';
 import {
 	groupHistory,
 	eventVerb,

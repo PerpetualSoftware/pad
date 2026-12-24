@@ -13,7 +13,7 @@ identityGateSuite({
 			// the starred store and the local index. Its one async unit now only
 			// records whether the collection list failed.
 			ensurePageCollections: {
-				reviewed: '5903a73c72d1',
+				reviewed: '8226636bb611',
 				why: 'writes collectionsError only when the workspace it asked for is still the page\'s AND the entry identity fence (authStore.identityFence) holds, on both the success and the failure arm',
 			},
 		},

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { tick } from 'svelte';
 import SettingsPage from './+page.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 
 /**
  * BUG-3614 — the settings page showed the workspace bundle download to
@@ -18,7 +18,7 @@ import { workspaceStore } from '$lib/stores/workspace.svelte';
 
 const me = vi.hoisted(() => ({ value: null as unknown }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async () => ({
@@ -36,7 +36,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {}
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} }
 }));
 

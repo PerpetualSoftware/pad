@@ -38,7 +38,7 @@ function deferred<T>(): Deferred<T> {
 
 const tagCalls: Array<Deferred<unknown>> = [];
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		tags: {
 			list: vi.fn(() => {
@@ -50,7 +50,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null } }));
 
 const auth = vi.hoisted(() => {
 	const hook = { read: null as null | (() => number), write: null as null | ((n: number) => void) };
@@ -70,7 +70,7 @@ const auth = vi.hoisted(() => {
 		onIdentityChange() { return () => {}; },
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 bindReactiveEpoch(auth.__hook);
 
 function flipIdentity() {

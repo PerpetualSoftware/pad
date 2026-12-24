@@ -4,7 +4,7 @@
  *
  * A miss has three causes the client cannot tell apart: legacy free text, a
  * target that is gone, and a target that is alive in a collection this member
- * may not see (see `UNRESOLVED_LABEL` in `$lib/collections/relationGroups`).
+ * may not see (see `UNRESOLVED_LABEL` in `#lib/collections/relationGroups.ts`).
  * Each word below asserts one cause, and the third cause makes every one of
  * them false for some viewer. The list is the bug's own list plus the phrase
  * the old tooltip used ("does not match any item in this workspace") and the

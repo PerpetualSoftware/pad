@@ -7,36 +7,36 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { finishBootstrap } from '../../../test/reactiveBootstrapMock.svelte';
-import type { Collection, WorkspaceMembership } from '$lib/types';
-import type { WorkspaceScope } from '$lib/stores/workspaceScope.svelte';
+import type { Collection, WorkspaceMembership } from '#lib/types/index.ts';
+import type { WorkspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 
 const mounted = vi.hoisted(() => [] as string[]);
 
-vi.mock('$lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/timeline/ItemTimeline.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/timeline/HistoryView.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/timeline/TimelineEntryList.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/ChildItems.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/BacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemCommitmentPanel.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemCommitmentLinks.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/DecisionChips.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/RelationBacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/timeline/ItemTimeline.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/timeline/HistoryView.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/timeline/TimelineEntryList.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/ChildItems.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/BacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemCommitmentPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemCommitmentLinks.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/DecisionChips.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/RelationBacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('./ItemPicker.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/common/QuickActionsMenu.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/common/BottomSheet.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/EditCollectionModal.svelte', () => ({ default: () => { mounted.push('EditCollectionModal'); } }));
-vi.mock('$lib/components/ShareDialog.svelte', () => ({ default: () => { mounted.push('ShareDialog'); } }));
-vi.mock('$lib/components/items/CopyItemDialog.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/PushToAgentDialog.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/collab/wsProvider.svelte', () => ({
+vi.mock('#lib/components/common/QuickActionsMenu.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/common/BottomSheet.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/EditCollectionModal.svelte', () => ({ default: () => { mounted.push('EditCollectionModal'); } }));
+vi.mock('#lib/components/ShareDialog.svelte', () => ({ default: () => { mounted.push('ShareDialog'); } }));
+vi.mock('#lib/components/items/CopyItemDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/PushToAgentDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/collab/wsProvider.svelte.ts', () => ({
 	CollabProvider: class {
 		state = 'connecting';
 		synced = false;
@@ -62,7 +62,7 @@ function itemFor(slug: string, collSlug = 'tasks') {
 	};
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			get: vi.fn(async (_ws: string, slug: string) => itemFor(slug)),
@@ -79,19 +79,19 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class PadApiError extends Error { code = ''; },
 	isUpdateConflictError: () => false,
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: () => () => {},
 		connect: vi.fn(), disconnect: vi.fn(),
 		get connected() { return true; }, get state() { return 'open'; },
 	},
 }));
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, markSynced: vi.fn() },
 }));
 // Delegates to the REACTIVE fake. A factory may not close over an import, so it
 // imports the module itself.
-vi.mock('$lib/stores/localIndex.svelte', async () => {
+vi.mock('#lib/stores/localIndex.svelte.ts', async () => {
 	const m = await import('../../../test/reactiveBootstrapMock.svelte');
 	return {
 		localIndex: { bootstrap: vi.fn(() => m.reactiveBootstrap()), getAll: () => [], retagCollection: vi.fn(), bootstrapStateFor: () => 'cold' },
@@ -100,7 +100,7 @@ vi.mock('$lib/stores/localIndex.svelte', async () => {
 // The GLOBAL stores describe the shell workspace; `perms.globalOwner` is
 // what they say about it.
 const perms = vi.hoisted(() => ({ globalOwner: true }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get isOwner() { return perms.globalOwner; },
 		get currentMembership() { return perms.globalOwner ? { role: 'owner' } : { role: 'viewer' }; },
@@ -109,7 +109,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		setCurrent: vi.fn(async () => {}),
 	},
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -121,8 +121,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 import ItemDetail from './ItemDetail.svelte';
-import WithWorkspaceScope from '$lib/stores/__fixtures__/WithWorkspaceScope.svelte';
-import * as permissions from '$lib/utils/permissions';
+import WithWorkspaceScope from '#lib/stores/__fixtures__/WithWorkspaceScope.svelte';
+import * as permissions from '#lib/utils/permissions.ts';
 import { page } from '$app/state';
 
 function membership(role: WorkspaceMembership['role']): WorkspaceMembership {

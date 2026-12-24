@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { BlockDragHandle } from './block-drag-handle';
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 /**
  * BUG-2453 — the block-drag global listeners defer to a frontmost viewer.

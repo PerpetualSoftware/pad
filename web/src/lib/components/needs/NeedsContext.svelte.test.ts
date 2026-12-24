@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import type { NeedsRow as Row } from '$lib/types';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { NeedsRow as Row } from '#lib/types/index.ts';
 import NeedsRow from './NeedsRow.svelte';
 
 const api = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 	items: { get: vi.fn(), update: vi.fn() },
 	needs: { snooze: vi.fn(), notMine: vi.fn() }
 }));
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 const item = { title: 'Fix', collection_slug: 'tasks', collection_prefix: 'TASK', item_number: 7 };
 const path = '/bea/north/tasks/fix';

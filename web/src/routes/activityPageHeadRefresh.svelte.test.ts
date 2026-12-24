@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 /**
  * BUG-3160, the workspace activity page: an item event re-reads the feed's
@@ -14,7 +14,7 @@ const listActivity = vi.hoisted(() =>
 	vi.fn<(slug: string, params: Record<string, unknown>) => Promise<Activity[]>>()
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: { list: vi.fn().mockResolvedValue([]) },
 		activity: { list: (slug: string, params: Record<string, unknown>) => listActivity(slug, params) },
@@ -24,7 +24,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const sseBox = vi.hoisted(() => ({ handler: null as null | ((e: { type: string; item_id?: string }) => void) }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (fn: (e: { type: string; item_id?: string }) => void) => {
 			sseBox.handler = fn;
@@ -41,7 +41,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 // endpoints, which never settles. Stubbed here; the one leg below checks
 // the page asks for it.
 const enterWorkspaceIndex = vi.hoisted(() => vi.fn(async () => true));
-vi.mock('$lib/stores/workspaceIndexEntry', () => ({ enterWorkspaceIndex }));
+vi.mock('#lib/stores/workspaceIndexEntry.ts', () => ({ enterWorkspaceIndex }));
 
 const { default: ActivityPage } = await import('./[username]/[workspace]/activity/+page.svelte');
 

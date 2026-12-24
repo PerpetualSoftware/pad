@@ -10,7 +10,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 const session = vi.hoisted(() => ({ setup_method: 'token' as string }));
 const calls = vi.hoisted(() => ({ bootstrap: 0, reject: '', rejectCode: '', token: '' }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code = '';
 	}
@@ -32,7 +32,7 @@ vi.mock('$lib/api/client', () => {
 		}
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		cloudMode: false,
 		user: null,

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 const h = vi.hoisted(() => ({ get: vi.fn(), gates: vi.fn(), auth: { identityEpoch: 0, user: { timezone: 'UTC' } } }));
-vi.mock('$lib/api/client', () => ({ api: { items: { get: h.get }, getCommitmentGates: h.gates } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { items: { get: h.get }, getCommitmentGates: h.gates } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
 import ItemCommitmentLinks from './ItemCommitmentLinks.svelte';
-import { gate, item, link, otherId, view } from '$lib/test/commitmentFixtures';
-import type { ItemCommitmentSnapshot } from '$lib/commitment';
+import { gate, item, link, otherId, view } from '#lib/test/commitmentFixtures.ts';
+import type { ItemCommitmentSnapshot } from '#lib/commitment.ts';
 function props(v: ReturnType<typeof view> | null = view({ links: [link(), link({ id: 'second' })], gates: { state: 'waiting', gates: [gate()] } })) {
  const snapshot: ItemCommitmentSnapshot = { wsSlug: 'work', itemId: item.id, itemSlug: 'TASK-1', authEpoch: 0, zone: 'UTC', view: v, editable: false };
  return { wsSlug: 'work', username: 'dave', itemId: item.id, itemSlug: 'TASK-1', snapshot };

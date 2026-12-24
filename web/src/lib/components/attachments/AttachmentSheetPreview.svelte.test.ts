@@ -2,9 +2,9 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import source from './AttachmentSheetPreview.svelte?raw';
 import AttachmentSheetPreview from './AttachmentSheetPreview.svelte';
-import { OverBudget, ZipRefused } from '$lib/attachments/sheets/zip';
-import { SheetUnreadable, type SheetBook, type SheetEntry, type SheetPreview } from '$lib/attachments/sheets/grid';
-import { XmlParseError } from '$lib/attachments/sheets/xmlScan';
+import { OverBudget, ZipRefused } from '#lib/attachments/sheets/zip.ts';
+import { SheetUnreadable, type SheetBook, type SheetEntry, type SheetPreview } from '#lib/attachments/sheets/grid.ts';
+import { XmlParseError } from '#lib/attachments/sheets/xmlScan.ts';
 
 // TASK-4076: the spreadsheet preview component. The readers have their own
 // suites (sheets/*.test.ts) on real archives; here the workbook is a stand-in at
@@ -13,7 +13,7 @@ const wb = vi.hoisted(() => ({
 	open: null as null | ((bytes: Uint8Array, mime: string) => Promise<unknown>),
 	calls: [] as { bytes: Uint8Array; mime: string }[]
 }));
-vi.mock('$lib/attachments/sheets/workbook', () => ({
+vi.mock('#lib/attachments/sheets/workbook.ts', () => ({
 	openWorkbook: (bytes: Uint8Array, mime: string) => {
 		wb.calls.push({ bytes, mime });
 		return wb.open!(bytes, mime);

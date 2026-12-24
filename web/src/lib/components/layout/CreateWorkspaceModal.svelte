@@ -23,30 +23,30 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { api, isPlanLimitError } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import PlanLimitPrompt from '$lib/components/billing/PlanLimitPrompt.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { ERROR_DURATION } from '$lib/stores/toast.svelte';
-	import { describeImportDrops, describeImportSummary } from '$lib/workspaces/importSummary';
-	import MoveToCloudLink from '$lib/components/workspaces/MoveToCloudLink.svelte';
-	import type { Workspace, WorkspaceTemplate } from '$lib/types';
-	import { groupTemplatesByCategory } from '$lib/utils/templates';
-	import { workspaceHomePath } from '$lib/utils/workspace-route';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { ImportTransportError } from '$lib/api/importUpload';
-	import { formatBytes } from '$lib/attachments/display';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { api, isPlanLimitError } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { ERROR_DURATION } from '#lib/stores/toast.svelte.ts';
+	import { describeImportDrops, describeImportSummary } from '#lib/workspaces/importSummary.ts';
+	import MoveToCloudLink from '#lib/components/workspaces/MoveToCloudLink.svelte';
+	import type { Workspace, WorkspaceTemplate } from '#lib/types/index.ts';
+	import { groupTemplatesByCategory } from '#lib/utils/templates.ts';
+	import { workspaceHomePath } from '#lib/utils/workspace-route.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import { ImportTransportError } from '#lib/api/importUpload.ts';
+	import { formatBytes } from '#lib/attachments/display.ts';
 	import {
 		describeImportOutcome,
 		newImportKey,
 		resolveImportOutcome,
 		type ImportOutcomeView
-	} from '$lib/workspaces/importOutcome';
+	} from '#lib/workspaces/importOutcome.ts';
 
 	interface Props {
 		/**

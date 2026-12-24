@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 // A REAL epoch and fence, not stubs. A fence stub that always answered "still
 // current" would let every assertion below pass against a store with no fence.

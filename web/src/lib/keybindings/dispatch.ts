@@ -1,7 +1,7 @@
-import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
-import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-import { isInputFocused } from '$lib/utils/keyboard';
-import { detectPlatform } from '$lib/utils/platform';
+import { characterKey } from '#lib/a11y/characterShortcuts.svelte.ts';
+import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+import { isInputFocused } from '#lib/utils/keyboard.ts';
+import { detectPlatform } from '#lib/utils/platform.ts';
 import { getAction, isAllowedInInput } from './actions';
 import { advertised, keybindings } from './bindings.svelte';
 import {

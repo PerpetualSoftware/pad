@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { avatarInitial, avatarTone } from '$lib/chat/avatar';
+	import { avatarInitial, avatarTone } from '#lib/chat/avatar.ts';
 
 	// A rounded-square initial tinted from the author key (TASK-4515). Decoration: the name is
 	// always beside it as text. Text uses the Chip recipe so light-mode initials hold AA.

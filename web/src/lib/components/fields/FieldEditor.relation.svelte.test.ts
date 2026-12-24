@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
-import { UNRESOLVED_LABEL } from '$lib/collections/relationGroups';
+import { UNRESOLVED_LABEL } from '#lib/collections/relationGroups.ts';
 import { existenceClaimsIn } from '../../../test/existenceClaim';
 
 const {
@@ -42,17 +42,17 @@ const {
 	workspaceStoreMock: { canEditCollection: vi.fn() },
 	toastMock: { show: vi.fn() },
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		search: (...a: unknown[]) => searchApi(...a),
 		items: { create: (...a: unknown[]) => createApi(...a) },
 	},
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({ localIndex: localIndexMock }));
-vi.mock('$lib/stores/localSearch.svelte', () => ({ localSearch: localSearchMock }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: collectionStoreMock }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: workspaceStoreMock }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: toastMock }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({ localIndex: localIndexMock }));
+vi.mock('#lib/stores/localSearch.svelte.ts', () => ({ localSearch: localSearchMock }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: collectionStoreMock }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: workspaceStoreMock }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: toastMock }));
 
 import FieldEditor from './FieldEditor.svelte';
 import { page } from '$app/state';

@@ -1,8 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import AgendaDayGroup from './AgendaDayGroup.svelte';
-import { roleMarkers } from '$lib/calendar/presentation';
-import type { AgendaEntry, CommitmentMoveResult } from '$lib/types';
+import { roleMarkers } from '#lib/calendar/presentation.ts';
+import type { AgendaEntry, CommitmentMoveResult } from '#lib/types/index.ts';
 
 const roles = { target: '2031-03-10T09:00:00Z', earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' as const };
 const entry = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({

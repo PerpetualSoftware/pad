@@ -20,7 +20,7 @@ function deferred<T>() {
 }
 const profileOf = (name: string, extra: Record<string, unknown> = {}) => ({ id: 'u1', name, email: 'pat@example.com', username: 'pat', password_set: true, totp_enabled: true, oauth_providers: ['github'], timezone: state.zone, ...extra });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -54,7 +54,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
 	const signal = new SvelteMap<string, number>();
 	state.epochSignal = signal;
@@ -83,7 +83,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 it.each([null, 'Asia/Tokyo'])('settings shows current zone %s and saves an unconditional zone', async (zone) => {
- const { api } = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+ const { api } = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
  state.set.mockImplementation(api.auth.setTimezone);
  const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ timezone: 'Europe/Paris' })));
  vi.stubGlobal('fetch', fetcher);
@@ -101,7 +101,7 @@ it.each([null, 'Asia/Tokyo'])('settings shows current zone %s and saves an uncon
 // TASK-4101 PR2a: a load that settles after an identity change is dropped and
 // the page reloads for the identity signed in now, so no save is built from the old one.
 it('a profile load that settles after an identity change is dropped and the new identity is loaded', async () => {
-	const { api } = await import('$lib/api/client');
+	const { api } = await import('#lib/api/client.ts');
 	const first = deferred<unknown>();
 	const second = deferred<unknown>();
 	state.meQueue = [first.promise, second.promise];
@@ -157,7 +157,7 @@ it('a name save keeps the 2FA state the PATCH response omits', async () => {
 	expect(screen.getByText('Enabled')).toBeInTheDocument();
 });
 it('a time zone Save counts as an explicit write', async () => {
-	const { explicitTimezoneWrites } = await import('$lib/timezone');
+	const { explicitTimezoneWrites } = await import('#lib/timezone.ts');
 	state.set.mockResolvedValue({ id: 'u1', timezone: 'Europe/Paris' });
 	render(AccountSettings);
 	const input = await screen.findByLabelText('Time zone');
@@ -169,7 +169,7 @@ it('a time zone Save counts as an explicit write', async () => {
 
 // TASK-4101 PR2a: a failed explicit write must not count.
 it('a time zone Save whose PATCH fails does not count as an explicit write', async () => {
-	const { explicitTimezoneWrites } = await import('$lib/timezone');
+	const { explicitTimezoneWrites } = await import('#lib/timezone.ts');
 	state.set.mockRejectedValue(new Error('bad zone'));
 	render(AccountSettings);
 	const input = await screen.findByLabelText('Time zone');
@@ -201,7 +201,7 @@ it('a zone Save in flight across an identity change does not leave Save disabled
 
 // #2342 E2E (account-delete.spec.ts:99): a sign-out's reload 401s raced the delete's navigation.
 it('a sign-out does not reload the profile, and the next sign-in does', async () => {
-	const { api } = await import('$lib/api/client');
+	const { api } = await import('#lib/api/client.ts');
 	render(AccountSettings);
 	await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Pat'));
 	const calls = vi.mocked(api.auth.me).mock.calls.length;

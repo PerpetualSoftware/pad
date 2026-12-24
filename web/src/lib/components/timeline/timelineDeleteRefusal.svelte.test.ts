@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { TimelineResponse } from '$lib/types';
+import type { TimelineResponse } from '#lib/types/index.ts';
 import { page } from '$app/state';
 
 // A workspace route, so the workspace scope these components read forwards
@@ -22,7 +22,7 @@ const REFUSAL = 'this comment has 1 reply; delete the reply first';
 const listMock = vi.fn<(ws: string, slug: string) => Promise<TimelineResponse>>();
 const deleteMock = vi.fn<(ws: string, id: string) => Promise<void>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: (ws: string, slug: string) => listMock(ws, slug) },
 		comments: {
@@ -36,11 +36,11 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -50,16 +50,16 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true },
 }));
 
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 
 const { default: ItemTimeline } = await import('./ItemTimeline.svelte');
-const { confirmDialog } = await import('$lib/stores/confirmDialog.svelte');
+const { confirmDialog } = await import('#lib/stores/confirmDialog.svelte.ts');
 
 function timeline(): TimelineResponse {
 	const c = {

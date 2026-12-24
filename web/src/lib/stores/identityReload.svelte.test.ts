@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
  */
 
 vi.mock('$app/env', () => ({ browser: true }));
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	clearAttachmentMetadataCache: vi.fn(),
 }));
 
@@ -23,8 +23,8 @@ import {
 	LAST_ROUTE_PREFIX,
 	LAST_SCROLL_PREFIX,
 } from './identityReload.svelte';
-import { CURSOR_STORAGE_PREFIX } from '$lib/collab/wsProvider.svelte';
-import { clearAttachmentMetadataCache } from '$lib/components/editor/attachment-metadata';
+import { CURSOR_STORAGE_PREFIX } from '#lib/collab/wsProvider.svelte.ts';
+import { clearAttachmentMetadataCache } from '#lib/components/editor/attachment-metadata.ts';
 
 describe('clearPersistentIdentityState', () => {
 	beforeEach(() => {

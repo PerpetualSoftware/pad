@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SecurityEvent } from '$lib/types';
+import type { SecurityEvent } from '#lib/types/index.ts';
 import { securityEventDetail, securityEventFrom, securityEventLabel } from './securityLogLabels';
 
 function event(action: string, details: SecurityEvent['details'] = {}): SecurityEvent {

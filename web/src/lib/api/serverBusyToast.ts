@@ -1,4 +1,4 @@
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 /**
  * "Server busy" toast handler for surfaced 429 `rate_limited` errors

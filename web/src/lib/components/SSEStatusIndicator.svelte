@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { sseService, type SSEStatus } from '$lib/services/sse.svelte';
+	import { sseService, type SSEStatus } from '#lib/services/sse.svelte.ts';
 
 	// Small live/reconnecting/offline indicator for the realtime board.
 	// Reads the existing SSE connection state (sseService.status) — it was

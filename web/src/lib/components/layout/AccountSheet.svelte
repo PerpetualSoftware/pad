@@ -1,20 +1,20 @@
 <script lang="ts">
-	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
-	import { themeStore } from '$lib/stores/theme.svelte';
+	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
+	import { themeStore } from '#lib/stores/theme.svelte.ts';
 	import { afterNavigate } from '$app/navigation';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { api } from '$lib/api/client';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { serverVersion } from '$lib/stores/serverVersion.svelte';
-	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
-	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
-	import UserMenuResources from '$lib/components/layout/UserMenuResources.svelte';
-	import ConnectWorkspaceModal from '$lib/components/ConnectWorkspaceModal.svelte';
-	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
-	import ChatLink from '$lib/components/chat/ChatLink.svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
-	import { padApp } from '$lib/stores/padApp.svelte';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { api } from '#lib/api/client.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { serverVersion } from '#lib/stores/serverVersion.svelte.ts';
+	import { avatarColor, avatarInitial } from '#lib/utils/avatar.ts';
+	import DockedSheet from '#lib/components/layout/DockedSheet.svelte';
+	import UserMenuResources from '#lib/components/layout/UserMenuResources.svelte';
+	import ConnectWorkspaceModal from '#lib/components/ConnectWorkspaceModal.svelte';
+	import NotificationPanel from '#lib/components/common/NotificationPanel.svelte';
+	import ChatLink from '#lib/components/chat/ChatLink.svelte';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
+	import { padApp } from '#lib/stores/padApp.svelte.ts';
 	import { tick } from 'svelte';
 
 	let { open, onclose }: { open: boolean; onclose: () => void } = $props();

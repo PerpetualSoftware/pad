@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { ArchivedCollection, Collection } from '$lib/types';
+import type { ArchivedCollection, Collection } from '#lib/types/index.ts';
 
 /**
  * TASK-2189: archiving a collection showed no count, had a two-click guard
@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 }));
 const toastShow = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: vi.fn(),
@@ -28,7 +28,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 	isConflictOrNotFound: () => false
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: toastShow, dismiss: vi.fn(), get toasts() { return []; } }
 }));
 

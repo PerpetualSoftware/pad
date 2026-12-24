@@ -32,7 +32,7 @@ const api = vi.hoisted(() => ({
 
 const goto = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	isPlanLimitError: () => false,
 	planLimitMessage: () => '',
@@ -40,13 +40,13 @@ vi.mock('$lib/api/client', () => ({
 vi.mock('$app/navigation', () => ({ goto }));
 
 const toastShow = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: toastShow, dismiss: vi.fn(), get toasts() { return []; } },
 }));
 
 import CreateWorkspaceModal from './CreateWorkspaceModal.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 const WS = { id: 'w1', slug: 'other', name: 'Other', owner_username: 'alice' };
 

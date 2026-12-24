@@ -12,8 +12,8 @@
 //   attempt that is still in flight as "Send not confirmed". No body matching.
 //   When such a send then ends without an answer (the network), the thread now
 //   open for (user, n) is told, and shows the stored attempt then.
-import { authStore } from '$lib/stores/auth.svelte';
-import type { SendOutcome } from '$lib/stores/chatThread.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { SendOutcome } from '#lib/stores/chatThread.svelte.ts';
 
 /** The definite refusals a composer can take back (not sent, failed, stale or not started). */
 export type LateOutcome = Exclude<SendOutcome, 'sent' | 'failed' | 'stale' | 'not_started'>;

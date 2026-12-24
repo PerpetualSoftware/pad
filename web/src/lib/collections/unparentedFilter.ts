@@ -17,7 +17,7 @@
  * schema that happens to carry a literal `unparented` field (no `$`) can
  * never collide with it. Public-share evaluation must always skip
  * conditions on this exact field — see `filterEvaluable` /
- * `matchesFilter` in `$lib/components/share/shareView`.
+ * `matchesFilter` in `#lib/components/share/shareView.ts`.
  */
 export const UNPARENTED_FILTER_FIELD = '$unparented';
 

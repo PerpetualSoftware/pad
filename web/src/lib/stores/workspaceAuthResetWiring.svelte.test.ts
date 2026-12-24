@@ -23,7 +23,7 @@ const api = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 const OWNER = { role: 'owner', collection_grants: [], item_grants: [] };
 const WS = { id: 'w1', slug: 'ws', name: 'WS' };

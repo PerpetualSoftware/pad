@@ -9,7 +9,7 @@
 //
 // Extracted from the route so it can be tested: the page cannot be mounted
 // without the whole workspace shell (see bug3049WebFullBlobWriters.test.ts).
-import { rawText } from '$lib/fields/fieldShape';
+import { rawText } from '#lib/fields/fieldShape.ts';
 
 /** The editor's form values, as held at load and at save. `args` is argumentsToJSON's string. */
 export type PlaybookFormSnapshot = {

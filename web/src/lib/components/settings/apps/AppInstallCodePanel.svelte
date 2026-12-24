@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import type { AppInstallCode } from '$lib/types';
+	import Button from '#lib/components/common/Button.svelte';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import type { AppInstallCode } from '#lib/types/index.ts';
 
 	/**
 	 * The install-code handoff (SPEC-6 U9a, TASK-3413). The code is shown

@@ -1,24 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Comment } from '$lib/types';
+import type { Comment } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({ coarse: false }));
-vi.mock('$lib/stores/breakpoint.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/breakpoint.svelte')>();
+vi.mock('#lib/stores/breakpoint.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/breakpoint.svelte.ts')>();
 	return {
 		...real,
 		viewport: new Proxy(real.viewport, { get: (t, k) => (k === 'isCoarsePointer' ? h.coarse : Reflect.get(t, k)) })
 	};
 });
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: async () => ({ entries: [], has_more: false }) },
 		attachments: { downloadUrl: () => '', upload: () => new Promise(() => {}) }
 	}
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true } }));
 vi.mock('$app/state', () => ({ page: { params: { workspace: 'ws' }, url: new URL('http://localhost/u/ws'), state: {} } }));
 
 import CommentEditor from './CommentEditor.svelte';

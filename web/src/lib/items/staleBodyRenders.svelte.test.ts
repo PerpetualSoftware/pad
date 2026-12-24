@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Backlink, Version } from '$lib/types';
+import type { Backlink, Version } from '#lib/types/index.ts';
 
 // BUG-3050 U3: a body the server marked as behind the live document
 // (`content_state: applied_pending_flush`, BUG-3000) says so wherever it is
@@ -15,7 +15,7 @@ import type { Backlink, Version } from '$lib/types';
 
 const { backlinkRows } = vi.hoisted(() => ({ backlinkRows: { value: [] as unknown[] } }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: { backlinks: vi.fn(async () => backlinkRows.value) },
 		versions: { restore: vi.fn(), get: vi.fn(async () => ({ content: '' })),
@@ -23,15 +23,15 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { identityFence: () => () => true, user: null },
 }));
 
 import { isBodyStale, STALE_BODY_NOTICE } from './staleBody';
-import { parsePublicItem } from '$lib/components/share/shareView';
-import PublicItemExpansion from '$lib/components/share/PublicItemExpansion.svelte';
-import TimelineVersionCard from '$lib/components/timeline/TimelineVersionCard.svelte';
-import BacklinksPanel from '$lib/components/BacklinksPanel.svelte';
+import { parsePublicItem } from '#lib/components/share/shareView.ts';
+import PublicItemExpansion from '#lib/components/share/PublicItemExpansion.svelte';
+import TimelineVersionCard from '#lib/components/timeline/TimelineVersionCard.svelte';
+import BacklinksPanel from '#lib/components/BacklinksPanel.svelte';
 
 const MARK = 'applied_pending_flush';
 const mounted: { root: HTMLElement; instance: ReturnType<typeof mount> }[] = [];

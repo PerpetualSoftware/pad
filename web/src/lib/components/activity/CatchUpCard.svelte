@@ -21,10 +21,10 @@
 	// key an older A load still holds. Each load takes a sequence number and
 	// only the newest may commit (TASK-3615 PR B r1).
 	import { untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { relativeTime } from '$lib/utils/markdown';
-	import type { CatchUpLine, CatchUpResponse, CatchUpSection } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import type { CatchUpLine, CatchUpResponse, CatchUpSection } from '#lib/types/index.ts';
 
 	interface Props {
 		username: string;

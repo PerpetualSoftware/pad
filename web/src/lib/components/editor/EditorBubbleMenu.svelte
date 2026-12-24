@@ -1,16 +1,16 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
-	import type { Collection, Item } from '$lib/types';
-	import { isAgentCollection } from '$lib/types';
-	import { createDefaultFields } from '$lib/collections/createDefaults';
-	import { api, isPlanLimitError } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { toBlockquote } from '$lib/utils/markdown';
+	import type { Collection, Item } from '#lib/types/index.ts';
+	import { isAgentCollection } from '#lib/types/index.ts';
+	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
+	import { api, isPlanLimitError } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { toBlockquote } from '#lib/utils/markdown.ts';
 	import { fixedTop } from './visibleArea';
 
 	let {

@@ -1,28 +1,28 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { stripPointer, swipeStrip } from '../../test/weekStripGesture';
-import type { AgendaEntry, AgendaResponse } from '$lib/types';
+import type { AgendaEntry, AgendaResponse } from '#lib/types/index.ts';
 import { tick } from 'svelte';
 import { page } from '$app/state';
 
 const h = vi.hoisted(() => ({ needs: vi.fn(), agenda: vi.fn(), snooze: vi.fn(async () => ({})), load: vi.fn(async () => {}), invitations: vi.fn(async () => {}), listMyInvitations: vi.fn(), acceptMyInvitation: vi.fn(), tabsOpen: vi.fn(async () => {}), reset: () => {}, epoch: 0 }));
-vi.mock('$lib/api/client', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, members: { listMyInvitations: h.listMyInvitations, acceptMyInvitation: h.acceptMyInvitation } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, members: { listMyInvitations: h.listMyInvitations, acceptMyInvitation: h.acceptMyInvitation } } }));
 vi.mock('$app/state', () => import('../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { isMobile: true } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { authenticated: true, userId: 'u', user: { name: 'Mara', timezone: 'UTC' }, identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; }, onIdentityChange: (reset: () => void) => { h.reset = reset; return () => {}; } } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: h.load, loadAll: h.load } }));
-vi.mock('$lib/stores/tabs.svelte', () => ({ tabsStore: { open: h.tabsOpen } }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({ chatSetting: { enabled: false } }));
-vi.mock('$lib/stores/chatSurface.svelte', () => ({ chatSurface: { isOpen: false, closeThen: () => false } }));
-vi.mock('$lib/components/layout/QuickCaptureSheet.svelte', () => import('../../test/StubComponent.svelte'));
-vi.mock('$lib/components/layout/WorkspaceSheet.svelte', () => import('../../test/StubComponent.svelte'));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { isMobile: true } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { authenticated: true, userId: 'u', user: { name: 'Mara', timezone: 'UTC' }, identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; }, onIdentityChange: (reset: () => void) => { h.reset = reset; return () => {}; } } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: h.load, loadAll: h.load } }));
+vi.mock('#lib/stores/tabs.svelte.ts', () => ({ tabsStore: { open: h.tabsOpen } }));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: false } }));
+vi.mock('#lib/stores/chatSurface.svelte.ts', () => ({ chatSurface: { isOpen: false, closeThen: () => false } }));
+vi.mock('#lib/components/layout/QuickCaptureSheet.svelte', () => import('../../test/StubComponent.svelte'));
+vi.mock('#lib/components/layout/WorkspaceSheet.svelte', () => import('../../test/StubComponent.svelte'));
 
 import Home from './+page.svelte';
-import BottomNav from '$lib/components/layout/BottomNav.svelte';
-import { homeOverview } from '$lib/stores/homeOverview.svelte';
-import DesktopHome from '$lib/components/home/DesktopHome.svelte';
-import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
+import BottomNav from '#lib/components/layout/BottomNav.svelte';
+import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+import DesktopHome from '#lib/components/home/DesktopHome.svelte';
+import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 
 const invitation = {
 	id: 'invite-1', role: 'editor', workspace_slug: 'invited', workspace_name: 'Invited Workspace',

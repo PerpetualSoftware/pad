@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { foldItemCards } from './activityEpisodes';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 // Fixed clock: all tests measure liveness against this instant.
 const NOW = new Date('2026-08-24T12:00:00Z').getTime();

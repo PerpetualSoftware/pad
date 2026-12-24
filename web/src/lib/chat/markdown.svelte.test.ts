@@ -4,9 +4,9 @@
 import { describe, it, expect } from 'vitest';
 import { renderChatMarkdown } from './markdown';
 import { extractRefs } from './refs';
-import { renderMarkdown, sanitizeMarkdownHtml } from '$lib/utils/markdown';
-import { ITEM_PIN_INPUTS } from '$lib/utils/markdown.itemPin.inputs';
-import type { ChatRef } from '$lib/types';
+import { renderMarkdown, sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
+import { ITEM_PIN_INPUTS } from '#lib/utils/markdown.itemPin.inputs.ts';
+import type { ChatRef } from '#lib/types/index.ts';
 
 const ORIGIN = () => window.location.origin;
 const UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';

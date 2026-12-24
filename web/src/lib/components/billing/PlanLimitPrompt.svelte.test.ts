@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ goto: vi.fn(), commerce: true, billing: true }
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
 // Reactive, so a workspace switch under a mounted host re-runs it.
 vi.mock('$app/state', async () => ({ page: (await import('../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get commerceAllowed() {
 			return mocks.commerce;
@@ -20,9 +20,9 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 import PlanLimitPrompt from './PlanLimitPrompt.svelte';
-import { planLimitPrompt } from '$lib/billing/planLimitPrompt.svelte';
-import { readUpgradeResume, clearUpgradeResume } from '$lib/billing/upgradeResume';
-import { PadApiError } from '$lib/api/client';
+import { planLimitPrompt } from '#lib/billing/planLimitPrompt.svelte.ts';
+import { readUpgradeResume, clearUpgradeResume } from '#lib/billing/upgradeResume.ts';
+import { PadApiError } from '#lib/api/client.ts';
 import { page } from '$app/state';
 
 const MSG = 'This workspace has reached its 3-member limit on Free.';

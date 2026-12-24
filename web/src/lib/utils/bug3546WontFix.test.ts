@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { statusColor } from '$lib/utils/fieldColors';
-import { COLLECTION_TEMPLATES } from '$lib/components/collections/collection-templates';
+import { statusColor } from '#lib/utils/fieldColors.ts';
+import { COLLECTION_TEMPLATES } from '#lib/components/collections/collection-templates.ts';
 
 // BUG-3546: the hyphenated `wont-fix` is the negative-terminal family on the
 // board, and the web Bug Tracker template, which uses that spelling, declares

@@ -23,13 +23,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import { __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
 import {
 	isAttachmentSurfaceEventForHost,
 	registerAttachmentSurfaceListener,
 	type AttachmentSurfaceOpenEvent,
-} from '$lib/attachments/events';
+} from '#lib/attachments/events.ts';
 
 const UUID = '11111111-1111-4111-8111-111111111111';
 const ITEM_ID = 'item-A';
@@ -50,7 +50,7 @@ const { AttachmentImage } = await import('./attachment-image');
 // consumes the single surface channel. This whole-route test mounts it — the
 // raster arm for an image, the fallback arm for the SVG redirect.
 const { default: AttachmentSurfaceHost } = await import(
-	'$lib/components/attachments/AttachmentSurfaceHost.svelte'
+	'#lib/components/attachments/AttachmentSurfaceHost.svelte'
 );
 
 let address = { workspaceSlug: 'ws', itemId: ITEM_ID, hostToken: HOST_TOKEN };

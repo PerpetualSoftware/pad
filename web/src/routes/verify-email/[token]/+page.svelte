@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
+	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
 
 	let token = $derived(page.params.token ?? '');
 

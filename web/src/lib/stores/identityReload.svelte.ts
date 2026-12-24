@@ -1,7 +1,7 @@
-import { purgeAll } from '$lib/chat/chatRecords';
+import { purgeAll } from '#lib/chat/chatRecords.ts';
 import { browser } from '$app/env';
-import { clearAttachmentMetadataCache } from '$lib/components/editor/attachment-metadata';
-import { CURSOR_STORAGE_PREFIX } from '$lib/collab/wsProvider.svelte';
+import { clearAttachmentMetadataCache } from '#lib/components/editor/attachment-metadata.ts';
+import { CURSOR_STORAGE_PREFIX } from '#lib/collab/wsProvider.svelte.ts';
 
 /**
  * What a real identity change does to this tab (BUG-3005):

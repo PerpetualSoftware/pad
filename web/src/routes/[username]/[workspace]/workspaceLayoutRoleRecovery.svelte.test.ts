@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 	tags: { list: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	setAccessRevokedHandler: () => {},
 	setIdentityProvider: () => {},
@@ -30,7 +30,7 @@ vi.mock('$app/navigation', () => ({
 	replaceState: vi.fn(),
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		status: 'connected',
 		connect: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: {
 		init: vi.fn(),
 		setWorkspace: vi.fn(),
@@ -53,12 +53,12 @@ vi.mock('$lib/services/sync.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/webmcp/register', () => ({ registerWorkspaceTools: vi.fn(async () => null) }));
+vi.mock('#lib/webmcp/register.ts', () => ({ registerWorkspaceTools: vi.fn(async () => null) }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '$lib/services/connectivity.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '#lib/services/connectivity.svelte.ts';
 import { page } from '$app/state';
 
 const down = () => new TypeError('Failed to fetch');

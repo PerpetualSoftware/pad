@@ -13,7 +13,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import ToastContainer from './ToastContainer.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import toastSource from './ToastContainer.svelte?raw';
 
 const regions = (c: HTMLElement) => ({

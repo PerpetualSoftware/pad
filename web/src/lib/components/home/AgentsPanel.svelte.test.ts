@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { MeAgentsResponse, RoleQueueResponse } from '$lib/types';
+import type { MeAgentsResponse, RoleQueueResponse } from '#lib/types/index.ts';
 
 // DOC-4851 section 4: the Home Agents panel.
 const h = vi.hoisted(() => ({
@@ -10,26 +10,26 @@ const h = vi.hoisted(() => ({
 	mobile: false, epoch: 0, resets: new Set<() => void>(),
 	live: [] as Array<() => unknown>
 }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
 	getMyAgents: h.agents,
 	getMyAgenda: vi.fn(),
 	needs: { list: vi.fn() },
 	agentRoles: { get: h.roleGet, park: h.park, unpark: h.unpark, reorder: h.reorder, list: h.rolesList, queue: h.queue },
 	items: { get: h.itemGet, update: h.itemUpdate }
 } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	userId: 'u', user: { name: 'Mara', timezone: 'UTC' },
 	identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; },
 	onIdentityChange: (reset: () => void) => { h.resets.add(reset); return () => h.resets.delete(reset); }
 } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [{ id: '1', slug: 'pad', name: 'Pad', owner_username: 'mara' }, { id: '2', slug: 'cloud', name: 'Cloud', owner_username: 'kit' }] } }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: h.toast } }));
-vi.mock('$lib/services/homeLive', () => ({ homeLive: { register: (cb: () => unknown) => { h.live.push(cb); return () => { h.live = h.live.filter(c => c !== cb); }; } } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { workspaces: [{ id: '1', slug: 'pad', name: 'Pad', owner_username: 'mara' }, { id: '2', slug: 'cloud', name: 'Cloud', owner_username: 'kit' }] } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: h.toast } }));
+vi.mock('#lib/services/homeLive.ts', () => ({ homeLive: { register: (cb: () => unknown) => { h.live.push(cb); return () => { h.live = h.live.filter(c => c !== cb); }; } } }));
 
 import AgentsPanel from './AgentsPanel.svelte';
 import AgentRow from './AgentRow.svelte';
-import { agentsOverview } from '$lib/stores/agentsOverview.svelte';
+import { agentsOverview } from '#lib/stores/agentsOverview.svelte.ts';
 
 const item = (ref: string, sort: number, can_edit = true) => ({ id: `id-${ref}`, ref, collection: 'bugs', title: `Title ${ref}`, status: 'open', priority: 'high', role_sort_order: sort, blocked: false, ready: true, can_edit });
 function lane(over: Partial<RoleQueueResponse> = {}): RoleQueueResponse {

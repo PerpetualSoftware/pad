@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
-import type { ItemAppAction } from '$lib/types';
+import type { ItemAppAction } from '#lib/types/index.ts';
 
 // SPEC-6 U9d (TASK-3413) over U11: an installed app's item action is a link
 // out. The tab opens inside the click (an open after an await is blocked as
@@ -16,7 +16,7 @@ const auth = {
 	}
 };
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			appActions: (ws: string, slug: string) => listMock(ws, slug),
@@ -24,7 +24,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const { default: ItemAppActions } = await import('./ItemAppActions.svelte');
 

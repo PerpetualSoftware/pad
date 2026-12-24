@@ -1,4 +1,4 @@
-import type { BuiltinListEntry } from '$lib/types';
+import type { BuiltinListEntry } from '#lib/types/index.ts';
 
 /**
  * The Library page's view of the built-ins already in a workspace (TASK-3462

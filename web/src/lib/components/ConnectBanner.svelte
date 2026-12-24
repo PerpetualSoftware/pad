@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
-	import { focusMain } from '$lib/a11y/focusMain';
+	import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
+	import { focusMain } from '#lib/a11y/focusMain.ts';
 	import { browser } from '$app/env';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { sseService } from '$lib/services/sse.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import ConnectWorkspaceModal from './ConnectWorkspaceModal.svelte';
 

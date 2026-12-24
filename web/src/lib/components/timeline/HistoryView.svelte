@@ -9,12 +9,12 @@
 	 * subscription stay in ItemTimeline. The body sections are
 	 * TimelineVersionCard, which carries its own restore flow and fences.
 	 */
-	import type { Item } from '$lib/types';
-	import type { ChangeContext } from '$lib/timeline/changeContext';
-	import { statusColor, priorityColor } from '$lib/utils/fieldColors';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import { IMPORTED_TITLE } from '$lib/utils/imported';
-	import { viaAppTitle } from '$lib/utils/viaApp';
+	import type { Item } from '#lib/types/index.ts';
+	import type { ChangeContext } from '#lib/timeline/changeContext.ts';
+	import { statusColor, priorityColor } from '#lib/utils/fieldColors.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import { IMPORTED_TITLE } from '#lib/utils/imported.ts';
+	import { viaAppTitle } from '#lib/utils/viaApp.ts';
 	import ActivityChangeValue from './ActivityChangeValue.svelte';
 	import TimelineVersionCard from './TimelineVersionCard.svelte';
 	import {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import FilterBar from './FilterBar.svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 function collection(): Collection {
 	return {

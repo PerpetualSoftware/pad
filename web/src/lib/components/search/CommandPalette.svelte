@@ -13,25 +13,25 @@
 <script lang="ts">
 	import { untrack, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api, isNetworkUnreachable } from '$lib/api/client';
-	import { uniqueBy } from '$lib/utils/unique';
-	import { statusColor } from '$lib/utils/fieldColors';
-	import { snippetSegments, windowSnippet, type SnippetSegment } from '$lib/utils/snippetSegments';
-	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
-	import { storeWorkspaceName } from '$lib/stores/workspaceScope.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { localSearch, parseSearchQuery, parseGoToTarget } from '$lib/stores/localSearch.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { api, isNetworkUnreachable } from '#lib/api/client.ts';
+	import { uniqueBy } from '#lib/utils/unique.ts';
+	import { statusColor } from '#lib/utils/fieldColors.ts';
+	import { snippetSegments, windowSnippet, type SnippetSegment } from '#lib/utils/snippetSegments.ts';
+	import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
+	import { storeWorkspaceName } from '#lib/stores/workspaceScope.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { localSearch, parseSearchQuery, parseGoToTarget } from '#lib/stores/localSearch.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	// Importing the store here loads it at app start (the root layout mounts
 	// the palette), so its identity and workspace-write listeners are live
 	// before the first item is opened.
-	import { EMPTY_RECENTS, recentItems, type RecentItem } from '$lib/stores/recentItems.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { ESCAPE_PRIORITY, runTopEscape, topEscapePriority } from '$lib/stores/escapeStack';
+	import { EMPTY_RECENTS, recentItems, type RecentItem } from '#lib/stores/recentItems.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { ESCAPE_PRIORITY, runTopEscape, topEscapePriority } from '#lib/stores/escapeStack.ts';
 	import {
 		parsePaletteQuery,
 		removeToken,
@@ -66,17 +66,17 @@
 		Collection,
 		Item,
 		ItemIndexRow,
-	} from '$lib/types';
-	import { getFieldValue, itemUrlId, formatItemRef } from '$lib/types';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { fieldMatches } from '$lib/fields/fieldShape';
-	import StaleBodyDot from '$lib/components/common/StaleBodyDot.svelte';
-	import { isBodyStale } from '$lib/items/staleBody';
-	import { backdropDismiss } from '$lib/utils/backdropDismiss';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { paneFocusables, nextTrapTarget } from '$lib/collections/paneFocus';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	} from '#lib/types/index.ts';
+	import { getFieldValue, itemUrlId, formatItemRef } from '#lib/types/index.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { fieldMatches } from '#lib/fields/fieldShape.ts';
+	import StaleBodyDot from '#lib/components/common/StaleBodyDot.svelte';
+	import { isBodyStale } from '#lib/items/staleBody.ts';
+	import { backdropDismiss } from '#lib/utils/backdropDismiss.ts';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
+	import { paneFocusables, nextTrapTarget } from '#lib/collections/paneFocus.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
 
 	const RECENT_SEARCHES_KEY = 'pad-recent-searches';
 	const MAX_RECENT = 10;
@@ -1303,7 +1303,7 @@
 		return windowSnippet(snippetSegments(s), SNIPPET_LEAD);
 	}
 
-	// statusColor imported from $lib/utils/fieldColors (canonical palette).
+	// statusColor imported from #lib/utils/fieldColors.ts (canonical palette).
 
 	function priorityDot(priority: string): string {
 		const p = priority?.toLowerCase();

@@ -7,7 +7,7 @@
 	// grouping — otherwise it's a single flat list. No drag, no collapse
 	// toggles, no mutation; rows are inert (or expand-only once TASK-1684 wires
 	// `onactivate`).
-	import type { FieldDef } from '$lib/types';
+	import type { FieldDef } from '#lib/types/index.ts';
 	import type { PublicCollection, PublicItem } from './shareView';
 	import {
 		findField,

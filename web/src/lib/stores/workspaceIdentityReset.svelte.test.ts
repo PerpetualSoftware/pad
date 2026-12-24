@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 // A real minimal `onIdentityChange`, not a stub: the store registers its reset
 // through it at module scope, and a stub that swallowed the registration would

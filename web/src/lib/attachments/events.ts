@@ -22,9 +22,9 @@
 import {
 	invalidateAttachmentMetadata,
 	invalidateAttachmentMetadataForWorkspace,
-} from '$lib/components/editor/attachment-metadata';
-import type { AttachmentUploadResult } from '$lib/types';
-import { isAddressable } from '$lib/attachments/hostAddress';
+} from '#lib/components/editor/attachment-metadata.ts';
+import type { AttachmentUploadResult } from '#lib/types/index.ts';
+import { isAddressable } from '#lib/attachments/hostAddress.ts';
 
 const listeners = new Set<(uuid: string) => void>();
 

@@ -25,7 +25,7 @@
  * Asymmetric, so the uncertain case takes the lossless branch.
  */
 
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import {
 	PUSH_MESSAGE_MAX_LEN,
 	isPushMessageEmpty,

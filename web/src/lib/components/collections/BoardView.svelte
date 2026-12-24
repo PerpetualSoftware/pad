@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '$lib/collections/relationGroups';
-	import type { Item, Collection } from '$lib/types';
+	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '#lib/collections/relationGroups.ts';
+	import type { Item, Collection } from '#lib/types/index.ts';
 	import { untrack } from 'svelte';
-	import { getStatusOptions, parseSchema, parseFields, collectionNewItems } from '$lib/types';
-	import { doneFieldKey, doneFieldTerminalOptions } from '$lib/types';
-	import { laneCap, laneWindow, rebuildLane } from '$lib/collections/laneWindow';
-	import { itemComparator, isReorderable, type SortMode } from '$lib/collections/itemSort';
-	import { laneOrderAfterMove, disabledDirections, adjacentColumn, type ReorderDirection } from '$lib/collections/reorder';
+	import { getStatusOptions, parseSchema, parseFields, collectionNewItems } from '#lib/types/index.ts';
+	import { doneFieldKey, doneFieldTerminalOptions } from '#lib/types/index.ts';
+	import { laneCap, laneWindow, rebuildLane } from '#lib/collections/laneWindow.ts';
+	import { itemComparator, isReorderable, type SortMode } from '#lib/collections/itemSort.ts';
+	import { laneOrderAfterMove, disabledDirections, adjacentColumn, type ReorderDirection } from '#lib/collections/reorder.ts';
 	import {
 		bucketByColumn,
 		formatLaneLabel,
 		laneKey,
 		laneValue,
 		UNCATEGORIZED,
-	} from '$lib/collections/boardColumns';
+	} from '#lib/collections/boardColumns.ts';
 	import {
 		narrowRelationRow,
 		relationLaneAcceptsDrop,
@@ -21,21 +21,21 @@
 		relationLaneValueFor,
 		relationLanes,
 		type RelationLane,
-	} from '$lib/collections/relationGroups';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { columnAccentClassFor } from '$lib/utils/fieldColors';
+	} from '#lib/collections/relationGroups.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { columnAccentClassFor } from '#lib/utils/fieldColors.ts';
 	import { TRIGGERS, SHADOW_ITEM_MARKER_PROPERTY_NAME } from 'svelte-dnd-action';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { lockableDndzone } from '$lib/collections/lockableDndzone';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { lockableDndzone } from '#lib/collections/lockableDndzone.ts';
 	import type { DndEvent } from 'svelte-dnd-action';
 	import ItemCard from './ItemCard.svelte';
 	import EmptyState from '../common/EmptyState.svelte';
 	import LaneActionsMenu from './LaneActionsMenu.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { draftAtEnd, draftKey, lostLaneLabel, type DraftSaveTarget } from '$lib/collections/laneDrafts';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { draftAtEnd, draftKey, lostLaneLabel, type DraftSaveTarget } from '#lib/collections/laneDrafts.ts';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 
 
 	interface Props {
@@ -283,7 +283,7 @@
 	// targets the rows point at, so they are derived from the items and
 	// resolved through the local index. The rules — ordering, what a deleted or
 	// dangling target is labelled, which lanes accept a drop — live in
-	// `$lib/collections/relationGroups`, because they are decisions and a
+	// `#lib/collections/relationGroups.ts`, because they are decisions and a
 	// decision reachable only by mounting a board is one nobody tests.
 	// A DECLARED TARGET IS REQUIRED. `narrowRelationRow` skips
 	// the collection check when there is nothing to check against, so a legacy

@@ -26,7 +26,7 @@ let down = false;
 let gate: Promise<void> | null = null;
 const sinceCalls: number[] = [];
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		changes: {
 			since: async (_ws: string, since: number): Promise<Changes> => {
@@ -47,7 +47,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onSyncRequired: () => {}, get connected() { return true; } },
 }));
 
@@ -63,13 +63,13 @@ let skew = 0;
 /** A fresh service and a fresh server-clock module: nothing seeded, no sample. */
 async function fresh() {
 	vi.resetModules();
-	const clock = await import('$lib/api/serverClock');
+	const clock = await import('#lib/api/serverClock.ts');
 	const { syncService } = await import('./sync.svelte');
 	return { clock, syncService };
 }
 
 /** What the API client does with every response (client.ts `request`). */
-function responseSeen(clock: typeof import('$lib/api/serverClock')) {
+function responseSeen(clock: typeof import('#lib/api/serverClock.ts')) {
 	clock.noteServerDate(new Date(serverNow).toUTCString(), perfNow);
 }
 

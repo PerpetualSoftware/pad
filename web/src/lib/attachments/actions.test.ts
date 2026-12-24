@@ -12,7 +12,7 @@ const downloadUrlMock = vi.fn(
 	(ws: string, id: string) => `/api/v1/workspaces/${ws}/attachments/${id}`
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		attachments: {
 			delete: (...args: unknown[]) => deleteMock(...args),
@@ -22,12 +22,12 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const announceMock = vi.fn();
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	announceAttachmentDeleted: (...args: unknown[]) => announceMock(...args),
 }));
 
 const offerUndoMock = vi.fn();
-vi.mock('$lib/attachments/undo', () => ({
+vi.mock('#lib/attachments/undo.ts', () => ({
 	offerAttachmentUndo: (...args: unknown[]) => offerUndoMock(...args),
 }));
 
@@ -47,10 +47,10 @@ const auth = vi.hoisted(() => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const copyToClipboardMock = vi.fn(async (_text: string) => true);
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: (text: string) => copyToClipboardMock(text),
 }));
 

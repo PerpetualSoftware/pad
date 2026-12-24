@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { dayLabel, layoutRows, listTime } from './grouping';
 import type { WindowItem } from './model';
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 // Local wall-clock times, so the day maths does not depend on the test machine's zone.
 const at = (y: number, mo: number, d: number, h = 12, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s);

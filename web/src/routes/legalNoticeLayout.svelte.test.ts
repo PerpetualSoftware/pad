@@ -2,10 +2,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
-import { api, type AuthSession } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { legalNoticeStore } from '$lib/stores/legalNotice.svelte';
-import type { LegalNotice } from '$lib/types';
+import { api, type AuthSession } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { legalNoticeStore } from '#lib/stores/legalNotice.svelte.ts';
+import type { LegalNotice } from '#lib/types/index.ts';
 import Layout from './+layout.svelte';
 
 const afterNavigate = vi.hoisted(() => vi.fn());
@@ -13,7 +13,7 @@ vi.mock('$app/navigation', async (importOriginal) => ({
 	...await importOriginal<typeof import('$app/navigation')>(),
 	afterNavigate
 }));
-vi.mock('$lib/services/accessStream.svelte', () => ({ accessStream: { start: vi.fn() } }));
+vi.mock('#lib/services/accessStream.svelte.ts', () => ({ accessStream: { start: vi.fn() } }));
 
 const notice: LegalNotice = {
 	version: 'v1',

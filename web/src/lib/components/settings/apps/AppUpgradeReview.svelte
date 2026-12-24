@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
 	import AppArtifactReview from './AppArtifactReview.svelte';
 	import { normalizePreview, normalizeUpgradeResult } from './appsShape';
-	import type { AppInstallPreview, AppInstallSummary, AppUpgradeDiffEntry, AppUpgradeConfirmResult } from '$lib/types';
+	import type { AppInstallPreview, AppInstallSummary, AppUpgradeDiffEntry, AppUpgradeConfirmResult } from '#lib/types/index.ts';
 
 	/**
 	 * Upgrading an install (SPEC-6 U9b, TASK-3413; DOC-3371 §2 "Upgrade",

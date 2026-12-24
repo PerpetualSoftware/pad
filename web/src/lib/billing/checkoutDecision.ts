@@ -1,4 +1,4 @@
-import type { BillingInterval } from '$lib/api/client';
+import type { BillingInterval } from '#lib/api/client.ts';
 
 /**
  * Whether to send the user to the Stripe session the sidecar created

@@ -1,4 +1,4 @@
-import type { NeedsResponse, NeedsRow } from '$lib/types';
+import type { NeedsResponse, NeedsRow } from '#lib/types/index.ts';
 
 /** One workspace's part of the "Needs you" page (TASK-4692). */
 export interface NeedsGroup {

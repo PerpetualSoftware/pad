@@ -33,7 +33,7 @@ const attachmentRestoreListeners = new Set<
 	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
 >();
 
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	notifyAttachmentSurfaceOpen: (event: Record<string, unknown>) => {
 		emitted.push(event);
 	},

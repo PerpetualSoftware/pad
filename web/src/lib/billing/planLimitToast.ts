@@ -4,7 +4,7 @@
 // (TASK-3601), which names the limit and offers the payer Upgrade, anyone else
 // "ask <owner>", and nothing where billing is off or commerce is not allowed.
 // The name is kept so the 46 call sites stay as they were.
-import { isPlanLimitError, type PadApiError } from '$lib/api/client';
+import { isPlanLimitError, type PadApiError } from '#lib/api/client.ts';
 import { planLimitPrompt } from './planLimitPrompt.svelte';
 
 /**

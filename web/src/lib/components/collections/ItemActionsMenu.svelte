@@ -30,10 +30,10 @@
 	component is simpler than bending that one.
 -->
 <script lang="ts">
-	import type { Item } from '$lib/types';
-	import type { ReorderDirection } from '$lib/collections/reorder';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import type { Item } from '#lib/types/index.ts';
+	import type { ReorderDirection } from '#lib/collections/reorder.ts';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
 
 	// Horizontal (adjacent-column) moves ride a SEPARATE optional callback so
 	// the shared vertical `onReorder` type stays 'top'|'bottom'|'up'|'down'

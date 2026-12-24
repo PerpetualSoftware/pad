@@ -2,7 +2,7 @@
 // outside any workspace, so its "Back" link needs to remember where the user
 // came from. A reload or a direct landing has nothing stored, and Back falls
 // back to /. Never persisted: it is one account's navigation history.
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export interface LastWorkspace {
 	slug: string;

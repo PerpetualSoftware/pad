@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import SettingsPage from './+page.svelte';
 
 // The Members and Collections tabs each show their own failed load, and reload
@@ -15,7 +15,7 @@ const session = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
@@ -30,7 +30,7 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 	PadApiError: class extends Error {}
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (listener: (event: { type: string }) => void) => {
 			session.onEvent = listener;
@@ -38,7 +38,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return 'u-me'; },
 		get identityEpoch() { return 0; },

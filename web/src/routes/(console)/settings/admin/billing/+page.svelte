@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import type { AdminBillingStats } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import type { AdminBillingStats } from '#lib/types/index.ts';
 
 	let stats = $state<AdminBillingStats | null>(null);
 	let loading = $state(true);

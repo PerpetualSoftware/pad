@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 
 import { intercepted } from '../../../test/paneClick';
-import { homePaneHostStubCalls as pane } from '$lib/components/home/__fixtures__/homePaneHostStubCalls';
-import { viewport } from '$lib/stores/breakpoint.svelte';
+import { homePaneHostStubCalls as pane } from '#lib/components/home/__fixtures__/homePaneHostStubCalls.ts';
+import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 
-vi.mock('$lib/components/home/HomePaneHost.svelte', () => import('$lib/components/home/__fixtures__/HomePaneHostStub.svelte'));
+vi.mock('#lib/components/home/HomePaneHost.svelte', () => import('#lib/components/home/__fixtures__/HomePaneHostStub.svelte'));
 
 /**
  * TASK-3923 (IDEA-3906 A6): the "Needs you" page. The API client is stubbed;
@@ -23,7 +23,7 @@ const membersList = vi.hoisted(() => vi.fn());
 // Every call the not-mine flows make, in order, so the tests can pin the order.
 const calls = vi.hoisted(() => [] as string[]);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		comments: { list: vi.fn(async () => []) },
 		needs: {
@@ -45,7 +45,7 @@ vi.mock('$lib/api/client', () => ({
 
 // The page's home_changed callback, captured so a test can deliver a hint directly.
 const homeHint = vi.hoisted(() => ({ fn: null as null | (() => unknown) }));
-vi.mock('$lib/services/homeLive', () => ({
+vi.mock('#lib/services/homeLive.ts', () => ({
 	homeLive: {
 		register: (fn: () => unknown) => {
 			homeHint.fn = fn;
@@ -56,9 +56,9 @@ vi.mock('$lib/services/homeLive', () => ({
 	}
 }));
 
-const { toastStore } = await import('$lib/stores/toast.svelte');
+const { toastStore } = await import('#lib/stores/toast.svelte.ts');
 
-const { signalRecovered, __resetConnectivityForTests } = await import('$lib/services/connectivity.svelte');
+const { signalRecovered, __resetConnectivityForTests } = await import('#lib/services/connectivity.svelte.ts');
 const { default: Page } = await import('./+page.svelte');
 
 const marker = (n: number) => ({

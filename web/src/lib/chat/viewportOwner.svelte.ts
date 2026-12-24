@@ -3,7 +3,7 @@
 // {top, height} only while the soft keyboard is up (uiStore.keyboardVisible, touch
 // only) and visualViewport exists, else null. Listeners and the pending frame are
 // held only while the box is wanted.
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 import { watchFitBox, type FitBox } from './viewport';
 
 export function useViewportFit(): { readonly box: FitBox | null } {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy({}, { get: () => new Proxy({}, { get: () => never }) }),
@@ -19,7 +19,7 @@ vi.mock('$lib/api/client', () => {
 });
 
 import Layout from './+layout.svelte';
-import { stubSystemScheme } from '$lib/stores/themeMedia.fixture';
+import { stubSystemScheme } from '#lib/stores/themeMedia.fixture.ts';
 
 const root = document.documentElement;
 const children = createRawSnippet(() => ({ render: () => `<div>child</div>` }));

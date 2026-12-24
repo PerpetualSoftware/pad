@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 /** TASK-3940: the account settings page shows Notifications only where push is available. */
 const state = vi.hoisted(() => ({ push: false, cloud: false, gets: 0 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -37,7 +37,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get cloudMode() { return state.cloud; },
 		get emailConfigured() { return true; },

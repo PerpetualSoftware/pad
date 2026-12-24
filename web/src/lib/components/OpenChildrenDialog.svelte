@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { categoricalValueForSlug } from '$lib/collections/categoricalFieldValue';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { categoricalValueForSlug } from '#lib/collections/categoricalFieldValue.ts';
 	// BUG-1538 / TASK-1539 — Confirm dialog that surfaces the server's
 	// `open_children` 409 guard (IDEA-1494) in the web UI. Mounted once
 	// from +layout.svelte; driven by the openChildrenDialog singleton
@@ -14,11 +14,11 @@
 	// pages — the whole point is helping the user see WHY the move was
 	// blocked and either resolve the children or force-override.
 
-	import { formatScheduleActivePrompt } from '$lib/items/openChildrenError';
+	import { formatScheduleActivePrompt } from '#lib/items/openChildrenError.ts';
 	import { page } from '$app/state';
-	import { openChildrenDialog } from '$lib/stores/openChildrenDialog.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { openChildrenDialog } from '#lib/stores/openChildrenDialog.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 
 	// NO STALENESS COMPARISON IS MADE HERE, and that is a decision rather than an
 	// omission (BUG-3067).

@@ -1,17 +1,17 @@
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: true } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: true } }));
 // The Account sheet retains the console menu's Escape arbitration coverage.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy({}, { get: () => new Proxy({}, { get: () => never }) }),
 	};
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		load: async () => ({ authenticated: true }),
 		user: { name: 'E2E', email: 'e2e@example.com', role: 'admin' },
@@ -23,9 +23,9 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-import AccountButton from '$lib/components/layout/AccountButton.svelte';
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import AccountButton from '#lib/components/layout/AccountButton.svelte';
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 
 /**

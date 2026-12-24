@@ -18,19 +18,19 @@ vi.mock('svelte', async (importOriginal) => {
 		}
 	};
 });
-vi.mock('$lib/api/client', () => ({ api: { chat: {}, sessions: { list: vi.fn() } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { chat: {}, sessions: { list: vi.fn() } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		authenticated: true,
 		identityFence: () => () => true,
 		onIdentityChange: () => () => {}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({ chatStore: { version: 0, unreadByNumber: {} } }));
+vi.mock('#lib/stores/chat.svelte.ts', () => ({ chatStore: { version: 0, unreadByNumber: {} } }));
 
 import ChatEmptyState from './ChatEmptyState.svelte';
-import { chatInbox } from '$lib/stores/chatInbox.svelte';
-import type { LiveSession } from '$lib/types';
+import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+import type { LiveSession } from '#lib/types/index.ts';
 
 const NONE = 'No one to message yet';
 

@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/svelte';
 import { stripPointer, swipeStrip } from '../../../test/weekStripGesture';
 import AgendaWeekStrip from './AgendaWeekStrip.svelte';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 
 const roles = { target: null, earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' as const };
 const entry = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({

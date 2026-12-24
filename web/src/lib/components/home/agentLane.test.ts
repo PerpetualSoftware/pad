@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { boundLane, doNextOrder, itemHref, laneView, lineLabel, lineRequest, parkedLabel, planLane, stepOrder } from './agentLane';
-import type { RoleQueueResponse } from '$lib/types';
+import type { RoleQueueResponse } from '#lib/types/index.ts';
 
 const item = (ref: string, sort: number, can_edit = true) => ({ id: `id-${ref}`, ref, collection: 'tasks', title: ref, status: 'open', priority: '', role_sort_order: sort, blocked: false, ready: true, can_edit });
 const lane = (park?: RoleQueueResponse['park'], over: Partial<RoleQueueResponse> = {}): RoleQueueResponse => ({

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineActivityCard from './TimelineActivityCard.svelte';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 // TASK-3525: sort_order is a gapped sort key (a card is written 1,024 from its
 // neighbour, or at the midpoint between two), so "position 2048 → 1536" told a

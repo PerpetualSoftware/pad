@@ -9,7 +9,7 @@ declare global {
 		// TASK-2157). Carried in SvelteKit `page.state` (NOT raw
 		// `history.state`) so it follows opaque Back/Forward, survives
 		// `history.go`, and reconstructs on cold-load. See
-		// `$lib/collections/paneController.ts`.
+		// `#lib/collections/paneController.ts`.
 		interface PageState {
 			paneDepth?: number;
 			paneOwned?: boolean;

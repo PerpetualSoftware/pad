@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
+	import Button from '#lib/components/common/Button.svelte';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
 	import { dateAt9, localDateValue, nextMondayAt9, tomorrowAt9 } from './deferTimes';
 
 	interface Props {

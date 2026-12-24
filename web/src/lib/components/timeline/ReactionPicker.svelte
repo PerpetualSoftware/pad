@@ -1,8 +1,8 @@
 <script lang="ts">
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
 
 	interface Props {
 		onSelect: (emoji: string) => void;

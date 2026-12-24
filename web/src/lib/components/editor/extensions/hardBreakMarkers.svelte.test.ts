@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
-import { createHeadlessEditor } from '$lib/collab/materializer/headless';
+import { createHeadlessEditor } from '#lib/collab/materializer/headless.ts';
 
 // BUG-3584: text after a hard break that starts with a block marker must stay
 // text. prosemirror-markdown escaped those markers only at a block start, so

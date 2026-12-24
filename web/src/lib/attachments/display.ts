@@ -1,7 +1,7 @@
 /**
  * Display helpers shared by every attachment surface (TASK-2383, TASK-2417).
  *
- * These were private to `$lib/components/settings/StorageTab.svelte` until the
+ * These were private to `#lib/components/settings/StorageTab.svelte` until the
  * item attachment strip needed the same mime table; extracted here so there is
  * exactly one icon mapping and one byte formatter to maintain.
  *
@@ -14,7 +14,7 @@
  */
 
 import familyFixture from './mime-families.json';
-import { ownValue } from '$lib/utils/ownValue';
+import { ownValue } from '#lib/utils/ownValue.ts';
 import { GENERIC_ICON_ID, isAttachmentIconId, type AttachmentIconId } from './icons/index';
 
 // Same algorithm as web/src/routes/(console)/settings/billing/+page.svelte. Picks a

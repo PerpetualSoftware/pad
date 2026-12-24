@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { render, screen, cleanup, within } from '@testing-library/svelte';
 import WeekSummary from './WeekSummary.svelte';
-import type { AgendaDayCount, AgendaEntry, AgendaResponse, AgendaWorkEntry } from '$lib/types';
+import type { AgendaDayCount, AgendaEntry, AgendaResponse, AgendaWorkEntry } from '#lib/types/index.ts';
 
 // Thursday 5 to Wednesday 11 November 2026; today is Saturday 7.
 const today = '2026-11-07';

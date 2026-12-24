@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from './client';
-import type { ChangesResponse, Item } from '$lib/types';
+import type { ChangesResponse, Item } from '#lib/types/index.ts';
 import { walkChanges, type ChangesPageQuery } from './changesWalk';
 
 // BUG-3791: /changes is paged; the client walks every page before it reports

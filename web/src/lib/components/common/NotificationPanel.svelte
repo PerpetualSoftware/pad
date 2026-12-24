@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { HistoryEntry } from '$lib/stores/toast.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { HistoryEntry } from '#lib/stores/toast.svelte.ts';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import { tick } from 'svelte';
-	import { paneFocusables, nextTrapTarget } from '$lib/collections/paneFocus';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	import { paneFocusables, nextTrapTarget } from '#lib/collections/paneFocus.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
 
 	let { visible, onclose }: { visible: boolean; onclose: () => void } = $props();
 

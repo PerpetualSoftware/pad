@@ -5,10 +5,10 @@
 // Loaders wrap reads in `untrack` so callers invoking `start()` or `load()`
 // from an effect cannot create a reactive feedback loop.
 import { untrack } from 'svelte';
-import { api, PadApiError } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { visibility } from '$lib/services/visibility.svelte';
-import type { LegalNotice } from '$lib/types';
+import { api, PadApiError } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { visibility } from '#lib/services/visibility.svelte.ts';
+import type { LegalNotice } from '#lib/types/index.ts';
 
 const CHANNEL_PREFIX = 'pad-legal-notice:';
 const POLL_INTERVAL_MS = 60 * 60 * 1000;

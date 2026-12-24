@@ -2,16 +2,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { AttachmentImage } from '$lib/components/editor/attachment-image';
-import { AttachmentChip } from '$lib/components/editor/attachment-chip';
+import { AttachmentImage } from '#lib/components/editor/attachment-image.ts';
+import { AttachmentChip } from '#lib/components/editor/attachment-chip.ts';
 import {
 	decodeAttachmentDrag, encodeAttachmentDrag, insertAttachmentIntoEditor,
 	noteEditorFocused, resolveBodyInsert
 } from './bodyInsert';
 
-vi.mock('$lib/api/client', () => ({ api: {} }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {} }));
-vi.mock('$lib/billing/planLimitToast', () => ({ showPlanLimitToast: vi.fn() }));
+vi.mock('#lib/api/client.ts', () => ({ api: {} }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {} }));
+vi.mock('#lib/billing/planLimitToast.ts', () => ({ showPlanLimitToast: vi.fn() }));
 
 const id = 'abcdef12-3456-4789-abcd-123456789abc';
 const subject = { id, filename: 'notes.pdf', mime_type: 'application/pdf' };

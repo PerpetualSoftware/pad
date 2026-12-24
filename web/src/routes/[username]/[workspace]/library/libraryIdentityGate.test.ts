@@ -14,35 +14,35 @@ identityGateSuite({
 	table: {
 		asyncFunctions: {
 			loadData: {
-				reviewed: '8c273b8de01d',
+				reviewed: 'aae42bea1706',
 				why: 'identityHeld(epochAtEntry) then loadGen on both arms before any commit; re-stamps identityEpochAtLoad only after the data it vouches for; the finally clears loading on loadGen alone, deliberately (#1378). TASK-2203: loadError is written on both arms after the same checks. BUG-3704: listAllByCollection pages inside one awaited call, and the same checks run after it resolves, so a result whose pages straddled an identity change is discarded whole',
 			},
 			activateConvention: {
-				reviewed: '500f0d1fabdf',
+				reviewed: '4ec032ee9949',
 				why: 'pageIdentityHeld() before the write (the choice came from the loaded list), identityHeld(epochAtEntry) after it on both arms and in the finally',
 			},
 			activatePlaybook: {
-				reviewed: '1eef6f7c8b67',
+				reviewed: 'd7695a30322b',
 				why: 'pageIdentityHeld() before the write (the choice came from the loaded list), identityHeld(epochAtEntry) after it on both arms and in the finally',
 			},
 		},
 		nested: [],
 		markup: [],
 		continuations: [
-			{ call: /\(ws, convSlug\)\.catch\($/, body: /./, why: 'loadData conventions fetch: a failure reads as none; commits nothing. BUG-3704: now listAllByCollection, every page in one awaited call', reviewed: '1c93d2991eb5' },
-			{ call: /\(ws, pbSlug\)\.catch\($/, body: /./, why: 'loadData playbooks fetch: a failure reads as none; commits nothing. BUG-3704: now listAllByCollection, every page in one awaited call', reviewed: '1c93d2991eb5' },
-			{ call: /builtins\.list\(ws\)\.catch\($/, body: /./, why: 'loadData built-ins fetch (TASK-3462 U3b): a failure, or a server without the listing, reads as none; commits nothing. BUG-3704: unchanged; its hash moved with the two fetch lines above it', reviewed: 'ac7322d86a09' },
+			{ call: /\(ws, convSlug\)\.catch\($/, body: /./, why: 'loadData conventions fetch: a failure reads as none; commits nothing. BUG-3704: now listAllByCollection, every page in one awaited call', reviewed: '283a61d95f43' },
+			{ call: /\(ws, pbSlug\)\.catch\($/, body: /./, why: 'loadData playbooks fetch: a failure reads as none; commits nothing. BUG-3704: now listAllByCollection, every page in one awaited call', reviewed: '283a61d95f43' },
+			{ call: /builtins\.list\(ws\)\.catch\($/, body: /./, why: 'loadData built-ins fetch (TASK-3462 U3b): a failure, or a server without the listing, reads as none; commits nothing. BUG-3704: unchanged; its hash moved with the two fetch lines above it', reviewed: '4d9c43968b94' },
 			// TASK-3423: kit 3 folded keepFocus into goto's reset, so a tab that held
 			// focus gets it back once the replaceState navigation lands. Writes no
 			// state; a tab gone by then (an identity or route change) is a no-op.
-			{ call: /^goto\(url, \{ replaceState: true \}\)\.then\($/, body: /library-tab-/, in: 'selectTab', why: 'tab focus restore after the tab-switch navigation: writes no state', reviewed: 'c34d425247bf' },
-			{ call: /^setTimeout\($/, body: /identityHeld\(epochAtEntry\)/, in: 'activateConvention', count: 2, why: `activateConvention toast timer, one per arm: ${TIMER_WHY}`, reviewed: '8f5423f36951' },
-			{ call: /^setTimeout\($/, body: /identityHeld\(epochAtEntry\)/, in: 'activatePlaybook', count: 2, why: `activatePlaybook toast timer, one per arm: ${TIMER_WHY}`, reviewed: '1e8470e2050a' },
+			{ call: /^goto\(url, \{ replaceState: true \}\)\.then\($/, body: /library-tab-/, in: 'selectTab', why: 'tab focus restore after the tab-switch navigation: writes no state', reviewed: '187dc596c448' },
+			{ call: /^setTimeout\($/, body: /identityHeld\(epochAtEntry\)/, in: 'activateConvention', count: 2, why: `activateConvention toast timer, one per arm: ${TIMER_WHY}`, reviewed: '4627ff6f31ab' },
+			{ call: /^setTimeout\($/, body: /identityHeld\(epochAtEntry\)/, in: 'activatePlaybook', count: 2, why: `activatePlaybook toast timer, one per arm: ${TIMER_WHY}`, reviewed: '76125cd6619a' },
 		],
 		helpers: {
-			captureIdentity: '7f6903e09e84',
-			identityHeld: 'e4fd3989a707',
-			pageIdentityHeld: 'd6d5caf46ddb',
+			captureIdentity: '42da83decb43',
+			identityHeld: '94361e20f138',
+			pageIdentityHeld: 'baee12d37f51',
 		},
 		identifierCallbacks: [],
 	},

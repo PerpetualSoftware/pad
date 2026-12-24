@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import { findSelfMentions } from '$lib/mentions/selfMention';
+import { findSelfMentions } from '#lib/mentions/selfMention.ts';
 
 /**
  * Highlights the viewer's own @mentions in the item body (TASK-5031).

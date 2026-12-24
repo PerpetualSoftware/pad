@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Activity, Comment } from '$lib/types';
+import type { Activity, Comment } from '#lib/types/index.ts';
 
 const commentsListMock = vi.hoisted(() =>
 	vi.fn<(ws: string, slug: string) => Promise<Comment[]>>()
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		comments: {
 			list: (ws: string, ref: string) => commentsListMock(ws, ref),

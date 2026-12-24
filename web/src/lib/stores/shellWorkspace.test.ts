@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { pickShellWorkspace } from './shellWorkspace';
-import type { Workspace, WorkspaceTab } from '$lib/types';
+import type { Workspace, WorkspaceTab } from '#lib/types/index.ts';
 
 const ws = (slug: string, owner = 'u') => ({ id: slug, slug, name: slug, owner_username: owner }) as unknown as Workspace;
 const tab = (slug: string, owner = 'u') => ({ slug, name: slug, owner_username: owner, is_guest: false, position: 0, ephemeral: false }) as WorkspaceTab;

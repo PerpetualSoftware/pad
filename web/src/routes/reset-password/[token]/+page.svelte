@@ -1,14 +1,14 @@
 <script lang="ts">
-	import PasswordRuleHint from '$lib/components/auth/PasswordRuleHint.svelte';
-	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '$lib/auth/passwordRule';
+	import PasswordRuleHint from '#lib/components/auth/PasswordRuleHint.svelte';
+	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '#lib/auth/passwordRule.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { autofocus } from '$lib/a11y/autofocus';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	let token = $derived(page.params.token ?? '');
 

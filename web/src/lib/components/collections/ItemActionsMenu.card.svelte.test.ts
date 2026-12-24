@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 import ItemActionsMenu from './ItemActionsMenu.svelte';
 
 /**

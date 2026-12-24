@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 	flipEpochOnGet: false
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn((slug: string) => {
@@ -29,7 +29,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() {
 			return mocks.current;
@@ -41,7 +41,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		loadAll: vi.fn(() => Promise.resolve())
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() {
 			return mocks.epoch;

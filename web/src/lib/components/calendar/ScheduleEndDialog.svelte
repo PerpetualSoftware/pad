@@ -14,9 +14,9 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import type { AgendaEntry, ItemStillOpenDetails } from '$lib/types';
+	import Button from '#lib/components/common/Button.svelte';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import type { AgendaEntry, ItemStillOpenDetails } from '#lib/types/index.ts';
 
 	let { open, entry, details, mobile, pending = false, error = '', onclose, onchoose }: {
 		open: boolean; entry: AgendaEntry | null; details: ItemStillOpenDetails | null; mobile: boolean; pending?: boolean; error?: string;

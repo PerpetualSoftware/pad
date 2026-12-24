@@ -23,13 +23,13 @@ const auth = vi.hoisted(() => {
 		setUserId(id: string) { hook.writeUser?.(id); },
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 type Held = { ws: string; resolve: (v: unknown) => void; reject: (e: unknown) => void };
 const gets = vi.hoisted(() => [] as Held[]);
 const marks = vi.hoisted(() => [] as string[]);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		catchUp: {
 			get: vi.fn((ws: string) => new Promise((resolve, reject) => {

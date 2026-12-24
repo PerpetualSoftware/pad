@@ -34,15 +34,15 @@
 // NOW, so a hint that arrives for the previous identity refetches nothing.
 
 import { goto } from '$app/navigation';
-import { api, isWorkspaceNotFoundBody } from '$lib/api/client';
+import { api, isWorkspaceNotFoundBody } from '#lib/api/client.ts';
 import { page } from '$app/state';
-import { authStore } from '$lib/stores/auth.svelte';
-import { chatStore, type ChatNotice } from '$lib/stores/chat.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { tabLanding } from '$lib/utils/tabLanding';
-import { workspaceRestoreTarget } from '$lib/utils/workspace-route';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { chatStore, type ChatNotice } from '#lib/stores/chat.svelte.ts';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { tabLanding } from '#lib/utils/tabLanding.ts';
+import { workspaceRestoreTarget } from '#lib/utils/workspace-route.ts';
 import { probeRefusal, reconnectDelayMs } from './sseReconnect';
 import { homeLive } from './homeLive';
 

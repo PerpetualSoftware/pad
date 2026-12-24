@@ -8,8 +8,8 @@
 	// onchange (→ updateField, which is side-independent). A `<button>` flips
 	// peeking so the test can simulate the pane opening mid-edit; canEdit is fixed
 	// true here, so `readonly` is constant false regardless of peeking.
-	import FieldEditor from '$lib/components/fields/FieldEditor.svelte';
-	import type { FieldDef } from '$lib/types';
+	import FieldEditor from '#lib/components/fields/FieldEditor.svelte';
+	import type { FieldDef } from '#lib/types/index.ts';
 
 	let { onchange }: { onchange: (v: any) => void } = $props();
 

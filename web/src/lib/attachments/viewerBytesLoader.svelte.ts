@@ -40,9 +40,9 @@
  * consumer opens a COPY. The loader's buffer stays valid for a remount or a
  * second open of the same load.
  */
-import { attachmentDownloadUrl } from '$lib/markdown/attachments';
-import { withRequestDeadline } from '$lib/api/client';
-import { bytesPreviewCap } from '$lib/attachments/display';
+import { attachmentDownloadUrl } from '#lib/markdown/attachments.ts';
+import { withRequestDeadline } from '#lib/api/client.ts';
+import { bytesPreviewCap } from '#lib/attachments/display.ts';
 import { readBoundedBytes } from './boundedBytes';
 import type { LightboxImage } from './events';
 import type { TextLoadPhase } from './viewerTextLoader.svelte';

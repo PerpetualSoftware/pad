@@ -1,6 +1,6 @@
 // BUG-3216 — the admin console's direct fetch is under the API deadline.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setRequestTimeoutForTests } from '$lib/api/client';
+import { setRequestTimeoutForTests } from '#lib/api/client.ts';
 import { adminFetch, adminPost } from './admin.svelte';
 
 function hungFetch() {

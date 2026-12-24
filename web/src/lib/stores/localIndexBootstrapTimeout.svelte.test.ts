@@ -36,7 +36,7 @@ const persistence = vi.hoisted(() => ({
 vi.mock('./localIndexPersistence', () => persistence);
 
 const { localIndex } = await import('./localIndex.svelte');
-const client = await import('$lib/api/client');
+const client = await import('#lib/api/client.ts');
 
 const T = 40;
 const ws = 'bootstrap-timeout';

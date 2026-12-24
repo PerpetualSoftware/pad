@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 // On step_up_required the page shows the step-up prompt the edit flow uses,
 // then retries the same request once.
 const state = vi.hoisted(() => ({ factor: 'password', verified: false, refuseRetry: false }));
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		constructor(error: { code: string; message: string }) { super(error.message); this.code = error.code; }
@@ -34,13 +34,13 @@ vi.mock('$lib/api/client', () => {
 		},
 	} };
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	cloudMode: false, emailConfigured: true, user: { id: 'u1', name: 'Pat', email: 'pat@example.com' }, userId: 'u1',
 	identityEpoch: 0,
 	identityFence() { return () => true; },
 	onIdentityChange() { return () => {}; }, load: vi.fn(), ensureLoaded: vi.fn(),
 } }));
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 const { default: AccountSettings } = await import('./+page.svelte');
 beforeEach(() => {
 	vi.clearAllMocks();

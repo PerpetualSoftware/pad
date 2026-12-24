@@ -1,7 +1,7 @@
 // TASK-4315 PR 2a: with no DOM the Chat renderer yields escaped text, never HTML.
 import { describe, it, expect } from 'vitest';
 import { renderChatMarkdown } from './markdown';
-import { sanitizeMarkdownHtml } from '$lib/utils/markdown';
+import { sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
 
 describe('no window', () => {
 	it('is the node project', () => {

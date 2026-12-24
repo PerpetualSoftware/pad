@@ -15,7 +15,7 @@ const api = vi.hoisted(() => ({
 	chat: { unread: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy(api, {
@@ -31,13 +31,13 @@ vi.mock('$lib/api/client', () => {
 		planLimitMessage: () => '',
 	};
 });
-vi.mock('$lib/stores/identityReload.svelte', () => ({
+vi.mock('#lib/stores/identityReload.svelte.ts', () => ({
 	reloadForIdentityChange: vi.fn(),
 	clearPersistentIdentityState: vi.fn(),
 }));
 // jsdom has no EventSource; the stream's own behaviour is pinned elsewhere. What
 // it does to the unread store on a resync is `chatStore.resync()`, called below.
-vi.mock('$lib/services/accessStream.svelte', () => ({ accessStream: { start: vi.fn() } }));
+vi.mock('#lib/services/accessStream.svelte.ts', () => ({ accessStream: { start: vi.fn() } }));
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
 	beforeNavigate: () => {},
@@ -49,8 +49,8 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
 import { page } from '$app/state';
 
 const childSnippet = createRawSnippet(() => ({ render: () => `<div>child</div>` }));

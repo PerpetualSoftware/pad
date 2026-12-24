@@ -11,7 +11,7 @@ const row = (i: number) => ({
 	collection_slug: 'tasks', metadata: '{}', created_at: new Date(Date.UTC(2026, 9, 9, 0, 0, 60 - i)).toISOString(),
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		activity: {
 			list: vi.fn(async () => {
@@ -25,8 +25,8 @@ vi.mock('$lib/api/client', () => ({
 		collections: { list: vi.fn(async () => []) },
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -35,9 +35,9 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/stores/workspaceIndexEntry', () => ({ enterWorkspaceIndex: vi.fn(async () => {}) }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/stores/workspaceIndexEntry.ts', () => ({ enterWorkspaceIndex: vi.fn(async () => {}) }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 

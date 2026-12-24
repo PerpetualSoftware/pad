@@ -7,20 +7,20 @@ import { tick, flushSync } from 'svelte';
 import { cs, parked, chatSurfaceMock } from './chatSurfaceMock.fixture.svelte';
 
 const h = vi.hoisted(() => ({ chatOn: true, resets: [] as (() => void)[] }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
  authenticated: true, userId: 'user-a', user: { timezone: 'UTC' },
  identityFence: () => () => true, onIdentityChange: (reset: () => void) => { h.resets.push(reset); return () => {}; }
 } }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
  needs: { list: vi.fn(async () => ({ rows: [], total: 7, hidden: 0, workspaces: [] })) },
  getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] }))
 } }));
 vi.mock('$app/state', async () => await import('./youNavPage.fixture.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: { slug: 'ws', owner_username: 'u', name: 'WS' } }
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		isMobile: true,
 		keyboardVisible: false,
@@ -29,12 +29,12 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 		openSearch: vi.fn()
 	}
 }));
-vi.mock('$lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
-vi.mock('$lib/components/layout/WorkspaceSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
-vi.mock('$lib/stores/chatSurface.svelte', async () => ({
+vi.mock('#lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
+vi.mock('#lib/components/layout/WorkspaceSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
+vi.mock('#lib/stores/chatSurface.svelte.ts', async () => ({
 	chatSurface: (await import('./chatSurfaceMock.fixture.svelte')).chatSurfaceMock
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
@@ -45,10 +45,10 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 import BottomNav from './BottomNav.svelte';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import { api } from '$lib/api/client';
-import { homeOverview } from '$lib/stores/homeOverview.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import { api } from '#lib/api/client.ts';
+import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
 
 const slots = () => [...document.querySelectorAll<HTMLElement>('.bottom-nav .bn-item')];
 const slot = (text: string) => slots().find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').includes(text))!;

@@ -16,7 +16,7 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -32,7 +32,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
 	const signal = new SvelteMap<string, number>();
 	state.epochSignal = signal;
@@ -80,7 +80,7 @@ it('a set day start shows the stored value and no default note', async () => {
 });
 
 it('Save sends day_start through the API and stores the answer', async () => {
-	const { api } = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+	const { api } = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	state.setDayStart.mockImplementation(api.auth.setDayStart);
 	const fetcher = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ id: 'u1', day_start: '06:45' })));
 	vi.stubGlobal('fetch', fetcher);

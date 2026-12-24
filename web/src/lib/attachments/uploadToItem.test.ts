@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '$lib/api/client';
-import { PLAN_LIMIT_PROMPTED, promptOnPlanLimit } from '$lib/billing/planLimitToast';
-import { uploadFailedMessage } from '$lib/components/editor/attachment-upload';
-import { authStore } from '$lib/stores/auth.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
-import type { AttachmentUploadResult } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { PLAN_LIMIT_PROMPTED, promptOnPlanLimit } from '#lib/billing/planLimitToast.ts';
+import { uploadFailedMessage } from '#lib/components/editor/attachment-upload.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
+import type { AttachmentUploadResult } from '#lib/types/index.ts';
 import { registerAttachmentUploadListener, toUploadedAttachment } from './events';
 import { uploadFilesToItem } from './uploadToItem';
 
-vi.mock('$lib/api/client', () => ({ api: { attachments: { upload: vi.fn() } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityFence: vi.fn() } }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
-vi.mock('$lib/billing/planLimitPrompt.svelte', () => ({ planLimitPrompt: {} }));
-vi.mock('$lib/billing/planLimitToast', async (importOriginal) => ({
-	...await importOriginal<typeof import('$lib/billing/planLimitToast')>(),
+vi.mock('#lib/api/client.ts', () => ({ api: { attachments: { upload: vi.fn() } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityFence: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/billing/planLimitPrompt.svelte.ts', () => ({ planLimitPrompt: {} }));
+vi.mock('#lib/billing/planLimitToast.ts', async (importOriginal) => ({
+	...await importOriginal<typeof import('#lib/billing/planLimitToast.ts')>(),
 	promptOnPlanLimit: vi.fn((err: unknown) => err),
 }));
 

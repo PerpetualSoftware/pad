@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { wikiLinksToMarkdown, markdownToWikiLinks } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-3315, at the string level. This began as a CHARACTERIZATION pinning the
 // defect (#1684); U2 flipped the first two cases to the fixed answer, as that

@@ -4,7 +4,7 @@ import { renderMarkdown, renderMarkedWithAttachments } from './markdown';
 import {
 	renderAttachmentUnavailable,
 	type AttachmentMeta
-} from '$lib/markdown/attachments';
+} from '#lib/markdown/attachments.ts';
 
 // BUG-2389 — the share route's markdown pass is now attachment-aware.
 // These pin the three behaviors that matter:

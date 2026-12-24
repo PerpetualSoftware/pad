@@ -13,16 +13,16 @@ const h = vi.hoisted(() => ({
 	}
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return h.state.userId; },
 		get user() { return h.state.username ? { username: h.state.username } : null; }
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { get workspaces() { return h.state.workspaces; } }
 }));
-vi.mock('$lib/stores/tabs.svelte', () => ({
+vi.mock('#lib/stores/tabs.svelte.ts', () => ({
 	tabsStore: { routeFor: (slug: string) => h.state.routes[slug] }
 }));
 

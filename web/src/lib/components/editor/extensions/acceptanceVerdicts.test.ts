@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
-import type { ItemVerification } from '$lib/types';
+import type { ItemVerification } from '#lib/types/index.ts';
 import { AcceptanceVerdicts, acceptanceVerdictKey } from './acceptanceVerdicts';
 
 // TASK-5074: verdict chips after each AC label under the "Acceptance criteria"

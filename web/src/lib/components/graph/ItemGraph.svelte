@@ -13,14 +13,14 @@
 	// translucency, backdrop-blur) so it reads as the same UI inside a drawer.
 
 	import { onMount, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { categoricalValueForSlug, collectionsNotStaleFor } from '$lib/collections/categoricalFieldValue';
-	import type { GraphEdge, GraphNode, GraphResponse, PaneTarget } from '$lib/types';
-	import { createCollectionColorMap } from '$lib/graph/palette';
-	import { sseService, type ItemEvent } from '$lib/services/sse.svelte';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { categoricalValueForSlug, collectionsNotStaleFor } from '#lib/collections/categoricalFieldValue.ts';
+	import type { GraphEdge, GraphNode, GraphResponse, PaneTarget } from '#lib/types/index.ts';
+	import { createCollectionColorMap } from '#lib/graph/palette.ts';
+	import { sseService, type ItemEvent } from '#lib/services/sse.svelte.ts';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
 
 	let {
 		workspace,

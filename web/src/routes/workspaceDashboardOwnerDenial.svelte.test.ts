@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 /**
  * BUG-2990 — the dashboard's sticky owner cache gated on
@@ -29,13 +29,13 @@ const meRejects: Array<(reason: unknown) => void> = [];
 
 const dashboardGet = vi.hoisted(() => vi.fn<(slug: string) => Promise<unknown>>());
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, start: () => {}, stop: () => {} }
 }));
 
 const sessionGet = vi.hoisted(() => vi.fn<() => Promise<unknown>>());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		auth: { session: () => sessionGet() },
 		dashboard: { get: (slug: string) => dashboardGet(slug) },

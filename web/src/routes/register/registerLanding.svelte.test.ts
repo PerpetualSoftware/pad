@@ -14,10 +14,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('$app/state', () => ({ page: { get url() { return new URL(mocks.url); } } }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { auth: { register: mocks.register, checkUsername: mocks.checkUsername } },
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		cloudMode: true,
 		ensureLoaded: vi.fn(async () => ({ authenticated: false })),

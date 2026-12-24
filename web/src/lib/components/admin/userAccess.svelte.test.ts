@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { api } from '$lib/api/client';
-import type { AdminUser } from '$lib/stores/admin.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { api } from '#lib/api/client.ts';
+import type { AdminUser } from '#lib/stores/admin.svelte.ts';
 import Workspaces from './UserWorkspacesTab.svelte';
 import Settings from './UserSettingsForm.svelte';
 

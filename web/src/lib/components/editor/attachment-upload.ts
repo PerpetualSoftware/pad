@@ -41,8 +41,8 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
-import type { AttachmentUploadResult } from '$lib/types';
-import { isolateText } from '$lib/attachments/display';
+import type { AttachmentUploadResult } from '#lib/types/index.ts';
+import { isolateText } from '#lib/attachments/display.ts';
 
 declare module '@tiptap/core' {
 	interface Commands<ReturnType> {

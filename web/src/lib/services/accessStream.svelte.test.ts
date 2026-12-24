@@ -39,12 +39,12 @@ const GONE = Object.assign(new Error('not found'), { code: 'not_found', details:
 const goneFor = () => h.getWs.mockRejectedValue(GONE);
 
 vi.mock('$app/navigation', () => ({ goto: h.goto }));
-vi.mock('$lib/api/client', async () => {
-	const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+vi.mock('#lib/api/client.ts', async () => {
+	const actual = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	return { api: { workspaces: { get: h.getWs } }, isWorkspaceNotFoundBody: actual.isWorkspaceNotFoundBody };
 });
 vi.mock('$app/state', () => ({ page: { get params() { return h.state.params; } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get authenticated() { return h.state.authenticated; },
 		get user() { return h.state.user; },
@@ -58,22 +58,22 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/tabs.svelte', () => ({
+vi.mock('#lib/stores/tabs.svelte.ts', () => ({
 	tabsStore: { get tabs() { return h.state.tabs; }, load: h.load }
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() { return h.state.current; },
 		loadAll: h.loadAll,
 		refreshCurrentMembership: h.refreshCurrentMembership
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({
+vi.mock('#lib/stores/chat.svelte.ts', () => ({
 	chatStore: { onHint: h.chatHint, resync: h.chatResync }
 }));
 vi.mock('./homeLive', () => ({ homeLive: { hint: h.homeHint } }));
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { highlightAddWorkspace: h.highlight } }));
-vi.mock('$lib/utils/workspace-route', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { highlightAddWorkspace: h.highlight } }));
+vi.mock('#lib/utils/workspace-route.ts', () => ({
 	workspaceRestoreTarget: (ws: { slug: string; owner_username?: string }) => `/${ws.owner_username}/${ws.slug}`
 }));
 

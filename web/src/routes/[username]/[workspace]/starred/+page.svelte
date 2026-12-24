@@ -1,22 +1,22 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { titleStore } from '$lib/stores/title.svelte';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { starredStore } from '$lib/stores/starred.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { enterWorkspaceIndex } from '$lib/stores/workspaceIndexEntry';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { isOpen } from '$lib/items/localLists';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import ItemCard from '$lib/components/collections/ItemCard.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import ContentError from '$lib/components/common/ContentError.svelte';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import type { Item, Collection } from '$lib/types';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { starredStore } from '#lib/stores/starred.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { enterWorkspaceIndex } from '#lib/stores/workspaceIndexEntry.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { isOpen } from '#lib/items/localLists.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import ItemCard from '#lib/components/collections/ItemCard.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ContentError from '#lib/components/common/ContentError.svelte';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import type { Item, Collection } from '#lib/types/index.ts';
 
 	let wsSlug = $derived(page.params.workspace ?? '');
 	let username = $derived(page.params.username ?? '');

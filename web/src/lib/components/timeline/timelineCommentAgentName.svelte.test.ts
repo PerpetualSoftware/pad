@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineCommentCard from './TimelineCommentCard.svelte';
-import type { Comment } from '$lib/types';
+import type { Comment } from '#lib/types/index.ts';
 
 /**
  * TASK-2760. An agent's comment rendered under a generic "Agent" chip next

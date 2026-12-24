@@ -18,7 +18,7 @@ const childrenMock = vi.fn(async () => [kid('a', 1), kid('b', 2)] as unknown[]);
 // The reorder is one all-or-nothing request since TASK-3517.
 const reorderMock = vi.fn(async () => [] as Array<{ id: string; seq: number }>);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			children: (...args: unknown[]) => childrenMock(...(args as [])),
@@ -26,11 +26,11 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/services/sync.svelte', () => ({ syncService: { onSync: () => () => {} } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/services/sync.svelte.ts', () => ({ syncService: { onSync: () => () => {} } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true } }));
 const toasts = vi.hoisted(() => [] as Array<{ message: string; kind: string }>);
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (message: string, kind: string) => { toasts.push({ message, kind }); return 'id'; }, dismiss: () => {} },
 }));
 

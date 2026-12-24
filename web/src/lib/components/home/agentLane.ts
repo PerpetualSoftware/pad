@@ -2,9 +2,9 @@
 // display is its queue in order plus the park line as a position among the
 // items; every move is planned here, with the line as an immovable card.
 
-import { planLaneOrder, type LanePlan } from '$lib/collections/reorderPlan';
-import type { LaneOverlay } from '$lib/stores/agentsOverview.svelte';
-import type { RoleParkRequest, RoleQueueItem, RoleQueueResponse } from '$lib/types';
+import { planLaneOrder, type LanePlan } from '#lib/collections/reorderPlan.ts';
+import type { LaneOverlay } from '#lib/stores/agentsOverview.svelte.ts';
+import type { RoleParkRequest, RoleQueueItem, RoleQueueResponse } from '#lib/types/index.ts';
 
 export const LINE = '\u0000line';
 

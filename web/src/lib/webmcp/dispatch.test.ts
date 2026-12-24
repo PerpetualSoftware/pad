@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { dispatch } from './dispatch';
-import type { api as ApiClient } from '$lib/api/client';
+import type { api as ApiClient } from '#lib/api/client.ts';
 
 // Build a minimal mock of the api client. Only the methods the dispatch
 // table touches need to exist; cast through unknown to the full type.

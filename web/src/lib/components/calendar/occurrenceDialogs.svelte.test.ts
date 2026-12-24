@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import MoveImpactDialog from './MoveImpactDialog.svelte';
 import ResolveOccurrenceDialog from './ResolveOccurrenceDialog.svelte';
 import AgendaDayDialog from './AgendaDayDialog.svelte';
-import type { AgendaEntry, CommitmentMoveResult } from '$lib/types';
+import type { AgendaEntry, CommitmentMoveResult } from '#lib/types/index.ts';
 
 const entry: AgendaEntry = { type: 'schedule', state: 'outstanding', at: '2026-11-13T15:00:00Z', day: '2026-11-13', item_ref: 'TASK-9', item_title: 'Tide table import', collection: 'tasks', workspace: 'harbor', workspace_name: 'Harbor App', owner_username: 'alice', schedule_id: 's1' };
 const root = { item_id: 'root', role: 'target' as const, from: '2026-11-13T15:00:00Z', to: '2026-11-20T15:00:00Z', root: true };

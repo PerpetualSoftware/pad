@@ -21,7 +21,7 @@ import { tick, flushSync } from 'svelte';
 
 // ItemDetail (mounted inside the pane) is a large data-driven component; it is
 // irrelevant to the divider, so stub the whole API surface it reaches for.
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy(
@@ -42,7 +42,7 @@ vi.mock('$lib/api/client', () => {
 });
 
 import PaneHost from './PaneHost.svelte';
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 function divider(): HTMLElement {
 	const el = document.querySelector('.pane-divider');

@@ -1,8 +1,8 @@
-import { api } from '$lib/api/client';
-import { PLAN_LIMIT_PROMPTED, promptOnPlanLimit } from '$lib/billing/planLimitToast';
-import { uploadFailedMessage } from '$lib/components/editor/attachment-upload';
-import { authStore } from '$lib/stores/auth.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { api } from '#lib/api/client.ts';
+import { PLAN_LIMIT_PROMPTED, promptOnPlanLimit } from '#lib/billing/planLimitToast.ts';
+import { uploadFailedMessage } from '#lib/components/editor/attachment-upload.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import { notifyAttachmentUploaded, toUploadedAttachment } from './events';
 
 /** Attach files to the original item without inserting anything into its body. */

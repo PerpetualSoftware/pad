@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { fetchAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
-	import { attachmentDownloadUrl, type AttachmentMeta } from '$lib/markdown/attachments';
-	import { highlightSelfMentionsHtml } from '$lib/mentions/selfMention';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { Item, NeedsRow } from '$lib/types';
-	import { attachmentRefsIn } from '$lib/utils/commentAttachments';
-	import { renderMarkdown } from '$lib/utils/markdown';
+	import Button from '#lib/components/common/Button.svelte';
+	import { fetchAttachmentMetadata } from '#lib/components/editor/attachment-metadata.ts';
+	import { attachmentDownloadUrl, type AttachmentMeta } from '#lib/markdown/attachments.ts';
+	import { highlightSelfMentionsHtml } from '#lib/mentions/selfMention.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { Item, NeedsRow } from '#lib/types/index.ts';
+	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
+	import { renderMarkdown } from '#lib/utils/markdown.ts';
 
 	let { row, text, item, comment = false }: {
 		row: NeedsRow;

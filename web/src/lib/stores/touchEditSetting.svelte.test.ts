@@ -8,10 +8,10 @@ const state = vi.hoisted(() => ({
 	put: undefined as undefined | ((v: boolean) => Promise<{ touch_edit_button?: boolean }>)
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { auth: { setTouchEditButton: (v: boolean) => state.put!(v) } }
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get user() { return state.user; },
 		get userId() { return state.user?.id ?? ''; },

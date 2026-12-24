@@ -44,8 +44,8 @@
 
 import MiniSearch from 'minisearch';
 import { SvelteMap } from 'svelte/reactivity';
-import type { ItemIndexRow } from '$lib/types';
-import { parseFields } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
+import { parseFields } from '#lib/types/index.ts';
 
 /**
  * Options for `search()`.

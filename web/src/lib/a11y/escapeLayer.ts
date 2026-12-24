@@ -1,5 +1,5 @@
 import { on } from 'svelte/events';
-import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
 import { hasForeignEscapeOwner, isBlockedByModal, STACK_DIALOG_ATTRIBUTE } from './viewerBackdrop';
 import { isTextEntryTarget } from './textEntryTarget';
 

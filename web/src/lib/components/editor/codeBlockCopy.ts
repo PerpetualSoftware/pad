@@ -3,7 +3,7 @@
 // Extracted from Editor.svelte so the copy path is reachable from a test
 // through the SAME factory the editor mounts; Editor.svelte imports it.
 
-import { copyToClipboard } from '$lib/utils/clipboard';
+import { copyToClipboard } from '#lib/utils/clipboard.ts';
 
 /**
  * The code block's text, read from the ProseMirror MODEL at the moment of the

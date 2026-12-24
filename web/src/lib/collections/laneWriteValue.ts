@@ -30,7 +30,7 @@
 // board is reachable with no retype at all. Everything else arrives the way
 // BUG-3041 and BUG-3016's cases arrive — a field retyped under a setting that
 // still names it, or a `board_group_by` written through the API.
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 import { UNCATEGORIZED } from './boardColumns';
 
 /**

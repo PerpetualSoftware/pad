@@ -16,7 +16,7 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -31,7 +31,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/chatSetting.svelte', async () => {
+vi.mock('#lib/stores/chatSetting.svelte.ts', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
 	const signal = new SvelteMap<string, number>();
 	return {
@@ -41,7 +41,7 @@ vi.mock('$lib/stores/chatSetting.svelte', async () => {
 		}
 	};
 });
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
 	const signal = new SvelteMap<string, number>();
 	state.epochSignal = signal;
@@ -62,7 +62,7 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 	};
 });
 
-const { inputMode } = await import('$lib/chat/inputMode.svelte');
+const { inputMode } = await import('#lib/chat/inputMode.svelte.ts');
 const { default: AccountSettings } = await import('./+page.svelte');
 
 beforeEach(() => {

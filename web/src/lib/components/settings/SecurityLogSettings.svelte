@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import Button from '$lib/components/common/Button.svelte';
-	import { securityEventDetail, securityEventFrom, securityEventLabel } from '$lib/settings/securityLogLabels';
-	import type { SecurityEvent } from '$lib/types';
-	import { appendUnique, type ActivityCursor } from '$lib/utils/activityPaging';
+	import { api } from '#lib/api/client.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import { securityEventDetail, securityEventFrom, securityEventLabel } from '#lib/settings/securityLogLabels.ts';
+	import type { SecurityEvent } from '#lib/types/index.ts';
+	import { appendUnique, type ActivityCursor } from '#lib/utils/activityPaging.ts';
 
 	const dateTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' });
 	let events = $state<SecurityEvent[]>([]);

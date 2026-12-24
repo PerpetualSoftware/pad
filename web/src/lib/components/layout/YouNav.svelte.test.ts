@@ -3,27 +3,27 @@ import { render, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 vi.mock('$app/state', async () => await import('./youNavPage.fixture.svelte'));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		needs: { list: vi.fn(async () => ({ rows: [], total: 2, hidden: 0, workspaces: [] })) },
 		getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] }))
 	}
 }));
 const h = vi.hoisted(() => ({ resets: [] as (() => void)[], chatOn: false }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({ chatSetting: { get enabled() { return h.chatOn; } } }));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { get enabled() { return h.chatOn; } } }));
 // The real pure decision, over the fixture surface (TASK-5030).
-vi.mock('$lib/stores/chatSurface.svelte', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/stores/chatSurface.svelte')>()),
+vi.mock('#lib/stores/chatSurface.svelte.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/stores/chatSurface.svelte.ts')>()),
 	chatSurface: (await import('./chatSurfaceMock.fixture.svelte')).chatSurfaceMock
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
  authenticated: true, userId: 'user-a', user: { timezone: 'UTC' },
  identityFence: () => () => true, onIdentityChange: (reset: () => void) => { h.resets.push(reset); return () => {}; }
 } }));
 
 import YouNav from './YouNav.svelte';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { cs, chatSurfaceMock } from './chatSurfaceMock.fixture.svelte';
 
 async function go(path: string) { page.url = new URL('http://localhost' + path); for (let i = 0; i < 5; i++) await tick(); }

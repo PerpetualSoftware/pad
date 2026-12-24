@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 import { itemComparator, isReorderable, type SortMode } from './itemSort';
 
 // Minimal Item stand-in — the manual comparator only touches sort_order,

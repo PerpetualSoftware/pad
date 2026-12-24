@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { rollupPresence, armedSessionCounts, normalizeAgentName, trimSpace } from './presence';
-import type { LiveSession } from '$lib/types';
+import type { LiveSession } from '#lib/types/index.ts';
 
 // `armed` defaults to what the server derives for an idle session: online means armed.
 function sess(

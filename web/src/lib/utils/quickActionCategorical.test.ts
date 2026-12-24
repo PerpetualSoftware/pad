@@ -15,7 +15,7 @@
 // what copying produces. Two mirrors drift, and a preview whose purpose is to
 // match makes the drift invisible. They are one function now, imported.
 import { describe, it, expect } from 'vitest';
-import type { Collection, ItemIndexRow } from '$lib/types';
+import type { Collection, ItemIndexRow } from '#lib/types/index.ts';
 import { categoricalTemplateValue } from './quick-action-preview';
 
 function collection(fields: unknown[]): Collection {

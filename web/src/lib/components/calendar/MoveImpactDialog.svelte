@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { roleDay, shortDay, shortRoleDate, todayIn } from '$lib/calendar/presentation';
-	import type { AgendaEntry, CommitmentMoveChange, CommitmentMoveResult } from '$lib/types';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import { roleDay, shortDay, shortRoleDate, todayIn } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry, CommitmentMoveChange, CommitmentMoveResult } from '#lib/types/index.ts';
 	let { entry, preview, zone, titles, mobile, initialReason = '', pending, error, onclose, onsubmit }: {
 		entry: AgendaEntry; preview: CommitmentMoveResult; zone: string; titles: Record<string, string>; mobile: boolean;
 		initialReason?: string; pending: boolean; error: string; onclose: () => void;

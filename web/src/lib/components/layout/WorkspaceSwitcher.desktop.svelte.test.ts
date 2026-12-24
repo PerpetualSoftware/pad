@@ -10,12 +10,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/navigation', () => ({ goto: mocks.goto, afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({ pendingInvitations: { count: 2, invitations: [], refresh: vi.fn(async () => {}) } }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({ pendingInvitations: { count: 2, invitations: [], refresh: vi.fn(async () => {}) } }));
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: { workspaces: { tabs: mocks.tabs, listDeleted: mocks.listDeleted, restore: vi.fn() } },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get workspaces() { return mocks.workspaces; },
 		current: null,
@@ -24,7 +24,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 }));
 
 import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 
 const ws = (slug: string, name: string) => ({ id: slug, slug, name, owner_username: 'u' });
 const tab = (slug: string, name: string, ephemeral = false, last_route?: string) => ({
@@ -53,7 +53,7 @@ afterEach(() => cleanup());
 
 
 import { screen } from '@testing-library/svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 it('groups, filters, and exposes workspace actions', async () => {
 	mocks.workspaces = [ws('alpha','Alpha'), ws('beta','Beta'), { ...ws('guest','Guest'), is_guest: true } as any];
 	mocks.tabs.list.mockResolvedValueOnce({ revision: 1, tabs: [tab('alpha','Alpha')] }); await tabsStore.load();

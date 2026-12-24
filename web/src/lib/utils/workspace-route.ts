@@ -1,6 +1,6 @@
-import { tabsStore } from '$lib/stores/tabs.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 /**
  * The workspace's home path, `/<owner>/<slug>`, or undefined when there is no

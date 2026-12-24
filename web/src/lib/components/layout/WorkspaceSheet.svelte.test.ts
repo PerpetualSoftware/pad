@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({
 	page: { url: new URL('http://localhost/u/ws/activity'), params: {} as Record<string, string> },
@@ -11,15 +11,15 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('$app/state', () => ({ page: h.page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		workspaces: [],
 		get current() { return h.current; },
 		canEditCollection: (id: string) => h.canEdit(id)
 	}
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./workspaceSheet.fixture.svelte'));
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: {} }));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./workspaceSheet.fixture.svelte'));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: {} }));
 
 import WorkspaceSheet from './WorkspaceSheet.svelte';
 import { goto } from '$app/navigation';

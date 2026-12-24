@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
-import * as escapeStack from '$lib/stores/escapeStack';
+import * as escapeStack from '#lib/stores/escapeStack.ts';
 import Menu from './Menu.svelte';
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: false } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: false } }));
 
 afterEach(() => {
 	cleanup();

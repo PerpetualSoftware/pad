@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ItemDecision } from '$lib/types';
+import type { ItemDecision } from '#lib/types/index.ts';
 import { conventionChips } from './conventionChips';
 
 function conv(key: string, noul: number, current = true, set = 'conventions'): ItemDecision {

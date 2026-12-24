@@ -1,9 +1,9 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/svelte';
 const mock=vi.hoisted(()=>({lookup:vi.fn(),claim:vi.fn(),goto:vi.fn(async()=>{}),reload:vi.fn(async()=>{})}));
-vi.mock('$lib/stores/auth.svelte',()=>({authStore:{authenticated:true,user:{username:'u',email:'u@example.test'},load:async()=>{}}}));
-vi.mock('$lib/stores/workspace.svelte',()=>({workspaceStore:{loadAll:mock.reload}}));
-vi.mock('$lib/api/client',()=>({api:{activate:{lookup:mock.lookup,claim:mock.claim}}}));
+vi.mock('#lib/stores/auth.svelte.ts',()=>({authStore:{authenticated:true,user:{username:'u',email:'u@example.test'},load:async()=>{}}}));
+vi.mock('#lib/stores/workspace.svelte.ts',()=>({workspaceStore:{loadAll:mock.reload}}));
+vi.mock('#lib/api/client.ts',()=>({api:{activate:{lookup:mock.lookup,claim:mock.claim}}}));
 vi.mock('$app/navigation',()=>({goto:mock.goto}));
 import ActivatePage from './+page.svelte';
 beforeEach(()=>{

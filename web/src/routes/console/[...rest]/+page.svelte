@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { legacyConsoleTarget } from '$lib/utils/legacyConsoleRedirect';
+	import { legacyConsoleTarget } from '#lib/utils/legacyConsoleRedirect.ts';
 
 	onMount(() => {
 		const { pathname, search, hash } = page.url;

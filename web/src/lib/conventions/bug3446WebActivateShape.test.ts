@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { conventionCreatePayload } from './createPayload';
 
 // BUG-3446: a blank workspace's Conventions collection seeds trigger [always]

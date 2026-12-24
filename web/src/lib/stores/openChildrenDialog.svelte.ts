@@ -11,8 +11,8 @@
 // where a quick second drop could fire before the first confirm
 // resolves; queueing avoids dropping the second prompt on the floor.
 
-import type { ScheduleActiveDetails } from '$lib/types';
-import type { OpenChildrenDetails } from '$lib/items/openChildrenError';
+import type { ScheduleActiveDetails } from '#lib/types/index.ts';
+import type { OpenChildrenDetails } from '#lib/items/openChildrenError.ts';
 import { authStore } from './auth.svelte';
 
 interface PendingRequest {

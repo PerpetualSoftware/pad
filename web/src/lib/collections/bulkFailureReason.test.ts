@@ -7,7 +7,7 @@
 // which is the failure mode that makes a wording test worthless.
 import { describe, it, expect } from 'vitest';
 import { summarizeBulkFailures, bulkToastMessage } from './bulkFailureReason';
-import type { BulkItemFailure } from '$lib/types';
+import type { BulkItemFailure } from '#lib/types/index.ts';
 
 const PLAN_LIMIT = "You've reached the 100-item limit on the free plan.";
 

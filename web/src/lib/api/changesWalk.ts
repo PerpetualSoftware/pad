@@ -1,4 +1,4 @@
-import type { ChangesResponse } from '$lib/types';
+import type { ChangesResponse } from '#lib/types/index.ts';
 
 /**
  * The most pages one /changes walk follows before giving up (BUG-3791). At the

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import type { WorkspaceMembership } from '$lib/types';
-	import { supportClock, supportName, supportTime, timeLeft } from '$lib/supportAccess.svelte';
+	import type { WorkspaceMembership } from '#lib/types/index.ts';
+	import { supportClock, supportName, supportTime, timeLeft } from '#lib/supportAccess.svelte.ts';
 	import StopSupportAccess from './StopSupportAccess.svelte';
 
 	let { slug, username, membership }: {

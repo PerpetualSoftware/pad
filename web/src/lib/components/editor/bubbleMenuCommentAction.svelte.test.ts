@@ -24,18 +24,18 @@ import { page } from '$app/state';
 // to the mocked global stores (TASK-4902).
 page.params = { username: 'u', workspace: 'ws' };
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { items: { create: vi.fn() } },
 	isPlanLimitError: () => false,
 	planLimitMessage: () => '',
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
 // Extract offers only collections the caller may create in (BUG-3258).
 const editable = vi.hoisted(() => ({ ids: new Set<string>(['c-tasks']) }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditCollection: (id: string) => editable.ids.has(id) },
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { scopeEpochFor: () => 0, upsert: vi.fn() },
 }));
 

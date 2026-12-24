@@ -35,7 +35,7 @@
 
 import { canPersistWorkspace, membershipAsked, pendingMembership } from './workspacePersistence';
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Collection, ItemIndexRow } from '$lib/types';
+import type { Collection, ItemIndexRow } from '#lib/types/index.ts';
 import { resolveRowWrite, type Tombstone } from './itemRowMerge';
 
 /**

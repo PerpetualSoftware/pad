@@ -26,7 +26,7 @@ const api = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 // The answer cache is keyed by signed-in user as well as slug, so the identity
 // has to be controllable to test that a second user inherits nothing.

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { TimelineEntry, TimelineResponse } from '$lib/types';
+import type { TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
 
 /**
  * BUG-2301 — implementation notes and decision-log entries render in the item
@@ -22,7 +22,7 @@ import type { TimelineEntry, TimelineResponse } from '$lib/types';
 
 const timelineListMock = vi.fn<(ws: string, slug: string) => Promise<TimelineResponse>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: {
 			list: (ws: string, slug: string) => timelineListMock(ws, slug),
@@ -40,13 +40,13 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: () => () => {},
 	},
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -58,17 +58,17 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => false },
 }));
 
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: () => Promise.resolve({ status: 'transient' as const }),
 	revalidateAttachmentMetadata: () => Promise.resolve({ status: 'transient' as const }),
 	invalidateAttachmentMetadata: vi.fn(),
 }));
 
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 

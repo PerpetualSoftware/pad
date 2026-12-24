@@ -7,7 +7,7 @@ import { it, expect, describe, afterEach } from 'vitest';
 import * as Y from 'yjs';
 import { Editor } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
-import { headlessExtensions } from '$lib/collab/materializer/headless';
+import { headlessExtensions } from '#lib/collab/materializer/headless.ts';
 import { createConfirmedBaseTracker, registerRefreshBeforeLocalChange } from './confirmedBase';
 import { draftEdits, applyDraftEdits, restoreEdits } from './draftPatch';
 

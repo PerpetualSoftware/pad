@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { singularCollectionName } from '$lib/collections/singularName';
+	import { singularCollectionName } from '#lib/collections/singularName.ts';
 	import type { Snippet } from 'svelte';
-	import { ownValue } from '$lib/utils/ownValue';
-	import type { Collection } from '$lib/types';
-	import Button from '$lib/components/common/Button.svelte';
+	import { ownValue } from '#lib/utils/ownValue.ts';
+	import type { Collection } from '#lib/types/index.ts';
+	import Button from '#lib/components/common/Button.svelte';
 
 	interface Props {
 		/** Collection mode (legacy): collection-flavored copy + create CTA +

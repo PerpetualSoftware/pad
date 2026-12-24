@@ -14,11 +14,11 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import { tick } from 'svelte';
-	import { nextTrapTargetAcross } from '$lib/collections/paneFocus';
+	import { nextTrapTargetAcross } from '#lib/collections/paneFocus.ts';
 
 	let {
 		open,

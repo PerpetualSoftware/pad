@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Collection, CollectionFieldUsage } from '$lib/types';
+import type { Collection, CollectionFieldUsage } from '#lib/types/index.ts';
 import { schemaEditImpacts, schemaEditNeedsTyping } from './schemaEditImpact';
 
 /**
@@ -13,7 +13,7 @@ import { schemaEditImpacts, schemaEditNeedsTyping } from './schemaEditImpact';
 const updateMock = vi.hoisted(() => vi.fn());
 const usageMock = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: (...a: unknown[]) => updateMock(...a),

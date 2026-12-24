@@ -4,8 +4,8 @@
 // ListView (within-group) so a sort chosen on the collection toolbar
 // applies consistently in both. `manual` preserves the stored
 // `sort_order` (the drag-to-reorder order) and is the default.
-import type { Item, Collection } from '$lib/types';
-import { parseFields, parseSchema } from '$lib/types';
+import type { Item, Collection } from '#lib/types/index.ts';
+import { parseFields, parseSchema } from '#lib/types/index.ts';
 
 export type SortMode = 'manual' | 'priority' | 'updated' | 'created' | 'title';
 

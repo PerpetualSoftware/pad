@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { Item, Collection } from '$lib/types';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
-	import { parseSchema } from '$lib/types';
-	import { SORT_OPTIONS, priorityField, type SortMode } from '$lib/collections/itemSort';
-	import { laneKeyIsBulkMovable } from '$lib/collections/laneWriteValue';
+	import type { Item, Collection } from '#lib/types/index.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import { parseSchema } from '#lib/types/index.ts';
+	import { SORT_OPTIONS, priorityField, type SortMode } from '#lib/collections/itemSort.ts';
+	import { laneKeyIsBulkMovable } from '#lib/collections/laneWriteValue.ts';
 
 	interface Props {
 		/** The lane's CURRENTLY-FILTERED items — every action operates on these. */

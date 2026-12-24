@@ -9,7 +9,7 @@ import {
 	setNetworkUnreachableHandler,
 	setRateLimitHandler,
 } from './client';
-import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
+import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
 
 const revoked = vi.fn();
 const busy = vi.fn();

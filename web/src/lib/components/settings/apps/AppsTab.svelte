@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	import { onMount, tick } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import AppInstallFlow from './AppInstallFlow.svelte';
 	import AppInstallDetail from './AppInstallDetail.svelte';
 	import { appStateLabel, appStateColor } from './appState';
 	import { normalizeInstallList } from './appsShape';
-	import type { AppInstallList } from '$lib/types';
+	import type { AppInstallList } from '#lib/types/index.ts';
 
 	/**
 	 * Settings → Apps (SPEC-6 U9a, TASK-3413): the workspace's installed

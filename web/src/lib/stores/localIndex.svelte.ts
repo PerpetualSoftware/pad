@@ -56,8 +56,8 @@
 // keeps working in-memory.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { api } from '$lib/api/client';
-import { PadApiError } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
+import { PadApiError } from '#lib/api/client.ts';
 import {
 	hydrate as persistHydrate,
 	persistDelta,
@@ -73,9 +73,9 @@ import { localSearch } from './localSearch.svelte';
 import { page } from '$app/state';
 import { recentItems } from './recentItems.svelte';
 import { preventWorkspacePersistence, refuseMembership, workspaceClosed } from './workspacePersistence';
-import { estimateServerNow } from '$lib/api/serverClock';
+import { estimateServerNow } from '#lib/api/serverClock.ts';
 import { authStore } from './auth.svelte';
-import type { Item, ItemChangeRow, ItemIndexRow } from '$lib/types';
+import type { Item, ItemChangeRow, ItemIndexRow } from '#lib/types/index.ts';
 
 export type BootstrapState = 'cold' | 'loading' | 'ready' | 'error';
 

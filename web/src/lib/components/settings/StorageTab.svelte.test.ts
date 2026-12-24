@@ -6,12 +6,12 @@ import {
 	PDI,
 	expectFsiPdi,
 	expectIsolated
-} from '$lib/attachments/bidiIsolation.testutil';
+} from '#lib/attachments/bidiIsolation.testutil.ts';
 import type {
 	AttachmentListItem,
 	AttachmentListResponse,
 	WorkspaceStorageInfo,
-} from '$lib/types';
+} from '#lib/types/index.ts';
 
 // TASK-2418. The Storage tab lives at `/{user}/{ws}/settings` — ONE SvelteKit
 // route — so switching workspaces changes `wsSlug` under a MOUNTED component.
@@ -53,7 +53,7 @@ const auth = vi.hoisted(() => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 class FakeApiError extends Error {
 	code: string;
@@ -63,7 +63,7 @@ class FakeApiError extends Error {
 	}
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
@@ -82,7 +82,7 @@ vi.mock('$app/state', () => ({
 	page: { params: { username: 'dave', workspace: 'ws-a' }, url: new URL('http://x/') },
 }));
 
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	announceAttachmentDeleted: (ws: string, id: string) => announceMock(ws, id),
 	// The restore channel fans out to the tab's real subscription.
 	announceAttachmentRestored: (ws: string, id: string, itemId?: string | null) => {
@@ -97,11 +97,11 @@ vi.mock('$lib/attachments/events', () => ({
 	},
 }));
 
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	invalidateAttachmentMetadata: vi.fn(),
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (
 			message: string,

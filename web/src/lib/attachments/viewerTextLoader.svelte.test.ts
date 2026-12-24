@@ -446,12 +446,12 @@ describe('createViewerTextLoader', () => {
 // offers a retry) instead of 'loading' for ever.
 describe('viewerTextLoader is bounded (BUG-3216)', () => {
 	afterEach(async () => {
-		(await import('$lib/api/client')).setRequestTimeoutForTests();
+		(await import('#lib/api/client.ts')).setRequestTimeoutForTests();
 		vi.unstubAllGlobals();
 	});
 
 	it('a hung preview times out into the error phase', async () => {
-		(await import('$lib/api/client')).setRequestTimeoutForTests(30);
+		(await import('#lib/api/client.ts')).setRequestTimeoutForTests(30);
 		vi.stubGlobal(
 			'fetch',
 			vi.fn((_u: string, init?: RequestInit) => {

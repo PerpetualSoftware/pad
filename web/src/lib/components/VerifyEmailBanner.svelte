@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 
 	// Shown ONLY for an unverified Pad Cloud account (PLAN-1933 DR-1 model b /
 	// TASK-1940). authStore.emailVerified defaults TRUE, so self-hosted

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '$lib/api/client';
-import type { ItemIndexRow } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 import { localIndex } from './localIndex.svelte';
 
 /**

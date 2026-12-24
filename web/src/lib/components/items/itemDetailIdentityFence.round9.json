@@ -41,12 +41,12 @@
 			"id": "F2 isUpdateConflictError re-imported as an alias of a different predicate",
 			"subs": [
 				[
-					"\timport { api, PadApiError, isUpdateConflictError, type ImportURLResponse } from '$lib/api/client';\n",
-					"\timport { api, PadApiError, type ImportURLResponse } from '$lib/api/client';\n"
+					"\timport { api, PadApiError, isUpdateConflictError, type ImportURLResponse } from '#lib/api/client.ts';\n",
+					"\timport { api, PadApiError, type ImportURLResponse } from '#lib/api/client.ts';\n"
 				],
 				[
-					"\timport { confirmOpenChildrenOrThrow, isOpenChildrenError } from '$lib/items/openChildrenError';\n",
-					"\timport { confirmOpenChildrenOrThrow, isOpenChildrenError, isOpenChildrenError as isUpdateConflictError } from '$lib/items/openChildrenError';\n"
+					"\timport { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';\n",
+					"\timport { confirmOpenChildrenOrThrow, isOpenChildrenError, isOpenChildrenError as isUpdateConflictError } from '#lib/items/openChildrenError.ts';\n"
 				]
 			],
 			"refuses": [

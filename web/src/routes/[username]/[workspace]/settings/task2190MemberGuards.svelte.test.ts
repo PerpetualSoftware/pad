@@ -18,8 +18,8 @@ const ask = vi.hoisted(() => ({ request: vi.fn() }));
 // Reactive, so a workspace switch while the question is open re-derives the
 // page's wsSlug (the default double is a plain object).
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({ confirmDialog: { request: ask.request } }));
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({ confirmDialog: { request: ask.request } }));
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		constructor(message: string, code: string) {
@@ -56,12 +56,12 @@ vi.mock('$lib/api/client', () => {
 		planLimitMessage: () => ''
 	};
 });
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (m: string) => { toasts.push(m); return 'id'; }, dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return 'u-me'; },
 		get identityEpoch() { return 0; },
@@ -72,7 +72,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 const { default: SettingsPage } = await import('./+page.svelte');
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 
 function row(name: string): HTMLElement {
 	return screen.getByText(name, { selector: '.member-name' }).closest('.member-row') as HTMLElement;

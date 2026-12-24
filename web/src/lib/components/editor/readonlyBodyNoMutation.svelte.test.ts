@@ -15,7 +15,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import * as Y from 'yjs';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -25,7 +25,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 const uploadSpy = vi.hoisted(() => vi.fn());
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => new Promise(() => {}) },
 		attachments: { downloadUrl: () => '', transform: vi.fn(), upload: uploadSpy },
@@ -35,10 +35,10 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditCollection: () => true },
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { scopeEpochFor: () => 0, upsert: vi.fn(), getAll: () => [] },
 }));
 

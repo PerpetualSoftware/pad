@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import AgendaToolbar from './AgendaToolbar.svelte';
-import type { Workspace } from '$lib/types';
+import type { Workspace } from '#lib/types/index.ts';
 
 const viewport = vi.hoisted(() => ({ isMobile: false }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport }));
 const workspaces = Array.from({ length: 30 }, (_, i) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, name: `Workspace ${String(i).padStart(2, '0')}`, slug: `space-${i}`, owner_username: 'alice' } as Workspace));
 const groups = [ { id: 'all', name: 'All', kind: 'all' as const, workspace_ids: [] }, { id: 'mine', name: 'Mine', kind: 'mine' as const, workspace_ids: [] }, { id: 'team', name: 'Team', kind: 'named' as const, workspace_ids: [] } ];
 function props(extra = {}): ComponentProps<typeof AgendaToolbar> {

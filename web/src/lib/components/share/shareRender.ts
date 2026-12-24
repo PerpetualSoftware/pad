@@ -21,7 +21,7 @@
  * split across elements (`[[TA*SK*-5]]`) is matched per text node and stays
  * as written: it can only ever read as brackets, never become a link.
  */
-import { WIKI_LINK_PATTERN_SOURCE, wikiDisplayText } from '$lib/utils/markdown';
+import { WIKI_LINK_PATTERN_SOURCE, wikiDisplayText } from '#lib/utils/markdown.ts';
 
 const VIEWER_PATH_PREFIXES = ['/s/', '/api/v1/s/'];
 

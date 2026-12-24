@@ -10,7 +10,7 @@
 // swallows its own error into empty rows, matching the call sites' existing
 // `.catch(() => [])` behaviour.
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 export interface ProgressRow {
 	item_id: string;

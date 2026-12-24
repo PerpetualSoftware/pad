@@ -19,7 +19,7 @@
 	 * the parent swaps back to the normal dashboard — so this view is
 	 * inherently transient.
 	 */
-	import TutorialSuggestion from '$lib/components/tutorials/TutorialSuggestion.svelte';
+	import TutorialSuggestion from '#lib/components/tutorials/TutorialSuggestion.svelte';
 
 	interface Props {
 		workspaceName: string;

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ get: vi.fn(), resolve: vi.fn(), preview: vi.fn(), move: vi.fn(), item: vi.fn(), update: vi.fn(), auth: { identityEpoch: 0 } }));
-vi.mock('$lib/api/client', () => ({ api: { getCommitment: h.get, resolveCommitment: h.resolve, previewCommitmentMove: h.preview, moveCommitment: h.move, items: { get: h.item, update: h.update } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { getCommitment: h.get, resolveCommitment: h.resolve, previewCommitmentMove: h.preview, moveCommitment: h.move, items: { get: h.item, update: h.update } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
 import { createItemCommitmentActions } from './itemCommitmentActions.svelte';
-import { commitmentAgendaEntry } from '$lib/commitment';
-import { collection, item, otherId, view } from '$lib/test/commitmentFixtures';
-import type { AgendaEntry, ItemCommitmentView } from '$lib/types';
+import { commitmentAgendaEntry } from '#lib/commitment.ts';
+import { collection, item, otherId, view } from '#lib/test/commitmentFixtures.ts';
+import type { AgendaEntry, ItemCommitmentView } from '#lib/types/index.ts';
 
 const staleCopy = 'This occurrence changed. Review the updated entry and try again.';
 let identity = { wsSlug: 'work', itemSlug: 'TASK-1', itemId: item.id };

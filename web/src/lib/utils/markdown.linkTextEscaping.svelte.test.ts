@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createHeadlessEditor, flushPipeline } from '$lib/collab/materializer/entry';
+import { createHeadlessEditor, flushPipeline } from '#lib/collab/materializer/entry.ts';
 import { wikiLinksToMarkdown, toEditorMarkdown } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-3315 U1: a wiki link whose text contains a character the markdown pipeline
 // escapes or parses must survive a tab's load-and-save UNCHANGED.

@@ -16,9 +16,9 @@
 // then shows read-only rather than the shell workspace's rights.
 import { getContext, setContext } from 'svelte';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import type { Collection, WorkspaceMembership } from '$lib/types';
-import * as perms from '$lib/utils/permissions';
+import { api } from '#lib/api/client.ts';
+import type { Collection, WorkspaceMembership } from '#lib/types/index.ts';
+import * as perms from '#lib/utils/permissions.ts';
 import { authStore } from './auth.svelte';
 import { workspaceStore } from './workspace.svelte';
 import { collectionStore } from './collections.svelte';

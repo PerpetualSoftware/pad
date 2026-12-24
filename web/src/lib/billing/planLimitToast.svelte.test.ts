@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // commerce is allowed and billing is available (PLAN-3291 DR-3 still holds).
 
 const state = vi.hoisted(() => ({ commerce: true, billing: true }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get commerceAllowed() {
 			return state.commerce;
@@ -19,7 +19,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 
 import { showPlanLimitToast, promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from './planLimitToast';
 import { planLimitPrompt } from './planLimitPrompt.svelte';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 
 const MSG = 'This workspace has reached its 3-member limit on Free.';
 const err = (details: Record<string, unknown> = { payer_is_you: true }) =>

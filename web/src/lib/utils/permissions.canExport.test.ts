@@ -3,7 +3,7 @@
 // server's two checks: the owner role, and unrestricted collection access.
 import { describe, it, expect } from 'vitest';
 import { canExportWorkspace } from './permissions';
-import type { WorkspaceMembership } from '$lib/types';
+import type { WorkspaceMembership } from '#lib/types/index.ts';
 
 function member(
 	role: WorkspaceMembership['role'],

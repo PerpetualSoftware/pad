@@ -90,7 +90,7 @@ describe('CopyItemDialog is now on the EDITABLE side of the gate (TASK-2869 / U2
 		// in copyNeedsValue.test.ts. Asserting the DELEGATION here means the
 		// two cannot drift apart — a dialog that inlined its own predicate
 		// again would pass those unit tests and fail this.
-		expect(copyDialog).toMatch(/from '\$lib\/items\/copyNeedsValue'/);
+		expect(copyDialog).toMatch(/from '#lib\/items\/copyNeedsValue\.ts'/);
 		expect(copyDialog).toMatch(/\{#if isCollectable\(row\)\}/);
 	});
 });

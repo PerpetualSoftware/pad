@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isCollectable, uncollectableReason, COLLECTABLE_TYPES } from './copyNeedsValue';
-import type { ItemCopyPreflightNeedsValue } from '$lib/types';
+import type { ItemCopyPreflightNeedsValue } from '#lib/types/index.ts';
 
 const row = (over: Partial<ItemCopyPreflightNeedsValue>): ItemCopyPreflightNeedsValue => ({
 	key: 'owner_ref',

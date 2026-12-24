@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import CalendarView from '../collections/CalendarView.svelte';
-import { api, PadApiError } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import type { CalendarResponse, Collection, Item } from '$lib/types';
-vi.mock('$lib/api/client', async (original) => { const actual = await original<typeof import('$lib/api/client')>(); return { ...actual, api: { ...actual.api, calendar: { get: vi.fn() } } }; });
+import { api, PadApiError } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { CalendarResponse, Collection, Item } from '#lib/types/index.ts';
+vi.mock('#lib/api/client.ts', async (original) => { const actual = await original<typeof import('#lib/api/client.ts')>(); return { ...actual, api: { ...actual.api, calendar: { get: vi.fn() } } }; });
 const collection = { id:'c', slug:'tasks', schema: JSON.stringify({ fields:[{key:'due',type:'date',label:'Due'}] }), settings:'{}' } as Collection;
 const day = '2026-03-08';
 const data = (): CalendarResponse => ({ from:'2026-03-01T00:00:00Z',to:'2026-04-01T00:00:00Z',tz:'UTC',items:Array.from({length:5}, (_,i) => ({day,item:{ id:String(i),slug:`item-${i}`,title:`Entry ${i}`,fields:JSON.stringify({due:day}) } as Item})),entries:[] });
@@ -177,7 +177,7 @@ it('puts a lapsed occurrence ahead of the three-entry cut, in red, and counts th
  expect(within(screen.getByRole('dialog')).getAllByRole('link')[0]).toHaveAccessibleName(/Missed deadline/);
 });
 it('keeps the lapsed occurrence first in the phone list, behind no +N more', async () => {
- const { viewport } = await import('$lib/stores/breakpoint.svelte');
+ const { viewport } = await import('#lib/stores/breakpoint.svelte.ts');
  const spy = vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
  try {
   vi.mocked(api.calendar.get).mockResolvedValue({...data(),entries:[{type:'schedule',schedule_id:'s1',at:'2026-03-08T18:00:00Z',day,state:'missed',item_ref:'EX-9',item_title:'Missed deadline',collection:'tasks'}]}); mount();
@@ -193,7 +193,7 @@ it('says "1 entry" for a day with one entry, in the cell label and the phone sum
  expect(await screen.findByRole('button',{name:'Sunday, 8 March 2026, 1 entry'})).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Monday, 9 March 2026, 0 entries'})).toBeInTheDocument();
  view.unmount();
- const { viewport } = await import('$lib/stores/breakpoint.svelte');
+ const { viewport } = await import('#lib/stores/breakpoint.svelte.ts');
  const spy = vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
  try {
   mount();
@@ -220,7 +220,7 @@ it('pages to the next month without selecting a day there, and a clicked day sti
 });
 it('keeps no header for the paged-to day-of-month in the phone list', async () => {
  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-13T14:00:00Z'));
- const { viewport } = await import('$lib/stores/breakpoint.svelte');
+ const { viewport } = await import('#lib/stores/breakpoint.svelte.ts');
  const spy = vi.spyOn(viewport, 'isMobile', 'get').mockReturnValue(true);
  try {
   mount({initialMonth:undefined});

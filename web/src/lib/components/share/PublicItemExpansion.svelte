@@ -10,11 +10,11 @@
 	// `html` prop, produced by the route's single marked() + sanitizeMarkdownHtml pipeline
 	// (the same one the single-item share case uses). Keeping sanitization in one
 	// place avoids introducing a second, divergent {@html} source.
-	import type { FieldDef } from '$lib/types';
+	import type { FieldDef } from '#lib/types/index.ts';
 	import type { PublicItem } from './shareView';
 	import { fieldChips } from './shareView';
 	import PublicFieldChips from './PublicFieldChips.svelte';
-	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
+	import StaleBodyNotice from '#lib/components/common/StaleBodyNotice.svelte';
 	import { mermaidBlocks } from './shareMermaid';
 
 	interface Props {

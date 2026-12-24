@@ -2,21 +2,21 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import ChatInboxView from '$lib/components/chat/ChatInboxView.svelte';
-	import ChatThreadView from '$lib/components/chat/ChatThreadView.svelte';
-	import ChatOff from '$lib/components/chat/ChatOff.svelte';
-	import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
-	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
-	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { chatSurface, type ChatTarget } from '$lib/stores/chatSurface.svelte';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { nextTrapTargetAcross } from '$lib/collections/paneFocus';
+	import ChatInboxView from '#lib/components/chat/ChatInboxView.svelte';
+	import ChatThreadView from '#lib/components/chat/ChatThreadView.svelte';
+	import ChatOff from '#lib/components/chat/ChatOff.svelte';
+	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
+	import DockedSheet from '#lib/components/layout/DockedSheet.svelte';
+	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import { chatSurface, type ChatTarget } from '#lib/stores/chatSurface.svelte.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { topEscapePriority, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { nextTrapTargetAcross } from '#lib/collections/paneFocus.ts';
 
 	// The Chat surface (TASK-4315 PR 3b), mounted once from the root layout and
 	// OUTSIDE every `inert` wrapper it causes. It renders only while a shallow

@@ -14,7 +14,7 @@
 	//
 	// This host changes exactly ONE prop, the way a real parent does.
 	import ItemPicker from './ItemPicker.svelte';
-	import type { ItemIndexRow } from '$lib/types';
+	import type { ItemIndexRow } from '#lib/types/index.ts';
 
 	interface Props {
 		wsSlug: string;

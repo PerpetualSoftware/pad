@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { uniqueBy } from '$lib/utils/unique';
+	import { uniqueBy } from '#lib/utils/unique.ts';
 	/**
 	 * Display settings block shared by CreateCollectionModal (inside its
 	 * "Advanced" reveal) and EditCollectionModal (as its Display tab

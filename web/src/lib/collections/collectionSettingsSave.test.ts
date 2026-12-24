@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectionNewItems } from '$lib/types';
+import { collectionNewItems } from '#lib/types/index.ts';
 import { buildCollectionSettings, type CollectionSettingsForm } from './collectionSettingsSave';
 
 // PLAN-3535: the editor's settings write keeps the keys it does not edit.

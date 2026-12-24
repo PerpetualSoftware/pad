@@ -1,21 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { editorHasHeldFocus, type BodyInsertPort } from '$lib/attachments/bodyInsert';
+import { editorHasHeldFocus, type BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
 import { page } from '$app/state';
 import Editor from './Editor.svelte';
 
 const { upload, toast } = vi.hoisted(() => ({
 	upload: vi.fn(() => new Promise(() => {})), toast: vi.fn()
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => new Promise(() => {}) },
 		attachments: { upload, downloadUrl: () => '/attachment' },
 		items: { list: async () => [] }
 	}
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: toast } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: toast } }));
 vi.mock('./attachment-metadata', () => ({
 	fetchAttachmentMetadata: async () => ({ status: 'ok', mime: 'application/pdf', size: 100 })
 }));

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { AgendaCountsResponse, AgendaResponse } from '$lib/types';
+	import type { AgendaCountsResponse, AgendaResponse } from '#lib/types/index.ts';
 
 	interface Props {
 		/** The range on screen, which names the card. */

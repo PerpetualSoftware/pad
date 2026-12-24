@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { itemHistory, recentItemPath } from '$lib/stores/itemHistory.svelte';
-	import { recentItems, type RecentItem } from '$lib/stores/recentItems.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { itemHistory, recentItemPath } from '#lib/stores/itemHistory.svelte.ts';
+	import { recentItems, type RecentItem } from '#lib/stores/recentItems.svelte.ts';
 
 	let { workspace, mobile = false, onselect }: {
 		workspace: { slug: string; owner_username?: string };

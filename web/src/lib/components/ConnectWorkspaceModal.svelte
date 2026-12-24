@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { defaultInstallTab, type InstallTab } from '$lib/utils/platform';
-	import { api, PadApiError } from '$lib/api/client';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import type { ClaimCodeResponse } from '$lib/types';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { defaultInstallTab, type InstallTab } from '#lib/utils/platform.ts';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import type { ClaimCodeResponse } from '#lib/types/index.ts';
 
 	interface Props {
 		open: boolean;

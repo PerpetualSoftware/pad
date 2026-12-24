@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { copyToClipboard } from '$lib/utils/clipboard';
+import { api } from '#lib/api/client.ts';
+import { copyToClipboard } from '#lib/utils/clipboard.ts';
 import { resetEpoch, writeUserId } from '../../../../test/identityEpochMock.svelte';
 import SettingsPage from './+page.svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
@@ -23,16 +23,16 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {}
 }));
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/utils/clipboard', () => ({ copyToClipboard: vi.fn() }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({ copyToClipboard: vi.fn() }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: vi.fn(), dismiss: vi.fn(), toasts: [] },
 	quietExternalToasts: () => false
 }));
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({
 	confirmDialog: { request: vi.fn(async () => true) }
 }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { readEpoch, readUserId } = await import('../../../../test/identityEpochMock.svelte');
 	return { authStore: {
 		get identityEpoch() { return readEpoch(); },

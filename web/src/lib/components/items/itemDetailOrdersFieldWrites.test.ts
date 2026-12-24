@@ -2,7 +2,7 @@
 // saver is WIRED to the write ordering it is supposed to use (PLAN-2857 U4).
 //
 // WHY A SOURCE GUARD. The ordering itself is tested for real in
-// `$lib/items/fieldWriteOrder.test.ts`, which drives the actual retry loop
+// `#lib/items/fieldWriteOrder.test.ts`, which drives the actual retry loop
 // through the interleaving that loses the update, with a negative control for
 // each single-counter alternative. What that CANNOT say is that `ItemDetail`
 // calls it — CONVE-19's split: a direct-call test vouches for the component,

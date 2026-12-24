@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock the rune-based toast store so this stays a node test, like the busy
 // toast's test.
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: vi.fn() }
 }));
 
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import {
 	notifyNetworkUnreachable,
 	NETWORK_UNREACHABLE_MESSAGE,

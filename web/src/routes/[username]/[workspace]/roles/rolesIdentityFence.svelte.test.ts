@@ -29,7 +29,7 @@ import { bindReactiveEpoch, isEpochReactive } from '../../../../test/identityEpo
  */
 
 const toasts = vi.hoisted(() => [] as Array<{ message: string }>);
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (message: string) => { toasts.push({ message }); return 'id'; },
 		dismiss: () => {},
@@ -72,7 +72,7 @@ const auth = vi.hoisted(() => {
 		clear() {},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const roleUpdates = vi.hoisted(() => [] as Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }>);
 const itemUpdates = vi.hoisted(() => [] as Array<{ args: unknown[]; resolve: (v: unknown) => void }>);
@@ -83,7 +83,7 @@ const boardCalls = vi.hoisted(() => [] as Array<(v: unknown) => void>);
 // observation (CONVE-12).
 const sessionUser = vi.hoisted(() => ({ id: 'u1' }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		agentRoles: {
 			board: vi.fn(() => new Promise((resolve) => { boardCalls.push(resolve as (v: unknown) => void); })),
@@ -107,7 +107,7 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get isOwner() { return true; },
 		get currentRole() { return 'owner'; },
@@ -118,10 +118,10 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		setCurrent: vi.fn(async () => {}),
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { get collections() { return []; }, loadCollections: vi.fn(async () => {}) },
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		registerCollectionSearch: () => {},
 		unregisterCollectionSearch: () => {},
@@ -135,7 +135,7 @@ vi.mock('svelte-dnd-action', () => ({
 	DRAGGED_ELEMENT_ID: 'dnd-action-dragged-el',
 }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { page } from '$app/state';
 import RolesPage from './+page.svelte';
 

@@ -9,9 +9,9 @@
 	// Renders NOTHING when there are no current answers — which is every item
 	// on an instance with no decision provider, so that case is identical to
 	// before this component existed.
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { conventionChips, type ConventionChip } from '$lib/decisions/conventionChips';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { conventionChips, type ConventionChip } from '#lib/decisions/conventionChips.ts';
 
 	interface Props {
 		wsSlug: string;

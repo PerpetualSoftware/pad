@@ -3,7 +3,7 @@
 	// preference the app reads: localStorage 'pad-theme' and data-theme on
 	// <html>, which the root layout restores on every load. So a choice made on
 	// /login is the theme the app opens in after signing in.
-	import { themeStore } from '$lib/stores/theme.svelte';
+	import { themeStore } from '#lib/stores/theme.svelte.ts';
 
 	let theme = $derived(themeStore.current);
 </script>

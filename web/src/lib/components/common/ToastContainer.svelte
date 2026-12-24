@@ -2,8 +2,8 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly, fade } from 'svelte/transition';
 	import { goto } from '$app/navigation';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { Toast } from '$lib/stores/toast.svelte';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { Toast } from '#lib/stores/toast.svelte.ts';
 
 	function iconForType(type: Toast['type']): string {
 		switch (type) {

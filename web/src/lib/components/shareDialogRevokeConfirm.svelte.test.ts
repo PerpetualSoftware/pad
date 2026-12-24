@@ -16,7 +16,7 @@ const apiMock = vi.hoisted(() => ({
   deleteShareLink: vi.fn(),
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
   api: {
     grants: {
       listCollectionGrants: (...a: unknown[]) => apiMock.listCollectionGrants(...a),
@@ -54,7 +54,7 @@ const auth = vi.hoisted(() => {
     onIdentityChange(_fn: (p: string) => void) { return () => {}; },
   };
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 import ShareDialog from './ShareDialog.svelte';
 

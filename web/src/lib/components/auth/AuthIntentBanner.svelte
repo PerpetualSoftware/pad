@@ -27,7 +27,7 @@
 		redirectTarget,
 		mode
 	}: {
-		/** Already-validated redirect target (output of validateRedirect from $lib/auth/redirect). */
+		/** Already-validated redirect target (output of validateRedirect from #lib/auth/redirect.ts). */
 		redirectTarget: string;
 		/** Drives the verb: signin = "signing in", signup = "creating an account". */
 		mode: 'signin' | 'signup';

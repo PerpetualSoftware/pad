@@ -11,7 +11,7 @@ import {
 	pushEscapeHandler,
 	topEscapePriority,
 	ESCAPE_PRIORITY,
-} from '$lib/stores/escapeStack';
+} from '#lib/stores/escapeStack.ts';
 
 /**
  * WIRING CONTRACT for the two route ESC guards (TASK-2429).
@@ -114,7 +114,7 @@ describe.each(ROUTES)('ESC guard wiring in %s', (relative) => {
 
 	it('imports the shared guard from the a11y module', () => {
 		expect(code).toMatch(
-			/import\s*\{[^}]*\bhasForeignEscapeOwner\b[^}]*\}\s*from\s*'\$lib\/a11y\/viewerBackdrop'/
+			/import\s*\{[^}]*\bhasForeignEscapeOwner\b[^}]*\}\s*from\s*'#lib\/a11y\/viewerBackdrop\.ts'/
 		);
 	});
 
@@ -206,7 +206,7 @@ describe('collection route — nav keys are behind the arbitration guard', () =>
 
 	it('imports the arbitration helper from the a11y module', () => {
 		expect(code).toMatch(
-			/import\s*\{[^}]*\bisBlockedByModal\b[^}]*\}\s*from\s*'\$lib\/a11y\/viewerBackdrop'/
+			/import\s*\{[^}]*\bisBlockedByModal\b[^}]*\}\s*from\s*'#lib\/a11y\/viewerBackdrop\.ts'/
 		);
 	});
 
@@ -429,7 +429,7 @@ describe('other global Escape owners carry the arbitration guard', () => {
 			readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8'),
 		);
 		expect(code).toMatch(
-			/import\s*\{[^}]*\bisBlockedByModal\b[^}]*\}\s*from\s*'\$lib\/a11y\/viewerBackdrop'/
+			/import\s*\{[^}]*\bisBlockedByModal\b[^}]*\}\s*from\s*'#lib\/a11y\/viewerBackdrop\.ts'/
 		);
 		const body = pageKeydownHandler(code);
 		expect(body).not.toBeNull();

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { BillingInterval } from '$lib/api/client';
-	import { formatPrice, perInterval } from '$lib/billing/price';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { BillingInterval } from '#lib/api/client.ts';
+	import { formatPrice, perInterval } from '#lib/billing/price.ts';
 
 	// Monthly or annual Pad Pro (TASK-3468). Native radios in a fieldset, so
 	// arrow keys, labels and the group name come from the platform. One value

@@ -5,8 +5,8 @@
 // store is visible here rather than only in a browser.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
-import type { ChatMessage, ChatRef } from '$lib/types';
-import { refKey } from '$lib/chat/refs';
+import type { ChatMessage, ChatRef } from '#lib/types/index.ts';
+import { refKey } from '#lib/chat/refs.ts';
 
 const h = vi.hoisted(() => ({
 	getConversation: vi.fn(),
@@ -22,7 +22,7 @@ class NotFound extends Error {
 	code = 'not_found';
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		chat: {
 			getConversation: h.getConversation,
@@ -37,7 +37,7 @@ vi.mock('$lib/api/client', () => ({
 	isReplyTargetDeletedError: (e: unknown) => (e as { code?: string })?.code === 'reply_target_deleted',
 	isReplyTargetNotFoundError: (e: unknown) => (e as { code?: string })?.code === 'reply_target_not_found'
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return h.state.authenticated ? 'u1' : ''; },
 		get authenticated() {
@@ -57,7 +57,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-import { getDraft, setDraft, savePending, listPending, purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
+import { getDraft, setDraft, savePending, listPending, purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
 import { chatStore } from './chat.svelte';
 import { ChatThread, REFRESH_MAX_PAGES } from './chatThread.svelte';
 

@@ -3,8 +3,8 @@
 // them. Each describe pairs the set-aside leg with the pending leg it must
 // differ from, so a branch that never fires cannot pass.
 import { describe, expect, it } from 'vitest';
-import { PadApiError } from '$lib/api/client';
-import type { ItemCopyResult } from '$lib/types';
+import { PadApiError } from '#lib/api/client.ts';
+import type { ItemCopyResult } from '#lib/types/index.ts';
 import { pendingEditsReason } from './contentWrite';
 import { copyResultToast } from './copyResultToast';
 import { rawSeedDecision } from './rawSeed';

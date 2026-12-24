@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { resolutionLabel } from '$lib/calendar/undo';
-	import type { Activity } from '$lib/types';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { parseFieldChanges } from '$lib/utils/activityChanges';
-	import { agentNameOf } from '$lib/utils/agentActor';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { resolutionLabel } from '#lib/calendar/undo.ts';
+	import type { Activity } from '#lib/types/index.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { parseFieldChanges } from '#lib/utils/activityChanges.ts';
+	import { agentNameOf } from '#lib/utils/agentActor.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import ActivityChangeValue from './ActivityChangeValue.svelte';
-	import type { ChangeContext } from '$lib/timeline/changeContext';
+	import type { ChangeContext } from '#lib/timeline/changeContext.ts';
 
 	let {
 		activity,

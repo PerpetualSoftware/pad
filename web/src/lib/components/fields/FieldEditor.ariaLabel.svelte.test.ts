@@ -2,8 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 
-vi.mock('$lib/api/client', () => ({ api: { search: vi.fn(), items: { create: vi.fn() } } }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { search: vi.fn(), items: { create: vi.fn() } } }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrapStateFor: vi.fn(() => 'ready'),
 		findByIdOrSlug: vi.fn(),
@@ -15,16 +15,16 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		resetGenerationFor: vi.fn(),
 	},
 }));
-vi.mock('$lib/stores/localSearch.svelte', () => ({
+vi.mock('#lib/stores/localSearch.svelte.ts', () => ({
 	localSearch: { search: vi.fn(() => []), epoch: vi.fn(() => 0) },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [], collectionsAreFreshFor: vi.fn(() => true) },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditCollection: vi.fn(() => true) },
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
 
 import FieldEditor from './FieldEditor.svelte';
 

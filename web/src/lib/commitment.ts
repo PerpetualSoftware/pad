@@ -1,5 +1,5 @@
-import type { AcknowledgedBy, AgendaEntry, Collection, CommitmentCreateRequest, CommitmentGate, CommitmentGateView, CommitmentLink, CommitmentRenegotiateRequest, CommitmentRoles, CommitmentUpdateRequest, Item, ItemCommitmentView } from '$lib/types';
-import { isDateOnly, roleDay, todayIn, wallToInstant, type OccurrenceState } from '$lib/calendar/presentation';
+import type { AcknowledgedBy, AgendaEntry, Collection, CommitmentCreateRequest, CommitmentGate, CommitmentGateView, CommitmentLink, CommitmentRenegotiateRequest, CommitmentRoles, CommitmentUpdateRequest, Item, ItemCommitmentView } from '#lib/types/index.ts';
+import { isDateOnly, roleDay, todayIn, wallToInstant, type OccurrenceState } from '#lib/calendar/presentation.ts';
 
 export function commitmentKind(roles: Pick<CommitmentRoles, 'deadline' | 'occupied_until'>): 'deadline_hard' | 'window' | 'check' {
  if (roles.deadline !== null) return 'deadline_hard';

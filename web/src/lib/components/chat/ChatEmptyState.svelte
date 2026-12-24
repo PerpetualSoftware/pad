@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import ChatState from '$lib/components/chat/ChatState.svelte';
-	import { chatInbox } from '$lib/stores/chatInbox.svelte';
-	import { chatEmptyKind, NAME_ORDER, ARM_COMMAND } from '$lib/chat/emptyState';
+	import Button from '#lib/components/common/Button.svelte';
+	import ChatState from '#lib/components/chat/ChatState.svelte';
+	import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+	import { chatEmptyKind, NAME_ORDER, ARM_COMMAND } from '#lib/chat/emptyState.ts';
 
 	const kind = $derived(
 		chatEmptyKind({

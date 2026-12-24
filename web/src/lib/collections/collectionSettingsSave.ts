@@ -7,7 +7,7 @@
 // overlays only what it edits, so the blob it sends is the whole intended
 // state.
 
-import { storedSettings, type Collection, type QuickAction } from '$lib/types';
+import { storedSettings, type Collection, type QuickAction } from '#lib/types/index.ts';
 
 export interface CollectionSettingsForm {
 	defaultView: string;

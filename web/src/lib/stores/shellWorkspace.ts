@@ -2,7 +2,7 @@
 // the last one visited this session, else the first open tab, else the first
 // workspace. lastWorkspace is in memory only, so after a reload the open tabs
 // are what says which workspace the user was working in.
-import type { Workspace, WorkspaceTab } from '$lib/types';
+import type { Workspace, WorkspaceTab } from '#lib/types/index.ts';
 import type { LastWorkspace } from './lastWorkspace.svelte';
 
 type Ref = { slug: string; owner_username: string } | null | undefined;

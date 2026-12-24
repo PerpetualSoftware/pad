@@ -1,9 +1,9 @@
 <script lang="ts">
-	import EmojiPicker from '$lib/components/common/EmojiPicker.svelte';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
+	import EmojiPicker from '#lib/components/common/EmojiPicker.svelte';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
 
 	interface Props {
 		value: string;

@@ -1,8 +1,8 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { authStore } from './auth.svelte';
-import { dayWindow, shiftDay, todayIn } from '$lib/calendar/presentation';
-import { browserZone } from '$lib/timezone';
-import type { AgendaResponse, NeedsResponse } from '$lib/types';
+import { dayWindow, shiftDay, todayIn } from '#lib/calendar/presentation.ts';
+import { browserZone } from '#lib/timezone.ts';
+import type { AgendaResponse, NeedsResponse } from '#lib/types/index.ts';
 
 class HomeOverview {
 	needs = $state<NeedsResponse | null>(null);

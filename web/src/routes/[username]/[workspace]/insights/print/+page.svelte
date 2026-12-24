@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import BarChart from '$lib/components/charts/BarChart.svelte';
-	import type { ChartDatum } from '$lib/components/charts/theme';
-	import type { Collection, ReportData, ReportWindow } from '$lib/types';
-	import { bucketLabels, viewerTimeZone } from '$lib/insights/bucketLabel';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import BarChart from '#lib/components/charts/BarChart.svelte';
+	import type { ChartDatum } from '#lib/components/charts/theme.ts';
+	import type { Collection, ReportData, ReportWindow } from '#lib/types/index.ts';
+	import { bucketLabels, viewerTimeZone } from '#lib/insights/bucketLabel.ts';
 
 	let wsSlug = $derived(page.params.workspace ?? '');
 	let username = $derived(page.params.username ?? '');

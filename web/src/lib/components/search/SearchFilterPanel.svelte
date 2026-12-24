@@ -29,7 +29,7 @@
 	// layer attached under the search row. Phone (<=768px): a bottom sheet with
 	// 44px rows and a sticky footer. One component; the CSS switches.
 	import { onMount } from 'svelte';
-	import { pushEscapeHandler, runTopEscape, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+	import { pushEscapeHandler, runTopEscape, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
 
 	interface Props {
 		id: string;

@@ -18,11 +18,11 @@
   (T1552) — not here.
 -->
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { untrack } from 'svelte';
-	import { adminFetch, adminPatch, adminPost, type AdminUser } from '$lib/stores/admin.svelte';
-	import { api } from '$lib/api/client';
-	import Button from '$lib/components/common/Button.svelte';
+	import { adminFetch, adminPatch, adminPost, type AdminUser } from '#lib/stores/admin.svelte.ts';
+	import { api } from '#lib/api/client.ts';
+	import Button from '#lib/components/common/Button.svelte';
 
 	interface Props {
 		user: AdminUser;

@@ -11,7 +11,7 @@
 // MIN_INTERVAL_MS. A burst inside the window is served by one trailing
 // refetch when the window ends.
 
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export const HOME_LIVE_DEBOUNCE_MS = 750;
 export const HOME_LIVE_MIN_INTERVAL_MS = 3000;

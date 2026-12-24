@@ -4,11 +4,11 @@
  *
  * Two very different things produce `<img data-attachment-id="…">`:
  *
- *   - sanitized `{@html}` output from `$lib/markdown/attachments.ts` — inert
+ *   - sanitized `{@html}` output from `#lib/markdown/attachments.ts` — inert
  *     markup, so whichever surface rendered it also owns its interactivity;
  *   - the AttachmentImage Tiptap NodeView inside a live editor — which owns
  *     its OWN activation, semantics and propagation (see
- *     `$lib/components/editor/attachment-image.ts`).
+ *     `#lib/components/editor/attachment-image.ts`).
  *
  * A surface that delegates over a subtree containing BOTH cannot tell them
  * apart by selector, and ItemTimeline is exactly that surface: its delegated
@@ -29,7 +29,7 @@
  * `.ProseMirror` is the class ProseMirror puts on every view root — but the
  * CLASS ALONE IS FORGEABLE. Rendered markdown may carry raw HTML, and
  * `sanitizeMarkdownHtml` allows both `class` and `data-attachment-id`
- * (`$lib/utils/markdown.ts`), so a comment body containing
+ * (`#lib/utils/markdown.ts`), so a comment body containing
  * `<div class="ProseMirror"><img data-attachment-id="…"></div>` is ordinary
  * user content that the class test alone would hand to nobody: invisible to
  * the timeline's delegation AND to its accessibility pass.

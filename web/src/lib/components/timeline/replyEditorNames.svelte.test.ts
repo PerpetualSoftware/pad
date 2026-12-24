@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Comment } from '$lib/types';
+import type { Comment } from '#lib/types/index.ts';
 import TimelineCommentCard from './TimelineCommentCard.svelte';
 
 afterEach(cleanup);

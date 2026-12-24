@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import type { LegalNotice, LegalNoticeDocument } from '$lib/types';
+	import Button from '#lib/components/common/Button.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import type { LegalNotice, LegalNoticeDocument } from '#lib/types/index.ts';
 
 	let { notice, ondismiss }: { notice: LegalNotice; ondismiss: () => void } = $props();
 	const DISMISS_GUARD_MS = 1000;

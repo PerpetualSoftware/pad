@@ -4,8 +4,8 @@
 // class fails here rather than losing its styling on share pages silently.
 import { describe, it, expect } from 'vitest';
 import { restrictShareMarkup, shareClassAllowlist } from './shareRender';
-import { renderMarkedWithAttachments, sanitizeMarkdownHtml } from '$lib/utils/markdown';
-import { renderAttachmentUnavailable } from '$lib/markdown/attachments';
+import { renderMarkedWithAttachments, sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
+import { renderAttachmentUnavailable } from '#lib/markdown/attachments.ts';
 
 const classesIn = (html: string) => {
 	const tpl = document.createElement('template');

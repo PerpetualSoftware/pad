@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	/**
-	 * Shape of an editable quick action — identical to QuickAction in $lib/types
+	 * Shape of an editable quick action — identical to QuickAction in #lib/types/index.ts
 	 * but with `icon` as a required string (empty when unset) to avoid
 	 * undefined-vs-empty churn in the bound inputs.
 	 */
@@ -13,13 +13,13 @@
 </script>
 
 <script lang="ts">
-	import EmojiPickerButton from '$lib/components/common/EmojiPickerButton.svelte';
+	import EmojiPickerButton from '#lib/components/common/EmojiPickerButton.svelte';
 	import {
 		parsePrompt,
 		TEMPLATE_VARIABLES,
 		toCollectionScope,
 		type PreviewContext
-	} from '$lib/utils/quick-action-preview';
+	} from '#lib/utils/quick-action-preview.ts';
 
 	interface Props {
 		/** The full list of quick actions — bindable so the parent owns the state. */

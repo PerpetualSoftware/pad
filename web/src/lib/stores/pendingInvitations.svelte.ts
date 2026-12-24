@@ -10,9 +10,9 @@
 // Both sources share ONE order: the list reserves a token before it fetches,
 // and set() applies only when nothing newer (a refresh, a remove, another
 // list) has happened since.
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import type { MyInvitation } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { MyInvitation } from '#lib/types/index.ts';
 
 // The shortest gap between two refetches a focus or a route change may cause.
 // Navigation is frequent and the general API bucket is shared with the page's

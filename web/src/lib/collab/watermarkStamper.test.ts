@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createWatermarkStamper } from './watermarkStamper';
-import { sha256Hex } from '$lib/utils/sha256';
+import { sha256Hex } from '#lib/utils/sha256.ts';
 
 // BUG-3124 unit B: the page-side rules for the content-free watermark stamp.
 function make(cursor: number, opts: { recovering?: boolean; fail?: boolean } = {}) {

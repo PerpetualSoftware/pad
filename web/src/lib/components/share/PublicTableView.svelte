@@ -7,7 +7,7 @@
 	// no row links, no status cycling. Status/priority cells get the shared
 	// color vocabulary; rows are inert (or expand-only once TASK-1684 wires
 	// `onactivate`).
-	import type { FieldDef } from '$lib/types';
+	import type { FieldDef } from '#lib/types/index.ts';
 	import type { PublicCollection, PublicItem } from './shareView';
 	import {
 		visibleFields,
@@ -17,7 +17,7 @@
 		publicRelationText,
 		PUBLIC_RELATION_TITLE,
 	} from './shareView';
-	import { isRelationType } from '$lib/items/relationFieldTypes';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
 	import PublicItemExpansion from './PublicItemExpansion.svelte';
 
 	interface Props {

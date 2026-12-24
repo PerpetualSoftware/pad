@@ -1,39 +1,39 @@
 <script lang="ts">
-	import { singularCollectionName } from '$lib/collections/singularName';
-	import { modKeyLabel } from '$lib/utils/platform';
-	import { bindingLabel } from '$lib/keybindings/dispatch';
+	import { singularCollectionName } from '#lib/collections/singularName.ts';
+	import { modKeyLabel } from '#lib/utils/platform.ts';
+	import { bindingLabel } from '#lib/keybindings/dispatch.ts';
 	import { tick } from 'svelte';
-	import { themeStore } from '$lib/stores/theme.svelte';
+	import { themeStore } from '#lib/stores/theme.svelte.ts';
 	import YouNav from './YouNav.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import QuickCaptureSheet from './QuickCaptureSheet.svelte';
-	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-	import { pickShellWorkspace } from '$lib/stores/shellWorkspace';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
+	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+	import { pickShellWorkspace } from '#lib/stores/shellWorkspace.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 	import { page } from '$app/state';
 	import { dndzone } from 'svelte-dnd-action';
 	import type { DndEvent } from 'svelte-dnd-action';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { GITHUB_REPO_URL } from '$lib/brand/links';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { GITHUB_REPO_URL } from '#lib/brand/links.ts';
 	import { goto } from '$app/navigation';
-	import { api, isPlanLimitError } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import PlanLimitPrompt from '$lib/components/billing/PlanLimitPrompt.svelte';
-	import { parseSettings, itemUrlId, isAgentCollection } from '$lib/types';
-	import { createDefaultFields } from '$lib/collections/createDefaults';
-	import { getActiveKey } from '$lib/nav/destinations';
-	import type { Collection } from '$lib/types';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { serverVersion } from '$lib/stores/serverVersion.svelte';
-	import { announceCaptured, capturedLabel } from '$lib/items/quickCapture';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import NotificationPanel from '$lib/components/common/NotificationPanel.svelte';
-	import CreateCollectionModal from '$lib/components/collections/CreateCollectionModal.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { workspacePrefix } from '$lib/utils/workspace-route';
+	import { api, isPlanLimitError } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
+	import { parseSettings, itemUrlId, isAgentCollection } from '#lib/types/index.ts';
+	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
+	import { getActiveKey } from '#lib/nav/destinations.ts';
+	import type { Collection } from '#lib/types/index.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { serverVersion } from '#lib/stores/serverVersion.svelte.ts';
+	import { announceCaptured, capturedLabel } from '#lib/items/quickCapture.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import NotificationPanel from '#lib/components/common/NotificationPanel.svelte';
+	import CreateCollectionModal from '#lib/components/collections/CreateCollectionModal.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
+	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 
 	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
 	const searchShortcut = $derived(bindingLabel('open-search'));
@@ -639,7 +639,7 @@
 					collapse / theme / bell controls it sits beside; the accessible name
 					carries the destination, since the mark alone does not.
 
-					The URL comes from `$lib/brand/links`, not a literal: it was already
+					The URL comes from `#lib/brand/links.ts`, not a literal: it was already
 					written twice in UserMenuResources and a third copy is how a rename
 					goes half-applied.
 				-->

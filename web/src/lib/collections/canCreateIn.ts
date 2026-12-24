@@ -1,5 +1,5 @@
-import { collectionStore } from '$lib/stores/collections.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { collectionStore } from '#lib/stores/collections.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 
 /**
  * Whether the caller may create items in the collection a write addresses by

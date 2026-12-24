@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 	/**
 	 * Free-form tag chip editor. Tags live on `item.tags` (a JSON-array
 	 * string), NOT in the collection schema — so this is a sibling of

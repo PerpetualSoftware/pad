@@ -15,7 +15,7 @@
 //     serialize: index non-empty ? markdownToWikiLinks(md, index) : md
 //                then cleanBrokenLinks(md)
 //
-// using the SAME exported functions from $lib/utils/markdown.
+// using the SAME exported functions from #lib/utils/markdown.ts.
 //
 // The first two imports must stay first: they install globals the editor
 // modules read at load.
@@ -26,7 +26,7 @@ import { Editor } from '@tiptap/core';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { createHeadlessEditor, flushPipeline, setJobWorkspace, type LinkEntry } from './headless';
 export { headlessExtensions, createHeadlessEditor, flushPipeline, type LinkEntry } from './headless';
-import { SCHEMA_VERSION } from '$lib/collab/schemaVersion';
+import { SCHEMA_VERSION } from '#lib/collab/schemaVersion.ts';
 import { replayFrames, updateFrame } from './replay';
 import { schemaSpecOf, type SchemaSpec } from './schemaSpec';
 import {

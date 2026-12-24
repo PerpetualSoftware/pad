@@ -1,9 +1,9 @@
 import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 const h=vi.hoisted(()=>({get:vi.fn(),set:vi.fn(),clear:vi.fn(),select:vi.fn(),waive:vi.fn(),remove:vi.fn()}));
-vi.mock('$lib/api/client',()=>({api:{getCommitment:h.get,setCommitmentForecast:h.set,clearCommitmentForecast:h.clear,selectMilestoneChild:h.select,waiveMilestoneChild:h.waive,removeMilestoneChild:h.remove}}));
+vi.mock('#lib/api/client.ts',()=>({api:{getCommitment:h.get,setCommitmentForecast:h.set,clearCommitmentForecast:h.clear,selectMilestoneChild:h.select,waiveMilestoneChild:h.waive,removeMilestoneChild:h.remove}}));
 import ForecastDialog from './ForecastDialog.svelte';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 const entry:AgendaEntry={type:'schedule',at:'2031-03-10T09:00:00Z',day:'2031-03-10',item_ref:'TASK-1',item_title:'Work',collection:'tasks',workspace:'work',workspace_name:'Harbor'};
 const milestone={children:[],counted:0,total:0,waivers:0,result:null};
 const f={value:'2031-03-12',set_by:'u1',set_by_name:'Alex',set_by_kind:'agent',set_at:'2026-11-11T09:00:00Z',source:'hand estimate',passed:true,history:[]};

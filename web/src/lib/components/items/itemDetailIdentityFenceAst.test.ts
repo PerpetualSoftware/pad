@@ -122,33 +122,36 @@ const COLLAB_SAVE_CODE =
 // BUG-4996: adoptServerItem additionally reads rawMode, rawSeedMarkdown and
 // pending to adopt a clean raw editor's received row; withInflightTags still
 // guards snapshot order. No await or identity write was added.
+// TASK-3441: every hash re-pinned in that change, here and in the route identity
+// gates, moved only through import lines in the coverage closure: `$lib/x` became
+// `#lib/x.ts`. No unit body changed.
 const ASYNC_FUNCTIONS: Record<string, Row> = {
-	adoptOrConvergeToLiveCollection: { reviewed: 'e0c289c82bdd', why: 'myGen against loadGeneration before adopting' },
+	adoptOrConvergeToLiveCollection: { reviewed: '7b4290419854', why: 'myGen against loadGeneration before adopting' },
 	// TASK-4315: re-reviewed. The heal's goto moved into chatSurface.runAfterClose (runs at once with Chat closed, else after Chat closes); the identity checks and the renameOverride claim still precede it.
 	// BUG-5059/BUG-5060: re-reviewed. After the existing identity, route and snapshot checks it reads healStrand
 	// (a plain let) to pick the slug it hands resolveSyncRenameTarget, clears it beside the renameOverride claim,
 	// and its navigation is tracked by renameHeal.track inside the same runAfterClose callback. No await or fence moved.
-	reconcileCollectionSegment: { reviewed: '2b3d0a7356ed', why: 'identityHeld after the list fetch; retags and navigates only under it' },
+	reconcileCollectionSegment: { reviewed: '643947606547', why: 'identityHeld after the list fetch; retags and navigates only under it' },
 	jumpToSection: { reviewed: '761928f83944', why: 'switches this instance\'s tab and scrolls to an anchor', may: ['document.getElementById', 'document.getElementById(anchorId).scrollIntoView'] },
-	ensureGraphComp: { reviewed: 'c1565cfb8a18', why: 'lazy-loads a component module into this instance', may: ['ItemGraphComp', 'graphLoadError'] },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	handleCopyRef: { reviewed: 'd0af6ecd002f', why: 'switchedAway before the copied flag' },
+	ensureGraphComp: { reviewed: '23d7ecc0a775', why: 'lazy-loads a component module into this instance', may: ['ItemGraphComp', 'graphLoadError'] },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	handleCopyRef: { reviewed: '128bb8ea8ac4', why: 'switchedAway before the copied flag' },
 	// BUG-3473: the index await is skipped when the index is
 	// already ready; it adds no await and commits nothing, and every fence
 	// after the Promise.all is unchanged.
 	// TASK-4600: re-reviewed; the only change is a synchronous `addDateOpen = false` in the item-switch reset, before the first await.
 	// TASK-5099: re-reviewed; the only change is a recentItems.recordView after the myGen gate that follows the Promise.all, so a superseded load records nothing. The continuations inside loadData re-hashed with it; their bodies are unchanged.
 	// TASK-5298: re-reviewed; the only change is errorIsNotFound (a plain let), cleared with `error` before the first await and set beside it after the catch's myGen check. The continuations inside loadData re-hashed with it; their bodies are unchanged.
-	loadData: { reviewed: 'f50be368965f', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
-	startEditTitle: { reviewed: 'd1fef04f1af9', why: 'focuses and sizes the input it opened synchronously', may: ['el', 'titleInputEl.focus', 'titleInputEl.setSelectionRange'] },
+	loadData: { reviewed: 'bdcbc84dbb82', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
+	startEditTitle: { reviewed: 'fbea4f41e0eb', why: 'focuses and sizes the input it opened synchronously', may: ['el', 'titleInputEl.focus', 'titleInputEl.setSelectionRange'] },
 	// BUG-2836: saveTitle's own lines are unchanged (the diff
 	// touches only a $derived beside titleDraft and the textarea's aria
 	// attributes), yet its hash moved; the rule below still holds.
-	saveTitle: { reviewed: '6baf613efd5a', why: 'gen against loadGeneration on both arms, and again after the tick that resizes a reopened editor (BUG-3115)' + SETTLE_NOTE, may: ['saves.settle'] },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	saveTitle: { reviewed: '2783828d3cb3', why: 'gen against loadGeneration on both arms, and again after the tick that resizes a reopened editor (BUG-3115)' + SETTLE_NOTE, may: ['saves.settle'] },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	// TASK-5131: re-reviewed; only the canceled-status toast text changed (spelling).
 	updateField: {
-		reviewed: '2180c1e96ec6',
+		reviewed: '339c1a50ee36',
 		why: 'stillCurrent() on every arm, the OCC refetch and the closing-guard confirm; TASK-4538 adds schedule_active to that same fenced branch' + SETTLE_NOTE,
 		may: ['saves.settle'],
 		callbacks: {
@@ -169,64 +172,64 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 			},
 		},
 	},
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	flushTagSaver: {
-		reviewed: 'a4f068897af5',
+		reviewed: 'c279f72dd89e',
 		why: 'identityHeld(saver.epoch) before every commit and send (each batch goes through sendTagBatch, which fences its own conflict path); the unfenced writes are to this burst\'s own identity-stamped record, and the finally deletes that record only if the registry still holds it (the get)' + SETTLE_NOTE,
 		may: ['saves.settle', 'saver', 'tagSavers.get', 'tagSavers.delete'],
 	},
 	// BUG-3143: one tag batch, re-derived and retried on a conflict. Writes
 	// only this burst's own record (confirmed, token), like flushTagSaver.
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	sendTagBatch: {
-		reviewed: 'fc761f766c83',
+		reviewed: '212a2ea1dcb9',
 		why: 'identityHeld(saver.epoch) before the conflict refetch and after it, so the re-send follows a check with no await between; answers null on a lost identity and the drain\'s own check stops',
 		may: ['saver'],
 	},
-	refreshCollectionIfMoved: { reviewed: 'ebc8207df3de', why: 'gen against loadGeneration after the fetch' },
+	refreshCollectionIfMoved: { reviewed: 'bbe1439b0436', why: 'gen against loadGeneration after the fetch' },
 	// BUG-3192 Unit B: re-reads the server's progress when the children change.
-	refreshProgress: { reviewed: '88f486338d7b', why: 'gen against loadGeneration, plus the slug and workspace, after the fetch' },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	loadTagSuggestions: { reviewed: 'cbf8f9e30aba', why: 'identityHeld after the fetch; the identity listener re-runs it' },
-	stampSourceUrl: { reviewed: '2e588f7b61a6', why: 'switchedAway on both arms' },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	refreshFromSource: { reviewed: 'cf10bc662a23', why: 'switchedAway on every arm, the await on the confirm dialog included (TASK-2221); the frozen-editor notice (BUG-2177) is after that check' },
-	updateAssignedUser: { reviewed: '6d89a078c550', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
-	updateAgentRole: { reviewed: 'a0341fb1958e', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
+	refreshProgress: { reviewed: '22c48c60fb2a', why: 'gen against loadGeneration, plus the slug and workspace, after the fetch' },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	loadTagSuggestions: { reviewed: '8197bb58355b', why: 'identityHeld after the fetch; the identity listener re-runs it' },
+	stampSourceUrl: { reviewed: '321e20c37ff0', why: 'switchedAway on both arms' },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	refreshFromSource: { reviewed: 'a991cfcc5f65', why: 'switchedAway on every arm, the await on the confirm dialog included (TASK-2221); the frozen-editor notice (BUG-2177) is after that check' },
+	updateAssignedUser: { reviewed: 'c426c7ae04f3', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
+	updateAgentRole: { reviewed: '57c4ae7d6f31', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
 	flushRawIfPending: {
-		reviewed: '86b85bc9c21f',
+		reviewed: '0b252f306325',
 		why: 'genAtFlush against loadGeneration after each PATCH; the re-entrancy waiter returns state; the finally clears this drain\'s own in-flight flag' + SETTLE_NOTE,
 		may: ['saves.settle', 'rawFlushInFlight'],
 		bareAwaits: ['await new Promise((r) => setTimeout(r, 50));'],
 	},
 	refreshLinksPreservingOnFailure: {
-		reviewed: '5a2b906bea09',
+		reviewed: 'd01831d85afe',
 		why: 'returns a value; its callers fence. BUG-2992: records the links debt against the item id captured BEFORE the await; retryLinks re-checks item, workspace and itemGen before it commits, so a record for an item no longer on screen settles with no write',
 		may: ['linksRetry.succeeded', 'linksRetry.failed'],
 	},
 	// BUG-2992: the links retry the helper above records. itemGen doubles as
 	// the identity fence, because the identity listener's loadData bumps it.
-	retryLinks: { reviewed: '02f3c7b0522b', why: 'item id, workspace and itemGen after the await; commits only when nothing wrote the links since' },
+	retryLinks: { reviewed: '42652106b008', why: 'item id, workspace and itemGen after the await; commits only when nothing wrote the links since' },
 	// BUG-3036: the re-read an SSE event or sync pass deferred while a save was in
 	// flight. The SSE item_updated shape: itemGen and the item id after each await.
-	runOwedRefresh: { reviewed: 'd407b4b0154a', why: 'destroyed, itemGen and the item id after each await, as the SSE item_updated re-read it stands in for (destroyed since BUG-3198: the load path calls it too)' },
-	flushCollabBeforeRestore: { reviewed: '2b4530c35b61', why: 'identityHeld before its failure toast' },
+	runOwedRefresh: { reviewed: '596bb8dc667b', why: 'destroyed, itemGen and the item id after each await, as the SSE item_updated re-read it stands in for (destroyed since BUG-3198: the load path calls it too)' },
+	flushCollabBeforeRestore: { reviewed: '77c4056cf7d0', why: 'identityHeld before its failure toast' },
 	closeCopyDialog: { reviewed: '1c925f081a26', why: 'restores focus after closing synchronously', may: ['paneMenuTrigger.focus'] },
 	closePushDialog: { reviewed: 'bda8c7529677', why: 'restores focus after closing synchronously', may: ['paneMenuTrigger.focus'] },
-	flushContentBeforeCopy: { reviewed: '2c202e73f62a', why: 'returns a boolean to the dialog' },
+	flushContentBeforeCopy: { reviewed: 'ae09c4fc331a', why: 'returns a boolean to the dialog' },
 	// BUG-3230 U1: the toast moved into copyResultToast, a pure function of the result; still before the await.
-	handleCopied: { reviewed: 'eecddaafa59b', why: 'switchedAway before adopting the refreshed item' },
-	handleDelete: { reviewed: 'edb09eb2f338', why: 'switchedAway on both arms' },
-	handleRestore: { reviewed: 'c3159dbc0aca', why: 'switchedAway on every arm' },
-	handleDeleteLink: { reviewed: '896eaf893d8f', why: 'switchedAway after each await' },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	handleCreateLink: { reviewed: '58a1ced1c8f3', why: 'switchedAway after each await; the append is skipped when a refresh already holds the link (TASK-3539)' },
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	handleCopied: { reviewed: 'b3a29e3765e8', why: 'switchedAway before adopting the refreshed item' },
+	handleDelete: { reviewed: 'a1bc422c85db', why: 'switchedAway on both arms' },
+	handleRestore: { reviewed: '7d04323ad9f5', why: 'switchedAway on every arm' },
+	handleDeleteLink: { reviewed: '1df1921257ab', why: 'switchedAway after each await' },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	handleCreateLink: { reviewed: 'e4a49a817ffb', why: 'switchedAway after each await; the append is skipped when a refresh already holds the link (TASK-3539)' },
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	// TASK-5131: re-reviewed; only the canceled-move toast text changed (spelling).
-	handleMove: { reviewed: '23337e72ce15', why: 'stillOnSource() on every arm, including inside navIfStillCurrent, and before the BUG-3200 needs-value handoff writes the dialog state' },
+	handleMove: { reviewed: '9762d530046c', why: 'stillOnSource() on every arm, including inside navIfStillCurrent, and before the BUG-3200 needs-value handoff writes the dialog state' },
 	// BUG-3230 U0: the pending-edits question for the pane's raw and fallback
 	// saves, and the recovery offer for markdown an unload save could not store.
-	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	// BUG-3540: a raw save refused for a stale base. decideRawStale reads the
 	// item, then answers 'gone' unless the item id and gen still match, before
 	// moving the base or asking; after the dialog it checks again before the
@@ -237,31 +240,31 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// workspace and index); nothing after the await reads live state anew, and
 	// the fences after it are unchanged.
 	decideRawStale: {
-		reviewed: '0ee4d9d2aef0',
+		reviewed: '3841dc0212e8',
 		why: 'item id and gen against loadGeneration after the read, after the open-tab canonical forms are computed, and after the dialog, before the base moves or the reload writes',
 	},
 	resolveRawStale: {
-		reviewed: '729742d97b05',
+		reviewed: '69c5d75ac274',
 		why: 'resends only on an outcome decideRawStale fenced; the catch checks item id and gen before its toast; the finally clears this pane\'s own one-question-at-a-time flag',
 		may: ['rawStalePromptOpen'],
 	},
 	askToOverwritePendingEdits: {
-		reviewed: 'c35d6575f866',
+		reviewed: 'd62a7038d1da',
 		why: 'item id and gen against loadGeneration after the dialog, before answering; the finally clears this pane\'s own one-question-at-a-time flag',
 		may: ['rawPendingPromptOpen'],
 	},
-	copyRefusedDraft: { reviewed: '683256380261', why: 'the copied text was captured before the await; the toast after it describes that copy, whichever item is shown', may: ['toastStore.show'] },
+	copyRefusedDraft: { reviewed: 'c2fe9ddfc3dc', why: 'the copied text was captured before the await; the toast after it describes that copy, whichever item is shown', may: ['toastStore.show'] },
 	// BUG-3540: the restore sends the shown row's seq; a conflict refetches
 	// (fenced) and keeps the draft.
 	restoreRefusedDraft: {
-		reviewed: '94517fcb2c4e',
+		reviewed: 'bdba7e6a517c',
 		why: 'item id, gen against loadGeneration, and the captured identity (TASK-3607) after every await; the finally clears this pane\'s own busy flag; a draft the item moved on from is handed to applyRefusedDraftChanges, awaited last, with nothing committed after it (TASK-3607). BUG-3850: before that hand-off, a synchronous return while restoreBlocked (a $derived read, no await, no write). BUG-3850: its body is unchanged; restoreBlocked gained a synchronous !refusedDraft.baseStale read, still no await and no write. TASK-3856: it first re-reads the stored draft, a synchronous localStorage read, and when that copy has the same markdown and is now baseStale it assigns refusedDraft and returns; no await precedes that write, and nothing after it changed. TASK-3856: that condition also requires draftAppliesAsPatch(shown, item.seq), a pure synchronous read, so a whole-body restore goes ahead; still no await before the write. BUG-3863: the TASK-3856 guard re-reads the slot the shown draft is stored in (refusedDraftSlot, a plain component-level let, read synchronously before any await), and the success clear calls resolveKeptDraft (both slots, onlyIf-guarded, synchronous) at the same place behind the same fence; no new await. BUG-3854: draftAppliesAsPatch moved from a local helper to the draftPatch import, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: the TASK-3856 guard, after its synchronous refusedDraft = stored, goes ahead with the stored copy (a local `let d`) instead of returning when that copy reconciles against the live document (restoreReadsLive, rawMode, restoreWaitsForEditor and the activeCollabContext checks, all synchronous reads); no await precedes the write, and the hand-off to applyRefusedDraftChanges is unchanged.',
 		may: ['refusedDraftBusy'],
 	},
 	// TASK-3607: a crash draft's own changes go as a patch; the conflict and
 	// result states are keyed to the item they were computed for.
 	applyRefusedDraftChanges: {
-		reviewed: '89edefaf593f',
+		reviewed: 'dac0177d8542',
 		why: 'commits before the first await are synchronous (BUG-3850: the edits come from restoreEdits(d), a pure synchronous call before the first await, null for a stale base so it takes the existing conflict branch); after the patch and after the refetch, stale() (item id, gen against loadGeneration, captured identity) before any commit or toast, both catches included (a failed refetch after a landed patch says so); the pending-flush branch only drops the raw seed, after the fenced patch await; the finally clears this pane\'s own busy flag. BUG-3863: the two clears of the shown draft (nothing to restore, and after the patch landed) now call resolveKeptDraft, which removes that same text from the held slot and then the pending one, each onlyIf-guarded; synchronous localStorage writes at the same places, behind the same fences; no new await and no new write to component state. BUG-3854: body unchanged, re-hashed by the draftPatch import line gaining draftAppliesAsPatch, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: before the first await it reads activeCollabContext and, for a stale rich draft with a synced editor on this item, the live document (collabFlusher.snapshot, synchronous) and passes it to restoreEdits; a live body that already holds the draft resolves it (resolveKeptDraft, refusedDraft = null, a toast) before any await, like the existing nothing-to-restore branch. After the patch await, behind the same stale() fence, restoreOutcome (pure) decides between the existing clear-and-success commits and keeping the draft with restoredDraftResult and an info toast; the catch adds idempotency_key_reused to the conflict branch behind its existing stale() fence. No new await.',
 		may: ['refusedDraftBusy'],
 	},
@@ -279,7 +282,7 @@ const NESTED: SignedRow[] = [
 	{
 		body: /event\.type === 'collection_updated'/,
 		why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await',
-		reviewed: '33be8ed20971',
+		reviewed: '32476e5db786',
 		callbacks: {
 			'chatSurface.runAfterClose(…)': {
 				may: ['renameOverride', 'healStrand'],
@@ -289,28 +292,28 @@ const NESTED: SignedRow[] = [
 	},
 	// BUG-4377: body unchanged; re-hashed because the enclosing onMount it covers holds the SSE unit above, which changed.
 	// BUG-5059/BUG-5060: body unchanged; re-hashed for the same reason (the SSE unit above changed).
-	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: '0141c204f106' },
+	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'e4ede94cb743' },
 	{
 		body: /flushCollabContent\(/,
 		in: '(top level)',
 		code: COLLAB_SAVE_CODE,
 		why: 'collab save: isForegroundCurrent (genAtFlush) before UI feedback' + SETTLE_NOTE,
-		reviewed: '637efa1b671a',
+		reviewed: 'a3b1f252cc4b',
 		may: ['saves.settle'],
 	},
 	// TASK-3548: the raw save's answer to a refusal re-reads the row before arming the resend.
-	{ body: /sendBase && isContentNotAppliedUnconfirmed\(e\)/, why: 'raw refusal answer (TASK-3548): genAtSave against loadGeneration before the re-read and again after it, before the base moves and the resend is armed', reviewed: 'f102c21b0735' },
+	{ body: /sendBase && isContentNotAppliedUnconfirmed\(e\)/, why: 'raw refusal answer (TASK-3548): genAtSave against loadGeneration before the re-read and again after it, before the base moves and the resend is armed', reviewed: 'a787162e99b9' },
 	// BUG-3230 U0: the legacy content save's refusal handler.
-	{ body: /askToOverwritePendingEdits\(reqItem\.id, gen, pendingEditsReason\(e\)\)/, why: 'fallback refusal: switchedAway before the question, and again after it before the resend', reviewed: '71d1bd34449d' },
+	{ body: /askToOverwritePendingEdits\(reqItem\.id, gen, pendingEditsReason\(e\)\)/, why: 'fallback refusal: switchedAway before the question, and again after it before the resend', reviewed: '19dd81cc8a5f' },
 ];
 
 /** Async functions in the markup. */
 const MARKUP: SignedRow[] = [
-	{ body: /startGen/, why: 'Rich toggle: startGen against loadGeneration after each await', reviewed: 'c55b919a90bf' },
+	{ body: /startGen/, why: 'Rich toggle: startGen against loadGeneration after each await', reviewed: '9f64badc47b9' },
 	// BUG-3050 U1 (door A4): the raw-seed refusal adds no await;
 	// its post-loop editor read and the rawSeedDecision check run after the
 	// existing genAtToggle fence and write only locals and a toast.
-	{ body: /genAtToggle/, why: 'Markdown toggle: genAtToggle against loadGeneration after each await', reviewed: '71be89ad4cc7' },
+	{ body: /genAtToggle/, why: 'Markdown toggle: genAtToggle against loadGeneration after each await', reviewed: 'd40d3524ee23' },
 ];
 
 
@@ -325,7 +328,7 @@ const CONTINUATIONS: SignedRow[] = [
 		why: 'rename heal outcome: when the navigation did not commit (failed, or a guard cancelled it), clears only the bridge object this heal installed and records the strand (healStrand) for the next sync pass (BUG-5060); reports the outcome to the surface',
 		// BUG-5060: re-reviewed. The call is now the argument of renameHeal.track (BUG-5059); the body adds the
 		// healStrand record beside the bridge release, under the same bridge-identity check.
-		reviewed: '2fbd5fc6497e',
+		reviewed: '29d68621f752',
 		may: ['renameOverride', 'healStrand'],
 	},
 	{
@@ -335,74 +338,74 @@ const CONTINUATIONS: SignedRow[] = [
 		in: 'chatSurface.runAfterClose(…)',
 		code: '(ok) => { if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from }; return ok; }',
 		why: 'SSE rename heal outcome: when the navigation did not commit, keeps the bridge (the renamed snapshot may be installed) and records the strand (healStrand) for the next sync pass, only while this heal\'s bridge is still the installed one; reports the outcome to the surface',
-		reviewed: '13b875314d79',
+		reviewed: 'a6a3bdcc69b9',
 		may: ['healStrand'],
 	},
-	// TASK-3537: re-reviewed; this continuation's body is unchanged. It re-hashed because the $lib/types import line it names lost getTerminalOptions (the dead terminalStatuses feed).
-	{ call: /^setTimeout\($/, body: /copied = false/, why: 'copy-flag reset: switchedAway', reviewed: 'ae1b50ad6010' },
+	// TASK-3537: re-reviewed; this continuation's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
+	{ call: /^setTimeout\($/, body: /copied = false/, why: 'copy-flag reset: switchedAway', reviewed: 'e951b9dabc48' },
 	// TASK-5298: the connection-recovery listener's answer to the follow-up series.
-	{ call: /^loadData\(\)\.then\($/, body: /route !== routeKey/, why: 'recovery load outcome: reads the route and the error to say whether to ask again; commits nothing', reviewed: 'dc0bba18f794' },
-	{ call: /api\.items\.get\(wsSlug, itemSlug\)\.catch\($/, body: /./, why: 'loadData item fetch: sets a flag local to that load and re-throws', reviewed: 'c37e4b540ac9' },
+	{ call: /^loadData\(\)\.then\($/, body: /route !== routeKey/, why: 'recovery load outcome: reads the route and the error to say whether to ask again; commits nothing', reviewed: '1dfd323a615f' },
+	{ call: /api\.items\.get\(wsSlug, itemSlug\)\.catch\($/, body: /./, why: 'loadData item fetch: sets a flag local to that load and re-throws', reviewed: '72421a601bf3' },
 	// TASK-4600: the loadData continuation rows below re-hashed only because loadData gained a synchronous addDateOpen reset.
 	// BUG-3473: the background index catch-up on an already-populated index.
-	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '2cd58ed40bde' },
+	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '19a7a9f54785' },
 	// TASK-2228: loadData issues progress and links together and settles each
 	// into a plain result object; loadData's own myGen checks after each await
 	// fence the use of those results.
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '6270b8a1bc93' },
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: 'f94a0a04cceb' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '6270b8a1bc93' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: 'f94a0a04cceb' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '947057d60ae5' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: '558b71b20a97' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '947057d60ae5' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: '558b71b20a97' },
 	{
 		call: /^setTimeout\($/,
 		body: /staleConnecting = true/,
 		in: '$effect(…)',
 		code: "() => { if (collabProvider?.state === 'connecting' && !hasEverSynced) { staleConnecting = true; } }",
-		why: 'connection state of this instance\'s own provider', reviewed: 'b0f9f4cc5f23',
+		why: 'connection state of this instance\'s own provider', reviewed: 'ee8cf907c31e',
 		may: ['staleConnecting'],
 	},
-	{ call: /\.get\(refreshCtx\.wsSlug, refreshCtx\.itemId\) \.then\($/, body: /./, why: 'force-refresh fetch: refreshGen against loadGeneration. TASK-2199: the enclosing onForceRefresh first captures the edits it discards (offlineRecovery), synchronously, before any await. BUG-3526: the capture reads provider.editsMayBeMissing instead of provider.unsentLocalEdits, still synchronous and before the fetch; the continuation and its fences are unchanged. BUG-3582: only the enclosing collab effect moved (onApplierRequest converts wiki-links before its setContent, synchronously, no await, no new write); this continuation is unchanged. PLAN-3578 step 2: only the enclosing collab effect moved again (onApplierPatch added to the provider options: a synchronous plan, the bracket callback and one dispatch; no await, no generation or identity write); this continuation is unchanged. PLAN-3578 retro fix: only the enclosing collab effect\'s onApplierPatch changed, building its one dispatch through patchTransaction (hunks) instead of one replaceWith; synchronous, no await, no generation or identity write; this continuation is unchanged. BUG-3697: the enclosing onForceRefresh now sets recoveryFrozen before the capture; this continuation writes nothing new. BUG-3850: the enclosing collab effect gained onConfirmed (synchronous, refreshes the crash draft\'s confirmed base; no await, no generation or identity write); this continuation is unchanged. BUG-3850: only the pulled confirmedBase import line changed (registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR), and the draftPatch import line (restoreEdits for draftEdits); nothing this continuation runs changed. BUG-3850: the enclosing collab effect gained onLocalSend (synchronous; it calls the crash keeper\'s listeners, which may rewrite one localStorage draft; no await, no generation or identity write); this continuation is unchanged. BUG-5006: the enclosing effect initializes per-item snapshot debt and registers a synchronous remote-change callback; this continuation and its identity fences are unchanged.', reviewed: 'ea6a3fec7b85' },
-	{ call: /forceRefreshNonce \+= 1; \}\) \.catch\($/, body: /./, why: 'force-refresh failure: refreshGen against loadGeneration. TASK-2199 (the synchronous capture above it) and BUG-3526 (only the input of that capture). BUG-3582: only the enclosing collab effect moved (the synchronous wiki-link conversion in the applier); this continuation is unchanged. PLAN-3578 step 2: the enclosing collab effect gained onApplierPatch (synchronous, no await, no generation write); this continuation is unchanged. PLAN-3578 retro fix: only the enclosing collab effect\'s onApplierPatch changed, building its one dispatch through patchTransaction (hunks) instead of one replaceWith; synchronous, no await, no generation or identity write; this continuation is unchanged. BUG-3697: only its comment changed (recoveryFrozen stays true on this arm, so the editor stays read-only); it writes nothing new. BUG-3850: the enclosing collab effect gained onConfirmed (synchronous, refreshes the crash draft\'s confirmed base; no await, no generation or identity write); this continuation is unchanged. BUG-3850: only the pulled confirmedBase import line changed (registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR), and the draftPatch import line (restoreEdits for draftEdits); nothing this continuation runs changed. BUG-3850: the enclosing collab effect gained onLocalSend (synchronous; it calls the crash keeper\'s listeners, which may rewrite one localStorage draft; no await, no generation or identity write); this continuation is unchanged. BUG-5006: the enclosing effect initializes per-item snapshot debt and registers a synchronous remote-change callback; this continuation and its identity fences are unchanged.', reviewed: '6717aa4e0c19' },
+	{ call: /\.get\(refreshCtx\.wsSlug, refreshCtx\.itemId\) \.then\($/, body: /./, why: 'force-refresh fetch: refreshGen against loadGeneration. TASK-2199: the enclosing onForceRefresh first captures the edits it discards (offlineRecovery), synchronously, before any await. BUG-3526: the capture reads provider.editsMayBeMissing instead of provider.unsentLocalEdits, still synchronous and before the fetch; the continuation and its fences are unchanged. BUG-3582: only the enclosing collab effect moved (onApplierRequest converts wiki-links before its setContent, synchronously, no await, no new write); this continuation is unchanged. PLAN-3578 step 2: only the enclosing collab effect moved again (onApplierPatch added to the provider options: a synchronous plan, the bracket callback and one dispatch; no await, no generation or identity write); this continuation is unchanged. PLAN-3578 retro fix: only the enclosing collab effect\'s onApplierPatch changed, building its one dispatch through patchTransaction (hunks) instead of one replaceWith; synchronous, no await, no generation or identity write; this continuation is unchanged. BUG-3697: the enclosing onForceRefresh now sets recoveryFrozen before the capture; this continuation writes nothing new. BUG-3850: the enclosing collab effect gained onConfirmed (synchronous, refreshes the crash draft\'s confirmed base; no await, no generation or identity write); this continuation is unchanged. BUG-3850: only the pulled confirmedBase import line changed (registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR), and the draftPatch import line (restoreEdits for draftEdits); nothing this continuation runs changed. BUG-3850: the enclosing collab effect gained onLocalSend (synchronous; it calls the crash keeper\'s listeners, which may rewrite one localStorage draft; no await, no generation or identity write); this continuation is unchanged. BUG-5006: the enclosing effect initializes per-item snapshot debt and registers a synchronous remote-change callback; this continuation and its identity fences are unchanged.', reviewed: 'c48459cc2030' },
+	{ call: /forceRefreshNonce \+= 1; \}\) \.catch\($/, body: /./, why: 'force-refresh failure: refreshGen against loadGeneration. TASK-2199 (the synchronous capture above it) and BUG-3526 (only the input of that capture). BUG-3582: only the enclosing collab effect moved (the synchronous wiki-link conversion in the applier); this continuation is unchanged. PLAN-3578 step 2: the enclosing collab effect gained onApplierPatch (synchronous, no await, no generation write); this continuation is unchanged. PLAN-3578 retro fix: only the enclosing collab effect\'s onApplierPatch changed, building its one dispatch through patchTransaction (hunks) instead of one replaceWith; synchronous, no await, no generation or identity write; this continuation is unchanged. BUG-3697: only its comment changed (recoveryFrozen stays true on this arm, so the editor stays read-only); it writes nothing new. BUG-3850: the enclosing collab effect gained onConfirmed (synchronous, refreshes the crash draft\'s confirmed base; no await, no generation or identity write); this continuation is unchanged. BUG-3850: only the pulled confirmedBase import line changed (registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR), and the draftPatch import line (restoreEdits for draftEdits); nothing this continuation runs changed. BUG-3850: the enclosing collab effect gained onLocalSend (synchronous; it calls the crash keeper\'s listeners, which may rewrite one localStorage draft; no await, no generation or identity write); this continuation is unchanged. BUG-5006: the enclosing effect initializes per-item snapshot debt and registers a synchronous remote-change callback; this continuation and its identity fences are unchanged.', reviewed: 'c6966e978b0a' },
 	{
 		call: /^setTimeout\($/,
 		body: /teardownFlushed/,
 		in: 'onBeforeUnload',
 		code: '() => { teardownFlushed = false; }',
-		why: 're-arms the BUG-3005 teardown latch, itself identity-checked. TASK-2199: the prompt decision now also counts unsent collab edits and an uncopied offline version; nothing else moved. BUG-3556: the prompt reads the provider getter editsAtRiskOnClose instead of unsentLocalEdits (a read, no await, no write); nothing else moved. BUG-3571: one early return when a confirmed sign-out discard is under way (signOutDiscarding(), a module read; no await, no write); nothing else moved', reviewed: '7d747dec07d4',
+		why: 're-arms the BUG-3005 teardown latch, itself identity-checked. TASK-2199: the prompt decision now also counts unsent collab edits and an uncopied offline version; nothing else moved. BUG-3556: the prompt reads the provider getter editsAtRiskOnClose instead of unsentLocalEdits (a read, no await, no write); nothing else moved. BUG-3571: one early return when a confirmed sign-out discard is under way (signOutDiscarding(), a module read; no await, no write); nothing else moved', reviewed: '898b251befe5',
 		may: ['teardownFlushed'],
 	},
-	{ call: /^queueMicrotask\($/, body: /./, why: 'collab lazy seed: refuses a retired or re-identified context first. BUG-3582: seedMd above it is now computed by toEditorMarkdown, the same value as the inline conversion it replaced; the microtask is unchanged. BUG-4447: it also resets seedFlat and legacyFlat on the context it just checked, synchronously, with no await. BUG-5006: seeding is wrapped in a synchronous try/finally guard and marks seededHere only on the active context; the identity check still precedes every write.', reviewed: '639e9d5565e4' },
-	{ call: /^tick\(\)\.then\($/, body: /./, why: 'schedules a focus frame; commits nothing itself', reviewed: '5e6c58358fa7' },
+	{ call: /^queueMicrotask\($/, body: /./, why: 'collab lazy seed: refuses a retired or re-identified context first. BUG-3582: seedMd above it is now computed by toEditorMarkdown, the same value as the inline conversion it replaced; the microtask is unchanged. BUG-4447: it also resets seedFlat and legacyFlat on the context it just checked, synchronously, with no await. BUG-5006: seeding is wrapped in a synchronous try/finally guard and marks seededHere only on the active context; the identity check still precedes every write.', reviewed: '2f667fe2515a' },
+	{ call: /^tick\(\)\.then\($/, body: /./, why: 'schedules a focus frame; commits nothing itself', reviewed: '514d605daa87' },
 	// TASK-5031: the ?comment= jump's outcome. The toast is behind identityHeld on the identity captured before the call, and the item it was asked for.
-	{ call: /\.revealComment\(id\)\.then\($/, body: /Couldn't find that comment/, why: 'comment-jump outcome: returns unless identityHeld(identity) holds and the item is still the one the jump was for; commits nothing else', reviewed: '2d5262ec2ab7' },
+	{ call: /\.revealComment\(id\)\.then\($/, body: /Couldn't find that comment/, why: 'comment-jump outcome: returns unless identityHeld(identity) holds and the item is still the one the jump was for; commits nothing else', reviewed: '3a2b4be75da2' },
 	{
 		call: /^requestAnimationFrame\($/,
 		body: /./,
 		in: 'tick().then(…)',
 		code: '() => editorInstance?.commands.focus()',
-		why: 'focuses the editor after a tab switch', reviewed: 'be7d07a0d7d7',
+		why: 'focuses the editor after a tab switch', reviewed: '91006853d673',
 		may: ['editorInstance.commands.focus'],
 	},
 	{
 		call: /^setTimeout\($/,
 		body: /send\(false\)\.catch\(/,
 		in: 'handleContentUpdate',
-		why: 'content debounce: loadData clears this timer before its first await, so the callback never runs across a load', reviewed: 'ac375cdcbc2a',
+		why: 'content debounce: loadData clears this timer before its first await, so the callback never runs across a load', reviewed: '766481aaca82',
 		startSafe: true,
 		pin: (src, unit) => clearsBeforeFirstAwait(src, 'loadData', 'contentDebounceTimer') ?? assignedTo(src, unit, 'contentDebounceTimer'),
 	},
 	// BUG-3230 U0: the fallback save is refused rather than replacing another
 	// tab's unstored edits; the refusal asks, then resends once on overwrite.
-	{ call: /^send\(false\)\.catch\($/, body: /./, why: 'content save refusal: switchedAway before the question, and again after it before the resend', reviewed: '71d1bd34449d' },
-	{ call: /return send\(true\); \}\)\.then\($/, body: /^\(sent\) =>/, why: 'content save: switchedAway', reviewed: 'fa8daff073ee' },
-	{ call: /showSaved\(saveTok\); \}\)\.catch\($/, body: /./, why: 'content save failure: switchedAway', reviewed: 'c8b509bf604c' },
+	{ call: /^send\(false\)\.catch\($/, body: /./, why: 'content save refusal: switchedAway before the question, and again after it before the resend', reviewed: '19dd81cc8a5f' },
+	{ call: /return send\(true\); \}\)\.then\($/, body: /^\(sent\) =>/, why: 'content save: switchedAway', reviewed: 'b8cfd0e122d4' },
+	{ call: /showSaved\(saveTok\); \}\)\.catch\($/, body: /./, why: 'content save failure: switchedAway', reviewed: '489f42a1f15c' },
 	{
 		call: /\.finally\($/,
 		body: /^\(\) => saves\.settle\(saveTok\)$/,
 		in: 'setTimeout(…)',
 		code: '() => saves.settle(saveTok)',
 		why: SETTLE_WHY,
-		reviewed: '18c8fa812613',
+		reviewed: 'ca85e0d63b4e',
 		may: ['saves.settle'],
 	},
 	// BUG-3230 U0: the unload save keeps its text in this browser before it goes
@@ -416,7 +419,7 @@ const CONTINUATIONS: SignedRow[] = [
 		in: '{save}',
 		code: "() => { clearRefusedRawDraft(draftUser, reqItemId, markdown); if (item && item.id === reqItemId && genAtSave === loadGeneration && rawContentSaver.pending === markdown) { rawContentSaver.clearPending(); editorStore.setDirty(false); localDirty = false; } }",
 		why: 'raw keepalive save: removes the kept text by the captured user and item, then genAtSave against loadGeneration',
-		reviewed: 'e1df7a8576d1',
+		reviewed: '1e6c6cdf65d9',
 		may: ['clearRefusedRawDraft'],
 	},
 	{
@@ -427,21 +430,21 @@ const CONTINUATIONS: SignedRow[] = [
 		// BUG-3540: a stale-base refusal (update_conflict) is reported like the
 		// pending one; the kept draft stays for the next open.
 		why: 'raw keepalive failure: a superseded answer removes the kept text by the captured user and item; a refusal (pending edits or a stale base, BUG-3540) is reported whichever item is shown',
-		reviewed: '71be208a9ab0',
+		reviewed: '1a5a1cf99c4a',
 		may: ['isSupersededWriteError', 'clearRefusedRawDraft', 'isUpdateConflictError', 'isEditsNotStoredRefusal', 'pendingEditsReason', 'toastStore.show'],
 	},
 	// BUG-3540: the save now also carries expected_seq; the base moves only after the fence.
-	{ call: /expected_seq: sendBase\.seq \} : \{\}\), \}\)\.then\($/, body: /^\(updated\) =>/, why: 'raw foreground save: genAtSave against loadGeneration, before the base moves (BUG-3540)', reviewed: 'befa94805beb' },
+	{ call: /expected_seq: sendBase\.seq \} : \{\}\), \}\)\.then\($/, body: /^\(updated\) =>/, why: 'raw foreground save: genAtSave against loadGeneration, before the base moves (BUG-3540)', reviewed: 'a175badd5eec' },
 	// BUG-3230 U0: the answer to a refused raw save arms one resend.
-	{ call: /askToOverwritePendingEdits\(reqItemId, genAtSave, pendingEditsReason\(e\)\)\.then\($/, body: /./, why: 'raw refusal answer: genAtSave against loadGeneration before arming the resend', reviewed: 'f102c21b0735' },
-	{ call: /content: item\.content, content_state: item\.content_state \}\); \} \}\)\.catch\($/, body: /./, why: 'raw foreground failure: genAtSave against loadGeneration', reviewed: '96d8049b3092' },
+	{ call: /askToOverwritePendingEdits\(reqItemId, genAtSave, pendingEditsReason\(e\)\)\.then\($/, body: /./, why: 'raw refusal answer: genAtSave against loadGeneration before arming the resend', reviewed: 'a787162e99b9' },
+	{ call: /content: item\.content, content_state: item\.content_state \}\); \} \}\)\.catch\($/, body: /./, why: 'raw foreground failure: genAtSave against loadGeneration', reviewed: '153033adf3a0' },
 	{
 		call: /\.finally\($/,
 		body: /^\(\) => saves\.settle\(saveTok\)$/,
 		in: '{save}',
 		code: '() => saves.settle(saveTok)',
 		why: SETTLE_WHY,
-		reviewed: '91884f8bcb25',
+		reviewed: '517d89b71a8f',
 		may: ['saves.settle'],
 	},
 ];
@@ -454,43 +457,43 @@ const CONTINUATIONS: SignedRow[] = [
  */
 const HELPERS: Record<string, string> = {
 	// BUG-4995: synchronous raw-base send note and existing keeper listeners; no await.
-	noteRawSend: '7d0a639e54ce',
+	noteRawSend: 'ca511400acdc',
 	// TASK-2199: read by onForceRefresh; a pure read of the live editor.
-	liveEditorMarkdown: '898dfa3cfe31',
+	liveEditorMarkdown: 'e4d3812fbb14',
 	// TASK-2232: the editor-markdown shadow's only reader. It drains the
 	// Editor's coalesced delivery, which runs handleContentUpdate synchronously
 	// for the editor still mounted (the teardown paths find it destroyed, so
 	// there it is a no-op), then returns the shadow.
-	currentEditorMarkdown: 'ad26da921841',
-	primeCanonicalSeed: 'bec23018fbe2',
-	adoptCollection: '0ca6c12d2e40',
+	currentEditorMarkdown: '21ef417e9451',
+	primeCanonicalSeed: '7d2ada26d728',
+	adoptCollection: '351550743f40',
 	// BUG-3050 U3: the kept local body keeps ITS content_state.
 	// BUG-4996: a clean unseeded raw editor adopts the received row. Still
 	// synchronous, with snapshot ordering guarded by withInflightTags.
-	adoptServerItem: '0ebfadd464f5',
+	adoptServerItem: '30f9d96e24ba',
 	applyProgress: 'b28014625819',
 	autoResizeTitle: '7b1e2fcd0526',
-	captureIdentity: '01f30996ab05',
-	handleGone: 'fafcb8c8c429',
-	handleNavigateAway: 'c0c770199458',
-	identityHeld: '1c5505d51f73',
-	navigateToCollectionRoot: '5976f087a8ca',
-	refreshPrintMeta: 'dd0d221ad908',
+	captureIdentity: 'd21ea16a7fe5',
+	handleGone: 'ea3acebd0077',
+	handleNavigateAway: '061298f25c2c',
+	identityHeld: 'ecd65f8d4415',
+	navigateToCollectionRoot: '62785a4642b0',
+	refreshPrintMeta: '1261d22beccb',
 	// BUG-3540: re-reviewed; body unchanged, re-hashed by a name it reaches (rawContentSaver's save or rawBase); no await or fence moved.
 	// BUG-3571: one early return when a confirmed sign-out
 	// discard is under way (signOutDiscarding(), a module read); no await.
-	runTeardownFlush: 'bf03bb32c7c5',
+	runTeardownFlush: '088bbf771e36',
 	// BUG-3124 unit B: the cursor-advance settle. Synchronous; arms the flusher's
 	// single timer only for the current, identity-held context.
-	showSaved: '456dd972dcf5',
-	settleCollabIfCurrent: '11cae78638a5',
+	showSaved: 'da4e1c8258d7',
+	settleCollabIfCurrent: '8420d4aee208',
 	// BUG-2367: the move's success toast, naming any not_unique drop.
 	// Synchronous; reads only its arguments and writes only the toast store.
-	showMovedToast: '6a32f06fbd9f',
-	switchedAway: '907c3cebf0fd',
+	showMovedToast: 'a4a7bb2fb689',
+	switchedAway: '3da0200bf5c7',
 	// BUG-3036: refuses a snapshot of the shown item whose seq is strictly older.
-	// TASK-3537: body unchanged; re-hashed by the $lib/types import line (getTerminalOptions removed).
-	withInflightTags: '0ec89126d566',
+	// TASK-3537: body unchanged; re-hashed by the #lib/types/index.ts import line (getTerminalOptions removed).
+	withInflightTags: 'eb6698e99dcb',
 	// BUG-3198: records the ids a delivery named while no item was installed.
 	// Synchronous; writes only the plain `changedDuringLoad` record.
 	noteChangeDuringLoad: 'a322f3465130',
@@ -1197,7 +1200,7 @@ describe('ItemDetail identity gate: a fenced unit cannot change without a re-rea
 		expect(GATE_BASELINE).toEqual([]);
 		const anchor = '\tlet loadGeneration = 0;\n';
 		expect(SOURCE.split(anchor).length - 1).toBe(1);
-		const unmodelled = SOURCE.replace(anchor, "\timport legacyTags = require('$lib/items/openChildrenError');\n" + anchor);
+		const unmodelled = SOURCE.replace(anchor, "\timport legacyTags = require('#lib/items/openChildrenError.ts');\n" + anchor);
 		expect(
 			refusals(unmodelled).some((l) => l.includes('TSImportEqualsDeclaration declaring legacyTags') && l.includes('is a binding form the gate does not model'))
 		).toBe(true);

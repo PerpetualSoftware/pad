@@ -1,16 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
-import { authStore } from '$lib/stores/auth.svelte';
-import { recentItems } from '$lib/stores/recentItems.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { recentItems } from '#lib/stores/recentItems.svelte.ts';
 import WorkspaceSheet from './WorkspaceSheet.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { workspaces: [], current: { slug: 'ws', name: 'Work', owner_username: 'a' } }
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [] } }));
-vi.mock('$lib/api/client', () => ({ api: { auth: { session: async () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [] } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { session: async () => ({
 	item_history_available: true, user: { id: 'u', item_history: true }
 }) } } }));
 afterEach(() => {

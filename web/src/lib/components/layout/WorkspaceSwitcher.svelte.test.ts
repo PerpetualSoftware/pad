@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		auth: { session: mocks.session },
@@ -22,7 +22,7 @@ vi.mock('$lib/api/client', () => ({
 		members: { listMyInvitations: mocks.listMyInvitations, acceptMyInvitation: mocks.acceptMyInvitation },
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get workspaces() { return mocks.workspaces; },
 		get current() { return mocks.workspaces.find(ws => ws.slug === mocks.currentSlug) ?? null; },
@@ -31,10 +31,10 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 }));
 
 import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 
 // Svelte checks for running animations when removing a row with animate:flip.
 Element.prototype.getAnimations ??= () => [];

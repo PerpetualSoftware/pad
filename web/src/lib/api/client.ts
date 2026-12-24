@@ -158,9 +158,9 @@ import type {
 	ImportOutcome,
 	ArchivedCollection,
 	CollectionFieldUsage
-} from '$lib/types';
-import type { ImportSummary, ImportUniqueDrop } from '$lib/types';
-import type { CalendarQuery, CalendarResponse } from '$lib/types';
+} from '#lib/types/index.ts';
+import type { ImportSummary, ImportUniqueDrop } from '#lib/types/index.ts';
+import type { CalendarQuery, CalendarResponse } from '#lib/types/index.ts';
 import type {
 	NeedsListParams,
 	NeedsResponse,
@@ -176,8 +176,8 @@ import type {
 	LegalNotice,
 	LegalNoticeResponse,
 	AdminLegalNoticeResponse,
-} from '$lib/types';
-import { runSessionExpiryKeepers } from '$lib/stores/sessionExpiryKeep';
+} from '#lib/types/index.ts';
+import { runSessionExpiryKeepers } from '#lib/stores/sessionExpiryKeep.ts';
 import { reportWorkspaceWrite } from './workspaceWrites';
 import { noteServerDate } from './serverClock';
 import { walkChanges, type ChangesPageQuery } from './changesWalk';
@@ -920,7 +920,7 @@ function redirectToLogin(href: string): void {
 /**
  * The /login URL for a session expiry, carrying the current location as the
  * `?redirect=` return-to target (BUG-1929 / IDEA-1927 §B2(c)); /login
- * validates and consumes it (see $lib/auth/redirect.ts). The registered
+ * validates and consumes it (see #lib/auth/redirect.ts). The registered
  * provider wins over the address bar (the page beneath an open Chat).
  */
 function loginReturnHref(): string {
@@ -2531,7 +2531,7 @@ export const api = {
 		 * rejects with a DOMException, which callers discard behind their own
 		 * generation fence rather than surfacing.
 		 *
-		 * See `ItemCopyPreflight` in $lib/types for the response contract and
+		 * See `ItemCopyPreflight` in #lib/types/index.ts for the response contract and
 		 * the error codes worth branching on.
 		 */
 		copyPreflight: (
@@ -2758,7 +2758,7 @@ export const api = {
 		 * handlePushToItem) — `targetSessionId` can only narrow delivery
 		 * within the caller's OWN sessions, never address anyone else's.
 		 * `message` is collapsed and bounded server-side — use
-		 * `$lib/push/message` to apply the same rules in the composer so
+		 * `#lib/push/message.ts` to apply the same rules in the composer so
 		 * over-length text is caught before it becomes a 400.
 		 *
 		 * Omitting `targetSessionId` sends the exact pre-S5 body shape

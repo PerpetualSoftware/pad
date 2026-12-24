@@ -1,15 +1,15 @@
 <script lang="ts">
-	import type { Comment, Item, Reaction } from '$lib/types';
-	import { relativeTime, renderMarkdown } from '$lib/utils/markdown';
-	import { IMPORTED_TITLE } from '$lib/utils/imported';
-	import { viaAppTitle } from '$lib/utils/viaApp';
-	import type { AttachmentResolver } from '$lib/markdown/attachments';
-	import CommentEditor from '$lib/components/CommentEditor.svelte';
+	import type { Comment, Item, Reaction } from '#lib/types/index.ts';
+	import { relativeTime, renderMarkdown } from '#lib/utils/markdown.ts';
+	import { IMPORTED_TITLE } from '#lib/utils/imported.ts';
+	import { viaAppTitle } from '#lib/utils/viaApp.ts';
+	import type { AttachmentResolver } from '#lib/markdown/attachments.ts';
+	import CommentEditor from '#lib/components/CommentEditor.svelte';
 	import ReactionPicker from './ReactionPicker.svelte';
-	import { agentNameOfComment } from '$lib/utils/agentActor';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { highlightSelfMentionsHtml } from '$lib/mentions/selfMention';
+	import { agentNameOfComment } from '#lib/utils/agentActor.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { highlightSelfMentionsHtml } from '#lib/mentions/selfMention.ts';
 
 	interface Props {
 		comment: Comment;

@@ -1,4 +1,4 @@
-import type { AdminDailyPoint } from '$lib/types';
+import type { AdminDailyPoint } from '#lib/types/index.ts';
 
 // Refusal counts and the DAU series exist only from recordingSince, the first
 // day the live recorder ran. A zero DAU day on or after it is a recorded day

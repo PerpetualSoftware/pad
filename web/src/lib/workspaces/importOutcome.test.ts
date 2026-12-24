@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ImportTransportError } from '$lib/api/importUpload';
-import type { ImportOutcome } from '$lib/types';
+import { ImportTransportError } from '#lib/api/importUpload.ts';
+import type { ImportOutcome } from '#lib/types/index.ts';
 import {
 	IMPORT_RESOLVE_INTERVAL_MS,
 	IMPORT_RESOLVE_WINDOW_MS,

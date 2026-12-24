@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import AgendaRow from './AgendaRow.svelte';
 import AgendaCompleted from './AgendaCompleted.svelte';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 
 // TASK-4904: on desktop home a Today, attention or Completed title opens the
 // item in the docked pane.

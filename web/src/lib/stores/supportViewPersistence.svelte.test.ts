@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { sseService } from '$lib/services/sse.svelte';
-import type { ItemIndexRow, Workspace, WorkspaceMembership } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { sseService } from '#lib/services/sse.svelte.ts';
+import type { ItemIndexRow, Workspace, WorkspaceMembership } from '#lib/types/index.ts';
 import { authStore } from './auth.svelte';
 import { collectionStore } from './collections.svelte';
 import { localIndex } from './localIndex.svelte';
@@ -11,8 +11,8 @@ import { hydrate, persistDelta, wipe } from './localIndexPersistence';
 import { recentItems, recentItemsKey } from './recentItems.svelte';
 import { workspaceStore } from './workspace.svelte';
 import { canPersistWorkspace, workspaceClosed } from './workspacePersistence';
-import { loadViewMode, storeCalendarConfig, storeSortMode, storeSortReversed, storeViewMode } from '$lib/collections/viewPersistence';
-import { saveExpanded } from '$lib/dashboard/caps';
+import { loadViewMode, storeCalendarConfig, storeSortMode, storeSortReversed, storeViewMode } from '#lib/collections/viewPersistence.ts';
+import { saveExpanded } from '#lib/dashboard/caps.ts';
 
 const now = '2026-01-01T00:00:00Z';
 const workspace: Workspace = {

@@ -1,4 +1,4 @@
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 /**
  * "Can't reach the server" toast for requests whose fetch rejected before any

@@ -1,4 +1,4 @@
-import type { ItemConventionMetadata, ItemCreate } from '$lib/types';
+import type { ItemConventionMetadata, ItemCreate } from '#lib/types/index.ts';
 
 /**
  * The create request the Conventions page sends for a new convention.

@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/sv
 import { page } from '$app/state';
 import { tick } from 'svelte';
 import SettingsPage from './+page.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 
 /**
  * TASK-4845 — the workspace bundle export is preflighted so a refusal
@@ -16,7 +16,7 @@ const h = vi.hoisted(() => ({
 	preflight: null as unknown as ReturnType<typeof import('vitest').vi.fn>
 }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	h.preflight = vi.fn(async () => undefined);
 	return {
 		api: {
@@ -42,7 +42,7 @@ vi.mock('$lib/api/client', () => {
 	};
 });
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} }
 }));
 

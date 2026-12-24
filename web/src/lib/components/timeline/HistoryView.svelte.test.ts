@@ -4,12 +4,12 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { TimelineEntry, Version } from '$lib/types';
+import type { TimelineEntry, Version } from '#lib/types/index.ts';
 import HistoryView from './HistoryView.svelte';
 import { groupHistory } from './historyEvents';
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {

@@ -70,7 +70,7 @@ function stripComments(s: string): string {
 
 function resolveSpec(from: string, spec: string): string | null {
 	let base: string;
-	if (spec.startsWith('$lib/')) base = src(join('src/lib', spec.slice(5)));
+	if (spec.startsWith('#lib/')) base = src(join('src/lib', spec.slice(5)));
 	else if (spec.startsWith('.')) base = resolve(dirname(from), spec);
 	else return null;
 	for (const c of [base, `${base}.ts`, `${base}.js`, `${base}.svelte.ts`, join(base, 'index.ts')]) {

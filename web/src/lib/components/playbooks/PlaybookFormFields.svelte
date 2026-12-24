@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { parseFields, type Item } from '$lib/types';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { parseFields, type Item } from '#lib/types/index.ts';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 	import {
 		PLAYBOOK_ARGUMENT_TYPES,
 		isValidInvocationSlug,
@@ -9,7 +9,7 @@
 		buildTestInvocation,
 		type PlaybookArgument,
 		type PlaybookArgumentType
-	} from '$lib/playbooks/arguments';
+	} from '#lib/playbooks/arguments.ts';
 
 	type SlugValidationState =
 		| 'empty'

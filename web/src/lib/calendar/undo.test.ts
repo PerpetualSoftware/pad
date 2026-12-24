@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 import { hasUndoMenu, resolutionLabel } from './undo';
 
 const row = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({ type: 'schedule', at: '2026-10-26T09:00:00Z', day: '2026-10-26', item_ref: 'EX-30', item_title: 'Example', collection: 'tasks', workspace: 'work', workspace_name: 'Work', owner_username: 'alice', state: 'done', occurrence_key: '2026-10-26T09:00:00Z|2026-10-26T09:00:00', ...extra });

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { classify } from '$lib/calendar/audience';
-	import type { AgendaEntry } from '$lib/types';
+	import { classify } from '#lib/calendar/audience.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 	import AudienceGlyph from './AudienceGlyph.svelte';
 	let { entry }: { entry: AgendaEntry } = $props();
 </script>

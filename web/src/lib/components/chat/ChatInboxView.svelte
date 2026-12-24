@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
-	import ChatBackLink from '$lib/components/chat/ChatBackLink.svelte';
-	import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
-	import RosterRow from '$lib/components/chat/RosterRow.svelte';
-	import ConversationList from '$lib/components/chat/ConversationList.svelte';
-	import ChatEmptyState from '$lib/components/chat/ChatEmptyState.svelte';
-	import AccountButton from '$lib/components/layout/AccountButton.svelte';
-	import { chatEmptyKind } from '$lib/chat/emptyState';
-	import { chatInbox } from '$lib/stores/chatInbox.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import ContentSkeleton from '#lib/components/common/ContentSkeleton.svelte';
+	import ChatBackLink from '#lib/components/chat/ChatBackLink.svelte';
+	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
+	import RosterRow from '#lib/components/chat/RosterRow.svelte';
+	import ConversationList from '#lib/components/chat/ConversationList.svelte';
+	import ChatEmptyState from '#lib/components/chat/ChatEmptyState.svelte';
+	import AccountButton from '#lib/components/layout/AccountButton.svelte';
+	import { chatEmptyKind } from '#lib/chat/emptyState.ts';
+	import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 	// `variant` says where it renders: the /messages route, or the Chat host (dock
 	// or drawer) in the shell, which has its own Close.

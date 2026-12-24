@@ -4,10 +4,10 @@
 	// page links to getpad.dev/learn (as does Cloud if the catalog is
 	// unavailable). Reached from the user menu's Tutorials entry.
 	import { onMount } from 'svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { tutorialsStore, learnUrl, formatDuration } from '$lib/tutorials/tutorials.svelte';
-	import { uniqueBy } from '$lib/utils/unique';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { tutorialsStore, learnUrl, formatDuration } from '#lib/tutorials/tutorials.svelte.ts';
+	import { uniqueBy } from '#lib/utils/unique.ts';
 
 	let loading = $state(true);
 	onMount(async () => {

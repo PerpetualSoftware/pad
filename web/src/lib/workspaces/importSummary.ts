@@ -1,4 +1,4 @@
-import type { ImportCounts, ImportSummary, ImportUniqueDrop } from '$lib/types';
+import type { ImportCounts, ImportSummary, ImportUniqueDrop } from '#lib/types/index.ts';
 
 // TASK-3612: say what a bundle import brought over, the bundle's counts next
 // to what arrived, so a person moving a workspace can check nothing was lost.

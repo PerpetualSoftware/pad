@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 import { openDB } from 'idb';
 import { loadPersistence, openSecondConnection, harnessDbName } from '../../test/idbHarness';
 

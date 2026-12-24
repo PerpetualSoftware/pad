@@ -8,7 +8,7 @@
 // collection page provides it, and a card with no provider shows the static
 // chip as before.
 import { getContext, setContext } from 'svelte';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 /** Exported for tests, which provide the writer through render's `context`. */
 export const CARD_PRIORITY_KEY = Symbol('card-priority-writer');

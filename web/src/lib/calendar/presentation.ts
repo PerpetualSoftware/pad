@@ -1,5 +1,5 @@
 import type { CalendarRow } from './monthGrid';
-import type { AcknowledgedBy, AgendaForecast, AgendaEntry, AgendaWorkEntry, CommitmentForecastSummary, CommitmentRoles } from '$lib/types';
+import type { AcknowledgedBy, AgendaForecast, AgendaEntry, AgendaWorkEntry, CommitmentForecastSummary, CommitmentRoles } from '#lib/types/index.ts';
 
 const DAY = 86_400_000;
 export const completedPreferencePrefix = 'pad-agenda-completed:';

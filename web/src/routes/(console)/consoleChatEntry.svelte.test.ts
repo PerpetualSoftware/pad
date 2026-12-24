@@ -1,4 +1,4 @@
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: true } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: true } }));
 // Runs in the jsdom vitest project (filename ends `.svelte.test.ts`).
 //
 // TASK-4044 3c (U31): the / nav bar carries the Chat entry, after
@@ -8,13 +8,13 @@ import { render, cleanup } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 
 const h = vi.hoisted(() => ({ chatOn: true }));
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy({}, { get: () => new Proxy({}, { get: () => never }) })
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		load: async () => ({ authenticated: true }),
 		get user() {
@@ -25,12 +25,12 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({ chatStore: { unreadTotal: 3 } }));
+vi.mock('#lib/stores/chat.svelte.ts', () => ({ chatStore: { unreadTotal: 3 } }));
 
 import { page } from '$app/state';
-import MobileYouBar from '$lib/components/layout/MobileYouBar.svelte';
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
-vi.mock('$lib/stores/homeOverview.svelte', () => ({ homeOverview: { needs: { total: 3 } } }));
+import MobileYouBar from '#lib/components/layout/MobileYouBar.svelte';
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
+vi.mock('#lib/stores/homeOverview.svelte.ts', () => ({ homeOverview: { needs: { total: 3 } } }));
 
 
 async function mountLayout() {

@@ -3,7 +3,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { unescapeDocLinks, cleanBrokenLinks } from '$lib/utils/markdown';
+import { unescapeDocLinks, cleanBrokenLinks } from '#lib/utils/markdown.ts';
 import { materializeWith, createHeadlessEditor } from './entry';
 import { updateFrame } from './replay';
 import { withUpstreamAtBlank } from './atBlank';
@@ -22,7 +22,7 @@ import { withUpstreamAtBlank } from './atBlank';
  * recovery uses. Both outputs must still hold every listed fragment.
  */
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -32,8 +32,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		api: {
 			server: { capabilities: () => new Promise(() => {}) },
@@ -43,7 +43,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-const { default: BodyEditor } = await import('$lib/components/editor/Editor.svelte');
+const { default: BodyEditor } = await import('#lib/components/editor/Editor.svelte');
 
 /** [label, agent-written body, fragments that must survive verbatim] */
 const CASES: Array<[string, string, string[]]> = [

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
-import { createHeadlessEditor } from '$lib/collab/materializer/headless';
+import { createHeadlessEditor } from '#lib/collab/materializer/headless.ts';
 
 // BUG-3583: bold, italic and strike serialize to markdown that parses back to
 // the same marks. Runs through the materializer's headless editor, which uses

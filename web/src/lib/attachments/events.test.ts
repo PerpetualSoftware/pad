@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AttachmentUploadResult } from '$lib/types';
-import { fetchAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
+import type { AttachmentUploadResult } from '#lib/types/index.ts';
+import { fetchAttachmentMetadata } from '#lib/components/editor/attachment-metadata.ts';
 import {
 	announceAttachmentParentRestored,
 	announceAttachmentRestored,

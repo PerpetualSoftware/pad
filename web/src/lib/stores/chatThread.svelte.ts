@@ -44,18 +44,18 @@
 //
 // Identity: every answer is fenced by a seq and authStore.identityFence().
 import { untrack } from 'svelte';
-import { api, isNotFoundError, isReplyTargetDeletedError, isReplyTargetNotFoundError } from '$lib/api/client';
-import { isRequestTooLargeError, validateDraft, type SendBlock } from '$lib/chat/compose';
-import { ChatWindow, mergeBySeq, unreadDividerIndex, type WindowItem } from '$lib/chat/model';
-import { authStore } from '$lib/stores/auth.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
-import { refKey } from '$lib/chat/refs';
-import { getDraft, setDraft, savePending, removePending, listPending } from '$lib/chat/chatRecords';
+import { api, isNotFoundError, isReplyTargetDeletedError, isReplyTargetNotFoundError } from '#lib/api/client.ts';
+import { isRequestTooLargeError, validateDraft, type SendBlock } from '#lib/chat/compose.ts';
+import { ChatWindow, mergeBySeq, unreadDividerIndex, type WindowItem } from '#lib/chat/model.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
+import { refKey } from '#lib/chat/refs.ts';
+import { getDraft, setDraft, savePending, removePending, listPending } from '#lib/chat/chatRecords.ts';
 import {
 	beginSend, deliverRefusal, endSend, isSending, notifyUnconfirmed, registerThreadView, type LateOutcome
-} from '$lib/chat/composerRegistry';
-import { newOpKey } from '$lib/opKey';
-import type { ChatConversationSummary, ChatMessage, ChatMessagesResponse, ChatRef } from '$lib/types';
+} from '#lib/chat/composerRegistry.ts';
+import { newOpKey } from '#lib/opKey.ts';
+import type { ChatConversationSummary, ChatMessage, ChatMessagesResponse, ChatRef } from '#lib/types/index.ts';
 
 /** Rows in the first page when nothing is unread, and in a load-earlier page. */
 export const THREAD_PAGE = 50;

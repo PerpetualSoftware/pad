@@ -8,13 +8,13 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	// A paying customer, so the BUG-3898 gate keeps the link.
 	api: { auth: { me: async () => ({ id: 'u', stripe_customer_id: 'cus_1' }) }, billing: { createCheckoutSession: vi.fn() } },
 	withRequestDeadline: (fn: (signal: AbortSignal) => unknown) => fn(new AbortController().signal),
 	BillingCheckoutError: class extends Error {}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get user() {
 			return { plan: 'pro' };
@@ -29,7 +29,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		load: async () => {}
 	}
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/settings/billing'), state: {}, shallow: null } }));
 

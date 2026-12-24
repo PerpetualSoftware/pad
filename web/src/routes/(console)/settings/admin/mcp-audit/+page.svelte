@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { adminFetch } from '$lib/stores/admin.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import { appendUnique } from '$lib/utils/activityPaging';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
+	import { adminFetch } from '#lib/stores/admin.svelte.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import { appendUnique } from '#lib/utils/activityPaging.ts';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
 
 	// Admin MCP audit log page (PLAN-943 TASK-960).
 	//

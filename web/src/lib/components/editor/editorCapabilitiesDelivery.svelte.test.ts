@@ -27,7 +27,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import type { ServerCapabilities } from '$lib/types';
+import type { ServerCapabilities } from '#lib/types/index.ts';
 
 const PNG = '11111111-1111-4111-8111-111111111111';
 const TIFF = '22222222-2222-4222-8222-222222222222';
@@ -62,7 +62,7 @@ const capabilitiesMock = vi.fn<() => Promise<ServerCapabilities>>(
 		})
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => capabilitiesMock() },
 		attachments: {
@@ -94,7 +94,7 @@ vi.mock('./attachment-metadata', async (importOriginal) => {
 // a local `AttachmentImage.configure({ … })` would pin a copy of the thing
 // under test and stay green through the bug.
 const { default: BodyEditor } = await import('./Editor.svelte');
-const { default: CommentEditor } = await import('$lib/components/CommentEditor.svelte');
+const { default: CommentEditor } = await import('#lib/components/CommentEditor.svelte');
 const { AttachmentImage } = await import('./attachment-image');
 
 const { page } = await import('$app/state');

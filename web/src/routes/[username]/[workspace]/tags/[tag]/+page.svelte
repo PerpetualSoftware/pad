@@ -1,22 +1,22 @@
 <script lang="ts">
-	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
+	import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
 	import { page } from '$app/state';
-	import { titleStore } from '$lib/stores/title.svelte';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
 	import { onDestroy, untrack } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { enterWorkspaceIndex } from '$lib/stores/workspaceIndexEntry';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { hasTag, isOpen, byPinnedThenRecent } from '$lib/items/localLists';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { enterWorkspaceIndex } from '#lib/stores/workspaceIndexEntry.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { hasTag, isOpen, byPinnedThenRecent } from '#lib/items/localLists.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
 	import { browser } from '$app/env';
-	import ItemCard from '$lib/components/collections/ItemCard.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import ContentError from '$lib/components/common/ContentError.svelte';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import type { Item, Collection } from '$lib/types';
+	import ItemCard from '#lib/components/collections/ItemCard.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ContentError from '#lib/components/common/ContentError.svelte';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import type { Item, Collection } from '#lib/types/index.ts';
 
 	type ViewMode = 'list' | 'board';
 

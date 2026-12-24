@@ -128,7 +128,7 @@ export const TILE = `${STRIP} .att-tile`;
 export const STRIP_DELETE = `${STRIP} .att-delete`;
 /**
  * The viewer root. Class-qualified on PURPOSE (see the selector rule above);
- * `VIEWER_ROOT_CLASS` in `$lib/a11y/viewerBackdrop` is the same string, and
+ * `VIEWER_ROOT_CLASS` in `#lib/a11y/viewerBackdrop.ts` is the same string, and
  * the manager's arbitration keys on it, so a rename that broke this locator
  * would also be a real regression.
  */

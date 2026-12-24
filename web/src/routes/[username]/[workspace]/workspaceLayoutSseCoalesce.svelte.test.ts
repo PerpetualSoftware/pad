@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 	tags: { list: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	setAccessRevokedHandler: () => {},
 	// BUG-2983 added this seam; the layout calls it at module scope, so a mock
@@ -44,7 +44,7 @@ const sse = vi.hoisted(() => ({
 	onWorkspaceEvent: vi.fn(() => () => {}),
 	onConnectionChange: vi.fn(() => () => {}),
 }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: sse }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: sse }));
 
 const sync = vi.hoisted(() => ({
 	init: vi.fn(),
@@ -54,12 +54,12 @@ const sync = vi.hoisted(() => ({
 	syncNow: vi.fn(),
 	destroy: vi.fn(),
 }));
-vi.mock('$lib/services/sync.svelte', () => ({ syncService: sync }));
+vi.mock('#lib/services/sync.svelte.ts', () => ({ syncService: sync }));
 
-vi.mock('$lib/webmcp/register', () => ({ registerWorkspaceTools: vi.fn(async () => null) }));
+vi.mock('#lib/webmcp/register.ts', () => ({ registerWorkspaceTools: vi.fn(async () => null) }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 import { page } from '$app/state';
 
 function sessionFor(id: string) {

@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 
 const ws = vi.hoisted(() => ({ current: { slug: 'ws', owner_username: 'u', is_guest: false } as { slug: string; owner_username: string; owner_id?: string; is_guest: boolean } }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		collections: { list: vi.fn(async () => []), update: vi.fn() },
@@ -13,7 +13,7 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() {
 			return ws.current;
@@ -22,7 +22,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		membershipKnown: true,
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
 
 import Sidebar from './Sidebar.svelte';
 

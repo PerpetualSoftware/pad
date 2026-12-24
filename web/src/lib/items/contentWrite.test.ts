@@ -1,7 +1,7 @@
 // BUG-3050 U1: a browser editor sends the body only when it changed, and then
 // always with the row's token.
 import { describe, expect, it } from 'vitest';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import {
 	contentOutcomeNotice,
 	contentWriteFor,

@@ -14,9 +14,9 @@
 	//
 	// `multi_relation` needs nothing here: `formatChangeValue` collapses any list
 	// to a count ("(2 items)"), so no id reaches the text in the first place.
-	import type { FieldDef } from '$lib/types';
-	import type { ChangeContext } from '$lib/timeline/changeContext';
-	import { relationChipFor, UNRESOLVED_TITLE } from '$lib/collections/relationGroups';
+	import type { FieldDef } from '#lib/types/index.ts';
+	import type { ChangeContext } from '#lib/timeline/changeContext.ts';
+	import { relationChipFor, UNRESOLVED_TITLE } from '#lib/collections/relationGroups.ts';
 
 	let {
 		text,

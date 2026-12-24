@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { onMount } from 'svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { ITEM_IN_PARAM, parseItemIn } from '$lib/components/home/homePane';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { ITEM_IN_PARAM, parseItemIn } from '#lib/components/home/homePane.ts';
 	let { children } = $props();
 	let ready = $state(false);
 	onMount(async () => {

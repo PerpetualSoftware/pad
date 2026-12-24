@@ -3,8 +3,8 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 
 const h = vi.hoisted(() => ({ user: { role: 'admin' }, stats: { cloud_mode: true, users: 2, workspaces: 3, users_by_plan: {} }, loadStats: vi.fn(), url: new URL('https://pad.test/settings/admin/instance') }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: h }));
-vi.mock('$lib/stores/admin.svelte', () => ({ adminStore: h }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: h }));
+vi.mock('#lib/stores/admin.svelte.ts', () => ({ adminStore: h }));
 vi.mock('$app/state', () => ({ page: h }));
 import Admin from './+layout.svelte';
 const children = createRawSnippet(() => ({ render: () => '<div>Admin content</div>' }));

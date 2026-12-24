@@ -28,7 +28,7 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { canOpenInViewer } from '$lib/attachments/display';
+import { canOpenInViewer } from '#lib/attachments/display.ts';
 import {
 	type AttachmentUrlBuilder,
 	type AttachmentVariant,
@@ -43,12 +43,12 @@ import {
 	registerAttachmentDeletionListener,
 	registerAttachmentParentRestoredListener,
 	registerAttachmentRestoredListener
-} from '$lib/attachments/events';
+} from '#lib/attachments/events.ts';
 import {
 	type AttachmentHostAddressReader,
 	readUnaddressed
-} from '$lib/attachments/hostAddress';
-import type { AttachmentTransformRequest, AttachmentTransformResult } from '$lib/types';
+} from '#lib/attachments/hostAddress.ts';
+import type { AttachmentTransformRequest, AttachmentTransformResult } from '#lib/types/index.ts';
 
 // Re-export the shared types so existing call sites keep working.
 export type { AttachmentVariant, AttachmentUrlBuilder };
@@ -93,7 +93,7 @@ export function notifyAttachmentImageCapabilitiesChanged(): void {
  * Reads the image formats the SERVER's processor supports, at the moment
  * the toolbar needs them.
  *
- * A reader, not a `string[]`, for the reason `$lib/attachments/hostAddress`
+ * A reader, not a `string[]`, for the reason `#lib/attachments/hostAddress.ts`
  * spells out at length: the list is only known after an async
  * `/server/capabilities` fetch that resolves LONG after `configure()`, and
  * Tiptap's `options` is a GETTER returning a fresh spread per access
@@ -153,7 +153,7 @@ export interface AttachmentImageOptions {
 	/**
 	 * Reads the host address (item + owning `ItemDetail` mount) to stamp on
 	 * attachment surface open events (PLAN-2392 DR-8). A reader rather than two
-	 * strings — see `$lib/attachments/hostAddress` for why writing options
+	 * strings — see `#lib/attachments/hostAddress.ts` for why writing options
 	 * after configure cannot work.
 	 */
 	address: AttachmentHostAddressReader;

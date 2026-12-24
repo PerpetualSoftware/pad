@@ -9,7 +9,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 
 const starred = vi.hoisted(() => ({ ids: [] as string[] }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			// Most recently starred first, as the server answers; summary-shaped.
@@ -19,17 +19,17 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/localIndex.svelte', async () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', async () => ({
 	localIndex: (await import('../../../../test/mocks/indexedPageStores.svelte')).localIndex,
 }));
-vi.mock('$lib/stores/collections.svelte', async () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => ({
 	collectionStore: (await import('../../../../test/mocks/indexedPageStores.svelte')).collectionStore,
 }));
-vi.mock('$lib/stores/workspaceIndexEntry', async () => ({
+vi.mock('#lib/stores/workspaceIndexEntry.ts', async () => ({
 	enterWorkspaceIndex: (await import('../../../../test/mocks/indexedPageStores.svelte')).enterWorkspaceIndex,
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -37,14 +37,14 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {},
 	},
 }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { fake, resetFake } from '../../../../test/mocks/indexedPageStores.svelte';
-import { starredStore } from '$lib/stores/starred.svelte';
+import { starredStore } from '#lib/stores/starred.svelte.ts';
 import StarredPage from './+page.svelte';
 
 const TASKS = {

@@ -14,13 +14,13 @@
 // asks the user (a false dialog is the safe direction).
 
 import type { Editor } from '@tiptap/core';
-import type { LinkEntry } from '$lib/collab/materializer/headless';
+import type { LinkEntry } from '#lib/collab/materializer/headless.ts';
 
 let editorPromise: Promise<{ editor: Editor; flush: (raw: string, index: readonly LinkEntry[]) => string }> | null = null;
 
 function load() {
 	if (!editorPromise) {
-		editorPromise = import('$lib/collab/materializer/headless').then((m) => ({
+		editorPromise = import('#lib/collab/materializer/headless.ts').then((m) => ({
 			editor: m.createHeadlessEditor(),
 			flush: m.flushPipeline,
 		}));

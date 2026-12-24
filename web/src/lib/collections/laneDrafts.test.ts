@@ -19,7 +19,7 @@ import {
 	saveAllDrafts,
 	uncategorizedWrite
 } from './laneDrafts';
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 
 const f = (type: string, over: Partial<FieldDef> = {}): FieldDef =>
 	({ key: 'g', label: 'Group', type, ...over }) as unknown as FieldDef;

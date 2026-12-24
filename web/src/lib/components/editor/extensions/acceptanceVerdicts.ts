@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PMNode } from '@tiptap/pm/model';
-import type { ItemVerification } from '$lib/types';
+import type { ItemVerification } from '#lib/types/index.ts';
 
 /**
  * Verdict chips on acceptance criteria (TASK-5074).

@@ -10,13 +10,13 @@ import { cleanup, render } from '@testing-library/svelte';
 
 const share = vi.hoisted(() => ({ payload: null as unknown, throwRender: false }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { share: { get: vi.fn(async () => share.payload) } },
 	withRequestDeadline: vi.fn(),
 }));
 
-vi.mock('$lib/utils/markdown', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/utils/markdown')>();
+vi.mock('#lib/utils/markdown.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/utils/markdown.ts')>();
 	return {
 		...real,
 		renderMarkedWithAttachments: (...args: Parameters<typeof real.renderMarkedWithAttachments>) => {

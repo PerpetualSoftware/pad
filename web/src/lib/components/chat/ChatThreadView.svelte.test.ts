@@ -1,28 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { ChatConversation, ChatMessage } from '$lib/types';
+import type { ChatConversation, ChatMessage } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({
 	userId: 'user-1', emailVerified: true, request: vi.fn(), remove: vi.fn(), toast: vi.fn(), dividerIndex: -1, coarse: false,
 	thread: null as unknown as { conversation: ChatConversation | null },
 	items: null as null | { kind: 'message'; message: ChatMessage }[]
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	get userId() { return h.userId; }, get emailVerified() { return h.emailVerified; },
 	onIdentityChange: () => () => {}
 } }));
-vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/stores/breakpoint.svelte')>()),
+vi.mock('#lib/stores/breakpoint.svelte.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/stores/breakpoint.svelte.ts')>()),
 	viewport: { get isMobile() { return false; }, get isCoarsePointer() { return h.coarse; }, get dragDisabled() { return h.coarse; } }
 }));
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({ confirmDialog: { request: h.request } }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: h.toast } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [] } }));
-vi.mock('$lib/stores/chatInbox.svelte', () => ({ chatInbox: {
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({ confirmDialog: { request: h.request } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: h.toast } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { workspaces: [] } }));
+vi.mock('#lib/stores/chatInbox.svelte.ts', () => ({ chatInbox: {
 	startPresence() {}, stopPresence() {}, presenceFor: () => 'unknown', armedCount: () => 0
 } }));
-vi.mock('$lib/stores/chatThread.svelte', () => ({ ChatThread: class {
+vi.mock('#lib/stores/chatThread.svelte.ts', () => ({ ChatThread: class {
 	conversation = $state<ChatConversation | null>({ id: 'c1', number: 1, kind: 'direct', title: '', agent_key: 'agent', last_seq: 5, created_at: '', updated_at: '' });
 	status = 'ready';
 	items = h.items ?? [{ kind: 'message', message: { id: 'm5', conversation_id: 'c1', seq: 5, author_agent_key: 'agent', author_is_human: false, mine: false, source: 'cli', body: 'keep this message', created_at: '2026-11-01T12:00:00Z', deleted: false } satisfies ChatMessage }];

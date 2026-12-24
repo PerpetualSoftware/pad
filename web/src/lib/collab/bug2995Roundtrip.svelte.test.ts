@@ -20,9 +20,9 @@
 import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { htmlProseExtensions } from '$lib/components/editor/extensions/htmlProse';
+import { htmlProseExtensions } from '#lib/components/editor/extensions/htmlProse.ts';
 import { Markdown } from 'tiptap-markdown';
-import { unescapeDocLinks } from '$lib/utils/markdown';
+import { unescapeDocLinks } from '#lib/utils/markdown.ts';
 
 function roundTrip(markdown: string): string {
 	const element = document.createElement('div');

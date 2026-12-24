@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Comment, TimelineEntry, TimelineResponse } from '$lib/types';
+import type { Comment, TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
 
 /**
  * BUG-2765 — paging past a window the server dropped.
@@ -28,7 +28,7 @@ const timelineListMock = vi.fn(async (_ws: string, _slug: string, params: ListPa
 	return pages.shift() ?? { entries: [], has_more: false };
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: {
 			list: (ws: string, slug: string, params: ListParams) => timelineListMock(ws, slug, params),
@@ -46,11 +46,11 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -62,11 +62,11 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => false },
 }));
 
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 

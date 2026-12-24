@@ -10,11 +10,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { currentPathSearch } from '$lib/utils/pageLocation';
-	import { planLimitPrompt, currentPlace } from '$lib/billing/planLimitPrompt.svelte';
-	import { BILLING_PATH } from '$lib/billing/planLimitPrompt';
-	import { saveUpgradeResume } from '$lib/billing/upgradeResume';
-	import { SUPPORT_MAILTO } from '$lib/brand/links';
+	import { currentPathSearch } from '#lib/utils/pageLocation.ts';
+	import { planLimitPrompt, currentPlace } from '#lib/billing/planLimitPrompt.svelte.ts';
+	import { BILLING_PATH } from '#lib/billing/planLimitPrompt.ts';
+	import { saveUpgradeResume } from '#lib/billing/upgradeResume.ts';
+	import { SUPPORT_MAILTO } from '#lib/brand/links.ts';
 
 	let { scope = null }: { scope?: string | null } = $props();
 

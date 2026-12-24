@@ -1,4 +1,4 @@
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 /**
  * The optimistic-concurrency token a client round-trips on an item write

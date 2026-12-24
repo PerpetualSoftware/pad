@@ -1,5 +1,5 @@
-import type { ImportOutcome } from '$lib/types';
-import { ImportTransportError } from '$lib/api/importUpload';
+import type { ImportOutcome } from '#lib/types/index.ts';
+import { ImportTransportError } from '#lib/api/importUpload.ts';
 
 // BUG-3475: when an import's response never arrives, ask the server what
 // became of it (GET /workspaces/import-status) and say exactly that.

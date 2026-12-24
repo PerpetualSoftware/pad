@@ -24,12 +24,12 @@ const COLLECTIONS = [
 	{ id: 'c-pb', slug: 'playbooks', name: 'Playbooks', icon: 'P', is_system: true, is_default: true, sort_order: 2 },
 ];
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'toast-id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
@@ -58,13 +58,13 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
 vi.mock('$app/navigation', () => ({ goto: () => Promise.resolve() }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },

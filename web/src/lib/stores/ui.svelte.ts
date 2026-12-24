@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { viewport, MOBILE_MEDIA_QUERY } from '$lib/stores/breakpoint.svelte';
+import { viewport, MOBILE_MEDIA_QUERY } from '#lib/stores/breakpoint.svelte.ts';
 
 let sidebarOpen = $state(browser ? !viewport.isMobile : true);
 let topbarOpen = $state(browser ? localStorage.getItem('pad-topbar') !== 'closed' : true);

@@ -6,11 +6,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
  * lane list. The page offers the first role to an owner instead of failing.
  */
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityEpoch: 0,
 		userId: 'u1',
@@ -21,7 +21,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		clear: () => {},
 	},
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		agentRoles: { board: vi.fn(async () => ({ lanes: [] })) },
 		auth: { session: vi.fn(async () => ({ authenticated: true, user: { id: 'u1' } })) },
@@ -31,7 +31,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const membership = vi.hoisted(() => ({ role: 'owner' }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get isOwner() { return membership.role === 'owner'; },
 		get currentRole() { return membership.role; },
@@ -42,10 +42,10 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		setCurrent: vi.fn(async () => {}),
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { get collections() { return []; }, loadCollections: vi.fn(async () => {}) },
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		registerCollectionSearch: () => {},
 		unregisterCollectionSearch: () => {},
@@ -54,8 +54,8 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import RolesPage from './+page.svelte';
 
 function mountAs(role: string) {

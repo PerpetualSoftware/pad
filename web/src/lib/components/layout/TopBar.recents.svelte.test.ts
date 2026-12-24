@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
-import { recentItems } from '$lib/stores/recentItems.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+import { recentItems } from '#lib/stores/recentItems.svelte.ts';
 import TopBar from './TopBar.svelte';
 
 const session = vi.hoisted(() => vi.fn());
@@ -11,9 +11,9 @@ const listTabs = vi.hoisted(() => vi.fn(async () => ({
 	revision: 1, tabs: [{ slug: 'ws', name: 'Work', owner_username: 'a' }]
 })));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: { slug: 'ws', owner_username: 'a' }, workspaces: [] } }));
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({ pendingInvitations: { count: 0, invitations: [], refresh: vi.fn() } }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: { slug: 'ws', owner_username: 'a' }, workspaces: [] } }));
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({ pendingInvitations: { count: 0, invitations: [], refresh: vi.fn() } }));
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		auth: { session },
@@ -34,7 +34,7 @@ async function mount(item_history = true) {
 }
 it('shows eight newest items for the tab owner, excludes visible items and opens Search all', async () => {
 	await mount();
-	const { itemHistory } = await import('$lib/stores/itemHistory.svelte');
+	const { itemHistory } = await import('#lib/stores/itemHistory.svelte.ts');
 	const refresh = vi.spyOn(recentItems, 'refresh');
 	for (let i = 1; i <= 12; i++) {
 		const row = { ws: 'ws', owner_username: i === 12 ? 'b' : 'a', ws_name: 'Work', item_id: String(i),

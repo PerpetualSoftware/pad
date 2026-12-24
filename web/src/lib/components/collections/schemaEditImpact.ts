@@ -1,4 +1,4 @@
-import type { CollectionFieldUsage, FieldMigration } from '$lib/types';
+import type { CollectionFieldUsage, FieldMigration } from '#lib/types/index.ts';
 
 /**
  * TASK-2188 / TASK-2187: what a schema edit does to items that already hold

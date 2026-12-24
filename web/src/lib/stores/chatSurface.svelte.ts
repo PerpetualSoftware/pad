@@ -17,7 +17,7 @@ import { untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { browser } from '$app/env';
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export type ChatTarget =
 	| { kind: 'inbox' }

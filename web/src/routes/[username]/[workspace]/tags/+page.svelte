@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { api } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import ContentError from '$lib/components/common/ContentError.svelte';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import type { TagCount } from '$lib/types';
-	import { uniqueBy } from '$lib/utils/unique';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ContentError from '#lib/components/common/ContentError.svelte';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import type { TagCount } from '#lib/types/index.ts';
+	import { uniqueBy } from '#lib/utils/unique.ts';
 
 	let wsSlug = $derived(page.params.workspace ?? '');
 	let username = $derived(page.params.username ?? '');

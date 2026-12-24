@@ -21,13 +21,13 @@
 	(BUG-3068 had to refuse the click instead).
 -->
 <script lang="ts">
-	import Chip from '$lib/components/common/Chip.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { portal } from '$lib/utils/portalAction';
-	import { statusColor, priorityColor, formatFieldLabel as formatLabel } from '$lib/utils/fieldColors';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { portal } from '#lib/utils/portalAction.ts';
+	import { statusColor, priorityColor, formatFieldLabel as formatLabel } from '#lib/utils/fieldColors.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 
 	interface Props {
 		/** The stored status; '' when the item has none. */

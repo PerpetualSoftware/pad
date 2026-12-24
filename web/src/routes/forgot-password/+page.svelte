@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { autofocus } from '$lib/a11y/autofocus';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	let email = $state('');
 	let error = $state('');

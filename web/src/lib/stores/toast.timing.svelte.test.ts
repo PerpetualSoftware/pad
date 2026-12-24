@@ -2,7 +2,7 @@
 // does not vanish under them. Fake timers, so durations are exact.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toastStore, ERROR_DURATION, ACTIONABLE_DURATION } from './toast.svelte';
-import { announceCaptured } from '$lib/items/quickCapture';
+import { announceCaptured } from '#lib/items/quickCapture.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 

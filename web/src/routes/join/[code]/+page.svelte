@@ -1,23 +1,23 @@
 <script lang="ts">
-	import PasswordRuleHint from '$lib/components/auth/PasswordRuleHint.svelte';
-	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '$lib/auth/passwordRule';
+	import PasswordRuleHint from '#lib/components/auth/PasswordRuleHint.svelte';
+	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '#lib/auth/passwordRule.ts';
 	import { untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type ClaudeSignInMode, type InvitationPreview } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
-	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { autoSubmitCode } from '$lib/auth/autoSubmitCode';
-	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
-	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
-	import { recordAuthMethod, getLastAuthMethod, type AuthMethod } from '$lib/auth/lastMethod';
-	import { validateRedirect } from '$lib/auth/redirect';
-	import { captureInvitationProof, clearInvitationProof } from '$lib/invitations/proof';
-	import { autofocus } from '$lib/a11y/autofocus';
+	import { api, type ClaudeSignInMode, type InvitationPreview } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
+	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { autoSubmitCode } from '#lib/auth/autoSubmitCode.ts';
+	import { claudeButtonVisible } from '#lib/auth/claudeSignIn.ts';
+	import AuthOAuthButtons from '#lib/components/auth/AuthOAuthButtons.svelte';
+	import { recordAuthMethod, getLastAuthMethod, type AuthMethod } from '#lib/auth/lastMethod.ts';
+	import { validateRedirect } from '#lib/auth/redirect.ts';
+	import { captureInvitationProof, clearInvitationProof } from '#lib/invitations/proof.ts';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	let code = $derived(page.params.code ?? '');
 	// TASK-3352: the mailbox-only proof from the invitation EMAIL's link

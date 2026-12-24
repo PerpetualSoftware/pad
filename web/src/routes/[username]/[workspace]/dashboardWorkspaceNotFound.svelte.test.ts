@@ -12,7 +12,7 @@ import { tick } from 'svelte';
  * caller's workspace list.
  */
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityEpoch: 0,
 		userId: 'u1',
@@ -25,7 +25,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 type Held = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 const dashboardCalls = vi.hoisted(() => [] as Held[]);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: {
 			get: vi.fn(() => new Promise((resolve, reject) => {
@@ -41,7 +41,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		setCurrent: vi.fn(async () => {}),
 		get current() { return null; },
@@ -53,27 +53,27 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 	},
 }));
 const syncCallbacks = vi.hoisted(() => [] as Array<(r: unknown) => void>);
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: {
 		onSync: (cb: (r: unknown) => void) => { syncCallbacks.push(cb); return () => {}; },
 		start: () => {},
 		stop: () => {},
 	},
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		get connectAfterNavigateSlug() { return null; },
 		consumeConnectAfterNavigate() {},
 		requestQuickAdd() {},
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { loadCollections: vi.fn() } }));
-vi.mock('$lib/stores/title.svelte', () => ({ titleStore: { setPageTitle() {} } }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { loadCollections: vi.fn() } }));
+vi.mock('#lib/stores/title.svelte.ts', () => ({ titleStore: { setPageTitle() {} } }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import { page } from '$app/state';
 import DashboardPage from './+page.svelte';
 

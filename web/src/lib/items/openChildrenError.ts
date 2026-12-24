@@ -28,11 +28,11 @@
 // `openChildrenDialog` store and awaits the user's response; call sites
 // remain dialog-free.
 
-import type { OpenChildrenDetails, ScheduleActiveDetails } from '$lib/types';
-import { PadApiError } from '$lib/api/client';
-import { openChildrenDialog } from '$lib/stores/openChildrenDialog.svelte';
+import type { OpenChildrenDetails, ScheduleActiveDetails } from '#lib/types/index.ts';
+import { PadApiError } from '#lib/api/client.ts';
+import { openChildrenDialog } from '#lib/stores/openChildrenDialog.svelte.ts';
 
-export type { OpenChildEntry, OpenChildrenDetails } from '$lib/types';
+export type { OpenChildEntry, OpenChildrenDetails } from '#lib/types/index.ts';
 
 /**
  * Type-narrowing predicate. Returns true when `err` is a

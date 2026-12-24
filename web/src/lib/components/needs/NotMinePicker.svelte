@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 
 	/** Who a needs-you row can be given to (TASK-4643). */
 	export interface GiveTarget {
@@ -40,8 +40,8 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 
 	interface Props {
 		ws: string;

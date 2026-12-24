@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import type { AppGrant, ConnectedApp, Workspace } from '$lib/types';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { api } from '#lib/api/client.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import type { AppGrant, ConnectedApp, Workspace } from '#lib/types/index.ts';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 
 	// Connected Apps page (TASK-954). Lists every active OAuth grant
 	// chain the user has authorized via the MCP API and lets them

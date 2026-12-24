@@ -1,5 +1,5 @@
-import type { AgendaEntry } from '$lib/types';
-import type { ToastAction } from '$lib/stores/toast.svelte';
+import type { AgendaEntry } from '#lib/types/index.ts';
+import type { ToastAction } from '#lib/stores/toast.svelte.ts';
 
 // Only the agenda provides this context; shared calendar rows elsewhere stay unchanged.
 export const agendaUndoContext = 'agendaUndo';

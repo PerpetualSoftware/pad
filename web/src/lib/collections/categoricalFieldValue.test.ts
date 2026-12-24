@@ -6,7 +6,7 @@
 // shows a raw uuid. BUG-3016 fixed the sites that had a `FieldDef` in hand;
 // these are the ones that read by NAME with no schema.
 import { describe, it, expect } from 'vitest';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 import {
 	categoricalValueFor,
 	categoricalValueForSlug,

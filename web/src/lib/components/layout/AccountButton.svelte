@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
-	import { portal } from '$lib/utils/portalAction';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import { avatarColor, avatarInitial } from '#lib/utils/avatar.ts';
+	import { portal } from '#lib/utils/portalAction.ts';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
 	import { phoneNav } from './phoneNav.svelte';
 	import AccountSheet from './AccountSheet.svelte';
-	import { padApp } from '$lib/stores/padApp.svelte';
-	import { themeStore } from '$lib/stores/theme.svelte';
+	import { padApp } from '#lib/stores/padApp.svelte.ts';
+	import { themeStore } from '#lib/stores/theme.svelte.ts';
 	const name = $derived(authStore.user?.name || authStore.user?.email || '');
 	// The Chat row is inside the menu, so its count shows here too. Chat off: no count anywhere.
 	const unread = $derived(chatSetting.enabled ? chatStore.unreadTotal : 0);

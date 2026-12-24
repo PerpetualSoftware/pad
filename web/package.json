@@ -4,6 +4,9 @@
 	"version": "0.0.1",
 	"license": "Apache-2.0",
 	"type": "module",
+	"imports": {
+		"#lib/*": "./src/lib/*"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build && node scripts/build-materializer.mjs && node scripts/build-mcp-app.mjs",

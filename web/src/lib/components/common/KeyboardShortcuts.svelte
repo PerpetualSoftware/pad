@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Modal from './Modal.svelte';
 	import CharacterShortcutsToggle from './CharacterShortcutsToggle.svelte';
-	import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
-	import { ACTIONS } from '$lib/keybindings/actions';
-	import { advertised } from '$lib/keybindings/bindings.svelte';
-	import { comboToken, formatCombo, hasModOrAlt } from '$lib/keybindings/combo';
-	import { detectPlatform } from '$lib/utils/platform';
+	import { characterShortcuts } from '#lib/a11y/characterShortcuts.svelte.ts';
+	import { ACTIONS } from '#lib/keybindings/actions.ts';
+	import { advertised } from '#lib/keybindings/bindings.svelte.ts';
+	import { comboToken, formatCombo, hasModOrAlt } from '#lib/keybindings/combo.ts';
+	import { detectPlatform } from '#lib/utils/platform.ts';
 
 	interface Props {
 		visible: boolean;

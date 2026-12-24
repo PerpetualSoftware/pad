@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
-	import Button from '$lib/components/common/Button.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'children' | 'title' | 'class'> {
 		/** Accessible name of the button and of the menu it opens. */

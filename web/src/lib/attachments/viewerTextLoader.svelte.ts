@@ -49,9 +49,9 @@
  *
  * Deleting either one leaves a real hole, which is the test each must fail.
  */
-import { attachmentDownloadUrl } from '$lib/markdown/attachments';
-import { withRequestDeadline } from '$lib/api/client';
-import { canPreviewAsText, canPreviewAsTable, TEXT_PREVIEW_MAX_BYTES, TABLE_PREVIEW_MAX_BYTES } from '$lib/attachments/display';
+import { attachmentDownloadUrl } from '#lib/markdown/attachments.ts';
+import { withRequestDeadline } from '#lib/api/client.ts';
+import { canPreviewAsText, canPreviewAsTable, TEXT_PREVIEW_MAX_BYTES, TABLE_PREVIEW_MAX_BYTES } from '#lib/attachments/display.ts';
 import { readBoundedText } from './boundedBytes';
 import type { LightboxImage } from './events';
 

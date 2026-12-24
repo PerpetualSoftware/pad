@@ -1,15 +1,15 @@
 <script lang="ts">
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import NeedsContext from './NeedsContext.svelte';
 	import DeferMenu from './DeferMenu.svelte';
 	import NotMinePicker, { type GiveTarget, type GiveTargets } from './NotMinePicker.svelte';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
-	import { homePaneKey, type HomePaneTarget } from '$lib/components/home/homePane';
-	import type { NeedsRow, NeedsView } from '$lib/types';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
+	import { homePaneKey, type HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { NeedsRow, NeedsView } from '#lib/types/index.ts';
 
 	interface Props {
 		row: NeedsRow;

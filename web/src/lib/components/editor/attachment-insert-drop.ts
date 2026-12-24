@@ -4,10 +4,10 @@ import {
 	PAD_ATTACHMENT_DRAG_MIME,
 	decodeAttachmentDrag,
 	type BodyInsertPort
-} from '$lib/attachments/bodyInsert';
-import type { AttachmentHostAddressReader } from '$lib/attachments/hostAddress';
-import { toastStore } from '$lib/stores/toast.svelte';
-import { isFileDrag } from '$lib/utils/commentAttachments';
+} from '#lib/attachments/bodyInsert.ts';
+import type { AttachmentHostAddressReader } from '#lib/attachments/hostAddress.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
+import { isFileDrag } from '#lib/utils/commentAttachments.ts';
 
 interface AttachmentInsertDropOptions {
 	address: AttachmentHostAddressReader;

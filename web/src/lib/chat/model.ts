@@ -3,7 +3,7 @@
 // A conversation is ordered by `seq`, never by `created_at`: the server hands
 // out seqs, and timestamps from different writers can tie or run backwards.
 
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 /**
  * Merge a fetched page into the window: ascending by seq, one row per seq, and

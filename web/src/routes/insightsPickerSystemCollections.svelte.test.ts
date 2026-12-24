@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 /**
  * BUG-2410: the Insights collection picker offers what the default report
@@ -38,7 +38,7 @@ const listCollections = vi.hoisted(() => vi.fn());
 const saveLayout = vi.hoisted(() => vi.fn());
 const reportGet = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			list: (...a: unknown[]) => listCollections(...a),

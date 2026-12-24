@@ -1,4 +1,4 @@
-import type { FieldDef, CollectionSettings } from '$lib/types';
+import type { FieldDef, CollectionSettings } from '#lib/types/index.ts';
 
 export interface CollectionTemplate {
 	id: string;

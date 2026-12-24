@@ -36,7 +36,7 @@
  * IT FAILS CLOSED, like the predicate it wraps: a null / unknown / unresolved
  * MIME is not a renderer, so the caller shows the fallback, never a guessed arm.
  */
-import { canOpenInViewer, canPreviewAsText, canPreviewAsTable, canPreviewAsPdf, canPreviewAsSheet } from '$lib/attachments/display';
+import { canOpenInViewer, canPreviewAsText, canPreviewAsTable, canPreviewAsPdf, canPreviewAsSheet } from '#lib/attachments/display.ts';
 
 /**
  * The renderers a surface can draw an attachment through. A string-id union so

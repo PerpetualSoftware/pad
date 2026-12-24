@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
 	dismissals: vi.fn(async () => ({ dismissed: [] as string[] })),
 	workspaces: [] as { id: string; name: string; slug: string; owner_id?: string; owner_username: string; is_guest?: boolean }[],
 }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
 	needs: { list: vi.fn(async () => ({ rows: [], total: 0, hidden: 0, workspaces: [] })), snooze: vi.fn() },
 	getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [], window_complete: true })),
 	members: { listMyInvitations: vi.fn(async () => ({ invitations: [], email_verified: true })) },
@@ -18,12 +18,12 @@ vi.mock('$lib/api/client', () => ({ api: {
 } }));
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { isMobile: true } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u', user: { name: 'Mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, get workspaces() { return h.workspaces; }, ensureAll: h.ensureAll, loadAll: h.ensureAll } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { isMobile: true } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u', user: { name: 'Mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, get workspaces() { return h.workspaces; }, ensureAll: h.ensureAll, loadAll: h.ensureAll } }));
 
 import DesktopHome from './DesktopHome.svelte';
-import { tutorialsStore } from '$lib/tutorials/tutorials.svelte';
+import { tutorialsStore } from '#lib/tutorials/tutorials.svelte.ts';
 
 const ws = (id: string, owner_id: string, is_guest = false) => ({ id, name: id, slug: id, owner_id, owner_username: owner_id, is_guest });
 const section = () => within(screen.getByRole('region', { name: 'Workspaces' }));

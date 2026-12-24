@@ -12,11 +12,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import { canonicalEditorMarkdown } from '$lib/collab/canonicalMarkdown';
+import { canonicalEditorMarkdown } from '#lib/collab/canonicalMarkdown.ts';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { unescapeDocLinks } from '$lib/utils/markdown';
+import { unescapeDocLinks } from '#lib/utils/markdown.ts';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -26,7 +26,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => new Promise(() => {}) },
 		attachments: {

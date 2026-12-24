@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 const vp = vi.hoisted(() => ({ mobile: false }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy(api, {
@@ -32,12 +32,12 @@ vi.mock('$lib/api/client', () => {
 		planLimitMessage: () => '',
 	};
 });
-vi.mock('$lib/stores/identityReload.svelte', () => ({
+vi.mock('#lib/stores/identityReload.svelte.ts', () => ({
 	reloadForIdentityChange: vi.fn(),
 	clearPersistentIdentityState: vi.fn(),
 }));
-vi.mock('$lib/services/accessStream.svelte', () => ({ accessStream: { start: vi.fn() } }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/services/accessStream.svelte.ts', () => ({ accessStream: { start: vi.fn() } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return vp.mobile;
@@ -59,8 +59,8 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 import { page } from '$app/state';
 
 const childSnippet = createRawSnippet(() => ({ render: () => `<div data-testid="child">child</div>` }));

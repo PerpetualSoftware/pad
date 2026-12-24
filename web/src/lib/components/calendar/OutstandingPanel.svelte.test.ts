@@ -1,8 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/svelte';
 import OutstandingPanel from './OutstandingPanel.svelte';
-import { entryKey, workOccurrence } from '$lib/calendar/presentation';
-import type { AgendaResponse, AgendaWorkEntry } from '$lib/types';
+import { entryKey, workOccurrence } from '#lib/calendar/presentation.ts';
+import type { AgendaResponse, AgendaWorkEntry } from '#lib/types/index.ts';
 
 const zone = 'UTC';
 // Thursday 5 November 2026, midday.

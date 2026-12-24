@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
-import { AttachmentImage } from '$lib/components/editor/attachment-image';
+import { AttachmentImage } from '#lib/components/editor/attachment-image.ts';
 import {
 	displayFilename,
 	displayFilenameIsolated,
@@ -24,19 +24,19 @@ import {
 import {
 	attachmentDeletePrompt,
 	workspaceAttachmentDeletePrompt
-} from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
+} from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
 import {
 	buildPlaceholder,
 	storedNotInsertedMessage,
 	uploadFailedMessage
-} from '$lib/components/editor/attachment-upload';
-import { renderAttachmentChip, renderAttachmentImage } from '$lib/markdown/attachments';
+} from '#lib/components/editor/attachment-upload.ts';
+import { renderAttachmentChip, renderAttachmentImage } from '#lib/markdown/attachments.ts';
 import {
 	renderMarkedWithAttachments,
 	renderMarkdown,
 	sanitizeMarkdownHtml
-} from '$lib/utils/markdown';
-import { restrictShareMarkup } from '$lib/components/share/shareRender';
+} from '#lib/utils/markdown.ts';
+import { restrictShareMarkup } from '#lib/components/share/shareRender.ts';
 
 const ID = '11111111-2222-3333-4444-555555555555';
 const meta = (filename: string) => ({

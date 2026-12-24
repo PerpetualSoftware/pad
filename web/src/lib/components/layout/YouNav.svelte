@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import { page } from '$app/state';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSurface, closesFromList } from '$lib/stores/chatSurface.svelte';
-	import { homeOverview } from '$lib/stores/homeOverview.svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatSurface, closesFromList } from '#lib/stores/chatSurface.svelte.ts';
+	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
 	// The desktop Chat entry toggles: open on the conversation list, a plain click
 	// closes Chat; true means the click is handled (TASK-5030).
 	function closeFromList(e: MouseEvent): boolean {

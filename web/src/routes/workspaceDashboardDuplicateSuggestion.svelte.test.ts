@@ -11,10 +11,10 @@ import { page } from '$app/state';
  */
 const dashboardGet = vi.hoisted(() => vi.fn<(slug: string) => Promise<unknown>>());
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, start: () => {}, stop: () => {} }
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: { get: (slug: string) => dashboardGet(slug) },
 		collections: { list: vi.fn().mockResolvedValue([]) },

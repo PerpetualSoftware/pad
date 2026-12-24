@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { adminStore } from '$lib/stores/admin.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { adminStore } from '#lib/stores/admin.svelte.ts';
 
 	let { children } = $props();
 

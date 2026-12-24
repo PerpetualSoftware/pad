@@ -13,7 +13,7 @@ page.params = { username: 'u', workspace: 'ws' };
 
 const childrenMock = vi.fn(async () => [] as unknown[]);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			children: (...args: unknown[]) => childrenMock(...args)
@@ -25,7 +25,7 @@ const collectionsState: { collections: unknown[]; collectionsWorkspace: string |
 	collections: [],
 	collectionsWorkspace: 'ws'
 };
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: collectionsState }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: collectionsState }));
 
 const { default: NestedChildren } = await import('./NestedChildren.svelte');
 

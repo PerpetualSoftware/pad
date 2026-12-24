@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 const mocks = vi.hoisted(() => ({ preflight: vi.fn(), copy: vi.fn() }));
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {
@@ -22,7 +22,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 		}
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityFence: () => () => true,
 		onIdentityChange: () => () => {},
@@ -32,7 +32,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import CopyItemDialog from './CopyItemDialog.svelte';
 
 afterEach(() => {

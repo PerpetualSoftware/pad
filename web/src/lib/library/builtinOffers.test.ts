@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { builtinActive, builtinOfferLabel, builtinFieldChanges } from './builtinOffers';
-import type { BuiltinListEntry } from '$lib/types';
+import type { BuiltinListEntry } from '#lib/types/index.ts';
 
 const row = (key: string, state: BuiltinListEntry['state'], slug = key): BuiltinListEntry => ({
 	item_id: slug,

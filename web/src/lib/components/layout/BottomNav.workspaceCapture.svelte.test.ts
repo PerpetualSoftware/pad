@@ -21,7 +21,7 @@ if (!('animate' in Element.prototype)) {
 	};
 }
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		authenticated: true,
 		userId: 'user-a',
@@ -49,7 +49,7 @@ const otherWorkspaceCollections = vi.hoisted(() => [
 	},
 ]);
 
-vi.mock('$lib/api/client', async () => {
+vi.mock('#lib/api/client.ts', async () => {
 	const { defaultWorkspaceSheetCollections } = await import('./workspaceSheet.fixture.svelte');
 	return {
 		api: {
@@ -76,7 +76,7 @@ vi.mock('$lib/api/client', async () => {
 });
 vi.mock('$app/state', async () => await import('./youNavPage.fixture.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		workspaces: [
 			{ id: 'ws-1', slug: 'ws', owner_username: 'u', name: 'WS', is_guest: false },
@@ -87,8 +87,8 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		canEditCollection: () => true,
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./workspaceSheet.fixture.svelte'));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./workspaceSheet.fixture.svelte'));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		isMobile: true,
 		keyboardVisible: false,
@@ -97,17 +97,17 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 		openSearch: vi.fn(),
 	},
 }));
-vi.mock('$lib/stores/chatSurface.svelte', async () => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', async () => ({
 	chatSurface: (await import('./chatSurfaceMock.fixture.svelte')).chatSurfaceMock,
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: { enabled: false },
 }));
 
 import BottomNav from './BottomNav.svelte';
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
+import { api } from '#lib/api/client.ts';
+import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
 import { phoneNav } from './phoneNav.svelte';
 import { resetWorkspaceSheetCollections } from './workspaceSheet.fixture.svelte';
 

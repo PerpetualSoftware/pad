@@ -1,23 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import type { Item, Collection, FieldDef } from '$lib/types';
-	import { isRelationType } from '$lib/items/relationFieldTypes';
-	import { parseFields, parseSchema, parseTags, formatItemRef, itemUrlId } from '$lib/types';
-	import { starredStore } from '$lib/stores/starred.svelte';
-	import { padApp } from '$lib/stores/padApp.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { longPress } from '$lib/chat/longPress';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { statusColor, priorityColor, formatFieldLabel as formatLabel } from '$lib/utils/fieldColors';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import type { Item, Collection, FieldDef } from '#lib/types/index.ts';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
+	import { parseFields, parseSchema, parseTags, formatItemRef, itemUrlId } from '#lib/types/index.ts';
+	import { starredStore } from '#lib/stores/starred.svelte.ts';
+	import { padApp } from '#lib/stores/padApp.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { longPress } from '#lib/chat/longPress.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { statusColor, priorityColor, formatFieldLabel as formatLabel } from '#lib/utils/fieldColors.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import ItemActionsMenu from './ItemActionsMenu.svelte';
 	import StatusPicker from './StatusPicker.svelte';
-	import { cardPriorityWriter } from '$lib/collections/cardPriority';
-	import type { ReorderDirection } from '$lib/collections/reorder';
+	import { cardPriorityWriter } from '#lib/collections/cardPriority.ts';
+	import type { ReorderDirection } from '#lib/collections/reorder.ts';
 	import { shouldOpenInPane } from './itemCardClick';
 
 	interface Props {

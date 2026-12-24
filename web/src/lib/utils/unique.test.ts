@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { uniqueBy, uniqueStrings } from './unique';
-import { normalizeSchemaForRender, parseSchema, parseStoredSchema, schemaRenderRepairs, type Collection } from '$lib/types';
+import { normalizeSchemaForRender, parseSchema, parseStoredSchema, schemaRenderRepairs, type Collection } from '#lib/types/index.ts';
 
 // TASK-3539: the helpers that keep a keyed {#each} from throwing
 // each_key_duplicate on a repeated key.

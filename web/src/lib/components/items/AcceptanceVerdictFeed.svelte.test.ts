@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { ItemEvent } from '$lib/services/sse.svelte';
-import type { ItemVerification, ItemVerificationsResponse } from '$lib/types';
+import type { ItemEvent } from '#lib/services/sse.svelte.ts';
+import type { ItemVerification, ItemVerificationsResponse } from '#lib/types/index.ts';
 
 // AcceptanceVerdictFeed (TASK-5074): the renderless source of the verdict
 // chips. It reads verifications only for a body with an Acceptance criteria
@@ -28,12 +28,12 @@ const h = vi.hoisted(() => {
 		}
 	};
 });
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	h.verifications = vi.fn();
 	return { api: { items: { verifications: h.verifications } } };
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: h.auth }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: h.auth }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent(cb: (e: ItemEvent) => void) {
 			h.itemListeners.add(cb);

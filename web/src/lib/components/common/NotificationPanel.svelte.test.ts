@@ -4,8 +4,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 import NotificationPanel from './NotificationPanel.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 // jsdom has no Web Animations API, which Svelte's fly/fade outros use. A
 // stand-in that finishes at once (the ToastContainer test's): these tests are

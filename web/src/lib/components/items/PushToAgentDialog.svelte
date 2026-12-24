@@ -57,7 +57,7 @@ line shows the split honestly rather than hiding the difference:
                    inability to check would inherit the same false confidence
                    in the other direction.
 
-The bound is enforced client-side (`$lib/push/message`) against the server's
+The bound is enforced client-side (`#lib/push/message.ts`) against the server's
 own rune-after-collapse accounting, so an over-length message is caught in the
 composer rather than coming back as a 400.
 
@@ -96,14 +96,14 @@ could not read the presence registry to count it. Null means unknown, not zero
 always a broadcast that went out.
 -->
 <script lang="ts">
-	import { newOpKey } from '$lib/opKey';
+	import { newOpKey } from '#lib/opKey.ts';
 	import { untrack } from 'svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { relativeTime } from '$lib/utils/markdown';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
 	import {
 		PUSH_MESSAGE_MAX_LEN,
 		collapsePushMessage,
@@ -112,11 +112,11 @@ always a broadcast that went out.
 		isPushMessageTooLong,
 		pushMessageLength,
 		trimPushMessage
-	} from '$lib/push/message';
+	} from '#lib/push/message.ts';
 	// Shared with the quick-action dispatch (PLAN-2558 S4) — one whitelist, so
 	// the two surfaces can't drift on which failures are safe to re-offer.
-	import { isPrePublishRefusal } from '$lib/push/dispatch';
-	import type { LiveSession } from '$lib/types';
+	import { isPrePublishRefusal } from '#lib/push/dispatch.ts';
+	import type { LiveSession } from '#lib/types/index.ts';
 
 	interface Props {
 		open: boolean;
@@ -284,7 +284,7 @@ always a broadcast that went out.
 	 * their own message in a terminal.
 	 */
 	// Compared against the GO-trimmed message, not `String.trim()`. The two
-	// disagree on exactly the characters `$lib/push/message` exists to get right
+	// disagree on exactly the characters `#lib/push/message.ts` exists to get right
 	// (JS trims a leading U+FEFF that the server keeps; it leaves a U+0085 the
 	// server strips), so using `trim()` here would warn about a collapse that
 	// isn't going to happen — and stay silent about one that is.

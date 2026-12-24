@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgendaEntry, AgendaForecast, AgendaWorkEntry } from '$lib/types';
+import type { AgendaEntry, AgendaForecast, AgendaWorkEntry } from '#lib/types/index.ts';
 import { roleMarkers } from './presentation';
 import { classify, defaultAudience, audienceChip, filterAudience, audienceCounts, parseAudience, splitAudience, type AudienceView } from './audience';
 

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { supportClock, timeLeft } from '$lib/supportAccess.svelte';
-	import type { AdminOpenSupportGrant } from '$lib/types';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import ContentError from '$lib/components/common/ContentError.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { supportClock, timeLeft } from '#lib/supportAccess.svelte.ts';
+	import type { AdminOpenSupportGrant } from '#lib/types/index.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ContentError from '#lib/components/common/ContentError.svelte';
 
 	const ended = $derived(page.url.searchParams.get('ended'));
 	let grants = $state<AdminOpenSupportGrant[]>();

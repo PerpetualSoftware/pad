@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 /**
  * BUG-2144: a slower `loadCollections(A)` resolving AFTER `loadCollections(B)`
@@ -25,7 +25,7 @@ function coll(slug: string): Collection {
 
 async function load() {
 	vi.resetModules();
-	const { api } = await import('$lib/api/client');
+	const { api } = await import('#lib/api/client.ts');
 	const { collectionStore } = await import('./collections.svelte');
 	return { api, collectionStore };
 }

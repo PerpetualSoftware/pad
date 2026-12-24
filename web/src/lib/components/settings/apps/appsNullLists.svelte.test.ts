@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import { normalizePreview } from './appsShape';
-import type { AppInstallPreview } from '$lib/types';
+import type { AppInstallPreview } from '#lib/types/index.ts';
 
 // BUG-3417: a Go server serializes an omitted slice as null. A real minimal
 // manifest's preview came back with item_actions, artifacts, events and
@@ -23,7 +23,7 @@ const getMock = vi.fn();
 const upgradePreviewMock = vi.fn();
 const upgradeConfirmMock = vi.fn();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		apps: {
@@ -40,7 +40,7 @@ vi.mock('$lib/api/client', () => ({
 		items: { update: vi.fn() }
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityEpoch: 1 } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityEpoch: 1 } }));
 vi.mock('$app/state', () => ({ page: { params: { username: 'dave', workspace: 'ws-a' } } }));
 
 const { default: AppsTab } = await import('./AppsTab.svelte');

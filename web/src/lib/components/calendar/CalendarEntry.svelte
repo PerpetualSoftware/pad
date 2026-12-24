@@ -2,12 +2,12 @@
  import SnoozeLabel from './SnoozeLabel.svelte';
  import AudienceChip from './AudienceChip.svelte';
  import AgentOwner from './AgentOwner.svelte';
- import { classify, type AudienceView } from '$lib/calendar/audience';
- import type { AgendaEntry } from '$lib/types';
- import { dayLabel, timeLabel, type CalendarRow } from '$lib/calendar/monthGrid';
+ import { classify, type AudienceView } from '#lib/calendar/audience.ts';
+ import type { AgendaEntry } from '#lib/types/index.ts';
+ import { dayLabel, timeLabel, type CalendarRow } from '#lib/calendar/monthGrid.ts';
  import { shouldOpenInPane } from '../collections/itemCardClick';
- import { canonicalValueColor, formatFieldLabel } from '$lib/utils/fieldColors';
- import { isOverdue, snoozeLabel, acknowledgedText, forecastText, occurrenceState, type OccurrenceState } from '$lib/calendar/presentation';
+ import { canonicalValueColor, formatFieldLabel } from '#lib/utils/fieldColors.ts';
+ import { isOverdue, snoozeLabel, acknowledgedText, forecastText, occurrenceState, type OccurrenceState } from '#lib/calendar/presentation.ts';
  import Chip from '../common/Chip.svelte';
  import StateMark from './StateMark.svelte';
  let {audienceEntry, audience = 'mine', isAgent = false, row, zone, basePath = '', onopen, preview = false, keyboard = true}: {audienceEntry?: AgendaEntry; audience?: AudienceView; isAgent?: boolean; row:CalendarRow;zone:string;basePath?:string;onopen?:(row:CalendarRow)=>void;preview?:boolean;keyboard?:boolean} = $props();

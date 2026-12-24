@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import type { ItemEvent } from '$lib/services/sse.svelte';
+import type { ItemEvent } from '#lib/services/sse.svelte.ts';
 
 const sseMock = vi.hoisted(() => {
 	let callback: ((event: ItemEvent) => void) | null = null;
@@ -60,7 +60,7 @@ const authMock = vi.hoisted(() => {
 	};
 });
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: sseMock.onItemEvent,
 	},

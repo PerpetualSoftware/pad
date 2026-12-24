@@ -15,7 +15,7 @@
 // rather than of a blank.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup } from '@testing-library/svelte';
-import type { Collection, Item, ItemIndexRow } from '$lib/types';
+import type { Collection, Item, ItemIndexRow } from '#lib/types/index.ts';
 
 const ID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 const TARGET_TITLE = 'Crimson';
@@ -30,20 +30,20 @@ const ROWS: Record<string, ItemIndexRow> = {
 let collections: Collection[] = [];
 let stamp: string | null = 'ws';
 
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		get collections() { return collections; },
 		get collectionsWorkspace() { return stamp; },
 		collectionsAreFreshFor: () => true,
 	},
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		findByIdOrSlug: (_ws: string, id: string) => ROWS[id] ?? null,
 		getByCollection: () => [],
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true, current: null },
 }));
 

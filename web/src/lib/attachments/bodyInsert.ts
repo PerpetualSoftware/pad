@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { attachmentRefsIn } from '$lib/utils/commentAttachments';
+import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
 import { canOpenInViewer } from './display';
 import type { AttachmentHostAddress } from './hostAddress';
 

@@ -1,10 +1,10 @@
 <script lang="ts">
  import { untrack } from 'svelte';
- import { api } from '$lib/api/client';
- import Button from '$lib/components/common/Button.svelte';
- import DialogShell from '$lib/components/common/DialogShell.svelte';
- import { forecastPill, forecastSetter, isDateOnly, localTime, roleDay, shortRoleDate, wallToInstant } from '$lib/calendar/presentation';
- import type { AgendaEntry, ItemCommitmentView } from '$lib/types';
+ import { api } from '#lib/api/client.ts';
+ import Button from '#lib/components/common/Button.svelte';
+ import DialogShell from '#lib/components/common/DialogShell.svelte';
+ import { forecastPill, forecastSetter, isDateOnly, localTime, roleDay, shortRoleDate, wallToInstant } from '#lib/calendar/presentation.ts';
+ import type { AgendaEntry, ItemCommitmentView } from '#lib/types/index.ts';
 
  let {open, entry, zone, mobile, permissionCopy = 'You can no longer change this item.', onclose, onsaved}: {
   open: boolean; entry: AgendaEntry | null; zone: string; mobile: boolean; permissionCopy?: string;

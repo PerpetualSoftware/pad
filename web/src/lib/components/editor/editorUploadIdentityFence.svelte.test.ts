@@ -9,14 +9,14 @@
 // `AttachmentUpload.configure` installed — not a copy of that config — so the
 // binding is what is under test (team CONVE-19).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 
 // A controllable identity epoch with the real store's semantics: a fence
 // captures the epoch and answers whether it still holds.
 const identity = vi.hoisted(() => ({ epoch: 0 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -33,7 +33,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 
 let releaseUpload: ((v: unknown) => void) | null = null;
 const uploadMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => new Promise(() => {}) },
 		attachments: {
@@ -48,8 +48,8 @@ vi.mock('$lib/api/client', () => ({
 // The strip broadcast, spied on the REAL module so the refusal leg can assert
 // the previous user's upload was not announced into the next user's views.
 const notifySpy = vi.hoisted(() => vi.fn());
-vi.mock('$lib/attachments/events', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/attachments/events')>();
+vi.mock('#lib/attachments/events.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/attachments/events.ts')>();
 	return {
 		...actual,
 		notifyAttachmentUploaded: (...args: Parameters<typeof actual.notifyAttachmentUploaded>) => {

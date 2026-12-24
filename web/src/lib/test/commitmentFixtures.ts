@@ -1,4 +1,4 @@
-import type { Collection, CommitmentGate, CommitmentLink, Item, ItemCommitmentView } from '$lib/types';
+import type { Collection, CommitmentGate, CommitmentLink, Item, ItemCommitmentView } from '#lib/types/index.ts';
 export const item = { id: '11111111-1111-4111-8111-111111111111', slug: 'work', title: 'Work', collection_id: 'tasks-id', collection_slug: 'tasks', collection_prefix: 'TASK', item_number: 1, fields: '{"status":"open"}' } as Item;
 export const collection = { id: 'tasks-id', slug: 'tasks', schema: JSON.stringify({ fields: [{ key: 'status', type: 'select', terminal_options: ['shipped', 'cancelled'], abandoned_options: ['cancelled'] }] }) } as Collection;
 export const otherId = '22222222-2222-4222-8222-222222222222';

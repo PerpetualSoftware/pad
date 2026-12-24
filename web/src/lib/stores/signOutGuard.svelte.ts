@@ -15,10 +15,10 @@
 // drafts now include text kept when the user was signed out under it, and an
 // explicit sign-out leaves nothing of theirs on the device.
 import { purgeItemHistory } from './itemHistoryStorage';
-import { purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
+import { purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
 import { confirmDialog } from './confirmDialog.svelte';
 import { authStore } from './auth.svelte';
-import { purgeRefusedRawDraftsForUser } from '$lib/items/refusedRawDraft';
+import { purgeRefusedRawDraftsForUser } from '#lib/items/refusedRawDraft.ts';
 
 export interface SignOutGuardSource {
 	atRisk: () => boolean;

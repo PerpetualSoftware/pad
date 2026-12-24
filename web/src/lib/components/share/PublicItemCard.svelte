@@ -13,7 +13,7 @@
 	// activated, the card reveals the item's fields + sanitized markdown content
 	// inline (PublicItemExpansion). When `expandable`/`onactivate` are omitted
 	// (the default), the card is an inert <div> — no interactivity is implied.
-	import type { FieldDef } from '$lib/types';
+	import type { FieldDef } from '#lib/types/index.ts';
 	import type { PublicItem } from './shareView';
 	import { findField, formatLabel, fieldValueColor, categoricalChipValue } from './shareView';
 	import PublicItemExpansion from './PublicItemExpansion.svelte';

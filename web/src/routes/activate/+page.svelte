@@ -1,13 +1,13 @@
 <script lang="ts">
  import { onMount } from 'svelte';
  import { goto } from '$app/navigation';
- import { workspaceStore } from '$lib/stores/workspace.svelte';
- import AgentClaimPanel from '$lib/components/auth/AgentClaimPanel.svelte';
+ import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+ import AgentClaimPanel from '#lib/components/auth/AgentClaimPanel.svelte';
  import { page } from '$app/state';
- import { api } from '$lib/api/client';
- import { authStore } from '$lib/stores/auth.svelte';
- import VerifyEmailBanner from '$lib/components/VerifyEmailBanner.svelte';
- import type { ActivationLookup } from '$lib/types';
+ import { api } from '#lib/api/client.ts';
+ import { authStore } from '#lib/stores/auth.svelte.ts';
+ import VerifyEmailBanner from '#lib/components/VerifyEmailBanner.svelte';
+ import type { ActivationLookup } from '#lib/types/index.ts';
  import { requestedLine } from '../auth/cli/[code]/cliAuthContext';
  import { activateFailure, activationLoginURL, type ActivateFailureState } from './activateState';
 

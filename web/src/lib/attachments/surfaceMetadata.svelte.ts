@@ -20,7 +20,7 @@
  *
  * THE (workspace, attachment) FENCES. This surface stays MOUNTED across the
  * navigations that change what it shows, so every fetch, timer and mutation has
- * to name the view it belongs to (see `$lib/attachments/viewFence`). The three
+ * to name the view it belongs to (see `#lib/attachments/viewFence.ts`). The three
  * fences live here — the metadata read owns the request fence, and the view +
  * paint fences are exposed for the consumer's own actions/close, which must
  * fence against the same identity.
@@ -29,18 +29,18 @@
  * module and must be created inside a component's init (an `$effect` root).
  */
 import { untrack } from 'svelte';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import {
 	fetchAttachmentMetadata,
 	revalidateAttachmentMetadata,
-} from '$lib/components/editor/attachment-metadata';
+} from '#lib/components/editor/attachment-metadata.ts';
 import {
 	createFence,
 	createPaintFence,
 	viewIdentity,
 	type Fence,
 	type PaintFence,
-} from '$lib/attachments/viewFence';
+} from '#lib/attachments/viewFence.ts';
 
 /**
  * How long a metadata read may hang before the surface calls it a failure.

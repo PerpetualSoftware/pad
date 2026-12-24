@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { occurrenceState, type OccurrenceState } from '$lib/calendar/presentation';
+	import { occurrenceState, type OccurrenceState } from '#lib/calendar/presentation.ts';
 
 	interface Props {
 		/** The occurrence state. Leave unset for a dated field (due, ends), which draws as a square. */

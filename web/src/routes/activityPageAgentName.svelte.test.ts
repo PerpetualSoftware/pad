@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 /**
  * TASK-2759, the activity page's two views.
@@ -24,7 +24,7 @@ const listActivity = vi.hoisted(() =>
 	vi.fn<(slug: string, params: unknown) => Promise<Activity[]>>()
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: { list: vi.fn().mockResolvedValue([]) },
 		activity: { list: (slug: string, params: unknown) => listActivity(slug, params) },

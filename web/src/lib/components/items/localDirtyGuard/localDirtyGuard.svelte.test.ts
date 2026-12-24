@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { editorStore } from '$lib/stores/editor.svelte';
+import { editorStore } from '#lib/stores/editor.svelte.ts';
 import GuardProbe from './GuardProbe.svelte';
 
 // PLAN-2154 Phase 0 / R4 (TASK-2156): editorStore is a module singleton.

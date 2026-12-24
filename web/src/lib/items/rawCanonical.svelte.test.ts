@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openTabForms } from './rawCanonical';
-import { toEditorMarkdown } from '$lib/utils/markdown';
-import type { Item } from '$lib/types';
+import { toEditorMarkdown } from '#lib/utils/markdown.ts';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-3540: the stored form an open rich tab writes for a raw save's text.
 describe('openTabForms', () => {

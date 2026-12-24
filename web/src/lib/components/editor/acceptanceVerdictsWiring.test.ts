@@ -27,7 +27,7 @@ describe('TASK-5074 acceptance verdict chips wiring', () => {
 	});
 
 	it('ItemDetail mounts the feed and passes its rows to both Editor mounts', () => {
-		expect(itemDetailSrc).toContain("import AcceptanceVerdictFeed from '$lib/components/items/AcceptanceVerdictFeed.svelte'");
+		expect(itemDetailSrc).toContain("import AcceptanceVerdictFeed from '#lib/components/items/AcceptanceVerdictFeed.svelte'");
 		expect(itemDetailSrc).toMatch(/<AcceptanceVerdictFeed[^>]*bind:verdicts=\{acVerdicts\}/);
 		expect(itemDetailSrc.match(/acceptanceVerdicts=\{acVerdicts\}/g)).toHaveLength(2);
 	});

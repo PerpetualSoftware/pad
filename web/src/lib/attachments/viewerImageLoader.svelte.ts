@@ -26,8 +26,8 @@
  * thumbnail bound and the background original request is SKIPPED — the double
  * decode the whole policy exists to prevent.
  */
-import { attachmentDownloadUrl } from '$lib/markdown/attachments';
-import { canOpenInViewer } from '$lib/attachments/display';
+import { attachmentDownloadUrl } from '#lib/markdown/attachments.ts';
+import { canOpenInViewer } from '#lib/attachments/display.ts';
 import { decideFirstRequest, servedOriginal, type Platform } from './viewerLoading';
 import type { LightboxImage } from './events';
 

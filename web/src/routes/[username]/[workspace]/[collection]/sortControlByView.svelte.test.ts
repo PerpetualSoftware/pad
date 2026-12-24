@@ -2,18 +2,18 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, waitFor, screen, within } from '@testing-library/svelte';
 
-vi.mock('$lib/components/collections/CalendarView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/ListView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/TableView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/PaneHost.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/FilterBar.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/EditCollectionModal.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/ShareDialog.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/SSEStatusIndicator.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/CalendarView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/ListView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/TableView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/PaneHost.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/FilterBar.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/EditCollectionModal.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/ShareDialog.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/SSEStatusIndicator.svelte', () => import('../../../../test/StubComponent.svelte'));
 
 const toasts = vi.hoisted(() => [] as Array<{ message: string; type?: string; action?: { label: string; onAction: () => void } }>);
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (
 			message: string,
@@ -47,7 +47,7 @@ vi.mock('$app/navigation', async (importOriginal) => {
 	return { ...actual, goto: vi.fn(async () => {}), beforeNavigate: () => {}, afterNavigate: () => {} };
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			get: vi.fn(() => new Promise((resolve) => { collectionGets.push({ resolve }); })),
@@ -71,18 +71,18 @@ vi.mock('$lib/api/client', () => ({
 	isConflictOrNotFound: () => false,
 }));
 
-vi.mock('$lib/collections/progressMerge', () => ({
+vi.mock('#lib/collections/progressMerge.ts', () => ({
 	plansProgressToMap: () => ({}),
 	fetchCollectionProgress: vi.fn(async () => ({})),
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		connect: vi.fn(), disconnect: vi.fn(), onItemEvent: () => () => {},
 		get connected() { return true; }, get state() { return 'open'; },
 	},
 }));
-vi.mock('$lib/services/sync.svelte', () => ({ syncService: { onSync: () => () => {}, sync: vi.fn(async () => true) } }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({ syncService: { onSync: () => () => {}, sync: vi.fn(async () => true) } }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrap: vi.fn(async () => {}), reconcile: vi.fn(async () => true),
 		getByCollection: () => [ROW], upsert: () => {}, scopeEpochFor: () => 1,
@@ -91,14 +91,14 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		includesUnparentedMetadataFor: () => true,
 	},
 }));
-vi.mock('$lib/stores/localSearch.svelte', () => ({
+vi.mock('#lib/stores/localSearch.svelte.ts', () => ({
 	localSearch: { epoch: () => 0, search: () => [] },
 	parseSearchQuery: (q: string) => ({ text: q, body: false, collection: null, archived: false, ref: null, number: null }),
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { registerCollectionSearch: () => {}, unregisterCollectionSearch: () => {} },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		setCurrent: vi.fn(async () => {}), get isOwner() { return true; },
 		get currentRole() { return 'owner'; }, canEditCollection: () => true,
@@ -109,7 +109,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 // fence's behaviour is owned by collectionIdentityFence.svelte.test.ts. A fence
 // that always holds is the right double for that: it takes the fence out of the
 // set of things that could explain a missing toast.
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -120,7 +120,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		clear() {},
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		loadCollections: vi.fn(async () => {}), cachedCollection: vi.fn(async () => null),
 		get collections() { return []; }, get activeItem() { return null; },

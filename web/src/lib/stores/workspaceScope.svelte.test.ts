@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, WorkspaceMembership } from '$lib/types';
+import type { Collection, WorkspaceMembership } from '#lib/types/index.ts';
 
 // The per-item workspace scope (TASK-4902): owner and edit rights, and the
 // collection list, come from the opened item's own workspace, never from the
@@ -13,8 +13,8 @@ const h = vi.hoisted(() => ({
 	resets: new Set<() => void>(),
 	globalMembership: null as WorkspaceMembership | null,
 }));
-vi.mock('$lib/api/client', () => ({ api: { workspaces: { me: h.me }, collections: { list: h.list } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { workspaces: { me: h.me }, collections: { list: h.list } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityFence: () => {
 			const epoch = h.epoch;
@@ -26,7 +26,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'shell', owner_username: 'mara' },
 		get currentMembership() { return h.globalMembership; },
@@ -35,7 +35,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		canEditCollection: () => h.globalMembership?.role === 'owner',
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		collections: [{ id: 'g1', slug: 'shell-coll' }],
 		collectionsWorkspace: 'pad',

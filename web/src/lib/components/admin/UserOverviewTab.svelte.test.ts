@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { AdminUser } from '$lib/stores/admin.svelte';
+import type { AdminUser } from '#lib/stores/admin.svelte.ts';
 import UserOverviewTab from './UserOverviewTab.svelte';
 
 const user = { id: 'u', created_at: '2026-01-01T00:00:00Z' } as AdminUser;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dispatch } from './dispatch';
-import type { api as ApiClient } from '$lib/api/client';
+import type { api as ApiClient } from '#lib/api/client.ts';
 
 type Api = typeof ApiClient;
 

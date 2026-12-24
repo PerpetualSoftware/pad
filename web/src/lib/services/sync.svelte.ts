@@ -15,10 +15,10 @@
  * update their local state accordingly — no more blind full refetches.
  */
 
-import { api } from '$lib/api/client';
-import { estimateServerNow } from '$lib/api/serverClock';
-import { sseService } from '$lib/services/sse.svelte';
-import type { Item, ChangesResponse } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { estimateServerNow } from '#lib/api/serverClock.ts';
+import { sseService } from '#lib/services/sse.svelte.ts';
+import type { Item, ChangesResponse } from '#lib/types/index.ts';
 
 /**
  * `workspace` is the slug this result was SYNCED FOR, stamped when the sync was

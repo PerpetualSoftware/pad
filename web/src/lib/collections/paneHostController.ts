@@ -25,16 +25,16 @@
 import { goto, afterNavigate } from '$app/navigation';
 import { navigating, page } from '$app/state';
 import { browser } from '$app/env';
-import { chatSurface, navigated } from '$lib/stores/chatSurface.svelte';
-import { itemUrlId, type Item, type PaneTarget } from '$lib/types';
+import { chatSurface, navigated } from '#lib/stores/chatSurface.svelte.ts';
+import { itemUrlId, type Item, type PaneTarget } from '#lib/types/index.ts';
 import {
 	readPaneState,
 	planPaneDrill,
 	planLateralOpen,
 	planPaneClose,
 	type ResolvedPaneState,
-} from '$lib/collections/paneController';
-import { resolvePaneTarget } from '$lib/collections/paneTarget';
+} from '#lib/collections/paneController.ts';
+import { resolvePaneTarget } from '#lib/collections/paneTarget.ts';
 
 /**
  * The host-specific hooks the controller calls back into. Everything the

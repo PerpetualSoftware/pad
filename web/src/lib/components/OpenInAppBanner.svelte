@@ -2,12 +2,12 @@
 	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { onDestroy, onMount } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import {
 		APP_STORE_URL, androidIntentHref, detectPlatform,
 		dismissOpenInApp, isOpenInAppDismissed, openViaSchemeThenStore, schemeHref,
 		type Platform,
-	} from '$lib/openInApp';
+	} from '#lib/openInApp.ts';
 
 	let platform = $state<Platform>('other');
 	let dismissed = $state(true);

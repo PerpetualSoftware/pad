@@ -9,14 +9,14 @@ const h = vi.hoisted(() => ({
 	unreadByNumber: {} as Record<number, number>,
 	presence: {} as Record<string, string>
 }));
-vi.mock('$lib/stores/chatInbox.svelte', () => ({
+vi.mock('#lib/stores/chatInbox.svelte.ts', () => ({
 	chatInbox: {
 		presenceFor: (k: string) => h.presence[k] ?? 'unknown',
 		armedCount: (k: string) => (k === 'agent-2' ? 2 : 0),
 		checkedAt: null
 	}
 }));
-vi.mock('$lib/stores/chatSurface.svelte', () => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', () => ({
 	chatSurface: {
 		handleLinkClick: (e: MouseEvent, href: string) => {
 			if (e.ctrlKey) return;
@@ -25,7 +25,7 @@ vi.mock('$lib/stores/chatSurface.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({
+vi.mock('#lib/stores/chat.svelte.ts', () => ({
 	chatStore: {
 		get unreadByNumber() {
 			return h.unreadByNumber;
@@ -34,7 +34,7 @@ vi.mock('$lib/stores/chat.svelte', () => ({
 }));
 
 import ConversationList from './ConversationList.svelte';
-import type { ChatConversationSummary } from '$lib/types';
+import type { ChatConversationSummary } from '#lib/types/index.ts';
 
 function conv(n: number, over: Partial<ChatConversationSummary> = {}): ChatConversationSummary {
 	return {

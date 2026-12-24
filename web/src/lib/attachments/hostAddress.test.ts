@@ -8,7 +8,7 @@
 // options writable, this test fails and someone re-reads the reasoning
 // instead of discovering it through a chip that silently does nothing.
 import { describe, it, expect } from 'vitest';
-import { AttachmentChip } from '$lib/components/editor/attachment-chip';
+import { AttachmentChip } from '#lib/components/editor/attachment-chip.ts';
 import {
 	isAddressable,
 	readUnaddressed,

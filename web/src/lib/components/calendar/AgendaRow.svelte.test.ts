@@ -1,8 +1,8 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/svelte';
 import AgendaRow from './AgendaRow.svelte';
-import type { AgendaEntry } from '$lib/types';
-import type { ToastAction } from '$lib/stores/toast.svelte';
+import type { AgendaEntry } from '#lib/types/index.ts';
+import type { ToastAction } from '#lib/stores/toast.svelte.ts';
 
 const now = new Date('2031-03-09T12:00:00Z');
 const roles = { target: '2031-03-10T09:00:00Z', earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' as const };

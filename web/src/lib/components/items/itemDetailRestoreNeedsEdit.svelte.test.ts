@@ -9,45 +9,45 @@ import { cleanup, render, waitFor } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { finishBootstrap } from '../../../test/reactiveBootstrapMock.svelte';
 
-vi.mock('$lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/Editor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
 // A probe in ItemTimeline's place: records the restoreFrozen each instance is given.
 // The headless instance only feeds the History tab and renders nothing; the
 // tab itself renders through HistoryView, probed the same way.
 const probes = vi.hoisted(() => [] as Array<{ who: string; restoreFrozen: () => unknown }>);
-vi.mock('$lib/components/timeline/ItemTimeline.svelte', () => ({
+vi.mock('#lib/components/timeline/ItemTimeline.svelte', () => ({
 	default: (_anchor: unknown, props: Record<string, unknown>) => {
 		if (!props.headless) probes.push({ who: 'ItemTimeline', restoreFrozen: () => props.restoreFrozen });
 		// The headless owner publishes the feed the History tab renders from.
 		else props.feed = { entries: [], loading: false, error: null, hasMore: false, loadMore: () => {}, refresh: () => {} };
 	},
 }));
-vi.mock('$lib/components/timeline/HistoryView.svelte', () => ({
+vi.mock('#lib/components/timeline/HistoryView.svelte', () => ({
 	default: (_anchor: unknown, props: Record<string, unknown>) => {
 		probes.push({ who: 'HistoryView', restoreFrozen: () => props.restoreFrozen });
 	},
 }));
-vi.mock('$lib/components/timeline/TimelineEntryList.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/ChildItems.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/BacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemCommitmentPanel.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemCommitmentLinks.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/DecisionChips.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/RelationBacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/timeline/TimelineEntryList.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/ChildItems.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/BacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemCommitmentPanel.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemCommitmentLinks.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/DecisionChips.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/RelationBacklinksPanel.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('./ItemPicker.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/common/QuickActionsMenu.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/common/BottomSheet.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/EditCollectionModal.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/ShareDialog.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/CopyItemDialog.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/PushToAgentDialog.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('$lib/collab/wsProvider.svelte', () => ({
+vi.mock('#lib/components/common/QuickActionsMenu.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/common/BottomSheet.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/EditCollectionModal.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/ShareDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/CopyItemDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/PushToAgentDialog.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/items/ItemAttachmentStrip.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
+vi.mock('#lib/collab/wsProvider.svelte.ts', () => ({
 	CollabProvider: class {
 		state = 'connecting';
 		synced = false;
@@ -73,7 +73,7 @@ function itemFor(slug: string, collSlug = 'tasks') {
 	};
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			get: vi.fn(async (_ws: string, slug: string) => itemFor(slug)),
@@ -90,29 +90,29 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class PadApiError extends Error { code = ''; },
 	isUpdateConflictError: () => false,
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: () => () => {},
 		connect: vi.fn(), disconnect: vi.fn(),
 		get connected() { return true; }, get state() { return 'open'; },
 	},
 }));
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, markSynced: vi.fn() },
 }));
 // Delegates to the REACTIVE fake. A factory may not close over an import, so it
 // imports the module itself.
-vi.mock('$lib/stores/localIndex.svelte', async () => {
+vi.mock('#lib/stores/localIndex.svelte.ts', async () => {
 	const m = await import('../../../test/reactiveBootstrapMock.svelte');
 	return {
 		localIndex: { bootstrap: vi.fn(() => m.reactiveBootstrap()), getAll: () => [], retagCollection: vi.fn(), bootstrapStateFor: () => 'cold' },
 	};
 });
 const perms = vi.hoisted(() => ({ canEdit: true }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => perms.canEdit, get isOwner() { return perms.canEdit; }, setCurrent: vi.fn(async () => {}) },
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },

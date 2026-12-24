@@ -5,7 +5,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 // Copy puts the text on the clipboard and only then lets the caller drop the
 // notice; a failed copy keeps it.
 const clip = vi.hoisted(() => ({ ok: true, copied: [] as string[] }));
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: async (t: string) => {
 		clip.copied.push(t);
 		return clip.ok;

@@ -16,7 +16,7 @@
 //     invisible the first time (BUG-2301).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { TimelineEntry, TimelineResponse } from '$lib/types';
+import type { TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
 import {
 	ALL_TIMELINE_KINDS,
 	COMMENT_KINDS,
@@ -26,7 +26,7 @@ import {
 
 const timelineListMock = vi.fn<(...args: unknown[]) => Promise<TimelineResponse>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: (...args: unknown[]) => timelineListMock(...args) },
 		comments: {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '$lib/types';
+import type { Workspace } from '#lib/types/index.ts';
 
 /**
  * TASK-2947 — WHICH RESPONSE COMMITS in `workspaceStore.loadAll`.
@@ -40,7 +40,7 @@ function deferred<T>() {
 
 async function load() {
 	vi.resetModules();
-	const { api } = await import('$lib/api/client');
+	const { api } = await import('#lib/api/client.ts');
 	const { workspaceStore } = await import('./workspace.svelte');
 	return { api, workspaceStore };
 }

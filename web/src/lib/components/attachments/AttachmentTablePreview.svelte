@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { parseDelimited, COL_CAP, type DelimitedPreview } from '$lib/attachments/csv';
+	import { parseDelimited, COL_CAP, type DelimitedPreview } from '#lib/attachments/csv.ts';
 
 	// `given` (TASK-4076): a preview built elsewhere, from a spreadsheet. When it is
 	// passed it wins and `text`/`mime` are not parsed; the CSV/TSV path is unchanged.

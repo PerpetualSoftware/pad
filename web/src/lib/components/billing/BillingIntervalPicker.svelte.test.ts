@@ -11,7 +11,7 @@ const served = (): Offer => ({
 	trial_days: 14,
 });
 const auth = vi.hoisted(() => ({ commerceAllowed: true, billingOffer: null as unknown }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 import BillingIntervalPicker from './BillingIntervalPicker.svelte';
 

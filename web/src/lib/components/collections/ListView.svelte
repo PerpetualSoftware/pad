@@ -1,30 +1,30 @@
 <script lang="ts">
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '$lib/collections/relationGroups';
-	import type { Item, Collection } from '$lib/types';
-	import { parseSchema, parseFields } from '$lib/types';
-	import { itemComparator, isReorderable, type SortMode } from '$lib/collections/itemSort';
-	import { formatLaneLabel, isUngrouped, laneKey, laneValue } from '$lib/collections/boardColumns';
-	import { laneOrderAfterMove, disabledDirections, type ReorderDirection } from '$lib/collections/reorder';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '#lib/collections/relationGroups.ts';
+	import type { Item, Collection } from '#lib/types/index.ts';
+	import { parseSchema, parseFields } from '#lib/types/index.ts';
+	import { itemComparator, isReorderable, type SortMode } from '#lib/collections/itemSort.ts';
+	import { formatLaneLabel, isUngrouped, laneKey, laneValue } from '#lib/collections/boardColumns.ts';
+	import { laneOrderAfterMove, disabledDirections, type ReorderDirection } from '#lib/collections/reorder.ts';
 	import {
 		narrowRelationRow,
 		relationLaneAcceptsDrop,
 		relationLaneValueFor,
 		relationLanes,
 		type RelationLane,
-	} from '$lib/collections/relationGroups';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
+	} from '#lib/collections/relationGroups.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { dndzone, TRIGGERS, SHADOW_ITEM_MARKER_PROPERTY_NAME } from 'svelte-dnd-action';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { lockableDndzone } from '$lib/collections/lockableDndzone';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { lockableDndzone } from '#lib/collections/lockableDndzone.ts';
 	import type { DndEvent } from 'svelte-dnd-action';
 	import ItemCard from './ItemCard.svelte';
 	import EmptyState from '../common/EmptyState.svelte';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 	import LaneActionsMenu from './LaneActionsMenu.svelte';
-	import { clickOutside } from '$lib/utils/clickOutside';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
 
 
 	interface Props {

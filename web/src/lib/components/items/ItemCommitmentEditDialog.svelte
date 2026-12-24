@@ -14,13 +14,13 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import { buildCommitmentEdit, COMMITMENT_RECURRENCES, describeRecurrence, editStateFromView, offsetWall, wallOffset, type CommitmentEditPlan, type CommitmentEditState, type CommitmentRecurrence } from '$lib/commitment';
-	import { roleText } from '$lib/calendar/presentation';
-	import type { CommitmentMoveResult, CommitmentRenegotiationResult, ItemCommitmentView } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import { buildCommitmentEdit, COMMITMENT_RECURRENCES, describeRecurrence, editStateFromView, offsetWall, wallOffset, type CommitmentEditPlan, type CommitmentEditState, type CommitmentRecurrence } from '#lib/commitment.ts';
+	import { roleText } from '#lib/calendar/presentation.ts';
+	import type { CommitmentMoveResult, CommitmentRenegotiationResult, ItemCommitmentView } from '#lib/types/index.ts';
 	import { permissionCopy } from './itemCommitmentActions.svelte';
 
 	let { open, view, wsSlug, itemSlug, itemRef = '', itemTitle = '', zone, mobile, titles = {}, onloadtitles, onclose, onsaved, onreload }: {

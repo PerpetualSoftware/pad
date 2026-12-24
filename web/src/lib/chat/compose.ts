@@ -2,7 +2,7 @@
 // 3b ruling d87482de). Every number and rule is the server's, read at
 // internal/server/handlers_chat.go:243-267 (CONVE-4093).
 
-import { trimSpace } from '$lib/chat/presence';
+import { trimSpace } from '#lib/chat/presence.ts';
 
 /** The body cap: `len(in.Body) > 64*1024`, UTF-8 BYTES, not UTF-16 units (N2). */
 export const MAX_BODY_BYTES = 64 * 1024;

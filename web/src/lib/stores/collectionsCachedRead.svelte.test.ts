@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 /**
  * TASK-2946 — `collectionStore.cachedCollection`, the read the board falls back
@@ -36,7 +36,7 @@ const persistence = vi.hoisted(() => ({
 }));
 vi.mock('./localIndexPersistence', () => persistence);
 
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 const { collectionStore } = await import('./collections.svelte');
 
 function coll(slug: string): Collection {

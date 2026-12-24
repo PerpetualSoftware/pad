@@ -6,7 +6,7 @@ import type {
 	Comment,
 	TimelineEntry,
 	TimelineResponse,
-} from '$lib/types';
+} from '#lib/types/index.ts';
 
 /**
  * WHAT THE PRODUCERS PUT ON EACH IMAGE (PLAN-2392 / TASK-2431, T4a).
@@ -36,8 +36,8 @@ import type {
 // snapshot / validation path is exercised by the events unit test, and capturing
 // the producer's raw event is exactly the payload this file means to assert.
 const surfaceSpy = vi.hoisted(() => vi.fn());
-vi.mock('$lib/attachments/events', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/attachments/events')>();
+vi.mock('#lib/attachments/events.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/attachments/events.ts')>();
 	return {
 		...actual,
 		notifyAttachmentSurfaceOpen: (e: unknown) => {
@@ -64,7 +64,7 @@ class FakeApiError extends Error {
 	}
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
@@ -78,15 +78,15 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: vi.fn() },
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -98,7 +98,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => false },
 }));
 
@@ -107,7 +107,7 @@ const SVG = '22222222-2222-4222-8222-222222222222';
 /** Resolves to nothing — the unresolved-MIME case the set must exclude. */
 const UNPROBED = '33333333-3333-4333-8333-333333333333';
 
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (_ws: string, uuid: string) =>
 		Promise.resolve(
 			uuid === PNG
@@ -119,7 +119,7 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 	invalidateAttachmentMetadata: vi.fn(),
 }));
 
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('../timeline/fixtures/InertCommentEditor.svelte')).default,
 }));
 

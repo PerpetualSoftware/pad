@@ -11,12 +11,12 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import { buildCommitmentCreate, COMMITMENT_RECURRENCES, describeRecurrence, type CommitmentRecurrence } from '$lib/commitment';
-	import { todayIn } from '$lib/calendar/presentation';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import { buildCommitmentCreate, COMMITMENT_RECURRENCES, describeRecurrence, type CommitmentRecurrence } from '#lib/commitment.ts';
+	import { todayIn } from '#lib/calendar/presentation.ts';
 
 	let { open, wsSlug, itemSlug, itemRef = '', itemTitle = '', mobile, onclose, oncreated }: {
 		open: boolean; wsSlug: string; itemSlug: string; itemRef?: string; itemTitle?: string; mobile: boolean;

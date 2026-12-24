@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { autoSubmitCode } from '$lib/auth/autoSubmitCode';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import type { StepUpStatus, StepUpProof } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { autoSubmitCode } from '#lib/auth/autoSubmitCode.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import type { StepUpStatus, StepUpProof } from '#lib/types/index.ts';
 
 	let { factor, unavailableReason, onverified, formId, description = 'Verify your identity to increase this key’s access. Verification lasts 10 minutes in this session.', busy = $bindable(false), canVerify = $bindable(false) }: {
 		factor: StepUpStatus['factor'];

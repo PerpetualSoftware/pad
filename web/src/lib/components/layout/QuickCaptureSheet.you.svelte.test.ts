@@ -10,7 +10,7 @@ import { tick } from 'svelte';
 
 const created = vi.hoisted(() => ({ n: 0 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: { me: vi.fn(async () => ({ role: 'owner' })) },
 	collections: { list: vi.fn(async () => [{id: 'tasks', slug:'tasks', name:'Tasks', fields: '[]', settings:'{}'}]) },
@@ -24,15 +24,15 @@ vi.mock('$lib/api/client', () => ({
 	isPlanLimitError: () => false,
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditCollection: () => true, workspaces: [{id:'ws',slug:'ws',name:'First',owner_username:'u'},{id:'other',slug:'other',name:'Last',owner_username:'v'},{id:'orphan',slug:'orphan',name:'Orphan',owner_username:'',owner_id:'u-other'}], current: null },
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
 
 import QuickCaptureSheet from './QuickCaptureSheet.svelte';
 import { goto } from '$app/navigation';
-import { api } from '$lib/api/client';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { api } from '#lib/api/client.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 function title(): HTMLTextAreaElement {
 	return screen.getByRole('textbox', { name: 'New item title' }) as HTMLTextAreaElement;
@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 
 
-import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
+import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
 it('captures into the last workspace and lets a You page change it', async () => {
 	lastWorkspace.note('v', 'other');
 	render(QuickCaptureSheet, { open: true, onclose: vi.fn(), wsSlug: undefined, wsPrefix: '' }); await settle();

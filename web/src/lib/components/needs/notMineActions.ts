@@ -1,6 +1,6 @@
-import { api, isUpdateConflictError } from '$lib/api/client';
+import { api, isUpdateConflictError } from '#lib/api/client.ts';
 import { loadGiveTargets, type GiveTarget, type GiveTargets } from './NotMinePicker.svelte';
-import type { Item, ItemUpdate, NeedsRow } from '$lib/types';
+import type { Item, ItemUpdate, NeedsRow } from '#lib/types/index.ts';
 
 // "Not mine" and "Not mine, give to…" (TASK-4643), shared by /needs and Home
 // (TASK-4686). Plain functions with no state of their own: each caller keeps

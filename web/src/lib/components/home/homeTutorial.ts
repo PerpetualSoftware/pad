@@ -1,4 +1,4 @@
-import type { Workspace } from '$lib/types';
+import type { Workspace } from '#lib/types/index.ts';
 
 // TASK-4571: Home shows the old console's one-time tutorial suggestion to a
 // user who owns no workspace (a guest-only user included), and only once the

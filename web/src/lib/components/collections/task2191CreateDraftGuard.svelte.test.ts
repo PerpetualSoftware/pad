@@ -7,14 +7,14 @@ import { flushSync, mount, unmount, tick } from 'svelte';
  * templates, without asking. Every way out now goes through one rule: an
  * edited draft asks first, an untouched one closes as before.
  */
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { collections: { list: vi.fn().mockResolvedValue([]), create: vi.fn() } }
 }));
 
 const { default: CreateCollectionModal } = await import('./CreateCollectionModal.svelte');
 // The question is asked through the shared dialog (TASK-3543); the test
 // answers it through the store.
-const { confirmDialog } = await import('$lib/stores/confirmDialog.svelte');
+const { confirmDialog } = await import('#lib/stores/confirmDialog.svelte.ts');
 
 let host: HTMLElement;
 let app: Record<string, unknown> | null = null;

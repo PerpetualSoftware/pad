@@ -1,4 +1,4 @@
-import type { BulkItemFailure } from '$lib/types';
+import type { BulkItemFailure } from '#lib/types/index.ts';
 
 /**
  * Builds the "why" half of a bulk-operation toast (BUG-3102).
@@ -15,7 +15,7 @@ import type { BulkItemFailure } from '$lib/types';
  * The server already sends the finished sentence. `handlers_items_bulk.go`
  * builds a refused row as `message: planLimitMessage(&ple.Result)`, which is
  * byte-for-byte the string the single-restore 403 produces, and that string
- * lands in `failed[].error`. `$lib/api/client`'s own `planLimitMessage` follows
+ * lands in `failed[].error`. `#lib/api/client.ts`'s own `planLimitMessage` follows
  * the same rule for the 403 path and says why: the server owns the wording so
  * there is ONE source of truth for it (TASK-788).
  *

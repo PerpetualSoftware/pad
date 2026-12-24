@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
 	workspaces: { get: vi.fn(), me: vi.fn(), list: vi.fn(), create: vi.fn() },
 }));
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 const auth = vi.hoisted(() => ({
 	userId: 'user-1',

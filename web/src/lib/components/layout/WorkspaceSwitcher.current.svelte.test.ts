@@ -4,14 +4,14 @@ import { tick } from 'svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/x/a'), params: { username: 'x', workspace: 'a' } } }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: { workspaces: { tabs: { list: vi.fn(async () => ({ revision: 1, tabs: [] })) }, listDeleted: vi.fn(async () => []), restore: vi.fn() } }
 }));
-vi.mock('$lib/stores/workspace.svelte', async () => await import('./switcherCurrent.fixture.svelte'));
+vi.mock('#lib/stores/workspace.svelte.ts', async () => await import('./switcherCurrent.fixture.svelte'));
 
 import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 import { goto } from '$app/navigation';
 
 afterEach(() => { cleanup(); workspaceStore.current = null; workspaceStore.workspaces = []; });

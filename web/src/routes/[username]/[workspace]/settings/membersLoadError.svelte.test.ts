@@ -10,7 +10,7 @@ vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks
 const answers = vi.hoisted(() => ({ next: [] as Array<'fail' | 'forbidden' | 'empty' | 'one'> }));
 const collections = vi.hoisted(() => ({ failNext: false }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
@@ -32,8 +32,8 @@ vi.mock('$lib/api/client', () => ({
 	isPlanLimitError: () => false,
 	planLimitMessage: () => ''
 }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return 'u-me'; },
 		get identityEpoch() { return 0; },

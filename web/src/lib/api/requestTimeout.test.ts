@@ -109,7 +109,7 @@ describe('request() timeout (BUG-3211)', () => {
 
 	it('a hung metadata HEAD settles as transient and is evicted, so the next lookup asks again', async () => {
 		const { fetchAttachmentMetadata, clearAttachmentMetadataCache } = await import(
-			'$lib/components/editor/attachment-metadata'
+			'#lib/components/editor/attachment-metadata.ts'
 		);
 		clearAttachmentMetadataCache();
 		const { fn } = hungFetch();

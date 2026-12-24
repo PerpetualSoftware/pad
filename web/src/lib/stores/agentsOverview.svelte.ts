@@ -14,9 +14,9 @@
 // until a load that began after the write settled publishes, so the next write
 // is planned against the values the first one left. A failed write clears it.
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { authStore } from './auth.svelte';
-import type { MeAgentsResponse, RoleQueueResponse } from '$lib/types';
+import type { MeAgentsResponse, RoleQueueResponse } from '#lib/types/index.ts';
 
 export const AGENTS_QUEUE_LIMIT = 5;
 export const AGENTS_SHOW_ALL_LIMIT = 50;

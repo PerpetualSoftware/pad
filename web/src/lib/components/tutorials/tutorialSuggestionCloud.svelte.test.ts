@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
 
 const dismiss = vi.fn(async (key: string) => ({ dismissed: [key] }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		tutorials: {
 			list: vi.fn(async () => ({
@@ -17,7 +17,7 @@ vi.mock('$lib/api/client', () => ({
 		uiDismissals: { list: vi.fn(async () => ({ dismissed: [] })), dismiss }
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { cloudMode: true, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { cloudMode: true, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
 
 const TutorialSuggestion = (await import('./TutorialSuggestion.svelte')).default;
 

@@ -28,21 +28,21 @@ const scriptSrc = src.slice(src.indexOf('<script'));
 describe('Lightbox surface-machinery extraction (TASK-2473 / TASK-2488)', () => {
 	it('consumes the shared surface modules', () => {
 		expect(scriptSrc).toContain(
-			"import { createSurfaceMetadata } from '$lib/attachments/surfaceMetadata.svelte'"
+			"import { createSurfaceMetadata } from '#lib/attachments/surfaceMetadata.svelte.ts'"
 		);
 		expect(scriptSrc).toContain(
-			"import { createDeleteConfirm } from '$lib/attachments/surfaceDeleteConfirm.svelte'"
+			"import { createDeleteConfirm } from '#lib/attachments/surfaceDeleteConfirm.svelte.ts'"
 		);
 	});
 
 	it('no longer imports the machinery the modules now own', () => {
 		// The metadata fetch layer and the fence factories are the modules'
 		// dependencies now, not the surface's.
-		expect(scriptSrc).not.toContain("from '$lib/components/editor/attachment-metadata'");
-		expect(scriptSrc).not.toContain("from '$lib/attachments/viewFence'");
+		expect(scriptSrc).not.toContain("from '#lib/components/editor/attachment-metadata.ts'");
+		expect(scriptSrc).not.toContain("from '#lib/attachments/viewFence.ts'");
 		// The prompt wording is composed inside the delete-confirm module.
 		expect(scriptSrc).not.toContain(
-			"import { attachmentDeletePrompt } from '$lib/components/attachments/AttachmentDeleteConfirm.svelte'"
+			"import { attachmentDeletePrompt } from '#lib/components/attachments/AttachmentDeleteConfirm.svelte'"
 		);
 	});
 

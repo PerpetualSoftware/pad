@@ -1,10 +1,10 @@
 <script lang="ts">
-	import ChatAvatar from '$lib/components/chat/ChatAvatar.svelte';
-	import PresenceDot from '$lib/components/chat/PresenceDot.svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import type { RosterEntry } from '$lib/stores/chatInbox.svelte';
+	import ChatAvatar from '#lib/components/chat/ChatAvatar.svelte';
+	import PresenceDot from '#lib/components/chat/PresenceDot.svelte';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import type { RosterEntry } from '#lib/stores/chatInbox.svelte.ts';
 
 	let {
 		entry,

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { homeLive } from '$lib/services/homeLive';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import { api } from '$lib/api/client';
-	import Button from '$lib/components/common/Button.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import HomePaneHost from '$lib/components/home/HomePaneHost.svelte';
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
-	import NeedsRowView from '$lib/components/needs/NeedsRow.svelte';
-	import type { GiveTarget } from '$lib/components/needs/NotMinePicker.svelte';
+	import { homeLive } from '#lib/services/homeLive.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import { api } from '#lib/api/client.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import HomePaneHost from '#lib/components/home/HomePaneHost.svelte';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
+	import NeedsRowView from '#lib/components/needs/NeedsRow.svelte';
+	import type { GiveTarget } from '#lib/components/needs/NotMinePicker.svelte';
 	import {
 		createGiveTargetCache,
 		errMsg,
@@ -21,9 +21,9 @@
 		markNotMine,
 		undoNotMine as undoNotMineFlow,
 		type Gave
-	} from '$lib/components/needs/notMineActions';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { NeedsRow, NeedsSort, NeedsView } from '$lib/types';
+	} from '#lib/components/needs/notMineActions.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { NeedsRow, NeedsSort, NeedsView } from '#lib/types/index.ts';
 	import { arrange, groupFromOwn, groupPage, keyOf, replaceGroup, type NeedsGroup } from './needsGroups';
 
 	// "Needs you" (TASK-3923, IDEA-3906 unit A6): what is waiting on this person

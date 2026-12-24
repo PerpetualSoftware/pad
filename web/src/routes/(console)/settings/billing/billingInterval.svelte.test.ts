@@ -25,12 +25,12 @@ const m = vi.hoisted(() => ({
 	}
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { billing: { createCheckoutSession: m.create } },
 	withRequestDeadline: (fn: (signal: AbortSignal) => unknown) => fn(new AbortController().signal),
 	BillingCheckoutError: m.BillingCheckoutError
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get user() {
 			return { plan: m.plan };
@@ -51,7 +51,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		load: async () => {}
 	}
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: m.toast } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: m.toast } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/settings/billing'), state: {}, shallow: null } }));
 

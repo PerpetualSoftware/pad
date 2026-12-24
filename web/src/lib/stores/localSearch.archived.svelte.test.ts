@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 import { localSearch, parseSearchQuery, withoutScopeTokens } from './localSearch.svelte';
 
 // TASK-2864: `is:archived` widens a search to archived (soft-deleted) rows,

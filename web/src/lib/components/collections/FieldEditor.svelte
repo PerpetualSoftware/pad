@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import { isRelationType } from '$lib/items/relationFieldTypes';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
 	import {
 		FIELD_TYPES,
 		slugifyKey,

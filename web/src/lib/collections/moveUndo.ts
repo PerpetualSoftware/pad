@@ -1,5 +1,5 @@
-import { isMod } from '$lib/utils/keyboard';
-import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
+import { isMod } from '#lib/utils/keyboard.ts';
+import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
 
 export type FieldSnapshot = { present: false } | { present: true; value: unknown };
 

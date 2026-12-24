@@ -12,7 +12,7 @@ identityGateSuite({
 	table: {
 		asyncFunctions: {
 			load: {
-				reviewed: '720869e473e2',
+				reviewed: '222cf92db646',
 				why: 'setCurrent and both fetches issued together at entry, under the identity captured there (TASK-2229); dashLoadSeq and identityHeld before every commit on both arms, notFoundSlug included (BUG-4472); the finally clears loading on the sequence alone, deliberately (#1378)',
 			},
 		},
@@ -24,20 +24,20 @@ identityGateSuite({
 				body: /load\(wsSlug, true\)/,
 				in: 'onMount(…)',
 				why: 'the 30s poll: calls load, which captures the identity at its own entry',
-				reviewed: '22d185d046fc',
+				reviewed: 'b86f6818b5c8',
 			},
 			{
 				call: /^setTimeout\($/,
 				body: /load\(wsSlug, true\)/,
 				in: 'sseService.onItemEvent(…)',
 				why: 'the live-onboarding reload (BUG-3447): a debounce an item or collection event re-arms while the workspace needs onboarding; its body only calls load, which captures the identity at its own entry, and only for the workspace it was armed in',
-				reviewed: '9bf802550d76',
+				reviewed: 'd0aab2cf6311',
 			},
 		],
 		helpers: {
-			captureIdentity: '7f6903e09e84',
-			identityHeld: 'e4fd3989a707',
-			pollTickWanted: 'c7b2d559cec3',
+			captureIdentity: '42da83decb43',
+			identityHeld: '94361e20f138',
+			pollTickWanted: '79e9cb7d0e0c',
 		},
 		identifierCallbacks: [],
 	},

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { filterSummaryParts, filteredCountLabel, relationSummaryLabel } from './filterSummary';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 const base = {
 	filters: {},

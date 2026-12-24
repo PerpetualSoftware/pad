@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { safeText } from '$lib/fields/fieldShape';
-	import type { Item } from '$lib/types';
-	import { countedChildren, isChildDone } from '$lib/collections/childProgress';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { collectionsNotStaleFor } from '$lib/collections/categoricalFieldValue';
+	import { safeText } from '#lib/fields/fieldShape.ts';
+	import type { Item } from '#lib/types/index.ts';
+	import { countedChildren, isChildDone } from '#lib/collections/childProgress.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { collectionsNotStaleFor } from '#lib/collections/categoricalFieldValue.ts';
 	import { buildBurndown } from './childChart';
 
 	interface Props {

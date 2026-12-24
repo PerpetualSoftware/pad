@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
-import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
-import type { LightboxImage } from '$lib/attachments/events';
+import { __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
+import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
+import type { LightboxImage } from '#lib/attachments/events.ts';
 
 // TASK-2487 / TASK-2490. The UNIFIED surface host is exercised through a DIRECT
 // mount of the real `Lightbox` (the surface it hosts) so the acceptance can
@@ -34,7 +34,7 @@ import type { LightboxImage } from '$lib/attachments/events';
 //     editor/attachmentImageViewerHost.svelte.test.ts (mounts this host now).
 
 // The Lightbox reads `viewport.isMobile` at load; pin desktop.
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return false;
@@ -49,14 +49,14 @@ vi.mock('$lib/stores/breakpoint.svelte', () => ({
 // test assert exactly-one-probe and drive the archived/restore reachability.
 const metaFetch = vi.hoisted(() => vi.fn());
 const metaRevalidate = vi.hoisted(() => vi.fn());
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (...a: unknown[]) => metaFetch(...a),
 	revalidateAttachmentMetadata: (...a: unknown[]) => metaRevalidate(...a),
 	invalidateAttachmentMetadata: vi.fn(),
 }));
 
 const { notifyAttachmentSurfaceOpen, notifyAttachmentDeleted } = await import(
-	'$lib/attachments/events'
+	'#lib/attachments/events.ts'
 );
 const { default: AttachmentSurfaceHost } = await import('./AttachmentSurfaceHost.svelte');
 

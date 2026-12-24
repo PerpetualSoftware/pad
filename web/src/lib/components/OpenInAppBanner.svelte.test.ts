@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 vi.mock('$app/state', async () => await import('../../test/mocks/app-state-reactive.svelte'));
-vi.mock('$lib/openInApp', { spy: true });
+vi.mock('#lib/openInApp.ts', { spy: true });
 
 import { page } from '$app/state';
-import { androidIntentHref, openViaSchemeThenStore, schemeHref, APP_STORE_URL } from '$lib/openInApp';
+import { androidIntentHref, openViaSchemeThenStore, schemeHref, APP_STORE_URL } from '#lib/openInApp.ts';
 import OpenInAppBanner from './OpenInAppBanner.svelte';
 
 const itemRoute = '/[username]/[workspace]/[collection]/[slug]';

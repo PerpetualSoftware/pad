@@ -5,21 +5,21 @@ import { page } from '$app/state';
 import Sidebar from './Sidebar.svelte';
 
 vi.mock('$app/state', async () => import('../../../test/mocks/app-state-reactive.svelte'));
-vi.mock('$lib/stores/auth.svelte', async (original) => {
-	const { authStore } = await original<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/auth.svelte.ts', async (original) => {
+	const { authStore } = await original<typeof import('#lib/stores/auth.svelte.ts')>();
 	return { authStore: { ...authStore, authenticated: true } };
 });
-vi.mock('$lib/stores/chatSetting.svelte', () => ({ chatSetting: { enabled: true } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: true } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: { slug: 'ws', owner_username: 'u' }, canEditCollection: () => true },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [
 		{ id: '1', slug: 'tasks', name: 'Tasks' },
 		{ id: '2', slug: 'guides', name: 'Guides', traits: '{"bootstrap_include":["body"]}' },
 	] },
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { health: async () => ({ version: 'dev' }) }, isPlanLimitError: () => false, planLimitMessage: () => '',
 }));
 

@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { api } from '$lib/api/client';
-	import { isolateText } from '$lib/attachments/display';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { supportClock, supportName, supportTime, timeLeft } from '$lib/supportAccess.svelte';
-	import type { SupportAccessDuration, SupportAccessGrant, SupportAccessWorkspaceResponse } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { isolateText } from '#lib/attachments/display.ts';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { supportClock, supportName, supportTime, timeLeft } from '#lib/supportAccess.svelte.ts';
+	import type { SupportAccessDuration, SupportAccessGrant, SupportAccessWorkspaceResponse } from '#lib/types/index.ts';
 	import Button from '../common/Button.svelte';
 	import ContentError from '../common/ContentError.svelte';
 	import SegmentedControl from '../common/SegmentedControl.svelte';

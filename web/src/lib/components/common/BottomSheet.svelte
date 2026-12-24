@@ -18,10 +18,10 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { paneFocusables, nextTrapTarget } from '$lib/collections/paneFocus';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { backdropDismiss } from '$lib/utils/backdropDismiss';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
+	import { paneFocusables, nextTrapTarget } from '#lib/collections/paneFocus.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { backdropDismiss } from '#lib/utils/backdropDismiss.ts';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
 
 	interface Props {
 		open: boolean;

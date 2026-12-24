@@ -18,15 +18,15 @@
 	// used, or wrong) we clear the in-memory copy and revert to the paste
 	// prompt so the operator can grab a fresh token from the logs and recover
 	// in place (F12).
-	import PasswordRuleHint from '$lib/components/auth/PasswordRuleHint.svelte';
-	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '$lib/auth/passwordRule';
+	import PasswordRuleHint from '#lib/components/auth/PasswordRuleHint.svelte';
+	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '#lib/auth/passwordRule.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { autofocus } from '$lib/a11y/autofocus';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	// ── Token state ──────────────────────────────────────────────────────────
 	//

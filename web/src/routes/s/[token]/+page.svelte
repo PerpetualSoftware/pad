@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { coerceBaseView } from '$lib/components/share/shareView';
-	import { safeText } from '$lib/fields/fieldShape';
+	import { coerceBaseView } from '#lib/components/share/shareView.ts';
+	import { safeText } from '#lib/fields/fieldShape.ts';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { renderMarkedWithAttachments, sanitizeMarkdownHtml } from '$lib/utils/markdown';
-	import { renderAttachmentUnavailable } from '$lib/markdown/attachments';
-	import { inertInternalReferences, restrictShareMarkup } from '$lib/components/share/shareRender';
-	import { mermaidBlocks } from '$lib/components/share/shareMermaid';
-	import PublicCollectionView from '$lib/components/share/PublicCollectionView.svelte';
-	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
-	import { isBodyStale } from '$lib/items/staleBody';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { renderMarkedWithAttachments, sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
+	import { renderAttachmentUnavailable } from '#lib/markdown/attachments.ts';
+	import { inertInternalReferences, restrictShareMarkup } from '#lib/components/share/shareRender.ts';
+	import { mermaidBlocks } from '#lib/components/share/shareMermaid.ts';
+	import PublicCollectionView from '#lib/components/share/PublicCollectionView.svelte';
+	import StaleBodyNotice from '#lib/components/common/StaleBodyNotice.svelte';
+	import { isBodyStale } from '#lib/items/staleBody.ts';
 	import {
 		parsePublicCollection,
 		parsePublicItems,
@@ -20,8 +20,8 @@
 		fieldChips,
 		type PublicCollection,
 		type PublicItem
-	} from '$lib/components/share/shareView';
-	import PublicFieldChips from '$lib/components/share/PublicFieldChips.svelte';
+	} from '#lib/components/share/shareView.ts';
+	import PublicFieldChips from '#lib/components/share/PublicFieldChips.svelte';
 	import { LINK_GONE, shareLoadFailure, type ShareLoadFailure } from './shareLoadFailure';
 	import type {
 		FieldDef,
@@ -30,7 +30,7 @@
 		PublicShareView,
 		ShareAttachmentRef,
 		SharePayload
-	} from '$lib/types';
+	} from '#lib/types/index.ts';
 
 	let token = $derived(page.params.token ?? '');
 
@@ -312,7 +312,7 @@
 	// ref (the attachment anchors to this share, is a live image, and has the
 	// served variant). `sig` is the signed "exp=..&sig=.." fragment a protected
 	// link's asset URL must carry — empty/absent for plain links. Shape lives
-	// in $lib/types (ShareAttachmentRef) alongside SharePayload.
+	// in #lib/types/index.ts (ShareAttachmentRef) alongside SharePayload.
 	let attachmentRefs = $state<Record<string, ShareAttachmentRef>>({});
 
 	// Capture attachment_refs from a resolved payload. Called from both load

@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { api } from '$lib/api/client';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import type { WorkspaceMembership } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import type { WorkspaceMembership } from '#lib/types/index.ts';
 import Banner from './SupportAccessBanner.svelte';
 
 const props = { slug: 'demo', username: 'owner' };

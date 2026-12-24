@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { describeTokenScopes } from '$lib/settings/tokenScopes';
-	import type { APIToken, APITokenUpdate, StepUpStatus } from '$lib/types';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { describeTokenScopes } from '#lib/settings/tokenScopes.ts';
+	import type { APIToken, APITokenUpdate, StepUpStatus } from '#lib/types/index.ts';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 	import StepUpPrompt from './StepUpPrompt.svelte';
 
 	let { token, onclose, onupdated, mobile = false }: { token: APIToken | null; onclose: () => void; onupdated: (token: APIToken) => void; mobile?: boolean } = $props();

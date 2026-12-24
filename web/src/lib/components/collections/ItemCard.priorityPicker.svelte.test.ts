@@ -3,13 +3,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, Item } from '$lib/types';
-import { CARD_PRIORITY_KEY } from '$lib/collections/cardPriority';
+import type { Collection, Item } from '#lib/types/index.ts';
+import { CARD_PRIORITY_KEY } from '#lib/collections/cardPriority.ts';
 
 vi.mock('$app/state', () => ({ page: { params: { username: 'u', workspace: 'ws' }, url: new URL('http://x/') } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 const perm = vi.hoisted(() => ({ canEdit: true, support: false }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: {
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: {
 		canEditItem: () => perm.canEdit,
 		get currentMembership() { return perm.support ? { support_view: { expires_at: 'later' } } : null; }
 	} }));

@@ -32,7 +32,7 @@ const state = vi.hoisted(() => ({
 	hold: null as null | { release: () => void }
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		notificationSettings: {
 			get: vi.fn(async () => {

@@ -11,19 +11,19 @@ import TaskItem from '@tiptap/extension-task-item';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Markdown } from 'tiptap-markdown';
-import { SafeLink, SAFE_LINK_OPTIONS } from '$lib/components/editor/extensions/safeLink';
-import { InlineAtomNoMarks } from '$lib/components/editor/extensions/inlineAtomNoMarks';
-import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from '$lib/components/editor/extensions/padCodeBlock';
-import { PAD_TABLE_OPTIONS } from '$lib/components/editor/extensions/padTable';
-import { HtmlBlock } from '$lib/components/editor/extensions/htmlBlock';
-import { htmlProseExtensions } from '$lib/components/editor/extensions/htmlProse';
-import { BlockDragHandle } from '$lib/components/editor/block-drag-handle';
-import { AttachmentImage } from '$lib/components/editor/attachment-image';
-import { AttachmentChip } from '$lib/components/editor/attachment-chip';
-import { AttachmentUpload } from '$lib/components/editor/attachment-upload';
-import { api } from '$lib/api/client';
-import { unescapeDocLinks, markdownToWikiLinks, cleanBrokenLinks } from '$lib/utils/markdown';
-import type { Item } from '$lib/types';
+import { SafeLink, SAFE_LINK_OPTIONS } from '#lib/components/editor/extensions/safeLink.ts';
+import { InlineAtomNoMarks } from '#lib/components/editor/extensions/inlineAtomNoMarks.ts';
+import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from '#lib/components/editor/extensions/padCodeBlock.ts';
+import { PAD_TABLE_OPTIONS } from '#lib/components/editor/extensions/padTable.ts';
+import { HtmlBlock } from '#lib/components/editor/extensions/htmlBlock.ts';
+import { htmlProseExtensions } from '#lib/components/editor/extensions/htmlProse.ts';
+import { BlockDragHandle } from '#lib/components/editor/block-drag-handle.ts';
+import { AttachmentImage } from '#lib/components/editor/attachment-image.ts';
+import { AttachmentChip } from '#lib/components/editor/attachment-chip.ts';
+import { AttachmentUpload } from '#lib/components/editor/attachment-upload.ts';
+import { api } from '#lib/api/client.ts';
+import { unescapeDocLinks, markdownToWikiLinks, cleanBrokenLinks } from '#lib/utils/markdown.ts';
+import type { Item } from '#lib/types/index.ts';
 
 /**
  * One entry of the workspace link index, as markdownToWikiLinks reads an Item:

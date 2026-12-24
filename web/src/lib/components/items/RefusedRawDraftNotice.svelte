@@ -1,8 +1,8 @@
 <script lang="ts">
 	// Markdown a save could not store is offered back on the next open of the
-	// item (BUG-3230 U0; the text is kept by $lib/items/refusedRawDraft).
-	import Button from '$lib/components/common/Button.svelte';
-	import DiffView from '$lib/components/versions/DiffView.svelte';
+	// item (BUG-3230 U0; the text is kept by #lib/items/refusedRawDraft.ts).
+	import Button from '#lib/components/common/Button.svelte';
+	import DiffView from '#lib/components/versions/DiffView.svelte';
 
 	interface Props {
 		savedAt: number;

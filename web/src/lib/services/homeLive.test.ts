@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // DOC-4851 section 5: home_changed hints are coalesced before anything refetches.
 const h = vi.hoisted(() => ({ resets: [] as Array<() => void> }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { onIdentityChange: (reset: () => void) => { h.resets.push(reset); return () => {}; } }
 }));
 import { homeLive, HOME_LIVE_DEBOUNCE_MS, HOME_LIVE_MIN_INTERVAL_MS } from './homeLive';

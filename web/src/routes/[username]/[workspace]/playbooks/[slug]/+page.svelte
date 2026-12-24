@@ -1,32 +1,32 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { artifactSlugFor } from '$lib/collections/artifactSlug';
-	import { collectionStore } from '$lib/stores/collections.svelte';
+	import { artifactSlugFor } from '#lib/collections/artifactSlug.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
 	import { page } from '$app/state';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
-	import { parseFields, parseSchema, itemUrlId, formatItemRef, type Collection, type Item } from '$lib/types';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { titleEditError } from '$lib/items/titleLimit';
-	import { contentOutcomeNotice, contentWriteFor, holdsWhatWasSent, isContentNotAppliedUnconfirmed, isEditsNotStoredRefusal, pendingEditsReason, prunedEditsNotice, stillOnBase } from '$lib/items/contentWrite';
-	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import { exportAndDownloadArtifact } from '$lib/utils/artifacts';
-	import PlaybookFormFields from '$lib/components/playbooks/PlaybookFormFields.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import BuiltinUpdateNotice from '$lib/components/items/BuiltinUpdateNotice.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { parseFields, parseSchema, itemUrlId, formatItemRef, type Collection, type Item } from '#lib/types/index.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { titleEditError } from '#lib/items/titleLimit.ts';
+	import { contentOutcomeNotice, contentWriteFor, holdsWhatWasSent, isContentNotAppliedUnconfirmed, isEditsNotStoredRefusal, pendingEditsReason, prunedEditsNotice, stillOnBase } from '#lib/items/contentWrite.ts';
+	import { pendingEditsDialog } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { exportAndDownloadArtifact } from '#lib/utils/artifacts.ts';
+	import PlaybookFormFields from '#lib/components/playbooks/PlaybookFormFields.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import BuiltinUpdateNotice from '#lib/components/items/BuiltinUpdateNotice.svelte';
 	import {
 		playbookFieldsPatch,
 		storedFormMismatches,
 		type PlaybookFormSnapshot
-	} from '$lib/playbooks/editorPatch';
+	} from '#lib/playbooks/editorPatch.ts';
 	import {
 		argumentsFromJSON,
 		argumentsToJSON,
 		type PlaybookArgument
-	} from '$lib/playbooks/arguments';
+	} from '#lib/playbooks/arguments.ts';
 
 	// Hardcoded fallbacks mirror the list-page convention — used until the
 	// workspace's playbooks-collection schema lands.
@@ -90,7 +90,7 @@
 	let status = $state('draft');
 
 	// What the form held when the item loaded: save sends only the keys the
-	// user changed from it (BUG-3075, see $lib/playbooks/editorPatch).
+	// user changed from it (BUG-3075, see #lib/playbooks/editorPatch.ts).
 	let loadedForm = $state<PlaybookFormSnapshot | null>(null);
 	// TASK-2191: what the form held when it was last loaded or saved. The page
 	// is dirty when the form differs from it, which is exactly this person's

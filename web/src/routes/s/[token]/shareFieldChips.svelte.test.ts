@@ -4,11 +4,11 @@
 // not (an older server).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
-import { fieldChips } from '$lib/components/share/shareView';
-import type { FieldDef } from '$lib/types';
+import { fieldChips } from '#lib/components/share/shareView.ts';
+import type { FieldDef } from '#lib/types/index.ts';
 
 const share = vi.hoisted(() => ({ payload: null as unknown }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { share: { get: vi.fn(async () => share.payload) } },
 	withRequestDeadline: vi.fn(),
 }));

@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
 	chatOn: true,
 	opened: [] as string[]
 }));
-vi.mock('$lib/stores/chatSurface.svelte', () => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', () => ({
 	chatSurface: {
 		isOpen: false,
 		handleLinkClick: (e: MouseEvent, href: string) => {
@@ -19,7 +19,7 @@ vi.mock('$lib/stores/chatSurface.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		needs: { list: vi.fn(async () => ({ rows: [], total: 7, hidden: 0, workspaces: [] })) },
@@ -30,7 +30,7 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => ''
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() {
 			return h.ws.current;
@@ -40,17 +40,17 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		membershipKnown: true
 	}
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
 		}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({ chatStore: { unreadTotal: 4 } }));
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/chat.svelte.ts', () => ({ chatStore: { unreadTotal: 4 } }));
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	return {
 		...real,
 		authStore: new Proxy(real.authStore, {
@@ -63,7 +63,7 @@ import Sidebar from './Sidebar.svelte';
 
 
 import { page } from '$app/state';
-import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
+import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
 import { screen } from '@testing-library/svelte';
 async function settle() { for(let i=0;i<10;i++) await tick(); }
 beforeEach(() => { cleanup(); lastWorkspace.clear(); h.chatOn = true; h.auth.authenticated = true; page.url = new URL('http://localhost/'); page.params = {}; });
@@ -94,8 +94,8 @@ it('falls back to the first workspace', async () => {
 	expect(screen.getByRole('button', { name: /First/ })).toBeTruthy();
 });
 it('does not refetch the counts on a workspace page once they are loaded', async () => {
-	const { homeOverview } = await import('$lib/stores/homeOverview.svelte');
-	const { api } = await import('$lib/api/client');
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
+	const { api } = await import('#lib/api/client.ts');
 	await homeOverview.load('/', true);
 	vi.mocked(api.getMyAgenda).mockClear();
 	vi.mocked(api.needs.list).mockClear();

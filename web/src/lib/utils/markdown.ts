@@ -1,16 +1,16 @@
 import { marked, Renderer, type Tokens } from 'marked';
 import DOMPurify from 'dompurify';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 import { FOLLOWS_TITLE_PREFIX } from './followsTitle';
-import { itemUrlId } from '$lib/types';
+import { itemUrlId } from '#lib/types/index.ts';
 import {
 	type AttachmentResolver,
 	type AttachmentUrlBuilder,
 	isAttachmentHref,
 	resolveAttachmentImage,
 	resolveAttachmentLink
-} from '$lib/markdown/attachments';
-import { attachmentImageSrc, safeLinkHref } from '$lib/chat/urlPolicy';
+} from '#lib/markdown/attachments.ts';
+import { attachmentImageSrc, safeLinkHref } from '#lib/chat/urlPolicy.ts';
 
 /**
  * The wiki-link bracket grammar — the ONE copy on the JS side.

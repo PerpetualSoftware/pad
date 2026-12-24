@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import type { CollectionGrant, ItemGrant, ShareLink } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import type { CollectionGrant, ItemGrant, ShareLink } from '#lib/types/index.ts';
 
 	interface Props {
 		wsSlug: string;

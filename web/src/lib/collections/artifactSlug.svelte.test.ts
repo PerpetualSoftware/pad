@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 import { artifactCollectionSlug } from './artifactSlug';
 
 function c(slug: string, traits?: unknown): Collection {

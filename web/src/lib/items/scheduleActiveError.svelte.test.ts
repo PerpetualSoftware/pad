@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import {
 	isScheduleActiveError,
 	isOpenChildrenError,
 	confirmOpenChildrenOrThrow
 } from './openChildrenError';
-import { openChildrenDialog } from '$lib/stores/openChildrenDialog.svelte';
+import { openChildrenDialog } from '#lib/stores/openChildrenDialog.svelte.ts';
 
 const details = { schedule_id: 's1', next_at: '2099-01-01T09:00:00Z' };
 const refusal = (d: unknown = details) =>

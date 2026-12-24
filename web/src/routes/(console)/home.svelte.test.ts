@@ -1,16 +1,16 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/svelte';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 import { tick } from 'svelte';
 const h = vi.hoisted(() => ({ needs: vi.fn(), snooze: vi.fn(async () => ({})), agenda: vi.fn(), list: vi.fn(), getCommitment: vi.fn(), resolve: vi.fn(async () => ({})) }));
-vi.mock('$lib/api/client', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, getCommitment: h.getCommitment, resolveCommitment: h.resolve, workspaces: { list: h.list } } }));
-vi.mock('$app/state', async () => await import('$lib/components/layout/youNavPage.fixture.svelte'));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({ chatSetting: { enabled: false } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, getCommitment: h.getCommitment, resolveCommitment: h.resolve, workspaces: { list: h.list } } }));
+vi.mock('$app/state', async () => await import('#lib/components/layout/youNavPage.fixture.svelte.ts'));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: false } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({ pendingInvitations: { count: 1, refresh: vi.fn() } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { authenticated: true, userId: 'u', user: { name: 'Mara Lindqvist', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({ pendingInvitations: { count: 1, refresh: vi.fn() } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { authenticated: true, userId: 'u', user: { name: 'Mara Lindqvist', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
 import Home from './+page.svelte';
-import YouNav from '$lib/components/layout/YouNav.svelte';
+import YouNav from '#lib/components/layout/YouNav.svelte';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear(); });
 it('shares one overview read on desktop Home arrival with YouNav mounted (TASK-4559)', async () => {
 	vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-13T14:00:00Z'));
@@ -50,7 +50,7 @@ async function renderCompleted(entries: AgendaEntry[], events_truncated = false)
 	h.list.mockResolvedValue([]);
 	h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
 	h.agenda.mockResolvedValue({ entries, priority_list: [], window_complete: true, events_truncated });
-	const { homeOverview } = await import('$lib/stores/homeOverview.svelte');
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
 	await homeOverview.load('/', true);
 	render(Home);
 	await tick();
@@ -167,7 +167,7 @@ it('refuses Done when the outstanding occurrence is a different instant at the s
 	h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
 	h.agenda.mockResolvedValue({ entries: [{ type: 'schedule', state: 'outstanding', at: '2026-11-13T16:00:00Z', wall: '2026-11-13T16:00', occurrence_key: '2026-11-13T16:00:00Z|s1', day: '2026-11-13', item_ref: 'TASK-1', item_title: 'Pinned', collection: 'tasks', workspace: 'ws0', owner_username: 'mara', schedule_id: 's1', roles: { target: null, deadline: null } }], priority_list: [], window_complete: true });
 	h.getCommitment.mockResolvedValue({ ended_at: null, next_occurrence: { at: '2026-11-13T17:00:00Z', wall: '2026-11-13T16:00' } });
-	const { homeOverview } = await import('$lib/stores/homeOverview.svelte');
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
 	await homeOverview.load('/', true);
 	render(Home);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Done TASK-1' }));
@@ -183,7 +183,7 @@ it('hands a lapsed occurrence to the full agenda instead of resolving it (TASK-4
 	h.list.mockResolvedValue([]);
 	h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
 	h.agenda.mockResolvedValue({ entries: [{ type: 'schedule', state: 'lapsed', at: '2026-11-13T09:00:00Z', wall: '2026-11-13T09:00', day: '2026-11-13', item_ref: 'TASK-2', item_title: 'Lapsed', collection: 'tasks', workspace: 'ws0', owner_username: 'mara', schedule_id: 's2', roles: { target: null, deadline: null } }], priority_list: [], window_complete: true });
-	const { homeOverview } = await import('$lib/stores/homeOverview.svelte');
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
 	await homeOverview.load('/', true);
 	render(Home);
 	await fireEvent.click(await screen.findByRole('button', { name: /TASK-2/ }));
@@ -207,8 +207,8 @@ it('refetches the overview when the time zone changes on the same date (TASK-459
 	vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-13T14:00:00Z'));
 	h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
 	h.agenda.mockResolvedValue({ entries: [], priority_list: [], window_complete: true });
-	const { authStore } = await import('$lib/stores/auth.svelte');
-	const { homeOverview } = await import('$lib/stores/homeOverview.svelte');
+	const { authStore } = await import('#lib/stores/auth.svelte.ts');
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
 	await homeOverview.load('/', true);
 	h.agenda.mockClear();
 	await homeOverview.load('/');

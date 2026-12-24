@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import type { AudienceView } from '$lib/calendar/audience';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { AudienceView } from '#lib/calendar/audience.ts';
 	import AgendaRow from './AgendaRow.svelte';
-	import { entryKey, type AgendaAction } from '$lib/calendar/presentation';
-	import type { AgendaEntry } from '$lib/types';
+	import { entryKey, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 
 	interface Props {
 		audience?: AudienceView;

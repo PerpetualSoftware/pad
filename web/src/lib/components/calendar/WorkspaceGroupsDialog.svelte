@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 	import WorkspaceTile from './WorkspaceTile.svelte';
-	import type { Workspace, WorkspaceGroup } from '$lib/types';
+	import type { Workspace, WorkspaceGroup } from '#lib/types/index.ts';
 
 	let { groups, workspaces, mobile, initialEdit, onclose, onchanged }: {
 		groups: WorkspaceGroup[];

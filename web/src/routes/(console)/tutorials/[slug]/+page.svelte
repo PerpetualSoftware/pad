@@ -5,9 +5,9 @@
 	// catalog) links straight to that page instead.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import TutorialPlayer from '$lib/components/tutorials/TutorialPlayer.svelte';
-	import { tutorialsStore, learnUrl, formatDuration, formatTimestamp } from '$lib/tutorials/tutorials.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import TutorialPlayer from '#lib/components/tutorials/TutorialPlayer.svelte';
+	import { tutorialsStore, learnUrl, formatDuration, formatTimestamp } from '#lib/tutorials/tutorials.svelte.ts';
 
 	let loading = $state(true);
 	onMount(async () => {

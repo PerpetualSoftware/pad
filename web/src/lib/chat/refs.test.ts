@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { canonicalizeRef, extractRefs, replaceRefs, tokenizeBody } from './refs';
-import type { ChatRef } from '$lib/types';
+import type { ChatRef } from '#lib/types/index.ts';
 
 const found = (c: string) => extractRefs(c).map((r) => (r.workspace ? `${r.workspace}::${r.ref}` : r.ref));
 

@@ -16,30 +16,30 @@ handlers — onchange is never called.
 -->
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { formatItemRef, type FieldDef, type ItemIndexRow, type PaneTarget } from '$lib/types';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { rawText, readAs } from '$lib/fields/fieldShape';
-	import { narrowRelationRow, UNRESOLVED_LABEL, UNRESOLVED_TITLE } from '$lib/collections/relationGroups';
-	import { uniqueStrings } from '$lib/utils/unique';
+	import { formatItemRef, type FieldDef, type ItemIndexRow, type PaneTarget } from '#lib/types/index.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { rawText, readAs } from '#lib/fields/fieldShape.ts';
+	import { narrowRelationRow, UNRESOLVED_LABEL, UNRESOLVED_TITLE } from '#lib/collections/relationGroups.ts';
+	import { uniqueStrings } from '#lib/utils/unique.ts';
 	import {
 		isMultiRelationType,
 		isRelationType,
 		isRelationValueStoredAsText,
 		relationValuesOf,
-	} from '$lib/items/relationFieldTypes';
-	import { WriteOrder } from '$lib/items/fieldWriteOrder';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import ItemPicker from '$lib/components/items/ItemPicker.svelte';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
-	import { canonicalValueColor, formatFieldLabel as formatLabel } from '$lib/utils/fieldColors';
+	} from '#lib/items/relationFieldTypes.ts';
+	import { WriteOrder } from '#lib/items/fieldWriteOrder.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import ItemPicker from '#lib/components/items/ItemPicker.svelte';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import { canonicalValueColor, formatFieldLabel as formatLabel } from '#lib/utils/fieldColors.ts';
 
 	interface Props {
 		field: FieldDef;
@@ -259,7 +259,7 @@ handlers — onchange is never called.
 	/**
 	 * Tickets for the hold, so the SETTLEMENT of an older write cannot release a
 	 * newer one's hold. Same class the item pane orders its field writes with
-	 * (`$lib/items/fieldWriteOrder`) — one model, asked in two places, because
+	 * (`#lib/items/fieldWriteOrder.ts`) — one model, asked in two places, because
 	 * the hold and the pane's 409 retry are two halves of one question about
 	 * which whole-list write is current.
 	 *
@@ -819,7 +819,7 @@ handlers — onchange is never called.
 	let triggerEl: HTMLButtonElement | undefined = $state(undefined);
 	let dropdownEl: HTMLDivElement | undefined = $state(undefined);
 
-	/** The canonical palette lives in `$lib/utils/fieldColors`; this used to be
+	/** The canonical palette lives in `#lib/utils/fieldColors.ts`; this used to be
 	 *  a third copy of `canonicalValueColor` and is now an alias (BUG-3041). */
 	const getStatusColor = canonicalValueColor;
 

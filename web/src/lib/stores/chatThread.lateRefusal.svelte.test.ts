@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({
 	getConversation: vi.fn(),
@@ -21,7 +21,7 @@ class NotFound extends Error {
 	code = 'not_found';
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		chat: {
 			getConversation: h.getConversation,
@@ -35,7 +35,7 @@ vi.mock('$lib/api/client', () => ({
 	isReplyTargetDeletedError: (e: unknown) => (e as { code?: string })?.code === 'reply_target_deleted',
 	isReplyTargetNotFoundError: (e: unknown) => (e as { code?: string })?.code === 'reply_target_not_found'
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'u1',
 		authenticated: true,
@@ -53,8 +53,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-import Composer from '$lib/components/chat/Composer.svelte';
-import { getDraft, setDraft, savePending, listPending, purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
+import Composer from '#lib/components/chat/Composer.svelte';
+import { getDraft, setDraft, savePending, listPending, purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
 import { chatStore } from './chat.svelte';
 import { ChatThread, type SendOutcome } from './chatThread.svelte';
 

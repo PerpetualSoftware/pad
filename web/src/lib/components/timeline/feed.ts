@@ -1,4 +1,4 @@
-import type { TimelineEntry } from '$lib/types';
+import type { TimelineEntry } from '#lib/types/index.ts';
 
 /**
  * What a SECOND, host-rendered view of the item timeline needs (IDEA-2843).

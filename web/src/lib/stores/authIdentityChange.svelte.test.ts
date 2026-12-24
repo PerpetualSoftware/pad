@@ -12,7 +12,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const session = vi.hoisted(() => ({ value: null as unknown }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { auth: { session: vi.fn(async () => session.value) } },
 }));
 
@@ -114,7 +114,7 @@ describe('authStore.onIdentityChange', () => {
 		// import with no toast, no navigation and no close. `/settings/billing`
 		// polls `load()`, so a single flaky request reached it.
 		const { authStore } = await import('./auth.svelte');
-		const api = (await import('$lib/api/client')).api as unknown as {
+		const api = (await import('#lib/api/client.ts')).api as unknown as {
 			auth: { session: ReturnType<typeof vi.fn> };
 		};
 		session.value = user('u1');
@@ -133,7 +133,7 @@ describe('authStore.onIdentityChange', () => {
 		// The counterfactual: silencing the failure path must not silence the
 		// real one that comes after it.
 		const { authStore } = await import('./auth.svelte');
-		const api = (await import('$lib/api/client')).api as unknown as {
+		const api = (await import('#lib/api/client.ts')).api as unknown as {
 			auth: { session: ReturnType<typeof vi.fn> };
 		};
 		session.value = user('u1');

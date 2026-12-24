@@ -1,5 +1,5 @@
-import type { Activity } from '$lib/types';
-import { agentNameFromMetadata } from '$lib/utils/agentActor';
+import type { Activity } from '#lib/types/index.ts';
+import { agentNameFromMetadata } from '#lib/utils/agentActor.ts';
 
 /**
  * Live groups the newest-first activity list by item, reorder batch, or

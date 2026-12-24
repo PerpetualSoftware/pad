@@ -9,7 +9,7 @@
 // "reconnecting". sse.svelte.ts therefore owns the reconnect, and this module
 // is the policy it follows.
 
-import { isWorkspaceNotFoundBody } from '$lib/api/client';
+import { isWorkspaceNotFoundBody } from '#lib/api/client.ts';
 
 /** First step of the ladder, matching the CLI monitor's padddBackoffBase. */
 export const RECONNECT_BASE_MS = 5_000;

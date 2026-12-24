@@ -5,10 +5,10 @@
 // can fail the index, recover it on retry, or land the collection list late.
 //
 // Use from a vi.mock factory, which may not close over an import:
-//   vi.mock('$lib/stores/localIndex.svelte', async () => ({
+//   vi.mock('#lib/stores/localIndex.svelte.ts', async () => ({
 //     localIndex: (await import('../test/mocks/indexedPageStores.svelte')).localIndex }));
 
-import type { BootstrapState } from '$lib/stores/localIndex.svelte';
+import type { BootstrapState } from '#lib/stores/localIndex.svelte.ts';
 
 type Row = Record<string, unknown>;
 

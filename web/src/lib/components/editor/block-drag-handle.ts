@@ -17,8 +17,8 @@ import type { EditorView } from '@tiptap/pm/view';
 // TASK-2430 set for all seven global owners it taught to stand down. This
 // plugin was deferred from that task ("svelte-dnd-action + editor block-drag
 // global gestures") and is the last of them; BUG-2453 is that deferral.
-import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-import { escapeLayer } from '$lib/a11y/escapeLayer';
+import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
 // Side-effect imports to register tiptap command-type augmentations on
 // `@tiptap/core`'s `ChainedCommands` interface in this file's compilation
 // context. Required since TS 6 stopped propagating module augmentations

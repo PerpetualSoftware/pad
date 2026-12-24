@@ -68,12 +68,12 @@ const SURFACES: { name: string; source: string; uses: string[]; forbidden: strin
  * The first version of this read a single line and asked whether it contained
  * each name — which worked until a surface's import grew past the line length
  * and Prettier-style formatting split it, at which point the matched line was
- * `} from '$lib/collections/boardColumns';` and contained no names at all. The
+ * `} from '#lib/collections/boardColumns.ts';` and contained no names at all. The
  * guard went red on an unmutated tree and "killed" an unrelated mutant while it
  * was there. An instrument keyed on formatting measures the formatting.
  */
 function boardColumnsImport(source: string): string | null {
-	const m = source.match(/import\s*\{([\s\S]*?)\}\s*from\s*'\$lib\/collections\/boardColumns'/);
+	const m = source.match(/import\s*\{([\s\S]*?)\}\s*from\s*'#lib\/collections\/boardColumns\.ts'/);
 	return m ? m[1] : null;
 }
 
@@ -94,7 +94,7 @@ describe('every grouped surface imports the shared lane-key helpers', () => {
 			'\timport {',
 			'\t\tbucketByColumn,',
 			'\t\tformatLaneLabel,',
-			"\t} from '$lib/collections/boardColumns';",
+			"\t} from '#lib/collections/boardColumns.ts';",
 		].join('\n');
 		expect(boardColumnsImport(multi)).toContain('formatLaneLabel');
 		expect(boardColumnsImport('nothing here')).toBeNull();
@@ -121,7 +121,7 @@ describe('no surface keeps a private copy of a lane-key helper', () => {
 		// Strip the whole import statement, so importing a shared name never reads
 		// as redefining it — for a one-line or a wrapped import alike.
 		const body = surface.source.replace(
-			/import\s*\{[\s\S]*?\}\s*from\s*'\$lib\/collections\/boardColumns';/,
+			/import\s*\{[\s\S]*?\}\s*from\s*'#lib\/collections\/boardColumns\.ts';/,
 			'',
 		);
 
@@ -168,7 +168,7 @@ describe('BUG-3057: the collection page writes a CONVERTED lane value', () => {
 	const page = read('../../routes/[username]/[workspace]/[collection]/+page.svelte');
 
 	it('imports the converter', () => {
-		expect(page).toContain("from '$lib/collections/laneWriteValue'");
+		expect(page).toContain("from '#lib/collections/laneWriteValue.ts'");
 		expect(page).toContain('laneWriteValue');
 		expect(page).toContain('laneWriteRefusalMessage');
 	});

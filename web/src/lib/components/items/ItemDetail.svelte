@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { viaAppTitle } from '$lib/utils/viaApp';
+	import { viaAppTitle } from '#lib/utils/viaApp.ts';
 	import ItemAppActions from './ItemAppActions.svelte';
 	import ItemCommitmentPanel from './ItemCommitmentPanel.svelte';
 	import ItemCommitmentLinks from './ItemCommitmentLinks.svelte';
-	import type { ItemCommitmentSnapshot } from '$lib/commitment';
-	import { LINK_DIRECTIONS, linkDirection, linkEnds, linkSentence } from '$lib/items/linkDirections';
-	import { safeString, safeText } from '$lib/fields/fieldShape';
+	import type { ItemCommitmentSnapshot } from '#lib/commitment.ts';
+	import { LINK_DIRECTIONS, linkDirection, linkEnds, linkSentence } from '#lib/items/linkDirections.ts';
+	import { safeString, safeText } from '#lib/fields/fieldShape.ts';
 	import { page, navigating } from '$app/state';
 	import { tick, onMount, onDestroy, untrack } from 'svelte';
 	// Its own statement, so units that only use tick/untrack keep their reviewed hash.
 	import { flushSync } from 'svelte';
-	import { api, PadApiError, isUpdateConflictError, type ImportURLResponse } from '$lib/api/client';
+	import { api, PadApiError, isUpdateConflictError, type ImportURLResponse } from '#lib/api/client.ts';
 	// Its own statement, so units that only use `api` keep their reviewed hash.
-	import { isSupersededWriteError } from '$lib/api/client';
-	import { isMoveNeedsValueRefusal } from '$lib/api/client';
-	import { isContentNotAppliedUnconfirmed, isEditsNotStoredRefusal, pendingEditsReason, prunedEditsNotice, stillOnBase } from '$lib/items/contentWrite';
-	import type { PendingEditsReason } from '$lib/stores/pendingEditsDialog.svelte';
-	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
-	import { registerSignOutGuard, signOutDiscarding } from '$lib/stores/signOutGuard.svelte';
-	import ItemHistory from '$lib/components/layout/ItemHistory.svelte';
-	import { itemHistory } from '$lib/stores/itemHistory.svelte';
-	import { recentItems } from '$lib/stores/recentItems.svelte';
-	import { registerCrashDraftKeeper, keeperOwnsDraft } from '$lib/items/crashDraft';
-	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
+	import { isSupersededWriteError } from '#lib/api/client.ts';
+	import { isMoveNeedsValueRefusal } from '#lib/api/client.ts';
+	import { isContentNotAppliedUnconfirmed, isEditsNotStoredRefusal, pendingEditsReason, prunedEditsNotice, stillOnBase } from '#lib/items/contentWrite.ts';
+	import type { PendingEditsReason } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import { pendingEditsDialog } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import { registerSignOutGuard, signOutDiscarding } from '#lib/stores/signOutGuard.svelte.ts';
+	import ItemHistory from '#lib/components/layout/ItemHistory.svelte';
+	import { itemHistory } from '#lib/stores/itemHistory.svelte.ts';
+	import { recentItems } from '#lib/stores/recentItems.svelte.ts';
+	import { registerCrashDraftKeeper, keeperOwnsDraft } from '#lib/items/crashDraft.ts';
+	import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
 	import {
 		keepOneShotDraft,
 		readRefusedRawDraft,
@@ -31,129 +31,129 @@
 		resolveKeptDraft,
 		type RefusedRawDraft,
 		type RefusedRawDraftSlot,
-	} from '$lib/items/refusedRawDraft';
-	import { nextClientWrite } from '$lib/items/clientWrite';
-	import { SaveTracker, type SaveToken } from '$lib/items/saveTracker.svelte';
-	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '$lib/items/openChildrenError';
-	import { WriteOrder, fieldWriteTarget, rederiveListWrite, submitOrderedOCC } from '$lib/items/fieldWriteOrder';
-	import { isMultiRelationType } from '$lib/items/relationFieldTypes';
-	import { isOlderSnapshot } from '$lib/items/itemSnapshotOrder';
-	import { occTokenFor, type OCCToken } from '$lib/items/occToken';
+	} from '#lib/items/refusedRawDraft.ts';
+	import { nextClientWrite } from '#lib/items/clientWrite.ts';
+	import { SaveTracker, type SaveToken } from '#lib/items/saveTracker.svelte.ts';
+	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';
+	import { WriteOrder, fieldWriteTarget, rederiveListWrite, submitOrderedOCC } from '#lib/items/fieldWriteOrder.ts';
+	import { isMultiRelationType } from '#lib/items/relationFieldTypes.ts';
+	import { isOlderSnapshot } from '#lib/items/itemSnapshotOrder.ts';
+	import { occTokenFor, type OCCToken } from '#lib/items/occToken.ts';
 	import { marked } from 'marked';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { pushEscapeHandler, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { chatSurface, navigated, STRIP_NEW_KEY } from '$lib/stores/chatSurface.svelte';
-	import { currentHref, currentSearch } from '$lib/utils/pageLocation';
-	import { createBurstDirty } from '$lib/items/editorBurstDirty';
-	import { createChangeContext } from '$lib/timeline/changeContext';
-	import { createRenameHealGate, resolveSyncRenameTarget, type RenameHealStrand } from '$lib/collections/renameNav';
-	import { shouldAdoptCollection } from '$lib/items/adoptCollection';
-	import { syncService } from '$lib/services/sync.svelte';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { onConnectivityRecovered } from '$lib/services/connectivity.svelte';
-	import { visibility } from '$lib/services/visibility.svelte';
-	import Editor from '$lib/components/editor/Editor.svelte';
-	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { pushEscapeHandler, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { chatSurface, navigated, STRIP_NEW_KEY } from '#lib/stores/chatSurface.svelte.ts';
+	import { currentHref, currentSearch } from '#lib/utils/pageLocation.ts';
+	import { createBurstDirty } from '#lib/items/editorBurstDirty.ts';
+	import { createChangeContext } from '#lib/timeline/changeContext.ts';
+	import { createRenameHealGate, resolveSyncRenameTarget, type RenameHealStrand } from '#lib/collections/renameNav.ts';
+	import { shouldAdoptCollection } from '#lib/items/adoptCollection.ts';
+	import { syncService } from '#lib/services/sync.svelte.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
+	import { visibility } from '#lib/services/visibility.svelte.ts';
+	import Editor from '#lib/components/editor/Editor.svelte';
+	import StaleBodyNotice from '#lib/components/common/StaleBodyNotice.svelte';
 	import RefusedRawDraftNotice from './RefusedRawDraftNotice.svelte';
 	import RestoredDraftResult from './RestoredDraftResult.svelte';
-	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere, restoreReadsLive, restoreOutcome } from '$lib/items/draftPatch';
-	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '$lib/items/confirmedBase';
-	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
-	import EditorBubbleMenu from '$lib/components/editor/EditorBubbleMenu.svelte';
-	import EditorLinkPopover from '$lib/components/editor/EditorLinkPopover.svelte';
-	import RawMarkdownEditor from '$lib/components/editor/RawMarkdownEditor.svelte';
-	import { createRawBase, isOwnBody, rawCrashDraftBase } from '$lib/items/rawBase';
-	import { openTabForms } from '$lib/items/rawCanonical';
+	import { restoreEdits, draftAppliesAsPatch, restoreMayReplaceElsewhere, restoreReadsLive, restoreOutcome } from '#lib/items/draftPatch.ts';
+	import { createConfirmedBaseTracker, providerConfirmed, registerRefreshBeforeLocalChange, restoreWaitsForEditor, RESTORE_WAITS_FOR_EDITOR } from '#lib/items/confirmedBase.ts';
+	import { isBodyStale, isSetAside } from '#lib/items/staleBody.ts';
+	import EditorBubbleMenu from '#lib/components/editor/EditorBubbleMenu.svelte';
+	import EditorLinkPopover from '#lib/components/editor/EditorLinkPopover.svelte';
+	import RawMarkdownEditor from '#lib/components/editor/RawMarkdownEditor.svelte';
+	import { createRawBase, isOwnBody, rawCrashDraftBase } from '#lib/items/rawBase.ts';
+	import { openTabForms } from '#lib/items/rawCanonical.ts';
 	import type { Editor as EditorType } from '@tiptap/core';
 	import * as Y from 'yjs';
-	import { CollabProvider, type CollabConnectionState } from '$lib/collab/wsProvider.svelte';
-	import { userColor } from '$lib/collab/cursorColor';
-	import { createCollabFlusher, type CollabFlushContext } from '$lib/collab/collabFlush.svelte';
-	import { createWatermarkStamper } from '$lib/collab/watermarkStamper';
-	import { createContentSaver } from '$lib/items/contentSaver.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import FieldEditor from '$lib/components/fields/FieldEditor.svelte';
-	import TagInput from '$lib/components/fields/TagInput.svelte';
-	import ItemTimeline from '$lib/components/timeline/ItemTimeline.svelte';
-	import HistoryView from '$lib/components/timeline/HistoryView.svelte';
-	import { groupHistory, itemNoun } from '$lib/components/timeline/historyEvents';
+	import { CollabProvider, type CollabConnectionState } from '#lib/collab/wsProvider.svelte.ts';
+	import { userColor } from '#lib/collab/cursorColor.ts';
+	import { createCollabFlusher, type CollabFlushContext } from '#lib/collab/collabFlush.svelte.ts';
+	import { createWatermarkStamper } from '#lib/collab/watermarkStamper.ts';
+	import { createContentSaver } from '#lib/items/contentSaver.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import FieldEditor from '#lib/components/fields/FieldEditor.svelte';
+	import TagInput from '#lib/components/fields/TagInput.svelte';
+	import ItemTimeline from '#lib/components/timeline/ItemTimeline.svelte';
+	import HistoryView from '#lib/components/timeline/HistoryView.svelte';
+	import { groupHistory, itemNoun } from '#lib/components/timeline/historyEvents.ts';
 	import {
 		COMMENT_KINDS,
 		HISTORY_KINDS,
 		type TimelineFeed
-	} from '$lib/components/timeline/feed';
-	import ChildItems from '$lib/components/ChildItems.svelte';
-	import BacklinksPanel from '$lib/components/BacklinksPanel.svelte';
-	import RelationBacklinksPanel from '$lib/components/RelationBacklinksPanel.svelte';
+	} from '#lib/components/timeline/feed.ts';
+	import ChildItems from '#lib/components/ChildItems.svelte';
+	import BacklinksPanel from '#lib/components/BacklinksPanel.svelte';
+	import RelationBacklinksPanel from '#lib/components/RelationBacklinksPanel.svelte';
 	import { goto } from '$app/navigation';
 	import { beforeNavigate } from '$app/navigation';
-	import { relativeTime, wikiLinksToMarkdown, markdownToWikiLinks, cleanBrokenLinks, unescapeDocLinks } from '$lib/utils/markdown';
-	import { toEditorMarkdown } from '$lib/utils/markdown';
-	import { planPatch, patchTransaction } from '$lib/collab/patchApply';
-	import { canonicalEditorMarkdown } from '$lib/collab/canonicalMarkdown';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { commentTargetFromUrl } from '$lib/items/commentTarget';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
+	import { relativeTime, wikiLinksToMarkdown, markdownToWikiLinks, cleanBrokenLinks, unescapeDocLinks } from '#lib/utils/markdown.ts';
+	import { toEditorMarkdown } from '#lib/utils/markdown.ts';
+	import { planPatch, patchTransaction } from '#lib/collab/patchApply.ts';
+	import { canonicalEditorMarkdown } from '#lib/collab/canonicalMarkdown.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { commentTargetFromUrl } from '#lib/items/commentTarget.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
 	import SaveSyncStatus from './SaveSyncStatus.svelte';
-	import { titleEditError, titleLengthState } from '$lib/items/titleLimit';
-	import { editorStore } from '$lib/stores/editor.svelte';
-	import type { Item, Collection, CollectionSettings, QuickAction, ItemLink, AgentRole, PaneTarget, ResolvedItemIdentity, ItemCopyResult } from '$lib/types';
-	import type { ItemVerification } from '$lib/types';
-	import { parseFields, parseSchema, parseSettings, parseTags, formatItemRef, itemUrlId, type ItemIndexRow } from '$lib/types';
+	import { titleEditError, titleLengthState } from '#lib/items/titleLimit.ts';
+	import { editorStore } from '#lib/stores/editor.svelte.ts';
+	import type { Item, Collection, CollectionSettings, QuickAction, ItemLink, AgentRole, PaneTarget, ResolvedItemIdentity, ItemCopyResult } from '#lib/types/index.ts';
+	import type { ItemVerification } from '#lib/types/index.ts';
+	import { parseFields, parseSchema, parseSettings, parseTags, formatItemRef, itemUrlId, type ItemIndexRow } from '#lib/types/index.ts';
 	import ItemPicker from './ItemPicker.svelte';
-	import QuickActionsMenu from '$lib/components/common/QuickActionsMenu.svelte';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { touchEditSetting } from '$lib/stores/touchEditSetting.svelte';
+	import QuickActionsMenu from '#lib/components/common/QuickActionsMenu.svelte';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { touchEditSetting } from '#lib/stores/touchEditSetting.svelte.ts';
 	import { computeBodyReadMode, showBodyEditFab, planReadonlyLinkTap } from './touchEditMode';
-	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
+	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
 	// Its own statement, so units that only use the other helpers keep their reviewed hash.
 	import { editCaretPoint } from './touchEditMode';
 	import { createOneShotFlag } from './oneShotFlag.svelte';
-	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
-	import ContentError from '$lib/components/common/ContentError.svelte';
-	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
-	import ShareDialog from '$lib/components/ShareDialog.svelte';
-	import CopyItemDialog from '$lib/components/items/CopyItemDialog.svelte';
-	import { copyResultToast } from '$lib/items/copyResultToast';
-	import PushToAgentDialog from '$lib/components/items/PushToAgentDialog.svelte';
+	import ContentSkeleton from '#lib/components/common/ContentSkeleton.svelte';
+	import ContentError from '#lib/components/common/ContentError.svelte';
+	import EditCollectionModal from '#lib/components/collections/EditCollectionModal.svelte';
+	import ShareDialog from '#lib/components/ShareDialog.svelte';
+	import CopyItemDialog from '#lib/components/items/CopyItemDialog.svelte';
+	import { copyResultToast } from '#lib/items/copyResultToast.ts';
+	import PushToAgentDialog from '#lib/components/items/PushToAgentDialog.svelte';
 	import {
 		insertAttachmentIntoEditor,
 		resolveBodyInsert,
 		type BodyInsertPort,
 		type BodyInsertSubject,
-	} from '$lib/attachments/bodyInsert';
-	import ItemAttachmentStrip from '$lib/components/items/ItemAttachmentStrip.svelte';
-	import DecisionChips from '$lib/components/items/DecisionChips.svelte';
-	import AcceptanceVerdictFeed from '$lib/components/items/AcceptanceVerdictFeed.svelte';
-	import BuiltinUpdateNotice from '$lib/components/items/BuiltinUpdateNotice.svelte';
-	import AttachmentSurfaceHost from '$lib/components/attachments/AttachmentSurfaceHost.svelte';
+	} from '#lib/attachments/bodyInsert.ts';
+	import ItemAttachmentStrip from '#lib/components/items/ItemAttachmentStrip.svelte';
+	import DecisionChips from '#lib/components/items/DecisionChips.svelte';
+	import AcceptanceVerdictFeed from '#lib/components/items/AcceptanceVerdictFeed.svelte';
+	import BuiltinUpdateNotice from '#lib/components/items/BuiltinUpdateNotice.svelte';
+	import AttachmentSurfaceHost from '#lib/components/attachments/AttachmentSurfaceHost.svelte';
 	import {
 		announceAttachmentParentRestored,
 		createAttachmentHostToken,
-	} from '$lib/attachments/events';
-	import { uploadFilesToItem } from '$lib/attachments/uploadToItem';
-	import { reconcileArchivedState } from '$lib/attachments/archivedItemRegistry';
-	import { createViewerResourceGen } from '$lib/attachments/viewerResource.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { leaveQuestion, offlineRecoveryOnForceRefresh, unloadLosesEdits, type OfflineRecovery } from '$lib/collab/offlineEdits';
+	} from '#lib/attachments/events.ts';
+	import { uploadFilesToItem } from '#lib/attachments/uploadToItem.ts';
+	import { reconcileArchivedState } from '#lib/attachments/archivedItemRegistry.ts';
+	import { createViewerResourceGen } from '#lib/attachments/viewerResource.svelte.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { leaveQuestion, offlineRecoveryOnForceRefresh, unloadLosesEdits, type OfflineRecovery } from '#lib/collab/offlineEdits.ts';
 	import OfflineRecoveryNotice from './OfflineRecoveryNotice.svelte';
-	import { repairDeadItemLastRoute } from '$lib/collections/paneUrlParams';
-	import { isSamePaneTarget, breadcrumbParentTarget } from '$lib/collections/paneTarget';
-	import { readPaneState } from '$lib/collections/paneController';
+	import { repairDeadItemLastRoute } from '#lib/collections/paneUrlParams.ts';
+	import { isSamePaneTarget, breadcrumbParentTarget } from '#lib/collections/paneTarget.ts';
+	import { readPaneState } from '#lib/collections/paneController.ts';
 	import { computeMutationsEnabled } from './mutationGate';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
-	import { starredStore } from '$lib/stores/starred.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { tabUnread } from '$lib/stores/tabUnread.svelte';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { createLinksRetry, type LinksRetryTarget } from '$lib/items/linksRetry';
-	import { rawSeedDecision } from '$lib/items/rawSeed';
-	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
+	import { starredStore } from '#lib/stores/starred.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { tabUnread } from '#lib/stores/tabUnread.svelte.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { createLinksRetry, type LinksRetryTarget } from '#lib/items/linksRetry.ts';
+	import { rawSeedDecision } from '#lib/items/rawSeed.ts';
+	import { characterKey } from '#lib/a11y/characterShortcuts.svelte.ts';
 
 	type RelationshipEntry = {
 		key: string;
@@ -234,7 +234,7 @@
 		// pane in place instead of a hard navigation. Callers hand up a
 		// `PaneTarget` (ref/slug/href/collection metadata only — never a full
 		// `Item`); the collection host resolves it (`resolvePaneTarget`,
-		// `$lib/collections/paneTarget`) and drives its pane controller's
+		// `#lib/collections/paneTarget.ts`) and drives its pane controller's
 		// `navigatePaneTo`. Wired through to the editor's content-body/wiki-
 		// links via `EditorLinkPopover.handleHrefClick` (TASK-2160, Architecture
 		// B.3) — the single chokepoint editor-anchor navigation ever fires
@@ -260,7 +260,7 @@
 	// starts at depth 0 by construction, `readPaneState`'s base default),
 	// shown once a drill (`navigatePaneTo`) has pushed depth>0. Shared with
 	// the collection host's own `currentPaneState()` via the same
-	// `$lib/collections/paneController` module.
+	// `#lib/collections/paneController.ts` module.
 	let paneDepth = $derived(readPaneState(page.state).paneDepth);
 
 	// itemSlug is the identity that drives loadData + the whole collabKey
@@ -512,7 +512,7 @@
 	// slug, id, or an href built from either — even when it differs from
 	// however the pane's own `?item=` names it) is dropped here rather than
 	// round-tripping to the host only to become a no-op there. `isSamePaneTarget`
-	// is the same reusable check `resolvePaneTarget` (`$lib/collections/paneTarget`)
+	// is the same reusable check `resolvePaneTarget` (`#lib/collections/paneTarget.ts`)
 	// applies when a caller passes it a `current` item.
 	function fireOpenTarget(target: PaneTarget) {
 		if (isSamePaneTarget(target, item)) return;
@@ -710,7 +710,7 @@
 	// otherwise a same-instance route change (item A → wiki-link to B → back
 	// to A) would fire the restore against B's still-rendered content. The
 	// match accepts the slug form, the issue ref (e.g. `TASK-123`), OR the raw
-	// item UUID: `itemUrlId()` (in `$lib/types/index.ts`) prefers refs over
+	// item UUID: `itemUrlId()` (in `#lib/types/index.ts`) prefers refs over
 	// slugs when building links (so most app URLs are `/tasks/TASK-123`), but the
 	// server ALSO resolves a bare item id (internal/store/items.go) and app toast
 	// links use UUIDs — without the `item.id` arm a UUID route would never satisfy
@@ -766,7 +766,7 @@
 	// states the rule once and cannot be forgotten by a future assignment.
 	//
 	// Both the rule and the effect that applies it live in
-	// `$lib/attachments/viewerResource*` so they are unit-testable: inline here
+	// `#lib/attachments/viewerResource.ts*` so they are unit-testable: inline here
 	// they could only be exercised through the host's props, which are handed the
 	// answer and so cannot tell a correct counter from one that never moves.
 	// The self-write discipline this effect needs — never read
@@ -1020,13 +1020,13 @@
 	// number (shouldn't happen, but gates the button so we never focus on '').
 	let graphFocusRef = $derived(item ? formatItemRef(item) : null);
 	let ItemGraphComp = $state<
-		typeof import('$lib/components/graph/ItemGraph.svelte').default | null
+		typeof import('#lib/components/graph/ItemGraph.svelte').default | null
 	>(null);
 	let graphLoadError = $state(false);
 	async function ensureGraphComp() {
 		if (!ItemGraphComp) {
 			try {
-				ItemGraphComp = (await import('$lib/components/graph/ItemGraph.svelte')).default;
+				ItemGraphComp = (await import('#lib/components/graph/ItemGraph.svelte')).default;
 			} catch {
 				graphLoadError = true;
 			}
@@ -8152,7 +8152,7 @@
 							// transition under aggressive concurrent
 							// typing.
 							// What the raw-seed decision needs (BUG-3050 U1,
-							// $lib/items/rawSeed): the editor as it stands after the
+							// #lib/items/rawSeed.ts): the editor as it stands after the
 							// flush loop, and the last text the loop flushed.
 							let liveNow: string | undefined;
 							let lastFlushedOut: string | null = null;

@@ -1,4 +1,4 @@
-import { isDefaultAccountTarget } from '$lib/utils/legacyConsoleRedirect';
+import { isDefaultAccountTarget } from '#lib/utils/legacyConsoleRedirect.ts';
 
 // Redirect-target validation + query-string helpers shared between
 // /login and /register. Both pages support a `?redirect=` query param

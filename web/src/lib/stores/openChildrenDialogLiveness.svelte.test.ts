@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openChildrenDialog } from './openChildrenDialog.svelte';
-import { confirmOpenChildrenOrThrow } from '$lib/items/openChildrenError';
-import { PadApiError } from '$lib/api/client';
+import { confirmOpenChildrenOrThrow } from '#lib/items/openChildrenError.ts';
+import { PadApiError } from '#lib/api/client.ts';
 
 /**
  * BUG-3046: a queued open-children confirmation is not withdrawn when its

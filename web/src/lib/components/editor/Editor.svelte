@@ -11,20 +11,20 @@
 </script>
 
 <script lang="ts">
-	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '$lib/billing/planLimitToast';
+	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '#lib/billing/planLimitToast.ts';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import {
 		INITIAL_READONLY_TAP,
 		planReadonlyTap,
 		type ReadonlyTapState,
 		type TapPoint,
-	} from '$lib/components/items/touchEditMode';
+	} from '#lib/components/items/touchEditMode.ts';
 	import { Editor } from '@tiptap/core';
 	import { Plugin } from '@tiptap/pm/state';
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 	import StarterKit from '@tiptap/starter-kit';
 	import { Collaboration } from '@tiptap/extension-collaboration';
-	import { isLocalDocChange } from '$lib/collab/localChange';
+	import { isLocalDocChange } from '#lib/collab/localChange.ts';
 	import { CollaborationCaret } from '@tiptap/extension-collaboration-caret';
 	import type { Awareness } from 'y-protocols/awareness';
 	import type * as Y from 'yjs';
@@ -565,36 +565,36 @@
 	});
 
 	import { Markdown } from 'tiptap-markdown';
-	import { unescapeDocLinks } from '$lib/utils/markdown';
-	import { formatItemRef, itemUrlId, type Item, type ItemVerification } from '$lib/types';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { notifyAttachmentUploaded, toUploadedAttachment } from '$lib/attachments/events';
+	import { unescapeDocLinks } from '#lib/utils/markdown.ts';
+	import { formatItemRef, itemUrlId, type Item, type ItemVerification } from '#lib/types/index.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { notifyAttachmentUploaded, toUploadedAttachment } from '#lib/attachments/events.ts';
 	import { BlockDragHandle } from './block-drag-handle';
 	import { HtmlBlock, captureHtmlBlockSnapshot, flipHtmlBlockToSource } from './extensions/htmlBlock';
 	import { htmlProseExtensions } from './extensions/htmlProse';
 	import { SLASH_ITEMS } from './block-types';
 	import { atCaret, type CaretRect } from './caretPopup';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
 	import { createCaretReveal, visibleBottom } from './caretReveal';
 	import { visibleArea } from './visibleArea';
 	import MobileToolbarIcon from './MobileToolbarIcon.svelte';
 	import { scrollHint, type ScrollHint } from './toolbarScrollHint';
 	import ImportFromUrlModal, { type InsertContext } from './ImportFromUrlModal.svelte';
-	import type { ImportURLResponse } from '$lib/api/client';
+	import type { ImportURLResponse } from '#lib/api/client.ts';
 	import {
 		AttachmentImage,
 		type AttachmentVariant,
 		notifyAttachmentImageCapabilitiesChanged,
 	} from './attachment-image';
 	import { AttachmentChip } from './attachment-chip';
-	import type { AttachmentHostAddress } from '$lib/attachments/hostAddress';
-	import { noteEditorFocused, type BodyInsertPort } from '$lib/attachments/bodyInsert';
+	import type { AttachmentHostAddress } from '#lib/attachments/hostAddress.ts';
+	import { noteEditorFocused, type BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
 	import { AttachmentInsertDrop } from './attachment-insert-drop';
 	import { AttachmentUpload, uploadFailedMessage } from './attachment-upload';
 

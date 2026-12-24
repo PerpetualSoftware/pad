@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
 	membersList: vi.fn()
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		needs: {
 			notMine: (ws: string, ref: string, body: unknown) => (h.calls.push('PUT not-mine'), h.notMine(ws, ref, body)),
@@ -28,7 +28,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 import { createGiveTargetCache, giveTo, markNotMine, undoNotMine, type Gave } from './notMineActions';
-import type { NeedsRow } from '$lib/types';
+import type { NeedsRow } from '#lib/types/index.ts';
 
 const marker = { seen_comment_at: '2026-10-01T10:00:00Z', seen_comment_ids: ['c1'], seen_transition_seq: 3 };
 const row = (extra: Partial<NeedsRow['item']> = {}) =>

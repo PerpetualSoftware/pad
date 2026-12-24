@@ -1,25 +1,25 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { api, PadApiError, type ClaudeSignInMode, type PendingLinkResult, type PendingLinkState } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { autoSubmitCode } from '$lib/auth/autoSubmitCode';
-	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
-	import ClaudeButton from '$lib/components/auth/ClaudeButton.svelte';
-	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
-	import AuthIntentBanner from '$lib/components/auth/AuthIntentBanner.svelte';
+	import { api, PadApiError, type ClaudeSignInMode, type PendingLinkResult, type PendingLinkState } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { autoSubmitCode } from '#lib/auth/autoSubmitCode.ts';
+	import { claudeButtonVisible } from '#lib/auth/claudeSignIn.ts';
+	import ClaudeButton from '#lib/components/auth/ClaudeButton.svelte';
+	import AuthOAuthButtons from '#lib/components/auth/AuthOAuthButtons.svelte';
+	import AuthIntentBanner from '#lib/components/auth/AuthIntentBanner.svelte';
 	import {
 		recordAuthMethod,
 		getLastAuthMethod,
 		type AuthMethod
-	} from '$lib/auth/lastMethod';
-	import { navigateToRedirectTarget, redirectQueryFragment, validateRedirect } from '$lib/auth/redirect';
-	import { readChallengeFragment } from '$lib/auth/challengeFragment';
-	import { autofocus } from '$lib/a11y/autofocus';
+	} from '#lib/auth/lastMethod.ts';
+	import { navigateToRedirectTarget, redirectQueryFragment, validateRedirect } from '#lib/auth/redirect.ts';
+	import { readChallengeFragment } from '#lib/auth/challengeFragment.ts';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	let email = $state('');
 	let password = $state('');
@@ -62,7 +62,7 @@
 	let lastMethod = $state<AuthMethod | null>(null);
 	const showClaude = $derived(claudeButtonVisible(claudeMode, page.url.searchParams));
 
-	// Validation + query-string helpers live in $lib/auth/redirect so /register
+	// Validation + query-string helpers live in #lib/auth/redirect.ts so /register
 	// can share them. `redirectTarget` is the validated target (or '/'
 	// default); `oauthRedirectAmpQuery` composes the same encoding behind a
 	// '&' separator so it can append onto banner URLs that already carry
@@ -732,7 +732,7 @@
 
 	/* OAuth provider button styles (.oauth-divider, .oauth-buttons, .oauth-btn,
 	   .oauth-github, .oauth-google, .oauth-btn.last-used, .last-used-pill)
-	   live in $lib/components/auth/AuthOAuthButtons.svelte. The styles below
+	   live in #lib/components/auth/AuthOAuthButtons.svelte. The styles below
 	   are the OAuth-error banner and the welcome "last used" banner, both
 	   page-local. */
 

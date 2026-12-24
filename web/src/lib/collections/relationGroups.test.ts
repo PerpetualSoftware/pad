@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Item, ItemIndexRow } from '$lib/types';
+import type { Item, ItemIndexRow } from '#lib/types/index.ts';
 import { UNCATEGORIZED, bucketByColumn } from './boardColumns';
 import { EXISTENCE_CLAIM } from '../../test/existenceClaim';
 import {

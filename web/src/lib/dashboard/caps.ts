@@ -1,4 +1,4 @@
-import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
+import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
 
 /**
  * Dashboard list caps (TASK-2210). On a mature workspace "Needs Attention"

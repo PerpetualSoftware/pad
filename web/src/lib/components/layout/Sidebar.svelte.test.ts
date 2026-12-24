@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		collections: { list: vi.fn(async () => []) },
@@ -13,7 +13,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 import Sidebar from './Sidebar.svelte';
-import { GITHUB_REPO_URL } from '$lib/brand/links';
+import { GITHUB_REPO_URL } from '#lib/brand/links.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 

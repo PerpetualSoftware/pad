@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 // navigation from one /join link to another does.
 vi.mock('$app/state', async () => ({ page: (await import('../../../test/mocks/reactivePage.svelte')).page }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto, replaceState: vi.fn() }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		auth: {
 			session: mocks.session,
@@ -39,7 +39,7 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		cloudMode: false,
 		ensureLoaded: vi.fn(async () => {}),
@@ -48,14 +48,14 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 // The "+" badge must not keep counting an invitation this page accepted or
 // declined: both force a refetch, which also orders out any older one.
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({
 	pendingInvitations: { refresh: mocks.refreshInvitations },
 }));
-vi.mock('$lib/invitations/proof', () => ({
+vi.mock('#lib/invitations/proof.ts', () => ({
 	captureInvitationProof: () => '',
 	clearInvitationProof: mocks.clearProof,
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { loadAll: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { loadAll: vi.fn(async () => {}) } }));
 
 import { page } from '$app/state';
 import JoinPage from './+page.svelte';

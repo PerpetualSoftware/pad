@@ -4,9 +4,9 @@
 	// OpenChildrenDialog and PendingEditsDialog. It replaces native confirm():
 	// the native dialog blocks the page, cannot be styled, and is a different
 	// pattern from every other confirmation in the app.
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 	import { tick } from 'svelte';
 
 	let active = $derived(confirmDialog.active);

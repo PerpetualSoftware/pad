@@ -46,7 +46,6 @@ function canResolve(id: string): boolean {
 }
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
-const $lib = fileURLToPath(new URL('./src/lib', import.meta.url));
 const appEnvironmentMock = fileURLToPath(new URL('./src/test/mocks/app-environment.ts', import.meta.url));
 const appStateMock = fileURLToPath(new URL('./src/test/mocks/app-state.ts', import.meta.url));
 const appNavigationMock = fileURLToPath(new URL('./src/test/mocks/app-navigation.ts', import.meta.url));
@@ -101,7 +100,6 @@ if (unsatisfiedProjects.length > 0) {
 // svelte glob is.
 
 const nodeProject = {
-	resolve: { alias: { $lib } },
 	test: {
 		name: 'node',
 		environment: 'node',
@@ -113,7 +111,6 @@ const nodeProject = {
 };
 
 const idbProject = {
-	resolve: { alias: { $lib } },
 	server: nodeModulesRealPath
 		? { fs: { allow: [projectRoot, nodeModulesRealPath] } }
 		: undefined,
@@ -146,7 +143,6 @@ export default defineConfig(async () => {
 			plugins: [svelte({ configFile: false, dynamicCompileOptions }), svelteTesting()],
 			resolve: {
 				alias: {
-					$lib,
 					// No SvelteKit plugin in this project, so provide `$app/env`
 					// and `$app/state` — without a provider these don't just come back
 					// undefined, they fail to RESOLVE, which is a load-time error for

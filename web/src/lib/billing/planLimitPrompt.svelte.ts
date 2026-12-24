@@ -4,8 +4,8 @@
 // item) mounts an inline host for its scope; every other refusal shows in
 // the global host.
 import { page } from '$app/state';
-import type { PadApiError } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
+import type { PadApiError } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 import { planLimitPromptModel, type PlanLimitDetails, type PlanLimitPromptModel } from './planLimitPrompt';
 
 export interface PlanLimitPromptState extends PlanLimitPromptModel {

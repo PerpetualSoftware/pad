@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { PdfLink, PdfNav } from '$lib/attachments/pdfLinks';
+	import type { PdfLink, PdfNav } from '#lib/attachments/pdfLinks.ts';
 
 	let { links, onpage, onnav }: {
 		links: PdfLink[];

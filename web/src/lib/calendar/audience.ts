@@ -1,4 +1,4 @@
-import type { AgendaEntry, AgendaWorkEntry } from '$lib/types';
+import type { AgendaEntry, AgendaWorkEntry } from '#lib/types/index.ts';
 import { attentionEntries } from './presentation';
 
 export type EntryClass = 'mine' | 'agents';

@@ -1,26 +1,26 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ownValue } from '$lib/utils/ownValue';
+	import { ownValue } from '#lib/utils/ownValue.ts';
 	import { page } from '$app/state';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import PlaybookInvokeChips from '$lib/components/playbooks/PlaybookInvokeChips.svelte';
-	import AgentTermsLegend from '$lib/components/agent/AgentTermsLegend.svelte';
-	import { termTitle } from '$lib/agent/agentTerms';
-	import ContentError from '$lib/components/common/ContentError.svelte';
-	import { loadFailure } from '$lib/api/loadFailure';
-	import { statusColor } from '$lib/utils/fieldColors';
-	import { itemUrlId, type LibraryCategory, type LibraryConvention, type PlaybookCategory, type LibraryPlaybook, type Item } from '$lib/types';
-	import { canCreateIn } from '$lib/collections/canCreateIn';
-	import { artifactSlugFor } from '$lib/collections/artifactSlug';
-	import type { BuiltinListEntry } from '$lib/types';
-	import { builtinOfferLabel, builtinActive } from '$lib/library/builtinOffers';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import PlaybookInvokeChips from '#lib/components/playbooks/PlaybookInvokeChips.svelte';
+	import AgentTermsLegend from '#lib/components/agent/AgentTermsLegend.svelte';
+	import { termTitle } from '#lib/agent/agentTerms.ts';
+	import ContentError from '#lib/components/common/ContentError.svelte';
+	import { loadFailure } from '#lib/api/loadFailure.ts';
+	import { statusColor } from '#lib/utils/fieldColors.ts';
+	import { itemUrlId, type LibraryCategory, type LibraryConvention, type PlaybookCategory, type LibraryPlaybook, type Item } from '#lib/types/index.ts';
+	import { canCreateIn } from '#lib/collections/canCreateIn.ts';
+	import { artifactSlugFor } from '#lib/collections/artifactSlug.ts';
+	import type { BuiltinListEntry } from '#lib/types/index.ts';
+	import { builtinOfferLabel, builtinActive } from '#lib/library/builtinOffers.ts';
 
 	/**
 	 * IDENTITY FENCE — surface 3 of 7 (BUG-3084). Every async commit point on

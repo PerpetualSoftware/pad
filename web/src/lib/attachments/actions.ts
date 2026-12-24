@@ -44,14 +44,14 @@
  * Storage do, fenced on the user identity the DELETE was sent under.
  */
 
-import { api } from '$lib/api/client';
-import { announceAttachmentDeleted } from '$lib/attachments/events';
-import { offerAttachmentUndo } from '$lib/attachments/undo';
-import { authStore } from '$lib/stores/auth.svelte';
-import { canBrowserPreview } from '$lib/attachments/display';
-import { copyToClipboard } from '$lib/utils/clipboard';
+import { api } from '#lib/api/client.ts';
+import { announceAttachmentDeleted } from '#lib/attachments/events.ts';
+import { offerAttachmentUndo } from '#lib/attachments/undo.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { canBrowserPreview } from '#lib/attachments/display.ts';
+import { copyToClipboard } from '#lib/utils/clipboard.ts';
 import type { BodyInsertPort } from './bodyInsert';
-import type { ActionIconId } from '$lib/attachments/icons/index';
+import type { ActionIconId } from '#lib/attachments/icons/index.ts';
 
 export type AttachmentActionId = 'open' | 'download' | 'copy-link' | 'insert-into-body' | 'delete';
 

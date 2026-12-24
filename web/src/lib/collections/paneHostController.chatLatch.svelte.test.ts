@@ -4,12 +4,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: false } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { userId: 'u1' } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: false } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { userId: 'u1' } }));
 
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { chatSurface, __resetChatSurfaceForTests } from '$lib/stores/chatSurface.svelte';
+import { chatSurface, __resetChatSurfaceForTests } from '#lib/stores/chatSurface.svelte.ts';
 import { createPaneController } from './paneHostController';
 
 const asShallow = (path: string) =>

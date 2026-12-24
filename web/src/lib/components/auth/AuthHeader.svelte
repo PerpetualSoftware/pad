@@ -18,8 +18,8 @@
 	// Both variants carry the light/dark toggle, which writes the preference
 	// the app reads, so the choice survives signing in (TASK-3509).
 
-	import { DOCS_URL, GITHUB_REPO_URL } from '$lib/brand/links';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { DOCS_URL, GITHUB_REPO_URL } from '#lib/brand/links.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import AuthBrand from './AuthBrand.svelte';
 	import AuthThemeToggle from './AuthThemeToggle.svelte';
 
@@ -34,7 +34,7 @@
 	// points at absolute marketing URLs explicitly — auth pages are pre-login,
 	// the user has no workspace context, and these are "go back to the
 	// marketing site" links rather than in-app nav. The Docs and GitHub
-	// addresses come from $lib/brand/links (single source, guarded by
+	// addresses come from #lib/brand/links.ts (single source, guarded by
 	// Sidebar.svelte.test.ts); Blog has no constant yet.
 	// Blog is marketing and is hidden in the mobile apps (PLAN-3291 DR-1,
 	// TASK-3299); Docs and GitHub stay.

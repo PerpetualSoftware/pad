@@ -9,7 +9,7 @@ const calls = vi.hoisted(() => ({ verify: [] as string[], claim: [] as string[],
 const signedIn = vi.hoisted(() => ({ user: null as null | { email: string } }));
 const next = vi.hoisted(() => ({ verify: null as unknown, claim: null as unknown }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		details?: Record<string, unknown>;
@@ -40,7 +40,7 @@ vi.mock('$lib/api/client', () => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		cloudMode: true,
 		get user() {
@@ -61,7 +61,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import { page } from '$app/state';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import VerifyPage from './+page.svelte';
 
 async function settle() {

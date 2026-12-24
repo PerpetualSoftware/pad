@@ -1,4 +1,4 @@
-import type { ItemDecision } from '$lib/types';
+import type { ItemDecision } from '#lib/types/index.ts';
 
 // Item-page chips for the `conventions` question set (TASK-3119 U1b).
 //

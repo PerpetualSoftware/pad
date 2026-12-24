@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		members: {
 			listMyInvitations: mocks.listMyInvitations,
@@ -29,20 +29,20 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { loadAll: mocks.loadAll } }));
-vi.mock('$lib/stores/tabs.svelte', () => ({ tabsStore: { open: mocks.tabsOpen } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { loadAll: mocks.loadAll } }));
+vi.mock('#lib/stores/tabs.svelte.ts', () => ({ tabsStore: { open: mocks.tabsOpen } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'u1',
 		identityFence: () => () => mocks.sameIdentity,
 		onIdentityChange: () => () => {},
 	},
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: mocks.toast } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: mocks.toast } }));
 
 // The REAL badge store: the list renders from it, so the rows and
 // the count cannot disagree, and every write goes through its one order.
-import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
+import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 import PendingInvitations from './PendingInvitations.svelte';
 
 const inv = (id: string, name: string, extra: Record<string, unknown> = {}) => ({

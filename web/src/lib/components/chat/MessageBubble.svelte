@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { longPress } from '$lib/chat/longPress';
-	import MessageMenu from '$lib/components/chat/MessageMenu.svelte';
-	import MessageBody from '$lib/components/chat/MessageBody.svelte';
-	import type { ChatMessage, ChatRef } from '$lib/types';
+	import { longPress } from '#lib/chat/longPress.ts';
+	import MessageMenu from '#lib/components/chat/MessageMenu.svelte';
+	import MessageBody from '#lib/components/chat/MessageBody.svelte';
+	import type { ChatMessage, ChatRef } from '#lib/types/index.ts';
 	import { tick } from 'svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import IconButton from '$lib/components/common/IconButton.svelte';
-	import ChatAvatar from '$lib/components/chat/ChatAvatar.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { activityAgo, activityClock } from '$lib/chat/activityTime';
-	import { receiptLabel } from '$lib/chat/receipt';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import IconButton from '#lib/components/common/IconButton.svelte';
+	import ChatAvatar from '#lib/components/chat/ChatAvatar.svelte';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { activityAgo, activityClock } from '#lib/chat/activityTime.ts';
+	import { receiptLabel } from '#lib/chat/receipt.ts';
 
 	// One confirmed row. Only a ref the server called `visible` becomes a link;
 	// `restricted` is a placeholder with no href and no title; anything else

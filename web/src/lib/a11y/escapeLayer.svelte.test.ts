@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { escapeLayer } from './escapeLayer';
 import { acquire, hasForeignEscapeOwner, __resetViewerBackdropForTests } from './viewerBackdrop';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
 
 const windowEscape = vi.fn();
 const onWindow = (e: KeyboardEvent) => windowEscape(e.defaultPrevented);

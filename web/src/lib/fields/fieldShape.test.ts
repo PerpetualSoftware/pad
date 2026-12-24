@@ -1,7 +1,7 @@
 // BUG-3052 unit 1: the read-side text conversion never throws.
 import { describe, expect, it } from 'vitest';
 import { fieldMatches, rawText, readAs, safeString, safeText } from './fieldShape';
-import { laneValue } from '$lib/collections/boardColumns';
+import { laneValue } from '#lib/collections/boardColumns.ts';
 
 // A value JSON.parse happily produces, on which String() / `${}` / new Date() throw.
 const HOSTILE = JSON.parse('{"toString":0}');
