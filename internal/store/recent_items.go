@@ -10,7 +10,7 @@ import (
 // Per-user recently viewed items (TASK-5110). Every statement here is keyed by
 // the user the caller names, and none of them decides what that user may read:
 // the server filters both what it records and what it lists by the reader's
-// current access. Titles, refs and slugs are joined at read time, never stored.
+// current access. Titles, refs, slugs and fields are joined at read time, never stored.
 
 // RecentItemsCap is how many of a user's newest views are kept. Rows the user
 // cannot see right now count toward it and age out like the others.
@@ -37,6 +37,7 @@ type RecentItem struct {
 	CollectionSlug string
 	CollectionName string
 	Icon           string
+	Fields         string // the item's fields, as stored JSON
 	ViewedAt       time.Time
 }
 
@@ -135,7 +136,7 @@ func (s *Store) recordRecentItemsOnce(userID string, views []RecentItemView, att
 // live collections and not archived. Access is the caller's to check.
 func (s *Store) ListRecentItems(ctx context.Context, userID string) ([]RecentItem, error) {
 	rows, err := s.QContext(ctx).Query(s.q(`
-		SELECT i.id, i.workspace_id, i.collection_id, COALESCE(i.item_number, 0), i.title,
+		SELECT i.id, i.workspace_id, i.collection_id, COALESCE(i.item_number, 0), i.title, i.fields,
 		       c.prefix, c.slug, c.name, c.icon, r.viewed_at
 		FROM user_recent_items r
 		JOIN items i ON i.id = r.item_id AND i.deleted_at IS NULL
@@ -151,7 +152,7 @@ func (s *Store) ListRecentItems(ctx context.Context, userID string) ([]RecentIte
 		var it RecentItem
 		var number int
 		var prefix, viewedAt string
-		if err := rows.Scan(&it.ItemID, &it.WorkspaceID, &it.CollectionID, &number, &it.Title,
+		if err := rows.Scan(&it.ItemID, &it.WorkspaceID, &it.CollectionID, &number, &it.Title, &it.Fields,
 			&prefix, &it.CollectionSlug, &it.CollectionName, &it.Icon, &viewedAt); err != nil {
 			return nil, fmt.Errorf("list recent items: scan: %w", err)
 		}

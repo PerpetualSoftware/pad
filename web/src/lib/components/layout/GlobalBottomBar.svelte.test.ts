@@ -11,7 +11,7 @@ vi.mock('#lib/stores/homeOverview.svelte.ts', () => ({ homeOverview: { needs: { 
 vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { get current() { return h.hasWorkspace ? { slug: 'ws', owner_username: 'u', name: 'WS' } : null; } } }));
 vi.mock('#lib/components/layout/WorkspaceSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
 vi.mock('#lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/'), params: {} } }));
 vi.mock('$app/navigation', () => ({ goto: h.goto, afterNavigate: vi.fn() }));
 vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { closeSearch: vi.fn(), openSearch: vi.fn(),
@@ -76,7 +76,7 @@ describe('GlobalBottomBar', () => {
 		chatStore.unreadTotal = 4;
 		render(GlobalBottomBar);
 		await tick();
-		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
+		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Recent', 'Search']);
 		expect(document.querySelector('nav.bottom-nav')!.children).toHaveLength(5);
 		expect(document.querySelector('nav.bottom-nav .unread-badge')).toBeNull();
 		expect(document.querySelector<HTMLAnchorElement>('nav.bottom-nav a')!.getAttribute('href')).toBe('/');
@@ -142,14 +142,14 @@ describe('GlobalBottomBar', () => {
 		expect(h.goto).toHaveBeenCalledWith('/');
 	});
 
-	it('Agenda waits for an open Chat to close, then goes', async () => {
+	it('Recent waits for an open Chat to close, then goes', async () => {
 		cs.open = true;
 		render(GlobalBottomBar);
 		await tick();
-		items().find((b) => label(b) === 'Agenda')!.click();
+		items().find((b) => label(b) === 'Recent')!.click();
 		expect(h.goto).not.toHaveBeenCalled();
 		parked.shift()!();
-		expect(h.goto).toHaveBeenCalledWith('/agenda');
+		expect(h.goto).toHaveBeenCalledWith('/recent');
 	});
 });
 

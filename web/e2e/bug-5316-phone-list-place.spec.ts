@@ -202,8 +202,12 @@ test("Back from the item's full page, and from another page, restores the place"
 	const near = async () => Math.abs((await place(page, row)).main - before.main);
 
 	// Another page, inside the app.
-	await page.locator('nav.bottom-nav').getByText('Agenda').tap();
+	await page.locator('nav.bottom-nav').getByRole('link', { name: 'Home' }).tap();
+	await expect(page).toHaveURL(/\/$/);
+	await page.locator('header.you-topbar').getByRole('link', { name: 'Agenda' }).tap();
 	await expect(page).toHaveURL(/agenda/);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
 	await page.goBack();
 	await expect(card(page, ROWS - 1)).toBeAttached({ timeout: 15_000 });
 	await expect.poll(near).toBeLessThanOrEqual(2);

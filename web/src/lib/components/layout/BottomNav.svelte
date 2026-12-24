@@ -3,9 +3,9 @@
 	reworked in TASK-4546).
 
 	Five slots, the same for everyone: Home · Workspace · Quick-capture
-	(center ＋) · Agenda · Search.
-	  - Home links to / and carries the Needs you count; it is active on / and
-	    /needs.
+	(center ＋) · Recent · Search.
+	  - Home links to / and carries the Needs you count; it is active on /,
+	    /needs and /agenda, which are reached from it.
 	  - Workspace opens WorkspaceSheet (current workspace + Switch, Navigate,
 	    Collections) for the current or last workspace; tapping a collection's
 	    "+" closes the sheet and opens QuickCaptureSheet targeting that
@@ -14,7 +14,8 @@
 	  - ＋ opens QuickCaptureSheet (BUG-1765) with no preselected collection so
 	    the default applies; outside a workspace it captures into the last
 	    workspace.
-	  - Agenda links to /agenda and is active only there.
+	  - Recent links to /recent, the items viewed last in every workspace, and is
+	    active only there. The tap tells that page which item was open.
 	  - Search opens the command palette.
 	The Account sheet, which holds the Chat row, opens from the avatar in the top
 	bar (AccountButton), not from this bar. phoneNav holds which docked sheet is open, so only one is.
@@ -37,6 +38,7 @@
 	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import { avatarColor, avatarInitial } from '#lib/utils/avatar.ts';
 	import { getActiveKey } from '#lib/nav/destinations.ts';
+	import { recentVisit } from '#lib/stores/recentVisit.svelte.ts';
 	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
 	import QuickCaptureSheet from '#lib/components/layout/QuickCaptureSheet.svelte';
 	import WorkspaceSheet from '#lib/components/layout/WorkspaceSheet.svelte';
@@ -55,8 +57,8 @@
 	const supportView = $derived(!!workspaceStore.currentMembership?.support_view);
 	let captureOpen = $derived(!supportView && phoneNav.sheet === 'capture');
 	let capturePreselect = $state<{ workspace: string; collection: string } | null>(null);
-	let homeActive = $derived(['/', '/needs'].includes(page.url.pathname));
-	let agendaActive = $derived(page.url.pathname === '/agenda');
+	let homeActive = $derived(['/', '/needs', '/agenda'].includes(page.url.pathname));
+	let recentActive = $derived(page.url.pathname === '/recent');
 
 	// "Workspace" owns all in-workspace navigation, Activity included, so light it
 	// whenever the active page is workspace content.
@@ -102,8 +104,9 @@
 		phoneNav.sheet = 'capture';
 	}
 
-	// Home and Agenda are links: with Chat closed the browser's own click goes there.
-	function openPage(event: MouseEvent, href: '/' | '/agenda') {
+	// Home and Recent are links: with Chat closed the browser's own click goes there.
+	function openPage(event: MouseEvent, href: '/' | '/recent') {
+		if (href === '/recent') recentVisit.tap(page.url, page.params);
 		closeAllSurfaces();
 		if (chatSurface.closeThen(() => void goto(href))) event.preventDefault();
 	}
@@ -188,14 +191,14 @@
 			</span>
 		</button>
 
-		<a class="bn-item" class:active={agendaActive} href="/agenda" aria-current={agendaActive ? 'page' : undefined} onclick={(e) => openPage(e, '/agenda')}>
+		<a class="bn-item" class:active={recentActive} href="/recent" aria-current={recentActive ? 'page' : undefined} onclick={(e) => openPage(e, '/recent')}>
 			<span class="bn-icon" aria-hidden="true">
 				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<rect x="3" y="5" width="18" height="16" rx="2" />
-					<path d="M3 10h18M8 3v4M16 3v4" />
+					<circle cx="12" cy="12" r="9" />
+					<path d="M12 7v5l3.5 2" />
 				</svg>
 			</span>
-			<span class="bn-label">Agenda</span>
+			<span class="bn-label">Recent</span>
 		</a>
 
 		<button

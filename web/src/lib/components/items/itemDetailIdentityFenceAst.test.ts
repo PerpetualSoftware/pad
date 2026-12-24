@@ -142,7 +142,8 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// TASK-4600: re-reviewed; the only change is a synchronous `addDateOpen = false` in the item-switch reset, before the first await.
 	// TASK-5099: re-reviewed; the only change is a recentItems.recordView after the myGen gate that follows the Promise.all, so a superseded load records nothing. The continuations inside loadData re-hashed with it; their bodies are unchanged.
 	// TASK-5298: re-reviewed; the only change is errorIsNotFound (a plain let), cleared with `error` before the first await and set beside it after the catch's myGen check. The continuations inside loadData re-hashed with it; their bodies are unchanged.
-	loadData: { reviewed: 'bdcbc84dbb82', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
+	// TASK-5323: re-reviewed; recordView also carries the loaded status, and the item fetch's catch drops the item from recentItems (see its row). The other continuations re-hashed with it; their bodies are unchanged.
+	loadData: { reviewed: '8b385bcd9a84', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
 	startEditTitle: { reviewed: 'fbea4f41e0eb', why: 'focuses and sizes the input it opened synchronously', may: ['el', 'titleInputEl.focus', 'titleInputEl.setSelectionRange'] },
 	// BUG-2836: saveTitle's own lines are unchanged (the diff
 	// touches only a $derived beside titleDraft and the textarea's aria
@@ -345,17 +346,17 @@ const CONTINUATIONS: SignedRow[] = [
 	{ call: /^setTimeout\($/, body: /copied = false/, why: 'copy-flag reset: switchedAway', reviewed: 'e951b9dabc48' },
 	// TASK-5298: the connection-recovery listener's answer to the follow-up series.
 	{ call: /^loadData\(\)\.then\($/, body: /route !== routeKey/, why: 'recovery load outcome: reads the route and the error to say whether to ask again; commits nothing', reviewed: '1dfd323a615f' },
-	{ call: /api\.items\.get\(wsSlug, itemSlug\)\.catch\($/, body: /./, why: 'loadData item fetch: sets a flag local to that load and re-throws', reviewed: '72421a601bf3' },
+	{ call: /api\.items\.get\(wsSlug, itemSlug\)\.catch\($/, body: /./, why: 'loadData item fetch: sets a flag local to that load and re-throws; on not_found, and only while identityHeld for the identity that asked, drops the item it asked for from recentItems, by the workspace and ref captured before the await', reviewed: '9b1bb2f20fe2' },
 	// TASK-4600: the loadData continuation rows below re-hashed only because loadData gained a synchronous addDateOpen reset.
 	// BUG-3473: the background index catch-up on an already-populated index.
-	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '19a7a9f54785' },
+	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '9c3a73683d57' },
 	// TASK-2228: loadData issues progress and links together and settles each
 	// into a plain result object; loadData's own myGen checks after each await
 	// fence the use of those results.
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '947057d60ae5' },
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: '558b71b20a97' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '947057d60ae5' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: '558b71b20a97' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '66b699ff4909' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: '103076010e68' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '66b699ff4909' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: '103076010e68' },
 	{
 		call: /^setTimeout\($/,
 		body: /staleConnecting = true/,

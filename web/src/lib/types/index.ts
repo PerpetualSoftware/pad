@@ -628,6 +628,8 @@ export interface RecentItemRow {
 	collection_slug: string;
 	collection_name: string;
 	icon: string;
+	// Absent for an item without one, and from an older server.
+	status?: string;
 	workspace: { slug: string; name: string; owner_username: string };
 	// How long ago the item was viewed. An age, not a time, so a wrong device
 	// clock does not matter.

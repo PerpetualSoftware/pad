@@ -126,6 +126,14 @@ const linkInView = (page: Page, selector: string) =>
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
+/** The agenda is two taps from inside a workspace: Home, then the tab at the top. */
+async function openAgenda(page: Page) {
+	await page.locator('nav.bottom-nav').getByRole('link', { name: 'Home' }).tap();
+	await expect(page).toHaveURL(/\/$/);
+	await page.locator('header.you-topbar').getByRole('link', { name: 'Agenda' }).tap();
+	await expect(page).toHaveURL(/\/agenda$/);
+}
+
 async function openItem(page: Page, selector: string, href: string) {
 	await page.locator(`${selector}[href="${href}"]`).first().tap();
 	await expect(page).toHaveURL(new RegExp(`${href}$`));
@@ -201,8 +209,7 @@ test.describe('Needs you', () => {
 		await scrollPage(page, 900);
 		const row = await linkInView(page, ROW);
 		await openItem(page, ROW, row.href);
-		await page.locator('nav.bottom-nav').getByText('Agenda').tap();
-		await expect(page).toHaveURL(/\/agenda$/);
+		await openAgenda(page);
 		await page.locator('header.you-topbar').getByRole('link', { name: 'Needs you' }).tap();
 		await expect(page.locator(ROW).nth(49)).toBeAttached();
 		await settle(page);
@@ -281,7 +288,7 @@ test.describe('Agenda', () => {
 		expect(await topOf(page, WORK, row.href), 'the opened row').toBe(row.top);
 	});
 
-	test('a visit through the bottom bar starts at this week, at the top', async ({ page }) => {
+	test('a visit through Home starts at this week, at the top', async ({ page }) => {
 		await open(page);
 		const now = await period(page).innerText();
 		await page.getByRole('button', { name: 'Next week' }).tap();
@@ -290,7 +297,7 @@ test.describe('Agenda', () => {
 		await scrollPage(page, 500);
 		const row = await linkInView(page, ROW);
 		await openItem(page, ROW, row.href);
-		await page.locator('nav.bottom-nav').getByText('Agenda').tap();
+		await openAgenda(page);
 		await expect(page.locator(ROW).first()).toBeVisible({ timeout: 15_000 });
 		await settle(page);
 		await expect(period(page)).toHaveText(now);
@@ -341,7 +348,7 @@ test.describe('a board', () => {
 	};
 
 	for (const [where, left] of [['with a lane in the middle', undefined], ['between two lanes', 470]] as const)
-	test(`${where}, keeps its place when Agenda is opened from an open item, and Back is pressed twice`, async ({ page }) => {
+	test(`${where}, keeps its place when Agenda is opened from an open item, and Back returns through Home and the item`, async ({ page }) => {
 		await openBoard(page, left);
 		const before = await place(page);
 		expect(before.top).toBeGreaterThan(1000);
@@ -350,18 +357,19 @@ test.describe('a board', () => {
 		await openCard(page);
 		expect(await place(page), 'under the item').toEqual(before);
 
-		await page.locator('nav.bottom-nav').getByText('Agenda').tap();
-		await expect(page).toHaveURL(/\/agenda$/);
+		await openAgenda(page);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/$/);
 		await page.goBack();
 		await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
 		await expect(page.locator('.column-cards').nth(LANE).locator('.card-wrapper')).toHaveCount(40);
 		await settle(page);
-		expect.soft(await place(page), 'under the item, after the first Back').toEqual(before);
+		expect.soft(await place(page), 'under the item, after Back to it').toEqual(before);
 
 		await page.goBack();
 		await expect(pane(page)).toHaveCount(0);
 		await settle(page);
-		expect(await place(page), 'after the second Back').toEqual(before);
+		expect(await place(page), 'after Back from the item').toEqual(before);
 	});
 
 	test('is not moved by a Back or Forward that stays on it', async ({ page }) => {
@@ -386,8 +394,7 @@ test.describe('a board', () => {
 	test('a visit through a link starts at the top', async ({ page }) => {
 		await openBoard(page);
 		const board = new URL(page.url()).pathname;
-		await page.locator('nav.bottom-nav').getByText('Agenda').tap();
-		await expect(page).toHaveURL(/\/agenda$/);
+		await openAgenda(page);
 		await page.evaluate((href) => {
 			const link = document.createElement('a');
 			link.href = href;

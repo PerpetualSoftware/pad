@@ -511,6 +511,83 @@ describe('sync (TASK-5110)', () => {
 	});
 });
 
+describe('refresh on arrival (TASK-5323)', () => {
+	it('asks inside the 30 seconds, and leaves the throttle to the other callers', async () => {
+		const { mod } = await load();
+		await mod.recentItems.refresh();
+		expect(await mod.recentItems.refresh(true)).toBe(true);
+		expect(server.list).toHaveBeenCalledTimes(2);
+		expect(await mod.recentItems.refresh()).toBe(false);
+		expect(server.list).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not take the answer to a request made before it', async () => {
+		const { mod } = await load();
+		const first = hold(server.list);
+		void mod.recentItems.refresh();
+		await tick(0);
+		server.list.mockResolvedValue({ items: [row('1', 0, { status: 'done' })] });
+		const mine = mod.recentItems.refresh(true);
+		first.resolve({ items: [row('1', 0, { status: 'open' })] });
+		await mine;
+		expect(server.list).toHaveBeenCalledTimes(2);
+		expect(mod.recentItems.items[0].status).toBe('done');
+	});
+
+	it('keeps the wait after a failure, and reads what another tab stored', async () => {
+		const { mod } = await load();
+		server.list.mockRejectedValueOnce(new Error('down'));
+		await mod.recentItems.refresh();
+		seed([entry('2', { viewed_at: 2 })]);
+		expect(await mod.recentItems.refresh(true)).toBe(false);
+		expect(server.list).toHaveBeenCalledTimes(1);
+		expect(ids(mod.recentItems.items)).toEqual(['2']);
+	});
+});
+
+describe('status (TASK-5323)', () => {
+	it('is stored with a view, read back, and taken from the server row', async () => {
+		const { mod } = await load();
+		mod.recentItems.recordView(entry('1', { status: 'open', viewed_at: 5 }));
+		expect((await load()).mod.recentItems.items[0].status).toBe('open');
+		const [merged] = mod.mergeRecentItems([], [row('1', 0, { status: 'done' })] as never, { sent: new Map(), startedAt: 1, now: 2 });
+		expect(merged.status).toBe('done');
+	});
+
+	it('is absent for older stored data, an older server and a value that is not text', async () => {
+		seed([entry('1', { viewed_at: 3 }), { ...entry('2', { viewed_at: 2 }), status: 7 }, { ...entry('3', { viewed_at: 1 }), status: '' }]);
+		const { mod } = await load();
+		expect(mod.recentItems.items).toHaveLength(3);
+		for (const e of mod.recentItems.items) expect(e).not.toHaveProperty('status');
+		const [merged] = mod.mergeRecentItems([], [row('1')] as never, { sent: new Map(), startedAt: 1, now: 2 });
+		expect(merged).not.toHaveProperty('status');
+	});
+});
+
+describe('forgetItem (TASK-5323)', () => {
+	it('drops one item by number or id, in its own workspace only', async () => {
+		const { mod } = await load();
+		const s = mod.recentItems;
+		s.recordView(entry('1', { viewed_at: 4 }));
+		s.recordView(entry('2', { viewed_at: 3 }));
+		s.recordView(entry('3', { viewed_at: 2, ref: '' }));
+		s.recordView(entry('4', { viewed_at: 1, ws: 'other', ref: 'TASK-1' }));
+		s.forgetItem('pad', 'task-1');
+		expect(ids(s.items)).toEqual(['2', '3', '4']);
+		s.forgetItem('pad', '2');
+		s.forgetItem('pad', '');
+		s.forgetItem('pad', 'TASK-99');
+		expect(ids(s.items)).toEqual(['3', '4']);
+		expect(ids(stored().items)).toEqual(['3', '4']);
+	});
+
+	it('writes nothing when there is nothing to drop', async () => {
+		const { mod } = await load();
+		mod.recentItems.forgetItem('pad', 'TASK-1');
+		expect(localStorage.getItem(KEY_A)).toBeNull();
+	});
+});
+
 describe('two tabs (TASK-5110)', () => {
 	it('a view the other tab made during a request survives the answer', async () => {
 		const held = hold(server.list);

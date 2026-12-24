@@ -8,6 +8,7 @@ func TestEnsureUniqueUsernameReserved(t *testing.T) {
 		{"settings", "settings-2"},
 		{"tutorials", "tutorials-2"},
 		{"needs", "needs-2"},
+		{"recent", "recent-2"},
 		{"mara", "mara"},
 	} {
 		t.Run(tc.base, func(t *testing.T) {

@@ -2397,6 +2397,7 @@
 		const reqCollSlug = collSlug;
 		const reqItemSlug = itemSlug;
 		const reqEmbedded = embedded;
+		const reqIdentity = authStore.identityEpoch;
 		// Set by the item GET's OWN rejection handler (below) so the catch can
 		// tell an item-not-found — the item is genuinely gone, so its dead route
 		// should be scrubbed — from a collection/index failure or any transient
@@ -2450,6 +2451,8 @@
 					// then re-throw so the load still fails as before.
 					if (err instanceof PadApiError && err.code === 'not_found') {
 						itemFetchNotFound = true;
+						// Not fenced on myGen: the answer is as true when Back was pressed first.
+						if (identityHeld(reqIdentity)) recentItems.forgetItem(reqWsSlug, reqItemSlug);
 					}
 					throw err;
 				}),
@@ -2478,6 +2481,7 @@
 			// group. After the myGen gate, so a superseded load records nothing;
 			// an identity change reloads through loadData, superseding this one. The workspace
 			// name is not in scope here; the palette reads it from its results.
+			const { status: loadedStatus } = parseFields(itemData);
 			recentItems.recordView({
 				ws: reqWsSlug,
 				owner_username: reqUsername,
@@ -2488,6 +2492,7 @@
 				collection_slug: itemData.collection_slug ?? reqCollSlug,
 				collection_name: itemData.collection_name ?? '',
 				icon: itemData.collection_icon ?? '',
+				status: typeof loadedStatus === 'string' ? loadedStatus : undefined,
 			});
 			itemHistory.viewed(historyToken, {
 				item_id: itemData.id, ws: reqWsSlug, owner_username: reqUsername
