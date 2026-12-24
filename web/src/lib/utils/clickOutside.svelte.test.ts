@@ -108,6 +108,17 @@ describe('the tap that dismisses (BUG-5312)', () => {
 		expect(lift(outside)).toBe(true);
 	});
 
+	it('a second finger that lifts first does not let the first one click', () => {
+		const { outside, onOutside, action } = setup();
+		onOutside.mockImplementation(() => action.destroy());
+		press(outside, 'touch');
+		const second = new Event('touchend', { bubbles: true, cancelable: true });
+		outside.dispatchEvent(Object.assign(second, { touches: [{}] }));
+		expect(lift(outside)).toBe(false);
+		press(outside, 'touch');
+		expect(lift(outside)).toBe(true);
+	});
+
 	it('a cancelled touch does not swallow the tap after it', () => {
 		const { outside, onOutside, action } = setup();
 		onOutside.mockImplementation(() => action.destroy());

@@ -37,8 +37,9 @@ function swallowTap() {
 		window.removeEventListener('touchend', end, true);
 		window.removeEventListener('touchcancel', off, true);
 	};
-	const end = (e: Event) => {
-		off();
+	const end = (e: TouchEvent) => {
+		// A second finger can lift first; stay until the last one has.
+		if (!e.touches?.length) off();
 		// A finger that scrolled makes no click, and its touchend cannot be cancelled.
 		if (e.cancelable) e.preventDefault();
 	};
