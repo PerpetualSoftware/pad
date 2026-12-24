@@ -134,7 +134,8 @@ test.describe('on a phone', () => {
 		const title = `Phone quick add ${Date.now()}`;
 		await dialog.getByRole('textbox', { name: 'New item title' }).fill(title);
 		await dialog.getByRole('button', { name: 'Add and open' }).tap();
-		await expect(page).toHaveURL(/\?new=1/);
+		// The item page drops ?new=1 once it has read it, so wait for the item itself.
+		await expect(page).toHaveURL(/\/tasks\/TASK-\d+(\?|$)/);
 		const item = await request.get(`/api/v1/workspaces/${slug}/items/${new URL(page.url()).pathname.split('/').pop()}`, {
 			headers: headers(fixture)
 		});
