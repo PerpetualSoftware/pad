@@ -33,6 +33,21 @@ export interface ListAnchor {
 	clientTop: number;
 }
 
+/** A position on its way from one layout to the other. */
+export interface ListHandoff {
+	anchor: ListAnchor;
+	/** The layout it is for: the list beside the open item, or on its own. */
+	split: boolean;
+	/** The pane opened or closed, rather than the width changing. */
+	navigated: boolean;
+}
+
+export interface RowWatch {
+	/** Where the row was when the list last stood still; null while it is out of sight. */
+	settled: () => ListAnchor | null;
+	stop: () => void;
+}
+
 function rows(scroller: HTMLElement): HTMLElement[] {
 	return Array.from(scroller.querySelectorAll<HTMLElement>('[data-item-key]'));
 }
@@ -75,6 +90,33 @@ export function captureListAnchor(
 		}
 	}
 	return null;
+}
+
+/**
+ * Remember where one row is. It is read a moment after the last scroll, so a
+ * scroll that a width change itself causes comes too late to replace the place
+ * the row had before.
+ */
+export function watchRowAnchor(getScroller: () => HTMLElement | null, keyOrSlug: string): RowWatch {
+	let anchor: ListAnchor | null = null;
+	let timer: ReturnType<typeof setTimeout>;
+	const settle = () => {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			const scroller = getScroller();
+			anchor = scroller && captureRowAnchor(scroller, keyOrSlug);
+		}, 150);
+	};
+	settle();
+	// Captured on the document: the table's scroller can mount later.
+	document.addEventListener('scroll', settle, { capture: true, passive: true });
+	return {
+		settled: () => anchor,
+		stop: () => {
+			clearTimeout(timer);
+			document.removeEventListener('scroll', settle, { capture: true });
+		},
+	};
 }
 
 /**

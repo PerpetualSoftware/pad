@@ -38,7 +38,7 @@
 	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { prefetchItemDetail } from '#lib/components/items/itemDetailLoader.ts';
-	import { captureListAnchor, captureRowAnchor, holdListAnchor, type ListAnchor } from '#lib/collections/listScrollHandoff.ts';
+	import { captureListAnchor, holdListAnchor, watchRowAnchor, type ListHandoff, type RowWatch } from '#lib/collections/listScrollHandoff.ts';
 	import { sseService } from '#lib/services/sse.svelte.ts';
 	import { syncService } from '#lib/services/sync.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -1172,8 +1172,8 @@
 	// on a row (`#lib/collections/listScrollHandoff.ts`). The anchor is read in a
 	// PRE effect — before the DOM switches layout, while the old container still
 	// holds the position — and applied after the switch. A width change has
-	// already reflowed the rows by then, so it uses `settledAnchor`, where the
-	// open item's row was when the list last stood still.
+	// already reflowed the rows by then, so it uses `openRow`, which knows where
+	// the open item's row was when the list last stood still.
 	let listColumnEl = $state<HTMLElement | null>(null);
 	// In table view the TABLE is the scroller, pane or no pane (BUG-3164): it
 	// fills the list's visible region and owns both axes, so its sticky header
@@ -1194,9 +1194,8 @@
 	}
 	let prevSplit: boolean | undefined = undefined;
 	let prevPaneRef: string | null = null;
-	let settledAnchor: ListAnchor | null = null;
-	// `navigated`: the pane opened or closed, rather than the width changing.
-	let pendingHandoff: { anchor: ListAnchor; split: boolean; navigated: boolean } | null = null;
+	let openRow: RowWatch | null = null;
+	let pendingHandoff: ListHandoff | null = null;
 	let releaseHandoff: (() => void) | null = null;
 	// The URL a handoff was APPLIED for; the popstate skip below needs it.
 	let handoffHref: string | null = null;
@@ -1216,7 +1215,7 @@
 			if (!from) return;
 			const navigated = !!ref !== !!wasRef;
 			// The open item's row, or on closing the row that was open.
-			const anchor = (!navigated && settledAnchor) || captureListAnchor(from, ref ?? wasRef);
+			const anchor = (!navigated && openRow?.settled()) || captureListAnchor(from, ref ?? wasRef);
 			pendingHandoff = anchor ? { anchor, split, navigated } : null;
 			// WebKit keeps an offset the column has when it stops being a scroller.
 			if (!navigated && !split && from === listColumnEl) from.scrollTop = 0;
@@ -1233,27 +1232,15 @@
 			handoffHref = releaseHandoff && h.navigated ? page.url.href : null;
 		});
 	});
-	// Keep `settledAnchor`: read a moment after the list last scrolled, so a
-	// scroll the width change itself causes comes too late to replace it.
 	$effect(() => {
 		const ref = openItemRef;
 		const split = paneSplit;
-		settledAnchor = null;
 		if (!ref || loading || viewMode === 'board') return;
-		let timer: ReturnType<typeof setTimeout>;
-		const settle = () => {
-			clearTimeout(timer);
-			timer = setTimeout(() => {
-				const scroller = listScroller(split);
-				settledAnchor = scroller && captureRowAnchor(scroller, ref);
-			}, 150);
-		};
-		settle();
-		// Captured on the document: the table's scroller can mount later.
-		document.addEventListener('scroll', settle, { capture: true, passive: true });
+		const watch = watchRowAnchor(() => listScroller(split), ref);
+		openRow = watch;
 		return () => {
-			clearTimeout(timer);
-			document.removeEventListener('scroll', settle, { capture: true });
+			watch.stop();
+			openRow = null;
 		};
 	});
 	onDestroy(() => releaseHandoff?.());

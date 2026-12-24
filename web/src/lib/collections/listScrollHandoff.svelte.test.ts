@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { anchorInView, captureListAnchor, applyListAnchor, holdListAnchor } from './listScrollHandoff';
+import { anchorInView, captureListAnchor, applyListAnchor, holdListAnchor, watchRowAnchor } from './listScrollHandoff';
 
 // jsdom has no layout, so a fake list lays its rows out from `scrollTop`:
 // the scroller's band is [bandTop, bandTop + height) in the viewport and row i
@@ -149,5 +149,38 @@ describe('holdListAnchor while the width changes', () => {
 		await frame();
 		expect(scroller.scrollTop).toBe(20);
 		expect(scroller.style.overflowAnchor).not.toBe('none');
+	});
+});
+
+describe('watchRowAnchor', () => {
+	it('keeps the place the row had when the list last stood still', () => {
+		vi.useFakeTimers();
+		const { scroller, state } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		const scrollTo = (y: number) => {
+			scroller.scrollTop = y;
+			scroller.dispatchEvent(new Event('scroll'));
+		};
+		const watch = watchRowAnchor(() => scroller, 'slug-9');
+		expect(watch.settled()).toBeNull();
+		scrollTo(600);
+		vi.advanceTimersByTime(150);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 350 });
+
+		// The rows reflow and the browser scrolls: the old place still answers.
+		state.rowHeight = 140;
+		scrollTo(700);
+		vi.advanceTimersByTime(100);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 350 });
+		vi.advanceTimersByTime(50);
+		expect(watch.settled()).toEqual({ key: 'K-9', clientTop: 610 });
+
+		scrollTo(3000);
+		vi.advanceTimersByTime(150);
+		expect(watch.settled(), 'scrolled out of sight').toBeNull();
+
+		scrollTo(700);
+		watch.stop();
+		vi.advanceTimersByTime(150);
+		expect(watch.settled(), 'stopped').toBeNull();
 	});
 });
