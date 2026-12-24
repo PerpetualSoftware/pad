@@ -355,4 +355,51 @@ describe('readableBand', () => {
 		document.body.appendChild(scroller);
 		expect(readableBand(box)).toEqual({ top: 104, bottom: 450 });
 	});
+
+	function commentBox(scrollerTop: number): HTMLElement {
+		const scroller = makeScroller({ overflowY: 'auto', clientHeight: 740, contentHeight: 1500, top: scrollerTop });
+		document.body.appendChild(scroller);
+		return scroller.appendChild(document.createElement('div'));
+	}
+
+	function addContextBar(height: number, rectTop = 0): void {
+		const bar = document.body.appendChild(document.createElement('header'));
+		bar.className = 'context-bar';
+		bar.style.position = 'fixed';
+		Object.defineProperty(bar, 'offsetHeight', { value: height });
+		bar.getBoundingClientRect = () => ({ top: rectTop, bottom: rectTop + height, height }) as DOMRect;
+	}
+
+	it('starts under the fixed phone header', () => {
+		vi.stubGlobal('innerHeight', 800);
+		vi.stubGlobal('scrollY', 0);
+		vi.stubGlobal('visualViewport', { width: 390, height: 450, offsetTop: 0, pageTop: 0, pageLeft: 0 });
+		const box = commentBox(0);
+		expect(readableBand(box)).toEqual({ top: 0, bottom: 450 });
+		addContextBar(68);
+		expect(readableBand(box)).toEqual({ top: 68, bottom: 450 });
+	});
+
+	it('starts under the header on iOS, even before the header has followed the scroll', () => {
+		vi.stubGlobal('innerHeight', 452);
+		vi.stubGlobal('scrollY', 308);
+		vi.stubGlobal('visualViewport', { width: 390, height: 364, offsetTop: 308, pageTop: 308, pageLeft: 0 });
+		const box = commentBox(-308);
+		expect(readableBand(box)).toEqual({ top: 0, bottom: 364 });
+		addContextBar(103, -308);
+		expect(readableBand(box)).toEqual({ top: 103, bottom: 364 });
+	});
+
+	it('keeps a sticky header that reaches lower than the phone header', () => {
+		vi.stubGlobal('innerHeight', 800);
+		vi.stubGlobal('visualViewport', { width: 390, height: 450, offsetTop: 0, pageTop: 0, pageLeft: 0 });
+		const box = commentBox(60);
+		const sticky = document.createElement('div');
+		sticky.style.position = 'sticky';
+		sticky.style.top = '0px';
+		sticky.getBoundingClientRect = () => ({ height: 44 }) as DOMRect;
+		box.before(sticky);
+		addContextBar(68);
+		expect(readableBand(box)).toEqual({ top: 104, bottom: 450 });
+	});
 });

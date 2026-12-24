@@ -29,6 +29,7 @@
 	import AccountButton from './AccountButton.svelte';
 	import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
 	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
+	import { fixedTop, visibleArea } from '#lib/components/editor/visibleArea.ts';
 
 	// Count in-app page changes so goBack() knows whether history.back() stays
 	// inside Pad. One that keeps the path does not count: opening an item over a
@@ -94,6 +95,36 @@
 		if (typeof document !== 'undefined') document.body.classList.remove('has-context-bar');
 	});
 
+	// With the keyboard up, iOS scrolls the window and takes a fixed `top: 0` off screen.
+	// Null leaves the stylesheet's top.
+	let keyboardTop = $state.raw<number | null>(null);
+	$effect(() => {
+		const vv = window.visualViewport;
+		if (!show || !uiStore.keyboardVisible || !vv) return;
+		let frame = 0;
+		const place = () => {
+			frame = 0;
+			const area = visibleArea();
+			// Pinch zoom shrinks the visual viewport too, and must not move the bar.
+			const zoomed = Math.abs(vv.scale - 1) > 0.01;
+			keyboardTop = area && !zoomed ? fixedTop(area.top) || null : null;
+		};
+		const schedule = () => {
+			if (!frame) frame = requestAnimationFrame(place);
+		};
+		vv.addEventListener('resize', schedule);
+		vv.addEventListener('scroll', schedule);
+		window.addEventListener('scroll', schedule);
+		place();
+		return () => {
+			vv.removeEventListener('resize', schedule);
+			vv.removeEventListener('scroll', schedule);
+			window.removeEventListener('scroll', schedule);
+			if (frame) cancelAnimationFrame(frame);
+			keyboardTop = null;
+		};
+	});
+
 	function goBack() {
 		if (paneOverlay.top) return paneOverlay.top.back();
 		// history.back() restores the list's scroll/filter state when we got
@@ -108,7 +139,7 @@
 </script>
 
 {#if show}
-	<header class="context-bar">
+	<header class="context-bar" style:top={keyboardTop === null ? undefined : `${keyboardTop}px`}>
 		{#if canGoBack}
 			<button class="cb-back" type="button" onclick={goBack} aria-label="Back">
 				<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
