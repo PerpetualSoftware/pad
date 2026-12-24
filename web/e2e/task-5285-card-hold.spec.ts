@@ -37,7 +37,7 @@ for (const view of ['list', 'board'] as const) {
 			await expect(title).toBeVisible();
 			const at = page.url();
 			const box = (await title.boundingBox())!;
-			// Near the title's end: the status chip's touch area reaches over its start.
+			// Near the title's end.
 			const [x, y] = [box.x + box.width - 4, box.y + box.height / 2];
 			const chip = (await page.locator('.item-card', { has: page.locator('.card-link', { hasText: 'Held card' }) }).locator('.status-hit button').boundingBox())!;
 
