@@ -10,6 +10,10 @@
  *
  * Instance-scoped by design: each consumer checks ITS OWN node (+ extras),
  * never a shared class — sibling menus must not cross-close each other.
+ *
+ * On touch, the tap that closes a menu does nothing else (BUG-5312): a phone's
+ * menu covers part of a page of links, and tapping beside it is how you put it
+ * away. A mouse press still goes on to what is under it, as before.
  */
 interface ClickOutsideOptions {
 	enabled?: boolean;
@@ -21,6 +25,26 @@ interface ClickOutsideOptions {
 	/** Evaluated per event — return true to skip the outside-close (e.g.
 	 *  while a drag interaction is in flight; cf. the TopBar pill drags). */
 	suppress?: () => boolean;
+}
+
+/**
+ * Drops the mouse events, focus and click the browser makes from the finger now
+ * down. It lives on the window, not in the action: closing the menu has usually
+ * destroyed the action by the time the finger lifts.
+ */
+function swallowTap() {
+	const off = () => {
+		window.removeEventListener('touchend', end, true);
+		window.removeEventListener('touchcancel', off, true);
+	};
+	const end = (e: TouchEvent) => {
+		// A second finger can lift first; stay until the last one has.
+		if (!e.touches?.length) off();
+		// A finger that scrolled makes no click, and its touchend cannot be cancelled.
+		if (e.cancelable) e.preventDefault();
+	};
+	window.addEventListener('touchend', end, { capture: true, passive: false });
+	window.addEventListener('touchcancel', off, true);
 }
 
 export function clickOutside(node: HTMLElement, options: ClickOutsideOptions) {
@@ -35,6 +59,7 @@ export function clickOutside(node: HTMLElement, options: ClickOutsideOptions) {
 		for (const el of opts.extra?.() ?? []) {
 			if (el && el.contains(target)) return;
 		}
+		if (e.pointerType === 'touch') swallowTap();
 		opts.onOutside();
 	}
 

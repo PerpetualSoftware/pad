@@ -4,10 +4,9 @@
 	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
 	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
-	import { padApp } from '#lib/stores/padApp.svelte.ts';
 </script>
 {#if uiStore.isMobile}
-	<header class="you-topbar" class:pinned={padApp.available} inert={coveredPage.active}>
+	<header class="you-topbar" inert={coveredPage.active}>
 		<a href="/" aria-label="Pad Home" class="logo"><img src="/pad-mark.svg" width="22" height="22" alt="" /></a>
 		<nav aria-label="You pages">
 			{#each [{ label: 'Home', href: '/' }, { label: 'Needs you', href: '/needs' }, { label: 'Agenda', href: '/agenda' }] as tab}
@@ -21,9 +20,8 @@
 	</header>
 {/if}
 <style>
-	.you-topbar { display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--topbar-height) + var(--safe-top)); padding: var(--safe-top) var(--space-3) 0; background: var(--bg-secondary); border-bottom: 1px solid var(--border); }
-	/* In the phone app this is the only bar, and the page runs under the clock: it stays put. */
-	.you-topbar.pinned { position: sticky; top: 0; z-index: 40; }
+	/* Stays put while the page scrolls under it (app.css sizes the body for that). */
+	.you-topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: var(--space-2); min-height: calc(var(--topbar-height) + var(--safe-top)); padding: var(--safe-top) var(--space-3) 0; background: var(--bg-secondary); border-bottom: 1px solid var(--border); }
 	.logo { display: flex; flex-shrink: 0; }
 	/* Large text: the tabs scroll. Wider than the bar, they would widen the page, which puts the bottom bar out of sight. */
 	nav { display: flex; align-self: stretch; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
