@@ -149,7 +149,7 @@ test.describe('TASK-5254: compact item page on a phone', () => {
 		await expectNoSideScroll(page, 'content-primary');
 	});
 
-	test('the breadcrumb carries the ref once, without Home; the docked pane keeps its chip', async ({ page, fixture, request }) => {
+	test('the breadcrumb carries the ref once, without Home, on the item page and over a list', async ({ page, fixture, request }) => {
 		const { collSlug, item } = await seed(request, fixture, 'balanced');
 		await page.setViewportSize({ width: 320, height: 740 });
 		await open(page, fixture, `${collSlug}/${item.slug}`);
@@ -164,9 +164,10 @@ test.describe('TASK-5254: compact item page on a phone', () => {
 
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${collSlug}?item=${item.ref}`);
 		const pane = page.locator('.item-pane');
-		await expect(pane.locator('.title-row .item-ref')).toBeVisible();
+		await expect(pane.locator('.sticky-header .current')).toHaveText(item.ref);
+		await expect(pane.locator('.title-row .item-ref')).toBeHidden();
 		await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
-		await expectNoSideScroll(page, 'docked pane');
+		await expectNoSideScroll(page, 'over a list');
 	});
 
 	test('print shows every row, the plain header and the ref while collapsed', async ({ page, fixture, request }) => {

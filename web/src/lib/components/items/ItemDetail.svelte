@@ -1159,6 +1159,12 @@
 		}, ESCAPE_PRIORITY.graphDrawer);
 	});
 
+	// On a phone the workspace header already carries Back and the item's ref, so
+	// the pane takes the full page's breadcrumb row and no buttons of its own
+	// (TASK-5313). Home, Needs you and Agenda have no Back in their header: a pane
+	// there keeps its own.
+	const phonePane = $derived(embedded && viewport.isMobile && !!page.params.workspace);
+
 	// ── Embedded pane chrome (PLAN-2105 / TASK-2113) ───────────────────
 	// The embedded pane hides the full-page breadcrumb, so ItemDetail
 	// renders its own compact header (expand ⤢ / popout ↗ / collapse ✕).
@@ -2834,7 +2840,7 @@
 	// stops at it: whatever `characterKey` returns, which is what every
 	// single-key shortcut reads, and nothing else. Every other key (Escape,
 	// Tab, arrows, Enter, space, chords) still reaches its window owners —
-	// DockedSheet, the PaneHost focus trap, scroll restore — as it does from an
+	// DockedSheet, scroll restore — as it does from an
 	// editable editor (BUG-3786). ProseMirror's own listener sits
 	// on this same node, so it still sees every key.
 	$effect(() => {
@@ -6602,6 +6608,14 @@
 		paneOpenTarget?.(breadcrumbTarget);
 	}
 
+	// The collection crumb in the phone pane: when that collection is the page
+	// behind the item, closing the item shows it with its filters and position.
+	function handleCollectionCrumbClick(e: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+		if (!phonePane || e.currentTarget.pathname !== page.url.pathname || !shouldOpenInPane(e, !!onClose)) return;
+		e.preventDefault();
+		onClose?.();
+	}
+
 	async function handleDeleteLink(linkId?: string) {
 		if (!linkId || !item || !canEdit) return;
 		// Capture identity BEFORE the awaits. The refresh GET must use the
@@ -6971,8 +6985,9 @@
      item (the skeleton renders, not the full header), and ESC isn't reachable
      on touch (PLAN-2105 / TASK-2113). This condition is the
      exact negation of the loaded branch's `!loading && !routePending && !error
-     && item && collection`, so it never double-renders with the full header. -->
-{#if embedded && (loading || routePending || error || !item || !collection)}
+     && item && collection`, so it never double-renders with the full header.
+     Not in the phone pane, where the header's Back closes it. -->
+{#if embedded && !phonePane && (loading || routePending || error || !item || !collection)}
 	<header class="pane-header pane-header--minimal" aria-label="Item pane">
 		<div class="pane-header-actions">
 			<!-- Back chevron (PLAN-2154 Architecture C / TASK-2164):
@@ -7020,10 +7035,11 @@
 
 	<div class="item-page" class:has-body-edit-fab={showFab}>
 		<!-- Breadcrumb — route-owner chrome. Hidden when embedded in the
-		     collection pane (the pane header replaces it — PLAN-2105). This
+		     docked pane (the pane header replaces it — PLAN-2105), shown in the
+		     phone pane, which looks like the item's own page (TASK-5313). This
 		     is the one place "renders identically" legitimately does not
 		     apply: chrome is a route-owner concern; the content body is not. -->
-		{#if !embedded}
+		{#if !embedded || phonePane}
 			<div class="sticky-header">
 				<nav class="breadcrumb">
 					<a class="crumb-home" href="/{username}/{wsSlug}">Home</a>
@@ -7031,12 +7047,12 @@
 					{#if item.parent_collection_slug && item.parent_slug}
 						{@const parentCollSlug = item.parent_collection_slug}
 						{@const parentColl = allCollections.find(c => c.slug === parentCollSlug)}
-						<a href="/{username}/{wsSlug}/{parentCollSlug}">{parentColl?.icon ?? ''} {parentColl?.name ?? parentCollSlug}</a>
+						<a href="/{username}/{wsSlug}/{parentCollSlug}" onclick={handleCollectionCrumbClick}>{parentColl?.icon ?? ''} {parentColl?.name ?? parentCollSlug}</a>
 						<span class="sep">/</span>
-						<a href="/{username}/{wsSlug}/{item.parent_collection_slug}/{item.parent_slug}">{item.parent_ref || item.parent_title}</a>
+						<a href="/{username}/{wsSlug}/{item.parent_collection_slug}/{item.parent_slug}" onclick={phonePane ? handleBreadcrumbParentClick : undefined}>{item.parent_ref || item.parent_title}</a>
 						<span class="sep">/</span>
 					{:else}
-						<a href="/{username}/{wsSlug}/{effectiveCollSlug}">{collection.icon} {collection.name}</a>
+						<a href="/{username}/{wsSlug}/{effectiveCollSlug}" onclick={handleCollectionCrumbClick}>{collection.icon} {collection.name}</a>
 						<span class="sep">/</span>
 					{/if}
 					<span class="current">{formatItemRef(item) || item.title}</span>
@@ -7067,9 +7083,7 @@
 					     only once the pane has drilled past its base (depth>0).
 					     Pops exactly one level per press; the host owns the actual
 					     traversal (fenced `paneHistoryGo`/`paneNavInFlight`, mirroring
-					     the depth-aware ESC handler) so this is a plain notify. Desktop
-					     and mobile share this markup — the pane header is identical in
-					     both (mobile's is the fixed full-screen overlay's header). -->
+					     the depth-aware ESC handler) so this is a plain notify. -->
 					{#if paneDepth > 0}
 						<button
 							type="button"
@@ -7228,7 +7242,7 @@
 			<span class="attachment-drop-hint">Drop to attach</span>
 		{/if}
 		<!-- Title -->
-		<div class="title-row" class:ref-in-breadcrumb={!embedded || !!breadcrumbTarget}>
+		<div class="title-row" class:ref-in-breadcrumb={!embedded || phonePane || !!breadcrumbTarget}>
 			{#if formatItemRef(item)}
 				<span class="item-ref">{formatItemRef(item)}</span>
 			{/if}
@@ -9215,8 +9229,7 @@
 	   the top of the split pane, replacing the full-page breadcrumb.
 
 	   Sticky (IDEA-2134): the header stays pinned to the top of the pane's
-	   scroll container (`.item-pane` — `overflow-y: auto` on desktop, the
-	   fixed full-screen overlay on mobile) so the item ref + expand / popout /
+	   scroll container (`.item-pane`) so the item ref + expand / popout /
 	   close controls remain visible while the body scrolls. The negative side
 	   margins bleed the opaque background out over `.item-page`'s horizontal
 	   padding so scrolling content is covered edge-to-edge, mirroring the
@@ -9241,16 +9254,6 @@
 		justify-content: flex-end;
 		margin: 0;
 		padding: var(--space-4) var(--space-4) 0;
-	}
-	/* The phone overlay starts at the top of the screen, under the clock in the app. In the
-	   header, not the scroller: a sticky header sits inside the scroller's own padding. */
-	@media (max-width: 768px) {
-		.pane-header {
-			padding-top: calc(var(--space-2) + var(--safe-top));
-		}
-		.pane-header--minimal {
-			padding-top: calc(var(--space-4) + var(--safe-top));
-		}
 	}
 	.pane-header-ref {
 		display: flex;
@@ -10319,9 +10322,9 @@
 	}
 	/* Floating Edit/Done button for touch read mode (TASK-4990).
 	   Offsets account for: safe-area insets and the desktop Chat dock on the
-	   right (--chat-dock-width), the fixed mobile bottom bar on full-page item
-	   routes (body.has-bottom-nav), the mobile pane overlay covering that bar
-	   (.item-pane), and the soft keyboard via inline `top` (`bottom: auto`). */
+	   right (--chat-dock-width), the fixed mobile bottom bar
+	   (body.has-bottom-nav), and the soft keyboard via inline `top`
+	   (`bottom: auto`). */
 	.body-edit-fab {
 		position: fixed;
 		right: calc(16px + env(safe-area-inset-right, 0px) + var(--chat-dock-width, 0px));
@@ -10364,15 +10367,9 @@
 			animation: none;
 		}
 	}
-	/* On the full-page item route the phone bottom bar is fixed at the bottom: sit above it. */
+	/* The phone bottom bar is fixed at the bottom: sit above it. */
 	:global(body.has-bottom-nav) .body-edit-fab {
 		bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 16px);
-	}
-	/* The phone pane overlay (PaneHost .item-pane, fixed inset 0, above the bottom bar) covers the bar, so only the safe area applies there. */
-	@media (max-width: 768px) {
-		:global(body.has-bottom-nav .item-pane) .body-edit-fab {
-			bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-		}
 	}
 	/* The overflow trigger is the deliberate exception to the uniform width
 	   (user's call): it's a control rather than a labelled value, so it sizes

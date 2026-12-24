@@ -286,16 +286,23 @@ afterEach(() => {
 	delete (globalThis as { __stubProps?: Props[] }).__stubProps;
 });
 
-it.each([false, true])('places phone item history only in the full-page breadcrumb (embedded=%s)', async (embedded) => {
+it.each([
+	['the item page', false, 'ws', '.sticky-header .breadcrumb'],
+	['an item open over a list', true, 'ws', '.sticky-header .breadcrumb'],
+	['an item open on Home', true, undefined, '.pane-header'],
+] as const)('on a phone, the header row of %s', async (_name, embedded, workspace, row) => {
 	fake.mobile = true;
-	const { container } = await mountItem({ embedded });
-	const arrows = within(container).queryByRole('group', { name: 'Item history' });
-	if (embedded) {
-		expect(container.querySelector('.pane-header')).not.toBeNull();
-		expect(arrows).toBeNull();
-	} else {
-		expect(container.querySelector('.sticky-header .breadcrumb')).toContainElement(arrows);
-		expect(arrows).toBeInTheDocument();
+	page.params = { ...page.params, workspace };
+	try {
+		const { container } = await mountItem({ embedded });
+		const other = row === '.pane-header' ? '.sticky-header' : '.pane-header';
+		expect(container.querySelector(row)).not.toBeNull();
+		expect(container.querySelector(other)).toBeNull();
+		const arrows = within(container).queryByRole('group', { name: 'Item history' });
+		if (row === '.pane-header') expect(arrows).toBeNull();
+		else expect(container.querySelector(row)).toContainElement(arrows);
+	} finally {
+		page.params = { ...page.params, workspace: 'ws' };
 	}
 });
 

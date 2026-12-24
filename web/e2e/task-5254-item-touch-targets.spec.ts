@@ -225,17 +225,17 @@ test.describe('TASK-5254: 44x44 with a coarse pointer', () => {
 		await expect(remove).toHaveCount(0);
 	});
 
-	test('the docked pane header', async ({ page, fixture, request }) => {
+	test('the header row of an item open over a list', async ({ page, fixture, request }) => {
 		const { collSlug, item } = await seed(request, fixture);
 		await page.setViewportSize({ width: 320, height: 740 });
 		await browserLogin(page);
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${collSlug}?item=${item.ref}`);
 		const pane = page.locator('.item-pane');
-		await expect(pane.locator('.pane-header .copy-ref-btn')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
-		await expectTarget('pane copy', pane.locator('.pane-header .copy-ref-btn'));
-		const buttons = pane.locator('.pane-header-actions .pane-header-btn');
-		await expect(buttons).toHaveCount(3);
-		for (let i = 0; i < 3; i++) await expectTarget(`pane header ${i}`, buttons.nth(i));
+		const copy = pane.locator('.sticky-header .copy-ref-btn');
+		await expect(copy).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+		await expectTarget('pane copy', copy);
+		await expect(pane.locator('.pane-header')).toHaveCount(0);
+		await expectTarget('header Back', page.locator('.context-bar .cb-back'));
 	});
 
 	test('the list group toggle and the top bar', async ({ page, fixture, request }) => {

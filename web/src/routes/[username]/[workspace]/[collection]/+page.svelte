@@ -3675,16 +3675,13 @@
 			// (not bare `dialog`) because `Modal.svelte`'s native <dialog> is
 			// ALWAYS mounted and toggled via `showModal()`/`close()` — an
 			// existence check without `[open]` would false-positive on every page
-			// that merely HAS a Modal instance, open or not. The pane itself now
-			// carries `role="dialog"` on the mobile overlay (TASK-2131), so it is
-			// EXCLUDED via `:not(.item-pane)` — its ESC is owned by its own escape-
-			// stack handler, and counting it here would swallow ESC-to-close / pop.
+			// that merely HAS a Modal instance, open or not.
 			// The graph drawer isn't a dialog, so the chain is otherwise unblocked.
 			//
 			// Now the SHARED helper (TASK-2429): the attachment viewer is a
-			// body-portaled `role="dialog"` whose ESC is also on the stack, so the
-			// same exclusion it applies to the pane applies to it — without that,
-			// this guard would return here and the viewer's Escape would be dead.
+			// body-portaled `role="dialog"` whose ESC is on the stack, so the helper
+			// excludes it — without that, this guard would return here and the
+			// viewer's Escape would be dead.
 			// The helper keeps the ARIA branch (BottomSheet / DockedSheet own their
 			// own ESC and are NOT on the stack) and narrows only the native branch
 			// to a feature-detected `dialog:modal`.
@@ -3745,8 +3742,8 @@
 			// "back to the list" step — and the pane STAYS open so the user can
 			// keep navigating with j/k (which the pane follows). A SECOND ESC, now
 			// on the list, falls through to the escape stack below and closes the
-			// pane ("ESC-to-close"). Skipped on the mobile overlay: it's a
-			// focus-trapped modal, so ESC there closes it via the stack. Gated on
+			// pane ("ESC-to-close"). Skipped on a phone: the list is
+			// covered and inert, so ESC there closes the pane via the stack. Gated on
 			// the pane being the FRONTMOST escape layer: a higher-priority layer
 			// stacked over it (e.g. the dependency-graph drawer) must own ESC
 			// first, so we defer to the stack when one is open. Only
@@ -3826,9 +3823,9 @@
 		// (board card ⋮ menus had this leak before the pane menus joined).
 		if (target?.closest?.('[contenteditable="true"], .item-pane, .pane-divider, [role="menu"]')) return;
 		if (quickCreateOpen || saveViewOpen) return;
-		// On the MOBILE overlay the list is hidden behind the full-screen pane, so
-		// list nav is meaningless — bail even if focus has escaped to <body> (e.g.
-		// a focused pane control was removed with no focusin to re-trap it). Without
+		// On a PHONE the list is hidden behind the pane, so list nav is
+		// meaningless — bail even if focus is outside the pane (in a bar, or on
+		// <body> after a focused pane control was removed). Without
 		// this, j/k would silently navigate the hidden list and re-target the pane.
 		// Desktop split is unaffected; ESC (handled above) still closes.
 		if (viewport.isMobile && openItemRef) return;
@@ -4442,11 +4439,9 @@
 	<!-- tabindex=-1: a programmatic focus landmark (not a Tab stop) so closing
 	     the pane can return focus here when there's no originating row to land on
 	     (deep-linked / filtered-out item — TASK-2122).
-	     inert on the MOBILE overlay: the list is fully hidden behind the
-	     full-screen pane, so isolate it from BOTH the focus order AND the
-	     screen-reader accessibility tree — a JS focus trap alone can't constrain
-	     an SR virtual cursor, and inert also blocks Cmd+F from focusing the
-	     hidden search box. Desktop split leaves the list fully interactive. -->
+	     inert on a PHONE: the list is fully hidden behind the pane, so isolate
+	     it from BOTH the focus order AND the screen-reader accessibility tree;
+	     inert also blocks Cmd+F from focusing the hidden search box. Desktop split leaves the list fully interactive. -->
 	<!-- onclick collapses the open pane when the click lands on dead space
 	     (IDEA-2148). It's a background dismiss, NOT a control: ESC already
 	     provides the keyboard path (handled in the page keydown), so the

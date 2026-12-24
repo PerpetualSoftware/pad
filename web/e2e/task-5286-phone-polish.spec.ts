@@ -56,7 +56,7 @@ async function overlay(page: Page): Promise<Keyboard> {
 	return { raise: (height = KEYBOARD_HEIGHT) => cover(height), lower: () => cover(0) };
 }
 
-/** An item with a body longer than the screen and one comment, open in the full-screen pane. */
+/** An item with a body longer than the screen and one comment, open over the list. */
 async function openItem(page: Page, fixture: SuiteFixture, request: APIRequestContext): Promise<void> {
 	const { slug } = await seedDoc(fixture, request, 'Phone comment');
 	const item = `/api/v1/workspaces/${fixture.workspaceSlug}/items/${slug}`;
@@ -77,7 +77,7 @@ async function geometry(composer: Locator) {
 		const surface = root.querySelector('.ce-surface')!.getBoundingClientRect();
 		const button = root.querySelector('.ce-submit')!;
 		const b = button.getBoundingClientRect();
-		const header = document.querySelector('.item-pane .pane-header')?.getBoundingClientRect();
+		const header = document.querySelector('.item-pane .sticky-header')?.getBoundingClientRect();
 		const range = window.getSelection()!.getRangeAt(0);
 		// An empty line has no text box: its paragraph stands in.
 		const node = range.startContainer;

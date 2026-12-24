@@ -68,12 +68,9 @@ describe('paneFocusables', () => {
 });
 
 describe('inExemptSurface', () => {
-	it('does NOT treat the pane region itself as exempt (TASK-2131)', () => {
-		// The mobile overlay carries role="dialog"; an in-pane control must not be
-		// seen as an exempt foreign surface (that killed the mobile Tab trap and
-		// confused the focus-follows classifier). Excluded via `:not(.item-pane)`.
+	it('does NOT treat the pane region itself as exempt', () => {
 		const root = mount(`
-			<aside class="item-pane" role="dialog" aria-modal="true">
+			<aside class="item-pane">
 				<button id="in-pane">edit</button>
 			</aside>
 		`);
@@ -84,7 +81,7 @@ describe('inExemptSurface', () => {
 		// A real overlay (e.g. a BottomSheet or field-select menu) that portals in
 		// while the pane is open still owns its own focus/keyboard.
 		const root = mount(`
-			<aside class="item-pane" role="dialog">
+			<aside class="item-pane">
 				<div role="menu"><button id="menu-item">move to…</button></div>
 			</aside>
 			<div role="dialog" id="sheet"><button id="sheet-btn">confirm</button></div>

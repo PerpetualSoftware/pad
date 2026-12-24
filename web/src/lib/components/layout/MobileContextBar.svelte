@@ -8,7 +8,8 @@
 	the collection/item name reads the same everywhere. Layout is
 	`[back?] [title] [workspace switcher]`:
 	  - back affordance shows only when there's a parent to return to (i.e.
-	    not on the workspace home/root, where `segments` is empty);
+	    not on the workspace home/root, where `segments` is empty). With an
+	    item open over a list it undoes one step in the item, then closes it;
 	  - title is the page's own title (item ref → section → humanized last
 	    segment), so collection lists show the collection name and item
 	    details show the ref — no per-page in-page header needed;
@@ -23,18 +24,20 @@
 	import { goto, afterNavigate } from '$app/navigation';
 	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
 	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
 	import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
 	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 
-	// Count in-app navigations so goBack() knows whether history.back() stays
-	// inside Pad. history.length is unreliable — a deep link opened from
+	// Count in-app page changes so goBack() knows whether history.back() stays
+	// inside Pad. One that keeps the path does not count: opening an item over a
+	// list and closing it can leave no entry behind. history.length is unreliable — a deep link opened from
 	// another site/app still has prior history (PLAN-1694).
 	let inAppNavs = $state(0);
 	afterNavigate((nav) => {
 		if (nav.shallow) return;
-		if (nav.type !== 'enter') inAppNavs += 1;
+		if (nav.type !== 'enter' && nav.from?.url.pathname !== nav.to?.url.pathname) inAppNavs += 1;
 	});
 
 	function humanize(seg: string | undefined): string {
@@ -92,6 +95,7 @@
 	});
 
 	function goBack() {
+		if (paneOverlay.top) return paneOverlay.top.back();
 		// history.back() restores the list's scroll/filter state when we got
 		// here via in-app navigation; fall back to the computed parent on a
 		// deep link (no in-app history to pop) (PLAN-1694).

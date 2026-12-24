@@ -407,7 +407,7 @@ export const STACK_DIALOG_ATTRIBUTE = 'data-escape-stack';
  * must stand down entirely?
  *
  * This is the shared form of the existence check the two route keydown handlers
- * hand-rolled as `document.querySelector('dialog[open], [role="dialog"]:not(.item-pane)')`.
+ * hand-rolled as `document.querySelector('dialog[open], [role="dialog"]')`.
  * Two deliberate differences from that string:
  *
  *  • The NATIVE branch is feature-detected `dialog:modal`, not `dialog[open]`.
@@ -418,8 +418,7 @@ export const STACK_DIALOG_ATTRIBUTE = 'data-escape-stack';
  *  • The ARIA branch additionally excludes {@link VIEWER_ROOT_CLASS}. It is
  *    otherwise UNCHANGED and deliberately kept: `BottomSheet` and `DockedSheet`
  *    are shipped `role="dialog"` Escape owners with no stack registration, and
- *    dropping the branch would regress both. `.item-pane` stays excluded for
- *    the reason it always was (TASK-2131) — it is on the stack too.
+ *    dropping the branch would regress both.
  *
  * Existence-based, not target-based, for the reason recorded at the call sites:
  * a sheet that doesn't move focus into itself leaves `document.activeElement`
@@ -494,7 +493,7 @@ export function hasForeignEscapeOwner(popup?: Element): boolean {
  * it always did; with one, only matches INSIDE the frontmost viewer do.
  */
 function hasLiveAriaEscapeOwner(foreign: (owner: Element) => boolean): boolean {
-	const aria = `[role="dialog"]:not(.item-pane):not(.${VIEWER_ROOT_CLASS}):not([${STACK_DIALOG_ATTRIBUTE}])`;
+	const aria = `[role="dialog"]:not(.${VIEWER_ROOT_CLASS}):not([${STACK_DIALOG_ATTRIBUTE}])`;
 	const front = frontRoot();
 	return Array.from(document.querySelectorAll(aria)).some((el) => (!front || front.contains(el)) && foreign(el));
 }

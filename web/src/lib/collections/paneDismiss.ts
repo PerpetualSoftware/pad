@@ -7,7 +7,7 @@
 // bail whenever the click lands on — or inside — one; those handlers run first
 // (bubbling), so re-targeting to another card or firing a button never races
 // the close. Excluded on mobile: the host column is `inert` behind the
-// full-screen overlay there so this can't fire anyway, but the viewport guard
+// pane there so this can't fire anyway, but the viewport guard
 // makes the intent explicit.
 //
 // This is a DENYLIST (bail on interactive) rather than a background
@@ -28,7 +28,7 @@ export const PANE_DISMISS_INTERACTIVE =
 export interface PaneDismissContext {
 	/** The pane is open (`?item=` is set). */
 	open: boolean;
-	/** Phone layout: the pane is a full-screen overlay, never dismissed this way. */
+	/** Phone layout: the pane covers the host column, never dismissed this way. */
 	mobile: boolean;
 	close: () => void;
 }

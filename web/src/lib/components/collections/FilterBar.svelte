@@ -111,7 +111,7 @@
 		trigger?.focus({ preventScroll: true });
 	}
 
-	// An item opened full screen covers the filters: Escape is then the item's.
+	// An item opened on a phone covers the filters: Escape is then the item's.
 	$effect(() => {
 		if (paneOverlay.mobileOverlayActive) openPickerFor = null;
 	});

@@ -19,7 +19,7 @@ import {
  * The viewer's Escape has exactly one owner — `escapeStack` — and the only code
  * that runs it is the keydown handler in each of these two route files. Both
  * used to bail on an inline
- * `document.querySelector('dialog[open], [role="dialog"]:not(.item-pane)')`,
+ * `document.querySelector('dialog[open], [role="dialog"]')`,
  * which the body-portaled viewer now MATCHES; without the shared
  * `hasForeignEscapeOwner()` (which excludes it) the guard returns early, the
  * stack never runs, and Escape closes nothing at all. That is a silent,

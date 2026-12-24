@@ -3,14 +3,14 @@ import { browserLogin, seedDoc } from './lib/collab-helpers';
 import type { Page } from '@playwright/test';
 
 /**
- * Mobile split-pane full-screen overlay e2e (PLAN-2105 Phase 4 / TASK-2121).
+ * The detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121, TASK-5313).
  *
  * On the collection page the Asana-style detail pane is URL-derived: `?item=`
  * is the single source of truth for which item is open, and the pane restyles
  * itself by viewport. At ≤768px (the app-wide mobile breakpoint) there's no
- * room to split, so the pane becomes a `position: fixed` full-screen overlay
- * with the list column left mounted BEHIND it (no remount — the PLAN-2105
- * invariant). Above the breakpoint it's a side-by-side split with a draggable
+ * room to split, so the pane becomes `position: fixed` between the header and
+ * the bottom bar, with the list column left mounted BEHIND it (no remount — the
+ * PLAN-2105 invariant). Above the breakpoint it's a side-by-side split with a draggable
  * divider.
  *
  * The load-bearing correctness property is that crossing the breakpoint is
@@ -30,17 +30,17 @@ import type { Page } from '@playwright/test';
  *
  * Viewport is driven explicitly with `setViewportSize`, so the behaviour is
  * project-independent; we run on one project to avoid doubling the work. The
- * widths straddle the exact inclusive boundary — 768 (overlay) / 769 (split).
+ * widths straddle the exact inclusive boundary — 768 (over the list) / 769 (split).
  */
 
-const OVERLAY = { width: 768, height: 1024 }; // == breakpoint (max-width: 768 is inclusive) → overlay
+const OVERLAY = { width: 768, height: 1024 }; // == breakpoint (max-width: 768 is inclusive) → over the list
 const SPLIT = { width: 769, height: 1024 }; // one px over → split
 
 function collectionUrl(fixture: { adminUsername: string; workspaceSlug: string }, slug: string): string {
 	return `/${fixture.adminUsername}/${fixture.workspaceSlug}/docs?item=${slug}`;
 }
 
-/** Computed `position` of the detail pane — 'fixed' in the overlay, 'static' in the split. */
+/** Computed `position` of the detail pane — 'fixed' over the list, 'static' in the split. */
 function panePosition(page: Page): Promise<string> {
 	return page.locator('.item-pane').evaluate((el) => getComputedStyle(el).position);
 }
@@ -68,8 +68,8 @@ async function settleBreakpoint(page: Page, size: { width: number; height: numbe
 	);
 }
 
-test.describe('mobile split-pane full-screen overlay (PLAN-2105 Phase 4 / TASK-2121)', () => {
-	test('at the ≤768px boundary the pane is a fixed full-screen overlay covering the viewport', async ({
+test.describe('the detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121)', () => {
+	test('at the ≤768px boundary the pane fills the space between the header and the bottom bar', async ({
 		page,
 		fixture,
 		request,
@@ -87,21 +87,23 @@ test.describe('mobile split-pane full-screen overlay (PLAN-2105 Phase 4 / TASK-2
 		await expect(pane).toBeVisible();
 		await expect.poll(() => panePosition(page)).toBe('fixed');
 
-		// Overlay covers the FULL viewport EXACTLY: each edge pinned within a
-		// ±1px tolerance band (not one-sided bounds — a shifted `x=-100,
-		// width=868` or an oversized pane must fail).
+		// Each edge is pinned within a ±1px tolerance band (not one-sided bounds —
+		// a shifted `x=-100, width=868` or an oversized pane must fail).
 		const box = await pane.boundingBox();
+		const header = await page.locator('header.context-bar').boundingBox();
+		const nav = await page.locator('nav.bottom-nav').boundingBox();
 		expect(box).not.toBeNull();
 		expect(Math.abs(box!.x - 0)).toBeLessThanOrEqual(1); // left edge at 0
-		expect(Math.abs(box!.y - 0)).toBeLessThanOrEqual(1); // top edge at 0
 		expect(Math.abs(box!.width - OVERLAY.width)).toBeLessThanOrEqual(1); // exactly viewport-wide
-		expect(Math.abs(box!.height - OVERLAY.height)).toBeLessThanOrEqual(1); // exactly viewport-tall
+		expect(Math.abs(box!.y - (header!.y + header!.height))).toBeLessThanOrEqual(1); // under the header
+		expect(Math.abs(box!.y + box!.height - nav!.y)).toBeLessThanOrEqual(1); // down to the bar
 
-		// Stacks above the mobile chrome (BottomNav / MobileContextBar at 40).
-		expect(await pane.evaluate((el) => getComputedStyle(el).zIndex)).toBe('60');
+		// Above the bars (40), so the item's own sheets cover them, and below the
+		// sheets the bars open (45).
+		expect(await pane.evaluate((el) => getComputedStyle(el).zIndex)).toBe('44');
 
-		// The list column is still mounted behind the overlay, and the resize
-		// divider is meaningless (hidden) in a full-screen overlay.
+		// The list column is still mounted behind the pane, and the resize
+		// divider is meaningless (hidden) without a split.
 		await expect(page.locator('.list-column')).toBeAttached();
 		await expect(page.locator('.pane-divider')).toBeHidden();
 
@@ -109,7 +111,7 @@ test.describe('mobile split-pane full-screen overlay (PLAN-2105 Phase 4 / TASK-2
 		expect(openItemParam(page)).toBe(slug);
 	});
 
-	test('crossing the 768px boundary swaps split ⇄ overlay without dropping ?item= or remounting the pane', async ({
+	test('crossing the 768px boundary swaps split ⇄ cover without dropping ?item= or remounting the pane', async ({
 		page,
 		fixture,
 		request,
