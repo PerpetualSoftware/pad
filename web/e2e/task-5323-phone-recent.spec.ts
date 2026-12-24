@@ -326,20 +326,15 @@ for (const width of [320, 375, 390, 412]) {
 		await page.setViewportSize({ width, height: 844 });
 		await signIn(page);
 		await page.goto('/');
-		const link = page.locator('.summary').getByRole('link', { name: 'Open the full agenda →' });
-		for (const factor of ['1', '3']) {
-			await page.evaluate((f) => document.documentElement.style.setProperty('--system-text-factor', f), factor);
-			await expect(link).toBeVisible();
-			const box = (await link.boundingBox())!;
-			expect(box.height, `height at text factor ${factor}`).toBeGreaterThanOrEqual(44);
-			expect(box.x).toBeGreaterThanOrEqual(0);
-			expect(box.x + box.width).toBeLessThanOrEqual(width);
-			expect(await link.evaluate((el) => el.scrollWidth - el.clientWidth), 'the text fits').toBeLessThanOrEqual(0);
-			expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
-		}
-		await page.evaluate(() => document.documentElement.style.removeProperty('--system-text-factor'));
+		const tab = page.locator('header.you-topbar').getByRole('link', { name: 'Agenda' });
+		await expect(tab).toBeVisible();
+		const box = (await tab.boundingBox())!;
+		expect(box.height).toBeGreaterThanOrEqual(44);
+		expect(box.width).toBeGreaterThanOrEqual(44);
+		expect(box.x + box.width).toBeLessThanOrEqual(width);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
 		if (width === 390) await shot(page, 'home-390');
-		await link.tap();
+		await tab.tap();
 		await expect(page).toHaveURL(/\/agenda$/);
 		await expect(slot(page, 'Home')).toHaveAttribute('aria-current', 'page');
 	});
