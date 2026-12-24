@@ -6,8 +6,9 @@ import { deleteCollection } from './lib/attachment-viewer';
 /**
  * BUG-3165 — the collection list lost its position across the split pane.
  *
- * The list's scroll container changes with the pane: `.main-content` with no
- * pane, `.list-column` with `?item=` open. (Table view scrolls in its own
+ * The list's scroll container changes with the pane on a desktop:
+ * `.main-content` with no pane, `.list-column` with an item open beside the
+ * list. On a phone it does not change (BUG-5316). (Table view scrolls in its own
  * `.table-scroll` in both cases since BUG-3164.) Nothing carried the position across,
  * so opening an item from a scrolled list dropped the list to its top (the
  * clicked row off screen), Expand to full page + Back came back to that, and
