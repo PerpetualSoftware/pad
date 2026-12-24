@@ -46,6 +46,7 @@ type recentItemResponse struct {
 	CollectionSlug string              `json:"collection_slug"`
 	CollectionName string              `json:"collection_name"`
 	Icon           string              `json:"icon"`
+	Status         string              `json:"status,omitempty"`
 	Workspace      recentItemWorkspace `json:"workspace"`
 	AgeMS          int64               `json:"age_ms"`
 }
@@ -169,9 +170,10 @@ func (s *Server) writeRecentItems(w http.ResponseWriter, r *http.Request, user *
 	now := s.agendaNow()
 	out := recentItemsResponse{Items: make([]recentItemResponse, 0, len(list))}
 	for _, it := range list {
+		status, _ := rowStatusPriority(it.Fields)
 		out.Items = append(out.Items, recentItemResponse{
 			ItemID: it.ItemID, Ref: it.Ref, Title: it.Title,
-			CollectionSlug: it.CollectionSlug, CollectionName: it.CollectionName, Icon: it.Icon,
+			CollectionSlug: it.CollectionSlug, CollectionName: it.CollectionName, Icon: it.Icon, Status: status,
 			Workspace: recentItemWorkspace{Slug: it.Workspace.Slug, Name: it.Workspace.Name, OwnerUsername: it.Workspace.OwnerUsername},
 			AgeMS:     max(0, now.Sub(it.ViewedAt).Milliseconds()),
 		})

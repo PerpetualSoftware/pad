@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +145,71 @@ func TestRecentItemsAPI_RecordAndList(t *testing.T) {
 	got := recentRows(t, rr)[0]
 	if got.Title != title || got.CollectionName != name || got.Workspace.Slug != "moved-slug" || got.AgeMS != 2_500 {
 		t.Fatalf("after the renames: %+v", got)
+	}
+}
+
+// The status is read at list time, by the rule /me/needs uses: the item's
+// `status` field when it holds a string, else the key is left out.
+func TestRecentItemsAPI_Status(t *testing.T) {
+	t.Parallel()
+	w := newRecentWorld(t)
+	raw := func(rr *httptest.ResponseRecorder) map[string]any {
+		t.Helper()
+		recentStatus(t, "recent items", rr, http.StatusOK, "")
+		var out struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]any{}
+		for _, row := range out.Items {
+			if status, ok := row["status"]; ok {
+				got[row["title"].(string)] = status
+			} else {
+				got[row["title"].(string)] = "(none)"
+			}
+		}
+		return got
+	}
+	want := func(what string, got, want map[string]any) {
+		t.Helper()
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: %v, want %v", what, got, want)
+		}
+	}
+	open := w.item(t, "tasks", "Open", `{"status":"open"}`, nil)
+	bare := w.item(t, "tasks", "Bare", `{}`, nil)
+	odd := w.item(t, "ideas", "Odd", `{}`, nil)
+	for id, fields := range map[string]string{bare.ID: `{"priority":"high"}`, odd.ID: `{"status":7}`} {
+		if _, err := w.srv.store.DB().Exec(`UPDATE items SET fields = ? WHERE id = ?`, fields, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want("the answer to a view", raw(w.post(recentView{open.ID, 0}, recentView{bare.ID, 1}, recentView{odd.ID, 2})),
+		map[string]any{"Open": "open", "Bare": "(none)", "Odd": "(none)"})
+
+	fields := `{"status":"done"}`
+	if _, err := w.srv.store.UpdateItem(open.ID, models.ItemUpdate{Fields: &fields}); err != nil {
+		t.Fatal(err)
+	}
+	list := func() map[string]any { return raw(doRequestWithCookie(w.srv, "GET", recentItemsPath, nil, w.tok)) }
+	want("after the status changed", list(), map[string]any{"Open": "done", "Bare": "(none)", "Odd": "(none)"})
+
+	if err := w.srv.store.DeleteItem(open.ID); err != nil {
+		t.Fatal(err)
+	}
+	want("after it was archived", list(), map[string]any{"Bare": "(none)", "Odd": "(none)"})
+	if err := w.srv.store.SetMemberCollectionAccess(w.ws.ID, w.user.ID, "specific", []string{w.colls["tasks"].ID}); err != nil {
+		t.Fatal(err)
+	}
+	want("after access to a collection was lost", list(), map[string]any{"Bare": "(none)"})
+
+	// The account export goes through the same list and carries no status.
+	rr := doRequestWithCookie(w.srv, "GET", "/api/v1/auth/export", nil, w.tok)
+	recentStatus(t, "export", rr, 200, "")
+	if got := string(exportFields(t, rr)["recent_items"]); !strings.Contains(got, "Bare") || strings.Contains(got, "status") || strings.Contains(got, "fields") {
+		t.Fatalf("exported recent items: %s", got)
 	}
 }
 

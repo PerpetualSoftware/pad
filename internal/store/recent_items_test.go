@@ -93,7 +93,7 @@ func TestRecentItems_ListCarriesLabels(t *testing.T) {
 		t.Fatalf("list: %v %v", list, err)
 	}
 	want := RecentItem{ItemPlace: ItemPlace{item.ID, f.ws.ID, f.coll.ID}, Ref: item.Ref, Title: "Labelled",
-		CollectionSlug: f.coll.Slug, CollectionName: f.coll.Name, Icon: f.coll.Icon, ViewedAt: at}
+		CollectionSlug: f.coll.Slug, CollectionName: f.coll.Name, Icon: f.coll.Icon, Fields: item.Fields, ViewedAt: at}
 	if item.Ref == "" || list[0] != want {
 		t.Fatalf("got %+v, want %+v", list[0], want)
 	}

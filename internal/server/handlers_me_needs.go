@@ -359,6 +359,16 @@ func newNeedsCollInfo(c models.Collection) (ci *needsCollInfo, vals []string) {
 	return ci, vals
 }
 
+// rowStatusPriority reads the status and priority a cross-workspace list row
+// shows from an item's fields. A value that is absent or not a string is "".
+func rowStatusPriority(fieldsJSON string) (status, priority string) {
+	var fields map[string]any
+	_ = json.Unmarshal([]byte(fieldsJSON), &fields)
+	status, _ = fields["status"].(string)
+	priority, _ = fields["priority"].(string)
+	return status, priority
+}
+
 // isWaiting reports whether an item's done field holds a waiting status.
 func (ci *needsCollInfo) isWaiting(fields map[string]any) bool {
 	v, ok := fields[ci.waitKey].(string)
@@ -568,10 +578,7 @@ func (s *Server) needsForWorkspace(r *http.Request, user *models.User, ws *model
 			AssignedToViewer: it.AssignedUserID != nil && *it.AssignedUserID == user.ID,
 			CanEdit:          edit.allows(it.ID, it.CollectionID),
 		}
-		var fields map[string]any
-		_ = json.Unmarshal([]byte(it.Fields), &fields)
-		row.Item.Status, _ = fields["status"].(string)
-		row.Item.Priority, _ = fields["priority"].(string)
+		row.Item.Status, row.Item.Priority = rowStatusPriority(it.Fields)
 		if sn := snoozes[it.ID]; sn != nil && sn.Holds {
 			row.Held, row.Snooze = true, sn
 		}
