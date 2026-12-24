@@ -151,7 +151,7 @@
 		}
 		// Trap Tab within the sheet: without this, Tab past the last control
 		// escapes into the obscured content behind it (BUG-2130). Reuses the
-		// pane's tested trap math (paneFocus.ts) so the two focus traps can't
+		// tested trap math (paneFocus.ts) so the two focus traps can't
 		// drift.
 		if (e.key === 'Tab' && sheetEl) {
 			const target = nextTrapTarget(

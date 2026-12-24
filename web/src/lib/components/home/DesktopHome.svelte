@@ -270,7 +270,7 @@
 	.home-row { display: flex; align-items: flex-start; }
 	.home-row > .home { flex: 1 1 0; min-width: 0; }
 	/* The docked pane stays in view while the home column scrolls. On phones
-	   PaneHost's own fixed overlay applies instead. */
+	   PaneHost's own fixed layout applies instead. */
 	@media (min-width: 769px) {
 		.home-row > :global(.pane-divider) { margin-left: var(--space-4); }
 		.home-row > :global(.item-pane),

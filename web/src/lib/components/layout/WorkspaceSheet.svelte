@@ -20,6 +20,7 @@
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import DockedSheet from '#lib/components/layout/DockedSheet.svelte';
 	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
 
 	let {
 		open,
@@ -59,6 +60,9 @@
 
 	function navigate(href: string) {
 		onclose();
+		// The page asked for is behind the open item: closing the item shows it
+		// with its filters, which a bare address would drop.
+		if (paneOverlay.top && href === page.url.pathname) return paneOverlay.top.close();
 		goto(href);
 	}
 </script>

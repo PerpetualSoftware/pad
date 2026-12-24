@@ -531,24 +531,19 @@
 </script>
 
 <!--
-	App-shell chrome (PLAN-2105 / TASK-2131). While a mobile detail-pane overlay
-	is up (`paneOverlay.mobileOverlayActive`, set by PaneHost) every app-shell
-	sibling the layout renders sits BEHIND the full-screen modal, so all of them
-	are marked `inert` — out of the focus order and the screen-reader tree.
-	`aria-modal` on the pane isn't reliably honored on its own, so the background
-	must physically leave the a11y tree; that has to cover the banners
-	(VerifyEmailBanner's Resend, ConnectBanner's action) as well as the context
-	bar / bottom nav, or their controls stay reachable behind the modal. Only
-	`{@render children()}` — which contains the pane itself — is left interactive.
+	On a phone an open item covers the list and these banners, between the header
+	and the bottom bar (TASK-5313). What it covers is `inert`: out of the focus
+	order and the screen-reader tree, or the banners' controls (VerifyEmailBanner's
+	Resend, ConnectBanner's action) stay reachable behind it. The bars are not
+	covered, so they stay live, and the page makes its own list inert. Off mobile or
+	with no item open the attribute is absent.
 	`display: contents` wrappers carry the `inert` (which cascades to descendants)
-	without adding a box, so the fixed chrome renders exactly as before. Off mobile
-	/ pane closed the signal is false and the attribute is absent — no desktop change.
--->
-<!--
+	without adding a box.
+
 	TASK-3520: an overlay that keeps the bottom nav live (a docked sheet, or the
 	palette docked above the nav) leaves the root layout's <main> live, so the
 	page around the nav is made inert here instead: the banners and context bar
-	above, and the page itself. The nav's own wrapper stays pane-only.
+	above, and the page itself. The nav is never inert here.
 -->
 <div style="display: contents" inert={paneOverlay.mobileOverlayActive || coverAroundNav}>
 	<VerifyEmailBanner />
@@ -565,7 +560,9 @@
 		{/if}
 	{/if}
 	<OpenInAppBanner />
+</div>
 
+<div style="display: contents" inert={coverAroundNav}>
 	<MobileContextBar />
 </div>
 
@@ -573,6 +570,4 @@
 	{@render children()}
 </div>
 
-<div style="display: contents" inert={paneOverlay.mobileOverlayActive}>
-	<BottomNav />
-</div>
+<BottomNav />

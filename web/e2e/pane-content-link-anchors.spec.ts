@@ -423,7 +423,7 @@ test.describe('focus per hop (PLAN-2154 / TASK-2162)', () => {
 	test.beforeEach(({}, testInfo) => {
 		test.skip(
 			testInfo.project.name !== 'desktop-chromium',
-			'focus-per-hop is a desktop-split concern; the mobile overlay runs its own focus trap',
+			'focus-per-hop is a desktop-split concern; on a phone the list is inert behind the pane',
 		);
 	});
 

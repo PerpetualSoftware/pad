@@ -877,13 +877,6 @@ describe('hasForeignEscapeOwner', () => {
 		expect(hasForeignEscapeOwner()).toBe(true);
 	});
 
-	it('is false for the pane’s own mobile overlay', () => {
-		const pane = bodyChild('pane');
-		pane.setAttribute('role', 'dialog');
-		pane.classList.add('item-pane');
-		expect(hasForeignEscapeOwner()).toBe(false);
-	});
-
 	it('is false for the attachment viewer: its Escape is on the stack', () => {
 		// The whole reason this helper exists. A guard that treated the viewer as
 		// a foreign modal would return before running the stack, and Escape would

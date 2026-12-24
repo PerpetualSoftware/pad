@@ -53,31 +53,20 @@ export function paneFocusables(
  * region — a native modal `<dialog>`, an ARIA dialog / menu / listbox, or the
  * editor's imperative block context menu (no ARIA role, matched by class). They
  * own their own focus + keyboard and sit in NEITHER the master column nor the
- * pane region (most portal out to `<body>`), so both call sites treat a focus /
- * pointer landing on them as "not a region event":
- *   • the mobile focus trap must not hijack their Tab or yank focus off them, and
- *   • the full-page host's focus-follows-editing classifier (PLAN-2179 / DR-2)
- *     must not read a focus / pointerdown on them as a master↔pane switch.
- * ONE definition shared by both call sites (PaneHost's mobile trap + the host
- * route's activePane classifier) so the two can't drift.
- *
- * `[role="dialog"]:not(.item-pane)` EXCLUDES the pane region itself (TASK-2131):
- * the mobile overlay now carries `role="dialog"` (a true modal), but it is the
- * region these consumers operate ON, not a foreign overlay to defer to — without
- * the `:not`, `closest()` from any in-pane element would match the pane and
- * wrongly mark the whole pane exempt (killing the mobile Tab trap and confusing
- * the classifier). A genuinely nested dialog opened FROM the pane still matches.
+ * pane region (most portal out to `<body>`), so the full-page host's
+ * focus-follows-editing classifier (PLAN-2179 / DR-2) must not read a focus /
+ * pointerdown on them as a master↔pane switch.
  *
  * The attachment viewer (TASK-2429) matches the ARIA branch, and MUST: it is a
  * body-portaled `role="dialog"` that runs its own Tab trap and key handling, so
- * both consumers have to leave it alone — exactly the case this set exists for.
+ * the classifier has to leave it alone — exactly the case this set exists for.
  * That is the opposite of the route ESC guards, which have to look PAST it
  * (`hasForeignEscapeOwner`, `#lib/a11y/viewerBackdrop.ts`) because its Escape is on
  * the shared stack. Same attribute, two different questions; audited as part of
  * TASK-2429's collision sweep.
  */
 export const PANE_EXEMPT_SURFACE_SELECTOR =
-	'dialog, [role="dialog"]:not(.item-pane), [role="menu"], [role="listbox"], .block-context-menu';
+	'dialog, [role="dialog"], [role="menu"], [role="listbox"], .block-context-menu';
 
 /** True when `el` (or an ancestor) is one of the {@link PANE_EXEMPT_SURFACE_SELECTOR} overlays. */
 export function inExemptSurface(el: Element | null | undefined): boolean {
@@ -85,18 +74,18 @@ export function inExemptSurface(el: Element | null | undefined): boolean {
 }
 
 /**
- * Where a Tab / Shift+Tab should send focus while the pane is TRAPPING (the
- * mobile full-screen overlay). Returns the element to focus, or `null` to let
+ * Where a Tab / Shift+Tab should send focus while a modal surface (BottomSheet)
+ * is TRAPPING it. Returns the element to focus, or `null` to let
  * the browser's native Tab move stand (focus is mid-list and staying inside the
- * pane — no wrap needed).
+ * surface — no wrap needed).
  *
  * Wrapping rules (standard modal trap):
  *  • Forward Tab off the LAST focusable → wrap to the first.
  *  • Shift+Tab off the FIRST focusable (or off the region container itself) →
  *    wrap to the last.
- *  • Focus somehow OUTSIDE the pane → pull it back to the edge (first on a
+ *  • Focus somehow OUTSIDE the surface → pull it back to the edge (first on a
  *    forward Tab, last on a back Tab).
- *  • Empty pane (no focusables yet — loading) → keep focus on the container.
+ *  • Empty surface (no focusables yet — loading) → keep focus on the container.
  */
 export function nextTrapTarget(
 	focusables: HTMLElement[],

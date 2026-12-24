@@ -154,13 +154,13 @@
 	// active side from viewport reality — desktop first-open/cold-load focus is the
 	// MASTER (openItemPaneByRef does NOT move focus into the pane; the pane opens as
 	// a read-only PREVIEW per DR-2), and mobile is pane-only (the master is inert
-	// behind the full-screen overlay). Persists across same-route navigations (this
+	// behind the pane). Persists across same-route navigations (this
 	// route component is REUSED on expand / browser Back), so a drilled-then-Back
 	// pane keeps `activePane='pane'`; a fresh first-open re-seeds it (below).
 	let activePane = $state<'master' | 'pane'>(viewport.isMobile ? 'pane' : 'master');
 
 	// Mobile is pane-only: crossing INTO the mobile breakpoint must force the pane
-	// active (the master goes `inert` behind the overlay — an "active" master there
+	// active (the master goes `inert` behind the pane — an "active" master there
 	// would be an un-editable dead end). Reads only `viewport.isMobile` (a plain
 	// prev-flag tracks the edge), writes only `activePane` → CONVE-1688-safe; fires
 	// on the transition, not every render. Desktop→mobile only; leaving mobile keeps
@@ -343,7 +343,9 @@
 	// `navigatePaneTo` — the same `resolvePaneTarget(target, masterItem)` +
 	// `isMasterRef(resolved)` drop guards a drill back onto the master (the pane's
 	// own `fireOpenTarget` already dropped drills to the pane's shown item).
+	// On a phone the master is behind the pane, so a link to it closes the pane.
 	function guardedDrill(target: PaneTarget) {
+		if (viewport.isMobile && masterItem && isSamePaneTarget(target, masterItem)) return closeItemPane();
 		const resolved = resolvePaneTarget(target, masterItem);
 		if (!resolved || isMasterRef(resolved)) return;
 		navigatePaneTo(resolved);
@@ -496,10 +498,9 @@
 		// the pane beside it must not lose a layer to a key aimed at it.
 		if (target?.closest?.('[data-chat-host]')) return;
 		// A native modal <dialog> / role="dialog" sheet owns its own ESC. The
-		// pane's own mobile overlay is `role="dialog"` too (TASK-2131) and so is
-		// the body-portaled attachment viewer (TASK-2429), but BOTH are EXCLUDED
-		// by the shared helper — they are layers this ESC is meant to close,
-		// handled through the escape stack, not foreign modals to defer to.
+		// body-portaled attachment viewer is `role="dialog"` too (TASK-2429), but
+		// the shared helper EXCLUDES it — it is a layer this ESC is meant to close,
+		// handled through the escape stack, not a foreign modal to defer to.
 		if (hasForeignEscapeOwner()) return;
 		// A HELD key auto-repeats; only the initial physical press acts.
 		if (e.repeat) {
@@ -585,12 +586,12 @@
 	double-scrolls while `.item-page` scrolls independently — mirroring the
 	collection host's `.pane-open` overflow handling. The pane is the ONLY thing
 	that mounts/unmounts on open/close (its own `.item-pane` CSS docks it and,
-	at ≤768px, makes it a full-screen overlay with the master left mounted +
-	inert behind it).
+	at ≤768px, lays it over the master between the header and the bottom bar,
+	with the master left mounted + inert behind it).
 -->
 <div class="item-page-host">
-	<!-- inert on the MOBILE overlay: the pane covers the viewport, so isolate the
-	     master from BOTH focus order and the SR tree behind it. Desktop keeps the
+	<!-- inert on a PHONE: the pane covers the master, so isolate it from BOTH
+	     focus order and the SR tree. Desktop keeps the
 	     master fully reachable (it's beside the pane, not behind it). -->
 	<div class="item-page" bind:this={itemPageEl} inert={viewport.isMobile && !!openItemRef}>
 		<ItemDetail

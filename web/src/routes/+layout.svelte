@@ -31,7 +31,6 @@
 	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
 	import { pickShellWorkspace } from '#lib/stores/shellWorkspace.ts';
 	import { collectionStore } from '#lib/stores/collections.svelte.ts';
-	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
 	import TopBar from '#lib/components/layout/TopBar.svelte';
 	import ChatHost from '#lib/components/chat/ChatHost.svelte';
@@ -463,7 +462,7 @@
 	<a
 		class="skip-link"
 		href="#main-content"
-		inert={coveredPage.active || paneOverlay.mobileOverlayActive}
+		inert={coveredPage.active}
 		onkeydown={(event) => {
 			// Keep the collection's Enter shortcut from opening the selected row.
 			if (event.key === 'Enter') event.stopPropagation();
@@ -485,20 +484,14 @@
 	{@render skipLink()}
 	<!-- Phone You pages and standalone messages keep the document scroller.
 	     The header, chat host, search palette and bar sit outside covered content. -->
-	<!-- Inert behind the item pane's phone overlay on home (TASK-4902), as the
-	     workspace layout inerts its chrome. -->
-	<div style="display: contents" inert={paneOverlay.mobileOverlayActive}>
-		{#if isConsolePage}<MobileYouBar />{/if}
-	</div>
+	{#if isConsolePage}<MobileYouBar />{/if}
 	<main class="main-content" id="main-content" inert={coveredPage.active}>
 		{@render children()}
 	</main>
 	<ChatHost />
 	<CommandPalette />
-	<!-- The compact phone bar: a sibling of the host, outside the inert wrapper above, so it stays live under the Chat sheet. -->
-	<div style="display: contents" inert={paneOverlay.mobileOverlayActive}>
-		<GlobalBottomBar />
-	</div>
+	<!-- The compact phone bar: a sibling of the host, outside <main>, so it stays live under the Chat sheet. -->
+	<GlobalBottomBar />
 	<CreateWorkspaceModal
 		onWorkspaceCreated={(ws) => uiStore.requestConnectAfterNavigate(ws.slug)}
 	/>

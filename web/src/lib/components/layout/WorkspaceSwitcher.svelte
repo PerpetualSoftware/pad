@@ -291,6 +291,32 @@
 	</button>
 {/snippet}
 
+<!--
+	Mobile: render the workspace list inside a BottomSheet so long
+	workspace names don't clip and the hit targets are full-width.
+	Gate on `open` (gate-on-open pattern) so the sheet (and its
+	global keydown listener) isn't mounted when the switcher is idle.
+-->
+{#snippet mobileSheet()}
+	<BottomSheet
+		{open}
+		onclose={() => (open = false)}
+		title="Switch workspace"
+	>
+		<div class="sheet-body">
+			<!-- Until the open set loads, every workspace would look "not open"
+			     and a tap would pin it; show the plain list instead. -->
+			{#if tabsStore.loaded}
+				{@render mobileWorkspaceList()}
+			{:else}
+				{@render workspaceList()}
+			{/if}
+			<PendingInvitations active={open} onaccepted={() => (open = false)} />
+			<RecentlyDeletedWorkspaces active={open} roomy />
+		</div>
+	</BottomSheet>
+{/snippet}
+
 <div class="switcher" class:desktop={!isMobile} class:workspace-card={card}>
 	{#if card && current}
 		<span class="workspace-avatar" style:background={avatarColor(current.name)}>{(current.name || current.slug).charAt(0).toUpperCase()}</span>
@@ -309,29 +335,14 @@
 	</button>
 
 	{#if isMobile && open}
-		<!--
-			Mobile: render the workspace list inside a BottomSheet so long
-			workspace names don't clip and the hit targets are full-width.
-			Gate on `open` (gate-on-open pattern) so the sheet (and its
-			global keydown listener) isn't mounted when the switcher is idle.
-		-->
-		<BottomSheet
-			{open}
-			onclose={() => (open = false)}
-			title="Switch workspace"
-		>
-			<div class="sheet-body">
-				<!-- Until the open set loads, every workspace would look "not open"
-				     and a tap would pin it; show the plain list instead. -->
-				{#if tabsStore.loaded}
-					{@render mobileWorkspaceList()}
-				{:else}
-					{@render workspaceList()}
-				{/if}
-				<PendingInvitations active={open} onaccepted={() => (open = false)} />
-				<RecentlyDeletedWorkspaces active={open} roomy />
-			</div>
-		</BottomSheet>
+		<!-- In the header the sheet goes to <body>: inside, it would share the header's
+		     layer, which an item opened on a phone covers (TASK-5313). In the Workspace
+		     sheet it stays inside, which is how that sheet knows to leave it the keys. -->
+		{#if card}
+			{@render mobileSheet()}
+		{:else}
+			<div use:portal>{@render mobileSheet()}</div>
+		{/if}
 	{:else if open}
 		<div class="desktop-dropdown" role="dialog" aria-label="Switch workspace" tabindex="-1" bind:this={panel} use:portal use:place use:clickOutside={{ onOutside: closeDesktop, extra: () => [trigger] }} use:escapeLayer={{ close: closeDesktop }} onkeydown={navigateList}>
 			<input placeholder="Find a workspace…" aria-label="Find a workspace" bind:value={filter} />

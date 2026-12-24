@@ -27,7 +27,7 @@ import { clickBoardCard } from './lib/boardClickProbe';
  */
 
 const DESKTOP = { width: 1200, height: 900 };
-const MOBILE = { width: 768, height: 1024 }; // == breakpoint (inclusive) → overlay + BottomSheet
+const MOBILE = { width: 768, height: 1024 }; // == breakpoint (inclusive) → pane over the list + BottomSheet
 
 function docsUrl(fixture: SuiteFixture, query = ''): string {
 	return `/${fixture.adminUsername}/${fixture.workspaceSlug}/docs${query}`;
@@ -835,11 +835,6 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		// itself on open — so `document.activeElement` stays on the trigger
 		// button back inside `.item-pane` while the sheet is showing.
 		await pane.locator('button.trigger-btn[title="Quick actions"]').click();
-		// Target the sheet by ACCESSIBLE NAME, not `[role="dialog"]` + text: on the
-		// mobile overlay the pane itself is now `role="dialog"` (TASK-2131) and it
-		// CONTAINS the sheet, so a text filter matches both the pane and the sheet
-		// (strict-mode violation). The pane's accessible name is "Item detail"; the
-		// BottomSheet's is "Quick actions" (its `aria-labelledby` heading) — unique.
 		const sheet = page.getByRole('dialog', { name: 'Quick actions' });
 		await expect(sheet).toBeVisible();
 
@@ -1219,11 +1214,10 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		await expect.poll(() => page.url()).not.toContain(`item=${a.slug}`);
 	});
 
-	// Also the regression guard for BUG-2284: the mobile overlay's `paneOverlay`
-	// ref-count effect must not self-loop (`effect_update_depth_exceeded`) and
-	// strand `paneMintForRoute` — if it does, the pane renders EMPTY and the Back
-	// chevron below never mounts.
-	test('Back chevron: works from the mobile full-screen overlay too', async ({
+	// Also the regression guard for BUG-2284: the effect that registers the open
+	// pane in `paneOverlay` must not self-loop (`effect_update_depth_exceeded`) and
+	// strand `paneMintForRoute` — if it does, the pane renders EMPTY.
+	test("on a phone the header's Back pops one level, and the pane has no chevron of its own", async ({
 		page,
 		fixture,
 		request,
@@ -1242,16 +1236,19 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		await clickBoardCard(page.locator('.item-card', { hasText: 'Ctrl back-mobile alpha' }).first());
 		const pane = page.locator('.item-pane');
 		await expect(pane).toBeVisible();
-		const backBtn = pane.locator('button[aria-label="Back"]');
-		await expect(backBtn).toHaveCount(0);
+		await expect(pane.locator('.title')).toBeVisible();
+		const backBtn = page.locator('header.context-bar').getByRole('button', { name: 'Back', exact: true });
+		const chevron = pane.locator('.pane-back-btn');
+		await expect(chevron).toHaveCount(0);
 
 		await drillTo(page, b.slug);
 		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 1, paneOwned: true });
-		await expect(backBtn).toBeVisible();
+		await expect(pane.locator('.title', { hasText: 'Ctrl back-mobile bravo' })).toBeVisible();
+		await expect(chevron).toHaveCount(0);
 
 		await backBtn.click();
 		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: true });
 		await expect(pane).toBeVisible();
-		await expect(pane.locator('button[aria-label="Back"]')).toHaveCount(0);
+		await expect(pane.locator('.title', { hasText: 'Ctrl back-mobile alpha' })).toBeVisible();
 	});
 });

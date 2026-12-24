@@ -2,7 +2,7 @@
 	// Pane SHELL (PLAN-2154 Architecture E, bullet 1 / TASK-2170). The
 	// right-docked detail-pane `<aside>` + its resize divider, the pane-width
 	// persistence, and the focus machinery (focus-per-hop region focus, the
-	// mobile focus trap, the desktop focusin backstop) were inline in the
+	// phone's focus-in and removal backstop, the desktop focusin backstop) were inline in the
 	// collection route (`[collection]/+page.svelte`) through Phase 1; this
 	// extracts the SHELL so BOTH the collection page AND the full-page item host
 	// (TASK-2174) mount ONE implementation — no duplicated resize/focus glue.
@@ -25,11 +25,12 @@
 	import { browser } from '$app/env';
 	import { onDestroy, untrack } from 'svelte';
 	import { snapshot } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { Component } from 'svelte';
 	import { loadItemDetailComponent } from '#lib/components/items/itemDetailLoader.ts';
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
-	import { paneFocusables, nextTrapTarget, inExemptSurface } from '#lib/collections/paneFocus.ts';
+	import { readPaneState } from '#lib/collections/paneController.ts';
 	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
 	import { pushEscapeHandler, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
 	import type { PaneTarget } from '#lib/types/index.ts';
@@ -102,11 +103,11 @@
 	// re-finding the link across TASK-2166's mint settle is the unbounded timing
 	// tail we deliberately don't chase.
 	//
-	// Runs on BOTH desktop and the mobile overlay: on mobile `j`/`k` is already
+	// Runs on BOTH the desktop split and a phone: on a phone `j`/`k` is already
 	// inert (the list is hidden), but focus must still not strand on `<body>`
-	// behind the overlay after a Back/drill — the synchronous belt this
+	// after a Back/drill — the synchronous belt this
 	// provides is what TASK-2164's now-retired `pendingBackFocus` used to give
-	// the mobile Back path, and the mobile focus trap's `focusin` is the async
+	// the mobile Back path, and the phone's removal observer is the async
 	// net on top. `{preventScroll:true}` so the programmatic focus never jumps
 	// the pane's scroll position (nor summons the mobile keyboard — `paneEl` is
 	// a non-editable region, not an input).
@@ -474,15 +475,15 @@
 		return () => ro.disconnect();
 	});
 
-	// Move focus INTO the pane on open — MOBILE ONLY (PLAN-2105 / TASK-2122).
-	// The mobile overlay is a modal, so focus enters it (and the trap below keeps
-	// it there). On the DESKTOP split we deliberately do NOT move focus: it stays
+	// Move focus INTO the pane on open — PHONES ONLY (PLAN-2105 / TASK-2122).
+	// There the pane covers the list, which goes inert with whatever was focused
+	// in it. On the DESKTOP split we deliberately do NOT move focus: it stays
 	// on the list so arrow/j-k navigation (with the pane following) is
 	// uninterrupted; the user bridges INTO the pane with Tab and back with ESC
 	// (handled in the keydown handler). Focus lands on the `<aside>` region
 	// itself (tabindex=-1) — a screen reader announces the aria-labeled region
 	// and Tab proceeds into its controls. Re-runs on mount/unmount and on a
-	// breakpoint crossing (desktop→mobile enters the modal); `preventScroll`
+	// breakpoint crossing into the phone layout; `preventScroll`
 	// avoids a jump on a direct `?item=` deep-link; skips if focus is already
 	// inside.
 	$effect(() => {
@@ -494,110 +495,43 @@
 		}
 	});
 
-	// Mobile focus trap (PLAN-2105 / TASK-2122). At ≤768px the pane is a
-	// full-screen overlay (modal semantics), so focus must stay WITHIN it. On the
-	// desktop split we deliberately do NOT trap — the list must stay reachable
-	// (Tab-out + j/k depend on it). Re-runs when the pane mounts/unmounts OR the
-	// viewport crosses the breakpoint, engaging/releasing the trap accordingly.
-	//
-	// Two backstops, both WINDOW/DOCUMENT-level (not pane-scoped) so they still
-	// fire after focus has already escaped the pane:
-	//  • Tab keydown — cycles focus within the pane's tabbables (smooth, no
-	//    flicker) via `nextTrapTarget`.
-	//  • focusin — the catch-all for any programmatic focus escape (Cmd+F
-	//    focusing the search box behind the overlay) — pulled straight back into
-	//    the pane (Tab alone can't see these).
-	//  • a MutationObserver on the pane — for the escape focusin CANNOT see: the
-	//    focused control is REMOVED (a header swapped when loading ends, the tag
-	//    suggestions unmounting 120ms after their input blurs), focus falls to
-	//    <body>, and no focus event fires at all. An earlier version of this
-	//    comment credited focusin with this case; measured, it never fires
-	//    (BUG-3148, which is why pane-a11y-focus:230 failed in CI on a workspace
-	//    other specs had left tags in).
-	// Both DEFER to a native modal <dialog> (Share / Edit Collection / the
-	// Open-Children confirm — `Modal.svelte` uses `showModal()`), which renders
-	// in the top layer above the overlay and owns its own focus cycle. The pane
-	// itself now carries `role="dialog"` on mobile (TASK-2131), so the exempt
-	// selector excludes it via `:not(.item-pane)` — the trap must NOT treat the
-	// region it's guarding as an exempt surface; role="dialog" sheets (BottomSheet)
-	// sit BELOW the pane and stay behind it, so focus belongs on the pane, not them.
+	// Focus that falls out of the pane on a phone (BUG-3148). When the focused
+	// control is REMOVED (a header swapped when loading ends, the tag suggestions
+	// unmounting 120ms after their input blurs), focus falls to <body> and no
+	// focus event fires, so the pane watches for removals and takes focus back.
+	// Focus that has moved to a real control, in a bar or a sheet, is left alone:
+	// Tab runs from the header through the pane to the bottom bar (TASK-5313).
 	$effect(() => {
 		if (!browser) return;
 		if (!paneEl || !viewport.isMobile) return;
-		// Bind the narrowed, non-null element so the nested handlers capture
+		// Bind the narrowed, non-null element so the nested handler captures
 		// `HTMLElement` (TS re-widens a `$state` read back to `| null` across a
 		// closure boundary otherwise).
 		const region = paneEl;
-		// Surfaces that OWN their own focus/keyboard and legitimately overlay the
-		// pane are exempt from the trap so it neither hijacks their Tab nor yanks
-		// focus off them the instant they open (native <dialog>, [role="dialog"]
-		// BottomSheets, [role="menu"] / [role="listbox"], the editor block context
-		// menu). Recognised by role/tag/class so pane-owned popups that portal out
-		// to <body> are all covered — the shared `inExemptSurface` set (paneFocus.ts)
-		// is the SAME one the host's focus-follows classifier reuses (PLAN-2179).
-		// The attachment viewer (TASK-2429) is one of those portaled dialogs and is
-		// exempt for the same reason: it runs its own trap, so this one must not
-		// pull focus back out of it.
-		// (Focus already inside `.item-pane` is handled by the `region.contains`
-		// check at each call site.)
-		function onTrapKeydown(e: KeyboardEvent) {
-			if (e.key !== 'Tab' || e.defaultPrevented) return;
-			if (inExemptSurface(e.target as Element | null)) return;
-			const target = nextTrapTarget(
-				paneFocusables(region),
-				document.activeElement,
-				e.shiftKey,
-				region,
-			);
-			if (target) {
-				e.preventDefault();
-				target.focus({ preventScroll: true });
-			}
-		}
-		function onFocusIn(e: FocusEvent) {
-			const t = e.target as Element | null;
-			if (!t || region.contains(t) || inExemptSurface(t)) return;
-			region.focus({ preventScroll: true });
-		}
-		// Focus on <body> (or nowhere) while the overlay is up is an escape by
-		// definition: nothing behind the overlay is reachable, and an exempt
-		// surface holding focus would be the active element, not <body>.
 		const refocusIfDropped = () => {
 			const a = document.activeElement;
 			if (a === null || a === document.body) region.focus({ preventScroll: true });
 		};
 		const removals = new MutationObserver(refocusIfDropped);
 		removals.observe(region, { childList: true, subtree: true });
-		window.addEventListener('keydown', onTrapKeydown);
-		document.addEventListener('focusin', onFocusIn);
-		return () => {
-			removals.disconnect();
-			window.removeEventListener('keydown', onTrapKeydown);
-			document.removeEventListener('focusin', onFocusIn);
-		};
+		return () => removals.disconnect();
 	});
 
-	// App-shell isolation for the mobile modal (PLAN-2105 / TASK-2131). The
-	// focus trap + `aria-modal` above keep KEYBOARD focus in the overlay, but a
-	// JS trap can't constrain a screen-reader virtual cursor and `aria-modal`
-	// alone is unevenly honored — so the app-shell chrome the layout renders
-	// (`MobileContextBar` + `BottomNav`) must physically leave the a11y tree
-	// while the overlay is up. That chrome lives in `+layout.svelte`, ABOVE this
-	// host, so we can't `inert` it by prop; instead register the active overlay
-	// in a shared store the layout reads (the list column, in-DOM here, is
-	// already inerted directly). Gated on the SAME condition as the trap
-	// (`viewport.isMobile && openItemRef`); the cleanup releases the ref on
-	// unmount and on any dep change (breakpoint crossing, `openItemRef`
-	// clearing), so desktop and closed states never inert the chrome.
+	// Tell the rest of the page that an item is open on a phone (TASK-2131,
+	// TASK-5313): what the pane covers goes inert, and the header's Back acts on
+	// the pane. Both live above this host, so they cannot be reached by prop. The
+	// cleanup releases it on unmount and on any dep change (a breakpoint crossing,
+	// `openItemRef` clearing). `!!`: a drill must not register again.
+	const phoneOpen = $derived(!!openItemRef && viewport.isMobile);
 	$effect(() => {
-		if (!browser) return;
-		if (!openItemRef || !viewport.isMobile) return;
-		paneOverlay.enter();
-		return () => paneOverlay.leave();
+		if (!browser || !phoneOpen) return;
+		return paneOverlay.enter({
+			back: () => (readPaneState(page.state).paneDepth > 0 ? onBack() : onClose()),
+			close: () => onClose(),
+		});
 	});
 
-	// Desktop focusin backstop (PLAN-2154 Architecture C / R1, TASK-2162) — the
-	// NARROWED desktop mirror of the mobile trap's focusin catch-all above.
+	// Desktop focusin backstop (PLAN-2154 Architecture C / R1, TASK-2162).
 	// `focusPaneRegion` (fired synchronously at each hop) is the primary R1
 	// mechanism; this is the async safety net for a focus drop that lands
 	// LATER than that synchronous focus — e.g. an inner `{#key itemSlug}`
@@ -830,19 +764,13 @@
 <!--
 	`aria-label` names the pane so a screen reader announces the region on
 	entry (TASK-2122). `tabindex="-1"` makes it a programmatic focus target
-	(not a Tab stop): Tab from the list moves focus here, and the mobile
-	overlay moves focus here on open (then traps it). Desktop keeps focus on
-	the list so j/k navigation is uninterrupted. Focus-in (mobile), the Tab
-	bridge, ESC return-to-list, and the mobile focus trap are wired in the
-	effects + the host's keydown handler.
+	(not a Tab stop): Tab from the list moves focus here, and on a phone focus
+	moves here on open. Desktop keeps focus on the list so j/k navigation is
+	uninterrupted. Focus-in (phone), the Tab bridge and ESC return-to-list are
+	wired in the effects + the host's keydown handler.
 
-	Role is viewport-dependent (PLAN-2105 / TASK-2131). On the DESKTOP split
-	the pane is a non-modal companion to the list, so it stays a bare `<aside>`
-	(implicit `complementary` landmark) with no `aria-modal`. On MOBILE it's a
-	full-screen overlay covering everything, so it becomes a `role="dialog"`
-	`aria-modal="true"` modal — paired with the app-shell chrome being inerted
-	(the overlay effect above) and the mobile focus trap for a complete modal.
-	`aria-label` supplies the required accessible name in the dialog case.
+	A plain `<aside>` (implicit `complementary` landmark) at every width: on a
+	phone it covers the list but not the bars, so it is not a modal (TASK-5313).
 -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <aside
@@ -850,8 +778,6 @@
 	bind:this={paneEl}
 	tabindex="-1"
 	aria-label="Item detail"
-	role={viewport.isMobile ? 'dialog' : undefined}
-	aria-modal={viewport.isMobile ? 'true' : undefined}
 	style={paneWidth != null ? `--pane-width: ${paneWidth}px` : undefined}
 >
 	{#if paneMintForRoute}
@@ -956,45 +882,46 @@
 		width: 2px;
 	}
 
-	/* ── Mobile: full-screen overlay (PLAN-2105 Phase 4 / TASK-2121) ──────
+	/* ── Phone: over the list, between the bars (TASK-2121, TASK-5313) ────
 	   At ≤768px (the app-wide mobile breakpoint from breakpoint.svelte.ts,
 	   kept in lockstep with this media query) there is no room to split, so
-	   the detail pane covers the viewport as a full-screen overlay with the
-	   list column left mounted BEHIND it — its state + scroll position are
+	   the detail pane fills the space between the header and the bottom bar,
+	   with the list column left mounted BEHIND it — its state + scroll position are
 	   preserved (the PLAN-2105 no-remount invariant), it's just hidden by
-	   the opaque overlay. Mirrors the graph drawer's mobile pattern
-	   (ItemDetail `.graph-drawer`: fixed, `width: 100vw`, no border).
+	   the opaque pane.
 
-	   Pane visibility stays URL-derived (`?item=`); this overlay is pure
+	   Pane visibility stays URL-derived (`?item=`); this is pure
 	   presentation keyed off the viewport, and the ui.svelte.ts
 	   mobile-crossing handler must never reach `?item=` (see the note
-	   there). So crossing the 768px boundary only swaps split ⇄ overlay;
+	   there). So crossing the 768px boundary only swaps split ⇄ cover;
 	   it never closes the pane or drops the open item.
 
 	   `position: fixed` is viewport-relative here because no ancestor
 	   (.collection-page / .main-content / .app-shell) establishes a
-	   containing block via transform/filter/contain. z-index sits above
-	   the mobile chrome (BottomNav + MobileContextBar at 40) and below app
-	   modals / toasts / lightbox (99–100) so their global feedback still
-	   stacks over the item view. */
+	   containing block via transform/filter/contain.
+
+	   z-index: the item's own sheets and graph drawer are fixed INSIDE this
+	   layer, so it sits above the bars (40) for them to cover the bars, as on
+	   the item's own page. It stays below the bar sheets (DockedSheet, 45),
+	   which open over the item. */
 	@media (max-width: 768px) {
 		.item-pane {
 			position: fixed;
 			inset: 0;
 			width: 100vw;
-			z-index: 60;
+			z-index: 44;
 			border-left: 0;
 		}
-		/* The vertical resize handle can't split a full-screen overlay. */
+		/* Nothing to resize without a split. */
 		.pane-divider {
 			display: none;
 		}
 
-		/* No UA focus ring on the overlay itself (TASK-2245 / C119). The open
+		/* No UA focus ring on the pane itself (TASK-2245 / C119). The open
 		   effect focuses this region programmatically on open, deep-link, refresh
-		   and back — no user gesture behind it — and at this width the region IS
-		   the viewport, so Chromium's ring frames the whole screen and indicates
-		   nothing about where focus is.
+		   and back — no user gesture behind it — and at this width the region is
+		   everything between the bars, so Chromium's ring frames all of it and
+		   indicates nothing about where focus is.
 
 		   SCOPED TO THE MEDIA QUERY, not to `:not(:focus-visible)`, and that is a
 		   measurement rather than a preference. Measured at 390x844 on the C119
@@ -1006,13 +933,27 @@
 		   because desktop never focuses this region except through that bridge
 		   (measured: desktop deep-link leaves `activeElement` on `<body>`).
 
-		   Indication is not lost here — the mobile trap moves focus to interior
-		   controls on the first Tab, and those keep their own rings. Keep this
+		   Indication is not lost here — the first Tab moves focus to an interior
+		   control, and those keep their own rings. Keep this
 		   inside the media query: hoisting it out silently removes the desktop
 		   keyboard affordance, and nothing in the rendered result would show it. */
 		.item-pane:focus,
 		.item-pane:focus-visible {
 			outline: none;
+		}
+	}
+	/* Room for the bars. Home, Needs you and Agenda have the You header, a
+	   workspace has its own; the bottom bar goes while the keyboard is up. Not
+	   in print, where there are no bars. */
+	@media screen and (max-width: 768px) {
+		.item-pane {
+			top: calc(var(--topbar-height) + var(--safe-top));
+		}
+		:global(body.has-context-bar) .item-pane {
+			top: calc(var(--context-bar-height) + var(--safe-top));
+		}
+		:global(body.has-bottom-nav) .item-pane {
+			bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
 		}
 	}
 </style>

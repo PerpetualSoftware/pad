@@ -40,7 +40,7 @@ if (browser) {
 	//
 	// The collection page's split-pane detail view (PLAN-2105 / TASK-2121) is
 	// deliberately NOT touched here: pane state is URL-derived (`?item=`), and
-	// on mobile the pane simply restyles to a full-screen overlay via CSS (see
+	// on mobile the pane is simply laid over the list via CSS (see
 	// the `@media (max-width: 768px)` block in PaneHost). Closing it on a
 	// crossing would silently drop `?item=` on every mobile entry, the exact
 	// bug TASK-2121 avoids. (The legacy `detailPanelOpen` boolean this handler

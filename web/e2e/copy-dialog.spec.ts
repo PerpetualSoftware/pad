@@ -8,14 +8,11 @@ import { COPY_PREFLIGHT_DEBOUNCE_MS } from '../src/lib/items/copyPreflightTiming
  * Cross-workspace copy / move dialog (PLAN-2373 / TASK-2355).
  *
  * Existing pane coverage asserts only that the "Move to collection…" menu ROW
- * is visible (pane-full-page-capstone.spec.ts), and the native-dialog/mobile-
- * pane interaction is exercised through an INJECTED generic dialog
- * (pane-a11y-focus.spec.ts:283) — that generic trap test is deliberately not
- * duplicated here. This suite drives the real product dialog: its destination
+ * is visible (pane-full-page-capstone.spec.ts). This suite drives the real product dialog: its destination
  * pickers, the needs_value gate, the same-workspace Move lock, and the three
  * failure presentations that are easy to get backwards.
  *
- * Locator policy: the MOBILE PANE IS ITSELF A DIALOG, so nothing here uses a
+ * Locator policy: nothing here uses a
  * bare `[role="dialog"]` locator — every reference targets the copy dialog by
  * its accessible name ("Copy or move <REF>"). Everything waits on a
  * deterministic API response, never a timeout, and no click is forced: a forced
@@ -687,11 +684,9 @@ test.describe('cross-workspace copy dialog (PLAN-2373 / TASK-2355)', () => {
 		await page.setViewportSize(MOBILE);
 		await browserLogin(page);
 		const { slug } = await seedDoc(fixture, request, 'Copy dialog mobile');
-		// The collection page with `?item=` — at ≤768px the pane is a
-		// full-screen overlay that runs its OWN focus trap, which defers to a
-		// native <dialog>. That deferral is what this asserts on the real
-		// product dialog (the generic injected-dialog trap test stays where it
-		// is, in pane-a11y-focus.spec.ts).
+		// The collection page with `?item=` — at ≤768px the pane covers the list
+		// and takes focus back when it falls to <body>. It must leave focus alone
+		// in a native <dialog>, which this asserts on the real product dialog.
 		await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs?item=${slug}`);
 		await expect(page.locator('.item-pane')).toBeVisible();
 

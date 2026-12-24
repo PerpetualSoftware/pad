@@ -5,8 +5,7 @@ TASK-2355, backend contract PLAN-2357).
 
 Built on the shared `Modal` primitive (native `<dialog>`) rather than the pane
 menu's drill-down pattern: the field-mapping step needs more room than the menu
-affords, and the native dialog gives focus trap + Escape + top-layer rendering,
-which PaneHost's mobile focus trap deliberately defers to. Consumer obligations
+affords, and the native dialog gives focus trap + Escape + top-layer rendering. Consumer obligations
 from Modal's docs are honored: it is NOT wrapped in `{#if open}`, and
 `labelledby` points at the heading.
 

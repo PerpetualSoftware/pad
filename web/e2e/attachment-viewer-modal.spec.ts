@@ -784,8 +784,8 @@ test.describe('attachment viewer — modal contract (TASK-2436)', () => {
 		request
 	}) => {
 		// THE REAL PANE INTEGRATION. Two independent inert writers meet here and
-		// neither exists in jsdom: the mobile pane overlay inerts NESTED
-		// `display: contents` wrappers in the workspace layout, while the viewer
+		// neither exists in jsdom: a pane open on a phone inerts NESTED elements
+		// (the list it covers and the layout's banners), while the viewer
 		// backdrop inerts BODY CHILDREN. The claim in `viewerBackdrop.ts` is that
 		// they never touch the same elements — untestable in a unit test, since
 		// `paneOverlay` and the layout attributes only exist in a browser.
@@ -801,8 +801,8 @@ test.describe('attachment viewer — modal contract (TASK-2436)', () => {
 		const snapshot = () =>
 			page.evaluate(() => ({
 				bodyChildrenInert: Array.from(document.body.children).map((c) => c.hasAttribute('inert')),
-				// Everything inert that is NOT a body child — i.e. the pane
-				// overlay's own writes, described stably enough to compare sets
+				// Everything inert that is NOT a body child — i.e. the open
+				// pane's own writes, described stably enough to compare sets
 				// across transitions.
 				nestedInert: Array.from(document.querySelectorAll('[inert]'))
 					.filter((el) => el.parentElement !== document.body)
@@ -816,12 +816,12 @@ test.describe('attachment viewer — modal contract (TASK-2436)', () => {
 				})()
 			}));
 
-		// PANE ONLY — the mobile overlay owns the chrome, no body child is inert.
+		// PANE ONLY — what the pane covers is inert, no body child is.
 		const paneOnly = await snapshot();
 		expect(paneOnly.bodyChildrenInert.some(Boolean), 'no viewer lease exists yet').toBe(false);
 		expect(
 			paneOnly.nestedInert.length,
-			'the mobile pane overlay must have inerted the app-shell chrome'
+			'the open pane must have inerted the list it covers'
 		).toBeGreaterThan(0);
 		expect(paneOnly.paneReachable, 'the pane itself stays interactive').toBe(true);
 
@@ -848,7 +848,7 @@ test.describe('attachment viewer — modal contract (TASK-2436)', () => {
 		);
 		expect(
 			closed.nestedInert,
-			'the pane overlay must still own exactly what it owned before'
+			'the open pane must still own exactly what it owned before'
 		).toEqual(paneOnly.nestedInert);
 		expect(closed.paneReachable).toBe(true);
 		await clearProbes(page);
