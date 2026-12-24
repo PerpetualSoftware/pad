@@ -8,7 +8,6 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/store"
-	"github.com/PerpetualSoftware/pad/internal/usertz"
 	"github.com/google/uuid"
 )
 
@@ -22,21 +21,51 @@ type agendaCountsResponse struct {
 	CountsTruncated bool          `json:"counts_truncated,omitempty"`
 }
 
-// handleMeAgenda serves the admitted, visible workspaces as one bounded agenda.
-func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
+// meAgendaCaller applies the gates /me/agenda and /me/completed share, writing
+// the refusal itself.
+func meAgendaCaller(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
 	if appContextFrom(r) != nil {
 		writeError(w, http.StatusNotFound, "not_found", "Not found")
-		return
+		return nil, false
 	}
 	user := currentUser(r)
 	if user == nil {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "Sign in to see your agenda")
-		return
+		return nil, false
 	}
 	// Selector presence is refused before parsing or lookup, independently of
 	// the requested ID. Without selectors, the token retains its pinned scope.
 	if pin := tokenPinFrom(r.Context()); pin != nil && (r.URL.Query().Has("group") || r.URL.Query().Has("workspace")) {
 		writeTokenWorkspaceDeniedFor(w, pin)
+		return nil, false
+	}
+	return user, true
+}
+
+// meAgendaWorkspaces is needsAdmittedWorkspaces without each workspace's last
+// item activity, which neither /me/agenda nor /me/completed reads: UpdatedAt is
+// the workspace row's own.
+func (s *Server) meAgendaWorkspaces(r *http.Request, user *models.User) ([]models.Workspace, error) {
+	return s.admittedWorkspaces(s.store.QContext(r.Context()), r, user, s.store.GetUserWorkspacesWithoutActivityQ)
+}
+
+// agendaWorkspaceOwner is the username of ws's owner. A store error is not a
+// missing owner; a vanished owner leaves it empty.
+func (s *Server) agendaWorkspaceOwner(ws models.Workspace) (string, error) {
+	if ws.OwnerUsername != "" || ws.OwnerID == "" {
+		return ws.OwnerUsername, nil
+	}
+	u, err := s.store.GetUser(ws.OwnerID)
+	if err != nil || u == nil {
+		return "", err
+	}
+	return u.Username, nil
+}
+
+// handleMeAgenda serves the admitted, visible workspaces as one bounded agenda.
+func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
+	user, ok := meAgendaCaller(w, r)
+	if !ok {
 		return
 	}
 	from, to, ok := parseAgendaWindow(w, r)
@@ -69,16 +98,9 @@ func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	zone := usertz.Resolve(user.Timezone)
-	note := usertz.Note(zone)
-	if r.URL.Query().Has("tz") {
-		tz := strings.TrimSpace(r.URL.Query().Get("tz"))
-		loc, err := usertz.Validate(tz)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_tz", "`tz` must be an IANA time zone name, such as America/Los_Angeles")
-			return
-		}
-		zone, note = usertz.Zone{Name: tz, Loc: loc, Set: true}, ""
+	zone, note, ok := agendaZone(w, r)
+	if !ok {
+		return
 	}
 	workspaceID := ""
 	if query := r.URL.Query(); query.Has("workspace") {
@@ -108,7 +130,7 @@ func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
 		run.audience = "agent"
 	}
 	applyAgendaAudience(run, audience)
-	admitted, err := s.needsAdmittedWorkspaces(r, user)
+	admitted, err := s.meAgendaWorkspaces(r, user)
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -225,6 +247,7 @@ func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.agendaExpired(run) {
 			run.response.ForecastsComplete = false
+			run.response.EventsTruncated = run.response.EventsTruncated || len(include) > 0
 			countsCut = true
 			break
 		}
@@ -241,17 +264,10 @@ func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
 			writeInternalError(w, err)
 			return
 		}
-		owner := ws.OwnerUsername
-		if owner == "" && ws.OwnerID != "" {
-			// A store error is not a missing owner; a vanished owner leaves it empty.
-			u, err := s.store.GetUser(ws.OwnerID)
-			if err != nil {
-				writeInternalError(w, err)
-				return
-			}
-			if u != nil {
-				owner = u.Username
-			}
+		owner, err := s.agendaWorkspaceOwner(ws)
+		if err != nil {
+			writeInternalError(w, err)
+			return
 		}
 		ws.OwnerUsername = owner
 		if err := s.appendWorkspaceForecasts(run, ws.ID, scope, &ws); err != nil {
@@ -381,6 +397,7 @@ func (s *Server) appendAgendaItemEvents(run *agendaRead, workspaceID string, sco
 			continue
 		}
 		if s.agendaExpired(run) {
+			run.response.EventsTruncated = true
 			return nil
 		}
 		events, err := source.read(workspaceID, scope, run.from, run.to, agendaMaxEntries+1)
@@ -391,11 +408,17 @@ func (s *Server) appendAgendaItemEvents(run *agendaRead, workspaceID string, sco
 			run.response.EventsTruncated = true
 		}
 		for _, event := range events {
-			run.response.Entries = append(run.response.Entries, agendaEntry{
-				Type: source.kind, At: event.At.In(run.loc).Format(time.RFC3339), Day: event.At.In(run.loc).Format("2006-01-02"),
-				ItemRef: event.ItemRef, ItemID: event.ItemID, ItemTitle: event.ItemTitle, Collection: event.Collection, instant: event.At, subKey: event.ItemID,
-			})
+			run.response.Entries = append(run.response.Entries, agendaEventEntry(source.kind, event, run.loc))
 		}
 	}
 	return nil
+}
+
+// agendaEventEntry is the row of one created or completed item.
+func agendaEventEntry(kind string, event store.AgendaItemEvent, loc *time.Location) agendaEntry {
+	at := event.At.In(loc)
+	return agendaEntry{
+		Type: kind, At: at.Format(time.RFC3339), Day: at.Format("2006-01-02"),
+		ItemRef: event.ItemRef, ItemID: event.ItemID, ItemTitle: event.ItemTitle, Collection: event.Collection, instant: event.At, subKey: event.ItemID,
+	}
 }

@@ -2342,6 +2342,7 @@ func (s *Server) setupRouter() {
 			r.Get("/me/needs", s.handleMeNeeds)
 			r.Get("/me/agents", s.handleMeAgents)
 			r.Get("/me/agenda", s.handleMeAgenda)
+			r.Get("/me/completed", s.handleMeCompleted)
 			// Push device registration (session-only) and the account's push
 			// settings (TASK-3938).
 			r.Put("/me/push-devices/{connection_id}", s.handlePutPushDevice)

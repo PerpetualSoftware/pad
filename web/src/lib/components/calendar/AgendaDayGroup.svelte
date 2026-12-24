@@ -14,6 +14,8 @@
 		today: string;
 		/** The day's rows, in display order. Completed entries fold into one line. */
 		entries: AgendaEntry[];
+		/** Some completed entries may not have loaded, so their line shows no number. */
+		completedPartial?: boolean;
 		/** One line beside the heading, such as "2 owed · 1 done". */
 		summary?: string;
 		/** How many of the day's entries are listed under Needs attention instead of here. */
@@ -45,7 +47,7 @@
 		ondrop?: (day: string) => void;
 	}
 
-	let { audience = 'mine', isAgent = false, day, today, entries, summary = '', lifted = 0, deadlines = [], forecasts = [], zone, now = new Date(Date.now()), complete = true, pending, saved, compact = false, movable = false, heading = true,
+	let { audience = 'mine', isAgent = false, day, today, entries, completedPartial = false, summary = '', lifted = 0, deadlines = [], forecasts = [], zone, now = new Date(Date.now()), complete = true, pending, saved, compact = false, movable = false, heading = true,
 		dragging = null, hover = false, impact = null, titles = {}, onaction, onopenitem, ondragstart, ondragend, onenter, ondrop }: Props = $props();
 
 	const uid = $props.id();
@@ -88,7 +90,7 @@
 				{#if impact?.violations?.some(violation => violation.item_id === change.item_id && violation.role === change.role)}<Chip size="sm" color="var(--accent-red)">Outside its bound</Chip>{/if}
 			</li>
 		{/each}
-		<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} {compact} {onaction} {onopenitem} />
+		<AgendaCompleted {audience} {isAgent} {completed} partial={completedPartial} {zone} {now} {compact} {onaction} {onopenitem} />
 		{#if empty && complete && !landing && !linked.length}<li class="empty">{lifted > 0 ? 'Listed under Needs attention.' : 'Nothing scheduled.'}</li>{/if}
 	</ul>
 </section>

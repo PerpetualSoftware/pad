@@ -95,6 +95,7 @@ func pinnedTokenExtraRoute(method, path string) bool {
 	case "/api/v1/me/needs",
 		"/api/v1/me/agents",
 		"/api/v1/me/agenda",
+		"/api/v1/me/completed",
 		"/api/v1/auth/session",
 		"/api/v1/auth/me",
 		"/api/v1/auth/tokens":

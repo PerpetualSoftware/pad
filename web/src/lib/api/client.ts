@@ -97,6 +97,7 @@ import type {
 	RoleParkRequest,
 	RoleParkDetail,
 	MeAgentsResponse,
+	MeCompletedResponse,
 	ChangesResponse,
 	CollectionGrant,
 	ItemGrant,
@@ -4132,6 +4133,14 @@ export const api = {
 		if (include !== undefined) query.set('include', include.join(','));
 		if (counts !== undefined) query.set('counts', counts);
 		return request<AgendaResponse>(`/me/agenda?${query}`);
+	},
+
+	/** How many items were completed in the window, and the newest `limit` of them (GET /me/completed). */
+	getMyCompleted: (from: string, to: string, tz?: string, limit?: number) => {
+		const query = new URLSearchParams({ from, to });
+		if (tz !== undefined) query.set('tz', tz);
+		if (limit !== undefined) query.set('limit', String(limit));
+		return request<MeCompletedResponse>(`/me/completed?${query}`);
 	},
 
 	/** Cross-workspace agents overview (GET /me/agents). */

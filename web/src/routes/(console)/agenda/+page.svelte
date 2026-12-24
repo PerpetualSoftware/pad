@@ -243,6 +243,8 @@
 		return [daySummary(dayRows(date)), ...(deadlines ? [`${deadlines} deadline${deadlines === 1 ? '' : 's'}`] : [])].filter(Boolean).join(' · ');
 	}
 	const listDays = $derived(mode === 'week' ? stripDays : groups.map(group => group.day));
+	// A cut read may have left completed entries out, so their line shows no number.
+	const completedPartial = $derived(!!(data?.truncated || data?.events_truncated));
 	const hiddenCompleted = $derived(!showCompleted && !!data && entries.length === 0 && filterAudience(data.entries, audience).some(isCompleted));
 	const nothing = $derived(!!data && !loading && !loadError && !incomplete && !hiddenCompleted && entries.length === 0 && attention.length === 0);
 	// What a drag over a day would do, in words.
@@ -1047,7 +1049,7 @@
 						{#each monthDays.get(date) ?? [] as entry (entryKey(entry))}
 							<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} onaction={action} onopenitem={openInPane} />
 						{/each}
-						<AgendaCompleted {audience} {isAgent} completed={monthCompleted.get(date) ?? []} {zone} {now} compact onaction={action} onopenitem={openInPane} />
+						<AgendaCompleted {audience} {isAgent} completed={monthCompleted.get(date) ?? []} partial={completedPartial} {zone} {now} compact onaction={action} onopenitem={openInPane} />
 					</ul>
 				{/if}
 			{:else}
@@ -1067,7 +1069,7 @@
 			<Button onclick={() => setGroup('all')}>Show all workspaces</Button>
 		{:else}<p class="quiet-note">No entries this month.</p>{/if}
 	{/if}
-	<AgendaDayDialog {audience} {isAgent} day={openedDay} today={todayIn(zone)} entries={openedDay ? monthDays.get(openedDay) ?? [] : []} completed={openedDay ? monthCompleted.get(openedDay) ?? [] : []} {zone} {now} {mobile}
+	<AgendaDayDialog {audience} {isAgent} day={openedDay} today={todayIn(zone)} entries={openedDay ? monthDays.get(openedDay) ?? [] : []} completed={openedDay ? monthCompleted.get(openedDay) ?? [] : []} {completedPartial} {zone} {now} {mobile}
 		incomplete={!!openedDay && dayIncomplete(openedDay)} error={actionError} {pending} {saved} onclose={() => openedDay = null} onaction={dayAction} onopenitem={openInPane} />
 	{#if data && !(loadError && !savedRefreshError)}<div class="card below"><WeekSummary range="month" {data} {today} counts={countsState} /></div>{/if}
 {:else}
@@ -1112,7 +1114,7 @@
 					{:else if data && (entries.length > 0 || attention.length > 0)}
 						{#if attention.length}<AgendaAttention {audience} {isAgent} items={attention} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} />{/if}
 						{#each listDays as date (date)}
-							<AgendaDayGroup {audience} {isAgent} day={date} {today} entries={dayRows(date).filter(entry => !lifted.has(entryKey(entry)))} lifted={dayRows(date).filter(entry => lifted.has(entryKey(entry))).length} summary={summary(date)}
+							<AgendaDayGroup {audience} {isAgent} {completedPartial} day={date} {today} entries={dayRows(date).filter(entry => !lifted.has(entryKey(entry)))} lifted={dayRows(date).filter(entry => lifted.has(entryKey(entry))).length} summary={summary(date)}
 								deadlines={markers.get(date)?.deadlines} forecasts={markers.get(date)?.forecasts} {zone} {now} complete={!dayIncomplete(date)}
 								{pending} {saved} compact={mobile} movable={mode === 'week' && !mobile} {dragging} hover={hoverDay === date} impact={dragImpact} titles={linkedTitles}
 								onaction={action} onopenitem={openInPane} ondragstart={startDrag} ondragend={endDrag} onenter={enterDay} ondrop={dropDay} />

@@ -18,7 +18,8 @@
 		return true;
 	}
 	let { hideCapture = false }: { hideCapture?: boolean } = $props();
-	const todayCount = $derived(homeOverview.agenda?.entries.filter(e => e.day === homeOverview.today && (e.type === 'schedule' || e.type === 'date')).length);
+	// No number when the read was cut: it may be missing any of today.
+	const todayCount = $derived(homeOverview.agenda?.truncated ? undefined : homeOverview.agenda?.entries.filter(e => e.day === homeOverview.today && (e.type === 'schedule' || e.type === 'date')).length);
 	// Refresh the counts on arrival at a You page; elsewhere load once, so
 	// navigating inside a workspace does not refetch needs and the agenda.
 	const YOU_PATHS = new Set(['/', '/needs', '/agenda']);

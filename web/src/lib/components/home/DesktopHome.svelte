@@ -28,7 +28,7 @@
 	import AgendaRow from '#lib/components/calendar/AgendaRow.svelte';
 	import AgendaCompleted from '#lib/components/calendar/AgendaCompleted.svelte';
 	import { audienceCounts, filterAudience, type AudienceView } from '#lib/calendar/audience.ts';
-	import { completedPreferencePrefix, filterEntries, isCompleted, isSnoozed, attentionEntries, deadlineTone, entryKey, isOpenState, dayCounts, outstandingMatches, shiftDay, dayWindow, weekLabel, workOccurrence, roleMarkers, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import { completedPreferencePrefix, filterEntries, isSnoozed, attentionEntries, deadlineTone, entryKey, isOpenState, dayCounts, outstandingMatches, shiftDay, dayWindow, weekLabel, workOccurrence, roleMarkers, type AgendaAction } from '#lib/calendar/presentation.ts';
 	import type { AgendaResponse, AgendaEntry, AgendaWorkEntry, NeedsRow, NeedsSnoozeRequest } from '#lib/types/index.ts';
 
 	let paneHost = $state<HomePaneHost | undefined>();
@@ -89,13 +89,18 @@
 		const from = dayWindow(firstDay, zone).from;
 		const to = dayWindow(shiftDay(firstDay, 6), zone).to;
 		try {
-			const response = await api.getMyAgenda(from, to, zone, undefined, ['completed'], 'omit');
+			const response = await api.getMyAgenda(from, to, zone, undefined, [], 'omit');
 			if (sameIdentity() && request === stripRequest) stripAgenda = response;
 		} catch {
 			if (sameIdentity() && request === stripRequest) stripAgenda = null;
 		}
 	}
-	const todayCompleted = $derived(filterAudience((homeOverview.agenda?.entries ?? []).filter(e => isCompleted(e) && e.day === today), audience));
+	// A cut week read may be missing any of today, so its numbers are left out rather than shown short.
+	// These flags, never window_complete: one broken schedule keeps that false for good.
+	const cut = $derived(homeOverview.agenda?.truncated === true);
+	// The time limit or a scan cap ends every work list at once. A broken schedule clears only
+	// priority_list_complete, and no retry mends it, so it does not ask for one.
+	const todayCut = $derived(cut || (homeOverview.agenda?.priority_list_complete === false && homeOverview.agenda.waiting_on_complete === false));
 	const todayEntries = $derived(entries.filter(e => e.day === today && (e.type === 'schedule' || e.type === 'date')));
 	const counts = $derived(audienceCounts(todayEntries));
 	const owed = $derived(dayCounts(filterAudience(todayEntries, audience)).owed);
@@ -112,6 +117,7 @@
 	const todayRows = $derived(filterAudience(todayEntries, audience).filter(e => !attention.some(a => entryKey(a) === entryKey(e))));
 	const agents = $derived(filterAudience(todayEntries, 'agents'));
 	const agentCounts = $derived(dayCounts(agents));
+	const toggleCounts = $derived(!homeOverview.agenda ? { mine: '…', agents: '…', all: '…' } : cut ? undefined : counts);
 	const greeting = $derived.by(() => {
 		const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: zone }).format(new Date()));
 		return `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}${authStore.user?.name?.trim() ? ', ' + authStore.user.name.trim().split(/\s+/)[0] : ''}`;
@@ -215,7 +221,7 @@
 <div class="home" inert={paneOverlay.mobileOverlayActive} onclick={(e) => paneHost?.dismissOnBackgroundClick(e)}>
 	<header class="greeting">
 		<h1>{greeting}</h1>
-		<div class="summary"><p><span class="summary-date">{`${date} · `}</span><strong>{homeOverview.needs?.total ?? '…'}</strong> need you · <strong>{owed}</strong> owed today · <strong>{pastDeadline}</strong> past deadline</p><a href="/agenda">Open the full agenda →</a></div>
+		<div class="summary"><p><span class="summary-date">{`${date} · `}</span><strong>{homeOverview.needs?.total ?? '…'}</strong> need you{#if !cut}{' · '}<strong>{homeOverview.agenda ? owed : '…'}</strong> owed today{/if}{#if !todayCut}{' · '}<strong>{homeOverview.agenda ? pastDeadline : '…'}</strong> past deadline{/if}</p><a href="/agenda">Open the full agenda →</a></div>
 	</header>
 	{#if homeOverview.error}<p role="alert">{homeOverview.error} <button onclick={() => homeOverview.load('/', true)}>Retry</button></p>{/if}
 	{#if actionError}<p role="alert">{actionError}</p>{/if}
@@ -233,13 +239,13 @@
 			<footer><span>{Math.max(0, (homeOverview.needs?.total ?? 0) - Math.min(needsLimit, homeOverview.needs?.rows.length ?? 0))} more<span class="workspace-count">, across {homeOverview.needs?.workspaces.length ?? 0} workspaces</span></span><a href="/needs">See all {homeOverview.needs?.total ?? 0} →</a></footer>
 		</section>
 		<section class="panel today-panel" aria-label="Today">
-			<header><h2>Today <span class="today-date">{new Intl.DateTimeFormat('en-US', {weekday:'short', day:'numeric',timeZone:zone}).format(new Date())}</span></h2><AudienceToggle value={audience} {counts} onchange={value => audience = value} /></header>
+			<header><h2>Today <span class="today-date">{new Intl.DateTimeFormat('en-US', {weekday:'short', day:'numeric',timeZone:zone}).format(new Date())}</span></h2><AudienceToggle value={audience} counts={toggleCounts} onchange={value => audience = value} /></header>
+			{#if todayCut}<p class="empty" role="status">Some of today could not be loaded. <button type="button" class="invitations-toggle" onclick={() => homeOverview.load('/', true)}>Retry</button></p>{/if}
 			{#if attention.length}<h3>{pastDeadline ? 'Past deadline' : 'Needs attention'}</h3><ul>{#each attention as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} showDay pending={!!busy[entryKey(entry)]} onaction={action} onopenitem={openInPane} />{/each}</ul>{/if}
 			<h3>Today</h3><ul>{#each todayRows as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} pending={!!busy[entryKey(entry)]} onaction={action} onopenitem={openInPane} />{/each}</ul>
-			{#if !homeOverview.loading && !todayRows.length}<p class="empty">Nothing scheduled today.</p>{/if}
-			{#if showCompleted}<ul><AgendaCompleted {audience} completed={todayCompleted} {zone} compact={viewport.isMobile} onaction={action} onopenitem={openInPane} /></ul>{/if}
-			{#if showCompleted && homeOverview.agenda?.events_truncated}<p class="empty">Some completed items today may not be shown. <a href="/agenda">Open the full agenda →</a></p>{/if}
-			<footer><span>Agents: {agents.length} {agents.length === 1 ? 'reminder' : 'reminders'} today, {agentCounts.owed} owed, {agentCounts.missed} missed</span><a href="/agenda?audience=agents">Agents →</a></footer>
+			{#if !homeOverview.loading && homeOverview.agenda && !cut && !todayRows.length}<p class="empty">Nothing scheduled today.</p>{/if}
+			{#if showCompleted}<ul><AgendaCompleted {audience} total={homeOverview.completedToday} load={homeOverview.loadCompletedToday} {zone} compact={viewport.isMobile} onaction={action} onopenitem={openInPane} /></ul>{/if}
+			<footer><span>{#if !homeOverview.agenda}Agents: …{:else if !cut}Agents: {agents.length} {agents.length === 1 ? 'reminder' : 'reminders'} today, {agentCounts.owed} owed, {agentCounts.missed} missed{/if}</span><a href="/agenda?audience=agents">Agents →</a></footer>
 		</section>
 	</div>
 	<AgentsPanel compact={viewport.isMobile} onopenitem={openInPane} />

@@ -5,8 +5,8 @@ import type { AgendaEntry, AgendaResponse } from '#lib/types/index.ts';
 import { tick } from 'svelte';
 import { page } from '$app/state';
 
-const h = vi.hoisted(() => ({ needs: vi.fn(), agenda: vi.fn(), snooze: vi.fn(async () => ({})), load: vi.fn(async () => {}), invitations: vi.fn(async () => {}), listMyInvitations: vi.fn(), acceptMyInvitation: vi.fn(), tabsOpen: vi.fn(async () => {}), reset: () => {}, epoch: 0 }));
-vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, members: { listMyInvitations: h.listMyInvitations, acceptMyInvitation: h.acceptMyInvitation } } }));
+const h = vi.hoisted(() => ({ needs: vi.fn(), agenda: vi.fn(), completed: vi.fn(), snooze: vi.fn(async () => ({})), load: vi.fn(async () => {}), invitations: vi.fn(async () => {}), listMyInvitations: vi.fn(), acceptMyInvitation: vi.fn(), tabsOpen: vi.fn(async () => {}), reset: () => {}, epoch: 0 }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, getMyCompleted: h.completed, members: { listMyInvitations: h.listMyInvitations, acceptMyInvitation: h.acceptMyInvitation } } }));
 vi.mock('$app/state', () => import('../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { isMobile: true } }));
@@ -42,6 +42,7 @@ beforeEach(() => {
 	page.url = new URL('http://localhost/');
 	h.needs.mockResolvedValue({ rows: Array.from({ length: 4 }, (_, i) => ({ workspace: { slug: 'ws', name: 'Northwind' }, item: { ref: `TASK-${i}`, title: `Needs row ${i}`, collection: 'tasks' }, why: { text: 'Waiting for you' }, because: [], waiting_since: '2026-11-12T10:00:00Z' })), total: 7, hidden: 0, workspaces: [{ slug: 'ws', count: 7 }] });
 	h.agenda.mockResolvedValue({ entries: [], priority_list: [], window_complete: true });
+	h.completed.mockResolvedValue({ complete: true, total: 0, entries: [] });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -107,14 +108,14 @@ it.each(['home-first', 'bar-first'])('loads the overview once on phone arrival w
 });
 
 it('shows today’s completed expander on phone and expands compact rows', async () => {
-	h.agenda.mockResolvedValue({ entries: [{ type: 'completed', at: '2026-11-13T12:00:00Z', day: '2026-11-13', item_ref: 'TASK-90', item_title: 'Finished on phone', collection: 'tasks', workspace: 'ws', owner_username: 'mara' }], priority_list: [], window_complete: true });
+	h.completed.mockResolvedValue({ complete: true, total: 1, entries: [{ type: 'completed', at: '2026-11-13T12:00:00Z', day: '2026-11-13', item_ref: 'TASK-90', item_title: 'Finished on phone', collection: 'tasks', workspace: 'ws', owner_username: 'mara' }] });
 	render(BottomNav);
 	render(Home);
 	const today = within(screen.getByRole('region', { name: 'Today' }));
 	const toggle = await today.findByRole('button', { name: '1 completed', expanded: false });
 	expect(today.queryByText('Finished on phone')).not.toBeInTheDocument();
 	await fireEvent.click(toggle);
-	expect(today.getByText('Finished on phone').closest('.agenda-row')).toHaveClass('compact');
+	expect((await today.findByText('Finished on phone')).closest('.agenda-row')).toHaveClass('compact');
 	expect(today.getByText('Nothing scheduled today.')).toBeInTheDocument();
 });
 
@@ -162,7 +163,7 @@ it('swipes Home to next week, fetches only the strip and returns to This week wi
 	await swipeStrip(screen.getByRole('group', { name: 'Days' }));
 	expect(firstStripDay().dataset.stripDay).toBe('2026-11-16');
 	expect(h.agenda).toHaveBeenCalledTimes(2);
-	expect(h.agenda).toHaveBeenLastCalledWith('2026-11-16T00:00:00.000Z', '2026-11-23T00:00:00.000Z', 'UTC', undefined, ['completed'], 'omit');
+	expect(h.agenda).toHaveBeenLastCalledWith('2026-11-16T00:00:00.000Z', '2026-11-23T00:00:00.000Z', 'UTC', undefined, [], 'omit');
 	expect(firstStripDay()).toHaveAccessibleName(/1 entry, 1 owed/);
 	expect(screen.getByText('16–22 Nov')).toBeInTheDocument();
 	expect(screen.getByRole('region', { name: 'Today' }).textContent).toBe(today);

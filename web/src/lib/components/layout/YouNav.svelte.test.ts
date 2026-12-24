@@ -6,7 +6,8 @@ vi.mock('$app/state', async () => await import('./youNavPage.fixture.svelte'));
 vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		needs: { list: vi.fn(async () => ({ rows: [], total: 2, hidden: 0, workspaces: [] })) },
-		getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] }))
+		getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [] })),
+		getMyCompleted: vi.fn(async () => ({ complete: true, total: 0, entries: [] }))
 	}
 }));
 const h = vi.hoisted(() => ({ resets: [] as (() => void)[], chatOn: false }));
@@ -64,6 +65,18 @@ it('leaves agenda arrival to the page, then refreshes once on each needs arrival
  await go('/needs');
  expect(api.getMyAgenda).toHaveBeenCalledTimes(2);
  expect(api.needs.list).toHaveBeenCalledTimes(2);
+});
+
+it('shows how many are due today, and no number when the read was cut (BUG-5314)', async () => {
+ const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
+ const answer = { entries: [{ type: 'date', day: homeOverview.today }], priority_list: [] };
+ const agenda = () => document.querySelector('nav.you-nav a[href="/agenda"]')!.textContent;
+ vi.mocked(api.getMyAgenda).mockResolvedValueOnce(answer as never);
+ render(YouNav); await go('/');
+ await vi.waitFor(() => expect(agenda()).toContain('1 today'));
+ vi.mocked(api.getMyAgenda).mockResolvedValueOnce({ ...answer, truncated: true } as never);
+ await go('/needs');
+ await vi.waitFor(() => expect(agenda()).not.toContain('today'));
 });
 
 // TASK-5030: the You-group Chat link is the desktop Chat entry, and it toggles

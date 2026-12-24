@@ -1,9 +1,9 @@
 import { afterEach, it, expect, vi } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/svelte';
-import type { AgendaEntry } from '#lib/types/index.ts';
+import type { AgendaEntry, AgendaResponse } from '#lib/types/index.ts';
 import { tick } from 'svelte';
-const h = vi.hoisted(() => ({ needs: vi.fn(), snooze: vi.fn(async () => ({})), agenda: vi.fn(), list: vi.fn(), getCommitment: vi.fn(), resolve: vi.fn(async () => ({})) }));
-vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, getCommitment: h.getCommitment, resolveCommitment: h.resolve, workspaces: { list: h.list } } }));
+const h = vi.hoisted(() => ({ needs: vi.fn(), snooze: vi.fn(async () => ({})), agenda: vi.fn(), completed: vi.fn(), list: vi.fn(), getCommitment: vi.fn(), resolve: vi.fn(async () => ({})) }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs, snooze: h.snooze }, getMyAgenda: h.agenda, getMyCompleted: h.completed, getCommitment: h.getCommitment, resolveCommitment: h.resolve, workspaces: { list: h.list } } }));
 vi.mock('$app/state', async () => await import('#lib/components/layout/youNavPage.fixture.svelte.ts'));
 vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: false } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
@@ -29,7 +29,7 @@ it('shares one overview read on desktop Home arrival with YouNav mounted (TASK-4
 	expect(document.querySelectorAll('[data-strip-day]')).toHaveLength(7);
 	expect(screen.getByRole('group', { name: 'Audience' })).toBeTruthy();
 	expect(document.querySelector('.today-panel .agenda-row')?.getAttribute('data-ref')).toBe('TASK-4');
-	expect(h.agenda).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'UTC', undefined, ['completed'], 'omit');
+	expect(h.agenda).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'UTC', undefined, [], 'omit');
 	expect(h.needs).toHaveBeenCalledTimes(1); expect(h.agenda).toHaveBeenCalledTimes(1); expect(h.list).toHaveBeenCalledTimes(1);
 	expect(screen.getAllByRole('button', { name: 'Dismiss' })).toHaveLength(4);
 	expect(screen.getAllByRole('button', { name: 'Defer' })).toHaveLength(4);
@@ -45,11 +45,13 @@ const completed = (item_ref = 'TASK-90', day = '2026-11-13'): AgendaEntry => ({
 	collection: 'tasks', workspace: 'ws0', owner_username: 'mara',
 });
 
-async function renderCompleted(entries: AgendaEntry[], events_truncated = false) {
+/** Home with today's completed rows, and the week read's own entries and flags. */
+async function renderCompleted(done: AgendaEntry[], entries: AgendaEntry[] = [], week: Partial<AgendaResponse> = {}, total: number | null = done.length) {
 	vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-13T14:00:00Z'));
 	h.list.mockResolvedValue([]);
 	h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
-	h.agenda.mockResolvedValue({ entries, priority_list: [], window_complete: true, events_truncated });
+	h.agenda.mockResolvedValue({ entries, priority_list: [], window_complete: true, ...week });
+	h.completed.mockImplementation(async (_from: string, _to: string, _tz: string, limit = 0) => total === null ? { complete: false, entries: [] } : { complete: true, total, entries: done.slice(0, limit) });
 	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
 	await homeOverview.load('/', true);
 	render(Home);
@@ -57,15 +59,18 @@ async function renderCompleted(entries: AgendaEntry[], events_truncated = false)
 	return within(screen.getByRole('region', { name: 'Today' }));
 }
 
-it('folds only today’s completed entries below the empty Today rows', async () => {
-	const today = await renderCompleted([completed(), completed('TASK-91', '2026-11-12')]);
+it('shows today’s own count and reads the rows only when the line opens', async () => {
+	// A completed row in the week answer is neither counted nor listed.
+	const today = await renderCompleted([completed()], [completed('TASK-91')]);
+	expect(h.completed.mock.calls).toEqual([['2026-11-13T00:00:00.000Z', '2026-11-14T00:00:00.000Z', 'UTC']]);
 	const toggle = today.getByRole('button', { name: '1 completed', expanded: false });
 	expect(today.getByText('Nothing scheduled today.')).toBeInTheDocument();
 	expect(today.queryByText('Finished TASK-90')).not.toBeInTheDocument();
 	expect(toggle.closest('li')?.parentElement?.tagName).toBe('UL');
 	await fireEvent.click(toggle);
 	expect(toggle).toHaveAttribute('aria-expanded', 'true');
-	expect(today.getByText('Finished TASK-90')).toBeInTheDocument();
+	expect(await today.findByText('Finished TASK-90')).toBeInTheDocument();
+	expect(h.completed).toHaveBeenLastCalledWith('2026-11-13T00:00:00.000Z', '2026-11-14T00:00:00.000Z', 'UTC', 500);
 	expect(today.queryByText('Finished TASK-91')).not.toBeInTheDocument();
 	expect(today.getByText('Nothing scheduled today.')).toBeInTheDocument();
 });
@@ -74,7 +79,7 @@ it('keeps completed and created events out of existing Home rows, figures, audie
 	const schedule = (item_ref: string, extra: Partial<AgendaEntry> = {}): AgendaEntry => ({
 		...completed(item_ref), type: 'schedule', state: 'outstanding', schedule_id: item_ref, ...extra,
 	});
-	const today = await renderCompleted([
+	const today = await renderCompleted([completed(), completed('TASK-91')], [
 		schedule('TASK-1'), schedule('TASK-2', { audience: 'agent' }),
 		schedule('TASK-3', { day: '2026-11-12', at: '2026-11-12T12:00:00Z', overdue: true }),
 		completed(), { ...completed('TASK-91'), audience: 'agent' },
@@ -94,6 +99,7 @@ it('keeps completed and created events out of existing Home rows, figures, audie
 	expect(document.querySelector('[data-strip-day="2026-11-13"]')).toHaveAttribute('aria-label', 'Friday 13 November, Today, 2 entries, 2 owed');
 	expect(document.querySelectorAll('.pip')).toHaveLength(3);
 	await fireEvent.click(today.getByRole('button', { name: '2 completed' }));
+	expect(await today.findByText('Finished TASK-91')).toBeInTheDocument();
 	expect(today.queryByText('Finished TASK-93')).not.toBeInTheDocument();
 	expect(document.querySelector('.summary')).toHaveTextContent('0 need you · 2 owed today · 1 past deadline');
 });
@@ -102,7 +108,7 @@ it('counts a lapsed occurrence today as owed, since a late done is still accepte
 	const schedule = (item_ref: string, extra: Partial<AgendaEntry> = {}): AgendaEntry => ({
 		...completed(item_ref), type: 'schedule', state: 'outstanding', schedule_id: item_ref, ...extra,
 	});
-	const today = await renderCompleted([
+	const today = await renderCompleted([], [
 		schedule('TASK-1', { state: 'lapsed' }),
 		schedule('TASK-2', { state: 'lapsed', audience: 'agent' }), schedule('TASK-3', { state: 'missed', audience: 'agent' }),
 	]);
@@ -116,7 +122,7 @@ it('counts a lapsed occurrence today as owed, since a late done is still accepte
 it('matches the agenda audience filter: even agent completions appear in Mine and All, never Agents', async () => {
 	const today = await renderCompleted([completed(), { ...completed('TASK-91'), audience: 'agent' }]);
 	await fireEvent.click(today.getByRole('button', { name: '2 completed' }));
-	for (const ref of ['TASK-90', 'TASK-91']) expect(today.getByText(`Finished ${ref}`)).toBeInTheDocument();
+	for (const ref of ['TASK-90', 'TASK-91']) expect(await today.findByText(`Finished ${ref}`)).toBeInTheDocument();
 	await fireEvent.click(today.getByRole('button', { name: 'Agents 0' }));
 	expect(today.queryByRole('button', { name: /completed/ })).not.toBeInTheDocument();
 	for (const ref of ['TASK-90', 'TASK-91']) expect(today.queryByText(`Finished ${ref}`)).not.toBeInTheDocument();
@@ -145,18 +151,66 @@ it('still shows completed entries when optional storage is unavailable', async (
 	expect(today.getByRole('button', { name: '1 completed', expanded: false })).toBeInTheDocument();
 });
 
-it('shows the completed truncation note and agenda link inside Today even without completed rows', async () => {
-	const today = await renderCompleted([], true);
-	const note = today.getByText('Some completed items today may not be shown.', { exact: false });
-	expect(note).toHaveClass('empty');
-	expect(within(note).getByRole('link', { name: 'Open the full agenda →' })).toHaveAttribute('href', '/agenda');
+it.each([null, 0])('draws no completed line when the total is %s (BUG-5314)', async total => {
+	const today = await renderCompleted([completed()], [completed()], {}, total);
+	expect(h.completed).toHaveBeenCalled();
+	expect(today.queryByRole('button', { name: /completed/i })).not.toBeInTheDocument();
+	expect(today.queryByText(/completed/i)).not.toBeInTheDocument();
+	expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('hides the completed truncation note when the user hides completed work on the agenda', async () => {
-	localStorage.setItem('pad-agenda-completed:u', '0');
-	const today = await renderCompleted([completed()], true);
-	expect(today.queryByText('Some completed items today may not be shown.', { exact: false })).not.toBeInTheDocument();
-	expect(today.queryByRole('button', { name: /completed/ })).not.toBeInTheDocument();
+const owedToday = (item_ref: string, extra: Partial<AgendaEntry> = {}): AgendaEntry => ({
+	...completed(item_ref), type: 'schedule', state: 'outstanding', schedule_id: item_ref, ...extra,
+});
+const weekEntries = [owedToday('TASK-1'), owedToday('TASK-2', { audience: 'agent' }), owedToday('TASK-3', { day: '2026-11-12', at: '2026-11-12T12:00:00Z', overdue: true })];
+const summary = () => document.querySelector('.summary p')!.textContent!.replace(/\s+/g, ' ').split(' · ').slice(1).join(' · ').trim();
+
+it('leaves out every number a cut week read may have short, and offers a retry (BUG-5314)', async () => {
+	const today = await renderCompleted([completed()], weekEntries, { truncated: true, window_complete: false });
+	expect(summary()).toBe('0 need you');
+	for (const name of ['Mine', 'Agents', 'All']) expect(today.getByRole('button', { name })).toBeInTheDocument();
+	expect(today.queryByText(/reminders? today/)).not.toBeInTheDocument();
+	// What did load stays on screen, and so does the count, which has its own read.
+	expect(document.querySelector('.today-panel [data-ref="TASK-1"]')).not.toBeNull();
+	expect(today.getByRole('button', { name: '1 completed' })).toBeInTheDocument();
+	expect(today.getByText('Some of today could not be loaded.', { exact: false })).toBeInTheDocument();
+	h.agenda.mockResolvedValue({ entries: weekEntries, priority_list: [], window_complete: true });
+	await fireEvent.click(today.getByRole('button', { name: 'Retry' }));
+	await vi.waitFor(() => expect(summary()).toBe('0 need you · 1 owed today · 1 past deadline'));
+	expect(today.queryByText('Some of today could not be loaded.', { exact: false })).not.toBeInTheDocument();
+	for (const name of ['Mine 1', 'Agents 1', 'All 2']) expect(today.getByRole('button', { name })).toBeInTheDocument();
+	expect(today.getByText('Agents: 1 reminder today, 1 owed, 0 missed')).toBeInTheDocument();
+});
+
+it('never calls a cut day empty (BUG-5314)', async () => {
+	const today = await renderCompleted([], [], { truncated: true, window_complete: false });
+	expect(today.queryByText('Nothing scheduled today.')).not.toBeInTheDocument();
+});
+
+it('leaves out only the past-deadline number when the work list was cut (BUG-5314)', async () => {
+	const today = await renderCompleted([], weekEntries, { priority_list_complete: false, waiting_on_complete: false, no_date_complete: false });
+	expect(summary()).toBe('0 need you · 1 owed today');
+	expect(today.getByRole('button', { name: 'All 2' })).toBeInTheDocument();
+	expect(today.getByText('Some of today could not be loaded.', { exact: false })).toBeInTheDocument();
+});
+
+it('keeps the numbers, with no retry, over one broken schedule, which no retry mends (BUG-5314)', async () => {
+	const today = await renderCompleted([], weekEntries, { window_complete: false, priority_list_complete: false, waiting_on_complete: true, unavailable: [{ item_ref: 'TASK-9', code: 'internal' }] });
+	expect(today.queryByText('Some of today could not be loaded.', { exact: false })).not.toBeInTheDocument();
+	expect(summary()).toBe('0 need you · 1 owed today · 1 past deadline');
+});
+
+it('shows an ellipsis, not a zero, before the week has loaded (BUG-5314)', async () => {
+	const { homeOverview } = await import('#lib/stores/homeOverview.svelte.ts');
+	homeOverview.agenda = null; homeOverview.needs = null; homeOverview.completedToday = null;
+	h.list.mockResolvedValue([]);
+	for (const read of [h.needs, h.agenda, h.completed]) read.mockReturnValue(new Promise(() => {}));
+	render(Home); await tick();
+	const today = within(screen.getByRole('region', { name: 'Today' }));
+	expect(summary()).toBe('… need you · … owed today · … past deadline');
+	for (const name of ['Mine …', 'Agents …', 'All …']) expect(today.getByRole('button', { name })).toBeInTheDocument();
+	expect(today.getByText('Agents: …')).toBeInTheDocument();
+	expect(today.queryByText('Nothing scheduled today.')).not.toBeInTheDocument();
 });
 
 // TASK-4545 review: Home runs the agenda page's occurrence guard, so Done never
@@ -218,6 +272,6 @@ it('refetches the overview when the time zone changes on the same date (TASK-459
 	try {
 		await homeOverview.load('/');
 		expect(h.agenda).toHaveBeenCalledTimes(1);
-		expect(h.agenda).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'Europe/Berlin', undefined, ['completed'], 'omit');
+		expect(h.agenda).toHaveBeenCalledWith(expect.any(String), expect.any(String), 'Europe/Berlin', undefined, [], 'omit');
 	} finally { user.timezone = 'UTC'; }
 });

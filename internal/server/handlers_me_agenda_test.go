@@ -18,10 +18,15 @@ var meAgendaNow = time.Date(2031, 3, 10, 12, 0, 0, 0, time.UTC)
 
 func meAgendaGet(t *testing.T, w *agendaWorld, u *models.User, query string, mods ...func(context.Context) context.Context) *httptest.ResponseRecorder {
 	t.Helper()
+	return meRouteGet(t, w, u, "/api/v1/me/agenda", query, mods...)
+}
+
+func meRouteGet(t *testing.T, w *agendaWorld, u *models.User, path, query string, mods ...func(context.Context) context.Context) *httptest.ResponseRecorder {
+	t.Helper()
 	if w.srv.agendaClock == nil {
 		w.srv.agendaClock = func() time.Time { return meAgendaNow }
 	}
-	req := httptest.NewRequest("GET", "/api/v1/me/agenda?"+query, nil)
+	req := httptest.NewRequest("GET", path+"?"+query, nil)
 	ctx := req.Context()
 	if u != nil {
 		ctx = WithCurrentUser(ctx, u)
