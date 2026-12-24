@@ -10,9 +10,11 @@ import { CdpTouch, authJson, deleteCollection } from './lib/attachment-viewer';
  * title opens the card, and the chips stay easy to hit from below.
  */
 const CARDS = [
-	{ name: 'one-line title', title: 'A title over both of the chips', lines: 1, tags: [] },
-	{ name: 'two-line title', title: 'A longer title that wraps so its second line is over both of the chips', lines: 2, tags: [] },
-	{ name: 'card with tags', title: 'A tagged card under both chips', lines: 1, tags: ['alpha', 'beta'] }
+	{ name: 'one-line title', title: 'A title over both chips', lines: 1, tags: [] },
+	// Two words that each fit on a line and never share one, so any font gives two lines
+	// and the second one is over both chips.
+	{ name: 'two-line title', title: 'Counterrevolutionaries counterdemonstrations', lines: 2, tags: [] },
+	{ name: 'card with tags', title: 'A tagged card, both chips', lines: 1, tags: ['alpha', 'beta'] }
 ];
 const CHIPS = ['Status', 'Priority'] as const;
 
@@ -82,7 +84,8 @@ for (const view of ['list', 'board'] as const) {
 		const open = async (page: Page, fixture: SuiteFixture, title: string) => {
 			await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/${slug}?view=${view}`);
 			const card = cardOf(page, title);
-			await expect(card).toBeVisible();
+			// A full page load, which can take longer than 5s on a busy machine.
+			await expect(card).toBeVisible({ timeout: 20_000 });
 			await card.evaluate((el) => el.scrollIntoView({ block: 'center' }));
 			return card;
 		};
@@ -130,7 +133,7 @@ for (const view of ['list', 'board'] as const) {
 						await expectOnCard(card, x, y);
 						const at = page.url();
 						await touch.tap(x, y);
-						await expect.soft.poll(() => page.url(), 'the item opens').not.toBe(at);
+						await expect.configure({ soft: true }).poll(() => page.url(), 'the item opens').not.toBe(at);
 						await expect.soft(page.getByRole('dialog', { name: kind }), 'no menu opens').toHaveCount(0);
 					});
 				}
