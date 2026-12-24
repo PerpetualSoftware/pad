@@ -1094,6 +1094,7 @@
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="column-cards"
+				data-lane={laneKey(colValue)}
 				use:lockableDndzone={{
 					// The WINDOW (TASK-2230): the zone sees only mounted cards, and
 					// handleConsider/handleFinalize rebuild the full lane around it.

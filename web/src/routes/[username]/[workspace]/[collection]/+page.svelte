@@ -70,6 +70,7 @@
 	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
 	import { localSearch, parseSearchQuery } from '#lib/stores/localSearch.svelte.ts';
 	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { keepBoardPlace } from '#lib/collections/boardPlace.svelte.ts';
 	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';
 	import { SORT_OPTIONS, priorityField, type SortMode } from '#lib/collections/itemSort.ts';
 	import {
@@ -869,7 +870,8 @@
 			resolvePaneReturnTarget(document, paneReturnFocusEl) ??
 			document.querySelector<HTMLElement>('.list-column');
 		paneReturnFocusEl = null;
-		target?.focus();
+		// On a phone the board stayed where it was under the item.
+		target?.focus({ preventScroll: viewport.isMobile && viewMode === 'board' });
 	});
 
 
@@ -1135,8 +1137,8 @@
 	//
 	// Scope is the list's vertical scroller (see `listScrollTarget`): the page,
 	// the split layout's column, or, in table view, the table's own `.table-scroll`
-	// (BUG-3164). Board view's internal horizontal scroll container is not
-	// captured here.
+	// (BUG-3164). A board scrolls in its own boxes, which `keepBoardPlace` below
+	// covers.
 	const scrollRestoration = createScrollRestoration({
 		// `collection?.slug === collSlug` is the identity check that
 		// prevents firing against stale content when the same component
@@ -1163,6 +1165,11 @@
 		scrollTarget: listScrollTarget,
 	});
 	export const snapshot = scrollRestoration.snapshot;
+	keepBoardPlace({
+		board: () => listColumnEl?.querySelector<HTMLElement>('.board-view') ?? null,
+		ready: () => viewMode === 'board' && !loading && collection?.slug === collSlug,
+		group: () => groupField,
+	});
 
 	// ── List position across the split layout coming and going (BUG-3165) ──
 	// Opening or closing the pane on a desktop, or crossing the phone breakpoint
