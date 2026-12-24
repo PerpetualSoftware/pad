@@ -754,6 +754,21 @@ describe('getMyAgenda include query', () => {
 });
 
 
+describe('getMyCompleted', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it.each([
+		{ limit: undefined, query: { from: 'from', to: 'to', tz: 'UTC' } },
+		{ limit: 0, query: { from: 'from', to: 'to', tz: 'UTC', limit: '0' } },
+		{ limit: 500, query: { from: 'from', to: 'to', tz: 'UTC', limit: '500' } },
+	])('sends limit=$limit', async ({ limit, query }) => {
+		mockFetchOnce(200, { complete: true, total: 0, entries: [] });
+		expect(await api.getMyCompleted('from', 'to', 'UTC', limit)).toEqual({ complete: true, total: 0, entries: [] });
+		const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string, 'https://example.test');
+		expect(url.pathname).toBe('/api/v1/me/completed');
+		expect(Object.fromEntries(url.searchParams)).toEqual(query);
+	});
+});
+
 describe('getMyAgenda workspace selection wire shape', () => {
  afterEach(() => vi.unstubAllGlobals());
  it.each([

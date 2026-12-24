@@ -864,6 +864,17 @@ func (s *Store) GetUserWorkspaces(userID string) ([]models.Workspace, error) {
 // GetUserWorkspacesQ is GetUserWorkspaces against a caller-supplied executor
 // (BUG-3632: the account export binds it to its deadline with WithContext).
 func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace, error) {
+	return s.getUserWorkspaces(q, userID, true)
+}
+
+// GetUserWorkspacesWithoutActivityQ is GetUserWorkspacesQ without the MAX over
+// each workspace's items: the same workspaces, with UpdatedAt the workspace
+// row's own. For a caller that does not show UpdatedAt.
+func (s *Store) GetUserWorkspacesWithoutActivityQ(q Queryer, userID string) ([]models.Workspace, error) {
+	return s.getUserWorkspaces(q, userID, false)
+}
+
+func (s *Store) getUserWorkspaces(q Queryer, userID string, activity bool) ([]models.Workspace, error) {
 	// BUG-1481: include MAX(items.updated_at) so the workspace's
 	// effective UpdatedAt reflects item activity, not just row mtime.
 	// For members with collection_access='specific', restrict MAX to
@@ -873,10 +884,9 @@ func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace
 	// 'all' (or empty) access see every collection, so the predicate
 	// short-circuits and behaves like an unrestricted MAX. The
 	// visibility rule mirrors VisibleCollectionIDs above.
-	rows, err := q.Query(s.q(`
-		SELECT w.id, w.name, w.slug, w.owner_id, COALESCE(ou.username, ''), w.description, w.settings, w.source, w.created_at, w.updated_at, w.deleted_at,
-		       wm.sort_order,
-		       (
+	memberActivity := "NULL"
+	if activity {
+		memberActivity = `(
 		           SELECT MAX(i.updated_at) FROM items i
 		           JOIN collections c ON c.id = i.collection_id
 		           WHERE i.workspace_id = w.id
@@ -904,7 +914,12 @@ func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace
 		                       AND ig.user_id = wm.user_id
 		                 )
 		             )
-		       )
+		       )`
+	}
+	rows, err := q.Query(s.q(`
+		SELECT w.id, w.name, w.slug, w.owner_id, COALESCE(ou.username, ''), w.description, w.settings, w.source, w.created_at, w.updated_at, w.deleted_at,
+		       wm.sort_order,
+		       `+memberActivity+`
 		FROM workspaces w
 		JOIN workspace_members wm ON wm.workspace_id = w.id
 		LEFT JOIN users ou ON ou.id = w.owner_id
@@ -952,9 +967,9 @@ func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace
 	// on. Otherwise the workspace's UpdatedAt leaks activity timing for
 	// items behind grants the guest doesn't hold. The visible-items
 	// subquery mirrors the WHERE-clause grant logic below.
-	guestRows, err := q.Query(s.q(`
-		SELECT DISTINCT w.id, w.name, w.slug, w.owner_id, COALESCE(ou.username, ''), w.description, w.settings, w.source, w.created_at, w.updated_at, w.deleted_at,
-		       (
+	guestActivity, guestArgs := "NULL", []any{userID, userID}
+	if activity {
+		guestActivity = `(
 		           SELECT MAX(i.updated_at) FROM items i
 		           JOIN collections c ON c.id = i.collection_id
 		           WHERE i.workspace_id = w.id
@@ -975,7 +990,12 @@ func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace
 		                       AND ig.user_id = ?
 		                 )
 		             )
-		       )
+		       )`
+		guestArgs = append(guestArgs, userID, userID)
+	}
+	guestRows, err := q.Query(s.q(`
+		SELECT DISTINCT w.id, w.name, w.slug, w.owner_id, COALESCE(ou.username, ''), w.description, w.settings, w.source, w.created_at, w.updated_at, w.deleted_at,
+		       `+guestActivity+`
 		FROM workspaces w
 		LEFT JOIN users ou ON ou.id = w.owner_id
 		WHERE w.deleted_at IS NULL AND (
@@ -991,7 +1011,7 @@ func (s *Store) GetUserWorkspacesQ(q Queryer, userID string) ([]models.Workspace
 				WHERE ig.workspace_id = w.id AND ig.user_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL
 			)
 		)
-	`), userID, userID, userID, userID)
+	`), guestArgs...)
 	if err != nil {
 		return nil, fmt.Errorf("get guest workspaces: %w", err)
 	}

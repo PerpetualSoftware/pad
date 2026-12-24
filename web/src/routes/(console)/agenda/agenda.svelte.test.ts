@@ -245,6 +245,16 @@ describe('agenda Day page', () => {
   await toggleCompleted();
   expect(screen.queryByText(/Some completed items in this \w+ aren't shown/)).toBeNull();
  });
+ it.each([{ truncated: true, window_complete: false }, { events_truncated: true }])('shows no completed number on a cut read, in the week and the month (BUG-5314): %j', async extra => {
+  h.agenda.mockResolvedValue(response([row({ type: 'completed', item_title: 'Closed one' })], extra)); render(Agenda);
+  const line = await screen.findByRole('button', { name: 'Completed' });
+  expect(screen.queryByRole('button', { name: /\d+ completed/ })).toBeNull();
+  await fireEvent.click(line); expect(screen.getByText('Closed one')).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Month' })); await settle();
+  await fireEvent.click(document.querySelector<HTMLElement>('[data-date="2026-11-05"], [data-day="2026-11-05"]')!);
+  const day = await screen.findByRole('dialog');
+  expect(within(day).getByRole('button', { name: 'Completed' })).toBeTruthy();
+ });
  it('offers to show hidden completed work when it is everything loaded', async () => {
   h.agenda.mockResolvedValue(response([row({ type: 'completed' })])); render(Agenda); await screen.findByRole('button', { name: '1 completed' }); await toggleCompleted();
   expect(screen.getByText('Completed work is hidden.')).toBeTruthy(); expect(screen.queryByText(/Nothing scheduled/)).toBeNull();

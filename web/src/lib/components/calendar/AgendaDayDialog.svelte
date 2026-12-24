@@ -8,7 +8,7 @@
 	import DialogShell from '../common/DialogShell.svelte';
 	import AgendaCompleted from './AgendaCompleted.svelte';
 	import AgendaRow from './AgendaRow.svelte';
-	let { audience = 'mine', isAgent = false, day, today, entries, completed = [], zone, now, mobile, incomplete, error = '', pending, saved, onclose, onaction, onopenitem }: {
+	let { audience = 'mine', isAgent = false, day, today, entries, completed = [], completedPartial = false, zone, now, mobile, incomplete, error = '', pending, saved, onclose, onaction, onopenitem }: {
 		audience?: AudienceView;
 		isAgent?: boolean;
 		day: string | null; today: string;
@@ -16,6 +16,8 @@
 		entries: AgendaEntry[];
 		/** The day's completed entries, folded into one line under the rows and left out of the count. */
 		completed?: AgendaEntry[];
+		/** Some completed entries may not have loaded, so their line shows no number. */
+		completedPartial?: boolean;
 		zone: string; now?: Date; mobile: boolean; incomplete: boolean; error?: string;
 		pending: Record<string, boolean>; saved: Record<string, boolean>;
 		onopenitem?: (target: HomePaneTarget) => void;
@@ -40,7 +42,7 @@
 			{#each entries as entry (entryKey(entry))}
 				<AgendaRow {audience} {isAgent} {entry} {zone} {now} compact={mobile} pending={pending[entryKey(entry)]} saved={saved[entryKey(entry)]} {onaction} onopenitem={onopenitem && openFromDay} />
 			{/each}
-			<AgendaCompleted {audience} {isAgent} {completed} {zone} {now} compact={mobile} {onaction} onopenitem={onopenitem && openFromDay} />
+			<AgendaCompleted {audience} {isAgent} {completed} partial={completedPartial} {zone} {now} compact={mobile} {onaction} onopenitem={onopenitem && openFromDay} />
 		</ul>
 	{/if}
 </DialogShell>

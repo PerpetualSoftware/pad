@@ -196,7 +196,13 @@ func (s *Server) needsAdmittedWorkspaces(r *http.Request, user *models.User) ([]
 }
 
 func (s *Server) needsAdmittedWorkspacesQ(q store.Queryer, r *http.Request, user *models.User) ([]models.Workspace, error) {
-	member, err := s.store.GetUserWorkspacesQ(q, user.ID)
+	return s.admittedWorkspaces(q, r, user, s.store.GetUserWorkspacesQ)
+}
+
+// admittedWorkspaces is the admission rule over either read of the user's own
+// workspaces: with their last item activity, or without it.
+func (s *Server) admittedWorkspaces(q store.Queryer, r *http.Request, user *models.User, userWorkspaces func(store.Queryer, string) ([]models.Workspace, error)) ([]models.Workspace, error) {
+	member, err := userWorkspaces(q, user.ID)
 	if err != nil {
 		return nil, err
 	}

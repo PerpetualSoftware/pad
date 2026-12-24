@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
- needs: vi.fn(), agenda: vi.fn(), reset: () => {},
+ needs: vi.fn(), agenda: vi.fn(), completed: vi.fn(), reset: () => {},
  userId: 'user-a', zone: 'UTC', epoch: 0
 }));
-vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs }, getMyAgenda: h.agenda } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs }, getMyAgenda: h.agenda, getMyCompleted: h.completed } }));
 vi.mock('./auth.svelte', () => ({ authStore: {
  get userId() { return h.userId; }, get user() { return { timezone: h.zone }; },
  identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; },
@@ -26,7 +26,11 @@ beforeEach(() => {
  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-13T14:00:00Z'));
  h.needs.mockResolvedValue({ rows: [], total: 0, hidden: 0, workspaces: [] });
  h.agenda.mockResolvedValue({ entries: [], priority_list: [] });
+ h.completed.mockResolvedValue(counted(0));
 });
+const counted = (total: number) => ({ complete: true, total, entries: [] });
+/** Lets the count's own promise chain run: load() does not wait for it. */
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 afterEach(() => vi.useRealTimers());
 
 it('returns the same pending promise on arrival and refetches after it settles', async () => {
@@ -103,4 +107,69 @@ it('an older forced load that resolves first leaves loading set until the newer 
  newer.resolve(); await second;
  expect(homeOverview.needs?.total).toBe(2);
  expect(homeOverview.loading).toBe(false);
+});
+
+it('counts today on its own and asks the week read for no events', async () => {
+ h.zone = 'America/Los_Angeles'; h.completed.mockResolvedValue(counted(612));
+ expect(homeOverview.completedToday).toBeNull();
+ await homeOverview.load('/'); await settle();
+ expect(homeOverview.completedToday).toBe(612);
+ expect(h.completed.mock.calls).toEqual([['2026-11-13T08:00:00.000Z', '2026-11-14T08:00:00.000Z', 'America/Los_Angeles']]);
+ expect(h.agenda.mock.calls[0].slice(3)).toEqual([undefined, [], 'omit']);
+});
+it('sends a real zero through as zero', async () => {
+ await homeOverview.load('/'); await settle();
+ expect(homeOverview.completedToday).toBe(0);
+});
+it.each([
+ ['fails', () => Promise.reject(new Error('offline'))],
+ ['is cut', () => Promise.resolve({ complete: false, entries: [] })],
+])('has no number and no page error when the count %s', async (_, answer) => {
+ h.completed.mockResolvedValueOnce(counted(4)); await homeOverview.load('/'); await settle();
+ expect(homeOverview.completedToday).toBe(4);
+ h.completed.mockImplementationOnce(answer);
+ await homeOverview.load('/', true); await settle();
+ expect(homeOverview.completedToday).toBeNull();
+ expect(homeOverview.error).toBe(''); expect(homeOverview.agenda).not.toBeNull(); expect(homeOverview.needs).not.toBeNull();
+});
+it('does not hold the overview up for a slow count', async () => {
+ h.completed.mockReturnValueOnce(new Promise(() => {}));
+ await homeOverview.load('/');
+ expect(homeOverview.loading).toBe(false); expect(homeOverview.agenda).not.toBeNull(); expect(homeOverview.completedToday).toBeNull();
+});
+it('keeps the old number through a forced reload, and only the latest answer replaces it', async () => {
+ h.completed.mockResolvedValueOnce(counted(3)); await homeOverview.load('/'); await settle();
+ let first!: (value: unknown) => void; let second!: (value: unknown) => void;
+ h.completed.mockReturnValueOnce(new Promise(r => { first = r; })).mockReturnValueOnce(new Promise(r => { second = r; }));
+ await homeOverview.load('/', true); await homeOverview.load('/', true);
+ expect(homeOverview.completedToday).toBe(3);
+ second(counted(5)); await settle(); expect(homeOverview.completedToday).toBe(5);
+ first(counted(4)); await settle(); expect(homeOverview.completedToday).toBe(5);
+});
+it('clears the count on an identity change, and drops the previous person’s answer', async () => {
+ h.completed.mockResolvedValueOnce(counted(3)); await homeOverview.load('/'); await settle();
+ let late!: (value: unknown) => void;
+ h.completed.mockReturnValueOnce(new Promise(r => { late = r; }));
+ await homeOverview.load('/', true);
+ h.epoch++; h.reset();
+ expect(homeOverview.completedToday).toBeNull();
+ late(counted(9)); await settle();
+ expect(homeOverview.completedToday).toBeNull();
+});
+it('never shows yesterday’s number as today’s', async () => {
+ h.completed.mockResolvedValueOnce(counted(3)); await homeOverview.load('/'); await settle();
+ vi.setSystemTime(new Date('2026-11-14T00:30:00Z'));
+ h.completed.mockReturnValueOnce(new Promise(() => {}));
+ await homeOverview.load('/');
+ expect(homeOverview.completedToday).toBeNull();
+});
+it('reads the rows of the day it counted, and rejects a cut answer', async () => {
+ await homeOverview.load('/'); await settle();
+ vi.setSystemTime(new Date('2026-11-14T00:30:00Z'));
+ const rows = [{ item_ref: 'TASK-1' }];
+ h.completed.mockResolvedValueOnce({ complete: true, total: 1, entries: rows });
+ expect(await homeOverview.loadCompletedToday()).toEqual(rows);
+ expect(h.completed).toHaveBeenLastCalledWith('2026-11-13T00:00:00.000Z', '2026-11-14T00:00:00.000Z', 'UTC', 500);
+ h.completed.mockResolvedValueOnce({ complete: false, entries: [] });
+ await expect(homeOverview.loadCompletedToday()).rejects.toThrow();
 });

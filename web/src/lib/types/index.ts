@@ -4508,6 +4508,18 @@ export interface AgendaResponse {
 	}[];
 }
 
+/** GET /me/completed. When `complete` is false the read was cut: `total` is absent, never partial. */
+export interface MeCompletedResponse {
+	from: string;
+	to: string;
+	tz: string;
+	timezone_note?: string;
+	complete: boolean;
+	total?: number;
+	/** The newest completed rows, newest first; empty unless a limit was asked for. */
+	entries: AgendaEntry[];
+}
+
 export type ScheduleResolveState = 'done' | 'skip' | 'snooze' | 'move' | 'ack';
 
 export interface CommitmentResolveRequest {
