@@ -118,6 +118,7 @@ func TestBUG3834_MiddlewareRefusalsToAStalledPipelinedClientAreBounded(t *testin
 			}
 			t.Cleanup(func() { conn.Close() })
 			wf.watch(conn.LocalAddr().String())
+			wf.stall()
 			_ = conn.(*net.TCPConn).SetReadBuffer(4096)
 			req := "DELETE /mcp HTTP/1.1\r\nHost: " + u.Host + "\r\nAuthorization: " + auth + "\r\n\r\n"
 			const pipelined = 2000
