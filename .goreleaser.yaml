@@ -66,8 +66,16 @@ nfpms:
     section: utils
     bindir: /usr/bin
     contents:
+      # Listed so that removing the rpm removes the directory too.
+      - dst: /usr/share/doc/pad
+        type: dir
+        file_info:
+          mode: 0755
+      # Without a mode, the file keeps whatever the checkout's umask gave it.
       - src: LICENSE
         dst: /usr/share/doc/pad/copyright
+        file_info:
+          mode: 0644
 
 checksum:
   name_template: "checksums.txt"
