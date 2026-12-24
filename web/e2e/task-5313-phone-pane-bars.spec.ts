@@ -165,6 +165,12 @@ test.describe('on a phone', () => {
 		await expect(pane(page)).toHaveCount(0);
 		await expect(header(page).locator('.cb-title')).toHaveText(s.item.ref);
 		await expect(page.locator('.title')).toHaveText(s.title);
+		// The parent crumb goes to the page behind the child, so it closes the child.
+		await tapChild(page.locator('.item-page-host > .item-page'));
+		await expect(header(page).locator('.cb-title')).toHaveText(s.child.ref);
+		await tap(pane(page).locator('.breadcrumb').getByRole('link', { name: s.item.ref }), 'the parent crumb');
+		await expect(pane(page)).toHaveCount(0);
+		await expect(header(page).locator('.cb-title')).toHaveText(s.item.ref);
 	});
 
 	test('the header names the item; Back undoes one step at a time, then closes', async ({ page, fixture, request }) => {
@@ -190,6 +196,7 @@ test.describe('on a phone', () => {
 		await expect(pane(page).locator('.pane-header')).toHaveCount(0);
 		await expect(pane(page).locator('.pane-back-btn')).toHaveCount(0);
 		await expect(pane(page).getByRole('button', { name: 'Close pane' })).toHaveCount(0);
+		await expect(pane(page).getByRole('group', { name: 'Item history' })).toHaveCount(0);
 		await expect(pane(page).locator('.title-row .item-ref')).toBeHidden();
 
 		// The parent crumb goes one step further in; the collection behind it closes the item.

@@ -7067,7 +7067,8 @@
 						</button>
 					{/if}
 					<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} />
-					{#if viewport.isMobile}<ItemHistory />{/if}
+					<!-- Not over a list: the header's Back is the one Back there. -->
+					{#if viewport.isMobile && !embedded}<ItemHistory />{/if}
 				</nav>
 			</div>
 		{:else}

@@ -299,7 +299,7 @@ it.each([
 		expect(container.querySelector(row)).not.toBeNull();
 		expect(container.querySelector(other)).toBeNull();
 		const arrows = within(container).queryByRole('group', { name: 'Item history' });
-		if (row === '.pane-header') expect(arrows).toBeNull();
+		if (embedded) expect(arrows).toBeNull();
 		else expect(container.querySelector(row)).toContainElement(arrows);
 	} finally {
 		page.params = { ...page.params, workspace: 'ws' };

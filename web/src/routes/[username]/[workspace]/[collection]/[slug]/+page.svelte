@@ -343,7 +343,9 @@
 	// `navigatePaneTo` — the same `resolvePaneTarget(target, masterItem)` +
 	// `isMasterRef(resolved)` drop guards a drill back onto the master (the pane's
 	// own `fireOpenTarget` already dropped drills to the pane's shown item).
+	// On a phone the master is behind the pane, so a link to it closes the pane.
 	function guardedDrill(target: PaneTarget) {
+		if (viewport.isMobile && masterItem && isSamePaneTarget(target, masterItem)) return closeItemPane();
 		const resolved = resolvePaneTarget(target, masterItem);
 		if (!resolved || isMasterRef(resolved)) return;
 		navigatePaneTo(resolved);
