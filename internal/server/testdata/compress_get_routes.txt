@@ -65,6 +65,7 @@ compress /api/v1/me/agenda
 compress /api/v1/me/agents
 compress /api/v1/me/calendar-feeds
 compress /api/v1/me/chat/unread
+compress /api/v1/me/completed
 compress /api/v1/me/conversations
 compress /api/v1/me/conversations/{n}
 compress /api/v1/me/conversations/{n}/messages
