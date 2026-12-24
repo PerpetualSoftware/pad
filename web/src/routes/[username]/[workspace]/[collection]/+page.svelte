@@ -38,7 +38,7 @@
 	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { prefetchItemDetail } from '#lib/components/items/itemDetailLoader.ts';
-	import { captureListAnchor, holdListAnchor, type ListAnchor } from '#lib/collections/listScrollHandoff.ts';
+	import { captureListAnchor, captureRowAnchor, holdListAnchor, type ListAnchor } from '#lib/collections/listScrollHandoff.ts';
 	import { sseService } from '#lib/services/sse.svelte.ts';
 	import { syncService } from '#lib/services/sync.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -288,6 +288,10 @@
 	// No pane component is mounted yet (TASK-2112); this is the URL-state
 	// groundwork the pane will read.
 	let openItemRef = $derived(page.url.searchParams.get('item'));
+	// The list and the open item share the page side by side. On a phone the item
+	// covers the list instead, so the list keeps the layout and the scroller it
+	// has with no item open.
+	const paneSplit = $derived(!!openItemRef && !viewport.isMobile);
 
 	// ── Provider-mint settle (PLAN-2154 Architecture D / TASK-2166) ────────
 	// `openItemRef` above is the immediate URL truth — used for the pane's
@@ -1130,7 +1134,7 @@
 	// a stale offset across the two views.
 	//
 	// Scope is the list's vertical scroller (see `listScrollTarget`): the page,
-	// the pane-open column, or, in table view, the table's own `.table-scroll`
+	// the split layout's column, or, in table view, the table's own `.table-scroll`
 	// (BUG-3164). Board view's internal horizontal scroll container is not
 	// captured here.
 	const scrollRestoration = createScrollRestoration({
@@ -1150,22 +1154,26 @@
 		// for stable in-page filter behavior.
 		persistKey: () =>
 			wsSlug ? `pad-last-scroll-${wsSlug}-${page.url.pathname}` : null,
-		// With the pane open the list scrolls in `.list-column`, not
-		// `.main-content` (which the pane-open layout clips to the viewport), so
-		// an entry left with the pane open saves — and a Back onto it restores —
-		// the column's position (BUG-3165: Expand to full page, then Back).
+		// In the split layout the list scrolls in `.list-column`, not
+		// `.main-content` (which that layout clips to the viewport), so an entry
+		// left with the pane open saves — and a Back onto it restores — the
+		// column's position (BUG-3165: Expand to full page, then Back). On a
+		// phone it is `.main-content` either way.
 		// Table view scrolls in its own `.table-scroll` either way (BUG-3164).
 		scrollTarget: listScrollTarget,
 	});
 	export const snapshot = scrollRestoration.snapshot;
 
-	// ── List position across the pane opening / closing (BUG-3165) ──────
-	// Opening or closing the pane swaps the list's scroll container (see
+	// ── List position across the split layout coming and going (BUG-3165) ──
+	// Opening or closing the pane on a desktop, or crossing the phone breakpoint
+	// with an item open, swaps the list's scroll container (see
 	// `listScrollTarget`; table view keeps one, but its rows reflow as the table
 	// narrows), so the position is handed over explicitly, anchored
 	// on a row (`#lib/collections/listScrollHandoff.ts`). The anchor is read in a
 	// PRE effect — before the DOM switches layout, while the old container still
-	// holds the position — and applied after the switch.
+	// holds the position — and applied after the switch. A width change has
+	// already reflowed the rows by then, so it uses `settledAnchor`, where the
+	// open item's row was when the list last stood still.
 	let listColumnEl = $state<HTMLElement | null>(null);
 	// In table view the TABLE is the scroller, pane or no pane (BUG-3164): it
 	// fills the list's visible region and owns both axes, so its sticky header
@@ -1176,49 +1184,77 @@
 	}
 	function listScrollTarget(): HTMLElement | Window | null {
 		if (viewMode === 'table') return tableScroller();
-		if (openItemRef && viewMode !== 'board' && listColumnEl) return listColumnEl;
+		if (paneSplit && viewMode !== 'board' && listColumnEl) return listColumnEl;
 		return document.querySelector<HTMLElement>('.main-content') ?? window;
 	}
-	function listScroller(paneOpen: boolean): HTMLElement | null {
+	function listScroller(split: boolean): HTMLElement | null {
 		if (viewMode === 'table') return tableScroller();
-		if (paneOpen) return listColumnEl;
+		if (split) return listColumnEl;
 		return document.querySelector<HTMLElement>('.main-content');
 	}
-	let prevPaneOpen: boolean | undefined = undefined;
+	let prevSplit: boolean | undefined = undefined;
 	let prevPaneRef: string | null = null;
-	let pendingHandoff: { anchor: ListAnchor; paneOpen: boolean } | null = null;
+	let settledAnchor: ListAnchor | null = null;
+	// `navigated`: the pane opened or closed, rather than the width changing.
+	let pendingHandoff: { anchor: ListAnchor; split: boolean; navigated: boolean } | null = null;
 	let releaseHandoff: (() => void) | null = null;
 	// The URL a handoff was APPLIED for; the popstate skip below needs it.
 	let handoffHref: string | null = null;
 	$effect.pre(() => {
 		const ref = openItemRef;
-		const open = !!ref;
+		const split = paneSplit;
 		untrack(() => {
-			const was = prevPaneOpen;
+			const was = prevSplit;
 			const wasRef = prevPaneRef;
-			prevPaneOpen = open;
+			prevSplit = split;
 			prevPaneRef = ref;
 			// First run (mount — including a Back onto a pane entry, which the
 			// snapshot restore covers), or no layout change: nothing to hand over.
-			if (!browser || was === undefined || was === open) return;
+			if (!browser || was === undefined || was === split) return;
 			if (loading || viewMode === 'board') return;
 			const from = listScroller(was);
 			if (!from) return;
-			// Opening: the row being opened. Closing: the row that was open.
-			const anchor = captureListAnchor(from, open ? ref : wasRef);
-			pendingHandoff = anchor ? { anchor, paneOpen: open } : null;
+			const navigated = !!ref !== !!wasRef;
+			// The open item's row, or on closing the row that was open.
+			const anchor = (!navigated && settledAnchor) || captureListAnchor(from, ref ?? wasRef);
+			pendingHandoff = anchor ? { anchor, split, navigated } : null;
+			// WebKit keeps an offset the column has when it stops being a scroller.
+			if (!navigated && !split && from === listColumnEl) from.scrollTop = 0;
 		});
 	});
 	$effect(() => {
-		const open = !!openItemRef;
+		const split = paneSplit;
 		untrack(() => {
 			const h = pendingHandoff;
 			pendingHandoff = null;
-			if (!h || h.paneOpen !== open) return;
+			if (!h || h.split !== split) return;
 			releaseHandoff?.();
-			releaseHandoff = holdListAnchor(() => listScroller(open), h.anchor);
-			handoffHref = releaseHandoff ? page.url.href : null;
+			releaseHandoff = holdListAnchor(() => listScroller(split), h.anchor, { resizing: !h.navigated });
+			handoffHref = releaseHandoff && h.navigated ? page.url.href : null;
 		});
+	});
+	// Keep `settledAnchor`: read a moment after the list last scrolled, so a
+	// scroll the width change itself causes comes too late to replace it.
+	$effect(() => {
+		const ref = openItemRef;
+		const split = paneSplit;
+		settledAnchor = null;
+		if (!ref || loading || viewMode === 'board') return;
+		let timer: ReturnType<typeof setTimeout>;
+		const settle = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				const scroller = listScroller(split);
+				settledAnchor = scroller && captureRowAnchor(scroller, ref);
+			}, 150);
+		};
+		settle();
+		// Captured on the document: the table's scroller can mount later.
+		document.addEventListener('scroll', settle, { capture: true, passive: true });
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener('scroll', settle, { capture: true });
+		};
 	});
 	onDestroy(() => releaseHandoff?.());
 	// A Back / Forward that stays on this page and involves the pane leaves the
@@ -1226,7 +1262,8 @@
 	// which was taken in the OTHER layout (open / close) or before the reader
 	// scrolled the list (pane-to-pane) and would jump it. Only when there IS a
 	// position to keep: a handoff was applied for this very navigation, or —
-	// pane-to-pane, where the column never switched — the list is rendered.
+	// pane-to-pane, or any of these on a phone, where the scroller never
+	// switched — the list is rendered.
 	// Otherwise (still loading, nothing anchored) the saved offset is the only
 	// position there is, so it restores. The skip belongs to the
 	// navigation that armed it: that navigation's own `snapshot.restore`
@@ -1252,7 +1289,8 @@
 		const fromPane = nav.from.url.searchParams.has('item');
 		const toPane = nav.to.url.searchParams.has('item');
 		const paneToPane = fromPane && toPane && !loading && viewMode !== 'board';
-		if (!handedOff && !paneToPane) return;
+		const coveredList = viewport.isMobile && (fromPane || toPane) && !loading;
+		if (!handedOff && !paneToPane && !coveredList) return;
 		releaseRestoreSkip = scrollRestoration.skipNextRestore();
 	});
 
@@ -4430,12 +4468,13 @@
 <!--
 	Split-pane layout (PLAN-2105 / TASK-2112). When `?item=` is set the page
 	becomes a flex row: the list column (flex:1, always mounted) + a right-
-	docked <ItemDetail embedded> pane. The list content is always wrapped in
+	docked <ItemDetail embedded> pane. On a phone the pane is fixed over the
+	list and the page's layout does not change. The list content is always wrapped in
 	.list-column so opening/closing the pane never remounts the list. The pane
 	is the ONLY thing that mounts/unmounts on open/close — see the NO-{#key}
 	note on the ItemDetail mount below.
 -->
-<div class="collection-page" class:board-active={viewMode === 'board'} class:table-active={viewMode === 'table'} class:pane-open={!!openItemRef}>
+<div class="collection-page" class:board-active={viewMode === 'board'} class:table-active={viewMode === 'table'} class:pane-open={paneSplit}>
 	<!-- tabindex=-1: a programmatic focus landmark (not a Tab stop) so closing
 	     the pane can return focus here when there's no originating row to land on
 	     (deep-linked / filtered-out item — TASK-2122).
@@ -5306,7 +5345,8 @@
 		overflow-y: auto;
 	}
 
-	/* When a detail pane is open the page becomes a flex row: list column
+	/* When a detail pane is open beside the list (never on a phone, where it
+	   covers the list) the page becomes a flex row: list column
 	   (flex:1) + a right-docked pane. Break out of the max-width constraint
 	   (mirroring board-active) and fill .main-content so the pane docks
 	   full-height and scrolls independently of the list. These rules follow

@@ -888,7 +888,9 @@
 	   the detail pane fills the space between the header and the bottom bar,
 	   with the list column left mounted BEHIND it — its state + scroll position are
 	   preserved (the PLAN-2105 no-remount invariant), it's just hidden by
-	   the opaque pane.
+	   the opaque pane. The page keeps the layout it has with no item open, so
+	   the list also keeps its scroller. Scrolling past the pane's end does not
+	   reach the list: a fixed box has no scroller behind it to pass that on to.
 
 	   Pane visibility stays URL-derived (`?item=`); this is pure
 	   presentation keyed off the viewport, and the ui.svelte.ts
