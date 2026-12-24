@@ -1,6 +1,6 @@
 // What the empty /messages page may claim (TASK-4186 PR B). Unknown is not none:
 // "no one to message" is said only when both reads answered and found nothing.
-import type { ChatConversationSummary, LiveSession } from '$lib/types';
+import type { ChatConversationSummary, LiveSession } from '#lib/types/index.ts';
 
 // How an agent's name is resolved, in precedence order. Source of truth:
 // internal/cli/agent_identity.go ResolveAgentName (registry row, .pad.toml

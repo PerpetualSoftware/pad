@@ -15,9 +15,9 @@
   PLAN-1542 / TASK-1550.
 -->
 <script lang="ts">
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import type { AdminUser } from '$lib/stores/admin.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import type { AdminUser } from '#lib/stores/admin.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import UserSettingsForm from './UserSettingsForm.svelte';
 	import UserWorkspacesTab from './UserWorkspacesTab.svelte';
 	import UserOverviewTab from './UserOverviewTab.svelte';

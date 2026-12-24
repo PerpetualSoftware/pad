@@ -38,11 +38,11 @@
 //
 // No `$effect` anywhere: state is written only from method calls, listeners,
 // the upload timer and answers, never from something that also reads it.
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { onWorkspaceWrite } from '$lib/api/workspaceWrites';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { onWorkspaceWrite } from '#lib/api/workspaceWrites.ts';
 import { canPersistWorkspace, isPrivateWorkspace, pendingMembership, workspaceClosed } from './workspacePersistence';
-import type { RecentItemRow } from '$lib/types';
+import type { RecentItemRow } from '#lib/types/index.ts';
 
 export const RECENT_ITEMS_PREFIX = 'pad-recent-items:';
 export const RECENT_ITEMS_CAP = 50;

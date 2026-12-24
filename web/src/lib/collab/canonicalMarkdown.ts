@@ -25,7 +25,7 @@
 // and the deletion lost. A refused replace answers null, and
 // the flush then compares against the seed alone, as it did before.
 import { createDocument, type Editor } from '@tiptap/core';
-import { withFlatSoftBreaks } from '$lib/components/editor/extensions/padHardBreak';
+import { withFlatSoftBreaks } from '#lib/components/editor/extensions/padHardBreak.ts';
 import { EditorState, type Plugin } from '@tiptap/pm/state';
 
 interface MarkdownStorage {

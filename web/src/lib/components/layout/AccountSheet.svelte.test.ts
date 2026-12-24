@@ -13,12 +13,12 @@ vi.mock('$app/state', () => ({
 		state: {}
 	}
 }));
-vi.mock('$lib/api/client', () => ({ api: { auth: { logout: vi.fn() } } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [], current: { slug: 'ws', owner_username: 'u', name: 'WS' } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { logout: vi.fn() } } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { workspaces: [], current: { slug: 'ws', owner_username: 'u', name: 'WS' } } }));
 // The real store (other modules register identity listeners on it), with the
 // fields these components read pinned.
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	const fake = {
 		authenticated: true,
 		user: { name: 'Ada', email: 'ada@example.com', get role() { return h.role; } },
@@ -36,7 +36,7 @@ vi.mock('$lib/stores/auth.svelte', async (orig) => {
 	};
 });
 
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
@@ -44,10 +44,10 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
 import MobileContextBar from './MobileContextBar.svelte';
 import AccountSheet from './AccountSheet.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
 
 beforeEach(() => {
 	cleanup();

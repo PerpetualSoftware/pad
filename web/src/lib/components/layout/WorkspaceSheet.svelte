@@ -8,18 +8,18 @@
 	capture into the current workspace for editable regular collections.
 -->
 <script lang="ts">
-	import { singularCollectionName } from '$lib/collections/singularName';
+	import { singularCollectionName } from '#lib/collections/singularName.ts';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { isAgentCollection } from '$lib/types';
-	import { getPrimaryDestinations, getActiveKey } from '$lib/nav/destinations';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { isAgentCollection } from '#lib/types/index.ts';
+	import { getPrimaryDestinations, getActiveKey } from '#lib/nav/destinations.ts';
 	import WorkspaceRecents from './WorkspaceRecents.svelte';
-	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
+	import { itemHistorySetting } from '#lib/stores/itemHistorySetting.svelte.ts';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
-	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
-	import { workspacePrefix } from '$lib/utils/workspace-route';
+	import DockedSheet from '#lib/components/layout/DockedSheet.svelte';
+	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 
 	let {
 		open,

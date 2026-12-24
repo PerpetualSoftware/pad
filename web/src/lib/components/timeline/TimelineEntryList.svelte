@@ -16,9 +16,9 @@
 	 * their handlers live with the data they mutate. A view that renders no
 	 * comments (the changes list) simply omits them.
 	 */
-	import type { TimelineEntry, Item } from '$lib/types';
-	import type { ChangeContext } from '$lib/timeline/changeContext';
-	import type { AttachmentMeta } from '$lib/markdown/attachments';
+	import type { TimelineEntry, Item } from '#lib/types/index.ts';
+	import type { ChangeContext } from '#lib/timeline/changeContext.ts';
+	import type { AttachmentMeta } from '#lib/markdown/attachments.ts';
 	import TimelineCommentCard from './TimelineCommentCard.svelte';
 	import TimelineActivityCard from './TimelineActivityCard.svelte';
 	import TimelineVersionCard from './TimelineVersionCard.svelte';

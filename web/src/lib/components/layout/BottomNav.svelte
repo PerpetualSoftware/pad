@@ -26,21 +26,21 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { goto, afterNavigate } from '$app/navigation';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { homeOverview } from '$lib/stores/homeOverview.svelte';
-	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { pickShellWorkspace } from '$lib/stores/shellWorkspace';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { pickShellWorkspace } from '#lib/stores/shellWorkspace.ts';
 	import { phoneNav } from './phoneNav.svelte';
 	import { page } from '$app/state';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
-	import { getActiveKey } from '$lib/nav/destinations';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import QuickCaptureSheet from '$lib/components/layout/QuickCaptureSheet.svelte';
-	import WorkspaceSheet from '$lib/components/layout/WorkspaceSheet.svelte';
-	import { workspacePrefix } from '$lib/utils/workspace-route';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { avatarColor, avatarInitial } from '#lib/utils/avatar.ts';
+	import { getActiveKey } from '#lib/nav/destinations.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import QuickCaptureSheet from '#lib/components/layout/QuickCaptureSheet.svelte';
+	import WorkspaceSheet from '#lib/components/layout/WorkspaceSheet.svelte';
+	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 
 
 	let workspace = $derived(workspaceStore.current ?? pickShellWorkspace(workspaceStore.workspaces, lastWorkspace.current, tabsStore.tabs));

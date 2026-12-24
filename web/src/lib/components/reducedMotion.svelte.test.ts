@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import ToastContainer from './common/ToastContainer.svelte';
 import NotificationPanel from './common/NotificationPanel.svelte';
 import DockedSheet from './layout/DockedSheet.svelte';

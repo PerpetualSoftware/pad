@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: false } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { userId: 'u1' } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: false } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { userId: 'u1' } }));
 
 import { navigating, page } from '$app/state';
 import { afterNavigate, goto, type AfterNavigate } from '$app/navigation';
-import { __resetChatSurfaceForTests } from '$lib/stores/chatSurface.svelte';
+import { __resetChatSurfaceForTests } from '#lib/stores/chatSurface.svelte.ts';
 import { createPaneController, type PaneController } from './paneHostController';
 
 const navigation = navigating as { type: typeof navigating.type };

@@ -1,4 +1,4 @@
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export interface ChatDraft {
 	userId: string;

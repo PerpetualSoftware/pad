@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { WorkspaceImportStatus } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { WorkspaceImportStatus } from '#lib/types/index.ts';
 
 	// TASK-896: a workspace a bundle import created and KEPT after an error
 	// partway through. The server stores the marker, so this shows on every

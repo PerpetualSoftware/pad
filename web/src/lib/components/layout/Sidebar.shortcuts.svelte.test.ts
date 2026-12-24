@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
-import { modKeyLabel } from '$lib/utils/platform';
+import { resetAll, setBindings } from '#lib/keybindings/bindings.svelte.ts';
+import { modKeyLabel } from '#lib/utils/platform.ts';
 import Sidebar from './Sidebar.svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { health: async () => ({ version: 'dev' }), collections: { list: async () => [] } },
 	isPlanLimitError: () => false,
 	planLimitMessage: () => ''

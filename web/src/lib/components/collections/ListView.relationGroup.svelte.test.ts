@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
-import type { Collection, Item, ItemIndexRow } from '$lib/types';
+import type { Collection, Item, ItemIndexRow } from '#lib/types/index.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -33,13 +33,13 @@ const ROWS: Record<string, ItemIndexRow> = {
 	} as unknown as ItemIndexRow,
 };
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		findByIdOrSlug: (_ws: string, id: string) => ROWS[id] ?? null,
 		getByCollection: () => [],
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'colors' }, { slug: 'cars' }] },
 }));
 
@@ -117,7 +117,7 @@ const groups = (screen: { container: HTMLElement }) =>
 			.join('')
 			.trim(),
 	}));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	// BUG-3068 moved the chip's permission gate into `ItemCard`, where the
 	// per-item answer lives (`canEditItem`, not the views' collection-level
 	// `canEdit` prop). A suite that renders a CLICKABLE chip therefore has to say

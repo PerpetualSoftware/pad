@@ -2,13 +2,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const modalBlocked = vi.hoisted(() => ({ value: false }));
-vi.mock('$lib/a11y/viewerBackdrop', () => ({
+vi.mock('#lib/a11y/viewerBackdrop.ts', () => ({
 	isBlockedByModal: () => modalBlocked.value
 }));
 
 import { handleKeydown, registerHandler, bindingLabel } from './dispatch';
 import { keybindings, resetAll, setBindings } from './bindings.svelte';
-import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
+import { characterShortcuts } from '#lib/a11y/characterShortcuts.svelte.ts';
 
 function makeEvent(init: KeyboardEventInit): KeyboardEvent {
 	return new KeyboardEvent('keydown', {

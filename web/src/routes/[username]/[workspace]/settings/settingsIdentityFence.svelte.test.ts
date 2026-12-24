@@ -71,10 +71,10 @@ const toasts = vi.hoisted(() => [] as Array<{ message: string; action?: { label:
 
 // The destructive handlers ask through the shared dialog (TASK-3543); this
 // suite is not about the question, so it is always answered yes.
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({
 	confirmDialog: { request: () => Promise.resolve(true) }
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (message: string, _t?: string, _d?: number, _l?: string, action?: { label: string; onAction: () => void }) => {
 			toasts.push({ message, action });
@@ -88,7 +88,7 @@ vi.mock('$lib/stores/toast.svelte', () => ({
 	quietExternalToasts: () => false,
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
@@ -126,7 +126,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
@@ -176,7 +176,7 @@ const auth = vi.hoisted(() => {
 	};
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const OWNER = { role: 'owner', collection_grants: [], item_grants: [] };
 

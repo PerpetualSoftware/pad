@@ -11,9 +11,9 @@ const api = vi.hoisted(() => ({
 	auth: { session: vi.fn() },
 	recentItems: { list: vi.fn(), record: vi.fn(), clear: vi.fn() },
 }));
-vi.mock('$lib/api/client', () => ({ api, isNetworkUnreachable: () => false }));
+vi.mock('#lib/api/client.ts', () => ({ api, isNetworkUnreachable: () => false }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'alpha', name: 'Alpha', owner_username: 'alice' },
 		workspaces: [
@@ -22,21 +22,21 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		],
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [] } }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [] } }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { bootstrapStateFor: () => 'loading', findByIdOrSlug: () => null },
 }));
-vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
+vi.mock('#lib/stores/localSearch.svelte.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/stores/localSearch.svelte.ts')>();
 	return { ...real, localSearch: { ...real.localSearch, search: () => [], epoch: () => 0 } };
 });
-vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
+vi.mock('#lib/stores/coveredPage.svelte.ts', () => ({ coveredPage: { enter: () => () => {} } }));
 
 import { goto } from '$app/navigation';
-import { authStore } from '$lib/stores/auth.svelte';
-import { recentItems, recentItemsKey } from '$lib/stores/recentItems.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { recentItems, recentItemsKey } from '#lib/stores/recentItems.svelte.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 import CommandPalette from './CommandPalette.svelte';
 
 const OWNERS: Record<string, string> = { alpha: 'alice', beta: 'bob' };

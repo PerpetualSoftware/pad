@@ -52,7 +52,7 @@ const PLAYBOOK = {
 	fields: JSON.stringify({ status: 'active', trigger: 'manual', scope: 'all', invocation_slug: 'ship' }),
 };
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		details: unknown;
@@ -83,7 +83,7 @@ vi.mock('$lib/api/client', () => {
 	};
 });
 
-vi.mock('$lib/stores/pendingEditsDialog.svelte', () => ({
+vi.mock('#lib/stores/pendingEditsDialog.svelte.ts', () => ({
 	pendingEditsDialog: {
 		request: () => {
 			const d = deferred<boolean>();
@@ -93,7 +93,7 @@ vi.mock('$lib/stores/pendingEditsDialog.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (m: string) => { toasts.push(m); return 'id'; }, dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
@@ -117,10 +117,10 @@ const auth = vi.hoisted(() => {
 		onIdentityChange() { return () => {}; },
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 // An account that may edit the playbook: the editor renders Save only for
 // one (BUG-3270), and every leg here drives Save.
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true },
 }));
 bindReactiveEpoch(auth.__hook);
@@ -137,7 +137,7 @@ async function settle() {
 }
 
 async function pendingFlushError() {
-	const { PadApiError } = (await import('$lib/api/client')) as unknown as {
+	const { PadApiError } = (await import('#lib/api/client.ts')) as unknown as {
 		PadApiError: new (e: { message: string; code: string }) => Error;
 	};
 	return new PadApiError({ message: 'pending', code: 'content_pending_flush' });

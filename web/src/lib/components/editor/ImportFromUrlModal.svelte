@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
 	import { marked } from 'marked';
-	import { api, type ImportURLResponse } from '$lib/api/client';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
+	import { api, type ImportURLResponse } from '#lib/api/client.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
 
 	// Context the modal observes about the editor at the moment of
 	// insert. `wasEmpty` mirrors editor.isEmpty BEFORE we splice in

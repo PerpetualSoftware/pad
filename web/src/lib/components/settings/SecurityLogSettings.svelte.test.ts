@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import type { SecurityEvent, SecurityLogPage } from '$lib/types';
+import type { SecurityEvent, SecurityLogPage } from '#lib/types/index.ts';
 
 const securityLog = vi.hoisted(() => vi.fn<() => Promise<SecurityLogPage>>());
-vi.mock('$lib/api/client', () => ({ api: { me: { securityLog } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { me: { securityLog } } }));
 const { default: SecurityLogSettings } = await import('./SecurityLogSettings.svelte');
 
 const login: SecurityEvent = {

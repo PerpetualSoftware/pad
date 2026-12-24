@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 // Which keys send in the Chat composer (TASK-4099, DOC-4316 section 5).
 // The preference lives on the preferences page and is kept per device.

@@ -1,4 +1,4 @@
-import type { SecurityEvent } from '$lib/types';
+import type { SecurityEvent } from '#lib/types/index.ts';
 
 function text(value: unknown): string {
 	return typeof value === 'string' ? value.trim() : '';

@@ -56,7 +56,7 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 	});
 
 	it('BUG-3854: draftAppliesAsPatch is imported from draftPatch and not defined locally', () => {
-		expect(src).toMatch(/import \{[^}]*\bdraftAppliesAsPatch\b[^}]*\} from '\$lib\/items\/draftPatch';/);
+		expect(src).toMatch(/import \{[^}]*\bdraftAppliesAsPatch\b[^}]*\} from '#lib\/items\/draftPatch\.ts';/);
 		expect(src).not.toContain('function draftAppliesAsPatch');
 	});
 
@@ -126,7 +126,7 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 		});
 
 		it('imports the helpers from draftPatch', () => {
-			expect(src).toMatch(/import \{[^}]*\brestoreReadsLive\b[^}]*\brestoreOutcome\b[^}]*\} from '\$lib\/items\/draftPatch';/);
+			expect(src).toMatch(/import \{[^}]*\brestoreReadsLive\b[^}]*\brestoreOutcome\b[^}]*\} from '#lib\/items\/draftPatch\.ts';/);
 		});
 	});
 });

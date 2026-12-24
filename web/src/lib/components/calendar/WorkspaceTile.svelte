@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { avatarColor, avatarInitial } from '$lib/utils/avatar';
+	import { avatarColor, avatarInitial } from '#lib/utils/avatar.ts';
 
 	/** A workspace as its colour tile and name: the cue for a list that crosses workspaces. */
 	let { name, label = name }: {

@@ -2,17 +2,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
 vi.mock('$app/state', () => ({ page: { params: { username: 'u', workspace: 'ws' }, url: new URL('http://x/') } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true, currentMembership: null } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true, currentMembership: null } }));
 const view = vi.hoisted(() => ({ isMobile: true }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: view }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: view }));
 const app = vi.hoisted(() => ({ canHold: true, hold: vi.fn() }));
-vi.mock('$lib/stores/padApp.svelte', () => ({ padApp: app }));
+vi.mock('#lib/stores/padApp.svelte.ts', () => ({ padApp: app }));
 const copy = vi.hoisted(() => vi.fn(async (_: string) => true));
-vi.mock('$lib/utils/clipboard', () => ({ copyToClipboard: copy }));
+vi.mock('#lib/utils/clipboard.ts', () => ({ copyToClipboard: copy }));
 
 import ItemCard from './ItemCard.svelte';
 

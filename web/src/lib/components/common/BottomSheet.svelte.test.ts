@@ -12,7 +12,7 @@ import {
 	acquire,
 	noteEscapeConsumedByViewer,
 	__resetViewerBackdropForTests
-} from '$lib/a11y/viewerBackdrop';
+} from '#lib/a11y/viewerBackdrop.ts';
 
 // Two focusable controls so the Tab-trap wrap has a first/last to cycle between.
 const bodySnippet = createRawSnippet(() => ({

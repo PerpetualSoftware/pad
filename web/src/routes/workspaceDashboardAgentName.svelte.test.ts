@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
-import type { DashboardResponse } from '$lib/types';
+import type { DashboardResponse } from '#lib/types/index.ts';
 
 /**
  * The dashboard's rows are NOT `Activity` — `recent_activity` is a reduced
@@ -21,11 +21,11 @@ type RecentActivity = DashboardResponse['recent_activity'][number];
  */
 const dashboardGet = vi.hoisted(() => vi.fn<(slug: string) => Promise<unknown>>());
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, start: () => {}, stop: () => {} }
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: { get: (slug: string) => dashboardGet(slug) },
 		collections: { list: vi.fn().mockResolvedValue([]) },

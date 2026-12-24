@@ -21,12 +21,12 @@
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
 	import { goto, afterNavigate } from '$app/navigation';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
-	import WorkspaceSwitcher from '$lib/components/layout/WorkspaceSwitcher.svelte';
-	import { workspacePrefix } from '$lib/utils/workspace-route';
+	import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
+	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 
 	// Count in-app navigations so goBack() knows whether history.back() stays
 	// inside Pad. history.length is unreliable — a deep link opened from

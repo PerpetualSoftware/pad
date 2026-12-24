@@ -13,15 +13,15 @@ const api = vi.hoisted(() => ({
 	templates: { list: vi.fn() },
 	workspaces: { create: vi.fn(), importBundle: vi.fn(), list: vi.fn(), get: vi.fn(), me: vi.fn() },
 }));
-vi.mock('$lib/api/client', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
+vi.mock('#lib/api/client.ts', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: vi.fn(), dismiss: vi.fn(), get toasts() { return []; } },
 }));
 
 import CreateWorkspaceModal from './CreateWorkspaceModal.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 const TEMPLATES = [
 	{ name: 'startup', category: 'software', icon: '🚀', collections: ['Tasks', 'Plans'] },

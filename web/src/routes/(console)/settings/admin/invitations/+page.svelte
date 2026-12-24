@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { withRequestDeadline } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { withRequestDeadline } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { onMount } from 'svelte';
-	import { adminFetch, adminPost, getCSRFToken, formatDate } from '$lib/stores/admin.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
+	import { adminFetch, adminPost, getCSRFToken, formatDate } from '#lib/stores/admin.svelte.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
 
 	interface AdminInvitation {
 		id: string;

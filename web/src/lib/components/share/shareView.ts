@@ -8,22 +8,22 @@
 // against the final wire shape — until then these helpers are the single
 // choke-point for tolerating either form.
 //
-// Deliberately decoupled from `$lib/types`' `Item`/`Collection` DB row shapes
+// Deliberately decoupled from `#lib/types/index.ts`' `Item`/`Collection` DB row shapes
 // and from the interactive BoardView/ListView/TableView (which depend on
 // `page.params`, internal links, and mutation handlers — exactly what a
 // logged-out, read-only audience must not see). The color/label vocabularies
 // mirror the in-app helpers so a shared kanban looks like the owner's kanban.
 
-import type { FieldDef } from '$lib/types';
-import { normalizeSchemaForRender } from '$lib/types';
-import { isRelationType, relationValuesOf } from '$lib/items/relationFieldTypes';
-import { UNPARENTED_FILTER_FIELD } from '$lib/collections/unparentedFilter';
-import { fieldMatches, safeString, safeText } from '$lib/fields/fieldShape';
-import { isBodyStale } from '$lib/items/staleBody';
+import type { FieldDef } from '#lib/types/index.ts';
+import { normalizeSchemaForRender } from '#lib/types/index.ts';
+import { isRelationType, relationValuesOf } from '#lib/items/relationFieldTypes.ts';
+import { UNPARENTED_FILTER_FIELD } from '#lib/collections/unparentedFilter.ts';
+import { fieldMatches, safeString, safeText } from '#lib/fields/fieldShape.ts';
+import { isBodyStale } from '#lib/items/staleBody.ts';
 
 // Re-exported so existing/future imports of `UNPARENTED_FILTER_FIELD` from
 // this module keep working — the canonical definition lives in
-// `$lib/collections/unparentedFilter` (shared with the interactive
+// `#lib/collections/unparentedFilter.ts` (shared with the interactive
 // collection page) so the reserved field name can't drift between the two
 // evaluation paths.
 export { UNPARENTED_FILTER_FIELD };
@@ -406,10 +406,10 @@ export function formatFieldValue(value: unknown): string {
 	return String(value);
 }
 
-/** Status/priority colors — the canonical palette from $lib/utils/fieldColors,
+/** Status/priority colors — the canonical palette from #lib/utils/fieldColors.ts,
  *  so a shared board matches the owner's view exactly. Re-exported to keep the
  *  public-share import surface unchanged. */
-import { statusColor, priorityColor, hasCanonicalStatus } from '$lib/utils/fieldColors';
+import { statusColor, priorityColor, hasCanonicalStatus } from '#lib/utils/fieldColors.ts';
 export { statusColor, priorityColor };
 
 /** Schema-driven color for a select-field value. Prefers the literal status
@@ -433,10 +433,10 @@ export function fieldValueColor(field: FieldDef | undefined, value: string): str
 }
 
 /** Board-column accent class — canonical implementation lives in
- *  $lib/utils/fieldColors (neutral module); re-exported here so the
+ *  #lib/utils/fieldColors.ts (neutral module); re-exported here so the
  *  public-share import surface is unchanged. */
-export { columnAccentClassFor } from '$lib/utils/fieldColors';
-import { isUngrouped, laneValue } from '$lib/collections/boardColumns';
+export { columnAccentClassFor } from '#lib/utils/fieldColors.ts';
+import { isUngrouped, laneValue } from '#lib/collections/boardColumns.ts';
 
 
 /** Group `items` by `groupField` value, in option order with any extra values

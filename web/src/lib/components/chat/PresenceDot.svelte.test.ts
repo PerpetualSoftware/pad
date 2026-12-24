@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import PresenceDot from './PresenceDot.svelte';
 import source from './PresenceDot.svelte?raw';
-import type { AgentPresence } from '$lib/chat/presence';
+import type { AgentPresence } from '#lib/chat/presence.ts';
 
 const active = { state: 'active', at: '2026-01-01T00:00:00Z', count: 1 } as const;
 beforeEach(() => {

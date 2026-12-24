@@ -8,9 +8,9 @@ import { tick } from 'svelte';
 // api.search, so a token that is shown but not sent (or sent but not shown)
 // goes red here.
 
-vi.mock('$lib/api/client', () => ({ api: { search: vi.fn() } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { search: vi.fn() } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'alpha', name: 'Alpha', owner_username: 'alice' },
 		workspaces: [
@@ -21,21 +21,21 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		],
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [] } }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [] } }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { bootstrapStateFor: () => 'loading', findByIdOrSlug: () => null },
 }));
-vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
+vi.mock('#lib/stores/localSearch.svelte.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/stores/localSearch.svelte.ts')>();
 	return { ...real, localSearch: { ...real.localSearch, search: () => [], epoch: () => 0 } };
 });
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() },
 }));
-vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
+vi.mock('#lib/stores/coveredPage.svelte.ts', () => ({ coveredPage: { enter: () => () => {} } }));
 
-import { api } from '$lib/api/client';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { api } from '#lib/api/client.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 import CommandPalette from './CommandPalette.svelte';
 
 const hit = (id: string, ws: string, wsName: string, coll = 'tasks', status = 'open') => ({

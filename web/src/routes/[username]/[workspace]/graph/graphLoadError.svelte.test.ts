@@ -7,8 +7,8 @@ const renderer = vi.hoisted(() => ({ created: 0 }));
 
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
-vi.mock('$lib/api/client', () => ({ api: { graph: { get: vi.fn() }, items: { get: vi.fn() } } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { graph: { get: vi.fn() }, items: { get: vi.fn() } } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) },
 }));
 // Every builder method chains; the getters the page reads answer with values.
@@ -33,9 +33,9 @@ vi.mock('3d-force-graph', () => ({
 vi.mock('three-spritetext', () => ({ default: class {} }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import type { GraphResponse } from '$lib/types';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import type { GraphResponse } from '#lib/types/index.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import GraphPage from './+page.svelte';
 
 const load = vi.mocked(api.graph.get);

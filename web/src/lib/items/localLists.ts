@@ -3,8 +3,8 @@
 // here mirrors the server query the page used to call, so the two answers
 // agree; where they cannot, the comment says so.
 
-import { childState } from '$lib/collections/childProgress';
-import type { Collection, Item } from '$lib/types';
+import { childState } from '#lib/collections/childProgress.ts';
+import type { Collection, Item } from '#lib/types/index.ts';
 
 /** The item's tags exactly as stored. NOT `parseTags`, which folds case
  * variants into one: the tags index counts "UX" and "ux" separately

@@ -20,11 +20,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$app/navigation', () => ({ goto: mocks.goto }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: { workspaces: { tabs: mocks.tabs, listDeleted: mocks.listDeleted, restore: vi.fn() } },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get workspaces() {
 			return mocks.workspaces;
@@ -35,7 +35,7 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 }));
 
 import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 
 const ws = (slug: string, name: string) => ({ id: slug, slug, name, owner_username: 'u' });
 // The plain list's rows carry no data-ws-slug (only the open-set list's do),

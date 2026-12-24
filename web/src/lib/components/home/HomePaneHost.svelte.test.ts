@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
-import type { WorkspaceMembership } from '$lib/types';
+import type { WorkspaceMembership } from '#lib/types/index.ts';
 
 // TASK-4902: the item pane on home. A ref opens in the docked PaneHost with
 // its own workspace's scope; the URL carries `item_in` beside `?item=`.
@@ -42,12 +42,12 @@ vi.mock('$app/navigation', async (importOriginal) => {
 		}),
 	};
 });
-vi.mock('$lib/components/items/itemDetailLoader', async () => {
+vi.mock('#lib/components/items/itemDetailLoader.ts', async () => {
 	const Stub = (await import('./__fixtures__/ScopedItemDetailStub.svelte')).default;
 	return { loadItemDetailComponent: async () => Stub, prefetchItemDetail: () => {} };
 });
-vi.mock('$lib/api/client', () => ({ api: { workspaces: { me: h.me }, collections: { list: h.list } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { workspaces: { me: h.me }, collections: { list: h.list } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'u1',
 		identityFence: () => {
@@ -61,10 +61,10 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 // The shell workspace, which the global stores describe: owned.
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { isOwner: true, currentMembership: { role: 'owner' }, canEditItem: () => true, canEditCollection: () => true },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [], collectionsWorkspace: null, collectionsAreFreshFor: () => false, loadCollections: async () => {} },
 }));
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { workspaceRestoreTarget } from '$lib/utils/workspace-route';
+	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceRestoreTarget } from '#lib/utils/workspace-route.ts';
 
 	let last = $derived(lastWorkspace.current);
 	let href = $derived(last ? workspaceRestoreTarget(last) : '/');

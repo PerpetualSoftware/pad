@@ -97,7 +97,7 @@ export interface MetadataFetchOptions {
 /**
  * How long a metadata HEAD may take before it counts as a failed request
  * (BUG-3211). The API client's value, for its reasons and on its receipt
- * (`DEFAULT_REQUEST_TIMEOUT_MS` in $lib/api/client); restated rather than
+ * (`DEFAULT_REQUEST_TIMEOUT_MS` in #lib/api/client.ts); restated rather than
  * imported so this editor module does not take on the whole client.
  */
 export const METADATA_HEAD_TIMEOUT_MS = 30_000;

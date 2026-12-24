@@ -1,10 +1,10 @@
 <script lang="ts">
  import { tick, untrack } from 'svelte';
- import { api } from '$lib/api/client';
- import type { CalendarResponse, Collection, Item } from '$lib/types';
- import { authStore } from '$lib/stores/auth.svelte';
- import { viewport } from '$lib/stores/breakpoint.svelte';
- import { attentionFirst, calendarError, calendarRows, dayLabel, dayTally, dayWords, fieldLabel, incomplete, incompleteDay, monthLabel, monthWindow, moveMonth, safeZone, staleConfig, STALE_FIELD, UNSUPPORTED_FIELD, zoneDay, type CalendarConfig, type CalendarRow } from '$lib/calendar/monthGrid';
+ import { api } from '#lib/api/client.ts';
+ import type { CalendarResponse, Collection, Item } from '#lib/types/index.ts';
+ import { authStore } from '#lib/stores/auth.svelte.ts';
+ import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+ import { attentionFirst, calendarError, calendarRows, dayLabel, dayTally, dayWords, fieldLabel, incomplete, incompleteDay, monthLabel, monthWindow, moveMonth, safeZone, staleConfig, STALE_FIELD, UNSUPPORTED_FIELD, zoneDay, type CalendarConfig, type CalendarRow } from '#lib/calendar/monthGrid.ts';
  import MonthGrid from '../calendar/MonthGrid.svelte';
  import CalendarToolbar from '../calendar/CalendarToolbar.svelte';
  import CalendarEntry from '../calendar/CalendarEntry.svelte';

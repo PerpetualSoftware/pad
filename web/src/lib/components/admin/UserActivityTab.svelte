@@ -14,9 +14,9 @@
   PLAN-1542 / TASK-1554.
 -->
 <script lang="ts">
-	import { adminFetch, type AdminUser } from '$lib/stores/admin.svelte';
-	import { agentNameFromMetadata } from '$lib/utils/agentActor';
-	import { appendUnique, type ActivityCursor } from '$lib/utils/activityPaging';
+	import { adminFetch, type AdminUser } from '#lib/stores/admin.svelte.ts';
+	import { agentNameFromMetadata } from '#lib/utils/agentActor.ts';
+	import { appendUnique, type ActivityCursor } from '#lib/utils/activityPaging.ts';
 
 	interface Props {
 		user: AdminUser;

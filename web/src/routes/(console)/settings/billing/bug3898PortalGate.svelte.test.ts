@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { PORTAL_ERROR_FALLBACK, PORTAL_ERROR_MESSAGES } from '$lib/billing/portalError';
+import { PORTAL_ERROR_FALLBACK, PORTAL_ERROR_MESSAGES } from '#lib/billing/portalError.ts';
 
 const m = vi.hoisted(() => ({
 	me: vi.fn(),
@@ -24,12 +24,12 @@ const m = vi.hoisted(() => ({
 // $derived isPro the way authStore.load() does.
 const plan = $state({ value: 'pro' });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { auth: { me: m.me }, billing: { createCheckoutSession: vi.fn() } },
 	withRequestDeadline: (fn: (signal: AbortSignal) => unknown) => fn(new AbortController().signal),
 	BillingCheckoutError: class extends Error {}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get user() {
 			return { plan: plan.value };
@@ -46,7 +46,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		load: async () => {}
 	}
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({
 	page: {

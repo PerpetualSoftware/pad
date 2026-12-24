@@ -48,7 +48,6 @@ await build({
 	minify: true,
 	legalComments: 'none',
 	outfile,
-	alias: { $lib: path.join(web, 'src/lib') },
 	loader: { '.json': 'json', '.svg': 'text' },
 	define: {
 		'process.env.NODE_ENV': '"production"',

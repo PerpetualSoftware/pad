@@ -6,19 +6,19 @@
 		PLACEHOLDER_OP_KEY,
 		utf8Bytes,
 		validateDraft
-	} from '$lib/chat/compose';
-	import { registerComposer, type LateOutcome } from '$lib/chat/composerRegistry';
-	import { getDraft, setDraft, clearDraft } from '$lib/chat/draftKeeper';
-	import { inputMode } from '$lib/chat/inputMode.svelte';
-	import { presenceState, type AgentPresence } from '$lib/chat/presence';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
-	import { signOutDiscarding } from '$lib/stores/signOutGuard.svelte';
-	import type { SendOutcome } from '$lib/stores/chatThread.svelte';
-	import type { ChatMessage } from '$lib/types';
-	import Button from '$lib/components/common/Button.svelte';
-	import IconButton from '$lib/components/common/IconButton.svelte';
+	} from '#lib/chat/compose.ts';
+	import { registerComposer, type LateOutcome } from '#lib/chat/composerRegistry.ts';
+	import { getDraft, setDraft, clearDraft } from '#lib/chat/draftKeeper.ts';
+	import { inputMode } from '#lib/chat/inputMode.svelte.ts';
+	import { presenceState, type AgentPresence } from '#lib/chat/presence.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
+	import { signOutDiscarding } from '#lib/stores/signOutGuard.svelte.ts';
+	import type { SendOutcome } from '#lib/stores/chatThread.svelte.ts';
+	import type { ChatMessage } from '#lib/types/index.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import IconButton from '#lib/components/common/IconButton.svelte';
 
 	// The message composer (TASK-4044 PR 3b). It knows nothing of the store: the
 	// page hands it `onSend`, whose outcome says whether the text is gone (a

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 	gets: 0,
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: {
 			get: vi.fn(() => {
@@ -23,7 +23,7 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (cb: (e: Record<string, unknown>) => void) => {
 			mocks.callbacks.push(cb);
@@ -31,7 +31,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { mcpPublicUrl: '', identityEpoch: 0, identityFence: () => () => true, onIdentityChange: () => () => {} },
 }));
 

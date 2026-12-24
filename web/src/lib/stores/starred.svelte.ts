@@ -1,4 +1,4 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { authStore } from './auth.svelte';
 
 // Set of starred item IDs for the current user in the current workspace

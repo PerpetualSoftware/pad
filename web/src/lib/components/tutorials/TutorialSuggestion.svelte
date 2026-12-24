@@ -12,9 +12,9 @@
 	// Renders nothing until the dismissals have loaded: showing the card while
 	// that is unknown would show a dismissed card for a moment on every load.
 	import { onMount } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { tutorialsStore, learnUrl, formatDuration } from '$lib/tutorials/tutorials.svelte';
-	import type { UIDismissalKey } from '$lib/types';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { tutorialsStore, learnUrl, formatDuration } from '#lib/tutorials/tutorials.svelte.ts';
+	import type { UIDismissalKey } from '#lib/types/index.ts';
 
 	let {
 		dismissKey,

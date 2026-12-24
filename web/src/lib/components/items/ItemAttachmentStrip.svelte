@@ -8,7 +8,7 @@
 	 * and surfacing exactly those orphans is the point of the strip.
 	 *
 	 * The list is fetched once per (workspace, item), then kept current through
-	 * the in-process attachment event bus ($lib/attachments/events): uploads
+	 * the in-process attachment event bus (#lib/attachments/events.ts): uploads
 	 * from the body editor or a comment composer appear immediately, and a
 	 * delete from any surface removes the tile. What it does NOT see is
 	 * anything originating outside this browser process — another user, or
@@ -19,7 +19,7 @@
 	 * block, so this component PERSISTS across an A→B item switch, per the
 	 * no-{#key} bug class from PLAN-2105 / TASK-2112.
 	 *
-	 * THE FENCE MODEL lives in `$lib/attachments/viewFence`, which owns the
+	 * THE FENCE MODEL lives in `#lib/attachments/viewFence.ts`, which owns the
 	 * whole invariant — read its header for why there are exactly three fences
 	 * and why they cannot be collapsed. This component supplies the identity
 	 * once (`view`, the PAIR (workspace, item)) and builds all three from it:
@@ -39,9 +39,9 @@
 	 *      `confirmDelete` re-checks the same fence on the far side of it.
 	 */
 	import { onDestroy, untrack } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { AttachmentListItem, DeletedAttachmentListItem } from '$lib/types';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { AttachmentListItem, DeletedAttachmentListItem } from '#lib/types/index.ts';
 	import {
 		iconForAttachment,
 		formatBytes,
@@ -49,21 +49,21 @@
 		describeAttachmentType,
 		displayFilename,
 		displayFilenameIsolated,
-	} from '$lib/attachments/display';
-	import AttachmentIcon from '$lib/attachments/icons/AttachmentIcon.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
+	} from '#lib/attachments/display.ts';
+	import AttachmentIcon from '#lib/attachments/icons/AttachmentIcon.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
 	import AttachmentDeleteConfirm, {
 		attachmentDeletePrompt,
-	} from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
+	} from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
 	import {
 		encodeAttachmentDrag,
 		PAD_ATTACHMENT_DRAG_MIME,
 		type BodyInsertPort,
 		type BodyInsertSubject,
-	} from '$lib/attachments/bodyInsert';
-	import { attachmentRefsIn } from '$lib/utils/commentAttachments';
-	import { invalidateAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
-	import { toastStore } from '$lib/stores/toast.svelte';
+	} from '#lib/attachments/bodyInsert.ts';
+	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
+	import { invalidateAttachmentMetadata } from '#lib/components/editor/attachment-metadata.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import {
 		announceAttachmentDeleted,
 		notifyAttachmentSurfaceOpen,
@@ -74,10 +74,10 @@
 		// (TASK-2431 / T4a) — one declaration for every producer. A type-only
 		// import, so the test's module mock is unaffected.
 		type LightboxImage,
-	} from '$lib/attachments/events';
-	import { viewIdentity, createFence, createPaintFence } from '$lib/attachments/viewFence';
-	import { when, blockedReasonText } from '$lib/attachments/deletedLabels';
-	import { offerAttachmentUndo, restoreAttachmentInPlace } from '$lib/attachments/undo';
+	} from '#lib/attachments/events.ts';
+	import { viewIdentity, createFence, createPaintFence } from '#lib/attachments/viewFence.ts';
+	import { when, blockedReasonText } from '#lib/attachments/deletedLabels.ts';
+	import { offerAttachmentUndo, restoreAttachmentInPlace } from '#lib/attachments/undo.ts';
 
 	interface Props {
 		wsSlug: string;

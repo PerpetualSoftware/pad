@@ -13,9 +13,9 @@
 	// or couldn't be read (anything else).
 	import { untrack } from 'svelte';
 	import AttachmentTablePreview from './AttachmentTablePreview.svelte';
-	import { openWorkbook } from '$lib/attachments/sheets/workbook';
-	import { OverBudget } from '$lib/attachments/sheets/zip';
-	import type { SheetBook, SheetEntry, SheetPreview } from '$lib/attachments/sheets/grid';
+	import { openWorkbook } from '#lib/attachments/sheets/workbook.ts';
+	import { OverBudget } from '#lib/attachments/sheets/zip.ts';
+	import type { SheetBook, SheetEntry, SheetPreview } from '#lib/attachments/sheets/grid.ts';
 
 	let {
 		bytes,

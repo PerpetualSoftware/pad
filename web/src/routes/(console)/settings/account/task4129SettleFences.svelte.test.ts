@@ -57,9 +57,9 @@ const flush = () => new Promise((r) => setTimeout(r, 30));
 const profileOf = (name: string, extra: Record<string, unknown> = {}) => ({ id: 'u1', name, email: 'pat@example.com', username: 'pat', password_set: true, totp_enabled: true, oauth_providers: ['github'], timezone: null, ...state.extra, ...extra });
 
 vi.mock('qrcode', () => ({ default: { toCanvas: state.toCanvas } }));
-vi.mock('$lib/utils/artifacts', () => ({ downloadTextFile: state.download }));
-vi.mock('$lib/billing/planLimitToast', () => ({ showPlanLimitToast: state.planToast }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/utils/artifacts.ts', () => ({ downloadTextFile: state.download }));
+vi.mock('#lib/billing/planLimitToast.ts', () => ({ showPlanLimitToast: state.planToast }));
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => state.planLimit,
 	api: {
@@ -84,7 +84,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { SvelteMap } = await import('svelte/reactivity');
 	const signal = new SvelteMap<string, number>();
 	state.epochSignal = signal;
@@ -108,7 +108,7 @@ vi.mock('$lib/stores/auth.svelte', async () => {
 });
 
 const { default: AccountSettings } = await import('./+page.svelte');
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 const mocked = {
 	unlink: vi.mocked(api.auth.unlinkProvider),
 	forgot: vi.mocked(api.auth.forgotPassword),

@@ -1,6 +1,6 @@
 // Agent presence roll-up for the chat roster (TASK-4044).
 
-import type { LiveSession } from '$lib/types';
+import type { LiveSession } from '#lib/types/index.ts';
 
 export type AgentPresence =
 	| 'online'

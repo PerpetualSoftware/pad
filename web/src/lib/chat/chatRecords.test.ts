@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const auth = vi.hoisted(() => ({ userId: 'A', listeners: [] as Array<(previous: string) => void> }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	get userId() { return auth.userId; },
 	onIdentityChange(fn: (previous: string) => void) { auth.listeners.push(fn); return () => {}; }
 } }));

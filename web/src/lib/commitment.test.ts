@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCommitmentCreate, buildCommitmentEdit, COMMITMENT_RECURRENCES, commitmentAgendaEntry, commitmentDisplayState, describeDependent, describeGate, describeLinkOffset, describeRecurrence, editStateFromView, offsetWall, wallOffset, type CommitmentEditState } from './commitment';
 import { collection, gate, item, link, otherId, view } from './test/commitmentFixtures';
-import type { ItemCommitmentView } from '$lib/types';
+import type { ItemCommitmentView } from '#lib/types/index.ts';
 
 const now = new Date('2031-03-10T12:00:00Z');
 describe('recurrence', () => {

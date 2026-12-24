@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { existenceClaimsIn } from '../../../test/existenceClaim';
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 
 // BUG-2872 — one side of an activity field change. A relation side renders the
 // target (or an honest state), never the item ID the field stores; any other
 // field's side renders its text untouched. The resolver and readiness come from
 // the owning page's ChangeContext (tested in changeContext.test.ts); here a
 // fake one drives each state.
-import type { ChangeContext } from '$lib/timeline/changeContext';
-import type { ItemIndexRow } from '$lib/types';
+import type { ChangeContext } from '#lib/timeline/changeContext.ts';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 import ActivityChangeValue from './ActivityChangeValue.svelte';
 

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import OccurrenceActions from './OccurrenceActions.svelte';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 
 const entry: AgendaEntry = {
 	type: 'schedule', state: 'outstanding', at: '2031-03-10T09:00:00Z', day: '2031-03-10',

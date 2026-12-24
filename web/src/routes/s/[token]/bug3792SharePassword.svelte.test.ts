@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render } from '@testing-library/svelte';
 
 const share = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {}
 	return {
 		PadApiError,

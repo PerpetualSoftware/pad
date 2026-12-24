@@ -2,7 +2,7 @@
 // the filter panel closed, a filtered view used to look like the whole
 // collection: the only sign was a dot on the filter button. The page shows
 // this summary, an "N of M" count and a Clear button instead.
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 import { narrowRelationRow, relationChipFor } from './relationGroups';
 
 export interface FilterSummaryInput {

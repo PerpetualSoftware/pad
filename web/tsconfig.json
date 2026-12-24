@@ -1,7 +1,6 @@
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,
 		"checkJs": true,
 		"esModuleInterop": true,
@@ -23,8 +22,8 @@
 	// its own config, so they're still type-aware at test time (TASK-2081).
 	"include": ["src", "test", "*"],
 	"exclude": ["node_modules/**", "src/test/**", "src/**/*.svelte.test.ts", "src/service-worker"]
-	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
-	// except $lib which is handled by https://svelte.dev/docs/kit/configuration#files
+	// `#lib/*` is a Node subpath import, declared under "imports" in package.json.
+	// Its specifiers carry the real file extension (`#lib/foo.ts`).
 	//
 	// To make changes to top-level options such as include and exclude, we recommend extending
 	// the generated config; see https://svelte.dev/docs/kit/configuration#typescript

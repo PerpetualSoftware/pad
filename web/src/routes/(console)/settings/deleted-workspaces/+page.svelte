@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import type { DeletedWorkspace } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import type { DeletedWorkspace } from '#lib/types/index.ts';
 
 	// Deleted workspaces page (TASK-1975). Lists the caller's soft-deleted
 	// workspaces still inside the purge window and lets them restore any of

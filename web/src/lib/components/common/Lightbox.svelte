@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
-	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { IMPORTED_TITLE } from '$lib/utils/imported';
+	import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
+	import { characterKey } from '#lib/a11y/characterShortcuts.svelte.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { IMPORTED_TITLE } from '#lib/utils/imported.ts';
 	/**
 	 * Full-screen image viewer for attachment thumbnails (IDEA-1660).
 	 * Opened by a host that captures a click on an `img[data-attachment-id]`
@@ -10,7 +10,7 @@
 	 * (PLAN-2392 phase 3b): a bounded `thumb-md` paints first and the viewer
 	 * upgrades to the full-resolution original in the background on desktop, while
 	 * a large image on mobile defers the original behind a tap-to-load affordance
-	 * (TASK-2459 / TASK-2460) — see `$lib/attachments/viewerImageLoader`.
+	 * (TASK-2459 / TASK-2460) — see `#lib/attachments/viewerImageLoader.svelte.ts`.
 	 *
 	 * MODAL CONTRACT (PLAN-2392 phase 3a / TASK-2429, DR-4b). This is a real
 	 * modal now: `role="dialog"` + `aria-modal`, portaled to `<body>`, focus
@@ -27,29 +27,29 @@
 	 * does not.
 	 */
 	import { untrack } from 'svelte';
-	import { paneFocusables, nextTrapTarget, handoffFocus } from '$lib/collections/paneFocus';
-	import { createViewerImageLoader } from '$lib/attachments/viewerImageLoader.svelte';
-	import type { Platform } from '$lib/attachments/viewerLoading';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { paneFocusables, nextTrapTarget, handoffFocus } from '#lib/collections/paneFocus.ts';
+	import { createViewerImageLoader } from '#lib/attachments/viewerImageLoader.svelte.ts';
+	import type { Platform } from '#lib/attachments/viewerLoading.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import {
 		acquire,
 		isBlockedByModal,
 		isViewerFrontmost,
 		noteEscapeConsumedByViewer,
 		VIEWER_ROOT_CLASS,
-	} from '$lib/a11y/viewerBackdrop';
-	import { pushEscapeHandler, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
+	} from '#lib/a11y/viewerBackdrop.ts';
+	import { pushEscapeHandler, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
 	// The renderer registry (TASK-2476): 'raster-image' for the DR-16 allowlist,
 	// null → the no-bytes icon fallback. This is the single gate that decides the
 	// stage's ARM; the old `canOpenInViewer` last-mile FILTER is gone.
-	import { getSurfaceRenderer, type SurfaceRendererId } from '$lib/attachments/surfaceRenderers';
-	import { createViewerTextLoader } from '$lib/attachments/viewerTextLoader.svelte';
-	import { renderMarkdownDocument } from '$lib/utils/markdown';
-	import { createViewerBytesLoader } from '$lib/attachments/viewerBytesLoader.svelte';
-	import AttachmentTablePreview from '$lib/components/attachments/AttachmentTablePreview.svelte';
-	import AttachmentPdfPreview from '$lib/components/attachments/AttachmentPdfPreview.svelte';
-	import AttachmentSheetPreview from '$lib/components/attachments/AttachmentSheetPreview.svelte';
-	import { formatAttachmentSize } from '$lib/markdown/attachments';
+	import { getSurfaceRenderer, type SurfaceRendererId } from '#lib/attachments/surfaceRenderers.ts';
+	import { createViewerTextLoader } from '#lib/attachments/viewerTextLoader.svelte.ts';
+	import { renderMarkdownDocument } from '#lib/utils/markdown.ts';
+	import { createViewerBytesLoader } from '#lib/attachments/viewerBytesLoader.svelte.ts';
+	import AttachmentTablePreview from '#lib/components/attachments/AttachmentTablePreview.svelte';
+	import AttachmentPdfPreview from '#lib/components/attachments/AttachmentPdfPreview.svelte';
+	import AttachmentSheetPreview from '#lib/components/attachments/AttachmentSheetPreview.svelte';
+	import { formatAttachmentSize } from '#lib/markdown/attachments.ts';
 	import {
 		reset as resetZoom,
 		clampState,
@@ -62,7 +62,7 @@
 		ZOOM_STEP,
 		type Geometry,
 		type ZoomState,
-	} from '$lib/attachments/zoom';
+	} from '#lib/attachments/zoom.ts';
 	/**
 	 * ONE definition of what an image in this viewer is (PLAN-2392 / TASK-2431).
 	 *
@@ -87,7 +87,7 @@
 	import {
 		registerAttachmentDeletionListener,
 		type LightboxImage,
-	} from '$lib/attachments/events';
+	} from '#lib/attachments/events.ts';
 	// ── Toolbar (PLAN-2392 phase 3c-i / TASK-2474) ───────────────────────────
 	// The viewer's copy of the shared attachment-action list (DR-5) — the SAME
 	// descriptors the options panel renders, drawn here as an inline toolbar over
@@ -98,12 +98,12 @@
 		type AttachmentAction,
 		type AttachmentActionContext,
 		type ButtonAttachmentAction,
-	} from '$lib/attachments/actions';
-	import { createDeleteConfirm } from '$lib/attachments/surfaceDeleteConfirm.svelte';
-	import AttachmentIcon from '$lib/attachments/icons/AttachmentIcon.svelte';
-	import AttachmentDeleteConfirm from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
-	import { attachmentRefsIn } from '$lib/utils/commentAttachments';
-	import { toastStore } from '$lib/stores/toast.svelte';
+	} from '#lib/attachments/actions.ts';
+	import { createDeleteConfirm } from '#lib/attachments/surfaceDeleteConfirm.svelte.ts';
+	import AttachmentIcon from '#lib/attachments/icons/AttachmentIcon.svelte';
+	import AttachmentDeleteConfirm from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
+	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	// ── Metadata header (PLAN-2392 phase 3c-i / TASK-2475) ───────────────────
 	// Filename / type / size for the shown image, seeded from the LightboxImage
 	// and completed by the SAME B metadata module the panel uses (TASK-2473): it
@@ -114,9 +114,9 @@
 		iconForAttachment,
 		isMarkdownAttachment,
 		isolateText
-	} from '$lib/attachments/display';
-	import { createSurfaceMetadata } from '$lib/attachments/surfaceMetadata.svelte';
-	import { backdropDismiss } from '$lib/utils/backdropDismiss';
+	} from '#lib/attachments/display.ts';
+	import { createSurfaceMetadata } from '#lib/attachments/surfaceMetadata.svelte.ts';
+	import { backdropDismiss } from '#lib/utils/backdropDismiss.ts';
 
 	interface Props {
 		images: LightboxImage[];
@@ -818,7 +818,7 @@
 	// ── Zoom / pan (PLAN-2392 phase 3b / TASK-2455) ──────────────────────────
 	//
 	// The transform is `translate(x,y) scale(scale)` on the <img>, about the
-	// stage centre. Every number comes from `$lib/attachments/zoom` (TASK-2454),
+	// stage centre. Every number comes from `#lib/attachments/zoom.ts` (TASK-2454),
 	// which owns the arithmetic and its bounds; this component only MEASURES the
 	// rendered geometry, wires the keys, and re-clamps on resize.
 	let zoom = $state<ZoomState>(resetZoom());

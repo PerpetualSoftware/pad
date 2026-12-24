@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGoToTarget, parseSearchQuery } from '$lib/stores/localSearch.svelte';
+import { parseGoToTarget, parseSearchQuery } from '#lib/stores/localSearch.svelte.ts';
 import {
 	parsePaletteQuery,
 	removeToken,

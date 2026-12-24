@@ -1,8 +1,8 @@
 // TASK-2221 (audit C38): the sticky save/sync chip and its polite live region.
 import { afterEach, describe, expect, it } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { SaveStatus } from '$lib/items/saveTracker.svelte';
-import type { CollabConnectionState } from '$lib/collab/wsProvider.svelte';
+import type { SaveStatus } from '#lib/items/saveTracker.svelte.ts';
+import type { CollabConnectionState } from '#lib/collab/wsProvider.svelte.ts';
 import SaveSyncStatus from './SaveSyncStatus.svelte';
 
 let app: Record<string, unknown> | null = null;

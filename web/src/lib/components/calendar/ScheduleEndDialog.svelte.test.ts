@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import ScheduleEndDialog from './ScheduleEndDialog.svelte';
-import type { AgendaEntry, ItemStillOpenDetails } from '$lib/types';
+import type { AgendaEntry, ItemStillOpenDetails } from '#lib/types/index.ts';
 
 const entry: AgendaEntry = { type: 'schedule', state: 'outstanding', at: '2026-11-13T15:00:00Z', day: '2026-11-13', item_ref: 'TASK-9', item_title: 'Renew passport', collection: 'tasks', workspace: 'home', workspace_name: 'Home', owner_username: 'alice', schedule_id: 's1' };
 const details = (extra: Partial<ItemStillOpenDetails> = {}): ItemStillOpenDetails => ({ state: 'done', occurrence_at: entry.at, done_field: 'status', item_status: 'open', close_options: ['done'], ack_available: false, ...extra });

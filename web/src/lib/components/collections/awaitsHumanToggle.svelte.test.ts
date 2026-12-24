@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 /**
  * TASK-3919 (IDEA-3906): the collection editor's "Items are asks of a person"
@@ -9,7 +9,7 @@ import type { Collection } from '$lib/types';
  */
 const updateMock = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: (...a: unknown[]) => updateMock(...a),

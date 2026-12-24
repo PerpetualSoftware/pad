@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { editorStore } from '$lib/stores/editor.svelte';
+	import { editorStore } from '#lib/stores/editor.svelte.ts';
 
 	// Minimal probe mirroring ItemDetail's per-instance localDirty shadow
 	// (PLAN-2154 Phase 0 / R4, TASK-2156). An edit writes BOTH the shared

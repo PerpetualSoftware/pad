@@ -1,7 +1,7 @@
 // $state-backed collectionStore double for WorkspaceSheet, QuickCaptureSheet
 // and BottomNav tests. Keeps collections in $state so proxy identity matches
 // the real store.
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 export function defaultWorkspaceSheetCollections(): Collection[] {
 	return [

@@ -14,7 +14,7 @@ type Changes = { updated: unknown[]; deleted: string[]; server_time: number; col
 
 const pending: Array<{ ws: string; resolve: (c: Changes) => void; reject: (e: Error) => void }> = [];
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		changes: {
 			since: (ws: string) => new Promise<Changes>((resolve, reject) => pending.push({ ws, resolve, reject })),
@@ -22,7 +22,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onSyncRequired: () => {}, get connected() { return true; } },
 }));
 

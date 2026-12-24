@@ -3,7 +3,7 @@
 // window and durations are exact.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toastStore, GROUP_WINDOW_MS, __groupCountForTests } from './toast.svelte';
-import { createdToast, foldCreated, type CreatedEntry } from '$lib/items/createdToast';
+import { createdToast, foldCreated, type CreatedEntry } from '#lib/items/createdToast.ts';
 
 const WS = '/u/ws';
 

@@ -8,7 +8,7 @@ import { render, screen } from '@testing-library/svelte';
 const auth = vi.hoisted(() => ({
 	authStore: { cloudMode: false, nativeShell: false, mcpPublicUrl: '' }
 }));
-vi.mock('$lib/stores/auth.svelte', () => auth);
+vi.mock('#lib/stores/auth.svelte.ts', () => auth);
 
 const Page = (await import('./+page.svelte')).default;
 

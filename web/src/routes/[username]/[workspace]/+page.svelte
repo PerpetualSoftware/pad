@@ -1,36 +1,36 @@
 <script lang="ts">
-	import { singularCollectionName } from '$lib/collections/singularName';
-	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
-	import { categoricalValueFor } from '$lib/collections/categoricalFieldValue';
-	import { RECENT_ACTIVITY_CAP, dashboardCaps, orderAttention, pinnedFirst, visibleRows, loadExpanded, saveExpanded } from '$lib/dashboard/caps';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { singularCollectionName } from '#lib/collections/singularName.ts';
+	import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
+	import { categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
+	import { RECENT_ACTIVITY_CAP, dashboardCaps, orderAttention, pinnedFirst, visibleRows, loadExpanded, saveExpanded } from '#lib/dashboard/caps.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { page } from '$app/state';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { browser } from '$app/env';
-	import { statusColor, priorityColor } from '$lib/utils/fieldColors';
-	import { api, PadApiError } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { syncService } from '$lib/services/sync.svelte';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { onConnectivityRecovered } from '$lib/services/connectivity.svelte';
-	import SSEStatusIndicator from '$lib/components/SSEStatusIndicator.svelte';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { agentNameFromMetadata } from '$lib/utils/agentActor';
-	import { formatChangesForDisplay } from '$lib/utils/activityChanges';
-	import OnboardingLaunchpad from '$lib/components/OnboardingLaunchpad.svelte';
-	import ConnectWorkspaceModal from '$lib/components/ConnectWorkspaceModal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import CreateCollectionModal from '$lib/components/collections/CreateCollectionModal.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import type { DashboardResponse, Collection } from '$lib/types';
-	import { collectionTracksWork } from '$lib/types';
-	import { statusState } from '$lib/collections/childProgress';
-	import PartialImportBanner from '$lib/components/PartialImportBanner.svelte';
-	import CatchUpCard from '$lib/components/activity/CatchUpCard.svelte';
+	import { statusColor, priorityColor } from '#lib/utils/fieldColors.ts';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { syncService } from '#lib/services/sync.svelte.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
+	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { agentNameFromMetadata } from '#lib/utils/agentActor.ts';
+	import { formatChangesForDisplay } from '#lib/utils/activityChanges.ts';
+	import OnboardingLaunchpad from '#lib/components/OnboardingLaunchpad.svelte';
+	import ConnectWorkspaceModal from '#lib/components/ConnectWorkspaceModal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import CreateCollectionModal from '#lib/components/collections/CreateCollectionModal.svelte';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import type { DashboardResponse, Collection } from '#lib/types/index.ts';
+	import { collectionTracksWork } from '#lib/types/index.ts';
+	import { statusState } from '#lib/collections/childProgress.ts';
+	import PartialImportBanner from '#lib/components/PartialImportBanner.svelte';
+	import CatchUpCard from '#lib/components/activity/CatchUpCard.svelte';
 
 	let wsSlug = $derived(page.params.workspace ?? '');
 	let username = $derived(page.params.username ?? '');
@@ -583,9 +583,9 @@
 	// web-only escape hatch on the skipped-onboarding board (TASK-1856).
 	let hasUserCollections = $derived(collections.some(c => !c.is_system));
 
-	// statusColor imported from $lib/utils/fieldColors (canonical palette).
+	// statusColor imported from #lib/utils/fieldColors.ts (canonical palette).
 
-	// priorityColor imported from $lib/utils/fieldColors (canonical palette).
+	// priorityColor imported from #lib/utils/fieldColors.ts (canonical palette).
 
 	// A collection card's item count and completion bar. The count is every
 	// item (the summary's totals). The bar judges each status by the

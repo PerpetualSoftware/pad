@@ -1,6 +1,6 @@
 // WORKSPACE WRITES (TASK-3279). Its own module rather than part of client.ts
 // so the tabs store can subscribe without importing the client: dozens of
-// suites mock '$lib/api/client' with only `api`, and a module-scope
+// suites mock '#lib/api/client.ts' with only `api`, and a module-scope
 // subscription through that mock would fail every one of them.
 //
 // PLAN-3002 Q9: an ephemeral tab becomes durable on any write in its

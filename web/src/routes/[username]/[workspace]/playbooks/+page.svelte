@@ -1,44 +1,44 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { fieldMatches, safeText } from '$lib/fields/fieldShape';
+	import { fieldMatches, safeText } from '#lib/fields/fieldShape.ts';
 	import { page } from '$app/state';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { ownValue } from '$lib/utils/ownValue';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { ownValue } from '#lib/utils/ownValue.ts';
 	import { goto } from '$app/navigation';
-	import { api, isPlanLimitError } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import { parseFields, parseSchema, itemUrlId, formatItemRef, type Collection, type Item } from '$lib/types';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { canCreateIn } from '$lib/collections/canCreateIn';
-	import { artifactSlugFor } from '$lib/collections/artifactSlug';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
+	import { api, isPlanLimitError } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import { parseFields, parseSchema, itemUrlId, formatItemRef, type Collection, type Item } from '#lib/types/index.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { canCreateIn } from '#lib/collections/canCreateIn.ts';
+	import { artifactSlugFor } from '#lib/collections/artifactSlug.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import {
 		categoricalValueFor,
 		categoricalValueForField,
 		fieldDefFor,
-	} from '$lib/collections/categoricalFieldValue';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { copyTitle, titleLimitError } from '$lib/items/titleLimit';
-	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import { exportAndDownloadArtifact, importArtifactFile } from '$lib/utils/artifacts';
-	import { statusColor } from '$lib/utils/fieldColors';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import AgentTermsLegend from '$lib/components/agent/AgentTermsLegend.svelte';
-	import { termTitle } from '$lib/agent/agentTerms';
-	import Button from '$lib/components/common/Button.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import PlaybookFormFields from '$lib/components/playbooks/PlaybookFormFields.svelte';
-	import PlaybookInvokeChips from '$lib/components/playbooks/PlaybookInvokeChips.svelte';
-	import StaleBodyDot from '$lib/components/common/StaleBodyDot.svelte';
-	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
+	} from '#lib/collections/categoricalFieldValue.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { copyTitle, titleLimitError } from '#lib/items/titleLimit.ts';
+	import { pendingEditsDialog } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { exportAndDownloadArtifact, importArtifactFile } from '#lib/utils/artifacts.ts';
+	import { statusColor } from '#lib/utils/fieldColors.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import AgentTermsLegend from '#lib/components/agent/AgentTermsLegend.svelte';
+	import { termTitle } from '#lib/agent/agentTerms.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import PlaybookFormFields from '#lib/components/playbooks/PlaybookFormFields.svelte';
+	import PlaybookInvokeChips from '#lib/components/playbooks/PlaybookInvokeChips.svelte';
+	import StaleBodyDot from '#lib/components/common/StaleBodyDot.svelte';
+	import { isBodyStale, isSetAside } from '#lib/items/staleBody.ts';
 	import {
 		PLAYBOOK_SKELETON_BODY,
 		argumentsToJSON,
 		argumentsFromJSON,
 		type PlaybookArgument
-	} from '$lib/playbooks/arguments';
+	} from '#lib/playbooks/arguments.ts';
 
 	const TRIGGERS = ['on-implement', 'on-triage', 'on-release', 'on-plan', 'on-review', 'on-deploy', 'manual'] as const;
 	const SCOPES = ['all', 'backend', 'frontend', 'mobile', 'devops'] as const;

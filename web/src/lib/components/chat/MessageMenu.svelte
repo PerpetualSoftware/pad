@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
 
 	// One action menu for More and long press. Delete is offered only when the
 	// parent permits it; the thread owns the confirmation and frozen target.

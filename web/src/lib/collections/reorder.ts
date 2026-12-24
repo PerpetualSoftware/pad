@@ -13,7 +13,7 @@
 // swap would be a visual no-op in that case). Callers persist only the
 // rows that actually changed — the returned list is already filtered to
 // those.
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 export type ReorderDirection = 'top' | 'bottom' | 'up' | 'down';
 

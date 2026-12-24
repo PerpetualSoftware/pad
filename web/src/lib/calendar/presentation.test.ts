@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 import { snoozeLabel, isOverdue, weekWindow, weekLabel, targetOnDay, dayWindow, shiftDay, todayIn, wallToInstant, groupEntries, filterEntries, entryChips, canMove, entryHref, isAllDay, outstandingMatches } from './presentation';
 
 const row = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({ type: 'schedule', at: '2026-03-08T04:00:00Z', day: '2026-03-07', item_ref: 'EX-30', item_title: 'Example', collection: 'tasks', workspace: 'work', workspace_name: 'Work', owner_username: 'alice', state: 'outstanding', ...extra });
@@ -122,7 +122,7 @@ it('maps agenda rows on authoritative days, all-day first in stable server order
 });
 
 
-import type { AgendaWorkEntry } from '$lib/types';
+import type { AgendaWorkEntry } from '#lib/types/index.ts';
 import { OCCURRENCE_STATES, acknowledgedText, attentionEntries, canAcknowledge, canResolve, isOpenState, roleMarkers, workOccurrence, daySummary, dayCounts, shortDay, shortRoleDate, deadlineTone, deadlinePill, forecastLate, forecastPill, type OccurrenceState } from './presentation';
 
 describe('the one occurrence state table', () => {

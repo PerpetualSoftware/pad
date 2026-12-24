@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 import EditorLinkPopover from './EditorLinkPopover.svelte';
 

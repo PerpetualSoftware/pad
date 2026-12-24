@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 // Reactive, so a leg can switch workspaces under the mounted page.
 vi.mock('$app/state', async () => ({ page: (await import('../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityEpoch: 0,
 		userId: 'u1',
@@ -26,7 +26,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {},
 	},
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: { get: vi.fn(async () => board(mocks.needsOnboarding)) },
 		collections: { list: vi.fn(async () => []) },
@@ -34,7 +34,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 	PadApiError: class PadApiError extends Error {},
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (cb: (e: Record<string, unknown>) => void) => {
 			mocks.itemEventCallbacks.push(cb);
@@ -45,7 +45,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 		},
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		setCurrent: vi.fn(async () => {}),
 		get current() { return { id: 'w1', slug: 'ws', name: 'WS' }; },
@@ -56,23 +56,23 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		loadAll: vi.fn(async () => {}),
 	},
 }));
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, start: () => {}, stop: () => {} },
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		get connectAfterNavigateSlug() { return null; },
 		consumeConnectAfterNavigate() {},
 		requestQuickAdd() {},
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { loadCollections: vi.fn() } }));
-vi.mock('$lib/stores/title.svelte', () => ({ titleStore: { setPageTitle() {} } }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { loadCollections: vi.fn() } }));
+vi.mock('#lib/stores/title.svelte.ts', () => ({ titleStore: { setPageTitle() {} } }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { page } from '$app/state';
 import DashboardPage from './+page.svelte';
 

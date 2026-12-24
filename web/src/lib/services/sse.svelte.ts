@@ -1,6 +1,6 @@
-import { authStore } from '$lib/stores/auth.svelte';
-import { localIndex } from '$lib/stores/localIndex.svelte';
-import { notifySupportViewSignal } from '$lib/stores/workspacePersistence';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+import { notifySupportViewSignal } from '#lib/stores/workspacePersistence.ts';
 import { SvelteSet } from 'svelte/reactivity';
 import { probeRefusal, reconnectDelayMs, type RefusalScope } from './sseReconnect';
 import { syncRequiredSpreadDelayMs } from './syncSpread';

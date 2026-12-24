@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_ABANDONED_STATUSES, getAbandonedOptions, type Collection, type Item } from '$lib/types';
+import { DEFAULT_ABANDONED_STATUSES, getAbandonedOptions, type Collection, type Item } from '#lib/types/index.ts';
 import { childState, countChildProgress, countedChildren } from './childProgress';
 
 const coll = (slug: string, fields: Record<string, unknown>[], settings: Record<string, unknown> = {}) =>

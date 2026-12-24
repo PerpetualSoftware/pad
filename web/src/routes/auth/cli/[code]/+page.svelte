@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { confirmSignOut, signOutLogout } from '$lib/stores/signOutGuard.svelte';
+	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { api, PadApiError } from '$lib/api/client';
-	import type { User } from '$lib/types';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import type { User } from '#lib/types/index.ts';
 	import { requestedLine } from './cliAuthContext';
 
 	let status = $state<

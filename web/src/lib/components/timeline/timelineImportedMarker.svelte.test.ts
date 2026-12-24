@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineCommentCard from './TimelineCommentCard.svelte';
 import { whoOf, sameWriter } from './historyEvents';
-import { IMPORTED_TITLE } from '$lib/utils/imported';
-import type { Comment, TimelineEntry, Version } from '$lib/types';
+import { IMPORTED_TITLE } from '#lib/utils/imported.ts';
+import type { Comment, TimelineEntry, Version } from '#lib/types/index.ts';
 
 /**
  * BUG-3379. A workspace import keeps the export's author strings verbatim,

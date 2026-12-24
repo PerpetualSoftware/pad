@@ -24,25 +24,25 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-	import { pickShellWorkspace } from '$lib/stores/shellWorkspace';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { canEditCollection } from '$lib/utils/permissions';
-	import type { Collection, WorkspaceMembership } from '$lib/types';
+	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+	import { pickShellWorkspace } from '#lib/stores/shellWorkspace.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { canEditCollection } from '#lib/utils/permissions.ts';
+	import type { Collection, WorkspaceMembership } from '#lib/types/index.ts';
 	import { goto } from '$app/navigation';
-	import { api, isPlanLimitError } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import { announceCaptured, capturedLabel } from '$lib/items/quickCapture';
-	import { workspaceHomePath } from '$lib/utils/workspace-route';
-	import PlanLimitPrompt from '$lib/components/billing/PlanLimitPrompt.svelte';
-	import { parseSettings, itemUrlId, isAgentCollection } from '$lib/types';
-	import { createDefaultFields } from '$lib/collections/createDefaults';
-	import DockedSheet from '$lib/components/layout/DockedSheet.svelte';
+	import { api, isPlanLimitError } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import { announceCaptured, capturedLabel } from '#lib/items/quickCapture.ts';
+	import { workspaceHomePath } from '#lib/utils/workspace-route.ts';
+	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
+	import { parseSettings, itemUrlId, isAgentCollection } from '#lib/types/index.ts';
+	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
+	import DockedSheet from '#lib/components/layout/DockedSheet.svelte';
 
 	let {
 		open,

@@ -1,5 +1,5 @@
-import { collectionStore } from '$lib/stores/collections.svelte';
-import { parseTraits, type Collection } from '$lib/types';
+import { collectionStore } from '#lib/stores/collections.svelte.ts';
+import { parseTraits, type Collection } from '#lib/types/index.ts';
 
 // BUG-3481: the web half of BUG-2702. The Library and Playbooks pages addressed
 // the conventions and playbooks collections by their DEFAULT slugs, so a

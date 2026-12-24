@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { page } from '$app/state';
 import SettingsPage from './+page.svelte';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 /**
  * BUG-3698: the member access panel shares one form (mode + collection ids)
@@ -29,12 +29,12 @@ const COLLECTIONS = [
 // Reactive, so the workspace-switch leg re-runs the page's load (BUG-3237).
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'toast-id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
@@ -65,13 +65,13 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
 vi.mock('$app/navigation', () => ({ goto: () => Promise.resolve() }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },

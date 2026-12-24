@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
-import type { AdminAnalytics } from '$lib/types';
+import type { AdminAnalytics } from '#lib/types/index.ts';
 import Analytics from './+page.svelte';
 
 const getAnalytics = vi.hoisted(() => vi.fn<(days: 7 | 30 | 90) => Promise<AdminAnalytics>>());
-vi.mock('$lib/api/client', () => ({ api: { admin: { getAnalytics } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { admin: { getAnalytics } } }));
 
 afterEach(() => {
 	cleanup();

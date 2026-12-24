@@ -4,11 +4,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 // TASK-4516: the step-up prompt replaces the edit form, so it must take focus
 // itself (never leave it on <body>), carry its own heading, and tie an error
 // to the field it is about.
-vi.mock('$lib/api/client', () => ({ api: { auth: { stepUp: {
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { stepUp: {
 	sendEmailCode: vi.fn(async () => ({ sent: true, expires_at: '2026-11-12T12:10:00Z' })),
 	verify: vi.fn(async () => { throw new Error('Incorrect password'); }),
 } } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityFence: () => () => true } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityFence: () => () => true } }));
 const { default: StepUpPrompt } = await import('./StepUpPrompt.svelte');
 
 beforeEach(() => { vi.clearAllMocks(); });
@@ -31,7 +31,7 @@ describe('TASK-4516: step-up prompt focus and labelling', () => {
 		await waitFor(() => expect(screen.getByLabelText('Recovery code')).toHaveFocus());
 	});
 	it('email: focuses Send code, then the code input once the code is sent', async () => {
-		const { api } = await import('$lib/api/client');
+		const { api } = await import('#lib/api/client.ts');
 		mount('email');
 		const send = screen.getByRole('button', { name: 'Send code' });
 		await waitFor(() => expect(send).toHaveFocus());
@@ -40,7 +40,7 @@ describe('TASK-4516: step-up prompt focus and labelling', () => {
 		await waitFor(() => expect(screen.getByLabelText('Email code')).toHaveFocus());
 	});
 	it('email: a failed send returns focus to Send code', async () => {
-		const { api } = await import('$lib/api/client');
+		const { api } = await import('#lib/api/client.ts');
 		vi.mocked(api.auth.stepUp.sendEmailCode).mockRejectedValueOnce(new Error('Too many codes'));
 		mount('email');
 		const send = screen.getByRole('button', { name: 'Send code' });

@@ -8,7 +8,7 @@ export type MermaidTheme = 'dark' | 'default';
 /**
  * Which mermaid theme the app's CURRENT mode calls for.
  *
- * `$lib/stores/theme.svelte` writes `data-theme` on <html> once the user has
+ * `#lib/stores/theme.svelte.ts` writes `data-theme` on <html> once the user has
  * chosen a theme. THE ATTRIBUTE IS NOT THE WHOLE ANSWER: `app.css` decides
  * the palette with
  *

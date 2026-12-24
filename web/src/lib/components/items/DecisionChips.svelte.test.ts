@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { ItemDecision, ItemDecisionsResponse } from '$lib/types';
+import type { ItemDecision, ItemDecisionsResponse } from '#lib/types/index.ts';
 
 // DecisionChips (TASK-3118): renders nothing without current answers, and a
 // response for an item the page has switched away from never paints.
 
 const pending = new Map<string, (r: ItemDecisionsResponse) => void>();
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			decisions: vi.fn(
@@ -31,7 +31,7 @@ const auth = vi.hoisted(() => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 import DecisionChips from './DecisionChips.svelte';
 

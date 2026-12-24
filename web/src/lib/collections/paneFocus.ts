@@ -72,7 +72,7 @@ export function paneFocusables(
  * body-portaled `role="dialog"` that runs its own Tab trap and key handling, so
  * both consumers have to leave it alone — exactly the case this set exists for.
  * That is the opposite of the route ESC guards, which have to look PAST it
- * (`hasForeignEscapeOwner`, `$lib/a11y/viewerBackdrop`) because its Escape is on
+ * (`hasForeignEscapeOwner`, `#lib/a11y/viewerBackdrop.ts`) because its Escape is on
  * the shared stack. Same attribute, two different questions; audited as part of
  * TASK-2429's collision sweep.
  */

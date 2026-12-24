@@ -16,8 +16,8 @@ const state = vi.hoisted(() => ({
 	cached: {} as Record<string, unknown[] | null>,
 }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		api: { search: vi.fn() },
 		PadApiError: real.PadApiError,
@@ -26,7 +26,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'ws', name: 'WS', owner_username: 'u' },
 		workspaces: [
@@ -42,7 +42,7 @@ function schema(options: string[], terminal: string[]) {
 	});
 }
 
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		// The current workspace's list only, as in the app.
 		collections: [
@@ -52,26 +52,26 @@ vi.mock('$lib/stores/collections.svelte', () => ({
 		cachedCollections: vi.fn(async (ws: string) => state.cached[ws] ?? null),
 	},
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrapStateFor: () => 'ready',
 		findByIdOrSlug: (ws: string, id: string) => state.rows[ws]?.[id] ?? null,
 	},
 }));
-vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
+vi.mock('#lib/stores/localSearch.svelte.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/stores/localSearch.svelte.ts')>();
 	return {
 		...real,
 		localSearch: { ...real.localSearch, search: (ws: string) => state.hits[ws] ?? [], epoch: () => 0 },
 	};
 });
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() },
 }));
-vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
+vi.mock('#lib/stores/coveredPage.svelte.ts', () => ({ coveredPage: { enter: () => () => {} } }));
 
-import { api, networkUnreachableError } from '$lib/api/client';
-import { collectionStore } from '$lib/stores/collections.svelte';
+import { api, networkUnreachableError } from '#lib/api/client.ts';
+import { collectionStore } from '#lib/stores/collections.svelte.ts';
 import CommandPalette from './CommandPalette.svelte';
 
 function row(id: string, collection_id: string, status: string) {

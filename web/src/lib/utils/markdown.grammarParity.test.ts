@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { WIKI_LINK_PATTERN_SOURCE, wikiLinksToMarkdown } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // The JavaScript half of the cross-language wiki-link grammar harness
 // (BUG-2834). The Go half is internal/links/grammar_parity_test.go.

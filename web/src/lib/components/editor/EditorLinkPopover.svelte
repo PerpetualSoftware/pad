@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
 	import { goto } from '$app/navigation';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { visibleArea, fixedTop } from './visibleArea';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { PaneTarget } from '$lib/types';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { PaneTarget } from '#lib/types/index.ts';
 	import { planHrefClick } from './editorHrefClick';
 	import { removeLink } from './linkRemoval';
 

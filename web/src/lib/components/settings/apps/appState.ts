@@ -1,4 +1,4 @@
-import type { AppInstallState } from '$lib/types';
+import type { AppInstallState } from '#lib/types/index.ts';
 
 /** An install state as the owner reads it (SPEC-6 U9a, TASK-3413). */
 export function appStateLabel(state: AppInstallState | string): string {

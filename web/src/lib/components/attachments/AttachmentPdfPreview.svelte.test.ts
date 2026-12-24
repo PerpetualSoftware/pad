@@ -2,9 +2,9 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import source from './AttachmentPdfPreview.svelte?raw';
 import layerSource from './PdfLinkLayer.svelte?raw';
-import policySource from '$lib/attachments/pdfLinks.ts?raw';
+import policySource from '#lib/attachments/pdfLinks.ts?raw';
 import AttachmentPdfPreview from './AttachmentPdfPreview.svelte';
-import { PDF_MAX_PIXELS } from '$lib/attachments/pdfRenderSize';
+import { PDF_MAX_PIXELS } from '#lib/attachments/pdfRenderSize.ts';
 
 // TASK-4075 U4/U5. jsdom cannot run pdf.js, so it is mocked at the module
 // boundary, but the mock keeps the one behaviour the component's correctness

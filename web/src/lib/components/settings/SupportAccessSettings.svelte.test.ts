@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { api, PadApiError } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
-import type { SupportAccessGrant } from '$lib/types';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api, PadApiError } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+import type { SupportAccessGrant } from '#lib/types/index.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import Settings from './SupportAccessSettings.svelte';
 
 const props = { slug: 'demo', name: 'Demo workspace' };

@@ -22,7 +22,7 @@
  * elements, so no attribute observer or re-application logic is needed here.
  */
 
-import { paneFocusables } from '$lib/collections/paneFocus';
+import { paneFocusables } from '#lib/collections/paneFocus.ts';
 
 /** A held backdrop lease. Release is idempotent and lease-identity-bound. */
 export interface ViewerBackdropLease {

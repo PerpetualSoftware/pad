@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render } from '@testing-library/svelte';
 
 const auth = vi.hoisted(() => ({ authStore: { cloudMode: false, nativeShell: false } }));
-vi.mock('$lib/stores/auth.svelte', () => auth);
+vi.mock('#lib/stores/auth.svelte.ts', () => auth);
 
 const MoveToCloudLink = (await import('./MoveToCloudLink.svelte')).default;
 

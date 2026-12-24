@@ -6,11 +6,11 @@
 	//
 	// Renders NOTHING when the list is empty or the fetch failed, so it never
 	// adds noise to a surface with nothing to restore.
-	import { api } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { DeletedWorkspace } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { DeletedWorkspace } from '#lib/types/index.ts';
 
 	interface Props {
 		/** Re-fetched each time this turns true (the host surface opened). */

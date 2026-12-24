@@ -23,7 +23,7 @@ describe('ItemDetail stays out of the collection route bundle (TASK-2226)', () =
 	}
 
 	it('CONTROL: the pattern catches the import it guards against', () => {
-		expect("\timport ItemDetail from '$lib/components/items/ItemDetail.svelte';").toMatch(staticImport);
-		expect("\timport type X from '$lib/components/items/ItemDetail.svelte';").not.toMatch(staticImport);
+		expect("\timport ItemDetail from '#lib/components/items/ItemDetail.svelte';").toMatch(staticImport);
+		expect("\timport type X from '#lib/components/items/ItemDetail.svelte';").not.toMatch(staticImport);
 	});
 });

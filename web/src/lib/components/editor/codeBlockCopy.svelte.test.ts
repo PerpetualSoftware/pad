@@ -19,7 +19,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 const copied: string[] = [];
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: async (text: string) => {
 		copied.push(text);
 		return true;

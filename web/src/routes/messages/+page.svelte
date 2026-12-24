@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ChatInboxView from '$lib/components/chat/ChatInboxView.svelte';
+	import ChatInboxView from '#lib/components/chat/ChatInboxView.svelte';
 </script>
 
 <svelte:head>

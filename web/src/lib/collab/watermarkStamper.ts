@@ -8,7 +8,7 @@
 // re-checked atomically, and writes nothing else. This side only decides
 // whether sending is worth it.
 
-import { sha256Hex } from '$lib/utils/sha256';
+import { sha256Hex } from '#lib/utils/sha256.ts';
 
 export interface WatermarkStampInput {
 	ws: string;

@@ -28,8 +28,8 @@ import {
 	parseFields,
 	type Collection,
 	type Item
-} from '$lib/types';
-import { safeText } from '$lib/fields/fieldShape';
+} from '#lib/types/index.ts';
+import { safeText } from '#lib/fields/fieldShape.ts';
 
 export type ChildState = 'out' | 'done' | 'open';
 

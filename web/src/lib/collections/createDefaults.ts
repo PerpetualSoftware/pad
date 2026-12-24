@@ -58,8 +58,8 @@
 // status (CLI, MCP, plain API) — this module routes onto it rather than opening
 // it. It is still strictly better than the refusal it replaces, because the
 // alternative is no item at all.
-import type { Collection } from '$lib/types';
-import { parseSchema } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
+import { parseSchema } from '#lib/types/index.ts';
 import { laneWriteValue } from './laneWriteValue';
 
 /** Field types whose values are item references, never a declared option. */

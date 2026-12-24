@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 
 const share = vi.hoisted(() => ({ payload: null as unknown }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { share: { get: vi.fn(async () => share.payload) } },
 	withRequestDeadline: vi.fn(),
 }));

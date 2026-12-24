@@ -11,7 +11,7 @@
 //
 // EXPECTED is tab A's own flush output, computed exactly as ItemDetail.svelte's
 // collab flusher does (its `normalize` and `serialize` lambdas, restated below
-// with the same $lib/utils/markdown functions against a tab-shaped Item index)
+// with the same #lib/utils/markdown.ts functions against a tab-shaped Item index)
 // over the live editor's getMarkdown() — with prosemirror-markdown's UPSTREAM
 // atBlank, since importing the bundle entry installs the vendored patch in this
 // process. ACTUAL is materialize() over the recorded frames with the 4-field
@@ -29,13 +29,13 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as encoding from 'lib0/encoding';
 import { Awareness } from 'y-protocols/awareness';
 import type { Editor as TiptapEditor } from '@tiptap/core';
-import type { Item } from '$lib/types';
-import { unescapeDocLinks, markdownToWikiLinks, cleanBrokenLinks } from '$lib/utils/markdown';
+import type { Item } from '#lib/types/index.ts';
+import { unescapeDocLinks, markdownToWikiLinks, cleanBrokenLinks } from '#lib/utils/markdown.ts';
 import { materialize, materializeWith, createHeadlessEditor, type LinkEntry, type MaterializeJob } from './entry';
 import { replayFrames, updateFrame, MESSAGE_SYNC } from './replay';
 import { withUpstreamAtBlank } from './atBlank';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -47,8 +47,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 
 // The real URL builder: attachment URLs reach the stored markdown through
 // HTML-serialized blocks, so a stub here would hide a divergence.
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		api: {
 			server: { capabilities: () => new Promise(() => {}) },
@@ -58,7 +58,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-const { default: BodyEditor } = await import('$lib/components/editor/Editor.svelte');
+const { default: BodyEditor } = await import('#lib/components/editor/Editor.svelte');
 const { page } = await import('$app/state');
 
 const WS = 'ws';

@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
 	load: vi.fn(async () => {}),
 	refresh: vi.fn(async () => {})
 }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
 	needs: { list: vi.fn(async () => ({ rows: [], total: 0, hidden: 0, workspaces: [] })), snooze: vi.fn() },
 	getMyAgenda: vi.fn(async () => ({ entries: [], priority_list: [], window_complete: true })),
 	getMyAgents: vi.fn(async () => ({ agents: [], degraded: [] })),
@@ -20,14 +20,14 @@ vi.mock('$lib/api/client', () => ({ api: {
 } }));
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u-me', user: { name: 'Mara', username: 'mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: vi.fn(async () => {}), loadAll: vi.fn(async () => {}) } }));
-vi.mock('$lib/services/homeLive', () => ({ homeLive: { register: (cb: () => unknown) => { h.live.push(cb); return () => { h.live = h.live.filter(c => c !== cb); }; } } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u-me', user: { name: 'Mara', username: 'mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: vi.fn(async () => {}), loadAll: vi.fn(async () => {}) } }));
+vi.mock('#lib/services/homeLive.ts', () => ({ homeLive: { register: (cb: () => unknown) => { h.live.push(cb); return () => { h.live = h.live.filter(c => c !== cb); }; } } }));
 
 import DesktopHome from './DesktopHome.svelte';
-import { homeOverview } from '$lib/stores/homeOverview.svelte';
-import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
+import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 
 beforeEach(() => {
 	h.live = [];

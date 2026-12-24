@@ -5,16 +5,16 @@ import { flushSync, tick } from 'svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/'), state: {}, params: {} } }));
-vi.mock('$lib/api/client', () => ({ api: { auth: { logout: vi.fn() } } }));
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { logout: vi.fn() } } }));
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	const user = { name: 'Ada', email: 'ada@example.com' };
 	return { ...real, authStore: new Proxy(real.authStore, { get: (t, k) => (k === 'user' ? user : Reflect.get(t, k)) }) };
 });
 
 import AccountSheet from './AccountSheet.svelte';
-import AuthThemeToggle from '$lib/components/auth/AuthThemeToggle.svelte';
-import { stubSystemScheme } from '$lib/stores/themeMedia.fixture';
+import AuthThemeToggle from '#lib/components/auth/AuthThemeToggle.svelte';
+import { stubSystemScheme } from '#lib/stores/themeMedia.fixture.ts';
 
 const root = document.documentElement;
 beforeEach(() => root.removeAttribute('data-theme'));

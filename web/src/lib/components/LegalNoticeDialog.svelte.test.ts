@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LegalNotice } from '$lib/types';
+import type { LegalNotice } from '#lib/types/index.ts';
 import LegalNoticeDialog from './LegalNoticeDialog.svelte';
 
 const notice: LegalNotice = {

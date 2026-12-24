@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
+	import { characterShortcuts } from '#lib/a11y/characterShortcuts.svelte.ts';
 
 	// The WCAG 2.1.4 off switch for every single-character shortcut (BUG-3465).
 	// Shown in the shortcuts modal and on the account settings page; the

@@ -1,30 +1,30 @@
 <script lang="ts">
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { onDestroy, onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { syncService } from '$lib/services/sync.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import type { Item, Collection, PaneTarget } from '$lib/types';
-	import { parseFields, parseSchema, formatItemRef } from '$lib/types';
-	import { collectionsNotStaleFor, categoricalValueFor } from '$lib/collections/categoricalFieldValue';
-	import { laneKey } from '$lib/collections/boardColumns';
-	import { safeText } from '$lib/fields/fieldShape';
-	import { childRowState, splitReferenceChildren } from '$lib/collections/childProgress';
+	import { api } from '#lib/api/client.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { syncService } from '#lib/services/sync.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import type { Item, Collection, PaneTarget } from '#lib/types/index.ts';
+	import { parseFields, parseSchema, formatItemRef } from '#lib/types/index.ts';
+	import { collectionsNotStaleFor, categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
+	import { laneKey } from '#lib/collections/boardColumns.ts';
+	import { safeText } from '#lib/fields/fieldShape.ts';
+	import { childRowState, splitReferenceChildren } from '#lib/collections/childProgress.ts';
 	import { TRIGGERS, SHADOW_ITEM_MARKER_PROPERTY_NAME } from 'svelte-dnd-action';
-	import { lockableDndzone } from '$lib/collections/lockableDndzone';
-	import { planLaneOrder, persistReorder } from '$lib/collections/reorderPlan';
+	import { lockableDndzone } from '#lib/collections/lockableDndzone.ts';
+	import { planLaneOrder, persistReorder } from '#lib/collections/reorderPlan.ts';
 	import type { DndEvent } from 'svelte-dnd-action';
 	import {
 		reorderedList,
 		disabledDirections,
 		type ReorderDirection
-	} from '$lib/collections/reorder';
+	} from '#lib/collections/reorder.ts';
 	import { shouldOpenInPane } from './collections/itemCardClick';
 	import ItemActionsMenu from './collections/ItemActionsMenu.svelte';
 	import ChildChart from './ChildChart.svelte';

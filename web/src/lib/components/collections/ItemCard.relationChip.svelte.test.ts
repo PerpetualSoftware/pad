@@ -12,11 +12,11 @@
 // stored values — which is the same door this unit's table arm closes.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
 vi.mock('$app/state', () => ({ page: { params: { username: 'u', workspace: 'ws' }, url: new URL('http://x/') } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	// BUG-3068 moved the chip's permission gate into `ItemCard`, where the
 	// per-item answer lives (`canEditItem`, not the views' collection-level
 	// `canEdit` prop). A suite that renders a CLICKABLE chip therefore has to say

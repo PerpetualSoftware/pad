@@ -1,12 +1,12 @@
 <script lang="ts">
 	import AudienceToggle from './AudienceToggle.svelte';
-	import type { AudienceView, AudienceCounts } from '$lib/calendar/audience';
-	import Button from '$lib/components/common/Button.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import SegmentedControl from '$lib/components/common/SegmentedControl.svelte';
-	import type { AgendaWorkspaceSelection, Workspace, WorkspaceGroup } from '$lib/types';
+	import type { AudienceView, AudienceCounts } from '#lib/calendar/audience.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
+	import type { AgendaWorkspaceSelection, Workspace, WorkspaceGroup } from '#lib/types/index.ts';
 
 	type Mode = 'day' | 'week' | 'month';
 

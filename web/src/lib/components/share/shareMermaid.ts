@@ -16,7 +16,7 @@
  * diagram. The reader always gets one of the two.
  */
 import type { Attachment } from 'svelte/attachments';
-import { queueMermaidRender } from '$lib/components/editor/mermaidRender';
+import { queueMermaidRender } from '#lib/components/editor/mermaidRender.ts';
 
 const DONE = 'shareMermaid';
 

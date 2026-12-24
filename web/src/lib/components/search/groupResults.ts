@@ -1,6 +1,6 @@
-import type { Collection, Item, SearchResult } from '$lib/types';
-import type { parseGoToTarget } from '$lib/stores/localSearch.svelte';
-import { relativeTime } from '$lib/utils/markdown';
+import type { Collection, Item, SearchResult } from '#lib/types/index.ts';
+import type { parseGoToTarget } from '#lib/stores/localSearch.svelte.ts';
+import { relativeTime } from '#lib/utils/markdown.ts';
 import {
 	DEFAULT_ABANDONED_STATUSES,
 	DEFAULT_TERMINAL_STATUSES,
@@ -8,7 +8,7 @@ import {
 	doneFieldTerminalOptions,
 	getAbandonedOptions,
 	getFieldValue,
-} from '$lib/types';
+} from '#lib/types/index.ts';
 
 /**
  * A row the palette lists. A server result says where it matched; a row built

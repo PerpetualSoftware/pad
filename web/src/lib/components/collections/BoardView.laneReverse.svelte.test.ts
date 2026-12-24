@@ -1,22 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { findByIdOrSlug: () => null, getByCollection: () => [] },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'cars' }] },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true },
 }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: { isMobile: true, dragDisabled: false },
 }));
 // Expose the actual zone options without simulating the library's pointer machinery.
-vi.mock('$lib/collections/lockableDndzone', () => ({
+vi.mock('#lib/collections/lockableDndzone.ts', () => ({
 	lockableDndzone: (node: HTMLElement, options: { dragDisabled?: boolean; dropFromOthersDisabled?: boolean }) => {
 		const update = (next: typeof options) => {
 			node.dataset.dragDisabled = String(next.dragDisabled);

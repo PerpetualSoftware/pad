@@ -7,8 +7,8 @@ const { localIndexMock, collectionStoreMock } = vi.hoisted(() => ({
 	localIndexMock: { bootstrapStateFor: vi.fn(), findByIdOrSlug: vi.fn() },
 	collectionStoreMock: { collections: [{ id: 'c1', slug: 'people' }, { id: 'c2', slug: 'tasks' }] },
 }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({ localIndex: localIndexMock }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: collectionStoreMock }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({ localIndex: localIndexMock }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: collectionStoreMock }));
 
 import { createChangeContext } from './changeContext';
 

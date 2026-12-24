@@ -6,7 +6,7 @@
 // shown in the viewer's local time. `sessions` is a lower bound: sessions
 // without a worker id count as one.
 
-import type { ChatMessage, ChatReceipt } from '$lib/types';
+import type { ChatMessage, ChatReceipt } from '#lib/types/index.ts';
 
 /**
  * The seq of the newest own live message, when that message has a receipt;

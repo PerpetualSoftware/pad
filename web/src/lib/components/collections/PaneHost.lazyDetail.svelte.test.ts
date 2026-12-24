@@ -13,7 +13,7 @@ const loader = vi.hoisted(() => ({
 	settle: [] as Array<{ resolve: (c: unknown) => void; reject: (e: unknown) => void }>
 }));
 
-vi.mock('$lib/components/items/itemDetailLoader', () => ({
+vi.mock('#lib/components/items/itemDetailLoader.ts', () => ({
 	loadItemDetailComponent: () => {
 		loader.calls++;
 		return new Promise((resolve, reject) => loader.settle.push({ resolve, reject }));

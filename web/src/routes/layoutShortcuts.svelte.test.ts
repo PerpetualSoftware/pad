@@ -26,7 +26,7 @@ import { createRawSnippet, tick, flushSync } from 'svelte';
 
 // The layout's children and its whole chrome are irrelevant to the shortcut
 // handler; stub the network so `onMount`'s auth probe simply fails closed.
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	const never = () => new Promise(() => {});
 	return {
 		api: new Proxy({}, { get: () => new Proxy({}, { get: () => never }) }),
@@ -44,9 +44,9 @@ vi.mock('$lib/api/client', () => {
 });
 
 import Layout from './+layout.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { characterShortcuts } from '#lib/a11y/characterShortcuts.svelte.ts';
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 const childSnippet = createRawSnippet(() => ({ render: () => `<div>child</div>` }));
 

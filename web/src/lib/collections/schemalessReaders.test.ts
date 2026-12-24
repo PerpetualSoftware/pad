@@ -90,7 +90,7 @@ describe('every schema-less by-name reader routes through the shared question', 
 			// leg exists to prevent, so it cannot be an accepted spelling.
 			const body = code(s.src);
 			expect(
-				/from '\$lib\/collections\/categoricalFieldValue'/.test(body),
+				/from '#lib\/collections\/categoricalFieldValue\.ts'/.test(body),
 				`${s.name} does not import the shared helper`,
 			).toBe(true);
 			expect(

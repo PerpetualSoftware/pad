@@ -13,10 +13,10 @@
     GET /admin/users/{id}/detail
 -->
 <script lang="ts">
-	import { adminFetch, type AdminUser } from '$lib/stores/admin.svelte';
-	import type { AdminUserDetail, LegalNoticeSeen } from '$lib/types';
-	import { agentNameFromMetadata } from '$lib/utils/agentActor';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { adminFetch, type AdminUser } from '#lib/stores/admin.svelte.ts';
+	import type { AdminUserDetail, LegalNoticeSeen } from '#lib/types/index.ts';
+	import { agentNameFromMetadata } from '#lib/utils/agentActor.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 
 	interface Props {
 		user: AdminUser;

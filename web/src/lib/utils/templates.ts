@@ -2,7 +2,7 @@
 // Mirrors internal/collections/templates.go (CategoryOrder + CategoryLabel)
 // so the CLI and web UI use the same canonical ordering and labels.
 
-import type { WorkspaceTemplate } from '$lib/types';
+import type { WorkspaceTemplate } from '#lib/types/index.ts';
 
 export const CATEGORY_ORDER = [
 	'software',

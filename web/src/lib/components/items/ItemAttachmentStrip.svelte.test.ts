@@ -1,17 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
-import type { AttachmentListItem, AttachmentListResponse } from '$lib/types';
-import type { UploadedAttachment } from '$lib/attachments/events';
+import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
+import type { AttachmentListItem, AttachmentListResponse } from '#lib/types/index.ts';
+import type { UploadedAttachment } from '#lib/attachments/events.ts';
 import {
 	EVIL_NAME,
 	FSI,
 	PDI,
 	expectFsiPdi,
 	expectIsolated
-} from '$lib/attachments/bidiIsolation.testutil';
-import { runTopEscape, _resetEscapeStackForTests } from '$lib/stores/escapeStack';
-import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+} from '#lib/attachments/bidiIsolation.testutil.ts';
+import { runTopEscape, _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
+import { __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 // TASK-2383. The strip is mounted OUTSIDE ItemDetail's `{#key itemSlug}`
 // block, so it PERSISTS across an A→B item switch — the no-{#key} bug class
@@ -36,7 +36,7 @@ class FakeApiError extends Error {
 	}
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
@@ -67,8 +67,8 @@ const surfaceOpenMock = vi.fn<(event: Record<string, unknown>) => void>();
 // records the announce (notify + invalidate) for assertions WHILE calling the real
 // `notifyAttachmentDeleted` so every live surface still hears it; and
 // `notifyAttachmentSurfaceOpen` records the emit and forwards it to the real bus.
-vi.mock('$lib/attachments/events', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/attachments/events')>();
+vi.mock('#lib/attachments/events.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/attachments/events.ts')>();
 	return {
 		...actual,
 		announceAttachmentDeleted: (ws: string, uuid: string) => {
@@ -86,7 +86,7 @@ vi.mock('$lib/attachments/events', async (importOriginal) => {
 // The mocked module — its `notifyAttachmentDeleted` / `notifyAttachmentUploaded`
 // are the REAL ones (spread through), so a test can simulate ANOTHER surface's
 // broadcast by calling them directly, exactly as the app would.
-const events = await import('$lib/attachments/events');
+const events = await import('#lib/attachments/events.ts');
 function broadcastDeletion(uuid: string) {
 	events.notifyAttachmentDeleted(uuid);
 }
@@ -103,7 +103,7 @@ const invalidateMetadataMock = vi.fn<(ws: string, uuid: string) => void>();
 // not just invalidate. Benign `ok` stubs: the strip's viewer tests use rows whose
 // size is already known (no fetch fires), but a complete contract keeps the mount
 // robust to any row shape.
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: () =>
 		Promise.resolve({ status: 'ok' as const, mime: 'image/png', size: 2048 }),
 	revalidateAttachmentMetadata: () =>
@@ -111,7 +111,7 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 	invalidateAttachmentMetadata: (ws: string, uuid: string) => invalidateMetadataMock(ws, uuid),
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (
 			message: string,
@@ -132,7 +132,7 @@ const { default: ItemAttachmentStrip } = await import('./ItemAttachmentStrip.sve
 // tests mount that host, addressed to the strip's (itemId, hostToken), so a tile
 // activation renders the real Lightbox end-to-end.
 const { default: AttachmentSurfaceHost } = await import(
-	'$lib/components/attachments/AttachmentSurfaceHost.svelte'
+	'#lib/components/attachments/AttachmentSurfaceHost.svelte'
 );
 
 function att(overrides: Partial<AttachmentListItem> & { id: string }): AttachmentListItem {
@@ -3009,7 +3009,7 @@ describe('ItemAttachmentStrip', () => {
 	});
 
 	it('drops a deleted response for a previous identity', async () => {
-		const { authStore } = await import('$lib/stores/auth.svelte');
+		const { authStore } = await import('#lib/stores/auth.svelte.ts');
 		let same = true;
 		const spy = vi.spyOn(authStore, 'identityFence').mockImplementation(() => () => same);
 		try {

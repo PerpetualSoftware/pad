@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { SvelteMap } from 'svelte/reactivity';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { Backlink } from '$lib/types';
-	import { relativeTime } from '$lib/utils/markdown';
-	import StaleBodyDot from '$lib/components/common/StaleBodyDot.svelte';
-	import { isBodyStale } from '$lib/items/staleBody';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { Backlink } from '#lib/types/index.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import StaleBodyDot from '#lib/components/common/StaleBodyDot.svelte';
+	import { isBodyStale } from '#lib/items/staleBody.ts';
 
 	interface Props {
 		wsSlug: string;

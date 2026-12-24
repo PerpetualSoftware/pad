@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { renderChatMarkdown } from '$lib/chat/markdown';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import type { ChatRef } from '$lib/types';
+	import { renderChatMarkdown } from '#lib/chat/markdown.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import type { ChatRef } from '#lib/types/index.ts';
 
 	// A confirmed message body as sanitised markdown (TASK-4315 PR 2a). The HTML
 	// comes only from renderChatMarkdown, which ends in exactly one pass through

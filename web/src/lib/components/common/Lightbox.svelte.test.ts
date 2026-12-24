@@ -1,48 +1,48 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
-import { toastStore } from '$lib/stores/toast.svelte';
+import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import Lightbox from './Lightbox.svelte';
-import { renderAttachmentImage } from '$lib/markdown/attachments';
+import { renderAttachmentImage } from '#lib/markdown/attachments.ts';
 import {
 	EVIL_NAME,
 	FSI,
 	PDI,
 	expectFsiPdi,
 	expectIsolated
-} from '$lib/attachments/bidiIsolation.testutil';
-import type { LightboxImage } from '$lib/attachments/events';
+} from '#lib/attachments/bidiIsolation.testutil.ts';
+import type { LightboxImage } from '#lib/attachments/events.ts';
 // TASK-2477 — the deletion bus is REAL in this suite (the viewer subscribes to
 // it); firing `notifyAttachmentDeleted` drives the survivor logic directly.
-import { notifyAttachmentDeleted } from '$lib/attachments/events';
+import { notifyAttachmentDeleted } from '#lib/attachments/events.ts';
 import {
 	acquire,
 	hasForeignEscapeOwner,
 	isBlockedByModal,
 	__resetViewerBackdropForTests,
 	VIEWER_ROOT_CLASS,
-} from '$lib/a11y/viewerBackdrop';
+} from '#lib/a11y/viewerBackdrop.ts';
 import {
 	pushEscapeHandler,
 	runTopEscape,
 	ESCAPE_PRIORITY,
 	_resetEscapeStackForTests,
-} from '$lib/stores/escapeStack';
+} from '#lib/stores/escapeStack.ts';
 import {
 	reset as resetZoom,
 	zoomTo,
 	toggleFitOrActual,
 	ZOOM_STEP,
 	type Geometry,
-} from '$lib/attachments/zoom';
+} from '#lib/attachments/zoom.ts';
 // The viewer's real focusable-selection path — the trap cycles over exactly this
 // set, so the tests below derive the leading / trailing edge from it rather than
 // naming a specific control. The toolbar (TASK-2474) added controls after the
 // nav, so the trailing edge is no longer `.lightbox-nav.next`.
-import { paneFocusables } from '$lib/collections/paneFocus';
+import { paneFocusables } from '#lib/collections/paneFocus.ts';
 // TASK-2475 — the metadata header renders type/size through these; the tests
 // compute their expected strings from the same helpers rather than hardcoding.
-import { describeAttachmentType, formatBytes } from '$lib/attachments/display';
+import { describeAttachmentType, formatBytes } from '#lib/attachments/display.ts';
 
 // TASK-2460 — the mobile DR-5b cells. `viewport.isMobile` is module state read
 // from matchMedia at init (false under jsdom), so a controllable mock lets a few
@@ -56,7 +56,7 @@ import { describeAttachmentType, formatBytes } from '$lib/attachments/display';
 // the breakpoint-flip test vacuous (it would pass whether or not the load effect
 // wrongly tracked `platform`). `.svelte.test.ts` supports runes.
 const mobileHolder = vi.hoisted(() => ({ read: () => false }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return mobileHolder.read();
@@ -92,7 +92,7 @@ vi.mock('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '/worker.mj
 // TASK-4076 — the spreadsheet arm's workbook, at the module boundary: the readers
 // have their own suites on real archives. Every open answers a two-sheet book.
 const workbookMock = vi.hoisted(() => ({ opened: [] as { bytes: number[]; mime: string }[] }));
-vi.mock('$lib/attachments/sheets/workbook', () => ({
+vi.mock('#lib/attachments/sheets/workbook.ts', () => ({
 	openWorkbook: async (bytes: Uint8Array, mime: string) => {
 		workbookMock.opened.push({ bytes: Array.from(bytes), mime });
 		const preview = { rows: [['Header'], ['cell']], totalRows: 2, totalColumns: 1, error: null, customFormats: false, hasFormulas: false, formulasWithoutValue: false };
@@ -115,7 +115,7 @@ vi.mock('$lib/attachments/sheets/workbook', () => ({
 // every OTHER test. Defaulted to `ok` in `beforeEach`.
 const metaFetch = vi.hoisted(() => vi.fn());
 const metaRevalidate = vi.hoisted(() => vi.fn());
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (...a: unknown[]) => metaFetch(...a),
 	revalidateAttachmentMetadata: (...a: unknown[]) => metaRevalidate(...a),
 	invalidateAttachmentMetadata: vi.fn(),

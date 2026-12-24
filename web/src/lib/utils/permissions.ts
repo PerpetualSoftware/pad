@@ -21,7 +21,7 @@
  * coverage in permissions.canExport.test.ts.
  */
 
-import type { WorkspaceMembership } from '$lib/types';
+import type { WorkspaceMembership } from '#lib/types/index.ts';
 
 export function canEditWorkspace(m: WorkspaceMembership | null): boolean {
 	return m?.role === 'owner';

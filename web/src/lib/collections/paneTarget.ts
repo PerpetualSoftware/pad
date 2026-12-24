@@ -14,7 +14,7 @@
 // FETCH — resolution only reads fields already present on the caller's
 // hands, so it's exhaustively unit-testable without mounting a route.
 
-import type { Item, PaneTarget } from '$lib/types';
+import type { Item, PaneTarget } from '#lib/types/index.ts';
 
 /**
  * The minimal item shape the same-item guard (`isSamePaneTarget` /
@@ -30,7 +30,7 @@ import type { Item, PaneTarget } from '$lib/types';
 export type PaneGuardItem = Pick<Item, 'id' | 'slug' | 'item_number'>;
 
 // The cross-workspace wiki-link resolver route, `/-/r/{workspace}/{ref}`
-// (`wikiLinksToMarkdown`/`renderMarkdown` in `$lib/utils/markdown`). Its
+// (`wikiLinksToMarkdown`/`renderMarkdown` in `#lib/utils/markdown.ts`). Its
 // trailing segment IS a ref, but for a possibly-DIFFERENT workspace — taking
 // it at face value would drill the CURRENT workspace's pane to a same-
 // numbered local item (wrong item), or false-positive the same-item guard
@@ -229,7 +229,7 @@ export function isSameWorkspaceItemHref(
  * link doesn't point at a same-workspace item, so a `ref`/`slug` set
  * alongside it is more likely mis-derived than an intentional override —
  * trusting it anyway risks silently opening the wrong local item.
- * By this type's own contract (`$lib/types`), a genuinely
+ * By this type's own contract (`#lib/types/index.ts`), a genuinely
  * same-workspace target never carries a cross-workspace href in the first
  * place.
  */
@@ -336,7 +336,7 @@ export function resolvePaneTarget(target: PaneTarget, current?: PaneGuardItem | 
  * breadcrumb `ItemDetail` un-hides for the embedded pane (PLAN-2154
  * Architecture C / D3, TASK-2165). Reads only fields already present on the
  * item response (`parent_ref`/`parent_slug`/`parent_collection_slug` —
- * `$lib/types` Item), so it reconstructs correctly even on a cold-loaded
+ * `#lib/types/index.ts` Item), so it reconstructs correctly even on a cold-loaded
  * shared `?item=` pane URL with zero additional fetches — the same property
  * that makes `resolvePaneTarget` above framework-agnostic and exhaustively
  * unit-testable.

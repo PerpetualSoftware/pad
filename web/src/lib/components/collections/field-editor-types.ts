@@ -1,4 +1,4 @@
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 
 /**
  * Editable view of a FieldDef used by the collection modals.

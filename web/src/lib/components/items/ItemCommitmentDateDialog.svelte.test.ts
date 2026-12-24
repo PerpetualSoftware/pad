@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 const h = vi.hoisted(() => ({ create: vi.fn(), auth: { identityEpoch: 0, user: { timezone: 'America/New_York' } as { timezone?: string } | null } }));
-vi.mock('$lib/api/client', () => ({ api: { createCommitment: h.create } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { createCommitment: h.create } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
 import ItemCommitmentDateDialog from './ItemCommitmentDateDialog.svelte';
 
 function deferred<T>() { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '$lib/api/client';
-import type { ItemIndexRow } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 /**
  * TASK-2909 (PLAN-2903 item 3) — nothing reports the resync settled until the

@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import type { APIToken } from '$lib/types';
+import type { APIToken } from '#lib/types/index.ts';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class PadApiError extends Error { code = 'step_up_required'; },
 	api: { auth: {
 		tokens: { update: vi.fn() },
 		stepUp: { status: vi.fn(), verify: vi.fn(), sendEmailCode: vi.fn() }
 	} }
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityFence: () => () => true } }));
-const { api, PadApiError } = await import('$lib/api/client');
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityFence: () => () => true } }));
+const { api, PadApiError } = await import('#lib/api/client.ts');
 const { default: EditTokenAccessDialog } = await import('./EditTokenAccessDialog.svelte');
 const token: APIToken = { id: 'key1', workspace_id: '', name: 'Build key', scopes: '["read"]', prefix: 'pad_test', created_at: '2026-11-01T00:00:00Z' };
 beforeEach(() => { vi.resetAllMocks(); });

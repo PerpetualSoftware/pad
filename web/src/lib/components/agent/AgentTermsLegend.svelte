@@ -2,7 +2,7 @@
 	// "What these mean" for the agent pages (TASK-2257, audit C72). A native
 	// disclosure: reachable by keyboard and touch, announced by screen
 	// readers, and closed until asked for.
-	import { TERMS } from '$lib/agent/agentTerms';
+	import { TERMS } from '#lib/agent/agentTerms.ts';
 
 	let { scopeWord = 'Surface' }: { scopeWord?: 'Surface' | 'Scope' } = $props();
 </script>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Comment, TimelineEntry, TimelineResponse } from '$lib/types';
+import type { Comment, TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
 
 /**
  * Timeline attMeta LIFECYCLE reconciliation (PLAN-2392 3c-iii U1 / TASK-2510).
@@ -51,7 +51,7 @@ const revalidateImpl =
 	>();
 const invalidateSpy = vi.fn<(ws: string, uuid: string) => void>();
 
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (ws: string, uuid: string, _url: unknown) => fetchImpl(ws, uuid),
 	revalidateAttachmentMetadata: (ws: string, uuid: string, url: unknown, opts: unknown) =>
 		revalidateImpl(ws, uuid, url, opts),
@@ -60,7 +60,7 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 
 const timelineListMock = vi.fn<(ws: string, slug: string) => Promise<TimelineResponse>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: (ws: string, slug: string) => timelineListMock(ws, slug) },
 		comments: {
@@ -77,7 +77,7 @@ vi.mock('$lib/api/client', () => ({
 // comment event that drives its (debounced) reload — the realistic way the
 // referenced-attachment set churns without a user editing comments by hand.
 const sseBox = vi.hoisted(() => ({ handler: null as null | ((e: { type: string }) => void) }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (fn: (e: { type: string }) => void) => {
 			sseBox.handler = fn;
@@ -88,7 +88,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -100,18 +100,18 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => false },
 }));
 
 // Tiptap in jsdom is not what these tests are about; the composer is inert.
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 
 // The deletion bus is REAL — the announce must genuinely reach the timeline's
 // registered listener (a spy-only mock would prove nothing about the wiring).
-const { notifyAttachmentDeleted, announceAttachmentRestored } = await import('$lib/attachments/events');
+const { notifyAttachmentDeleted, announceAttachmentRestored } = await import('#lib/attachments/events.ts');
 const { default: ItemTimeline } = await import('./ItemTimeline.svelte');
 
 function deferred<T>() {

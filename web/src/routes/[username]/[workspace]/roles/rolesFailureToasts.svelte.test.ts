@@ -12,10 +12,10 @@ import { tick } from 'svelte';
 const toasts = vi.hoisted(() => [] as Array<{ message: string; kind: string }>);
 // The destructive handlers ask through the shared dialog (TASK-3543); this
 // suite is not about the question, so it is always answered yes.
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({
 	confirmDialog: { request: () => Promise.resolve(true) }
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (message: string, kind: string) => { toasts.push({ message, kind }); return 'id'; },
 		dismiss: () => {},
@@ -24,7 +24,7 @@ vi.mock('$lib/stores/toast.svelte', () => ({
 	quietExternalToasts: () => false,
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -46,7 +46,7 @@ const ITEM = {
 // in a lane needs no sort-order write (TASK-2230).
 const NEIGHBOR = { ...ITEM, id: 'i2', slug: 'i2', title: 'Neighbour', item_number: 2, agent_role_id: 'r1', role_sort_order: 1 };
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		agentRoles: {
 			board: vi.fn(async () => ({
@@ -68,7 +68,7 @@ vi.mock('$lib/api/client', () => ({
 	isPlanLimitError: () => false,
 	planLimitMessage: () => '',
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get isOwner() { return true; },
 		get currentRole() { return 'owner'; },
@@ -79,10 +79,10 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		setCurrent: vi.fn(async () => {}),
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { get collections() { return []; }, loadCollections: vi.fn(async () => {}) },
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { registerCollectionSearch: () => {}, unregisterCollectionSearch: () => {} },
 }));
 vi.mock('svelte-dnd-action', () => ({
@@ -92,7 +92,7 @@ vi.mock('svelte-dnd-action', () => ({
 	DRAGGED_ELEMENT_ID: 'dnd-action-dragged-el',
 }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
 import { page } from '$app/state';
 import RolesPage from './+page.svelte';

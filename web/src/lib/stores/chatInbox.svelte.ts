@@ -16,17 +16,17 @@
 // Roster and ensure (TASK-4044 2b-ii, ruling 018faf64): roster merges presences
 // with the DM numbers; ensureDM() creates-or-reuses a DM and is fenced by identity.
 import { untrack } from 'svelte';
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
 import {
 	armedSessionCounts,
 	normalizeAgentName,
 	presenceState,
 	rollupPresence,
 	type AgentPresence
-} from '$lib/chat/presence';
-import type { ChatConversationSummary, LiveSession } from '$lib/types';
+} from '#lib/chat/presence.ts';
+import type { ChatConversationSummary, LiveSession } from '#lib/types/index.ts';
 
 /** One roster row: an agent, how reachable it is, and its DM number if it has one. */
 export interface RosterEntry {

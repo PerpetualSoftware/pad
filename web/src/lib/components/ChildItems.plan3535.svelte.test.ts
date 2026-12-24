@@ -11,12 +11,12 @@ page.params = { username: 'u', workspace: 'ws-1' };
 // styling. The same child in a collection that tracks work is an ordinary row.
 
 const childrenMock = vi.fn(async () => [] as unknown[]);
-vi.mock('$lib/api/client', () => ({ api: { items: { children: (...a: unknown[]) => childrenMock(...a) } } }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/services/sync.svelte', () => ({ syncService: { onSync: () => () => {} } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { items: { children: (...a: unknown[]) => childrenMock(...a) } } }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/services/sync.svelte.ts', () => ({ syncService: { onSync: () => () => {} } }));
 
 const store = vi.hoisted(() => ({ collections: [] as unknown[], collectionsWorkspace: 'ws-1', activeItem: null }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: store }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: store }));
 
 const { default: ChildItems } = await import('./ChildItems.svelte');
 

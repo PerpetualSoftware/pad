@@ -15,13 +15,13 @@ const auth = vi.hoisted(() => ({
 	onIdentityChange() { return () => {}; },
 	clear() {}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const lists = vi.hoisted(() => [] as string[]);
 const gets = vi.hoisted(() => [] as string[]);
 const creates = vi.hoisted(() => [] as string[]);
 const collectionsFor = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			listAllByCollection: vi.fn(async (_ws: string, slug: string) => {
@@ -43,13 +43,13 @@ vi.mock('$lib/api/client', () => ({
 	},
 	isPlanLimitError: () => false
 }));
-vi.mock('$lib/collections/canCreateIn', () => ({ canCreateIn: () => true }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/collections/canCreateIn.ts', () => ({ canCreateIn: () => true }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } })
 }));
 
 import { page } from '$app/state';
-import { collectionStore } from '$lib/stores/collections.svelte';
+import { collectionStore } from '#lib/stores/collections.svelte.ts';
 import ConventionsPage from './+page.svelte';
 
 function coll(slug: string, kind: string) {

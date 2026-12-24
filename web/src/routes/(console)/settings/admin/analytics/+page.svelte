@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import ContentSkeleton from '$lib/components/common/ContentSkeleton.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
-	import SegmentedControl from '$lib/components/common/SegmentedControl.svelte';
-	import type { AdminAnalytics, AdminDailyPoint } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import ContentSkeleton from '#lib/components/common/ContentSkeleton.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
+	import type { AdminAnalytics, AdminDailyPoint } from '#lib/types/index.ts';
 	import DailyBars from './DailyBars.svelte';
 	import { analyticsHistory } from './history';
 

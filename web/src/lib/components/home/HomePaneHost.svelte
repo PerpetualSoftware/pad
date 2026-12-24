@@ -11,17 +11,17 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { browser } from '$app/env';
 	import { onDestroy, untrack } from 'svelte';
-	import PaneHost from '$lib/components/collections/PaneHost.svelte';
+	import PaneHost from '#lib/components/collections/PaneHost.svelte';
 	import HomePaneScope from './HomePaneScope.svelte';
-	import { createPaneController } from '$lib/collections/paneHostController';
-	import { planFullPageNavigateAway } from '$lib/collections/paneController';
-	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '$lib/collections/paneMintSettle';
-	import { dismissPaneOnBackgroundClick } from '$lib/collections/paneDismiss';
-	import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
-	import { hasForeignEscapeOwner } from '$lib/a11y/viewerBackdrop';
-	import { runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { createPaneController } from '#lib/collections/paneHostController.ts';
+	import { planFullPageNavigateAway } from '#lib/collections/paneController.ts';
+	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '#lib/collections/paneMintSettle.ts';
+	import { dismissPaneOnBackgroundClick } from '#lib/collections/paneDismiss.ts';
+	import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
+	import { hasForeignEscapeOwner } from '#lib/a11y/viewerBackdrop.ts';
+	import { runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { ITEM_IN_PARAM, formatItemIn, homePaneKey, parseItemIn, type HomePaneTarget } from './homePane';
 
 	let { fallbackFocus = () => document.querySelector<HTMLElement>('section[aria-label="Agents"][tabindex="-1"]') }: {

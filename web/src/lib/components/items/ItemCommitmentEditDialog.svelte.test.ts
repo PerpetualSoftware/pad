@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 const h = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn(), reneg: vi.fn(), calls: [] as string[], auth: { identityEpoch: 0, user: { timezone: 'America/New_York' } } }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
  getCommitment: (...a: unknown[]) => { h.calls.push('get'); return h.get(...a); },
  updateCommitment: (...a: unknown[]) => { h.calls.push('patch'); return h.update(...a); },
  renegotiateCommitment: (...a: unknown[]) => { h.calls.push((a[2] as { preview?: boolean }).preview ? 'preview' : 'apply'); return h.reneg(...a); }
 } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { get identityEpoch() { return h.auth.identityEpoch; }, get user() { return h.auth.user; }, identityFence() { const epoch = h.auth.identityEpoch; return () => epoch === h.auth.identityEpoch; } } }));
 import ItemCommitmentEditDialog from './ItemCommitmentEditDialog.svelte';
-import { view } from '$lib/test/commitmentFixtures';
-import type { ItemCommitmentView } from '$lib/types';
-import { roleText } from '$lib/calendar/presentation';
+import { view } from '#lib/test/commitmentFixtures.ts';
+import type { ItemCommitmentView } from '#lib/types/index.ts';
+import { roleText } from '#lib/calendar/presentation.ts';
 
 const base = { target: '2031-03-10T13:00:00Z', earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' } as const;
 const offsets = { target_days: 0, target_secs: 0, earliest_days: null, earliest_secs: null, deadline_days: null, deadline_secs: null, occupied_days: null, occupied_secs: null };

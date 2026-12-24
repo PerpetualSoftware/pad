@@ -34,14 +34,14 @@
 // filter included — this file's whole premise is that nothing is restated.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Comment, TimelineEntry, TimelineResponse } from '$lib/types';
-import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import type { Comment, TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
+import { __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 import {
 	isAttachmentSurfaceEventForHost,
 	registerAttachmentSurfaceListener,
-} from '$lib/attachments/events';
-import { isEditorOwnedImage } from '$lib/attachments/editorOwnedImage';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+} from '#lib/attachments/events.ts';
+import { isEditorOwnedImage } from '#lib/attachments/editorOwnedImage.ts';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
 
 const PNG = '11111111-1111-4111-8111-111111111111';
 // An attachment whose HEAD probe does not resolve to a MIME, so it never
@@ -59,7 +59,7 @@ const timelineListMock = vi.fn<(ws: string, slug: string) => Promise<TimelineRes
 const commentUpdateMock =
 	vi.fn<(ws: string, id: string, payload: { body: string }) => Promise<unknown>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: (ws: string, slug: string) => timelineListMock(ws, slug) },
 		comments: {
@@ -78,13 +78,13 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 
 // The comment's author, so its Edit affordance is offered and a real
 // CommentEditor can be mounted over its body.
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -97,11 +97,11 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true },
 }));
 
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (_ws: string, uuid: string) =>
 		Promise.resolve(
 			uuid === PNG
@@ -185,7 +185,7 @@ function bodyImage(): HTMLElement {
 }
 
 /** Open-surface requests either producer put on the bus, in this test's lifetime. */
-let surfaceRequests: import('$lib/attachments/events').AttachmentSurfaceOpenEvent[] = [];
+let surfaceRequests: import('#lib/attachments/events.ts').AttachmentSurfaceOpenEvent[] = [];
 let disposeViewerListener: (() => void) | null = null;
 
 /**

@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import TimelineVersionCard from './TimelineVersionCard.svelte';
-import { PadApiError } from '$lib/api/client';
-import type { Version } from '$lib/types';
+import { PadApiError } from '#lib/api/client.ts';
+import type { Version } from '#lib/types/index.ts';
 
 // BUG-3820: a version whose body the history cannot rebuild or verify is
 // refused by the diff and restore endpoints (409 version_unreconstructable).
@@ -16,8 +16,8 @@ import type { Version } from '$lib/types';
 
 const { diff, restore } = vi.hoisted(() => ({ diff: vi.fn(), restore: vi.fn() }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {
@@ -27,7 +27,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityEpoch: 0,
 		userId: 'u1',

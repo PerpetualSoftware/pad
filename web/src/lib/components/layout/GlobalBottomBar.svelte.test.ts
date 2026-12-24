@@ -7,13 +7,13 @@ import { cs, parked, chatSurfaceMock } from './chatSurfaceMock.fixture.svelte';
 import { kb } from '../../chat/uiKeyboard.fixture.svelte';
 
 const h = vi.hoisted(() => ({ chatOn: true, authed: true, hasWorkspace: true, goto: vi.fn() }));
-vi.mock('$lib/stores/homeOverview.svelte', () => ({ homeOverview: { needs: { total: 7 }, load: vi.fn(), arrive: vi.fn() } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { get current() { return h.hasWorkspace ? { slug: 'ws', owner_username: 'u', name: 'WS' } : null; } } }));
-vi.mock('$lib/components/layout/WorkspaceSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
-vi.mock('$lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
+vi.mock('#lib/stores/homeOverview.svelte.ts', () => ({ homeOverview: { needs: { total: 7 }, load: vi.fn(), arrive: vi.fn() } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { get current() { return h.hasWorkspace ? { slug: 'ws', owner_username: 'u', name: 'WS' } : null; } } }));
+vi.mock('#lib/components/layout/WorkspaceSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
+vi.mock('#lib/components/layout/QuickCaptureSheet.svelte', async () => await import('./bottomNavSheetStub.fixture.svelte'));
 vi.mock('$app/state', () => ({ page: { url: new URL('http://localhost/') } }));
 vi.mock('$app/navigation', () => ({ goto: h.goto, afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { closeSearch: vi.fn(), openSearch: vi.fn(),
 		get isMobile() {
 			return kb.mobile;
@@ -23,7 +23,7 @@ vi.mock('$lib/stores/ui.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get authenticated() {
 			return h.authed;
@@ -32,10 +32,10 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {}
 	}
 }));
-vi.mock('$lib/stores/chatSurface.svelte', async () => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', async () => ({
 	chatSurface: (await import('./chatSurfaceMock.fixture.svelte')).chatSurfaceMock
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
@@ -44,7 +44,7 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 }));
 
 import GlobalBottomBar from './GlobalBottomBar.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
 
 const items = () => [...document.querySelectorAll<HTMLElement>('nav.bottom-nav .bn-item')];
 const label = (b: HTMLElement) => b.getAttribute('aria-label') ?? b.querySelector('.bn-label')?.textContent;

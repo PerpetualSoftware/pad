@@ -15,8 +15,8 @@
 	// first OAuth tap can create an account.
 
 	import ClaudeButton from './ClaudeButton.svelte';
-	import type { AuthMethod } from '$lib/auth/lastMethod';
-	import { redirectQueryFragment } from '$lib/auth/redirect';
+	import type { AuthMethod } from '#lib/auth/lastMethod.ts';
+	import { redirectQueryFragment } from '#lib/auth/redirect.ts';
 
 	let {
 		cloudMode = false,
@@ -28,7 +28,7 @@
 	}: {
 		cloudMode?: boolean;
 		showClaude?: boolean;
-		/** Already-validated redirect target (use validateRedirect from $lib/auth/redirect). */
+		/** Already-validated redirect target (use validateRedirect from #lib/auth/redirect.ts). */
 		redirectTarget: string;
 		lastMethod?: AuthMethod | null;
 		onProviderClick: (provider: AuthMethod) => void;

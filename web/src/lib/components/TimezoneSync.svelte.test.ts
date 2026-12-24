@@ -1,9 +1,9 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { noteExplicitTimezoneWrite } from '$lib/timezone';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { noteExplicitTimezoneWrite } from '#lib/timezone.ts';
 let sequence = 0;
 let currentA: string;
 let currentB: string;
@@ -132,7 +132,7 @@ it('a late default response does not overwrite an explicit write made after it',
 	expect(authStore.user?.timezone).toBe('Europe/Paris');
 });
 it('Switch counts as an explicit write', async () => {
-	const { explicitTimezoneWrites } = await import('$lib/timezone');
+	const { explicitTimezoneWrites } = await import('#lib/timezone.ts');
 	await signIn(currentA, 'Europe/Paris'); winner = 'Asia/Tokyo'; await mount();
 	const before = explicitTimezoneWrites();
 	await fireEvent.click(await screen.findByRole('button', { name: 'Switch' }));
@@ -140,7 +140,7 @@ it('Switch counts as an explicit write', async () => {
 });
 // TASK-4101: a FAILED explicit write must not count, or a default answer in flight is dropped forever.
 it('a Switch whose PATCH fails does not count as an explicit write', async () => {
-	const { explicitTimezoneWrites } = await import('$lib/timezone');
+	const { explicitTimezoneWrites } = await import('#lib/timezone.ts');
 	await signIn(currentA, 'Europe/Paris'); await mount();
 	const button = await screen.findByRole('button', { name: 'Switch' });
 	patchReply = async () => new Response(JSON.stringify({ error: { code: 'validation_error', message: 'bad zone' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });

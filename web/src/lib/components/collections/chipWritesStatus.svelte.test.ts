@@ -46,12 +46,12 @@
 // here, and `laneKeyCallers.test.ts` asserts the page's half.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { findByIdOrSlug: () => null, getByCollection: () => [] },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'cars' }] },
 }));
 
@@ -63,13 +63,13 @@ vi.mock('$lib/stores/collections.svelte', () => ({
  * and only that describe flips it.
  */
 let canEditItem = true;
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => canEditItem },
 }));
 
 import ListView from './ListView.svelte';
 import { STATUS_CHIP, chooseStatus, openStatusPicker, rowLabel, statusChipIn } from './statusPickerTestKit';
-import { formatFieldLabel } from '$lib/utils/fieldColors';
+import { formatFieldLabel } from '#lib/utils/fieldColors.ts';
 import BoardView from './BoardView.svelte';
 
 /**

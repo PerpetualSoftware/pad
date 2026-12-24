@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import Button from './common/Button.svelte';
 
 	let { slug, expires, onstopped }: { slug: string; expires: string; onstopped: () => void } = $props();

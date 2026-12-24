@@ -22,7 +22,7 @@ import (
 //
 // We walk the import graph rooted at the share-page route so a future
 // refactor that hides collab behind a sub-component (e.g. `import
-// ShareContent from '$lib/share-content.svelte'`) is still caught —
+// ShareContent from '#lib/share-content.svelte'`) is still caught —
 // the bare-route check would otherwise miss it.
 //
 // External packages (node_modules) are not scanned: `marked` and
@@ -48,7 +48,7 @@ func TestSharePageDoesNotImportCollab(t *testing.T) {
 	// import closure. Each represents a hook into the collab
 	// pipeline that a public viewer has no auth grant for and no
 	// business opening. `Editor.svelte` is checked as a path suffix
-	// rather than via the `$lib/...` alias because a relative import
+	// rather than via the `#lib/...` alias because a relative import
 	// (`../../../lib/components/editor/Editor.svelte`) would bypass
 	// an alias-only check while still pulling the rich editor in.
 	// `WebSocket` / `/api/v1/collab` cover the case where someone
@@ -104,6 +104,11 @@ func TestSharePageDoesNotImportCollab(t *testing.T) {
 		// Enqueue resolved imports.
 		for _, spec := range extractImportSpecifiers(stripped) {
 			resolved := resolveImport(spec, path, webSrc)
+			// Every #lib specifier names a real file, so one that does not
+			// resolve means the walk is skipping part of the closure.
+			if resolved == "" && strings.HasPrefix(spec, "#lib/") {
+				t.Errorf("%s imports %q, which this test cannot resolve", path, spec)
+			}
 			if resolved != "" && !visited[resolved] {
 				queue = append(queue, resolved)
 			}
@@ -152,11 +157,11 @@ func TestSharePageDoesNotImportCollab(t *testing.T) {
 	// and must not call DOMPurify's sanitize at all. This is a tripwire on
 	// source shape; the per-path behaviour is pinned by vitest
 	// (bug3669ShareSanitize.svelte.test.ts).
-	sanitizerImport := regexp.MustCompile(`import\s*\{[^}]*\bsanitizeMarkdownHtml\b[^}]*\}\s*from\s*['"]\$lib/utils/markdown['"]`)
+	sanitizerImport := regexp.MustCompile(`import\s*\{[^}]*\bsanitizeMarkdownHtml\b[^}]*\}\s*from\s*['"]#lib/utils/markdown\.ts['"]`)
 	sanitizerCall := regexp.MustCompile(`(^|[^\w$.])sanitizeMarkdownHtml\s*\(`)
 	defaultPolicyCall := regexp.MustCompile(`\bDOMPurify\s*\.\s*sanitize\s*\(`)
 	if !sanitizerImport.MatchString(rootStripped) {
-		t.Errorf("share-page route %s does not import sanitizeMarkdownHtml from $lib/utils/markdown (BUG-3669)", rootFile)
+		t.Errorf("share-page route %s does not import sanitizeMarkdownHtml from #lib/utils/markdown.ts (BUG-3669)", rootFile)
 	}
 	if n := len(sanitizerCall.FindAllString(rootStripped, -1)); n < 2 {
 		t.Errorf("share-page route %s calls sanitizeMarkdownHtml %d time(s); both render paths (the marked pipeline and its fallback) must (BUG-3669)", rootFile, n)
@@ -219,7 +224,7 @@ func extractImportSpecifiers(src string) []string {
 // inside the project's source tree, or "" for external packages /
 // unresolvable paths.
 //
-//   - `$lib/foo` → web/src/lib/foo[.ts|.svelte|.svelte.ts]
+//   - `#lib/foo.ts` → web/src/lib/foo.ts
 //   - `./bar` / `../baz` → resolved relative to the importing file
 //   - bare specifiers (e.g. `marked`, `@tiptap/...`) → "" (external)
 //
@@ -232,8 +237,8 @@ func extractImportSpecifiers(src string) []string {
 func resolveImport(spec, importerPath, webSrc string) string {
 	var basePath string
 	switch {
-	case strings.HasPrefix(spec, "$lib/"):
-		basePath = filepath.Join(webSrc, "lib", strings.TrimPrefix(spec, "$lib/"))
+	case strings.HasPrefix(spec, "#lib/"):
+		basePath = filepath.Join(webSrc, "lib", strings.TrimPrefix(spec, "#lib/"))
 	case strings.HasPrefix(spec, "$app/"):
 		// SvelteKit virtual modules — never our code, skip.
 		return ""

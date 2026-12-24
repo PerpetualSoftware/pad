@@ -10,9 +10,9 @@
 // instead, so nothing is invisible. The '' key matches the convention used by
 // ListView and the public share board, and is exactly what a drop into the
 // lane writes back to the field (clearing it).
-import type { Item } from '$lib/types';
-import { parseFields } from '$lib/types';
-import { safeText } from '$lib/fields/fieldShape';
+import type { Item } from '#lib/types/index.ts';
+import { parseFields } from '#lib/types/index.ts';
+import { safeText } from '#lib/fields/fieldShape.ts';
 
 /** Lane key for items with no (or an unrecognised) group value. */
 export const UNCATEGORIZED = '';

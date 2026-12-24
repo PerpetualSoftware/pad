@@ -5,12 +5,12 @@
 	// opens a review dialog. Nothing updates on its own: the
 	// update happens only when a person presses Accept.
 	import { onDestroy, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import DiffView from '$lib/components/versions/DiffView.svelte';
-	import type { BuiltinStateResponse } from '$lib/types';
-	import { builtinFieldChanges } from '$lib/library/builtinOffers';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import DiffView from '#lib/components/versions/DiffView.svelte';
+	import type { BuiltinStateResponse } from '#lib/types/index.ts';
+	import { builtinFieldChanges } from '#lib/library/builtinOffers.ts';
 
 	interface Props {
 		wsSlug: string;

@@ -1,24 +1,24 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { api, PadApiError } from '$lib/api/client';
+	import { api, PadApiError } from '#lib/api/client.ts';
 	import {
 		announceAttachmentDeleted,
 		registerAttachmentRestoredListener,
 		registerAttachmentDeletionListener,
-	} from '$lib/attachments/events';
-	import { when, blockedReasonText } from '$lib/attachments/deletedLabels';
-	import { offerAttachmentUndo, restoreAttachmentInPlace } from '$lib/attachments/undo';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { invalidateAttachmentMetadata } from '$lib/components/editor/attachment-metadata';
+	} from '#lib/attachments/events.ts';
+	import { when, blockedReasonText } from '#lib/attachments/deletedLabels.ts';
+	import { offerAttachmentUndo, restoreAttachmentInPlace } from '#lib/attachments/undo.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { invalidateAttachmentMetadata } from '#lib/components/editor/attachment-metadata.ts';
 	import type {
 		AttachmentListItem,
 		AttachmentListFilters,
 		DeletedAttachmentListItem,
 		Collection,
 		WorkspaceStorageInfo
-	} from '$lib/types';
-	import { toastStore } from '$lib/stores/toast.svelte';
+	} from '#lib/types/index.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import {
 		iconForAttachment,
 		formatBytes,
@@ -26,18 +26,18 @@
 		canOpenInViewer,
 		displayFilename,
 		displayFilenameIsolated,
-	} from '$lib/attachments/display';
+	} from '#lib/attachments/display.ts';
 	import {
 		buildStorageFilters,
 		hasActiveStorageFilters,
 		type StorageFilterSelections
-	} from '$lib/attachments/storageFilters';
-	import AttachmentIcon from '$lib/attachments/icons/AttachmentIcon.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
+	} from '#lib/attachments/storageFilters.ts';
+	import AttachmentIcon from '#lib/attachments/icons/AttachmentIcon.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
 	import AttachmentDeleteConfirm, {
 		workspaceAttachmentDeletePrompt,
-	} from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
-	import { viewIdentity, createFence, createPaintFence } from '$lib/attachments/viewFence';
+	} from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
+	import { viewIdentity, createFence, createPaintFence } from '#lib/attachments/viewFence.ts';
 
 	// ── Props ────────────────────────────────────────────────────────────────
 	interface Props {
@@ -130,10 +130,10 @@
 	let sortValue = $state<SortValue>('created_at_desc');
 
 	// ── Helpers ──────────────────────────────────────────────────────────────
-	// formatBytes / iconForAttachment / isImage live in $lib/attachments/display
+	// formatBytes / iconForAttachment / isImage live in #lib/attachments/display.ts
 	// (extracted in TASK-2383 so the item attachment strip shares them;
 	// categoryIcon became iconForAttachment in TASK-2417, which also moved the
-	// glyph to the shared SVG set in $lib/attachments/icons).
+	// glyph to the shared SVG set in #lib/attachments/icons/index.ts).
 
 	function formatDate(iso: string): string {
 		try {
@@ -212,7 +212,7 @@
 	// This tab lives at `/{user}/{ws}/settings` — ONE SvelteKit route — so a
 	// workspace switch changes `wsSlug` under a MOUNTED component and every
 	// request, continuation and rendered control has to say which workspace it
-	// belongs to. `$lib/attachments/viewFence` owns that invariant; see its
+	// belongs to. `#lib/attachments/viewFence.ts` owns that invariant; see its
 	// header. The identity is stated ONCE here, so no individual fence can
 	// restate a shorter one, and each request reads its workspace back off its
 	// own token rather than off the live prop.

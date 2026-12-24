@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDefaultFields } from './createDefaults';
 import { laneWriteValue } from './laneWriteValue';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 const coll = (statusField: Record<string, unknown> | null): Collection =>
 	({

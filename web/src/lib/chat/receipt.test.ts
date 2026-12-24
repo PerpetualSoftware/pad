@@ -1,7 +1,7 @@
 // TASK-4317: the delivery receipt line on the sender's newest own message.
 import { describe, expect, it } from 'vitest';
 import { receiptLabel, receiptSeq, receiptTime } from './receipt';
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 const at = '2026-12-09T14:05:00.000000000Z';
 function msg(seq: number, over: Partial<ChatMessage> = {}): ChatMessage {

@@ -46,7 +46,7 @@ describe('every create path takes its status default from createDefaults', () =>
 		it(`${caller.name} calls createDefaultFields ${caller.expectedCalls}x`, () => {
 			const src = read(caller.rel);
 			expect(src, `${caller.name} should import createDefaultFields`).toContain(
-				"from '$lib/collections/createDefaults'",
+				"from '#lib/collections/createDefaults.ts'",
 			);
 			const calls = src.match(/createDefaultFields\s*\(/g) ?? [];
 			expect(calls.length, `${caller.name} call count`).toBe(caller.expectedCalls);

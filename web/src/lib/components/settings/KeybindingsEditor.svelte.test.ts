@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { ACTIONS, getAction } from '$lib/keybindings/actions';
-import { effective, resetAll, setBindings, STORAGE_KEY } from '$lib/keybindings/bindings.svelte';
-import { formatCombo } from '$lib/keybindings/combo';
-import { handleKeydown } from '$lib/keybindings/dispatch';
-import { detectPlatform } from '$lib/utils/platform';
+import { ACTIONS, getAction } from '#lib/keybindings/actions.ts';
+import { effective, resetAll, setBindings, STORAGE_KEY } from '#lib/keybindings/bindings.svelte.ts';
+import { formatCombo } from '#lib/keybindings/combo.ts';
+import { handleKeydown } from '#lib/keybindings/dispatch.ts';
+import { detectPlatform } from '#lib/utils/platform.ts';
 import KeybindingsEditor from './KeybindingsEditor.svelte';
 
 const platform = detectPlatform() === 'macos' ? 'mac' : 'other';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Stands in for ItemDetail in HomePaneHost.svelte.test.ts: renders the
 	// props the pane hands it and the workspace scope it sits under.
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 	let { ref, username, wsSlug, collSlug }: { ref: string; username: string; wsSlug: string; collSlug: string } = $props();
 	const scope = workspaceScope();
 	const mounts = ((globalThis as { __detailMounts?: number }).__detailMounts ?? 0) + 1;

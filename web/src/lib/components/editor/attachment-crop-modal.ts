@@ -26,7 +26,7 @@
  *   works correctly.
  */
 
-import { backdropDismiss } from '$lib/utils/backdropDismiss';
+import { backdropDismiss } from '#lib/utils/backdropDismiss.ts';
 
 export interface CropResult {
 	/** x in original-image pixels, origin top-left. */

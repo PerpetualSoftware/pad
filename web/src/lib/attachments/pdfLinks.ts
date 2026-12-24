@@ -1,4 +1,4 @@
-import { safeLinkHref } from '$lib/chat/urlPolicy';
+import { safeLinkHref } from '#lib/chat/urlPolicy.ts';
 
 export const PDF_MAX_LINKS = 1000;
 export const PDF_MAX_LINK_URL = 4096;

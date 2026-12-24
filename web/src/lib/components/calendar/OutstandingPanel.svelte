@@ -1,15 +1,15 @@
 <script lang="ts">
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
 	import SnoozeLabel from './SnoozeLabel.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import SegmentedControl from '$lib/components/common/SegmentedControl.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
 	import RolePill from './RolePill.svelte';
 	import RowMenu from './RowMenu.svelte';
 	import WorkspaceTile from './WorkspaceTile.svelte';
-	import { ACKNOWLEDGE_HELP, snoozeLabel, acknowledgedText, canAcknowledge, canMove, canResolve, endedKey, entryHref, entryKey, forecastText, roleDay, roleText, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction } from '$lib/calendar/presentation';
-	import type { AgendaEntry, AgendaResponse, AgendaWorkEntry } from '$lib/types';
+	import { ACKNOWLEDGE_HELP, snoozeLabel, acknowledgedText, canAcknowledge, canMove, canResolve, endedKey, entryHref, entryKey, forecastText, roleDay, roleText, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry, AgendaResponse, AgendaWorkEntry } from '#lib/types/index.ts';
 
 	interface Props {
 		data: AgendaResponse;

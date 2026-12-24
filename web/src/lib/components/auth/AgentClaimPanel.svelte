@@ -1,5 +1,5 @@
 <script lang="ts">
- import type { AgentClaimLookup } from '$lib/types';
+ import type { AgentClaimLookup } from '#lib/types/index.ts';
  let { lookup, busy, onclaim, oncancel }: {
   lookup: AgentClaimLookup; busy: boolean; onclaim: (keep: boolean) => void; oncancel: () => void;
  } = $props();

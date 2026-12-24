@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { api, withRequestDeadline, BillingCheckoutError, type BillingInterval } from '$lib/api/client';
-	import BillingIntervalPicker from '$lib/components/billing/BillingIntervalPicker.svelte';
-	import { decideCheckout, unavailableMessage } from '$lib/billing/checkoutDecision';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { api, withRequestDeadline, BillingCheckoutError, type BillingInterval } from '#lib/api/client.ts';
+	import BillingIntervalPicker from '#lib/components/billing/BillingIntervalPicker.svelte';
+	import { decideCheckout, unavailableMessage } from '#lib/billing/checkoutDecision.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
 	import { onMount, onDestroy } from 'svelte';
-	import { readUpgradeResume, clearUpgradeResume, type UpgradeResume } from '$lib/billing/upgradeResume';
-	import { portalErrorMessage } from '$lib/billing/portalError';
-	import { safeInvoiceUrl } from '$lib/billing/paymentDue';
+	import { readUpgradeResume, clearUpgradeResume, type UpgradeResume } from '#lib/billing/upgradeResume.ts';
+	import { portalErrorMessage } from '#lib/billing/portalError.ts';
+	import { safeInvoiceUrl } from '#lib/billing/paymentDue.ts';
 
 	interface PlanLimits {
 		workspaces: number;

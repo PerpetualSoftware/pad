@@ -3,7 +3,7 @@ import type {
 	AppInstallPreview,
 	AppInstallStateResult,
 	AppUpgradeConfirmResult
-} from '$lib/types';
+} from '#lib/types/index.ts';
 
 /**
  * Every list the apps UI reads, made an array (BUG-3417). A Go server

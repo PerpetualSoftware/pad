@@ -10,8 +10,8 @@
 // noninteractive placeholder. The sanitiser re-enforces all of it on the output.
 
 import { Marked, type Tokens } from 'marked';
-import type { ChatRef } from '$lib/types';
-import { sanitizeMarkdownHtml } from '$lib/utils/markdown';
+import type { ChatRef } from '#lib/types/index.ts';
+import { sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
 import { attachmentImageSrc, safeLinkHref } from './urlPolicy';
 import { replaceRefs } from './refs';
 

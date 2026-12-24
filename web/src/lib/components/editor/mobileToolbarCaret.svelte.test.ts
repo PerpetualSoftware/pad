@@ -3,7 +3,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -13,7 +13,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: { capabilities: () => new Promise(() => {}) },
 		attachments: {
@@ -26,11 +26,11 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const keyboard = vi.hoisted(() => ({ visible: false }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { get keyboardVisible() { return keyboard.visible; } },
 }));
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: { isMobile: true, isCoarsePointer: true, dragDisabled: true },
 	MOBILE_BREAKPOINT: 768,
 	MOBILE_MEDIA_QUERY: '(max-width: 768px)',

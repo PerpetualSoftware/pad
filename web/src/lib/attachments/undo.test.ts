@@ -1,7 +1,7 @@
 // Undo for an attachment delete: the toast, the identity fence around the
 // restore call, the error mapping, and the restore announce.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ToastAction } from '$lib/stores/toast.svelte';
+import type { ToastAction } from '#lib/stores/toast.svelte.ts';
 
 const restoreMock = vi.fn<(ws: string, id: string) => Promise<unknown>>();
 
@@ -17,7 +17,7 @@ const { FakeApiError } = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
@@ -27,7 +27,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const announceMock = vi.fn<(ws: string, id: string, itemId?: string | null) => void>();
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	announceAttachmentRestored: (ws: string, id: string, itemId?: string | null) =>
 		announceMock(ws, id, itemId),
 }));
@@ -39,7 +39,7 @@ interface ShownToast {
 	action: ToastAction | undefined;
 }
 const shown: ShownToast[] = [];
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (
 			message: string,

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import TimelineVersionCard from './TimelineVersionCard.svelte';
-import type { Version } from '$lib/types';
+import type { Version } from '#lib/types/index.ts';
 
 // BUG-2263 — REAL-component coverage for the version-restore
 // exception. Unlike the other REST surfaces, version restore REST-writes this
@@ -22,7 +22,7 @@ import type { Version } from '$lib/types';
 // created via `vi.hoisted` to be referenceable from inside the factory.
 const { apiCalls } = vi.hoisted(() => ({ apiCalls: [] as string[] }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		versions: {
 			restore: vi.fn(async () => {

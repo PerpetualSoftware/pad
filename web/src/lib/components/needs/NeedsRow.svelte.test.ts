@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import NeedsRow from './NeedsRow.svelte';
-import type { NeedsRow as Row } from '$lib/types';
+import type { NeedsRow as Row } from '#lib/types/index.ts';
 
 // TASK-4904: on desktop home a Needs title opens the item in the docked pane.
 const row = (path = '/dave/northwind/tasks/fix-the-thing'): Row => ({

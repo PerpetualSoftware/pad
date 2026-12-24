@@ -10,7 +10,7 @@ identityGateSuite({
 	table: {
 		asyncFunctions: {
 			loadTags: {
-				reviewed: 'c54230d56ef4',
+				reviewed: '3f6b58a5025b',
 				why: 'seq against loadSeq AND the entry identity fence (authStore.identityFence) on both arms; the finally clears loading only under both. Same shape as starred (BUG-3236)',
 			},
 		},

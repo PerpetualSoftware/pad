@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kb } from './uiKeyboard.fixture.svelte';
 // A real soft keyboard cannot be raised in jsdom: keyboardVisible is driven by hand.
-vi.mock('$lib/stores/ui.svelte', async (orig) => {
-	const actual = await orig<typeof import('$lib/stores/ui.svelte')>();
+vi.mock('#lib/stores/ui.svelte.ts', async (orig) => {
+	const actual = await orig<typeof import('#lib/stores/ui.svelte.ts')>();
 	return {
 		...actual,
 		uiStore: new Proxy(actual.uiStore, {

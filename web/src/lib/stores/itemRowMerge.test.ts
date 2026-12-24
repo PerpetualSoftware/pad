@@ -5,7 +5,7 @@ import {
 	mergeEqualSeqProjection,
 	type Tombstone,
 } from './itemRowMerge';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 /**
  * PLAN-2636 unit 2 — the pure write-decision + projection-merge logic shared by

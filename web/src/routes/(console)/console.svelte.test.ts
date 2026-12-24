@@ -2,10 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
-vi.mock('$lib/components/home/DesktopHome.svelte', () => import('../../test/StubComponent.svelte'));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/components/home/DesktopHome.svelte', () => import('../../test/StubComponent.svelte'));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { openCreateWorkspace: vi.fn(), clearAddWorkspaceHighlight: vi.fn() },
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));

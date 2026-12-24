@@ -1,4 +1,4 @@
-import type { ChatConversation, ChatMessage } from '$lib/types';
+import type { ChatConversation, ChatMessage } from '#lib/types/index.ts';
 
 // Mirrors internal/store/conversations.go:622 and
 // internal/server/handlers_chat.go:314 handleDeleteChatMessage: the server refuses

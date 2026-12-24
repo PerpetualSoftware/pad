@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import DOMPurify from 'dompurify';
 import { renderMarkedWithAttachments } from './markdown';
-import { renderAttachmentUnavailable } from '$lib/markdown/attachments';
+import { renderAttachmentUnavailable } from '#lib/markdown/attachments.ts';
 
 // BUG-2389, jsdom half (DOMPurify needs a window; vitest routes
 // environments by filename — see markdown.shareAttachments.test.ts for

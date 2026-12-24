@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { NeedsRow } from '$lib/types';
-	import { relativeTime } from '$lib/utils/markdown';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { NeedsRow } from '#lib/types/index.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
 	import { loadContext, type Context } from './needsContext';
 	import NeedsPreview from './NeedsPreview.svelte';
 

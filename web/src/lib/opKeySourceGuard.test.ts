@@ -23,7 +23,7 @@ describe('crypto.randomUUID', () => {
 			.filter(([name]) => !GUARDED.some((g) => name.endsWith(g)))
 			.filter(([, src]) => /\brandomUUID\s*\(/.test(src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')))
 			.map(([name]) => name);
-		expect(bare, 'use newOpKey() from $lib/opKey').toEqual([]);
+		expect(bare, 'use newOpKey() from #lib/opKey.ts').toEqual([]);
 	});
 
 	it('the guarded files do check before calling', () => {

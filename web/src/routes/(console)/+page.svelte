@@ -1,10 +1,10 @@
 <script lang="ts">
-	import DesktopHome from '$lib/components/home/DesktopHome.svelte';
+	import DesktopHome from '#lib/components/home/DesktopHome.svelte';
 	import { onMount, onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { browser } from '$app/env';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 	onMount(() => {
 		// Honor the openCreate=1 query param staged by /?openCreate=1's

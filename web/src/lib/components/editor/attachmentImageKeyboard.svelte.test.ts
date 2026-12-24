@@ -46,7 +46,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { isEditorOwnedImage } from '$lib/attachments/editorOwnedImage';
+import { isEditorOwnedImage } from '#lib/attachments/editorOwnedImage.ts';
 
 const deletionListeners = new Set<(uuid: string) => void>();
 // Open-surface requests, captured RAW — before the channel's addressability
@@ -60,7 +60,7 @@ const emitted: Array<Record<string, unknown>> = [];
 // test of how it REACTS passes vacuously (BUG-2509).
 const restoreListeners = new Set<(event: { workspaceSlug: string; itemId: string }) => void>();
 
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	notifyAttachmentSurfaceOpen: (event: Record<string, unknown>) => {
 		emitted.push(event);
 	},

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '$lib/billing/planLimitToast';
+	import { promptOnPlanLimit, PLAN_LIMIT_PROMPTED } from '#lib/billing/planLimitToast.ts';
 	/**
 	 * Lean WYSIWYG comment editor (TASK-1664 / PLAN-1662). A small, purpose-
 	 * built Tiptap instance — NOT the heavy block editor (Editor.svelte). It
@@ -23,20 +23,20 @@
 	import Link from '@tiptap/extension-link';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import { Markdown } from 'tiptap-markdown';
-	import { flankingMarkExtensions } from '$lib/components/editor/extensions/flankingMarks';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { notifyAttachmentUploaded, toUploadedAttachment } from '$lib/attachments/events';
-	import { unescapeDocLinks } from '$lib/utils/markdown';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
+	import { flankingMarkExtensions } from '#lib/components/editor/extensions/flankingMarks.ts';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { notifyAttachmentUploaded, toUploadedAttachment } from '#lib/attachments/events.ts';
+	import { unescapeDocLinks } from '#lib/utils/markdown.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import { createComposerReveal, type ComposerReveal } from './editor/composerReveal';
 	import { visibleArea } from './editor/visibleArea';
 	import { AttachmentImage } from './editor/attachment-image';
 	import { AttachmentChip } from './editor/attachment-chip';
 	import { AttachmentUpload, uploadFailedMessage } from './editor/attachment-upload';
-	import type { AttachmentHostAddress } from '$lib/attachments/hostAddress';
+	import type { AttachmentHostAddress } from '#lib/attachments/hostAddress.ts';
 
 	interface Props {
 		/** Initial markdown body. Parsed as markdown on mount. */

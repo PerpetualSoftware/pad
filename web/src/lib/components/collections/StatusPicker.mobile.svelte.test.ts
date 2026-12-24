@@ -12,7 +12,7 @@ import { tick } from 'svelte';
 import StatusPicker from './StatusPicker.svelte';
 import { chooseStatus, statusChipIn, statusRows } from './statusPickerTestKit';
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return true;

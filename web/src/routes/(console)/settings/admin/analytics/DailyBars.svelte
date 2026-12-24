@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { AdminDailyPoint } from '$lib/types';
+	import type { AdminDailyPoint } from '#lib/types/index.ts';
 
 	interface Props {
 		label: string;

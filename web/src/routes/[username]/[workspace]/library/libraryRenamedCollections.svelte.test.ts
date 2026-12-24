@@ -16,13 +16,13 @@ const auth = vi.hoisted(() => ({
 	onIdentityChange() { return () => {}; },
 	clear() {}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const listed = vi.hoisted(() => [] as string[]);
 const gated = vi.hoisted(() => [] as string[]);
 const collectionsFor = vi.hoisted(() => ({ list: [] as unknown[] }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		// One entry each, so an Activate button renders and its gate is read.
 		library: {
@@ -43,18 +43,18 @@ vi.mock('$lib/api/client', () => ({
 		collections: { list: vi.fn(async () => collectionsFor.list) }
 	}
 }));
-vi.mock('$lib/collections/canCreateIn', () => ({
+vi.mock('#lib/collections/canCreateIn.ts', () => ({
 	canCreateIn: (slug: string) => {
 		gated.push(slug);
 		return true;
 	}
 }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } })
 }));
 
 import { page } from '$app/state';
-import { collectionStore } from '$lib/stores/collections.svelte';
+import { collectionStore } from '#lib/stores/collections.svelte.ts';
 import LibraryPage from './+page.svelte';
 
 function coll(slug: string, kind: string) {

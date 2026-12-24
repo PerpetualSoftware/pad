@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import type { AppInstallArtifact } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import type { AppInstallArtifact } from '#lib/types/index.ts';
 	import { normalizeInstallState } from './appsShape';
 
 	/**

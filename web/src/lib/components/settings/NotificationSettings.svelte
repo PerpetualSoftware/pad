@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import type { NotificationSettings } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import type { NotificationSettings } from '#lib/types/index.ts';
 
 	// Which events send the caller a push notification (TASK-3940). Every save
 	// is a full replace of all seven values, so the body is built from KEYS

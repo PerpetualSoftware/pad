@@ -8,7 +8,7 @@ import { watch } from './recentItemsWatch.testhelper.svelte';
 import { beginMembership, finishMembership, preventWorkspacePersistence } from './workspacePersistence';
 
 const session = vi.hoisted(() => vi.fn());
-vi.mock('$lib/api/client', () => ({ api: { auth: { session } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { session } } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 async function signIn(id = 'u', item_history = true, role = 'member') {

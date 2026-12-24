@@ -9,7 +9,7 @@ import { flushSync, mount, unmount, tick } from 'svelte';
 const list = vi.hoisted(() => vi.fn());
 const revoke = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		connectedApps: { list: () => list(), revoke: (id: string) => revoke(id) },
 		workspaces: { list: vi.fn(async () => []) }

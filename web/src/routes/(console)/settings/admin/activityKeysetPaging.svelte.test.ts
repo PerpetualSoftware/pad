@@ -13,12 +13,12 @@ import { flushSync, mount, unmount, tick } from 'svelte';
  */
 const adminFetchMock = vi.hoisted(() => vi.fn<(path: string) => Promise<unknown>>());
 
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminFetch: (path: string) => adminFetchMock(path)
 }));
 
 const { default: AuditLogPage } = await import('./audit-log/+page.svelte');
-const { default: UserActivityTab } = await import('$lib/components/admin/UserActivityTab.svelte');
+const { default: UserActivityTab } = await import('#lib/components/admin/UserActivityTab.svelte');
 
 function row(i: number) {
 	return {

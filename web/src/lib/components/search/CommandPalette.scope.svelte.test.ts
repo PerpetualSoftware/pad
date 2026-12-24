@@ -9,9 +9,9 @@ import { tick } from 'svelte';
 
 const state = vi.hoisted(() => ({ ready: true, localHits: [] as { id: string; score: number }[] }));
 
-vi.mock('$lib/api/client', () => ({ api: { search: vi.fn() } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { search: vi.fn() } }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'ws', owner_username: 'u' },
 		// Two workspaces; only the current one is ever loaded here.
@@ -21,21 +21,21 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		],
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [] } }));
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [] } }));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrapStateFor: (slug: string) => (state.ready && slug === 'ws' ? 'ready' : 'loading'),
 		findByIdOrSlug: (_ws: string, id: string) => ({ id, slug: id, title: `Local ${id}`, collection_slug: 'docs', fields: '{}', updated_at: '2026-10-01T00:00:00Z' }),
 	},
 }));
-vi.mock('$lib/stores/localSearch.svelte', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/stores/localSearch.svelte')>();
+vi.mock('#lib/stores/localSearch.svelte.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/stores/localSearch.svelte.ts')>();
 	return { ...real, localSearch: { ...real.localSearch, search: () => state.localHits, epoch: () => 0 } };
 });
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() } }));
-vi.mock('$lib/stores/coveredPage.svelte', () => ({ coveredPage: { enter: () => () => {} } }));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { searchOpen: true, isMobile: false, closeSearch: vi.fn() } }));
+vi.mock('#lib/stores/coveredPage.svelte.ts', () => ({ coveredPage: { enter: () => () => {} } }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import CommandPalette from './CommandPalette.svelte';
 
 const serverHit = (n: number, ws = 'other') => ({

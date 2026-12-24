@@ -6,11 +6,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { onIdentityChange: () => {}, identityFence: () => () => true, user: null },
 }));
 
-const { pendingEditsDialog } = await import('$lib/stores/pendingEditsDialog.svelte');
+const { pendingEditsDialog } = await import('#lib/stores/pendingEditsDialog.svelte.ts');
 const { default: PendingEditsDialog } = await import('./PendingEditsDialog.svelte');
 
 let root: HTMLElement | null = null;

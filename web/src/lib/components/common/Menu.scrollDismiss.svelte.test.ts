@@ -12,7 +12,7 @@ import { render, cleanup } from '@testing-library/svelte';
 import { createRawSnippet, flushSync } from 'svelte';
 import Menu from './Menu.svelte';
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return false;

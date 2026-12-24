@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 
 const state = vi.hoisted(() => ({ factor: 'password', active: null as string | null, lapse: false, reauth: false, setupStepUp: false, retryFails: false }));
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		constructor(error: { code: string; message: string }) { super(error.message); this.code = error.code; }
@@ -32,13 +32,13 @@ vi.mock('$lib/api/client', () => {
 		}
 	} };
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	cloudMode: false, emailConfigured: true, user: { id: 'u1', name: 'Pat', email: 'pat@example.com' }, userId: 'u1', identityEpoch: 0,
 	identityFence() { return () => true; }, onIdentityChange() { return () => {}; }, load: vi.fn(), ensureLoaded: vi.fn()
 } }));
 vi.mock('qrcode', () => ({ default: { toCanvas: vi.fn() } }));
 const { default: QRCode } = await import('qrcode');
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 const { default: AccountSettings } = await import('./+page.svelte');
 beforeEach(() => { vi.clearAllMocks(); Object.assign(state, { factor: 'password', active: null, lapse: false, reauth: false, setupStepUp: false, retryFails: false }); });
 async function start() {

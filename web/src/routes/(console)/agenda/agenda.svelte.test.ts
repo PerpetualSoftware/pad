@@ -4,10 +4,10 @@ import { page } from '$app/state';
 import { intercepted } from '../../../test/paneClick';
 import { swipeStrip } from '../../../test/weekStripGesture';
 import { flushSync } from 'svelte';
-import type { AgendaEntry, AgendaResponse, AgendaWorkEntry, CommitmentMoveResult, WorkspaceGroup, WorkspaceGroupsResponse } from '$lib/types';
+import type { AgendaEntry, AgendaResponse, AgendaWorkEntry, CommitmentMoveResult, WorkspaceGroup, WorkspaceGroupsResponse } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({ arrive: vi.fn(), toast: vi.fn(), reopen: vi.fn(), agenda: vi.fn(), counts: vi.fn(), groups: vi.fn(), workspaces: vi.fn(), createGroup: vi.fn(), updateGroup: vi.fn(), removeGroup: vi.fn(), view: vi.fn(), resolve: vi.fn(), setForecast: vi.fn(), clearForecast: vi.fn(), preview: vi.fn(), move: vi.fn(), item: vi.fn(), update: vi.fn(), dismiss: vi.fn(), user: { id: 'user-a', timezone: 'America/New_York' } as { id: string; timezone?: string } | null, epoch: 0, signal: null as null | { set(key: string, value: number): unknown }, browserZone: 'Europe/London' as string | null }));
-vi.mock('$lib/stores/homeOverview.svelte', () => ({ homeOverview: { arrive: h.arrive } }));
+vi.mock('#lib/stores/homeOverview.svelte.ts', () => ({ homeOverview: { arrive: h.arrive } }));
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', async importOriginal => {
  const afterNavigate = vi.fn();
@@ -24,14 +24,14 @@ vi.mock('$app/navigation', async importOriginal => {
   }
  };
 });
-vi.mock('$lib/components/items/itemDetailLoader', async () => {
- const stub = (await import('$lib/components/home/__fixtures__/ScopedItemDetailStub.svelte')).default;
+vi.mock('#lib/components/items/itemDetailLoader.ts', async () => {
+ const stub = (await import('#lib/components/home/__fixtures__/ScopedItemDetailStub.svelte')).default;
  return { loadItemDetailComponent: async () => stub, prefetchItemDetail: () => {} };
 });
-vi.mock('$lib/api/client', () => ({ api: { getMyAgenda: h.agenda, getMyAgendaCounts: h.counts, workspaceGroups: { list: h.groups, create: h.createGroup, update: h.updateGroup, remove: h.removeGroup }, workspaces: { list: h.workspaces, me: async () => ({ role: 'viewer' }) }, collections: { list: async () => [] }, getCommitment: h.view, setCommitmentForecast: h.setForecast, clearCommitmentForecast: h.clearForecast, resolveCommitment: h.resolve, reopenCommitment: h.reopen, previewCommitmentMove: h.preview, moveCommitment: h.move, dismissEndedCommitment: h.dismiss, items: { get: h.item, update: h.update } } }));
-vi.mock('$lib/timezone', () => ({ browserZone: () => h.browserZone }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: h.toast } }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/api/client.ts', () => ({ api: { getMyAgenda: h.agenda, getMyAgendaCounts: h.counts, workspaceGroups: { list: h.groups, create: h.createGroup, update: h.updateGroup, remove: h.removeGroup }, workspaces: { list: h.workspaces, me: async () => ({ role: 'viewer' }) }, collections: { list: async () => [] }, getCommitment: h.view, setCommitmentForecast: h.setForecast, clearCommitmentForecast: h.clearForecast, resolveCommitment: h.resolve, reopenCommitment: h.reopen, previewCommitmentMove: h.preview, moveCommitment: h.move, dismissEndedCommitment: h.dismiss, items: { get: h.item, update: h.update } } }));
+vi.mock('#lib/timezone.ts', () => ({ browserZone: () => h.browserZone }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: h.toast } }));
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
  const { SvelteMap } = await import('svelte/reactivity');
  const signal = new SvelteMap<string, number>(); h.signal = signal;
  return { authStore: {
@@ -42,9 +42,9 @@ vi.mock('$lib/stores/auth.svelte', async () => {
  } };
 });
 import Agenda from './+page.svelte';
-import { homeLive } from '$lib/services/homeLive';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
-import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
+import { homeLive } from '#lib/services/homeLive.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
+import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
 
 const row = (extra: Partial<AgendaEntry> = {}): AgendaEntry => ({ type: 'schedule', at: '2026-11-05T14:00:00Z', day: '2026-11-05', wall: '2026-11-05T09:00:00', floating: true, item_ref: 'EX-30', item_title: 'First item', collection: 'tasks', workspace: 'work', workspace_name: 'First workspace', owner_username: 'alice', state: 'outstanding', roles: { target: null, earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' }, schedule_id: 'schedule-1', ...extra });
 const workspaceGroups: WorkspaceGroup[] = [{ id: 'all', name: 'All', kind: 'all', workspace_ids: [] }, { id: 'mine', name: 'Mine', kind: 'mine', workspace_ids: [] }, { id: 'group-1', name: 'Team', kind: 'named', workspace_ids: ['ws-1'] }];

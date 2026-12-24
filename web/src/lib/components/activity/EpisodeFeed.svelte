@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { relativeTime } from '$lib/utils/markdown';
-	import { activityVerb } from '$lib/activity/activityVerb';
-	import { parseFieldChanges } from '$lib/utils/activityChanges';
-	import { foldItemCards, type ItemCard } from '$lib/utils/activityEpisodes';
-	import EmptyState from '$lib/components/common/EmptyState.svelte';
-	import type { Activity } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import { activityVerb } from '#lib/activity/activityVerb.ts';
+	import { parseFieldChanges } from '#lib/utils/activityChanges.ts';
+	import { foldItemCards, type ItemCard } from '#lib/utils/activityEpisodes.ts';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import type { Activity } from '#lib/types/index.ts';
 
 	interface Props {
 		activities: Activity[];

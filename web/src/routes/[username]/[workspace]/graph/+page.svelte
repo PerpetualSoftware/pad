@@ -8,17 +8,17 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { onMount, onDestroy } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { loadFailure, type LoadFailure } from '$lib/api/loadFailure';
-	import { reloadFailedOnRecovery } from '$lib/services/connectivity.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { sseService, type ItemEvent } from '$lib/services/sse.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { loadFailure, type LoadFailure } from '#lib/api/loadFailure.ts';
+	import { reloadFailedOnRecovery } from '#lib/services/connectivity.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { sseService, type ItemEvent } from '#lib/services/sse.svelte.ts';
 	import type { NodeObject, LinkObject } from '3d-force-graph';
-	import type { GraphResponse, Item } from '$lib/types';
-	import { createCollectionColorMap } from '$lib/graph/palette';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
+	import type { GraphResponse, Item } from '#lib/types/index.ts';
+	import { createCollectionColorMap } from '#lib/graph/palette.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
 	import DetailCard from './DetailCard.svelte';
 	import GraphToolbar from './GraphToolbar.svelte';
 	import { GRAPH_PALETTES, resolveGraphTheme, type GraphThemeName } from './graphTheme';
@@ -245,7 +245,7 @@
 	const isEmpty = $derived(graphData !== null && graphData.nodes.length === 0);
 
 	// ── Color palette ────────────────────────────────────────────────────────────
-	// The chart PALETTE in $lib/components/charts/theme.ts is CSS-var-based, which
+	// The chart PALETTE in #lib/components/charts/theme.ts is CSS-var-based, which
 	// WebGL can't resolve — so we use the shared hex GRAPH_PALETTE (also used by the
 	// 2D per-item graph, PLAN-1780) and assign colors to collection slugs in
 	// first-seen order (stable within a single graph payload).

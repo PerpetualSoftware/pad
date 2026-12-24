@@ -14,18 +14,18 @@ const auth = vi.hoisted(() => ({
 	identityFence() { return () => true; },
 	onIdentityChange() { return () => {}; },
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true } }));
 
 const toasts = vi.hoisted(() => [] as string[]);
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (m: string) => { toasts.push(m); return 'id'; }, dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
 
 const loadedItem = vi.hoisted(() => ({ current: null as unknown }));
 const collectionsFor = vi.hoisted(() => ({ list: [] as unknown[] }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		items: {

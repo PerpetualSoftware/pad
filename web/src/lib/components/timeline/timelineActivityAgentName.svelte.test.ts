@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineActivityCard from './TimelineActivityCard.svelte';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 /**
  * TASK-2759. The card's actor chip said "Agent" for every agent write, so a

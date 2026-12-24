@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ agents: vi.fn(), queue: vi.fn(), epoch: 0, reset: () => {} }));
-vi.mock('$lib/api/client', () => ({ api: { getMyAgents: h.agents, agentRoles: { queue: h.queue } } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { getMyAgents: h.agents, agentRoles: { queue: h.queue } } }));
 vi.mock('./auth.svelte', () => ({ authStore: {
 	identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; },
 	onIdentityChange: (reset: () => void) => { h.reset = reset; return () => {}; }

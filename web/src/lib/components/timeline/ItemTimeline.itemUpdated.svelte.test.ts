@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { TimelineResponse } from '$lib/types';
+import type { TimelineResponse } from '#lib/types/index.ts';
 
 /**
  * BUG-3160 — the timeline re-reads its head on `item_updated` for ITS item,
@@ -15,7 +15,7 @@ import type { TimelineResponse } from '$lib/types';
 
 const timelineListMock = vi.fn<(ws: string, slug: string) => Promise<TimelineResponse>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: (ws: string, slug: string) => timelineListMock(ws, slug) },
 		comments: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), addReaction: vi.fn(), removeReaction: vi.fn() },
@@ -23,7 +23,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const sseBox = vi.hoisted(() => ({ handler: null as null | ((e: { type: string; item_id?: string }) => void) }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (fn: (e: { type: string; item_id?: string }) => void) => {
 			sseBox.handler = fn;
@@ -34,11 +34,11 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { userId: 'user-1', user: { id: 'user-1', role: 'member' }, identityFence: () => () => true, onIdentityChange: () => () => {} },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => false } }));
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => false } }));
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 

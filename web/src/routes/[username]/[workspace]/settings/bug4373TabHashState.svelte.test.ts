@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { localIndex } from '$lib/stores/localIndex.svelte';
-import { api } from '$lib/api/client';
+import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+import { api } from '#lib/api/client.ts';
 import { page } from '$app/state';
 import { resetEpoch, writeUserId } from '../../../../test/identityEpochMock.svelte';
 import SettingsPage from './+page.svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			supportAccess: { get: vi.fn(async () => ({ open: null, history: [] })) },
@@ -22,8 +22,8 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {}
 }));
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const { readEpoch, readUserId } = await import('../../../../test/identityEpochMock.svelte');
 	return { authStore: {
 		get identityEpoch() { return readEpoch(); },

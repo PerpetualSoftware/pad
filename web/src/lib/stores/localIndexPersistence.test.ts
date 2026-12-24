@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { shouldApplyRetag } from './localIndexPersistence';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 /**
  * Pure-decision coverage for the persistence layer. The write policy itself

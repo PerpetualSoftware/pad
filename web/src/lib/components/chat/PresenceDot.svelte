@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { activityAgo, activityClock } from '$lib/chat/activityTime';
-	import { presenceState, type AgentPresence } from '$lib/chat/presence';
+	import { activityAgo, activityClock } from '#lib/chat/activityTime.ts';
+	import { presenceState, type AgentPresence } from '#lib/chat/presence.ts';
 
 	let {
 		state,

@@ -12,17 +12,17 @@ const fence = vi.hoisted(() => ({ ok: true }));
 vi.mock('$app/state', async () => ({ page: (await import('../../../../../test/mocks/reactivePage.svelte')).page }));
 vi.mock('$app/env', () => ({ browser: true }));
 // The page makes no request of its own; a call here is the regression.
-vi.mock('$lib/api/client', () => ({ api: new Proxy({}, { get: () => { throw new Error('the tag page must not call the API'); } }) }));
-vi.mock('$lib/stores/localIndex.svelte', async () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: new Proxy({}, { get: () => { throw new Error('the tag page must not call the API'); } }) }));
+vi.mock('#lib/stores/localIndex.svelte.ts', async () => ({
 	localIndex: (await import('../../../../../test/mocks/indexedPageStores.svelte')).localIndex
 }));
-vi.mock('$lib/stores/collections.svelte', async () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => ({
 	collectionStore: (await import('../../../../../test/mocks/indexedPageStores.svelte')).collectionStore
 }));
-vi.mock('$lib/stores/workspaceIndexEntry', async () => ({
+vi.mock('#lib/stores/workspaceIndexEntry.ts', async () => ({
 	enterWorkspaceIndex: (await import('../../../../../test/mocks/indexedPageStores.svelte')).enterWorkspaceIndex
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -30,14 +30,14 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {}
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { get current() { return { name: 'WS' }; } } }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { get current() { return { name: 'WS' }; } } }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } })
 }));
 
 import { page } from '$app/state';
 import { fake, resetFake } from '../../../../../test/mocks/indexedPageStores.svelte';
-import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '$lib/services/connectivity.svelte';
+import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '#lib/services/connectivity.svelte.ts';
 import TagPage from './+page.svelte';
 
 beforeEach(() => {

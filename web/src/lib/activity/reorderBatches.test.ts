@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 import { collapseReorderBatches } from './reorderBatches';
 
 const row = (id: string, action: string, batch?: string): Activity =>

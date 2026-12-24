@@ -2,8 +2,8 @@
 	// TASK-2199: a reload discarded this tab's offline edits (the item changed
 	// on the server while it was offline); hand them back to copy. It never
 	// writes them anywhere: the user decides what to do with their version.
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 
 	interface Props {
 		text: string;

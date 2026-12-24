@@ -12,12 +12,12 @@ const h = vi.hoisted(() => ({
 	state: { authenticated: true, epoch: 0, listeners: [] as Array<(prev: string) => void> }
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		chat: { unread: h.unread, listConversations: h.list, ensureConversation: h.ensure },
 		sessions: { list: h.sessions } }
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get authenticated() {
 			return h.state.authenticated;

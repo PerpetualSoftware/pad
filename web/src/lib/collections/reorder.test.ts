@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 import { reorderGroup, reorderedList, disabledDirections, adjacentColumn, laneOrderAfterMove } from './reorder';
 
 // Minimal Item stand-in — reorder only touches `id` and `sort_order`.

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
-	import PageHeader from '$lib/components/common/PageHeader.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
 
 	// Moving a self-hosted workspace to Pad Cloud (TASK-3612). One page for
 	// both sides: the steps are the same, and a self-hosted reader is told

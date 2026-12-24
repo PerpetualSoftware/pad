@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { getContext } from 'svelte';
-	import { agendaUndoContext, hasUndoMenu, type AgendaUndo } from '$lib/calendar/undo';
-	import type { AudienceView } from '$lib/calendar/audience';
+	import { agendaUndoContext, hasUndoMenu, type AgendaUndo } from '#lib/calendar/undo.ts';
+	import type { AudienceView } from '#lib/calendar/audience.ts';
 	import AudienceChip from './AudienceChip.svelte';
 	import AgentOwner from './AgentOwner.svelte';
 	import SnoozeLabel from './SnoozeLabel.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import OccurrenceActions from './OccurrenceActions.svelte';
 	import RolePill from './RolePill.svelte';
 	import StateMark from './StateMark.svelte';
 	import WorkspaceTile from './WorkspaceTile.svelte';
-	import { OCCURRENCE_STATES, isOverdue, snoozeLabel, acknowledgedText, canMove, canResolve, isOpenState, deadlineTone, entryChips, entryHref, forecastSetter, forecastText, isAllDay, isDateOnly, localTime, roleDay, roleText, shortDay, shortRoleDate, todayIn, type AgendaAction } from '$lib/calendar/presentation';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
-	import { homePaneKey, type HomePaneTarget } from '$lib/components/home/homePane';
-	import type { AgendaEntry } from '$lib/types';
+	import { OCCURRENCE_STATES, isOverdue, snoozeLabel, acknowledgedText, canMove, canResolve, isOpenState, deadlineTone, entryChips, entryHref, forecastSetter, forecastText, isAllDay, isDateOnly, localTime, roleDay, roleText, shortDay, shortRoleDate, todayIn, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
+	import { homePaneKey, type HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 
 	interface Props {
 		audience?: AudienceView;

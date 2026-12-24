@@ -54,7 +54,7 @@ const auth = vi.hoisted(() => {
 		clear() {},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const libraryCalls = vi.hoisted(() => [] as Array<(v: unknown) => void>);
 const activateCalls = vi.hoisted(
@@ -68,7 +68,7 @@ const playbookCalls = vi.hoisted(
 	() => [] as Array<{ args: unknown[]; resolve: (v: unknown) => void; reject: (e: unknown) => void }>
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		library: {
 			get: vi.fn(() => new Promise((resolve) => { libraryCalls.push(resolve as (v: unknown) => void); })),
@@ -88,7 +88,7 @@ vi.mock('$lib/api/client', () => ({
 // Every Activate renders here: this file is about the identity fence, and the
 // permission gate on Activate (BUG-3264) is walked in
 // e2e/permission-walk-system.spec.ts.
-vi.mock('$lib/collections/canCreateIn', () => ({ canCreateIn: () => true }));
+vi.mock('#lib/collections/canCreateIn.ts', () => ({ canCreateIn: () => true }));
 // The tab is in the URL since TASK-2256: a click navigates, so the page double
 // must be reactive and goto must write the URL it is given.
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
@@ -100,11 +100,11 @@ vi.mock('$app/navigation', async () => {
 		}
 	};
 });
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import { page } from '$app/state';
 import LibraryPage from './+page.svelte';
 

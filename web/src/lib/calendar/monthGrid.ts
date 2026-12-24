@@ -1,8 +1,8 @@
 import { isOverdue, roleDay, isDateOnly, isOpenState } from './presentation';
-import { getAbandonedOptions, doneFieldKey, doneFieldTerminalOptions, formatItemRef, itemUrlId, parseFields, parseSchema, type AcknowledgedBy, type CommitmentForecastSummary, type CalendarResponse, type Collection, type Item } from '$lib/types';
+import { getAbandonedOptions, doneFieldKey, doneFieldTerminalOptions, formatItemRef, itemUrlId, parseFields, parseSchema, type AcknowledgedBy, type CommitmentForecastSummary, type CalendarResponse, type Collection, type Item } from '#lib/types/index.ts';
 
-export type { CalendarConfig } from '$lib/collections/viewPersistence';
-import type { CalendarConfig } from '$lib/collections/viewPersistence';
+export type { CalendarConfig } from '#lib/collections/viewPersistence.ts';
+import type { CalendarConfig } from '#lib/collections/viewPersistence.ts';
 export const UNSUPPORTED_FIELD = "This field can't be used on a calendar. Choose another.";
 export const STALE_FIELD = 'This date field is no longer available. Choose another field.';
 export const PARTIAL_DAY = 'Too many items to show here. Filter the calendar, or use the list.';

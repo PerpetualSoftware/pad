@@ -2,20 +2,20 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { authStore } from '$lib/stores/auth.svelte';
-import { viewport } from '$lib/stores/breakpoint.svelte';
-import { itemHistory } from '$lib/stores/itemHistory.svelte';
-import { recentItems } from '$lib/stores/recentItems.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+import { itemHistory } from '#lib/stores/itemHistory.svelte.ts';
+import { recentItems } from '#lib/stores/recentItems.svelte.ts';
 import ItemHistory from './ItemHistory.svelte';
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { workspaces: [
 		{ slug: 'ws', owner_username: 'other', name: 'Other Workspace' },
 		{ slug: 'ws', owner_username: 'u', name: 'Acme App' }
 	] }
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async (href) => { page.url = new URL(href, page.url); }) }));
-vi.mock('$lib/api/client', () => ({ api: { auth: { session: async () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { auth: { session: async () => ({
 	item_history_available: true, user: { id: 'u', item_history: true }
 }) } } }));
 

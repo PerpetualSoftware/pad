@@ -1,12 +1,12 @@
 <script lang="ts">
-	import ChatAvatar from '$lib/components/chat/ChatAvatar.svelte';
-	import PresenceDot from '$lib/components/chat/PresenceDot.svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
-	import { listTime } from '$lib/chat/grouping';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatInbox } from '$lib/stores/chatInbox.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import type { ChatConversationSummary } from '$lib/types';
+	import ChatAvatar from '#lib/components/chat/ChatAvatar.svelte';
+	import PresenceDot from '#lib/components/chat/PresenceDot.svelte';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
+	import { listTime } from '#lib/chat/grouping.ts';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import type { ChatConversationSummary } from '#lib/types/index.ts';
 
 	let { conversations }: { conversations: ChatConversationSummary[] } = $props();
 

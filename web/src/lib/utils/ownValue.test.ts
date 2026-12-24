@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ownValue } from './ownValue';
-import { iconForAttachment } from '$lib/attachments/display';
+import { iconForAttachment } from '#lib/attachments/display.ts';
 
 // BUG-3054: a bare `map[key]` on an object literal answers an INHERITED member
 // for a key like `constructor` or `__proto__`, and `?? fallback` does not catch

@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
 	denied: 0
 }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		constructor(code: string, message: string) {
@@ -48,7 +48,7 @@ vi.mock('$lib/api/client', () => {
 });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}) }));
 
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import CLIAuthPage from './+page.svelte';
 
 async function settle() {

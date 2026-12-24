@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import UnreadBadge from '$lib/components/chat/UnreadBadge.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
+	import UnreadBadge from '#lib/components/chat/UnreadBadge.svelte';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
 
 	// The entry to /messages (TASK-4044 PR 2a-ii, 3c). Two placements share it:
 	// the phone account sheet and the TopBar user menu's mobile rows; each passes

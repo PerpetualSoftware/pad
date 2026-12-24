@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { workspaces: { claimCode: vi.fn(() => new Promise(() => {})) } },
 	PadApiError: class extends Error {}
 }));

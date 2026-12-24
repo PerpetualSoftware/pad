@@ -11,11 +11,11 @@
 	// is there, rather than riding the host's. A failed read shows no chips
 	// and raises nothing of its own.
 	import { onMount, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { hasAcceptanceHeading } from '$lib/items/acceptance';
-	import type { ItemVerification } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { hasAcceptanceHeading } from '#lib/items/acceptance.ts';
+	import type { ItemVerification } from '#lib/types/index.ts';
 
 	interface Props {
 		wsSlug: string;

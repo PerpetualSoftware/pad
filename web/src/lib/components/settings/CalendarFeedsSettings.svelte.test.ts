@@ -13,7 +13,7 @@ const warning = 'This link is a secret. Your calendar provider (for example Goog
 const localNote = "This link uses this computer's address, so only calendar apps that can reach it (for example Calendar on this computer) can subscribe. Google Calendar and other online services can't reach it.";
 const closeWarning = "You haven't copied this link. It won't be shown again.";
 const limitReason = 'You have 10 calendar feeds, the most allowed. Revoke one to create another.';
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
 	calendarFeeds: {
 		list: vi.fn(async () => {
 			if (state.failLoad) throw new Error('Feeds unavailable');
@@ -38,8 +38,8 @@ vi.mock('$lib/api/client', () => ({ api: {
 		return [{ id: 'ws-design', name: 'Design' }, { id: 'ws-product', name: 'Product' }];
 	}) }
 } }));
-vi.mock('$lib/utils/clipboard', () => ({ copyToClipboard: vi.fn(async (text: string) => { state.copied.push(text); return state.copySucceeds; }) }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/utils/clipboard.ts', () => ({ copyToClipboard: vi.fn(async (text: string) => { state.copied.push(text); return state.copySucceeds; }) }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
 const { default: CalendarFeedsSettings } = await import('./CalendarFeedsSettings.svelte');
 function feed(overrides: Partial<Feed> = {}): Feed {
 	return { id: 'f1', layer: 'mine', workspace_ids: [], name: 'Work dates', created_at: '2026-11-01T00:00:00Z', last_used_at: null, ...overrides };

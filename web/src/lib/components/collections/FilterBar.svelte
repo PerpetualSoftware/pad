@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { isResolvableRelation } from '$lib/items/relationFieldTypes';
-	import type { Collection } from '$lib/types';
-	import { parseSchema } from '$lib/types';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
-	import TagFilter from '$lib/components/collections/TagFilter.svelte';
-	import ItemPicker from '$lib/components/items/ItemPicker.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { narrowRelationRow, relationChipFor } from '$lib/collections/relationGroups';
+	import { isResolvableRelation } from '#lib/items/relationFieldTypes.ts';
+	import type { Collection } from '#lib/types/index.ts';
+	import { parseSchema } from '#lib/types/index.ts';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import TagFilter from '#lib/components/collections/TagFilter.svelte';
+	import ItemPicker from '#lib/components/items/ItemPicker.svelte';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { narrowRelationRow, relationChipFor } from '#lib/collections/relationGroups.ts';
 
 	interface Props {
 		collection: Collection;

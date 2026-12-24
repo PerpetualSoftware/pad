@@ -7,10 +7,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, within } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
-import { characterShortcuts } from '$lib/a11y/characterShortcuts.svelte';
-import { ACTIONS } from '$lib/keybindings/actions';
-import { reset, resetAll, setBindings } from '$lib/keybindings/bindings.svelte';
-import { modKeyLabel } from '$lib/utils/platform';
+import { characterShortcuts } from '#lib/a11y/characterShortcuts.svelte.ts';
+import { ACTIONS } from '#lib/keybindings/actions.ts';
+import { reset, resetAll, setBindings } from '#lib/keybindings/bindings.svelte.ts';
+import { modKeyLabel } from '#lib/utils/platform.ts';
 import KeyboardShortcuts from './KeyboardShortcuts.svelte';
 
 function getDialog(): HTMLDialogElement {

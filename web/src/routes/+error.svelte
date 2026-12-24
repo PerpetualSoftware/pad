@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
+	import { isAccountShellPath } from '#lib/utils/isAccountShellPath.ts';
 	// Root-level error page. Renders for any unhandled error or unmatched
 	// route (404) anywhere in the SvelteKit tree.
 	//
@@ -27,9 +27,9 @@
 
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
 
 	onMount(() => {
 		// Hydrate authStore so cloudMode resolves on first paint. Same pattern

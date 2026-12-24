@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import type { Item, PaneTarget } from '$lib/types';
-	import { parseFields, formatItemRef } from '$lib/types';
-	import { childRowState, countChildProgress, isReferenceChild } from '$lib/collections/childProgress';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import { collectionsNotStaleFor, categoricalValueFor } from '$lib/collections/categoricalFieldValue';
+	import { api } from '#lib/api/client.ts';
+	import type { Item, PaneTarget } from '#lib/types/index.ts';
+	import { parseFields, formatItemRef } from '#lib/types/index.ts';
+	import { childRowState, countChildProgress, isReferenceChild } from '#lib/collections/childProgress.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import { collectionsNotStaleFor, categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
 	import { shouldOpenInPane } from './collections/itemCardClick';
 
 	interface Props {

@@ -8,11 +8,11 @@
 	// pdf.js is imported on mount, so it is its own lazy chunk and the main entry
 	// chunk does not grow. The worker is our own Vite asset, served by the same
 	// origin under the baseline CSP (`script-src 'self'`), so no CSP changes.
-	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '$lib/attachments/pdfjsAssets';
-	import { buildPdfLinks, type PdfLink, type PdfNav } from '$lib/attachments/pdfLinks';
+	import { PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_STANDARD_FONT_DIR } from '#lib/attachments/pdfjsAssets.ts';
+	import { buildPdfLinks, type PdfLink, type PdfNav } from '#lib/attachments/pdfLinks.ts';
 	import PdfLinkLayer from './PdfLinkLayer.svelte';
-	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS, PDF_RENDER_TIMEOUT_MS } from '$lib/attachments/pdfRenderSize';
-	import { capTextContent, PDF_MAX_TEXT_CHARS, PDF_MAX_TEXT_ITEMS } from '$lib/attachments/pdfTextContent';
+	import { pageRenderSize, stepZoom, PDF_MAX_IMAGE_PIXELS, PDF_RENDER_TIMEOUT_MS } from '#lib/attachments/pdfRenderSize.ts';
+	import { capTextContent, PDF_MAX_TEXT_CHARS, PDF_MAX_TEXT_ITEMS } from '#lib/attachments/pdfTextContent.ts';
 	import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker, RenderTask, TextLayer } from 'pdfjs-dist';
 
 	let {

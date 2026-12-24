@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		collections: { list: vi.fn(async () => []), update: vi.fn() },
@@ -17,12 +17,12 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', async () => await import('./sidebarCmdN.fixture.svelte'));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/workspace.svelte.ts', async () => await import('./sidebarCmdN.fixture.svelte'));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
 
 import { page } from '$app/state';
 import Sidebar from './Sidebar.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 import { ws } from './sidebarCmdN.fixture.svelte';
 
 const dialog = () => document.querySelector('.quick-add-modal');

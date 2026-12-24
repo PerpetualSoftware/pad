@@ -28,7 +28,7 @@ import {
 	acquire,
 	noteEscapeConsumedByViewer,
 	__resetViewerBackdropForTests,
-} from '$lib/a11y/viewerBackdrop';
+} from '#lib/a11y/viewerBackdrop.ts';
 
 const bodySnippet = createRawSnippet(() => ({
 	render: () => `<div><button type="button">Inside</button></div>`,

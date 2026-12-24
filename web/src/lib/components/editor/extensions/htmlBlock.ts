@@ -18,14 +18,14 @@
 import { InputRule, Node, type Editor } from '@tiptap/core';
 import type MarkdownIt from 'markdown-it';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { sanitizeHtmlBlock } from '$lib/utils/markdown';
+import { sanitizeHtmlBlock } from '#lib/utils/markdown.ts';
 import { renderWithEmbedFacades } from './embedFacade';
 import {
 	detectHiddenContent,
 	isHiddenContentAcknowledged,
 	setHiddenContentAcknowledged,
 	type HiddenSegment,
-} from '$lib/utils/hiddenContentDetector';
+} from '#lib/utils/hiddenContentDetector.ts';
 
 /** A single htmlBlock node's identity for snapshot comparison. */
 export interface HtmlBlockSnapshotEntry {

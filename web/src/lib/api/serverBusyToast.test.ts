@@ -2,11 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the rune-based toast store so this stays a pure node test (no Svelte
 // compile). We only assert on how `notifyServerBusy` calls `showUnread`.
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { showUnread: vi.fn() },
 }));
 
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import {
 	notifyServerBusy,
 	notifyDatabaseBusy,

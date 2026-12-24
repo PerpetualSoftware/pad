@@ -17,7 +17,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { existenceClaimsIn } from '../../../test/existenceClaim';
-import type { Collection, Item, ItemIndexRow } from '$lib/types';
+import type { Collection, Item, ItemIndexRow } from '#lib/types/index.ts';
 
 function row(over: Partial<ItemIndexRow>): ItemIndexRow {
 	return {
@@ -49,19 +49,19 @@ const BY_ID: Record<string, ItemIndexRow> = {
 
 // Resolves by id OR SLUG, exactly like the real store — that is what makes the
 // slug leg below a real test of the narrowing rather than of the mock.
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		findByIdOrSlug: (_ws: string, key: string) =>
 			BY_ID[key] ?? Object.values(BY_ID).find((r) => (r as { slug?: string }).slug === key) ?? null,
 		getByCollection: () => [],
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'colors' }, { slug: 'cars' }, { slug: 'tasks' }] },
 }));
 
 let tableCanEditItem = true;
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	// BUG-3068 gave the table's status chip the same per-item permission
 	// gate the card has (`canEditItem`). A suite that renders a CLICKABLE chip has
 	// to say who is looking; with no membership the store answers false and the

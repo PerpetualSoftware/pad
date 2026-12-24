@@ -23,10 +23,10 @@
  * mounted surfaces re-ask the server and repaint only on an `ok`.
  */
 
-import { api, PadApiError } from '$lib/api/client';
-import { announceAttachmentRestored } from '$lib/attachments/events';
-import { displayFilenameIsolated } from '$lib/attachments/display';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { api, PadApiError } from '#lib/api/client.ts';
+import { announceAttachmentRestored } from '#lib/attachments/events.ts';
+import { displayFilenameIsolated } from '#lib/attachments/display.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 export interface AttachmentUndoOptions {
 	/** Workspace the DELETE targeted. */

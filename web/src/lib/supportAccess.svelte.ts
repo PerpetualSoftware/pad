@@ -1,4 +1,4 @@
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export function supportName() {
 	return authStore.cloudMode ? 'Pad support' : "This server's administrators";

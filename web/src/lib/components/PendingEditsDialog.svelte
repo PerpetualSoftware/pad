@@ -2,9 +2,9 @@
 	// BUG-3050 U1: a body write met edits a tab has not stored yet. The user
 	// chooses; nothing is overwritten by default (Escape and the close button
 	// KEEP the tab's edits).
-	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import Button from '$lib/components/common/Button.svelte';
+	import { pendingEditsDialog } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Button from '#lib/components/common/Button.svelte';
 
 	let active = $derived(pendingEditsDialog.active);
 </script>

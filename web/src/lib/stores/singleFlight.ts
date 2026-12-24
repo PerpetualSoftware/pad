@@ -24,7 +24,7 @@
  * `ensureCollections` and `recoverIfMissing` have the join intent, and they ask
  * for it by name.
  *
- * WHY NOT `$lib/attachments/viewFence.ts::createFence`, which is this codebase's
+ * WHY NOT `#lib/attachments/viewFence.ts::createFence`, which is this codebase's
  * other generation fence. It answers a neighbouring question for a different
  * consumer: "may this continuation write to the view the user is still looking
  * at?" — for surfaces that stay MOUNTED while their props change underneath

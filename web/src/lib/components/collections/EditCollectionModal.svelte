@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { isRelationType } from '$lib/items/relationFieldTypes';
-	import { api, isConflictOrNotFound } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import type { Collection, CollectionUpdate, FieldDef, FieldMigration, QuickAction } from '$lib/types';
-	import { parseSchema, parseSettings, collectionTracksWork, collectionAwaitsHuman, collectionNewItems } from '$lib/types';
-	import { schemaRenderRepairs } from '$lib/types';
-	import { buildCollectionSettings } from '$lib/collections/collectionSettingsSave';
-	import EmojiPickerButton from '$lib/components/common/EmojiPickerButton.svelte';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
+	import { api, isConflictOrNotFound } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import type { Collection, CollectionUpdate, FieldDef, FieldMigration, QuickAction } from '#lib/types/index.ts';
+	import { parseSchema, parseSettings, collectionTracksWork, collectionAwaitsHuman, collectionNewItems } from '#lib/types/index.ts';
+	import { schemaRenderRepairs } from '#lib/types/index.ts';
+	import { buildCollectionSettings } from '#lib/collections/collectionSettingsSave.ts';
+	import EmojiPickerButton from '#lib/components/common/EmojiPickerButton.svelte';
 	import FieldEditor, { type CollectionOption } from './FieldEditor.svelte';
 	import {
 		blankField,
@@ -28,11 +28,11 @@
 		contextFromItem,
 		placeholderContext,
 		type PreviewContext
-	} from '$lib/utils/quick-action-preview';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import type { CollectionFieldUsage } from '$lib/types';
+	} from '#lib/utils/quick-action-preview.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import type { CollectionFieldUsage } from '#lib/types/index.ts';
 	import {
 		describeSchemaEditImpact,
 		schemaEditImpacts,

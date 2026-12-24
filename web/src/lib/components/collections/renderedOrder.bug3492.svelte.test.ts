@@ -11,17 +11,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import type { Collection, Item } from '$lib/types';
-import type { SortMode } from '$lib/collections/itemSort';
-import { listKeyNav } from '$lib/collections/listNav';
+import type { Collection, Item } from '#lib/types/index.ts';
+import type { SortMode } from '#lib/collections/itemSort.ts';
+import { listKeyNav } from '#lib/collections/listNav.ts';
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { findByIdOrSlug: () => null, getByCollection: () => [] },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'cars' }] },
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => true },
 }));
 

@@ -40,11 +40,11 @@
 	 * switch destroys the instance and its continuation with it.
 	 */
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { localSearch } from '$lib/stores/localSearch.svelte';
-	import { formatItemRef, type ItemIndexRow } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { localSearch } from '#lib/stores/localSearch.svelte.ts';
+	import { formatItemRef, type ItemIndexRow } from '#lib/types/index.ts';
 
 	interface Props {
 		/** Workspace slug the picker searches within. */

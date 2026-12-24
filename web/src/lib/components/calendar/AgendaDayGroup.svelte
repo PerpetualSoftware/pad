@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import type { AudienceView } from '$lib/calendar/audience';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { AudienceView } from '#lib/calendar/audience.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import AgendaCompleted from './AgendaCompleted.svelte';
 	import AgendaRow from './AgendaRow.svelte';
-	import { entryKey, isAllDay, isCompleted, localTime, longDay, roleDay, shortDay, type AgendaAction } from '$lib/calendar/presentation';
-	import type { AgendaEntry, CommitmentMoveResult } from '$lib/types';
+	import { entryKey, isAllDay, isCompleted, localTime, longDay, roleDay, shortDay, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry, CommitmentMoveResult } from '#lib/types/index.ts';
 
 	interface Props {
 		audience?: AudienceView;

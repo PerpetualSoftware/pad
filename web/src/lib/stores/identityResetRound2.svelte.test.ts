@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 // `withRequestDeadline` (BUG-3216) passes straight through: these legs are
 // about identity fencing, and a real deadline would only add a timer.
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	withRequestDeadline: <T>(fn: (signal: AbortSignal) => Promise<T>) => fn(new AbortController().signal),
 }));

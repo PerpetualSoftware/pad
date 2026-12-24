@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 
 	// The two entry points to the move-to-Cloud guide (TASK-3612): the
 	// self-hosted settings page, and Cloud's New Workspace import. Never

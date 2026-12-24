@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { diffLines, type Change } from 'diff';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { findSelfMentionsInMarkdown, selfMentionSegments, type SelfMentionSegment } from '$lib/mentions/selfMention';
+	import { findSelfMentionsInMarkdown, selfMentionSegments, type SelfMentionSegment } from '#lib/mentions/selfMention.ts';
 
 	interface Props {
 		oldContent: string;

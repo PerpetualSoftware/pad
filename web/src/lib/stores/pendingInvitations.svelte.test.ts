@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
 	listeners: new Set<(prev: string) => void>(),
 }));
 
-vi.mock('$lib/api/client', () => ({ api: { members: { listMyInvitations: mocks.list } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/api/client.ts', () => ({ api: { members: { listMyInvitations: mocks.list } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() {
 			return mocks.userId;

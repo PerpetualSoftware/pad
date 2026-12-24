@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import { PUSH_MESSAGE_MAX_LEN } from './message';
 import {
 	PUSH_PRE_PUBLISH_ERROR_CODES,
@@ -72,7 +72,7 @@ describe('routePrompt', () => {
 	it('measures length after collapse, like the server does', () => {
 		// Raw length is over the bound; collapsed length is exactly at it. A
 		// client counting the raw string would refuse a message the server
-		// accepts — the failure `$lib/push/message` exists to prevent, asserted
+		// accepts — the failure `#lib/push/message.ts` exists to prevent, asserted
 		// here at the routing layer that consumes it.
 		const raw = 'x'.repeat(PUSH_MESSAGE_MAX_LEN) + '\n'.repeat(200);
 		expect(raw.length).toBeGreaterThan(PUSH_MESSAGE_MAX_LEN);

@@ -1,26 +1,26 @@
 <script lang="ts">
 	import { page, navigating } from '$app/state';
-	import { chatSurface, navigated } from '$lib/stores/chatSurface.svelte';
+	import { chatSurface, navigated } from '#lib/stores/chatSurface.svelte.ts';
 	import { goto, afterNavigate, beforeNavigate } from '$app/navigation';
-	import { commentTargetFromUrl } from '$lib/items/commentTarget';
+	import { commentTargetFromUrl } from '#lib/items/commentTarget.ts';
 	import { browser } from '$app/env';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import ItemDetail from '$lib/components/items/ItemDetail.svelte';
-	import PaneHost from '$lib/components/collections/PaneHost.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import { createPaneController } from '$lib/collections/paneHostController';
+	import ItemDetail from '#lib/components/items/ItemDetail.svelte';
+	import PaneHost from '#lib/components/collections/PaneHost.svelte';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { createPaneController } from '#lib/collections/paneHostController.ts';
 	import {
 		planFullPageNavigateAway,
 		type ResolvedPaneState,
-	} from '$lib/collections/paneController';
-	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '$lib/collections/paneMintSettle';
-	import { resolvePaneTarget, isSamePaneTarget, type PaneGuardItem } from '$lib/collections/paneTarget';
-	import { inExemptSurface } from '$lib/collections/paneFocus';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import { hasForeignEscapeOwner } from '$lib/a11y/viewerBackdrop';
-	import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
-	import type { PaneTarget, ResolvedItemIdentity } from '$lib/types';
+	} from '#lib/collections/paneController.ts';
+	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '#lib/collections/paneMintSettle.ts';
+	import { resolvePaneTarget, isSamePaneTarget, type PaneGuardItem } from '#lib/collections/paneTarget.ts';
+	import { inExemptSurface } from '#lib/collections/paneFocus.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import { hasForeignEscapeOwner } from '#lib/a11y/viewerBackdrop.ts';
+	import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
+	import type { PaneTarget, ResolvedItemIdentity } from '#lib/types/index.ts';
 
 	// Full-page pane HOST (PLAN-2154 Phase 2 / Architecture E, bullet 5 /
 	// TASK-2174 — the Q1 payoff). This route was a 47-line wrapper that rendered

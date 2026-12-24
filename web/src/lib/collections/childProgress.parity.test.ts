@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 import { childState, countChildProgress } from './childProgress';
 
 // The web half of the progress parity vector (BUG-3195). KEEP-IN-SYNC: the Go

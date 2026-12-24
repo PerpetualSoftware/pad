@@ -5,7 +5,7 @@ import { tick } from 'svelte';
 // TASK-4904: on desktop home a Needs, attention, Today or Completed title opens
 // the item in the docked pane; on phones it is a plain link.
 const h = vi.hoisted(() => ({ mobile: false, agenda: vi.fn() }));
-vi.mock('$lib/api/client', () => ({ api: {
+vi.mock('#lib/api/client.ts', () => ({ api: {
 	needs: { list: vi.fn(async () => ({
 		rows: [{
 			workspace: { slug: 'northwind', name: 'Northwind', owner_username: 'dave' },
@@ -22,15 +22,15 @@ vi.mock('$lib/api/client', () => ({ api: {
 } }));
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u-me', user: { name: 'Mara', username: 'mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: vi.fn(async () => {}), loadAll: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { authenticated: true, cloudMode: false, userId: 'u-me', user: { name: 'Mara', username: 'mara', timezone: 'UTC' }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, workspaces: [], ensureAll: vi.fn(async () => {}), loadAll: vi.fn(async () => {}) } }));
 vi.mock('./HomePaneHost.svelte', async () => ({ default: (await import('./__fixtures__/HomePaneHostStub.svelte')).default }));
 
 import DesktopHome from './DesktopHome.svelte';
-import { homeOverview } from '$lib/stores/homeOverview.svelte';
+import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
 import { homePaneHostStubCalls as calls } from './__fixtures__/homePaneHostStubCalls';
-import type { AgendaEntry } from '$lib/types';
+import type { AgendaEntry } from '#lib/types/index.ts';
 
 const roles = { target: '', earliest: null, deadline: null, deadline_behavior: null, occupied_until: null, outcome: '', roles_origin: 'native' as const };
 function agendaEntry(ref: string, title: string, extra: Partial<AgendaEntry>): AgendaEntry {

@@ -1,11 +1,11 @@
 <script lang="ts">
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
-	import { ACTIONS, getAction } from '$lib/keybindings/actions';
-	import { keybindings } from '$lib/keybindings/bindings.svelte';
-	import { formatCombo, normalizeEvent } from '$lib/keybindings/combo';
-	import { classifyCombo } from '$lib/keybindings/reserved';
-	import { detectPlatform } from '$lib/utils/platform';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
+	import { ACTIONS, getAction } from '#lib/keybindings/actions.ts';
+	import { keybindings } from '#lib/keybindings/bindings.svelte.ts';
+	import { formatCombo, normalizeEvent } from '#lib/keybindings/combo.ts';
+	import { classifyCombo } from '#lib/keybindings/reserved.ts';
+	import { detectPlatform } from '#lib/utils/platform.ts';
 
 	const platform = detectPlatform() === 'macos' ? 'mac' : 'other';
 	const actions = ACTIONS.filter((action) => action.remappable);

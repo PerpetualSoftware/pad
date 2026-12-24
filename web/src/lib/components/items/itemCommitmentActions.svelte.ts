@@ -12,11 +12,11 @@
 // item identity captured when the flow starts, and disposal. A flow whose
 // fence fails writes nothing more and publishes nothing.
 import { tick } from 'svelte';
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { canAcknowledge, canMove, canResolve, dateTime, entryKey, isAllDay, outstandingMatches, sameTarget, seriesRangeCopy, targetOnDay, todayIn, type AgendaAction } from '$lib/calendar/presentation';
-import type { ScheduleEndChoice } from '$lib/components/calendar/ScheduleEndDialog.svelte';
-import type { AgendaEntry, CommitmentMoveResult, ItemStillOpenDetails, ScheduleResolveState } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { canAcknowledge, canMove, canResolve, dateTime, entryKey, isAllDay, outstandingMatches, sameTarget, seriesRangeCopy, targetOnDay, todayIn, type AgendaAction } from '#lib/calendar/presentation.ts';
+import type { ScheduleEndChoice } from '#lib/components/calendar/ScheduleEndDialog.svelte';
+import type { AgendaEntry, CommitmentMoveResult, ItemStillOpenDetails, ScheduleResolveState } from '#lib/types/index.ts';
 
 export const staleCopy = 'This occurrence changed. Review the updated entry and try again.';
 export const permissionCopy = 'You can no longer change this item.';

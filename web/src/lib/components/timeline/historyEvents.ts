@@ -1,9 +1,9 @@
-import type { Activity, TimelineEntry } from '$lib/types';
-import { resolutionLabel } from '$lib/calendar/undo';
-import { parseFieldChanges, type FieldChange } from '$lib/utils/activityChanges';
-import { agentNameOf } from '$lib/utils/agentActor';
+import type { Activity, TimelineEntry } from '#lib/types/index.ts';
+import { resolutionLabel } from '#lib/calendar/undo.ts';
+import { parseFieldChanges, type FieldChange } from '#lib/utils/activityChanges.ts';
+import { agentNameOf } from '#lib/utils/agentActor.ts';
 import { HISTORY_KINDS } from './feed';
-import { singularCollectionName } from '$lib/collections/singularName';
+import { singularCollectionName } from '#lib/collections/singularName.ts';
 
 /**
  * The History tab's unit is an EVENT, not a row (PLAN-2348 checkpoint 2): one

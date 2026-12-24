@@ -18,7 +18,7 @@ const login = vi.hoisted(() => vi.fn());
 const verify2FA = vi.hoisted(() => vi.fn());
 const toastShow = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		auth: {
 			session: () => session(),
@@ -31,12 +31,12 @@ vi.mock('$lib/api/client', () => ({
 		code = '';
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: { load: vi.fn().mockResolvedValue(undefined), onIdentityChange: vi.fn() }
 }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: (...a: unknown[]) => toastShow(...a) } }));
-vi.mock('$lib/auth/redirect', async (orig) => ({
-	...(await orig<typeof import('$lib/auth/redirect')>()),
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: (...a: unknown[]) => toastShow(...a) } }));
+vi.mock('#lib/auth/redirect.ts', async (orig) => ({
+	...(await orig<typeof import('#lib/auth/redirect.ts')>()),
 	navigateToRedirectTarget: vi.fn().mockResolvedValue(undefined)
 }));
 

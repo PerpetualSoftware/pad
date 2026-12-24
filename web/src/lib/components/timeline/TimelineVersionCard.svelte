@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { Version, Item, AutosaveRun } from '$lib/types';
-	import { api, isContentPendingFlushError, isVersionUnreconstructableError } from '$lib/api/client';
-	import { pendingEditsReason } from '$lib/items/contentWrite';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import DiffView from '$lib/components/versions/DiffView.svelte';
-	import StaleBodyNotice from '$lib/components/common/StaleBodyNotice.svelte';
+	import type { Version, Item, AutosaveRun } from '#lib/types/index.ts';
+	import { api, isContentPendingFlushError, isVersionUnreconstructableError } from '#lib/api/client.ts';
+	import { pendingEditsReason } from '#lib/items/contentWrite.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import DiffView from '#lib/components/versions/DiffView.svelte';
+	import StaleBodyNotice from '#lib/components/common/StaleBodyNotice.svelte';
 
 	interface Props {
 		version: Version;

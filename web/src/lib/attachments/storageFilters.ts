@@ -8,7 +8,7 @@
  * a contradiction and returns nothing (see handlers_storage.go), so sending
  * both would silently empty the list.
  */
-import type { AttachmentListFilters } from '$lib/types';
+import type { AttachmentListFilters } from '#lib/types/index.ts';
 
 export interface StorageFilterSelections {
 	category?: string;

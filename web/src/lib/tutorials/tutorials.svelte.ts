@@ -6,10 +6,10 @@
 // every surface links to getpad.dev/learn instead (a self-hoster's instance
 // makes no third-party calls, and neither does its UI before a click).
 
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import { LEARN_URL } from '$lib/brand/links';
-import type { TutorialEntry, TutorialsResponse, UIDismissalKey } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { LEARN_URL } from '#lib/brand/links.ts';
+import type { TutorialEntry, TutorialsResponse, UIDismissalKey } from '#lib/types/index.ts';
 
 let catalog = $state<TutorialsResponse | null>(null);
 let catalogLoading: Promise<void> | null = null;

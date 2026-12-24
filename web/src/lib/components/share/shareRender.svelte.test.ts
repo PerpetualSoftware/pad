@@ -2,7 +2,7 @@
 // and internal links inert for an anonymous viewer. jsdom, because the pass
 // runs on a DOM.
 import { describe, it, expect } from 'vitest';
-import { sanitizeMarkdownHtml } from '$lib/utils/markdown';
+import { sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
 import { marked } from 'marked';
 import { inertInternalReferences, isInternalHref } from './shareRender';
 

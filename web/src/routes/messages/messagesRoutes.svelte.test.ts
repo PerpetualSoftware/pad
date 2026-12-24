@@ -6,7 +6,7 @@
 // the "N new" divider and the Row H states, and marks read only from its bottom
 // sentinel.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { NOTICE } from '$lib/chat/compose';
+import { NOTICE } from '#lib/chat/compose.ts';
 import { render, cleanup } from '@testing-library/svelte';
 import { createRawSnippet, tick, flushSync } from 'svelte';
 
@@ -39,15 +39,15 @@ class ReplyDeleted extends Error {
 }
 
 // A fine pointer by default, so the thread focuses its composer on open (TASK-5030).
-vi.mock('$lib/stores/breakpoint.svelte', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/stores/breakpoint.svelte')>()),
+vi.mock('#lib/stores/breakpoint.svelte.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/stores/breakpoint.svelte.ts')>()),
 	viewport: {
 		get isMobile() { return false; },
 		get isCoarsePointer() { return h.coarse; },
 		get dragDisabled() { return h.coarse; }
 	}
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		chat: {
 			getConversation: h.getConversation,
@@ -65,7 +65,7 @@ vi.mock('$lib/api/client', () => ({
 	isReplyTargetDeletedError: (e: unknown) => e instanceof ReplyDeleted,
 	isReplyTargetNotFoundError: () => false
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		load: h.load,
 		get user() {
@@ -92,7 +92,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({
+vi.mock('#lib/stores/chat.svelte.ts', () => ({
 	chatStore: {
 		get version() {
 			return live.version;
@@ -104,7 +104,7 @@ vi.mock('$lib/stores/chat.svelte', () => ({
 	}
 }));
 // The confirmation dialog is mounted in the root layout, which these route tests do not render.
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({ confirmDialog: { request: vi.fn(async () => true) } }));
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({ confirmDialog: { request: vi.fn(async () => true) } }));
 vi.mock('$app/navigation', () => ({ goto: h.goto }));
 
 // An IntersectionObserver double: the test fires the callback by hand. `lastIO`
@@ -132,8 +132,8 @@ import MessagesLayout from './+layout.svelte';
 import MessagesPage from './+page.svelte';
 import ThreadPage from './[n]/+page.svelte';
 import { page } from '$app/state';
-import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-import { chatInbox } from '$lib/stores/chatInbox.svelte';
+import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
 
 // jsdom reports the document as not visible; the presence poll only runs while it is.
 Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });

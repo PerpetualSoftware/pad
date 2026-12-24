@@ -9,9 +9,9 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as Y from 'yjs';
 import { Editor } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
-import { headlessExtensions } from '$lib/collab/materializer/headless';
-import { CollabProvider } from '$lib/collab/wsProvider.svelte';
-import { applyPatch, type PatchContext } from '$lib/collab/patchApply';
+import { headlessExtensions } from '#lib/collab/materializer/headless.ts';
+import { CollabProvider } from '#lib/collab/wsProvider.svelte.ts';
+import { applyPatch, type PatchContext } from '#lib/collab/patchApply.ts';
 import { createConfirmedBaseTracker } from './confirmedBase';
 import { draftEdits, applyDraftEdits, restoreEdits } from './draftPatch';
 

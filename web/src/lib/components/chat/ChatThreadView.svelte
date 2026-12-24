@@ -1,25 +1,25 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
-	import ChatState from '$lib/components/chat/ChatState.svelte';
-	import Composer from '$lib/components/chat/Composer.svelte';
-	import MessageBubble from '$lib/components/chat/MessageBubble.svelte';
-	import PendingBubble from '$lib/components/chat/PendingBubble.svelte';
-	import PresenceDot from '$lib/components/chat/PresenceDot.svelte';
-	import UnreadDivider from '$lib/components/chat/UnreadDivider.svelte';
-	import DaySeparator from '$lib/components/chat/DaySeparator.svelte';
-	import { layoutRows } from '$lib/chat/grouping';
-	import { receiptSeq } from '$lib/chat/receipt';
-	import { chatInbox } from '$lib/stores/chatInbox.svelte';
-	import { ChatThread } from '$lib/stores/chatThread.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { canDeleteMessage } from '$lib/chat/deletePolicy';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import type { ChatMessage } from '$lib/types';
+	import Button from '#lib/components/common/Button.svelte';
+	import ChatHeader from '#lib/components/chat/ChatHeader.svelte';
+	import ChatState from '#lib/components/chat/ChatState.svelte';
+	import Composer from '#lib/components/chat/Composer.svelte';
+	import MessageBubble from '#lib/components/chat/MessageBubble.svelte';
+	import PendingBubble from '#lib/components/chat/PendingBubble.svelte';
+	import PresenceDot from '#lib/components/chat/PresenceDot.svelte';
+	import UnreadDivider from '#lib/components/chat/UnreadDivider.svelte';
+	import DaySeparator from '#lib/components/chat/DaySeparator.svelte';
+	import { layoutRows } from '#lib/chat/grouping.ts';
+	import { receiptSeq } from '#lib/chat/receipt.ts';
+	import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+	import { ChatThread } from '#lib/stores/chatThread.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { canDeleteMessage } from '#lib/chat/deletePolicy.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import type { ChatMessage } from '#lib/types/index.ts';
 
 	// The thread (TASK-4044 PR 3a and 3b, decisions 4cf4d4b9 and 2de240d9). The
 	// store owns the window; this view owns the scroll container, the bottom

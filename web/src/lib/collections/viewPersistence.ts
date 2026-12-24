@@ -14,7 +14,7 @@
 // the old unscoped key once and copies it, so nobody's preference resets on
 // upgrade; the old key is left in place for the other workspaces' first read.
 
-import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
+import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
 import { SORT_OPTIONS, type SortMode } from './itemSort';
 
 export type ViewMode = 'list' | 'board' | 'table' | 'calendar';

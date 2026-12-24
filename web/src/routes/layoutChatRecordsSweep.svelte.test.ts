@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { list: vi.fn(), get: vi.fn(), me: vi.fn(), create: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	setAccessRevokedHandler: () => {},
 	// BUG-2983 added this seam; the layout calls it at module scope, so a mock
@@ -27,13 +27,13 @@ const identityReload = vi.hoisted(() => ({
 	reloadForIdentityChange: vi.fn(),
 	clearPersistentIdentityState: vi.fn(),
 }));
-vi.mock('$lib/stores/identityReload.svelte', () => identityReload);
+vi.mock('#lib/stores/identityReload.svelte.ts', () => identityReload);
 
 // The access stream (TASK-3275; elected per browser since BUG-3318) is started by this layout. jsdom has
 // no EventSource, and the stream's behaviour is pinned in its own test; here
 // only the binding is observable, so it is a spy.
 const accessStream = vi.hoisted(() => ({ start: vi.fn() }));
-vi.mock('$lib/services/accessStream.svelte', () => ({ accessStream }));
+vi.mock('#lib/services/accessStream.svelte.ts', () => ({ accessStream }));
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
@@ -46,7 +46,7 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 import { page } from '$app/state';
 
 // TASK-4315 unit 2: the root layout sweeps chat records that belong to another identity.
@@ -102,7 +102,7 @@ describe('TASK-4315: the root layout sweeps chat records of other identities', (
 		// authStore remembers across tests that an identity was established; this case needs a tab
 		// whose FIRST resolution is the later one (which fires no change event), so load fresh modules.
 		vi.resetModules();
-		const fresh = await import('$lib/stores/auth.svelte');
+		const fresh = await import('#lib/stores/auth.svelte.ts');
 		const { render: freshRender, cleanup: freshCleanup } = await import('@testing-library/svelte');
 		const { createRawSnippet: freshSnippet, tick: freshTick } = await import('svelte');
 		const child = freshSnippet(() => ({ render: () => `<div>child</div>` }));

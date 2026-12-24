@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import TimelineVersionCard from './TimelineVersionCard.svelte';
-import type { Version } from '$lib/types';
+import type { Version } from '#lib/types/index.ts';
 
 // BUG-3031: the server refuses a version restore with `content_pending_flush`
 // while the item holds edits another editor session has not saved, because the
@@ -15,8 +15,8 @@ import type { Version } from '$lib/types';
 
 const { restore } = vi.hoisted(() => ({ restore: vi.fn() }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {
@@ -27,7 +27,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-const { PadApiError } = await import('$lib/api/client');
+const { PadApiError } = await import('#lib/api/client.ts');
 
 const version = {
 	id: 'v1',

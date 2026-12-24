@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 // with no retry. The library always ships entries, so empty meant "did not
 // load", and the page said the opposite.
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -17,7 +17,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 }));
 
 const answers = vi.hoisted(() => ({ next: [] as Array<'fail' | 'forbidden' | 'empty'> }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		library: {
 			get: vi.fn(async () => {
@@ -33,14 +33,14 @@ vi.mock('$lib/api/client', () => ({
 		collections: { list: vi.fn(async () => []) }
 	}
 }));
-vi.mock('$lib/collections/canCreateIn', () => ({ canCreateIn: () => true }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/collections/canCreateIn.ts', () => ({ canCreateIn: () => true }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } })
 }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import LibraryPage from './+page.svelte';
 
 beforeEach(() => {

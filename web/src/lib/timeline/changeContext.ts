@@ -10,9 +10,9 @@
 // into every timeline test that mocks auth. The owner passes its collection
 // list too, so an item pane on home resolves against the item's own workspace
 // (TASK-4902).
-import type { FieldDef, ItemIndexRow } from '$lib/types';
-import { narrowRelationRow } from '$lib/collections/relationGroups';
-import { localIndex } from '$lib/stores/localIndex.svelte';
+import type { FieldDef, ItemIndexRow } from '#lib/types/index.ts';
+import { narrowRelationRow } from '#lib/collections/relationGroups.ts';
+import { localIndex } from '#lib/stores/localIndex.svelte.ts';
 
 export interface ChangeContext {
 	/** The changed key's field definition, when the collection declares it. */

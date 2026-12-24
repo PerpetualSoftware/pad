@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderMarkdown } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // The `renderMarkdown` half of the BUG-2834 binding assertions.
 //

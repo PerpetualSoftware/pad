@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { portal } from '$lib/utils/portalAction';
-	import { storeWorkspaceName } from '$lib/stores/workspaceScope.svelte';
-	import { itemHistory } from '$lib/stores/itemHistory.svelte';
-	import { itemHistorySetting } from '$lib/stores/itemHistorySetting.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { portal } from '#lib/utils/portalAction.ts';
+	import { storeWorkspaceName } from '#lib/stores/workspaceScope.svelte.ts';
+	import { itemHistory } from '#lib/stores/itemHistory.svelte.ts';
+	import { itemHistorySetting } from '#lib/stores/itemHistorySetting.svelte.ts';
 
 	let trigger: HTMLButtonElement | undefined = $state();
 	let openedBy = $state<'hover' | 'press' | 'keyboard' | null>(null);

@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 
 const h = vi.hoisted(() => ({ userId: 'u1' }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() {
 			return h.userId;
@@ -16,10 +16,10 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-import { kb } from '$lib/chat/uiKeyboard.fixture.svelte';
+import { kb } from '#lib/chat/uiKeyboard.fixture.svelte.ts';
 // A real soft keyboard cannot be raised in jsdom: keyboardVisible is driven by hand.
-vi.mock('$lib/stores/ui.svelte', async (orig) => {
-	const actual = await orig<typeof import('$lib/stores/ui.svelte')>();
+vi.mock('#lib/stores/ui.svelte.ts', async (orig) => {
+	const actual = await orig<typeof import('#lib/stores/ui.svelte.ts')>();
 	return {
 		...actual,
 		uiStore: new Proxy(actual.uiStore, {
@@ -29,12 +29,12 @@ vi.mock('$lib/stores/ui.svelte', async (orig) => {
 });
 
 import Composer from './Composer.svelte';
-import { getDraft, purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
-import { confirmSignOut, signOutFailed } from '$lib/stores/signOutGuard.svelte';
-import { inputMode } from '$lib/chat/inputMode.svelte';
-import { runSessionExpiryKeepers } from '$lib/stores/sessionExpiryKeep';
-import type { SendOutcome } from '$lib/stores/chatThread.svelte';
-import type { ChatMessage } from '$lib/types';
+import { getDraft, purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
+import { confirmSignOut, signOutFailed } from '#lib/stores/signOutGuard.svelte.ts';
+import { inputMode } from '#lib/chat/inputMode.svelte.ts';
+import { runSessionExpiryKeepers } from '#lib/stores/sessionExpiryKeep.ts';
+import type { SendOutcome } from '#lib/stores/chatThread.svelte.ts';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 const target: ChatMessage = {
 	id: 'm4',

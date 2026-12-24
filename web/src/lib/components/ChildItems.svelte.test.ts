@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { ItemEvent } from '$lib/services/sse.svelte';
+import type { ItemEvent } from '#lib/services/sse.svelte.ts';
 
 // PLAN-2154 Phase 0 / R4 (TASK-2156): ChildItems used to read the GLOBAL
 // `editorStore.dirty`/`lastSaveTime` singleton to skip reloading on a
@@ -17,7 +17,7 @@ import type { ItemEvent } from '$lib/services/sse.svelte';
 
 const childrenMock = vi.fn(async () => [] as unknown[]);
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			children: (...args: unknown[]) => childrenMock(...args),
@@ -27,7 +27,7 @@ vi.mock('$lib/api/client', () => ({
 
 let sseCallback: ((event: ItemEvent) => void) | null = null;
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (cb: (event: ItemEvent) => void) => {
 			sseCallback = cb;
@@ -38,7 +38,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: {
 		onSync: () => () => {},
 	},

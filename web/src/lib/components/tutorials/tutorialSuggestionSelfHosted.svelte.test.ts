@@ -5,13 +5,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 
 const list = vi.fn();
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		tutorials: { list },
 		uiDismissals: { list: vi.fn(async () => ({ dismissed: ['tutorials.console'] })), dismiss: vi.fn() }
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { cloudMode: false, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { cloudMode: false, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
 
 const TutorialSuggestion = (await import('./TutorialSuggestion.svelte')).default;
 

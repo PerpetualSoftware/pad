@@ -25,7 +25,7 @@
  * and a predicate living under `components/` invites a second copy for
  * everything that is not a component.
  */
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 import { serverTrimmedTitle } from './titleLimit';
 
 /** Every field type whose value names other items. */

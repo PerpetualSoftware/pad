@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { BuiltinStateResponse } from '$lib/types';
+import type { BuiltinStateResponse } from '#lib/types/index.ts';
 
 // BuiltinUpdateNotice (TASK-3462 U3b): the item pane's badge and review
 // dialog for a built-in whose library text is newer. It renders nothing
@@ -11,7 +11,7 @@ const state = vi.hoisted(() => ({
 	get: [] as Array<{ ref: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }>,
 	update: [] as Array<{ body: unknown; resolve: (v: unknown) => void; reject: (e: unknown) => void }>,
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		builtins: {
 			get: vi.fn((_ws: string, ref: string) => new Promise((resolve, reject) => state.get.push({ ref, resolve, reject }))),
@@ -39,7 +39,7 @@ const auth = vi.hoisted(() => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 import BuiltinUpdateNotice from './BuiltinUpdateNotice.svelte';
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { tick } from 'svelte';
-import type { Collection, Item, QuickAction } from '$lib/types';
+import type { Collection, Item, QuickAction } from '#lib/types/index.ts';
 
 // BUG-2265 Pattern C: QuickActionsMenu's save must recover from a competing
 // RENAME (404 not_found) — not just a 409 — by resolving the collection by its
@@ -14,7 +14,7 @@ const listMock = vi.fn();
 const sessionsListMock = vi.fn();
 const pushMock = vi.fn();
 
-// Stand-in for the real PadApiError. `$lib/push/dispatch` classifies failures
+// Stand-in for the real PadApiError. `#lib/push/dispatch.ts` classifies failures
 // with `err instanceof PadApiError`, and it imports the class from THIS mocked
 // module — so the class the component sees and the class a test throws must be
 // the same object, which is only true if both come from here.
@@ -26,7 +26,7 @@ class MockPadApiError extends Error {
 	}
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: (...args: unknown[]) => updateMock(...args),
@@ -48,23 +48,23 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const copyMock = vi.fn();
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: (...args: unknown[]) => copyMock(...args),
 }));
 
 const toastShow = vi.fn();
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (...a: unknown[]) => toastShow(...a) },
 }));
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: { isMobile: false },
 }));
 
 // Stub the sub-components rendered inside the create form so the test doesn't
 // depend on their internals.
-vi.mock('$lib/components/common/BottomSheet.svelte', () => ({ default: noopComponent() }));
-vi.mock('$lib/components/common/EmojiPickerButton.svelte', () => ({ default: noopComponent() }));
+vi.mock('#lib/components/common/BottomSheet.svelte', () => ({ default: noopComponent() }));
+vi.mock('#lib/components/common/EmojiPickerButton.svelte', () => ({ default: noopComponent() }));
 
 function noopComponent() {
 	// A minimal Svelte-5-compatible mountable component.
@@ -72,7 +72,7 @@ function noopComponent() {
 }
 
 const { default: QuickActionsMenu } = await import('./QuickActionsMenu.svelte');
-const { pendingEditsDialog } = await import('$lib/stores/pendingEditsDialog.svelte');
+const { pendingEditsDialog } = await import('#lib/stores/pendingEditsDialog.svelte.ts');
 
 function makeCollection(id: string, slug: string): Collection {
 	return {

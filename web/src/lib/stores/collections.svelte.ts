@@ -1,5 +1,5 @@
-import { api } from '$lib/api/client';
-import type { Collection, Item } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { Collection, Item } from '#lib/types/index.ts';
 import { onWorkspaceClosed, workspaceClosed } from './workspacePersistence';
 import { authStore } from './auth.svelte';
 import { hydrateCollections, persistCollections, readDurableEpoch } from './localIndexPersistence';

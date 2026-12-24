@@ -26,7 +26,7 @@
  * watch), so it is a rune module and must be created inside a component's init.
  */
 import { untrack } from 'svelte';
-import { attachmentDeletePrompt } from '$lib/components/attachments/AttachmentDeleteConfirm.svelte';
+import { attachmentDeletePrompt } from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
 
 export interface DeleteConfirmDeps {
 	/** "May this user delete here" — the host's answer. The gate no-ops without it. */

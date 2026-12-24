@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '$lib/types';
+import type { Workspace } from '#lib/types/index.ts';
 
 /**
  * BUG-2981 — a `loadAll` response that PREDATES a `create` must not erase it.
@@ -29,7 +29,7 @@ import type { Workspace } from '$lib/types';
 const api = vi.hoisted(() => ({
 	workspaces: { list: vi.fn(), get: vi.fn(), me: vi.fn(), create: vi.fn() },
 }));
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 const auth = vi.hoisted(() => {
 	const listeners = new Set<() => void>();

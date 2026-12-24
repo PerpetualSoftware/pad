@@ -1,5 +1,5 @@
 import { readable } from 'svelte/store';
-import { relativeTime } from '$lib/utils/markdown';
+import { relativeTime } from '#lib/utils/markdown.ts';
 
 // Share one timer across visible activity labels and stop it with the last subscriber.
 export const activityClock = readable(Date.now(), (set) => {

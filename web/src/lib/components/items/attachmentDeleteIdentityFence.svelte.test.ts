@@ -26,7 +26,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { AttachmentListResponse } from '$lib/types';
+import type { AttachmentListResponse } from '#lib/types/index.ts';
 
 const listMock =
 	vi.fn<(ws: string, filters: Record<string, unknown>) => Promise<AttachmentListResponse>>();
@@ -47,7 +47,7 @@ const { FakeApiError } = vi.hoisted(() => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		attachments: {
@@ -97,10 +97,10 @@ const auth = vi.hoisted(() => {
 		},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 import ItemAttachmentStrip from './ItemAttachmentStrip.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 const ATT = {
 	id: 'att-1',

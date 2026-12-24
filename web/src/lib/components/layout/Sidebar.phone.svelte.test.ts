@@ -29,9 +29,9 @@ const api = vi.hoisted(() => ({
 	collections: { list: vi.fn(async () => []), update: vi.fn(async () => ({})) },
 	items: { create: vi.fn(async (..._: unknown[]) => ({ id: 'i1', slug: 'a-title', item_number: 1 })) }
 }));
-vi.mock('$lib/api/client', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
+vi.mock('#lib/api/client.ts', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'ws', owner_username: 'u', is_guest: false },
 		canEditCollection: () => true,
@@ -39,11 +39,11 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		isOwner: true
 	}
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
 
 import { page } from '$app/state';
 import Sidebar from './Sidebar.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 const aside = () => document.querySelector<HTMLElement>('aside.sidebar');
 const titleBox = () => document.querySelector<HTMLTextAreaElement>('textarea.quick-add-input');

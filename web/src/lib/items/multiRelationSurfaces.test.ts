@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicGroupable } from '$lib/components/share/shareView';
-import { isCollectable, uncollectableReason } from '$lib/items/copyNeedsValue';
-import { FIELD_TYPES } from '$lib/components/collections/field-editor-types';
+import { isPublicGroupable } from '#lib/components/share/shareView.ts';
+import { isCollectable, uncollectableReason } from '#lib/items/copyNeedsValue.ts';
+import { FIELD_TYPES } from '#lib/components/collections/field-editor-types.ts';
 
 /**
  * The widened web surfaces, asserted through their OWN functions rather than

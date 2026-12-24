@@ -35,7 +35,7 @@
  * is still the honest representation.
  *
  * Icon and byte formatting are the shared attachment helpers'
- * (`$lib/attachments/display` + `$lib/attachments/icons`) as of TASK-2417 —
+ * (`#lib/attachments/display.ts` + `#lib/attachments/icons/index.ts`) as of TASK-2417 —
  * this file used to carry its own `iconForMime` / `iconForFilename` /
  * `formatBytes`. The one behavior that stayed local is hiding an unknown or
  * zero size: the shared formatter renders "0 B", and per PLAN-2392 DR-3b the
@@ -55,19 +55,19 @@ import {
 	registerAttachmentDeletionListener,
 	registerAttachmentParentRestoredListener,
 	registerAttachmentRestoredListener
-} from '$lib/attachments/events';
+} from '#lib/attachments/events.ts';
 import {
 	type AttachmentHostAddressReader,
 	readUnaddressed
-} from '$lib/attachments/hostAddress';
+} from '#lib/attachments/hostAddress.ts';
 import {
 	describeAttachmentType,
 	displayFilename,
 	displayFilenameIsolated,
 	formatBytes,
 	iconForAttachment,
-} from '$lib/attachments/display';
-import { iconSvg } from '$lib/attachments/icons/index';
+} from '#lib/attachments/display.ts';
+import { iconSvg } from '#lib/attachments/icons/index.ts';
 
 const PAD_ATTACHMENT_PREFIX = 'pad-attachment:';
 
@@ -92,7 +92,7 @@ export interface AttachmentChipOptions {
 	 * Reads the host address (item + owning `ItemDetail` mount) to stamp on
 	 * attachment surface open events (PLAN-2392 DR-8). A reader rather than two
 	 * strings because one host is reused across an item switch and Tiptap options
-	 * cannot be written after configure — see `$lib/attachments/hostAddress`.
+	 * cannot be written after configure — see `#lib/attachments/hostAddress.ts`.
 	 */
 	address: AttachmentHostAddressReader;
 }
@@ -500,7 +500,7 @@ export const AttachmentChip = Node.create<AttachmentChipOptions>({
 			 * value captured at configure() would address the previous item's
 			 * host. Tiptap's `options` is a getter returning a fresh spread, so
 			 * pushing a new value onto it after configure() is a silent no-op —
-			 * hence a reader. See `$lib/attachments/hostAddress`.
+			 * hence a reader. See `#lib/attachments/hostAddress.ts`.
 			 *
 			 * An UNADDRESSED editor (no host token — no `ItemDetail` above it)
 			 * emits nothing: `notifyAttachmentSurfaceOpen` drops it rather than

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { inputMode } from '$lib/chat/inputMode.svelte';
+	import { inputMode } from '#lib/chat/inputMode.svelte.ts';
 
 	const uid = $props.id();
 	const id = `chat-enter-sends-${uid}`;

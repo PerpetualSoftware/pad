@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { ImportTransportError } from '$lib/api/importUpload';
+import { ImportTransportError } from '#lib/api/importUpload.ts';
 
 /**
  * BUG-3475 — the import dialog sat on "Importing..." forever when the upload
@@ -30,18 +30,18 @@ const api = vi.hoisted(() => ({
 	}
 }));
 const goto = vi.hoisted(() => vi.fn());
-vi.mock('$lib/api/client', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
+vi.mock('#lib/api/client.ts', () => ({ api, isPlanLimitError: () => false, planLimitMessage: () => '' }));
 vi.mock('$app/navigation', () => ({ goto }));
 const toastShow = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: toastShow, dismiss: vi.fn(), get toasts() { return []; } },
 	ERROR_DURATION: 8000
 }));
 
 import CreateWorkspaceModal from './CreateWorkspaceModal.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 
 const WS = { id: 'w1', slug: 'imported', name: 'Imported', owner_username: 'alice' };
 

@@ -6,7 +6,7 @@ vi.mock('./auth.svelte', () => ({
 
 const { confirmDialog } = await import('./confirmDialog.svelte');
 const { registerSignOutGuard, confirmSignOut, signOutDiscarding, signOutFailed, signOutLogout } = await import('./signOutGuard.svelte');
-const { keepRefusedRawDraft, readRefusedRawDraft } = await import('$lib/items/refusedRawDraft');
+const { keepRefusedRawDraft, readRefusedRawDraft } = await import('#lib/items/refusedRawDraft.ts');
 
 // BUG-3571: signing out asks first while an open item holds at-risk edits;
 // a confirm discards them and keeps nothing; Cancel (the default) keeps all.
@@ -169,7 +169,7 @@ describe('BUG-3571 part 2: sign-out purges the kept drafts', () => {
 describe('chat records on sign-out', () => {
 	beforeEach(() => { signOutFailed(); sessionStorage.clear(); confirmDialog.abandonAll(); });
 	it.each([false, true])('purges and seals on the atRisk=%s path; failure permits writes again', async (atRisk) => {
-		const records = await import('$lib/chat/chatRecords');
+		const records = await import('#lib/chat/chatRecords.ts');
 		records.setDraft('u1', 1, 'open');
 		records.setDraft('u1', 99, 'closed');
 		records.savePending('u1', 99, 'op', 'pending');

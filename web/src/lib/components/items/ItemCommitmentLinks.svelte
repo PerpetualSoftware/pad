@@ -1,11 +1,11 @@
 <script lang="ts">
  import { onDestroy, untrack } from 'svelte';
- import { api } from '$lib/api/client';
- import { authStore } from '$lib/stores/auth.svelte';
- import { browserZone } from '$lib/timezone';
- import { describeDependent, describeGate, describeLinkOffset, type ItemCommitmentSnapshot } from '$lib/commitment';
- import { formatItemRef, itemUrlId, type CommitmentGateView, type Item, type PaneTarget } from '$lib/types';
- import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
+ import { api } from '#lib/api/client.ts';
+ import { authStore } from '#lib/stores/auth.svelte.ts';
+ import { browserZone } from '#lib/timezone.ts';
+ import { describeDependent, describeGate, describeLinkOffset, type ItemCommitmentSnapshot } from '#lib/commitment.ts';
+ import { formatItemRef, itemUrlId, type CommitmentGateView, type Item, type PaneTarget } from '#lib/types/index.ts';
+ import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
 
  interface Props {
   wsSlug: string;

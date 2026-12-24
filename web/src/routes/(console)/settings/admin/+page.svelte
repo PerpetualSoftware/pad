@@ -2,11 +2,11 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
-	import { appendUnique } from '$lib/utils/activityPaging';
-	import { adminFetch, formatDate, adminStore, type AdminUser } from '$lib/stores/admin.svelte';
-	import UserModal from '$lib/components/admin/UserModal.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
+	import { appendUnique } from '#lib/utils/activityPaging.ts';
+	import { adminFetch, formatDate, adminStore, type AdminUser } from '#lib/stores/admin.svelte.ts';
+	import UserModal from '#lib/components/admin/UserModal.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 
 	// --- List + pagination + filter + sort state (PLAN-1542 / TASK-1549) ---
 	// All filter state is reactive $state; we rebuild the query string on

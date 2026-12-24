@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { ItemImplementationNote, ItemDecisionLogEntry } from '$lib/types';
-	import { relativeTime } from '$lib/utils/markdown';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import type { ItemImplementationNote, ItemDecisionLogEntry } from '#lib/types/index.ts';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 
 	// One card for both structured kinds (BUG-2301). They share a shape —
 	// headline + optional body + actor + timestamp — and differ only in

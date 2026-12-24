@@ -10,7 +10,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
  */
 const state = vi.hoisted(() => ({ passwordSet: false as boolean, disabled: [] as unknown[], forgot: [] as string[] }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -46,7 +46,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get cloudMode() { return true; },
 		get emailConfigured() { return true; },

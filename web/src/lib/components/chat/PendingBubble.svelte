@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Button from '$lib/components/common/Button.svelte';
-	import type { PendingSend } from '$lib/chat/model';
+	import Button from '#lib/components/common/Button.svelte';
+	import type { PendingSend } from '#lib/chat/model.ts';
 
 	// A send the server has not confirmed (TASK-4044 PR 3b): shown at once as
 	// "Sending…", and as "Failed to send" with Retry (the SAME op_key) and Discard

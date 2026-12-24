@@ -11,16 +11,16 @@
 // module's answer and what the board shows fails here.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
-import type { Collection, FieldDef, Item } from '$lib/types';
-import { draftKey, draftTargets } from '$lib/collections/laneDrafts';
+import type { Collection, FieldDef, Item } from '#lib/types/index.ts';
+import { draftKey, draftTargets } from '#lib/collections/laneDrafts.ts';
 
 /** A draft typed under the board's grouping field, `stage`. */
 const k = (lane: string) => draftKey('stage', lane);
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: { findByIdOrSlug: () => null, getByCollection: () => [] },
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: { collections: [{ slug: 'cars' }] },
 }));
 

@@ -35,7 +35,7 @@ const api = vi.hoisted(() => {
 	};
 });
 
-vi.mock('$lib/api/client', () => api);
+vi.mock('#lib/api/client.ts', () => api);
 
 // A REAL epoch and fence: a stub that always answered "still current" would let
 // the identity assertions pass against a store with no fence at all.
@@ -121,7 +121,7 @@ beforeEach(() => {
 // What the API client does after a successful write: the REAL registry, the
 // same module instance the store subscribed to after `vi.resetModules()`.
 async function reportWrite(slug: string) {
-	const { reportWorkspaceWrite } = await import('$lib/api/workspaceWrites');
+	const { reportWorkspaceWrite } = await import('#lib/api/workspaceWrites.ts');
 	reportWorkspaceWrite(`/workspaces/${slug}/items/TASK-1`, 'PATCH');
 }
 

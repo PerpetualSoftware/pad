@@ -17,7 +17,7 @@ const api = vi.hoisted(() => ({
 	items: { list: vi.fn(), listByCollection: vi.fn(), get: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({ api }));
+vi.mock('#lib/api/client.ts', () => ({ api }));
 
 // The durable cache is a different concern (TASK-2946); stub it inert so this
 // file tests the identity fence and nothing else.

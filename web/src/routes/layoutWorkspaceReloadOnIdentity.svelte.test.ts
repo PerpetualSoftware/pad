@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { list: vi.fn(), get: vi.fn(), me: vi.fn(), create: vi.fn() },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api,
 	setAccessRevokedHandler: () => {},
 	// BUG-2983 added this seam; the layout calls it at module scope, so a mock
@@ -40,13 +40,13 @@ const identityReload = vi.hoisted(() => ({
 	reloadForIdentityChange: vi.fn(),
 	clearPersistentIdentityState: vi.fn(),
 }));
-vi.mock('$lib/stores/identityReload.svelte', () => identityReload);
+vi.mock('#lib/stores/identityReload.svelte.ts', () => identityReload);
 
 // The access stream (TASK-3275; elected per browser since BUG-3318) is started by this layout. jsdom has
 // no EventSource, and the stream's behaviour is pinned in its own test; here
 // only the binding is observable, so it is a spy.
 const accessStream = vi.hoisted(() => ({ start: vi.fn() }));
-vi.mock('$lib/services/accessStream.svelte', () => ({ accessStream }));
+vi.mock('#lib/services/accessStream.svelte.ts', () => ({ accessStream }));
 
 vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
@@ -59,8 +59,8 @@ vi.mock('$app/navigation', () => ({
 }));
 
 import Layout from './+layout.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 import { page } from '$app/state';
 
 const childSnippet = createRawSnippet(() => ({ render: () => `<div>child</div>` }));

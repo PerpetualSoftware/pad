@@ -5,14 +5,14 @@ const mock=vi.hoisted(()=>({
  auth:{authenticated:true,cloudMode:true,emailVerified:true,user:{username:'u',email:'u@example.test'},load:vi.fn(async()=>{})},
  lookup:vi.fn(),claim:vi.fn(),resend:vi.fn(async()=>{}),reload:vi.fn(async()=>{}),goto:vi.fn(async()=>{})
 }));
-vi.mock('$lib/stores/auth.svelte',()=>({authStore:mock.auth}));
-vi.mock('$lib/stores/workspace.svelte',()=>({workspaceStore:{loadAll:mock.reload}}));
-vi.mock('$lib/api/client',async(importOriginal)=>{
- const actual=await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/stores/auth.svelte.ts',()=>({authStore:mock.auth}));
+vi.mock('#lib/stores/workspace.svelte.ts',()=>({workspaceStore:{loadAll:mock.reload}}));
+vi.mock('#lib/api/client.ts',async(importOriginal)=>{
+ const actual=await importOriginal<typeof import('#lib/api/client.ts')>();
  return {...actual,api:{...actual.api,auth:{...actual.api.auth,resendVerification:mock.resend},activate:{lookupClaim:mock.lookup,claim:mock.claim}}};
 });
 vi.mock('$app/navigation',()=>({goto:mock.goto}));
-import {PadApiError} from '$lib/api/client';
+import {PadApiError} from '#lib/api/client.ts';
 import ClaimPage from './+page.svelte';
 const token='a'.repeat(43);
 beforeEach(()=>{

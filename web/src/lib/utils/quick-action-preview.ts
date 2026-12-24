@@ -1,13 +1,13 @@
-import type { Collection, Item, ItemIndexRow } from '$lib/types';
-import { safeString, safeText } from '$lib/fields/fieldShape';
-import { formatItemRef, parseFields } from '$lib/types';
-import { fieldDefFor } from '$lib/collections/categoricalFieldValue';
-import { isRelationType, relationValuesOf } from '$lib/items/relationFieldTypes';
+import type { Collection, Item, ItemIndexRow } from '#lib/types/index.ts';
+import { safeString, safeText } from '#lib/fields/fieldShape.ts';
+import { formatItemRef, parseFields } from '#lib/types/index.ts';
+import { fieldDefFor } from '#lib/collections/categoricalFieldValue.ts';
+import { isRelationType, relationValuesOf } from '#lib/items/relationFieldTypes.ts';
 
 /**
  * The set of template variables the QuickActionsMenu substitutes at
  * runtime. Keep this list in lockstep with the runtime resolver in
- * `$lib/components/common/QuickActionsMenu.svelte` so the preview shows
+ * `#lib/components/common/QuickActionsMenu.svelte` so the preview shows
  * exactly what users will get when they actually invoke the action.
  */
 export const TEMPLATE_VARIABLES = [

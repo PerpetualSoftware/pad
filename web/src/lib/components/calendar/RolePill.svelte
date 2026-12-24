@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { deadlinePill, forecastPill } from '$lib/calendar/presentation';
-	import type { CommitmentRoles } from '$lib/types';
+	import { deadlinePill, forecastPill } from '#lib/calendar/presentation.ts';
+	import type { CommitmentRoles } from '#lib/types/index.ts';
 
 	interface Props {
 		kind: 'deadline' | 'forecast';

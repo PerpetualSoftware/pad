@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createHeadlessEditor, flushPipeline } from '$lib/collab/materializer/entry';
+import { createHeadlessEditor, flushPipeline } from '#lib/collab/materializer/entry.ts';
 import { cleanBrokenLinks, markdownToWikiLinks, wikiLinksToMarkdown } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-4449: a literal `[` earlier in a body must not become the opening bracket
 // of a later internal link. Only the link's own text is its label.

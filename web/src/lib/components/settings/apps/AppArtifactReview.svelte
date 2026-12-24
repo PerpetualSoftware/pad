@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { AppPreviewArtifact } from '$lib/types';
+	import type { AppPreviewArtifact } from '#lib/types/index.ts';
 
 	/**
 	 * One app artifact under review (SPEC-6 U9a/U9b, TASK-3413; DOC-3371 §2

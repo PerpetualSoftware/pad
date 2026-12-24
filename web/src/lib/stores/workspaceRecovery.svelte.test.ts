@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Workspace } from '$lib/types';
+import type { Workspace } from '#lib/types/index.ts';
 
 /**
  * TASK-2200 — the shell brick, and specifically the half nothing retried.
@@ -28,7 +28,7 @@ function ws(slug: string, name = slug): Workspace {
 
 async function load() {
 	vi.resetModules();
-	const { api } = await import('$lib/api/client');
+	const { api } = await import('#lib/api/client.ts');
 	const { workspaceStore } = await import('./workspace.svelte');
 	return { api, workspaceStore };
 }

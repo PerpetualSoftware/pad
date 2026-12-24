@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 import {
 	openSecondConnection,
 	seedV1Database,
@@ -7,7 +7,7 @@ import {
 	versionErrorOnDowngradeOpen,
 	rawItem,
 } from './idbHarness';
-import { LOCAL_INDEX_SCHEMA_VERSION } from '$lib/stores/localIndexPersistence';
+import { LOCAL_INDEX_SCHEMA_VERSION } from '#lib/stores/localIndexPersistence.ts';
 
 /**
  * PLAN-2636 unit 1 — capability pins for the two things the lead named as

@@ -4,7 +4,7 @@ import { itemHistorySetting } from './itemHistorySetting.svelte';
 import { itemHistory } from './itemHistory.svelte';
 
 const auth = vi.hoisted(() => ({ session: vi.fn(), setItemHistory: vi.fn() }));
-vi.mock('$lib/api/client', () => ({ api: { auth } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { auth } }));
 
 async function load(available?: boolean, enabled = true) {
 	auth.session.mockResolvedValue({ item_history_available: available, user: { id: 'u', item_history: enabled } });

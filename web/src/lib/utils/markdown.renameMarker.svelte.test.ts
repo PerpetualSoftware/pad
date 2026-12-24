@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createHeadlessEditor, flushPipeline } from '$lib/collab/materializer/entry';
+import { createHeadlessEditor, flushPipeline } from '#lib/collab/materializer/entry.ts';
 import { wikiLinksToMarkdown, cleanBrokenLinks } from './markdown';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-3315 U2: a link that FOLLOWS its target's title keeps following it across
 // a rename, even on an item whose collaborative document froze the old text.

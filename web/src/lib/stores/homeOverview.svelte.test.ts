@@ -4,7 +4,7 @@ const h = vi.hoisted(() => ({
  needs: vi.fn(), agenda: vi.fn(), reset: () => {},
  userId: 'user-a', zone: 'UTC', epoch: 0
 }));
-vi.mock('$lib/api/client', () => ({ api: { needs: { list: h.needs }, getMyAgenda: h.agenda } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list: h.needs }, getMyAgenda: h.agenda } }));
 vi.mock('./auth.svelte', () => ({ authStore: {
  get userId() { return h.userId; }, get user() { return { timezone: h.zone }; },
  identityFence: () => { const epoch = h.epoch; return () => epoch === h.epoch; },

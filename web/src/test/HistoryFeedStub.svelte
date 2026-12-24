@@ -2,7 +2,7 @@
      put on `globalThis.__historyEntries`. -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { TimelineFeed } from '$lib/components/timeline/feed';
+	import type { TimelineFeed } from '#lib/components/timeline/feed.ts';
 
 	let { headless = false, feed = $bindable() }: { headless?: boolean; feed?: TimelineFeed } = $props();
 	untrack(() => {

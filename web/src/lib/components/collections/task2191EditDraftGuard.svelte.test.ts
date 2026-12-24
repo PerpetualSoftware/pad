@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 
 /**
  * TASK-2191: the Edit Collection dialog dropped every edit on Escape, a
@@ -9,7 +9,7 @@ import type { Collection } from '$lib/types';
  * successful save re-baselines so closing after it does not ask.
  */
 const updateMock = vi.hoisted(() => vi.fn());
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: (...a: unknown[]) => updateMock(...a),
@@ -23,7 +23,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 const { default: EditCollectionModal } = await import('./EditCollectionModal.svelte');
-const { confirmDialog } = await import('$lib/stores/confirmDialog.svelte');
+const { confirmDialog } = await import('#lib/stores/confirmDialog.svelte.ts');
 
 let host: HTMLElement;
 let app: Record<string, unknown> | null = null;

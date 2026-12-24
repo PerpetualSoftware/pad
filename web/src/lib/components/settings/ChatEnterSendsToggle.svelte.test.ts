@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import { kb } from '$lib/chat/uiKeyboard.fixture.svelte';
+import { kb } from '#lib/chat/uiKeyboard.fixture.svelte.ts';
 // A real soft keyboard cannot be raised in jsdom: keyboardVisible is driven by hand.
-vi.mock('$lib/stores/ui.svelte', async (orig) => {
-	const actual = await orig<typeof import('$lib/stores/ui.svelte')>();
+vi.mock('#lib/stores/ui.svelte.ts', async (orig) => {
+	const actual = await orig<typeof import('#lib/stores/ui.svelte.ts')>();
 	return {
 		...actual,
 		uiStore: new Proxy(actual.uiStore, {
@@ -13,7 +13,7 @@ vi.mock('$lib/stores/ui.svelte', async (orig) => {
 	};
 });
 import ChatEnterSendsToggle from './ChatEnterSendsToggle.svelte';
-import { inputMode } from '$lib/chat/inputMode.svelte';
+import { inputMode } from '#lib/chat/inputMode.svelte.ts';
 
 const label = 'Chat: Enter sends (for a hardware keyboard)';
 
@@ -58,7 +58,7 @@ describe('ChatEnterSendsToggle', () => {
 		expect(localStorage.getItem('pad-chat-enter-sends')).toBe('on');
 		cleanup();
 		vi.resetModules();
-		const { inputMode: reloaded } = await import('$lib/chat/inputMode.svelte');
+		const { inputMode: reloaded } = await import('#lib/chat/inputMode.svelte.ts');
 		expect(reloaded.hardware).toBe(true);
 		expect(reloaded.stored).toBe(true);
 	});

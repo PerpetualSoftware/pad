@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Button from '$lib/components/common/Button.svelte';
-	import ChatState from '$lib/components/chat/ChatState.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
+	import Button from '#lib/components/common/Button.svelte';
+	import ChatState from '#lib/components/chat/ChatState.svelte';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
 
 	// On the /messages route this is the page (h1); in the Chat host it sits under the
 	// header's "Chat" h1, so it is a section (h2).

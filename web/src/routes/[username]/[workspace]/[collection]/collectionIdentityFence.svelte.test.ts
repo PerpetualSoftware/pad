@@ -51,17 +51,17 @@ import { bindReactiveCounter } from '../../../../test/reactiveCounter.svelte';
 // runs unchanged while BoardView's drag machinery and PaneHost's pane stack
 // stay out of the suite.
 // ---------------------------------------------------------------------------
-vi.mock('$lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/ListView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/TableView.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/PaneHost.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/FilterBar.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/collections/EditCollectionModal.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/ShareDialog.svelte', () => import('../../../../test/StubComponent.svelte'));
-vi.mock('$lib/components/SSEStatusIndicator.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/ListView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/TableView.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/PaneHost.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/FilterBar.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/collections/EditCollectionModal.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/ShareDialog.svelte', () => import('../../../../test/StubComponent.svelte'));
+vi.mock('#lib/components/SSEStatusIndicator.svelte', () => import('../../../../test/StubComponent.svelte'));
 
 const toasts = vi.hoisted(() => [] as Array<{ message: string; action?: { label: string; onAction: () => void } }>);
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: {
 		show: (
 			message: string,
@@ -159,7 +159,7 @@ function defer<T>(sink: Array<{ resolve: (v: unknown) => void; reject: (e: unkno
 	});
 }
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			get: vi.fn(() => new Promise((resolve) => { collectionGets.push({ resolve }); })),
@@ -188,12 +188,12 @@ vi.mock('$lib/api/client', () => ({
 	isConflictOrNotFound: () => reorderConflict.on,
 }));
 
-vi.mock('$lib/collections/progressMerge', () => ({
+vi.mock('#lib/collections/progressMerge.ts', () => ({
 	plansProgressToMap: () => ({}),
 	fetchCollectionProgress: vi.fn(async () => ({})),
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		connect: vi.fn(),
 		disconnect: vi.fn(),
@@ -206,11 +206,11 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sync.svelte', () => ({
+vi.mock('#lib/services/sync.svelte.ts', () => ({
 	syncService: { onSync: () => () => {}, sync: vi.fn() },
 }));
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrap: vi.fn(async () => {}),
 		reconcile: vi.fn(async () => true),
@@ -242,7 +242,7 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/localSearch.svelte', () => ({
+vi.mock('#lib/stores/localSearch.svelte.ts', () => ({
 	localSearch: { epoch: () => 0, search: () => [] },
 	// `body:` routes to the SERVER FTS path, which is the one that schedules a
 	// 200ms timer — the deferred-timer case below needs it.
@@ -258,14 +258,14 @@ vi.mock('$lib/stores/localSearch.svelte', () => ({
 }));
 
 const searchOpeners = vi.hoisted(() => [] as Array<() => void>);
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		registerCollectionSearch: (fn: () => void) => { searchOpeners.push(fn); },
 		unregisterCollectionSearch: () => {},
 	},
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		setCurrent: vi.fn(async () => {}),
 		get isOwner() { return true; },
@@ -343,9 +343,9 @@ const auth = vi.hoisted(() => {
 		clear() {},
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		loadCollections: vi.fn(async () => {}),
 		cachedCollection: vi.fn(async () => null),
@@ -356,9 +356,9 @@ vi.mock('$lib/stores/collections.svelte', () => ({
 
 import { page } from '$app/state';
 import { goto } from '$app/navigation';
-import { api } from '$lib/api/client';
-import { localSearch } from '$lib/stores/localSearch.svelte';
-import { localIndex } from '$lib/stores/localIndex.svelte';
+import { api } from '#lib/api/client.ts';
+import { localSearch } from '#lib/stores/localSearch.svelte.ts';
+import { localIndex } from '#lib/stores/localIndex.svelte.ts';
 import CollectionPage from './+page.svelte';
 
 type Props = Record<string, unknown>;

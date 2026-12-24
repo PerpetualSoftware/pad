@@ -6,8 +6,8 @@
 //
 // The value lives on the auth session's user, so it follows the user across
 // reloads and devices, and an identity change drops it with the session.
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 
 export const touchEditSetting = {
 	/** True only when the server says this user chose the Edit button. */

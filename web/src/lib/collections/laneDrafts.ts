@@ -32,7 +32,7 @@
 // An omitted key is Uncategorized only if nothing fills it in: a client
 // default (`createDefaultFields`) or a schema default puts the item in a real
 // lane, and `required` with neither refuses the create.
-import type { FieldDef } from '$lib/types';
+import type { FieldDef } from '#lib/types/index.ts';
 import { UNCATEGORIZED, formatLaneLabel } from './boardColumns';
 import { laneWriteValue, laneWriteRefusalMessage } from './laneWriteValue';
 import { relationGroupingRefusal } from './relationGroups';

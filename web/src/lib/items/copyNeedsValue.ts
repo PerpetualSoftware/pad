@@ -1,5 +1,5 @@
-import type { ItemCopyPreflightNeedsValue } from '$lib/types';
-import { isRelationType } from '$lib/items/relationFieldTypes';
+import type { ItemCopyPreflightNeedsValue } from '#lib/types/index.ts';
+import { isRelationType } from '#lib/items/relationFieldTypes.ts';
 
 /**
  * Types the copy dialog can safely collect a value for — the set `FieldEditor`

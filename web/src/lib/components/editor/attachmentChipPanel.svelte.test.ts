@@ -22,7 +22,7 @@ import {
 	expectFsiPdi,
 	expectIsolated,
 	expectNoIsolates
-} from '$lib/attachments/bidiIsolation.testutil';
+} from '#lib/attachments/bidiIsolation.testutil.ts';
 
 const panelOpenMock = vi.fn<(event: Record<string, unknown>) => void>();
 const deletionListeners = new Set<(uuid: string) => void>();
@@ -35,7 +35,7 @@ const attachmentRestoreListeners = new Set<
 	(event: { workspaceSlug: string; attachmentId: string; itemId: string | null }) => void
 >();
 
-vi.mock('$lib/attachments/events', () => ({
+vi.mock('#lib/attachments/events.ts', () => ({
 	notifyAttachmentSurfaceOpen: (event: Record<string, unknown>) => panelOpenMock(event),
 	registerAttachmentDeletionListener: (fn: (uuid: string) => void) => {
 		deletionListeners.add(fn);

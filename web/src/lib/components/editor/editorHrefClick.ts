@@ -12,7 +12,7 @@
 // stays responsible for the DOM side effects (preventDefault, hiding the
 // popover, actually calling `goto`/`onOpenTarget`/`window.location.assign`).
 
-import { isCrossWorkspaceHref, isSameWorkspaceItemHref } from '$lib/collections/paneTarget';
+import { isCrossWorkspaceHref, isSameWorkspaceItemHref } from '#lib/collections/paneTarget.ts';
 
 /**
  * The subset of `MouseEvent` the decision reads. Narrowed to a plain
@@ -70,7 +70,7 @@ export type HrefClickPlan =
  * relationships/children/graph, this popover's href comes off a Tiptap
  * `link` mark with no signal distinguishing a wiki-link-inserted item link
  * from a human-typed arbitrary internal path (TASK-2160; see
- * that function's doc comment in `$lib/collections/paneTarget`).
+ * that function's doc comment in `#lib/collections/paneTarget.ts`).
  */
 export function planHrefClick(
 	e: HrefClickLike,

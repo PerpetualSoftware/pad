@@ -10,7 +10,7 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 const answers = vi.hoisted(() => ({ next: [] as Array<'fail' | 'forbidden' | 'empty'> }));
 const enterIndex = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		items: {
 			starred: vi.fn(async () => {
@@ -23,19 +23,19 @@ vi.mock('$lib/api/client', () => ({
 		collections: { list: vi.fn(async () => []) },
 	},
 }));
-vi.mock('$lib/stores/localIndex.svelte', async () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', async () => ({
 	localIndex: (await import('../../../../test/mocks/indexedPageStores.svelte')).localIndex,
 }));
-vi.mock('$lib/stores/workspaceIndexEntry', async () => {
+vi.mock('#lib/stores/workspaceIndexEntry.ts', async () => {
 	const { enterWorkspaceIndex } = await import('../../../../test/mocks/indexedPageStores.svelte');
 	enterIndex.mockImplementation(enterWorkspaceIndex);
 	return { enterWorkspaceIndex: enterIndex };
 });
-vi.mock('$lib/stores/collections.svelte', async () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => ({
 	collectionStore: (await import('../../../../test/mocks/indexedPageStores.svelte')).collectionStore,
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, setCurrent: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -43,16 +43,16 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {},
 	},
 }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } }),
 }));
 
 import { page } from '$app/state';
 import StarredPage from './+page.svelte';
-import { api } from '$lib/api/client';
-import { starredStore } from '$lib/stores/starred.svelte';
+import { api } from '#lib/api/client.ts';
+import { starredStore } from '#lib/stores/starred.svelte.ts';
 import { fake, resetFake } from '../../../../test/mocks/indexedPageStores.svelte';
-import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '$lib/services/connectivity.svelte';
+import { signalRecovered, __resetConnectivityForTests, RETRY_DELAYS_MS } from '#lib/services/connectivity.svelte.ts';
 
 beforeEach(() => {
 	answers.next = [];

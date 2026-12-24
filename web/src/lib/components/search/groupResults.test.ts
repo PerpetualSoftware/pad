@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Collection, Item, SearchResult } from '$lib/types';
+import type { Collection, Item, SearchResult } from '#lib/types/index.ts';
 import type { PaletteResult } from './groupResults';
 import {
 	matchMarker,
@@ -13,7 +13,7 @@ import {
 	numberGroup,
 	touchLabel,
 } from './groupResults';
-import { parseGoToTarget } from '$lib/stores/localSearch.svelte';
+import { parseGoToTarget } from '#lib/stores/localSearch.svelte.ts';
 
 function hit(id: string, collection_slug: string, extra?: Partial<Item>): PaletteResult {
 	return {

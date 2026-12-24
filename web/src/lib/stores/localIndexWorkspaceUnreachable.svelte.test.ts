@@ -19,7 +19,7 @@
 // same bug, now invisible. The effect-run counter below is the leg that says so.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, tick } from 'svelte';
-import { api, PadApiError } from '$lib/api/client';
+import { api, PadApiError } from '#lib/api/client.ts';
 import { localIndex } from './localIndex.svelte';
 
 const ws = 'unreachable-ws';

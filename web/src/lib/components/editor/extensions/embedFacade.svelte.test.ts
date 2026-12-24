@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { sanitizeHtmlBlock } from '$lib/utils/markdown';
+import { sanitizeHtmlBlock } from '#lib/utils/markdown.ts';
 import { embedProviderName, renderWithEmbedFacades } from './embedFacade';
 
 describe('embedFacade', () => {

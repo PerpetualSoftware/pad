@@ -1,5 +1,5 @@
-import { api } from '$lib/api/client';
-import type { Comment, Item, NeedsRow } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { Comment, Item, NeedsRow } from '#lib/types/index.ts';
 
 export interface Context {
 	item?: Item;

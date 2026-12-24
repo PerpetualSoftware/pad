@@ -16,7 +16,7 @@ const auth = vi.hoisted(() => ({
 	onIdentityChange() { return () => {}; },
 	clear() {}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
 
 const nav = vi.hoisted(() => ({ calls: [] as { url: string; opts: unknown }[] }));
@@ -37,7 +37,7 @@ const data = vi.hoisted(() => ({
 	created: null as unknown
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		library: {
 			get: vi.fn(async () => ({
@@ -64,8 +64,8 @@ vi.mock('$lib/api/client', () => ({
 		collections: { list: vi.fn(async () => []) }
 	}
 }));
-vi.mock('$lib/collections/canCreateIn', () => ({ canCreateIn: () => true }));
-vi.mock('$lib/scroll/restore.svelte', () => ({
+vi.mock('#lib/collections/canCreateIn.ts', () => ({ canCreateIn: () => true }));
+vi.mock('#lib/scroll/restore.svelte.ts', () => ({
 	createScrollRestoration: () => ({ snapshot: { capture: () => null, restore: () => {} } })
 }));
 

@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineCommentCard from './TimelineCommentCard.svelte';
 import { whoOf, sameWriter } from './historyEvents';
-import { viaAppTitle } from '$lib/utils/viaApp';
-import type { Activity, Comment, TimelineEntry, Version } from '$lib/types';
+import { viaAppTitle } from '#lib/utils/viaApp.ts';
+import type { Activity, Comment, TimelineEntry, Version } from '#lib/types/index.ts';
 
 /**
  * SPEC-6 U9c (TASK-3413). A write made through an installed app keeps its

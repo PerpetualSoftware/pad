@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
-	import Button from '$lib/components/common/Button.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { CalendarFeed, CalendarFeedCreateResponse, CalendarFeedLayer, Workspace } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { CalendarFeed, CalendarFeedCreateResponse, CalendarFeedLayer, Workspace } from '#lib/types/index.ts';
 
 	let { mobile = false }: { mobile?: boolean } = $props();
 	const id = $props.id();

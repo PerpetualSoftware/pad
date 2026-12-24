@@ -16,7 +16,7 @@
 //   - superseded_set_aside (BUG-3244): the source's missing edits were set
 //     aside by an editor upgrade. They stay with the original, and opening it
 //     will not store them, so the wording offers no "open it, then again".
-import type { ItemCopyResult } from '$lib/types';
+import type { ItemCopyResult } from '#lib/types/index.ts';
 
 export interface CopyResultToast {
 	message: string;

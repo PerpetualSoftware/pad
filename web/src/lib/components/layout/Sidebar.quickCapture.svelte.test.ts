@@ -10,7 +10,7 @@ import { tick } from 'svelte';
 
 const created = vi.hoisted(() => ({ n: 0 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		collections: { list: vi.fn(async () => []), update: vi.fn() },
@@ -25,21 +25,21 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => '',
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		current: { slug: 'ws', owner_username: 'u', is_guest: false },
 		canEditCollection: () => true,
 		membershipKnown: true
 	},
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
 
 import { page } from '$app/state';
 import Sidebar from './Sidebar.svelte';
 import { goto } from '$app/navigation';
-import { api } from '$lib/api/client';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { api } from '#lib/api/client.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 function input(): HTMLTextAreaElement {
 	const el = document.querySelector<HTMLTextAreaElement>('.quick-add-modal textarea.quick-add-input');

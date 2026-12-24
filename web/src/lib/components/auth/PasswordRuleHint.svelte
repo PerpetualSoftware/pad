@@ -3,7 +3,7 @@
 	// the field itself (TASK-2260). The input points at both through
 	// aria-describedby={describedBy(id, error)}, so a screen reader hears the
 	// rule with the field and the error when it appears.
-	import { PASSWORD_RULE } from '$lib/auth/passwordRule';
+	import { PASSWORD_RULE } from '#lib/auth/passwordRule.ts';
 
 	let { id, error = '' }: { id: string; error?: string } = $props();
 </script>

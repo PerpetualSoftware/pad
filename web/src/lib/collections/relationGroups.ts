@@ -12,8 +12,8 @@
 // can only be exercised by mounting a board view is a decision nobody tests.
 // Nothing here imports a rune.
 
-import type { Item, ItemIndexRow } from '$lib/types';
-import { formatItemRef, parseFields } from '$lib/types';
+import type { Item, ItemIndexRow } from '#lib/types/index.ts';
+import { formatItemRef, parseFields } from '#lib/types/index.ts';
 import { UNCATEGORIZED } from './boardColumns';
 
 /**

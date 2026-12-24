@@ -6,15 +6,15 @@ import { flushSync, tick } from 'svelte';
 
 const ui = vi.hoisted(() => ({ isMobile: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { health: vi.fn(async () => ({ version: '1.2.3', commit: 'abcdef0123' })), auth: { logout: vi.fn() } }
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [], current: null } }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { workspaces: [], current: null } }));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: { get isMobile() { return ui.isMobile; }, closeSearch: vi.fn() }
 }));
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	const fake = { authenticated: true, user: { name: 'Ada', email: 'ada@example.com', role: 'member' } };
 	return {
 		...real,
@@ -26,7 +26,7 @@ vi.mock('$lib/stores/auth.svelte', async (orig) => {
 
 import AccountButton from './AccountButton.svelte';
 import { phoneNav } from './phoneNav.svelte';
-import { __resetCoveredPageForTests } from '$lib/stores/coveredPage.svelte';
+import { __resetCoveredPageForTests } from '#lib/stores/coveredPage.svelte.ts';
 
 // jsdom has no animations; end each one at once so a closed surface leaves the page.
 Element.prototype.animate ??= function () {

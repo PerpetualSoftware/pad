@@ -38,7 +38,7 @@
 	a change to one is read alongside the other.
 -->
 <script lang="ts" module>
-	import { displayFilenameIsolated } from '$lib/attachments/display';
+	import { displayFilenameIsolated } from '#lib/attachments/display.ts';
 
 	/**
 	 * The two arms of the ITEM-surface delete warning.
@@ -79,7 +79,7 @@
 </script>
 
 <script lang="ts">
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
 
 	interface Props {
 		/** The warning line — build it with `attachmentDeletePrompt`. */

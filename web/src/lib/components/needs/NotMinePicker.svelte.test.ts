@@ -5,13 +5,13 @@ import { flushSync, mount, unmount, tick } from 'svelte';
 const rolesList = vi.hoisted(() => vi.fn());
 const membersList = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		agentRoles: { list: (ws: string) => rolesList(ws) },
 		members: { list: (ws: string) => membersList(ws) }
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { userId: 'u-me' } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { userId: 'u-me' } }));
 
 const { default: Picker } = await import('./NotMinePicker.svelte');
 

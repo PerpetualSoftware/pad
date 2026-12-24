@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import DialogShell from '$lib/components/common/DialogShell.svelte';
-	import { instantPreview, wallToInstant } from '$lib/calendar/presentation';
-	import type { AgendaEntry } from '$lib/types';
+	import Button from '#lib/components/common/Button.svelte';
+	import DialogShell from '#lib/components/common/DialogShell.svelte';
+	import { instantPreview, wallToInstant } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 
 	// recurring: offer "This and future occurrences" in move mode. scope is 'series' only when chosen there.
 	let { open, mode, entry, zone, mobile, pending = false, error = '', recurring = false, onclose, onsubmit }: {

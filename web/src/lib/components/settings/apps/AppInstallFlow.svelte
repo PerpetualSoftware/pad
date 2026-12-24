@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import AppInstallCodePanel from './AppInstallCodePanel.svelte';
 	import AppArtifactReview from './AppArtifactReview.svelte';
 	import { normalizePreview } from './appsShape';
-	import type { AppInstallCode, AppInstallPreview } from '$lib/types';
+	import type { AppInstallCode, AppInstallPreview } from '#lib/types/index.ts';
 
 	/**
 	 * Installing an app (SPEC-6 U9a, TASK-3413; DOC-3371 §2 steps 1-8): the

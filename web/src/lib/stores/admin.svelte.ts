@@ -2,7 +2,7 @@
 // Admin store – shared state & utilities for the admin section
 // ---------------------------------------------------------------------------
 
-import { withRequestDeadline } from '$lib/api/client';
+import { withRequestDeadline } from '#lib/api/client.ts';
 import { authStore } from './auth.svelte';
 
 // ---- Interfaces -----------------------------------------------------------

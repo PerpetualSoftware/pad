@@ -19,7 +19,7 @@ const h = vi.hoisted(() => ({
 	resets: new Set<() => void>(),
 	reset: () => { for (const r of [...h.resets]) r(); }
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		comments: { list: vi.fn(async () => []) },
 		needs: {
@@ -43,11 +43,11 @@ vi.mock('$lib/api/client', () => ({
 }));
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte'));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	MOBILE_MEDIA_QUERY: '(max-width: 768px)',
 	viewport: { get isMobile() { return h.mobile; } }
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		authenticated: true,
 		userId: 'u-me',
@@ -56,14 +56,14 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: (reset: () => void) => { h.resets.add(reset); return () => { h.resets.delete(reset); }; }
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: null, workspaces: [], ensureAll: vi.fn(async () => {}), loadAll: vi.fn(async () => {}) }
 }));
 
 import DesktopHome from './DesktopHome.svelte';
-import { homeOverview } from '$lib/stores/homeOverview.svelte';
-import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 const marker = { seen_comment_at: '2026-10-01T10:00:00Z', seen_comment_ids: ['c1'], seen_transition_seq: 3 };
 const needRow = (i: number, can_edit = true) => ({

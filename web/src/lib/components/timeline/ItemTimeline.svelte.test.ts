@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Comment, TimelineEntry, TimelineResponse } from '$lib/types';
-import { __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import type { Comment, TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
+import { __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
 
 /**
  * The timeline's open-the-viewer gate (PLAN-2392 DR-16 / TASK-2431).
@@ -39,7 +39,7 @@ const MIMES: Record<string, string> = {
 
 const timelineListMock = vi.fn<(ws: string, slug: string) => Promise<TimelineResponse>>();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: {
 			list: (ws: string, slug: string) => timelineListMock(ws, slug),
@@ -63,7 +63,7 @@ vi.mock('$lib/api/client', () => ({
 // test of how it REACTS to an event passes vacuously (BUG-2509's lesson, applied
 // here for BUG-2508's retry test below).
 let itemEventCb: ((event: { type: string }) => void) | undefined;
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: (cb: (event: { type: string }) => void) => {
 			itemEventCb = cb;
@@ -74,7 +74,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	// `onIdentityChange` and `identityFence` are part of the store's surface as
 	// of BUG-3005: several singletons subscribe at MODULE scope, so a partial
 	// mock throws while the component tree is still being imported, before any
@@ -92,13 +92,13 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 // TRUE while the host withholds `mutationsEnabled` — the only configuration that
 // makes "the viewer must not consult canEdit" falsifiable.
 const canEditMock = vi.hoisted(() => vi.fn(() => false));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: canEditMock },
 }));
 
 // The HEAD probe, answered from MIMES. An id absent from the table resolves as
 // `transient` — the "not known" case the gate must fail safe on.
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (_ws: string, uuid: string) =>
 		Promise.resolve(
 			MIMES[uuid]
@@ -117,7 +117,7 @@ vi.mock('$lib/components/editor/attachment-metadata', () => ({
 }));
 
 // Tiptap in jsdom is not what these tests are about; the composer is inert.
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default,
 }));
 
@@ -130,7 +130,7 @@ const { default: ItemTimeline } = await import('./ItemTimeline.svelte');
 // ItemDetail's rule — a same-id resource change a bare id compare would miss), and
 // the host closes any open surface when it advances.
 const { default: AttachmentSurfaceHost } = await import(
-	'$lib/components/attachments/AttachmentSurfaceHost.svelte'
+	'#lib/components/attachments/AttachmentSurfaceHost.svelte'
 );
 
 function comment(body: string, id = 'c1'): Comment {
@@ -690,7 +690,7 @@ describe('ItemTimeline — viewer toolbar (TASK-2474)', () => {
 });
 
 it('does not let an admin edit another author’s comment', async () => {
-	const { authStore } = await import('$lib/stores/auth.svelte');
+	const { authStore } = await import('#lib/stores/auth.svelte.ts');
 	const user = authStore.user!;
 	const role = user.role;
 	user.role = 'admin';

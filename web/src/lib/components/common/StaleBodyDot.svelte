@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A muted dot on a row whose body snippet the server marked as behind
 	// (BUG-3050 U3). Rendered on MARKED rows only; callers gate it.
-	import { STALE_BODY_NOTICE } from '$lib/items/staleBody';
+	import { STALE_BODY_NOTICE } from '#lib/items/staleBody.ts';
 </script>
 
 <span

@@ -27,7 +27,7 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: () => {},
 	onNavigate: h.onNavigate
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		chat: {
 			getConversation: h.getConversation,
@@ -42,7 +42,7 @@ vi.mock('$lib/api/client', () => ({
 	isReplyTargetDeletedError: () => false,
 	isReplyTargetNotFoundError: () => false
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'u1',
 		emailVerified: true,
@@ -52,7 +52,7 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange: () => () => {}
 	}
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return live.chatOn;
@@ -60,7 +60,7 @@ vi.mock('$lib/stores/chatSetting.svelte', () => ({
 		set: vi.fn()
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({
+vi.mock('#lib/stores/chat.svelte.ts', () => ({
 	chatStore: {
 		version: 0,
 		unreadTotal: 0,
@@ -68,7 +68,7 @@ vi.mock('$lib/stores/chat.svelte', () => ({
 		unreadByNumber: {} as Record<number, number>
 	}
 }));
-vi.mock('$lib/stores/confirmDialog.svelte', () => ({ confirmDialog: { request: vi.fn(async () => true) } }));
+vi.mock('#lib/stores/confirmDialog.svelte.ts', () => ({ confirmDialog: { request: vi.fn(async () => true) } }));
 
 type IOCallback = (e: Array<{ isIntersecting: boolean }>) => void;
 let lastIO: { cb: IOCallback } | null = null;
@@ -85,9 +85,9 @@ class FakeIO {
 }
 const live = $state({ chatOn: true });
 
-import { kb } from '$lib/chat/uiKeyboard.fixture.svelte';
-vi.mock('$lib/stores/ui.svelte', async (orig) => {
-	const actual = await orig<typeof import('$lib/stores/ui.svelte')>();
+import { kb } from '#lib/chat/uiKeyboard.fixture.svelte.ts';
+vi.mock('#lib/stores/ui.svelte.ts', async (orig) => {
+	const actual = await orig<typeof import('#lib/stores/ui.svelte.ts')>();
 	return {
 		...actual,
 		uiStore: new Proxy(actual.uiStore, {
@@ -99,11 +99,11 @@ vi.mock('$lib/stores/ui.svelte', async (orig) => {
 
 import ChatHost from './ChatHost.svelte';
 import { page } from '$app/state';
-import { chatInbox } from '$lib/stores/chatInbox.svelte';
-import { coveredPage, __resetCoveredPageForTests } from '$lib/stores/coveredPage.svelte';
-import { pushEscapeHandler, ESCAPE_PRIORITY, _resetEscapeStackForTests } from '$lib/stores/escapeStack';
-import { uiStore } from '$lib/stores/ui.svelte';
-import { chatSurface, __resetChatSurfaceForTests, __checkChatSurfaceForTests } from '$lib/stores/chatSurface.svelte';
+import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
+import { coveredPage, __resetCoveredPageForTests } from '#lib/stores/coveredPage.svelte.ts';
+import { pushEscapeHandler, ESCAPE_PRIORITY, _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
+import { chatSurface, __resetChatSurfaceForTests, __checkChatSurfaceForTests } from '#lib/stores/chatSurface.svelte.ts';
 
 Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 

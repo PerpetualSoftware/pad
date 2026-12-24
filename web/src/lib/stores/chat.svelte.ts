@@ -24,9 +24,9 @@
 // Identity: every answer is fenced by authStore.identityFence() and ordered by
 // a seq, so an answer for the previous account never lands, and an identity
 // change clears the counts and cancels a pending fetch.
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
-import type { ChatUnread } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { ChatUnread } from '#lib/types/index.ts';
 
 /** The trailing debounce between the last hint and the fetch it causes. */
 export const CHAT_HINT_DEBOUNCE_MS = 400;

@@ -4,7 +4,7 @@
 	// workspace's own Playbooks list did not, so telling which of your own
 	// playbooks you can call meant opening each one (TASK-2256, audit C65).
 	// One component so the two pages say the same thing.
-	import Chip from '$lib/components/common/Chip.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 
 	interface Props {
 		slug?: string | null;

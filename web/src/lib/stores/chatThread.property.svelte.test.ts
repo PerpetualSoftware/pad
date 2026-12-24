@@ -30,7 +30,7 @@
 // Date, no Math.random: mulberry32 and a counter for crypto.randomUUID.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({
 	getConversation: vi.fn(),
@@ -41,8 +41,8 @@ const h = vi.hoisted(() => ({
 	state: { authenticated: true, epoch: 0, listeners: [] as Array<(prev: string) => void> }
 }));
 
-vi.mock('$lib/api/client', async (orig) => {
-	const actual = await orig<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (orig) => {
+	const actual = await orig<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {
@@ -60,7 +60,7 @@ vi.mock('$lib/api/client', async (orig) => {
 		isReplyTargetNotFoundError: actual.isReplyTargetNotFoundError
 	};
 });
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get userId() { return `u${h.state.epoch}`; },
 		get authenticated() {
@@ -80,9 +80,9 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-import { networkUnreachableError, isNotFoundError, isReplyTargetDeletedError, isReplyTargetNotFoundError } from '$lib/api/client';
-import { isRequestTooLargeError } from '$lib/chat/compose';
-import { listPending, purgeAll, unsealChatRecords } from '$lib/chat/chatRecords';
+import { networkUnreachableError, isNotFoundError, isReplyTargetDeletedError, isReplyTargetNotFoundError } from '#lib/api/client.ts';
+import { isRequestTooLargeError } from '#lib/chat/compose.ts';
+import { listPending, purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
 import { chatStore } from './chat.svelte';
 import { ChatThread, REFRESH_MAX_PAGES } from './chatThread.svelte';
 

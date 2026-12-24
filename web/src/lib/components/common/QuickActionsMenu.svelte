@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { safeString, safeText } from '$lib/fields/fieldShape';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { categoricalTemplateValue } from '$lib/utils/quick-action-preview';
+	import { safeString, safeText } from '#lib/fields/fieldShape.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { categoricalTemplateValue } from '#lib/utils/quick-action-preview.ts';
 	import { tick, untrack } from 'svelte';
-	import type { QuickAction, Item, Collection } from '$lib/types';
-	import { parseFields, formatItemRef, parseSettings } from '$lib/types';
-	import { api, isConflictOrNotFound } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { pendingEditsDialog } from '$lib/stores/pendingEditsDialog.svelte';
-	import { isBodyStale, isSetAside } from '$lib/items/staleBody';
-	import { copyToClipboard } from '$lib/utils/clipboard';
-	import { collapsePushMessage } from '$lib/push/message';
+	import type { QuickAction, Item, Collection } from '#lib/types/index.ts';
+	import { parseFields, formatItemRef, parseSettings } from '#lib/types/index.ts';
+	import { api, isConflictOrNotFound } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { pendingEditsDialog } from '#lib/stores/pendingEditsDialog.svelte.ts';
+	import { isBodyStale, isSetAside } from '#lib/items/staleBody.ts';
+	import { copyToClipboard } from '#lib/utils/clipboard.ts';
+	import { collapsePushMessage } from '#lib/push/message.ts';
 	import {
 		describeDispatch,
 		isPrePublishRefusal,
@@ -19,10 +19,10 @@
 		type ClipboardReason,
 		type DispatchOutcome,
 		type PushPresence
-	} from '$lib/push/dispatch';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import EmojiPickerButton from '$lib/components/common/EmojiPickerButton.svelte';
+	} from '#lib/push/dispatch.ts';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import EmojiPickerButton from '#lib/components/common/EmojiPickerButton.svelte';
 
 	interface Props {
 		actions: QuickAction[];

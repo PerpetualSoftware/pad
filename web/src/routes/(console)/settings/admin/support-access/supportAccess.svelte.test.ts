@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { api } from '$lib/api/client';
-import { localIndex } from '$lib/stores/localIndex.svelte';
-import { authStore } from '$lib/stores/auth.svelte';
-import { RETRY_DELAYS_MS, signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import { RETRY_DELAYS_MS, signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import List from './+page.svelte';
 
 vi.mock('$app/state', () => ({ page: { url: new URL('https://example.org/settings/admin/support-access?ended=%3Cold%3E') } }));

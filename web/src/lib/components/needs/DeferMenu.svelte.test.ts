@@ -3,11 +3,11 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 const h = vi.hoisted(() => ({ mobile: false }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ MOBILE_MEDIA_QUERY: '(max-width: 768px)', viewport: { get isMobile() { return h.mobile; } } }));
 
 import NeedsRow from './NeedsRow.svelte';
-import { _resetEscapeStackForTests } from '$lib/stores/escapeStack';
-import type { NeedsRow as Row } from '$lib/types';
+import { _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
+import type { NeedsRow as Row } from '#lib/types/index.ts';
 
 const row: Row = {
 	workspace: { slug: 'northwind', name: 'Northwind', owner_username: 'dave' },

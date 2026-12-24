@@ -2,10 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import CalendarFieldPicker from './CalendarFieldPicker.svelte';
 import CalendarView from '../collections/CalendarView.svelte';
-import { api, PadApiError } from '$lib/api/client';
-import { dateFields, isSafeFieldKey } from '$lib/calendar/monthGrid';
-import type { Collection } from '$lib/types';
-vi.mock('$lib/api/client', async (original) => { const actual = await original<typeof import('$lib/api/client')>(); return { ...actual, api: { ...actual.api, calendar: { get: vi.fn() } } }; });
+import { api, PadApiError } from '#lib/api/client.ts';
+import { dateFields, isSafeFieldKey } from '#lib/calendar/monthGrid.ts';
+import type { Collection } from '#lib/types/index.ts';
+vi.mock('#lib/api/client.ts', async (original) => { const actual = await original<typeof import('#lib/api/client.ts')>(); return { ...actual, api: { ...actual.api, calendar: { get: vi.fn() } } }; });
 const collection = { id:'c', slug:'tasks', settings:'{}', schema: JSON.stringify({ fields:[
  {key:'start date',type:'date',label:'Start date'}, {key:'due_date',type:'date',label:'Due'}, {key:'completed',type:'date',label:'Done on'},
  {key:'created',type:'date',label:'Made'}, {key:'café',type:'date',label:'Cafe'}, {key:'a.b',type:'date',label:'Dotted'}, {key:'ok-key_1',type:'date',label:'Okay'}

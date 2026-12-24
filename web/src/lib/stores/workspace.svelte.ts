@@ -1,6 +1,6 @@
-import { api } from '$lib/api/client';
-import type { Workspace, WorkspaceMembership } from '$lib/types';
-import * as perms from '$lib/utils/permissions';
+import { api } from '#lib/api/client.ts';
+import type { Workspace, WorkspaceMembership } from '#lib/types/index.ts';
+import * as perms from '#lib/utils/permissions.ts';
 import { createKeyedSingleFlight } from './singleFlight';
 // Identity, for the membership answer cache below. `auth.svelte.ts` does not
 // import this module, so this direction adds no cycle.
@@ -322,7 +322,7 @@ const loadAllFlight = createKeyedSingleFlight<string>({
 /**
  * Resource-scoped permission helpers (PLAN-1100 / TASK-1101).
  *
- * Wraps the pure cascade in `$lib/utils/permissions` with the store's
+ * Wraps the pure cascade in `#lib/utils/permissions.ts` with the store's
  * `currentMembership` state. The cascade mirrors the server's
  * ResolveUserPermission exactly so the UI cannot show edit affordances the
  * server would reject:

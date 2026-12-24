@@ -1,6 +1,6 @@
-import { api } from '$lib/api/client';
-import { onWorkspaceWrite } from '$lib/api/workspaceWrites';
-import type { WorkspaceTab, WorkspaceTabsResponse } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import { onWorkspaceWrite } from '#lib/api/workspaceWrites.ts';
+import type { WorkspaceTab, WorkspaceTabsResponse } from '#lib/types/index.ts';
 import { authStore } from './auth.svelte';
 
 /**

@@ -3,8 +3,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { page } from '$app/state';
 import SettingsPage from './+page.svelte';
-import { api } from '$lib/api/client';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { api } from '#lib/api/client.ts';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 import {
 	bindReactiveEpoch,
 	bindReactiveUserId,
@@ -54,19 +54,19 @@ function membersFor(who: string) {
 	};
 }
 
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: async (s: string) => {
 		copies.push(s);
 		return true;
 	},
 }));
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'toast-id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false,
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async (slug: string) => ({ id: `id-${slug}`, slug, name: slug.toUpperCase(), context: {} })),
@@ -90,7 +90,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/services/sse.svelte', () => ({ sseService: { onItemEvent: () => () => {} } }));
+vi.mock('#lib/services/sse.svelte.ts', () => ({ sseService: { onItemEvent: () => () => {} } }));
 vi.mock('$app/navigation', () => ({ goto: () => Promise.resolve() }));
 
 const auth = vi.hoisted(() => {
@@ -130,7 +130,7 @@ const auth = vi.hoisted(() => {
 	};
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 bindReactiveEpoch(auth.__hook);
 bindReactiveUserId(auth.__hook);

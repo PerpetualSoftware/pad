@@ -22,7 +22,7 @@ import type {
 	ToolSurfaceTool,
 	ToolSurfaceParam,
 	ToolSurfaceResponse,
-} from '$lib/api/client';
+} from '#lib/api/client.ts';
 
 /**
  * The descriptor a WebMCP tool registers with, paired with the metadata the

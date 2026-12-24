@@ -6,26 +6,26 @@
 		dragHandle, dragHandleZone, SHADOW_ITEM_MARKER_PROPERTY_NAME,
 		SOURCES, TRIGGERS, type DndEvent
 	} from 'svelte-dnd-action';
-	import { avatarColor } from '$lib/utils/avatar';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { portal } from '$lib/utils/portalAction';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
-	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
-	import { homeOverview } from '$lib/stores/homeOverview.svelte';
+	import { avatarColor } from '#lib/utils/avatar.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
+	import { portal } from '#lib/utils/portalAction.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
+	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
 	import PendingInvitations from './PendingInvitations.svelte';
 	import { goto } from '$app/navigation';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { workspacePrefix, workspaceRestoreTarget } from '$lib/utils/workspace-route';
-	import { tabLanding } from '$lib/utils/tabLanding';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { workspacePrefix, workspaceRestoreTarget } from '#lib/utils/workspace-route.ts';
+	import { tabLanding } from '#lib/utils/tabLanding.ts';
 	import { page } from '$app/state';
-	import RecentlyDeletedWorkspaces from '$lib/components/layout/RecentlyDeletedWorkspaces.svelte';
-	import type { Workspace, WorkspaceTab } from '$lib/types';
+	import RecentlyDeletedWorkspaces from '#lib/components/layout/RecentlyDeletedWorkspaces.svelte';
+	import type { Workspace, WorkspaceTab } from '#lib/types/index.ts';
 
 	interface Props {
 		/**

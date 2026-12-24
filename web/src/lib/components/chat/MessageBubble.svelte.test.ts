@@ -3,12 +3,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import MessageBubble from './MessageBubble.svelte';
 import PendingBubble from './PendingBubble.svelte';
 import UnreadDivider from './UnreadDivider.svelte';
-import { refKey } from '$lib/chat/refs';
-import type { ChatMessage, ChatRef } from '$lib/types';
+import { refKey } from '#lib/chat/refs.ts';
+import type { ChatMessage, ChatRef } from '#lib/types/index.ts';
 
 const base: ChatMessage = {
 	id: 'm5',

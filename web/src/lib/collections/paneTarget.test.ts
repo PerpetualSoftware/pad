@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Item, PaneTarget } from '$lib/types';
+import type { Item, PaneTarget } from '#lib/types/index.ts';
 import {
 	resolvePaneTarget,
 	isSamePaneTarget,

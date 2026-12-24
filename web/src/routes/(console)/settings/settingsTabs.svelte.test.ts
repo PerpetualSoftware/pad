@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 
 const h = vi.hoisted(() => ({ oauthAvailable: false, commerceAllowed: false, user: { role: 'user' }, url: new URL('https://pad.test/settings/account') }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: h }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: h }));
 vi.mock('$app/state', () => ({ page: h }));
 import Settings from './+layout.svelte';
 const children = createRawSnippet(() => ({ render: () => '<div>Page content</div>' }));

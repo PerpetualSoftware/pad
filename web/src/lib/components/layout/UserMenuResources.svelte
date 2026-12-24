@@ -32,7 +32,7 @@
 		LEARN_URL,
 		STATUS_URL,
 		SUPPORT_MAILTO
-	} from '$lib/brand/links';
+	} from '#lib/brand/links.ts';
 
 	let {
 		cloudMode = false,

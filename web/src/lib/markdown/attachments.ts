@@ -13,7 +13,7 @@
  *
  * This module exports pure helpers that produce HTML strings for each
  * rendering case (image, file chip, missing placeholder). They're integrated
- * into the marked pipeline by `$lib/utils/markdown.ts` via the `image` and
+ * into the marked pipeline by `#lib/utils/markdown.ts` via the `image` and
  * `link` renderer overrides — see that file for the wiring.
  *
  * The Go-side companion lives at `internal/server/render/attachments.go`;
@@ -134,7 +134,7 @@ export function isImageMime(mime: string | null | undefined): boolean {
 /**
  * The types a browser paints inside an `<img>` (BUG-2964).
  *
- * DUPLICATED from `$lib/attachments/display.ts::IMG_PAINTABLE_MIMES` rather
+ * DUPLICATED from `#lib/attachments/display.ts::IMG_PAINTABLE_MIMES` rather
  * than imported, and that is deliberate: this module's header requires it to
  * stay byte-for-byte in lock-step with the Go renderer in
  * `internal/server/render/attachments.go`, so its inputs have to be things the

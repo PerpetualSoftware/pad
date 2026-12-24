@@ -1,58 +1,58 @@
 <script lang="ts">
- import CalendarView from '$lib/components/collections/CalendarView.svelte';
- import CalendarFieldPicker from '$lib/components/calendar/CalendarFieldPicker.svelte';
- import { calendarFilters, type CalendarConfig } from '$lib/calendar/monthGrid';
- import { loadCalendarConfig, storeCalendarConfig } from '$lib/collections/viewPersistence';
-	import { singularCollectionName } from '$lib/collections/singularName';
-	import { canPersistWorkspace } from '$lib/stores/workspacePersistence';
-	import { isRelationType } from '$lib/items/relationFieldTypes';
-	import { ownValue } from '$lib/utils/ownValue';
+ import CalendarView from '#lib/components/collections/CalendarView.svelte';
+ import CalendarFieldPicker from '#lib/components/calendar/CalendarFieldPicker.svelte';
+ import { calendarFilters, type CalendarConfig } from '#lib/calendar/monthGrid.ts';
+ import { loadCalendarConfig, storeCalendarConfig } from '#lib/collections/viewPersistence.ts';
+	import { singularCollectionName } from '#lib/collections/singularName.ts';
+	import { canPersistWorkspace } from '#lib/stores/workspacePersistence.ts';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
+	import { ownValue } from '#lib/utils/ownValue.ts';
 	import { page, navigating } from '$app/state';
 	import { browser } from '$app/env';
 	import { goto, beforeNavigate, afterNavigate } from '$app/navigation';
-	import { api, PadApiError, isPlanLimitError, isConflictOrNotFound } from '$lib/api/client';
-	import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-	import type { BulkItemFailure, BulkItemsRequest, Collection, Item, PaneTarget, QuickAction, View, ViewConfig } from '$lib/types';
-	import type { ItemIndexRow } from '$lib/types';
-	import { parseSettings, parseFields, parseSchema, parseTags, getStatusOptions, itemUrlId, formatItemRef } from '$lib/types';
-	import { parseStoredSchema } from '$lib/types';
-	import { plansProgressToMap, fetchCollectionProgress } from '$lib/collections/progressMerge';
-	import { createRenameHealGate, resolveRenameNavTarget, resolveSyncRenameTarget } from '$lib/collections/renameNav';
-	import type { RenameHealStrand } from '$lib/collections/renameNav';
-	import { laneWriteValue, laneWriteRefusalMessage } from '$lib/collections/laneWriteValue';
-	import { summarizeBulkFailures, bulkToastMessage } from '$lib/collections/bulkFailureReason';
-	import { createDefaultFields } from '$lib/collections/createDefaults';
-	import { filterSummaryParts, filteredCountLabel, relationSummaryLabel } from '$lib/collections/filterSummary';
-	import PlanLimitPrompt from '$lib/components/billing/PlanLimitPrompt.svelte';
-	import { blockedDraftMessage, draftCreateFields, draftTargets, lostLaneLabel, saveAllDrafts } from '$lib/collections/laneDrafts';
-	import BoardView from '$lib/components/collections/BoardView.svelte';
-	import ListView from '$lib/components/collections/ListView.svelte';
-	import TableView from '$lib/components/collections/TableView.svelte';
-	import PaneHost from '$lib/components/collections/PaneHost.svelte';
-	import FilterBar from '$lib/components/collections/FilterBar.svelte';
-	import QuickActionsMenu from '$lib/components/common/QuickActionsMenu.svelte';
-	import BottomSheet from '$lib/components/common/BottomSheet.svelte';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import SSEStatusIndicator from '$lib/components/SSEStatusIndicator.svelte';
+	import { api, PadApiError, isPlanLimitError, isConflictOrNotFound } from '#lib/api/client.ts';
+	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+	import type { BulkItemFailure, BulkItemsRequest, Collection, Item, PaneTarget, QuickAction, View, ViewConfig } from '#lib/types/index.ts';
+	import type { ItemIndexRow } from '#lib/types/index.ts';
+	import { parseSettings, parseFields, parseSchema, parseTags, getStatusOptions, itemUrlId, formatItemRef } from '#lib/types/index.ts';
+	import { parseStoredSchema } from '#lib/types/index.ts';
+	import { plansProgressToMap, fetchCollectionProgress } from '#lib/collections/progressMerge.ts';
+	import { createRenameHealGate, resolveRenameNavTarget, resolveSyncRenameTarget } from '#lib/collections/renameNav.ts';
+	import type { RenameHealStrand } from '#lib/collections/renameNav.ts';
+	import { laneWriteValue, laneWriteRefusalMessage } from '#lib/collections/laneWriteValue.ts';
+	import { summarizeBulkFailures, bulkToastMessage } from '#lib/collections/bulkFailureReason.ts';
+	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
+	import { filterSummaryParts, filteredCountLabel, relationSummaryLabel } from '#lib/collections/filterSummary.ts';
+	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
+	import { blockedDraftMessage, draftCreateFields, draftTargets, lostLaneLabel, saveAllDrafts } from '#lib/collections/laneDrafts.ts';
+	import BoardView from '#lib/components/collections/BoardView.svelte';
+	import ListView from '#lib/components/collections/ListView.svelte';
+	import TableView from '#lib/components/collections/TableView.svelte';
+	import PaneHost from '#lib/components/collections/PaneHost.svelte';
+	import FilterBar from '#lib/components/collections/FilterBar.svelte';
+	import QuickActionsMenu from '#lib/components/common/QuickActionsMenu.svelte';
+	import BottomSheet from '#lib/components/common/BottomSheet.svelte';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { prefetchItemDetail } from '$lib/components/items/itemDetailLoader';
-	import { captureListAnchor, holdListAnchor, type ListAnchor } from '$lib/collections/listScrollHandoff';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { syncService } from '$lib/services/sync.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { titleLimitError } from '$lib/items/titleLimit';
-	import ShareDialog from '$lib/components/ShareDialog.svelte';
-	import EditCollectionModal from '$lib/components/collections/EditCollectionModal.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { chatSurface, navigated } from '$lib/stores/chatSurface.svelte';
-	import { currentSearch } from '$lib/utils/pageLocation';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { planLaneOrder, persistReorder } from '$lib/collections/reorderPlan';
+	import { prefetchItemDetail } from '#lib/components/items/itemDetailLoader.ts';
+	import { captureListAnchor, holdListAnchor, type ListAnchor } from '#lib/collections/listScrollHandoff.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { syncService } from '#lib/services/sync.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import ShareDialog from '#lib/components/ShareDialog.svelte';
+	import EditCollectionModal from '#lib/components/collections/EditCollectionModal.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { chatSurface, navigated } from '#lib/stores/chatSurface.svelte.ts';
+	import { currentSearch } from '#lib/utils/pageLocation.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { planLaneOrder, persistReorder } from '#lib/collections/reorderPlan.ts';
 	import {
 		MoveHistory,
 		checkStep,
@@ -62,16 +62,16 @@
 		undoKeyTargetAllowed,
 		type MoveRecord,
 		type MoveStepDir,
-	} from '$lib/collections/moveUndo';
-	import { sleep } from '$lib/utils/sleep';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { enterWorkspaceIndex } from '$lib/stores/workspaceIndexEntry';
-	import { onConnectivityRecovered } from '$lib/services/connectivity.svelte';
-	import { localSearch, parseSearchQuery } from '$lib/stores/localSearch.svelte';
-	import { createScrollRestoration } from '$lib/scroll/restore.svelte';
-	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '$lib/items/openChildrenError';
-	import { SORT_OPTIONS, priorityField, type SortMode } from '$lib/collections/itemSort';
+	} from '#lib/collections/moveUndo.ts';
+	import { sleep } from '#lib/utils/sleep.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { enterWorkspaceIndex } from '#lib/stores/workspaceIndexEntry.ts';
+	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
+	import { localSearch, parseSearchQuery } from '#lib/stores/localSearch.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';
+	import { SORT_OPTIONS, priorityField, type SortMode } from '#lib/collections/itemSort.ts';
 	import {
 		UNPARENTED_FILTER_FIELD,
 		buildUnparentedViewFilter,
@@ -82,25 +82,25 @@
 		unparentedConfirmedRestricted,
 		unparentedEffective,
 		viewHasUnparentedFilter,
-	} from '$lib/collections/unparentedFilter';
-	import { relationFilterMatches } from '$lib/collections/relationGroups';
-	import { KNOWN_COLLECTION_URL_PARAMS, applyCalendarUrlParam, buildCollectionUrlParams } from '$lib/collections/paneUrlParams';
-	import { type ResolvedPaneState } from '$lib/collections/paneController';
-	import { createPaneController } from '$lib/collections/paneHostController';
-	import { resolvePaneReturnTarget } from '$lib/collections/paneFocus';
-	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '$lib/collections/paneMintSettle';
-	import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import { hasForeignEscapeOwner, isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
-	import { dismissPaneOnBackgroundClick as dismissOnBackgroundClick } from '$lib/collections/paneDismiss';
-	import { boardKeyNav, type BoardNavColumn, type BoardNavDirection } from '$lib/collections/boardNav';
-	import { listKeyNav } from '$lib/collections/listNav';
-	import { fieldMatches } from '$lib/fields/fieldShape';
-	import { characterKey } from '$lib/a11y/characterShortcuts.svelte';
-	import { provideCardPriorityWriter } from '$lib/collections/cardPriority';
-	import { parentFilterOptions } from '$lib/collections/parentFilter';
-	import { type ViewMode, isViewMode, loadViewMode, storeViewMode, loadSortMode, storeSortMode } from '$lib/collections/viewPersistence';
-	import { loadSortReversed, storeSortReversed } from '$lib/collections/viewPersistence';
+	} from '#lib/collections/unparentedFilter.ts';
+	import { relationFilterMatches } from '#lib/collections/relationGroups.ts';
+	import { KNOWN_COLLECTION_URL_PARAMS, applyCalendarUrlParam, buildCollectionUrlParams } from '#lib/collections/paneUrlParams.ts';
+	import { type ResolvedPaneState } from '#lib/collections/paneController.ts';
+	import { createPaneController } from '#lib/collections/paneHostController.ts';
+	import { resolvePaneReturnTarget } from '#lib/collections/paneFocus.ts';
+	import { createPaneMintSettle, PANE_MINT_SETTLE_MS } from '#lib/collections/paneMintSettle.ts';
+	import { pushEscapeHandler, runTopEscape, topEscapePriority, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import { hasForeignEscapeOwner, isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
+	import { dismissPaneOnBackgroundClick as dismissOnBackgroundClick } from '#lib/collections/paneDismiss.ts';
+	import { boardKeyNav, type BoardNavColumn, type BoardNavDirection } from '#lib/collections/boardNav.ts';
+	import { listKeyNav } from '#lib/collections/listNav.ts';
+	import { fieldMatches } from '#lib/fields/fieldShape.ts';
+	import { characterKey } from '#lib/a11y/characterShortcuts.svelte.ts';
+	import { provideCardPriorityWriter } from '#lib/collections/cardPriority.ts';
+	import { parentFilterOptions } from '#lib/collections/parentFilter.ts';
+	import { type ViewMode, isViewMode, loadViewMode, storeViewMode, loadSortMode, storeSortMode } from '#lib/collections/viewPersistence.ts';
+	import { loadSortReversed, storeSortReversed } from '#lib/collections/viewPersistence.ts';
 
 	// TASK-2212: one ViewMode predicate for the URL, storage and saved views,
 	// and workspace-scoped persistence.
@@ -299,7 +299,7 @@
 	// updated immediately for a deliberate open/drill/close, but settled
 	// (~PANE_MINT_SETTLE_MS, mirroring the j/k `PANE_FOLLOW_DEBOUNCE_MS`
 	// coalescing) for a same-pathname popstate burst so only the FINAL ref
-	// of the burst ever mints. See `$lib/collections/paneMintSettle` for the
+	// of the burst ever mints. See `#lib/collections/paneMintSettle.ts` for the
 	// pure, unit-tested decision logic this just wires up.
 	//
 	// This component is REUSED across a workspace/collection switch (same
@@ -754,13 +754,13 @@
 
 	// ── Pane-navigation controller (PLAN-2154 Architecture A/E) ────────────
 	// The depth/ownership state machine + the fenced `history.go` traversals +
-	// the three-way staged close now live in `$lib/collections/paneHostController`
+	// the three-way staged close now live in `#lib/collections/paneHostController.ts`
 	// (TASK-2170), so THIS page and the full-page item host mount ONE controller —
 	// no duplicated arithmetic. The COLLECTION-SPECIFIC pieces stay here and are
 	// injected: the j/k pane-follow cancel, the pane-region focus (owned by the
 	// shell), the list-row focus-return capture, and the unsaved-draft leave guard.
 	// Depth + ownership live in SvelteKit `page.state`; the pure decision logic is
-	// in `$lib/collections/paneController` (unit-tested), executed by the glue.
+	// in `#lib/collections/paneController.ts` (unit-tested), executed by the glue.
 
 	// Capture the element that opened the pane so a close can return focus to it
 	// (TASK-2122). The controller calls this on FIRST-OPEN only; the live `.focused`
@@ -814,7 +814,7 @@
 
 	// Click-outside-to-collapse the split pane (IDEA-2148): a primary click on
 	// dead space in the list column closes the desktop pane. The rules live in
-	// `$lib/collections/paneDismiss`, shared with home.
+	// `#lib/collections/paneDismiss.ts`, shared with home.
 	function dismissPaneOnBackgroundClick(e: MouseEvent) {
 		dismissOnBackgroundClick(e, { open: !!openItemRef, mobile: viewport.isMobile, close: closeItemPane });
 	}
@@ -1163,7 +1163,7 @@
 	// Opening or closing the pane swaps the list's scroll container (see
 	// `listScrollTarget`; table view keeps one, but its rows reflow as the table
 	// narrows), so the position is handed over explicitly, anchored
-	// on a row (`$lib/collections/listScrollHandoff`). The anchor is read in a
+	// on a row (`#lib/collections/listScrollHandoff.ts`). The anchor is read in a
 	// PRE effect — before the DOM switches layout, while the old container still
 	// holds the position — and applied after the switch.
 	let listColumnEl = $state<HTMLElement | null>(null);

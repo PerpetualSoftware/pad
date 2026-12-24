@@ -11,14 +11,14 @@ import { flushSync, mount, unmount, tick } from 'svelte';
 const getApps = vi.hoisted(() => vi.fn());
 const putApps = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminFetch: vi.fn(async () => null),
 	adminPatch: vi.fn(),
 	adminPost: vi.fn(),
 	getCSRFToken: () => '',
 	adminStore: { stats: null }
 }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		admin: {
 			getDecisionSettings: vi.fn(() => new Promise(() => {})),

@@ -8,8 +8,8 @@
 // and unregistration rides an AbortSignal so workspace switch / unmount
 // tears every tool down in one shot (no per-tool handles, no leaks).
 
-import { api } from '$lib/api/client';
-import { authStore } from '$lib/stores/auth.svelte';
+import { api } from '#lib/api/client.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
 import { buildDescriptors } from './descriptors';
 import { dispatch } from './dispatch';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { SaveStatus } from '$lib/items/saveTracker.svelte';
-	import type { CollabConnectionState } from '$lib/collab/wsProvider.svelte';
+	import type { SaveStatus } from '#lib/items/saveTracker.svelte.ts';
+	import type { CollabConnectionState } from '#lib/collab/wsProvider.svelte.ts';
 
 	/**
 	 * TASK-2221 (C38): the item's save and sync state, in the sticky header so

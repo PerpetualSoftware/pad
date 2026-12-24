@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import Chip from '#lib/components/common/Chip.svelte';
 	import AppInstallCodePanel from './AppInstallCodePanel.svelte';
 	import AppUpgradeReview from './AppUpgradeReview.svelte';
 	import AppDraftsPanel from './AppDraftsPanel.svelte';
 	import { appStateLabel, appStateColor } from './appState';
-	import type { AppInstallCode, AppInstallSummary } from '$lib/types';
+	import type { AppInstallCode, AppInstallSummary } from '#lib/types/index.ts';
 
 	/**
 	 * One install, as its owner manages it (SPEC-6 U9a, TASK-3413): its state,

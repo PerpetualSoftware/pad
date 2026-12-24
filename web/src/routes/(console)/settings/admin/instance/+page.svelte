@@ -7,12 +7,12 @@
 		getCSRFToken,
 		adminStore,
 		type LimitTiers
-	} from '$lib/stores/admin.svelte';
-	import { api, type PlatformSettings } from '$lib/api/client';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
+	} from '#lib/stores/admin.svelte.ts';
+	import { api, type PlatformSettings } from '#lib/api/client.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
 	import type {
 		AdminLegalNotice, AppsSettings, DecisionSettings, DecisionSettingsInput, LegalNotice, MCPSettings
-	} from '$lib/types';
+	} from '#lib/types/index.ts';
 
 	// Plan limits
 	let limits = $state<LimitTiers | null>(null);

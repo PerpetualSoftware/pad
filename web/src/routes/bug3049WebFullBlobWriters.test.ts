@@ -119,7 +119,7 @@ describe('BUG-3049 — browser item-field writers send a patch, not a blob', () 
 	});
 
 	it('the playbook editor patches the five keys it owns, and clears the slug with null', () => {
-		// The patch is built in $lib/playbooks/editorPatch since BUG-3075, which
+		// The patch is built in #lib/playbooks/editorPatch.ts since BUG-3075, which
 		// sends only the keys the user CHANGED (editorPatch.test.ts pins that). This
 		// guard keeps its question: a patch, never a blob, naming only these keys.
 		const body = functionBody(
@@ -144,7 +144,7 @@ describe('BUG-3049 — browser item-field writers send a patch, not a blob', () 
 });
 
 // BUG-3050 U1, door A4: ItemDetail's raw-editor fallback. The decision lives in
-// $lib/items/rawSeed (rawSeed.test.ts forces every fallback: no provider, a
+// #lib/items/rawSeed.ts (rawSeed.test.ts forces every fallback: no provider, a
 // thrown flush, the loop cap, a deduped flush while another tab typed). This
 // guard pins the WIRING, which that test cannot see because ItemDetail cannot
 // be mounted: the switch asks rawSeedDecision, ahead of the mode flip, with the

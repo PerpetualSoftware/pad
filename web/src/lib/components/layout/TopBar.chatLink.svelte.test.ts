@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 
-vi.mock('$lib/stores/breakpoint.svelte', () => ({ viewport: { isMobile: true, isCoarsePointer: false }, MOBILE_MEDIA_QUERY: '(max-width: 768px)' }));
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({ viewport: { isMobile: true, isCoarsePointer: false }, MOBILE_MEDIA_QUERY: '(max-width: 768px)' }));
 const h = vi.hoisted(() => ({ chatOn: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(async () => {}), afterNavigate: vi.fn() }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		workspaces: {
@@ -15,7 +15,7 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({
 	pendingInvitations: {
 		count: 0,
 		invitations: [],
@@ -25,11 +25,11 @@ vi.mock('$lib/stores/pendingInvitations.svelte', () => ({
 		remove: () => {}
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { current: null, workspaces: [] } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { current: null, workspaces: [] } }));
 // The real store (other modules register identity listeners on it), with the
 // fields these components read pinned.
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	const fake = {
 		user: { name: 'Ada', email: 'ada@example.com', role: 'member' },
 		authenticated: true,
@@ -45,9 +45,9 @@ vi.mock('$lib/stores/auth.svelte', async (orig) => {
 		})
 	};
 });
-vi.mock('$lib/stores/chat.svelte', () => ({ chatStore: { unreadTotal: 2 } }));
+vi.mock('#lib/stores/chat.svelte.ts', () => ({ chatStore: { unreadTotal: 2 } }));
 
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;

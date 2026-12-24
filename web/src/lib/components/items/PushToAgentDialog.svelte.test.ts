@@ -23,10 +23,10 @@ const pushMock = vi.fn();
 const sessionsListMock = vi.fn();
 const toastMock = vi.fn();
 
-vi.mock('$lib/api/client', async () => {
+vi.mock('#lib/api/client.ts', async () => {
 	// Keep the REAL PadApiError: the component branches on `instanceof`, and a
 	// stand-in class would make the 503 test pass for the wrong reason.
-	const actual = await vi.importActual<typeof import('$lib/api/client')>('$lib/api/client');
+	const actual = await vi.importActual<typeof import('#lib/api/client.ts')>('#lib/api/client.ts');
 	return {
 		...actual,
 		api: {
@@ -36,11 +36,11 @@ vi.mock('$lib/api/client', async () => {
 	};
 });
 
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (...args: unknown[]) => toastMock(...args) }
 }));
 
-const { PadApiError } = await import('$lib/api/client');
+const { PadApiError } = await import('#lib/api/client.ts');
 const PushToAgentDialog = (await import('./PushToAgentDialog.svelte')).default;
 
 function baseProps(overrides: Record<string, unknown> = {}) {

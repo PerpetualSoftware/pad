@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineActivityCard from './TimelineActivityCard.svelte';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 // BUG-3446. A create in a blank workspace's Conventions or Playbooks
 // collection can add a library trigger or scope to the collection's options.

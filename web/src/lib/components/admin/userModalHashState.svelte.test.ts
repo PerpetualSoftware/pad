@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, tick, unmount } from 'svelte';
 
 const adminFetchMock = vi.hoisted(() => vi.fn<(path: string) => Promise<any>>());
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminFetch: (path: string) => adminFetchMock(path)
 }));
 

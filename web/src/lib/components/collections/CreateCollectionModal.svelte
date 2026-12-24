@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { isRelationType } from '$lib/items/relationFieldTypes';
+	import { isRelationType } from '#lib/items/relationFieldTypes.ts';
 	import { tick } from 'svelte';
-	import { api } from '$lib/api/client';
-	import type { CollectionCreate, FieldDef, CollectionSettings, QuickAction } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import type { CollectionCreate, FieldDef, CollectionSettings, QuickAction } from '#lib/types/index.ts';
 	import { COLLECTION_TEMPLATES, type CollectionTemplate } from './collection-templates';
-	import EmojiPickerButton from '$lib/components/common/EmojiPickerButton.svelte';
+	import EmojiPickerButton from '#lib/components/common/EmojiPickerButton.svelte';
 	import FieldEditor, { type CollectionOption } from './FieldEditor.svelte';
 	import {
 		blankField,
@@ -19,10 +19,10 @@
 	} from './field-editor-types';
 	import DisplaySettingsEditor from './DisplaySettingsEditor.svelte';
 	import QuickActionsEditor, { type EditableQuickAction } from './QuickActionsEditor.svelte';
-	import { placeholderContext, type PreviewContext } from '$lib/utils/quick-action-preview';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
+	import { placeholderContext, type PreviewContext } from '#lib/utils/quick-action-preview.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import Modal from '#lib/components/common/Modal.svelte';
 
 	interface Props {
 		open: boolean;

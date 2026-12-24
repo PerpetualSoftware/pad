@@ -8,9 +8,9 @@ const h = vi.hoisted(() => ({
 	chatOn: true,
 	opened: [] as string[]
 }));
-vi.mock('$lib/stores/chatSurface.svelte', async (importOriginal) => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', async (importOriginal) => ({
 	// The You-group Chat link asks the real pure helper whether to close (TASK-5030).
-	closesFromList: (await importOriginal<typeof import('$lib/stores/chatSurface.svelte')>()).closesFromList,
+	closesFromList: (await importOriginal<typeof import('#lib/stores/chatSurface.svelte.ts')>()).closesFromList,
 	chatSurface: {
 		isOpen: false,
 		target: null,
@@ -23,7 +23,7 @@ vi.mock('$lib/stores/chatSurface.svelte', async (importOriginal) => ({
 	}
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		health: vi.fn(async () => ({ version: 'dev', commit: 'abcdef0' })),
 		collections: { list: vi.fn(async () => []), update: vi.fn() }
@@ -32,7 +32,7 @@ vi.mock('$lib/api/client', () => ({
 	planLimitMessage: () => ''
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() {
 			return h.ws.current;
@@ -41,17 +41,17 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 		membershipKnown: true
 	}
 }));
-vi.mock('$lib/stores/collections.svelte', async () => await import('./sidebarQuickAdd.fixture.svelte'));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', async () => await import('./sidebarQuickAdd.fixture.svelte'));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
 		}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({ chatStore: { unreadTotal: 4 } }));
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/chat.svelte.ts', () => ({ chatStore: { unreadTotal: 4 } }));
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	return {
 		...real,
 		authStore: new Proxy(real.authStore, {

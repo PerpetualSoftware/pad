@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 import { fieldFromDef, FIELD_TYPES, type EditableField } from './field-editor-types';
 
 /**
@@ -11,7 +11,7 @@ import { fieldFromDef, FIELD_TYPES, type EditableField } from './field-editor-ty
  */
 const updateMock = vi.hoisted(() => vi.fn());
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: {
 			update: (...a: unknown[]) => updateMock(...a),

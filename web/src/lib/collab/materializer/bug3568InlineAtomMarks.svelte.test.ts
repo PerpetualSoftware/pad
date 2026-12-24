@@ -21,7 +21,7 @@ import type { Editor as TiptapEditor } from '@tiptap/core';
 import { replayFrames } from './replay';
 import { withUpstreamAtBlank } from './atBlank';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -31,8 +31,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		api: {
 			server: { capabilities: () => new Promise(() => {}) },
@@ -42,7 +42,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-const { default: BodyEditor } = await import('$lib/components/editor/Editor.svelte');
+const { default: BodyEditor } = await import('#lib/components/editor/Editor.svelte');
 const { page } = await import('$app/state');
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));

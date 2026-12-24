@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { AudienceView } from '$lib/calendar/audience';
+	import type { AudienceView } from '#lib/calendar/audience.ts';
 	import AgendaRow from './AgendaRow.svelte';
-	import { entryKey, type AgendaAction } from '$lib/calendar/presentation';
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import type { AgendaEntry } from '$lib/types';
+	import { entryKey, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 
 	/** The line that ends a day's list: "N completed ›", folded until asked for. */
 	let { audience = 'mine', isAgent = false, completed, zone, now, compact = false, onaction, onopenitem }: {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineActivityCard from './TimelineActivityCard.svelte';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 // BUG-2674. A move can discard field values the destination schema has no home
 // for. The server has always computed that list (items.MigrateFields' Dropped)

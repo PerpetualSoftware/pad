@@ -10,7 +10,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import UserMenuResources from './UserMenuResources.svelte';
 import AuthFooter from '../auth/AuthFooter.svelte';
-import { COMMUNITY_URL, GITHUB_REPO_URL } from '$lib/brand/links';
+import { COMMUNITY_URL, GITHUB_REPO_URL } from '#lib/brand/links.ts';
 
 afterEach(() => cleanup());
 

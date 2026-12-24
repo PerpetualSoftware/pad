@@ -8,7 +8,7 @@
 // findFenceCloser and inlineCodeRanges there; the web renderer's own
 // markdown.ts::codeRanges is a deliberately simpler variant and is NOT used.
 
-import type { ChatMessage, ChatRef } from '$lib/types';
+import type { ChatMessage, ChatRef } from '#lib/types/index.ts';
 import { trimSpace } from './presence';
 
 // Same production as links.wikiLinkPattern / markdown.ts::WIKI_LINK_PATTERN_SOURCE.

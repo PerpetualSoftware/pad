@@ -58,11 +58,11 @@ describe('BUG-4994: kept draft base and notice wiring in ItemDetail', () => {
 	it('no bare keepRefusedRawDraft( call remains in ItemDetail.svelte', () => {
 		expect(src).not.toContain('keepRefusedRawDraft(');
 		expect(src).not.toMatch(/import \{[^}]*\bkeepRefusedRawDraft\b[^}]*\}/);
-		expect(src).toMatch(/import \{[^}]*\bkeepOneShotDraft\b[^}]*\} from '\$lib\/items\/refusedRawDraft';/);
+		expect(src).toMatch(/import \{[^}]*\bkeepOneShotDraft\b[^}]*\} from '#lib\/items\/refusedRawDraft\.ts';/);
 	});
 
 	it('RefusedRawDraftNotice binds restoreMayReplaceElsewhere imported from draftPatch', () => {
-		expect(src).toMatch(/import \{[^}]*\brestoreMayReplaceElsewhere\b[^}]*\} from '\$lib\/items\/draftPatch';/);
+		expect(src).toMatch(/import \{[^}]*\brestoreMayReplaceElsewhere\b[^}]*\} from '#lib\/items\/draftPatch\.ts';/);
 		expect(src).toContain('mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}');
 	});
 });

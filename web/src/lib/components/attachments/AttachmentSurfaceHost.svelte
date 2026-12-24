@@ -57,15 +57,15 @@
 	— the host must not preempt it.
 -->
 <script lang="ts">
-	import type { BodyInsertPort } from '$lib/attachments/bodyInsert';
+	import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
 	import { untrack } from 'svelte';
-	import Lightbox from '$lib/components/common/Lightbox.svelte';
+	import Lightbox from '#lib/components/common/Lightbox.svelte';
 	import {
 		isAttachmentSurfaceEventForHost,
 		registerAttachmentDeletionListener,
 		registerAttachmentSurfaceListener,
 		type AttachmentSurfaceOpenEvent,
-	} from '$lib/attachments/events';
+	} from '#lib/attachments/events.ts';
 
 	interface Props {
 		/** Parent item UUID. Null/undefined while the item is loading or mid-switch. */

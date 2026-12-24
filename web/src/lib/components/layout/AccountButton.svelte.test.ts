@@ -7,23 +7,23 @@ import { cs, parked, chatSurfaceMock } from './chatSurfaceMock.fixture.svelte';
 
 const h = vi.hoisted(() => ({ chatOn: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { health: vi.fn(async () => ({ version: '1.2.3', commit: 'abcdef0123' })), auth: { logout: vi.fn() } }
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { workspaces: [], current: null } }));
-vi.mock('$lib/stores/ui.svelte', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
-vi.mock('$lib/stores/chatSurface.svelte', async () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { workspaces: [], current: null } }));
+vi.mock('#lib/stores/ui.svelte.ts', () => ({ uiStore: { isMobile: true, closeSearch: vi.fn() } }));
+vi.mock('#lib/stores/chatSurface.svelte.ts', async () => ({
 	chatSurface: (await import('./chatSurfaceMock.fixture.svelte')).chatSurfaceMock
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', async (orig) => {
-	const real = await orig<typeof import('$lib/stores/auth.svelte')>();
+vi.mock('#lib/stores/auth.svelte.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/stores/auth.svelte.ts')>();
 	const fake = { authenticated: true, user: { name: 'Ada', email: 'ada@example.com', role: 'member' } };
 	return {
 		...real,
@@ -35,8 +35,8 @@ vi.mock('$lib/stores/auth.svelte', async (orig) => {
 
 import AccountButton from './AccountButton.svelte';
 import { phoneNav } from './phoneNav.svelte';
-import { chatStore } from '$lib/stores/chat.svelte';
-import { __resetCoveredPageForTests } from '$lib/stores/coveredPage.svelte';
+import { chatStore } from '#lib/stores/chat.svelte.ts';
+import { __resetCoveredPageForTests } from '#lib/stores/coveredPage.svelte.ts';
 
 // jsdom has no animations; end each one at once so a closed surface leaves the page.
 Element.prototype.animate ??= function () {

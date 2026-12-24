@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/svelte';
 import StateMark from './StateMark.svelte';
-import { OCCURRENCE_STATES, type OccurrenceState } from '$lib/calendar/presentation';
+import { OCCURRENCE_STATES, type OccurrenceState } from '#lib/calendar/presentation.ts';
 
 const states = Object.keys(OCCURRENCE_STATES) as OccurrenceState[];
 const mark = () => screen.getByRole('img');

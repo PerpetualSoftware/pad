@@ -14,10 +14,10 @@
 // `409 content_pending_flush` instead of replacing edits it cannot see. The
 // refusal becomes a plain choice for the user (pendingEditsDialog), never an
 // automatic overwrite.
-import { PadApiError } from '$lib/api/client';
-import type { Item } from '$lib/types';
-import { occTokenFor } from '$lib/items/occToken';
-import type { PendingEditsReason } from '$lib/stores/pendingEditsDialog.svelte';
+import { PadApiError } from '#lib/api/client.ts';
+import type { Item } from '#lib/types/index.ts';
+import { occTokenFor } from '#lib/items/occToken.ts';
+import type { PendingEditsReason } from '#lib/stores/pendingEditsDialog.svelte.ts';
 
 /**
  * The body half of an update: nothing when the body is unchanged since load,

@@ -7,10 +7,10 @@
   PLAN-1542 / TASK-1552.
 -->
 <script lang="ts">
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { untrack } from 'svelte';
-	import { adminFetch, type AdminUser } from '$lib/stores/admin.svelte';
-	import Chip from '$lib/components/common/Chip.svelte';
+	import { adminFetch, type AdminUser } from '#lib/stores/admin.svelte.ts';
+	import Chip from '#lib/components/common/Chip.svelte';
 
 	interface Props {
 		user: AdminUser;

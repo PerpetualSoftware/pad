@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import TimelineVersionCard from './TimelineVersionCard.svelte';
-import type { Version } from '$lib/types';
+import type { Version } from '#lib/types/index.ts';
 import { bumpEpoch, readEpoch, resetEpoch } from '../../../test/identityEpochMock.svelte';
 
 // TASK-2205 (audit C37): a restore that fails for any reason other than
@@ -12,8 +12,8 @@ import { bumpEpoch, readEpoch, resetEpoch } from '../../../test/identityEpochMoc
 
 const { restore } = vi.hoisted(() => ({ restore: vi.fn() }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		...actual,
 		api: {
@@ -26,7 +26,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 
 // A REACTIVE epoch (the family's double, BUG-3084): the account-switch leg is a
 // question about re-rendering, which a plain variable cannot answer.
-vi.mock('$lib/stores/auth.svelte', async () => {
+vi.mock('#lib/stores/auth.svelte.ts', async () => {
 	const m = await import('../../../test/identityEpochMock.svelte');
 	return {
 		authStore: {

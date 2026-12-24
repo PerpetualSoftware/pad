@@ -19,7 +19,7 @@ const apiMock = vi.hoisted(() => ({
 	deleteShareLink: vi.fn(),
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		grants: {
 			listCollectionGrants: (...a: unknown[]) => apiMock.listCollectionGrants(...a),
@@ -59,10 +59,10 @@ const auth = vi.hoisted(() => ({
 		return () => {};
 	},
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const toastShow = vi.hoisted(() => vi.fn());
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: (...a: unknown[]) => toastShow(...a), dismiss: () => {} },
 }));
 

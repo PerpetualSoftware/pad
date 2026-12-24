@@ -9,7 +9,7 @@ import { flushSync, mount, unmount, tick } from 'svelte';
  */
 const adminFetchMock = vi.hoisted(() => vi.fn<(path: string) => Promise<unknown>>());
 
-vi.mock('$lib/stores/admin.svelte', () => ({
+vi.mock('#lib/stores/admin.svelte.ts', () => ({
 	adminFetch: (path: string) => adminFetchMock(path)
 }));
 

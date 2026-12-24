@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
-import type { Collection } from '$lib/types';
+import type { Collection } from '#lib/types/index.ts';
 import EmptyState from './EmptyState.svelte';
 
 // BUG-3054: the empty-state copy is looked up by collection slug, which a user

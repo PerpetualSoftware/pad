@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import IconButton from '$lib/components/common/IconButton.svelte';
-	import { chatSurface } from '$lib/stores/chatSurface.svelte';
+	import IconButton from '#lib/components/common/IconButton.svelte';
+	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
 
 	// The one header row of every chat view (TASK-4515): back to the inbox, the title with
 	// what is under it (presence on a thread), and Close in the host. `title` is the page's

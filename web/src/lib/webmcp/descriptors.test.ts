@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { ToolSurfaceTool, ToolSurfaceResponse } from '$lib/api/client';
+import type { ToolSurfaceTool, ToolSurfaceResponse } from '#lib/api/client.ts';
 import {
 	buildDescriptor,
 	buildDescriptors,

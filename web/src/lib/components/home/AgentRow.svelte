@@ -11,17 +11,17 @@
 	// One write per lane at a time: while the store marks a lane pending (a
 	// write in flight, or landed and not yet shown by a reload) its handles,
 	// drops and row actions are off, so no write is planned on stale values.
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { AGENTS_SHOW_ALL_LIMIT, agentsOverview, laneKey, type LaneOverlay } from '$lib/stores/agentsOverview.svelte';
-	import { avatarColor } from '$lib/utils/avatar';
-	import Menu from '$lib/components/common/Menu.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { AGENTS_SHOW_ALL_LIMIT, agentsOverview, laneKey, type LaneOverlay } from '#lib/stores/agentsOverview.svelte.ts';
+	import { avatarColor } from '#lib/utils/avatar.ts';
+	import Menu from '#lib/components/common/Menu.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
 	import { LINE, age, boundLane, doNextOrder, fromTokens, itemHref, laneView, lineLabel, lineRequest, moveToken, parkedLabel, planLane, stepOrder, tokens, type LaneView } from './agentLane';
-	import type { AgentRole, MeAgent, RoleParkRequest, RoleQueueItem, RoleQueueResponse } from '$lib/types';
-	import { shouldOpenInPane } from '$lib/components/collections/itemCardClick';
+	import type { AgentRole, MeAgent, RoleParkRequest, RoleQueueItem, RoleQueueResponse } from '#lib/types/index.ts';
+	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
 	import { homePaneKey, type HomePaneTarget } from './homePane';
 
 	interface Props {

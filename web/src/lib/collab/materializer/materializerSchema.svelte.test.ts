@@ -13,7 +13,7 @@ import type { Editor as TiptapEditor } from '@tiptap/core';
 import { schemaSpecOf } from './schemaSpec';
 import { schemaSpec } from './entry';
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member' },
@@ -23,8 +23,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', async (importOriginal) => {
-	const real = await importOriginal<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (importOriginal) => {
+	const real = await importOriginal<typeof import('#lib/api/client.ts')>();
 	return {
 		api: {
 			server: { capabilities: () => new Promise(() => {}) },
@@ -34,7 +34,7 @@ vi.mock('$lib/api/client', async (importOriginal) => {
 	};
 });
 
-const { default: BodyEditor } = await import('$lib/components/editor/Editor.svelte');
+const { default: BodyEditor } = await import('#lib/components/editor/Editor.svelte');
 const { page } = await import('$app/state');
 
 // Registered by Editor.svelte only because a Y.Doc (and awareness) is

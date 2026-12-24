@@ -2,9 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { onIdentityChange: () => () => {} } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { onIdentityChange: () => () => {} } }));
 
-const { confirmDialog } = await import('$lib/stores/confirmDialog.svelte');
+const { confirmDialog } = await import('#lib/stores/confirmDialog.svelte.ts');
 const { default: ConfirmDialog } = await import('./ConfirmDialog.svelte');
 
 let app: Record<string, unknown> | null = null;

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import SegmentedControl from '$lib/components/common/SegmentedControl.svelte';
-	import type { AudienceCounts, AudienceView } from '$lib/calendar/audience';
+	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
+	import type { AudienceCounts, AudienceView } from '#lib/calendar/audience.ts';
 	let { value, counts, onchange }: {
 		value: AudienceView;
 		counts: AudienceCounts;

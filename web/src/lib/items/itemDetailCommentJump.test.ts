@@ -21,7 +21,7 @@ function jumpEffect(): string {
 
 describe('ItemDetail ?comment= jump', () => {
 	it('derives the target from the URL through commentTargetFromUrl, and not when embedded', () => {
-		expect(detail).toContain("import { commentTargetFromUrl } from '$lib/items/commentTarget'");
+		expect(detail).toContain("import { commentTargetFromUrl } from '#lib/items/commentTarget.ts'");
 		expect(detail).toMatch(/const commentTarget = \$derived\(embedded \? null : commentTargetFromUrl\(page\.url\)\)/);
 	});
 

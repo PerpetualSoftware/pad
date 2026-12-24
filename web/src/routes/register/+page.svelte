@@ -1,23 +1,23 @@
 <script lang="ts">
-	import PasswordRuleHint from '$lib/components/auth/PasswordRuleHint.svelte';
-	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '$lib/auth/passwordRule';
+	import PasswordRuleHint from '#lib/components/auth/PasswordRuleHint.svelte';
+	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '#lib/auth/passwordRule.ts';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
-	import { api } from '$lib/api/client';
-	import SetupRequiredNotice from '$lib/components/auth/SetupRequiredNotice.svelte';
-	import AuthHeader from '$lib/components/auth/AuthHeader.svelte';
-	import AuthFooter from '$lib/components/auth/AuthFooter.svelte';
-	import { claudeButtonVisible } from '$lib/auth/claudeSignIn';
-	import AuthOAuthButtons from '$lib/components/auth/AuthOAuthButtons.svelte';
-	import AuthIntentBanner from '$lib/components/auth/AuthIntentBanner.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { api } from '#lib/api/client.ts';
+	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
+	import AuthHeader from '#lib/components/auth/AuthHeader.svelte';
+	import AuthFooter from '#lib/components/auth/AuthFooter.svelte';
+	import { claudeButtonVisible } from '#lib/auth/claudeSignIn.ts';
+	import AuthOAuthButtons from '#lib/components/auth/AuthOAuthButtons.svelte';
+	import AuthIntentBanner from '#lib/components/auth/AuthIntentBanner.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import {
 		recordAuthMethod,
 		getLastAuthMethod,
 		type AuthMethod
-	} from '$lib/auth/lastMethod';
-	import { navigateToRedirectTarget, postSignupTarget, redirectQueryFragment, validateRedirect } from '$lib/auth/redirect';
-	import { autofocus } from '$lib/a11y/autofocus';
+	} from '#lib/auth/lastMethod.ts';
+	import { navigateToRedirectTarget, postSignupTarget, redirectQueryFragment, validateRedirect } from '#lib/auth/redirect.ts';
+	import { autofocus } from '#lib/a11y/autofocus.ts';
 
 	let name = $state('');
 	let username = $state('');

@@ -1,7 +1,7 @@
 <script lang="ts">
- import type { CalendarResponse } from '$lib/types';
- import { dayLabel, incompleteDay, type CalendarRow } from '$lib/calendar/monthGrid';
- import { viewport } from '$lib/stores/breakpoint.svelte';
+ import type { CalendarResponse } from '#lib/types/index.ts';
+ import { dayLabel, incompleteDay, type CalendarRow } from '#lib/calendar/monthGrid.ts';
+ import { viewport } from '#lib/stores/breakpoint.svelte.ts';
  import Modal from '../common/Modal.svelte';
  import BottomSheet from '../common/BottomSheet.svelte';
  import Button from '../common/Button.svelte';

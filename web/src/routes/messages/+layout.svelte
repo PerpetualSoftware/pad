@@ -2,11 +2,11 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import ChatOff from '$lib/components/chat/ChatOff.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { useViewportFit } from '$lib/chat/viewportOwner.svelte';
+	import ChatOff from '#lib/components/chat/ChatOff.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
 
 	let { children } = $props();
 	let ready = $state(false);

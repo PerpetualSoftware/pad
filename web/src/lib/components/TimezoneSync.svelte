@@ -4,11 +4,11 @@
 </script>
 
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { tutorialsStore } from '$lib/tutorials/tutorials.svelte';
-	import { browserZone, explicitTimezoneWrites, noteExplicitTimezoneWrite, sameZone } from '$lib/timezone';
-	import type { UIDismissalKey } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { tutorialsStore } from '#lib/tutorials/tutorials.svelte.ts';
+	import { browserZone, explicitTimezoneWrites, noteExplicitTimezoneWrite, sameZone } from '#lib/timezone.ts';
+	import type { UIDismissalKey } from '#lib/types/index.ts';
 
 	const browser = browserZone();
 	let error = $state('');

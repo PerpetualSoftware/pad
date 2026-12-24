@@ -3,8 +3,8 @@
 // write must not then move the cursor past the rows that were refused.
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api } from '$lib/api/client';
-import type { ItemIndexRow, Workspace, WorkspaceMembership } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { ItemIndexRow, Workspace, WorkspaceMembership } from '#lib/types/index.ts';
 import { authStore } from './auth.svelte';
 import { localIndex } from './localIndex.svelte';
 import { hydrate, persistDelta, persistRemovals, persistReplace, persistRetag, persistUpserts, wipe } from './localIndexPersistence';

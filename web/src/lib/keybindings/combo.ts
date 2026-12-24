@@ -1,4 +1,4 @@
-import { isMod } from '$lib/utils/keyboard';
+import { isMod } from '#lib/utils/keyboard.ts';
 
 export type ComboPlatform = 'mac' | 'other';
 

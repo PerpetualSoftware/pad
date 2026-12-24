@@ -7,7 +7,7 @@
 // collapses each run of consecutive rows from one batch into a single line
 // AFTER the server's filter. The count is what this viewer can see.
 
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 export type CollapsedActivity = Activity & {
 	/** Rows in this reorder batch the viewer can see; set on a collapsed line. */

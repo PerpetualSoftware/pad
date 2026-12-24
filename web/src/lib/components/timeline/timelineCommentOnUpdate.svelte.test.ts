@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/svelte';
 import TimelineCommentCard from './TimelineCommentCard.svelte';
 import TimelineEntryList from './TimelineEntryList.svelte';
-import type { Comment, TimelineEntry } from '$lib/types';
+import type { Comment, TimelineEntry } from '#lib/types/index.ts';
 
 /**
  * BUG-3437. "commented on update" used to show for any comment with an

@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({
 	holdVerify: null as null | { release: () => void }, refuseRetry: false,
 	holdUpdate: null as null | { release: () => void },
 }));
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	class PadApiError extends Error {
 		code: string;
 		constructor(error: { code: string; message: string }) { super(error.message); this.code = error.code; }
@@ -38,13 +38,13 @@ vi.mock('$lib/api/client', () => {
 		},
 	} };
 });
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: {
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: {
 	cloudMode: false, emailConfigured: true, user: { id: 'u1', name: 'Pat', email: 'pat@example.com' }, userId: 'u1',
 	get identityEpoch() { return state.epoch; },
 	identityFence() { const epoch = state.epoch; return () => state.epoch === epoch; },
 	onIdentityChange() { return () => {}; }, load: vi.fn(), ensureLoaded: vi.fn(),
 } }));
-const { api } = await import('$lib/api/client');
+const { api } = await import('#lib/api/client.ts');
 const { default: AccountSettings } = await import('./+page.svelte');
 beforeEach(() => {
 	vi.clearAllMocks();

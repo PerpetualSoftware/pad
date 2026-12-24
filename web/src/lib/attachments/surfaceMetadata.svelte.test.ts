@@ -14,7 +14,7 @@ import { flushSync } from 'svelte';
 // is load-bearing and therefore falsifiable.
 const metaFetch = vi.hoisted(() => vi.fn());
 const metaRevalidate = vi.hoisted(() => vi.fn());
-vi.mock('$lib/components/editor/attachment-metadata', () => ({
+vi.mock('#lib/components/editor/attachment-metadata.ts', () => ({
 	fetchAttachmentMetadata: (...a: unknown[]) => metaFetch(...a),
 	revalidateAttachmentMetadata: (...a: unknown[]) => metaRevalidate(...a),
 	invalidateAttachmentMetadata: vi.fn(),

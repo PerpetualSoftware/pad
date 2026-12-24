@@ -1,4 +1,4 @@
-import { sseService, type ItemEvent } from '$lib/services/sse.svelte';
+import { sseService, type ItemEvent } from '#lib/services/sse.svelte.ts';
 import { authStore } from './auth.svelte';
 import { titleStore } from './title.svelte';
 

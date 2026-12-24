@@ -17,7 +17,7 @@ vi.mock('$app/navigation', () => ({
 	invalidate: () => Promise.resolve(),
 	invalidateAll: () => Promise.resolve()
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -25,8 +25,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange() { return () => {}; }
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false
 }));
@@ -38,7 +38,7 @@ const state = vi.hoisted(() => ({
 	updates: 0
 }));
 const OLD = { id: 'p1', slug: 'plan', title: 'Plan', content: 'old body', collection_slug: 'playbooks', collection_prefix: 'PLAYB', item_number: 5, seq: 3, fields: '' };
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		items: {
@@ -78,7 +78,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 import PlaybookEditor from './+page.svelte';
 
 beforeEach(() => {

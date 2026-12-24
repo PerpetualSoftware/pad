@@ -1,6 +1,6 @@
 <script lang="ts">
  import { tick, type Snippet } from 'svelte';
- import { dayLabel, dayRuns, emptyRunLabel, monthDays, monthLabel, moveMonth, shiftDay } from '$lib/calendar/monthGrid';
+ import { dayLabel, dayRuns, emptyRunLabel, monthDays, monthLabel, moveMonth, shiftDay } from '#lib/calendar/monthGrid.ts';
  let {month, today, selected, mobile, cellLabel, summary, heading, count = () => '', empty = () => false, onopen, onchoose, loaded, cell}: {
   month:string; today:string; selected:string; mobile:boolean;
   cellLabel:(day:string)=>string; summary:(day:string)=>string;

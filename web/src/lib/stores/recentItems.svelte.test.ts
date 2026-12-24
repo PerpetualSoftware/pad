@@ -32,18 +32,18 @@ const auth = vi.hoisted(() => {
 	return store;
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const server = vi.hoisted(() => ({ list: vi.fn(), record: vi.fn(), clear: vi.fn() }));
 const client = vi.hoisted(() => ({ api: {} as { recentItems?: unknown } }));
-vi.mock('$lib/api/client', () => client);
+vi.mock('#lib/api/client.ts', () => client);
 
 type Mod = typeof import('./recentItems.svelte');
-type Writes = typeof import('$lib/api/workspaceWrites');
+type Writes = typeof import('#lib/api/workspaceWrites.ts');
 
 async function load(): Promise<{ mod: Mod; writes: Writes }> {
 	vi.resetModules();
-	const writes = await import('$lib/api/workspaceWrites');
+	const writes = await import('#lib/api/workspaceWrites.ts');
 	const mod = await import('./recentItems.svelte');
 	return { mod, writes };
 }

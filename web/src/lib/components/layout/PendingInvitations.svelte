@@ -10,13 +10,13 @@
 	// Renders NOTHING when the list is empty, like RecentlyDeletedWorkspaces
 	// beside it. A failed fetch keeps the last list (the badge's too).
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import { pendingInvitations } from '$lib/stores/pendingInvitations.svelte';
-	import type { MyInvitation } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
+	import type { MyInvitation } from '#lib/types/index.ts';
 
 	interface Props {
 		/** Re-fetched each time this turns true (the host surface opened). */

@@ -6,14 +6,14 @@
 	// — it takes the selected node, the (optionally still-loading) full Item, and
 	// emits open/close callbacks. Styling mirrors the page's .toolbar / .state-card
 	// (backdrop-blur, color-mix surfaces) so the focus layer reads as the same UI.
-	import { relativeTime } from '$lib/utils/markdown';
-	import type { Item } from '$lib/types';
-	import { collectionStore } from '$lib/stores/collections.svelte';
+	import { relativeTime } from '#lib/utils/markdown.ts';
+	import type { Item } from '#lib/types/index.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
 	import {
 		categoricalValueFor,
 		categoricalValueForSlug,
 		collectionsNotStaleFor,
-	} from '$lib/collections/categoricalFieldValue';
+	} from '#lib/collections/categoricalFieldValue.ts';
 
 	// The selected node's renderer-facing shape (a subset of the page's GraphNode3D).
 	// Kept structural so the page can pass its mapped node straight through.

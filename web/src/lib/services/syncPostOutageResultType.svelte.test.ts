@@ -35,7 +35,7 @@ let changesImpl: (ws: string, since: number) => Promise<unknown> = async () => (
 	collections_changed: false,
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		changes: {
 			since: (ws: string, since: number) => changesImpl(ws, since),
@@ -43,7 +43,7 @@ vi.mock('$lib/api/client', () => ({
 	},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onSyncRequired: () => {},
 		get connected() {

@@ -22,8 +22,8 @@
 	// Replaces the prior LegalFooter + SupportFooter pair — the brand spec
 	// describes a single footer pattern, not two separate strips.
 
-	import { CHANGELOG_URL, COMMUNITY_URL, DOCS_URL, GITHUB_REPO_URL } from '$lib/brand/links';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { CHANGELOG_URL, COMMUNITY_URL, DOCS_URL, GITHUB_REPO_URL } from '#lib/brand/links.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 
 	let { cloudMode = false }: { cloudMode?: boolean } = $props();
 

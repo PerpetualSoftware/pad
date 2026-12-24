@@ -1,4 +1,4 @@
-import type { SharePayload } from '$lib/types';
+import type { SharePayload } from '#lib/types/index.ts';
 
 /**
  * The most pages one shared-collection load follows (BUG-3792). At the

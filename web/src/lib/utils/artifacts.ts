@@ -3,8 +3,8 @@
 // download dance and the file-read-then-import flow so each page only wires
 // up its own buttons + toasts.
 
-import { api } from '$lib/api/client';
-import type { ImportArtifactResult } from '$lib/types';
+import { api } from '#lib/api/client.ts';
+import type { ImportArtifactResult } from '#lib/types/index.ts';
 
 /**
  * Trigger a client-side download of `text` as `filename` using a Blob +

@@ -4,7 +4,7 @@ import { render, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 const h = vi.hoisted(() => ({ unread: 0, version: 0, chatOn: true, opened: [] as string[] }));
-vi.mock('$lib/stores/chatSurface.svelte', () => ({
+vi.mock('#lib/stores/chatSurface.svelte.ts', () => ({
 	chatSurface: {
 		handleLinkClick: (e: MouseEvent, href: string) => {
 			if (e.ctrlKey) return;
@@ -13,7 +13,7 @@ vi.mock('$lib/stores/chatSurface.svelte', () => ({
 		}
 	}
 }));
-vi.mock('$lib/stores/chat.svelte', () => ({
+vi.mock('#lib/stores/chat.svelte.ts', () => ({
 	chatStore: {
 		get unreadTotal() {
 			return h.unread;
@@ -25,7 +25,7 @@ vi.mock('$lib/stores/chat.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/stores/chatSetting.svelte', () => ({
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({
 	chatSetting: {
 		get enabled() {
 			return h.chatOn;

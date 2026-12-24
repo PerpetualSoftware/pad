@@ -4,7 +4,7 @@
 	// so the props never change for an instance: a workspace change remounts it
 	// with a fresh scope, and the old one is disposed with it.
 	import { onDestroy, type Snippet } from 'svelte';
-	import { createItemWorkspaceScope, setWorkspaceScope } from '$lib/stores/workspaceScope.svelte';
+	import { createItemWorkspaceScope, setWorkspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 
 	let { owner, workspace, children }: { owner: string; workspace: string; children: Snippet } = $props();
 

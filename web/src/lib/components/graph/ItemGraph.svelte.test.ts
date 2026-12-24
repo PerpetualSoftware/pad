@@ -27,7 +27,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick, flushSync } from 'svelte';
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		graph: {
 			// A single focused node is enough to reach `loadState === 'ready'`,
@@ -51,7 +51,7 @@ vi.mock('$lib/api/client', () => ({
 		},
 	},
 }));
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
 		onItemEvent: () => () => {},
 		onSyncRequired: () => () => {},
@@ -59,7 +59,7 @@ vi.mock('$lib/services/sse.svelte', () => ({
 }));
 
 import ItemGraph from './ItemGraph.svelte';
-import { acquire, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
+import { acquire, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
 
 function baseProps(overrides: Record<string, unknown> = {}) {
 	return {

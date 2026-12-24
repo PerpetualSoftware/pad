@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { page } from '$app/state';
 import SettingsPage from './+page.svelte';
-import { workspaceStore } from '$lib/stores/workspace.svelte';
+import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 
 /**
  * BUG-2978 — the owner-only settings tab was lost whenever the workspace
@@ -29,7 +29,7 @@ import { workspaceStore } from '$lib/stores/workspace.svelte';
 const meCalls: Array<(value: unknown) => void> = [];
 const meRejects: Array<(reason: unknown) => void> = [];
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		workspaces: {
 			get: vi.fn(async () => ({ id: 'ws1', slug: 'ws', name: 'WS', context: {} })),
@@ -47,7 +47,7 @@ vi.mock('$lib/api/client', () => ({
 	PadApiError: class extends Error {},
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} },
 }));
 

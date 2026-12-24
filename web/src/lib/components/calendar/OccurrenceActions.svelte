@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
-	import { agendaUndoContext, hasUndoMenu, type AgendaUndo } from '$lib/calendar/undo';
-	import type { ToastAction } from '$lib/stores/toast.svelte';
-	import Button from '$lib/components/common/Button.svelte';
-	import MenuItem from '$lib/components/common/MenuItem.svelte';
-	import { ACKNOWLEDGE_HELP, canAcknowledge, canMove, canResolve, entryKey, todayIn, type AgendaAction } from '$lib/calendar/presentation';
-	import type { AgendaEntry } from '$lib/types';
+	import { agendaUndoContext, hasUndoMenu, type AgendaUndo } from '#lib/calendar/undo.ts';
+	import type { ToastAction } from '#lib/stores/toast.svelte.ts';
+	import Button from '#lib/components/common/Button.svelte';
+	import MenuItem from '#lib/components/common/MenuItem.svelte';
+	import { ACKNOWLEDGE_HELP, canAcknowledge, canMove, canResolve, entryKey, todayIn, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 	import RowMenu from './RowMenu.svelte';
 
 	let { entry, zone, pending = false, disabled = false, compact = false, extra, onaction }: {

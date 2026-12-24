@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { HomePaneTarget } from '$lib/components/home/homePane';
-	import type { AudienceView } from '$lib/calendar/audience';
-	import type { AgendaEntry } from '$lib/types';
-	import { dayLabel, entryCount } from '$lib/calendar/monthGrid';
-	import { daySummary, entryKey, type AgendaAction } from '$lib/calendar/presentation';
+	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import type { AudienceView } from '#lib/calendar/audience.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
+	import { dayLabel, entryCount } from '#lib/calendar/monthGrid.ts';
+	import { daySummary, entryKey, type AgendaAction } from '#lib/calendar/presentation.ts';
 	import { tick } from 'svelte';
 	import DialogShell from '../common/DialogShell.svelte';
 	import AgendaCompleted from './AgendaCompleted.svelte';

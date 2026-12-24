@@ -7,7 +7,7 @@
 import { fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { expect } from 'vitest';
-import { formatFieldLabel } from '$lib/utils/fieldColors';
+import { formatFieldLabel } from '#lib/utils/fieldColors.ts';
 
 /** The chip rendered as a status-picker trigger (and only then). */
 export const STATUS_CHIP = '[aria-haspopup][title="Change status"]';

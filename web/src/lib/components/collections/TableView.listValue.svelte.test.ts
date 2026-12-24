@@ -20,10 +20,10 @@
 // field a status write would corrupt.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
 let tableCanEditItem = true;
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	// BUG-3068 gave the table's status chip the same per-item permission
 	// gate the card has (`canEditItem`). A suite that renders a CLICKABLE chip has
 	// to say who is looking; with no membership the store answers false and the

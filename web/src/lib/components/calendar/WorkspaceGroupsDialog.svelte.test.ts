@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
-import type { Workspace, WorkspaceGroup } from '$lib/types';
+import type { Workspace, WorkspaceGroup } from '#lib/types/index.ts';
 
 const h = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() }));
-vi.mock('$lib/api/client', () => ({ api: { workspaceGroups: { create: h.create, update: h.update, remove: h.remove } } }));
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityFence: () => () => true, onIdentityChange: () => () => {} } }));
+vi.mock('#lib/api/client.ts', () => ({ api: { workspaceGroups: { create: h.create, update: h.update, remove: h.remove } } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityFence: () => () => true, onIdentityChange: () => () => {} } }));
 import WorkspaceGroupsDialog from './WorkspaceGroupsDialog.svelte';
-import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
+import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
 
 const workspaces = ['Harbor App', 'Marina Ops', 'Quiet Corner', 'Website', 'Fifth'].map((name, index) => ({ id: `ws-${index + 1}`, name, slug: name, owner_username: 'alice' })) as Workspace[];
 const named = (id: string, name: string, workspace_ids: string[]): WorkspaceGroup => ({ id, name, kind: 'named', workspace_ids });

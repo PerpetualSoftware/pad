@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
-vi.mock('$lib/stores/localIndex.svelte', () => ({
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		findByIdOrSlug: () => null,
 		getByCollection: () => [],
@@ -13,13 +13,13 @@ vi.mock('$lib/stores/localIndex.svelte', () => ({
 		pendingResyncFor: () => false
 	}
 }));
-vi.mock('$lib/stores/collections.svelte', () => ({ collectionStore: { collections: [{ slug: 'colors', name: 'Colors' }] } }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [{ slug: 'colors', name: 'Colors' }] } }));
 
 import LaneActionsMenu from './LaneActionsMenu.svelte';
 import FilterBar from './FilterBar.svelte';
-import { acquire, hasForeignEscapeOwner, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
-import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
-import { ESCAPE_PRIORITY, pushEscapeHandler, runTopEscape, _resetEscapeStackForTests } from '$lib/stores/escapeStack';
+import { acquire, hasForeignEscapeOwner, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
+import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
+import { ESCAPE_PRIORITY, pushEscapeHandler, runTopEscape, _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
 
 const collection = {
 	id: 'c1', slug: 'tasks', name: 'Tasks', settings: '{}',

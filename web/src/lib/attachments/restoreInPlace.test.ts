@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ restore: vi.fn(), announce: vi.fn(), toast: vi.fn() }));
-vi.mock('$lib/api/client', async (original) => {
-	const actual = await original<typeof import('$lib/api/client')>();
+vi.mock('#lib/api/client.ts', async (original) => {
+	const actual = await original<typeof import('#lib/api/client.ts')>();
 	return { ...actual, api: { attachments: { restore: mocks.restore } } };
 });
-vi.mock('$lib/attachments/events', () => ({ announceAttachmentRestored: mocks.announce }));
-vi.mock('$lib/stores/toast.svelte', () => ({ toastStore: { show: mocks.toast } }));
-import { PadApiError } from '$lib/api/client';
+vi.mock('#lib/attachments/events.ts', () => ({ announceAttachmentRestored: mocks.announce }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: mocks.toast } }));
+import { PadApiError } from '#lib/api/client.ts';
 import { restoreAttachmentInPlace } from './undo';
 
 describe('restoreAttachmentInPlace', () => {

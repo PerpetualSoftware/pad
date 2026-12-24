@@ -2,10 +2,10 @@
 	import { tick } from 'svelte';
 	import { on } from 'svelte/events';
 	import type { Snippet } from 'svelte';
-	import { escapeLayer } from '$lib/a11y/escapeLayer';
-	import { clickOutside } from '$lib/utils/clickOutside';
-	import { portal } from '$lib/utils/portalAction';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import { clickOutside } from '#lib/utils/clickOutside.ts';
+	import { portal } from '#lib/utils/portalAction.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import BottomSheet from './BottomSheet.svelte';
 
 

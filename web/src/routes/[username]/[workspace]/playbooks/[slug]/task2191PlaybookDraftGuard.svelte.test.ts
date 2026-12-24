@@ -26,7 +26,7 @@ vi.mock('$app/navigation', () => ({
 	invalidate: () => Promise.resolve(),
 	invalidateAll: () => Promise.resolve()
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get identityEpoch() { return 0; },
 		get userId() { return 'u1'; },
@@ -34,8 +34,8 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		onIdentityChange() { return () => {}; }
 	}
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({ workspaceStore: { canEditItem: () => true } }));
-vi.mock('$lib/stores/toast.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { canEditItem: () => true } }));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({
 	toastStore: { show: () => 'id', dismiss: () => {}, get toasts() { return []; } },
 	quietExternalToasts: () => false
 }));
@@ -52,7 +52,7 @@ const PLAYBOOK = {
 	fields: JSON.stringify({ status: 'active', trigger: 'manual', scope: 'all', invocation_slug: 'ship' })
 };
 const updates = vi.hoisted(() => [] as unknown[]);
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: {
 		items: {
@@ -144,7 +144,7 @@ describe('TASK-2191: the playbook editor keeps a draft', () => {
 	});
 
 	it('an edit typed while the save is in flight stays unsaved', async () => {
-		const api = (await import('$lib/api/client')).api as unknown as { items: { update: ReturnType<typeof vi.fn> } };
+		const api = (await import('#lib/api/client.ts')).api as unknown as { items: { update: ReturnType<typeof vi.fn> } };
 		let finish: (v: unknown) => void = () => {};
 		api.items.update.mockImplementationOnce(
 			(_ws: string, _slug: string, payload: Record<string, unknown>) =>

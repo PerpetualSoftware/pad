@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { copyResultToast } from './copyResultToast';
-import type { ItemCopyResult } from '$lib/types';
+import type { ItemCopyResult } from '#lib/types/index.ts';
 
 function result(over: { archived?: boolean; stale?: boolean; notUnique?: string[] } = {}): ItemCopyResult {
 	return {

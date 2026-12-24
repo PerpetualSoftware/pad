@@ -13,7 +13,7 @@ const share = vi.hoisted(() => ({
 	onPassword: (async () => ({})) as () => Promise<unknown>
 }));
 
-vi.mock('$lib/api/client', () => {
+vi.mock('#lib/api/client.ts', () => {
 	// Like the real class: `code` comes from the constructor's ApiError.
 	class PadApiError extends Error {
 		code: string;
@@ -38,7 +38,7 @@ vi.mock('$lib/api/client', () => {
 });
 
 import { page } from '$app/state';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 import SharePage from './+page.svelte';
 
 async function settle() {

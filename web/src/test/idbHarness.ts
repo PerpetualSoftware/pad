@@ -15,9 +15,9 @@
 
 import { openDB, type IDBPDatabase } from 'idb';
 import { vi } from 'vitest';
-import type { ItemIndexRow } from '$lib/types';
-import type { Tombstone } from '$lib/stores/itemRowMerge';
-import { IDB_FORMAT_VERSION } from '$lib/stores/localIndexPersistence';
+import type { ItemIndexRow } from '#lib/types/index.ts';
+import type { Tombstone } from '#lib/stores/itemRowMerge.ts';
+import { IDB_FORMAT_VERSION } from '#lib/stores/localIndexPersistence.ts';
 
 /**
  * Mirrors localIndexPersistence.dbName EXACTLY so the harness addresses the
@@ -40,10 +40,10 @@ export function harnessDbName(userId: string | null, ws: string): string {
  * full isolation. Returns the module's public surface.
  */
 export async function loadPersistence(): Promise<
-	typeof import('$lib/stores/localIndexPersistence')
+	typeof import('#lib/stores/localIndexPersistence.ts')
 > {
 	vi.resetModules();
-	return import('$lib/stores/localIndexPersistence');
+	return import('#lib/stores/localIndexPersistence.ts');
 }
 
 /**

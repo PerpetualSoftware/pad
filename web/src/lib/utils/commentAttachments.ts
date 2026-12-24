@@ -15,10 +15,10 @@
  * resolved into a posted comment) falls to GC after the grace period.
  */
 
-import { api, isPlanLimitError } from '$lib/api/client';
-import { showPlanLimitToast } from '$lib/billing/planLimitToast';
-import { authStore } from '$lib/stores/auth.svelte';
-import type { AttachmentUploadResult } from '$lib/types';
+import { api, isPlanLimitError } from '#lib/api/client.ts';
+import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
+import { authStore } from '#lib/stores/auth.svelte.ts';
+import type { AttachmentUploadResult } from '#lib/types/index.ts';
 
 /** Extract file payloads from a paste event (screenshots, copied files). */
 export function filesFromPaste(event: ClipboardEvent): File[] {

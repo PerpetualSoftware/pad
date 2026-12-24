@@ -13,10 +13,10 @@ identityGateSuite({
 	source: new URL('./+page.svelte', import.meta.url),
 	table: {
 		asyncFunctions: {
-			submitNewItem: { reviewed: '7e18149cf58f', why: `${PAGE_AND_ENTRY}; the finally clears newItemSaving only under the identity` },
+			submitNewItem: { reviewed: 'e38fcb124766', why: `${PAGE_AND_ENTRY}; the finally clears newItemSaving only under the identity` },
 			// TASK-2204: the failure toast sits after the identity
 			// check, beside the recovery reload it explains.
-			handleLaneDrop: { reviewed: '9cb867491e2a', why: `${PAGE_AND_ENTRY}, including before the recovery reload and its toast` },
+			handleLaneDrop: { reviewed: '910c9c8b7ce1', why: `${PAGE_AND_ENTRY}, including before the recovery reload and its toast` },
 			handleDndFinalize: {
 				// BUG-3259: the lane renumber is planned around
 				// view-only cards (planLaneOrder), and its no-room toast and the
@@ -26,7 +26,7 @@ identityGateSuite({
 				// TASK-2204: both recovery reloads now toast, after the same checks.
 				// TASK-3525: the plan is also handed the dragged card's id (a
 				// synchronous planner argument); no await or check moved.
-				reviewed: '5a72f123eba5',
+				reviewed: '9ca8777bf22e',
 				why: `${PAGE_AND_ENTRY}; the identity check sits BEFORE the role write, because that write carries currentUserId; a lost-identity exit writes no shared interaction state`,
 			},
 			loadData: {
@@ -35,11 +35,11 @@ identityGateSuite({
 				// both arms; no await or check moved.
 				// TASK-5299: the failure arm also records whether the error was a
 				// refusal, in a plain flag, after both checks; no await or check moved.
-				reviewed: 'fecf09e43a82',
+				reviewed: '28f3d2b3753d',
 				why: 'identityHeld(epochAtEntry) then loadGen on both arms before any commit; re-stamps identityEpochAtLoad and workspaceAtLoad only after the data they vouch for; the finally clears loading on loadGen alone, deliberately (#1378)',
 			},
-			saveRole: { reviewed: 'd5057790dac8', why: `${PAGE_AND_ENTRY}, per branch; the failure toast (TASK-2204) after the check` },
-			deleteRole: { reviewed: '3c79a726945d', why: `${PAGE_AND_ENTRY}; the failure toast (TASK-2204) after the check. TASK-3543: entry, board and role captured before the confirm dialog's await, and all re-checked after it` },
+			saveRole: { reviewed: 'bf185fff5dc0', why: `${PAGE_AND_ENTRY}, per branch; the failure toast (TASK-2204) after the check` },
+			deleteRole: { reviewed: '320b5e31d662', why: `${PAGE_AND_ENTRY}; the failure toast (TASK-2204) after the check. TASK-3543: entry, board and role captured before the confirm dialog's await, and all re-checked after it` },
 		},
 		nested: [],
 		markup: [],
@@ -53,13 +53,13 @@ identityGateSuite({
 			},
 		],
 		helpers: {
-			captureIdentity: '7f6903e09e84',
+			captureIdentity: '42da83decb43',
 			closeModal: 'e68053ba253f',
 			closeNewItem: 'e727373f20df',
-			failureToast: '646c9d6e6a5d', // TASK-2204: toasts only while the page shows the write's workspace; called after the identity checks
-			identityHeld: 'e4fd3989a707',
-			laneKey: '26c9b8e573fd',
-			pageIdentityHeld: '2ff7132567b7', // BUG-3701: also requires the board's workspace to be the route's
+			failureToast: 'b38bd5812b7f', // TASK-2204: toasts only while the page shows the write's workspace; called after the identity checks
+			identityHeld: '94361e20f138',
+			laneKey: 'cc9515dd30a7',
+			pageIdentityHeld: '244b13d868f4', // BUG-3701: also requires the board's workspace to be the route's
 		},
 		identifierCallbacks: [],
 	},

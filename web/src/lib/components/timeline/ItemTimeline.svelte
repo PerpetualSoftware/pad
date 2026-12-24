@@ -1,33 +1,33 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { api } from '$lib/api/client';
-	import { sseService } from '$lib/services/sse.svelte';
-	import { createThrottledRefresh } from '$lib/utils/throttledRefresh';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { confirmDialog } from '$lib/stores/confirmDialog.svelte';
-	import { workspaceScope } from '$lib/stores/workspaceScope.svelte';
-	import type { TimelineEntry, TimelineResponse, Item } from '$lib/types';
-	import { attachmentRefsIn } from '$lib/utils/commentAttachments';
+	import { api } from '#lib/api/client.ts';
+	import { sseService } from '#lib/services/sse.svelte.ts';
+	import { createThrottledRefresh } from '#lib/utils/throttledRefresh.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { confirmDialog } from '#lib/stores/confirmDialog.svelte.ts';
+	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
+	import type { TimelineEntry, TimelineResponse, Item } from '#lib/types/index.ts';
+	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
 	import {
 		fetchAttachmentMetadata,
 		revalidateAttachmentMetadata,
 		invalidateAttachmentMetadata
-	} from '$lib/components/editor/attachment-metadata';
-	import { attachmentDownloadUrl, type AttachmentMeta } from '$lib/markdown/attachments';
-	import { canOpenInViewer } from '$lib/attachments/display';
-	import { isEditorOwnedImage } from '$lib/attachments/editorOwnedImage';
+	} from '#lib/components/editor/attachment-metadata.ts';
+	import { attachmentDownloadUrl, type AttachmentMeta } from '#lib/markdown/attachments.ts';
+	import { canOpenInViewer } from '#lib/attachments/display.ts';
+	import { isEditorOwnedImage } from '#lib/attachments/editorOwnedImage.ts';
 	// One declaration of the surface set's image shape, on the channel (TASK-2431).
 	import {
 		notifyAttachmentSurfaceOpen,
 		registerAttachmentDeletionListener,
 		registerAttachmentRestoredListener,
 		type LightboxImage
-	} from '$lib/attachments/events';
-	import { viewIdentity, createPaintFence } from '$lib/attachments/viewFence';
+	} from '#lib/attachments/events.ts';
+	import { viewIdentity, createPaintFence } from '#lib/attachments/viewFence.ts';
 	import TimelineEntryList from './TimelineEntryList.svelte';
 	import type { TimelineFeed } from './feed';
-	import CommentEditor from '$lib/components/CommentEditor.svelte';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
+	import CommentEditor from '#lib/components/CommentEditor.svelte';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 
 	interface Props {
 		wsSlug: string;

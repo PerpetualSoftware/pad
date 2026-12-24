@@ -15,7 +15,7 @@
 // from `localIndex.svelte.ts` — RAM behaviour must be bit-identical after the
 // move, pinned by the existing localIndex tests.
 
-import type { ItemIndexRow } from '$lib/types';
+import type { ItemIndexRow } from '#lib/types/index.ts';
 
 /**
  * A hard-delete tombstone: the id that was removed and the `seq` (cursor) the

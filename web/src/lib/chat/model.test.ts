@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ChatWindow, mergeBySeq, unreadDividerIndex } from './model';
-import type { ChatMessage } from '$lib/types';
+import type { ChatMessage } from '#lib/types/index.ts';
 
 function msg(seq: number, over: Partial<ChatMessage> = {}): ChatMessage {
 	return {

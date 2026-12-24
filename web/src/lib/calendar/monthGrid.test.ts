@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { monthWindow, monthDays, calendarRows, timeLabel, moveMonth, isSafeFieldKey, safeZone } from './monthGrid';
-import type { CalendarResponse, Collection, Item } from '$lib/types';
+import type { CalendarResponse, Collection, Item } from '#lib/types/index.ts';
 const collection = { schema: JSON.stringify({ fields: [{ key: 'due', type: 'date', label: 'Due' }, { key: 'status', type: 'select', terminal_options: ['finished'] }] }), settings: '{}' } as Collection;
 const item = { id: '1', slug: 'plan', title: 'Plan', fields: '{"due":"2026-03-08","status":"finished"}' } as Item;
 const response = (day: string): CalendarResponse => ({ from: '', to: '', tz: 'America/New_York', items: [{ item, day }], entries: [] });

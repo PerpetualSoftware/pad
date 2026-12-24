@@ -5,20 +5,20 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 // returns. The retry also brings back the collection list and the saved layout
 // when those failed, and leaves them alone when they did not.
 vi.mock('$app/state', async () => ({ page: (await import('../../../../test/mocks/reactivePage.svelte')).page }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: { list: vi.fn() },
 		report: { get: vi.fn(), getLayout: vi.fn(), saveLayout: vi.fn() },
 	},
 }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: null, currentMembership: null, setCurrent: vi.fn(async () => {}) },
 }));
 
 import { page } from '$app/state';
-import { api } from '$lib/api/client';
-import type { Collection, ReportData, ReportLayout } from '$lib/types';
-import { signalRecovered, __resetConnectivityForTests } from '$lib/services/connectivity.svelte';
+import { api } from '#lib/api/client.ts';
+import type { Collection, ReportData, ReportLayout } from '#lib/types/index.ts';
+import { signalRecovered, __resetConnectivityForTests } from '#lib/services/connectivity.svelte.ts';
 import InsightsPage from './+page.svelte';
 
 const report = vi.mocked(api.report.get);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { on } from 'svelte/events';
-	import { isSnoozed, deadlineTone, isOpenState, dayCounts, longDay, roleDay } from '$lib/calendar/presentation';
-	import type { AgendaEntry } from '$lib/types';
+	import { isSnoozed, deadlineTone, isOpenState, dayCounts, longDay, roleDay } from '#lib/calendar/presentation.ts';
+	import type { AgendaEntry } from '#lib/types/index.ts';
 
 	interface Props {
 		/** The days shown, in order. */

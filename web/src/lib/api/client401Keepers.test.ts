@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { api } from './client';
-import { registerSessionExpiryKeeper } from '$lib/stores/sessionExpiryKeep';
+import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
 
 // BUG-3571 part 2: a session-expiry 401 runs the open items' keepers BEFORE
 // it navigates, since the redirect does not move the identity epoch and the

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const m = vi.hoisted(() => ({ epoch: 0, upload: vi.fn(), shown: vi.fn() }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		identityFence: () => {
 			const at = m.epoch;
@@ -11,14 +11,14 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 		},
 	},
 }));
-vi.mock('$lib/billing/planLimitToast', () => ({ showPlanLimitToast: m.shown }));
-vi.mock('$lib/api/client', async (orig) => {
-	const real = await orig<typeof import('$lib/api/client')>();
+vi.mock('#lib/billing/planLimitToast.ts', () => ({ showPlanLimitToast: m.shown }));
+vi.mock('#lib/api/client.ts', async (orig) => {
+	const real = await orig<typeof import('#lib/api/client.ts')>();
 	return { ...real, api: { attachments: { upload: m.upload } } };
 });
 
 import { uploadIntoTextarea } from './commentAttachments';
-import { PadApiError } from '$lib/api/client';
+import { PadApiError } from '#lib/api/client.ts';
 
 function run(): { onError: ReturnType<typeof vi.fn>; settled: Promise<void> } {
 	let value = '';

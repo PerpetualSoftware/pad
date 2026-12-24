@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { homeOverview } from '$lib/stores/homeOverview.svelte';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
-	import { padApp } from '$lib/stores/padApp.svelte';
+	import { padApp } from '#lib/stores/padApp.svelte.ts';
 </script>
 {#if uiStore.isMobile}
 	<header class="you-topbar" class:pinned={padApp.available} inert={coveredPage.active}>

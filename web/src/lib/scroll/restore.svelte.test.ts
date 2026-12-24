@@ -6,7 +6,7 @@ import {
 	acquire,
 	__resetViewerBackdropForTests,
 	VIEWER_ROOT_CLASS,
-} from '$lib/a11y/viewerBackdrop';
+} from '#lib/a11y/viewerBackdrop.ts';
 import { isModalViewerScrollInput, type ScrollRestoration } from './restore.svelte';
 
 // TASK-2457 — a page scroll-restoration must not be aborted by input the user

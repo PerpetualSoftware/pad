@@ -6,26 +6,26 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: { workspaces: { tabs: { list: vi.fn() }, listDeleted: vi.fn(async () => []) }, collections: {}, sessions: { list: vi.fn(async () => []) } }
 }));
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({ pendingInvitations: { count: 0, invitations: [], refresh: vi.fn(async () => {}) } }));
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({ pendingInvitations: { count: 0, invitations: [], refresh: vi.fn(async () => {}) } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { workspaces: [], current: null, loadAll: vi.fn(async () => {}), canEditCollection: () => true }
 }));
 
 import EmojiPickerButton from './EmojiPickerButton.svelte';
 import Menu from './Menu.svelte';
 import QuickActionsMenu from './QuickActionsMenu.svelte';
-import ReactionPicker from '$lib/components/timeline/ReactionPicker.svelte';
-import FieldEditor from '$lib/components/fields/FieldEditor.svelte';
-import WorkspaceSwitcher from '$lib/components/layout/WorkspaceSwitcher.svelte';
-import { BlockDragHandle } from '$lib/components/editor/block-drag-handle';
-import { hasForeignEscapeOwner, __resetViewerBackdropForTests } from '$lib/a11y/viewerBackdrop';
-import { isTextEntryTarget } from '$lib/a11y/textEntryTarget';
-import { ESCAPE_PRIORITY, pushEscapeHandler, runTopEscape, topEscapePriority, _resetEscapeStackForTests } from '$lib/stores/escapeStack';
-import type { Collection } from '$lib/types';
+import ReactionPicker from '#lib/components/timeline/ReactionPicker.svelte';
+import FieldEditor from '#lib/components/fields/FieldEditor.svelte';
+import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
+import { BlockDragHandle } from '#lib/components/editor/block-drag-handle.ts';
+import { hasForeignEscapeOwner, __resetViewerBackdropForTests } from '#lib/a11y/viewerBackdrop.ts';
+import { isTextEntryTarget } from '#lib/a11y/textEntryTarget.ts';
+import { ESCAPE_PRIORITY, pushEscapeHandler, runTopEscape, topEscapePriority, _resetEscapeStackForTests } from '#lib/stores/escapeStack.ts';
+import type { Collection } from '#lib/types/index.ts';
 
 // jsdom has no layout to scroll.
 Element.prototype.scrollIntoView ??= () => {};

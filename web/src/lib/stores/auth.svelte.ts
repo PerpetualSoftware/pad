@@ -1,4 +1,4 @@
-import { api, type AuthSession } from '$lib/api/client';
+import { api, type AuthSession } from '#lib/api/client.ts';
 import { setPersistenceAdmin } from './workspacePersistence';
 
 let session = $state<AuthSession | null>(null);

@@ -27,8 +27,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { backdropDismiss } from '$lib/utils/backdropDismiss';
-	import { createFocusReturn } from '$lib/a11y/focusReturn';
+	import { backdropDismiss } from '#lib/utils/backdropDismiss.ts';
+	import { createFocusReturn } from '#lib/a11y/focusReturn.ts';
 
 	interface Props {
 		/** Whether the modal is shown. Single source of truth — drive it from parent state. */

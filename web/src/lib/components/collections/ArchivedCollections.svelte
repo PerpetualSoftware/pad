@@ -2,10 +2,10 @@
 	// TASK-2189: the workspace's archived collections, each restorable with its
 	// items (an archive never deleted them). Owner-only, like the archive; the
 	// caller renders it only for owners and the server enforces it.
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
-	import type { ArchivedCollection } from '$lib/types';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
+	import type { ArchivedCollection } from '#lib/types/index.ts';
 
 	interface Props {
 		wsSlug: string;

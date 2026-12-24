@@ -18,6 +18,6 @@ const src = readFileSync(
 describe('workspace layout records the last workspace (TASK-4044)', () => {
 	it('notes the owner and slug in the route-noting effect', () => {
 		expect(src).toContain('untrack(() => lastWorkspace.note(username, wsSlug));');
-		expect(src).toContain("import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';");
+		expect(src).toContain("import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';");
 	});
 });

@@ -15,7 +15,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
  * path did not happen to be looking at.
  */
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { items: { index: vi.fn(), changes: vi.fn() } },
 	PadApiError: class extends Error {},
 }));

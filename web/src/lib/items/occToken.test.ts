@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { occTokenFor } from './occToken';
-import type { Item } from '$lib/types';
+import type { Item } from '#lib/types/index.ts';
 
 // BUG-3037 — which token a client sends, and why the weak arm exists.
 const row = (over: Partial<Item>): Pick<Item, 'seq' | 'updated_at'> => ({

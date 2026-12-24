@@ -18,9 +18,9 @@
  * it is testable without mocking a store, and so a caller that already holds a
  * collection can skip the lookup entirely.
  */
-import type { Collection, FieldDef, Item } from '$lib/types';
-import { parseSchema } from '$lib/types';
-import { categoricalChipValue } from '$lib/components/share/shareView';
+import type { Collection, FieldDef, Item } from '#lib/types/index.ts';
+import { parseSchema } from '#lib/types/index.ts';
+import { categoricalChipValue } from '#lib/components/share/shareView.ts';
 
 /**
  * The declared field, or undefined when the collection or field is unknown.

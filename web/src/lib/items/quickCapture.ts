@@ -4,7 +4,7 @@
 // action (and the link kept in the notification tray) for when they do want
 // to go there.
 import { goto } from '$app/navigation';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 
 interface Captured {
 	title: string;

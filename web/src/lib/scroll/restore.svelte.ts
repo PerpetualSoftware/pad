@@ -46,10 +46,10 @@
 //      persistKey change, and clears `pending`/`restoredKey` on each
 //      key transition so a return-to-previously-restored-URL works.
 
-import { canPersistScroll } from '$lib/stores/workspacePersistence';
+import { canPersistScroll } from '#lib/stores/workspacePersistence.ts';
 import type { Snapshot } from '@sveltejs/kit';
 import { onDestroy } from 'svelte';
-import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '$lib/a11y/viewerBackdrop';
+import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '#lib/a11y/viewerBackdrop.ts';
 
 /**
  * True when an input event must NOT be treated as the user scrolling the page,
@@ -193,7 +193,7 @@ export interface ScrollRestoration {
  *
  * ```svelte
  * <script lang="ts">
- *   import { createScrollRestoration } from '$lib/scroll/restore.svelte';
+ *   import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
  *
  *   let loading = $state(true);
  *   let item = $state<Item | null>(null);

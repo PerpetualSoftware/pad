@@ -21,8 +21,8 @@
 // post-consent execution layer, not the gate. (A real Chrome-149 consent check
 // can't run in CI — see the PR body's manual-verification note.)
 
-import type { api as ApiClient } from '$lib/api/client';
-import type { ItemCreate, ItemUpdate } from '$lib/types';
+import type { api as ApiClient } from '#lib/api/client.ts';
+import type { ItemCreate, ItemUpdate } from '#lib/types/index.ts';
 
 type Api = typeof ApiClient;
 

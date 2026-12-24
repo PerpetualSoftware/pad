@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/svelte';
-import type { AppInstallList, AppInstallPreview, AppInstallStateResult } from '$lib/types';
+import type { AppInstallList, AppInstallPreview, AppInstallStateResult } from '#lib/types/index.ts';
 
 // SPEC-6 U9a (TASK-3413): Settings → Apps. The list, the apps-off state, the
 // install review and handoff, and the lifecycle doors with their copy.
@@ -26,7 +26,7 @@ const upgradePreviewMock = vi.fn();
 const upgradeConfirmMock = vi.fn();
 const itemUpdateMock = vi.fn();
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: FakeApiError,
 	api: {
 		apps: {
@@ -46,7 +46,7 @@ vi.mock('$lib/api/client', () => ({
 
 vi.mock('$app/state', () => ({ page: { params: { username: 'dave', workspace: 'ws-a' } } }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: { identityEpoch: 1 } }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { identityEpoch: 1 } }));
 
 const { default: AppsTab } = await import('./AppsTab.svelte');
 

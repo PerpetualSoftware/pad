@@ -9,7 +9,7 @@
 	//
 	// The pane NAVIGATION controller (depth/ownership state machine, the fenced
 	// `history.go` traversals, the three-way close) lives separately in
-	// `$lib/collections/paneHostController`; the host owns it and hands the pane
+	// `#lib/collections/paneHostController.ts`; the host owns it and hands the pane
 	// callbacks (`onClose`/`onGone`/`onNavigateAway`/`onOpenTarget`/`onBack`) in
 	// as props. The `paneMint` provider-mint settle stays in the host too (its
 	// always-mounted lifecycle is load-bearing for TASK-2166's popstate-burst
@@ -26,13 +26,13 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { snapshot } from '$app/navigation';
 	import type { Component } from 'svelte';
-	import { loadItemDetailComponent } from '$lib/components/items/itemDetailLoader';
-	import { viewport } from '$lib/stores/breakpoint.svelte';
-	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
-	import { paneFocusables, nextTrapTarget, inExemptSurface } from '$lib/collections/paneFocus';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { pushEscapeHandler, ESCAPE_PRIORITY } from '$lib/stores/escapeStack';
-	import type { PaneTarget } from '$lib/types';
+	import { loadItemDetailComponent } from '#lib/components/items/itemDetailLoader.ts';
+	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
+	import { paneFocusables, nextTrapTarget, inExemptSurface } from '#lib/collections/paneFocus.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { pushEscapeHandler, ESCAPE_PRIORITY } from '#lib/stores/escapeStack.ts';
+	import type { PaneTarget } from '#lib/types/index.ts';
 
 	interface Props {
 		/** The immediate `?item=` URL truth — used for focus/observer guards. Always

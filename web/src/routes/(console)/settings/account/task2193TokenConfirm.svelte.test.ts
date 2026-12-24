@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
 	holdDelete: null as null | { release: () => void }
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	isPlanLimitError: () => false,
 	api: {
@@ -41,13 +41,13 @@ vi.mock('$lib/api/client', () => ({
 		}
 	}
 }));
-vi.mock('$lib/utils/clipboard', () => ({
+vi.mock('#lib/utils/clipboard.ts', () => ({
 	copyToClipboard: vi.fn(async (text: string) => {
 		state.copied.push(text);
 		return true;
 	})
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		get cloudMode() { return false; },
 		get emailConfigured() { return true; },

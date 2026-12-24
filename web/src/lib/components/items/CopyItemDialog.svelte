@@ -44,17 +44,17 @@ their own recovery paths; swallowing those into outcome-unknown would send the
 user hunting for an item that provably does not exist.
 -->
 <script lang="ts">
-	import { newOpKey } from '$lib/opKey';
-	import { COPY_PREFLIGHT_DEBOUNCE_MS } from '$lib/items/copyPreflightTiming';
+	import { newOpKey } from '#lib/opKey.ts';
+	import { COPY_PREFLIGHT_DEBOUNCE_MS } from '#lib/items/copyPreflightTiming.ts';
 	import { tick, untrack } from 'svelte';
-	import Modal from '$lib/components/common/Modal.svelte';
-	import FieldEditor from '$lib/components/fields/FieldEditor.svelte';
-	import { api, PadApiError } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { copyDropReasonMessage } from '$lib/items/copyDropReasons';
-	import { isCollectable, uncollectableReason } from '$lib/items/copyNeedsValue';
-	import { canEditCollection } from '$lib/utils/permissions';
-	import { parseSchema } from '$lib/types';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import FieldEditor from '#lib/components/fields/FieldEditor.svelte';
+	import { api, PadApiError } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { copyDropReasonMessage } from '#lib/items/copyDropReasons.ts';
+	import { isCollectable, uncollectableReason } from '#lib/items/copyNeedsValue.ts';
+	import { canEditCollection } from '#lib/utils/permissions.ts';
+	import { parseSchema } from '#lib/types/index.ts';
 	import type {
 		Collection,
 		FieldDef,
@@ -65,7 +65,7 @@ user hunting for an item that provably does not exist.
 		ItemCopyResult,
 		Workspace,
 		WorkspaceMembership
-	} from '$lib/types';
+	} from '#lib/types/index.ts';
 
 	interface Props {
 		open: boolean;
@@ -153,7 +153,7 @@ user hunting for an item that provably does not exist.
 	 * unavailable target or an empty key, both of which the CLI refuses for the
 	 * same reason the dialog does.
 	 */
-	// COLLECTABLE_TYPES and isCollectable now live in `$lib/items/copyNeedsValue`
+	// COLLECTABLE_TYPES and isCollectable now live in `#lib/items/copyNeedsValue.ts`
 	// so they can be tested (TASK-2869, following IDEA-2894): the mutant that
 	// made `relation` unconditionally collectable survived every suite in the
 	// repo while this logic was inline here.
@@ -1065,7 +1065,7 @@ user hunting for an item that provably does not exist.
 		return String(v);
 	}
 
-	// Extracted to `$lib/items/copyDropReasons` (IDEA-2894) so the mapping
+	// Extracted to `#lib/items/copyDropReasons.ts` (IDEA-2894) so the mapping
 	// can be tested: defects were found in it twice and neither fix
 	// was pinned by anything, because it lived here unexported with no test
 	// file for this component.

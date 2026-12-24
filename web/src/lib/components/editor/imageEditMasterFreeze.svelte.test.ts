@@ -8,7 +8,7 @@
 // the setup editorCapabilitiesDelivery uses (capabilities resolved, MIME probe
 // stubbed), so the button clicked is the one a user clicks.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { toastStore } from '$lib/stores/toast.svelte';
+import { toastStore } from '#lib/stores/toast.svelte.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 
@@ -16,7 +16,7 @@ const PNG = '11111111-1111-4111-8111-111111111111';
 const ROTATED = '55555555-5555-4555-8555-555555555555';
 
 let releaseTransform: ((v: unknown) => void) | null = null;
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		server: {
 			capabilities: async () => ({ image: { image_formats: ['png'], can_transcode: true, max_pixels: 1e8 } }),

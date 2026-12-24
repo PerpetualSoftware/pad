@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { createRawSnippet, tick, flushSync } from 'svelte';
-import { kb } from '$lib/chat/uiKeyboard.fixture.svelte';
+import { kb } from '#lib/chat/uiKeyboard.fixture.svelte.ts';
 
 const vp = vi.hoisted(() => ({ mobile: true, route: '/messages/[n]' }));
 vi.mock('$app/state', () => ({
@@ -15,28 +15,28 @@ vi.mock('$app/state', () => ({
 	}
 }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
-vi.mock('$lib/stores/breakpoint.svelte', () => ({
+vi.mock('#lib/stores/breakpoint.svelte.ts', () => ({
 	viewport: {
 		get isMobile() {
 			return vp.mobile;
 		}
 	}
 }));
-vi.mock('$lib/stores/ui.svelte', () => ({
+vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	uiStore: {
 		get keyboardVisible() {
 			return kb.visible;
 		}
 	}
 }));
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		load: async () => ({ authenticated: true }),
 		onIdentityChange: () => () => {},
 		authenticated: true
 	}
 }));
-vi.mock('$lib/stores/chatSetting.svelte', () => ({ chatSetting: { enabled: true } }));
+vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: true } }));
 
 import Layout from './+layout.svelte';
 

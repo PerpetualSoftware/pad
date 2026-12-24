@@ -7,10 +7,10 @@
 	// panel, records that a refresh is owed and the release runs it. Both
 	// trackers are plain lets.
 	import { onDestroy, onMount } from 'svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { agentsOverview } from '$lib/stores/agentsOverview.svelte';
-	import { homeOverview } from '$lib/stores/homeOverview.svelte';
-	import { homeLive } from '$lib/services/homeLive';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { agentsOverview } from '#lib/stores/agentsOverview.svelte.ts';
+	import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+	import { homeLive } from '#lib/services/homeLive.ts';
 	import AgentRow from './AgentRow.svelte';
 	import type { HomePaneTarget } from './homePane';
 

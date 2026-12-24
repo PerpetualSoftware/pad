@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup, screen } from '@testing-library/svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 import LaneActionsMenu from './LaneActionsMenu.svelte';
 
 /**
@@ -30,7 +30,7 @@ import LaneActionsMenu from './LaneActionsMenu.svelte';
  * withholding everything.
  */
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEdit: true, currentWorkspace: { slug: 'ws' } },
 }));
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LegalNotice } from '$lib/types';
+import type { LegalNotice } from '#lib/types/index.ts';
 
 const auth = vi.hoisted(() => {
 	const listeners = new Set<(prev: string) => void>();
@@ -29,7 +29,7 @@ const auth = vi.hoisted(() => {
 	return store;
 });
 
-vi.mock('$lib/stores/auth.svelte', () => ({ authStore: auth }));
+vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
 const vis = vi.hoisted(() => {
 	const listeners = new Set<() => void>();
@@ -48,7 +48,7 @@ const vis = vi.hoisted(() => {
 	};
 });
 
-vi.mock('$lib/services/visibility.svelte', () => ({ visibility: vis }));
+vi.mock('#lib/services/visibility.svelte.ts', () => ({ visibility: vis }));
 
 const server = vi.hoisted(() => ({
 	get: vi.fn(),
@@ -58,7 +58,7 @@ const client = vi.hoisted(() => ({
 	api: { legalNotice: server } as { legalNotice: typeof server },
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: client.api,
 	PadApiError: class PadApiError extends Error {
 		code: string;
@@ -406,7 +406,7 @@ describe('legalNoticeStore', () => {
 
 	it('dismiss on 409 notice_superseded clears and refetches immediately', async () => {
 		const mod = await loadMod();
-		const { PadApiError } = await import('$lib/api/client');
+		const { PadApiError } = await import('#lib/api/client.ts');
 		const s = mod.createLegalNoticeStore();
 		const v1 = makeNotice('v1');
 		const v2 = makeNotice('v2');

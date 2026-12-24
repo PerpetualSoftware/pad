@@ -38,7 +38,7 @@ vi.mock('$app/navigation', () => ({
 	afterNavigate: (fn: (nav: { shallow: boolean }) => void) => mocks.afterNavigate.push(fn),
 }));
 
-vi.mock('$lib/stores/pendingInvitations.svelte', () => ({
+vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({
 	// The "+" surface's invitation list renders this store's list too, so the
 	// double carries the whole surface the component reads.
 	pendingInvitations: {
@@ -55,12 +55,12 @@ vi.mock('$lib/stores/pendingInvitations.svelte', () => ({
 	},
 }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	PadApiError: class extends Error {},
 	api: { workspaces: { tabs: mocks.tabs, listDeleted: vi.fn(async () => []) } },
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: {
 		get current() {
 			return mocks.current;
@@ -71,8 +71,8 @@ vi.mock('$lib/stores/workspace.svelte', () => ({
 
 import { page } from '$app/state';
 import TopBar from './TopBar.svelte';
-import { tabsStore } from '$lib/stores/tabs.svelte';
-import { uiStore } from '$lib/stores/ui.svelte';
+import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+import { uiStore } from '#lib/stores/ui.svelte.ts';
 
 // Each answer is numbered after the last, as a server processing the
 // requests in the order the test answers them would (BUG-3285).

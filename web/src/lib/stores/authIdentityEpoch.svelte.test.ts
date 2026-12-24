@@ -11,7 +11,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const session = vi.hoisted(() => ({ value: null as unknown }));
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: { auth: { session: vi.fn(async () => session.value) } },
 }));
 

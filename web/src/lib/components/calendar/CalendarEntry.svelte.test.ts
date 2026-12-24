@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import CalendarEntry from './CalendarEntry.svelte';
-import type { CalendarRow } from '$lib/calendar/monthGrid';
+import type { CalendarRow } from '#lib/calendar/monthGrid.ts';
 const base: CalendarRow = { key: 'k', day: '2026-03-10', ref: 'TASK-1', target: 'TASK-1', title: 'Thing', allDay: true };
 const show = (row: Partial<CalendarRow>) => render(CalendarEntry, { row: { ...base, ...row }, zone: 'UTC', basePath: '/w', onopen: vi.fn() });
 const chipColor = (text: string) => (screen.getByText(text) as HTMLElement).style.getPropertyValue('--chip-c');
@@ -50,7 +50,7 @@ it.each([undefined,'forecast'] as const)('renders forecast on occurrence or mark
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { OCCURRENCE_STATES } from '$lib/calendar/presentation';
+import { OCCURRENCE_STATES } from '#lib/calendar/presentation.ts';
 
 it.each(Object.entries(OCCURRENCE_STATES))('shows the %s chip from the shared state table', (state, { label, tone }) => {
  show({ state });

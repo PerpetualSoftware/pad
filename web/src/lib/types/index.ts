@@ -1,4 +1,4 @@
-import { uniqueBy, uniqueStrings } from '$lib/utils/unique';
+import { uniqueBy, uniqueStrings } from '#lib/utils/unique.ts';
 
 // ─── User & Auth ──────────────────────────────────────────────────────────────
 
@@ -2211,7 +2211,7 @@ export interface Comment {
 	 * list endpoints return (timeline, comments) — top-level AND nested
 	 * replies — and absent when the writer sent no name. Only meaningful
 	 * when `created_by === 'agent'`; render it through the rules in
-	 * `$lib/utils/agentActor.ts` (verbatim, isolated, a leaf never a fragment).
+	 * `#lib/utils/agentActor.ts` (verbatim, isolated, a leaf never a fragment).
 	 */
 	agent_name?: string;
 	replies?: Comment[];
@@ -3888,7 +3888,7 @@ export function itemUrlId(item: Item): string {
  * links, the graph drawer — carry only href/ref/collection metadata about
  * the item they point at, NEVER a full `Item` (fetching one just to link to
  * it would defeat the point). `resolvePaneTarget`
- * (`$lib/collections/paneTarget`) turns a `PaneTarget` into the canonical
+ * (`#lib/collections/paneTarget.ts`) turns a `PaneTarget` into the canonical
  * `?item=` value the pane controller (`navigatePaneTo`) expects.
  *
  * At least one of `ref` / `slug` / `href` should be set for the target to be

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
-import type { Comment, TimelineEntry, TimelineResponse } from '$lib/types';
+import type { Comment, TimelineEntry, TimelineResponse } from '#lib/types/index.ts';
 
 /**
  * TASK-5031: a Needs You mention link opens the item with ?comment=<id>, and
@@ -18,7 +18,7 @@ const timelineListMock = vi.fn(async (_ws: string, _slug: string, params: ListPa
 	return respond(params);
 });
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: {
 			list: (ws: string, slug: string, params: ListParams) => timelineListMock(ws, slug, params)
@@ -36,11 +36,11 @@ vi.mock('$lib/api/client', () => ({
 	}
 }));
 
-vi.mock('$lib/services/sse.svelte', () => ({
+vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: { onItemEvent: () => () => {} }
 }));
 
-vi.mock('$lib/stores/auth.svelte', () => ({
+vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		userId: 'user-1',
 		user: { id: 'user-1', role: 'member', username: 'alice' },
@@ -49,11 +49,11 @@ vi.mock('$lib/stores/auth.svelte', () => ({
 	}
 }));
 
-vi.mock('$lib/stores/workspace.svelte', () => ({
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditItem: () => false }
 }));
 
-vi.mock('$lib/components/CommentEditor.svelte', async () => ({
+vi.mock('#lib/components/CommentEditor.svelte', async () => ({
 	default: (await import('./fixtures/InertCommentEditor.svelte')).default
 }));
 

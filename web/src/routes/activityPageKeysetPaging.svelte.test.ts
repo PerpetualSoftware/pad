@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
-import type { Activity } from '$lib/types';
+import type { Activity } from '#lib/types/index.ts';
 
 /**
  * BUG-2781, the workspace activity page's wiring (CONVE-19): "Load more" asks
@@ -12,7 +12,7 @@ const listActivity = vi.hoisted(() =>
 	vi.fn<(slug: string, params: Record<string, unknown>) => Promise<Activity[]>>()
 );
 
-vi.mock('$lib/api/client', () => ({
+vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		collections: { list: vi.fn().mockResolvedValue([]) },
 		activity: {

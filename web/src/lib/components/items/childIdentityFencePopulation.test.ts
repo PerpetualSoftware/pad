@@ -974,11 +974,11 @@ describe('BUG-3095 — child population identity fence', () => {
 	it('the reviewed population is the population ItemDetail actually mounts', () => {
 		const detail = readFileSync(ROOT + 'lib/components/items/ItemDetail.svelte', 'utf8');
 		const imported = new Set<string>();
-		for (const m of detail.matchAll(/import\s+(\w+)\s+from\s+'(\$lib\/[^']+\.svelte)'/g)) {
+		for (const m of detail.matchAll(/import\s+(\w+)\s+from\s+'(#lib\/[^']+\.svelte)'/g)) {
 			const [, local, spec] = m;
 			// Mounted, not merely imported — a dead import is not a child.
 			if (!new RegExp(`<${local}\\b`).test(detail)) continue;
-			imported.add(spec.replace('$lib/', 'lib/'));
+			imported.add(spec.replace('#lib/', 'lib/'));
 		}
 		// Relative imports (`./ItemPicker.svelte`) resolve against the items dir.
 		for (const m of detail.matchAll(/import\s+(\w+)\s+from\s+'(\.\/[^']+\.svelte)'/g)) {
@@ -1091,7 +1091,7 @@ describe('BUG-3130 — post-await calls outside a fence, and promise continuatio
 
 	it('a continuation is enumerated whether its callback is inline, NAMED, or chained', () => {
 		const code = `<script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	function go() {
 		const done = () => {};
 		api.items.get('ws', 'a').then((r) => r).catch(() => {});
@@ -1107,7 +1107,7 @@ describe('BUG-3130 — post-await calls outside a fence, and promise continuatio
 
 	it("a COMPUTED ['then'] is the same continuation", () => {
 		const code = `<script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	function go() {
 		api.items.get('ws', 'a')['then']((r) => r);
 	}
@@ -1117,7 +1117,7 @@ describe('BUG-3130 — post-await calls outside a fence, and promise continuatio
 
 	it('a SECOND continuation of the same shape changes the key, so it cannot hide behind the first', () => {
 		const code = `<script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	function go() {
 		api.items.get('ws', 'a').then((r) => r);
 		api.items.get('ws', 'b').then((r) => r);
@@ -1138,9 +1138,9 @@ describe('BUG-3130 — post-await calls outside a fence, and promise continuatio
 
 	// One handler, variants differing only in the statement under test.
 	const fixture = (body: string) => `<script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { toastStore } from '$lib/stores/toast.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	async function go() {
 		const isSameIdentity = authStore.identityFence();
 		const r = await api.items.get('ws', 'slug');
@@ -1178,8 +1178,8 @@ describe('BUG-3105 — the literal-in-finally refinement, with its controls', ()
 	// One handler shape, three variants that differ ONLY in the statement under
 	// test, so each leg discriminates exactly one property of the refinement.
 	const fixture = (body: string) => `<script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	let busy = $state(false);
 	let data = $state<unknown>(null);
 	async function go() {
@@ -1244,7 +1244,7 @@ describe('BUG-3105 — the literal-in-finally refinement, with its controls', ()
 
 	it('an await inside a NESTED function does not make the outer one suspend', () => {
 		const code = `<script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 	let data = $state<unknown>(null);
 	function setup() {
 		const later = async () => {
@@ -1260,8 +1260,8 @@ describe('BUG-3105 — the literal-in-finally refinement, with its controls', ()
 		// Guards the clause rule against over-reach: it binds only when the
 		// preceding await is INSIDE the try.
 		const code = `<script lang="ts">
-	import { api } from '$lib/api/client';
-	import { authStore } from '$lib/stores/auth.svelte';
+	import { api } from '#lib/api/client.ts';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
 	let data = $state<unknown>(null);
 	async function go() {
 		const isSameIdentity = authStore.identityFence();

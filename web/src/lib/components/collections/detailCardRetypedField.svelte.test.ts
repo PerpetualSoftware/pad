@@ -8,13 +8,13 @@
 // projection that arrives before the item does.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
-import type { Collection, Item } from '$lib/types';
+import type { Collection, Item } from '#lib/types/index.ts';
 
 const ID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 
 let collections: Collection[] = [];
 let stampedWorkspace: string | null = 'ws';
-vi.mock('$lib/stores/collections.svelte', () => ({
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	collectionStore: {
 		get collections() {
 			return collections;

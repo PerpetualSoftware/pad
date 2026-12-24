@@ -1,59 +1,59 @@
 <script lang="ts">
-	import { themeStore } from '$lib/stores/theme.svelte';
-	import { focusMain } from '$lib/a11y/focusMain';
-	import { isAccountShellPath } from '$lib/utils/isAccountShellPath';
-	import { purgeNotUser } from '$lib/chat/chatRecords';
+	import { themeStore } from '#lib/stores/theme.svelte.ts';
+	import { focusMain } from '#lib/a11y/focusMain.ts';
+	import { isAccountShellPath } from '#lib/utils/isAccountShellPath.ts';
+	import { purgeNotUser } from '#lib/chat/chatRecords.ts';
 	import '../app.css';
 	import { onMount, tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { workspaceStore } from '$lib/stores/workspace.svelte';
-	import { tabsStore } from '$lib/stores/tabs.svelte';
-	import { accessStream } from '$lib/services/accessStream.svelte';
-	import { chatStore } from '$lib/stores/chat.svelte';
-	import { chatSetting } from '$lib/stores/chatSetting.svelte';
-	import TimezoneSync from '$lib/components/TimezoneSync.svelte';
-	import { authStore } from '$lib/stores/auth.svelte';
-	import { legalNoticeStore } from '$lib/stores/legalNotice.svelte';
+	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
+	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
+	import { accessStream } from '#lib/services/accessStream.svelte.ts';
+	import { chatStore } from '#lib/stores/chat.svelte.ts';
+	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
+	import TimezoneSync from '#lib/components/TimezoneSync.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { legalNoticeStore } from '#lib/stores/legalNotice.svelte.ts';
 	import {
 		reloadForIdentityChange,
 		clearPersistentIdentityState,
-	} from '$lib/stores/identityReload.svelte';
-	import { uiStore } from '$lib/stores/ui.svelte';
-	import { coveredPage } from '$lib/stores/coveredPage.svelte';
-	import { titleStore } from '$lib/stores/title.svelte';
-	import { currentPathSearch } from '$lib/utils/pageLocation';
-	import { setAccessRevokedHandler, setRateLimitHandler, setDatabaseBusyHandler, setIdentityProvider, setNetworkUnreachableHandler, setReturnPathProvider } from '$lib/api/client';
-	import { notifyServerBusy, notifyDatabaseBusy } from '$lib/api/serverBusyToast';
-	import { notifyNetworkUnreachable } from '$lib/api/networkUnreachableToast';
-	import { localIndex } from '$lib/stores/localIndex.svelte';
-	import { sweepExpiredRefusedRawDrafts } from '$lib/items/refusedRawDraft';
-	import { lastWorkspace } from '$lib/stores/lastWorkspace.svelte';
-	import { pickShellWorkspace } from '$lib/stores/shellWorkspace';
-	import { collectionStore } from '$lib/stores/collections.svelte';
-	import { paneOverlay } from '$lib/stores/paneOverlay.svelte';
-	import Sidebar from '$lib/components/layout/Sidebar.svelte';
-	import TopBar from '$lib/components/layout/TopBar.svelte';
-	import ChatHost from '$lib/components/chat/ChatHost.svelte';
-	import MobileYouBar from '$lib/components/layout/MobileYouBar.svelte';
-	import GlobalBottomBar from '$lib/components/layout/GlobalBottomBar.svelte';
-	import CommandPalette from '$lib/components/search/CommandPalette.svelte';
-	import ToastContainer from '$lib/components/common/ToastContainer.svelte';
-	import PlanLimitPrompt from '$lib/components/billing/PlanLimitPrompt.svelte';
-	import CreateWorkspaceModal from '$lib/components/layout/CreateWorkspaceModal.svelte';
-	import OpenChildrenDialog from '$lib/components/OpenChildrenDialog.svelte';
-	import PendingEditsDialog from '$lib/components/PendingEditsDialog.svelte';
-	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
-	import LegalNoticeDialog from '$lib/components/LegalNoticeDialog.svelte';
-	import { installStorageSync } from '$lib/keybindings/bindings.svelte';
+	} from '#lib/stores/identityReload.svelte.ts';
+	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
+	import { titleStore } from '#lib/stores/title.svelte.ts';
+	import { currentPathSearch } from '#lib/utils/pageLocation.ts';
+	import { setAccessRevokedHandler, setRateLimitHandler, setDatabaseBusyHandler, setIdentityProvider, setNetworkUnreachableHandler, setReturnPathProvider } from '#lib/api/client.ts';
+	import { notifyServerBusy, notifyDatabaseBusy } from '#lib/api/serverBusyToast.ts';
+	import { notifyNetworkUnreachable } from '#lib/api/networkUnreachableToast.ts';
+	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
+	import { sweepExpiredRefusedRawDrafts } from '#lib/items/refusedRawDraft.ts';
+	import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
+	import { pickShellWorkspace } from '#lib/stores/shellWorkspace.ts';
+	import { collectionStore } from '#lib/stores/collections.svelte.ts';
+	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
+	import Sidebar from '#lib/components/layout/Sidebar.svelte';
+	import TopBar from '#lib/components/layout/TopBar.svelte';
+	import ChatHost from '#lib/components/chat/ChatHost.svelte';
+	import MobileYouBar from '#lib/components/layout/MobileYouBar.svelte';
+	import GlobalBottomBar from '#lib/components/layout/GlobalBottomBar.svelte';
+	import CommandPalette from '#lib/components/search/CommandPalette.svelte';
+	import ToastContainer from '#lib/components/common/ToastContainer.svelte';
+	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
+	import CreateWorkspaceModal from '#lib/components/layout/CreateWorkspaceModal.svelte';
+	import OpenChildrenDialog from '#lib/components/OpenChildrenDialog.svelte';
+	import PendingEditsDialog from '#lib/components/PendingEditsDialog.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import LegalNoticeDialog from '#lib/components/LegalNoticeDialog.svelte';
+	import { installStorageSync } from '#lib/keybindings/bindings.svelte.ts';
 	import {
 		bindingLabel,
 		handleKeydown as dispatchKeydown,
 		registerHandler
-	} from '$lib/keybindings/dispatch';
-	import { isBlockedByModal } from '$lib/a11y/viewerBackdrop';
-	import { startDynamicType } from '$lib/a11y/dynamicType';
-	import KeyboardShortcuts from '$lib/components/common/KeyboardShortcuts.svelte';
+	} from '#lib/keybindings/dispatch.ts';
+	import { isBlockedByModal } from '#lib/a11y/viewerBackdrop.ts';
+	import { startDynamicType } from '#lib/a11y/dynamicType.ts';
+	import KeyboardShortcuts from '#lib/components/common/KeyboardShortcuts.svelte';
 
 	const toggleShortcut = $derived(bindingLabel('toggle-chrome'));
 

@@ -16,7 +16,7 @@
 // is decided by the PARSED URL, never by a string prefix, and only http(s),
 // mailto: and this app's own routes are ever opened.
 
-import { isCrossWorkspaceHref } from '$lib/collections/paneTarget';
+import { isCrossWorkspaceHref } from '#lib/collections/paneTarget.ts';
 import { planHrefClick, type HrefClickContext, type HrefClickLike } from '../editor/editorHrefClick';
 
 export interface BodyReadModeInput {
