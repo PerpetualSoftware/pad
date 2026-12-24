@@ -663,6 +663,17 @@ func TestStructuredTimelineEntries_CursorPredicate(t *testing.T) {
 		}
 	})
 
+	// The entries are compared as UTC text, so the same instant written with an
+	// offset must select the same entries.
+	t.Run("cursor with an offset selects as its UTC instant does", func(t *testing.T) {
+		for _, cursor := range []string{"2026-04-02T06:00:00-05:00", "2026-04-02T20:00:00+09:00"} {
+			notes, decisions := structuredTimelineEntries(item, at(cursor), "", false)
+			if len(notes) != 1 || notes[0].ID != "note-1" || len(decisions) != 0 {
+				t.Errorf("cursor %s: notes = %+v, decisions = %+v, want only note-1", cursor, notes, decisions)
+			}
+		}
+	})
+
 	t.Run("nil item is not a panic", func(t *testing.T) {
 		notes, decisions := structuredTimelineEntries(nil, at("2026-05-01T00:00:00Z"), "", false)
 		if notes != nil || decisions != nil {

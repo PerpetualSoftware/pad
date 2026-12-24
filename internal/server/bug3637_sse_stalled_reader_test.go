@@ -23,9 +23,9 @@ import (
 //
 // Through the real router and a real TCP connection (CONVE-19), because the
 // write deadline reaches the socket only if every middleware writer in between
-// unwraps. Both ends' buffers are shrunk and keepalives are scheduled every
-// millisecond, so the buffers fill quickly, though how quickly depends on the
-// scheduler (see stallFillCeiling).
+// unwraps. Both ends' buffers are shrunk, keepalives are scheduled every
+// millisecond, and once the client stops reading each write to it is padded
+// (see stallPad), so the buffers fill within a few writes.
 
 // stalledStreamServer starts srv behind a listener whose accepted connections
 // have a small send buffer and report their first failed write, which is the
@@ -47,19 +47,43 @@ func stalledStreamServer(t *testing.T, srv *Server) (*httptest.Server, *writeFai
 // other connection the server accepted is ignored, so it cannot stand in for
 // the stream's. failed is closed when it happens.
 type writeFailures struct {
-	mu     sync.Mutex
-	client string
-	once   sync.Once
-	failed chan struct{}
-	err    error
-	at     time.Time
+	mu      sync.Mutex
+	client  string
+	stalled bool
+	once    sync.Once
+	failed  chan struct{}
+	err     error
+	at      time.Time
 }
+
+// stallPad follows every write to a client that has stopped reading, so the
+// socket fills in a few writes whatever the platform buffers. The frames alone
+// cannot be relied on to fill it: macOS took 36MB of 20-byte writes to an
+// unread loopback connection in 40s without blocking, and blocked larger
+// writes only after about 530KB, where Linux blocks after about 40KB
+// (BUG-3993). The client never reads the padding, and the write that blocks is
+// still the server's own, under the server's own deadline.
+var stallPad = make([]byte, 64<<10)
 
 // watch names the client address of the connection whose failure counts.
 func (wf *writeFailures) watch(client string) {
 	wf.mu.Lock()
 	defer wf.mu.Unlock()
 	wf.client = client
+}
+
+// stall says the watched client reads nothing from here on, so writes to it
+// may be padded.
+func (wf *writeFailures) stall() {
+	wf.mu.Lock()
+	defer wf.mu.Unlock()
+	wf.stalled = true
+}
+
+func (wf *writeFailures) pads(remote net.Addr) bool {
+	wf.mu.Lock()
+	defer wf.mu.Unlock()
+	return wf.stalled && remote.String() == wf.client
 }
 
 func (wf *writeFailures) record(remote net.Addr, err error) {
@@ -92,7 +116,7 @@ func (l *writeFailureListener) Accept() (net.Conn, error) {
 }
 
 // writeFailureConn passes everything through, SetWriteDeadline included, and
-// reports a failed Write.
+// reports a failed Write. Writes to a stalled client are padded (stallPad).
 type writeFailureConn struct {
 	net.Conn
 	wf *writeFailures
@@ -100,6 +124,9 @@ type writeFailureConn struct {
 
 func (c *writeFailureConn) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
+	if err == nil && c.wf.pads(c.RemoteAddr()) {
+		_, err = c.Conn.Write(stallPad)
+	}
 	if err != nil {
 		c.wf.record(c.RemoteAddr(), err)
 	}
@@ -163,13 +190,15 @@ func openStalledStream(t *testing.T, ts *httptest.Server, wf *writeFailures, pat
 		}
 	}
 	_ = conn.SetReadDeadline(time.Time{})
+	if wf != nil {
+		wf.stall()
+	}
 	return got
 }
 
 // How long the buffers may take to fill. This bounds the harness, not the
-// code under test: the 1ms keepalives fill both 4KB buffers in about 1.1s
-// under -race on an idle 8-core box (BUG-3824), and a loaded CI runner drops
-// ticks, which is what made a single end-to-end budget flaky.
+// code under test: a loaded CI runner drops keepalive ticks, which is what
+// made a single end-to-end budget flaky (BUG-3824).
 const stallFillCeiling = 60 * time.Second
 
 // How long the handler may take, after its frame write fails, to return and

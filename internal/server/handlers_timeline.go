@@ -341,8 +341,10 @@ func structuredTimelineEntries(item *models.Item, before time.Time, beforeID str
 	// item's own createdAt used as the undated fallback) could then sit on a
 	// page boundary that the SQL sources resolve the other way, dropping or
 	// repeating entries around it. Formatting both sides removes the seam
-	// instead of trying to compensate for it.
-	beforeText := before.Format(time.RFC3339)
+	// instead of trying to compensate for it. UTC, as the store does: a client
+	// may send the cursor with an offset, and offset text does not sort with
+	// UTC text.
+	beforeText := before.UTC().Format(time.RFC3339)
 
 	keep := func(at time.Time, id string) bool {
 		atText := at.Format(time.RFC3339)

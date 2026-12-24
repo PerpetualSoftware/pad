@@ -120,6 +120,9 @@ func (f *mcpStallFixture) openGET(t *testing.T, base string, shrink bool, wf *wr
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	if wf != nil && shrink {
+		wf.stall()
+	}
 	return conn, br
 }
 
@@ -384,6 +387,7 @@ func TestMCP_BUG3808_StalledReaderReleasesAHeaderOnlyDELETE(t *testing.T) {
 	}
 	t.Cleanup(func() { conn.Close() })
 	wf.watch(conn.LocalAddr().String())
+	wf.stall()
 	_ = conn.(*net.TCPConn).SetReadBuffer(4096)
 	req := "DELETE /mcp HTTP/1.1\r\nHost: " + u.Host + "\r\nAuthorization: Bearer " + f.token + "\r\n\r\n"
 	const pipelined = 400
