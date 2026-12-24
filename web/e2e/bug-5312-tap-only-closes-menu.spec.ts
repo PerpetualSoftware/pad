@@ -68,7 +68,7 @@ for (const view of ['list', 'board'] as const) {
 				['another card', 'item-card', () => spot('Far card')],
 				["another card's menu button", 'item-card', () => middle(card('Far card').getByRole('button', { name: /^Actions for/ }))],
 				['the header', 'context-bar', () => middle(page.getByRole('button', { name: 'Account', exact: true }))],
-				['the bottom bar', 'bottom-nav', () => middle(page.locator('nav.bottom-nav').getByText('Agenda', { exact: true }))]
+				['the bottom bar', 'bottom-nav', () => middle(page.locator('nav.bottom-nav').getByText('Recent', { exact: true }))]
 			] as const;
 			for (const [name, surface, point] of targets) {
 				await test.step(name, async () => {

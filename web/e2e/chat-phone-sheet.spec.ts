@@ -62,7 +62,7 @@ async function expectBarSlots(page: Page) {
 				els.map((e) => e.querySelector('.bn-label')?.textContent?.trim() ?? e.getAttribute('aria-label'))
 			)
 		)
-		.toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
+		.toEqual(['Home', 'Workspace', 'Quick capture', 'Recent', 'Search']);
 	await expect(bar(page).getByRole('button', { name: 'You', exact: true })).toHaveCount(0);
 }
 
@@ -70,7 +70,7 @@ test.beforeEach(async ({}, testInfo) => {
 	test.skip(testInfo.project.name !== 'mobile-chromium', 'this spec targets the real phone project (Pixel 7)');
 });
 
-test('the bar has Home, Workspace, plus, Agenda, Search and no You slot; the badge is on the picture and the Chat row', async ({ page, request, fixture }) => {
+test('the bar has Home, Workspace, plus, Recent, Search and no You slot; the badge is on the picture and the Chat row', async ({ page, request, fixture }) => {
 	await seedDM(request, fixture, 'slots');
 	await page.goto(home(fixture));
 	await expect(bar(page)).toBeVisible();
@@ -278,7 +278,7 @@ test('a long press opens the message menu; a 12px move does not; Escape closes o
 	await expect(sheet(page)).toBeHidden({ timeout: FAST_MS });
 });
 
-test('/ has Home, Workspace, plus, Agenda, Search and no You slot; login and a share page have no bar', async ({ page, fixture, browser }) => {
+test('/ has Home, Workspace, plus, Recent, Search and no You slot; login and a share page have no bar', async ({ page, fixture, browser }) => {
 	await page.goto('/');
 	await expect(bar(page)).toBeVisible();
 	await expectBarSlots(page);
