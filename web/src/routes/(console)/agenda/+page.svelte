@@ -22,6 +22,9 @@
 	import { attentionFirst, dayLabel as calendarDayLabel, entryCount, monthLabel, monthWindow, moveMonth } from '#lib/calendar/monthGrid.ts';
 	import HomePaneHost from '#lib/components/home/HomePaneHost.svelte';
 	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
+	import { createBackPlace, pageScroller } from '#lib/scroll/backPlace.svelte.ts';
+	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { calendarDate, readAgendaPlace, type AgendaMode, type AgendaPlace, type AgendaSurface } from './agendaPlace';
 	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
 	import MonthGrid from '#lib/components/calendar/MonthGrid.svelte';
 	import CalendarEntry from '#lib/components/calendar/CalendarEntry.svelte';
@@ -73,7 +76,7 @@
 		if (!userId || userId !== preferenceUser) return;
 		try { localStorage.setItem(`pad-agenda-audience:${userId}`, value); } catch { /* Keep the in-memory choice. */ }
 	}
-	let mode = $state<'week' | 'day' | 'month'>('week');
+	let mode = $state<AgendaMode>('week');
 	const month = $derived(day.slice(0, 7));
 	let mobile = $state(false);
 	let paneHost = $state<HomePaneHost>();
@@ -97,14 +100,9 @@
 		: day);
 	const stripDays = $derived(Array.from({ length: 7 }, (_, index) => shiftDay(stripStart, index)));
 	// A link names the day to open on (`?day=YYYY-MM-DD`, Home's week strip). Only a real calendar date counts.
-	function linkedDay(value: string | null): string {
-		if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
-		const date = new Date(`${value}T00:00:00Z`);
-		return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
-	}
 	// Mode only is restored from storage, so the linked day holds in whichever range is current.
 	function readDay() {
-		const linked = linkedDay(new URLSearchParams(currentSearch()).get('day'));
+		const linked = calendarDate(new URLSearchParams(currentSearch()).get('day'));
 		if (!linked) return;
 		selectedDay = linked; stripAnchor = linked;
 		void dropDayFromUrl();
@@ -131,7 +129,7 @@
 	let monthGrid = $state<{ cancelFocus: () => void }>();
 	let lastFocusScope = '';
 	let lastAnnouncedMonth = '';
-	let surface = $state<'agenda' | 'list'>('agenda');
+	let surface = $state<AgendaSurface>('agenda');
 	// Where each phone surface was scrolled to when it was last left. Plain storage: nothing renders from it.
 	const surfaceScroll = { agenda: 0, list: 0 };
 	const surfaceId = $props.id();
@@ -262,7 +260,7 @@
 		};
 	});
 
-	const windowOf = (viewMode: 'week' | 'day' | 'month', date: string, timeZone: string) =>
+	const windowOf = (viewMode: AgendaMode, date: string, timeZone: string) =>
 		viewMode === 'month' ? monthWindow(date.slice(0, 7), timeZone) : viewMode === 'week' ? weekWindow(date, timeZone) : dayWindow(date, timeZone);
 	// next_from is a place to continue from only while it is before the window's end; at the end, the window was read through.
 	const cursorIn = (next: string | undefined, to: string) => next && Date.parse(next) < Date.parse(to) ? next : null;
@@ -298,8 +296,9 @@
 	function monthAttentionLabel(count: number) {
 		return `${count} ${count === 1 ? 'needs' : 'need'} attention`;
 	}
-	async function setSurface(value: 'agenda' | 'list') {
+	async function setSurface(value: AgendaSurface) {
 		if (value === surface) return;
+		dropPlace();
 		surfaceScroll[surface] = window.scrollY;
 		surface = value;
 		await tick();
@@ -334,6 +333,7 @@
 		// A home_changed hint refetches quietly; one arriving mid-drag waits for the drag to end.
 		const offLive = homeLive.register(() => {
 			if (dragging) { liveOwed = true; return; }
+			if (!place.arrived) return;
 			void load(day, zone, true);
 		});
 		return () => { query.removeEventListener('change', update); clearInterval(clock); offLive(); };
@@ -406,7 +406,7 @@
 			preferenceUser = userId;
 			readAudience();
 			let value = true;
-			let savedMode: 'week' | 'day' | 'month' = 'week';
+			let savedMode: AgendaMode = 'week';
 			if (userId) {
 				try {
 					value = localStorage.getItem(`${completedPreferencePrefix}${userId}`) !== '0';
@@ -417,7 +417,29 @@
 			showCompleted = value; mode = savedMode;
 		});
 	});
-	function setMode(value: 'week' | 'day' | 'month') {
+	// Back returns to the range, the day, the surface and the scroll offset the page was
+	// left with. After the preference effect above, so the range that was on screen wins.
+	const scroll = createScrollRestoration({ ready: () => !loading && !loadError && !!data, scrollTarget: pageScroller });
+	// The place Back returned to, until the load for it lands, and the scope that load is for. Plain: no effect reads them.
+	let returning: AgendaPlace | null = null;
+	let returningScope = '';
+	function dropPlace() { returning = null; scroll.snapshot.restore(0); }
+	const place = createBackPlace<AgendaPlace>({
+		id: 'agenda-place',
+		capture: () => returning ?? { mode, day: selectedDay, stripAnchor, surface, surfaceScroll: { ...surfaceScroll }, rest: wantRest, top: scroll.snapshot.capture() },
+		read: readAgendaPlace,
+		restore: to => {
+			returning = to; returningScope = '';
+			mode = to.mode; selectedDay = to.day; stripAnchor = to.stripAnchor;
+			surface = to.surface; Object.assign(surfaceScroll, to.surfaceScroll);
+			scroll.snapshot.restore(to.top);
+		},
+		forget: () => {
+			dropPlace();
+			selectedDay = ''; stripAnchor = ''; surface = 'agenda'; Object.assign(surfaceScroll, { agenda: 0, list: 0 });
+		}
+	});
+	function setMode(value: AgendaMode) {
 		clearDrag();
 		if (value === 'day') stripAnchor = stripStart;
 		mode = value;
@@ -549,8 +571,8 @@
 		const sameIdentity = authStore.identityFence();
 		const userId = authStore.user?.id;
 		const current = () => mine === ticket && sameIdentity();
-		if (!quiet) wantRest = false;
-		const resume = quiet && wantRest;
+		if (!quiet) wantRest = !!returning?.rest;
+		const resume = wantRest;
 		await Promise.resolve();
 		if (!current()) return;
 		if (loadedUser !== userId) {
@@ -582,7 +604,7 @@
 				if (!current()) return;
 				response = joinRest(response, rest);
 			}
-			data = response; saved = {}; savedRefreshError = false;
+			data = response; saved = {}; savedRefreshError = false; returning = null;
 			if (!quiet && viewMode === 'month' && lastAnnouncedMonth !== monthLabel(date.slice(0, 7))) {
 				lastAnnouncedMonth = monthLabel(date.slice(0, 7)); announcement = lastAnnouncedMonth;
 			}
@@ -610,13 +632,19 @@
 		const date = mode === 'month' ? `${month}-01` : day;
 		const timeZone = zone;
 		mode; authStore.user?.id; authStore.identityEpoch; selectionKey;
-		const ready = groupsReady || selection.kind === 'workspace';
+		const ready = place.arrived && (groupsReady || selection.kind === 'workspace');
 		const focusScope = JSON.stringify([mode, timeZone, authStore.user?.id, authStore.identityEpoch, selectionKey]);
 		untrack(() => {
 			if (focusScope !== lastFocusScope) { monthGrid?.cancelFocus(); lastFocusScope = focusScope; }
 			openedDay = null;
 			clearDrag();
-			if (ready) void load(date, timeZone);
+			if (ready) {
+				// Another window than the one returned to starts at its own place.
+				const scope = `${focusScope} ${date}`;
+				if (!returning || returning.mode !== mode || returning.day !== selectedDay || (returningScope && returningScope !== scope)) dropPlace();
+				returningScope = scope;
+				void load(date, timeZone);
+			}
 			else { ticket++; wantRest = false; data = null; loading = true; updating = false; loadError = false; }
 		});
 	});
@@ -978,6 +1006,7 @@
 <div class="console-column" inert={paneOverlay.mobileOverlayActive}
 	onclick={(e) => { if (!(e.target as Element).closest('dialog')) paneHost?.dismissOnBackgroundClick(e); }}>
 <div class="console-content">
+{#if place.arrived}
 {#key `${authStore.user?.id}:${authStore.identityEpoch}`}
 <AgendaToolbar {audience} {counts} onaudience={setAudience} {mode} period={periodLabel} {zone} {mobile} groups={workspaceGroups} {selection} workspaces={listedWorkspaces} {workspaceLabel} {workspacesLoading} {workspacesError} onretryworkspaces={loadWorkspaces} onretrygroups={() => refreshGroups()} onworkspace={setWorkspace} {showCompleted} bind:heading={periodHeading}
 	onmode={setMode} onmove={movePeriod} ontoday={goToday} ongroup={setGroup} onmanage={() => manageGroups = {}} onshowcompleted={setShowCompleted} />
@@ -1149,6 +1178,7 @@
 			{/if}
 		</div>
 	</div>
+{/if}
 {/if}
 </div>
 </div>
