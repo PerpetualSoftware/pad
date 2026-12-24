@@ -48,6 +48,35 @@ archives:
       - goos: windows
         formats: ["zip"]
 
+# Linux packages, attached to the GitHub release next to the archives. Only
+# the binary and its license: the binary is static, so there are no
+# dependencies, and `pad` starts its own server, so there is no systemd unit.
+# A new format must also match the provenance subject-path in release.yml.
+nfpms:
+  - package_name: pad
+    file_name_template: "pad_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats:
+      - deb
+      - rpm
+    vendor: "Perpetual Software LLC"
+    maintainer: "Perpetual Software LLC <support@getpad.dev>"
+    homepage: "https://getpad.dev"
+    description: "Project Management for the agent era"
+    license: "Apache-2.0"
+    section: utils
+    bindir: /usr/bin
+    contents:
+      # Listed so that removing the rpm removes the directory too.
+      - dst: /usr/share/doc/pad
+        type: dir
+        file_info:
+          mode: 0755
+      # Without a mode, the file keeps whatever the checkout's umask gave it.
+      - src: LICENSE
+        dst: /usr/share/doc/pad/copyright
+        file_info:
+          mode: 0644
+
 checksum:
   name_template: "checksums.txt"
 
