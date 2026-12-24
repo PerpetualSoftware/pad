@@ -4,7 +4,7 @@ import { tick } from 'svelte';
 
 // TASK-4904: on desktop home a Needs, attention, Today or Completed title opens
 // the item in the docked pane; on phones it is a plain link.
-const h = vi.hoisted(() => ({ mobile: false, agenda: vi.fn() }));
+const h = vi.hoisted(() => ({ mobile: false, agenda: vi.fn(), completed: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({ api: {
 	needs: { list: vi.fn(async () => ({
 		rows: [{
@@ -15,6 +15,7 @@ vi.mock('#lib/api/client.ts', () => ({ api: {
 		total: 1, hidden: 0, workspaces: [{ slug: 'northwind', name: 'Northwind', count: 1 }]
 	})), snooze: vi.fn() },
 	getMyAgenda: h.agenda,
+	getMyCompleted: h.completed,
 	members: { listMyInvitations: vi.fn(async () => ({ invitations: [], email_verified: true })) },
 	uiDismissals: { list: vi.fn(async () => ({ dismissed: [] })), dismiss: vi.fn() },
 	tutorials: { list: vi.fn() },
@@ -53,7 +54,7 @@ async function mount() {
 	render(DesktopHome);
 	await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Needs title' })).toBeTruthy());
 	await vi.waitFor(() => expect(within(today()).getByRole('link', { name: 'Today title' })).toBeTruthy());
-	await fireEvent.click(within(today()).getByRole('button', { name: /1 completed/ }));
+	await fireEvent.click(await within(today()).findByRole('button', { name: /1 completed/ }));
 	await settle();
 }
 
@@ -61,11 +62,14 @@ beforeEach(() => {
 	h.mobile = false;
 	calls.open.length = 0;
 	calls.dismiss.length = 0;
+	h.completed.mockImplementation(async () => ({
+		complete: true, total: 1,
+		entries: [agendaEntry('TASK-10', 'Done title', { type: 'completed', state: undefined } as Partial<AgendaEntry>)]
+	}));
 	h.agenda.mockImplementation(async () => ({
 		entries: [
 			agendaEntry('TASK-8', 'Today title', {}),
-			agendaEntry('TASK-9', 'Late title', { state: 'outstanding', overdue: true, at: `${homeOverview.today}T00:01:00Z` }),
-			agendaEntry('TASK-10', 'Done title', { type: 'completed', state: undefined } as Partial<AgendaEntry>)
+			agendaEntry('TASK-9', 'Late title', { state: 'outstanding', overdue: true, at: `${homeOverview.today}T00:01:00Z` })
 		],
 		priority_list: [], window_complete: true
 	}));

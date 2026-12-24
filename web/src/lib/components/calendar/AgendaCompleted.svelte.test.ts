@@ -55,10 +55,10 @@ describe('AgendaCompleted with a total (Home)', () => {
 		expect(screen.queryByRole('alert')).toBeNull(); expect(refs()).toEqual(['TASK-1']);
 	});
 	it('says the list is the latest when the total is larger', async () => {
-		const rows = Array.from({ length: 500 }, (_, i) => done(i));
+		const rows = Array.from({ length: 20 }, (_, i) => done(i));
 		render(AgendaCompleted, { ...base, total: 612, load: async () => rows });
 		await fireEvent.click(line('612 completed')!); await settle();
-		expect(screen.getByText('Showing the latest 500.')).toBeTruthy();
+		expect(screen.getByText('Showing the latest 20.')).toBeTruthy();
 	});
 	it('reads again when the total changes while it is open, and not while it is closed', async () => {
 		const load = vi.fn(async () => [done(1)]);
