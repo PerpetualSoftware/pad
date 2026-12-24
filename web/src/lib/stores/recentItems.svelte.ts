@@ -15,7 +15,7 @@
 // what is there when it lands.
 //
 // WHEN IT TALKS TO THE SERVER. Two seconds after the last view, when the palette
-// opens (`refresh()`), and when the browser comes back online. There is no
+// opens (`refresh()`), on every arrival at the Recent page, and when the browser comes back online. There is no
 // polling. After a failure nothing is sent for 60 s unless the browser comes
 // back online; pending entries wait in storage. The background requests fail
 // quietly and nothing here throws, except that `clear()` rejects.
@@ -68,6 +68,8 @@ export interface RecentItem {
 	collection_slug: string;
 	collection_name: string;
 	icon: string;
+	/** Absent for an item without one, and in older stored data. */
+	status?: string;
 	/** Epoch milliseconds. */
 	viewed_at: number;
 	/** When the server last answered for this entry, epoch ms. Absent: pending. */
@@ -124,6 +126,7 @@ function parseEntry(raw: unknown): RecentItem | null {
 		collection_slug: str(r.collection_slug),
 		collection_name: str(r.collection_name),
 		icon: str(r.icon),
+		...(str(r.status) ? { status: str(r.status) } : {}),
 		viewed_at: r.viewed_at,
 		...(isTime(r.synced_at) ? { synced_at: r.synced_at } : {}),
 	};
@@ -404,6 +407,15 @@ class RecentItemsStore {
 		if (isPending(entry)) this.#scheduleFlush();
 	}
 
+	/** The server says this item is gone, or not this user's to see. */
+	forgetItem(ws: string, refOrId: string): void {
+		const key = refOrId.toLowerCase();
+		const other = (e: RecentItem) => e.ws !== ws || (e.item_id !== refOrId && (!e.ref || e.ref.toLowerCase() !== key));
+		this.#sync();
+		this.#temporary = this.#temporary.filter(other);
+		if (!this.#current().items.every(other)) this.#mutate(({ items }) => ({ items: items.filter(other) }));
+	}
+
 	recordWrite(wsSlug: string, at: number = Date.now()): void {
 		if (!wsSlug || !canPersistWorkspace(wsSlug)) return;
 		this.#mutate(({ writes }) => ({ writes: { ...writes, [wsSlug]: at } }));
@@ -425,11 +437,19 @@ class RecentItemsStore {
 	 * Read the list from the server, sending the pending views on the way.
 	 * Resolves true when an answer was merged, so the list may have changed.
 	 * Never rejects.
+	 *
+	 * `now` is for a page that shows the list: it first takes in what other tabs
+	 * have stored, then asks whatever the throttle says, and does not settle for
+	 * the answer to a request made before it.
 	 */
-	refresh(): Promise<boolean> {
+	refresh(now = false): Promise<boolean> {
+		if (now) {
+			this.#sync();
+			this.#blob = this.#current();
+		}
 		if (!syncUserId()) return Promise.resolve(false);
-		if (this.#refreshing) return this.#refreshing;
-		if (within(this.#refreshedAt, REFRESH_EVERY_MS) && !this.#current().items.some(isPending)) {
+		if (this.#refreshing && !now) return this.#refreshing;
+		if (!now && within(this.#refreshedAt, REFRESH_EVERY_MS) && !this.#current().items.some(isPending)) {
 			return Promise.resolve(false);
 		}
 		const mine = this.#request(true).finally(() => {

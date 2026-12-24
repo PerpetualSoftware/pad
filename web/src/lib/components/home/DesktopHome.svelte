@@ -335,7 +335,10 @@
 	@media (max-width: 768px) {
 		.home { gap: var(--space-3); }
 		.summary { font-size: 1rem; }
-		.summary-date, .summary > a, .sort, .workspace-count { display: none; }
+		.summary-date, .sort, .workspace-count { display: none; }
+		/* The way to the agenda on a phone: a row of its own, as wide as the page. */
+		.summary { flex-wrap: wrap; }
+		.summary > a { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-secondary); text-align: center; white-space: normal; }
 		.overview-columns { grid-template-columns: 1fr; gap: var(--space-4); }
 		.panel > header { padding: var(--space-3) var(--space-4); min-height: 46px; }
 		.today-panel > header { flex-wrap: wrap; }

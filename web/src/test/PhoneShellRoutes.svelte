@@ -4,6 +4,7 @@
 	import ConsoleLayout from '../routes/(console)/+layout.svelte';
 	import Home from '../routes/(console)/+page.svelte';
 	import Needs from '../routes/(console)/needs/+page.svelte';
+	import Recent from '../routes/(console)/recent/+page.svelte';
 	import SettingsLayout from '../routes/(console)/settings/+layout.svelte';
 	import Account from '../routes/(console)/settings/account/+page.svelte';
 	import MessagesLayout from '../routes/messages/+layout.svelte';
@@ -19,6 +20,8 @@
 				<Home />
 			{:else if page.url.pathname === '/needs'}
 				<Needs />
+			{:else if page.url.pathname === '/recent'}
+				<Recent />
 			{:else if page.url.pathname === '/settings/account'}
 				<SettingsLayout><Account /></SettingsLayout>
 			{/if}

@@ -1,4 +1,4 @@
-// The phone bottom bar: Home, Workspace, plus, Agenda, Search for everyone, whatever
+// The phone bottom bar: Home, Workspace, plus, Recent, Search for everyone, whatever
 // the Chat setting (TASK-5303). Activity is in the Workspace sheet; Chat and its unread
 // count are in the account menu (AccountButton.svelte.test.ts).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -48,6 +48,7 @@ import { goto } from '$app/navigation';
 import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 import { api } from '#lib/api/client.ts';
 import { homeOverview } from '#lib/stores/homeOverview.svelte.ts';
+import { recentVisit } from '#lib/stores/recentVisit.svelte.ts';
 import { chatStore } from '#lib/stores/chat.svelte.ts';
 
 const slots = () => [...document.querySelectorAll<HTMLElement>('.bottom-nav .bn-item')];
@@ -77,11 +78,11 @@ afterEach(() => {
 });
 
 describe('BottomNav slots', () => {
-	it.each([true, false])('are Home, Workspace, Quick capture, Agenda, Search with Chat on = %s', async (chatOn) => {
+	it.each([true, false])('are Home, Workspace, Quick capture, Recent, Search with Chat on = %s', async (chatOn) => {
 		h.chatOn = chatOn;
 		render(BottomNav);
 		await tick();
-		expect(names()).toEqual(['Home', 'Workspace', 'Quick capture', 'Agenda', 'Search']);
+		expect(names()).toEqual(['Home', 'Workspace', 'Quick capture', 'Recent', 'Search']);
 		const children = [...document.querySelector('.bottom-nav')!.children];
 		expect(children).toHaveLength(5);
 		expect(children[2].classList.contains('bn-capture')).toBe(true);
@@ -108,7 +109,7 @@ describe('BottomNav slots', () => {
 		expect(nav.textContent).not.toContain('＋');
 
 		const svgs = [...nav.querySelectorAll('svg')];
-		expect(svgs).toHaveLength(4); // Home, plus, Agenda, Search
+		expect(svgs).toHaveLength(4); // Home, plus, Recent, Search
 		const strokeWidths = new Set<string | null>();
 		for (const svg of svgs) {
 			expect(svg.getAttribute('aria-hidden')).toBe('true');
@@ -131,7 +132,8 @@ describe('BottomNav slots', () => {
 		expect(slot('Home').querySelector('.sr-only')?.textContent).toBe('4 need you');
 		expect(workspaceSlot().querySelector('.bn-label')?.textContent).toBe('Workspace');
 		expect(slot('Quick capture').getAttribute('aria-label')).toBe('Quick capture');
-		expect(slot('Agenda').textContent?.trim()).toBe('Agenda');
+		expect(slot('Recent').textContent?.trim()).toBe('Recent');
+		expect(slot('Agenda')).toBeUndefined();
 		expect(slot('Search').querySelector('.bn-label')?.textContent).toBe('Search');
 	});
 });
@@ -149,25 +151,38 @@ describe('BottomNav and unread chat messages', () => {
 	});
 });
 
-describe('BottomNav Agenda link', () => {
-	it('goes to /agenda and closes an open sheet', async () => {
+describe('BottomNav Recent link', () => {
+	it('goes to /recent and closes an open sheet', async () => {
 		render(BottomNav);
 		await tick();
 		workspaceSlot().click();
 		flushSync();
 		expect(workspaceSlot().getAttribute('aria-expanded')).toBe('true');
-		const agenda = slot('Agenda');
-		expect(agenda.tagName).toBe('A');
-		expect(agenda.getAttribute('href')).toBe('/agenda');
+		const recent = slot('Recent');
+		expect(recent.tagName).toBe('A');
+		expect(recent.getAttribute('href')).toBe('/recent');
 		let held = true;
 		document.addEventListener('click', (e) => { held = e.defaultPrevented; e.preventDefault(); }, { once: true });
-		agenda.click();
+		recent.click();
 		flushSync();
 		expect(held, 'with Chat closed the link navigates by itself').toBe(false);
 		expect(workspaceSlot().getAttribute('aria-expanded')).toBe('false');
 	});
 
-	it.each([['Home', '/'], ['Agenda', '/agenda']])('%s waits for an open Chat to close, then goes', async (name, href) => {
+	it('tells the Recent page which item is open', async () => {
+		page.url = new URL('http://localhost/u/ws/tasks/TASK-1');
+		page.params = { username: 'u', workspace: 'ws', collection: 'tasks', slug: 'TASK-1' };
+		render(BottomNav);
+		await tick();
+		document.addEventListener('click', (e) => e.preventDefault(), { once: true });
+		slot('Home').click();
+		expect(recentVisit.take()).toEqual([]);
+		document.addEventListener('click', (e) => e.preventDefault(), { once: true });
+		slot('Recent').click();
+		expect(recentVisit.take()).toEqual([{ ws: 'ws', key: 'TASK-1' }]);
+	});
+
+	it.each([['Home', '/'], ['Recent', '/recent']])('%s waits for an open Chat to close, then goes', async (name, href) => {
 		cs.open = true;
 		render(BottomNav);
 		await tick();
@@ -220,13 +235,13 @@ describe('BottomNav while Chat is open', () => {
 });
 
 describe('Home and Workspace active states', () => {
- it.each([['/', 'Home'], ['/needs', 'Home'], ['/agenda', 'Agenda']])('on %s only %s is active', async (path, name) => {
+ it.each([['/', 'Home'], ['/needs', 'Home'], ['/agenda', 'Home'], ['/recent', 'Recent']])('on %s only %s is active', async (path, name) => {
   page.url = new URL('http://localhost' + path);
   render(BottomNav); await tick();
   expect(lit()).toEqual([name]);
   expect(current()).toEqual([name]);
  });
- it('neither Home nor Agenda is active on a workspace page', async () => {
+ it('neither Home nor Recent is active on a workspace page', async () => {
   render(BottomNav); await tick();
   expect(lit()).toEqual(['Workspace']);
   expect(current()).toEqual([]);

@@ -137,7 +137,7 @@ describe('phone route landmarks and Account access', () => {
 		await settle();
 	}
 
-	it.each(['/', '/needs', '/settings/account', '/messages'])('has exactly one main landmark at %s', async (path) => {
+	it.each(['/', '/needs', '/recent', '/settings/account', '/messages'])('has exactly one main landmark at %s', async (path) => {
 		await mountRoute(path);
 		expect(document.querySelectorAll('main')).toHaveLength(1);
 		expect(document.querySelector('main.main-content')).not.toBeNull();
@@ -166,7 +166,7 @@ describe('the compact bar outside a workspace', () => {
 	])('is shown on a phone at %s', async (_n, path) => {
 		await mountAt(path);
 		expect(bar()).not.toBeNull();
-		expect([...bar()!.querySelectorAll('.bn-label')].map((e) => e.textContent)).toEqual(['Home', 'Workspace', 'Agenda', 'Search']);
+		expect([...bar()!.querySelectorAll('.bn-label')].map((e) => e.textContent)).toEqual(['Home', 'Workspace', 'Recent', 'Search']);
 		expect(document.body.classList.contains('has-bottom-nav')).toBe(true);
 	});
 
@@ -244,6 +244,12 @@ describe('phone You header', () => {
   document.querySelector<HTMLButtonElement>('button[aria-label="Account"]')!.click(); await settle();
   const sheet = document.querySelector('[role="dialog"][aria-label="Account"]');
   expect(sheet).not.toBeNull(); expect(inertAncestor(sheet)).toBeNull();
+ });
+ it('keeps the tabs on /recent, with none of them current', async () => {
+  await mountAt('/recent');
+  const tabs = document.querySelector<HTMLElement>('nav[aria-label="You pages"]')!;
+  expect(tabs.querySelectorAll('a')).toHaveLength(3);
+  expect(tabs.querySelector('[aria-current="page"]')).toBeNull();
  });
  it('reserves the You page scroll container on agenda', async () => {
   await mountAt('/agenda');
