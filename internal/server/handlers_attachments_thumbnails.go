@@ -10,8 +10,6 @@ import (
 	"image"
 	"io"
 	"log/slog"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -340,7 +338,7 @@ func (s *Server) persistThumbnail(
 		ContentHash: hash,
 		MimeType:    attachments.ThumbnailMime(format),
 		SizeBytes:   int64(buf.Len()),
-		Filename:    thumbnailFilename(parent.Filename, variant, format),
+		Filename:    attachments.ThumbnailFilename(parent.Filename, variant, format),
 		Width:       &w,
 		Height:      &h,
 		ParentID:    &parentRef,
@@ -406,17 +404,4 @@ func (s *Server) persistThumbnail(
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-// thumbnailFilename builds the synthetic filename for a derived row
-// — parent's basename + variant suffix + extension. Surfaces a
-// sensible Content-Disposition when a user downloads a thumbnail
-// directly (e.g. via the storage usage admin UI in TASK-882).
-func thumbnailFilename(parent, variant, format string) string {
-	ext := attachments.ThumbnailExt(format)
-	base := strings.TrimSuffix(parent, filepath.Ext(parent))
-	if base == "" {
-		base = "attachment"
-	}
-	return fmt.Sprintf("%s.%s%s", base, variant, ext)
 }
