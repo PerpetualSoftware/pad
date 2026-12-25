@@ -49,4 +49,10 @@ describe('date and time inputs on iOS', () => {
 		expect(rule).toContain('appearance: none');
 		expect(css.replace(ios, '')).not.toMatch(/\[type="date"\][^{}]*\{[^}]*appearance/);
 	});
+
+	// Without the native look an empty input is only its padding, about 10px high.
+	it('keep a line of height while empty', () => {
+		const ios = block('@supports (-webkit-touch-callout: none) {');
+		expect(declarations(block('::-webkit-date-and-time-value {', ios))).toContain('min-height: 1lh');
+	});
 });

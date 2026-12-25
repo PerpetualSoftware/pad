@@ -885,7 +885,10 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 		appearance: none;
 		color: var(--text-primary);
 	}
+	/* An empty input has no value to give it height. */
 	input::-webkit-date-and-time-value {
+		min-height: 1.2em;
+		min-height: 1lh;
 		text-align: left;
 	}
 }
