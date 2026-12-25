@@ -9,8 +9,9 @@ import (
 
 // PLAN-3555: agent content writes are version-checked by default. An unguarded
 // write (no expected_seq, no expected_updated_at, no replace) is counted by
-// door and kind. An agent's unguarded content write is refused with 428 and
-// writes nothing (TASK-5221, refuseUnguardedWrite). Any other unguarded content
+// door and kind. An agent's unguarded content write through the CLI, remote MCP
+// or ChatGPT is refused with 428 and writes nothing (TASK-5221,
+// refuseUnguardedWrite). Any other unguarded content
 // write from a door other than the web lands, and is told so in
 // warnings.unguarded_content_write.
 
@@ -72,12 +73,18 @@ func updateIsUnguarded(in *models.ItemUpdate) bool {
 }
 
 // refuseUnguardedWrite reports whether an unguarded update is refused: a content
-// write by an agent (actorFromRequest) through any door but the web. A ChatGPT
+// write by an agent (actorFromRequest) through the CLI, remote MCP or ChatGPT.
+// The api door is only warned: a CLI older than 0.18.0 sends X-Pad-Agent but no
+// X-Pad-Client, so its agents arrive there and could not be told apart. A ChatGPT
 // call is a remote MCP call, so it is an agent's whether or not its client gave
 // a name (TASK-5281). A person at the CLI and a token caller that names no agent
 // are only warned.
 func refuseUnguardedWrite(door, kind, actor string) bool {
-	return kind == writeKindContent && door != writeDoorWeb && actor == "agent"
+	switch door {
+	case writeDoorCLI, writeDoorMCPRemote, writeDoorChatGPT:
+		return kind == writeKindContent && actor == "agent"
+	}
+	return false
 }
 
 // classifyCollabSnapshot decides whether r is a valid collab-snapshot flush.
