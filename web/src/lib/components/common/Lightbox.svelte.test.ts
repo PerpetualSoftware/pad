@@ -6295,3 +6295,156 @@ describe('Lightbox — the spreadsheet arm (TASK-4076)', () => {
 		expect(calls[1].url.endsWith(IMG_B)).toBe(true);
 	});
 });
+
+// TASK-5336 — audio and video play in the viewer. jsdom implements no playback, so
+// pause/load are spies; the real player is e2e/attachment-media-preview.spec.ts.
+describe('Lightbox — the media arms (TASK-5336)', () => {
+	let pause: ReturnType<typeof vi.spyOn>;
+	let load: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+		load = vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+	});
+	afterEach(() => {
+		pause.mockRestore();
+		load.mockRestore();
+	});
+
+	const media = (id: string, name: string, mime: string): LightboxImage => ({
+		...image(id, name, mime),
+		filename: name,
+		size_bytes: 128,
+	});
+	const clip = (id = IMG_A) => media(id, 'clip.webm', 'video/webm');
+	const song = (id = IMG_B) => media(id, 'song.mp3', 'audio/mpeg');
+	const player = () => root().querySelector<HTMLMediaElement>('video, audio');
+	const counter = () => root().querySelector('.lightbox-counter')?.textContent;
+	const settleMeta = async () => {
+		for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+		flushSync();
+	};
+
+	it.each([
+		['VIDEO', clip()],
+		['AUDIO', song()],
+	])('shows a %s player on the canonical URL, without the fallback', (tag, entry) => {
+		mountViewer({ images: [entry] });
+		expect(player()?.tagName).toBe(tag);
+		expect(player()?.getAttribute('src')).toBe(`/api/v1/workspaces/ws-one/attachments/${entry.id}`);
+		expect(player()?.getAttribute('aria-label')).toBe(`${FSI}${entry.filename}${PDI}`);
+		expect(root().querySelector('.lightbox-fallback')).toBeNull();
+	});
+
+	it.each(['video/x-matroska', 'video/x-msvideo'])('keeps the fallback for %s', (mime) => {
+		mountViewer({ images: [media(IMG_A, 'clip', mime)] });
+		expect(player()).toBeNull();
+		expect(root().querySelector('.lightbox-fallback')).not.toBeNull();
+	});
+
+	it('leaves the arrows, Space, Home and End to a focused player', () => {
+		mountViewer({ images: [clip(), song()] });
+		player()!.tabIndex = 0; // jsdom does not make controls focusable
+		player()!.focus();
+		expect(document.activeElement).toBe(player());
+		for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Home', 'End']) {
+			expect(press(key), key).toBe(false);
+			expect(counter(), key).toBe('1 / 2');
+		}
+	});
+
+	it('pages with the arrows while focus is elsewhere', () => {
+		mountViewer({ images: [clip(), song()] });
+		closeButton().focus();
+		expect(press('ArrowRight')).toBe(true);
+		expect(counter()).toBe('2 / 2');
+		expect(player()?.tagName).toBe('AUDIO');
+	});
+
+	it('closes on Escape from a focused player', () => {
+		const onClose = vi.fn();
+		mountViewer({ images: [clip()], onClose });
+		player()!.tabIndex = 0;
+		player()!.focus();
+		expect(runTopEscape()).toBe(true);
+		expect(onClose).toHaveBeenCalledOnce();
+	});
+
+	it('has the player in the Tab cycle, and leaves Tab inside its controls to the browser', () => {
+		mountViewer({ images: [clip()] });
+		expect(focusables()).toContain(player());
+		player()!.tabIndex = 0;
+		closeButton().focus();
+		expect(press('Tab', { shiftKey: true })).toBe(true);
+		expect(document.activeElement).toBe(player());
+		// The player's own buttons are behind this one element: taking Tab here would skip them.
+		expect(press('Tab')).toBe(false);
+		// Past the last of them the browser reaches the end stop, which goes back round.
+		root().querySelector<HTMLElement>('.lightbox-tab-end')!.focus();
+		expect(document.activeElement).toBe(closeButton());
+	});
+
+	it('stops playback when paging away, with a fresh element for the next video', () => {
+		mountViewer({ images: [clip(IMG_A), clip(IMG_B)] });
+		const first = player()!;
+		press('ArrowRight');
+		expect(pause.mock.contexts).toContain(first);
+		expect(first.hasAttribute('src')).toBe(false);
+		expect(load.mock.contexts).toContain(first);
+		expect(player()).not.toBe(first);
+		expect(player()?.getAttribute('src')).toContain(IMG_B);
+	});
+
+	it('stops playback on close', async () => {
+		const app = mountViewer({ images: [clip()] });
+		const first = player()!;
+		await unmount(app);
+		mounted.splice(mounted.indexOf(app), 1);
+		expect(pause.mock.contexts).toContain(first);
+		expect(first.hasAttribute('src')).toBe(false);
+	});
+
+	it('stops playback when the file turns out to be missing', async () => {
+		metaFetch.mockResolvedValue({ status: 'missing' });
+		metaRevalidate.mockResolvedValue({ status: 'missing' });
+		mountViewer({ images: [{ ...clip(), size_bytes: null }] });
+		const first = player()!;
+		first.tabIndex = 0;
+		first.focus();
+		await settleMeta();
+		expect(root().querySelector('.lightbox-missing')).not.toBeNull();
+		expect(player()).toBeNull();
+		expect(pause.mock.contexts).toContain(first);
+		expect(root().contains(document.activeElement)).toBe(true);
+	});
+
+	it('shows the error in place of the player and keeps focus in the viewer', () => {
+		mountViewer({ images: [clip()] });
+		player()!.tabIndex = 0;
+		player()!.focus();
+		player()!.dispatchEvent(new Event('error'));
+		flushSync();
+		expect(player()).toBeNull();
+		expect(root().querySelector('.lightbox-media [role="alert"]')?.textContent).toContain("can't play this file");
+		expect(document.activeElement).toBe(closeButton());
+	});
+
+	it('neither closes, zooms nor captures on a press, wheel or double-click on the player', () => {
+		const onClose = vi.fn();
+		mountViewer({ images: [clip()], onClose });
+		const target = player()!;
+		const pointer = (type: string) => new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 1 });
+		target.dispatchEvent(pointer('pointerdown'));
+		target.dispatchEvent(pointer('pointerup'));
+		target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+		target.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -10 }));
+		// A drag that ends on the backdrop is not a dismissal either.
+		target.dispatchEvent(pointer('pointerdown'));
+		root().dispatchEvent(pointer('pointerup'));
+		root().dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		flushSync();
+		expect(onClose).not.toHaveBeenCalled();
+		expect(player()).toBe(target);
+	});
+});

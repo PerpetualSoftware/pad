@@ -172,7 +172,9 @@ describe('ItemDetail: children calling back after their own awaits (class C, par
 		// A new child tag with a callback prop must be read and either added
 		// above or added here with its reason.
 		// TASK-4600: ItemCommitmentLinks calls onOpenTarget synchronously on a link click.
-		const SYNC_OR_AWARE = new Set(['FieldEditor', 'TagInput', 'RawMarkdownEditor', 'Editor', 'Menu', 'MenuItem', 'ContentError', 'EditorLinkPopover', 'Graph', 'ItemPicker', 'EditorBubbleMenu', 'PushToAgentDialog', 'RefusedRawDraftNotice', 'RestoredDraftResult', 'ItemCommitmentLinks']);
+		// TASK-5336: ItemAttachmentStrip binds ondragover / ondragleave / ondrop straight to its
+		// section, so they run inside the DOM event, never after an await of its own.
+		const SYNC_OR_AWARE = new Set(['FieldEditor', 'TagInput', 'RawMarkdownEditor', 'Editor', 'Menu', 'MenuItem', 'ContentError', 'EditorLinkPopover', 'Graph', 'ItemPicker', 'EditorBubbleMenu', 'PushToAgentDialog', 'RefusedRawDraftNotice', 'RestoredDraftResult', 'ItemCommitmentLinks', 'ItemAttachmentStrip']);
 		const tags = new Set([...MARKUP.matchAll(/<([A-Z]\w+)\b[^>]*?\bon[a-zA-Z]+=\{/gs)].map((m) => m[1]!));
 		const unknown = [...tags].filter((t) => !(t in CALLBACK_CHILDREN) && !SYNC_OR_AWARE.has(t));
 		expect(unknown).toEqual([]);

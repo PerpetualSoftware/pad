@@ -8,7 +8,7 @@
  * own markup arm internally, so a new renderer is a new id here plus an arm
  * there, nothing wired across a boundary.
  *
- * TODAY THERE ARE FIVE. `'raster-image'` is exactly the DR-16 raster allowlist
+ * TODAY THERE ARE SEVEN. `'raster-image'` is exactly the DR-16 raster allowlist
  * (`canOpenInViewer`). `'text'` is the in-app text preview (`canPreviewAsText`,
  * IDEA-2712 / GitHub #1169) — prose and raw code/configuration, rendered by us from bytes
  * we fetch, never handed to the browser to inline. Everything else — an
@@ -20,9 +20,12 @@
  * `'sheet'` claims exactly XLSX and ODS through `canPreviewAsSheet` (TASK-4076):
  * fetched bytes, read by our own bounded zip and XML readers (sheets/) and
  * shown through the table renderer as text cells. Legacy `.xls` is not claimed.
+ * `'video'` and `'audio'` claim exactly the server's inline-safe media types through
+ * `canPlayAsVideo` / `canPlayAsAudio` (TASK-5336): the one pair whose bytes the
+ * browser streams itself, into a media element, with no loader of ours.
  * The `null` arm stays the fallback for what no renderer claims.
  *
- * ORDER IS NOT ARBITRARY: the five predicates are disjoint exact allowlists, so the sequence below
+ * ORDER IS NOT ARBITRARY: the seven predicates are disjoint exact allowlists, so the sequence below
  * cannot change an answer. It is written image-first only to match the union's
  * declaration order.
  *
@@ -36,15 +39,23 @@
  * IT FAILS CLOSED, like the predicate it wraps: a null / unknown / unresolved
  * MIME is not a renderer, so the caller shows the fallback, never a guessed arm.
  */
-import { canOpenInViewer, canPreviewAsText, canPreviewAsTable, canPreviewAsPdf, canPreviewAsSheet } from '#lib/attachments/display.ts';
+import {
+	canOpenInViewer,
+	canPreviewAsText,
+	canPreviewAsTable,
+	canPreviewAsPdf,
+	canPreviewAsSheet,
+	canPlayAsVideo,
+	canPlayAsAudio
+} from '#lib/attachments/display.ts';
 
 /**
  * The renderers a surface can draw an attachment through. A string-id union so
  * a renderer can be added without a component contract; the consumer switches on
- * the id. `'text'` arrived that way (IDEA-2712), then `'pdf'` (TASK-4075) and
- * `'sheet'` (TASK-4076).
+ * the id. `'text'` arrived that way (IDEA-2712), then `'pdf'` (TASK-4075),
+ * `'sheet'` (TASK-4076), and `'video'` / `'audio'` (TASK-5336).
  */
-export type SurfaceRendererId = 'raster-image' | 'text' | 'table' | 'pdf' | 'sheet';
+export type SurfaceRendererId = 'raster-image' | 'text' | 'table' | 'pdf' | 'sheet' | 'video' | 'audio';
 
 /**
  * The renderer for a MIME, or `null` when none claims it (→ the icon fallback).
@@ -62,5 +73,7 @@ export function getSurfaceRenderer(mime: string | null): SurfaceRendererId | nul
 	if (canPreviewAsTable(mime)) return 'table';
 	if (canPreviewAsPdf(mime)) return 'pdf';
 	if (canPreviewAsSheet(mime)) return 'sheet';
+	if (canPlayAsVideo(mime)) return 'video';
+	if (canPlayAsAudio(mime)) return 'audio';
 	return null;
 }

@@ -465,6 +465,27 @@ export function canPreviewAsPdf(mime: string | null | undefined): boolean {
 }
 
 /**
+ * The types the viewer hands to a `<video>` or `<audio>` element (TASK-5336).
+ * Exactly the audio and video entries of the server's `inlineSafe` (mime.go),
+ * held to it by display.test.ts. Matroska and AVI are absent there and here:
+ * browsers do not play them reliably, so they keep the icon and Download.
+ */
+export const VIDEO_PREVIEW_MIMES: ReadonlySet<string> = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+export const AUDIO_PREVIEW_MIMES: ReadonlySet<string> = new Set([
+	'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4'
+]);
+
+/** May the viewer play this MIME as video? Exact, never by category or file name. */
+export function canPlayAsVideo(mime: string | null | undefined): boolean {
+	return VIDEO_PREVIEW_MIMES.has(normalizeMime(mime));
+}
+
+/** May the viewer play this MIME as audio? Exact, never by category or file name. */
+export function canPlayAsAudio(mime: string | null | undefined): boolean {
+	return AUDIO_PREVIEW_MIMES.has(normalizeMime(mime));
+}
+
+/**
  * The two types the in-app SPREADSHEET preview reads (TASK-4076): XLSX and ODS,
  * EXACTLY. Never by category: the server files every office document under
  * `CategoryDocument` (mime.go), so a category test would claim Word and

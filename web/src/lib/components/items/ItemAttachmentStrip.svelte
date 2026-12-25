@@ -38,7 +38,7 @@
 	 *      confirmation no longer blocks the thread (DR-18 / TASK-2425), so
 	 *      `confirmDelete` re-checks the same fence on the far side of it.
 	 */
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import { api, PadApiError } from '#lib/api/client.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import type { AttachmentListItem, DeletedAttachmentListItem } from '#lib/types/index.ts';
@@ -139,6 +139,15 @@
 		 * item_id). Defaults false → byte-identical for every existing caller.
 		 */
 		parentArchived?: boolean;
+		/**
+		 * The file-drop zone (TASK-5336). The owner decides what a drop may do and
+		 * uploads it; the strip only offers its section, which exists while it has
+		 * something to show. `dropHint` is set while a drop here would attach.
+		 */
+		dropHint?: Snippet;
+		ondragover?: (event: DragEvent) => void;
+		ondragleave?: (event: DragEvent) => void;
+		ondrop?: (event: DragEvent) => void;
 	}
 	let {
 		wsSlug,
@@ -151,6 +160,10 @@
 		liveContent = null,
 		hostToken = '',
 		parentArchived = false,
+		dropHint,
+		ondragover,
+		ondragleave,
+		ondrop,
 	}: Props = $props();
 
 	// Hard bound on what the strip will ever hold (DR-9 / DR-11). Past this the
@@ -1466,7 +1479,8 @@
 	last file does not take away the place to restore it (TASK-5025).
 -->
 {#if showLoading || loadFailed || attachments.length > 0 || hasMoreThanStrip || (canDelete && deletedTotal > 0)}
-	<section class="attachment-strip" aria-label="Attachments">
+	<section class="attachment-strip" aria-label="Attachments" {ondragover} {ondragleave} {ondrop}>
+		{@render dropHint?.()}
 		<div class="fields-header">
 			Attachments{showCount ? ` · ${headerCount}` : ''}
 		</div>
@@ -1691,6 +1705,7 @@
 	}
 
 	.attachment-strip {
+		position: relative; /* contains the drop hint */
 		display: flex;
 		flex-direction: column;
 		padding-bottom: var(--space-3);
