@@ -141,6 +141,18 @@ func (s *Store) AgendaOutstanding(sc *models.ItemSchedule, view *time.Location, 
 // inverse window, then resolves and deduplicates by immutable occurrence key.
 // Every window and the recurrence engine share the request deadline and clock.
 func (s *Store) ExpandAgendaCut(sc *models.ItemSchedule, view *time.Location, from, to, now, deadline time.Time, clock func() time.Time) (AgendaExpansion, error) {
+	return s.expandAgendaCut(sc, nil, view, from, to, now, deadline, clock)
+}
+
+// ExpandListedAgendaCut is ExpandAgendaCut for a listed schedule. The listing
+// already judged the item's status (AgendaSchedule.Terminal), so it is not read
+// and compiled again per schedule.
+func (s *Store) ExpandListedAgendaCut(as AgendaSchedule, view *time.Location, from, to, now, deadline time.Time, clock func() time.Time) (AgendaExpansion, error) {
+	return s.expandAgendaCut(as.Schedule, &as.Terminal, view, from, to, now, deadline, clock)
+}
+
+// expandAgendaCut reads the item's status itself when known is nil.
+func (s *Store) expandAgendaCut(sc *models.ItemSchedule, known *bool, view *time.Location, from, to, now, deadline time.Time, clock func() time.Time) (AgendaExpansion, error) {
 	if !clock().Before(deadline) {
 		return AgendaExpansion{Truncated: true, Unexpanded: true, Unpromised: true}, nil
 	}
@@ -159,11 +171,15 @@ func (s *Store) ExpandAgendaCut(sc *models.ItemSchedule, view *time.Location, fr
 	if err != nil {
 		return AgendaExpansion{}, err
 	}
-	doneSQL, args := s.buildChildrenDoneExpr(s.doneFiltersForWorkspace(sc.WorkspaceID), "i")
 	var terminal bool
-	err = s.db.QueryRow(s.q(`SELECT CASE WHEN `+doneSQL+` THEN 1 ELSE 0 END FROM items i WHERE i.id=?`), append(args, sc.ItemID)...).Scan(&terminal)
-	if err != nil {
-		return AgendaExpansion{}, err
+	if known != nil {
+		terminal = *known
+	} else {
+		doneSQL, args := s.buildChildrenDoneExpr(s.doneFiltersForWorkspace(sc.WorkspaceID), "i")
+		err = s.db.QueryRow(s.q(`SELECT CASE WHEN `+doneSQL+` THEN 1 ELSE 0 END FROM items i WHERE i.id=?`), append(args, sc.ItemID)...).Scan(&terminal)
+		if err != nil {
+			return AgendaExpansion{}, err
+		}
 	}
 	gates, err := s.evaluateGatesQ(s.db, sc.WorkspaceID, sc.ItemID)
 	if err != nil {
@@ -403,10 +419,12 @@ func (s *Store) ListAgendaWork(workspaceID string, scope PendingReminderScope, r
 		return nil, false, err
 	}
 	var workIDs []any
+	filters := make([]collectionDoneFilter, 0, len(collections))
 	canClose := make(map[string]bool, len(collections))
 	tracks := make(map[string]bool, len(collections))
 	for _, c := range collections {
 		filter := resolveCollectionDoneFilter(c.ID, c.Schema, c.Settings)
+		filters = append(filters, filter)
 		canClose[c.Slug] = len(filter.writableTerminals) > 0
 		tracks[c.Slug] = models.CollectionTracksWorkJSON(c.Settings)
 		if listNoDate && tracks[c.Slug] {
@@ -418,7 +436,10 @@ func (s *Store) ListAgendaWork(workspaceID string, scope PendingReminderScope, r
 		workSQL = "i.collection_id IN (" + placeholders(len(workIDs)) + ")"
 	}
 	scopeSQL, args := scopeClause("i", scope)
-	open, oa := s.nonTerminalFilter(workspaceID, "i")
+	closed, oa := s.closedByIndexExpr(filters, "i")
+	done, doneArgs := s.workspaceDoneExpr(filters, "i")
+	open := "NOT " + closed + " AND NOT " + done
+	oa = append(oa, doneArgs...)
 	query := `SELECT i.id,i.slug,i.title,c.slug,c.prefix,i.item_number,i.fields,c.schema,COALESCE(ar.name, ''),COALESCE(ar.slug, '') FROM items i JOIN collections c ON c.id=i.collection_id LEFT JOIN agent_roles ar ON ar.id=i.agent_role_id WHERE i.workspace_id=? AND i.deleted_at IS NULL AND c.deleted_at IS NULL AND ` + open + scopeSQL
 	query += ` AND (` + workSQL + ` OR EXISTS (SELECT 1 FROM item_schedules sc WHERE sc.item_id=i.id) OR EXISTS (SELECT 1 FROM schedule_gates g WHERE g.blocked_item_id=i.id))`
 	params := append(append(append([]any{workspaceID}, oa...), args...), workIDs...)
@@ -430,7 +451,8 @@ func (s *Store) ListAgendaWork(workspaceID string, scope PendingReminderScope, r
 			params = append(params, audience)
 		}
 	}
-	rows, err := s.db.Query(s.q(query+` ORDER BY i.id LIMIT ?`), append(params, limit+1)...)
+	query, params = s.limitClause(query+` ORDER BY i.id`, params, limit+1)
+	rows, err := s.db.Query(s.q(query), params...)
 	if err != nil {
 		return nil, false, err
 	}
