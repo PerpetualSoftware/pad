@@ -11,15 +11,29 @@ export const readKeys = (value: unknown): string[] =>
 export const readOffset = (value: unknown): number =>
 	typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 
-/** An offset, and where the content started inside its scroller when it was read. */
+/** A row, and how far its top was from its scroller's top edge: negative when it was cut off there. */
+export interface RowPlace {
+	key: string;
+	top: number;
+}
+
+/** An offset, with where the content started inside its scroller and a row that showed when it was read. */
 export interface OffsetFrom {
 	y: number;
 	start?: number;
+	row?: RowPlace;
 }
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 /** A stored `OffsetFrom`. An older value is the offset alone. */
 export function readOffsetFrom(value: unknown): OffsetFrom {
 	if (!isRecord(value)) return { y: readOffset(value) };
-	const { y, start } = value;
-	return typeof start === 'number' && Number.isFinite(start) ? { y: readOffset(y), start } : { y: readOffset(y) };
+	const { y, start, row } = value;
+	const from: OffsetFrom = { y: readOffset(y) };
+	if (isFiniteNumber(start)) from.start = start;
+	if (isRecord(row) && typeof row.key === 'string' && row.key !== '' && isFiniteNumber(row.top)) {
+		from.row = { key: row.key, top: row.top };
+	}
+	return from;
 }

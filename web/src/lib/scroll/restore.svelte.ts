@@ -50,6 +50,7 @@ import { canPersistScroll } from '#lib/stores/workspacePersistence.ts';
 import type { Snapshot } from '@sveltejs/kit';
 import { onDestroy } from 'svelte';
 import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '#lib/a11y/viewerBackdrop.ts';
+import type { RowPlace } from './stored.ts';
 
 /**
  * True when an input event must NOT be treated as the user scrolling the page,
@@ -177,12 +178,20 @@ export interface ScrollRestorationOptions {
 	 * shows the same content whether that something is there yet or not.
 	 */
 	contentStart?: () => number;
+	/**
+	 * How far a row's top is from the scroller's top edge now; null while the row
+	 * is not rendered. For a list whose rows change height after they are rendered
+	 * (BUG-5333: a placeholder height until a row is first drawn). An offset
+	 * restored with a row (`restore`'s third argument) goes to that row, wherever
+	 * it is. Called on every frame of a restore, so it must be cheap.
+	 */
+	rowTop?: (key: string) => number | null;
 }
 
 export interface ScrollRestoration {
 	snapshot: Snapshot<number> & {
-		/** `start` is what `contentStart` gave when `y` was saved. */
-		restore: (y: number, start?: number) => void;
+		/** `start` is what `contentStart` gave when `y` was saved, `row` a row that showed then. */
+		restore: (y: number, start?: number, row?: RowPlace) => void;
 	};
 	/**
 	 * Arm a one-shot: the NEXT `snapshot.restore` is dropped (and any parked
@@ -234,7 +243,7 @@ export function createScrollRestoration(
 	// Parked restore value waiting for ready(). Stored together with the
 	// `persistKey` captured at restore-time so a value saved for entry A
 	// can't apply later to entry B.
-	let pending = $state<{ y: number; key: string | null; start?: number } | null>(null);
+	let pending = $state<{ y: number; key: string | null; start?: number; row?: RowPlace } | null>(null);
 
 	// The persistKey value that snapshot.restore was last called with
 	// (or `undefined` if never called). The LS fallback uses this to
@@ -367,8 +376,15 @@ export function createScrollRestoration(
 		if (!opts.ready()) return;
 		if (restoredKey === key) return; // already restored for this key
 
-		const { y, start } = pending;
-		const goal = () => (start === undefined || !opts.contentStart ? y : Math.max(0, y + opts.contentStart() - start));
+		const { y, start, row } = pending;
+		// Where to scroll to, and whether that is the row's place or the offset.
+		const goal = (target: HTMLElement | Window): { to: number; byRow: boolean } => {
+			const top = row ? (opts.rowTop?.(row.key) ?? null) : null;
+			if (row && top !== null) return { to: Math.max(0, readScrollY(target) + top - row.top), byRow: true };
+			const to = start === undefined || !opts.contentStart ? y : Math.max(0, y + opts.contentStart() - start);
+			return { to, byRow: false };
+		};
+		const follows = start !== undefined || row !== undefined;
 		restoredKey = key;
 
 		// Retry-until-tall-enough-AND-stable scroll loop.
@@ -400,15 +416,15 @@ export function createScrollRestoration(
 		//     driving — stop fighting them),
 		//   - 2s overall budget exhausted.
 		//
-		// With a `start`, the loop then keeps watching for a while: when the
-		// content's start moves, it goes round again for the new goal. A browser
+		// With a `start` or a `row`, the loop then keeps watching for a while: when
+		// the content's start or the row moves, it goes round again for the new goal. A browser
 		// that anchors the scroll itself has moved it already, one that does not
 		// (WebKit) needs this. Anything else that moves the scroller ends it.
 		let startTime = performance.now();
 		const budgetMs = 2000;
 		const STABLE_FRAMES = 15; // ~250ms at 60fps
 		const WATCH_MS = 10_000;
-		let watched: { target: HTMLElement | Window; goal: number; until: number } | null = null;
+		let watched: { target: HTMLElement | Window; goal: number; byRow: boolean; until: number } | null = null;
 		let lastApplied = -1;
 		let lastScrollHeight = -1;
 		let stableFrames = 0;
@@ -460,7 +476,7 @@ export function createScrollRestoration(
 				return;
 			}
 			// Abort if pending was cancelled or the route drifted.
-			if (pending === null || pending.key !== key || pending.y !== y) {
+			if (pending === null || pending.key !== key || pending.y !== y || pending.row !== row) {
 				cleanupListeners();
 				return;
 			}
@@ -488,11 +504,15 @@ export function createScrollRestoration(
 				return;
 			}
 
-			const to = goal();
+			const { to, byRow } = goal(target);
 			if (watched) {
 				const moved = Math.abs(readScrollY(target) - lastApplied);
-				const shift = Math.abs(to - watched.goal);
-				const stays = target === watched.target && (moved <= 1 || Math.abs(moved - shift) <= 1);
+				const change = Math.abs(to - watched.goal);
+				// A row's measured place can differ by a fraction of a pixel while nothing moves.
+				const shift = byRow && change <= 0.5 ? 0 : change;
+				// Once the row is gone, its old offset says nothing about what shows now.
+				const lost = watched.byRow && !byRow;
+				const stays = !lost && target === watched.target && (moved <= 1 || Math.abs(moved - shift) <= 1);
 				if (!stays || performance.now() > watched.until) {
 					cleanupListeners();
 					return;
@@ -523,12 +543,12 @@ export function createScrollRestoration(
 			lastApplied = after;
 
 			// A moved goal can fall between two device pixels.
-			if (after >= (start === undefined ? to : to - 1) && stableFrames >= STABLE_FRAMES) {
-				if (start === undefined) {
+			if (after >= (follows ? to - 1 : to) && stableFrames >= STABLE_FRAMES) {
+				if (!follows) {
 					cleanupListeners();
 					return;
 				}
-				watched = { target, goal: to, until: performance.now() + WATCH_MS };
+				watched = { target, goal: to, byRow, until: performance.now() + WATCH_MS };
 			} else if (performance.now() - startTime > budgetMs) {
 				cleanupListeners();
 				return;
@@ -560,7 +580,7 @@ export function createScrollRestoration(
 				}
 				return y;
 			},
-			restore: (y: number, start?: number) => {
+			restore: (y: number, start?: number, row?: RowPlace) => {
 				const key = opts.persistKey?.() ?? null;
 				// Mark THIS key as snapshot-claimed so the LS fallback's
 				// microtask sees `snapshotKey === key` and skips. This
@@ -585,7 +605,7 @@ export function createScrollRestoration(
 					pending = null;
 					return;
 				}
-				pending = { y, key, start };
+				pending = { y, key, start, row };
 			},
 		},
 		skipNextRestore: () => {

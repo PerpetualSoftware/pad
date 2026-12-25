@@ -340,3 +340,149 @@ describe('an offset with its start (BUG-5321)', () => {
 		expect(rafQueue).toHaveLength(0);
 	});
 });
+
+// BUG-5333 — rows get their height when they are first drawn, so an offset saved
+// over drawn rows shows other rows after the page is rendered again. An offset
+// saved with a row goes to that row.
+describe('an offset with its row (BUG-5333)', () => {
+	/** A scroller with one row, `at` px down its content; null while it is not rendered. */
+	function list(at: number | null, max = Infinity) {
+		const el = { scrollTop: 0, scrollHeight: 5000 } as unknown as HTMLElement;
+		el.scrollTo = ((to: ScrollToOptions) => (el.scrollTop = Math.min(max, to.top!))) as typeof el.scrollTo;
+		let restoration: ScrollRestoration | undefined;
+		const place = { at, start: 0 };
+		const app = mount(RestoreHarness, {
+			target: appRoot,
+			props: {
+				ready: () => true,
+				scrollTarget: () => el,
+				contentStart: () => place.start,
+				rowTop: (key: string) => (key === 'T-5' && place.at !== null ? place.at - el.scrollTop : null),
+				expose: () => {},
+				exposeRestoration: (r: ScrollRestoration) => (restoration = r),
+			},
+		});
+		mounted.push(app);
+		flushSync();
+		const run = (frames: number) => {
+			for (let i = 0; i < frames; i++) frame();
+		};
+		const restore = (y: number, start?: number, row?: { key: string; top: number }, frames = 30) => {
+			restoration!.snapshot.restore(y, start, row);
+			flushSync();
+			run(frames);
+		};
+		return { el, place, run, restore };
+	}
+	const row = (top = 200) => ({ key: 'T-5', top });
+
+	it('goes to the row, not to the offset', () => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		expect(s.el.scrollTop).toBe(700);
+	});
+
+	it('goes to a row that started above the top edge', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(-30));
+		expect(s.el.scrollTop).toBe(930);
+	});
+
+	it('stops at the top when the row is too near it', () => {
+		const s = list(50);
+		s.restore(1800, 0, row());
+		expect(s.el.scrollTop).toBe(0);
+	});
+
+	it('uses the offset and its start when the row is not there', () => {
+		const s = list(null);
+		s.place.start = 76;
+		s.restore(1800, 135, row());
+		expect(s.el.scrollTop).toBe(1741);
+	});
+
+	it('goes to the row once it is rendered', () => {
+		const s = list(null);
+		s.restore(1800, 0, row(), 5);
+		expect(s.el.scrollTop).toBe(1800);
+		s.place.at = 900;
+		s.run(1);
+		expect(s.el.scrollTop).toBe(700);
+	});
+
+	it('follows a row that moves while it restores', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(), 5);
+		for (const at of [1000, 1400, 1350]) {
+			s.place.at = at;
+			s.run(1);
+			expect(s.el.scrollTop).toBe(at - 200);
+		}
+	});
+
+	it('puts the row back after a late shift, with no start saved either', () => {
+		const s = list(900);
+		s.restore(1800, undefined, row());
+		s.run(30);
+		s.place.at = 959; // no scroll anchoring, as in WebKit
+		s.run(3);
+		expect(s.el.scrollTop).toBe(759);
+	});
+
+	it('does not add to what the browser has already moved', () => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		s.place.at = 959;
+		s.el.scrollTop = 759;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(759);
+	});
+
+	it.each([
+		['has scrolled', (s: ReturnType<typeof list>) => { s.el.scrollTop = 300; s.run(1); }, 300],
+		['turns the wheel', () => window.dispatchEvent(new WheelEvent('wheel')), 700]
+	])('is over once the reader %s', (_what, act, top) => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		expect(rafQueue, 'premise: it is watching').toHaveLength(1);
+		act(s);
+		s.place.at = 959;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(top);
+		expect(rafQueue, 'nothing keeps running').toHaveLength(0);
+	});
+
+	it('leaves the list alone when the row goes away later', () => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		s.place.at = null;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(700);
+		expect(rafQueue).toHaveLength(0);
+	});
+
+	it('ends when the row needs more room than the list has', () => {
+		const s = list(4900, 4200);
+		s.restore(1800, 0, row());
+		expect(s.el.scrollTop).toBe(4200);
+		const later = performance.now() + 2_100;
+		vi.spyOn(performance, 'now').mockReturnValue(later);
+		s.run(2);
+		expect(rafQueue).toHaveLength(0);
+	});
+
+	it('a later restore with the same offset replaces the row', () => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		s.restore(1800, 0, row(100), 60);
+		expect(s.el.scrollTop).toBe(800);
+		expect(rafQueue, 'one restore is left').toHaveLength(1);
+	});
+
+	it('an offset of 0 is the top, whatever the row', () => {
+		const s = list(900);
+		s.restore(0, 0, row());
+		expect(s.el.scrollTop).toBe(0);
+		expect(rafQueue).toHaveLength(0);
+	});
+});
