@@ -1242,7 +1242,7 @@
 	}
 	.scope-clear:hover {
 		color: var(--text-primary);
-		border-color: var(--accent, var(--border));
+		border-color: var(--accent-primary);
 	}
 
 	.att-list {

@@ -507,7 +507,7 @@
 	}
 
 	.relation-filter-trigger.active {
-		border-color: var(--accent, var(--border));
+		border-color: var(--accent-primary);
 	}
 
 	.relation-filter-ref {

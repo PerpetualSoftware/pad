@@ -1030,8 +1030,8 @@
 		padding: var(--space-1) var(--space-3);
 		font-size: 0.8em;
 		font-weight: 600;
-		color: var(--btn-primary-text, #fff);
-		background: var(--accent, #6366f1);
+		color: var(--text-on-accent);
+		background: var(--accent-primary-strong);
 		border: none;
 		border-radius: var(--radius);
 		cursor: pointer;
@@ -1092,7 +1092,7 @@
 	}
 	.node.focus .node-bg {
 		stroke-width: 3;
-		filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent, #6366f1) 60%, transparent));
+		filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent-primary) 60%, transparent));
 	}
 	.node.terminal {
 		opacity: 0.5;
@@ -1155,7 +1155,7 @@
 		width: 1.6rem;
 		height: 1.6rem;
 		border: 2px solid color-mix(in srgb, var(--text-muted) 30%, transparent);
-		border-top-color: var(--accent, #6366f1);
+		border-top-color: var(--accent-primary);
 		border-radius: 50%;
 		animation: spin 0.8s linear infinite;
 	}

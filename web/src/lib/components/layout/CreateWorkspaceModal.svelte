@@ -1005,7 +1005,7 @@
 	.drop-hint { font-size: 0.75em; color: var(--text-muted); }
 	.import-hint { font-size: 0.8em; color: var(--text-muted); margin: 0; }
 	.import-progress { display: flex; flex-direction: column; gap: var(--space-1); }
-	.import-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+	.import-progress progress { width: 100%; height: 6px; accent-color: var(--accent-primary); }
 	.import-progress-text { font-size: 0.8em; color: var(--text-secondary); margin: 0; }
 	.import-outcome {
 		font-size: 0.85em;

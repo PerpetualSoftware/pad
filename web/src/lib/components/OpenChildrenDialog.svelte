@@ -256,7 +256,7 @@
 	.child-ref {
 		font-family: var(--font-mono, ui-monospace, monospace);
 		font-size: 0.85em;
-		color: var(--accent, var(--text-primary));
+		color: var(--accent-primary);
 		text-decoration: none;
 		white-space: nowrap;
 		font-weight: 600;

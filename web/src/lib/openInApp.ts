@@ -1,3 +1,5 @@
+import { isIos } from './utils/isIos';
+
 export const APP_SCHEME = 'com.perpetualsoftware.pad';
 export const ANDROID_PACKAGE = 'com.perpetualsoftware.pad';
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6785342186';
@@ -7,8 +9,7 @@ export type Platform = 'android' | 'ios-safari' | 'ios-other' | 'other';
 
 export function detectPlatform(ua: string, maxTouchPoints: number): Platform {
 	if (ua.includes('Android')) return 'android';
-	const ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && maxTouchPoints > 1);
-	if (!ios) return 'other';
+	if (!isIos(ua, maxTouchPoints)) return 'other';
 	const safari = ua.includes('Safari/') && ua.includes('Version/')
 		&& !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo/.test(ua);
 	return safari ? 'ios-safari' : 'ios-other';

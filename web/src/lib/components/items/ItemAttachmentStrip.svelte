@@ -1826,7 +1826,7 @@
 		font: inherit;
 	}
 	.att-tile:hover {
-		border-color: var(--accent, var(--border));
+		border-color: var(--accent-primary);
 	}
 
 	.att-tile img {
@@ -1873,6 +1873,6 @@
 	}
 	.att-more:hover {
 		color: var(--text-primary);
-		border-color: var(--accent, var(--border));
+		border-color: var(--accent-primary);
 	}
 </style>

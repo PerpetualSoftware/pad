@@ -2647,8 +2647,8 @@
 		border-color: var(--text-secondary);
 	}
 	.editor-wrapper :global(pre.code-block .code-copy-btn.copied) {
-		color: var(--accent, #10b981);
-		border-color: var(--accent, #10b981);
+		color: var(--accent-green);
+		border-color: var(--accent-green);
 		opacity: 1;
 	}
 

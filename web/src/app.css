@@ -875,6 +875,24 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], 
 	}
 }
 
+/* iOS sizes these inputs itself: with the native look, `width: 100%` ends up
+   wider than the container. Without it they keep the box they are given, but
+   the value turns blue and centered, so both are set here. :where() leaves
+   every component's own rule in charge. Only iOS supports the property. */
+@supports (-webkit-touch-callout: none) {
+	:where(input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])) {
+		-webkit-appearance: none;
+		appearance: none;
+		color: var(--text-primary);
+	}
+	/* An empty input has no value to give it height. */
+	input::-webkit-date-and-time-value {
+		min-height: 1.2em;
+		min-height: 1lh;
+		text-align: left;
+	}
+}
+
 /* ============================================================================
    Print styles (PLAN-620 / TASK-621).
    Tune Ctrl/Cmd+P output so users can save any Pad page as a clean PDF.

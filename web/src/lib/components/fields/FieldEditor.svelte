@@ -39,6 +39,8 @@ handlers — onchange is never called.
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { clickOutside } from '#lib/utils/clickOutside.ts';
 	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
+	import { isIos } from '#lib/utils/isIos.ts';
+	import { localDateValue } from '#lib/components/needs/deferTimes.ts';
 	import { canonicalValueColor, formatFieldLabel as formatLabel } from '#lib/utils/fieldColors.ts';
 
 	interface Props {
@@ -747,6 +749,60 @@ handlers — onchange is never called.
 	/** True while the hidden date input holds focus (its picker is up). */
 	let dateInputFocused = $state(false);
 
+	// iOS fills an EMPTY date input by itself (BUG-5329): about a second after
+	// focus the picker sends `input` and `change` with today's date. Tapping
+	// today after that sends nothing, and dismissing sends only `blur`, so the
+	// events cannot tell "chose today" from "just closed". The first today is
+	// therefore held, not saved, and offered as a button once the picker closes.
+
+	/** The picker opened on an empty field on iOS and has sent no change yet. */
+	let awaitingFirstChange = false;
+	/** The today that iOS sent by itself, until the picker closes. */
+	let heldToday: string | null = null;
+	/** The held date, offered as a button once the picker has closed. */
+	let offeredDate: string | null = $state(null);
+
+	function handleDateFocus() {
+		dateInputFocused = true;
+		offeredDate = null;
+		heldToday = null;
+		awaitingFirstChange =
+			!value && !dateInputEl?.value && isIos(navigator.userAgent, navigator.maxTouchPoints);
+	}
+
+	function handleDateBlur() {
+		dateInputFocused = false;
+		offerHeldDate();
+	}
+
+	/** Emptying the input makes the next opening behave like this one. */
+	function offerHeldDate() {
+		if (!heldToday) return;
+		offeredDate = heldToday;
+		heldToday = null;
+		if (dateInputEl) dateInputEl.value = '';
+	}
+
+	function acceptOfferedDate() {
+		const day = offeredDate;
+		offeredDate = null;
+		if (day) onchange(day);
+	}
+
+	// A held or offered date belongs to one empty field: a value arriving, or
+	// another item or field, drops it. This writes `offeredDate`, never reads it.
+	let dateSubject: string | undefined;
+	$effect(() => {
+		const subject = `${itemId ?? ''}\u0000${field.key}`;
+		const switched = dateSubject !== undefined && subject !== dateSubject;
+		dateSubject = subject;
+		if (!switched && !value) return;
+		// With a value, the binding has already set the input.
+		if (heldToday && !value && dateInputEl) dateInputEl.value = '';
+		heldToday = null;
+		offeredDate = null;
+	});
+
 	/**
 	 * Open the native date picker (BUG-2858).
 	 *
@@ -810,6 +866,11 @@ handlers — onchange is never called.
 		const d = day ? new Date(day + 'T00:00:00') : null;
 		if (!d || isNaN(d.getTime())) return dateStr;
 		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+	}
+
+	/** `Dec 24`, for the button that offers a held date. */
+	function formatMonthDay(day: string): string {
+		return new Date(day + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 	}
 
 	// ── Select dropdown state ──────────────────────────────────────────────
@@ -1384,8 +1445,20 @@ handlers — onchange is never called.
 	}
 
 	function handleDateInput(e: Event) {
-		const target = e.target as HTMLInputElement;
-		onchange(target.value || null);
+		const day = (e.target as HTMLInputElement).value;
+		const first = awaitingFirstChange;
+		awaitingFirstChange = false;
+		if (first && !value && day === localDateValue(new Date())) {
+			heldToday = day;
+			// It can arrive just after the picker was dismissed.
+			if (!dateInputFocused) offerHeldDate();
+			return;
+		}
+		const held = heldToday !== null;
+		heldToday = null;
+		// Reset while a date was held: the field is already empty.
+		if (held && !day) return;
+		onchange(day || null);
 	}
 
 	function handleCheckboxToggle() {
@@ -1667,7 +1740,7 @@ handlers — onchange is never called.
 
 {:else if field.type === 'date'}
 	<!-- Custom date picker -->
-	<div class="date-wrapper">
+	<div class="date-wrapper" class:has-offer={offeredDate}>
 		<button
 			bind:this={dateTriggerEl}
 			class="select-trigger date-trigger"
@@ -1698,6 +1771,14 @@ handlers — onchange is never called.
 				onclick={() => onchange(null)}
 			>&#x2715;</button>
 		{/if}
+		{#if offeredDate}
+			<button
+				class="date-offer"
+				type="button"
+				aria-label={`Set ${formatMonthDay(offeredDate)}, ${controlName}`}
+				onclick={acceptOfferedDate}
+			>Set {formatMonthDay(offeredDate)}</button>
+		{/if}
 		<!-- Hidden from assistive tech only while it does NOT hold focus: a
 		     focused aria-hidden element is an a11y error, and once focused it
 		     is the control being operated, so it carries the field's label. -->
@@ -1708,8 +1789,8 @@ handlers — onchange is never called.
 			value={value ? (dateDay(value) ?? '') : ''}
 			onchange={handleDateInput}
 			onkeydown={handleDateKeydown}
-			onfocus={() => (dateInputFocused = true)}
-			onblur={() => (dateInputFocused = false)}
+			onfocus={handleDateFocus}
+			onblur={handleDateBlur}
 			tabindex={-1}
 			aria-hidden={dateInputFocused ? undefined : 'true'}
 			aria-label={controlName}
@@ -2204,6 +2285,28 @@ handlers — onchange is never called.
 	.date-wrapper .date-trigger {
 		flex: 1;
 		min-width: 0;
+	}
+
+	/* Too narrow for both: the offer takes a line of its own. */
+	.date-wrapper.has-offer {
+		flex-wrap: wrap;
+	}
+	.date-wrapper.has-offer .date-trigger {
+		flex-basis: 9rem;
+	}
+
+	.date-offer {
+		flex-shrink: 0;
+		max-width: 100%;
+		min-height: 44px;
+		padding: 0 var(--space-3);
+		font: inherit;
+		font-size: 0.88em;
+		color: var(--text-primary);
+		background: var(--bg-tertiary);
+		border: 1px solid var(--accent-primary);
+		border-radius: var(--radius-sm);
+		cursor: pointer;
 	}
 
 	.date-trigger {

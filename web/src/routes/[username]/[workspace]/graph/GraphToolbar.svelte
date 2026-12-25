@@ -357,8 +357,8 @@
 		padding: 0 0.3rem;
 		font-size: 0.85em;
 		font-variant-numeric: tabular-nums;
-		color: var(--btn-primary-text, #fff);
-		background: var(--accent, #6366f1);
+		color: var(--text-on-accent);
+		background: var(--accent-primary-strong);
 		border-radius: 999px;
 	}
 
@@ -395,7 +395,7 @@
 		color: var(--text-muted);
 	}
 	.search-input:focus {
-		border-color: var(--accent, #6366f1);
+		border-color: var(--accent-primary);
 	}
 
 	.search-results {
@@ -428,7 +428,7 @@
 		cursor: pointer;
 	}
 	.result.active {
-		background: color-mix(in srgb, var(--accent, #6366f1) 18%, transparent);
+		background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
 	}
 	.result-ref {
 		font-family: var(--font-mono, ui-monospace, monospace);
@@ -490,8 +490,8 @@
 		color: var(--text-primary);
 	}
 	.chip.active {
-		background: color-mix(in srgb, var(--accent, #6366f1) 15%, transparent);
-		border-color: var(--accent, #6366f1);
+		background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+		border-color: var(--accent-primary);
 		color: var(--text-primary);
 	}
 
