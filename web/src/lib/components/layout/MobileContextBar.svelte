@@ -26,6 +26,7 @@
 	import { titleStore } from '#lib/stores/title.svelte.ts';
 	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
 	import { uiStore } from '#lib/stores/ui.svelte.ts';
+	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
 	import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
 	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
@@ -139,7 +140,7 @@
 </script>
 
 {#if show}
-	<header class="context-bar" style:top={keyboardTop === null ? undefined : `${keyboardTop}px`}>
+	<header class="context-bar" class:over-pane={keyboardTop !== null && !coveredPage.active} style:top={keyboardTop === null ? undefined : `${keyboardTop}px`}>
 		{#if canGoBack}
 			<button class="cb-back" type="button" onclick={goBack} aria-label="Back">
 				<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -177,6 +178,14 @@
 		padding-right: var(--space-2);
 		background: var(--bg-secondary);
 		border-bottom: 1px solid var(--border);
+	}
+	/* The window scroll that moved this bar also slid an open item (PaneHost, 44) up
+	   under it. A sheet inside that item still covers the bar. */
+	.context-bar.over-pane {
+		z-index: 45;
+	}
+	:global(body:has(.item-pane .bs-overlay)) .context-bar.over-pane {
+		z-index: 40;
 	}
 	.cb-back {
 		flex: 0 0 auto;

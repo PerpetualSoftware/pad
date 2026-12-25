@@ -423,3 +423,42 @@ test('on a desktop the item stays beside the list, with its own header', async (
 	await pane(page).getByRole('button', { name: 'Close pane' }).click();
 	await expect(pane(page)).toHaveCount(0);
 });
+
+/**
+ * On iOS the keyboard scrolls the window, so the header moves down over the open item
+ * (BUG-5318). Chromium does not scroll it; reporting the same viewport moves the header
+ * the same way, which is enough to see which of the two is on top.
+ */
+test('the header stays above the open item when the keyboard moves it', async ({ page, request, fixture }, info) => {
+	test.skip(info.project.name !== 'mobile-chromium', 'phone only');
+	const s = await seed(request, fixture);
+	await openItem(page, fixture, s);
+	const back = headerBack(page);
+	await expectTakesTap(back, 'Back');
+	const report = (moved: number) =>
+		page.evaluate((top) => {
+			const vv = window.visualViewport!;
+			const height = window.innerHeight - top;
+			for (const [key, value] of Object.entries({ height, offsetTop: top, pageTop: top }))
+				Object.defineProperty(vv, key, { configurable: true, get: () => value });
+			vv.dispatchEvent(new Event('resize'));
+		}, moved);
+	await report(300);
+	await expect.poll(async () => Math.round((await header(page).boundingBox())!.y)).toBe(300);
+	await expectTakesTap(back, 'Back, moved');
+	await report(0);
+	await expect.poll(async () => Math.round((await header(page).boundingBox())!.y)).toBe(0);
+	await expectTakesTap(back, 'Back, in its place');
+	// A sheet that opens inside the item covers the header, moved or not.
+	await pane(page).locator('button.pane-more-btn').tap();
+	await expect(pane(page).locator('.bs-overlay')).toBeVisible();
+	await report(300);
+	await expect.poll(async () => Math.round((await header(page).boundingBox())!.y)).toBe(300);
+	expect(
+		await back.evaluate((el) => {
+			const b = el.getBoundingClientRect();
+			return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.bs-overlay');
+		}),
+		'the sheet is over the moved header'
+	).toBe(true);
+});

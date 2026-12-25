@@ -22,6 +22,7 @@ vi.mock('#lib/stores/ui.svelte.ts', () => ({
 }));
 
 import MobileContextBar from './MobileContextBar.svelte';
+import { coveredPage, __resetCoveredPageForTests } from '#lib/stores/coveredPage.svelte.ts';
 
 type Geometry = { height: number; offsetTop: number; pageTop: number; scale?: number };
 let rafQueue: Array<{ id: number; cb: FrameRequestCallback }> = [];
@@ -46,6 +47,7 @@ function frame() {
 	for (const f of queue) f.cb(0);
 	flushSync();
 }
+const overPane = () => document.querySelector('.context-bar')!.classList.contains('over-pane');
 const inlineTop = () => document.querySelector<HTMLElement>('.context-bar')!.style.top;
 
 beforeEach(() => {
@@ -61,6 +63,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	cleanup();
+	__resetCoveredPageForTests();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
@@ -72,6 +75,22 @@ describe('MobileContextBar with the on-screen keyboard up', () => {
 		expect(inlineTop()).toBe('');
 		setKeyboard(true);
 		expect(inlineTop()).toBe('308px');
+	});
+
+	it('goes over the item pane only while moved, and not over an overlay that covers the page', () => {
+		ios();
+		render(MobileContextBar);
+		expect(overPane()).toBe(false);
+		setKeyboard(true);
+		expect(overPane()).toBe(true);
+		const leave = coveredPage.enter({ keepBottomNav: false });
+		flushSync();
+		expect(overPane()).toBe(false);
+		leave();
+		flushSync();
+		expect(overPane()).toBe(true);
+		setKeyboard(false);
+		expect(overPane()).toBe(false);
 	});
 
 	it('follows viewport and window scrolls, at most once per frame', () => {
