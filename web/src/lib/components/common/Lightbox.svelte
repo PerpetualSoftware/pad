@@ -87,6 +87,7 @@
 	 */
 	import {
 		registerAttachmentDeletionListener,
+		registerAttachmentRenamedListener,
 		type LightboxImage,
 	} from '#lib/attachments/events.ts';
 	// ── Toolbar (PLAN-2392 phase 3c-i / TASK-2474) ───────────────────────────
@@ -101,7 +102,10 @@
 		type ButtonAttachmentAction,
 	} from '#lib/attachments/actions.ts';
 	import { createDeleteConfirm } from '#lib/attachments/surfaceDeleteConfirm.svelte.ts';
+	import { createRenameForm } from '#lib/attachments/surfaceRename.svelte.ts';
+	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
 	import AttachmentIcon from '#lib/attachments/icons/AttachmentIcon.svelte';
+	import AttachmentRenameForm from '#lib/components/attachments/AttachmentRenameForm.svelte';
 	import AttachmentDeleteConfirm from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
 	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -408,7 +412,7 @@
 	// panel show for this type, from the shared registry. Off the RESOLVED MIME so
 	// a null-seed file reclassifies its icon too (a probe that resolves ZIP shows
 	// the archive glyph, not the generic one).
-	let fallbackIconId = $derived(iconForAttachment(resolvedMime, img?.filename ?? null));
+	let fallbackIconId = $derived(iconForAttachment(resolvedMime, headerMeta.fields.filename));
 
 	// ARCHIVED-PARENT / MISSING GATING (3c-ii T3, mirroring the panel). `missing`
 	// (404) is authoritative; `unreachablePending` holds an archived parent's
@@ -448,11 +452,13 @@
 	const uid = $props.id();
 	const deletePromptId = `lightbox-delete-note-${uid}`;
 	// THE DISPLAY-NAME CHAIN (TASK-2475): filename ?? alt ?? 'Attachment'. `filename`
+	// is the stored name once the metadata read or a rename has said it, and until
+	// then the label the viewer was opened with. That label
 	// is already blank-normalized at ingestion, so a nameless image falls through to
 	// `alt` (also blank-normalized) and then the generic label — never an empty
 	// string. Shared by the metadata header, the download attribute and the delete
 	// prompt, so all three name the file identically.
-	let displayName = $derived(img?.filename ?? blankToNull(img?.alt) ?? 'Attachment');
+	let displayName = $derived(headerMeta.fields.filename ?? blankToNull(img?.alt) ?? 'Attachment');
 	// FSI..PDI-wrapped copy for attribute / title text, where markup (`<bdi>`) cannot go.
 	let displayNameIsolated = $derived(isolateText(displayName));
 	// The dialog's accessible NAME (3c-ii T2b): the file's display name plus the
@@ -499,6 +505,21 @@
 		isReferenced: () => toolbarReferencedHere(),
 		displayName: () => displayName,
 	});
+	// The rename form's state (`surfaceRename`). A missing file (404) has no name to
+	// change, so it withdraws the form as a lost permission does.
+	const renameForm = createRenameForm({
+		mutationsEnabled: () => mutationsEnabled && !missing,
+		workspaceSlug: () => openWsSlug,
+		attachmentId: () => img?.id ?? '',
+		filename: () => (headerMeta.nameKnown ? headerMeta.fields.filename : null),
+	});
+	// Whether a form has the toolbar's place. While one does, it owns the keys and
+	// the pointer gestures (BUG-2522).
+	let drillDown = $derived(deleteConfirm.pending || renameForm.pending);
+	// The part of the screen above the on-screen keyboard, while one is up. The form
+	// sits at the bottom edge on a phone, where the keyboard would cover it.
+	const viewportFit = useViewportFit();
+	let renameFit = $derived(renameForm.pending ? viewportFit.box : null);
 	// Teardown latch: an action's async continuation may land AFTER the viewer was
 	// unmounted (a keyed producer tore it down), and `onClose` is a stale
 	// producer callback by then — calling it would dismiss whatever viewer the
@@ -512,6 +533,7 @@
 	$effect(() => () => {
 		destroyed = true;
 		deleteConfirm.dispose();
+		renameForm.close();
 		headerMeta.dispose();
 	});
 
@@ -539,6 +561,10 @@
 		get mutationsEnabled() {
 			return mutationsEnabled;
 		},
+		get nameKnown() {
+			return headerMeta.nameKnown && !renameForm.savingShown;
+		},
+		beginRename: () => renameForm.request(),
 		get bodyInsert() {
 			return bodyInsert;
 		},
@@ -652,6 +678,22 @@
 			applyRoving(first);
 			first?.focus({ preventScroll: true });
 		});
+	});
+
+	// When the rename form CLOSES, put focus back on Rename, which it replaced. Only
+	// when focus went with the form: a press on Next closes it too, and keeps focus.
+	// Before the generic handoff below, which catches the rest (Rename disabled).
+	let renameWasPending = false;
+	$effect(() => {
+		const pending = renameForm.pending;
+		if (pending === renameWasPending) return;
+		renameWasPending = pending;
+		if (pending || (document.activeElement ?? document.body) !== document.body) return;
+		untrack(() =>
+			rootEl
+				?.querySelector<HTMLElement>('[data-action="rename"]')
+				?.focus({ preventScroll: true })
+		);
 	});
 
 	// ── Image loading (PLAN-2392 phase 3b / TASK-2459) ────────────────────────
@@ -896,9 +938,9 @@
 		// still consumed — the modal owns the wheel — but must NOT zoom, or it would
 		// read as a zoom-out. Direction comes from `deltaY` alone.
 		if (e.deltaY === 0) return;
-		// Consumed but INERT while the delete confirmation is pending, like every key
+		// Consumed but INERT while a form has the toolbar's place, like every key
 		// (BUG-2522).
-		if (deleteConfirm.pending) return;
+		if (drillDown) return;
 		const g = readGeometry();
 		const rect = stageEl?.getBoundingClientRect();
 		if (!g || !rect) return;
@@ -1245,7 +1287,7 @@
 			touchOnImage(e) &&
 			gesturesArmable &&
 			gatesOpen &&
-			!deleteConfirm.pending;
+			!drillDown;
 		const ownerEntry = gesturePointerId !== null ? registry.get(gesturePointerId) : undefined;
 
 		// A live NON-touch (mouse/pen) gesture owns the surface — a touch is
@@ -1597,7 +1639,7 @@
 		const el = rootEl;
 		if (!el || !pointerGatesOpen(el)) return; // START gate
 		// A pending delete confirmation owns the pointer, as it owns every key (BUG-2522).
-		if (deleteConfirm.pending) return;
+		if (drillDown) return;
 		armPan(e);
 	}
 
@@ -1782,7 +1824,7 @@
 		const el = rootEl;
 		if (!el || !pointerGatesOpen(el)) return;
 		// Inert while the delete confirmation is pending (BUG-2522).
-		if (deleteConfirm.pending) return;
+		if (drillDown) return;
 		const g = readGeometry();
 		const rect = stageEl?.getBoundingClientRect();
 		if (!g || !rect) return;
@@ -1978,6 +2020,13 @@
 				deleteConfirm.cancel();
 				return true;
 			}
+			// The rename form likewise. Its own field takes Escape itself, since the
+			// drivers of this stack leave a key typed in a text field alone.
+			if (renameForm.pending) {
+				if (event) noteEscapeConsumedByViewer(event);
+				renameForm.close();
+				return true;
+			}
 			// Mark the DISPATCH before closing, not after (TASK-2448 / BUG-2441).
 			// `onClose()` runs the teardown below synchronously — the lease is gone
 			// by the time it returns — so a later `window` listener in this same
@@ -1993,9 +2042,13 @@
 		// it is DISPOSED in the same teardown — a leaked listener would fire
 		// `shownId` / `onClose` writes into a torn-down viewer.
 		const unregisterDeletion = registerAttachmentDeletionListener(handleDeletion);
+		const unregisterRename = registerAttachmentRenamedListener((event) => {
+			if (event.workspaceSlug === openWsSlug) headerMeta.renamed(event.attachmentId, event.filename);
+		});
 
 		return () => {
 			unregisterDeletion();
+			unregisterRename();
 			unregisterEscape();
 			// Release BEFORE restoring focus, and let the RESULT decide: when a
 			// viewer remains beneath this one the manager has already handed focus
@@ -2037,6 +2090,7 @@
 		// subject-change does. `cancel()` writes the delete-confirm MODULE's state,
 		// not this effect's tracked `zoom`, so it cannot self-invalidate the flush.
 		deleteConfirm.cancel();
+		renameForm.close();
 		// Drop the toolbar's per-image action state too: an action that was in flight
 		// on the PREVIOUS image (a slow delete raced by this advance, or the confirmed
 		// delete that caused it) fenced itself out of the `finally` that would clear
@@ -2148,7 +2202,7 @@
 	// (a touch pan held while another finger taps Delete), since the confirmation
 	// owns the pointer until it resolves (BUG-2522).
 	$effect(() => {
-		const confirmPending = deleteConfirm.pending;
+		const confirmPending = drillDown;
 		if (bitmapPresent && gesturesArmable && !confirmPending) return;
 		untrack(() => {
 			if (!bitmapPresent || confirmPending || touchGestureLive()) cancelGesture();
@@ -2244,6 +2298,7 @@
 		// unmounts across that switch, so track `pending` to re-home a focus stranded
 		// on <body> to the stable fallback within the same flush.
 		void deleteConfirm.pending;
+		void renameForm.pending;
 		// The metadata header's Retry button unmounts the instant its own click
 		// clears the transient phase (TASK-2475), so a keyboard user who pressed it is
 		// left on <body>; track the transient flag to re-home them the same way.
@@ -2332,6 +2387,10 @@
 			}
 			return;
 		}
+
+		// Every other key is the rename form's while it is up: the arrows move the
+		// caret, never the gallery.
+		if (renameForm.pending) return;
 
 		// Seeking, volume and play belong to a focused player, never to the gallery.
 		if (player && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key.startsWith('Arrow'))) return;
@@ -2465,6 +2524,9 @@
 	bind:this={rootEl}
 	class="lightbox-backdrop {VIEWER_ROOT_CLASS}"
 	class:lightbox-sheet={isSheet}
+	style:top={renameFit ? `${renameFit.top}px` : undefined}
+	style:height={renameFit ? `${renameFit.height}px` : undefined}
+	style:bottom={renameFit ? 'auto' : undefined}
 	role="dialog"
 	aria-modal="true"
 	aria-label={dialogLabel}
@@ -2522,6 +2584,16 @@
 						onconfirm={() => deleteConfirm.confirm()}
 					/>
 				</div>
+			{:else if renameForm.pending && renameForm.filename}
+				<div class="lightbox-rename">
+					<AttachmentRenameForm
+						filename={renameForm.filename}
+						saving={renameForm.savingShown}
+						error={renameForm.error}
+						onsave={(typed) => void renameForm.save(typed)}
+						oncancel={() => renameForm.close()}
+					/>
+				</div>
 			{:else}
 				<div class="lightbox-toolbar-actions" role="toolbar" aria-label="Attachment actions">
 					{#if toolbarError}
@@ -2554,6 +2626,7 @@
 								class="lightbox-tool"
 								class:danger={action.danger}
 								type="button"
+								data-action={action.id}
 								aria-label={action.label}
 								title={action.description ?? action.label}
 								disabled={toolDisabled(action) || toolbarBusy}
@@ -3730,7 +3803,7 @@
 	/* The confirm panel is TALLER and WIDER than the action pill and would collide
 	   with the top-right close button at narrow widths — drop it below the close
 	   button's row (40px control at `top: var(--space-3)`). */
-	.lightbox-toolbar:has(.lightbox-delete-confirm) {
+	.lightbox-toolbar:has(.lightbox-delete-confirm, .lightbox-rename) {
 		top: calc(var(--space-3) + 52px);
 	}
 
@@ -3748,8 +3821,10 @@
 	}
 
 	/* The delete drill-down: a small panel of stacked rows (the shared
-	   AttachmentDeleteConfirm), the same column shape the panel's menu gives it. */
-	.lightbox-delete-confirm {
+	   AttachmentDeleteConfirm), the same column shape the panel's menu gives it.
+	   The rename form is its sibling. */
+	.lightbox-delete-confirm,
+	.lightbox-rename {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
@@ -3759,6 +3834,13 @@
 		color: var(--text-primary, #fff);
 		border: 1px solid rgba(255, 255, 255, 0.2);
 		min-width: min(88vw, 320px);
+	}
+
+	.lightbox-rename {
+		width: min(88vw, 420px);
+		box-sizing: border-box;
+		padding: var(--space-3);
+		cursor: default;
 	}
 
 	.lightbox-tool {
@@ -3934,6 +4016,17 @@
 	}
 	.lightbox-sheet .lightbox-toolbar {
 		order: 2;
+	}
+
+	/* The form is as wide as the dock, and scrolls where the keyboard leaves less
+	   room than it needs (a phone on its side). */
+	.lightbox-sheet .lightbox-rename {
+		width: 100%;
+	}
+	.lightbox-sheet .lightbox-toolbar:has(.lightbox-rename) {
+		flex: 0 1 auto;
+		min-height: 0;
+		overflow-y: auto;
 	}
 
 	/* The counter can't stay bottom-centre — the toolbar dock is there now. Dock it

@@ -89,8 +89,14 @@ export type SurfaceMetadataPhase = 'seeded' | 'ok' | 'missing' | 'transient';
 export interface SurfaceMetadata {
 	/** `missing` / `transient` gate the render; `ok` / `seeded` both show the row. */
 	readonly phase: SurfaceMetadataPhase;
-	/** Seed merged with what the fetch filled — the event's value always wins. */
+	/**
+	 * Seed merged with what the fetch filled. The event's MIME and size win; its
+	 * `filename` does not, because a chip or an inline image passes the label it was
+	 * written with. A name from the server's header or from a rename beats it.
+	 */
 	readonly fields: SurfaceMetadataSeed;
+	/** Whether `fields.filename` is the stored name rather than the event's label. */
+	readonly nameKnown: boolean;
 	/** A read is in flight (the "Reading details…" / reachability-probe state). */
 	readonly slow: boolean;
 	/** When and by whom the original was uploaded, once a read said (TASK-3319). */
@@ -104,6 +110,11 @@ export interface SurfaceMetadata {
 	readonly paint: PaintFence<{ ws: string; att: string }>;
 	/** Re-read on demand (Retry) — the same invalidate-then-fetch path a restore uses. */
 	retry(): void;
+	/**
+	 * Take the name of a rename, for ANY attachment of this workspace: the surface may
+	 * page to it later. A read already in flight cannot put the old name back.
+	 */
+	renamed(attachmentId: string, filename: string): void;
 	/** Teardown: invalidate the fences so every in-flight continuation reads stale. */
 	dispose(): void;
 }
@@ -179,6 +190,14 @@ export function createSurfaceMetadata(
 	// back to an entry restores it and keeps the complete-seed fast path (no
 	// read at all) instead of reading again. Keyed like the fence: `${ws}:${att}`.
 	const uploadedBySubject = new Map<string, { at: string | null; by: string | null; imported: boolean }>();
+	// Stored names by attachment, kept like `uploadedBySubject` for this machine's
+	// life. Read by the getters only, never in the effect's tracked scope.
+	let names = $state.raw<Record<string, string>>({});
+	// How many renames each attachment has had here. A read compares the count at
+	// its start with the count at its end.
+	const renameCounts = new Map<string, number>();
+	const nameKey = (ws: string, att: string) => `${ws}:${att}`;
+	const currentName = () => names[nameKey(address().ws, address().attachmentId)];
 	let loading = $state(false);
 	/** 404 — authoritative. Actions go inert. */
 	let missing = $state(false);
@@ -291,6 +310,8 @@ export function createSurfaceMetadata(
 		void (async () => {
 			// The workspace comes off the TOKEN, not the live prop: the request must
 			// name the workspace it was issued for even if the surface has moved on.
+			const subject = nameKey(req.value.ws, req.value.att);
+			const renamesBefore = renameCounts.get(subject);
 			const result = forced
 				? await revalidateAttachmentMetadata(req.value.ws, req.value.att, downloadUrl, {
 						cache: 'no-store',
@@ -311,6 +332,9 @@ export function createSurfaceMetadata(
 			if (result.status === 'ok') {
 				fetchedMime = result.mime;
 				fetchedSize = result.size;
+				if (result.filename && renameCounts.get(subject) === renamesBefore) {
+					names = { ...names, [subject]: result.filename };
+				}
 				fetchedUploadedAt = result.uploaded_at;
 				fetchedUploadedBy = result.uploaded_by;
 				fetchedUploadImported = result.uploaded_imported;
@@ -345,6 +369,12 @@ export function createSurfaceMetadata(
 		forceReload += 1;
 	}
 
+	function renamed(attachmentId: string, filename: string) {
+		const subject = nameKey(address().ws, attachmentId);
+		renameCounts.set(subject, (renameCounts.get(subject) ?? 0) + 1);
+		names = { ...names, [subject]: filename };
+	}
+
 	function dispose() {
 		viewFence.invalidate();
 		loadFence.invalidate();
@@ -360,10 +390,13 @@ export function createSurfaceMetadata(
 		get fields() {
 			const seed = address().seed;
 			return {
-				filename: seed.filename,
+				filename: currentName() ?? seed.filename,
 				mime_type: seed.mime_type || fetchedMime,
 				size_bytes: seed.size_bytes ?? fetchedSize,
 			};
+		},
+		get nameKnown() {
+			return currentName() !== undefined;
 		},
 		get slow() {
 			return loading;
@@ -380,6 +413,7 @@ export function createSurfaceMetadata(
 		viewFence,
 		paint,
 		retry,
+		renamed,
 		dispose,
 	};
 }
