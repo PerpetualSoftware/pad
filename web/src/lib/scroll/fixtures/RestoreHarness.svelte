@@ -8,11 +8,13 @@
 	let {
 		ready,
 		scrollTarget,
+		contentStart,
 		expose,
 		exposeRestoration,
 	}: {
 		ready: () => boolean;
 		scrollTarget: () => HTMLElement | Window | null;
+		contentStart?: () => number;
 		expose: (snap: Snapshot<number>) => void;
 		exposeRestoration?: (r: ScrollRestoration) => void;
 	} = $props();
@@ -22,6 +24,7 @@
 	const restoration = createScrollRestoration({
 		ready: () => ready(),
 		scrollTarget: () => scrollTarget(),
+		contentStart: () => contentStart?.() ?? 0,
 	});
 	$effect(() => {
 		expose(restoration.snapshot);

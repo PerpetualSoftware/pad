@@ -38,6 +38,10 @@
 		onmore?: (open: boolean) => void;
 		/** Desktop home: a plain click on the title opens the item in the docked pane (TASK-4904). */
 		onopenitem?: (target: HomePaneTarget) => void;
+		/** The context, when the parent holds it (see NeedsContext). Without `onopened` the row does. */
+		opened?: readonly string[] | null;
+		onopened?: (full: readonly string[] | null) => void;
+		onloaded?: () => void;
 	}
 
 	let {
@@ -56,7 +60,10 @@
 		loadtargets,
 		moreOpen = false,
 		onmore = () => {},
-		onopenitem
+		onopenitem,
+		opened,
+		onopened,
+		onloaded
 	}: Props = $props();
 
 	let trigger = $state<HTMLElement>();
@@ -213,7 +220,7 @@
 		{/if}
 	</div>
 	{#key `${authStore.identityEpoch}:${row.workspace.slug}:${row.item.ref}`}
-		<NeedsContext {row} />
+		<NeedsContext {row} {opened} {onopened} {onloaded} />
 	{/key}
 </li>
 

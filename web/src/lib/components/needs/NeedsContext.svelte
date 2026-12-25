@@ -8,9 +8,41 @@
 	import { loadContext, type Context } from './needsContext';
 	import NeedsPreview from './NeedsPreview.svelte';
 
-	let { row }: { row: NeedsRow } = $props();
+	/** The item's own body, next to the comment ids. */
+	const BODY = 'item';
+
+	interface Props {
+		row: NeedsRow;
+		/**
+		 * What is open, for a parent that holds it: null while the context is
+		 * closed, else the keys of the previews shown whole (`item` for the body, or
+		 * a comment's id). Without `onopened` this component holds it.
+		 */
+		opened?: readonly string[] | null;
+		onopened?: (full: readonly string[] | null) => void;
+		/** An open context has loaded, or failed to. */
+		onloaded?: () => void;
+	}
+	let { row, opened = null, onopened, onloaded }: Props = $props();
 	const panelId = $props.id();
-	let expanded = $state(false);
+	let own = $state.raw<readonly string[] | null>(null);
+	const full = $derived(onopened ? opened : own);
+	const expanded = $derived(full !== null);
+	function open(next: readonly string[] | null) {
+		if (onopened) onopened(next);
+		else own = next;
+	}
+	const showWhole = (key: string, whole: boolean) => open([...(full ?? []).filter((k) => k !== key), ...(whole ? [key] : [])]);
+	const textOf = (from: Context | undefined, key: string) =>
+		key === BODY ? from?.item?.content : from?.comments.find((c) => c.id === key)?.body;
+	/** A preview whose text has changed is cut again. */
+	function replace(next: Context | undefined) {
+		const before = context;
+		context = next;
+		if (!before || !full) return;
+		const same = full.filter((key) => textOf(before, key) === textOf(next, key));
+		if (same.length < full.length) open(same);
+	}
 	let context = $state.raw<Context>();
 	let failed = $state(false);
 	let attempt = $state(0);
@@ -20,14 +52,14 @@
 
 	$effect(() => {
 		const version = revision;
-		const open = expanded;
+		const wanted = expanded;
 		attempt;
 		if (version === cachedRevision) return;
 		cachedRevision = undefined;
 		failed = false;
 		// NeedsRow keys this component by identity, workspace and item.
 		// Keep the open preview in place until its replacement arrives.
-		if (!open) {
+		if (!wanted) {
 			context = undefined;
 			return;
 		}
@@ -39,11 +71,13 @@
 			loadContext(row, current).then(result => {
 				if (!current()) return;
 				cachedRevision = version;
-				context = result;
+				replace(result);
+				onloaded?.();
 			}).catch(() => {
 				if (!current()) return;
-				context = undefined;
+				replace(undefined);
 				failed = true;
+				onloaded?.();
 			});
 		});
 		return () => { canceled = true; };
@@ -54,7 +88,7 @@
 	<Button variant="ghost" size="sm" touch
 		aria-label={`${expanded ? 'Hide' : 'Show'} context for ${row.item.ref}`}
 		title={expanded ? 'Hide context' : 'Show context'}
-		aria-expanded={expanded} aria-controls={panelId} onclick={() => expanded = !expanded}>
+		aria-expanded={expanded} aria-controls={panelId} onclick={() => open(expanded ? null : [])}>
 		<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<path d={expanded ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'} />
 		</svg>
@@ -74,7 +108,8 @@
 			{/if}
 			{#if opening?.trim()}
 				{#key opening}
-					<NeedsPreview {row} item={context.item} text={opening} />
+					<NeedsPreview {row} item={context.item} text={opening}
+						full={full?.includes(BODY)} onfull={whole => showWhole(BODY, whole)} />
 				{/key}
 			{:else if !context.comments.length && !context.unavailable}
 				<p>No description or comments.</p>
@@ -90,7 +125,8 @@
 						{/if}
 					</div>
 					{#key comment.body}
-						<NeedsPreview {row} item={context.item} text={comment.body} comment />
+						<NeedsPreview {row} item={context.item} text={comment.body} comment
+							full={full?.includes(comment.id)} onfull={whole => showWhole(comment.id, whole)} />
 					{/key}
 				</div>
 			{/each}

@@ -8,6 +8,10 @@ import { browserLogin, EDITOR_MOUNT_TIMEOUT } from './lib/collab-helpers';
  * `.list-column` and back. WebKit then left the rows in view blank, and in the
  * Android app, where the space kept for the status bar can change during a Back,
  * each Back moved the list by that much.
+ *
+ * BUG-5321: the "Connect an AI agent" banner above the list comes when the
+ * server has answered. After a reload that is later than the list, so an offset
+ * counted from the top of the page was wrong by the banner's height.
  */
 
 test.setTimeout(120_000);
@@ -73,6 +77,19 @@ const place = (page: Page, i: number) =>
 async function openRow(page: Page, i: number) {
 	await card(page, i).tap();
 	await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+}
+
+/** The item's own page, through a link as the app has them. */
+async function openFullPage(page: Page, url: string, item: string) {
+	await page.evaluate((href) => {
+		const link = document.createElement('a');
+		link.href = href;
+		document.querySelector('.app-layout')!.append(link);
+		link.click();
+		link.remove();
+	}, `${url}/${item}`);
+	await expect(page).toHaveURL(new RegExp(`/${item}$`));
+	await expect(page.locator('.item-page .title').first()).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
 }
 
 /** Longer than any correction the page makes after a Back, so a late move is seen too. */
@@ -215,15 +232,7 @@ test("Back from the item's full page, and from another page, restores the place"
 	// The item's full page, from the open item.
 	await openRow(page, row);
 	const item = new URL(page.url()).searchParams.get('item')!;
-	await page.evaluate((href) => {
-		const link = document.createElement('a');
-		link.href = href;
-		document.querySelector('.app-layout')!.append(link);
-		link.click();
-		link.remove();
-	}, `${url}/${item}`);
-	await expect(page).toHaveURL(new RegExp(`/${item}$`));
-	await expect(page.locator('.item-page .title').first()).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+	await openFullPage(page, url, item);
 	await page.goBack();
 	await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
 	await expect(card(page, ROWS - 1)).toBeAttached({ timeout: 15_000 });
@@ -233,4 +242,53 @@ test("Back from the item's full page, and from another page, restores the place"
 	await expect(pane(page)).toHaveCount(0);
 	await settle(page);
 	expect(await near(), 'after closing it').toBeLessThanOrEqual(2);
+});
+
+test("Back after a reload on the item's full page restores the place, though the banner above the list comes later", async ({ page, fixture, request }) => {
+	// Whether an agent has worked here is the server's answer; this one says no, when it is let go.
+	let answer = Promise.resolve();
+	let letGo = () => {};
+	await page.route(/\/workspaces\/[^/]+\/dashboard(\?|$)/, async (route) => {
+		const res = await route.fetch();
+		const json = { ...(await res.json()), has_agent_activity: false };
+		await answer;
+		await route.fulfill({ response: res, json });
+	});
+	const banner = page.getByRole('button', { name: 'Connect agent' });
+	const url = await collection(request, fixture);
+	await browserLogin(page);
+	await page.goto(`${url}?view=list`);
+	await expect(card(page, ROWS - 1)).toBeAttached({ timeout: 15_000 });
+	await expect(banner).toBeAttached();
+	await scrollList(page, 1800);
+	const row = await rowBelow(page);
+	const before = await place(page, row);
+
+	await openRow(page, row);
+	const item = new URL(page.url()).searchParams.get('item')!;
+	await openFullPage(page, url, item);
+	answer = new Promise((done) => (letGo = done));
+	await page.reload();
+	await expect(page.locator('.item-page .title').first()).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+	await page.goBack();
+	await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+	await expect(card(page, ROWS - 1)).toBeAttached({ timeout: 15_000 });
+	const off = async () => {
+		const now = await place(page, row);
+		return { row: Math.abs(now.row - before.row), main: Math.abs(now.main - before.main) };
+	};
+	await page.waitForTimeout(2500); // the restore is over
+	await expect(banner, 'premise: the banner is late').toHaveCount(0);
+	expect.soft((await off()).row, 'the row, before the banner').toBeLessThanOrEqual(1);
+
+	letGo();
+	await expect(banner).toBeAttached();
+	await settle(page);
+	expect.soft((await off()).row, 'the row, behind the item').toBeLessThanOrEqual(1);
+	expect.soft((await off()).main, 'the offset, behind the item').toBeLessThanOrEqual(1);
+	await page.goBack();
+	await expect(pane(page)).toHaveCount(0);
+	await settle(page);
+	expect.soft((await off()).row, 'the row, after closing it').toBeLessThanOrEqual(1);
+	expect((await off()).main, 'the offset, after closing it').toBeLessThanOrEqual(1);
 });

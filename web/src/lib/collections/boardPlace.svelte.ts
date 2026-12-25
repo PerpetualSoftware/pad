@@ -1,14 +1,23 @@
 // A board scrolls inside its own boxes: `.board-view` sideways and each lane's
-// `.column-cards` up and down. Their offsets are kept per history entry, for a
-// board that leaves the screen and is rendered again by Back.
+// `.column-cards` up and down. Their offsets, and which lanes show more cards
+// than their cap, are kept per history entry, for a board that leaves the screen
+// and is rendered again by Back.
 
 import { untrack } from 'svelte';
 import { page } from '$app/state';
 import { userSnapshot } from '#lib/scroll/backPlace.svelte.ts';
 import { laneOf } from './laneElements.ts';
-import { isRecord, readOffset } from '#lib/scroll/stored.ts';
+import { isRecord, readKeys, readOffset } from '#lib/scroll/stored.ts';
 
-export interface BoardPlace {
+/** The lanes that show more cards than their cap, by lane key. */
+export interface LaneWindows {
+	/** Opened with "Show all". */
+	expanded: string[];
+	/** How many cards a lane shows since a drop or a move made it longer. */
+	grown: Record<string, number>;
+}
+
+export interface BoardPlace extends LaneWindows {
 	/** The field the lanes stand for. The offsets mean nothing under another one. */
 	group: string;
 	left: number;
@@ -20,11 +29,14 @@ export interface BoardPlace {
 const lanesOf = (board: HTMLElement) =>
 	[...board.querySelectorAll<HTMLElement>('.column-cards')].map((lane) => ({ lane, key: laneOf(lane) ?? '' }));
 
-export function captureBoardPlace(board: HTMLElement, group: string): BoardPlace {
+export function captureBoardPlace(board: HTMLElement, group: string, windows: LaneWindows = { expanded: [], grown: {} }): BoardPlace {
 	const lanes: Record<string, number> = {};
 	for (const { lane, key } of lanesOf(board)) if (key && lane.scrollTop > 0) lanes[key] = lane.scrollTop;
-	return { group, left: board.scrollLeft, lanes };
+	return { group, left: board.scrollLeft, lanes, ...windows };
 }
+
+// Every key `laneKey` makes starts so, which also keeps `__proto__` out of a record.
+const isLaneKey = (key: string) => key.startsWith('lane:');
 
 /** A stored place, without the parts that do not hold up. */
 export function readBoardPlace(stored: unknown): BoardPlace | null {
@@ -32,7 +44,10 @@ export function readBoardPlace(stored: unknown): BoardPlace | null {
 	const lanes: Record<string, number> = {};
 	if (isRecord(stored.lanes))
 		for (const [lane, top] of Object.entries(stored.lanes)) if (readOffset(top)) lanes[lane] = readOffset(top);
-	return { group: stored.group, left: readOffset(stored.left), lanes };
+	const grown: Record<string, number> = {};
+	if (isRecord(stored.grown))
+		for (const [lane, count] of Object.entries(stored.grown)) if (isLaneKey(lane) && Number.isSafeInteger(count) && (count as number) > 0) grown[lane] = count as number;
+	return { group: stored.group, left: readOffset(stored.left), lanes, expanded: readKeys(stored.expanded).filter(isLaneKey), grown };
 }
 
 const LIMIT_MS = 2500;
@@ -123,13 +138,19 @@ export function holdBoardPlace(find: () => HTMLElement | null, place: BoardPlace
 	return stop;
 }
 
-/** Keeps the board's place on a page that can lose its board. Call it once, while the page initializes. */
+/**
+ * Keeps the board's place on a page that can lose its board. Call it once, while
+ * the page initializes. `windows` is what the board has to show for the place it
+ * is being put at, or null.
+ */
 export function keepBoardPlace(opts: {
 	board: () => HTMLElement | null;
 	/** The board and its cards match the address and are rendered. Read in an effect. */
 	ready: () => boolean;
 	group: () => string;
-}): void {
+	/** What the board shows now. */
+	windows: () => LaneWindows | undefined;
+}): { readonly windows: LaneWindows | null } {
 	let wanted = $state.raw<BoardPlace | null>(null);
 	// The page whose board was on screen at the last capture. SvelteKit captures
 	// the entry being left right before a Back or Forward.
@@ -140,7 +161,7 @@ export function keepBoardPlace(opts: {
 			const board = opts.ready() ? opts.board() : null;
 			onScreen = board ? page.url.pathname : '';
 			// Until the wanted place is reached, the offsets are not the reader's.
-			return wanted ?? (board && captureBoardPlace(board, opts.group()));
+			return wanted ?? (board && captureBoardPlace(board, opts.group(), opts.windows()));
 		},
 		read: readBoardPlace,
 		restore: (place) => {
@@ -166,4 +187,9 @@ export function keepBoardPlace(opts: {
 			})
 		);
 	});
+	return {
+		get windows() {
+			return wanted?.group === opts.group() ? wanted : null;
+		}
+	};
 }

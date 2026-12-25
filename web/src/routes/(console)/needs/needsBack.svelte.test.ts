@@ -5,13 +5,14 @@ import { history } from '../../../test/mocks/app-navigation-history.svelte.ts';
 
 /** TASK-5315: Back to "Needs you" loads once, for the sort, view and groups it was left with. */
 const list = vi.hoisted(() => vi.fn());
+const comments = vi.hoisted(() => vi.fn());
 const user = vi.hoisted(() => ({ id: 'user-a' }));
 const hint = vi.hoisted(() => ({ fn: null as null | (() => void) }));
 
 vi.mock('$app/state', () => import('../../../test/mocks/app-state-reactive.svelte.ts'));
 vi.mock('$app/navigation', () => import('../../../test/mocks/app-navigation-history.svelte.ts'));
 vi.mock('#lib/components/home/HomePaneHost.svelte', () => import('#lib/components/home/__fixtures__/HomePaneHostStub.svelte'));
-vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list } }, isUpdateConflictError: () => false }));
+vi.mock('#lib/api/client.ts', () => ({ api: { needs: { list }, items: { get: async () => ({ content: '' }) }, comments: { list: comments } }, isUpdateConflictError: () => false }));
 vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: { get user() { return { id: user.id }; }, identityFence: () => () => true, onIdentityChange: () => () => {} } }));
 vi.mock('#lib/services/homeLive.ts', () => ({ homeLive: { register: (fn: () => void) => { hint.fn = fn; return () => {}; } } }));
 
@@ -76,6 +77,7 @@ beforeEach(() => {
 	navigating.type = null;
 	history.arriveIdle(null);
 	list.mockReset().mockImplementation(async (p) => answer(p));
+	comments.mockReset().mockResolvedValue([]);
 	vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -155,5 +157,101 @@ describe('Back to Needs you', () => {
 		await settle();
 		expect(asked()).toEqual([]);
 		expect(button(/^Oldest waiting$/).getAttribute('aria-pressed')).toBe('true');
+	});
+});
+
+/** TASK-5322: the contexts that were open are open again, and the offset waits for them. */
+describe('Back to open contexts', () => {
+	const contexts = () => [...host.querySelectorAll('button[aria-label*=" context for "]')].map((b) => `${b.getAttribute('aria-label')!.split(' ').at(-1)} ${b.getAttribute('aria-expanded')}`);
+	const toggle = async (ref: string) => {
+		host.querySelector<HTMLElement>(`button[aria-label$=" context for ${ref}"]`)!.click();
+		await settle();
+	};
+	const kept = (values: Record<string, unknown>) => (values['needs-place'] as { place: { contexts: unknown; top: number } }).place;
+	/** Leaves with the first and the third row's context open. */
+	async function leaveWithContexts() {
+		await open();
+		await press(/^Show 2 more$/);
+		await toggle('T-1');
+		await toggle('T-3');
+		host.scrollTop = 250;
+		const values = history.leave();
+		await close();
+		host.scrollTop = 0;
+		comments.mockClear();
+		return values;
+	}
+	/** Lets the frames of a restore run. */
+	const frames = () => new Promise((r) => setTimeout(r, 120));
+
+	it('opens the same rows, and stores their keys and nothing else', async () => {
+		const values = await leaveWithContexts();
+		expect(kept(values).contexts).toEqual([{ row: 'work/T-1', full: [] }, { row: 'work/T-3', full: [] }]);
+		await back(values);
+		expect(contexts()).toEqual(['T-1 true', 'T-2 false', 'T-3 true']);
+		expect(comments.mock.calls.map(([, ref]) => ref)).toEqual(['T-1', 'T-3']);
+		await vi.waitFor(() => expect(host.scrollTop).toBe(250));
+	});
+
+	it('scrolls once every open context has loaded or failed', async () => {
+		const values = await leaveWithContexts();
+		const answers: { ok: (list: unknown[]) => void; fail: () => void }[] = [];
+		comments.mockImplementation(() => new Promise((ok, no) => answers.push({ ok, fail: () => no(new Error('gone')) })));
+		await back(values);
+		answers[0].ok([]);
+		await settle();
+		await frames();
+		expect(host.scrollTop, 'one context is still loading').toBe(0);
+		expect(kept(history.leave()), 'left again meanwhile').toEqual(kept(values));
+		answers[1].fail();
+		await vi.waitFor(() => expect(host.scrollTop).toBe(250));
+	});
+
+	it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('leaves a reader alone who has used the page meanwhile: %s', async (type) => {
+		const values = await leaveWithContexts();
+		const answers: ((list: unknown[]) => void)[] = [];
+		comments.mockImplementation(() => new Promise((ok) => answers.push(ok)));
+		await back(values);
+		host.querySelector('h1')!.dispatchEvent(new Event(type, { bubbles: true }));
+		host.scrollTop = 40;
+		for (const ok of answers) ok([]);
+		await settle();
+		await frames();
+		expect(host.scrollTop).toBe(40);
+		expect(kept(history.leave()).top).toBe(40);
+		expect(contexts(), 'the contexts stay').toEqual(['T-1 true', 'T-2 false', 'T-3 true']);
+	});
+
+	it('leaves out a row that is gone, and does not wait for it', async () => {
+		const values = await leaveWithContexts();
+		list.mockImplementation(async (p) => {
+			const all = answer(p);
+			return { ...all, rows: all.rows.filter((r) => r.item.ref !== 'T-3') };
+		});
+		await back(values);
+		await vi.waitFor(() => expect(host.scrollTop).toBe(250));
+		expect(kept(history.leave()).contexts).toEqual([{ row: 'work/T-1', full: [] }]);
+	});
+
+	it.each([['sort', /^Importance$/, /^Oldest waiting$/], ['view', /^Hidden/, /^Back to needs you$/]])('closes them when the %s changes by hand', async (_what, there, andBack) => {
+		await back(await leaveWithContexts());
+		await press(there);
+		await press(andBack);
+		expect(contexts()).toEqual(['T-1 false']);
+		expect(kept(history.leave()).contexts).toEqual([]);
+	});
+
+	it('keeps them through a quiet refresh', async () => {
+		await back(await leaveWithContexts());
+		hint.fn!();
+		await settle();
+		expect(contexts()).toEqual(['T-1 true', 'T-2 false', 'T-3 true']);
+	});
+
+	it('opens none for another user', async () => {
+		const values = await leaveWithContexts();
+		user.id = 'user-b';
+		await back(values);
+		expect(contexts()).toEqual(['T-1 false']);
 	});
 });

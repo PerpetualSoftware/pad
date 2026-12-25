@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { LaneWindows } from '#lib/collections/boardPlace.svelte.ts';
 	import { relationGroupingRefusal, relationGroupingRefusalMessage } from '#lib/collections/relationGroups.ts';
 	import type { Item, Collection } from '#lib/types/index.ts';
 	import { untrack } from 'svelte';
@@ -161,9 +162,11 @@
 		 * The parent (collection page) is the only caller.
 		 */
 		onColumnsRendered?: (columns: { value: string; items: Item[] }[]) => void;
+		/** Lanes to open, for a board rendered again by Back. Null opens and closes nothing. */
+		windows?: LaneWindows | null;
 	}
 
-	let { items, collection, wsSlug = '', groupField = 'status', focusedItemId = null, onLaneChange, onStatusChange, onReorder, onArchiveColumn, onGroupReorder, oncreate, onCreateInColumn, onMoveColumn, onTagColumn, onUntagColumn, onSetPriorityColumn, onAssignColumn, members = [], tagSuggestions = [], filtered = false, itemProgress, progressLabel = 'tasks', canEdit = true, preserveOrder = false, sortMode = 'manual', sortReversed = false, draftText = $bindable({}), draftOpen = $bindable({}), draftPlacement = {}, blockedDraftNotices = [], onDiscardDraft, onItemOpen, onColumnsRendered }: Props = $props();
+	let { items, collection, wsSlug = '', groupField = 'status', focusedItemId = null, onLaneChange, onStatusChange, onReorder, onArchiveColumn, onGroupReorder, oncreate, onCreateInColumn, onMoveColumn, onTagColumn, onUntagColumn, onSetPriorityColumn, onAssignColumn, members = [], tagSuggestions = [], filtered = false, itemProgress, progressLabel = 'tasks', canEdit = true, preserveOrder = false, sortMode = 'manual', sortReversed = false, draftText = $bindable({}), draftOpen = $bindable({}), draftPlacement = {}, blockedDraftNotices = [], onDiscardDraft, onItemOpen, onColumnsRendered, windows = null }: Props = $props();
 
 	// Local — disables the draft card while its Enter-create is in flight.
 	let savingDraft = $state(false);
@@ -488,11 +491,15 @@
 	// terminal lane its first 50, any other its first 300, then "Show all".
 	// `columnData` keeps the FULL lane; only the drag zone and the rendered list
 	// see the window, and every drag rebuilds the full lane from it.
-	// Expanded lanes and grown windows are per lane key, for the session.
+	// Expanded lanes and grown windows are per lane key, for as long as the board
+	// is on screen; `laneWindows` and the `windows` prop carry them over a Back.
 	let expandedLanes: Record<string, boolean> = $state({});
 	// A window a drop made one card longer stays that long, so the card the
 	// user just placed at its end does not drop out of sight.
 	let grownWindows: Record<string, number> = $state({});
+	export function laneWindows(): LaneWindows {
+		return { expanded: Object.keys(expandedLanes).filter((key) => expandedLanes[key]), grown: { ...grownWindows } };
+	}
 	let terminalValues = $derived(
 		groupField === doneFieldKey(collection)
 			? new Set(doneFieldTerminalOptions(collection).map((v) => v.toLowerCase()))
@@ -594,8 +601,8 @@
 		if ((!isDragging && !dropCooldown) || structure !== syncedStructure) {
 			// A different grouping is a different set of lanes: a lane value
 			// that happens to repeat must not inherit another grouping's
-			// expanded or grown window (TASK-2230).
-			if (structure !== syncedStructure) {
+			// expanded or grown window (TASK-2230). The first sync is not a change.
+			if (syncedStructure !== null && structure !== syncedStructure) {
 				expandedLanes = {};
 				grownWindows = {};
 			}
@@ -603,6 +610,16 @@
 			columnData = data;
 			showUncategorized = (data[laneKey(UNCATEGORIZED)]?.length ?? 0) > 0;
 		}
+	});
+
+	// After the sync above, whose clear is for the grouping that was on screen.
+	$effect(() => {
+		if (!windows) return;
+		const { expanded, grown } = windows;
+		untrack(() => {
+			for (const key of expanded) expandedLanes[key] = true;
+			for (const [key, count] of Object.entries(grown)) grownWindows[key] = Math.max(grownWindows[key] ?? 0, count);
+		});
 	});
 
 	// The lanes to render, left→right: the pinned UNCATEGORIZED lane first when

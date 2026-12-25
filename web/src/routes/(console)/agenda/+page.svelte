@@ -14,7 +14,7 @@
 	import { agendaUndoContext, resolutionLabel, type AgendaUndo } from '#lib/calendar/undo.ts';
 	import { toastStore, type ToastAction } from '#lib/stores/toast.svelte.ts';
 	import { browserZone } from '#lib/timezone.ts';
-	import { completedPreferencePrefix, agendaRows, attentionEntries, endedKey, roleDay, roleMarkers, canAcknowledge, canMove, canResolve, isOpenState, outstandingMatches, workState, dateTime, dayLabel, daySummary, dayCounts, dayWindow, longDay, weekLabel, weekWindow, targetOnDay, isAllDay, sameTarget, seriesRangeCopy, entryKey, filterEntries, groupEntries, isCompleted, localTime, shiftDay, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import { completedPreferencePrefix, agendaRows, attentionEntries, endedKey, roleDay, roleMarkers, canAcknowledge, canMove, canResolve, isOpenState, outstandingMatches, workState, dateTime, dayLabel, daySummary, dayCounts, dayWindow, longDay, weekLabel, weekWindow, targetOnDay, isAllDay, sameTarget, seriesRangeCopy, entryKey, filterEntries, groupEntries, isCompleted, localTime, shiftDay, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction, type OutstandingTab } from '#lib/calendar/presentation.ts';
 	import Button from '#lib/components/common/Button.svelte';
 	import SegmentedControl from '#lib/components/common/SegmentedControl.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
@@ -137,6 +137,8 @@
 	let loadingRest = $state(false);
 	// Whether "Load the rest" was asked for in the window on screen; a quiet reload of that window then pages on too.
 	let wantRest = false;
+	let outstandingTab = $state<OutstandingTab>('priority');
+	let outstandingAll = $state(false);
 	const REST_PAGES = 10;
 	let showCompleted = $state(true);
 	let data = $state<AgendaResponse | null>(null);
@@ -417,7 +419,7 @@
 			showCompleted = value; mode = savedMode;
 		});
 	});
-	// Back returns to the range, the day, the surface and the scroll offset the page was
+	// Back returns to the range, the day, the surface, the Outstanding tab and the scroll offset the page was
 	// left with. After the preference effect above, so the range that was on screen wins.
 	const scroll = createScrollRestoration({ ready: () => !loading && !loadError && !!data, scrollTarget: pageScroller });
 	// The place Back returned to, until the load for it lands, and the scope that load is for. Plain: no effect reads them.
@@ -426,17 +428,19 @@
 	function dropPlace() { returning = null; scroll.snapshot.restore(0); }
 	const place = createBackPlace<AgendaPlace>({
 		id: 'agenda-place',
-		capture: () => returning ?? { mode, day: selectedDay, stripAnchor, surface, surfaceScroll: { ...surfaceScroll }, rest: wantRest, top: scroll.snapshot.capture() },
+		capture: () => returning ?? { mode, day: selectedDay, stripAnchor, surface, surfaceScroll: { ...surfaceScroll }, rest: wantRest, tab: outstandingTab, all: outstandingAll, top: scroll.snapshot.capture() },
 		read: readAgendaPlace,
 		restore: to => {
 			returning = to; returningScope = '';
 			mode = to.mode; selectedDay = to.day; stripAnchor = to.stripAnchor;
 			surface = to.surface; Object.assign(surfaceScroll, to.surfaceScroll);
+			outstandingTab = to.tab; outstandingAll = to.all;
 			scroll.snapshot.restore(to.top);
 		},
 		forget: () => {
 			dropPlace();
 			selectedDay = ''; stripAnchor = ''; surface = 'agenda'; Object.assign(surfaceScroll, { agenda: 0, list: 0 });
+			outstandingTab = 'priority'; outstandingAll = false;
 		}
 	});
 	function setMode(value: AgendaMode) {
@@ -1172,7 +1176,7 @@
 						<div class="card rail-note">Not loaded.</div>
 					{:else if data}
 						<div class="card"><WeekSummary range={mode} {data} {today} counts={countsState} /></div>
-						{#if mode === 'week'}<div class="card"><OutstandingPanel {data} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} ondismiss={dismissEnded} /></div>{/if}
+						{#if mode === 'week'}<div class="card"><OutstandingPanel {data} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} ondismiss={dismissEnded} bind:tab={outstandingTab} bind:all={outstandingAll} /></div>{/if}
 					{/if}
 				</aside>
 			{/if}

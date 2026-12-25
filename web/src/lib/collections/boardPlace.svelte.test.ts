@@ -35,7 +35,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-const place = { group: 'status', left: 300, lanes: { 'lane:open': 900 } };
+const place = { group: 'status', left: 300, lanes: { 'lane:open': 900 }, expanded: [], grown: {} };
 
 describe('a board place', () => {
 	it('is read by lane, and leaves out lanes at the top', () => {
@@ -48,8 +48,28 @@ describe('a board place', () => {
 	it('drops what does not hold up in a stored value', () => {
 		expect(readBoardPlace(place)).toEqual(place);
 		expect(readBoardPlace({ group: 'status', left: '300', lanes: { 'lane:open': 900, 'lane:done': 'x', 'lane:new': -1 } })).toEqual({ ...place, left: 0 });
-		expect(readBoardPlace({ group: 'status', lanes: [900] })).toEqual({ group: 'status', left: 0, lanes: {} });
+		expect(readBoardPlace({ group: 'status', lanes: [900] })).toEqual({ group: 'status', left: 0, lanes: {}, expanded: [], grown: {} });
 		for (const bad of [null, 900, [], {}, { group: 4 }]) expect(readBoardPlace(bad)).toBeNull();
+	});
+
+	it('keeps the lanes shown whole and the windows a drop grew', () => {
+		const { board } = boardOf('open');
+		const windows = { expanded: ['lane:done', 'lane:__proto__'], grown: { 'lane:open': 51 } };
+		const stored = JSON.parse(JSON.stringify(captureBoardPlace(board, 'status', windows)));
+		expect(stored).toEqual({ group: 'status', left: 0, lanes: {}, ...windows });
+		expect(readBoardPlace(stored)).toEqual(stored);
+	});
+
+	it('leaves out the windows that do not hold up', () => {
+		const windows = (value: object) => {
+			const { expanded, grown } = readBoardPlace({ group: 'status', ...value })!;
+			return { expanded, grown };
+		};
+		const none = { expanded: [], grown: {} };
+		expect(windows({}), 'stored before they were kept').toEqual(none);
+		expect(windows({ expanded: 'lane:done', grown: [51] })).toEqual(none);
+		expect(windows({ expanded: [1, null, 'done', '__proto__'], grown: JSON.parse('{"__proto__":{"polluted":1},"open":51,"lane:a":"51","lane:b":0,"lane:c":2.5,"lane:d":null}') })).toEqual(none);
+		expect(windows({ expanded: ['lane:done', 4, 'lane:done'], grown: { 'lane:open': 51 } })).toEqual({ expanded: ['lane:done'], grown: { 'lane:open': 51 } });
 	});
 
 	it('follows its lane, not the position, and ignores a lane that is gone', () => {

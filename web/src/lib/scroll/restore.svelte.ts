@@ -169,10 +169,21 @@ export interface ScrollRestorationOptions {
 	 * fallback is wanted when the scoped element is absent.
 	 */
 	scrollTarget?: () => HTMLElement | Window | null;
+	/**
+	 * Where the content starts inside the scroller, for a page that can have
+	 * something above it that comes late (BUG-5321: after a reload, the connect
+	 * banner over the collection list). An offset restored with the start it was
+	 * saved at (`restore`'s second argument) is moved by the difference, so it
+	 * shows the same content whether that something is there yet or not.
+	 */
+	contentStart?: () => number;
 }
 
 export interface ScrollRestoration {
-	snapshot: Snapshot<number>;
+	snapshot: Snapshot<number> & {
+		/** `start` is what `contentStart` gave when `y` was saved. */
+		restore: (y: number, start?: number) => void;
+	};
 	/**
 	 * Arm a one-shot: the NEXT `snapshot.restore` is dropped (and any parked
 	 * value with it) instead of applied. For a page that positioned its own
@@ -223,7 +234,7 @@ export function createScrollRestoration(
 	// Parked restore value waiting for ready(). Stored together with the
 	// `persistKey` captured at restore-time so a value saved for entry A
 	// can't apply later to entry B.
-	let pending = $state<{ y: number; key: string | null } | null>(null);
+	let pending = $state<{ y: number; key: string | null; start?: number } | null>(null);
 
 	// The persistKey value that snapshot.restore was last called with
 	// (or `undefined` if never called). The LS fallback uses this to
@@ -356,7 +367,8 @@ export function createScrollRestoration(
 		if (!opts.ready()) return;
 		if (restoredKey === key) return; // already restored for this key
 
-		const y = pending.y;
+		const { y, start } = pending;
+		const goal = () => (start === undefined || !opts.contentStart ? y : Math.max(0, y + opts.contentStart() - start));
 		restoredKey = key;
 
 		// Retry-until-tall-enough-AND-stable scroll loop.
@@ -387,9 +399,16 @@ export function createScrollRestoration(
 		//   - user scrolled to a position we didn't set (they're
 		//     driving — stop fighting them),
 		//   - 2s overall budget exhausted.
-		const startTime = performance.now();
+		//
+		// With a `start`, the loop then keeps watching for a while: when the
+		// content's start moves, it goes round again for the new goal. A browser
+		// that anchors the scroll itself has moved it already, one that does not
+		// (WebKit) needs this. Anything else that moves the scroller ends it.
+		let startTime = performance.now();
 		const budgetMs = 2000;
 		const STABLE_FRAMES = 15; // ~250ms at 60fps
+		const WATCH_MS = 10_000;
+		let watched: { target: HTMLElement | Window; goal: number; until: number } | null = null;
 		let lastApplied = -1;
 		let lastScrollHeight = -1;
 		let stableFrames = 0;
@@ -469,6 +488,24 @@ export function createScrollRestoration(
 				return;
 			}
 
+			const to = goal();
+			if (watched) {
+				const moved = Math.abs(readScrollY(target) - lastApplied);
+				const shift = Math.abs(to - watched.goal);
+				const stays = target === watched.target && (moved <= 1 || Math.abs(moved - shift) <= 1);
+				if (!stays || performance.now() > watched.until) {
+					cleanupListeners();
+					return;
+				}
+				if (shift === 0) {
+					requestAnimationFrame(tryScroll);
+					return;
+				}
+				watched = null;
+				startTime = performance.now();
+				stableFrames = 0;
+			}
+
 			const scrollable: HTMLElement | Element =
 				target instanceof Window
 					? document.documentElement
@@ -481,15 +518,18 @@ export function createScrollRestoration(
 				stableFrames++;
 			}
 
-			writeScrollY(target, y);
+			writeScrollY(target, to);
 			const after = readScrollY(target);
 			lastApplied = after;
 
-			if (after >= y && stableFrames >= STABLE_FRAMES) {
-				cleanupListeners();
-				return;
-			}
-			if (performance.now() - startTime > budgetMs) {
+			// A moved goal can fall between two device pixels.
+			if (after >= (start === undefined ? to : to - 1) && stableFrames >= STABLE_FRAMES) {
+				if (start === undefined) {
+					cleanupListeners();
+					return;
+				}
+				watched = { target, goal: to, until: performance.now() + WATCH_MS };
+			} else if (performance.now() - startTime > budgetMs) {
 				cleanupListeners();
 				return;
 			}
@@ -520,7 +560,7 @@ export function createScrollRestoration(
 				}
 				return y;
 			},
-			restore: (y) => {
+			restore: (y: number, start?: number) => {
 				const key = opts.persistKey?.() ?? null;
 				// Mark THIS key as snapshot-claimed so the LS fallback's
 				// microtask sees `snapshotKey === key` and skips. This
@@ -545,7 +585,7 @@ export function createScrollRestoration(
 					pending = null;
 					return;
 				}
-				pending = { y, key };
+				pending = { y, key, start };
 			},
 		},
 		skipNextRestore: () => {
