@@ -62,6 +62,7 @@ var unclaimedAllowedRoutes = map[string]bool{
 	"POST /api/v1/workspaces/{slug}/archived-collections/{collRef}/restore":            true,
 	"POST /api/v1/workspaces/{slug}/attachments":                                       true,
 	"DELETE /api/v1/workspaces/{slug}/attachments/{attachmentID}":                      true,
+	"PATCH /api/v1/workspaces/{slug}/attachments/{attachmentID}":                       true,
 	"POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/attach":                 true,
 	"POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/restore":                true,
 	"POST /api/v1/workspaces/{slug}/attachments/{attachmentID}/transform":              true,

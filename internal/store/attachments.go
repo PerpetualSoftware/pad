@@ -1604,6 +1604,105 @@ func (s *Store) SoftDeleteAttachment(workspaceID, id string) error {
 	return nil
 }
 
+// RenameAttachment gives a live original a new filename, and its thumbnails
+// the names built from it, in one transaction. It returns the row as stored:
+// the name goes through the rule every insert uses (attachmentFilenameForInsert).
+// Returns sql.ErrNoRows, with nothing written, when id is not a live original
+// in workspaceID.
+//
+// The first UPDATE locks the original until commit, so concurrent renames run
+// one after the other and leave the family on one stem. Like the delete
+// cascade, the thumbnail updates are scoped to workspaceID, because a row in
+// another workspace can carry this id as its parent. A thumbnail being
+// derived at this moment from the old row may still be inserted under the old
+// stem; that is accepted.
+//
+// Authorization and the rules on what a person may type are the caller's.
+func (s *Store) RenameAttachment(workspaceID, id, filename, source string) (*models.Attachment, error) {
+	filename, source = attachmentFilenameForInsert(filename, source)
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("begin rename attachment tx: %w", err)
+	}
+	defer tx.Rollback() // no-op after Commit
+
+	res, err := tx.Exec(s.q(`
+		UPDATE attachments
+		SET filename = ?, filename_source = ?
+		WHERE id = ? AND workspace_id = ? AND parent_id IS NULL AND deleted_at IS NULL
+	`), filename, source, id, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("rename attachment: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("rename attachment rows affected: %w", err)
+	}
+	if n == 0 {
+		return nil, sql.ErrNoRows
+	}
+
+	if err := s.renameThumbnailsTx(tx, workspaceID, id, filename); err != nil {
+		return nil, err
+	}
+
+	a, err := scanAttachment(tx.QueryRow(s.q(`
+		SELECT `+attachmentColumns+` FROM attachments WHERE id = ? AND workspace_id = ?
+	`), id, workspaceID))
+	if err != nil {
+		return nil, fmt.Errorf("rename attachment: read row: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit rename attachment: %w", err)
+	}
+	return a, nil
+}
+
+// renameThumbnailsTx renames the thumbnails of parentID to follow
+// parentFilename. A row does not record the format it was encoded in, but its
+// mime_type is written from that format, so the format is read back from it.
+func (s *Store) renameThumbnailsTx(tx *sql.Tx, workspaceID, parentID, parentFilename string) error {
+	rows, err := tx.Query(s.q(`
+		SELECT id, variant, mime_type FROM attachments
+		WHERE parent_id = ? AND workspace_id = ? AND variant IS NOT NULL
+		ORDER BY id
+	`), parentID, workspaceID)
+	if err != nil {
+		return fmt.Errorf("rename attachment: list thumbnails: %w", err)
+	}
+	defer rows.Close()
+	type thumbnail struct{ id, variant, mime string }
+	var thumbs []thumbnail
+	for rows.Next() {
+		var th thumbnail
+		if err := rows.Scan(&th.id, &th.variant, &th.mime); err != nil {
+			return fmt.Errorf("rename attachment: scan thumbnail: %w", err)
+		}
+		thumbs = append(thumbs, th)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("rename attachment: list thumbnails: %w", err)
+	}
+	// Closed before the updates: a transaction has one connection.
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("rename attachment: list thumbnails: %w", err)
+	}
+	for _, th := range thumbs {
+		name, source := attachmentFilenameForInsert(
+			attachments.ThumbnailFilename(parentFilename, th.variant, attachments.ThumbnailFormatForMime(th.mime)),
+			string(attachments.FilenameDerived))
+		if _, err := tx.Exec(s.q(`
+			UPDATE attachments
+			SET filename = ?, filename_source = ?
+			WHERE id = ? AND parent_id = ? AND workspace_id = ?
+		`), name, source, th.id, parentID, workspaceID); err != nil {
+			return fmt.Errorf("rename attachment thumbnail: %w", err)
+		}
+	}
+	return nil
+}
+
 // ErrAttachmentRestoreExpired is RestoreAttachment's refusal for a tombstone
 // older than the restore cutoff. The row may still exist (GC has not reached
 // it), but it is past the window in which a restore is promised to win.
