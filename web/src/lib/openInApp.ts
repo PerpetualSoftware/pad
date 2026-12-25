@@ -5,10 +5,14 @@ export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com
 
 export type Platform = 'android' | 'ios-safari' | 'ios-other' | 'other';
 
+/** iPhone, iPad or iPod. An iPad asking for desktop sites calls itself a Mac, but has touch. */
+export function isIos(ua: string, maxTouchPoints: number): boolean {
+	return /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && maxTouchPoints > 1);
+}
+
 export function detectPlatform(ua: string, maxTouchPoints: number): Platform {
 	if (ua.includes('Android')) return 'android';
-	const ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && maxTouchPoints > 1);
-	if (!ios) return 'other';
+	if (!isIos(ua, maxTouchPoints)) return 'other';
 	const safari = ua.includes('Safari/') && ua.includes('Version/')
 		&& !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo/.test(ua);
 	return safari ? 'ios-safari' : 'ios-other';
