@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+	AUDIO_PREVIEW_MIMES,
 	canBrowserPreview,
 	canOpenInViewer,
+	canPlayAsAudio,
+	canPlayAsVideo,
 	bytesPreviewCap,
 	canPreviewAsPdf,
 	canPreviewAsSheet,
@@ -14,7 +19,8 @@ import {
 	SHEET_INFLATE_ENTRY_MAX,
 	SHEET_INFLATE_TOTAL_MAX,
 	SHEET_PREVIEW_MAX_BYTES,
-	TEXT_PREVIEW_MAX_BYTES
+	TEXT_PREVIEW_MAX_BYTES,
+	VIDEO_PREVIEW_MIMES
 } from './display';
 import {
 	ACTION_ICON_IDS,
@@ -403,6 +409,42 @@ describe('canPreviewAsPdf', () => {
 	);
 	it('leaves canBrowserPreview (the Open action) admitting PDF unchanged', () => {
 		expect(canBrowserPreview('application/pdf')).toBe(true);
+	});
+});
+
+// TASK-5336: exact lists, held to the server's inline list so neither side drifts.
+describe('canPlayAsVideo and canPlayAsAudio', () => {
+	it.each(['video/mp4', 'video/webm', 'video/quicktime', 'VIDEO/MP4', ' video/webm ; codecs="vp8, vorbis"'])(
+		'plays %s as video, not audio',
+		(mime) => {
+			expect(canPlayAsVideo(mime)).toBe(true);
+			expect(canPlayAsAudio(mime)).toBe(false);
+		}
+	);
+	it.each(['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4',
+		'Audio/MPEG', 'audio/ogg; codecs=opus'])('plays %s as audio, not video', (mime) => {
+		expect(canPlayAsAudio(mime)).toBe(true);
+		expect(canPlayAsVideo(mime)).toBe(false);
+	});
+	it.each(['video/x-matroska', 'video/x-msvideo', 'video/ogg', 'video/mp4x', 'audio/x-aiff', 'audio/x-wav',
+		'application/ogg', 'application/octet-stream', 'image/png', '', null, undefined])('refuses %s', (mime) => {
+		expect(canPlayAsVideo(mime)).toBe(false);
+		expect(canPlayAsAudio(mime)).toBe(false);
+	});
+
+	it('claims exactly the audio and video types in the server inlineSafe list', () => {
+		const go = readFileSync(
+			fileURLToPath(new URL('../../../../internal/attachments/mime.go', import.meta.url)),
+			'utf8'
+		);
+		const block = go.match(/^var inlineSafe = map\[string\]struct\{\}\{\n([\s\S]*?)^\}/m)?.[1];
+		expect(block, 'inlineSafe was found in mime.go').toBeDefined();
+		const served = [...block!.matchAll(/"((?:audio|video)\/[^"]+)": \{\}/g)].map((m) => m[1]);
+		const of = (kind: string) => served.filter((m) => m.startsWith(kind)).sort();
+		expect(of('video/').length).toBeGreaterThan(0);
+		expect(of('audio/').length).toBeGreaterThan(0);
+		expect([...VIDEO_PREVIEW_MIMES].sort()).toEqual(of('video/'));
+		expect([...AUDIO_PREVIEW_MIMES].sort()).toEqual(of('audio/'));
 	});
 });
 

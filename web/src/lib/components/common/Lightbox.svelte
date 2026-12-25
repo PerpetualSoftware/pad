@@ -49,6 +49,7 @@
 	import AttachmentTablePreview from '#lib/components/attachments/AttachmentTablePreview.svelte';
 	import AttachmentPdfPreview from '#lib/components/attachments/AttachmentPdfPreview.svelte';
 	import AttachmentSheetPreview from '#lib/components/attachments/AttachmentSheetPreview.svelte';
+	import AttachmentMediaPreview from '#lib/components/attachments/AttachmentMediaPreview.svelte';
 	import { formatAttachmentSize } from '#lib/markdown/attachments.ts';
 	import {
 		reset as resetZoom,
@@ -213,7 +214,8 @@
 	 *  - THE ARM is where safety lives (`shownRenderer`, from `getSurfaceRenderer`
 	 *    on the RESOLVED MIME). `'raster-image'` mounts the `<img>` and loads
 	 *    bytes; `'text'` (IDEA-2712) fetches a markdown / plain-text document and
-	 *    renders it through the shared sanitized pipeline; `null` — an
+	 *    renders it through the shared sanitized pipeline; `'video'` / `'audio'`
+	 *    (TASK-5336) give the browser's own player the URL; `null` — an
 	 *    unsafe/active type, a file, or a still-unresolved MIME — mounts the
 	 *    NO-BYTES icon fallback (no `<img>`, no `src`, no fetch). The allowlist
 	 *    governs the ARM, never admission.
@@ -1153,7 +1155,7 @@
 	// press or wheel on a control is that control's, never a pan / zoom (BUG-2507).
 	function chromeExcluded(e: PointerEvent | MouseEvent): boolean {
 		return !!(e.target as Element | null)?.closest?.(
-			'.lightbox-close, .lightbox-nav, .lightbox-retry, .lightbox-tap-load, .lightbox-toolbar, .lightbox-meta, .lightbox-text-controls'
+			'.lightbox-close, .lightbox-nav, .lightbox-retry, .lightbox-tap-load, .lightbox-toolbar, .lightbox-meta, .lightbox-text-controls, .attachment-media-player'
 		);
 	}
 	// Whether a live gesture is a TOUCH one (a pinch, or a single-touch pan) — used by
@@ -2117,6 +2119,8 @@
 				// refusing a row the arm admitted.
 				loader.load({ ...img, mime_type: resolvedMime }, openWsSlug, platform);
 			} else {
+				// The media arms land here too: the browser streams their URL itself, so
+				// they arm no loader and hold none of the others' bytes.
 				loader.dispose();
 				textLoader.dispose();
 				bytesLoader.dispose();
@@ -2256,6 +2260,8 @@
 		// and on this arm it is disposed and never changes phase.
 		void textLoader.phase;
 		void bytesLoader.phase;
+		// The missing overlay replaces an arm whose content can hold focus (a player).
+		void soleMissing;
 		const el = rootEl;
 		if (!el || !isViewerFrontmost(el) || isBlockedByModal(el)) return;
 		handoffFocus(el);
@@ -2280,7 +2286,15 @@
 		// (`keepInteractiveAsDialog`), so it is reachable and this is real.
 		if (isBlockedByModal(el)) return;
 
+		// The browser draws the player's own buttons behind this one element, so
+		// `activeElement` cannot say which of them has focus.
+		const active = document.activeElement;
+		const player = active instanceof HTMLMediaElement && el.contains(active) ? active : null;
+
 		if (e.key === 'Tab') {
+			// Wrapping from the player here would skip its buttons. Everything behind
+			// the viewer is inert, so the browser's own Tab cannot land there.
+			if (player && !e.shiftKey) return;
 			// Reuses the pane's tested trap math (paneFocus.ts) — one trap
 			// implementation for the whole app, not a second one here.
 			const target = nextTrapTarget(
@@ -2310,6 +2324,9 @@
 			}
 			return;
 		}
+
+		// Seeking, volume and play belong to a focused player, never to the gallery.
+		if (player && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key.startsWith('Arrow'))) return;
 
 		if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
 			const region = document.activeElement?.closest<HTMLElement>('.attachment-table-scroll, .attachment-pdf-scroll');
@@ -2932,6 +2949,25 @@
 		{/if}
 
 		<!--
+			THE MEDIA ARMS (TASK-5336). AttachmentMediaPreview holds the player and stops
+			it on every way out. The layer takes no pointer events, for the same
+			backdrop-click reason as the text arm; the player itself does.
+		-->
+		{#if img && (shownRenderer === 'video' || shownRenderer === 'audio') && !soleMissing}
+			<div class="lightbox-media" class:lightbox-media-nav={hasMultiple}>
+				<AttachmentMediaPreview
+					kind={shownRenderer}
+					wsSlug={openWsSlug}
+					attachmentId={img.id}
+					mime={resolvedMime}
+					label={displayNameIsolated}
+					{revalidateToken}
+					onfail={(player) => rootEl && handoffFocus(rootEl, player)}
+				/>
+			</div>
+		{/if}
+
+		<!--
 			THE FALLBACK ARM (TASK-2476). A navigable entry NO RENDERER CLAIMS — an
 			unsafe/active type that flipped or was added while open, a file, or a
 			still-unresolved MIME. NO BYTES: no `<img>`, no `src`, no request (the
@@ -3197,7 +3233,7 @@
 	}
 
 	/* THE DOCUMENT ARMS' CHROME RESERVE (BUG-5106). On desktop the text, table,
-	   spreadsheet and PDF layers resolve `inset: 0` against the full-viewport
+	   spreadsheet, PDF and media layers resolve `inset: 0` against the full-viewport
 	   backdrop, the same box the floating chrome is positioned in: the toolbar and
 	   Close at the top (`top: var(--space-3)`, Close 40px tall) and the caption
 	   (`.lightbox-meta`) at the bottom-left (`bottom: var(--space-3)`, up to three
@@ -3209,7 +3245,8 @@
 	   chrome is docked in flow below the stage, so `.lightbox-sheet` zeroes the
 	   padding again (below). */
 	.lightbox-text,
-	.lightbox-pdf {
+	.lightbox-pdf,
+	.lightbox-media {
 		--lightbox-chrome-top: calc(var(--space-3) + 40px + var(--space-2));
 		--lightbox-chrome-bottom: calc(var(--space-3) + 4rem + var(--space-2));
 	}
@@ -3259,6 +3296,18 @@
 		touch-action: pan-x pan-y;
 		/* No background: the status lines carry their own plate, and the preview
 		   component paints its own. */
+	}
+
+	/* THE MEDIA ARMS (TASK-5336): centering only, like the layers above. */
+	.lightbox-media {
+		position: absolute;
+		inset: 0;
+		padding: var(--lightbox-chrome-top) var(--space-4) var(--lightbox-chrome-bottom);
+		pointer-events: none;
+	}
+	/* Clear of the previous / next buttons (48px, inset by --space-3). */
+	.lightbox-media-nav {
+		padding-inline: calc(var(--space-3) + 48px + var(--space-2));
 	}
 
 	.lightbox-table .lightbox-text-scroll {
@@ -3821,6 +3870,11 @@
 	}
 	.lightbox-sheet .lightbox-pdf-scroll {
 		width: 100%;
+	}
+
+	/* The dock is below the stage here, so only Close and the counter need room. */
+	.lightbox-sheet .lightbox-media {
+		padding-block-end: var(--space-3);
 	}
 
 	/* META + TOOLBAR become flow items in the column so they dock, stacked, at the

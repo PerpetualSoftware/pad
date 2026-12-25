@@ -101,6 +101,22 @@ describe('getSurfaceRenderer', () => {
 		(mime) => expect(getSurfaceRenderer(mime)).toBeNull()
 	);
 
+	// TASK-5336: exactly the audio and video types the server serves inline.
+	it.each(['video/mp4', 'video/webm', 'video/quicktime', 'Video/MP4', ' video/webm; codecs="vp8"'])(
+		"%s claims the 'video' renderer",
+		(mime) => expect(getSurfaceRenderer(mime)).toBe('video')
+	);
+	it.each(['audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4',
+		'AUDIO/WAV', 'audio/ogg; codecs=opus'])(
+		"%s claims the 'audio' renderer",
+		(mime) => expect(getSurfaceRenderer(mime)).toBe('audio')
+	);
+	it.each(['video/x-matroska', 'video/x-msvideo', 'video/ogg', 'video/mp4x', 'audio/x-aiff', 'audio/wave',
+		'audio/x-wav', 'audio/', 'video/', 'application/ogg', 'application/octet-stream', '', null])(
+		'%s claims no media renderer',
+		(mime) => expect(getSurfaceRenderer(mime)).toBeNull()
+	);
+
 	it('fails closed on an unresolved (null) MIME', () => {
 		expect(getSurfaceRenderer(null)).toBeNull();
 	});

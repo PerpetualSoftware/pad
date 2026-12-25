@@ -14,10 +14,12 @@
  * Tabbable-element selector. Excludes `tabindex="-1"` (programmatic-only focus
  * targets, e.g. the pane region container itself) and disabled form controls.
  * The Tiptap editor body is a `contenteditable="true"` div, so it's included.
+ * A media element with controls is a tab stop of its own.
  */
 export const PANE_FOCUSABLE_SELECTOR =
 	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
-	'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+	'textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"], ' +
+	'audio[controls], video[controls]';
 
 /**
  * Default visibility test for a focusable candidate. `offsetParent === null`

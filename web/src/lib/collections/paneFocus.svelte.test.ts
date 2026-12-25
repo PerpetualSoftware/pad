@@ -55,6 +55,11 @@ describe('paneFocusables', () => {
 		expect(found[0].getAttribute('href')).toBe('/keep');
 	});
 
+	it('collects media players that have controls, and only those', () => {
+		const el = mount(`<video controls></video><audio controls></audio><video></video><audio></audio>`);
+		expect(paneFocusables(el, allVisible).map((n) => n.tagName)).toEqual(['VIDEO', 'AUDIO']);
+	});
+
 	it('honors the injected visibility predicate', () => {
 		const el = mount(`<a href="/x" class="show">x</a><a href="/y" class="hide">y</a>`);
 		const found = paneFocusables(el, (n) => n.classList.contains('show'));
