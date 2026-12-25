@@ -59,9 +59,10 @@ func attachmentRenameName(stored, raw string) (name, source, refusal string) {
 		}
 	} else {
 		got := filepath.Ext(name)
-		// ToLower rather than EqualFold: it is how the extension blocklist
-		// folds case, so the two cannot disagree about an ending.
-		if strings.ToLower(got) != strings.ToLower(ending) {
+		// ToLower is how the extension blocklist folds case. EqualFold also
+		// equates "\u017f" (long s) with "s", so it would take .svg for a
+		// stored ending that is not .svg.
+		if strings.ToLower(got) != strings.ToLower(ending) { //nolint:staticcheck // SA6005: EqualFold folds more, see above
 			return "", "", "Keep the file ending (" + ending + ")."
 		}
 		if strings.TrimSpace(strings.TrimSuffix(name, got)) == "" {

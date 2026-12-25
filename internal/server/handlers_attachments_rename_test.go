@@ -256,6 +256,7 @@ func TestAttachmentRenameName(t *testing.T) {
 		{"x.s\vvg", "y.bin", "y.bin", "caller", ""},
 		{"x.s\vvg", "y.svg", "", "", "Keep the file ending (.bin)."},
 		{"x.p\u202edf", "y.pdf", "y.pdf", "caller", ""},
+		{"x.\u017fvg", "y.svg", "", "", "Keep the file ending (.\u017fvg)."},
 		{"notes", "minutes", "minutes", "caller", ""},
 		{"notes", "minutes.", "minutes", "normalised", ""},
 		{"notes", "notes v1.2", "", "", noEnding},

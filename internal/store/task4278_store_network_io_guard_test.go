@@ -81,7 +81,8 @@ var storeAttachmentsAllowed = map[string]bool{
 	"DroppedFilenameRune": true, "ServedFilename": true, "FilenameSource": true,
 	"FilenameSourceUnknown": true, "ValidFilenameSource": true,
 	"NormalizeFilenameWithSource": true, "FilenameFromCaller": true,
-	"FilenameNormalised": true, "FilenameSubstituted": true,
+	"FilenameNormalised": true, "FilenameSubstituted": true, "FilenameDerived": true,
+	"ThumbnailFilename": true, "ThumbnailFormatForMime": true,
 }
 
 func TestStoreUsesOnlyPureAttachmentsHelpers(t *testing.T) {
