@@ -1769,6 +1769,15 @@
 		gap: var(--space-2);
 		overflow-x: auto;
 		padding-bottom: var(--space-1);
+		/* Scrolling sideways clips vertically too: this is room for the delete
+		   button above each tile and its focus ring. The margin takes it back,
+		   except under the error line, where the row would cover its Retry
+		   button. */
+		padding-top: 10px;
+		margin-top: -10px;
+	}
+	.att-error + .strip-row {
+		margin-top: 0;
 	}
 
 	.att-cell {
