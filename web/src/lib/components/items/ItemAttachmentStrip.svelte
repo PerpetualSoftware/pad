@@ -1549,8 +1549,9 @@
 
 							{#if canDelete}
 								<!-- Always in the DOM (never hover-gated in markup) so it's
-								     keyboard reachable; CSS reveals it on hover / focus-within
-								     and it stays visible whenever it has focus. -->
+								     keyboard reachable; CSS reveals it when the tile has focus,
+								     or on hover where the device can hover. On touch, the
+								     viewer a tap opens has its own Delete. -->
 								<button
 									type="button"
 									class="att-delete"
@@ -1795,8 +1796,9 @@
 		font-size: 0.8em;
 		line-height: 1;
 		cursor: pointer;
-		/* Revealed on hover, or when anything in the tile has focus — which
-		   includes the delete button itself, so tabbing to it makes it appear.
+		/* Revealed when anything in the tile has focus — which includes the
+		   delete button itself, so tabbing to it makes it appear — or on hover
+		   where the device can hover.
 		   opacity (NOT visibility/display): `visibility: hidden` removes the
 		   control from the tab order entirely, which silently made the
 		   "keyboard reachable" claim false. pointer-events
@@ -1806,10 +1808,17 @@
 		pointer-events: none;
 		transition: opacity 0.1s;
 	}
-	.att-cell:hover .att-delete,
 	.att-cell:focus-within .att-delete {
 		opacity: 1;
 		pointer-events: auto;
+	}
+	/* Only where the device can hover: iOS spends the first tap on a hover
+	   reveal and sends no click, so the tile would need a second tap to open. */
+	@media (hover: hover) {
+		.att-cell:hover .att-delete {
+			opacity: 1;
+			pointer-events: auto;
+		}
 	}
 	.att-delete:hover {
 		color: var(--accent-red, #c00);
