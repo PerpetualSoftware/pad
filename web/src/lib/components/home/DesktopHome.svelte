@@ -279,7 +279,7 @@
 	   PaneHost's own fixed layout applies instead. */
 	@media (min-width: 769px) {
 		.home-row > :global(.pane-divider) { margin-left: var(--space-4); }
-		.home-row > :global(.item-pane),
+		.home-row > :global(.item-pane-frame > .item-pane),
 		.home-row > :global(.pane-divider) {
 			position: sticky;
 			top: 0;

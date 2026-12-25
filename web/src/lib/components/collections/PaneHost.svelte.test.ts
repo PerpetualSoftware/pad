@@ -291,3 +291,39 @@ describe('PaneHost divider — the pane widens to 90% (TASK-3971)', () => {
 		expect(Number(localStorage.getItem('pad-pane-width'))).toBeCloseTo(1994 * 0.9);
 	});
 });
+
+describe('PaneHost width fitting: the container is past the frame (BUG-5326)', () => {
+	it('measures and observes the row the pane sits in, not the frame', async () => {
+		cleanup();
+		// The frame has no box beside the list (`display: contents`), so a browser
+		// reports it as empty and never reports a resize of it.
+		const layout = Element.prototype.getBoundingClientRect;
+		Element.prototype.getBoundingClientRect = function (this: Element) {
+			if (this.classList?.contains('item-pane-frame')) return new DOMRect(0, 0, 0, 0);
+			return layout.call(this);
+		};
+		const observed: Element[] = [];
+		vi.stubGlobal(
+			'ResizeObserver',
+			class {
+				observe(el: Element) {
+					observed.push(el);
+				}
+				unobserve() {}
+				disconnect() {}
+			},
+		);
+		try {
+			await mountHost();
+			const frame = document.querySelector('.item-pane')!.parentElement!;
+			expect(frame.className).toContain('item-pane-frame');
+			expect(observed).toContain(frame.parentElement);
+			expect(observed).not.toContain(frame);
+			// 90% of the 2000px row less the 6px divider; 38% of it is above the 640px default cap.
+			expect(Number(divider().getAttribute('aria-valuemax'))).toBe(1795);
+			expect(paneWidth()).toBe(640);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+});

@@ -8,8 +8,8 @@ import type { Page } from '@playwright/test';
  * On the collection page the Asana-style detail pane is URL-derived: `?item=`
  * is the single source of truth for which item is open, and the pane restyles
  * itself by viewport. At ≤768px (the app-wide mobile breakpoint) there's no
- * room to split, so the pane becomes `position: fixed` between the header and
- * the bottom bar, with the list column left mounted BEHIND it (no remount — the
+ * room to split, so the pane's frame becomes `position: fixed` between the header
+ * and the bottom bar, with the list column left mounted BEHIND it (no remount — the
  * PLAN-2105 invariant). Above the breakpoint it's a side-by-side split with a draggable
  * divider.
  *
@@ -40,7 +40,12 @@ function collectionUrl(fixture: { adminUsername: string; workspaceSlug: string }
 	return `/${fixture.adminUsername}/${fixture.workspaceSlug}/docs?item=${slug}`;
 }
 
-/** Computed `position` of the detail pane — 'fixed' over the list, 'static' in the split. */
+/** Computed `position` of the detail pane's frame: 'fixed' over the list, 'static' in the split. */
+function framePosition(page: Page): Promise<string> {
+	return page.locator('.item-pane-frame').evaluate((el) => getComputedStyle(el).position);
+}
+
+/** Computed `position` of the pane itself, which scrolls inside the frame. */
 function panePosition(page: Page): Promise<string> {
 	return page.locator('.item-pane').evaluate((el) => getComputedStyle(el).position);
 }
@@ -85,7 +90,7 @@ test.describe('the detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121)', () =
 
 		const pane = page.locator('.item-pane');
 		await expect(pane).toBeVisible();
-		await expect.poll(() => panePosition(page)).toBe('fixed');
+		await expect.poll(() => framePosition(page)).toBe('fixed');
 
 		// Each edge is pinned within a ±1px tolerance band (not one-sided bounds —
 		// a shifted `x=-100, width=868` or an oversized pane must fail).
@@ -100,7 +105,7 @@ test.describe('the detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121)', () =
 
 		// Above the bars (40), so the item's own sheets cover them, and below the
 		// sheets the bars open (45).
-		expect(await pane.evaluate((el) => getComputedStyle(el).zIndex)).toBe('44');
+		expect(await page.locator('.item-pane-frame').evaluate((el) => getComputedStyle(el).zIndex)).toBe('44');
 
 		// The list column is still mounted behind the pane, and the resize
 		// divider is meaningless (hidden) without a split.
@@ -130,7 +135,8 @@ test.describe('the detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121)', () =
 
 		// Desktop (769px): side-by-side split — pane is an in-flow flex child
 		// (not fixed) and the draggable divider is visible.
-		await expect.poll(() => panePosition(page)).not.toBe('fixed');
+		await expect.poll(() => framePosition(page)).not.toBe('fixed');
+		expect(await panePosition(page)).not.toBe('fixed');
 		await expect(page.locator('.pane-divider')).toBeVisible();
 		expect(openItemParam(page)).toBe(slug);
 
@@ -143,14 +149,15 @@ test.describe('the detail pane on a phone (PLAN-2105 Phase 4 / TASK-2121)', () =
 		// (sidebarOpen = false). Assert AFTER settleBreakpoint so the async
 		// handler has definitely run — the URL-derived pane must NOT be dropped.
 		await settleBreakpoint(page, OVERLAY);
-		await expect.poll(() => panePosition(page)).toBe('fixed');
+		await expect.poll(() => framePosition(page)).toBe('fixed');
 		await expect(pane).toBeVisible();
 		expect(openItemParam(page)).toBe(slug); // ?item= survived entering mobile
 		expect(await pane.evaluate((el) => (el as HTMLElement).dataset.t2121)).toBe('persist');
 
 		// Leave mobile (769px): split restored, same item, same element.
 		await settleBreakpoint(page, SPLIT);
-		await expect.poll(() => panePosition(page)).not.toBe('fixed');
+		await expect.poll(() => framePosition(page)).not.toBe('fixed');
+		expect(await panePosition(page)).not.toBe('fixed');
 		await expect(page.locator('.pane-divider')).toBeVisible();
 		expect(openItemParam(page)).toBe(slug);
 		expect(await pane.evaluate((el) => (el as HTMLElement).dataset.t2121)).toBe('persist');
