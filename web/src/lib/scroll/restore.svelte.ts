@@ -186,6 +186,8 @@ export interface ScrollRestorationOptions {
 	 * it is. Called on every frame of a restore, so it must be cheap.
 	 */
 	rowTop?: (key: string) => number | null;
+	/** The restore needs no more `rowTop`: the place is reached, or it stopped. */
+	rowDone?: () => void;
 }
 
 export interface ScrollRestoration {
@@ -483,6 +485,7 @@ export function createScrollRestoration(
 			window.removeEventListener('wheel', markUserScroll);
 			window.removeEventListener('touchmove', markUserScroll);
 			window.removeEventListener('keydown', handleKey);
+			if (row && !reached) opts.rowDone?.();
 		};
 
 		const tryScroll = () => {
@@ -561,7 +564,10 @@ export function createScrollRestoration(
 					cleanupListeners();
 					return;
 				}
-				reached ??= { y: to, start: startNow() };
+				if (!reached) {
+					reached = { y: to, start: startNow() };
+					if (row) opts.rowDone?.();
+				}
 				reachedPending = mine;
 				watched = { target, goal: to, until: performance.now() + WATCH_MS };
 			} else if (frames >= MIN_FRAMES && performance.now() - startTime > budgetMs) {

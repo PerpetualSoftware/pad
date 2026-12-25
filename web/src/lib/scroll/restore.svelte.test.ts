@@ -351,12 +351,14 @@ describe('an offset with its row (BUG-5333)', () => {
 		el.scrollTo = ((to: ScrollToOptions) => (el.scrollTop = Math.min(max, to.top!))) as typeof el.scrollTo;
 		let restoration: ScrollRestoration | undefined;
 		const place = { at, start: 0 };
+		const done = vi.fn();
 		const app = mount(RestoreHarness, {
 			target: appRoot,
 			props: {
 				ready: () => true,
 				scrollTarget: () => el,
 				contentStart: () => place.start,
+				rowDone: done,
 				rowTop: (key: string) => (key === 'T-5' && place.at !== null ? place.at - el.scrollTop : null),
 				expose: () => {},
 				exposeRestoration: (r: ScrollRestoration) => (restoration = r),
@@ -372,7 +374,7 @@ describe('an offset with its row (BUG-5333)', () => {
 			flushSync();
 			run(frames);
 		};
-		return { el, place, run, restore, skip: () => restoration!.skipNextRestore() };
+		return { el, place, done, run, restore, skip: () => restoration!.skipNextRestore() };
 	}
 	const row = (top = 200) => ({ key: 'T-5', top });
 
@@ -515,6 +517,28 @@ describe('an offset with its row (BUG-5333)', () => {
 		s.place.at = 990;
 		s.run(3);
 		expect(s.el.scrollTop).toBe(790);
+	});
+
+	it('says once that it is done with the row, when the place is reached', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(), 5);
+		expect(s.done).not.toHaveBeenCalled();
+		s.run(25);
+		expect(s.done).toHaveBeenCalledTimes(1);
+		s.place.start = 59;
+		s.run(30);
+		window.dispatchEvent(new WheelEvent('wheel'));
+		s.run(2);
+		expect(rafQueue, 'premise: it is over').toHaveLength(0);
+		expect(s.done).toHaveBeenCalledTimes(1);
+	});
+
+	it('says that it is done with the row when the reader stops it', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(), 5);
+		window.dispatchEvent(new WheelEvent('wheel'));
+		s.run(1);
+		expect(s.done).toHaveBeenCalledTimes(1);
 	});
 
 	it('a later restore with the same offset replaces the row', () => {

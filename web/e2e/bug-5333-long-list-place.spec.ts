@@ -133,7 +133,7 @@ test.describe('on a phone', () => {
 		await fullPageAndBack(page, url, key);
 		await expect(rows(page).nth(ROWS - 1)).toBeAttached({ timeout: 15_000 });
 		await page.waitForTimeout(2500);
-		const near = await rowBelow(page, 400);
+		const near = await rowBelow(page, (await topOf(page, key)) + 1);
 		const top = await topOf(page, near);
 		await page.evaluate((k) => {
 			const line = document.querySelector(`.list-column [data-item-key="${k}"]`)!.closest('.list-row')!;

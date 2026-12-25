@@ -38,7 +38,7 @@
 	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { prefetchItemDetail } from '#lib/components/items/itemDetailLoader.ts';
-	import { captureListAnchor, captureRowPlace, holdListAnchor, rowTopFinder, watchRowAnchor, type ListHandoff, type RowWatch } from '#lib/collections/listScrollHandoff.ts';
+	import { captureListAnchor, captureRowPlace, holdListAnchor, rowFinder, watchRowAnchor, type ListHandoff, type RowWatch } from '#lib/collections/listScrollHandoff.ts';
 	import { sseService } from '#lib/services/sse.svelte.ts';
 	import { syncService } from '#lib/services/sync.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -1120,6 +1120,9 @@
 		if (ws && coll) untrack(() => loadCollection(ws, coll, archived));
 	});
 
+	/** Finds the row a saved list position names. */
+	const savedRow = rowFinder(rowScroller);
+
 	// ── Scroll position persistence (TASK-755 → BUG-1425) ──────────────
 	// Wire SvelteKit's snapshot API through the shared scroll-restoration
 	// helper. The helper:
@@ -1165,7 +1168,8 @@
 		// Table view scrolls in its own `.table-scroll` either way (BUG-3164).
 		scrollTarget: listScrollTarget,
 		contentStart: listStart,
-		rowTop: rowTopFinder(rowScroller),
+		rowTop: savedRow.top,
+		rowDone: savedRow.done,
 	});
 	// The offset is kept with where the list started. After a reload the connect
 	// banner above the list comes later than the list does (BUG-5321). It is also

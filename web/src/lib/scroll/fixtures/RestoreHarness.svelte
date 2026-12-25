@@ -10,6 +10,7 @@
 		scrollTarget,
 		contentStart,
 		rowTop,
+		rowDone,
 		expose,
 		exposeRestoration,
 	}: {
@@ -17,6 +18,7 @@
 		scrollTarget: () => HTMLElement | Window | null;
 		contentStart?: () => number;
 		rowTop?: (key: string) => number | null;
+		rowDone?: () => void;
 		expose: (snap: Snapshot<number>) => void;
 		exposeRestoration?: (r: ScrollRestoration) => void;
 	} = $props();
@@ -28,6 +30,7 @@
 		scrollTarget: () => scrollTarget(),
 		contentStart: () => contentStart?.() ?? 0,
 		rowTop: (key) => rowTop?.(key) ?? null,
+		rowDone: () => rowDone?.(),
 	});
 	$effect(() => {
 		expose(restoration.snapshot);
