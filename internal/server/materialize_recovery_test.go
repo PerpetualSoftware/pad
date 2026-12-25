@@ -567,6 +567,42 @@ func TestMaterializeRecoveryKeepsAttachmentsAloneInTableCells(t *testing.T) {
 	}
 }
 
+// BUG-5349: the same path for pipes in a table. Recovery wrote a cell's pipe
+// without its backslash, and a row longer than its header lost what went past it.
+// The rows are the seed a real browser wrote for the stored body, which holds an
+// escaped pipe in text and in code, and one row with a cell too many.
+func TestMaterializeRecoveryKeepsPipesInTableCells(t *testing.T) {
+	raw, err := os.ReadFile("testdata/table_pipes_oplog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		corpusCaseE2E
+		Stored string `json:"stored"`
+	}
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.Stored, "| two | three |") || !strings.Contains(c.Expected, `| two \| three |`) {
+		t.Fatalf("fixture holds no row past its header: %q", c.Stored)
+	}
+	f := newRecoveryFixture(t, recoveryRunner(t), time.Minute, materializeRecoveryConfig{})
+	it := f.item(t, "Opened, never edited", c.Stored)
+	f.appendRows(t, it.ID, decodeRows(t, c.Rows)...)
+
+	res := f.r.process(it.ID)
+	got, err := f.srv.store.GetItem(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != c.Expected {
+		t.Fatalf("recovery (%s) lost part of a table\n--- got ---\n%s\n--- want ---\n%s", res, got.Content, c.Expected)
+	}
+	if got.ContentState == models.ContentStatePendingFlush {
+		t.Fatalf("recovery (%s) left the seed pending: it never replayed the op-log", res)
+	}
+}
+
 // The version history shows the recovery as the system's, on the wire.
 func TestMaterializeRecoveryVersionOnTheWire(t *testing.T) {
 	f := newRecoveryFixture(t, &fakeMaterializer{}, time.Minute, materializeRecoveryConfig{})
