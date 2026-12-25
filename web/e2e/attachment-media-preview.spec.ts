@@ -179,8 +179,12 @@ test.describe('attachment viewer — audio and video (TASK-5336)', () => {
 		await expect(page.locator(VIEWER)).toBeVisible();
 
 		await video.evaluate((el: HTMLMediaElement) => el.play());
+		// Chromium's player takes two quick clicks on the picture as a double click and goes
+		// fullscreen, which would put the video under the last click.
+		await page.waitForTimeout(500);
 		// A press beside it closes, here right after a tap on the picture.
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+		expect(await page.evaluate(() => document.fullscreenElement === null), 'not fullscreen').toBe(true);
 		await page.mouse.click(box.x + box.width / 2, box.y - 12);
 		await expect(page.locator(VIEWER)).toHaveCount(0);
 		await expectStopped(page);
