@@ -39,3 +39,14 @@ describe('light theme', () => {
 		expect(selectors).toContain(':root:not([data-theme="dark"])');
 	});
 });
+
+describe('date and time inputs on iOS', () => {
+	// The native look there ignores `width: 100%` and runs past the container.
+	it('drop the native look, and nothing else does', () => {
+		const ios = block('@supports (-webkit-touch-callout: none) {');
+		const rule = ios.slice(0, ios.indexOf('}'));
+		for (const type of ['date', 'time', 'datetime-local', 'month', 'week']) expect(rule).toContain(`[type="${type}"]`);
+		expect(rule).toContain('appearance: none');
+		expect(css.replace(ios, '')).not.toMatch(/\[type="date"\][^{}]*\{[^}]*appearance/);
+	});
+});
