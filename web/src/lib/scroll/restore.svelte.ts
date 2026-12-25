@@ -268,6 +268,13 @@ export function createScrollRestoration(
 	// callback checks `alive` AND re-reads `persistKey()` to bail if the
 	// route changed mid-flight.
 	let alive = true;
+	// The parked value whose place has been reached and is being watched. A skipped
+	// restore leaves the scroller where it is, so it leaves that watch running: the
+	// content's start can move away and back while an item closes (BUG-5334).
+	let reachedPending: typeof pending = null;
+	const dropUnreached = () => {
+		if (pending !== reachedPending) pending = null;
+	};
 	// Armed by `skipNextRestore`, consumed by the next `snapshot.restore`.
 	let skipRestore = false;
 	onDestroy(() => {
@@ -376,13 +383,16 @@ export function createScrollRestoration(
 		if (!opts.ready()) return;
 		if (restoredKey === key) return; // already restored for this key
 
-		const { y, start, row } = pending;
-		// Where to scroll to, and whether that is the row's place or the offset.
-		const goal = (target: HTMLElement | Window): { to: number; byRow: boolean } => {
+		const mine = pending;
+		const { y, start, row } = mine;
+		const startNow = () => opts.contentStart?.() ?? 0;
+		// The place once reached: from then on only the content's start moves it.
+		let reached: { y: number; start: number } | null = null;
+		const goal = (target: HTMLElement | Window): number => {
+			if (reached) return Math.max(0, reached.y + startNow() - reached.start);
 			const top = row ? (opts.rowTop?.(row.key) ?? null) : null;
-			if (row && top !== null) return { to: Math.max(0, readScrollY(target) + top - row.top), byRow: true };
-			const to = start === undefined || !opts.contentStart ? y : Math.max(0, y + opts.contentStart() - start);
-			return { to, byRow: false };
+			if (row && top !== null) return Math.max(0, readScrollY(target) + top - row.top);
+			return start === undefined || !opts.contentStart ? y : Math.max(0, y + startNow() - start);
 		};
 		const follows = start !== undefined || row !== undefined;
 		restoredKey = key;
@@ -417,14 +427,15 @@ export function createScrollRestoration(
 		//   - 2s overall budget exhausted.
 		//
 		// With a `start` or a `row`, the loop then keeps watching for a while: when
-		// the content's start or the row moves, it goes round again for the new goal. A browser
+		// the content's start moves, it goes round again for the new goal. A browser
 		// that anchors the scroll itself has moved it already, one that does not
-		// (WebKit) needs this. Anything else that moves the scroller ends it.
+		// (WebKit) needs this. Anything else that moves the scroller ends it. The row
+		// is not followed by then: it can move because the reader changed its item.
 		let startTime = performance.now();
 		const budgetMs = 2000;
 		const STABLE_FRAMES = 15; // ~250ms at 60fps
 		const WATCH_MS = 10_000;
-		let watched: { target: HTMLElement | Window; goal: number; byRow: boolean; until: number } | null = null;
+		let watched: { target: HTMLElement | Window; goal: number; until: number } | null = null;
 		let lastApplied = -1;
 		let lastScrollHeight = -1;
 		let stableFrames = 0;
@@ -476,7 +487,7 @@ export function createScrollRestoration(
 				return;
 			}
 			// Abort if pending was cancelled or the route drifted.
-			if (pending === null || pending.key !== key || pending.y !== y || pending.row !== row) {
+			if (pending !== mine) {
 				cleanupListeners();
 				return;
 			}
@@ -504,15 +515,11 @@ export function createScrollRestoration(
 				return;
 			}
 
-			const { to, byRow } = goal(target);
+			const to = goal(target);
 			if (watched) {
 				const moved = Math.abs(readScrollY(target) - lastApplied);
-				const change = Math.abs(to - watched.goal);
-				// A row's measured place can differ by a fraction of a pixel while nothing moves.
-				const shift = byRow && change <= 0.5 ? 0 : change;
-				// Once the row is gone, its old offset says nothing about what shows now.
-				const lost = watched.byRow && !byRow;
-				const stays = !lost && target === watched.target && (moved <= 1 || Math.abs(moved - shift) <= 1);
+				const shift = Math.abs(to - watched.goal);
+				const stays = target === watched.target && (moved <= 1 || Math.abs(moved - shift) <= 1);
 				if (!stays || performance.now() > watched.until) {
 					cleanupListeners();
 					return;
@@ -548,7 +555,9 @@ export function createScrollRestoration(
 					cleanupListeners();
 					return;
 				}
-				watched = { target, goal: to, byRow, until: performance.now() + WATCH_MS };
+				reached ??= { y: to, start: startNow() };
+				reachedPending = mine;
+				watched = { target, goal: to, until: performance.now() + WATCH_MS };
 			} else if (performance.now() - startTime > budgetMs) {
 				cleanupListeners();
 				return;
@@ -589,7 +598,7 @@ export function createScrollRestoration(
 				if (skipRestore) {
 					// The page positioned the scroller itself for this navigation.
 					skipRestore = false;
-					pending = null;
+					dropUnreached();
 					return;
 				}
 				// Always reset the per-key guard — even when y is 0 or
@@ -610,7 +619,7 @@ export function createScrollRestoration(
 		},
 		skipNextRestore: () => {
 			skipRestore = true;
-			pending = null;
+			dropUnreached();
 			return () => {
 				skipRestore = false;
 			};

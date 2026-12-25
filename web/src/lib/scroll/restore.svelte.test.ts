@@ -372,7 +372,7 @@ describe('an offset with its row (BUG-5333)', () => {
 			flushSync();
 			run(frames);
 		};
-		return { el, place, run, restore };
+		return { el, place, run, restore, skip: () => restoration!.skipNextRestore() };
 	}
 	const row = (top = 200) => ({ key: 'T-5', top });
 
@@ -420,18 +420,52 @@ describe('an offset with its row (BUG-5333)', () => {
 		}
 	});
 
-	it('puts the row back after a late shift, with no start saved either', () => {
+	it('puts the list back after a late shift of its start, with no start saved either', () => {
 		const s = list(900);
 		s.restore(1800, undefined, row());
-		s.run(30);
-		s.place.at = 959; // no scroll anchoring, as in WebKit
+		s.place.start = 59; // no scroll anchoring, as in WebKit
+		s.place.at = 959;
 		s.run(3);
 		expect(s.el.scrollTop).toBe(759);
+	});
+
+	it('does not follow a row that moves on its own once the place is reached', () => {
+		const s = list(900);
+		s.restore(1800, 0, row());
+		s.place.at = 4000; // the reader changed its status, say
+		s.run(30);
+		expect(s.el.scrollTop).toBe(700);
+	});
+
+	it('keeps the place when the start goes away and comes back around a skipped restore (BUG-5334)', () => {
+		const s = list(900);
+		s.place.start = 52;
+		s.restore(1800, 52, row());
+		s.place.start = 0;
+		s.place.at = 848;
+		s.run(3);
+		expect(s.el.scrollTop).toBe(648);
+		s.skip();
+		s.restore(1500, 52, row(), 3);
+		s.place.start = 52;
+		s.place.at = 900;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(700);
+	});
+
+	it('a skip still drops a restore that has not reached its place', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(), 1);
+		s.skip();
+		s.run(30);
+		expect(s.el.scrollTop).toBe(0);
+		expect(rafQueue).toHaveLength(0);
 	});
 
 	it('does not add to what the browser has already moved', () => {
 		const s = list(900);
 		s.restore(1800, 0, row());
+		s.place.start = 59;
 		s.place.at = 959;
 		s.el.scrollTop = 759;
 		s.run(30);
@@ -446,6 +480,7 @@ describe('an offset with its row (BUG-5333)', () => {
 		s.restore(1800, 0, row());
 		expect(rafQueue, 'premise: it is watching').toHaveLength(1);
 		act(s);
+		s.place.start = 59;
 		s.place.at = 959;
 		s.run(30);
 		expect(s.el.scrollTop).toBe(top);
@@ -458,7 +493,6 @@ describe('an offset with its row (BUG-5333)', () => {
 		s.place.at = null;
 		s.run(30);
 		expect(s.el.scrollTop).toBe(700);
-		expect(rafQueue).toHaveLength(0);
 	});
 
 	it('ends when the row needs more room than the list has', () => {

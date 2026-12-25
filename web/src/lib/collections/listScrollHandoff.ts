@@ -94,10 +94,24 @@ export function captureListAnchor(
 	return null;
 }
 
-/** `captureListAnchor`, measured from the scroller's own top edge. */
-export function captureRowPlace(scroller: HTMLElement | null, preferred: string | null): RowPlace | undefined {
-	const anchor = scroller && captureListAnchor(scroller, preferred);
-	return anchor ? { key: anchor.key, top: anchor.clientTop - scroller.getBoundingClientRect().top } : undefined;
+/**
+ * The first row that shows, measured from the scroller's own top edge. Not the
+ * open item's row if there is another: the reader can change that item on its
+ * own page, and Back would then follow it to its new group.
+ */
+export function captureRowPlace(scroller: HTMLElement | null, openItem: string | null): RowPlace | undefined {
+	const band = scroller?.getBoundingClientRect();
+	if (!scroller || !band || band.height <= 0) return undefined;
+	let own: RowPlace | undefined;
+	for (const row of rows(scroller)) {
+		const r = row.getBoundingClientRect();
+		if (!(r.height > 0 && r.bottom > band.top + 1)) continue;
+		if (own && r.top >= band.bottom) break;
+		const place = { key: row.dataset.itemKey!, top: r.top - band.top };
+		if (openItem === null || (row.dataset.itemKey !== openItem && row.dataset.itemSlug !== openItem)) return place;
+		own ??= place;
+	}
+	return own;
 }
 
 /**

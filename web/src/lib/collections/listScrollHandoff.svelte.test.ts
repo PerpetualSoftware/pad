@@ -189,8 +189,21 @@ describe('captureRowPlace', () => {
 	it("is relative to the scroller's top edge, and negative for a row cut off by it", () => {
 		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
 		scroller.scrollTop = 650;
-		expect(captureRowPlace(scroller, 'slug-9')).toEqual({ key: 'K-9', top: 250 });
 		expect(captureRowPlace(scroller, null)).toEqual({ key: 'K-6', top: -50 });
+		expect(captureRowPlace(scroller, 'K-9')).toEqual({ key: 'K-6', top: -50 });
+	});
+
+	it('is the next row when the first is the open item, which can move to another group', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		scroller.scrollTop = 650;
+		expect(captureRowPlace(scroller, 'K-6')).toEqual({ key: 'K-7', top: 50 });
+		expect(captureRowPlace(scroller, 'slug-6')).toEqual({ key: 'K-7', top: 50 });
+	});
+
+	it('is the open item when no other row shows', () => {
+		const { scroller } = makeList({ rows: 50, rowHeight: 1000, bandTop: 50, height: 700 });
+		scroller.scrollTop = 6100;
+		expect(captureRowPlace(scroller, 'K-6')).toEqual({ key: 'K-6', top: -100 });
 	});
 
 	it('is undefined without a scroller or a row', () => {
