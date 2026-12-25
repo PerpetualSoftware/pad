@@ -14,6 +14,8 @@ type Seeded = { coll: string; name: string; item: Made; child: Made; title: stri
 
 const workspace = (fixture: SuiteFixture) => `/${fixture.adminUsername}/${fixture.workspaceSlug}`;
 const pane = (page: Page) => page.locator('aside.item-pane');
+const frame = (page: Page) => page.locator('.item-pane-frame');
+const positionOf = (target: Locator) => target.evaluate((el) => getComputedStyle(el).position);
 const header = (page: Page) => page.locator('header.context-bar');
 const nav = (page: Page) => page.locator('nav.bottom-nav');
 const headerBack = (page: Page) => header(page).getByRole('button', { name: 'Back', exact: true });
@@ -377,10 +379,11 @@ test.describe('on a phone', () => {
 		await page.keyboard.type('Half a thought');
 		const { width, height } = page.viewportSize()!;
 		await page.setViewportSize({ width: height, height: width });
-		await expect.poll(() => pane(page).evaluate((el) => getComputedStyle(el).position)).not.toBe('fixed');
+		await expect.poll(() => positionOf(frame(page))).not.toBe('fixed');
+		expect(await positionOf(pane(page))).not.toBe('fixed');
 		await expect(box).toHaveText('Half a thought');
 		await page.setViewportSize({ width, height });
-		await expect.poll(() => pane(page).evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+		await expect.poll(() => positionOf(frame(page))).toBe('fixed');
 		await expect(box).toHaveText('Half a thought');
 	});
 
@@ -404,6 +407,46 @@ test.describe('on a phone', () => {
 		await expect(page.locator('.graph-drawer')).toBeVisible();
 		await expect.poll(() => hits('.graph-drawer')).toEqual([true, true]);
 	});
+
+	test('nothing around the item menu can cut it off, and its last row takes a tap over the bottom bar', async ({ page, fixture, request }) => {
+		const s = await seed(request, fixture);
+		await openItem(page, fixture, s);
+		const bar = (await nav(page).boundingBox())!;
+		await tap(pane(page).getByRole('button', { name: 'More item actions' }), 'More');
+		const overlay = pane(page).locator('.bs-overlay');
+		await expect(overlay).toBeVisible();
+		// Chromium never draws the iOS clipping (BUG-5326), so this pins the structure that causes it.
+		const cutting = await overlay.evaluate((el) => {
+			const found: string[] = [];
+			for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+				const c = getComputedStyle(n);
+				if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
+				const parent = n.parentElement ? getComputedStyle(n.parentElement).display : '';
+				const layer =
+					c.position === 'fixed' ||
+					c.position === 'sticky' ||
+					(c.zIndex !== 'auto' && (c.position !== 'static' || /flex|grid/.test(parent))) ||
+					c.opacity !== '1' ||
+					[c.transform, c.translate, c.rotate, c.scale, c.filter, c.backdropFilter, c.perspective, c.clipPath, c.maskImage].some((v) => v && v !== 'none') ||
+					c.isolation === 'isolate' ||
+					c.mixBlendMode !== 'normal' ||
+					/transform|translate|rotate|scale|filter|perspective|opacity|z-index|position/.test(c.willChange) ||
+					/layout|paint|strict|content/.test(c.contain);
+				if (layer) found.push(`${n.tagName}.${n.className}`);
+			}
+			return found;
+		});
+		expect(cutting, 'clipping layers around the menu').toEqual([]);
+
+		const last = overlay.getByRole('menuitem').last();
+		const row = (await last.boundingBox())!;
+		const middle = row.y + row.height / 2;
+		expect(middle, 'the last row is where the bar is').toBeGreaterThan(bar.y);
+		expect(middle).toBeLessThan(bar.y + bar.height);
+		await expectTakesTap(last, 'the last row');
+		await last.tap();
+		await expect(overlay.getByRole('menuitem', { name: 'Cancel' })).toBeVisible();
+	});
 });
 
 test('on a desktop the item stays beside the list, with its own header', async ({ page, fixture, request }, testInfo) => {
@@ -412,7 +455,8 @@ test('on a desktop the item stays beside the list, with its own header', async (
 	await openCollection(page, fixture, s, '?view=list');
 	await page.locator('.item-card', { hasText: s.title }).first().click();
 	await expect(pane(page).locator('.title')).toHaveText(s.title, { timeout: EDITOR_MOUNT_TIMEOUT });
-	expect(await pane(page).evaluate((el) => getComputedStyle(el).position)).toBe('static');
+	expect(await positionOf(pane(page))).toBe('static');
+	expect(await positionOf(frame(page))).toBe('static');
 	await expect(page.locator('.pane-divider')).toBeVisible();
 	await expect(pane(page).locator('.sticky-header')).toHaveCount(0);
 	for (const name of ['Expand to full page', 'Close pane']) {

@@ -327,6 +327,12 @@
 	// screen) still never crushes it to nothing.
 	const PANE_MAX_FRACTION = 0.9;
 
+	// The flex row the pane sits in. The pane's own parent is `.item-pane-frame`,
+	// which has no box beside the list, so it is never the one to measure.
+	function paneContainer(): HTMLElement | null {
+		return paneEl?.parentElement?.parentElement ?? null;
+	}
+
 	// Min/max pane width for the CURRENT container. Measures the ACTUAL
 	// flex-row container (`.collection-page` — which spans `.main-content`,
 	// i.e. EXCLUDES the sidebar + page chrome) once the pane is mounted, so
@@ -342,7 +348,7 @@
 	// width, which is above that floor at every container size.
 	function paneBounds(): { min: number; max: number } {
 		let containerW = 0;
-		const container = paneEl?.parentElement ?? null;
+		const container = paneContainer();
 		if (container) containerW = container.getBoundingClientRect().width;
 		else if (browser) containerW = window.innerWidth;
 		if (containerW <= 0) return { min: PANE_WIDTH_MIN, max: PANE_WIDTH_MAX };
@@ -421,7 +427,7 @@
 	function fittedPaneWidth(): number {
 		const { min, max } = paneBounds();
 		let containerW = 0;
-		const container = paneEl?.parentElement ?? null;
+		const container = paneContainer();
 		if (container) containerW = container.getBoundingClientRect().width;
 		else if (browser) containerW = window.innerWidth;
 		const cssDefault = Math.min(640, Math.max(360, containerW * 0.38));
@@ -444,7 +450,7 @@
 	$effect(() => {
 		if (!browser || !openItemRef || !paneEl) return;
 		const el = paneEl;
-		const container = el.parentElement;
+		const container = paneContainer();
 		if (!container) return;
 		// Synchronous FIRST fit against the real container, BEFORE the browser
 		// paints. This effect runs after the pane is in the DOM but within the
@@ -771,54 +777,58 @@
 
 	A plain `<aside>` (implicit `complementary` landmark) at every width: on a
 	phone it covers the list but not the bars, so it is not a modal (TASK-5313).
+
+	The frame around it is the phone's fixed layer; beside the list it has no box.
 -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<aside
-	class="item-pane"
-	bind:this={paneEl}
-	tabindex="-1"
-	aria-label="Item detail"
-	style={paneWidth != null ? `--pane-width: ${paneWidth}px` : undefined}
->
-	{#if paneMintForRoute}
-		<!--
-			Nested (not `{#key}`) on `paneMintForRoute`, not raw `openItemRef`
-			(PLAN-2154, TASK-2166): while the pane is ALREADY
-			open on the SAME route, `paneMintForRoute` (== `paneMintRef`) stays
-			pinned at the last-settled ref through an entire popstate burst, so
-			this branch stays mounted and `ref` never flips mid-burst — the
-			coalescing itself. It only actually mounts/unmounts at a genuine
-			open (closed → first settle) or close (`openItemRef` going null
-			tears down the whole host `{#if}` around this shell) — OR a route
-			change, where `paneMintForRoute` falls through to the live
-			`openItemRef` instead (see the host's declaration). The host owns
-			`paneMintForRoute`; this shell just renders it.
-		-->
-		{#if ItemDetailComp}
-		<ItemDetailComp
-			ref={paneMintForRoute}
-			embedded
-			onReady={handleItemReady}
-			peeking={activePane === 'master'}
-			{username}
-			{wsSlug}
-			{collSlug}
-			onClose={onClose}
-			onGone={onGone}
-			onNavigateAway={onNavigateAway}
-			onOpenTarget={onOpenTarget}
-			onBack={onBack}
-		/>
-		{:else if itemDetailFailed}
-			<div class="pane-load-state" role="alert">
-				<p>Couldn't load the item view.</p>
-				<button type="button" class="pane-load-retry" onclick={loadPaneDetail}>Try again</button>
-			</div>
-		{:else}
-			<div class="pane-load-state" role="status" aria-live="polite">Loading…</div>
+<div class="item-pane-frame">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<aside
+		class="item-pane"
+		bind:this={paneEl}
+		tabindex="-1"
+		aria-label="Item detail"
+		style={paneWidth != null ? `--pane-width: ${paneWidth}px` : undefined}
+	>
+		{#if paneMintForRoute}
+			<!--
+				Nested (not `{#key}`) on `paneMintForRoute`, not raw `openItemRef`
+				(PLAN-2154, TASK-2166): while the pane is ALREADY
+				open on the SAME route, `paneMintForRoute` (== `paneMintRef`) stays
+				pinned at the last-settled ref through an entire popstate burst, so
+				this branch stays mounted and `ref` never flips mid-burst — the
+				coalescing itself. It only actually mounts/unmounts at a genuine
+				open (closed → first settle) or close (`openItemRef` going null
+				tears down the whole host `{#if}` around this shell) — OR a route
+				change, where `paneMintForRoute` falls through to the live
+				`openItemRef` instead (see the host's declaration). The host owns
+				`paneMintForRoute`; this shell just renders it.
+			-->
+			{#if ItemDetailComp}
+			<ItemDetailComp
+				ref={paneMintForRoute}
+				embedded
+				onReady={handleItemReady}
+				peeking={activePane === 'master'}
+				{username}
+				{wsSlug}
+				{collSlug}
+				onClose={onClose}
+				onGone={onGone}
+				onNavigateAway={onNavigateAway}
+				onOpenTarget={onOpenTarget}
+				onBack={onBack}
+			/>
+			{:else if itemDetailFailed}
+				<div class="pane-load-state" role="alert">
+					<p>Couldn't load the item view.</p>
+					<button type="button" class="pane-load-retry" onclick={loadPaneDetail}>Try again</button>
+				</div>
+			{:else}
+				<div class="pane-load-state" role="status" aria-live="polite">Loading…</div>
+			{/if}
 		{/if}
-	{/if}
-</aside>
+	</aside>
+</div>
 
 <style>
 	.pane-load-state {
@@ -834,6 +844,9 @@
 		background: transparent;
 		color: var(--text-primary);
 		cursor: pointer;
+	}
+	.item-pane-frame {
+		display: contents;
 	}
 	.item-pane {
 		/* Width comes from the persisted `--pane-width` CSS var (TASK-2114);
@@ -890,7 +903,7 @@
 	   preserved (the PLAN-2105 no-remount invariant), it's just hidden by
 	   the opaque pane. The page keeps the layout it has with no item open, so
 	   the list also keeps its scroller. Scrolling past the pane's end does not
-	   reach the list: a fixed box has no scroller behind it to pass that on to.
+	   reach the list: the fixed frame has no scroller behind it to pass that on to.
 
 	   Pane visibility stays URL-derived (`?item=`); this is pure
 	   presentation keyed off the viewport, and the ui.svelte.ts
@@ -898,21 +911,27 @@
 	   there). So crossing the 768px boundary only swaps split ⇄ cover;
 	   it never closes the pane or drops the open item.
 
-	   `position: fixed` is viewport-relative here because no ancestor
+	   The frame is fixed and the pane only scrolls: iOS clips the item's fixed
+	   sheets to an element that is both, so they would end at the bars (BUG-5326).
+
+	   The frame's `position: fixed` is viewport-relative because no ancestor
 	   (.collection-page / .main-content / .app-shell) establishes a
 	   containing block via transform/filter/contain.
 
-	   z-index: the item's own sheets and graph drawer are fixed INSIDE this
-	   layer, so it sits above the bars (40) for them to cover the bars, as on
-	   the item's own page. It stays below the bar sheets (DockedSheet, 45),
+	   z-index: the item's own sheets and graph drawer are fixed INSIDE the
+	   frame's layer, so it sits above the bars (40) for them to cover the bars,
+	   as on the item's own page. It stays below the bar sheets (DockedSheet, 45),
 	   which open over the item. */
 	@media (max-width: 768px) {
-		.item-pane {
+		.item-pane-frame {
+			display: block;
 			position: fixed;
 			inset: 0;
 			width: 100vw;
 			z-index: 44;
-			border-left: 0;
+		}
+		.item-pane {
+			height: 100%;
 		}
 		/* Nothing to resize without a split. */
 		.pane-divider {
@@ -948,13 +967,13 @@
 	   workspace has its own; the bottom bar goes while the keyboard is up. Not
 	   in print, where there are no bars. */
 	@media screen and (max-width: 768px) {
-		.item-pane {
+		.item-pane-frame {
 			top: calc(var(--topbar-height) + var(--safe-top));
 		}
-		:global(body.has-context-bar) .item-pane {
+		:global(body.has-context-bar) .item-pane-frame {
 			top: calc(var(--context-bar-height) + var(--safe-top));
 		}
-		:global(body.has-bottom-nav) .item-pane {
+		:global(body.has-bottom-nav) .item-pane-frame {
 			bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
 		}
 	}

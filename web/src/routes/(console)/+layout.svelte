@@ -53,7 +53,7 @@
 			.console-main :global(.console-content > :not(dialog)) { min-width: 400px; }
 		}
 		.console-main :global(.console-row > .pane-divider) { margin-left: var(--space-4); }
-		.console-main :global(.console-row > .item-pane),
+		.console-main :global(.console-row > .item-pane-frame > .item-pane),
 		.console-main :global(.console-row > .pane-divider) {
 			position: sticky;
 			top: 0;

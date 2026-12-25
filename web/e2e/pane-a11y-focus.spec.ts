@@ -283,7 +283,7 @@ test.describe('pane accessibility & focus management (PLAN-2105 / TASK-2122)', (
 		const pane = page.locator('.item-pane');
 		await expect(pane).toBeVisible();
 		// Over the list on a phone.
-		await expect.poll(() => pane.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+		await expect.poll(() => page.locator('.item-pane-frame').evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
 		// Focus moved INTO the pane on open.
 		await expect.poll(() => activeInPane(page)).toBe(true);
 		// The hidden list behind it is `inert` — isolated from both the focus
@@ -372,7 +372,7 @@ test.describe('pane accessibility & focus management (PLAN-2105 / TASK-2122)', (
 		await page.goto(docsUrl(fixture, `?item=${slug}`));
 		const pane = page.locator('.item-pane');
 		await expect(pane).toBeVisible();
-		await expect.poll(() => pane.evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+		await expect.poll(() => page.locator('.item-pane-frame').evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
 
 		const entry = pane.locator('input.tag-entry');
 		await entry.focus();
