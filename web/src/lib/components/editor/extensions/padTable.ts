@@ -1,5 +1,6 @@
 import { Table } from '@tiptap/extension-table';
 import type { Node } from '@tiptap/pm/model';
+import type MarkdownIt from 'markdown-it';
 
 // The editor's table. Shared by the live editor (Editor.svelte, which adds its
 // copy plugin on top) and (TASK-2198) the headless materializer bundle, so
@@ -10,6 +11,7 @@ export const PAD_TABLE_OPTIONS = { resizable: true, HTMLAttributes: { class: 'ta
 type Serialize = (state: TableState, node: Node, parent: Node, index: number) => void;
 type TableState = {
 	inTable?: boolean;
+	out: string;
 	nodes: Record<string, Serialize>;
 	write(value: string): void;
 	renderInline(node: Node): void;
@@ -17,14 +19,14 @@ type TableState = {
 	closeBlock(node: Node): void;
 };
 
-/** Markdown has one header row, single-block cells and no spans; anything else is stored as HTML. */
+/** Markdown has one header row, one paragraph per cell and no spans; anything else is stored as HTML. */
 function fitsMarkdown(table: Node): boolean {
 	return table.children.every((row, r) =>
 		row.children.every(
 			(cell) =>
 				(cell.type.name === 'tableHeader') === (r === 0) &&
 				!(cell.attrs.colspan > 1 || cell.attrs.rowspan > 1) &&
-				cell.childCount <= 1
+				(cell.childCount === 0 || (cell.childCount === 1 && cell.child(0).type.name === 'paragraph'))
 		)
 	);
 }
@@ -38,8 +40,80 @@ function hasContent(block: Node): boolean {
 }
 
 /**
+ * Write a cell with every pipe in it escaped (BUG-5349). A table row is split at
+ * its bare pipes before anything inside a cell is read, and the split takes one
+ * backslash off each escaped pipe, whatever holds it: text, code, a link target or
+ * an attachment's name. So the finished cell is escaped here, once, and the
+ * serializers of those need not know they are in a table.
+ */
+function writeCell(state: TableState, block: Node): void {
+	const start = state.out.length;
+	state.renderInline(block);
+	state.out = state.out.slice(0, start) + state.out.slice(start).replaceAll('|', '\\|');
+}
+
+type BlockRule = Parameters<MarkdownIt['block']['ruler']['at']>[1];
+
+// `[[TASK-5|Label]]`, up to its bare pipe. Only the ref form: any wider rule would join
+// two cells that hold a `[[` and a `]]` of their own.
+const LABELED_REF = /(\[\[(?:[a-z0-9][a-z0-9-]*::)?[A-Za-z][A-Za-z0-9]*-\d+)\|(?=(?:\\.|[^\]\\|])+\]\])/g;
+
+/**
+ * The cells of a row as markdown-it splits them, at bare pipes and with `\|` read as a
+ * pipe, except that the pipe before the label of a `[[REF|Label]]` does not end a cell. Only a
+ * link that did not resolve is still in this form, and it is stored with that pipe bare.
+ */
+function splitRow(line: string): string[] {
+	const whole = line.trim().replace(LABELED_REF, '$1\\|');
+	const cells = whole.split(/(?<!\\)\|/).map((cell) => cell.replaceAll('\\|', '|'));
+	if (cells[0] === '') cells.shift();
+	if (cells.at(-1) === '') cells.pop();
+	return cells;
+}
+
+/**
+ * markdown-it drops the cells of a row that go past its header, so a save lost their
+ * text (BUG-5349). They stay in the last cell instead, with their pipes as text.
+ */
+function keepCells(table: BlockRule): BlockRule {
+	return (state, startLine, endLine, silent) => {
+		const from = state.tokens.length;
+		// The rule compares the header's cells with the delimiter row's, so a label's pipe
+		// is hidden from it there. Every cell is read again below, from the real text.
+		const src = state.src;
+		const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
+		const header = src.slice(start, end);
+		const hidden = header.replace(LABELED_REF, '$1\uE000');
+		if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		const found = table(state, startLine, endLine, silent);
+		state.src = src;
+		if (!found) return false;
+		const tokens = state.tokens.slice(from);
+		const columns = tokens.filter((token) => token.type === 'th_open').length;
+		let row: string[] = [];
+		let column = 0;
+		for (const token of tokens) {
+			if (token.type === 'tr_open' && token.map) {
+				const line = token.map[0];
+				row = splitRow(state.src.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line]));
+				while (row.length > columns && !row.at(-1)?.trim()) row.pop();
+				column = 0;
+			}
+			if (token.type === 'inline') {
+				const last = ++column === columns;
+				token.content = (last ? row.slice(columns - 1).join('|') : row[column - 1] ?? '').trim();
+			}
+		}
+		return true;
+	};
+}
+
+const registered = new WeakSet<MarkdownIt>();
+
+/**
  * tiptap-markdown's table serializer, except that it asks for content where the
- * original asks for text: it left a cell holding only an image empty (BUG-5347).
+ * original asks for text (it left a cell holding only an image empty, BUG-5347) and
+ * escapes the pipes in a cell. On load, a row longer than its header keeps its text.
  */
 export const PadTable = Table.extend({
 	addStorage() {
@@ -58,7 +132,7 @@ export const PadTable = Table.extend({
 						state.write('| ');
 						row.forEach((cell, _cellOffset, c) => {
 							if (c) state.write(' | ');
-							if (cell.firstChild && hasContent(cell.firstChild)) state.renderInline(cell.firstChild);
+							if (cell.firstChild && hasContent(cell.firstChild)) writeCell(state, cell.firstChild);
 						});
 						state.write(' |');
 						state.ensureNewLine();
@@ -69,6 +143,16 @@ export const PadTable = Table.extend({
 					});
 					state.closeBlock(node);
 					state.inTable = false;
+				},
+				parse: {
+					setup(md: MarkdownIt) {
+						if (registered.has(md)) return;
+						registered.add(md);
+						// The ruler has no public way to read a rule by name.
+						const rules = (md.block.ruler as unknown as { __rules__: Array<{ name: string; fn: BlockRule; alt: string[] }> }).__rules__;
+						const table = rules.find((rule) => rule.name === 'table');
+						if (table) md.block.ruler.at('table', keepCells(table.fn), { alt: table.alt });
+					},
 				},
 			},
 		};

@@ -737,7 +737,9 @@ export function toBlockquote(text: string): string {
 }
 
 export function unescapeDocLinks(markdown: string): string {
-	return markdown.replace(/\\\[\\\[([^\]]+)\\\]\\\]/g, '[[$1]]');
+	// In a table cell the serializer escapes every pipe. The one before the label of a
+	// `[[REF|Label]]` is stored bare: the link is read before a row is split (BUG-5349).
+	return markdown.replace(/\\\[\\\[([^\]]+)\\\]\\\]/g, (_match, body: string) => `[[${body.replace(/^((?:[a-z0-9][a-z0-9-]*::)?[A-Za-z][A-Za-z0-9]*-\d+)\\\|/, '$1|')}]]`);
 }
 
 // Wiki-link reference pattern: uppercase/alphanumeric prefix, hyphen, digits.
@@ -1078,10 +1080,11 @@ export function markdownToWikiLinks(markdown: string, items: Item[]): string {
 // display. It never reaches stored content: markdownToWikiLinks consumes it, and
 // SafeLink keeps it out of the DOM so it is not shown as a stale tooltip.
 // Inside a CommonMark link title, `\`, `"` and `&` would be read as an escape,
-// the end of the title and an entity, so each is backslash-escaped.
+// the end of the title and an entity, so each is backslash-escaped. So is `|`,
+// which would end the cell when the link is in a table (BUG-5349).
 function followsTitleMarker(followsTitle: boolean, text: string, item: Item): string {
 	if (!followsTitle || text !== item.title) return '';
-	return ` "${FOLLOWS_TITLE_PREFIX}${text.replace(/[\\"&]/g, '\\$&')}"`;
+	return ` "${FOLLOWS_TITLE_PREFIX}${text.replace(/[\\"&|]/g, '\\$&')}"`;
 }
 
 // The [start, end) ranges of `markdown` inside fenced code blocks and inline
@@ -1166,7 +1169,7 @@ function inRanges(ranges: Array<[number, number]>, i: number): boolean {
 // escapes, so it is also compared with backslash escapes undone.
 function followsMarker(text: string, marker: string | undefined): boolean {
 	if (marker === undefined) return false;
-	return text === marker || text === marker.replace(/\\([\\"&])/g, '$1');
+	return text === marker || text === marker.replace(/\\([\\"&|])/g, '$1');
 }
 
 // Escape a link's display text so the editor's markdown parser reads it as
@@ -1175,9 +1178,10 @@ function followsMarker(text: string, marker: string | undefined): boolean {
 // emphasis or strikethrough, `` ` `` code, `<` an HTML tag (html is enabled, so
 // `<topic>` was dropped), and `&` an entity (`&gt;` was decoded). Every one of
 // them is ASCII punctuation, which CommonMark lets a backslash escape anywhere.
+// `|` would end the cell when the link is in a table (BUG-5349).
 // A single pass, so an escape's own backslash is never escaped again.
 function escapeMarkdownLinkText(s: string): string {
-	return s.replace(/[\\[\]*_~`<>&]/g, '\\$&');
+	return s.replace(/[\\[\]*_~`<>&|]/g, '\\$&');
 }
 
 // Escape the characters that would terminate a [[...]] wiki-link body, or
