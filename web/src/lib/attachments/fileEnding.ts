@@ -20,7 +20,9 @@ const endsWithFold = (text: string, ending: string) =>
 export function withFileEnding(typed: string, current: string): string {
 	const { stem, ending } = splitFileEnding(current);
 	if (!ending) return typed;
+	if (typed === stem) return current;
+	// A phone keyboard leaves a space after a word it completed.
 	const trimmed = typed.trimEnd();
 	const typedToo = endsWithFold(trimmed, ending) && !endsWithFold(stem, ending);
-	return (typedToo ? trimmed.slice(0, -ending.length) : typed) + ending;
+	return (typedToo ? trimmed.slice(0, -ending.length) : trimmed) + ending;
 }

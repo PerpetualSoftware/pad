@@ -259,7 +259,12 @@ describe('the rename form', () => {
 
 	it('leaves Enter and Escape to an input method that is composing', async () => {
 		await openForm();
+		// The page's Escape handlers listen on the window and would close the form.
+		const onWindow = vi.fn();
+		window.addEventListener('keydown', onWindow);
 		key(field(), { key: 'Escape', isComposing: true });
+		window.removeEventListener('keydown', onWindow);
+		expect(onWindow).not.toHaveBeenCalled();
 		expect(form()).not.toBeNull();
 		expect(key(field(), { key: 'Enter', isComposing: true }).defaultPrevented).toBe(true);
 		expect(key(field(), { key: 'Enter', keyCode: 229 }).defaultPrevented).toBe(true);

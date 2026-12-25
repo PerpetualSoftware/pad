@@ -23,6 +23,8 @@ describe('withFileEnding', () => {
 		['keeps another ending as part of the name', 'summary.txt', 'report.pdf', 'summary.txt.pdf'],
 		['leaves a file with no ending as typed', 'NOTES', 'README', 'NOTES'],
 		['keeps the inner ending of a name that has it twice', 'b.pdf', 'a.pdf.pdf', 'b.pdf.pdf'],
+		['drops a space typed before the ending', 'summary ', 'report.pdf', 'summary.pdf'],
+		['leaves an untouched name alone, its own space included', 'report ', 'report .pdf', 'report .pdf'],
 		['sends an emptied name for the server to refuse', '', 'report.pdf', '.pdf']
 	])('%s', (_label, typed, current, expected) => {
 		expect(withFileEnding(typed, current)).toBe(expected);

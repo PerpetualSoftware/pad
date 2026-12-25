@@ -49,6 +49,7 @@
 		// would submit the form on it.
 		if (e.isComposing || e.keyCode === 229) {
 			if (e.key === 'Enter') e.preventDefault();
+			if (e.key === 'Escape') e.stopPropagation();
 			return;
 		}
 		if (e.key !== 'Escape') return;
