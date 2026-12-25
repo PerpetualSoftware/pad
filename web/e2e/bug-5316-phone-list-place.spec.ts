@@ -12,6 +12,9 @@ import { browserLogin, EDITOR_MOUNT_TIMEOUT } from './lib/collab-helpers';
  * BUG-5321: the "Connect an AI agent" banner above the list comes when the
  * server has answered. After a reload that is later than the list, so an offset
  * counted from the top of the page was wrong by the banner's height.
+ *
+ * BUG-5334: over a list that Back had just restored, the short inset change of
+ * the Android app moved the list up and not down again.
  */
 
 test.setTimeout(120_000);
@@ -242,6 +245,34 @@ test("Back from the item's full page, and from another page, restores the place"
 	await expect(pane(page)).toHaveCount(0);
 	await settle(page);
 	expect(await near(), 'after closing it').toBeLessThanOrEqual(2);
+});
+
+test("the list keeps its place when the top inset is gone for a moment while an item closes, after Back from the item's full page", async ({ page, fixture, request }) => {
+	const inset = (px: number) => page.evaluate((v) => document.documentElement.style.setProperty('--safe-top', `${v}px`), px);
+	const url = await collection(request, fixture);
+	await openList(page, url, 1200);
+	await inset(52);
+	await scrollList(page, 1200);
+	const row = await rowBelow(page);
+	const before = await place(page, row);
+	const off = async () => Math.abs((await place(page, row)).row - before.row);
+
+	await openRow(page, row);
+	await openFullPage(page, url, new URL(page.url()).searchParams.get('item')!);
+	await page.goBack();
+	await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+	await expect(card(page, ROWS - 1)).toBeAttached({ timeout: 15_000 });
+	await page.waitForTimeout(2500); // in place, and watched for some seconds more
+	expect(await off(), 'behind the item').toBeLessThanOrEqual(1);
+
+	await inset(0);
+	await page.waitForTimeout(100);
+	await page.goBack();
+	await expect(pane(page)).toHaveCount(0);
+	await page.waitForTimeout(600);
+	await inset(52);
+	await settle(page);
+	expect(await off(), 'after closing it').toBeLessThanOrEqual(1);
 });
 
 test("Back after a reload on the item's full page restores the place, though the banner above the list comes later", async ({ page, fixture, request }) => {

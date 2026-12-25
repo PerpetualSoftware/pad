@@ -7,10 +7,6 @@ import { browserLogin, EDITOR_MOUNT_TIMEOUT } from './lib/collab-helpers';
  * the first time. After Back renders the list again, the rows above the view are
  * placeholders, so a pixel offset saved over drawn rows showed other rows, by
  * thousands of pixels in a long list. The place is kept by row.
- *
- * BUG-5334: in the Android app the space kept for the status bar goes away for a
- * moment while an item closes. Over a list that Back had just put in place, the
- * list followed it up and did not come back down.
  */
 
 test.setTimeout(180_000);
@@ -126,30 +122,6 @@ test.describe('on a phone', () => {
 			await expectAt(page, key, top, 'after closing it');
 		});
 	}
-
-	test('closing the item keeps the place when the top inset is gone for a moment', async ({ page, fixture, request }) => {
-		const inset = (px: number) => page.evaluate((v) => document.documentElement.style.setProperty('--safe-top', `${v}px`), px);
-		const url = await collection(request, fixture);
-		await openList(page, url);
-		await inset(52);
-		await scrollTo(page, '.main-content', 1200, 'walk');
-		const key = await rowBelow(page, 250);
-		const top = await topOf(page, key);
-		await row(page, key).tap();
-		await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
-		await fullPageAndBack(page, url, key);
-		// Soon after the restore, as a reader would: the page watches the list for some seconds.
-		await expect.poll(async () => Math.abs((await topOf(page, key)) - top)).toBeLessThanOrEqual(1);
-		await page.waitForTimeout(600);
-
-		await inset(0);
-		await page.waitForTimeout(100);
-		await page.goBack();
-		await expect(pane(page)).toHaveCount(0);
-		await page.waitForTimeout(600);
-		await inset(52);
-		await expectAt(page, key, top, 'after closing it');
-	});
 
 	test('the list does not follow a row that leaves its place after Back', async ({ page, fixture, request }) => {
 		const url = await collection(request, fixture);
