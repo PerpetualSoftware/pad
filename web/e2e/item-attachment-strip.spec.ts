@@ -138,6 +138,25 @@ function revealState(del: Locator): Promise<{ opacity: string; pointerEvents: st
 	});
 }
 
+/**
+ * Whether a tile's delete button lies wholly inside the row's visible box, and
+ * is what a click just inside its top edge lands on. The row scrolls sideways,
+ * so it clips anything that sticks out of it.
+ */
+function deleteButtonVisibility(del: Locator): Promise<{ clippedBy: string[]; hitAtTop: boolean }> {
+	return del.evaluate((el) => {
+		const button = el.getBoundingClientRect();
+		const row = el.closest('.strip-row')!.getBoundingClientRect();
+		const clippedBy: string[] = [];
+		if (button.top < row.top) clippedBy.push(`top ${row.top - button.top}px`);
+		if (button.right > row.right) clippedBy.push(`right ${button.right - row.right}px`);
+		if (button.bottom > row.bottom) clippedBy.push(`bottom ${button.bottom - row.bottom}px`);
+		if (button.left < row.left) clippedBy.push(`left ${row.left - button.left}px`);
+		const hit = document.elementFromPoint(button.left + button.width / 2, button.top + 1);
+		return { clippedBy, hitAtTop: hit === el };
+	});
+}
+
 const HIDDEN = { opacity: '0', pointerEvents: 'none' };
 const SHOWN = { opacity: '1', pointerEvents: 'auto' };
 
@@ -554,6 +573,39 @@ test.describe('item attachment strip', () => {
 			await page.keyboard.press('Tab');
 			await expect(del).toBeFocused();
 			await expect.poll(() => revealState(del), filename).toEqual(SHOWN);
+			await del.blur();
+		}
+	});
+
+	test('the whole delete button shows on hover and on keyboard focus (BUG-5340)', async ({
+		page,
+		fixture,
+		request
+	}, testInfo) => {
+		test.skip(testInfo.project.name !== 'desktop-chromium', 'needs a device with hover');
+		await page.setViewportSize(DESKTOP);
+		await browserLogin(page);
+		const doc = await seedDoc(fixture, request, 'Strip whole button');
+		await uploadTo(fixture, request, doc.id, 'whole.png');
+		await uploadFallbackFileTo(fixture, request, doc.id, 'whole.zip');
+
+		await page.goto(itemUrl(fixture, doc.slug));
+		await expect(page.locator(TILE)).toHaveCount(2);
+
+		const WHOLE = { clippedBy: [], hitAtTop: true };
+		for (const filename of ['whole.png', 'whole.zip']) {
+			const { tile, del } = tileFor(page, filename);
+			await tile.hover();
+			await expect.poll(() => revealState(del), filename).toEqual(SHOWN);
+			expect.soft(await deleteButtonVisibility(del), `${filename}, hover`).toEqual(WHOLE);
+
+			await page.mouse.move(0, 0);
+			await expect.poll(() => revealState(del), filename).toEqual(HIDDEN);
+			await tile.focus();
+			await page.keyboard.press('Tab');
+			await expect(del).toBeFocused();
+			await expect.poll(() => revealState(del), filename).toEqual(SHOWN);
+			expect.soft(await deleteButtonVisibility(del), `${filename}, focus`).toEqual(WHOLE);
 			await del.blur();
 		}
 	});
