@@ -96,14 +96,19 @@ async function play(page: Page, player: Locator) {
 	await expect.poll(() => player.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0.2);
 }
 
+/**
+ * Gone and silent: no source, nothing loaded, the clock still. Not `paused`: a phone's
+ * player acts on a tap some 300 ms later, so a tap just before closing flips that flag on
+ * the emptied element, with nothing to play. The wait is longer than that delay.
+ */
 async function expectStopped(page: Page) {
 	const state = await page.evaluate(async () => {
 		const { el } = window as unknown as Probe;
 		const before = el.currentTime;
-		await new Promise((r) => setTimeout(r, 400));
-		return { attached: el.isConnected, paused: el.paused, src: el.getAttribute('src'), moved: el.currentTime !== before };
+		await new Promise((r) => setTimeout(r, 600));
+		return { attached: el.isConnected, src: el.getAttribute('src'), network: el.networkState, moved: el.currentTime !== before };
 	});
-	expect(state).toEqual({ attached: false, paused: true, src: null, moved: false });
+	expect(state).toEqual({ attached: false, src: null, network: 0, moved: false }); // 0: NETWORK_EMPTY
 }
 
 async function expectClearOfChrome(page: Page, target: Locator) {
@@ -174,7 +179,8 @@ test.describe('attachment viewer — audio and video (TASK-5336)', () => {
 		await expect(page.locator(VIEWER)).toBeVisible();
 
 		await video.evaluate((el: HTMLMediaElement) => el.play());
-		// A press beside it closes.
+		// A press beside it closes, here right after a tap on the picture.
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
 		await page.mouse.click(box.x + box.width / 2, box.y - 12);
 		await expect(page.locator(VIEWER)).toHaveCount(0);
 		await expectStopped(page);
