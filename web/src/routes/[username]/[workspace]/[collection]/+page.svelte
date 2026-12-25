@@ -70,7 +70,7 @@
 	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
 	import { localSearch, parseSearchQuery } from '#lib/stores/localSearch.svelte.ts';
 	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
-	import { readOffsetFrom, type OffsetFrom } from '#lib/scroll/stored.ts';
+	import { readOffsetFrom } from '#lib/scroll/stored.ts';
 	import { keepBoardPlace } from '#lib/collections/boardPlace.svelte.ts';
 	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';
 	import { SORT_OPTIONS, priorityField, type SortMode } from '#lib/collections/itemSort.ts';
@@ -1170,17 +1170,15 @@
 		contentStart: listStart,
 		rowTop: savedRow.top,
 		rowDone: savedRow.done,
+		place: () => ({ start: listStart(), row: captureRowPlace(rowScroller(), openItemRef) }),
 	});
 	// The offset is kept with where the list started. After a reload the connect
 	// banner above the list comes later than the list does (BUG-5321). It is also
 	// kept with a row that shows: rows have a placeholder height until they are
 	// drawn, so after a new render the offset alone shows other rows (BUG-5333).
+	// The helper's localStorage copy holds the same three.
 	export const snapshot = {
-		capture: (): OffsetFrom => ({
-			y: scrollRestoration.snapshot.capture(),
-			start: listStart(),
-			row: captureRowPlace(rowScroller(), openItemRef),
-		}),
+		capture: scrollRestoration.capture,
 		restore: (stored: unknown) => {
 			const { y, start, row } = readOffsetFrom(stored);
 			scrollRestoration.snapshot.restore(y, start, row);

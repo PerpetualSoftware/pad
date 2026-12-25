@@ -556,3 +556,117 @@ describe('an offset with its row (BUG-5333)', () => {
 		expect(rafQueue).toHaveLength(0);
 	});
 });
+
+// BUG-5333 — SvelteKit writes its record when the page is hidden or unloaded. A
+// page that ends without either leaves only the copy in localStorage.
+describe('the copy in localStorage (BUG-5333)', () => {
+	const KEY = 'pad-last-scroll-ws-/me/ws/tasks';
+	const PLACE = { start: 135, row: { key: 'T-5', top: 200 } };
+
+	afterEach(() => localStorage.clear());
+
+	/** A page over `KEY`. Its row T-5 is 900 px down the content, or not rendered. */
+	async function open({ stored, place, rendered = true }: { stored?: string; place?: () => typeof PLACE; rendered?: boolean } = {}) {
+		if (stored !== undefined) localStorage.setItem(KEY, stored);
+		const el = { scrollTop: 0, scrollHeight: 5000 } as unknown as HTMLElement;
+		el.scrollTo = ((to: ScrollToOptions) => (el.scrollTop = to.top!)) as typeof el.scrollTo;
+		let restoration: ScrollRestoration | undefined;
+		const done = vi.fn();
+		const app = mount(RestoreHarness, {
+			target: appRoot,
+			props: {
+				ready: () => true,
+				scrollTarget: () => el,
+				contentStart: () => 76,
+				rowTop: (key: string) => (key === 'T-5' && rendered ? 900 - el.scrollTop : null),
+				rowDone: done,
+				persistKey: () => KEY,
+				place,
+				expose: () => {},
+				exposeRestoration: (r: ScrollRestoration) => (restoration = r),
+			},
+		});
+		mounted.push(app);
+		flushSync();
+		const run = (frames: number) => {
+			for (let i = 0; i < frames; i++) frame();
+		};
+		await Promise.resolve(); // the copy is read a microtask later
+		flushSync();
+		return { el, done, run, restoration: restoration! };
+	}
+	const json = (value: unknown) => JSON.stringify(value);
+
+	it('holds the row and the start, the same as the record the page keeps', async () => {
+		const place = vi.fn(() => PLACE);
+		const s = await open({ place });
+		s.el.scrollTop = 1800;
+		expect(s.restoration.snapshot.capture()).toBe(1800);
+		expect(JSON.parse(localStorage.getItem(KEY)!)).toEqual({ y: 1800, ...PLACE });
+		place.mockClear();
+		expect(s.restoration.capture()).toEqual({ y: 1800, ...PLACE });
+		expect(place, 'the rows are measured once').toHaveBeenCalledTimes(1);
+	});
+
+	it('is the plain number for a page without a place', async () => {
+		const s = await open();
+		s.el.scrollTop = 1800;
+		s.restoration.snapshot.capture();
+		expect(localStorage.getItem(KEY)).toBe('1800');
+	});
+
+	it('is removed at the top, whatever the place', async () => {
+		const s = await open({ place: () => PLACE });
+		localStorage.setItem(KEY, '1800');
+		s.restoration.snapshot.capture();
+		expect(localStorage.getItem(KEY)).toBeNull();
+	});
+
+	it('goes to the row, not to the offset, and is then done with the row', async () => {
+		const s = await open({ stored: json({ y: 1800, ...PLACE }) });
+		s.run(5);
+		expect(s.el.scrollTop).toBe(700);
+		expect(s.done).not.toHaveBeenCalled();
+		s.run(25);
+		expect(s.el.scrollTop).toBe(700);
+		expect(s.done).toHaveBeenCalledTimes(1);
+	});
+
+	it('is done with the row when the reader stops it', async () => {
+		const s = await open({ stored: json({ y: 1800, ...PLACE }) });
+		s.run(5);
+		window.dispatchEvent(new WheelEvent('wheel'));
+		s.run(1);
+		expect(s.done).toHaveBeenCalledTimes(1);
+		expect(rafQueue).toHaveLength(0);
+	});
+
+	it('uses the offset and its start when the row is gone', async () => {
+		const s = await open({ stored: json({ y: 1800, ...PLACE }), rendered: false });
+		s.run(30);
+		expect(s.el.scrollTop).toBe(1741);
+	});
+
+	it('still restores an older copy, the offset alone', async () => {
+		const s = await open({ stored: '1800', place: () => PLACE });
+		s.run(30);
+		expect(s.el.scrollTop).toBe(1800);
+	});
+
+	it.each(['{"y":1800,', 'nonsense', 'null', '[1800]', '{}', '0', '-4', '1e999', json({ y: 0, ...PLACE }), json({ y: -4, ...PLACE }), json({ y: '1800', ...PLACE }), `{"y":1e999,"start":1}`])(
+		'restores nothing from %s',
+		async (stored) => {
+			const s = await open({ stored, place: () => PLACE });
+			expect(rafQueue).toHaveLength(0);
+			expect(s.el.scrollTop).toBe(0);
+		}
+	);
+
+	it('gives way to the record SvelteKit kept', async () => {
+		const s = await open({ stored: json({ y: 1800, ...PLACE }) });
+		s.restoration.snapshot.restore(300);
+		flushSync();
+		s.run(60);
+		expect(s.el.scrollTop).toBe(300);
+	});
+});

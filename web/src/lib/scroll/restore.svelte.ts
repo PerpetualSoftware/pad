@@ -42,15 +42,20 @@
 //   5. Optional `persistKey` localStorage fallback. sessionStorage is
 //      per-tab; closing and reopening a tab (or the workspace
 //      switcher's TASK-754 cross-tab `goto()` route restoration) loses
-//      the snapshot. The fallback fires on mount AND on every
-//      persistKey change, and clears `pending`/`restoredKey` on each
-//      key transition so a return-to-previously-restored-URL works.
+//      the snapshot. So does a page that ends without warning:
+//      SvelteKit writes its snapshots only when the page is hidden or
+//      unloaded, while this copy is written on every capture. A page
+//      with `place` keeps its row and start in the copy too, so both
+//      records lead to the same place (BUG-5333). The fallback fires on
+//      mount AND on every persistKey change, and clears
+//      `pending`/`restoredKey` on each key transition so a
+//      return-to-previously-restored-URL works.
 
 import { canPersistScroll } from '#lib/stores/workspacePersistence.ts';
 import type { Snapshot } from '@sveltejs/kit';
 import { onDestroy } from 'svelte';
 import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '#lib/a11y/viewerBackdrop.ts';
-import type { RowPlace } from './stored.ts';
+import { readOffsetFrom, type OffsetFrom, type RowPlace } from './stored.ts';
 
 /**
  * True when an input event must NOT be treated as the user scrolling the page,
@@ -138,9 +143,9 @@ export interface ScrollRestorationOptions {
 	 * Optional cross-session/cross-tab persistence key, AND the per-route
 	 * identity used for the one-shot guard. When provided:
 	 *
-	 *   - Capture mirrors `scrollY` to `localStorage[key()]` so a tab
-	 *     close + re-entry via the workspace switcher (TASK-754) still
-	 *     restores position.
+	 *   - Capture mirrors `scrollY` to `localStorage[key()]`, with what
+	 *     `place` gives, so a tab close + re-entry via the workspace
+	 *     switcher (TASK-754) still restores position.
 	 *   - The restore effect gates its one-shot fire by `key()`, so
 	 *     routes that reuse a component instance across URLs get a
 	 *     fresh restore for each new entry.
@@ -182,12 +187,19 @@ export interface ScrollRestorationOptions {
 	 * How far a row's top is from the scroller's top edge now; null while the row
 	 * is not rendered. For a list whose rows change height after they are rendered
 	 * (BUG-5333: a placeholder height until a row is first drawn). An offset
-	 * restored with a row (`restore`'s third argument) goes to that row, wherever
-	 * it is. Called on every frame of a restore, so it must be cheap.
+	 * restored with a row (`restore`'s third argument, or the localStorage copy's)
+	 * goes to that row, wherever it is. Called on every frame of a restore, so it
+	 * must be cheap.
 	 */
 	rowTop?: (key: string) => number | null;
 	/** The restore needs no more `rowTop`: the place is reached, or it stopped. */
 	rowDone?: () => void;
+	/**
+	 * What to keep with the offset: where the content starts now, and a row that
+	 * shows. Called once per capture. With it, the localStorage copy is JSON of an
+	 * `OffsetFrom`; without it, the plain number. Both are read back.
+	 */
+	place?: () => Omit<OffsetFrom, 'y'>;
 }
 
 export interface ScrollRestoration {
@@ -195,6 +207,12 @@ export interface ScrollRestoration {
 		/** `start` is what `contentStart` gave when `y` was saved, `row` a row that showed then. */
 		restore: (y: number, start?: number, row?: RowPlace) => void;
 	};
+	/**
+	 * `snapshot.capture` with what `place` gave: the value it puts in localStorage.
+	 * A page with `place` saves this in its own snapshot, so the two records cannot
+	 * differ and the rows are measured once.
+	 */
+	capture: () => OffsetFrom;
 	/**
 	 * Arm a one-shot: the NEXT `snapshot.restore` is dropped (and any parked
 	 * value with it) instead of applied. For a page that positioned its own
@@ -348,11 +366,11 @@ export function createScrollRestoration(
 					if (!key) return;
 					const raw = localStorage.getItem(key);
 					if (!raw) return;
-					const y = Number(raw);
-					if (!Number.isFinite(y) || y <= 0) return;
-					pending = { y, key };
+					const from = readOffsetFrom(JSON.parse(raw));
+					if (from.y <= 0) return;
+					pending = { ...from, key };
 				} catch {
-					// localStorage unavailable — silent no-op.
+					// localStorage unavailable, or not a value written here — silent no-op.
 				}
 			});
 		});
@@ -580,27 +598,31 @@ export function createScrollRestoration(
 		requestAnimationFrame(() => requestAnimationFrame(tryScroll));
 	});
 
-	return {
-		snapshot: {
-			capture: () => {
-				const y = readScrollY(resolveScrollTarget());
-				// Mirror to localStorage for cross-tab restoration. Only
-				// writes meaningful (>0) positions; clears the entry on
-				// y===0 so a stale value can't replay against a user
-				// who is now at the top.
-				if (opts.persistKey) {
-					try {
-						const key = opts.persistKey();
-						if (key && canPersistScroll(key)) {
-							if (y > 0) localStorage.setItem(key, String(y));
-							else localStorage.removeItem(key);
-						}
-					} catch {
-						// localStorage unavailable — silent no-op.
-					}
+	const capture = (): OffsetFrom => {
+		const y = readScrollY(resolveScrollTarget());
+		const from: OffsetFrom = { y, ...opts.place?.() };
+		// Mirror to localStorage for a restore without a snapshot. Only
+		// writes meaningful (>0) positions; clears the entry on
+		// y===0 so a stale value can't replay against a user
+		// who is now at the top.
+		if (opts.persistKey) {
+			try {
+				const key = opts.persistKey();
+				if (key && canPersistScroll(key)) {
+					if (y > 0) localStorage.setItem(key, opts.place ? JSON.stringify(from) : String(y));
+					else localStorage.removeItem(key);
 				}
-				return y;
-			},
+			} catch {
+				// localStorage unavailable — silent no-op.
+			}
+		}
+		return from;
+	};
+
+	return {
+		capture,
+		snapshot: {
+			capture: () => capture().y,
 			restore: (y: number, start?: number, row?: RowPlace) => {
 				const key = opts.persistKey?.() ?? null;
 				// Mark THIS key as snapshot-claimed so the LS fallback's

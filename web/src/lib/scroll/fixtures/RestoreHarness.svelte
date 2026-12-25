@@ -3,7 +3,9 @@
 	// real component context (`$effect.root` does not provide one), so the restore
 	// integration tests (TASK-2457) mount this and drive the returned snapshot.
 	import { createScrollRestoration, type ScrollRestoration } from '../restore.svelte';
+	import type { OffsetFrom } from '../stored';
 	import type { Snapshot } from '@sveltejs/kit';
+	import { untrack } from 'svelte';
 
 	let {
 		ready,
@@ -11,6 +13,8 @@
 		contentStart,
 		rowTop,
 		rowDone,
+		persistKey,
+		place,
 		expose,
 		exposeRestoration,
 	}: {
@@ -19,6 +23,8 @@
 		contentStart?: () => number;
 		rowTop?: (key: string) => number | null;
 		rowDone?: () => void;
+		persistKey?: () => string | null;
+		place?: () => Omit<OffsetFrom, 'y'>;
 		expose: (snap: Snapshot<number>) => void;
 		exposeRestoration?: (r: ScrollRestoration) => void;
 	} = $props();
@@ -31,6 +37,9 @@
 		contentStart: () => contentStart?.() ?? 0,
 		rowTop: (key) => rowTop?.(key) ?? null,
 		rowDone: () => rowDone?.(),
+		persistKey: () => persistKey?.() ?? null,
+		// Left out when not given: the factory writes another format with it.
+		place: untrack(() => place) && (() => place!()),
 	});
 	$effect(() => {
 		expose(restoration.snapshot);
