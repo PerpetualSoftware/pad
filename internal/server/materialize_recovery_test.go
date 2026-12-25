@@ -530,6 +530,43 @@ func TestMaterializeRecoveryEndToEnd(t *testing.T) {
 	t.Logf("%d corpus op-logs recovered end to end", len(cases))
 }
 
+// BUG-5347: a tab that opens an item and dies before it stamps the watermark
+// leaves only its seed in the op-log, and recovery writes that back over a body
+// nobody edited. The table serializer dropped an attachment alone in a cell, so
+// the stored body lost it. The rows are the seed a real browser wrote for a table
+// whose body cells hold one image and one file chip.
+func TestMaterializeRecoveryKeepsAttachmentsAloneInTableCells(t *testing.T) {
+	raw, err := os.ReadFile("testdata/table_attachments_oplog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c corpusCaseE2E
+	if err := json.Unmarshal(raw, &c); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(c.Expected, "pad-attachment:") != 2 {
+		t.Fatalf("fixture body holds no image and chip: %q", c.Expected)
+	}
+	f := newRecoveryFixture(t, recoveryRunner(t), time.Minute, materializeRecoveryConfig{})
+	it := f.item(t, "Opened, never edited", c.Expected)
+	f.appendRows(t, it.ID, decodeRows(t, c.Rows)...)
+	if pre, _ := f.srv.store.GetItem(it.ID); pre.ContentState != models.ContentStatePendingFlush {
+		t.Fatalf("precondition: content_state %q, want the seed pending", pre.ContentState)
+	}
+
+	res := f.r.process(it.ID)
+	got, err := f.srv.store.GetItem(it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Content != c.Expected {
+		t.Fatalf("recovery (%s) changed an unedited body\n--- got ---\n%s\n--- want ---\n%s", res, got.Content, c.Expected)
+	}
+	if got.ContentState == models.ContentStatePendingFlush {
+		t.Fatalf("recovery (%s) left the seed pending: it never replayed the op-log", res)
+	}
+}
+
 // The version history shows the recovery as the system's, on the wire.
 func TestMaterializeRecoveryVersionOnTheWire(t *testing.T) {
 	f := newRecoveryFixture(t, &fakeMaterializer{}, time.Minute, materializeRecoveryConfig{})

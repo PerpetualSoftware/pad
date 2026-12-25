@@ -30,7 +30,7 @@
 	import type * as Y from 'yjs';
 	import TaskList from '@tiptap/extension-task-list';
 	import TaskItem from '@tiptap/extension-task-item';
-	import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
+	import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 	import {
 		CellSelection,
 		deleteRow,
@@ -46,7 +46,7 @@
 	import { SelfMentionHighlight, selfMentionKey } from './extensions/selfMentionHighlight';
 	import { AcceptanceVerdicts, acceptanceVerdictKey } from './extensions/acceptanceVerdicts';
 	import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from './extensions/padCodeBlock';
-	import { PAD_TABLE_OPTIONS } from './extensions/padTable';
+	import { PadTable, PAD_TABLE_OPTIONS } from './extensions/padTable';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import { createPlainCodeBlockView } from './codeBlockCopy';
 	import { collectMermaidRerenders } from './mermaidTheme';
@@ -1230,7 +1230,7 @@
 			HtmlBlock,
 			TaskList,
 			TaskItem.configure({ nested: true }),
-			Table.extend({
+			PadTable.extend({
 				addProseMirrorPlugins() {
 					return [...(this.parent?.() ?? []), tableCopyPlugin];
 				},
