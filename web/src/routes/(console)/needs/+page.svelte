@@ -70,13 +70,30 @@
 	let openMenu = $state('');
 	const MORE = '#more';
 
-	// Back returns to the sort, the view, the groups opened with Show more and the
-	// scroll offset the page was left with.
-	const scroll = createScrollRestoration({ ready: () => !loading && !loadError, scrollTarget: pageScroller });
+	// The rows with their context open, by row key, each with the previews shown whole.
+	let contexts = $state.raw<ReadonlyMap<string, readonly string[]>>(new Map());
+	// The contexts Back opened that have not loaded yet. The scroll offset waits
+	// for them: above it, each one still has to take its height.
+	let arriving = $state.raw<ReadonlySet<string>>(new Set());
+	function setContext(key: string, full: readonly string[] | null) {
+		const next = new Map(contexts);
+		if (full) next.set(key, full);
+		else next.delete(key);
+		contexts = next;
+	}
+	function contextLoaded(key: string) {
+		if (arriving.has(key)) arriving = new Set([...arriving].filter((k) => k !== key));
+	}
+
+	// Back returns to the sort, the view, the groups opened with Show more, the
+	// contexts and the scroll offset the page was left with.
+	const scroll = createScrollRestoration({ ready: () => !loading && !loadError && arriving.size === 0, scrollTarget: pageScroller });
 	// The place Back returned to, until the load for it lands. Plain: no effect reads it.
 	let returning: NeedsPlace | null = null;
+	let returningTop = 0;
 	function dropPlace() {
 		returning = null;
+		arriving = new Set();
 		scroll.snapshot.restore(0);
 	}
 	const place = createBackPlace<NeedsPlace>({
@@ -86,20 +103,50 @@
 				sort,
 				view,
 				opened: groups.filter((g) => g.ownRequest > 0 || showing[g.slug]).map((g) => g.slug),
-				top: scroll.snapshot.capture()
+				contexts: rows.flatMap((r) => {
+					const full = contexts.get(keyOf(r));
+					return full ? [{ row: keyOf(r), full: [...full] }] : [];
+				}),
+				top: arriving.size > 0 ? returningTop : scroll.snapshot.capture()
 			},
 		read: readNeedsPlace,
 		restore: (to) => {
 			returning = to;
 			sort = to.sort;
 			view = to.view;
+			contexts = new Map(to.contexts.map((open) => [open.row, open.full]));
+			arriving = new Set(contexts.keys());
+			returningTop = to.top;
 			scroll.snapshot.restore(to.top);
 		},
 		forget: () => {
 			dropPlace();
 			sort = 'age';
 			view = 'active';
+			contexts = new Map();
 		}
+	});
+	// A context goes with its row. One that Back opened is not waited for then.
+	$effect(() => {
+		if (loading) return;
+		const here = new Set(rows.map(keyOf));
+		untrack(() => {
+			if ([...contexts.keys()].some((key) => !here.has(key))) contexts = new Map([...contexts].filter(([key]) => here.has(key)));
+			if ([...arriving].some((key) => !here.has(key))) arriving = new Set([...arriving].filter((key) => here.has(key)));
+		});
+	});
+	// A reader who uses the list while the contexts load has chosen another place.
+	$effect(() => {
+		if (loading || arriving.size === 0) return;
+		const stay = () => {
+			arriving = new Set();
+			scroll.snapshot.restore(0);
+		};
+		const uses = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+		for (const type of uses) window.addEventListener(type, stay, { passive: true });
+		return () => {
+			for (const type of uses) window.removeEventListener(type, stay);
+		};
 	});
 
 	// Every list request takes a ticket; only the newest ticket may write state,
@@ -171,6 +218,7 @@
 		const own = fresh ? reopen.map((slug) => ({ slug, name: slug })) : groups.filter((g) => g.ownRequest > 0 || showing[g.slug]);
 		let stale = false;
 		if (fresh) showing = {};
+		if (fresh && !returning) contexts = new Map();
 		if (quiet) {
 			refetching = true;
 		} else {
@@ -563,6 +611,9 @@
 						onnotmine={notMine}
 						ongive={give}
 						loadtargets={loadTargets}
+						opened={contexts.get(keyOf(row)) ?? null}
+						onopened={(full) => setContext(keyOf(row), full)}
+						onloaded={() => contextLoaded(keyOf(row))}
 					/>
 				{/each}
 			</ul>

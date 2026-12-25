@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import type { HomePaneTarget } from '#lib/components/home/homePane.ts';
 	import { shouldOpenInPane } from '#lib/components/collections/itemCardClick.ts';
 	import SnoozeLabel from './SnoozeLabel.svelte';
@@ -8,7 +9,7 @@
 	import RolePill from './RolePill.svelte';
 	import RowMenu from './RowMenu.svelte';
 	import WorkspaceTile from './WorkspaceTile.svelte';
-	import { ACKNOWLEDGE_HELP, snoozeLabel, acknowledgedText, canAcknowledge, canMove, canResolve, endedKey, entryHref, entryKey, forecastText, roleDay, roleText, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import { ACKNOWLEDGE_HELP, snoozeLabel, acknowledgedText, canAcknowledge, canMove, canResolve, endedKey, entryHref, entryKey, forecastText, roleDay, roleText, shortDay, shortRoleDate, todayIn, workOccurrence, type AgendaAction, type OutstandingTab } from '#lib/calendar/presentation.ts';
 	import type { AgendaEntry, AgendaResponse, AgendaWorkEntry } from '#lib/types/index.ts';
 
 	interface Props {
@@ -25,9 +26,12 @@
 		onaction: (entry: AgendaEntry, action: AgendaAction) => void;
 		/** Dismiss a schedule_ended row: the item stays open (TASK-4537). Its pending key is endedKey(row). */
 		ondismiss?: (row: AgendaWorkEntry) => void;
+		/** The open tab, and whether By priority shows every row. Both last as long as the panel does. */
+		tab?: OutstandingTab;
+		all?: boolean;
 	}
 
-	let { data, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction, ondismiss, onopenitem }: Props = $props();
+	let { data, zone, now = new Date(Date.now()), pending, saved, compact = false, onaction, ondismiss, onopenitem, tab = $bindable('priority'), all = $bindable(false) }: Props = $props();
 
 	function openTitle(event: MouseEvent, row: AgendaWorkEntry) {
 		if (compact || !onopenitem || !row.owner_username || !row.workspace || !shouldOpenInPane(event, true)) return;
@@ -35,14 +39,14 @@
 		onopenitem({ owner: row.owner_username, workspace: row.workspace, collection: row.collection, ref: row.item_ref });
 	}
 
-	type Tab = 'priority' | 'waiting' | 'none';
 	const id = $props.id();
 	const RANKS = [['high', 'High'], ['normal', 'Normal'], ['low', 'Low'], ['unranked', 'Unranked']] as const;
 	/** Rows of the By priority tab on show before "Show all". */
 	const CUT = 12;
-	// Which tab is open lasts as long as the page does; it is not a stored preference.
-	let tab = $state<Tab>('priority');
-	let all = $state(false);
+	onDestroy(() => {
+		tab = 'priority';
+		all = false;
+	});
 
 	const today = $derived(todayIn(zone, now));
 	// The lists span any month, whatever month the agenda shows, so every date here prints its month.

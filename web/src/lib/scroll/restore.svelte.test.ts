@@ -271,3 +271,72 @@ describe('skipNextRestore (BUG-3165)', () => {
 		expect(h.scrolled()).toBe(true);
 	});
 });
+
+// BUG-5321 — something above the content (the connect banner over a list) can
+// come after the restore. An offset saved with its start follows the content.
+describe('an offset with its start (BUG-5321)', () => {
+	/** A scroller that goes where it is told, with `start` px above its content. */
+	function scroller(start: number) {
+		const el = { scrollTop: 0, scrollHeight: 5000 } as unknown as HTMLElement;
+		el.scrollTo = ((to: ScrollToOptions) => (el.scrollTop = to.top!)) as typeof el.scrollTo;
+		let restoration: ScrollRestoration | undefined;
+		const place = { start };
+		const app = mount(RestoreHarness, {
+			target: appRoot,
+			props: { ready: () => true, scrollTarget: () => el, contentStart: () => place.start, expose: () => {}, exposeRestoration: (r: ScrollRestoration) => (restoration = r) },
+		});
+		mounted.push(app);
+		flushSync();
+		const run = (frames: number) => {
+			for (let i = 0; i < frames; i++) frame();
+		};
+		return { el, place, run, restore: (y: number, from?: number) => { restoration!.snapshot.restore(y, from); flushSync(); run(30); } };
+	}
+
+	it('shows the same content while the banner is missing, and once it is there', () => {
+		const s = scroller(76);
+		s.restore(1800, 135);
+		expect(s.el.scrollTop).toBe(1741);
+		s.place.start = 135; // no scroll anchoring, as in WebKit
+		s.run(3);
+		expect(s.el.scrollTop).toBe(1800);
+	});
+
+	it('does not add to what the browser has already moved', () => {
+		const s = scroller(76);
+		s.restore(1800, 135);
+		s.place.start = 135;
+		s.el.scrollTop = 1800;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(1800);
+	});
+
+	it.each([
+		['has scrolled', (s: ReturnType<typeof scroller>) => { s.el.scrollTop = 900; s.run(1); }, 900],
+		['turns the wheel', () => window.dispatchEvent(new WheelEvent('wheel')), 1741]
+	])('is over once the reader %s', (_what, act, top) => {
+		const s = scroller(76);
+		s.restore(1800, 135);
+		act(s);
+		s.place.start = 135;
+		s.run(30);
+		expect(s.el.scrollTop).toBe(top);
+		expect(rafQueue, 'nothing keeps running').toHaveLength(0);
+	});
+
+	it('stops watching after a while', () => {
+		const s = scroller(76);
+		s.restore(1800, 76);
+		const later = performance.now() + 11_000;
+		vi.spyOn(performance, 'now').mockReturnValue(later);
+		s.run(2);
+		expect(rafQueue).toHaveLength(0);
+	});
+
+	it('CONTROL: an offset alone is applied as it is, and the restore ends', () => {
+		const s = scroller(76);
+		s.restore(1800);
+		expect(s.el.scrollTop).toBe(1800);
+		expect(rafQueue).toHaveLength(0);
+	});
+});

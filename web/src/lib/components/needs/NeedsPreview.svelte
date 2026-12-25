@@ -9,17 +9,19 @@
 	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
 	import { renderMarkdown } from '#lib/utils/markdown.ts';
 
-	let { row, text, item, comment = false }: {
+	let { row, text, item, comment = false, full = false, onfull }: {
 		row: NeedsRow;
 		text: string;
 		item?: Item;
 		comment?: boolean;
+		/** Shown whole, though it is longer than a preview. */
+		full?: boolean;
+		onfull: (full: boolean) => void;
 	} = $props();
 
 	const limit = 132;
 	let prose: HTMLDivElement;
 	let overflowing = $state(false);
-	let full = $state(false);
 	let offset = $state(0);
 	const clipped = $derived(overflowing && !full);
 	let attachments = $state.raw(new Map<string, AttachmentMeta>());
@@ -27,7 +29,7 @@
 	async function revealFocusedLink({ target }: FocusEvent) {
 		// Moving a link between pointer down and up loses the click.
 		if (!clipped || !(target instanceof Element) || !target.matches(':focus-visible')) return;
-		full = true;
+		onfull(true);
 		// Dropping a large mention offset can move the link outside the viewport.
 		await tick();
 		target.scrollIntoView?.({ block: 'nearest' });
@@ -100,7 +102,7 @@
 		<div class="prose" bind:this={prose} style:top={clipped ? `-${offset}px` : undefined}>{@html html}</div>
 	</div>
 	{#if overflowing}
-		<Button size="sm" variant="ghost" touch aria-expanded={full} onclick={() => full = !full}>{full ? 'Show less' : 'Show all'}</Button>
+		<Button size="sm" variant="ghost" touch aria-expanded={full} onclick={() => onfull(!full)}>{full ? 'Show less' : 'Show all'}</Button>
 	{/if}
 </div>
 

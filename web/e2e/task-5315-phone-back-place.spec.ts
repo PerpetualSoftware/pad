@@ -7,12 +7,16 @@ import { EDITOR_MOUNT_TIMEOUT } from './lib/collab-helpers';
  * Agenda leave the screen when a row opens the item's own page; a board leaves
  * it when the bottom bar opens another page.
  *
+ * TASK-5322: so do the smaller choices on them: open contexts, the Outstanding
+ * tab and its "Show all", and a lane's "Show all".
+ *
  * The browser signs in as a fresh member, so these pages hold only what this
  * file seeds, and the offsets can be compared exactly.
  */
 
 const PASSWORD = 'Playwright-Back-Place-2026!';
 const ASKS = 64; // over one page of 50, so its group offers "Show 14 more"
+const DONE = 60; // over the 50 a finished lane shows at first
 const LONG = ' with a title that takes two or three lines on a phone and one on a desktop';
 
 test.use({ timezoneId: 'UTC' });
@@ -57,7 +61,10 @@ async function seed(): Promise<Seeded> {
 		};
 
 		const asks = await collection({ name: 'Asks', awaits_human: true });
-		for (let i = 0; i < ASKS; i++) await item(asks, { title: `Ask ${i}${i % 3 ? '' : LONG}`, assigned_user_id: me.id });
+		for (let i = 0; i < ASKS; i++) {
+			const ref = await item(asks, { title: `Ask ${i}${i % 3 ? '' : LONG}`, assigned_user_id: me.id, content: 'A paragraph.\n\n'.repeat(20) });
+			await ok(await member.post(`${at}/items/${ref}/comments`, { data: { body: 'A long comment.\n\n'.repeat(20) } }), 'comment');
+		}
 		// A second set, put away, for the Hidden view.
 		const old = await collection({ name: 'Old asks', awaits_human: true });
 		for (let i = 0; i < 20; i++) await item(old, { title: `Old ask ${i}${i % 3 ? '' : LONG}`, assigned_user_id: me.id });
@@ -83,7 +90,7 @@ async function seed(): Promise<Seeded> {
 			schema: JSON.stringify({ fields: [{ key: 'status', label: 'Status', type: 'select', options: statuses, terminal_options: ['done'], default: 'open' }] })
 		});
 		for (const status of statuses)
-			for (let i = 0; i < (status === 'in-progress' ? 40 : 2); i++)
+			for (let i = 0; i < (status === 'in-progress' ? 40 : status === 'done' ? DONE : 2); i++)
 				await item(board, { title: `Card ${i} ${status}${i % 3 ? '' : LONG}`, fields: JSON.stringify({ status }), content: 'A paragraph.\n\n'.repeat(20) });
 		return { username, email, ws, board };
 	} finally {
@@ -201,6 +208,36 @@ test.describe('Needs you', () => {
 		expect(await topOf(page, ROW, row.href), 'the opened row').toBe(row.top);
 	});
 
+	test('Back keeps the contexts that were open, and the previews shown whole', async ({ page }) => {
+		const line = (n: number) => page.locator('.needs-row').nth(n);
+		const toggle = (n: number) => line(n).getByRole('button', { name: /^(Show|Hide) context/ });
+		const more = (n: number) => line(n).locator('.preview button');
+		const states = (list: ReturnType<typeof more>) => list.evaluateAll((all) => all.map((b) => b.getAttribute('aria-expanded')));
+		await signIn(page);
+		await page.goto('/needs');
+		await expect(page.locator(ROW).nth(49)).toBeAttached();
+		for (const n of [1, 2, 3]) {
+			await toggle(n).tap();
+			await expect(more(n), 'premise: a body and a comment, both cut').toHaveCount(2);
+		}
+		await more(1).nth(0).tap();
+		await more(2).nth(1).tap();
+		await toggle(3).tap(); // closed again
+		const context = { 1: ['true', 'false'], 2: ['false', 'true'] };
+		await scrollPage(page, 2400);
+		const before = await scrollY(page);
+		const row = await linkInView(page, ROW);
+
+		await openItem(page, ROW, row.href);
+		await page.goBack();
+		await expect(page.locator(ROW).first()).toBeVisible();
+		await settle(page);
+		for (const n of [0, 1, 2, 3]) await expect.soft(toggle(n), `row ${n}`).toHaveAttribute('aria-expanded', String(n in context));
+		expect.soft({ 1: await states(more(1)), 2: await states(more(2)) }, 'the previews').toEqual(context);
+		expect.soft(await scrollY(page), 'offset').toBe(before);
+		expect(await topOf(page, ROW, row.href), 'the opened row').toBe(row.top);
+	});
+
 	test('a visit through the header starts at the defaults, at the top', async ({ page }) => {
 		await signIn(page);
 		await page.goto('/needs');
@@ -288,6 +325,32 @@ test.describe('Agenda', () => {
 		expect(await topOf(page, WORK, row.href), 'the opened row').toBe(row.top);
 	});
 
+	for (const [what, choose] of [
+		['No date tab', (page: Page) => page.locator('.outstanding').getByRole('tab', { name: /^No date/ }).tap()],
+		['whole By priority list', (page: Page) => page.locator('.outstanding').getByRole('button', { name: 'Show all' }).tap()]
+	] as const)
+	test(`Back returns to the ${what}`, async ({ page }) => {
+		const WORK = '.outstanding li a';
+		const shows = () => page.evaluate((work) => ({
+			tab: document.querySelector('.outstanding [role="tab"][aria-selected="true"]')!.textContent!.trim(),
+			rows: document.querySelectorAll(work).length
+		}), WORK);
+		await open(page);
+		await page.getByRole('tab', { name: /^Outstanding/ }).first().tap();
+		await expect(page.locator(WORK).nth(5)).toBeAttached({ timeout: 15_000 });
+		await choose(page);
+		await expect(page.locator(WORK).nth(20)).toBeAttached();
+		await scrollPage(page, 900);
+		const before = { ...(await shows()), y: await scrollY(page) };
+		const row = await linkInView(page, WORK);
+		await openItem(page, WORK, row.href);
+		await page.goBack();
+		await expect(page.locator(WORK).first()).toBeVisible({ timeout: 15_000 });
+		await settle(page);
+		expect.soft({ ...(await shows()), y: await scrollY(page) }).toEqual(before);
+		expect(await topOf(page, WORK, row.href), 'the opened row').toBe(row.top);
+	});
+
 	test('a visit through Home starts at this week, at the top', async ({ page }) => {
 		await open(page);
 		const now = await period(page).innerText();
@@ -309,7 +372,7 @@ test.describe('a board', () => {
 	const LANE = 2; // in-progress, the long one
 	const pane = (page: Page) => page.locator('aside.item-pane');
 	/** The board's offsets and where the lane's cards are. */
-	const place = (page: Page) =>
+	const place = (page: Page, at = LANE) =>
 		page.evaluate((n) => {
 			const lane = document.querySelectorAll('.column-cards')[n];
 			const box = lane.getBoundingClientRect();
@@ -321,7 +384,7 @@ test.describe('a board', () => {
 					.filter((c) => c.bottom > box.top && c.top < box.bottom)
 					.map((c) => `${c.title} ${c.top.toFixed(1)}`)
 			};
-		}, LANE);
+		}, at);
 
 	async function openBoard(page: Page, left?: number) {
 		const s = await signIn(page);
@@ -370,6 +433,33 @@ test.describe('a board', () => {
 		await expect(pane(page)).toHaveCount(0);
 		await settle(page);
 		expect(await place(page), 'after Back from the item').toEqual(before);
+	});
+
+	test('Back keeps a lane that Show all had opened, past its first 50 cards', async ({ page }) => {
+		const FULL = 5; // done, the last one
+		const s = await signIn(page);
+		await page.goto(`/${s.username}/${s.ws}/${s.board}?view=board`);
+		const lane = page.locator('.kanban-column').nth(FULL);
+		await expect(lane.locator('.card-wrapper')).toHaveCount(50, { timeout: 15_000 });
+		await lane.evaluate((el) => el.scrollIntoView({ inline: 'center' }));
+		await lane.getByRole('button', { name: `Show all ${DONE}` }).tap();
+		await expect(lane.locator('.card-wrapper')).toHaveCount(DONE);
+		const past = () => lane.locator('.column-cards').evaluate((el) => {
+			el.scrollBy(0, 200);
+			return el.querySelectorAll('.card-wrapper')[50].getBoundingClientRect().top < el.getBoundingClientRect().top;
+		});
+		await expect.poll(past, { intervals: [50], timeout: 15_000 }).toBe(true);
+		await page.waitForTimeout(500);
+		const before = await place(page, FULL);
+
+		await openAgenda(page);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/$/);
+		await page.goBack();
+		await expect(lane.locator('.card-wrapper').first()).toBeAttached({ timeout: 15_000 });
+		await settle(page);
+		expect.soft(await lane.locator('.card-wrapper').count(), 'cards').toBe(DONE);
+		expect(await place(page, FULL)).toEqual(before);
 	});
 
 	test('is not moved by a Back or Forward that stays on it', async ({ page }) => {

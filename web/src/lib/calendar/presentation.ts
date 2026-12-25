@@ -243,6 +243,9 @@ export function entryChips(entry: AgendaEntry, now = new Date(Date.now())): { te
 	return chips;
 }
 
+/** The lists of the Outstanding panel. */
+export type OutstandingTab = 'priority' | 'waiting' | 'none';
+
 export type AgendaAction = 'done' | 'skip' | 'snooze' | 'move' | 'today' | 'forecast' | 'ack';
 
 export function weekWindow(start: string, zone: string): { from: string; to: string } {

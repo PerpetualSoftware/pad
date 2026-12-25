@@ -119,3 +119,51 @@ describe('a board lane mounts a window (TASK-2230)', () => {
 		expect(cardsIn(doneLane(container))).toBe(50);
 	});
 });
+
+// TASK-5322: a board rendered again by Back opens the lanes it was left with.
+describe('the lanes a board is given', () => {
+	const windows = { expanded: ['lane:done'], grown: {} };
+
+	it('are open from the start, and are what it says is open', async () => {
+		const { container, component } = renderBoard({ windows });
+		await tick();
+		expect(cardsIn(doneLane(container))).toBe(60);
+		expect(component.laneWindows()).toEqual(windows);
+	});
+
+	it('stay open when the place has been reached and is dropped', async () => {
+		const { container, rerender } = renderBoard({ windows });
+		await tick();
+		await rerender({ windows: null });
+		await tick();
+		expect(cardsIn(doneLane(container))).toBe(60);
+	});
+
+	it('can come after the board has rendered', async () => {
+		const { container, rerender } = renderBoard();
+		await tick();
+		expect(cardsIn(doneLane(container))).toBe(50);
+		await rerender({ windows: { expanded: [], grown: { 'lane:done': 53 } } });
+		await tick();
+		expect(cardsIn(doneLane(container))).toBe(53);
+	});
+
+	it('close on a regroup, like the ones opened by hand', async () => {
+		const { container, component, rerender } = renderBoard({ windows });
+		await tick();
+		await rerender({ windows: null, groupField: 'priority' });
+		await tick();
+		expect(component.laneWindows()).toEqual({ expanded: [], grown: {} });
+		await rerender({ groupField: 'status' });
+		await tick();
+		expect(cardsIn(doneLane(container))).toBe(50);
+	});
+
+	it('include one named like an object member', async () => {
+		const items = Array.from({ length: 60 }, (_, i) => item(`p${i}`, '__proto__', i));
+		const collection = { ...COLLECTION, schema: JSON.stringify({ fields: [{ key: 'status', label: 'Status', type: 'select', options: ['open', '__proto__'], terminal_options: ['__proto__'] }] }) };
+		const { container } = renderBoard({ items, collection, windows: { expanded: ['lane:__proto__'], grown: {} } });
+		await tick();
+		expect(container.querySelectorAll('.card-wrapper')).toHaveLength(60);
+	});
+});

@@ -1,3 +1,4 @@
+import type { OutstandingTab } from '#lib/calendar/presentation.ts';
 import { isRecord, readOffset } from '#lib/scroll/stored.ts';
 
 export type AgendaMode = 'week' | 'day' | 'month';
@@ -13,10 +14,15 @@ export interface AgendaPlace {
 	surfaceScroll: Record<AgendaSurface, number>;
 	/** "Load the rest" had been asked for. */
 	rest: boolean;
+	/** The open tab of the Outstanding panel. */
+	tab: OutstandingTab;
+	/** Its By priority list was shown whole. */
+	all: boolean;
 	top: number;
 }
 
 const MODES: readonly unknown[] = ['week', 'day', 'month'] satisfies AgendaMode[];
+const TABS: readonly unknown[] = ['priority', 'waiting', 'none'] satisfies OutstandingTab[];
 
 /** `value` when it is a real calendar date written YYYY-MM-DD, else ''. */
 export function calendarDate(value: unknown): string {
@@ -37,6 +43,8 @@ export function readAgendaPlace(stored: unknown): AgendaPlace | null {
 		surface: stored.surface === 'list' ? 'list' : 'agenda',
 		surfaceScroll: { agenda: readOffset(scroll.agenda), list: readOffset(scroll.list) },
 		rest: stored.rest === true,
+		tab: TABS.includes(stored.tab) ? (stored.tab as OutstandingTab) : 'priority',
+		all: stored.all === true,
 		top: readOffset(stored.top)
 	};
 }

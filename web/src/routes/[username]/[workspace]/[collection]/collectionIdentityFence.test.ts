@@ -309,6 +309,7 @@ describe('the collection page fences every async commit point', () => {
 			quickCreateInput: 'DOM binding',
 			paneHostEl: 'DOM binding',
 			listColumnEl: 'DOM binding (BUG-3165 list scroll handoff)',
+			boardView: 'component binding; the reload unmounts the board, and its open lanes with it',
 			viewMenuTrigger: 'DOM binding',
 			sortMenuTrigger: 'DOM binding',
 			collMenuTrigger: 'DOM binding',

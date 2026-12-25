@@ -70,6 +70,7 @@
 	import { onConnectivityRecovered } from '#lib/services/connectivity.svelte.ts';
 	import { localSearch, parseSearchQuery } from '#lib/stores/localSearch.svelte.ts';
 	import { createScrollRestoration } from '#lib/scroll/restore.svelte.ts';
+	import { readOffsetFrom, type OffsetFrom } from '#lib/scroll/stored.ts';
 	import { keepBoardPlace } from '#lib/collections/boardPlace.svelte.ts';
 	import { confirmOpenChildrenOrThrow, isOpenChildrenError } from '#lib/items/openChildrenError.ts';
 	import { SORT_OPTIONS, priorityField, type SortMode } from '#lib/collections/itemSort.ts';
@@ -1163,12 +1164,23 @@
 		// phone it is `.main-content` either way.
 		// Table view scrolls in its own `.table-scroll` either way (BUG-3164).
 		scrollTarget: listScrollTarget,
+		contentStart: listStart,
 	});
-	export const snapshot = scrollRestoration.snapshot;
-	keepBoardPlace({
+	// The offset is kept with where the list started. After a reload the connect
+	// banner above the list comes later than the list does (BUG-5321).
+	export const snapshot = {
+		capture: (): OffsetFrom => ({ y: scrollRestoration.snapshot.capture(), start: listStart() }),
+		restore: (stored: unknown) => {
+			const { y, start } = readOffsetFrom(stored);
+			scrollRestoration.snapshot.restore(y, start);
+		},
+	};
+	let boardView = $state<BoardView>();
+	const boardPlace = keepBoardPlace({
 		board: () => listColumnEl?.querySelector<HTMLElement>('.board-view') ?? null,
 		ready: () => viewMode === 'board' && !loading && collection?.slug === collSlug,
 		group: () => groupField,
+		windows: () => boardView?.laneWindows(),
 	});
 
 	// ── List position across the split layout coming and going (BUG-3165) ──
@@ -1193,6 +1205,12 @@
 		if (viewMode === 'table') return tableScroller();
 		if (paneSplit && viewMode !== 'board' && listColumnEl) return listColumnEl;
 		return document.querySelector<HTMLElement>('.main-content') ?? window;
+	}
+	/** Where the list starts inside its scroller: 0 when it is a scroller of its own. */
+	function listStart(): number {
+		const scroller = listScrollTarget();
+		if (!listColumnEl || !(scroller instanceof HTMLElement) || scroller === listColumnEl || !scroller.contains(listColumnEl)) return 0;
+		return listColumnEl.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 	}
 	function listScroller(split: boolean): HTMLElement | null {
 		if (viewMode === 'table') return tableScroller();
@@ -5033,6 +5051,8 @@
 			</div>
 		{:else if viewMode === 'board'}
 			<BoardView
+				bind:this={boardView}
+				windows={boardPlace.windows}
 				items={filteredItems}
 				{collection}
 				{wsSlug}

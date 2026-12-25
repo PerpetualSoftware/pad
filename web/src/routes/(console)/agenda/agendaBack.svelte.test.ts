@@ -136,3 +136,61 @@ describe('Back to the Agenda', () => {
 		expect(windows()).toEqual(['2026-11-20 2026-11-27']);
 	});
 });
+
+/** TASK-5322: the Outstanding panel comes back as it was left. */
+describe('Back to the Outstanding panel', () => {
+	const work = (n: number) => ({
+		type: 'schedule', item_ref: `T-${n}`, item_title: `Work ${n}`, collection: 'tasks', workspace: 'w', workspace_name: 'W', owner_username: 'a',
+		schedule_id: `s${n}`, roles: {}, roles_origin: 'native', rank: 'normal', reason: 'outstanding'
+	});
+	const rows = (count: number) => Array.from({ length: count }, (_, n) => work(n));
+	const tab = () => document.querySelector('.outstanding [role="tab"][aria-selected="true"]')?.textContent?.replace(/\s+/g, ' ').trim();
+	const count = () => document.querySelectorAll('.outstanding li').length;
+	const kept = () => (history.leave()['agenda-place'] as { place: AgendaPlace }).place;
+	const week = { mode: 'week', day: '', stripAnchor: '', surface: 'agenda', surfaceScroll: { agenda: 0, list: 0 }, rest: false, top: 0 };
+	beforeEach(() => h.agenda.mockImplementation(async () => response({ priority_list: rows(14), no_date: rows(3) })));
+
+	it('shows the tab that was open', async () => {
+		render(Agenda);
+		await settle();
+		await fireEvent.click(screen.getByRole('tab', { name: /^No date/ }));
+		const values = history.leave();
+		cleanup();
+		await back(values);
+		expect(tab()).toBe('No date 3');
+	});
+
+	it('shows the whole list that was open', async () => {
+		render(Agenda);
+		await settle();
+		expect(count()).toBe(12);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+		const values = history.leave();
+		cleanup();
+		await back(values);
+		expect(count()).toBe(14);
+	});
+
+	it('starts another week at the defaults, as before', async () => {
+		await back(stored({ ...week, tab: 'none', all: true }));
+		expect(tab()).toBe('No date 3');
+		await fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+		await settle();
+		expect([tab(), count()]).toEqual(['By priority 14', 12]);
+	});
+
+	it('starts at the defaults for a place stored before this, for another user, and for one who signs in', async () => {
+		await back(stored(week));
+		expect([tab(), count()]).toEqual(['By priority 14', 12]);
+		cleanup();
+		await back(stored({ ...week, tab: 'none', all: true }, 'user-b'));
+		expect([tab(), count()]).toEqual(['By priority 14', 12]);
+		cleanup();
+		await back(stored({ ...week, tab: 'none', all: true }));
+		h.user = { id: 'user-b', timezone: 'UTC' };
+		h.signal!.set('auth', 2);
+		await settle();
+		expect(kept()).toMatchObject({ tab: 'priority', all: false });
+		expect([tab(), count()]).toEqual(['By priority 14', 12]);
+	});
+});

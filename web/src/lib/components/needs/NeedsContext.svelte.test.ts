@@ -314,3 +314,79 @@ it('only offers the text toggle while the content exceeds the preview height', a
 	await tick();
 	expect(screen.queryByText('Show all')).toBeNull();
 });
+
+/** Every preview is this tall, once the returned function has run. */
+function observeHeights(height: number) {
+	const observers = new Set<() => void>();
+	vi.stubGlobal('ResizeObserver', class {
+		report: () => void;
+		constructor(callback: ResizeObserverCallback) {
+			this.report = () => callback([{ contentRect: { height } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+		}
+		observe() { observers.add(this.report); }
+		disconnect() { observers.delete(this.report); }
+	});
+	return async () => {
+		for (const report of observers) report();
+		await tick();
+	};
+}
+
+/** TASK-5322: "Needs you" holds what is open; Home leaves it to the row. */
+it('without a holder, opens, shows a preview whole and closes by itself', async () => {
+	const resize = observeHeights(400);
+	api.comments.list.mockResolvedValue([comment(1)]);
+	mount(row('assigned'));
+	const panel = await expand();
+	await within(panel).findByText('Comment 1');
+	await resize();
+	const [body, reply] = within(panel).getAllByRole('button', { name: 'Show all' });
+	await fireEvent.click(body);
+	expect(body).toHaveAttribute('aria-expanded', 'true');
+	expect(reply).toHaveAttribute('aria-expanded', 'false');
+	await fireEvent.click(toggle());
+	expect(panel).not.toBeVisible();
+	await expand();
+	await resize();
+	expect(within(panel).getAllByRole('button', { name: 'Show all' }), 'cut again').toHaveLength(2);
+});
+
+it('with a holder, shows what it is given and reports each change by key', async () => {
+	const resize = observeHeights(400);
+	api.comments.list.mockResolvedValue([comment(1)]);
+	const onopened = vi.fn();
+	const onloaded = vi.fn();
+	const actions = { ondismiss: vi.fn(), ondefer: vi.fn(), onrestore: vi.fn() };
+	const { rerender } = render(NeedsRow, { row: row('assigned'), view: 'active', ...actions, opened: ['c1'], onopened, onloaded });
+	expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+	expect(onloaded).not.toHaveBeenCalled();
+	await screen.findByText('Comment 1');
+	expect(onloaded).toHaveBeenCalledOnce();
+	await resize();
+	await fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+	expect(onopened).toHaveBeenLastCalledWith(['c1', 'item']);
+	await fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+	expect(onopened).toHaveBeenLastCalledWith([]);
+	await fireEvent.click(toggle());
+	expect(onopened).toHaveBeenLastCalledWith(null);
+	expect(toggle(), 'the holder decides').toHaveAttribute('aria-expanded', 'true');
+	await rerender({ opened: null });
+	expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('cuts a preview again when its text has changed, and only that one', async () => {
+	const resize = observeHeights(400);
+	api.comments.list.mockResolvedValue([comment(1)]);
+	const r = row('assigned');
+	const { rerender } = mount(r);
+	const panel = await expand();
+	await within(panel).findByText('Comment 1');
+	await resize();
+	for (const button of within(panel).getAllByRole('button', { name: 'Show all' })) await fireEvent.click(button);
+	expect(within(panel).getAllByRole('button', { name: 'Show less' })).toHaveLength(2);
+	api.comments.list.mockResolvedValue([comment(1, 'Edited')]);
+	await rerender({ row: { ...r, item: { ...r.item, seq: 3 } } });
+	await within(panel).findByText('Edited');
+	await resize();
+	expect(within(panel).getAllByRole('button', { name: /^Show (all|less)$/ }).map((b) => b.textContent!.trim())).toEqual(['Show less', 'Show all']);
+});
