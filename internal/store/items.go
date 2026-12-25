@@ -11,6 +11,7 @@ import (
 	"math"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -1526,8 +1527,7 @@ func (s *Store) listItemsQ(q Queryer, workspaceID string, params models.ItemList
 
 	// Pagination
 	if params.Limit > 0 {
-		query += " LIMIT ?"
-		args = append(args, params.Limit)
+		query, args = s.limitClause(query, args, params.Limit)
 		if params.Offset > 0 {
 			query += " OFFSET ?"
 			args = append(args, params.Offset)
@@ -2522,19 +2522,9 @@ func (s *Store) appendFieldFilters(workspaceID string, params models.ItemListPar
 		query += " AND " + s.dialect.JSONExtractText("i.fields", key) + " IS NOT NULL"
 	}
 	if win := params.FieldDateWindow; win != nil {
-		// A date field is `YYYY-MM-DD` or RFC3339; the first ten characters are
-		// the day in the value's own offset on both shapes and both dialects.
-		var conds []string
-		for _, key := range win.Keys {
-			if isValidFieldKey(key) {
-				conds = append(conds, "substr("+s.dialect.JSONExtractText("i.fields", key)+", 1, 10) BETWEEN ? AND ?")
-				args = append(args, win.From, win.To)
-			}
-		}
-		if len(conds) == 0 {
-			conds = []string{"1 = 0"} // no key to match is no match, not no filter
-		}
-		query += " AND (" + strings.Join(conds, " OR ") + ")"
+		cond, condArgs := s.fieldDateWindowSQL(*win)
+		query += " AND " + cond
+		args = append(args, condArgs...)
 	}
 	if len(params.FieldRanges) > 0 || len(params.FieldSpans) > 0 {
 		for _, fr := range params.FieldRanges {
@@ -5621,11 +5611,10 @@ func buildReferenceExpr(filters []collectionDoneFilter, itemAlias string) (strin
 
 // nonTerminalFilter builds a WHERE fragment (plus ordered args) that keeps
 // only items whose resolved done-field value is NOT one of their
-// collection's terminal options. It reuses the same per-collection done
-// machinery as parent-progress (doneFiltersForWorkspace +
-// buildChildrenDoneExpr): buildChildrenDoneExpr yields an expression that
-// is TRUE when an item is terminal, so negating it selects the
-// non-terminal set.
+// collection's terminal options. It reuses the per-collection done filters
+// of parent-progress (doneFiltersForWorkspace): workspaceDoneExpr yields an
+// expression that is TRUE when an item is terminal, so negating it selects
+// the non-terminal set.
 //
 // Each collection is evaluated against its OWN terminal_options (with the
 // global DefaultTerminalStatuses fallback for schemas that declare none),
@@ -5636,9 +5625,127 @@ func buildReferenceExpr(filters []collectionDoneFilter, itemAlias string) (strin
 //
 // itemAlias is the item-table alias in the outer query (e.g. "i").
 func (s *Store) nonTerminalFilter(workspaceID, itemAlias string) (string, []any) {
-	filters := s.doneFiltersForWorkspace(workspaceID)
-	doneExpr, args := s.buildChildrenDoneExpr(filters, itemAlias)
+	doneExpr, args := s.workspaceDoneExpr(s.doneFiltersForWorkspace(workspaceID), itemAlias)
 	return "NOT " + doneExpr, args
+}
+
+// workspaceDoneExpr is buildChildrenDoneExpr for a whole workspace's filters,
+// with the same answer for every item. It reads each done field once and looks
+// "<collection id>|<value>" up in one list, where the other form repeats the
+// field expression per collection: on SQLite, compiling that statement cost
+// more than running it (TASK-5319). A collection id holds no "|".
+func (s *Store) workspaceDoneExpr(filters []collectionDoneFilter, itemAlias string) (string, []any) {
+	if len(filters) == 0 {
+		return s.buildChildrenDoneExpr(filters, itemAlias)
+	}
+	return doneLookup(filters, itemAlias, strings.ToLower, func(key string) string {
+		return s.dialect.LowerText("COALESCE(" + s.dialect.JSONFieldText(itemAlias+".fields", key) + ", '')")
+	})
+}
+
+// closedByIndexExpr is TRUE only for items workspaceDoneExpr calls done too:
+// those whose status is stored in a terminal value's own spelling. ANDing its
+// negation to an open filter changes no answer; it lets SQLite skip those items
+// from idx_items_agenda alone, without reading their rows. Postgres reads the
+// row for any expression, so there it is FALSE and costs nothing.
+//
+// The index holds a value without its JSON type: true reads as 1, 2.0 as 2.0
+// and a list as its JSON text, none of which workspaceDoneExpr reads that way.
+// So a terminal value a number, list or object could be written as is left out,
+// and items holding one are judged by workspaceDoneExpr alone.
+func (s *Store) closedByIndexExpr(filters []collectionDoneFilter, itemAlias string) (string, []any) {
+	if s.dialect.Driver() == DriverPostgres {
+		return "(1=0)", nil
+	}
+	var status []collectionDoneFilter
+	for _, f := range filters {
+		if f.doneKey != "status" {
+			continue
+		}
+		var words []string
+		for _, v := range f.values {
+			if v == "" || !strings.ContainsRune("-0123456789[{", rune(v[0])) {
+				words = append(words, v)
+			}
+		}
+		f.values = words
+		status = append(status, f)
+	}
+	return doneLookup(status, itemAlias, func(v string) string { return v }, func(key string) string {
+		return "COALESCE(" + s.dialect.JSONExtractText(itemAlias+".fields", key) + ", '')"
+	})
+}
+
+// doneLookup ORs one "collection|value" lookup per done key, never NULL.
+func doneLookup(filters []collectionDoneFilter, itemAlias string, spell, value func(string) string) (string, []any) {
+	var keys []string
+	byKey := map[string][]any{}
+	for _, f := range filters {
+		if _, ok := byKey[f.doneKey]; !ok && len(f.values) > 0 {
+			keys = append(keys, f.doneKey)
+		}
+		for _, v := range f.values {
+			byKey[f.doneKey] = append(byKey[f.doneKey], f.collectionID+"|"+spell(v))
+		}
+	}
+	if len(keys) == 0 {
+		return "(1=0)", nil
+	}
+	var clauses []string
+	var args []any
+	for _, key := range keys {
+		clauses = append(clauses, itemAlias+".collection_id || '|' || "+value(key)+" IN ("+placeholders(len(byKey[key]))+")")
+		args = append(args, byKey[key]...)
+	}
+	return "(" + strings.Join(clauses, " OR ") + ")", args
+}
+
+// limitClause appends LIMIT n. SQLite compiles a statement whose LIMIT is a
+// parameter twice (once more when the value is bound), so there n is written
+// out. Postgres keeps the parameter, or its statement cache would hold a copy
+// per limit.
+func (s *Store) limitClause(query string, args []any, n int) (string, []any) {
+	if s.dialect.Driver() == DriverPostgres {
+		return query + " LIMIT ?", append(args, n)
+	}
+	return query + " LIMIT " + strconv.Itoa(n), args
+}
+
+// fieldDateWindowSQL is the FieldDateWindow condition on i.fields. A date field
+// is `YYYY-MM-DD` or RFC3339; the first ten characters are the day in the
+// value's own offset on both shapes and both dialects. The IS NOT NULL half is
+// implied by the other and is there to match the partial Postgres index.
+func (s *Store) fieldDateWindowSQL(win models.FieldDateWindow) (string, []any) {
+	var present, conds []string
+	var args []any
+	for _, key := range win.Keys {
+		if isValidFieldKey(key) {
+			text := s.dialect.JSONExtractText("i.fields", key)
+			present = append(present, text+" IS NOT NULL")
+			conds = append(conds, "substr("+text+", 1, 10) BETWEEN ? AND ?")
+			args = append(args, win.From, win.To)
+		}
+	}
+	if len(conds) == 0 {
+		return "1 = 0", nil // no key to match is no match, not no filter
+	}
+	return "(" + strings.Join(present, " OR ") + ") AND (" + strings.Join(conds, " OR ") + ")", args
+}
+
+// HasItemDatedIn reports whether a live item of the workspace has a date in the
+// window. It ignores scope and status, so false means ListItems with the same
+// window is empty for every caller, and true means nothing: never show it.
+func (s *Store) HasItemDatedIn(workspaceID string, win models.FieldDateWindow) (bool, error) {
+	cond, args := s.fieldDateWindowSQL(win)
+	var one int
+	err := s.db.QueryRow(s.q(`SELECT 1 FROM items i WHERE i.workspace_id = ? AND i.deleted_at IS NULL AND `+cond+` LIMIT 1`), append([]any{workspaceID}, args...)...).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("probe dated items: %w", err)
+	}
+	return true, nil
 }
 
 // ItemProgress holds child item completion counts for a single parent item.

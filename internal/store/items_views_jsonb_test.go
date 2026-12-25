@@ -547,7 +547,8 @@ func TestItemsViewsJSONB_SQLiteBackfillRepairsMalformedShapes(t *testing.T) {
 	// Apply every migration except 054 through 057, seed the malformed rows
 	// (items.fields is still nullable TEXT with no shape check), then run 054
 	// through 057 in order. Migration 054 repairs invalid JSON before its
-	// index; 056 repairs the remaining shapes before its rebuild.
+	// index; 056 repairs the remaining shapes before its rebuild. 216 indexes
+	// items.fields as JSON, so it too runs after the repair, as on a real upgrade.
 	names, err := readMigrationNames(migrationsFS, "migrations")
 	if err != nil {
 		t.Fatalf("read migrations: %v", err)
@@ -557,6 +558,7 @@ func TestItemsViewsJSONB_SQLiteBackfillRepairsMalformedShapes(t *testing.T) {
 		"055_collections_settings_not_null.sql": true,
 		"056_items_jsonb_not_null.sql":          true,
 		"057_views_config_not_null.sql":         true,
+		"216_items_agenda_index.sql":            true,
 	}
 	for _, name := range names {
 		if postSeed[name] {
@@ -640,12 +642,13 @@ func TestItemsViewsJSONB_SQLiteBackfillRepairsMalformedShapes(t *testing.T) {
 		}
 	}
 
-	// Apply 054 through 057 in order over the seeded rows.
+	// Apply 054 through 057, then 216, in order over the seeded rows.
 	postSeedOrder := []string{
 		"054_playbooks_invocation_fields.sql",
 		"055_collections_settings_not_null.sql",
 		"056_items_jsonb_not_null.sql",
 		"057_views_config_not_null.sql",
+		"216_items_agenda_index.sql",
 	}
 	for _, name := range postSeedOrder {
 		data, err := migrationsFS.ReadFile("migrations/" + name)

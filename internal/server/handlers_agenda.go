@@ -367,9 +367,13 @@ func (s *Server) appendWorkspaceAgenda(run *agendaRead, workspaceID string, scop
 
 	// The dated half: ListItems carries the scope, archived and terminal clauses.
 	fromDay, toDay := from.In(loc).Format("2006-01-02"), to.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
+	window := models.FieldDateWindow{Keys: overdueDateFields, From: fromDay, To: toDay}
+	if dated, err := s.store.HasItemDatedIn(workspaceID, window); err != nil || !dated {
+		return err
+	}
 	items, err := s.store.ListItems(workspaceID, models.ItemListParams{
 		CollectionIDs: scope.CollectionIDs, ItemIDs: scope.ItemIDs, NonTerminal: true, NoContent: true,
-		FieldDateWindow: &models.FieldDateWindow{Keys: overdueDateFields, From: fromDay, To: toDay},
+		FieldDateWindow: &window,
 		Limit:           agendaMaxEntries + 1,
 	})
 	if err != nil {
@@ -532,7 +536,7 @@ func expandAgendaSchedules(st *store.Store, schedules []store.AgendaSchedule, lo
 			break
 		}
 		sc := as.Schedule
-		x, err := st.ExpandAgendaCut(sc, loc, from, to, now, deadline, clock)
+		x, err := st.ExpandListedAgendaCut(as, loc, from, to, now, deadline, clock)
 		if err != nil {
 			return res, err
 		}

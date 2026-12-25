@@ -116,25 +116,26 @@ func (s *Store) listAgendaSchedules(workspaceID string, scope PendingReminderSco
 }
 
 // agendaSchedulesQuery builds listAgendaSchedules' statement, rebound for the
-// dialect, with its arguments (limit+1 last), and the done expression the item
+// dialect, with its arguments (on Postgres, limit+1 last), and the done expression the item
 // facts reuse. It reads WHERE workspace_id = ? ORDER BY id LIMIT, which
 // idx_item_schedules_ws_id serves; without it Postgres walked the primary key
 // across every workspace (TASK-4192).
 func (s *Store) agendaSchedulesQuery(workspaceID string, scope PendingReminderScope, audiences []string, from, to time.Time, limit int, includeTerminal bool) (string, []any, string, []any) {
 	scopeSQL, scopeArgs := scopeClause("i", scope)
 	f := time.RFC3339
-	open, openArgs := s.nonTerminalFilter(workspaceID, "i")
 	// History must reach the role membership check only near this window.
 	// Offset roles invert the seed window with 36h padding, and history reads
 	// add another 36h. Check each offset separately rather than admitting all
 	// history (or the entire span between distant roles).
 	historySQL, historyArgs := s.agendaHistoryWindow(from, to)
+	done, doneArgs := s.workspaceDoneExpr(s.doneFiltersForWorkspace(workspaceID), "i")
+	open, openArgs := "NOT "+done, append([]any{}, doneArgs...)
 	var doneSQL string
-	var doneArgs []any
 	if includeTerminal {
-		doneSQL, doneArgs = s.buildChildrenDoneExpr(s.doneFiltersForWorkspace(workspaceID), "i")
-		open = "(" + open + " OR (" + doneSQL + " AND " + historySQL + "))"
-		openArgs = append(append(openArgs, doneArgs...), historyArgs...)
+		// Open, or done with history near: the done expression is never NULL.
+		doneSQL = done
+		open = "(" + open + " OR " + historySQL + ")"
+		openArgs = append(openArgs, historyArgs...)
 	}
 	var audienceSQL string
 	var audienceArgs []any
@@ -152,7 +153,7 @@ func (s *Store) agendaSchedulesQuery(workspaceID string, scope PendingReminderSc
 	// Dismissed, alarm-less schedules without resolutions carry only journal history.
 	// Exclude them before the limit so they neither emit occurrences nor crowd out work.
 	// EXISTS looks up the item by key per schedule instead of rerunning the whole items filter.
-	query := s.q(`SELECT ` + scheduleColumns + ` FROM item_schedules
+	query := `SELECT ` + scheduleColumns + ` FROM item_schedules
 		WHERE workspace_id = ? AND (ended_at IS NULL OR ended_at >= ? OR ` + historySQL + `)
 		AND (ended_at IS NULL OR ended_dismissed_at IS NULL
 			OR EXISTS (SELECT 1 FROM item_reminders r WHERE r.schedule_id=item_schedules.id)
@@ -160,8 +161,9 @@ func (s *Store) agendaSchedulesQuery(workspaceID string, scope PendingReminderSc
 		AND EXISTS (
 			SELECT 1 FROM items i JOIN collections c ON c.id = i.collection_id
 			WHERE i.id = item_schedules.item_id AND i.workspace_id = ? AND i.deleted_at IS NULL AND c.deleted_at IS NULL` + scopeSQL + ` AND ` + open + `)
-		ORDER BY item_schedules.id LIMIT ?`)
-	return query, append(args, limit+1), doneSQL, doneArgs
+		ORDER BY item_schedules.id`
+	query, args = s.limitClause(query, args, limit+1)
+	return s.q(query), args, doneSQL, doneArgs
 }
 
 // agendaHistoryWindow admits only history near a seed/role window or an
@@ -628,6 +630,14 @@ type AgendaForecast struct {
 func (s *Store) ListForecastsForAgenda(workspaceID string, scope PendingReminderScope, from, to time.Time, loc *time.Location, limit int) ([]AgendaForecast, bool, error) {
 	if scope.CollectionIDs != nil && len(scope.CollectionIDs) == 0 && len(scope.ItemIDs) == 0 {
 		return nil, false, nil
+	}
+	// Most workspaces have no forecast; skip the large statement build and parse.
+	var exists int
+	if err := s.db.QueryRow(s.q(`SELECT 1 FROM schedule_forecasts WHERE workspace_id = ? LIMIT 1`), workspaceID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("list forecasts for agenda: %w", err)
 	}
 	scopeSQL, scopeArgs := scopeClause("i", scope)
 	open, openArgs := s.nonTerminalFilter(workspaceID, "i")

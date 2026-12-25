@@ -34,13 +34,16 @@ var lifecycleHelpers = map[string]bool{
 	"buildChildrenUncountedExpr":    true,
 	"CollectionCompletedWorkValues": true,
 	"nonTerminalFilter":             true,
+	"workspaceDoneExpr":             true,
+	"closedByIndexExpr":             true,
 	"doneFiltersForWorkspace":       true,
 }
 
 var lifecycleSites = map[string]string{
-	"internal/store/agenda_roles.go::ExpandAgendaCut::buildChildrenDoneExpr":   "keep: selects recorded-only history for an explicitly attached commitment, not an open-work count (TASK-4354)",
-	"internal/store/agenda_roles.go::ExpandAgendaCut::doneFiltersForWorkspace": "keep: the terminal history decision for that same explicit commitment (TASK-4354)",
-	"internal/store/agenda_roles.go::ListAgendaWork::nonTerminalFilter":        "exclude: unplaced candidates require CollectionTracksWorkJSON; explicit commitments and gates on reference items remain deliberate (TASK-4354)",
+	"internal/store/agenda_roles.go::expandAgendaCut::buildChildrenDoneExpr":   "keep: selects recorded-only history for an explicitly attached commitment, not an open-work count (TASK-4354)",
+	"internal/store/agenda_roles.go::expandAgendaCut::doneFiltersForWorkspace": "keep: the terminal history decision for that same explicit commitment (TASK-4354)",
+	"internal/store/agenda_roles.go::ListAgendaWork::closedByIndexExpr":        "exclude: only ever skips items workspaceDoneExpr also calls done (TASK-5319)",
+	"internal/store/agenda_roles.go::ListAgendaWork::workspaceDoneExpr":        "exclude: unplaced candidates require CollectionTracksWorkJSON; explicit commitments and gates on reference items remain deliberate (TASK-4354)",
 	// The helpers themselves, composed of each other.
 	"internal/models/close_state.go::ItemCloseState::IsTerminalItem":                      "keep: an item's own close state (open/done/abandoned), not a count",
 	"internal/models/close_state.go::ItemCloseState::IsAbandonedItem":                     "keep: an item's own close state, not a count",
@@ -48,7 +51,8 @@ var lifecycleSites = map[string]string{
 	"internal/server/handlers_dashboard.go::childProgressState::IsAbandonedItem":          "exclude: the progress predicate; isReferenceCollection answers first",
 	"internal/server/handlers_dashboard.go::childProgressState::IsTerminalItem":           "exclude: the progress predicate; isReferenceCollection answers first",
 	"internal/store/items.go::nonTerminalFilter::doneFiltersForWorkspace":                 "keep: the list filter for an item list's own open items (a doc's status filters its own list)",
-	"internal/store/items.go::nonTerminalFilter::buildChildrenDoneExpr":                   "keep: as above",
+	"internal/store/items.go::nonTerminalFilter::workspaceDoneExpr":                       "keep: as above",
+	"internal/store/items.go::workspaceDoneExpr::buildChildrenDoneExpr":                   "keep: the done expression itself for a workspace with no collections; each caller is classified (TASK-5319)",
 	"internal/store/items.go::listItemsQ::nonTerminalFilter":                              "keep: `pad item list` / MCP list's default open filter, a list's own items (ListItems delegates here; ListItemsQ refuses NonTerminal, BUG-3659)",
 	"internal/store/items.go::listItemsFTS::nonTerminalFilter":                            "keep: the same filter on the search-backed list",
 	"internal/store/search.go::prepareNonTerminal::buildChildrenDoneExpr":                 "keep: search's non_terminal filter, the item list's open rule over the search scope (TASK-5111); reference items stay, as in list",
@@ -57,10 +61,9 @@ var lifecycleSites = map[string]string{
 	"internal/store/reminders.go::fireOneReminder::nonTerminalFilter":                     "keep: the fire UPDATE rechecks the terminal rule the scan used, so a closed item's managed reminder never fires; a schedule on a reference item is deliberate (TASK-4585)",
 	"internal/store/schedule_deadline_eval.go::openDeadlineCandidates::nonTerminalFilter": "keep: skips terminal items so a done item shows no overdue work; a deadline on a reference item is deliberate, like its schedule (TASK-4351)",
 	"internal/store/schedule_deadline_eval.go::evaluateDeadline::nonTerminalFilter":       "keep: rechecks under the pin the terminal rule the scan page used, so a done item is neither missed nor lapsed; a deadline on a reference item is deliberate, like its schedule (TASK-4413)",
-	"internal/store/schedule_agenda.go::agendaSchedulesQuery::nonTerminalFilter":          "keep: lists the time triggers someone attached to an item, not open work; a schedule on a reference item is deliberate (TASK-4104)",
+	"internal/store/schedule_agenda.go::agendaSchedulesQuery::workspaceDoneExpr":          "keep: lists the time triggers someone attached to an item, not open work; a schedule on a reference item is deliberate (TASK-4104). Its terminal half reuses the expression for which finished items have history rows to show (TASK-4239)",
 	"internal/store/schedule_agenda.go::ListForecastsForAgenda::nonTerminalFilter":        "keep: the forecasts of the same time triggers, with the same open filter as listAgendaSchedules so a forecast shows for exactly the items whose schedules show (TASK-4497)",
 	"internal/store/schedule_agenda.go::agendaSchedulesQuery::doneFiltersForWorkspace":    "keep: the calendar's terminal half of the same schedule read: which finished items have history rows to show, not open work (TASK-4239)",
-	"internal/store/schedule_agenda.go::agendaSchedulesQuery::buildChildrenDoneExpr":      "keep: the same terminal half, the done expression of the schedule read (TASK-4239)",
 	"internal/store/schedule_bootstrap.go::BootstrapAgenda::nonTerminalFilter":            "keep: lists the time triggers someone attached to an item, not open work; a schedule on a reference item is deliberate (TASK-4237)",
 
 	"internal/store/commitment_renegotiate.go::renegotiateCommitmentAt::nonTerminalFilter":                  "keep: uses the evaluator terminal rule for miss-first; a deadline on a reference item is deliberate, like its schedule",

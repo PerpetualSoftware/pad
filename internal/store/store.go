@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -567,6 +568,10 @@ func New(dbPath string) (*Store, error) {
 
 	if err := s.backfillItemNumbers(); err != nil {
 		return nil, fmt.Errorf("backfill item numbers: %w", err)
+	}
+
+	if err := s.preferAgendaIndex(); err != nil {
+		return nil, fmt.Errorf("order agenda index: %w", err)
 	}
 
 	if err := s.backfillWorkspaceOwners(); err != nil {
@@ -1772,6 +1777,35 @@ func (s *Store) backfillItemNumbers() error {
 	}
 
 	return nil
+}
+
+// preferAgendaIndex makes idx_items_agenda newer than the workspace number
+// index. SQLite costs the two alike for a read of one workspace and takes the
+// newest. A new database gets the number index from backfillItemNumbers, after
+// every migration, so there the agenda never used its own (TASK-5319). It
+// rebuilds the index at most once.
+func (s *Store) preferAgendaIndex() error {
+	var ddl string
+	err := s.db.QueryRow(`SELECT a.sql FROM sqlite_master a
+		JOIN sqlite_master n ON n.name = 'idx_items_workspace_number' AND n.rowid > a.rowid
+		WHERE a.name = 'idx_items_agenda'`).Scan(&ddl)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{"DROP INDEX idx_items_agenda", ddl} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // indexExists checks whether the named index exists in the database.
