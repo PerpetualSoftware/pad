@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AttachmentUploadResult } from '#lib/types/index.ts';
 import { fetchAttachmentMetadata } from '#lib/components/editor/attachment-metadata.ts';
 import {
+	announceAttachmentRenamed,
 	announceAttachmentParentRestored,
 	announceAttachmentRestored,
 	createAttachmentHostToken,
@@ -12,6 +13,7 @@ import {
 	registerAttachmentParentRestoredListener,
 	notifyAttachmentRestored,
 	registerAttachmentRestoredListener,
+	registerAttachmentRenamedListener,
 	toUploadedAttachment,
 	type AttachmentParentRestoredEvent,
 	type AttachmentRestoredEvent,
@@ -451,7 +453,7 @@ describe('parent-restore channel (BUG-2509)', () => {
 
 		// `derived: 'unknown'` — this fixture sets no `x-pad-attachment-derived`
 		// header, which is the older-server case (BUG-2964).
-		expect(observed).toEqual({ status: 'ok', mime: 'image/png', size: 3, derived: 'unknown', uploaded_at: null, uploaded_by: null, uploaded_imported: false });
+		expect(observed).toEqual({ status: 'ok', mime: 'image/png', size: 3, derived: 'unknown', uploaded_at: null, uploaded_by: null, uploaded_imported: false, filename: null });
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
@@ -547,5 +549,34 @@ describe('attachment-restore channel (Undo of a delete)', () => {
 
 		expect(observed).toMatchObject({ status: 'ok', mime: 'image/png', size: 3 });
 		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('attachment renamed channel', () => {
+	const event = { workspaceSlug: 'ws', attachmentId: 'att-named', filename: 'new.pdf' };
+
+	it('delivers the event until disposed, and drops an incomplete one', () => {
+		const seen: unknown[] = [];
+		const off = registerAttachmentRenamedListener((e) => seen.push(e));
+		announceAttachmentRenamed(event);
+		announceAttachmentRenamed({ ...event, workspaceSlug: '' });
+		announceAttachmentRenamed({ ...event, attachmentId: '' });
+		announceAttachmentRenamed({ ...event, filename: '' });
+		off();
+		announceAttachmentRenamed(event);
+		expect(seen).toEqual([event]);
+	});
+
+	it('drops the cached metadata before notifying, so a listener reads the new name', async () => {
+		const answer = (name: string) =>
+			new Response(null, { status: 200, headers: { 'content-disposition': `inline; filename="${name}"` } });
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(answer('old.pdf')).mockResolvedValueOnce(answer('new.pdf')));
+		const read = () => fetchAttachmentMetadata('ws', 'att-named', (id) => `/att/${id}`);
+		expect(await read()).toMatchObject({ filename: 'old.pdf' });
+		let reread: Promise<unknown> | undefined;
+		const off = registerAttachmentRenamedListener(() => (reread = read()));
+		announceAttachmentRenamed(event);
+		off();
+		expect(await reread).toMatchObject({ filename: 'new.pdf' });
 	});
 });

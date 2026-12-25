@@ -139,6 +139,7 @@ import type {
 	DeletedAttachmentListResult,
 	DeletedAttachmentListResponse,
 	Attachment,
+	AttachmentRenameRequest,
 	AttachmentListResponse,
 	ConnectedApp,
 	AppGrant,
@@ -3899,6 +3900,20 @@ export const api = {
 				`/workspaces/${workspaceSlug}/attachments/${attachmentId}`,
 				{ method: 'DELETE' }
 			);
+		},
+
+		/**
+		 * Give an attachment a new name. 200 with the row: its `filename` is the
+		 * name the server stored, which can differ from the one sent. 400
+		 * `invalid_filename` carries a message to show the person; the file ending
+		 * cannot change. See docs/api.md.
+		 */
+		rename(workspaceSlug: string, attachmentId: string, filename: string): Promise<Attachment> {
+			const body: AttachmentRenameRequest = { filename };
+			return request<Attachment>(`/workspaces/${workspaceSlug}/attachments/${attachmentId}`, {
+				method: 'PATCH',
+				body: JSON.stringify(body)
+			});
 		},
 
 		/**

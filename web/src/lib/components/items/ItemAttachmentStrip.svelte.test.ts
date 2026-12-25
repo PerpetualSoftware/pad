@@ -3109,4 +3109,73 @@ describe('ItemAttachmentStrip', () => {
 		}
 	});
 
+	describe('a rename announced elsewhere', () => {
+		const rename = (id: string, filename: string) =>
+			events.announceAttachmentRenamed({ workspaceSlug: 'ws', attachmentId: id, filename });
+		const names = () => tiles().map((t) => t.querySelector('.att-name')?.textContent);
+		const pdf = (id: string, filename: string) => att({ id, filename, mime_type: 'application/pdf' });
+
+		it('relabels the tile and leaves the others alone', async () => {
+			listMock.mockResolvedValue(response([pdf('a', 'old.pdf'), pdf('b', 'other.pdf')]));
+			mountStrip('item-a');
+			await settle();
+			rename('a', 'new.pdf');
+			flushSync();
+			expect(names()).toEqual(['new.pdf', 'other.pdf']);
+			expect(tiles()[0].getAttribute('aria-label')).toContain('new.pdf');
+		});
+
+		it('survives a list request that was already in flight', async () => {
+			listMock.mockResolvedValueOnce(response([pdf('a', 'old.pdf')]));
+			mountStrip('item-a');
+			await settle();
+			// The restore of an archived item refetches without blanking the tiles.
+			const stale = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(stale.promise);
+			props.parentArchived = true;
+			flushSync();
+			props.parentArchived = false;
+			flushSync();
+			expect(listMock).toHaveBeenCalledTimes(2);
+			rename('a', 'new.pdf');
+			stale.resolve(response([pdf('a', 'old.pdf')]));
+			await settle();
+			expect(names()).toEqual(['new.pdf']);
+		});
+
+		it('survives the first list request, and a later one is believed again', async () => {
+			const first = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(first.promise);
+			mountStrip('item-a');
+			rename('a', 'new.pdf');
+			first.resolve(response([pdf('a', 'old.pdf')]));
+			await settle();
+			expect(names()).toEqual(['new.pdf']);
+
+			listMock.mockResolvedValueOnce(response([pdf('a', 'renamed-by-someone-else.pdf')]));
+			props.parentArchived = true;
+			flushSync();
+			props.parentArchived = false;
+			flushSync();
+			await settle();
+			expect(names()).toEqual(['renamed-by-someone-else.pdf']);
+			rename('b', 'unrelated.pdf');
+			flushSync();
+			expect(names()).toEqual(['renamed-by-someone-else.pdf']);
+		});
+
+		it('renames an upload the list has not returned yet', async () => {
+			const first = deferred<AttachmentListResponse>();
+			listMock.mockReturnValueOnce(first.promise);
+			mountStrip('item-a');
+			broadcastUpload('item-a', {
+				id: 'up', filename: 'old.pdf', mime_type: 'application/pdf', size_bytes: 1, width: null, height: null
+			});
+			rename('up', 'new.pdf');
+			first.resolve(response([]));
+			await settle();
+			expect(names()).toEqual(['new.pdf']);
+		});
+	});
+
 });

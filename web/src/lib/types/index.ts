@@ -3100,6 +3100,11 @@ export interface Attachment {
 	deleted_at?: string | null;
 }
 
+/** Body of PATCH /api/v1/workspaces/{slug}/attachments/{id}; answers the `Attachment`. */
+export interface AttachmentRenameRequest {
+	filename: string;
+}
+
 /** Server response from POST /api/v1/workspaces/{slug}/attachments. */
 export interface AttachmentUploadResult {
 	id: string;
