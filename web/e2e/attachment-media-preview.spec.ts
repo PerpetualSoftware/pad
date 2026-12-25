@@ -139,6 +139,15 @@ test.describe('attachment viewer — audio and video (TASK-5336)', () => {
 		expect(await violations(page)).toEqual([]);
 	});
 
+	test('the audio player follows the theme', async ({ page, fixture, request }) => {
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await open(page, fixture, request, 'tone.wav', WAV, buildWav());
+		const audio = page.locator(PLAYER);
+		await expect(audio).toHaveCSS('color-scheme', 'dark');
+		await page.emulateMedia({ colorScheme: 'light' });
+		await expect(audio).toHaveCSS('color-scheme', 'light');
+	});
+
 	test('a WebM plays at its own shape, keeps its keys and clicks, and stops on close', async ({ page, fixture, request }) => {
 		await open(page, fixture, request, 'clip.webm', WEBM, CLIP);
 		const video = page.locator(PLAYER);
