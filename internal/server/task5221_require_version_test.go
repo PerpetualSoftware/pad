@@ -173,12 +173,13 @@ func TestTASK5221_AgentUnguardedContentWriteRefused(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]writeCaller{
 		"agent CLI":          callerAgentCLI,
-		"agent API token":    {headers: map[string]string{"X-Pad-Agent": "helper"}},
 		"unnamed remote MCP": callerUnnamedRemote,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f, pat, _ := newBug3558AuthedFixture(t)
+			// The token alone is the api door, which is not refused: the CLI
+			// header and the MCP context have to win over it.
 			headers := map[string]string{"Authorization": "Bearer " + pat}
 			for k, v := range tc.headers {
 				headers[k] = v
@@ -332,6 +333,30 @@ func TestTASK5221_BuiltinUpdatePasses(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("built-in update: %d %s", rr.Code, rr.Body.String())
 	}
+}
+
+// An agent at the plain API is warned, not refused: a CLI older than 0.18.0
+// arrives there too. A version it does send is still checked.
+func TestTASK5221_AgentAtTheAPIDoorKeepsTheWarning(t *testing.T) {
+	t.Parallel()
+	f, pat, _ := newBug3558AuthedFixture(t)
+	c := writeCaller{headers: map[string]string{"Authorization": "Bearer " + pat, "X-Pad-Agent": "helper"}}
+	read := f.current(t).Seq
+
+	wantFlagged(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": "agent body"}), true)
+	if got := f.current(t).Content; got != "agent body" {
+		t.Fatalf("content = %q", got)
+	}
+
+	before := f.footprint(t)
+	rr := f.send(t, c, "PATCH", f.path, map[string]any{"content": "stale", "expected_seq": read})
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("stale seq: want 409, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if after := f.footprint(t); after != before {
+		t.Fatalf("a stale write changed the item:\n before %s\n after  %s", before, after)
+	}
+	wantFlagged(t, f.send(t, c, "PATCH", f.path, map[string]any{"content": "current", "expected_seq": f.current(t).Seq}), false)
 }
 
 // A caller that is not an agent keeps the 200 and the warning.
