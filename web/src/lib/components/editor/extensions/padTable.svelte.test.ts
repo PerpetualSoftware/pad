@@ -181,6 +181,16 @@ describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 			});
 		}
 
+		it(`${which}: keeps a table whose header row holds a labeled link to an unknown item`, () => {
+			const save = (body: string) => flushPipeline(roundTrip(which, toEditorMarkdown(body, items, 'ws', 'me')), items).trimEnd();
+			const body = `Intro\n\n${table('| [[TASK-99|Label]] | [[other::TASK-9|x]] |', '| 1 | [[TASK-98|Other]] |')}`;
+			expect(save(body)).toBe(body);
+			expect(save(body.replace('99|', '99\\|'))).toBe(body);
+			editors[which].commands.setContent(toEditorMarkdown(body, [], 'ws', 'me'));
+			expect(editors[which].state.doc.textContent).toBe('Intro[[TASK-99|Label]][[other::TASK-9|x]]1[[TASK-98|Other]]');
+			expect(editors[which].state.doc.child(1).type.name).toBe('table');
+		});
+
 		it(`${which}: a list in a cell is stored as HTML, its text and image included`, () => {
 			const cell = `<ul><li><p>one</p></li><li><p><img src="pad-attachment:${UUID}" alt="shot"></p></li></ul>`;
 			const html = `<table><tr><th><p>h1</p></th><th><p>h2</p></th></tr><tr><td>${cell}</td><td><p>t</p></td></tr></table>`;

@@ -78,7 +78,16 @@ function splitRow(line: string): string[] {
 function keepCells(table: BlockRule): BlockRule {
 	return (state, startLine, endLine, silent) => {
 		const from = state.tokens.length;
-		if (!table(state, startLine, endLine, silent)) return false;
+		// The rule compares the header's cells with the delimiter row's, so a label's pipe
+		// is hidden from it there. Every cell is read again below, from the real text.
+		const src = state.src;
+		const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
+		const header = src.slice(start, end);
+		const hidden = header.replace(LABELED_REF, '$1\uE000');
+		if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		const found = table(state, startLine, endLine, silent);
+		state.src = src;
+		if (!found) return false;
 		const tokens = state.tokens.slice(from);
 		const columns = tokens.filter((token) => token.type === 'th_open').length;
 		let row: string[] = [];
