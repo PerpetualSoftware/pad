@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { anchorInView, captureListAnchor, applyListAnchor, holdListAnchor, watchRowAnchor, captureRowPlace, rowTopFinder } from './listScrollHandoff';
+import { anchorInView, captureListAnchor, applyListAnchor, holdListAnchor, watchRowAnchor, captureRowPlace, rowFinder } from './listScrollHandoff';
 
 // jsdom has no layout, so a fake list lays its rows out from `scrollTop`:
 // the scroller's band is [bandTop, bandTop + height) in the viewport and row i
@@ -212,11 +212,35 @@ describe('captureRowPlace', () => {
 	});
 });
 
-describe('rowTopFinder', () => {
+// A row that is not drawn has a placeholder box, and its card, as tall as ever,
+// sticks out of it.
+describe('a card taller than the box of its row', () => {
+	function listWithPlaceholder() {
+		const list = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
+		list.scroller.scrollTop = 680; // row 6 ends 20 px below the top edge
+		const card = list.scroller.children[6] as HTMLElement;
+		const { top } = card.getBoundingClientRect();
+		const box = document.createElement('div');
+		box.className = 'list-row';
+		box.getBoundingClientRect = () => ({ top, bottom: top + 60, height: 60 }) as DOMRect;
+		card.replaceWith(box);
+		box.append(card);
+		return list.scroller;
+	}
+
+	it('does not show when its box ends above the top edge', () => {
+		const scroller = listWithPlaceholder();
+		expect(captureRowPlace(scroller, null)).toEqual({ key: 'K-7', top: 20 });
+		expect(captureListAnchor(scroller, null)).toEqual({ key: 'K-7', clientTop: 70 });
+		expect(captureListAnchor(scroller, 'K-6')).toEqual({ key: 'K-7', clientTop: 70 });
+	});
+});
+
+describe('rowFinder', () => {
 	it('gives the top of the row now, and looks the row up once', () => {
 		const { scroller } = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 });
 		const search = vi.spyOn(scroller, 'querySelectorAll');
-		const top = rowTopFinder(() => scroller);
+		const { top } = rowFinder(() => scroller);
 		expect(top('K-9')).toBe(900);
 		scroller.scrollTop = 1000;
 		expect(top('K-9')).toBe(-100);
@@ -227,7 +251,7 @@ describe('rowTopFinder', () => {
 		const first = makeList({ rows: 50, rowHeight: 100, bandTop: 50, height: 700 }).scroller;
 		const second = makeList({ rows: 50, rowHeight: 80, bandTop: 50, height: 700 }).scroller;
 		let scroller: HTMLElement | null = first;
-		const top = rowTopFinder(() => scroller);
+		const { top } = rowFinder(() => scroller);
 		expect(top('K-9')).toBe(900);
 		const nine = first.children[9] as HTMLElement;
 		nine.dataset.itemKey = 'other';
@@ -244,10 +268,36 @@ describe('rowTopFinder', () => {
 	it('is null for a row with no layout, and finds any key by its exact text', () => {
 		const odd = 'a"]\\ b';
 		const { scroller, state } = makeList({ rows: 3, rowHeight: 100, bandTop: 50, height: 700, keyOf: (i) => (i === 2 ? odd : `K-${i}`) });
-		const top = rowTopFinder(() => scroller);
+		const { top } = rowFinder(() => scroller);
 		expect(top(odd)).toBe(200);
 		expect(top('slug-1'), 'a slug is not a key').toBeNull();
 		state.rowHeight = 0;
 		expect(top(odd)).toBeNull();
+	});
+
+	it('has every row down to the one it finds drawn, until it is done', () => {
+		const { scroller } = makeList({ rows: 6, rowHeight: 100, bandTop: 50, height: 700 });
+		const drawn = () => ([...scroller.children] as HTMLElement[]).map((el) => el.style.getPropertyValue('content-visibility'));
+		const finder = rowFinder(() => scroller);
+		finder.top('none');
+		expect(drawn(), 'no such row: nothing to draw').toEqual(Array(6).fill(''));
+		finder.top('K-2');
+		expect(drawn()).toEqual(['visible', 'visible', 'visible', '', '', '']);
+		finder.done();
+		expect(drawn()).toEqual(Array(6).fill(''));
+		finder.top('K-1');
+		expect(drawn(), 'a later restore draws again').toEqual(['visible', 'visible', '', '', '', '']);
+	});
+
+	it('draws the box around a card in list view, which has the placeholder height', () => {
+		const { scroller } = makeList({ rows: 1, rowHeight: 100, bandTop: 50, height: 700 });
+		const card = scroller.children[0] as HTMLElement;
+		const box = document.createElement('div');
+		box.className = 'list-row';
+		card.replaceWith(box);
+		box.append(card);
+		rowFinder(() => scroller).top('K-0');
+		expect(box.style.getPropertyValue('content-visibility')).toBe('visible');
+		expect(card.style.getPropertyValue('content-visibility')).toBe('');
 	});
 });

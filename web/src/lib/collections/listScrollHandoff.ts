@@ -61,14 +61,21 @@ function findRow(scroller: HTMLElement, keyOrSlug: string): HTMLElement | null {
 	return null;
 }
 
+/**
+ * The box a row takes up in the list. In list view it is around the card, and it
+ * has the placeholder height while the row is not drawn. The card inside it then
+ * still measures its full height, so whether a row shows is asked of the box.
+ */
+const boxOf = (row: HTMLElement): HTMLElement => row.closest<HTMLElement>('.list-row') ?? row;
+
 /** The anchor for one row, or null when none of it is inside the scroller's visible band. */
 export function captureRowAnchor(scroller: HTMLElement, keyOrSlug: string): ListAnchor | null {
 	const band = scroller.getBoundingClientRect();
 	const row = findRow(scroller, keyOrSlug);
 	if (!row) return null;
-	const r = row.getBoundingClientRect();
+	const r = boxOf(row).getBoundingClientRect();
 	if (!(r.height > 0 && r.bottom > band.top && r.top < band.bottom)) return null;
-	return { key: row.dataset.itemKey!, clientTop: r.top };
+	return { key: row.dataset.itemKey!, clientTop: row.getBoundingClientRect().top };
 }
 
 /**
@@ -86,9 +93,9 @@ export function captureListAnchor(
 	const own = preferred ? captureRowAnchor(scroller, preferred) : null;
 	if (own) return own;
 	for (const row of rows(scroller)) {
-		const r = row.getBoundingClientRect();
+		const r = boxOf(row).getBoundingClientRect();
 		if (r.height > 0 && r.bottom > band.top + 1) {
-			return { key: row.dataset.itemKey!, clientTop: r.top };
+			return { key: row.dataset.itemKey!, clientTop: row.getBoundingClientRect().top };
 		}
 	}
 	return null;
@@ -104,31 +111,61 @@ export function captureRowPlace(scroller: HTMLElement | null, openItem: string |
 	if (!scroller || !band || band.height <= 0) return undefined;
 	let own: RowPlace | undefined;
 	for (const row of rows(scroller)) {
-		const r = row.getBoundingClientRect();
+		const r = boxOf(row).getBoundingClientRect();
 		if (!(r.height > 0 && r.bottom > band.top + 1)) continue;
 		if (own && r.top >= band.bottom) break;
-		const place = { key: row.dataset.itemKey!, top: r.top - band.top };
+		const place = { key: row.dataset.itemKey!, top: row.getBoundingClientRect().top - band.top };
 		if (openItem === null || (row.dataset.itemKey !== openItem && row.dataset.itemSlug !== openItem)) return place;
 		own ??= place;
 	}
 	return own;
 }
 
+export interface RowFinder {
+	/**
+	 * How far the row with a key is from the scroller's top edge, or null when it
+	 * is not laid out there. For a call on every frame: the row is looked up once
+	 * and kept until its element leaves the scroller or gets another key.
+	 */
+	top: (key: string) => number | null;
+	/** Leaves it to the browser again which rows to draw. */
+	done: () => void;
+}
+
 /**
- * How far the row with a key is from the scroller's top edge, or null when it is
- * not laid out there. For a call on every frame: the row is looked up once and
- * kept until its element leaves the scroller or gets another key.
+ * Finds a row to restore a list to, and has the browser draw every row down to
+ * it until `done`. A row that has not been drawn has a placeholder height, so
+ * the rows above could still grow once the place is reached. And a row cut off
+ * by the top edge can, at that height, end above it: WebKit then never draws it,
+ * and the rows below stay too high (BUG-5333). The browser keeps the real
+ * heights afterwards.
  */
-export function rowTopFinder(getScroller: () => HTMLElement | null): (key: string) => number | null {
+export function rowFinder(getScroller: () => HTMLElement | null): RowFinder {
 	let row: HTMLElement | undefined;
-	return (key) => {
-		const scroller = getScroller();
-		if (!scroller) return null;
-		if (!row || row.dataset.itemKey !== key || !row.isConnected || !scroller.contains(row)) {
-			row = rows(scroller).find((el) => el.dataset.itemKey === key);
+	const drawn = new Set<HTMLElement>();
+	const find = (scroller: HTMLElement, key: string) => {
+		const all = rows(scroller);
+		const at = all.findIndex((el) => el.dataset.itemKey === key);
+		for (const el of all.slice(0, at + 1)) {
+			const box = boxOf(el);
+			box.style.setProperty('content-visibility', 'visible');
+			drawn.add(box);
 		}
-		const box = row?.getBoundingClientRect();
-		return box && box.height > 0 ? box.top - scroller.getBoundingClientRect().top : null;
+		return all[at];
+	};
+	return {
+		top: (key) => {
+			const scroller = getScroller();
+			if (!scroller) return null;
+			if (!row || row.dataset.itemKey !== key || !row.isConnected || !scroller.contains(row)) row = find(scroller, key);
+			const box = row?.getBoundingClientRect();
+			return box && box.height > 0 ? box.top - scroller.getBoundingClientRect().top : null;
+		},
+		done: () => {
+			for (const box of drawn) box.style.removeProperty('content-visibility');
+			drawn.clear();
+			row = undefined;
+		},
 	};
 }
 
