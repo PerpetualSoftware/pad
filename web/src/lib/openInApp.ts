@@ -1,14 +1,11 @@
+import { isIos } from './utils/isIos';
+
 export const APP_SCHEME = 'com.perpetualsoftware.pad';
 export const ANDROID_PACKAGE = 'com.perpetualsoftware.pad';
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6785342186';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.perpetualsoftware.pad';
 
 export type Platform = 'android' | 'ios-safari' | 'ios-other' | 'other';
-
-/** iPhone, iPad or iPod. An iPad asking for desktop sites calls itself a Mac, but has touch. */
-export function isIos(ua: string, maxTouchPoints: number): boolean {
-	return /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && maxTouchPoints > 1);
-}
 
 export function detectPlatform(ua: string, maxTouchPoints: number): Platform {
 	if (ua.includes('Android')) return 'android';

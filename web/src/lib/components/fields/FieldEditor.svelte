@@ -39,7 +39,7 @@ handlers — onchange is never called.
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { clickOutside } from '#lib/utils/clickOutside.ts';
 	import { escapeLayer } from '#lib/a11y/escapeLayer.ts';
-	import { isIos } from '#lib/openInApp.ts';
+	import { isIos } from '#lib/utils/isIos.ts';
 	import { localDateValue } from '#lib/components/needs/deferTimes.ts';
 	import { canonicalValueColor, formatFieldLabel as formatLabel } from '#lib/utils/fieldColors.ts';
 
