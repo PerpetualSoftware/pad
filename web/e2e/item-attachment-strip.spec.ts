@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures';
 import { browserLogin, seedDoc } from './lib/collab-helpers';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import type { SuiteFixture } from './fixtures';
 import {
 	REAL_ZIP,
@@ -8,6 +8,8 @@ import {
 	VIEWER_FALLBACK,
 	VIEWER_FALLBACK_NAME,
 	VIEWER_FALLBACK_NOTE,
+	viewerClose,
+	viewerDelete,
 	viewerDialog,
 	viewerDownloadAnchor
 } from './lib/attachment-viewer';
@@ -115,6 +117,29 @@ async function uploadFallbackFileTo(
 	if (!resp.ok()) throw new Error(`upload failed (${resp.status()}): ${await resp.text()}`);
 	return ((await resp.json()) as { id: string }).id;
 }
+
+/** One strip tile and its delete button, addressed by filename. */
+function tileFor(page: Page, filename: string): { tile: Locator; del: Locator } {
+	return {
+		tile: page.locator(`${TILE}[aria-label*="${filename}"]`),
+		del: page.locator(`${DELETE_BTN}[aria-label*="${filename}"]`)
+	};
+}
+
+/**
+ * Whether the delete button is shown and clickable. Its opacity transition is
+ * finished first, so a reveal that has only just started cannot read as hidden.
+ */
+function revealState(del: Locator): Promise<{ opacity: string; pointerEvents: string }> {
+	return del.evaluate((el) => {
+		for (const animation of el.getAnimations()) animation.finish();
+		const { opacity, pointerEvents } = getComputedStyle(el);
+		return { opacity, pointerEvents };
+	});
+}
+
+const HIDDEN = { opacity: '0', pointerEvents: 'none' };
+const SHOWN = { opacity: '1', pointerEvents: 'auto' };
 
 /**
  * Drop a file onto the live editor, the way a user does. The upload plugin
@@ -449,5 +474,87 @@ test.describe('item attachment strip', () => {
 		// The Download anchor carries the filename — even though a dropped chip's
 		// metadata may be partial, the download attribute is never dropped (DR-16).
 		await expect(viewerDownloadAnchor(page)).toHaveAttribute('download', 'handbook.zip');
+	});
+
+	test('without hover, a pointer over a tile leaves its delete button hidden (BUG-5339)', async ({
+		page,
+		fixture,
+		request
+	}, testInfo) => {
+		test.skip(testInfo.project.name !== 'mobile-chromium', 'needs a device without hover');
+		await browserLogin(page);
+		const doc = await seedDoc(fixture, request, 'Strip touch reveal');
+		await uploadTo(fixture, request, doc.id, 'touch.png');
+		await uploadFallbackFileTo(fixture, request, doc.id, 'touch.zip');
+
+		await page.goto(itemUrl(fixture, doc.slug));
+		await expect(page.locator(TILE)).toHaveCount(2);
+		expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+
+		// iOS sends no click for a first tap that reveals something on hover, so
+		// hovering must change nothing here.
+		for (const filename of ['touch.png', 'touch.zip']) {
+			const { tile, del } = tileFor(page, filename);
+			await tile.hover();
+			expect(await tile.evaluate((el) => el.matches(':hover')), `${filename} is hovered`).toBe(true);
+			expect.soft(await revealState(del), filename).toEqual(HIDDEN);
+		}
+	});
+
+	test('one tap on an image or file tile opens the viewer, which offers Delete (BUG-5339)', async ({
+		page,
+		fixture,
+		request
+	}, testInfo) => {
+		test.skip(testInfo.project.name !== 'mobile-chromium', 'needs a touch device');
+		await browserLogin(page);
+		const doc = await seedDoc(fixture, request, 'Strip one tap');
+		await uploadTo(fixture, request, doc.id, 'tap.png');
+		await uploadFallbackFileTo(fixture, request, doc.id, 'tap.zip');
+
+		await page.goto(itemUrl(fixture, doc.slug));
+		await expect(page.locator(TILE)).toHaveCount(2);
+
+		for (const filename of ['tap.png', 'tap.zip']) {
+			await tileFor(page, filename).tile.tap();
+			await expect(viewerDialog(page, filename)).toHaveCount(1);
+			await expect(viewerDelete(page)).toBeVisible();
+			await viewerClose(page).tap();
+			await expect(page.locator(VIEWER)).toHaveCount(0);
+		}
+	});
+
+	test('mouse hover and keyboard focus each show a tile delete button (BUG-5339)', async ({
+		page,
+		fixture,
+		request
+	}, testInfo) => {
+		test.skip(testInfo.project.name !== 'desktop-chromium', 'needs a device with hover');
+		await page.setViewportSize(DESKTOP);
+		await browserLogin(page);
+		const doc = await seedDoc(fixture, request, 'Strip desktop reveal');
+		await uploadTo(fixture, request, doc.id, 'reveal.png');
+		await uploadFallbackFileTo(fixture, request, doc.id, 'reveal.zip');
+
+		await page.goto(itemUrl(fixture, doc.slug));
+		await expect(page.locator(TILE)).toHaveCount(2);
+
+		for (const filename of ['reveal.png', 'reveal.zip']) {
+			const { tile, del } = tileFor(page, filename);
+			await page.mouse.move(0, 0);
+			await expect.poll(() => revealState(del), filename).toEqual(HIDDEN);
+
+			await tile.hover();
+			await expect.poll(() => revealState(del), filename).toEqual(SHOWN);
+
+			await page.mouse.move(0, 0);
+			await expect.poll(() => revealState(del), filename).toEqual(HIDDEN);
+
+			await tile.focus();
+			await page.keyboard.press('Tab');
+			await expect(del).toBeFocused();
+			await expect.poll(() => revealState(del), filename).toEqual(SHOWN);
+			await del.blur();
+		}
 	});
 });
