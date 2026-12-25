@@ -49,14 +49,18 @@ function findScroller(editorDom: HTMLElement): HTMLElement | null {
 }
 
 /**
- * The y range of `el`'s scroller that nothing covers: below the sticky headers it
- * scrolls under, above the keyboard.
+ * The y range of `el`'s scroller that nothing covers: below the phone header and the
+ * sticky headers it scrolls under, above the keyboard.
  */
 export function readableBand(el: HTMLElement): { top: number; bottom: number } {
 	const scroller = findScroller(el);
 	const page = !scroller || scroller === document.scrollingElement;
 	const box = page ? null : scroller.getBoundingClientRect();
-	const top = Math.max(0, visibleArea()?.top ?? 0, box?.top ?? 0);
+	const areaTop = visibleArea()?.top ?? 0;
+	const top = Math.max(0, areaTop, box?.top ?? 0);
+	// From the visible area, not the bar's rect: the bar may not have followed the scroll yet.
+	const bar = document.querySelector<HTMLElement>('.context-bar');
+	const barBottom = bar ? areaTop + bar.offsetHeight : 0;
 	let covered = 0;
 	for (let node: Element | null = el; node && node !== scroller; node = node.parentElement) {
 		for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
@@ -66,7 +70,7 @@ export function readableBand(el: HTMLElement): { top: number; bottom: number } {
 			if (!Number.isNaN(inset)) covered = Math.max(covered, inset + prev.getBoundingClientRect().height);
 		}
 	}
-	return { top: top + covered, bottom: Math.min(visibleBottom(), box?.bottom ?? Infinity) };
+	return { top: Math.max(top + covered, barBottom), bottom: Math.min(visibleBottom(), box?.bottom ?? Infinity) };
 }
 
 export function createCaretReveal(): CaretReveal {
