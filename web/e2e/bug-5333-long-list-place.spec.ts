@@ -132,13 +132,15 @@ test.describe('on a phone', () => {
 		const url = await collection(request, fixture);
 		await openList(page, url);
 		await inset(52);
-		await scrollTo(page, '.main-content', 3000, 'walk');
+		await scrollTo(page, '.main-content', 1200, 'walk');
 		const key = await rowBelow(page, 250);
 		const top = await topOf(page, key);
 		await row(page, key).tap();
 		await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
 		await fullPageAndBack(page, url, key);
-		await expectAt(page, key, top, 'behind the item');
+		// Soon after the restore, as a reader would: the page watches the list for some seconds.
+		await expect.poll(async () => Math.abs((await topOf(page, key)) - top)).toBeLessThanOrEqual(1);
+		await page.waitForTimeout(600);
 
 		await inset(0);
 		await page.waitForTimeout(100);

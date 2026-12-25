@@ -505,6 +505,18 @@ describe('an offset with its row (BUG-5333)', () => {
 		expect(rafQueue).toHaveLength(0);
 	});
 
+	it('goes on past its time limit on a device that draws few frames', () => {
+		const s = list(900);
+		s.restore(1800, 0, row(), 3);
+		const later = performance.now() + 2_100;
+		vi.spyOn(performance, 'now').mockReturnValue(later);
+		s.place.at = 943;
+		s.run(3);
+		s.place.at = 990;
+		s.run(3);
+		expect(s.el.scrollTop).toBe(790);
+	});
+
 	it('a later restore with the same offset replaces the row', () => {
 		const s = list(900);
 		s.restore(1800, 0, row());

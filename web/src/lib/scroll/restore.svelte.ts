@@ -424,7 +424,9 @@ export function createScrollRestoration(
 		//   - pending was cancelled or the route drifted,
 		//   - user scrolled to a position we didn't set (they're
 		//     driving — stop fighting them),
-		//   - 2s overall budget exhausted.
+		//   - 2s overall budget exhausted, and enough frames seen: on a slow
+		//     device 2s can be a handful of frames, too few for rows that get
+		//     their height as they are drawn (BUG-5333).
 		//
 		// With a `start` or a `row`, the loop then keeps watching for a while: when
 		// the content's start moves, it goes round again for the new goal. A browser
@@ -434,6 +436,8 @@ export function createScrollRestoration(
 		let startTime = performance.now();
 		const budgetMs = 2000;
 		const STABLE_FRAMES = 15; // ~250ms at 60fps
+		const MIN_FRAMES = 2 * STABLE_FRAMES;
+		let frames = 0;
 		const WATCH_MS = 10_000;
 		let watched: { target: HTMLElement | Window; goal: number; until: number } | null = null;
 		let lastApplied = -1;
@@ -531,6 +535,7 @@ export function createScrollRestoration(
 				watched = null;
 				startTime = performance.now();
 				stableFrames = 0;
+				frames = 0;
 			}
 
 			const scrollable: HTMLElement | Element =
@@ -545,6 +550,7 @@ export function createScrollRestoration(
 				stableFrames++;
 			}
 
+			frames++;
 			writeScrollY(target, to);
 			const after = readScrollY(target);
 			lastApplied = after;
@@ -558,7 +564,7 @@ export function createScrollRestoration(
 				reached ??= { y: to, start: startNow() };
 				reachedPending = mine;
 				watched = { target, goal: to, until: performance.now() + WATCH_MS };
-			} else if (performance.now() - startTime > budgetMs) {
+			} else if (frames >= MIN_FRAMES && performance.now() - startTime > budgetMs) {
 				cleanupListeners();
 				return;
 			}
