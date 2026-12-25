@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount, type Snippet } from 'svelte';
 import type { BodyInsertPort } from '#lib/attachments/bodyInsert.ts';
 import type { AttachmentListItem, AttachmentListResponse } from '#lib/types/index.ts';
 import type { UploadedAttachment } from '#lib/attachments/events.ts';
@@ -179,6 +179,10 @@ const props = $state<{
 	mutationsEnabled?: boolean;
 	getItemContent?: () => string | null;
 	getLiveContent?: () => string | null;
+	dropHint?: Snippet;
+	ondragover?: (event: DragEvent) => void;
+	ondragleave?: (event: DragEvent) => void;
+	ondrop?: (event: DragEvent) => void;
 }>({
 	wsSlug: 'ws',
 	username: 'dave',
@@ -225,6 +229,7 @@ describe('ItemAttachmentStrip', () => {
 		props.mutationsEnabled = false;
 		props.getItemContent = undefined;
 		props.getLiveContent = undefined;
+		props.dropHint = props.ondragover = props.ondragleave = props.ondrop = undefined;
 		target = document.body.appendChild(document.createElement('div'));
 		hostTarget = document.body.appendChild(document.createElement('div'));
 	});
@@ -311,6 +316,28 @@ describe('ItemAttachmentStrip', () => {
 				workspaceSlug: props.wsSlug, itemId: props.itemId, hostToken: props.hostToken
 			});
 		}
+	});
+
+	it('hands drags over the strip to its owner and draws the hint it is given', async () => {
+		listMock.mockResolvedValue(response([att({ id: 'pic' })]));
+		const seen: string[] = [];
+		for (const type of ['dragover', 'dragleave', 'drop'] as const) props[`on${type}`] = (e) => seen.push(e.type);
+		mountStrip('item-a');
+		await settle();
+		expect(target.querySelector('.hint')).toBeNull();
+		props.dropHint = createRawSnippet(() => ({ render: () => '<span class="hint">Drop</span>' }));
+		flushSync();
+		expect(target.querySelector('.attachment-strip > .hint')).not.toBeNull();
+		for (const type of ['dragover', 'dragleave', 'drop']) tiles()[0].dispatchEvent(new Event(type, { bubbles: true }));
+		expect(seen).toEqual(['dragover', 'dragleave', 'drop']);
+	});
+
+	it('renders nothing for an item with no attachments, drop handlers or not', async () => {
+		listMock.mockResolvedValue(response([]));
+		props.ondrop = vi.fn();
+		mountStrip('item-a');
+		await settle();
+		expect(target.childElementCount).toBe(0);
 	});
 
 	it('cancels a referenced drag and explains why', async () => {

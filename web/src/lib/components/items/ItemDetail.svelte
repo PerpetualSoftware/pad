@@ -122,6 +122,7 @@
 	import PushToAgentDialog from '#lib/components/items/PushToAgentDialog.svelte';
 	import {
 		insertAttachmentIntoEditor,
+		PAD_ATTACHMENT_DRAG_MIME,
 		resolveBodyInsert,
 		type BodyInsertPort,
 		type BodyInsertSubject,
@@ -1344,7 +1345,13 @@
 		mutationsEnabled && !isArchived && wsSlug && itemMatchesRef ? item?.id : null
 	);
 	let attachmentInput = $state<HTMLInputElement>();
-	let dropZone = $state<'header' | 'fields' | null>(null);
+	let dropZone = $state<'header' | 'fields' | 'strip' | null>(null);
+
+	/** A dragged tile is the body's to take, even if the browser adds Files for its image. */
+	function carriesFiles(event: DragEvent) {
+		const types = event.dataTransfer?.types;
+		return !!types?.includes('Files') && !types.includes(PAD_ATTACHMENT_DRAG_MIME);
+	}
 
 	function attachFiles(files: FileList | null) {
 		if (attachmentItemId && files?.length) {
@@ -1352,8 +1359,8 @@
 		}
 	}
 
-	function handleAttachmentDrag(event: DragEvent, zone: 'header' | 'fields') {
-		if (!attachmentItemId || !event.dataTransfer?.types.includes('Files')) return;
+	function handleAttachmentDrag(event: DragEvent, zone: 'header' | 'fields' | 'strip') {
+		if (!attachmentItemId || !event.dataTransfer || !carriesFiles(event)) return;
 		event.preventDefault();
 		event.dataTransfer.dropEffect = 'copy';
 		dropZone = zone;
@@ -1366,7 +1373,7 @@
 
 	function handleAttachmentDrop(event: DragEvent) {
 		dropZone = null;
-		if (!attachmentItemId || !event.dataTransfer?.types.includes('Files')) return;
+		if (!attachmentItemId || !event.dataTransfer || !carriesFiles(event)) return;
 		event.preventDefault();
 		attachFiles(event.dataTransfer.files);
 	}
@@ -8040,8 +8047,15 @@
 			     delete control (PLAN-2382 DR-6). itemContent feeds the
 			     "still used in this item's content" confirm only — the strip's
 			     contents are keyed on item_id, never on body refs (DR-1). -->
+			{#snippet stripDropHint()}
+				<span class="attachment-drop-hint">Drop to attach</span>
+			{/snippet}
 			{#if visibility.seenVisible}
 			<ItemAttachmentStrip
+				dropHint={attachmentItemId && dropZone === 'strip' ? stripDropHint : undefined}
+				ondragover={(event) => handleAttachmentDrag(event, 'strip')}
+				ondragleave={handleAttachmentLeave}
+				ondrop={handleAttachmentDrop}
 				bind:this={attachmentStrip}
 				{canInsertIntoBody}
 				{bodyInsert}
