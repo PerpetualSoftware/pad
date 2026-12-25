@@ -2267,6 +2267,13 @@
 		handoffFocus(el);
 	});
 
+	// Present with a player only: the stop after its last button. Never a stop of its
+	// own, so the trap does not count it.
+	let tabEnd = $state<HTMLElement | null>(null);
+	function tabStops(el: HTMLElement): HTMLElement[] {
+		return paneFocusables(el).filter((stop) => stop !== tabEnd);
+	}
+
 	function onKeydown(e: KeyboardEvent) {
 		// A control that already handled this key owns it.
 		if (e.defaultPrevented) return;
@@ -2292,13 +2299,14 @@
 		const player = active instanceof HTMLMediaElement && el.contains(active) ? active : null;
 
 		if (e.key === 'Tab') {
-			// Wrapping from the player here would skip its buttons. Everything behind
-			// the viewer is inert, so the browser's own Tab cannot land there.
+			// Wrapping from the player here would skip its buttons. The browser steps
+			// through them, and past the last one `tabEnd` brings focus back round.
+			// Shift+Tab needs no case: the trap takes it only at the first stop, never the player.
 			if (player && !e.shiftKey) return;
 			// Reuses the pane's tested trap math (paneFocus.ts) — one trap
 			// implementation for the whole app, not a second one here.
 			const target = nextTrapTarget(
-				paneFocusables(el),
+				tabStops(el),
 				document.activeElement,
 				e.shiftKey,
 				el
@@ -3062,6 +3070,15 @@
 			{/if}
 		</div>
 	{/if}
+	{#if img && (shownRenderer === 'video' || shownRenderer === 'audio') && !soleMissing}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex (hands focus on at once) -->
+		<span
+			class="lightbox-tab-end"
+			tabindex="0"
+			bind:this={tabEnd}
+			onfocus={() => rootEl && tabStops(rootEl)[0]?.focus({ preventScroll: true })}
+		></span>
+	{/if}
 </div>
 
 <style>
@@ -3296,6 +3313,14 @@
 		touch-action: pan-x pan-y;
 		/* No background: the status lines carry their own plate, and the preview
 		   component paints its own. */
+	}
+
+	.lightbox-tab-end {
+		position: absolute;
+		inset-block-end: 0;
+		width: 1px;
+		height: 1px;
+		pointer-events: none;
 	}
 
 	/* THE MEDIA ARMS (TASK-5336): centering only, like the layers above. */

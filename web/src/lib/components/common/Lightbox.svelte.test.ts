@@ -6379,6 +6379,9 @@ describe('Lightbox — the media arms (TASK-5336)', () => {
 		expect(document.activeElement).toBe(player());
 		// The player's own buttons are behind this one element: taking Tab here would skip them.
 		expect(press('Tab')).toBe(false);
+		// Past the last of them the browser reaches the end stop, which goes back round.
+		root().querySelector<HTMLElement>('.lightbox-tab-end')!.focus();
+		expect(document.activeElement).toBe(closeButton());
 	});
 
 	it('stops playback when paging away, with a fresh element for the next video', () => {

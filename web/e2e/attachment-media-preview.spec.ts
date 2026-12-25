@@ -201,10 +201,19 @@ test.describe('attachment viewer — audio and video (TASK-5336)', () => {
 				}, VIEWER)
 			);
 		}
-		expect(stops.filter((s) => s.startsWith('outside'))).toEqual([]);
+		// 'page' would be focus leaving for the browser's own toolbar.
+		expect(stops.filter((s) => s === 'page' || s.startsWith('outside'))).toEqual([]);
 		// More than one stop on the player is its own buttons, which a wrap would skip.
 		expect(stops.filter((s) => s === 'player').length).toBeGreaterThan(1);
 		expect(stops.indexOf('Close'), `came back round: ${stops}`).toBeGreaterThan(stops.indexOf('player'));
+
+		// Backward goes through the player's buttons too: two in, one back, still the player.
+		await video.focus();
+		await page.keyboard.press('Tab');
+		await page.keyboard.press('Tab');
+		await expect(video).toBeFocused();
+		await page.keyboard.press('Shift+Tab');
+		await expect(video).toBeFocused();
 	});
 
 	test('a file the browser cannot play says so and keeps Download', async ({ page, fixture, request }) => {
