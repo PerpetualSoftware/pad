@@ -2,8 +2,11 @@ package attachments
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"io"
+	"path/filepath"
+	"strings"
 )
 
 // Processor abstracts image decode / transform / encode operations so
@@ -158,6 +161,21 @@ func ThumbnailMime(format string) string {
 	}
 }
 
+// ThumbnailFormatForMime is the inverse of ThumbnailMime: the encoding format
+// of a stored thumbnail row, read from its mime_type. A type no thumbnail is
+// encoded in gives "", which ThumbnailExt maps to ".bin", as it does for any
+// format it does not know.
+func ThumbnailFormatForMime(mime string) string {
+	switch mime {
+	case "image/png":
+		return "png"
+	case "image/jpeg":
+		return "jpeg"
+	default:
+		return ""
+	}
+}
+
 // ThumbnailExt returns the file extension for a thumbnail encoded in
 // `format`. Used to build a synthetic filename for the derived row
 // (parent's basename + variant + extension) so downloads with
@@ -171,4 +189,20 @@ func ThumbnailExt(format string) string {
 	default:
 		return ".bin"
 	}
+}
+
+// ThumbnailFilename builds the synthetic filename for a derived row
+// — parent's basename + variant suffix + extension. Surfaces a
+// sensible Content-Disposition when a user downloads a thumbnail
+// directly (e.g. via the storage usage admin UI in TASK-882).
+//
+// It is the one rule for these names: derivation calls it when it inserts a
+// thumbnail, and store.RenameAttachment when the original gets a new name.
+func ThumbnailFilename(parent, variant, format string) string {
+	ext := ThumbnailExt(format)
+	base := strings.TrimSuffix(parent, filepath.Ext(parent))
+	if base == "" {
+		base = "attachment"
+	}
+	return fmt.Sprintf("%s.%s%s", base, variant, ext)
 }

@@ -10,9 +10,12 @@
  *     between them.
  *   - Undo / redo / paste operations that reinstantiate the same
  *     NodeView reuse the in-flight or settled fetch.
- *   - The cache lives for the page lifetime — attachment metadata is
+ *   - The cache lives for the page lifetime — an attachment's bytes are
  *     immutable (the row is content-addressed; transforms produce
- *     NEW rows), so a settled `ok` cannot go stale.
+ *     NEW rows), so the MIME and size of a settled `ok` cannot go stale.
+ *     Its FILENAME can: a rename in this page drops the entry
+ *     (`announceAttachmentRenamed`), one from elsewhere is seen by the
+ *     next `revalidateAttachmentMetadata`.
  *
  * A settled `missing` CAN, and that is not a caveat on the above but a
  * different fact: it describes REACHABILITY, not the row's contents.
@@ -24,6 +27,8 @@
  * discriminated result below, so a surface with no workspace context
  * (headless rendering / SSR) simply doesn't call this at all.
  */
+
+import { parseContentDispositionFilename } from '#lib/utils/contentDisposition.ts';
 
 /** Variants the download URL builder must support. Mirrors AttachmentImage. */
 export type AttachmentVariant = 'thumb-sm' | 'thumb-md' | 'original';
@@ -67,6 +72,8 @@ export interface AttachmentMetadata {
 	 * claim, so the server names no one and the caption says "imported".
 	 */
 	uploaded_imported: boolean;
+	/** The stored name, from `Content-Disposition`. Null when the header has none. */
+	filename: string | null;
 }
 
 /** The uploader header is percent-encoded UTF-8 (a header reads as Latin-1). */
@@ -249,6 +256,7 @@ export function fetchAttachmentMetadata(
 				uploaded_at: resp.headers.get('x-pad-attachment-uploaded-at') || null,
 				uploaded_by: decodeUploader(resp.headers.get('x-pad-attachment-uploaded-by')),
 				uploaded_imported: resp.headers.get('x-pad-attachment-imported') === '1',
+				filename: parseContentDispositionFilename(resp.headers.get('content-disposition')),
 				mime,
 				size: Number.isFinite(len) && len >= 0 ? len : 0,
 				derived:

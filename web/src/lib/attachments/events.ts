@@ -206,6 +206,41 @@ export function announceAttachmentRestored(
 }
 
 /**
+ * Attachment RENAME.
+ *
+ * Fires after the server's 200, and `filename` is the name from that answer: the
+ * server may store something other than what was typed. Names already written
+ * into text (chips, alt text) are not touched, so the editor does not listen.
+ */
+export interface AttachmentRenamedEvent {
+	workspaceSlug: string;
+	attachmentId: string;
+	filename: string;
+}
+
+const attachmentRenameListeners = new Set<(event: AttachmentRenamedEvent) => void>();
+
+/** Subscribe to renames. Returns a dispose function; call it from teardown. */
+export function registerAttachmentRenamedListener(
+	fn: (event: AttachmentRenamedEvent) => void
+): () => void {
+	attachmentRenameListeners.add(fn);
+	return () => attachmentRenameListeners.delete(fn);
+}
+
+/**
+ * Tell live views an attachment has a new name. Drops the cached HEAD answer
+ * first (it holds the old name), so a listener that reads it again reaches the
+ * server.
+ */
+export function announceAttachmentRenamed(event: AttachmentRenamedEvent): void {
+	const { workspaceSlug, attachmentId, filename } = event;
+	if (!workspaceSlug || !attachmentId || !filename) return;
+	invalidateAttachmentMetadata(workspaceSlug, attachmentId);
+	for (const fn of attachmentRenameListeners) fn({ workspaceSlug, attachmentId, filename });
+}
+
+/**
  * Uploads (TASK-2385).
  *
  * The editor's paste / drag-drop upload plugin is the only thing that knows a
@@ -389,17 +424,10 @@ export interface LightboxImage {
  *     complementary half — a producer mutating its OWN array/records in place
  *     after emit can't reach the surface — is the deep copy above, pinned directly
  *     by this module's deep-snapshot test.
- *   - A RENAME / metadata-change to a member cannot reach an open surface either,
- *     because THE CHANNEL FOR IT DOES NOT EXIST YET. `api.attachments` has no
- *     rename / update-in-place op — nothing edits an existing attachment's
- *     metadata; its closest operation, `transform`, mints a NEW peer attachment
- *     row rather than editing the source's metadata in place — and attachment
- *     metadata is otherwise treated as immutable. So there is no in-process channel
- *     by which a rename could reach an open surface; a member's caption could go
- *     stale only via an out-of-band DB change nothing observes. There is no test for
- *     this: nothing in the current tree can exercise it. If a rename op ever ships
- *     it needs its own bus channel plus open-set reconciliation rules — routed to
- *     IDEA-2515.
+ *   - A RENAME reaches an open surface through its own channel
+ *     (`registerAttachmentRenamedListener`), never through this one: the snapshotted
+ *     records keep the name they were emitted with, and the surface's metadata
+ *     machine (`surfaceMetadata`) holds the newer one beside them.
  */
 export interface AttachmentSurfaceOpenEvent {
 	/** UUID of the attachment the surface opens ON. */

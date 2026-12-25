@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const deleteMock = vi.fn();
+const renameMock = vi.fn();
 const downloadUrlMock = vi.fn(
 	(ws: string, id: string) => `/api/v1/workspaces/${ws}/attachments/${id}`
 );
@@ -16,14 +17,17 @@ vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		attachments: {
 			delete: (...args: unknown[]) => deleteMock(...args),
+			rename: (...args: unknown[]) => renameMock(...args),
 			downloadUrl: (ws: string, id: string) => downloadUrlMock(ws, id),
 		},
 	},
 }));
 
 const announceMock = vi.fn();
+const announceRenamedMock = vi.fn();
 vi.mock('#lib/attachments/events.ts', () => ({
 	announceAttachmentDeleted: (...args: unknown[]) => announceMock(...args),
+	announceAttachmentRenamed: (...args: unknown[]) => announceRenamedMock(...args),
 }));
 
 const offerUndoMock = vi.fn();
@@ -56,7 +60,7 @@ vi.mock('#lib/utils/clipboard.ts', () => ({
 
 import type { AttachmentAction, AttachmentActionContext } from './actions';
 
-const { ATTACHMENT_ACTIONS, attachmentActionsFor, attachmentLinkUrl } = await import('./actions');
+const { ATTACHMENT_ACTIONS, attachmentActionsFor, attachmentLinkUrl, renameAttachment } = await import('./actions');
 
 type Ctx = AttachmentActionContext;
 
@@ -84,6 +88,8 @@ beforeEach(() => {
 	deleteMock.mockReset();
 	deleteMock.mockResolvedValue(undefined);
 	announceMock.mockReset();
+	announceRenamedMock.mockReset();
+	renameMock.mockReset();
 	offerUndoMock.mockReset();
 	auth.reset();
 	copyToClipboardMock.mockReset();
@@ -98,6 +104,7 @@ describe('attachment action descriptors', () => {
 			'download',
 			'copy-link',
 			'insert-into-body',
+			'rename',
 			'delete',
 		]);
 	});
@@ -441,5 +448,54 @@ describe('attachment action descriptors', () => {
 		for (const descriptor of ATTACHMENT_ACTIONS) {
 			expect(descriptor.enabled(unaddressable)).toBe(false);
 		}
+	});
+});
+
+describe('rename', () => {
+	it('is offered only with permission and a surface that has the form, and waits for the real name', async () => {
+		const beginRename = vi.fn();
+		const offered = (values: Partial<Ctx>) => attachmentActionsFor(ctx(values)).some((a) => a.id === 'rename');
+		expect(offered({ nameKnown: true })).toBe(false);
+		expect(offered({ beginRename, nameKnown: true, mutationsEnabled: false })).toBe(false);
+		expect(offered({ beginRename })).toBe(true);
+
+		const rename = action('rename');
+		if (rename.element !== 'button') throw new Error('unreachable');
+		expect(rename.enabled(ctx({ beginRename }))).toBe(false);
+		await rename.run(ctx({ beginRename }));
+		expect(beginRename).not.toHaveBeenCalled();
+		expect(rename.enabled(ctx({ beginRename, nameKnown: true }))).toBe(true);
+		await rename.run(ctx({ beginRename, nameKnown: true }));
+		expect(beginRename).toHaveBeenCalledOnce();
+	});
+
+	it("announces and returns the server's name, not the one sent", async () => {
+		renameMock.mockResolvedValue({ id: 'att-1', filename: '_nul.pdf' });
+		expect(await renameAttachment('ws', 'att-1', 'nul.pdf')).toEqual({ status: 'renamed', filename: '_nul.pdf' });
+		expect(renameMock).toHaveBeenCalledWith('ws', 'att-1', 'nul.pdf');
+		expect(announceRenamedMock).toHaveBeenCalledExactlyOnceWith({
+			workspaceSlug: 'ws',
+			attachmentId: 'att-1',
+			filename: '_nul.pdf'
+		});
+	});
+
+	it('treats a 404 as a deletion', async () => {
+		renameMock.mockRejectedValue(Object.assign(new Error('Attachment not found'), { code: 'not_found' }));
+		expect(await renameAttachment('ws', 'att-1', 'a.pdf')).toEqual({ status: 'gone' });
+		expect(announceMock).toHaveBeenCalledExactlyOnceWith('ws', 'att-1');
+		expect(announceRenamedMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['invalid_filename', 'Keep the file ending (.pdf).', 'Keep the file ending (.pdf).'],
+		['forbidden', 'Insufficient permissions', "You don't have permission to rename this file."],
+		['internal_error', 'boom', "Couldn't rename the file. Try again."],
+		[undefined, 'Failed to fetch', "Couldn't rename the file. Try again."]
+	])('words a %s failure', async (code, message, shown) => {
+		renameMock.mockRejectedValue(Object.assign(new Error(message), { code }));
+		expect(await renameAttachment('ws', 'att-1', 'a.pdf')).toEqual({ status: 'failed', message: shown });
+		expect(announceMock).not.toHaveBeenCalled();
+		expect(announceRenamedMock).not.toHaveBeenCalled();
 	});
 });

@@ -68,6 +68,7 @@
 		announceAttachmentDeleted,
 		notifyAttachmentSurfaceOpen,
 		registerAttachmentDeletionListener,
+		registerAttachmentRenamedListener,
 		registerAttachmentRestoredListener,
 		registerAttachmentUploadListener,
 		// The surface set's image shape lives on the channel, not on the component
@@ -410,6 +411,19 @@
 	// showed (TASK-2385). Merged back on top of every response.
 	let pendingUploads: StripAttachment[] = [];
 
+	// Names from renames announced in this page, with the count of renames so far.
+	// A list() already in flight at a rename may answer with the old name, so a
+	// response keeps every name newer than its request; a later one is believed.
+	let renameCount = 0;
+	let renames = new Map<string, { filename: string; at: number }>();
+	/** `rows` with every rename announced since `since` (a `renameCount`) applied. */
+	function withRenames(rows: StripAttachment[], since: number): StripAttachment[] {
+		return rows.map((row) => {
+			const renamed = renames.get(row.id);
+			return renamed && renamed.at > since ? { ...row, filename: renamed.filename } : row;
+		});
+	}
+
 	// list() requests currently fetching, counted PER VIEW KEY. A restore
 	// revalidation consults this to DEFER to a load already fetching THIS view
 	// rather than supersede it (PLAN-2392 3c-iii U2 / TASK-2511 — see
@@ -519,6 +533,7 @@
 				// leaving the prompt on screen at all is the wrong picture).
 				pendingDelete = null;
 				deletedIds = new Set();
+				renames = new Map();
 				pendingUploads = [];
 				beyondStripCount = 0;
 			}
@@ -564,6 +579,7 @@
 			// and are never touched: the GET may predate them, so their absence
 			// from the response says nothing.
 			const pendingAtRequest = new Set(pendingUploads.map((a) => a.id));
+			const renamesAtRequest = renameCount;
 			// IDENTITY fence (BUG-3105). `req` is a VIEW fence — workspace and
 			// item — and a sign-out on the same item moves neither. The list is
 			// filtered server-side by what the caller may see, so the previous
@@ -585,9 +601,10 @@
 				// ordinary list() response issued (or in flight) across that window can
 				// still carry the row and repaint the tile the user just removed — the
 				// same hole `revalidateAfterRestore` already fences on the restore path.
-				const rows = raw
-					.filter((a) => !deletedIds.has(a.id) && !isDeleting(a.id))
-					.map(toStripAttachment);
+				const rows = withRenames(
+					raw.filter((a) => !deletedIds.has(a.id) && !isDeleting(a.id)).map(toStripAttachment),
+					renamesAtRequest
+				);
 				const seen = new Set(rows.map((a) => a.id));
 				// ...but only a COMPLETE page is authoritative about absence. The
 				// request is bounded at MAX_FETCH, so a truncated page may simply
@@ -828,6 +845,7 @@
 		if (!reqItemId || !reqWsSlug) return;
 		// IDENTITY fence (BUG-3105) — the load path's, for the same reason.
 		const isSameIdentity = authStore.identityFence();
+		const renamesAtRequest = renameCount;
 		try {
 			const res = await api.attachments.list(reqWsSlug, {
 				item_id: reqItemId,
@@ -841,9 +859,10 @@
 			// difference from the load path's response filter, which sees just
 			// `deletedIds` because a fresh load runs with no optimistic delete
 			// outstanding against its own results.
-			const rows = raw
-				.filter((a) => !deletedIds.has(a.id) && !isDeleting(a.id))
-				.map(toStripAttachment);
+			const rows = withRenames(
+				raw.filter((a) => !deletedIds.has(a.id) && !isDeleting(a.id)).map(toStripAttachment),
+				renamesAtRequest
+			);
 			const seen = new Set(rows.map((a) => a.id));
 			// Pending uploads the response did NOT return ride back on top, same as
 			// the load path — a drop announced while archived is otherwise lost.
@@ -964,6 +983,15 @@
 			// menu would be left pointing at a detached element — and the
 			// question it is asking has already been answered by someone else.
 			if (pendingDelete?.att.id === deletedUuid) pendingDelete = null;
+		});
+	});
+
+	$effect(() => {
+		return registerAttachmentRenamedListener(({ attachmentId, filename }) => {
+			renames.set(attachmentId, { filename, at: ++renameCount });
+			// Only this one: a list since an earlier rename may have brought a newer name.
+			attachments = withRenames(attachments, renameCount - 1);
+			pendingUploads = withRenames(pendingUploads, renameCount - 1);
 		});
 	});
 
@@ -1359,6 +1387,7 @@
 		// re-insert a tile only the previous one was shown.
 		const isSameIdentity = authStore.identityFence();
 		const index = attachments.findIndex((a) => a.id === att.id);
+		const renamesAtDelete = renameCount;
 
 		// Mark the delete in-flight BEFORE the optimistic removal (PLAN-2392
 		// 3c-iii U2 / TASK-2511). The tombstone (`deletedIds`) is only latched
@@ -1443,7 +1472,7 @@
 			// delete genuinely failed either way.
 			if (!attachments.some((a) => a.id === att.id)) {
 				const restored = attachments.slice();
-				restored.splice(Math.max(0, Math.min(index, restored.length)), 0, att);
+				restored.splice(Math.max(0, Math.min(index, restored.length)), 0, ...withRenames([att], renamesAtDelete));
 				beyondStripCount += Math.max(0, restored.length - MAX_FETCH);
 				attachments = capped(restored);
 			}

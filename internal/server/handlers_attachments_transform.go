@@ -429,7 +429,7 @@ func applyImageTransform(p attachments.Processor, src image.Image, req *transfor
 // transformedFilename builds the synthetic filename for the derived
 // row. We append the operation tag (e.g. ".rotated", ".cropped")
 // before the extension so a user downloading the file directly sees
-// what happened to it. Matches the shape thumbnailFilename emits.
+// what happened to it. Matches the shape attachments.ThumbnailFilename emits.
 func transformedFilename(parent, op, format string) string {
 	ext := attachments.ThumbnailExt(format)
 	base := parent

@@ -2710,6 +2710,7 @@ func (s *Server) setupRouter() {
 					//   GET    /deleted-attachments                  — restorable deleted metadata list
 					//   GET    /attachments/{attachmentID}           — serve blob (TASK-872, supports ?variant=)
 					//   HEAD   /attachments/{attachmentID}           — metadata only (TASK-877 file-chip enrichment)
+					//   PATCH  /attachments/{attachmentID}           — rename an original (TASK-5342)
 					//   POST   /attachments/{attachmentID}/transform — server-side rotate/crop (TASK-879/880)
 					//   POST   /attachments/{attachmentID}/attach    — bind an unattached attachment to an item (TASK-2247)
 					//   POST   /attachments/{attachmentID}/restore   — undo a delete within the restore window (TASK-4937)
@@ -2727,6 +2728,7 @@ func (s *Server) setupRouter() {
 					r.Post("/attachments/{attachmentID}/transform", s.handleTransformAttachment)
 					r.Post("/attachments/{attachmentID}/attach", s.handleAttachAttachment)
 					r.Delete("/attachments/{attachmentID}", s.handleDeleteWorkspaceAttachment)
+					r.Patch("/attachments/{attachmentID}", s.handleRenameAttachment)
 					r.Post("/attachments/{attachmentID}/restore", s.handleRestoreWorkspaceAttachment)
 
 					// Storage usage summary for Settings → Storage and other

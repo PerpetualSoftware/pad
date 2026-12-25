@@ -800,6 +800,17 @@ describe('agenda counts query (TASK-4587)', () => {
 });
 
 
+describe('attachments.rename', () => {
+	afterEach(() => vi.unstubAllGlobals());
+	it('PATCHes the new name and returns the row the server answers with', async () => {
+		mockFetchOnce(200, { id: 'att-1', filename: '_nul.pdf' });
+		expect(await api.attachments.rename('ws', 'att-1', 'nul.pdf')).toMatchObject({ filename: '_nul.pdf' });
+		const [url, init] = vi.mocked(fetch).mock.calls[0];
+		expect(url).toBe('/api/v1/workspaces/ws/attachments/att-1');
+		expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ filename: 'nul.pdf' }) });
+	});
+});
+
 describe('attachments.listDeleted', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	it('builds the deleted URL with all filters and pagination', async () => {

@@ -45,7 +45,7 @@
  */
 
 import { api } from '#lib/api/client.ts';
-import { announceAttachmentDeleted } from '#lib/attachments/events.ts';
+import { announceAttachmentDeleted, announceAttachmentRenamed } from '#lib/attachments/events.ts';
 import { offerAttachmentUndo } from '#lib/attachments/undo.ts';
 import { authStore } from '#lib/stores/auth.svelte.ts';
 import { canBrowserPreview } from '#lib/attachments/display.ts';
@@ -53,7 +53,13 @@ import { copyToClipboard } from '#lib/utils/clipboard.ts';
 import type { BodyInsertPort } from './bodyInsert';
 import type { ActionIconId } from '#lib/attachments/icons/index.ts';
 
-export type AttachmentActionId = 'open' | 'download' | 'copy-link' | 'insert-into-body' | 'delete';
+export type AttachmentActionId =
+	| 'open'
+	| 'download'
+	| 'copy-link'
+	| 'insert-into-body'
+	| 'rename'
+	| 'delete';
 
 /**
  * The attachment an action acts on. Deliberately the three fields every
@@ -84,6 +90,14 @@ export interface AttachmentActionContext {
 	mutationsEnabled: boolean;
 	bodyInsert?: BodyInsertPort;
 	onInserted?: (id: string) => void;
+	/**
+	 * Whether `attachment.filename` is the stored name rather than a label the
+	 * surface was opened with. Rename waits for it: the form starts from the name
+	 * and fixes its ending.
+	 */
+	nameKnown?: boolean;
+	/** Opens the surface's rename form. A surface without one offers no Rename. */
+	beginRename?: () => void;
 	/**
 	 * Origin for the absolute copy-link URL. Defaults to `location.origin`;
 	 * present so the URL builder is testable outside a DOM.
@@ -243,6 +257,20 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 		},
 	} satisfies ButtonAttachmentAction,
 	{
+		id: 'rename',
+		label: 'Rename',
+		icon: 'action-rename',
+		element: 'button',
+		// Absent without permission, for the reason Delete is.
+		applies: (ctx) => ctx.mutationsEnabled && !!ctx.beginRename,
+		enabled: (ctx) => ctx.mutationsEnabled && !!ctx.nameKnown && addressable(ctx),
+		// The form stays up while the request runs and after a failure, so the
+		// request is the form's to send (`renameAttachment`), not this one's.
+		async run(ctx) {
+			if (this.enabled(ctx)) ctx.beginRename?.();
+		},
+	} satisfies ButtonAttachmentAction,
+	{
 		id: 'delete',
 		label: 'Delete',
 		icon: 'action-delete',
@@ -326,4 +354,41 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
  */
 export function attachmentActionsFor(ctx: AttachmentActionContext): AttachmentAction[] {
 	return ATTACHMENT_ACTIONS.filter((action) => action.applies(ctx));
+}
+
+export type AttachmentRenameResult =
+	| { status: 'renamed'; filename: string }
+	/** The row no longer exists; the deletion has been announced. */
+	| { status: 'gone' }
+	/** `message` is for the person. */
+	| { status: 'failed'; message: string };
+
+/**
+ * Rename an attachment and tell the live views. The name announced and returned
+ * is the server's, never the one sent.
+ */
+export async function renameAttachment(
+	workspaceSlug: string,
+	attachmentId: string,
+	filename: string
+): Promise<AttachmentRenameResult> {
+	let stored: string;
+	try {
+		stored = (await api.attachments.rename(workspaceSlug, attachmentId, filename)).filename;
+	} catch (err) {
+		switch (errorCode(err)) {
+			case 'not_found':
+				// As authoritative as it is for Delete.
+				announceAttachmentDeleted(workspaceSlug, attachmentId);
+				return { status: 'gone' };
+			case 'invalid_filename':
+				return { status: 'failed', message: (err as Error).message };
+			case 'forbidden':
+				return { status: 'failed', message: "You don't have permission to rename this file." };
+			default:
+				return { status: 'failed', message: "Couldn't rename the file. Try again." };
+		}
+	}
+	announceAttachmentRenamed({ workspaceSlug, attachmentId, filename: stored });
+	return { status: 'renamed', filename: stored };
 }

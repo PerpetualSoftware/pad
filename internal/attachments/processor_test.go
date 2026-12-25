@@ -331,3 +331,29 @@ func TestThumbnailMimeAndExt(t *testing.T) {
 		t.Errorf("ThumbnailExt(jpeg) = %q", e)
 	}
 }
+
+func TestThumbnailFilename(t *testing.T) {
+	for _, tc := range []struct{ parent, variant, format, want string }{
+		{"photo.png", "thumb-sm", "png", "photo.thumb-sm.png"},
+		{"photo.jpeg", "thumb-md", "jpeg", "photo.thumb-md.jpg"},
+		{"a.b.webp", "thumb-md", "jpg", "a.b.thumb-md.jpg"},
+		{"notes", "thumb-sm", "png", "notes.thumb-sm.png"},
+		{".png", "thumb-sm", "png", "attachment.thumb-sm.png"},
+		{"photo.png", "thumb-sm", "", "photo.thumb-sm.bin"},
+	} {
+		if got := ThumbnailFilename(tc.parent, tc.variant, tc.format); got != tc.want {
+			t.Errorf("ThumbnailFilename(%q, %q, %q) = %q, want %q", tc.parent, tc.variant, tc.format, got, tc.want)
+		}
+	}
+}
+
+// A stored row keeps only the MIME type, so the way back from it must land on
+// the same ending as the format it was encoded in.
+func TestThumbnailFormatForMime(t *testing.T) {
+	for _, format := range []string{"png", "jpeg", "jpg", "webp", ""} {
+		back := ThumbnailFormatForMime(ThumbnailMime(format))
+		if got, want := ThumbnailExt(back), ThumbnailExt(format); got != want {
+			t.Errorf("format %q comes back from its MIME type as %q: ending %q, want %q", format, back, got, want)
+		}
+	}
+}
