@@ -1,4 +1,4 @@
-// Checks for values read back from session storage, which can hold an older shape.
+// Checks for values read back from the browser's storage, which can hold an older shape.
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);

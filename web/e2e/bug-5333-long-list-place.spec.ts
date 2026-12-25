@@ -84,8 +84,8 @@ async function expectAt(page: Page, key: string, top: number, when: string) {
 	expect(Math.abs((await topOf(page, key)) - top), `${when}: how far the row is from its place`).toBeLessThanOrEqual(1);
 }
 
-/** The item's own page and back, through a link as the app has them. */
-async function fullPageAndBack(page: Page, url: string, key: string) {
+/** The item's own page, through a link as the app has them. */
+async function fullPage(page: Page, url: string, key: string) {
 	await page.evaluate((href) => {
 		const link = document.createElement('a');
 		link.href = href;
@@ -95,8 +95,42 @@ async function fullPageAndBack(page: Page, url: string, key: string) {
 	}, `${url}/${key}`);
 	await expect(page).toHaveURL(new RegExp(`/${key}$`));
 	await expect(page.locator('.item-page .title').first()).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+}
+
+async function back(page: Page) {
 	await page.goBack();
 	await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+}
+
+async function fullPageAndBack(page: Page, url: string, key: string) {
+	await fullPage(page, url, key);
+	await back(page);
+}
+
+const PLACES = 'sveltekit:snapshot';
+
+/**
+ * Reload as if the page had been ended without warning. SvelteKit writes the
+ * places to sessionStorage as the page unloads, so what was there before is put
+ * back ahead of the app's own scripts.
+ */
+async function endAndReopen(page: Page) {
+	await page.addInitScript((places) => {
+		const kept = localStorage.getItem('e2e-session');
+		if (kept === null) return;
+		localStorage.removeItem('e2e-session');
+		const written = sessionStorage.getItem(places) !== null;
+		sessionStorage.clear();
+		for (const [key, value] of Object.entries(JSON.parse(kept))) sessionStorage.setItem(key, value as string);
+		Object.assign(window, { undone: { written, left: sessionStorage.getItem(places) } });
+	}, PLACES);
+	await page.evaluate(() => localStorage.setItem('e2e-session', JSON.stringify({ ...sessionStorage })));
+	await page.reload();
+	await expect(page.locator('.item-page .title').first()).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+	expect(await page.evaluate(() => (window as unknown as { undone: unknown }).undone), 'premise: the reload wrote the places, and they are gone').toEqual({
+		written: true,
+		left: null
+	});
 }
 
 test.describe('on a phone', () => {
@@ -122,6 +156,24 @@ test.describe('on a phone', () => {
 			await expectAt(page, key, top, 'after closing it');
 		});
 	}
+
+	test('Back returns to the same row after the page was ended without warning', async ({ page, fixture, request }) => {
+		const url = await collection(request, fixture);
+		await openList(page, url);
+		await scrollTo(page, '.main-content', 12_000, 'walk');
+		const key = await rowBelow(page, 250);
+		const top = await topOf(page, key);
+		await row(page, key).tap();
+		await expect(pane(page).locator('.title')).toBeVisible({ timeout: EDITOR_MOUNT_TIMEOUT });
+		await fullPage(page, url, key);
+		await endAndReopen(page);
+		await back(page);
+		await expectAt(page, key, top, 'behind the item');
+
+		await page.goBack();
+		await expect(pane(page)).toHaveCount(0);
+		await expectAt(page, key, top, 'after closing it');
+	});
 
 	test('the list does not follow a row that leaves its place after Back', async ({ page, fixture, request }) => {
 		const url = await collection(request, fixture);
