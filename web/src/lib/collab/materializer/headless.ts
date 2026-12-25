@@ -8,13 +8,13 @@ import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
-import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
+import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Markdown } from 'tiptap-markdown';
 import { SafeLink, SAFE_LINK_OPTIONS } from '#lib/components/editor/extensions/safeLink.ts';
 import { InlineAtomNoMarks } from '#lib/components/editor/extensions/inlineAtomNoMarks.ts';
 import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from '#lib/components/editor/extensions/padCodeBlock.ts';
-import { PAD_TABLE_OPTIONS } from '#lib/components/editor/extensions/padTable.ts';
+import { PadTable, PAD_TABLE_OPTIONS } from '#lib/components/editor/extensions/padTable.ts';
 import { HtmlBlock } from '#lib/components/editor/extensions/htmlBlock.ts';
 import { htmlProseExtensions } from '#lib/components/editor/extensions/htmlProse.ts';
 import { BlockDragHandle } from '#lib/components/editor/block-drag-handle.ts';
@@ -79,7 +79,7 @@ export function headlessExtensions(markdownOverrides: Record<string, unknown> = 
 		HtmlBlock,
 		TaskList,
 		TaskItem.configure({ nested: true }),
-		Table.configure(PAD_TABLE_OPTIONS),
+		PadTable.configure(PAD_TABLE_OPTIONS),
 		TableRow,
 		TableCell,
 		TableHeader,
