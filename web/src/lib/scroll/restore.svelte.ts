@@ -50,6 +50,7 @@ import { canPersistScroll } from '#lib/stores/workspacePersistence.ts';
 import type { Snapshot } from '@sveltejs/kit';
 import { onDestroy } from 'svelte';
 import { isViewerFrontmost, VIEWER_ROOT_CLASS } from '#lib/a11y/viewerBackdrop.ts';
+import type { RowPlace } from './stored.ts';
 
 /**
  * True when an input event must NOT be treated as the user scrolling the page,
@@ -177,12 +178,20 @@ export interface ScrollRestorationOptions {
 	 * shows the same content whether that something is there yet or not.
 	 */
 	contentStart?: () => number;
+	/**
+	 * How far a row's top is from the scroller's top edge now; null while the row
+	 * is not rendered. For a list whose rows change height after they are rendered
+	 * (BUG-5333: a placeholder height until a row is first drawn). An offset
+	 * restored with a row (`restore`'s third argument) goes to that row, wherever
+	 * it is. Called on every frame of a restore, so it must be cheap.
+	 */
+	rowTop?: (key: string) => number | null;
 }
 
 export interface ScrollRestoration {
 	snapshot: Snapshot<number> & {
-		/** `start` is what `contentStart` gave when `y` was saved. */
-		restore: (y: number, start?: number) => void;
+		/** `start` is what `contentStart` gave when `y` was saved, `row` a row that showed then. */
+		restore: (y: number, start?: number, row?: RowPlace) => void;
 	};
 	/**
 	 * Arm a one-shot: the NEXT `snapshot.restore` is dropped (and any parked
@@ -234,7 +243,7 @@ export function createScrollRestoration(
 	// Parked restore value waiting for ready(). Stored together with the
 	// `persistKey` captured at restore-time so a value saved for entry A
 	// can't apply later to entry B.
-	let pending = $state<{ y: number; key: string | null; start?: number } | null>(null);
+	let pending = $state<{ y: number; key: string | null; start?: number; row?: RowPlace } | null>(null);
 
 	// The persistKey value that snapshot.restore was last called with
 	// (or `undefined` if never called). The LS fallback uses this to
@@ -259,6 +268,13 @@ export function createScrollRestoration(
 	// callback checks `alive` AND re-reads `persistKey()` to bail if the
 	// route changed mid-flight.
 	let alive = true;
+	// The parked value whose place has been reached and is being watched. A skipped
+	// restore leaves the scroller where it is, so it leaves that watch running: the
+	// content's start can move away and back while an item closes (BUG-5334).
+	let reachedPending: typeof pending = null;
+	const dropUnreached = () => {
+		if (pending !== reachedPending) pending = null;
+	};
 	// Armed by `skipNextRestore`, consumed by the next `snapshot.restore`.
 	let skipRestore = false;
 	onDestroy(() => {
@@ -367,8 +383,18 @@ export function createScrollRestoration(
 		if (!opts.ready()) return;
 		if (restoredKey === key) return; // already restored for this key
 
-		const { y, start } = pending;
-		const goal = () => (start === undefined || !opts.contentStart ? y : Math.max(0, y + opts.contentStart() - start));
+		const mine = pending;
+		const { y, start, row } = mine;
+		const startNow = () => opts.contentStart?.() ?? 0;
+		// The place once reached: from then on only the content's start moves it.
+		let reached: { y: number; start: number } | null = null;
+		const goal = (target: HTMLElement | Window): number => {
+			if (reached) return Math.max(0, reached.y + startNow() - reached.start);
+			const top = row ? (opts.rowTop?.(row.key) ?? null) : null;
+			if (row && top !== null) return Math.max(0, readScrollY(target) + top - row.top);
+			return start === undefined || !opts.contentStart ? y : Math.max(0, y + startNow() - start);
+		};
+		const follows = start !== undefined || row !== undefined;
 		restoredKey = key;
 
 		// Retry-until-tall-enough-AND-stable scroll loop.
@@ -398,15 +424,20 @@ export function createScrollRestoration(
 		//   - pending was cancelled or the route drifted,
 		//   - user scrolled to a position we didn't set (they're
 		//     driving — stop fighting them),
-		//   - 2s overall budget exhausted.
+		//   - 2s overall budget exhausted, and enough frames seen: on a slow
+		//     device 2s can be a handful of frames, too few for rows that get
+		//     their height as they are drawn (BUG-5333).
 		//
-		// With a `start`, the loop then keeps watching for a while: when the
-		// content's start moves, it goes round again for the new goal. A browser
+		// With a `start` or a `row`, the loop then keeps watching for a while: when
+		// the content's start moves, it goes round again for the new goal. A browser
 		// that anchors the scroll itself has moved it already, one that does not
-		// (WebKit) needs this. Anything else that moves the scroller ends it.
+		// (WebKit) needs this. Anything else that moves the scroller ends it. The row
+		// is not followed by then: it can move because the reader changed its item.
 		let startTime = performance.now();
 		const budgetMs = 2000;
 		const STABLE_FRAMES = 15; // ~250ms at 60fps
+		const MIN_FRAMES = 2 * STABLE_FRAMES;
+		let frames = 0;
 		const WATCH_MS = 10_000;
 		let watched: { target: HTMLElement | Window; goal: number; until: number } | null = null;
 		let lastApplied = -1;
@@ -460,7 +491,7 @@ export function createScrollRestoration(
 				return;
 			}
 			// Abort if pending was cancelled or the route drifted.
-			if (pending === null || pending.key !== key || pending.y !== y) {
+			if (pending !== mine) {
 				cleanupListeners();
 				return;
 			}
@@ -488,7 +519,7 @@ export function createScrollRestoration(
 				return;
 			}
 
-			const to = goal();
+			const to = goal(target);
 			if (watched) {
 				const moved = Math.abs(readScrollY(target) - lastApplied);
 				const shift = Math.abs(to - watched.goal);
@@ -504,6 +535,7 @@ export function createScrollRestoration(
 				watched = null;
 				startTime = performance.now();
 				stableFrames = 0;
+				frames = 0;
 			}
 
 			const scrollable: HTMLElement | Element =
@@ -518,18 +550,21 @@ export function createScrollRestoration(
 				stableFrames++;
 			}
 
+			frames++;
 			writeScrollY(target, to);
 			const after = readScrollY(target);
 			lastApplied = after;
 
 			// A moved goal can fall between two device pixels.
-			if (after >= (start === undefined ? to : to - 1) && stableFrames >= STABLE_FRAMES) {
-				if (start === undefined) {
+			if (after >= (follows ? to - 1 : to) && stableFrames >= STABLE_FRAMES) {
+				if (!follows) {
 					cleanupListeners();
 					return;
 				}
+				reached ??= { y: to, start: startNow() };
+				reachedPending = mine;
 				watched = { target, goal: to, until: performance.now() + WATCH_MS };
-			} else if (performance.now() - startTime > budgetMs) {
+			} else if (frames >= MIN_FRAMES && performance.now() - startTime > budgetMs) {
 				cleanupListeners();
 				return;
 			}
@@ -560,7 +595,7 @@ export function createScrollRestoration(
 				}
 				return y;
 			},
-			restore: (y: number, start?: number) => {
+			restore: (y: number, start?: number, row?: RowPlace) => {
 				const key = opts.persistKey?.() ?? null;
 				// Mark THIS key as snapshot-claimed so the LS fallback's
 				// microtask sees `snapshotKey === key` and skips. This
@@ -569,7 +604,7 @@ export function createScrollRestoration(
 				if (skipRestore) {
 					// The page positioned the scroller itself for this navigation.
 					skipRestore = false;
-					pending = null;
+					dropUnreached();
 					return;
 				}
 				// Always reset the per-key guard — even when y is 0 or
@@ -585,12 +620,12 @@ export function createScrollRestoration(
 					pending = null;
 					return;
 				}
-				pending = { y, key, start };
+				pending = { y, key, start, row };
 			},
 		},
 		skipNextRestore: () => {
 			skipRestore = true;
-			pending = null;
+			dropUnreached();
 			return () => {
 				skipRestore = false;
 			};

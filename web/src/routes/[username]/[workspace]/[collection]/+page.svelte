@@ -38,7 +38,7 @@
 	import SSEStatusIndicator from '#lib/components/SSEStatusIndicator.svelte';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { prefetchItemDetail } from '#lib/components/items/itemDetailLoader.ts';
-	import { captureListAnchor, holdListAnchor, watchRowAnchor, type ListHandoff, type RowWatch } from '#lib/collections/listScrollHandoff.ts';
+	import { captureListAnchor, captureRowPlace, holdListAnchor, rowTopFinder, watchRowAnchor, type ListHandoff, type RowWatch } from '#lib/collections/listScrollHandoff.ts';
 	import { sseService } from '#lib/services/sse.svelte.ts';
 	import { syncService } from '#lib/services/sync.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -1165,14 +1165,21 @@
 		// Table view scrolls in its own `.table-scroll` either way (BUG-3164).
 		scrollTarget: listScrollTarget,
 		contentStart: listStart,
+		rowTop: rowTopFinder(rowScroller),
 	});
 	// The offset is kept with where the list started. After a reload the connect
-	// banner above the list comes later than the list does (BUG-5321).
+	// banner above the list comes later than the list does (BUG-5321). It is also
+	// kept with a row that shows: rows have a placeholder height until they are
+	// drawn, so after a new render the offset alone shows other rows (BUG-5333).
 	export const snapshot = {
-		capture: (): OffsetFrom => ({ y: scrollRestoration.snapshot.capture(), start: listStart() }),
+		capture: (): OffsetFrom => ({
+			y: scrollRestoration.snapshot.capture(),
+			start: listStart(),
+			row: captureRowPlace(rowScroller(), openItemRef),
+		}),
 		restore: (stored: unknown) => {
-			const { y, start } = readOffsetFrom(stored);
-			scrollRestoration.snapshot.restore(y, start);
+			const { y, start, row } = readOffsetFrom(stored);
+			scrollRestoration.snapshot.restore(y, start, row);
 		},
 	};
 	let boardView = $state<BoardView>();
@@ -1205,6 +1212,11 @@
 		if (viewMode === 'table') return tableScroller();
 		if (paneSplit && viewMode !== 'board' && listColumnEl) return listColumnEl;
 		return document.querySelector<HTMLElement>('.main-content') ?? window;
+	}
+	/** The scroller to find rows in; none for a board, which keeps its own place. */
+	function rowScroller(): HTMLElement | null {
+		const scroller = viewMode === 'board' ? null : listScrollTarget();
+		return scroller instanceof HTMLElement ? scroller : null;
 	}
 	/** Where the list starts inside its scroller: 0 when it is a scroller of its own. */
 	function listStart(): number {

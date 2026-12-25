@@ -26,6 +26,8 @@
 // Rows are found by `data-item-key` (`itemUrlId`, the value `?item=` carries)
 // or `data-item-slug`, both stamped by `ItemCard` and `TableView`.
 
+import type { RowPlace } from '#lib/scroll/stored.ts';
+
 export interface ListAnchor {
 	/** `data-item-key` of the anchor row. */
 	key: string;
@@ -90,6 +92,44 @@ export function captureListAnchor(
 		}
 	}
 	return null;
+}
+
+/**
+ * The first row that shows, measured from the scroller's own top edge. Not the
+ * open item's row if there is another: the reader can change that item on its
+ * own page, and Back would then follow it to its new group.
+ */
+export function captureRowPlace(scroller: HTMLElement | null, openItem: string | null): RowPlace | undefined {
+	const band = scroller?.getBoundingClientRect();
+	if (!scroller || !band || band.height <= 0) return undefined;
+	let own: RowPlace | undefined;
+	for (const row of rows(scroller)) {
+		const r = row.getBoundingClientRect();
+		if (!(r.height > 0 && r.bottom > band.top + 1)) continue;
+		if (own && r.top >= band.bottom) break;
+		const place = { key: row.dataset.itemKey!, top: r.top - band.top };
+		if (openItem === null || (row.dataset.itemKey !== openItem && row.dataset.itemSlug !== openItem)) return place;
+		own ??= place;
+	}
+	return own;
+}
+
+/**
+ * How far the row with a key is from the scroller's top edge, or null when it is
+ * not laid out there. For a call on every frame: the row is looked up once and
+ * kept until its element leaves the scroller or gets another key.
+ */
+export function rowTopFinder(getScroller: () => HTMLElement | null): (key: string) => number | null {
+	let row: HTMLElement | undefined;
+	return (key) => {
+		const scroller = getScroller();
+		if (!scroller) return null;
+		if (!row || row.dataset.itemKey !== key || !row.isConnected || !scroller.contains(row)) {
+			row = rows(scroller).find((el) => el.dataset.itemKey === key);
+		}
+		const box = row?.getBoundingClientRect();
+		return box && box.height > 0 ? box.top - scroller.getBoundingClientRect().top : null;
+	};
 }
 
 /**
