@@ -65,7 +65,7 @@
 		background: rgb(0 90 255 / 0.12);
 	}
 	.attachment-pdf-links > :is(a, button):focus-visible {
-		outline: 2px solid var(--accent, #2563eb);
+		outline: 2px solid var(--accent-primary);
 		outline-offset: -2px;
 	}
 </style>

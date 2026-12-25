@@ -402,8 +402,8 @@
 		padding: var(--space-2) var(--space-3);
 		font-size: 0.82em;
 		font-weight: 600;
-		color: var(--btn-primary-text, #fff);
-		background: var(--accent, #6366f1);
+		color: var(--text-on-accent);
+		background: var(--accent-primary-strong);
 		border: none;
 		border-radius: var(--radius);
 		cursor: pointer;

@@ -9964,12 +9964,12 @@
 		padding: var(--space-3);
 		background: var(--bg-secondary);
 		border: 1px solid var(--border);
-		border-left: 3px solid var(--accent);
+		border-left: 3px solid var(--accent-primary);
 		border-radius: var(--radius);
 	}
 	.moved-icon {
 		flex-shrink: 0;
-		color: var(--accent);
+		color: var(--accent-primary);
 	}
 	.moved-text {
 		display: flex;

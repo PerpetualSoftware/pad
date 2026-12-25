@@ -1650,8 +1650,8 @@ user hunting for an item that provably does not exist.
 		cursor: not-allowed;
 	}
 	.btn-primary {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: #fff;
+		background: var(--accent-primary-strong);
+		border-color: var(--accent-primary-strong);
+		color: var(--text-on-accent);
 	}
 </style>

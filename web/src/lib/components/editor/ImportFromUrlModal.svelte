@@ -248,7 +248,7 @@
 		background: var(--bg-secondary);
 	}
 	.url-row input:focus {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--accent-primary);
 		outline-offset: -1px;
 	}
 	.btn {
@@ -261,9 +261,9 @@
 		cursor: pointer;
 	}
 	.btn.primary {
-		background: var(--accent);
-		color: var(--bg-primary);
-		border-color: var(--accent);
+		background: var(--accent-primary-strong);
+		color: var(--text-on-accent);
+		border-color: var(--accent-primary-strong);
 	}
 	.btn:disabled {
 		opacity: 0.55;
@@ -298,7 +298,7 @@
 		color: var(--text-primary);
 	}
 	.type-tag.openapi {
-		background: color-mix(in srgb, var(--accent) 25%, var(--bg-secondary));
+		background: color-mix(in srgb, var(--accent-primary) 25%, var(--bg-secondary));
 		color: var(--text-primary);
 	}
 	.title {

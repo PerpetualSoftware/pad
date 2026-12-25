@@ -1644,7 +1644,7 @@
 		background: none;
 		border: none;
 		padding: 4px 0;
-		color: var(--accent, var(--text-secondary));
+		color: var(--accent-primary);
 		font-size: 0.85em;
 		cursor: pointer;
 	}
