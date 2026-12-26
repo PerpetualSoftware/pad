@@ -2,12 +2,15 @@
 // file chip alone in a cell was dropped from the stored body.
 // BUG-5349: a pipe in a cell was written without its backslash, and the next load dropped
 // what then went past the header.
+// BUG-5352: a table stored as HTML kept its links as `data-href`, and the next load
+// turned the whole table into an HTML block.
 // Run through the real Editor.svelte and the headless editor the materializer uses.
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { createHeadlessEditor, flushPipeline } from '#lib/collab/materializer/headless.ts';
-import { toEditorMarkdown } from '#lib/utils/markdown.ts';
+import { toEditorMarkdown, renderMarkedWithAttachments, sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
+import { withRealLinks } from './padTable.ts';
 import type { Item } from '#lib/types/index.ts';
 
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
@@ -97,6 +100,18 @@ const wiki: Array<[string, string, string?]> = [
 	['to an unknown item, label escaped', '| [[TASK-99\\|Label]] | t |', '| [[TASK-99|Label]] | t |'],
 ];
 
+const HREF = 'https://x.test/?a=1&b=2';
+const LINK = '<a href="https://x.test/?a=1&amp;b=2">site</a>';
+const htmlTable = (cell: string, attrs = '') => `<table><tr><th><p>h1</p></th><th><p>h2</p></th></tr><tr><td${attrs}>${cell}</td>${attrs ? '' : '<td><p>t</p></td>'}</tr></table>`;
+const span = (inner: string) => htmlTable(`<p>${inner}</p>`, ' colspan="2"');
+
+// Tables Markdown cannot express, each holding a link to HREF.
+const linked: Array<[string, string]> = [
+	['a merged cell', span(LINK)],
+	['two paragraphs in a cell', htmlTable(`<p>one</p><p>${LINK}</p>`)],
+	['a list in a cell', htmlTable(`<ul><li><p>one</p></li><li><p>${LINK}</p></li></ul>`)],
+];
+
 describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 	const editors: Record<string, TiptapEditor> = {};
 	let target: HTMLElement;
@@ -131,7 +146,114 @@ describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 		return (editors[which].storage as any).markdown.getMarkdown();
 	}
 
+	// Without the empty paragraph the live editor keeps after a table.
+	const topNodes = (which: string) =>
+		editors[which].state.doc.children.filter((node) => node.type.name !== 'paragraph' || node.childCount > 0).map((node) => node.type.name);
+
+	function links(which: string): Array<Record<string, unknown>> {
+		const found: Array<Record<string, unknown>> = [];
+		editors[which].state.doc.descendants((node) => {
+			const link = node.marks.find((m) => m.type.name === 'link');
+			if (link) found.push({ text: node.text, href: link.attrs.href, title: link.attrs.title });
+		});
+		return found;
+	}
+
 	for (const which of ['live', 'headless']) {
+		for (const [name, body] of linked) {
+			it(`${which}: keeps a link in a table stored as HTML: ${name}`, () => {
+				const first = roundTrip(which, body).trimEnd();
+				expect(first).toMatch(/^<table/);
+				expect(first).toContain(' href="https://x.test/?a=1&amp;b=2">site</a>');
+				expect(first).not.toContain('data-href');
+				expect(roundTrip(which, first).trimEnd()).toBe(first);
+				expect(topNodes(which)).toEqual(['table']);
+				expect(links(which)).toEqual([{ text: 'site', href: HREF, title: null }]);
+			});
+		}
+
+		it(`${which}: loads a stored data-href as a link and saves it as an href`, () => {
+			const stored = span('<a class="editor-link" title="tip" data-href="https://x.test/?a=1&amp;b=2">site</a>');
+			const first = roundTrip(which, stored).trimEnd();
+			expect(topNodes(which)).toEqual(['table']);
+			expect(links(which)).toEqual([{ text: 'site', href: HREF, title: 'tip' }]);
+			expect(first).toContain('<a class="editor-link" title="tip" href="https://x.test/?a=1&amp;b=2">site</a>');
+			expect(roundTrip(which, first).trimEnd()).toBe(first);
+		});
+
+		it(`${which}: keeps a link whose title holds an angle bracket and a quote`, () => {
+			const first = roundTrip(which, span('<a href="https://x.test/" title="a &gt; &quot;b&quot;">site</a>')).trimEnd();
+			expect(first).toContain(' href="https://x.test/">site</a>');
+			expect(first).not.toContain('data-href');
+			expect(roundTrip(which, first).trimEnd()).toBe(first);
+			expect(topNodes(which)).toEqual(['table']);
+			expect(links(which)).toEqual([{ text: 'site', href: 'https://x.test/', title: 'a > "b"' }]);
+		});
+
+		it(`${which}: leaves cell text that reads like a data-href as typed`, () => {
+			const cell = `<p>x data-href="x"</p><p>&lt;a data-href="x"&gt;</p><p>${LINK}</p>`;
+			const first = roundTrip(which, htmlTable(cell)).trimEnd();
+			expect(first).toContain('<p>x data-href="x"</p><p>&lt;a data-href="x"&gt;</p>');
+			expect(first).toContain(' href="https://x.test/?a=1&amp;b=2">site</a>');
+			expect(roundTrip(which, first).trimEnd()).toBe(first);
+			expect(topNodes(which)).toEqual(['table']);
+			expect(editors[which].state.doc.textContent).toBe('h1h2x data-href="x"<a data-href="x">sitet');
+		});
+
+		it(`${which}: rewrites only the table, not the text before it`, () => {
+			const before = '`<a data-href="x">`';
+			for (const [open, body] of [
+				['', `${before}\n\n${span(LINK)}`],
+				['> ', `> ${before}\n>\n> ${span(LINK)}`],
+			]) {
+				const first = roundTrip(which, body).trimEnd();
+				expect(first.startsWith(`${open}${before}\n`)).toBe(true);
+				expect(first).toContain(' href="https://x.test/?a=1&amp;b=2">site</a>');
+			}
+		});
+
+		it(`${which}: a stored data-href with a script address is no link, and its text stays`, () => {
+			const first = roundTrip(which, span('<a data-href="javascript:alert(1)">site</a>')).trimEnd();
+			expect(topNodes(which)).toEqual(['table']);
+			expect(links(which)).toEqual([]);
+			expect(editors[which].state.doc.textContent).toBe('h1h2site');
+			expect(first).not.toContain('javascript');
+		});
+
+		it(`${which}: an href wins over a data-href`, () => {
+			roundTrip(which, span('<a data-href="https://other.test/" href="https://x.test/">site</a>'));
+			expect(topNodes(which)).toEqual(['table']);
+			expect(links(which)).toEqual([{ text: 'site', href: 'https://x.test/', title: null }]);
+			roundTrip(which, span('<a data-href="https://other.test/" href="javascript:alert(1)">site</a>'));
+			expect(links(which)).toEqual([]);
+		});
+
+		it(`${which}: CONTROL: the editor's own anchor has a data-href and no href`, () => {
+			editors[which].commands.setContent(span(LINK));
+			const host = document.createElement('div');
+			host.innerHTML = editors[which].getHTML();
+			const anchors = [host.querySelector('td a')!];
+			if (which === 'live') anchors.push(editors.live.view.dom.querySelector('td a')!);
+			for (const anchor of anchors) {
+				expect(anchor.getAttribute('data-href')).toBe(HREF);
+				expect(anchor.hasAttribute('href')).toBe(false);
+			}
+		});
+
+		it(`${which}: the read-only view shows the stored table's link, sanitized`, () => {
+			const show = (body: string) => {
+				const host = document.createElement('div');
+				host.innerHTML = sanitizeMarkdownHtml(renderMarkedWithAttachments(body, { resolver: () => null, workspaceSlug: 'ws' }));
+				return host.querySelector('table a')!;
+			};
+			const stored = roundTrip(which, span(LINK));
+			expect(show(stored).getAttribute('href')).toBe(HREF);
+			expect(show(stored).textContent).toBe('site');
+			const bad = show(stored.replace('https://x.test/?a=1&amp;b=2', 'javascript:alert(1)'));
+			expect(bad.textContent).toBe('site');
+			expect(bad.hasAttribute('href')).toBe(false);
+		});
+
 		for (const [name, body] of kept) {
 			it(`${which}: ${name}`, () => {
 				expect(roundTrip(which, body).trimEnd()).toBe(body);
@@ -215,4 +337,18 @@ describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 			expect(out).toMatch(/^<table[\s\S]*<p>one<\/p><p>two<\/p>[\s\S]*0b1f3c9e-1d2a-4e5f-8a9b-0c1d2e3f4a5b[\s\S]*<\/table>\n\nafter$/);
 		});
 	}
+});
+
+describe('withRealLinks (BUG-5352)', () => {
+	// The server's DOM writes `<` and `>` in an attribute unescaped, where jsdom escapes them.
+	it('walks whole attributes, so a title may hold anything but a quote', () => {
+		expect(withRealLinks('<p><a class="c" title="a > b <a data-href=" data-href="u">x</a></p>')).toBe(
+			'<p><a class="c" title="a > b <a data-href=" href="u">x</a></p>'
+		);
+	});
+
+	it('changes only the attribute of an anchor', () => {
+		const same = '<div data-html="<a data-href=\'x\'>" data-href="d"></div>&lt;a data-href="x"&gt; data-href="x"<a title=" data-href=">y</a><br>';
+		expect(withRealLinks(same)).toBe(same);
+	});
 });

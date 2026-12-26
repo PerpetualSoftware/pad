@@ -52,6 +52,23 @@ function writeCell(state: TableState, block: Node): void {
 	state.out = state.out.slice(0, start) + state.out.slice(start).replaceAll('|', '\\|');
 }
 
+// A start tag with its attributes, each taken whole: a quoted value may hold `<`, `>` or
+// something that reads like a tag. In the text between tags a `<` is always escaped.
+const START_TAG = /<([a-z][^\s/>]*)((?:\s+[^\s=>"/]+(?:="[^"]*")?)*)\s*>/gi;
+const ATTRIBUTE = /(\s+)([^\s=>"/]+)((?:="[^"]*")?)/g;
+
+/**
+ * The HTML of a table with a real `href` on its links (BUG-5352). The editor's DOM has
+ * `data-href` instead (safeLink.ts), which nothing that shows a stored body can follow.
+ */
+export function withRealLinks(html: string): string {
+	return html.replace(START_TAG, (tag: string, name: string, attributes: string) =>
+		name.toLowerCase() === 'a' && attributes.includes('data-href')
+			? `<${name}${attributes.replace(ATTRIBUTE, (whole: string, space: string, key: string, value: string) => (key === 'data-href' ? `${space}href${value}` : whole))}>`
+			: tag
+	);
+}
+
 type BlockRule = Parameters<MarkdownIt['block']['ruler']['at']>[1];
 
 // `[[TASK-5|Label]]`, up to its bare pipe. Only the ref form: any wider rule would join
@@ -124,7 +141,11 @@ export const PadTable = Table.extend({
 					if (!fitsMarkdown(node)) {
 						// Rows have no serializer of their own, so theirs is the library's
 						// generic HTML one, which it does not export.
+						// It may first end the block before it and write a quote's or list's
+						// prefix; neither holds a tag.
+						const start = state.out.length;
 						state.nodes.tableRow(state, node, parent, index);
+						state.out = state.out.slice(0, start) + withRealLinks(state.out.slice(start));
 						return;
 					}
 					state.inTable = true;
