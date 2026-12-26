@@ -88,6 +88,7 @@
 		|| page.url.pathname === '/setup'
 		|| page.url.pathname === '/forgot-password'
 		|| page.url.pathname.startsWith('/reset-password/')
+		|| page.url.pathname.startsWith('/verify-email/')
 		|| page.url.pathname.startsWith('/join/')
 		|| page.url.pathname.startsWith('/auth/cli/')
 		|| page.url.pathname === '/activate'
@@ -339,13 +340,9 @@
 		}
 	});
 
-	// Not over email verification either, which signed-in people also reach.
+	// Not over the auth pages, some of which signed-in people also reach.
 	const showNotices = $derived(
-		authReady &&
-			authStore.authenticated &&
-			!isAuthPage &&
-			!isSharePage &&
-			!page.url.pathname.startsWith('/verify-email/')
+		authReady && authStore.authenticated && !isAuthPage && !isSharePage
 	);
 	$effect(() => {
 		if (!showNotices) return;
@@ -506,10 +503,10 @@
 	{@render skipLink()}
 	{#if showMobileTopbar}
 		<!--
-			The phone bar for the few pages with no bar of their own, such as email
-			verification and a page that does not exist. Workspace pages have
-			MobileContextBar and You pages MobileYouBar. .app-layout below pads top by
-			--topbar-height on mobile so content doesn't slide under the fixed bar.
+			The phone bar for a page with no bar of its own, such as one that does
+			not exist. Workspace pages have MobileContextBar and You pages
+			MobileYouBar. .app-layout below pads top by --topbar-height on mobile so
+			content doesn't slide under the fixed bar.
 		-->
 		<div style="display: contents" inert={coveredPage.active}>
 			<TopBar mobile />
