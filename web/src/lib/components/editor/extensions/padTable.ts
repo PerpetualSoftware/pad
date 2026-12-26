@@ -52,6 +52,27 @@ function writeCell(state: TableState, block: Node): void {
 	state.out = state.out.slice(0, start) + state.out.slice(start).replaceAll('|', '\\|');
 }
 
+// A start tag with its attributes, each taken whole: a quoted value may hold `<`, `>` or
+// something that reads like a tag. In the text between tags a `<` is always escaped.
+const START_TAG = /<([a-z][^\s/>]*)((?:\s+[^\s=>"/]+(?:="[^"]*")?)*)\s*>/gi;
+const ATTRIBUTE = /(\s+)([^\s=>"/]+)((?:="[^"]*")?)/g;
+
+/**
+ * The HTML of a table as it is stored (BUG-5352). Its links get a real `href`: the editor's
+ * DOM has `data-href` instead (safeLink.ts), which nothing that shows a stored body can
+ * follow. A `<` or `>` in an attribute is escaped: the server's DOM writes it bare, and the
+ * next load, which ends a tag at its first `>` (htmlProse.ts), would not know the table.
+ */
+export function storedTableHtml(html: string): string {
+	return html.replace(START_TAG, (_tag: string, name: string, attributes: string) => {
+		const stored = attributes.replace(ATTRIBUTE, (_whole: string, space: string, key: string, value: string) => {
+			const written = name.toLowerCase() === 'a' && key === 'data-href' ? 'href' : key;
+			return space + written + value.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+		});
+		return `<${name}${stored}>`;
+	});
+}
+
 type BlockRule = Parameters<MarkdownIt['block']['ruler']['at']>[1];
 
 // `[[TASK-5|Label]]`, up to its bare pipe. Only the ref form: any wider rule would join
@@ -71,6 +92,11 @@ function splitRow(line: string): string[] {
 	return cells;
 }
 
+/** Whether the line can be the row under a table's header: only `|`, `-`, `:` and blanks, with a `-`. */
+function canDelimit(line: string): boolean {
+	return line.includes('-') && /^[-|: \t]+$/.test(line);
+}
+
 /**
  * markdown-it drops the cells of a row that go past its header, so a save lost their
  * text (BUG-5349). They stay in the last cell instead, with their pipes as text.
@@ -80,13 +106,18 @@ function keepCells(table: BlockRule): BlockRule {
 		const from = state.tokens.length;
 		// The rule compares the header's cells with the delimiter row's, so a label's pipe
 		// is hidden from it there. Every cell is read again below, from the real text.
+		// That copies the whole body, and the rule is asked about every line of a paragraph,
+		// so it is done only for a line that a delimiter row can follow (BUG-5354).
 		const src = state.src;
-		const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
-		const header = src.slice(start, end);
-		const hidden = header.replace(LABELED_REF, '$1\uE000');
-		if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		const next = startLine + 1;
+		if (next < endLine && canDelimit(src.slice(state.bMarks[next] + state.tShift[next], state.eMarks[next]))) {
+			const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
+			const header = src.slice(start, end);
+			const hidden = header.replace(LABELED_REF, '$1\uE000');
+			if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		}
 		const found = table(state, startLine, endLine, silent);
-		state.src = src;
+		if (state.src !== src) state.src = src;
 		if (!found) return false;
 		const tokens = state.tokens.slice(from);
 		const columns = tokens.filter((token) => token.type === 'th_open').length;
@@ -124,7 +155,11 @@ export const PadTable = Table.extend({
 					if (!fitsMarkdown(node)) {
 						// Rows have no serializer of their own, so theirs is the library's
 						// generic HTML one, which it does not export.
+						// It may first end the block before it and write a quote's or list's
+						// prefix; neither holds a tag.
+						const start = state.out.length;
 						state.nodes.tableRow(state, node, parent, index);
+						state.out = state.out.slice(0, start) + storedTableHtml(state.out.slice(start));
 						return;
 					}
 					state.inTable = true;
