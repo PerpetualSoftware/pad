@@ -3164,6 +3164,23 @@ describe('ItemAttachmentStrip', () => {
 			expect(names()).toEqual(['renamed-by-someone-else.pdf']);
 		});
 
+		it('is on the tile that comes back after a refused delete', async () => {
+			listMock.mockResolvedValue(response([pdf('a', 'old.pdf'), pdf('b', 'other.pdf')]));
+			let refuse!: (err: Error) => void;
+			deleteMock.mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+			props.canDelete = true;
+			mountStrip('item-a');
+			await settle();
+			openConfirm();
+			clickConfirm();
+			await settle();
+			expect(names()).toEqual(['other.pdf']);
+			rename('a', 'new.pdf');
+			refuse(new Error('403'));
+			await settle();
+			expect(names()).toEqual(['new.pdf', 'other.pdf']);
+		});
+
 		it('renames an upload the list has not returned yet', async () => {
 			const first = deferred<AttachmentListResponse>();
 			listMock.mockReturnValueOnce(first.promise);
