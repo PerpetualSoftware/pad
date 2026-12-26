@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/PerpetualSoftware/pad/internal/collab"
 	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
@@ -125,6 +127,40 @@ func runBUG3474FaultLeg(t *testing.T, table string) {
 		t.Fatalf("expected 101, got %d", resp.StatusCode)
 	}
 
+	// The barrier answers, read on their own goroutine: the test asserts that
+	// none arrives for a while and then reads on (BUG-5364).
+	acks := make(chan collab.ControlMessage, 64)
+	go func() {
+		for {
+			mt, data, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var msg collab.ControlMessage
+			if mt == websocket.TextMessage && json.Unmarshal(data, &msg) == nil && msg.Type == collab.ControlMessageBarrierAck {
+				acks <- msg
+			}
+		}
+	}()
+	barrier := func(n int64) {
+		t.Helper()
+		payload, _ := json.Marshal(collab.ControlMessage{Type: collab.ControlMessageBarrier, N: n})
+		if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+			t.Fatalf("barrier %d: %v", n, err)
+		}
+	}
+	wantAck := func(n int64, ok bool) {
+		t.Helper()
+		select {
+		case msg := <-acks:
+			if msg.N != n || msg.OK == nil || *msg.OK != ok {
+				t.Fatalf("barrier_ack n %d (ok set %v, ok %v), want n %d ok %v", msg.N, msg.OK != nil, msg.OK != nil && *msg.OK, n, ok)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no barrier_ack, want n %d ok %v", n, ok)
+		}
+	}
+
 	// The control: an editor's frame persists.
 	if err := conn.WriteMessage(websocket.BinaryMessage, []byte{0x00, 0xE1}); err != nil {
 		t.Fatalf("editor write: %v", err)
@@ -160,6 +196,7 @@ func runBUG3474FaultLeg(t *testing.T, table string) {
 	if err := conn.WriteMessage(websocket.BinaryMessage, faulted); err != nil {
 		t.Fatalf("faulted write: %v", err)
 	}
+	barrier(1)
 	// In-process persistence is sub-millisecond, so a leaked frame usually
 	// shows inside this window. The decisive check is the one after recovery.
 	settle := time.Now().Add(500 * time.Millisecond)
@@ -173,6 +210,12 @@ func runBUG3474FaultLeg(t *testing.T, table string) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	// BUG-5364: the dropped frame's barrier is not answered during the fault.
+	select {
+	case msg := <-acks:
+		t.Fatalf("barrier %d was answered (ok %v) while revalidation was failing: the tab stops protecting an edit nothing stored", msg.N, msg.OK != nil && *msg.OK)
+	default:
+	}
 
 	// Write comes back after a clean tick: still an editor, so the next
 	// successful revalidation restores it. Frames are re-sent until one of
@@ -182,6 +225,15 @@ func runBUG3474FaultLeg(t *testing.T, table string) {
 	// has been handled too, and its absence is then a fact rather than a
 	// window (a count could not tell the two apart).
 	restore()
+	// The clean tick reports the drop, and the tab's resend is stored.
+	wantAck(1, false)
+	resent := []byte{0x00, 0x23}
+	if err := conn.WriteMessage(websocket.BinaryMessage, resent); err != nil {
+		t.Fatalf("resend: %v", err)
+	}
+	barrier(2)
+	wantAck(2, true)
+	waitForOpLogRows(t, srv, item.ID, 2, 3*time.Second)
 	sent := map[string]bool{}
 	landed := false
 	resend := time.Now().Add(5 * time.Second)

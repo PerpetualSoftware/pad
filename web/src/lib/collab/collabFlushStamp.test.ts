@@ -95,7 +95,7 @@ describe('settle()', () => {
 	});
 
 	it('does not postpone a pending edit flush', () => {
-		const { flusher, save } = makeFlusher();
+		const { flusher, save } = makeFlusher({ readEditorMarkdown: () => 'an edit' });
 		flusher.noteOwed('item-1');
 		flusher.schedule(ctx(), 'an edit');
 		vi.advanceTimersByTime(4000);
@@ -202,8 +202,20 @@ describe('BUG-5006: snapshots need an owed change', () => {
 		expect(flusher.owesSnapshot('item-1')).toBe(false);
 	});
 
-	it('f a mark after schedule cannot authorize stale markdown or a seed stamp', async () => {
-		const { flusher, save, stampWatermark } = make();
+	it('f a mark after schedule saves the live text it describes (BUG-5365)', async () => {
+		let live = '- a';
+		const { flusher, save, stampWatermark } = make({ readEditorMarkdown: () => live });
+		flusher.schedule({ ...view(), seededHere: true }, '- a');
+		live = '- a, edited';
+		flusher.noteOwed('item-1');
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ toSave: '- a, edited' }));
+		expect(stampWatermark).not.toHaveBeenCalled();
+		expect(flusher.owesSnapshot('item-1')).toBe(false);
+	});
+
+	it('f2 with another item open, a mark after schedule cannot authorize the scheduled markdown or a seed stamp', async () => {
+		const { flusher, save, stampWatermark } = make({ isActiveItem: () => false });
 		flusher.schedule({ ...view(), seededHere: true }, '- a');
 		flusher.noteOwed('item-1');
 		await vi.advanceTimersByTimeAsync(5000);

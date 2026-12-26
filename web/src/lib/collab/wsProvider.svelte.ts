@@ -77,6 +77,13 @@ const SYNC_SAFETY_NET_MS = 10_000;
 export const BARRIER_IDLE_MS = 2_000;
 
 /**
+ * BUG-5364: how long a barrier may go unanswered before the edits it covers
+ * count as at risk when the page closes. Far past a slow round trip, so an
+ * ordinary keystroke never does.
+ */
+export const BARRIER_OVERDUE_MS = 10_000;
+
+/**
  * Handler invoked when the server delivers an `applier_request`
  * (designated-applier protocol from TASK-1257). Receives the markdown
  * the CLI / MCP / API caller is trying to apply; should call
@@ -423,10 +430,12 @@ export class CollabProvider {
 	// the whole document to the op-log.
 	private localSentOnSocket = false;
 	private catchUpOwed = false;
-	// The server reported a failed op-log append (barrier_ack ok:false) and the
-	// whole-document resend is not confirmed yet (BUG-3556). Unlike an ordinary
-	// unconfirmed send, this one is known to be at risk.
-	private repairPending = false;
+	// Edits that were owed went out (a reconnect's catch-up, the repair after a
+	// barrier_ack ok:false, or typing buffered before the first cursor frame)
+	// and no barrier covering the latest local send has been answered OK since
+	// (BUG-3556, BUG-5367). Sending clears the flags above, but until that
+	// answer the server may not hold those edits.
+	private resendUnconfirmed = false;
 	// The barrier that clears `localSentOnSocket` (BUG-3523): once the local
 	// sends go quiet, one `barrier` control frame goes out; the server answers
 	// it after every frame sent before it has been persisted, and an OK ack
@@ -438,6 +447,10 @@ export class CollabProvider {
 	private barrierN = 0;
 	private barrierPending: { n: number; covers: number } | null = null;
 	private barrierTimer: ReturnType<typeof setTimeout> | undefined;
+	// When the oldest barrier still waiting for an answer went out, or null
+	// (BUG-5364): a server that cannot vouch for this tab's writes holds the
+	// answer back, and later barriers must not restart the wait.
+	private barrierWaitSince: number | null = null;
 	private static readonly MAX_PRE_ANCHOR_UPDATES = 1000;
 
 	/**
@@ -777,6 +790,7 @@ export class CollabProvider {
 		clearTimeout(this.barrierTimer);
 		this.barrierTimer = undefined;
 		this.barrierPending = null;
+		this.barrierWaitSince = null;
 		this.connected = false;
 		clearTimeout(this.syncGraceTimer);
 		this.syncGraceTimer = undefined;
@@ -1097,24 +1111,33 @@ export class CollabProvider {
 				// BUG-3523. Only the current socket's latest barrier counts.
 				if (sourceWs !== this.ws) return;
 				const pending = this.barrierPending;
-				if (!pending || msg.n !== pending.n) return;
-				this.barrierPending = null;
+				if (!pending || typeof msg.n !== 'number') return;
+				// A failure reported for an earlier barrier counts as well
+				// (BUG-5364): the server answers a held barrier late, so the
+				// answer can cross a newer barrier on the wire, and that one's
+				// OK does not repeat the loss.
+				const late = msg.n < pending.n && msg.ok === false;
+				if (msg.n !== pending.n && !late) return;
+				if (!late) this.barrierPending = null;
 				if (msg.ok !== true) {
-					// An op-log append failed on this socket, so something this
-					// tab sent may be missing from the op-log. Repair it now,
-					// while the tab is alive: the catch-up carries the whole
-					// document and gets a barrier of its own.
+					// Something this tab sent is missing from the op-log: an
+					// append failed on this socket, or the server dropped it
+					// while it could not re-check this tab's access. Repair it
+					// now, while the tab is alive: the catch-up carries the
+					// whole document and gets a barrier of its own.
 					console.warn(
-						`collab: the server reported a failed op-log append for item ${this.itemID}; resending the document`,
+						`collab: the server reported edits it did not store for item ${this.itemID}; resending the document`,
 					);
-					this.repairPending = true;
+					this.resendUnconfirmed = true;
+					if (!late) this.barrierWaitSince = null;
 					this.sendCatchUp();
 					return;
 				}
 				// A local send after this barrier has its own barrier coming.
 				if (this.localSendSeq === pending.covers) {
 					this.localSentOnSocket = false;
-					this.repairPending = false;
+					this.resendUnconfirmed = false;
+					this.barrierWaitSince = null;
 					if (!this.editsMayBeMissing) {
 						try {
 							this.onConfirmed?.();
@@ -1122,6 +1145,11 @@ export class CollabProvider {
 							console.warn('collab: onConfirmed handler threw', err);
 						}
 					}
+				} else if (!this.barrierOverdue) {
+					// Answered in time: the later send's barrier has its own
+					// wait. An overdue one stays at risk until an answer
+					// covers everything sent.
+					this.barrierWaitSince = null;
 				}
 				return;
 			}
@@ -1196,6 +1224,8 @@ export class CollabProvider {
 					// TASK-2199: every buffered update goes out on this socket.
 					if (this.socketOpen()) {
 						this.unsentLocalEdits = false;
+						// Sent is not stored, as in sendCatchUp (BUG-5367).
+						this.resendUnconfirmed = true;
 						this.markLocalSent();
 					}
 					for (const upd of buffered) {
@@ -1528,7 +1558,8 @@ export class CollabProvider {
 	 * Send the whole document as one update (TASK-1319 / TASK-2199), so every
 	 * local edit is in it. On an open socket it settles what was owed; it is
 	 * ours on this socket, so if this socket dies too the next one owes it
-	 * again, until a barrier clears it (BUG-3523).
+	 * again, until a barrier clears it (BUG-3523). Until then those edits also
+	 * stay at risk (BUG-5367): sent is not stored.
 	 */
 	private sendCatchUp(): void {
 		const enc = encoding.createEncoder();
@@ -1537,6 +1568,7 @@ export class CollabProvider {
 		if (this.socketOpen()) {
 			this.unsentLocalEdits = false;
 			this.catchUpOwed = false;
+			this.resendUnconfirmed = true;
 			this.markLocalSent();
 		}
 		this.send(encoding.toUint8Array(enc));
@@ -1554,14 +1586,6 @@ export class CollabProvider {
 		return this.unsentLocalEdits || this.catchUpOwed || this.localSentOnSocket;
 	}
 
-	/**
-	 * Whether closing or leaving the page now would lose edits (BUG-3556): made
-	 * while no socket was open, sent on a socket that closed before the
-	 * server confirmed them (`catchUpOwed`), or resent after the server
-	 * reported a failed op-log append and not yet confirmed. An ordinary send
-	 * still awaiting its barrier is left out: that is every keystroke for a
-	 * moment, and asking then would be noise.
-	 */
 	/**
 	 * Bumped by every update to the doc (TASK-3606): a cheap "has anything
 	 * changed" signal, so a periodic reader can skip serializing an
@@ -1581,8 +1605,21 @@ export class CollabProvider {
 		return this.localSendSeq;
 	}
 
+	/**
+	 * Whether closing or leaving the page now may lose edits (BUG-3556): made
+	 * while no socket was open, sent on a socket that closed before the
+	 * server confirmed them (`catchUpOwed`), resent and not yet confirmed
+	 * (`resendUnconfirmed`), or covered by a barrier the server has not
+	 * answered for BARRIER_OVERDUE_MS. An ordinary send still awaiting its
+	 * barrier is left out: that is every keystroke for a moment, and asking
+	 * then would be noise. Never true while `editsMayBeMissing` is false.
+	 */
 	get editsAtRiskOnClose(): boolean {
-		return this.unsentLocalEdits || this.catchUpOwed || this.repairPending;
+		return this.unsentLocalEdits || this.catchUpOwed || this.resendUnconfirmed || this.barrierOverdue;
+	}
+
+	private get barrierOverdue(): boolean {
+		return this.barrierWaitSince !== null && Date.now() - this.barrierWaitSince >= BARRIER_OVERDUE_MS;
 	}
 
 	/** A local update is going out on the open socket (BUG-3523). */
@@ -1604,6 +1641,7 @@ export class CollabProvider {
 		if (!this.localSentOnSocket || !ws || ws.readyState !== this.WebSocketImpl.OPEN) return;
 		const n = ++this.barrierN;
 		this.barrierPending = { n, covers: this.localSendSeq };
+		this.barrierWaitSince ??= Date.now();
 		try {
 			ws.send(JSON.stringify({ type: 'barrier', n }));
 		} catch {

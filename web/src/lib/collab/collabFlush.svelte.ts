@@ -97,7 +97,7 @@ export interface CollabFlusherConfig {
 	/** Serialize normalized markdown into storage form for the given workspace:
 	 *  `markdownToWikiLinks` (against `ws`'s live link index) + `cleanBrokenLinks`. */
 	serialize: (normalizedMarkdown: string, ws: string) => string;
-	/** Read the live editor's markdown for a flush-now. Returns null when the
+	/** Read the live editor's markdown for a flush. Returns null when the
 	 *  editor is unavailable or reading its storage throws (so the caller no-ops). */
 	readEditorMarkdown: () => string | null;
 	/** True when `itemId` is still the page's active item — gates per-item
@@ -128,9 +128,11 @@ export interface CollabFlusher {
 	noteOwed(itemId: string): void;
 	beginOwed(itemId: string, pendingAtLoad: boolean): void;
 	owesSnapshot(itemId: string): boolean;
-	/** Arm (or re-arm) the idle debounce to flush `markdown` for `ctx`. No-op
-	 *  when recovering or `ctx` is null. Cancels any prior pending flush first,
-	 *  so rapid edits coalesce into one flush of the last markdown. */
+	/** Arm (or re-arm) the idle debounce for `ctx`. When it fires it flushes the
+	 *  live editor's text, or `markdown` if `ctx`'s item is no longer the active
+	 *  one or the editor cannot be read (BUG-5365). No-op when recovering or
+	 *  `ctx` is null. Cancels any prior pending flush first, so rapid edits
+	 *  coalesce into one flush. */
 	schedule(ctx: CollabFlushContext | null, markdown: string): void;
 	/** Run a flush immediately for the given `markdown` + `ctx`, applying the
 	 *  full recovery/dedupe gauntlet before the injected PATCH. Used by the
@@ -248,7 +250,15 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 		const mark = owed.get(ctx.itemId);
 		timer = setTimeout(() => {
 			timer = undefined;
-			void run(ctx, markdown, false, mark);
+			// BUG-5365: save() and stampWatermark() read the op-log cursor when
+			// they run, and by now it may cover an edit newer than `markdown`
+			// (the editor hands its text over 150 ms after a change). So the
+			// text and its owed mark are read now, ahead of the cursor. Only
+			// while the item is still the one shown: otherwise the live editor
+			// holds another item's text.
+			const live = config.isActiveItem(ctx.itemId) ? config.readEditorMarkdown() : null;
+			if (live !== null) void flush(ctx, live, false);
+			else void run(ctx, markdown, false, mark);
 		}, idleMs);
 	}
 

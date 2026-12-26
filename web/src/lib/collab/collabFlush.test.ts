@@ -36,14 +36,25 @@ function makeFlusher(overrides: Partial<CollabFlusherConfig> = {}) {
 	return { flusher: createCollabFlusher(config), save, config };
 }
 
+/** makeFlusher, with `edit` typing `md` into the live editor and scheduling it. */
+function makeEditing() {
+	let live = '';
+	const made = makeFlusher({ readEditorMarkdown: () => live });
+	const edit = (md: string) => {
+		live = md;
+		made.flusher.noteOwed('item-1');
+		made.flusher.schedule(ctx(), md);
+	};
+	return { ...made, edit };
+}
+
 describe('createCollabFlusher — scheduling / debounce', () => {
 	beforeEach(() => vi.useFakeTimers());
 	afterEach(() => vi.useRealTimers());
 
 	it('arms a 5s idle flush that fires the injected save with keepalive=false', () => {
-		const { flusher, save } = makeFlusher();
-		flusher.noteOwed('item-1');
-		flusher.schedule(ctx(), 'hello');
+		const { save, edit } = makeEditing();
+		edit('hello');
 		expect(save).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(5000);
 		expect(save).toHaveBeenCalledTimes(1);
@@ -53,15 +64,12 @@ describe('createCollabFlusher — scheduling / debounce', () => {
 	});
 
 	it('coalesces rapid edits into one flush of the last markdown', () => {
-		const { flusher, save } = makeFlusher();
-		flusher.noteOwed('item-1');
-		flusher.schedule(ctx(), 'a');
+		const { save, edit } = makeEditing();
+		edit('a');
 		vi.advanceTimersByTime(2000);
-		flusher.noteOwed('item-1');
-		flusher.schedule(ctx(), 'ab'); // re-arms, cancelling the first
+		edit('ab'); // re-arms, cancelling the first
 		vi.advanceTimersByTime(2000);
-		flusher.noteOwed('item-1');
-		flusher.schedule(ctx(), 'abc');
+		edit('abc');
 		expect(save).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(5000);
 		expect(save).toHaveBeenCalledTimes(1);
@@ -240,5 +248,77 @@ describe('createCollabFlusher — resetDedup', () => {
 		const result = await flusher.flush(ctx({ baseline: 'old' }), 'edited', false);
 		expect(result).toBe('flushed');
 		expect(save).toHaveBeenCalled();
+	});
+});
+
+// BUG-5365: the save reads the op-log cursor when it runs, so text captured
+// when the timer was armed could be saved under the cursor of a newer edit the
+// server already had: an old body marked current.
+describe('createCollabFlusher: the idle flush saves the text its cursor describes (BUG-5365)', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	/** A page whose editor and op-log cursor the test moves, and what it sent. */
+	function page(overrides: Partial<CollabFlusherConfig> = {}) {
+		const live = { md: 'A' as string | null, cursor: 1, item: 'item-1' };
+		const saved: { md: string; cursor: number }[] = [];
+		const stamped: { md: string; cursor: number }[] = [];
+		const { flusher } = makeFlusher({
+			readEditorMarkdown: () => live.md,
+			isActiveItem: (id) => id === live.item,
+			save: async ({ toSave }) => {
+				saved.push({ md: toSave, cursor: live.cursor });
+				return 'flushed';
+			},
+			stampWatermark: ({ content }) => stamped.push({ md: content, cursor: live.cursor }),
+			...overrides,
+		});
+		return { live, saved, stamped, flusher };
+	}
+
+	it('B typed 100 ms before the timer, its cursor back first: the saved text holds B', async () => {
+		const { live, saved, flusher } = page();
+		flusher.noteOwed('item-1');
+		flusher.schedule(ctx(), 'A');
+		await vi.advanceTimersByTimeAsync(4_900);
+		live.md = 'A B'; // in the editor; its markdown callback is 150 ms away
+		flusher.noteOwed('item-1');
+		live.cursor = 2;
+		await vi.advanceTimersByTimeAsync(100);
+		expect(saved).toEqual([{ md: 'A B', cursor: 2 }]);
+		expect(flusher.owesSnapshot('item-1'), 'B is saved, so nothing is owed').toBe(false);
+	});
+
+	it('a dedupe on the scheduled text does not stamp the cursor of a newer edit', async () => {
+		const { live, saved, stamped, flusher } = page();
+		flusher.noteOwed('item-1');
+		flusher.schedule(ctx({ baseline: 'A' }), 'A'); // typed and undone
+		await vi.advanceTimersByTimeAsync(4_900);
+		live.md = 'A B';
+		flusher.noteOwed('item-1');
+		live.cursor = 2;
+		await vi.advanceTimersByTimeAsync(100);
+		expect(stamped).toEqual([]);
+		expect(saved).toEqual([{ md: 'A B', cursor: 2 }]);
+	});
+
+	it('another item is open when the timer fires: the scheduled text is saved, not the live one', async () => {
+		const { live, saved, flusher } = page();
+		flusher.noteOwed('item-1');
+		flusher.schedule(ctx(), 'A');
+		await vi.advanceTimersByTimeAsync(4_900);
+		live.item = 'item-2';
+		live.md = 'the text of item 2';
+		await vi.advanceTimersByTimeAsync(100);
+		expect(saved.map((s) => s.md)).toEqual(['A']);
+	});
+
+	it('an unreadable editor falls back to the scheduled text', async () => {
+		const { live, saved, flusher } = page();
+		flusher.noteOwed('item-1');
+		flusher.schedule(ctx(), 'A');
+		live.md = null;
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(saved.map((s) => s.md)).toEqual(['A']);
 	});
 });

@@ -409,7 +409,7 @@ func (s *Server) collabRevalidationLoop(
 				// tick, so it goes READ-ONLY and skips authorization until a
 				// tick succeeds (BUG-3474: this used to read as
 				// valid, and the tick went on to set write from the role).
-				s.collab.SetConnWritable(itemID, conn, false)
+				s.collab.SuspendConnWrites(itemID, conn)
 				slog.Warn("collab: revalidation credential check failed; keeping connection open, read-only",
 					"item_id", itemID,
 					"user_id", userID,
@@ -438,7 +438,7 @@ func (s *Server) collabRevalidationLoop(
 				}
 				// FAIL CLOSED ON WRITE (BUG-3474): kept open, made read-only
 				// until a clean tick; see the default branch below.
-				s.collab.SetConnWritable(itemID, conn, false)
+				s.collab.SuspendConnWrites(itemID, conn)
 				slog.Warn("collab: revalidation GetItem failed; keeping connection open, read-only",
 					"item_id", itemID,
 					"user_id", userID,
@@ -535,8 +535,10 @@ func (s *Server) collabRevalidationLoop(
 				// restores write through SetConnWritable above if the role
 				// still allows it. The cost is an editor briefly read-only
 				// during a DB blip, which is cheaper than a demoted editor
-				// writing through one.
-				s.collab.SetConnWritable(itemID, conn, false)
+				// writing through one. Suspended rather than demoted
+				// (BUG-5364): what the editor types meanwhile is reported
+				// lost at the next successful tick, and its tab resends it.
+				s.collab.SuspendConnWrites(itemID, conn)
 				// Re-arm and try again on the next tick.
 				slog.Warn("collab: revalidation error; keeping connection open, read-only",
 					"item_id", itemID,

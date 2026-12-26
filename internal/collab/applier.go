@@ -120,6 +120,10 @@ const (
 	// barrier. An OK ack tells the client nothing it sent before the
 	// barrier can be missing from the op-log, so a reconnect owes no
 	// full-state catch-up for it.
+	//
+	// While the server cannot re-check the conn's access it drops the
+	// conn's sync frames and holds the answer (BUG-5364): the latest N is
+	// answered once a check succeeds, OK: false if frames were dropped.
 	ControlMessageBarrier    = "barrier"
 	ControlMessageBarrierAck = "barrier_ack"
 )

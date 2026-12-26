@@ -157,12 +157,25 @@ type roomConn struct {
 	// nothing.
 	patchCapable atomic.Bool
 
-	// appendFailed records that an op-log append of this conn's sync
-	// frames failed since its last barrier (BUG-3523). Set in
-	// persistSyncFrames, read and cleared by the barrier handler; both run
-	// on this conn's readLoop, so a frame and the barrier behind it are
-	// ordered without a lock.
+	// appendFailed records that sync frames of this conn were lost since its
+	// last answered barrier: an op-log append failed (BUG-3523), or they were
+	// dropped while writes were suspended (BUG-5364). Set in
+	// persistSyncFrames, read and cleared when a barrier is answered. Guarded
+	// by appendMu: the revalidation goroutine answers a held barrier.
 	appendFailed bool
+	// writesSuspended is set while canWrite is false only because the access
+	// re-check failed (SuspendConnWrites), as opposed to a read-only role.
+	// Guarded by appendMu.
+	writesSuspended bool
+	// heldBarrier is the latest barrier that arrived while writesSuspended,
+	// or 0. Guarded by appendMu.
+	heldBarrier int64
+	// barrierMu makes taking a barrier's answer and writing it one step, so
+	// the readLoop and the revalidation goroutine cannot write two answers out
+	// of order: an ok=true overtaking an earlier ok=false would confirm the
+	// very frames that one reports lost. Taken before appendMu, which is never
+	// held across the write.
+	barrierMu sync.Mutex
 
 	// Liveness (BUG-3771, BUG-3636), from the manager at Join. A zero value
 	// (a conn built outside Join) means the default, never "no time at all".
@@ -714,6 +727,11 @@ func (r *Room) persistSyncFrames(rc *roomConn, run [][]byte) {
 		return
 	}
 	if !rc.canWrite.Load() || rc.evicted.Load() {
+		if rc.writesSuspended && !rc.evicted.Load() {
+			// BUG-5364: dropped because access could not be re-checked, so
+			// the client must resend it once it can.
+			rc.appendFailed = true
+		}
 		r.publishAwareness(rc, run)
 		r.appendMu.Unlock()
 		return
@@ -1018,10 +1036,11 @@ func (r *Room) handleControlMessage(rc *roomConn, data []byte) {
 }
 
 // barrierAckWriteTimeout bounds the barrier_ack write, which runs on the
-// conn's readLoop. It bounds the write, not the wait for writeMu: if this
-// conn's writeLoop is blocked on the same slow peer, the readLoop waits with
-// it. That stall is this conn's alone (writeMu is per conn and no room lock is
-// held here), and that peer is not reading anyway.
+// conn's readLoop, or on its revalidation goroutine for a held barrier. It
+// bounds the write, not the wait for writeMu: if this conn's writeLoop is
+// blocked on the same slow peer, the caller waits with it. That stall is this
+// conn's alone (writeMu is per conn and no room lock is held here), and that
+// peer is not reading anyway.
 const barrierAckWriteTimeout = 5 * time.Second
 
 // answerBarrier acknowledges a client's barrier (BUG-3523). readLoop handles
@@ -1030,12 +1049,52 @@ const barrierAckWriteTimeout = 5 * time.Second
 // barrier. A frame dropped on purpose (read-only, frozen, evicted) is not a
 // failure: re-sending it would be dropped the same way, and a restore
 // force-refreshes the tab anyway.
+//
+// While writes are suspended (BUG-5364) there is no answer yet: ok=true would
+// confirm frames that were dropped, and ok=false would have the client resend
+// its whole document into the same drop every few seconds. The latest barrier
+// is held instead, and SetConnWritable answers it. The client only ever waits
+// for its latest one.
 func (r *Room) answerBarrier(rc *roomConn, n int64) {
 	if n <= 0 {
 		return
 	}
+	rc.barrierMu.Lock()
+	defer rc.barrierMu.Unlock()
+	r.appendMu.Lock()
+	if rc.writesSuspended {
+		rc.heldBarrier = n
+		r.appendMu.Unlock()
+		return
+	}
+	// A barrier still held here is older than n, which answers for both.
+	rc.heldBarrier = 0
 	ok := !rc.appendFailed
 	rc.appendFailed = false
+	r.appendMu.Unlock()
+	r.writeBarrierAck(rc, n, ok)
+}
+
+// answerHeldBarrier answers the barrier held during a suspension that has just
+// ended, if there is one (BUG-5364).
+func (r *Room) answerHeldBarrier(rc *roomConn) {
+	rc.barrierMu.Lock()
+	defer rc.barrierMu.Unlock()
+	r.appendMu.Lock()
+	n := rc.heldBarrier
+	if n == 0 || rc.writesSuspended {
+		r.appendMu.Unlock()
+		return
+	}
+	rc.heldBarrier = 0
+	ok := !rc.appendFailed
+	rc.appendFailed = false
+	r.appendMu.Unlock()
+	r.writeBarrierAck(rc, n, ok)
+}
+
+// writeBarrierAck writes one barrier_ack. The caller holds rc.barrierMu.
+func (r *Room) writeBarrierAck(rc *roomConn, n int64, ok bool) {
 	payload, err := json.Marshal(ControlMessage{Type: ControlMessageBarrierAck, N: n, OK: &ok})
 	if err != nil {
 		return
