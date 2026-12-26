@@ -167,6 +167,24 @@ describe('BUG-5367: a reconnect catch-up is at risk until a barrier confirms it'
 		expect(provider.editsAtRiskOnClose).toBe(true);
 	});
 
+	it('typing from before the first cursor frame is at risk until the ack too', async () => {
+		doc = new Y.Doc();
+		provider = new CollabProvider('item-3523', doc, {
+			url: 'ws://test.invalid/api/v1/collab/item-3523',
+			WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+		});
+		const sock = FakeSocket.all.at(-1)!;
+		sock.dispatchEvent(new Event('open'));
+		doc.getText('t').insert(0, 'typed early');
+		expect(provider.editsAtRiskOnClose, 'premise: buffered, not sent').toBe(true);
+		sock.control({ type: 'op_log_cursor', op_log_id: 0 });
+		expect(provider.unsentLocalEdits, 'premise: the buffer went out').toBe(false);
+		expect(provider.editsAtRiskOnClose, 'sent, not confirmed').toBe(true);
+		await vi.advanceTimersByTimeAsync(BARRIER_IDLE_MS);
+		sock.control({ type: 'barrier_ack', n: lastBarrier(sock), ok: true });
+		expect(provider.editsAtRiskOnClose, 'confirmed').toBe(false);
+	});
+
 	it('an ack that a later local send outran does not clear it', async () => {
 		const first = connect();
 		first.drop();

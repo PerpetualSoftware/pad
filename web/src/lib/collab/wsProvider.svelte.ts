@@ -430,10 +430,11 @@ export class CollabProvider {
 	// the whole document to the op-log.
 	private localSentOnSocket = false;
 	private catchUpOwed = false;
-	// A whole-document resend went out (a reconnect's catch-up, or the repair
-	// after a barrier_ack ok:false) and no barrier covering the latest local
-	// send has been answered OK since (BUG-3556, BUG-5367). Sending clears the
-	// flags above, but until that answer the server may not hold those edits.
+	// Edits that were owed went out (a reconnect's catch-up, the repair after a
+	// barrier_ack ok:false, or typing buffered before the first cursor frame)
+	// and no barrier covering the latest local send has been answered OK since
+	// (BUG-3556, BUG-5367). Sending clears the flags above, but until that
+	// answer the server may not hold those edits.
 	private resendUnconfirmed = false;
 	// The barrier that clears `localSentOnSocket` (BUG-3523): once the local
 	// sends go quiet, one `barrier` control frame goes out; the server answers
@@ -1223,6 +1224,8 @@ export class CollabProvider {
 					// TASK-2199: every buffered update goes out on this socket.
 					if (this.socketOpen()) {
 						this.unsentLocalEdits = false;
+						// Sent is not stored, as in sendCatchUp (BUG-5367).
+						this.resendUnconfirmed = true;
 						this.markLocalSent();
 					}
 					for (const upd of buffered) {
