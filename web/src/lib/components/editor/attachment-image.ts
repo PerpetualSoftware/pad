@@ -28,6 +28,8 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import type MarkdownIt from 'markdown-it';
 import { escapeAttachmentAlt, unescapeAttachmentAlt } from '#lib/markdown/attachmentLabel.ts';
 import { canOpenInViewer } from '#lib/attachments/display.ts';
@@ -42,6 +44,7 @@ import {
 import { openCropModal, type CropResult } from './attachment-crop-modal';
 import {
 	notifyAttachmentSurfaceOpen,
+	type AltTextPort,
 	registerAttachmentDeletionListener,
 	registerAttachmentParentRestoredListener,
 	registerAttachmentRestoredListener
@@ -186,6 +189,11 @@ export interface AttachmentImageOptions {
 	 * the technical error before calling this.
 	 */
 	onError?: (message: string) => void;
+	/**
+	 * Reads whether the body may be edited right now. Null (the default) where alt
+	 * text cannot be edited at all, as in a comment.
+	 */
+	editAlt: (() => boolean) | null;
 }
 
 declare module '@tiptap/core' {
@@ -227,6 +235,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				throw new Error('AttachmentImage: configure({ transform }) is required to use rotate/crop');
 			},
 			onError: undefined,
+			editAlt: null,
 		};
 	},
 
@@ -849,6 +858,33 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				}
 			});
 
+			/** The alt text of this image, for as long as it is this image. */
+			function altTextPort(mayEdit: () => boolean): AltTextPort {
+				const uuid = currentUuid;
+				const find = (): { pos: number; alt: string } | null => {
+					if (destroyed || editor.isDestroyed) return null;
+					const pos = typeof getPos === 'function' ? getPos() : undefined;
+					const live = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+					if (pos === undefined || live?.type !== node.type || live.attrs.uuid !== uuid) return null;
+					return { pos, alt: (live.attrs.alt as string | null) ?? '' };
+				};
+				return {
+					read: () => find()?.alt ?? null,
+					write(next, expected) {
+						const found = find();
+						if (!found) return 'gone';
+						if (!mayEdit() || !editor.isEditable) return 'frozen';
+						if (found.alt !== expected) return 'changed';
+						// One undo step, joined to neither the edit before it nor the one after.
+						const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
+						undo?.stopCapturing();
+						editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(found.pos, 'alt', next));
+						undo?.stopCapturing();
+						return 'saved';
+					},
+				};
+			}
+
 			/**
 			 * THE single activation path for this node — every route that opens the
 			 * image goes through here.
@@ -1104,6 +1140,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 							filename: null,
 							mime_type: result.mime,
 							size_bytes: result.size,
+							altText: opts.editAlt ? altTextPort(opts.editAlt) : undefined,
 						});
 					})
 					.finally(() => {

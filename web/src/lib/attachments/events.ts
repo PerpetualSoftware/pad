@@ -366,6 +366,22 @@ export interface LightboxImage {
 	height: number | null;
 }
 
+export type AltWriteResult = 'saved' | 'changed' | 'gone' | 'frozen';
+
+/**
+ * Reads and writes the alt text of the ONE image in the body the surface was opened
+ * from: the text belongs to that image, not to the attachment. It grants nothing.
+ */
+export interface AltTextPort {
+	/** The live alt text, null once the image is gone. */
+	read(): string | null;
+	/**
+	 * Writes nothing unless it answers 'saved': 'gone' without the image, 'frozen' while
+	 * the body may not be edited, 'changed' when the live text is not `expected`.
+	 */
+	write(next: string, expected: string): AltWriteResult;
+}
+
 /**
  * Unified attachment surface (PLAN-2392 phase 3c-ii, TASK-2485).
  *
@@ -481,6 +497,19 @@ export interface AttachmentSurfaceOpenEvent {
 	filename: string | null;
 	mime_type: string | null;
 	size_bytes: number | null;
+	/** Only from an image embedded in a body, and only for a set of that one image. */
+	altText?: AltTextPort;
+}
+
+/** The port by its two functions, or undefined for anything else. */
+function projectAltText(port: unknown): AltTextPort | undefined {
+	if (!port || typeof port !== 'object') return undefined;
+	const { read, write } = port as AltTextPort;
+	if (typeof read !== 'function' || typeof write !== 'function') return undefined;
+	return {
+		read: () => read.call(port),
+		write: (next, expected) => write.call(port, next, expected),
+	};
 }
 
 /**
@@ -561,6 +590,7 @@ export function notifyAttachmentSurfaceOpen(event: AttachmentSurfaceOpenEvent): 
 	const seedMime = event.mime_type;
 	const seedSize = event.size_bytes;
 	const rawImages = event.images;
+	const rawAltText = event.altText;
 
 	// Require the four identity/workspace fields to be non-empty STRINGS, not just
 	// truthy — the same primitive-or-null discipline the records get below, so the
@@ -625,8 +655,8 @@ export function notifyAttachmentSurfaceOpen(event: AttachmentSurfaceOpenEvent): 
 	if (seedSize != null && seedSize !== target.size_bytes) return;
 
 	// Deliver an explicit projection of ONLY the declared fields — no stray or
-	// shared property from the caller's event object rides along. `invoker` is the
-	// one intentional live reference (the focus target).
+	// shared property from the caller's event object rides along. `invoker` (the
+	// focus target) and the alt text port are the intentional live references.
 	const snapshot: AttachmentSurfaceOpenEvent = {
 		attachmentId,
 		workspaceSlug,
@@ -639,5 +669,7 @@ export function notifyAttachmentSurfaceOpen(event: AttachmentSurfaceOpenEvent): 
 		mime_type: seedMime ?? null,
 		size_bytes: seedSize ?? null,
 	};
+	const altText = count === 1 ? projectAltText(rawAltText) : undefined;
+	if (altText) snapshot.altText = altText;
 	for (const fn of surfaceListeners) fn(snapshot);
 }
