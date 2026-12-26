@@ -317,3 +317,30 @@ func TestBootstrapAgendaSnoozePreservesMovedTarget(t *testing.T) {
 		t.Fatalf("snooze resurrected the original target: %+v", set)
 	}
 }
+
+// Nil collections with no items is unrestricted; an empty list is nothing at all.
+// Every reader that builds its SQL from scopeClause depends on the difference.
+func TestScopeClauseAnswersEveryScopeShape(t *testing.T) {
+	t.Parallel()
+	f := newSchedFixture(t)
+	it, _ := f.mk(t, models.ScheduleCreate{Kind: "check", Dtstart: "2026-10-30T09:00", Tz: "UTC"}, "2026-10-29T12:00:00Z")
+	coll, item, none := []string{it.CollectionID}, []string{it.ID}, []string{}
+	for _, tc := range []struct {
+		name  string
+		scope PendingReminderScope
+		want  int
+	}{
+		{"nil", PendingReminderScope{}, 1},
+		{"empty collections", PendingReminderScope{CollectionIDs: none}, 0},
+		{"empty both", PendingReminderScope{CollectionIDs: none, ItemIDs: none}, 0},
+		{"item grant only", PendingReminderScope{CollectionIDs: none, ItemIDs: item}, 1},
+		{"item grant, nil collections", PendingReminderScope{ItemIDs: item}, 1},
+		{"collection", PendingReminderScope{CollectionIDs: coll}, 1},
+		{"both", PendingReminderScope{CollectionIDs: coll, ItemIDs: item}, 1},
+	} {
+		rows, more, err := f.s.ListAgendaWork(f.ws.ID, tc.scope, "", "", 100, false)
+		if err != nil || more || len(rows) != tc.want {
+			t.Errorf("%s: %d rows, more %v, err %v; want %d", tc.name, len(rows), more, err, tc.want)
+		}
+	}
+}
