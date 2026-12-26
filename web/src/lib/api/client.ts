@@ -1060,18 +1060,6 @@ export async function withRequestDeadline<T>(
 	}
 }
 
-/**
- * A plain fetch-and-parse under `request()`'s deadline, for the few direct
- * fetches that sit under a gate or a dedup promise (BUG-3211). GET-shaped:
- * a timeout reads as the idempotent `request_timeout`.
- */
-function fetchJsonWithDeadline<T>(url: string, init?: RequestInit): Promise<T> {
-	return withRequestDeadline(
-		async (signal) => (await (await fetch(url, { ...init, signal })).json()) as T,
-		{ idempotent: true, signal: init?.signal },
-	);
-}
-
 /** The server's cap on one item-list response (BUG-3704). */
 const ITEM_LIST_PAGE = 1000;
 
@@ -3421,12 +3409,26 @@ export const api = {
 	// ── Auth ──────────────────────────────────────────────────────────────────
 
 	auth: {
-		// A direct fetch (its body is read as-is, with none of request()'s status
-		// handling), but under the same deadline: `authStore.load()` dedups
-		// every caller onto this one promise, so a session request the server
-		// never answered left the app's auth load pending for good (BUG-3211).
+		// A direct fetch (none of request()'s notices, redirects or retries), but
+		// under the same deadline: `authStore.load()` dedups every caller onto
+		// this one promise, so a session request the server never answered left
+		// the app's auth load pending for good (BUG-3211).
+		//
+		// An error status throws. A signed-out visitor is a 200, so an error body
+		// read as a session would look like a sign-out (TASK-5366).
 		session: (): Promise<AuthSession> =>
-			fetchJsonWithDeadline<AuthSession>(BASE + '/auth/session', { credentials: 'same-origin' }),
+			withRequestDeadline(
+				async (signal) => {
+					const resp = await fetch(BASE + '/auth/session', { credentials: 'same-origin', signal });
+					if (!resp.ok) {
+						const body = await resp.json().catch(() => null);
+						if (body?.error) throw new PadApiError(body.error);
+						throw new Error(`API error: ${resp.status}`);
+					}
+					return (await resp.json()) as AuthSession;
+				},
+				{ idempotent: true },
+			),
 		// linkPending: link this browser's pending provider once signed in
 		// (TASK-4745). Omitted, nothing is linked.
 		login: (email: string, password: string, linkPending?: boolean) =>
