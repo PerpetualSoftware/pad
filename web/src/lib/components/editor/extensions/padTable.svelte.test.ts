@@ -313,6 +313,60 @@ describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 			expect(editors[which].state.doc.child(1).type.name).toBe('table');
 		});
 
+		for (const [name, first, rest] of [
+			['quote', '> ', '> '],
+			['list item', '- ', '  '],
+		]) {
+			it(`${which}: loads a table with a labeled link to an unknown item in its header row, in a ${name}`, () => {
+				const lines = table('| [[TASK-99|Label]] | b |', '| 1 | 2 |').split('\n');
+				editors[which].commands.setContent(lines.map((line, i) => (i ? rest : first) + line).join('\n'));
+				let cells: string[] = [];
+				editors[which].state.doc.descendants((node) => {
+					if (node.type.name === 'table') cells = node.children.flatMap((row) => row.children.map((cell) => cell.textContent));
+				});
+				expect(cells).toEqual(['[[TASK-99|Label]]', 'b', '1', '2']);
+			});
+		}
+
+		it(`${which}: loads a table directly under a line of text`, () => {
+			const first = roundTrip(which, `Intro\n${table('| a | b |', '| 1 | 2 |')}`).trimEnd();
+			expect(topNodes(which)).toEqual(['paragraph', 'table']);
+			expect(first).toBe(`Intro\n\n${table('| a | b |', '| 1 | 2 |')}`);
+		});
+
+		it(`${which}: copies the body for a labeled link only where a delimiter row follows (BUG-5354)`, () => {
+			const { block } = (editors[which].storage as any).markdown.parser.md;
+			let writes = 0;
+			class CountingState extends block.State {
+				get src() {
+					return this.text;
+				}
+				set src(value: string) {
+					writes++;
+					this.text = value;
+				}
+			}
+			const count = (body: string) => {
+				writes = 0;
+				block.State = CountingState;
+				try {
+					editors[which].commands.setContent(body);
+				} finally {
+					delete block.State;
+				}
+				return writes;
+			};
+			const line = 'see [[TASK-99|Label]]';
+			const lines = (n: number) => Array(n).fill(line).join('\n');
+			const plain = count('text');
+			expect(plain).toBeGreaterThan(0);
+			expect(count(lines(50))).toBe(plain);
+			expect(count(`> ${line}\n> ${line}`)).toBe(plain);
+			expect(count(`${line}\n|  |`)).toBe(plain);
+			// The body is changed and put back where the next line can be a delimiter row.
+			expect(count(table('| [[TASK-99|Label]] | b |', '| 1 | 2 |'))).toBeGreaterThan(plain);
+		});
+
 		it(`${which}: a list in a cell is stored as HTML, its text and image included`, () => {
 			const cell = `<ul><li><p>one</p></li><li><p><img src="pad-attachment:${UUID}" alt="shot"></p></li></ul>`;
 			const html = `<table><tr><th><p>h1</p></th><th><p>h2</p></th></tr><tr><td>${cell}</td><td><p>t</p></td></tr></table>`;

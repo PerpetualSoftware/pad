@@ -88,6 +88,11 @@ function splitRow(line: string): string[] {
 	return cells;
 }
 
+/** Whether the line can be the row under a table's header: only `|`, `-`, `:` and blanks, with a `-`. */
+function canDelimit(line: string): boolean {
+	return line.includes('-') && /^[-|: \t]+$/.test(line);
+}
+
 /**
  * markdown-it drops the cells of a row that go past its header, so a save lost their
  * text (BUG-5349). They stay in the last cell instead, with their pipes as text.
@@ -97,13 +102,18 @@ function keepCells(table: BlockRule): BlockRule {
 		const from = state.tokens.length;
 		// The rule compares the header's cells with the delimiter row's, so a label's pipe
 		// is hidden from it there. Every cell is read again below, from the real text.
+		// That copies the whole body, and the rule is asked about every line of a paragraph,
+		// so it is done only for a line that a delimiter row can follow (BUG-5354).
 		const src = state.src;
-		const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
-		const header = src.slice(start, end);
-		const hidden = header.replace(LABELED_REF, '$1\uE000');
-		if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		const next = startLine + 1;
+		if (next < endLine && canDelimit(src.slice(state.bMarks[next] + state.tShift[next], state.eMarks[next]))) {
+			const [start, end] = [state.bMarks[startLine], state.eMarks[startLine]];
+			const header = src.slice(start, end);
+			const hidden = header.replace(LABELED_REF, '$1\uE000');
+			if (hidden !== header) state.src = src.slice(0, start) + hidden + src.slice(end);
+		}
 		const found = table(state, startLine, endLine, silent);
-		state.src = src;
+		if (state.src !== src) state.src = src;
 		if (!found) return false;
 		const tokens = state.tokens.slice(from);
 		const columns = tokens.filter((token) => token.type === 'th_open').length;
