@@ -253,6 +253,71 @@ func TestAgendaGuestVisibility(t *testing.T) {
 	if got := seen(w.ok(t, none, agendaWindow)); got != "" {
 		t.Errorf("a member with no collections sees %q, want nothing", got)
 	}
+
+	// The work groups come from their own query, so the entries above say nothing
+	// about them. The gate fills waiting_on, and assigning a hidden item to the
+	// member fills the personal read. The owner is the control for each group.
+	gate := w.item(t, "secret", "AG secret gate", `{"status":"open"}`, nil)
+	gated := w.items["AG secret dated"]
+	access := models.CommitmentAccess{
+		Readable: map[string]bool{gate.ID: true, gated.ID: true},
+		Editable: map[string]bool{gate.ID: true, gated.ID: true},
+	}
+	if _, err := w.srv.store.CreateScheduleGate(w.ws.ID, gated.ID, gate.ID, access); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"AG secret sched", "AG secret dated", "AG secret gate"} {
+		if _, err := w.srv.store.UpdateItem(w.items[title].ID, models.ItemUpdate{AssignedUserID: &none.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner := w.ok(t, w.owner, agendaWindow)
+	for _, group := range []string{"priority_list", "waiting_on"} {
+		if len(groupTitles(owner, group)) == 0 {
+			t.Errorf("control: the owner's %s is empty", group)
+		}
+	}
+	tok, err := w.srv.store.CreateSession(none.ID, "web-test", "192.0.2.1", "", webSessionTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rr := doRequestWithCookie(w.srv, "GET", "/api/v1/workspaces/"+w.ws.Slug+"/agent/bootstrap", nil, tok)
+	var boot struct {
+		Agenda map[string]any `json:"agenda"`
+	}
+	if rr.Code != http.StatusOK || json.Unmarshal(rr.Body.Bytes(), &boot) != nil {
+		t.Fatalf("bootstrap: %d %s", rr.Code, rr.Body)
+	}
+	for name, m := range map[string]map[string]any{
+		"agenda":          w.ok(t, none, agendaWindow),
+		"personal agenda": w.ok(t, none, agendaWindow+"&recipient=me"),
+		"bootstrap":       boot.Agenda,
+	} {
+		for _, group := range []string{"priority_list", "waiting_on", "no_date"} {
+			if got := groupTitles(m, group); len(got) != 0 {
+				t.Errorf("%s: a member with no collections sees %s %v, want nothing", name, group, got)
+			}
+		}
+	}
+
+	// A member with some access keeps exactly that.
+	m = w.ok(t, member, agendaWindow)
+	if got := groupTitles(m, "priority_list"); len(got) != 1 || got[0] != "AG tasks sched" {
+		t.Errorf("restricted member's priority_list = %v, want only the tasks schedule", got)
+	}
+	if got := groupTitles(m, "waiting_on"); len(got) != 0 {
+		t.Errorf("restricted member's waiting_on = %v, want nothing", got)
+	}
+}
+
+// groupTitles is the item titles in one of a response's work groups.
+func groupTitles(m map[string]any, group string) []string {
+	var out []string
+	rows, _ := m[group].([]any)
+	for _, r := range rows {
+		out = append(out, fmt.Sprint(r.(map[string]any)["item_title"]))
+	}
+	return out
 }
 
 func TestAgendaWindowAndParameterRefusals(t *testing.T) {

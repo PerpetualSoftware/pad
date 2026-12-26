@@ -286,12 +286,14 @@ type PendingReminderScope struct {
 	ItemIDs       []string
 }
 
-// scopeClause is the visibility predicate on the item alias, as " AND ..." (empty
-// when scope is unrestricted). The same three-way shape as models.ItemListParams:
-// a guest may hold collection-level grants, item-level grants, or both, and
-// "both" is an OR rather than an AND, so an item in a fully granted collection
-// qualifies even when it is not individually granted. One predicate for every
-// reader that must agree on who sees an item (pending reminders, the agenda).
+// scopeClause is the visibility predicate on the item alias, as " AND ...". It is
+// empty when the scope is unrestricted, and false for every row when the scope
+// holds nothing, so a reader without its own early return still shows nothing.
+// The shape is that of models.ItemListParams: a guest may hold collection-level
+// grants, item-level grants, or both, and "both" is an OR rather than an AND, so
+// an item in a fully granted collection qualifies even when it is not
+// individually granted. One predicate for every reader that must agree on who
+// sees an item (pending reminders, the agenda).
 func scopeClause(alias string, scope PendingReminderScope) (string, []any) {
 	var args []any
 	for _, ids := range [][]string{scope.CollectionIDs, scope.ItemIDs} {
@@ -308,6 +310,8 @@ func scopeClause(alias string, scope PendingReminderScope) (string, []any) {
 		return " AND " + coll, args
 	case len(scope.ItemIDs) > 0:
 		return " AND " + item, args
+	case scope.CollectionIDs != nil:
+		return " AND 1=0", nil
 	}
 	return "", nil
 }
