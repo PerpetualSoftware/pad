@@ -58,6 +58,7 @@
 			pathname === '/register' ||
 			pathname === '/forgot-password' ||
 			pathname.startsWith('/reset-password/') ||
+			pathname.startsWith('/verify-email/') ||
 			pathname.startsWith('/join/') ||
 			pathname.startsWith('/auth/cli/') ||
 			pathname.startsWith('/s/') ||
