@@ -239,13 +239,17 @@ afterEach(() => {
 
 describe('BUG-3558: every collab flush trigger sends a numeric opLogCursor', () => {
 	it('5s idle debounce sends a numeric opLogCursor', async () => {
-		const { editorProps } = await mountWithRichEditor('original body of i1');
+		const { editorProps, setDraft } = await mountWithRichEditor('original body of i1');
 		vi.useFakeTimers();
 		(editorProps.onLocalChange as () => void)();
+		setDraft('debounced edit');
 		(editorProps.onUpdate as (md: string) => void)('debounced edit');
 		expect(flushCalls().length).toBe(0);
+		// BUG-5365: typed just before the timer, not handed to onUpdate yet.
+		setDraft('debounced edit, and more');
 		await vi.advanceTimersByTimeAsync(5_000);
 		expect(flushCalls().length).toBe(1);
+		expect(flushCalls()[0][2]).toBe('debounced edit, and more');
 		expectEveryFlushHasNumericCursor(42);
 	});
 
