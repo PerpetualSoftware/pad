@@ -137,6 +137,7 @@ func TestRenameAttachment_DenialBodiesMatchDelete(t *testing.T) {
 		{"missing id", "", owner, "owner", http.StatusBadRequest},
 		{"absent row", "00000000-0000-0000-0000-000000000000", owner, "owner", http.StatusNotFound},
 		{"row in another workspace", other.attID, owner, "owner", http.StatusNotFound},
+		{"unattached row in another workspace", other.orphan, owner, "owner", http.StatusNotFound},
 		{"deleted row", deleted, owner, "owner", http.StatusNotFound},
 		{"foreign parent item", foreignParent, owner, "owner", http.StatusNotFound},
 		{"hidden parent item", f.attID, stranger, "guest", http.StatusNotFound},
@@ -161,6 +162,7 @@ func TestRenameAttachment_DenialBodiesMatchDelete(t *testing.T) {
 	}
 	assertStoredFilename(t, srv, f.attID, "bound.png")
 	assertStoredFilename(t, srv, f.orphan, "orphan.png")
+	assertStoredFilename(t, srv, other.orphan, "orphan.png")
 	assertStoredFilename(t, srv, thumb, "seed.png")
 	assertStoredFilename(t, srv, deleted, "seed.png")
 

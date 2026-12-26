@@ -609,6 +609,7 @@
 		itemId,
 		hostToken = '',
 		bodyInsert = null,
+		bodyEditable,
 		ydoc,
 		awareness,
 		collabUser,
@@ -645,6 +646,8 @@
 		 */
 		hostToken?: string;
 		bodyInsert?: BodyInsertPort | null;
+		/** Reads the host's rule for editing the body. Without it no alt text can be edited. */
+		bodyEditable?: () => boolean;
 		/**
 		 * Optional Yjs document to bind this editor to via the Tiptap
 		 * Collaboration extension (PLAN-1248). When set, the y-tiptap
@@ -1300,6 +1303,7 @@
 					// (TASK-2221, audit C39).
 					toastStore.show(`Couldn't transform image: ${message}`, 'error');
 				},
+				editAlt: bodyEditable ? () => bodyEditable?.() ?? false : null,
 			}),
 			AttachmentChip.configure({
 				getDownloadUrl: getAttachmentUrl,

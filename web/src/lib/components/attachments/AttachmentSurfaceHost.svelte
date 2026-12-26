@@ -79,6 +79,8 @@
 		resourceGen?: number;
 		/** The host's own mutation gate — `canEdit && !peeking`. Forwarded to `Lightbox`. */
 		mutationsEnabled?: boolean;
+		/** The host's rule for editing the body, for the actions that write to it. */
+		bodyEditable?: boolean;
 		/** Insert into the body editor owned by this surface's host. */
 		bodyInsert?: BodyInsertPort;
 		/** Toolbar delete-warning content getters, forwarded verbatim to `Lightbox`. */
@@ -93,6 +95,7 @@
 		hostToken,
 		resourceGen = 0,
 		mutationsEnabled = false,
+		bodyEditable = false,
 		bodyInsert,
 		getItemContent,
 		getLiveContent,
@@ -222,6 +225,9 @@
 			wsSlug={request?.workspaceSlug ?? ''}
 			invoker={request?.invoker ?? null}
 			{mutationsEnabled}
+			{bodyEditable}
+			altText={request?.altText}
+			openAltText={request?.openAltText}
 			{bodyInsert}
 			{getItemContent}
 			{getLiveContent}

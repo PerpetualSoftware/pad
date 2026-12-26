@@ -2871,7 +2871,8 @@
 	});
 
 	let attachmentStrip = $state<{ stripAttachment(id: string): BodyInsertSubject | null } | undefined>();
-	const canInsertIntoBody = $derived(
+	// Whether the body may be edited, for every control outside the editor that writes to it.
+	const bodyEditable = $derived(
 		mutationsEnabled && !recoveryFrozen && !rawMode && !bodyReadMode && !!editorInstance
 	);
 
@@ -8057,7 +8058,7 @@
 				ondragleave={handleAttachmentLeave}
 				ondrop={handleAttachmentDrop}
 				bind:this={attachmentStrip}
-				{canInsertIntoBody}
+				canInsertIntoBody={bodyEditable}
 				{bodyInsert}
 				{wsSlug}
 				{username}
@@ -8433,6 +8434,7 @@
 									onLocalChange={handleLocalChange}
 									editable={!peeking && !recoveryFrozen && !bodyReadMode}
 									{bodyInsert}
+									bodyEditable={() => bodyEditable}
 									itemId={item.id}
 									hostToken={attachmentHostToken}
 									ydoc={ydoc}
@@ -9113,6 +9115,7 @@
 	hostToken={attachmentHostToken}
 	resourceGen={viewerResource.current}
 	{mutationsEnabled}
+	{bodyEditable}
 	getItemContent={itemPersistedMarkdown}
 	getLiveContent={liveEditorMarkdown}
 	parentArchived={itemMatchesRef && isArchived}

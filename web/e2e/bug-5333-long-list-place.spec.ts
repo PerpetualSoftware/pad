@@ -187,13 +187,16 @@ test.describe('on a phone', () => {
 		await page.waitForTimeout(2500);
 		const near = await rowBelow(page, (await topOf(page, key)) + 1);
 		const top = await topOf(page, near);
-		await page.evaluate((k) => {
+		// The rows are created in parallel, so this one can be a wrapped row or a short one.
+		const height = await page.evaluate((k) => {
 			const line = document.querySelector(`.list-column [data-item-key="${k}"]`)!.closest('.list-row')!;
+			const { height } = line.getBoundingClientRect();
 			line.parentElement!.append(line);
+			return height;
 		}, key);
 		await settle(page);
 		// The rows below close the gap, at most by the height of the row that left.
-		expect(Math.abs((await topOf(page, near)) - top)).toBeLessThanOrEqual(200);
+		expect(Math.abs((await topOf(page, near)) - top)).toBeLessThanOrEqual(height + 1);
 	});
 });
 

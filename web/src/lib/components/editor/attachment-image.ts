@@ -28,6 +28,10 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
+import { yUndoPluginKey } from '@tiptap/y-tiptap';
+import type MarkdownIt from 'markdown-it';
+import { escapeAttachmentAlt, unescapeAttachmentAlt } from '#lib/markdown/attachmentLabel.ts';
 import { canOpenInViewer } from '#lib/attachments/display.ts';
 import {
 	type AttachmentUrlBuilder,
@@ -40,6 +44,7 @@ import {
 import { openCropModal, type CropResult } from './attachment-crop-modal';
 import {
 	notifyAttachmentSurfaceOpen,
+	type AltTextPort,
 	registerAttachmentDeletionListener,
 	registerAttachmentParentRestoredListener,
 	registerAttachmentRestoredListener
@@ -184,6 +189,11 @@ export interface AttachmentImageOptions {
 	 * the technical error before calling this.
 	 */
 	onError?: (message: string) => void;
+	/**
+	 * Reads whether the body may be edited right now. Null (the default) where alt
+	 * text cannot be edited at all, as in a comment.
+	 */
+	editAlt: (() => boolean) | null;
 }
 
 declare module '@tiptap/core' {
@@ -200,10 +210,7 @@ declare module '@tiptap/core' {
 
 const PAD_ATTACHMENT_PREFIX = 'pad-attachment:';
 
-/** Escape `[` and `]` in alt text so the markdown serializer's brackets stay balanced. */
-function escapeMarkdownAlt(s: string): string {
-	return s.replace(/[\[\]]/g, (m) => '\\' + m);
-}
+const registered = new WeakSet<MarkdownIt>();
 
 export const AttachmentImage = Node.create<AttachmentImageOptions>({
 	name: 'attachmentImage',
@@ -228,6 +235,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				throw new Error('AttachmentImage: configure({ transform }) is required to use rotate/crop');
 			},
 			onError: undefined,
+			editAlt: null,
 		};
 	},
 
@@ -373,6 +381,9 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			let activating = false;
 			let activationSeq = 0;
 
+			// The toolbar's Alt button, once there is a toolbar.
+			let altButton: HTMLButtonElement | null = null;
+
 			/**
 			 * DR-12: the inline body image is an activation target, so it carries a
 			 * button's semantics — but ONLY while it is actually one.
@@ -443,6 +454,14 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			}
 
 			function applyImageSemantics() {
+				if (altButton) {
+					altButton.disabled = !canActivate();
+					altButton.title = canActivate()
+						? 'Edit alt text'
+						: deleted
+							? 'This attachment has been deleted'
+							: 'This attachment could not be loaded';
+				}
 				if (!canActivate()) {
 					// Removing tabindex from the focused element would strand focus on
 					// something no further keystroke can leave.
@@ -850,6 +869,33 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				}
 			});
 
+			/** The alt text of this image, for as long as it is this image. */
+			function altTextPort(mayEdit: () => boolean): AltTextPort {
+				const uuid = currentUuid;
+				const find = (): { pos: number; alt: string } | null => {
+					if (destroyed || editor.isDestroyed) return null;
+					const pos = typeof getPos === 'function' ? getPos() : undefined;
+					const live = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+					if (pos === undefined || live?.type !== node.type || live.attrs.uuid !== uuid) return null;
+					return { pos, alt: (live.attrs.alt as string | null) ?? '' };
+				};
+				return {
+					read: () => find()?.alt ?? null,
+					write(next, expected) {
+						const found = find();
+						if (!found) return 'gone';
+						if (!mayEdit() || !editor.isEditable) return 'frozen';
+						if (found.alt !== expected) return 'changed';
+						// One undo step, joined to neither the edit before it nor the one after.
+						const undo = yUndoPluginKey.getState(editor.state)?.undoManager;
+						undo?.stopCapturing();
+						editor.view.dispatch(closeHistory(editor.state.tr).setNodeAttribute(found.pos, 'alt', next));
+						undo?.stopCapturing();
+						return 'saved';
+					},
+				};
+			}
+
 			/**
 			 * THE single activation path for this node — every route that opens the
 			 * image goes through here.
@@ -896,7 +942,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			 * probe resolved opened the original file in the legacy dialog, and a
 			 * later `unsafe` answer did not close it.
 			 */
-			function activate(): void {
+			function activate(openAltText = false): void {
 				if (!canActivate()) return;
 				// One activation at a time. The MIME resolution is asynchronous
 				// even on a cache hit (a settled promise still resolves on a
@@ -1105,6 +1151,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 							filename: null,
 							mime_type: result.mime,
 							size_bytes: result.size,
+							...(opts.editAlt ? { altText: altTextPort(opts.editAlt), openAltText } : {}),
 						});
 					})
 					.finally(() => {
@@ -1207,8 +1254,15 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				toolbar = buildRotateToolbar({
 					onRotate: (degrees) => runRotate(degrees),
 					onCrop: () => runCrop(),
+					onAlt: opts.editAlt
+						? () => {
+								if (opts.editAlt?.()) activate(true);
+							}
+						: undefined,
 				});
 				wrapper.appendChild(toolbar);
+				altButton = toolbar.querySelector<HTMLButtonElement>('[data-action="alt"]');
+				applyImageSemantics();
 				// Subscribe to capability-change notifications. The
 				// editor pushes the supportedFormats list async after
 				// /server/capabilities resolves; without this hook a
@@ -1568,12 +1622,24 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 					const uuid = node.attrs.uuid;
 					if (typeof uuid !== 'string' || uuid === '') return;
 					const altRaw = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
-					state.write(`![${escapeMarkdownAlt(altRaw)}](${PAD_ATTACHMENT_PREFIX}${uuid})`);
+					state.write(`![${escapeAttachmentAlt(altRaw)}](${PAD_ATTACHMENT_PREFIX}${uuid})`);
 				},
 				parse: {
-					// markdown-it's default image token already produces
-					// <img src="pad-attachment:UUID" alt="…">; our parseHTML
-					// rules pick that up. No custom markdown-it rule needed.
+					// markdown-it reads an image's label as Markdown and keeps only its text,
+					// which loses what the label held as literal text.
+					setup(md: MarkdownIt) {
+						if (registered.has(md)) return;
+						registered.add(md);
+						const image = md.renderer.rules.image!;
+						md.renderer.rules.image = (tokens, idx, options, env, self) => {
+							const token = tokens[idx];
+							if (!token.attrGet('src')?.startsWith(PAD_ATTACHMENT_PREFIX)) {
+								return image(tokens, idx, options, env, self);
+							}
+							token.attrSet('alt', unescapeAttachmentAlt(token.content));
+							return self.renderToken(tokens, idx, options);
+						};
+					},
 				},
 			},
 		};
@@ -1594,7 +1660,8 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 
 /**
  * Build the image-edit toolbar — rotate trio (left 90°, 180°, right
- * 90°) plus a crop button. Each button delegates to the supplied
+ * 90°), a crop button and, where alt text can be edited, an Alt button.
+ * Each button delegates to the supplied
  * callback; the NodeView wires those into setNodeMarkup transactions
  * once the server returns the new UUID.
  *
@@ -1607,6 +1674,8 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 function buildRotateToolbar(opts: {
 	onRotate: (degrees: 90 | 180 | 270) => void;
 	onCrop: () => void;
+	/** Without it there is no Alt button. */
+	onAlt?: () => void;
 }): HTMLElement {
 	const toolbar = document.createElement('div');
 	toolbar.className = 'attachment-image-toolbar';
@@ -1656,6 +1725,21 @@ function buildRotateToolbar(opts: {
 		rotateButton('↷', 'Rotate right 90°', 90),
 		cropButton()
 	);
+	const { onAlt } = opts;
+	if (onAlt) {
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = 'attachment-image-toolbar-btn attachment-image-toolbar-alt';
+		btn.textContent = 'Alt';
+		btn.setAttribute('aria-label', 'Edit alt text');
+		btn.dataset.action = 'alt';
+		btn.addEventListener('click', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			onAlt();
+		});
+		toolbar.append(btn);
+	}
 	return toolbar;
 }
 
@@ -1680,7 +1764,10 @@ function refreshToolbarState(
 	mime: string | null,
 	supportedFormats: string[]
 ): void {
-	const btns = toolbar.querySelectorAll<HTMLButtonElement>('.attachment-image-toolbar-btn');
+	// Alt text needs no image processor.
+	const btns = toolbar.querySelectorAll<HTMLButtonElement>(
+		'.attachment-image-toolbar-btn:not([data-action="alt"])'
+	);
 	const noProcessor = supportedFormats.length === 0;
 	const format = mime ? mimeToFormat(mime) : null;
 	// A KNOWN mime that maps to no processor format is unsupported, not

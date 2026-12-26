@@ -2,6 +2,7 @@ package render
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -464,6 +465,10 @@ func TestUnescapeMarkdownText(t *testing.T) {
 		`a \\ b \[ c \] d`:  `a \ b [ c ] d`,
 		`unaffected: \n \t`: `unaffected: \n \t`, // non-punctuation escapes pass through
 		`trailing \`:        `trailing \`,        // dangling backslash preserved
+		"\\`":               "`",
+		`\<`:                `<`,
+		`\|`:                `|`,
+		`\*a\_b\~\@\{`:      `*a_b~@{`,
 	}
 	for in, want := range cases {
 		if got := unescapeMarkdownText(in); got != want {
@@ -1100,5 +1105,42 @@ func TestMatchAttachmentDest_AgreesWithGrammar(t *testing.T) {
 					in, at, at+loc[1], at+loc[2], at+loc[3], end, us, ue)
 			}
 		}
+	}
+}
+
+// TestAttachmentAltLabels reads the list the web tests read (web/src/lib/markdown/attachmentLabel.svelte.test.ts),
+// where the editor's serializer must produce exactly these labels.
+func TestAttachmentAltLabels(t *testing.T) {
+	raw, err := os.ReadFile("testdata/attachment_alts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct{ Name, Alt, Label, Cell string }
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) < 30 {
+		t.Fatalf("only %d cases: the shared list looks truncated", len(cases))
+	}
+	const uuid = "0b1f3c9e-1d2a-4e5f-8a9b-0c1d2e3f4a5b"
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			for where, body := range map[string]struct{ label, format string }{
+				"text": {c.Label, "Before ![%s](pad-attachment:%s) after"},
+				"cell": {c.Cell, "| a | b |\n| --- | --- |\n| ![%s](pad-attachment:%s) | t |"},
+			} {
+				md := fmt.Sprintf(body.format, body.label, uuid)
+				if got := ExtractAttachmentRefs(md); len(got) != 1 || got[0] != uuid {
+					t.Errorf("%s: ExtractAttachmentRefs(%q) = %q, want only %q", where, md, got, uuid)
+				}
+				matches := findAttachmentRefMatches(md)
+				if len(matches) != 1 || !matches[0].isImage || matches[0].label != body.label {
+					t.Errorf("%s: findAttachmentRefMatches(%q) = %+v, want one image labeled %q", where, md, matches, body.label)
+				}
+				if got := unescapeMarkdownText(body.label); got != c.Alt {
+					t.Errorf("%s: unescapeMarkdownText(%q) = %q, want %q", where, body.label, got, c.Alt)
+				}
+			}
+		})
 	}
 }

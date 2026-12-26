@@ -177,7 +177,7 @@ describe('iconSvg', () => {
 		// the registry and render a real SVG path — a descriptor pointing at a
 		// missing id would otherwise fall back to the generic file silently.
 		expect([...ACTION_ICON_IDS].sort()).toEqual(
-			['action-copy-link', 'action-delete', 'action-download', 'action-insert', 'action-open', 'action-rename'].sort()
+			['action-alt-text', 'action-copy-link', 'action-delete', 'action-download', 'action-insert', 'action-open', 'action-rename'].sort()
 		);
 		for (const id of ACTION_ICON_IDS) {
 			expect(ATTACHMENT_ICON_PATHS[id], `${id} has a path`).toBeTruthy();

@@ -337,6 +337,43 @@ describe('unified surface open channel', () => {
 		expect(got!.filename).not.toBeUndefined();
 	});
 
+	it('carries an alt text port by name, only as functions and only for a single image', () => {
+		const seen: AttachmentSurfaceOpenEvent[] = [];
+		const off = registerAttachmentSurfaceListener((e) => seen.push(e));
+		const port = {
+			alt: 'live',
+			read() { return this.alt; },
+			write(next: string, expected: string) { return this.alt === expected ? ((this.alt = next), 'saved' as const) : ('changed' as const); },
+			extra: 1
+		};
+		const [one, two] = [image(), image({ id: 'att-2' })];
+		try {
+			notifyAttachmentSurfaceOpen(surfaceEvent({ altText: port }));
+			notifyAttachmentSurfaceOpen(surfaceEvent({ altText: port, images: [one, two] }));
+			for (const bad of [{ read: port.read }, { write: port.write }, { read: 'x', write: port.write }, 'x', null]) {
+				notifyAttachmentSurfaceOpen(surfaceEvent({ altText: bad as never }));
+			}
+		} finally {
+			off();
+		}
+		expect(seen).toHaveLength(7);
+		expect(Object.keys(seen[0].altText!)).toEqual(['read', 'write']);
+		expect(seen[0].altText!.write('next', 'live')).toBe('saved');
+		expect(seen[0].altText!.read()).toBe('next');
+		for (const event of seen.slice(1)) expect(event).not.toHaveProperty('altText');
+	});
+
+	it('asks for the alt text form only with a port', () => {
+		const seen: AttachmentSurfaceOpenEvent[] = [];
+		const off = registerAttachmentSurfaceListener((e) => seen.push(e));
+		const altText = { read: () => '', write: () => 'saved' as const };
+		notifyAttachmentSurfaceOpen(surfaceEvent({ altText, openAltText: true }));
+		notifyAttachmentSurfaceOpen(surfaceEvent({ altText, openAltText: 'yes' as never }));
+		notifyAttachmentSurfaceOpen(surfaceEvent({ openAltText: true }));
+		off();
+		expect(seen.map((e) => e.openAltText)).toEqual([true, undefined, undefined]);
+	});
+
 	it('treats an ABSENT (undefined) flat seed as not-asserting, like null', () => {
 		// The seed fields are `string | null`; a JS caller that passes `undefined`
 		// (or omits one) must be treated as "no seed", not as a value that

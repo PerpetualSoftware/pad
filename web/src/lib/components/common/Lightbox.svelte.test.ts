@@ -6118,6 +6118,52 @@ describe('Lightbox — a pending delete confirmation owns the pointer gestures (
 		expect(released).toContain(1);
 		ptr('pointerup', 700, 500, { buttons: 0 });
 	});
+
+	async function settle(): Promise<void> {
+		for (let k = 0; k < 8; k++) await Promise.resolve();
+		flushSync();
+	}
+
+	it.each(['Rename', 'Alt text'])('a wheel, a drag and a double-click do nothing while the %s form is up', async (label) => {
+		const named = { status: 'ok', mime: 'image/png', size: 9, derived: [], uploaded_at: null, uploaded_by: null, uploaded_imported: false, filename: 'a.png' };
+		metaFetch.mockResolvedValue(named);
+		metaRevalidate.mockResolvedValue(named);
+		mountViewer({
+			mutationsEnabled: true,
+			bodyEditable: true,
+			altText: { read: () => 'a diagram', write: () => 'saved' },
+		});
+		await settle();
+		mockGeometry(root(), OVERFLOW_G);
+		fireLoad(2000, 2000);
+		const act: Array<[string, () => void]> = [
+			['double-click', dblclick],
+			['wheel', () => void wheel(imageEl(), { deltaY: 100, clientX: 500, clientY: 500 })],
+			['drag', () => {
+				ptr('pointerdown', 500, 500);
+				ptr('pointermove', 600, 500);
+				ptr('pointerup', 600, 500, { buttons: 0 });
+			}],
+		];
+		for (const [name, gesture] of act) {
+			captured = [];
+			root().querySelector<HTMLElement>(`.lightbox-tool[aria-label="${label}"]`)!.click();
+			await settle();
+			expect(root().querySelector('.lightbox-form'), name).not.toBeNull();
+			const before = transformOf(root());
+			gesture();
+			expect(transformOf(root()), name).toBe(before);
+			expect(captured, name).toEqual([]);
+
+			// The control: the same gesture works once the form is closed.
+			Array.from(root().querySelectorAll<HTMLElement>('.lightbox-form button'))
+				.find((b) => b.textContent?.trim() === 'Cancel')!
+				.click();
+			await settle();
+			gesture();
+			expect(transformOf(root()), name).not.toBe(before);
+		}
+	});
 });
 
 // TASK-4195: a right-to-left override in a file name must not reorder the viewer's

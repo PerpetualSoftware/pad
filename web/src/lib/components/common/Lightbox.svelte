@@ -88,6 +88,7 @@
 	import {
 		registerAttachmentDeletionListener,
 		registerAttachmentRenamedListener,
+		type AltTextPort,
 		type LightboxImage,
 	} from '#lib/attachments/events.ts';
 	// ── Toolbar (PLAN-2392 phase 3c-i / TASK-2474) ───────────────────────────
@@ -103,9 +104,11 @@
 	} from '#lib/attachments/actions.ts';
 	import { createDeleteConfirm } from '#lib/attachments/surfaceDeleteConfirm.svelte.ts';
 	import { createRenameForm } from '#lib/attachments/surfaceRename.svelte.ts';
+	import { createAltTextForm } from '#lib/attachments/surfaceAltText.svelte.ts';
 	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
 	import AttachmentIcon from '#lib/attachments/icons/AttachmentIcon.svelte';
 	import AttachmentRenameForm from '#lib/components/attachments/AttachmentRenameForm.svelte';
+	import AttachmentAltForm from '#lib/components/attachments/AttachmentAltForm.svelte';
 	import AttachmentDeleteConfirm from '#lib/components/attachments/AttachmentDeleteConfirm.svelte';
 	import { attachmentRefsIn } from '#lib/utils/commentAttachments.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
@@ -145,6 +148,12 @@
 		 * source — a peeked master must show no Delete.
 		 */
 		mutationsEnabled?: boolean;
+		/** The host's rule for editing the body the image is embedded in. */
+		bodyEditable?: boolean;
+		/** Reads and writes the alt text of the image the viewer was opened from. */
+		altText?: AltTextPort;
+		/** Open with the alt text form up. Closing the form then closes the viewer. */
+		openAltText?: boolean;
 		/** Insert into the body editor owned by this surface's host. */
 		bodyInsert?: BodyInsertPort;
 		/**
@@ -195,6 +204,9 @@
 		onClose,
 		invoker = null,
 		mutationsEnabled = false,
+		bodyEditable = false,
+		altText,
+		openAltText = false,
 		bodyInsert,
 		getItemContent,
 		getLiveContent,
@@ -513,18 +525,31 @@
 		attachmentId: () => img?.id ?? '',
 		filename: () => (headerMeta.nameKnown ? headerMeta.fields.filename : null),
 	});
+	// The alt text form's state (`surfaceAltText`). From the image toolbar the form is
+	// all that was asked for, so the viewer goes with it.
+	const altForm = createAltTextForm({
+		port: () => altText,
+		bodyEditable: () => bodyEditable,
+		onsaved: (alt) => (savedAlt = alt),
+		onclosed: () => {
+			if (openAltText && !destroyed) onClose();
+		},
+	});
 	// Whether a form has the toolbar's place. While one does, it owns the keys and
 	// the pointer gestures (BUG-2522).
-	let drillDown = $derived(deleteConfirm.pending || renameForm.pending);
+	let formPending = $derived(renameForm.pending || altForm.pending);
+	let drillDown = $derived(deleteConfirm.pending || formPending);
 	// The part of the screen above the on-screen keyboard, while one is up. The form
 	// sits at the bottom edge on a phone, where the keyboard would cover it.
 	const viewportFit = useViewportFit();
-	let renameFit = $derived(renameForm.pending ? viewportFit.box : null);
+	let formFit = $derived(formPending ? viewportFit.box : null);
 	// Teardown latch: an action's async continuation may land AFTER the viewer was
 	// unmounted (a keyed producer tore it down), and `onClose` is a stale
 	// producer callback by then — calling it would dismiss whatever viewer the
 	// producer has open BY NOW. Plain `let`, read only in the continuation.
 	let destroyed = false;
+	// The alt text saved here. The set is a snapshot, and one image only when it has a port.
+	let savedAlt = $state<string | null>(null);
 	// Drop any pending confirmation on unmount so the descriptor's awaited
 	// `confirmDelete()` promise settles rather than dangling (the panel's teardown),
 	// and latch `destroyed` so no post-unmount continuation calls `onClose`. The
@@ -534,6 +559,7 @@
 		destroyed = true;
 		deleteConfirm.dispose();
 		renameForm.close();
+		altForm.close();
 		headerMeta.dispose();
 	});
 
@@ -565,6 +591,9 @@
 			return headerMeta.nameKnown && !renameForm.savingShown;
 		},
 		beginRename: () => renameForm.request(),
+		get beginAltText() {
+			return altText && bodyEditable ? altForm.request : undefined;
+		},
 		get bodyInsert() {
 			return bodyInsert;
 		},
@@ -680,18 +709,19 @@
 		});
 	});
 
-	// When the rename form CLOSES, put focus back on Rename, which it replaced. Only
-	// when focus went with the form: a press on Next closes it too, and keeps focus.
+	// When a form CLOSES, put focus back on the action it replaced. Only when focus
+	// went with the form: a press on Next closes it too, and keeps focus.
 	// Before the generic handoff below, which catches the rest (Rename disabled).
-	let renameWasPending = false;
+	let lastForm: AttachmentAction['id'] | null = null;
 	$effect(() => {
-		const pending = renameForm.pending;
-		if (pending === renameWasPending) return;
-		renameWasPending = pending;
-		if (pending || (document.activeElement ?? document.body) !== document.body) return;
+		const form = renameForm.pending ? 'rename' : altForm.pending ? 'alt-text' : null;
+		if (form === lastForm) return;
+		const closed = lastForm;
+		lastForm = form;
+		if (form || (document.activeElement ?? document.body) !== document.body) return;
 		untrack(() =>
 			rootEl
-				?.querySelector<HTMLElement>('[data-action="rename"]')
+				?.querySelector<HTMLElement>(`[data-action="${closed}"]`)
 				?.focus({ preventScroll: true })
 		);
 	});
@@ -2020,11 +2050,12 @@
 				deleteConfirm.cancel();
 				return true;
 			}
-			// The rename form likewise. Its own field takes Escape itself, since the
+			// The forms likewise. Their own field takes Escape itself, since the
 			// drivers of this stack leave a key typed in a text field alone.
-			if (renameForm.pending) {
+			if (formPending) {
 				if (event) noteEscapeConsumedByViewer(event);
 				renameForm.close();
+				altForm.close();
 				return true;
 			}
 			// Mark the DISPATCH before closing, not after (TASK-2448 / BUG-2441).
@@ -2064,6 +2095,13 @@
 		};
 	});
 
+	// After the effect above, whose focus entry would take the focus from the field.
+	$effect(() => {
+		untrack(() => {
+			if (openAltText) altForm.request();
+		});
+	});
+
 	// Reset the transform whenever the SHOWN image changes — arrow nav, or a delete
 	// that ADVANCES `shownId` to a survivor (TASK-2455 / TASK-2477). Keyed on
 	// `img?.id`, so it fires exactly when a DIFFERENT image is shown: deleting an
@@ -2091,6 +2129,7 @@
 		// not this effect's tracked `zoom`, so it cannot self-invalidate the flush.
 		deleteConfirm.cancel();
 		renameForm.close();
+		altForm.close();
 		// Drop the toolbar's per-image action state too: an action that was in flight
 		// on the PREVIOUS image (a slow delete raced by this advance, or the confirmed
 		// delete that caused it) fenced itself out of the `finally` that would clear
@@ -2298,7 +2337,7 @@
 		// unmounts across that switch, so track `pending` to re-home a focus stranded
 		// on <body> to the stable fallback within the same flush.
 		void deleteConfirm.pending;
-		void renameForm.pending;
+		void formPending;
 		// The metadata header's Retry button unmounts the instant its own click
 		// clears the transient phase (TASK-2475), so a keyboard user who pressed it is
 		// left on <body>; track the transient flag to re-home them the same way.
@@ -2388,9 +2427,9 @@
 			return;
 		}
 
-		// Every other key is the rename form's while it is up: the arrows move the
-		// caret, never the gallery.
-		if (renameForm.pending) return;
+		// Every other key is the form's while one is up: the arrows move the caret,
+		// never the gallery.
+		if (formPending) return;
 
 		// Seeking, volume and play belong to a focused player, never to the gallery.
 		if (player && (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key.startsWith('Arrow'))) return;
@@ -2524,9 +2563,9 @@
 	bind:this={rootEl}
 	class="lightbox-backdrop {VIEWER_ROOT_CLASS}"
 	class:lightbox-sheet={isSheet}
-	style:top={renameFit ? `${renameFit.top}px` : undefined}
-	style:height={renameFit ? `${renameFit.height}px` : undefined}
-	style:bottom={renameFit ? 'auto' : undefined}
+	style:top={formFit ? `${formFit.top}px` : undefined}
+	style:height={formFit ? `${formFit.height}px` : undefined}
+	style:bottom={formFit ? 'auto' : undefined}
 	role="dialog"
 	aria-modal="true"
 	aria-label={dialogLabel}
@@ -2585,13 +2624,22 @@
 					/>
 				</div>
 			{:else if renameForm.pending && renameForm.filename}
-				<div class="lightbox-rename">
+				<div class="lightbox-form">
 					<AttachmentRenameForm
 						filename={renameForm.filename}
 						saving={renameForm.savingShown}
 						error={renameForm.error}
 						onsave={(typed) => void renameForm.save(typed)}
 						oncancel={() => renameForm.close()}
+					/>
+				</div>
+			{:else if altForm.start !== null}
+				<div class="lightbox-form">
+					<AttachmentAltForm
+						start={altForm.start}
+						message={altForm.message}
+						onsave={altForm.save}
+						oncancel={altForm.close}
 					/>
 				</div>
 			{:else}
@@ -2725,7 +2773,7 @@
 					class:pinching={pinching}
 					src={loader.displaySrc}
 					data-gen={loader.loadToken}
-					alt={img.alt || 'Attachment'}
+					alt={(savedAlt ?? img.alt) || 'Attachment'}
 					draggable="false"
 					onload={(e) => {
 						const el = e.currentTarget as HTMLImageElement;
@@ -3803,7 +3851,7 @@
 	/* The confirm panel is TALLER and WIDER than the action pill and would collide
 	   with the top-right close button at narrow widths — drop it below the close
 	   button's row (40px control at `top: var(--space-3)`). */
-	.lightbox-toolbar:has(.lightbox-delete-confirm, .lightbox-rename) {
+	.lightbox-toolbar:has(.lightbox-delete-confirm, .lightbox-form) {
 		top: calc(var(--space-3) + 52px);
 	}
 
@@ -3822,9 +3870,9 @@
 
 	/* The delete drill-down: a small panel of stacked rows (the shared
 	   AttachmentDeleteConfirm), the same column shape the panel's menu gives it.
-	   The rename form is its sibling. */
+	   The forms are its siblings. */
 	.lightbox-delete-confirm,
-	.lightbox-rename {
+	.lightbox-form {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
@@ -3836,7 +3884,7 @@
 		min-width: min(88vw, 320px);
 	}
 
-	.lightbox-rename {
+	.lightbox-form {
 		width: min(88vw, 420px);
 		box-sizing: border-box;
 		padding: var(--space-3);
@@ -4020,10 +4068,10 @@
 
 	/* The form is as wide as the dock, and scrolls where the keyboard leaves less
 	   room than it needs (a phone on its side). */
-	.lightbox-sheet .lightbox-rename {
+	.lightbox-sheet .lightbox-form {
 		width: 100%;
 	}
-	.lightbox-sheet .lightbox-toolbar:has(.lightbox-rename) {
+	.lightbox-sheet .lightbox-toolbar:has(.lightbox-form) {
 		flex: 0 1 auto;
 		min-height: 0;
 		overflow-y: auto;

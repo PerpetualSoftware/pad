@@ -598,16 +598,9 @@ func appendSegmentAttachmentRefMatches(matches []attachmentRefMatch, s string, s
 	return matches
 }
 
-// unescapeMarkdownText reverses CommonMark escape sequences in a captured
-// label. Marked's tokenizer drops the backslash and emits the literal
-// character, so the regex-based Go path needs to mirror that behavior
-// before passing the label to the render helpers — otherwise a label
-// like `Q1 \] report` would render with the backslash visible.
-//
-// We only unescape backslash + ASCII punctuation that can appear inside
-// a label match: `\\`, `\]`, `\[`, `\(`, `\)`, `\!`. Other escapes
-// pass through unchanged — matches CommonMark §6.1 closely enough for
-// the labels Pad's editor produces.
+// unescapeMarkdownText drops a backslash before any ASCII punctuation character,
+// as CommonMark does; a backslash before anything else is literal. The web twin
+// is unescapeAttachmentAlt in web/src/lib/markdown/attachmentLabel.ts.
 func unescapeMarkdownText(s string) string {
 	if !strings.ContainsRune(s, '\\') {
 		return s
@@ -615,17 +608,16 @@ func unescapeMarkdownText(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for i := 0; i < len(s); i++ {
-		if s[i] == '\\' && i+1 < len(s) {
-			switch s[i+1] {
-			case '\\', ']', '[', '(', ')', '!':
-				b.WriteByte(s[i+1])
-				i++
-				continue
-			}
+		if s[i] == '\\' && i+1 < len(s) && isASCIIPunct(s[i+1]) {
+			i++
 		}
 		b.WriteByte(s[i])
 	}
 	return b.String()
+}
+
+func isASCIIPunct(c byte) bool {
+	return c >= '!' && c <= '/' || c >= ':' && c <= '@' || c >= '[' && c <= '`' || c >= '{' && c <= '~'
 }
 
 // ResolveAttachmentReferences scans `markdown` for `pad-attachment:UUID`

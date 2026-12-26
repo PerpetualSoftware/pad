@@ -9,6 +9,7 @@
 	import { onMount, untrack } from 'svelte';
 	import Button from '#lib/components/common/Button.svelte';
 	import { splitFileEnding } from '#lib/attachments/fileEnding.ts';
+	import { takeFormKey } from '#lib/attachments/formKeys.ts';
 
 	interface Props {
 		/** The stored name the form starts from. */
@@ -44,18 +45,7 @@
 	});
 
 	function onkeydown(e: KeyboardEvent) {
-		// Enter and Escape belong to an input method that is composing. Safari ends
-		// the composition before this event and marks it only by keyCode 229, and
-		// would submit the form on it.
-		if (e.isComposing || e.keyCode === 229) {
-			if (e.key === 'Enter') e.preventDefault();
-			if (e.key === 'Escape') e.stopPropagation();
-			return;
-		}
-		if (e.key !== 'Escape') return;
-		e.preventDefault();
-		e.stopPropagation();
-		oncancel();
+		takeFormKey(e, oncancel);
 	}
 
 	function onsubmit(e: SubmitEvent) {
