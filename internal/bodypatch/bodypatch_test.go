@@ -1,10 +1,38 @@
 package bodypatch
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
 )
+
+func TestEditUnmarshalJSON(t *testing.T) {
+	const missingNew = `the edit for "REMOVE" has no "new" text; to delete the old text, send "new": ""`
+	for _, c := range []struct {
+		name    string
+		input   string
+		wantErr string
+	}{
+		{"missing new", `[{"old":"REMOVE"}]`, missingNew},
+		{"null new", `[{"old":"REMOVE","new":null}]`, missingNew},
+		{"empty new deletes", `[{"old":"REMOVE","new":""}]`, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var edits []Edit
+			err := json.Unmarshal([]byte(c.input), &edits)
+			if c.wantErr != "" {
+				if err == nil || err.Error() != c.wantErr {
+					t.Fatalf("err = %v, want %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil || len(edits) != 1 || edits[0] != (Edit{Old: "REMOVE", New: ""}) {
+				t.Fatalf("got %+v, %v, want a deletion of REMOVE", edits, err)
+			}
+		})
+	}
+}
 
 func TestApply(t *testing.T) {
 	body := "alpha\nbeta\ngamma beta\n"

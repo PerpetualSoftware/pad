@@ -95,6 +95,8 @@ func TestPLAN3578_PatchRefusals(t *testing.T) {
 		{"ambiguous anchor", edits("two", "2"), http.StatusConflict, "patch_anchor_ambiguous"},
 		{"empty anchor", edits("", "x"), http.StatusBadRequest, "bad_request"},
 		{"later edit fails, earlier one not applied", edits("one", "1", "nope", "x"), http.StatusConflict, "patch_anchor_missing"},
+		{"missing new", []map[string]any{{"old": "one"}}, http.StatusBadRequest, "bad_request"},
+		{"null new", []map[string]any{{"old": "one", "new": nil}}, http.StatusBadRequest, "bad_request"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			code, out := f.patch(t, map[string]any{"edits": c.edits})
