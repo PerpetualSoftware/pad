@@ -80,6 +80,9 @@
 
 	function handleSelectionUpdate() {
 		if (!editor) return;
+		// The range and text stay those of the request in flight, also for a
+		// retry if it fails (BUG-5368).
+		if (creating) return;
 		const { from, to } = editor.state.selection;
 		if (from === to) {
 			hide();
@@ -90,6 +93,8 @@
 			hide();
 			return;
 		}
+		// An open form belongs to the text it was opened on.
+		if (showForm && text !== selectedText) cancelForm();
 		selFrom = from;
 		selTo = to;
 		selectedText = text;
@@ -131,13 +136,16 @@
 		menuY = fixedTop(y);
 	}
 
-	function hide() {
-		if (creating) return;
+	function resetMenu() {
 		visible = false;
 		showForm = false;
 		title = '';
 		errorMsg = '';
-		creating = false;
+	}
+
+	function hide() {
+		if (creating) return;
+		resetMenu();
 	}
 
 	/**
@@ -195,7 +203,7 @@
 	}
 
 	async function handleCreate() {
-		if (!editor || !title.trim()) return;
+		if (!editor || creating || !title.trim()) return;
 		// BUG-3115: a long selection seeds a title the server would refuse.
 		// Say so here; the full selection still becomes the body once the
 		// title is shortened.
@@ -247,11 +255,23 @@
 			return;
 		}
 
+		// The range is only valid for the document it was read from. Check it
+		// before sending, and compare against `doc` after the await (BUG-5368).
+		const from = selFrom;
+		const to = selTo;
+		const text = selectedText;
+		const doc = originEditor.state.doc;
+		if (to > doc.content.size || doc.textBetween(from, to, ' ') !== text) {
+			errorMsg = 'The selected text changed. Select it again.';
+			creating = false;
+			return;
+		}
+
 		try {
 			const defaultFields = getDefaultFields(coll);
 			// If the selected text is longer than the title, include full text as content
 			const trimmedTitle = title.trim();
-			const fullText = selectedText.trim();
+			const fullText = text.trim();
 			const content = fullText.length > trimmedTitle.length ? fullText : '';
 			const item = await api.items.create(ws, selectedCollectionSlug, {
 				title: trimmedTitle,
@@ -264,9 +284,8 @@
 			// item WAS created (SSE/reconcile will index it), but do NOT insert
 			// its wiki-link into the now-different document, nor fire the
 			// callback/toast for it. Reset the persistent menu's form directly:
-			// hide() early-returns while `creating` is still true (the normal
-			// path hides via the post-insert selectionUpdate, which never fires
-			// here), so A's create form/selection would otherwise linger over B.
+			// hide() early-returns while `creating` is still true, so A's create
+			// form/selection would otherwise linger over B.
 			//
 			// `!originEditor.isEditable` is the master-freeze arm (PLAN-2179 DR-1
 			// / TASK-2180): the peeking `{#key}` remount used to destroy this
@@ -284,33 +303,35 @@
 				editor !== originEditor ||
 				!originEditor.isEditable
 			) {
-				visible = false;
-				showForm = false;
-				title = '';
-				errorMsg = '';
+				resetMenu();
 				return;
 			}
 
-			// Replace the selection with a wiki-link
-			const wikiLink = `[[${item.title}]]`;
-			originEditor
-				.chain()
-				.focus()
-				.deleteRange({ from: selFrom, to: selTo })
-				.insertContentAt(selFrom, wikiLink)
-				.run();
+			// Replace the extracted text with a wiki-link, unless the document
+			// changed during the request: the range may now cover other text.
+			const unchanged = originEditor.state.doc.eq(doc);
+			if (unchanged) {
+				originEditor
+					.chain()
+					.focus()
+					.deleteRange({ from, to })
+					.insertContentAt(from, `[[${item.title}]]`)
+					.run();
+			}
 
 			onItemCreated?.(item, ws, sinceEpoch);
-			toastStore.show(`Created "${item.title}"`, 'success');
-			hide();
+			toastStore.show(
+				unchanged
+					? `Created "${item.title}"`
+					: `Created "${item.title}". The text changed meanwhile, so no link was added.`,
+				'success'
+			);
+			resetMenu();
 		} catch (err: any) {
 			// A failure belonging to the previous identity resets the form rather
 			// than surfacing an error, the same as the stale-editor arm above.
 			if (!isSameIdentity()) {
-				visible = false;
-				showForm = false;
-				title = '';
-				errorMsg = '';
+				resetMenu();
 				return;
 			}
 			if (isPlanLimitError(err)) {

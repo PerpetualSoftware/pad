@@ -1,0 +1,115 @@
+// Extract replaces the text it was opened on, and only that text (BUG-5368).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import { Editor } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import { page } from '$app/state';
+
+page.params = { username: 'u', workspace: 'ws' };
+
+const create = vi.hoisted(() => vi.fn());
+vi.mock('#lib/api/client.ts', () => ({
+	api: { items: { create } },
+	isPlanLimitError: () => false,
+	planLimitMessage: () => '',
+}));
+vi.mock('#lib/stores/toast.svelte.ts', () => ({ toastStore: { show: vi.fn() } }));
+vi.mock('#lib/stores/workspace.svelte.ts', () => ({
+	workspaceStore: { canEditCollection: () => true },
+}));
+vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
+	localIndex: { scopeEpochFor: () => 0, upsert: vi.fn() },
+}));
+
+const EditorBubbleMenu = (await import('./EditorBubbleMenu.svelte')).default;
+
+let target: HTMLDivElement;
+let editor: Editor;
+let app: Record<string, unknown> | null = null;
+let release: (item: { title: string }) => void;
+const onItemCreated = vi.fn();
+
+function button(name: string): HTMLButtonElement {
+	return Array.from(target.querySelectorAll('button')).find((b) =>
+		b.textContent?.trim().startsWith(name)
+	) as HTMLButtonElement;
+}
+
+/** Select "Alpha", open the Extract form and submit it; the request stays in flight. */
+function startExtractingAlpha() {
+	editor.commands.setTextSelection({ from: 1, to: 6 });
+	flushSync();
+	button('Extract').click();
+	flushSync();
+	button('Create').click();
+	flushSync();
+	expect(create).toHaveBeenCalledTimes(1);
+}
+
+async function finishCreate() {
+	release({ title: 'Alpha' });
+	await vi.waitFor(() => expect(onItemCreated).toHaveBeenCalledTimes(1));
+	flushSync();
+}
+
+beforeEach(() => {
+	document.body.innerHTML = '';
+	onItemCreated.mockReset();
+	create.mockReset();
+	create.mockReturnValue(new Promise((resolve) => (release = resolve)));
+	const editorHost = document.body.appendChild(document.createElement('div'));
+	editor = new Editor({
+		element: editorHost,
+		content: '<p>Alpha Bravo</p>',
+		extensions: [StarterKit],
+	});
+	// jsdom has no layout; only the menu's position depends on this.
+	vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({
+		top: 10,
+		bottom: 20,
+		left: 10,
+		right: 20,
+	});
+	target = document.body.appendChild(document.createElement('div'));
+	app = mount(EditorBubbleMenu, {
+		target,
+		props: {
+			editor,
+			wsSlug: 'ws',
+			collections: [
+				{ id: 'c-tasks', slug: 'tasks', name: 'Tasks', icon: '✓', settings: '{}', schema: '{"fields":[]}' },
+			] as never,
+			onItemCreated,
+		},
+	}) as Record<string, unknown>;
+	flushSync();
+});
+
+afterEach(() => {
+	if (app) unmount(app as never);
+	app = null;
+	editor.destroy();
+	vi.restoreAllMocks();
+});
+
+describe('Extract while the create request is in flight', () => {
+	it('links the extracted text, not text selected meanwhile', async () => {
+		startExtractingAlpha();
+		editor.commands.setTextSelection({ from: 7, to: 12 });
+		flushSync();
+
+		await finishCreate();
+
+		expect(editor.getText()).toBe('[[Alpha]] Bravo');
+	});
+
+	it('leaves the document alone when it was edited meanwhile', async () => {
+		startExtractingAlpha();
+		editor.commands.insertContentAt(1, 'New ');
+		flushSync();
+
+		await finishCreate();
+
+		expect(editor.getText()).toBe('New Alpha Bravo');
+	});
+});
