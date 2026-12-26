@@ -887,6 +887,7 @@
 		// the explicit bail.)
 		if (!editor || !editor.isEditable) return;
 		if (slashStartPos >= 0) {
+			if (!caretEndsSlashQuery(editor.state)) { closeSlash(); return; }
 			const to = editor.state.selection.from;
 			editor.chain().focus().deleteRange({ from: slashStartPos, to }).run();
 		}
@@ -941,9 +942,36 @@
 	}
 
 	type DocSelectionState = {
-		selection: { from: number };
+		selection: { from: number; empty: boolean };
 		doc: { textBetween: (a: number, b: number, sep: string) => string };
 	};
+
+	// Is the caret still exactly at the end of `expected`, typed from `start`?
+	// Running a picker command deletes from `start` to the caret, so anywhere
+	// else it would delete other text (BUG-5369). The length check catches a
+	// caret in the next paragraph, where the text between is the same.
+	function caretEndsQuery(state: DocSelectionState, start: number, expected: string) {
+		const { from } = state.selection;
+		return (
+			from - start === expected.length && state.doc.textBetween(start, from, '') === expected
+		);
+	}
+
+	// The toolbar's + may open the menu over a selection, which the command then
+	// acts on. Any other selection would be replaced by the insert.
+	function caretEndsSlashQuery(state: DocSelectionState) {
+		if (slashFromToolbar) return caretEndsQuery(state, slashStartPos, slashQuery);
+		return state.selection.empty && caretEndsQuery(state, slashStartPos, '/' + slashQuery);
+	}
+
+	function caretEndsLinkQuery(state: DocSelectionState) {
+		return state.selection.empty && caretEndsQuery(state, linkStartPos, '[[' + linkQuery);
+	}
+
+	function closePickersLeftByCaret(state: DocSelectionState) {
+		if (slashOpen && !caretEndsSlashQuery(state)) closeSlash();
+		if (linkOpen && !caretEndsLinkQuery(state)) closeLink();
+	}
 
 	function clearPendingSlash() {
 		slashPending = false;
@@ -1102,6 +1130,7 @@
 		// Reactive-freeze guard (PLAN-2179 DR-1 / TASK-2180): see execSlash — a
 		// `[[` picker left open at freeze time must not mutate the read-only doc.
 		if (!editor || !editor.isEditable) return;
+		if (!caretEndsLinkQuery(editor.state)) { closeLink(); return; }
 		// Build the URL in the same shape wikiLinksToMarkdown produces so the
 		// save round-trip (markdownToWikiLinks) reliably converts it back to
 		// [[Title]]. We read the workspace scope, which on a workspace route is
@@ -1452,9 +1481,10 @@
 					resolvePendingLink(e.state);
 				}
 			},
-			onTransaction: ({ transaction }) => {
+			onTransaction: ({ editor: e, transaction }) => {
 				editor = editor;
 				editorTick++;
+				if (transaction.selectionSet && !transaction.docChanged) closePickersLeftByCaret(e.state);
 				if (transaction.scrolledIntoView) revealCaret(false);
 				else if (transaction.selectionSet && !transaction.docChanged) revealTappedCaret();
 			},
