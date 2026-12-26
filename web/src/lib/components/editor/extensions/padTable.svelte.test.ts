@@ -10,7 +10,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import { createHeadlessEditor, flushPipeline } from '#lib/collab/materializer/headless.ts';
 import { toEditorMarkdown, renderMarkedWithAttachments, sanitizeMarkdownHtml } from '#lib/utils/markdown.ts';
-import { withRealLinks } from './padTable.ts';
+import { storedTableHtml } from './padTable.ts';
 import type { Item } from '#lib/types/index.ts';
 
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
@@ -393,16 +393,33 @@ describe('table cells survive a save (BUG-5347, BUG-5349)', () => {
 	}
 });
 
-describe('withRealLinks (BUG-5352)', () => {
+describe('storedTableHtml (BUG-5352)', () => {
 	// The server's DOM writes `<` and `>` in an attribute unescaped, where jsdom escapes them.
-	it('walks whole attributes, so a title may hold anything but a quote', () => {
-		expect(withRealLinks('<p><a class="c" title="a > b <a data-href=" data-href="u">x</a></p>')).toBe(
-			'<p><a class="c" title="a > b <a data-href=" href="u">x</a></p>'
+	const bare = '<table><tr><td colspan="2"><p><a class="c" title="a > b <a data-href=" data-href="https://x.test/">x</a></p></td></tr></table>';
+
+	it('walks whole attributes, and escapes the angle brackets in them', () => {
+		expect(storedTableHtml(bare)).toBe(
+			'<table><tr><td colspan="2"><p><a class="c" title="a &gt; b &lt;a data-href=" href="https://x.test/">x</a></p></td></tr></table>'
 		);
 	});
 
-	it('changes only the attribute of an anchor', () => {
-		const same = '<div data-html="<a data-href=\'x\'>" data-href="d"></div>&lt;a data-href="x"&gt; data-href="x"<a title=" data-href=">y</a><br>';
-		expect(withRealLinks(same)).toBe(same);
+	it('writes a table that loads as a table, its link title whole', () => {
+		const editor = createHeadlessEditor();
+		try {
+			editor.commands.setContent(storedTableHtml(bare));
+			expect(editor.state.doc.child(0).type.name).toBe('table');
+			let title: unknown;
+			editor.state.doc.descendants((node) => {
+				title ??= node.marks.find((m) => m.type.name === 'link')?.attrs.title;
+			});
+			expect(title).toBe('a > b <a data-href=');
+		} finally {
+			editor.destroy();
+		}
+	});
+
+	it('changes nothing else: text, other tags, an attribute value that reads like one', () => {
+		const same = '<div data-href="d"></div>&lt;a data-href="x"&gt; data-href="x"<a title=" data-href=">y</a><br>';
+		expect(storedTableHtml(same)).toBe(same);
 	});
 });

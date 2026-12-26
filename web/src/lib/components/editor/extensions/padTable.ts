@@ -58,15 +58,19 @@ const START_TAG = /<([a-z][^\s/>]*)((?:\s+[^\s=>"/]+(?:="[^"]*")?)*)\s*>/gi;
 const ATTRIBUTE = /(\s+)([^\s=>"/]+)((?:="[^"]*")?)/g;
 
 /**
- * The HTML of a table with a real `href` on its links (BUG-5352). The editor's DOM has
- * `data-href` instead (safeLink.ts), which nothing that shows a stored body can follow.
+ * The HTML of a table as it is stored (BUG-5352). Its links get a real `href`: the editor's
+ * DOM has `data-href` instead (safeLink.ts), which nothing that shows a stored body can
+ * follow. A `<` or `>` in an attribute is escaped: the server's DOM writes it bare, and the
+ * next load, which ends a tag at its first `>` (htmlProse.ts), would not know the table.
  */
-export function withRealLinks(html: string): string {
-	return html.replace(START_TAG, (tag: string, name: string, attributes: string) =>
-		name.toLowerCase() === 'a' && attributes.includes('data-href')
-			? `<${name}${attributes.replace(ATTRIBUTE, (whole: string, space: string, key: string, value: string) => (key === 'data-href' ? `${space}href${value}` : whole))}>`
-			: tag
-	);
+export function storedTableHtml(html: string): string {
+	return html.replace(START_TAG, (_tag: string, name: string, attributes: string) => {
+		const stored = attributes.replace(ATTRIBUTE, (_whole: string, space: string, key: string, value: string) => {
+			const written = name.toLowerCase() === 'a' && key === 'data-href' ? 'href' : key;
+			return space + written + value.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+		});
+		return `<${name}${stored}>`;
+	});
 }
 
 type BlockRule = Parameters<MarkdownIt['block']['ruler']['at']>[1];
@@ -155,7 +159,7 @@ export const PadTable = Table.extend({
 						// prefix; neither holds a tag.
 						const start = state.out.length;
 						state.nodes.tableRow(state, node, parent, index);
-						state.out = state.out.slice(0, start) + withRealLinks(state.out.slice(start));
+						state.out = state.out.slice(0, start) + storedTableHtml(state.out.slice(start));
 						return;
 					}
 					state.inTable = true;
