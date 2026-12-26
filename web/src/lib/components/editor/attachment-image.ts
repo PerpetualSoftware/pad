@@ -28,6 +28,8 @@
 
 import { Node, mergeAttributes } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type MarkdownIt from 'markdown-it';
+import { escapeAttachmentAlt, unescapeAttachmentAlt } from '#lib/markdown/attachmentLabel.ts';
 import { canOpenInViewer } from '#lib/attachments/display.ts';
 import {
 	type AttachmentUrlBuilder,
@@ -200,10 +202,7 @@ declare module '@tiptap/core' {
 
 const PAD_ATTACHMENT_PREFIX = 'pad-attachment:';
 
-/** Escape `[` and `]` in alt text so the markdown serializer's brackets stay balanced. */
-function escapeMarkdownAlt(s: string): string {
-	return s.replace(/[\[\]]/g, (m) => '\\' + m);
-}
+const registered = new WeakSet<MarkdownIt>();
 
 export const AttachmentImage = Node.create<AttachmentImageOptions>({
 	name: 'attachmentImage',
@@ -1568,12 +1567,24 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 					const uuid = node.attrs.uuid;
 					if (typeof uuid !== 'string' || uuid === '') return;
 					const altRaw = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
-					state.write(`![${escapeMarkdownAlt(altRaw)}](${PAD_ATTACHMENT_PREFIX}${uuid})`);
+					state.write(`![${escapeAttachmentAlt(altRaw)}](${PAD_ATTACHMENT_PREFIX}${uuid})`);
 				},
 				parse: {
-					// markdown-it's default image token already produces
-					// <img src="pad-attachment:UUID" alt="…">; our parseHTML
-					// rules pick that up. No custom markdown-it rule needed.
+					// markdown-it reads an image's label as Markdown and keeps only its text,
+					// which loses what the label held as literal text.
+					setup(md: MarkdownIt) {
+						if (registered.has(md)) return;
+						registered.add(md);
+						const image = md.renderer.rules.image!;
+						md.renderer.rules.image = (tokens, idx, options, env, self) => {
+							const token = tokens[idx];
+							if (!token.attrGet('src')?.startsWith(PAD_ATTACHMENT_PREFIX)) {
+								return image(tokens, idx, options, env, self);
+							}
+							token.attrSet('alt', unescapeAttachmentAlt(token.content));
+							return self.renderToken(tokens, idx, options);
+						};
+					},
 				},
 			},
 		};

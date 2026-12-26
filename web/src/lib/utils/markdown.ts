@@ -10,6 +10,7 @@ import {
 	resolveAttachmentImage,
 	resolveAttachmentLink
 } from '#lib/markdown/attachments.ts';
+import { unescapeAttachmentAlt } from '#lib/markdown/attachmentLabel.ts';
 import { attachmentImageSrc, safeLinkHref } from '#lib/chat/urlPolicy.ts';
 
 /**
@@ -157,7 +158,7 @@ renderer.image = function (this: Renderer, { href, title, text }: Tokens.Image) 
 	if (currentAttachmentCtx && isAttachmentHref(href)) {
 		return resolveAttachmentImage(
 			href,
-			text,
+			unescapeAttachmentAlt(text),
 			currentAttachmentCtx.workspaceSlug,
 			currentAttachmentCtx.resolver,
 			currentAttachmentCtx.imageVariant,
