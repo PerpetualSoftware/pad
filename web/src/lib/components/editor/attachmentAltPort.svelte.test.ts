@@ -6,6 +6,8 @@ import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
 import type { Editor as TiptapEditor } from '@tiptap/core';
 import {
+	notifyAttachmentDeleted,
+	notifyAttachmentRestored,
 	registerAttachmentSurfaceListener,
 	type AltTextPort,
 	type AttachmentSurfaceOpenEvent
@@ -231,5 +233,63 @@ describe('the alt text port', () => {
 		const editor = open({ content: TWICE, bodyEditable: undefined });
 		expect(await portOf(editor, 0)).toBeUndefined();
 		expect(events[0]).not.toHaveProperty('altText');
+	});
+});
+
+describe('the Alt button of the image toolbar', () => {
+	async function select(editor: TiptapEditor, nth = 0) {
+		editor.commands.setNodeSelection(images(editor)[nth].pos);
+		await settle();
+	}
+	const altButton = (editor: TiptapEditor) => editor.view.dom.querySelector<HTMLButtonElement>('[data-action="alt"]');
+
+	it('opens the viewer on its own image with the form up, also when the server cannot edit images', async () => {
+		const editor = open({ content: TWICE });
+		await select(editor, 1);
+		const button = altButton(editor)!;
+		expect([button.textContent, button.disabled]).toEqual(['Alt', false]);
+		expect(editor.view.dom.querySelector<HTMLButtonElement>('[data-action="crop"]')!.disabled).toBe(true);
+		button.click();
+		await settle();
+		expect(events).toHaveLength(1);
+		expect(events[0]).toMatchObject({ attachmentId: A, openAltText: true });
+		expect(events[0].altText!.read()).toBe('two');
+		expect(events[0].invoker).toBe(editor.view.dom.querySelectorAll('img.attachment-image')[1]);
+	});
+
+	it('a click on the image itself opens the viewer without the form', async () => {
+		const editor = open({ content: TWICE });
+		await portOf(editor, 0);
+		expect(events[0]).not.toHaveProperty('openAltText');
+	});
+
+	it('does nothing while the body may not be edited', async () => {
+		const editor = open({ content: TWICE });
+		await select(editor);
+		editable = false;
+		altButton(editor)!.click();
+		await settle();
+		expect(events).toEqual([]);
+	});
+
+	it('is absent where alt text cannot be edited', async () => {
+		const editor = open({ content: TWICE, bodyEditable: undefined });
+		await select(editor);
+		expect(editor.view.dom.querySelector('[data-action="crop"]')).not.toBeNull();
+		expect(altButton(editor)).toBeNull();
+	});
+
+	it('is disabled once the image is deleted, and works again when it is restored', async () => {
+		const editor = open({ content: TWICE });
+		await select(editor);
+		notifyAttachmentDeleted(A);
+		expect(altButton(editor)!.disabled).toBe(true);
+		expect(altButton(editor)!.title).toBe('This attachment has been deleted');
+		notifyAttachmentRestored('ws', A);
+		await settle();
+		// The image is openable again once its bytes load.
+		editor.view.dom.querySelector('img.attachment-image')!.dispatchEvent(new Event('load'));
+		expect(altButton(editor)!.disabled).toBe(false);
+		expect(altButton(editor)!.title).toBe('Edit alt text');
 	});
 });

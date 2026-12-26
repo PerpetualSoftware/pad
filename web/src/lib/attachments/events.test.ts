@@ -363,6 +363,17 @@ describe('unified surface open channel', () => {
 		for (const event of seen.slice(1)) expect(event).not.toHaveProperty('altText');
 	});
 
+	it('asks for the alt text form only with a port', () => {
+		const seen: AttachmentSurfaceOpenEvent[] = [];
+		const off = registerAttachmentSurfaceListener((e) => seen.push(e));
+		const altText = { read: () => '', write: () => 'saved' as const };
+		notifyAttachmentSurfaceOpen(surfaceEvent({ altText, openAltText: true }));
+		notifyAttachmentSurfaceOpen(surfaceEvent({ altText, openAltText: 'yes' as never }));
+		notifyAttachmentSurfaceOpen(surfaceEvent({ openAltText: true }));
+		off();
+		expect(seen.map((e) => e.openAltText)).toEqual([true, undefined, undefined]);
+	});
+
 	it('treats an ABSENT (undefined) flat seed as not-asserting, like null', () => {
 		// The seed fields are `string | null`; a JS caller that passes `undefined`
 		// (or omits one) must be treated as "no seed", not as a value that

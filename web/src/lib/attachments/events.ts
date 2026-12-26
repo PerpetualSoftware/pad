@@ -499,6 +499,8 @@ export interface AttachmentSurfaceOpenEvent {
 	size_bytes: number | null;
 	/** Only from an image embedded in a body, and only for a set of that one image. */
 	altText?: AltTextPort;
+	/** Open with the alt text form up. Only together with `altText`. */
+	openAltText?: boolean;
 }
 
 /** The port by its two functions, or undefined for anything else. */
@@ -591,6 +593,7 @@ export function notifyAttachmentSurfaceOpen(event: AttachmentSurfaceOpenEvent): 
 	const seedSize = event.size_bytes;
 	const rawImages = event.images;
 	const rawAltText = event.altText;
+	const openAltText = event.openAltText;
 
 	// Require the four identity/workspace fields to be non-empty STRINGS, not just
 	// truthy — the same primitive-or-null discipline the records get below, so the
@@ -670,6 +673,9 @@ export function notifyAttachmentSurfaceOpen(event: AttachmentSurfaceOpenEvent): 
 		size_bytes: seedSize ?? null,
 	};
 	const altText = count === 1 ? projectAltText(rawAltText) : undefined;
-	if (altText) snapshot.altText = altText;
+	if (altText) {
+		snapshot.altText = altText;
+		if (openAltText === true) snapshot.openAltText = true;
+	}
 	for (const fn of surfaceListeners) fn(snapshot);
 }

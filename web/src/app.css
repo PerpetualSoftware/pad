@@ -464,6 +464,12 @@ input:focus, textarea:focus, select:focus {
 	transition: background 0.15s, opacity 0.15s;
 	font-family: inherit;
 }
+.attachment-image-toolbar-alt {
+	width: auto;
+	padding: 0 8px;
+	font-size: calc(13px * var(--text-scale, 1));
+	font-weight: 600;
+}
 .attachment-image-toolbar-btn:hover:not(:disabled) {
 	background: rgba(255, 255, 255, 0.15);
 }

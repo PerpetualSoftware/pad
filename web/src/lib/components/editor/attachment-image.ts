@@ -381,6 +381,9 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			let activating = false;
 			let activationSeq = 0;
 
+			// The toolbar's Alt button, once there is a toolbar.
+			let altButton: HTMLButtonElement | null = null;
+
 			/**
 			 * DR-12: the inline body image is an activation target, so it carries a
 			 * button's semantics — but ONLY while it is actually one.
@@ -451,6 +454,14 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			}
 
 			function applyImageSemantics() {
+				if (altButton) {
+					altButton.disabled = !canActivate();
+					altButton.title = canActivate()
+						? 'Edit alt text'
+						: deleted
+							? 'This attachment has been deleted'
+							: 'This attachment could not be loaded';
+				}
 				if (!canActivate()) {
 					// Removing tabindex from the focused element would strand focus on
 					// something no further keystroke can leave.
@@ -931,7 +942,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 			 * probe resolved opened the original file in the legacy dialog, and a
 			 * later `unsafe` answer did not close it.
 			 */
-			function activate(): void {
+			function activate(openAltText = false): void {
 				if (!canActivate()) return;
 				// One activation at a time. The MIME resolution is asynchronous
 				// even on a cache hit (a settled promise still resolves on a
@@ -1140,7 +1151,7 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 							filename: null,
 							mime_type: result.mime,
 							size_bytes: result.size,
-							altText: opts.editAlt ? altTextPort(opts.editAlt) : undefined,
+							...(opts.editAlt ? { altText: altTextPort(opts.editAlt), openAltText } : {}),
 						});
 					})
 					.finally(() => {
@@ -1243,8 +1254,15 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 				toolbar = buildRotateToolbar({
 					onRotate: (degrees) => runRotate(degrees),
 					onCrop: () => runCrop(),
+					onAlt: opts.editAlt
+						? () => {
+								if (opts.editAlt?.()) activate(true);
+							}
+						: undefined,
 				});
 				wrapper.appendChild(toolbar);
+				altButton = toolbar.querySelector<HTMLButtonElement>('[data-action="alt"]');
+				applyImageSemantics();
 				// Subscribe to capability-change notifications. The
 				// editor pushes the supportedFormats list async after
 				// /server/capabilities resolves; without this hook a
@@ -1642,7 +1660,8 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 
 /**
  * Build the image-edit toolbar — rotate trio (left 90°, 180°, right
- * 90°) plus a crop button. Each button delegates to the supplied
+ * 90°), a crop button and, where alt text can be edited, an Alt button.
+ * Each button delegates to the supplied
  * callback; the NodeView wires those into setNodeMarkup transactions
  * once the server returns the new UUID.
  *
@@ -1655,6 +1674,8 @@ export const AttachmentImage = Node.create<AttachmentImageOptions>({
 function buildRotateToolbar(opts: {
 	onRotate: (degrees: 90 | 180 | 270) => void;
 	onCrop: () => void;
+	/** Without it there is no Alt button. */
+	onAlt?: () => void;
 }): HTMLElement {
 	const toolbar = document.createElement('div');
 	toolbar.className = 'attachment-image-toolbar';
@@ -1704,6 +1725,21 @@ function buildRotateToolbar(opts: {
 		rotateButton('↷', 'Rotate right 90°', 90),
 		cropButton()
 	);
+	const { onAlt } = opts;
+	if (onAlt) {
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = 'attachment-image-toolbar-btn attachment-image-toolbar-alt';
+		btn.textContent = 'Alt';
+		btn.setAttribute('aria-label', 'Edit alt text');
+		btn.dataset.action = 'alt';
+		btn.addEventListener('click', (e) => {
+			e.preventDefault();
+			e.stopPropagation();
+			onAlt();
+		});
+		toolbar.append(btn);
+	}
 	return toolbar;
 }
 
@@ -1728,7 +1764,10 @@ function refreshToolbarState(
 	mime: string | null,
 	supportedFormats: string[]
 ): void {
-	const btns = toolbar.querySelectorAll<HTMLButtonElement>('.attachment-image-toolbar-btn');
+	// Alt text needs no image processor.
+	const btns = toolbar.querySelectorAll<HTMLButtonElement>(
+		'.attachment-image-toolbar-btn:not([data-action="alt"])'
+	);
 	const noProcessor = supportedFormats.length === 0;
 	const format = mime ? mimeToFormat(mime) : null;
 	// A KNOWN mime that maps to no processor format is unsupported, not

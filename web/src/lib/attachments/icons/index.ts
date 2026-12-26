@@ -46,6 +46,7 @@ export const ACTION_ICON_IDS = [
 	'action-download',
 	'action-copy-link',
 	'action-insert',
+	'action-alt-text',
 	'action-rename',
 	'action-delete',
 ] as const;
@@ -99,6 +100,10 @@ export const ATTACHMENT_ICON_PATHS: Record<IconId, string> = {
 		'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 ' +
 		'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
 	'action-insert': `${PAGE} M9 14h6 M12 11v6`,
+	// Alt text: the letters A and T in a frame.
+	'action-alt-text':
+		'M4.5 4.5h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z ' +
+		'M6 15.5l2.75-7 2.75 7 M7 13.2h3.5 M13 8.5h5.5 M15.75 8.5v7',
 	// Rename: a pencil over a baseline.
 	'action-rename': 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z M12.5 20.5H21',
 	// Delete: a trash can with a lid, handle, and two body strokes.

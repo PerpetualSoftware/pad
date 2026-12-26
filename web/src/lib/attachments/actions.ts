@@ -58,6 +58,7 @@ export type AttachmentActionId =
 	| 'download'
 	| 'copy-link'
 	| 'insert-into-body'
+	| 'alt-text'
 	| 'rename'
 	| 'delete';
 
@@ -96,6 +97,11 @@ export interface AttachmentActionContext {
 	 * and fixes its ending.
 	 */
 	nameKnown?: boolean;
+	/**
+	 * Opens the surface's alt text form; false when the image is no longer in the text.
+	 * Present only for an image embedded in a body that may be edited.
+	 */
+	beginAltText?: () => boolean;
 	/** Opens the surface's rename form. A surface without one offers no Rename. */
 	beginRename?: () => void;
 	/**
@@ -187,6 +193,8 @@ function errorCode(err: unknown): string | null {
 	return null;
 }
 
+export const ALT_TEXT_IMAGE_GONE = 'This image is no longer in the text.';
+
 export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 	{
 		id: 'open',
@@ -254,6 +262,18 @@ export const ATTACHMENT_ACTIONS: readonly AttachmentAction[] = [
 			if (result === 'referenced') throw new Error('Already in the body');
 			if (result !== 'inserted') throw new Error("Couldn't insert into the body");
 			ctx.onInserted?.(id);
+		},
+	} satisfies ButtonAttachmentAction,
+	{
+		id: 'alt-text',
+		label: 'Alt text',
+		icon: 'action-alt-text',
+		description: 'Describe this image for people who cannot see it.',
+		element: 'button',
+		applies: (ctx) => !!ctx.beginAltText,
+		enabled: (ctx) => !!ctx.beginAltText,
+		async run(ctx) {
+			if (ctx.beginAltText?.() === false) throw new Error(ALT_TEXT_IMAGE_GONE);
 		},
 	} satisfies ButtonAttachmentAction,
 	{

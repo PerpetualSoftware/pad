@@ -104,6 +104,7 @@ describe('attachment action descriptors', () => {
 			'download',
 			'copy-link',
 			'insert-into-body',
+			'alt-text',
 			'rename',
 			'delete',
 		]);
@@ -448,6 +449,20 @@ describe('attachment action descriptors', () => {
 		for (const descriptor of ATTACHMENT_ACTIONS) {
 			expect(descriptor.enabled(unaddressable)).toBe(false);
 		}
+	});
+});
+
+describe('alt text', () => {
+	it('is offered only where the surface has the form, before Rename, and reports an image that is gone', async () => {
+		expect(attachmentActionsFor(ctx({})).some((a) => a.id === 'alt-text')).toBe(false);
+		const beginAltText = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+		const c = ctx({ beginAltText, beginRename: vi.fn() });
+		const ids = attachmentActionsFor(c).map((a) => a.id);
+		expect(ids.indexOf('alt-text')).toBe(ids.indexOf('rename') - 1);
+		const alt = action('alt-text');
+		if (alt.element !== 'button') throw new Error('unreachable');
+		await alt.run(c);
+		await expect(alt.run(c)).rejects.toThrow('This image is no longer in the text.');
 	});
 });
 

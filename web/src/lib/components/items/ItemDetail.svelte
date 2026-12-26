@@ -9115,6 +9115,7 @@
 	hostToken={attachmentHostToken}
 	resourceGen={viewerResource.current}
 	{mutationsEnabled}
+	{bodyEditable}
 	getItemContent={itemPersistedMarkdown}
 	getLiveContent={liveEditorMarkdown}
 	parentArchived={itemMatchesRef && isArchived}
