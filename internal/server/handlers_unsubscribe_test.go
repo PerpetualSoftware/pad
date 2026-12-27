@@ -1,10 +1,53 @@
 package server
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/PerpetualSoftware/pad/internal/email"
 )
+
+// TestUnsubscribe_SignedOut follows the link an invitation email carries
+// through the router, with no credentials, on an instance that has a user
+// (with none, RequireAuth lets everything through). The signed token decides.
+func TestUnsubscribe_SignedOut(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	bootstrapFirstUser(t, srv, "admin@example.com", "Admin")
+	srv.SetEmailSender(email.NewSender("test-key", "from@example.com", "Pad", "https://pad.example.com"), "test-key")
+
+	link := func(addr, secret string) string {
+		return email.UnsubscribeURL("", addr, secret)
+	}
+	for _, tc := range []struct {
+		name, addr, url string
+		status          int
+		optedOut        bool
+	}{
+		{"valid link", "invitee@example.com", link("invitee@example.com", srv.unsubscribeSecret()), http.StatusOK, true},
+		{"wrong signature", "other@example.com", link("other@example.com", "not-the-secret"), http.StatusBadRequest, false},
+		{"no parameters", "nobody@example.com", "/api/v1/unsubscribe", http.StatusBadRequest, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := doRequest(srv, http.MethodGet, tc.url, nil)
+			if rr.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", rr.Code, tc.status, rr.Body.String())
+			}
+			if ct := rr.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+				t.Errorf("Content-Type = %q, want the HTML page", ct)
+			}
+			got, err := srv.store.IsEmailOptedOut(tc.addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.optedOut {
+				t.Errorf("opted out = %v, want %v", got, tc.optedOut)
+			}
+		})
+	}
+}
 
 // TestUnsubscribePage_EscapesUserInput confirms the rendered HTML
 // doesn't contain raw attacker-controlled markup even when a malicious

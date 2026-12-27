@@ -264,6 +264,7 @@ var pinnedAllowedGlobalRoutes = map[string]bool{
 	"GET /api/v1/server/capabilities":                  true,
 	"GET /api/v1/server/identity":                      true,
 	"GET /api/v1/templates":                            true,
+	"GET /api/v1/unsubscribe":                          true, // public: the signed token in the link is the authority, reads nothing of the caller (BUG-5376)
 	"GET /api/v1/workspaces":                           true,
 	"POST /api/v1/credentials/revoke":                  true, // public: the posted key is the authority, reads nothing of the caller (TASK-3868)
 	"POST /api/v1/credentials/revoke/github":           true, // public: authenticated by GitHub signature
