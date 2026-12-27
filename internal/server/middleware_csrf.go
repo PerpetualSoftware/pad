@@ -14,9 +14,10 @@ const (
 	csrfTokenLen = 32 // 32 bytes = 64 hex chars
 )
 
-// authCSRFUnconditionalExemptPaths lists the exact /api/v1/auth/* paths
-// whose authority comes entirely from the request BODY — credentials, a
-// one-time token, or a shared secret — never from the ambient session
+// authCSRFUnconditionalExemptPaths lists the exact paths, nearly
+// all under /api/v1/auth/, whose authority comes entirely from what the
+// caller sends — credentials, a one-time or signed token, or a shared
+// secret — never from the ambient session
 // cookie (B8, TASK-1932). A cookie riding alongside one of these requests
 // doesn't escalate what the handler does, so these stay exempt from the
 // double-submit CSRF check REGARDLESS of whether SessionAuth also
@@ -82,6 +83,7 @@ var authCSRFUnconditionalExemptPaths = map[string]bool{
 	"/api/v1/auth/oauth-link":          true,
 	"/api/v1/auth/pending-link":        true, // authority is the body token only; reads no session or cookie
 	"/api/v1/auth/cli/sessions":        true,
+	"/api/v1/unsubscribe":              true, // authority is the signed token in the link; reads no session or cookie
 }
 
 // authCSRFSessionGatedExemptPaths lists /api/v1/auth/* paths that are

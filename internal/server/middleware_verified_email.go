@@ -91,6 +91,8 @@ func isMutatingMethod(method string) bool {
 //     resend-verification (the routes that clear the unverified state),
 //     and delete-account (removing your own unverified account is
 //     harmless).
+//   - POST /api/v1/unsubscribe — the signed token in the mailed link is
+//     the authority, so being signed in must not get in its way.
 //
 // Everything else — token create/rotate/delete, PATCH /me, 2FA
 // setup/disable, OAuth link/unlink, CLI-session approve/deny, and every
@@ -121,7 +123,8 @@ func verifiedEmailExemptPath(path string) bool {
 		"/api/v1/auth/delete-account",
 		"/api/v1/activate/claim",
 		"/api/v1/activate/lookup",
-		"/api/v1/me/legal-notice/seen":
+		"/api/v1/me/legal-notice/seen",
+		"/api/v1/unsubscribe":
 		return true
 	}
 	return false

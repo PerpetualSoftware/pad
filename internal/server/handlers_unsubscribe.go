@@ -23,8 +23,12 @@ func (s *Server) unsubscribeSecret() string {
 	return hex.EncodeToString(h[:])
 }
 
-// handleUnsubscribe processes GET /api/v1/unsubscribe?email=x&token=y
+// handleUnsubscribe processes GET and POST /api/v1/unsubscribe?email=x&token=y
 // This endpoint is unauthenticated — anyone with a valid HMAC token can opt out.
+//
+// GET only shows a page with a button, because mail scanners and link previews
+// open every link in a message (BUG-5506). The button POSTs to the same URL,
+// and only the POST opts out.
 func (s *Server) handleUnsubscribe(w http.ResponseWriter, r *http.Request) {
 	emailAddr := strings.TrimSpace(r.URL.Query().Get("email"))
 	token := r.URL.Query().Get("token")
@@ -42,6 +46,17 @@ func (s *Server) handleUnsubscribe(w http.ResponseWriter, r *http.Request) {
 		renderUnsubPage(w, http.StatusBadRequest, unsubData{
 			Title:   "Invalid Link",
 			Message: "This unsubscribe link is invalid or has expired.",
+		})
+		return
+	}
+
+	if r.Method != http.MethodPost {
+		renderUnsubPage(w, http.StatusOK, unsubData{
+			Title:            "Unsubscribe?",
+			Message:          "Press the button and",
+			ShowEmailMessage: true,
+			ShowConfirm:      true,
+			Email:            emailAddr,
 		})
 		return
 	}
@@ -90,6 +105,7 @@ type unsubData struct {
 	Title            string
 	Message          string
 	ShowEmailMessage bool
+	ShowConfirm      bool
 	Email            string
 }
 
@@ -109,20 +125,26 @@ var unsubPageTemplate = template.Must(template.New("unsub").Parse(`<!DOCTYPE htm
   </div>
   <h1 style="font-size: 22px; font-weight: 600; margin-bottom: 12px;">{{.Title}}</h1>
   <p style="font-size: 15px; line-height: 1.5; color: #444;">
-    {{.Message}}{{if .ShowEmailMessage}} <strong>{{.Email}}</strong> will no longer receive non-transactional emails from this Pad instance.{{end}}
+    {{.Message}}{{if .ShowEmailMessage}} <strong style="overflow-wrap: anywhere;">{{.Email}}</strong> will no longer receive non-transactional emails from this Pad instance.{{end}}
   </p>
+{{- if .ShowConfirm}}
+  <form method="post" style="margin-top: 24px;">
+    <button type="submit" style="font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: #1a1a1a; border: 0; border-radius: 6px; padding: 12px 24px; cursor: pointer;">Unsubscribe</button>
+  </form>
+{{- end}}
 </body>
 </html>`))
 
 // renderUnsubPage writes the unsubscribe status page with a strict CSP.
 // The CSP denies scripts, inline event handlers, iframes, and remote
-// resources outright — this page only needs its own inline styles, and
+// resources outright — this page only needs its own inline styles and a
+// form that posts back to this server, and
 // the HTML-escaped output already covers most XSS. CSP is defense in
 // depth for any future regression in the email validation / template.
 func renderUnsubPage(w http.ResponseWriter, status int, data unsubData) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy",
-		"default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; script-src-attr 'none'; frame-ancestors 'none'; base-uri 'none'")
+		"default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; script-src-attr 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
