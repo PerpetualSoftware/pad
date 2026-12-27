@@ -1334,17 +1334,8 @@ func mapRoleUnpark(input map[string]any) (string, string, []byte, error) {
 // [--secret ...]`.
 //
 // POST /api/v1/workspaces/{ws}/webhooks with body matching
-// models.WebhookCreate. The store persists `events` verbatim into a
-// column read back by webhooks.matchesEvent, which requires the value
-// be a JSON-array string (e.g. `["item.created","item.updated"]`) —
-// any other shape unmarshals to nil and matches no events at all.
-//
-// The CLI's `--events
-// "item.created,item.updated"` example produces a literal comma-
-// separated string in the column, which matchesEvent then can't
-// parse. The CLI is independently bugged — fixing it is its own
-// task — but the MCP path should produce a working webhook the
-// first time. So we normalize:
+// models.WebhookCreate. The server accepts `events` as a JSON-array string
+// or a comma-separated list; this mapping sends the array form:
 //
 //   - Empty / missing → omit, let the store default to `["*"]`.
 //   - Already a JSON array (starts with `[`, ends with `]`) →

@@ -2,6 +2,8 @@ package server
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -25,6 +27,38 @@ func maskWebhookSecret(hook models.Webhook) models.Webhook {
 // collections (BUG-3340). Deleting a webhook stays open to them: removal is
 // revocation and hands out nothing.
 const webhookUnrestrictedMessage = "Webhooks require unrestricted workspace access"
+
+// normalizeWebhookEventFilter turns a filter given as a JSON string array or as
+// a comma-separated list into the JSON array the dispatcher matches against.
+// An omitted filter stays empty, which the store reads as every event. One that
+// was sent but names no event is an error, so it cannot widen to every event.
+func normalizeWebhookEventFilter(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	var names []string
+	if trimmed := strings.TrimSpace(raw); strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal([]byte(trimmed), &names); err != nil {
+			return "", errors.New("events must be a comma-separated list or a JSON array of event types")
+		}
+	} else {
+		names = strings.Split(raw, ",")
+	}
+	events := make([]string, 0, len(names))
+	for _, name := range names {
+		if name = strings.TrimSpace(name); name != "" {
+			events = append(events, name)
+		}
+	}
+	if len(events) == 0 {
+		return "", errors.New("events names no event type; leave it out to receive every event")
+	}
+	out, err := json.Marshal(events)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
 
 // handleCreateWebhook registers a new webhook for a workspace.
 func (s *Server) handleCreateWebhook(w http.ResponseWriter, r *http.Request) {
@@ -72,6 +106,13 @@ func (s *Server) handleCreateWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid webhook URL: "+err.Error())
 		return
 	}
+
+	events, err := normalizeWebhookEventFilter(input.Events)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	input.Events = events
 
 	hook, err := s.store.CreateWebhook(workspaceID, input, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
