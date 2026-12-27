@@ -1,10 +1,9 @@
 // Runs in the jsdom vitest project (filename ends `.svelte.test.ts`).
 //
 // BUG-3898, through the real billing page:
-// - Manage Billing shows only for a Pro account with a Stripe customer
-//   (stripe_customer_id, from GET /auth/me). A plan granted by an admin has
-//   none, and gets a one-line note instead of a button the portal can only
-//   refuse.
+// - Manage Billing shows for Free and Pro accounts with a Stripe customer
+//   (stripe_customer_id from GET /auth/me). A granted Pro plan without a
+//   customer gets a note. Only Pro keeps the link if the read fails.
 // - A customer with no live subscription still gets the portal (R2): the
 //   gate is the customer, not the subscription.
 // - A refused portal request comes back as ?portal_error=<code>, which shows
@@ -102,6 +101,26 @@ async function settle() {
 const GRANTED = /plan was granted to your account, so there is no billing to manage/;
 
 describe('BUG-3898: Manage Billing is gated on a Stripe customer', () => {
+	it('a Free account with a customer gets the portal link', async () => {
+		plan.value = 'free';
+		m.me.mockResolvedValue({ id: 'u', stripe_customer_id: 'cus_1' });
+		render(BillingPage);
+		await settle();
+		const link = screen.getByRole('link', { name: 'Manage Billing' });
+		expect(link.getAttribute('href')).toBe('/billing/portal');
+		expect(link.hasAttribute('data-sveltekit-reload')).toBe(true);
+	});
+
+	it('a Free account without a customer gets no portal link', async () => {
+		plan.value = 'free';
+		m.me.mockResolvedValue({ id: 'u' });
+		render(BillingPage);
+		await settle();
+		expect(m.me).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole('link', { name: 'Manage Billing' })).toBeNull();
+		expect(screen.queryByText(GRANTED)).toBeNull();
+	});
+
 	it('a Pro account with a customer gets the portal link', async () => {
 		m.me.mockResolvedValue({ id: 'u', stripe_customer_id: 'cus_1' });
 		render(BillingPage);
@@ -170,16 +189,32 @@ describe('BUG-3898: ?portal_error= from pad-cloud', () => {
 });
 
 describe('BUG-3898: a plan that becomes Pro during the visit', () => {
-	it('is read for a customer then, not only at mount', async () => {
+	it('reads the billing account again when the plan becomes Pro', async () => {
 		plan.value = 'free';
 		m.me.mockResolvedValue({ id: 'u' });
 		render(BillingPage);
 		await settle();
-		expect(m.me).not.toHaveBeenCalled();
+		expect(m.me).toHaveBeenCalledTimes(1);
 		plan.value = 'pro';
 		await settle();
-		expect(m.me).toHaveBeenCalledTimes(1);
+		expect(m.me).toHaveBeenCalledTimes(2);
 		expect(screen.getByText(GRANTED)).toBeTruthy();
 		expect(screen.queryByRole('link', { name: 'Manage Billing' })).toBeNull();
+	});
+
+	it('keeps the Pro customer link when the Free read finishes last', async () => {
+		plan.value = 'free';
+		const free = Promise.withResolvers<{ id: string }>();
+		m.me.mockReturnValueOnce(free.promise).mockResolvedValueOnce({ id: 'u', stripe_customer_id: 'cus_1' });
+		render(BillingPage);
+		await settle();
+		plan.value = 'pro';
+		await settle();
+		expect(screen.getByRole('link', { name: 'Manage Billing' })).toBeTruthy();
+
+		free.resolve({ id: 'u' });
+		await settle();
+		expect(screen.getByRole('link', { name: 'Manage Billing' })).toBeTruthy();
+		expect(screen.queryByText(GRANTED)).toBeNull();
 	});
 });

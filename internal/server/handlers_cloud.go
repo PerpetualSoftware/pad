@@ -1612,10 +1612,13 @@ func (s *Server) handlePaymentFailed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	billingPortalURL := strings.TrimRight(s.baseURL, "/") + "/billing/portal"
+	// /billing/portal requires a same-origin click. /login sends signed-in users
+	// straight to billing and preserves the destination through sign-in.
+	base := strings.TrimRight(s.baseURL, "/")
+	billingURL := base + "/login?redirect=" + url.QueryEscape("/settings/billing")
 	sendErr := s.email.SendPaymentFailed(r.Context(),
 		targetUser.Email, targetUser.Name,
-		input.AmountDisplay, input.NextRetryDisplay, billingPortalURL)
+		input.AmountDisplay, input.NextRetryDisplay, billingURL)
 
 	if sendErr != nil {
 		slog.Error("payment-failed: email send failed",

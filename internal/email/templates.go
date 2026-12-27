@@ -281,11 +281,11 @@ func providerLabel(provider string) string {
 // SendPaymentFailed notifies a user that a Stripe invoice attempt failed.
 // Called by the sidecar (via POST /api/v1/admin/payment-failed) after it
 // handles an invoice.payment_failed webhook. The email links to the
-// billing portal so the user can update their card before Stripe's next
+// billing page so the user can update their card before Stripe's next
 // dunning attempt. amountDisplay is a pre-formatted human-readable
 // string like "$10.00" or empty to omit the amount line; nextRetryDisplay
 // is the same for the retry date ("April 30, 2026" or empty).
-func (s *Sender) SendPaymentFailed(ctx context.Context, to, name, amountDisplay, nextRetryDisplay, billingPortalURL string) error {
+func (s *Sender) SendPaymentFailed(ctx context.Context, to, name, amountDisplay, nextRetryDisplay, billingURL string) error {
 	subject := "Your Pad payment couldn't be processed"
 	cloudMode := s.CloudMode()
 
@@ -328,6 +328,9 @@ func (s *Sender) SendPaymentFailed(ctx context.Context, to, name, amountDisplay,
       Update payment method
     </a>
   </p>
+  <p style="font-size: 15px; line-height: 1.5; margin: 0 0 24px;">
+    On the billing page, choose Manage Billing to update your card.
+  </p>
   <p style="font-size: 13px; color: #666; line-height: 1.5;">
     If you meant to cancel, you can ignore this email — the subscription will cancel automatically after Stripe's retries are exhausted.
   </p>
@@ -335,7 +338,7 @@ func (s *Sender) SendPaymentFailed(ctx context.Context, to, name, amountDisplay,
 		html.EscapeString(name),
 		amountLineHTML,
 		retryLineHTML,
-		html.EscapeString(billingPortalURL),
+		html.EscapeString(billingURL),
 	)
 
 	footerNoteHTML := "You received this because your Pad account has a Pro subscription with a failed payment. Replies go to support@getpad.dev."
@@ -348,12 +351,13 @@ func (s *Sender) SendPaymentFailed(ctx context.Context, to, name, amountDisplay,
 We tried to charge your card for your Pad Pro subscription but the payment didn't go through.
 
 %s%sUpdate your payment method: %s
+On the billing page, choose Manage Billing to update your card.
 
 If you meant to cancel, you can ignore this email — the subscription will cancel automatically after Stripe's retries are exhausted.`,
 			name,
 			amountLinePlain,
 			retryLinePlain,
-			billingPortalURL,
+			billingURL,
 		),
 		"You received this because your Pad account has a Pro subscription with a failed payment. Replies go to support@getpad.dev.",
 		cloudMode,

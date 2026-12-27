@@ -8,7 +8,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { chatSurface } from '#lib/stores/chatSurface.svelte.ts';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, untrack } from 'svelte';
 	import { readUpgradeResume, clearUpgradeResume, type UpgradeResume } from '#lib/billing/upgradeResume.ts';
 	import { portalErrorMessage } from '#lib/billing/portalError.ts';
 	import { safeInvoiceUrl } from '#lib/billing/paymentDue.ts';
@@ -177,36 +177,31 @@
 		}
 	}
 
-	// Whether a Pro account has a Stripe customer to manage (BUG-3898). Only
-	// GET /auth/me carries stripe_customer_id. A plan granted by an admin has
-	// none, and the portal can only refuse it, so the page says so instead.
-	// 'unknown' (not read yet, or the read failed) keeps the button: the
-	// portal answers any refusal with ?portal_error=, which this page shows.
-	// A customer with no live subscription still gets the portal, for its
-	// invoices (BUG-3898 R2).
+	// Only GET /auth/me carries stripe_customer_id. Free accounts can still
+	// manage a Stripe customer after Pro ends. While the read is pending or
+	// failed, only Pro keeps the link. A granted Pro plan gets a note.
 	let billingAccount = $state<'unknown' | 'yes' | 'none'>('unknown');
+	let billingAccountRead = 0;
 
 	async function loadBillingAccount() {
+		const read = ++billingAccountRead;
+		billingAccount = 'unknown';
 		try {
 			const me = await api.auth.me();
-			if (destroyed) return;
+			if (destroyed || read !== billingAccountRead) return;
 			billingAccount = me.stripe_customer_id ? 'yes' : 'none';
 		} catch {
-			// Leave it unknown: the button stays, and a refusal comes back
-			// as a portal_error.
+			// Leave the account unknown.
 		}
 	}
 
-	// Read once the account is Pro, whether it was at mount or became Pro
-	// during the visit (a checkout return confirmed by polling; BUG-3898).
-	// One read per visit: a paid plan stores its customer before its plan
-	// (pad-cloud's handleCheckoutCompleted), so a Pro account read without
-	// one is a granted plan.
-	let billingAccountRequested = false;
+	// Read on arrival and whenever the plan changes. Checkout can store a
+	// customer after the initial Free read and before the plan becomes Pro.
+	let lastReadIsPro: boolean | undefined;
 	$effect(() => {
-		if (commerceAllowed && isPro && !billingAccountRequested) {
-			billingAccountRequested = true;
-			loadBillingAccount();
+		if (authStore.cloudMode && commerceAllowed && isPro !== lastReadIsPro) {
+			lastReadIsPro = isPro;
+			untrack(loadBillingAccount);
 		}
 	});
 
@@ -452,10 +447,11 @@
 			{:else if isPro && billingAccount === 'none'}
 				<!-- BUG-3898: a granted plan has no Stripe customer, so nothing to manage. -->
 				<p class="granted-note">Your plan was granted to your account, so there is no billing to manage.</p>
-			{:else if isPro}
+			{:else if isPro || billingAccount === 'yes'}
 				<!-- /billing/ is pad-cloud's, not the SPA's: a full navigation (BUG-3897). -->
 				<a href="/billing/portal" class="secondary-btn" data-sveltekit-reload>Manage Billing</a>
-			{:else if stripeAvailable}
+			{/if}
+			{#if commerceAllowed && !isPro && stripeAvailable}
 				<!-- TASK-3603: the outcome first, then who it covers. -->
 				<p class="pro-pitch">
 					Run every project in one place, with your team and your agents: no caps on workspaces, items or members.
