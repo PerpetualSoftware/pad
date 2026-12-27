@@ -33,5 +33,5 @@ type Webhook struct {
 type WebhookCreate struct {
 	URL    string `json:"url"`
 	Secret string `json:"secret,omitempty"`
-	Events string `json:"events,omitempty"` // JSON array of event types, defaults to ["*"]
+	Events string `json:"events,omitempty"` // JSON array or comma-separated list of event types; omitted means every event
 }

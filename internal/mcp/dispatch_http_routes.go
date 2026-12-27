@@ -1334,26 +1334,8 @@ func mapRoleUnpark(input map[string]any) (string, string, []byte, error) {
 // [--secret ...]`.
 //
 // POST /api/v1/workspaces/{ws}/webhooks with body matching
-// models.WebhookCreate. The store persists `events` verbatim into a
-// column read back by webhooks.matchesEvent, which requires the value
-// be a JSON-array string (e.g. `["item.created","item.updated"]`) —
-// any other shape unmarshals to nil and matches no events at all.
-//
-// The CLI's `--events
-// "item.created,item.updated"` example produces a literal comma-
-// separated string in the column, which matchesEvent then can't
-// parse. The CLI is independently bugged — fixing it is its own
-// task — but the MCP path should produce a working webhook the
-// first time. So we normalize:
-//
-//   - Empty / missing → omit, let the store default to `["*"]`.
-//   - Already a JSON array (starts with `[`, ends with `]`) →
-//     pass through.
-//   - Anything else → split on commas, trim, JSON-encode as
-//     []string. A bare wildcard `*` becomes `["*"]`.
-//
-// Same shape semantics for the schema-permissive case where the
-// agent passes an []any/[]string directly via the MCP property.
+// models.WebhookCreate. The server parses and validates `events`, so it is
+// passed on as given; see webhookEventsParam.
 func mapWebhookCreate(input map[string]any) (string, string, []byte, error) {
 	workspace, _ := input["workspace"].(string)
 	if workspace == "" {
@@ -1364,7 +1346,7 @@ func mapWebhookCreate(input map[string]any) (string, string, []byte, error) {
 		return "", "", nil, fmt.Errorf("url is required")
 	}
 	payload := map[string]any{"url": urlVal}
-	if events, ok := normalizeWebhookEvents(input["events"]); ok {
+	if events, ok := webhookEventsParam(input["events"]); ok {
 		payload["events"] = events
 	}
 	if v, _ := input["secret"].(string); v != "" {
@@ -1378,68 +1360,31 @@ func mapWebhookCreate(input map[string]any) (string, string, []byte, error) {
 	return http.MethodPost, urlPath, body, nil
 }
 
-// normalizeWebhookEvents canonicalizes a webhook's event filter to
-// the JSON-array string the store + dispatcher expect.
-//
-// Returns (value, true) when a non-empty filter should be sent;
-// (_, false) when the input is missing/empty so the caller should
-// omit the field and let the store apply its `["*"]` default.
-func normalizeWebhookEvents(raw any) (string, bool) {
-	// Already-typed list — encode directly.
-	encodeList := func(items []string) (string, bool) {
-		clean := make([]string, 0, len(items))
-		for _, e := range items {
-			e = strings.TrimSpace(e)
-			if e != "" {
-				clean = append(clean, e)
-			}
-		}
-		if len(clean) == 0 {
-			return "", false
-		}
-		out, err := json.Marshal(clean)
-		if err != nil {
-			return "", false
-		}
-		return string(out), true
-	}
-
+// webhookEventsParam returns the event filter to send. A string (a JSON array
+// or a comma-separated list) goes as given and a list goes as its JSON text;
+// the server refuses either when it is malformed or names no event. A missing
+// or empty value returns false, so the caller omits the field and the webhook
+// receives every event.
+func webhookEventsParam(raw any) (string, bool) {
 	switch v := raw.(type) {
 	case nil:
 		return "", false
-	case []string:
-		return encodeList(v)
-	case []any:
-		items := make([]string, 0, len(v))
-		for _, e := range v {
-			s, ok := e.(string)
-			if !ok {
-				return "", false
-			}
-			items = append(items, s)
-		}
-		return encodeList(items)
 	case string:
-		s := strings.TrimSpace(v)
-		if s == "" {
+		return v, strings.TrimSpace(v) != ""
+	case []any:
+		if len(v) == 0 {
 			return "", false
 		}
-		// Already JSON? Pass through.
-		if strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
-			var probe []string
-			if err := json.Unmarshal([]byte(s), &probe); err == nil {
-				return s, true
-			}
-			// Looked like JSON but wasn't a string array — fall
-			// through to comma-split treatment so a malformed
-			// `[oops]` becomes `["oops"]` rather than going on
-			// the wire and silently breaking matchesEvent.
+	case []string:
+		if len(v) == 0 {
+			return "", false
 		}
-		parts := strings.Split(s, ",")
-		return encodeList(parts)
-	default:
+	}
+	out, err := json.Marshal(raw)
+	if err != nil {
 		return "", false
 	}
+	return string(out), true
 }
 
 // mapWorkspaceAuditLog dispatches `pad workspace audit-log [--days N]
