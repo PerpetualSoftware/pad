@@ -300,9 +300,8 @@ func writePatchRoomOpen(w http.ResponseWriter, ref string) {
 		map[string]interface{}{"ref": ref})
 }
 
-// patchRoute is routeContentUpdate for a patch: the same settle. A room with
-// a live writer gets the patch through a patch-capable applier tab (step 2);
-// with no live writer the patch is computed in the store transaction (step 1).
+// patchRoute sends patches to a patch-capable tab or computes them in the
+// store transaction when there is no live writer and no unresolved attempt.
 func (s *Server) patchRoute(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -313,6 +312,12 @@ func (s *Server) patchRoute(
 	pruned *int,
 	p *itemPatch,
 ) (contentRoute, *models.Item) {
+	// Only the connection that received the patch can resolve its outcome.
+	// A retry must never take the direct write against the stored body.
+	if p.retryConn != "" {
+		return s.patchViaApplier(w, item, input, parentLink, p)
+	}
+
 	var updated *models.Item
 	outcome, paErr := settleContentRoute(
 		r.Context(),
