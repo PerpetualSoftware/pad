@@ -111,14 +111,12 @@ export async function navigateToRedirectTarget(target: string): Promise<void> {
  * value with isDefaultAccountTarget to detect "no real redirect requested"
  * without re-parsing.
  *
- * Beyond the literal `//` and `/\` prefixes, also reject any percent-encoded
- * slash or backslash (`%2f`, `%5c`, case-insensitive) anywhere in the value.
- * `page.url.searchParams.get()` already decodes standard query-string
- * encoding once, so these normally can't reach here still encoded — but a
- * caller that hands this function an already-decoded-once value (or any
- * future caller that doesn't go through URLSearchParams) could. Rejecting
- * them defensively costs nothing: no legitimate SPA route ever contains a
- * literal `%2f`/`%5c` sequence. BUG-1929 follow-up.
+ * Beyond the literal `//` and `/\` prefixes, also reject a percent-encoded
+ * slash or backslash (`%2f`, `%5c`, case-insensitive) in the path: decoded
+ * once more, `/%2Fhost` becomes `//host`, and no legitimate route contains
+ * one. The query and fragment are not checked, because they cannot change
+ * the destination's host and an OAuth authorize URL carries its client's
+ * callback there percent-encoded (`redirect_uri=https%3A%2F%2F...`).
  */
 export function validateRedirect(raw: string | null | undefined): string {
 	if (
@@ -126,7 +124,7 @@ export function validateRedirect(raw: string | null | undefined): string {
 		raw.startsWith('/') &&
 		!raw.startsWith('//') &&
 		!raw.startsWith('/\\') &&
-		!/%2f|%5c/i.test(raw)
+		!/%2f|%5c/i.test(raw.split(/[?#]/, 1)[0])
 	) {
 		return raw;
 	}

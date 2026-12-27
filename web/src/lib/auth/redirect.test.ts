@@ -12,7 +12,8 @@ describe('validateRedirect — hostile input rejection', () => {
 		'%2F%2Fhost', // percent-encoded protocol-relative (also fails the leading-'/' check outright)
 		'/%2Fhost', // single-encoded second slash — decodes to //host
 		'/\\host', // backslash form — some browsers/redirect handlers normalize \\ to /
-		'/%5Chost' // percent-encoded backslash form — decodes to /\host
+		'/%5Chost', // percent-encoded backslash form — decodes to /\host
+		'/%2Fhost?next=/console' // the path is still checked when a query follows
 	];
 
 	for (const value of hostileValues) {
@@ -23,6 +24,13 @@ describe('validateRedirect — hostile input rejection', () => {
 
 	it('still accepts a legitimate same-origin path', () => {
 		expect(validateRedirect('/join/abc123')).toBe('/join/abc123');
+	});
+
+	it('keeps an OAuth authorize URL whose query carries an encoded callback', () => {
+		const authorize =
+			'/oauth/authorize?client_id=x&redirect_uri=https%3A%2F%2Fapp.test%2Fcb&resource=https%3A%2F%2Fmcp.test%2Fmcp&state=y';
+		expect(validateRedirect(authorize)).toBe(authorize);
+		expect(redirectQueryFragment(authorize)).toBe(`?redirect=${encodeURIComponent(authorize)}`);
 	});
 });
 
