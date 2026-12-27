@@ -427,6 +427,10 @@ func isPublicAPIPath(path string) bool {
 		// Agent signup (TASK-4930): the caller has no account yet. The
 		// handler answers 404 unless the feature is switched on.
 		path == "/api/v1/agent-signup" ||
+		// Email unsubscribe link (BUG-5376): the recipient may have no
+		// account. The signed token in the link is the only authority, and
+		// the handler checks it.
+		path == "/api/v1/unsubscribe" ||
 		// Non-consuming invitation preview (BUG-1934). A logged-out invitee
 		// hits /join/{code} before authenticating, and the page fetches the
 		// invited email + workspace name to prefill the form. Read-only and
