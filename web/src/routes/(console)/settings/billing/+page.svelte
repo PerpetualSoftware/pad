@@ -58,12 +58,9 @@
 	// double-submission.
 	let checkoutInProgress = $state(false);
 
-	// The interval to buy (TASK-3468), shared by both pickers on the page, and
-	// the intervals the sidecar has said it cannot sell this visit (a 503, or
-	// an echo that refused). An unsellable interval gets a plain inline
-	// message and its option is disabled, rather than a button that fails.
-	// Only the intervals the sidecar's offer lists are sold (TASK-3577); the
-	// selection starts on the first of them.
+	// Both pickers start on the first offered interval and share the selection.
+	// An interval_unavailable refusal or a session rejected by decideCheckout
+	// disables the picked interval for this visit and shows an inline message.
 	let offered = $derived((authStore.billingOffer?.intervals ?? []).map((iv) => iv.interval));
 	let interval = $state<BillingInterval>(authStore.billingOffer?.intervals[0]?.interval ?? 'monthly');
 	let unavailable = $state<BillingInterval[]>([]);
@@ -292,7 +289,7 @@
 			window.location.href = decision.url;
 		} catch (err) {
 			checkoutInProgress = false;
-			if (err instanceof BillingCheckoutError && err.status === 503) {
+			if (err instanceof BillingCheckoutError && err.code === 'interval_unavailable') {
 				markUnavailable(picked);
 				return;
 			}

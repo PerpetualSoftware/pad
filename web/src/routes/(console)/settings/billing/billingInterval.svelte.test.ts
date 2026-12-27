@@ -1,8 +1,8 @@
 // Runs in the jsdom vitest project (filename ends `.svelte.test.ts`).
 //
-// TASK-3468, through the real billing page: the picked interval is what is
-// bought, a 503 for it shows a plain message and disables that option, and a
-// session priced at another interval is never opened.
+// The billing page keeps the picked interval across temporary failures,
+// disables an option on interval_unavailable, and never opens a session
+// priced at another interval.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -118,10 +118,10 @@ describe('billing page interval (TASK-3468)', () => {
 		expect(annualRadios().every((r) => r.checked)).toBe(true);
 	});
 
-	it('a 503 for the interval shows a plain message, disables it, and does not redirect', async () => {
+	it('interval_unavailable shows an inline message and disables the picked interval without redirecting', async () => {
 		render(BillingPage);
 		await settle();
-		m.create.mockRejectedValue(new m.BillingCheckoutError('This billing interval is not available', 503));
+		m.create.mockRejectedValue(new m.BillingCheckoutError('This billing interval is not available', 503, 'interval_unavailable'));
 		await pickAnnualAndUpgrade();
 
 		expect(href).toBe('');
@@ -133,6 +133,22 @@ describe('billing page interval (TASK-3468)', () => {
 		expect(annualRadios().every((r) => r.disabled)).toBe(true);
 		// Selection moves to the interval that can still be bought.
 		expect((screen.getAllByRole('radio', { name: /Monthly/ })[0] as HTMLInputElement).checked).toBe(true);
+	});
+
+	it('a 503 without a code shows a toast and keeps annual selected for retry', async () => {
+		render(BillingPage);
+		await settle();
+		const message = 'Billing is temporarily unavailable';
+		m.create.mockRejectedValue(new m.BillingCheckoutError(message, 503));
+		await pickAnnualAndUpgrade();
+
+		expect.soft(m.toast).toHaveBeenCalledWith(message, 'error');
+		expect.soft(annualRadios().every((r) => r.checked)).toBe(true);
+		for (const radio of screen.getAllByRole('radio')) expect.soft(radio).toBeEnabled();
+
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Upgrade to Pro' })[0]);
+		await settle();
+		expect(m.create).toHaveBeenNthCalledWith(2, 'annual');
 	});
 
 	it('a session not priced at the picked interval is never opened (missing echo, annual pick)', async () => {
