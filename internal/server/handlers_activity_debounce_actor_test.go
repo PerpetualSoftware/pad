@@ -20,7 +20,7 @@ import (
 //
 // These drive the real PATCH route with and without X-Pad-Agent and read the
 // timeline endpoint, because that binding is what renders wrong: the store row
-// alone cannot show it — TimelineActivityCard reads the stamped name only when
+// alone cannot show it — the web UI reads the stamped name only when
 // actor == "agent" and otherwise prints the person (CONVE-19).
 
 // authedAgentRequest performs a request as a real logged-in account, optionally

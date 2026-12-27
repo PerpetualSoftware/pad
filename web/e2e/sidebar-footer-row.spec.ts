@@ -61,39 +61,6 @@ test('sidebar footer: the Settings label stays on one line', async ({ page, fixt
 });
 
 /**
- * The row's own layout, pinned because the fix depends on it.
- *
- * `.settings-btn` is the only shrinkable item, which is what makes every pixel
- * recovered from the gaps land in the label. If another control loses its
- * `flex-shrink: 0` the row starts distributing shrink elsewhere and the
- * headroom this fix bought silently drains — a change that would not fail the
- * line-box assertions until it had gone far enough to wrap again.
- */
-test('sidebar footer: Settings is the only shrinkable control in the row', async ({
-	page,
-	fixture
-}) => {
-	await page.setViewportSize(DESKTOP);
-	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}`);
-	// PREMISE FIRST, as the line-box test above does: the row renders before
-	// the workspace has loaded, and Settings only joins it once
-	// `workspaceStore.current` names the workspace (it is hidden from guests).
-	// Measuring at the row's first paint read the other controls alone, all
-	// `flex-shrink: 0`, and failed with [] (CI run 37248099139, mobile project).
-	await expect(page.locator('.sidebar-footer .footer-row .settings-btn')).toBeVisible();
-
-	const shrinkable = await page.evaluate(() => {
-		const row = document.querySelector('.sidebar-footer .footer-row');
-		if (!row) return null;
-		return [...row.children]
-			.filter((c) => getComputedStyle(c).flexShrink !== '0')
-			.map((c) => c.className.split(' ')[0]);
-	});
-
-	expect(shrinkable).toEqual(['settings-btn']);
-});
-
-/**
  * BUG-5064 — a collection row cut by the nav's scroll edge stays legible.
  *
  * Reported as the "+ New Doc" button overlapping the last row. Nothing

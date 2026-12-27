@@ -37,15 +37,9 @@ func loadPushCollapseCases(t *testing.T) []pushCollapseCase {
 	return fixture.Cases
 }
 
-// The test above asserts the EXPRESSION handlePushToItem uses, copied into the
-// test — which cannot notice the handler switching to a different
-// normalization. This one drives the real endpoint for every
-// fixture case and reads the collapsed form back off the response, so the
-// table is pinned to the code path a client actually talks to.
-//
-// The two are kept separate rather than merged: this one needs a server, a
-// user and a workspace per case, while the expression-level test is instant
-// and pinpoints WHICH of collapse-vs-count disagrees when one does.
+// Drives the real endpoint for every fixture case and reads the collapsed form
+// back off the response, so the table is pinned to the code path a client
+// actually talks to.
 func TestPushMessageCollapseThroughTheHandler(t *testing.T) {
 	t.Parallel()
 	srv := testServerWithWatchEvents(t)

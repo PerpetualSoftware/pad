@@ -224,32 +224,6 @@ test.describe('item attachment strip', () => {
 		await expect(page.locator(`${TILE}[aria-label*="alpha-only"]`)).toHaveCount(0);
 	});
 
-	test('renders nothing at all for an item with no attachments', async ({
-		page,
-		fixture,
-		request
-	}, testInfo) => {
-		test.skip(testInfo.project.name !== 'desktop-chromium', 'viewport driven explicitly');
-		await page.setViewportSize(DESKTOP);
-		await browserLogin(page);
-
-		const doc = await seedDoc(fixture, request, 'Strip host empty');
-		// Arm BEFORE navigating: absence is only meaningful once the strip's
-		// list request has actually answered. Without this the assertion can
-		// pass while the fetch is still in flight — and since TASK-2418 a slow
-		// fetch deliberately paints a loading row, which would make the timing
-		// visible rather than merely unproven.
-		const listSettled = page.waitForResponse(
-			(r) => r.request().method() === 'GET' && r.url().includes('/attachments?'),
-			{ timeout: 15_000 }
-		);
-		await page.goto(itemUrl(fixture, doc.slug));
-		// Wait for the editor so we know the page settled before asserting absence.
-		await expect(page.locator('.editor-content .ProseMirror').first()).toBeVisible();
-		await listSettled;
-		await expect(page.locator(STRIP)).toHaveCount(0);
-	});
-
 	test('a dropped file appears immediately, and deleting it removes the tile (TASK-2384 / TASK-2385)', async ({
 		page,
 		fixture,

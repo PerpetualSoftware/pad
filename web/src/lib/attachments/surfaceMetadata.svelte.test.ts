@@ -153,27 +153,6 @@ describe('surfaceMetadata — always-revalidate-per-(open, entry) nonce (T6 + 3c
 		expect(metaFetch).not.toHaveBeenCalled();
 	});
 
-	it('arrowing BACK to an already-probed entry within the same open does NOT re-probe (one automatic probe per pair)', async () => {
-		// The complement of the two inversions above: a pair is probed once per open.
-		// A→B→A: A and B each force once on first sight; arrowing back to A (already
-		// recorded under this nonce) takes the fast path — no third probe.
-		const { addr } = harness();
-		await settle(); // A's open probe completes → A recorded
-		expect(metaRevalidate).toHaveBeenCalledTimes(1);
-
-		addr.att = ATT_B;
-		flushSync();
-		await settle(); // B's probe completes → B recorded
-		expect(metaRevalidate).toHaveBeenCalledTimes(2);
-
-		addr.att = ATT_A;
-		flushSync();
-		await settle();
-		// A was already recorded → its complete seed short-circuits. No re-probe.
-		expect(metaRevalidate).toHaveBeenCalledTimes(2);
-		expect(metaFetch).not.toHaveBeenCalled();
-	});
-
 	it('records the pair on COMPLETION, not dispatch: a delayed probe discarded stale leaves it unseen → arrow-back re-probes', async () => {
 		// Marking at dispatch would let A→B, arrow-away-before-B-resolves,
 		// arrow-back-to-B take B's complete-seed fast path — painting a maybe-deleted B

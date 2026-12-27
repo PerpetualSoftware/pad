@@ -17,12 +17,9 @@
 	 * comments (the changes list) simply omits them.
 	 */
 	import type { TimelineEntry, Item } from '#lib/types/index.ts';
-	import type { ChangeContext } from '#lib/timeline/changeContext.ts';
 	import type { AttachmentMeta } from '#lib/markdown/attachments.ts';
 	import TimelineCommentCard from './TimelineCommentCard.svelte';
-	import TimelineActivityCard from './TimelineActivityCard.svelte';
 	import TimelineVersionCard from './TimelineVersionCard.svelte';
-	import TimelineStructuredCard from './TimelineStructuredCard.svelte';
 
 	interface Props {
 		/** The entries to render — already kind-filtered by the owner. */
@@ -72,9 +69,6 @@
 		onReaction?: (commentId: string, emoji: string) => void;
 		onRemoveReaction?: (commentId: string, emoji: string) => void;
 
-		/** Relation rendering for activity change pills (BUG-2872). */
-		changeContext?: ChangeContext;
-
 		// Version cards.
 		itemSlug?: string;
 		currentContent?: string;
@@ -88,7 +82,6 @@
 
 	let {
 		entries,
-		changeContext,
 		listEl = $bindable(),
 		showEmpty = false,
 		emptyLabel = 'No timeline entries yet.',
@@ -116,8 +109,6 @@
 	function dotClass(kind: TimelineEntry['kind']): string {
 		if (kind === 'comment') return 'dot-comment';
 		if (kind === 'version') return 'dot-version';
-		if (kind === 'note') return 'dot-note';
-		if (kind === 'decision') return 'dot-decision';
 		return 'dot-activity';
 	}
 </script>
@@ -148,8 +139,6 @@
 						{onReaction}
 						{onRemoveReaction}
 					/>
-				{:else if entry.kind === 'activity' && entry.activity}
-					<TimelineActivityCard activity={entry.activity} {changeContext} />
 				{:else if entry.kind === 'version' && entry.version}
 					<TimelineVersionCard
 						version={entry.version}
@@ -160,24 +149,6 @@
 						{onRestore}
 						{flushBeforeRestore}
 						frozen={frozen || restoreFrozen}
-					/>
-				<!-- No `&& entry.note` guard, unlike the kinds above: the card is
-				     null-safe, and a payload-less entry still occupies a rail. Requiring
-				     the payload turns a partial entry into a blank rail with no card at
-				     all, which reads as a rendering fault rather than as a thin entry. -->
-				{:else if entry.kind === 'note'}
-					<TimelineStructuredCard
-						kind="note"
-						note={entry.note}
-						actor={entry.actor}
-						createdAt={entry.created_at}
-					/>
-				{:else if entry.kind === 'decision'}
-					<TimelineStructuredCard
-						kind="decision"
-						decision={entry.decision}
-						actor={entry.actor}
-						createdAt={entry.created_at}
 					/>
 				{/if}
 			</div>
@@ -227,14 +198,6 @@
 
 	.dot-version {
 		background: var(--accent-green);
-	}
-
-	.dot-note {
-		background: var(--accent-cyan);
-	}
-
-	.dot-decision {
-		background: var(--accent-orange);
 	}
 
 	.line {

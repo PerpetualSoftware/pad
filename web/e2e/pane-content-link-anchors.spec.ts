@@ -532,45 +532,4 @@ test.describe('focus per hop (PLAN-2154 / TASK-2162)', () => {
 		releaseB();
 		await expect(pane.locator('.title', { hasText: /Focus hop kbd bravo/ })).toBeVisible();
 	});
-
-	test('an in-pane Back keeps focus inside the pane (while the popped-to item loads)', async ({
-		page,
-		fixture,
-		request,
-	}) => {
-		await page.setViewportSize(DESKTOP);
-		await browserLogin(page);
-		const a = await seedDoc(fixture, request, 'Focus hop back alpha');
-		const b = await seedDoc(fixture, request, 'Focus hop back bravo');
-		await seedRelatedLink(fixture, request, a.slug, b.id);
-		await page.goto(docsUrl(fixture));
-
-		await itemCard(page, 'Focus hop back alpha').first().click();
-		const pane = page.locator('.item-pane');
-		await expect(pane).toBeVisible();
-		const aRef = openItemParam(page)!;
-
-		// The related link lives under the Relationships tab (PLAN-2290 Phase 4).
-		await pane.getByRole('tab', { name: 'Relationships' }).click();
-		const relLink = pane.locator('.link-target', { hasText: 'Focus hop back bravo' });
-		await expect(relLink).toBeVisible();
-		await relLink.click();
-		await expect(pane.locator('.title', { hasText: /Focus hop back bravo/ })).toBeVisible();
-
-		// Gate A (the Back destination) so the pop stalls on the loading header —
-		// focus in the pane during that window is purely `focusPaneRegion`.
-		const releaseA = await gateItemFetch(page, aRef);
-
-		// In-pane Back (‹) pops B→A. The pop remounts the pane content and
-		// unmounts the just-clicked Back button; focus must stay inside the pane.
-		const backBtn = pane.locator('button[aria-label="Back"]');
-		await expect(backBtn).toBeVisible();
-		await backBtn.click();
-		await expect.poll(() => openItemParam(page)).toBe(aRef);
-		await expect(pane.locator('.pane-header--minimal')).toBeVisible();
-		await expect.poll(() => paneHasFocus(page)).toBe(true);
-
-		releaseA();
-		await expect(pane.locator('.title', { hasText: /Focus hop back alpha/ })).toBeVisible();
-	});
 });

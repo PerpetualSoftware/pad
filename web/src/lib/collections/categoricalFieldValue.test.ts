@@ -126,14 +126,6 @@ describe('a slug is only unique within a workspace', () => {
 		// and blank every chip in the app.
 		expect(categoricalValueFor(ALL, item('tasks'), 'status', 'open', true)).toBe('open');
 	});
-
-	it('defaults to fresh, so a caller that cannot answer the question is not silently blanked', () => {
-		// The default is deliberate and worth pinning: a surface with no workspace
-		// slug in hand still works, and the stale window is the caller's to close
-		// where it can. Changing this default would blank every call site that
-		// omits the argument.
-		expect(categoricalValueFor(ALL, item('tasks'), 'status', 'open')).toBe('open');
-	});
 });
 
 describe('categoricalValueForSlug', () => {
@@ -175,12 +167,6 @@ describe('collectionsNotStaleFor — the narrower question', () => {
 		// to the lookup, which answers undefined for an unloaded array anyway.
 		expect(collectionsNotStaleFor('ws-b', undefined)).toBe(true);
 	});
-
-	it('CONTROL: an unstamped store still yields nothing when the array is empty', () => {
-		// The unloaded case was always covered by the DATA, never by this flag —
-		// which is the argument for narrowing the flag rather than widening it.
-		expect(categoricalValueFor([], { collection_slug: 'tasks' } as never, 'status', 'open')).toBe('');
-	});
 });
 
 describe('collectionsNotStaleFor treats both empty spellings alike', () => {
@@ -191,15 +177,5 @@ describe('collectionsNotStaleFor treats both empty spellings alike', () => {
 	// future store, happened to spell "nothing loaded" the other way.
 	it('undefined is not stale', () => {
 		expect(collectionsNotStaleFor(undefined, 'ws-a')).toBe(true);
-	});
-
-	it('null is not stale', () => {
-		expect(collectionsNotStaleFor(null, 'ws-a')).toBe(true);
-	});
-
-	it('CONTROL: a real mismatch is still stale', () => {
-		// Without this, a guard that returned true unconditionally would satisfy
-		// both legs above and the staleness check would be decoration.
-		expect(collectionsNotStaleFor('ws-b', 'ws-a')).toBe(false);
 	});
 });

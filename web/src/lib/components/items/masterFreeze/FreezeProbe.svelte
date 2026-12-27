@@ -12,8 +12,7 @@
 	// (host pointerdown-capture), so the interaction lands in one gesture.
 	//
 	// This probe renders the CANONICAL gate EXPRESSIONS from ItemDetail.svelte so
-	// the two can't drift — same pattern as GuardProbe.svelte for the localDirty
-	// shadow. `mutationsEnabled` (= canEdit && !peeking) survives, but now gates
+	// the two can't drift. `mutationsEnabled` (= canEdit && !peeking) survives, but now gates
 	// ONLY the content-editor chrome (bubble/link popover); the running-app
 	// assertions live in the pane-full-page e2e specs.
 	import { computeMutationsEnabled } from '../mutationGate';

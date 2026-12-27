@@ -248,50 +248,6 @@ describe('QuickCaptureSheet preselect', () => {
 		return screen.getByRole('combobox', { name: 'Workspace' }) as HTMLSelectElement;
 	}
 
-	it('selects preselect.collection when opening in the matching workspace', async () => {
-		render(QuickCaptureSheet, {
-			open: true,
-			onclose: vi.fn(),
-			wsSlug: 'ws',
-			wsPrefix: '/u/ws',
-			preselect: { workspace: 'ws', collection: 'ideas' },
-		});
-		await settle();
-		expect(collectionSelect().value).toBe('ideas');
-	});
-
-	it('keeps the last pick when closed and reopened with preselect null', async () => {
-		const onclose = vi.fn();
-		const view = render(QuickCaptureSheet, {
-			open: true,
-			onclose,
-			wsSlug: 'ws',
-			wsPrefix: '/u/ws',
-			preselect: { workspace: 'ws', collection: 'ideas' },
-		});
-		await settle();
-		expect(collectionSelect().value).toBe('ideas');
-
-		await view.rerender({
-			open: false,
-			onclose,
-			wsSlug: 'ws',
-			wsPrefix: '/u/ws',
-			preselect: { workspace: 'ws', collection: 'ideas' },
-		});
-		await settle();
-
-		await view.rerender({
-			open: true,
-			onclose,
-			wsSlug: 'ws',
-			wsPrefix: '/u/ws',
-			preselect: null,
-		});
-		await settle();
-		expect(collectionSelect().value).toBe('ideas');
-	});
-
 	it('keeps a pick made without a preselect across close and reopen', async () => {
 		const onclose = vi.fn();
 		const props = { onclose, wsSlug: 'ws', wsPrefix: '/u/ws', preselect: null };

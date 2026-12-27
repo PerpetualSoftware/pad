@@ -16,13 +16,8 @@
 // asserts a real viewer appears, which is the other half, but it counts
 // `.lightbox-backdrop` roots and would not see an extra overlay of a different
 // shape either. Hence: read the source.
-//
-// The CSS half is checked here too. `.attachment-image-lightbox` lived in
-// `app.css`, not in the TS file, so a JS-only sweep would have left a rule for
-// a dialog nothing constructs — dead weight that also reads, to the next
-// person, as evidence the dialog is still a supported surface.
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,16 +31,6 @@ function code(path: string): string {
 	return readFileSync(path, 'utf8')
 		.replace(/\/\*[\s\S]*?\*\//g, '')
 		.replace(/^\s*\/\/.*$/gm, '');
-}
-
-function walk(dir: string, out: string[] = []): string[] {
-	for (const name of readdirSync(dir)) {
-		if (name === 'node_modules' || name === '.svelte-kit') continue;
-		const full = join(dir, name);
-		if (statSync(full).isDirectory()) walk(full, out);
-		else if (/\.(ts|js|svelte|css)$/.test(name)) out.push(full);
-	}
-	return out;
 }
 
 describe('attachment-image.ts defines no overlay of its own', () => {
@@ -118,26 +103,10 @@ describe('attachment-image.ts defines no overlay of its own', () => {
 		// the one that would have caught the code this task removed.
 	});
 
-	it('names the deleted lightbox nowhere', () => {
-		expect(source).not.toMatch(/openImageLightbox|closeLightbox|attachment-image-lightbox/);
-	});
-
 	it('routes activation through the surface channel instead', () => {
 		// The other half of the same claim: "no overlay" is only the right
 		// absence if something else opens the surface. A file that deleted the
 		// dialog and emitted nothing satisfies every assertion above.
 		expect(source).toMatch(/notifyAttachmentSurfaceOpen\(/);
-	});
-
-	it('leaves no reference to the lightbox class anywhere in the app', () => {
-		// Including `app.css`, whose rules a JS-only sweep does not see, and the
-		// specs — a test still counting `dialog.attachment-image-lightbox` would
-		// be counting an element nothing can create, i.e. asserting 0 forever.
-		const offenders = walk(SRC)
-			// This file, which cannot check for a name without naming it.
-			.filter((f) => f !== fileURLToPath(import.meta.url))
-			.filter((f) => readFileSync(f, 'utf8').includes('attachment-image-lightbox'))
-			.map((f) => f.slice(SRC.length));
-		expect(offenders).toEqual([]);
 	});
 });

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Test-only host for ItemPicker (TASK-2862). Same role as
-	// `masterFreeze/FreezeProbe.svelte` and `localDirtyGuard/GuardProbe.svelte`:
+	// `masterFreeze/FreezeProbe.svelte`:
 	// a component that exists so a test can drive a behaviour the test file
 	// cannot reach on its own.
 	//

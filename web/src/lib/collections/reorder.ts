@@ -5,22 +5,11 @@
 // without a drag — essential on touch (board drag is disabled on
 // mobile) and in long lists where dragging across many rows is painful.
 //
-// Both surfaces persist the same `sort_order` field. This helper takes a
-// group of items in their CURRENT displayed order and returns the
-// `sort_order` updates needed to move one item in a direction. It always
-// produces a dense 0..n-1 reindex of the group, so it is collision-safe
-// even when siblings currently share a `sort_order` (a naive neighbour
-// swap would be a visual no-op in that case). Callers persist only the
-// rows that actually changed — the returned list is already filtered to
-// those.
+// These helpers work out the new order of a group from its CURRENT displayed
+// order. reorderPlan.ts turns that into the `sort_order` values to persist.
 import type { Item } from '#lib/types/index.ts';
 
 export type ReorderDirection = 'top' | 'bottom' | 'up' | 'down';
-
-export interface ReorderUpdate {
-	item: Item;
-	sort_order: number;
-}
 
 /**
  * Return `ordered` with `itemId` moved one step or to an end per `dir`.
@@ -57,34 +46,6 @@ export function reorderedList(
 	const [moved] = next.splice(from, 1);
 	next.splice(to, 0, moved);
 	return next;
-}
-
-/**
- * Compute the `sort_order` updates to move `itemId` within `ordered`
- * (the group's items in their current displayed order) one step or to an
- * end, per `dir`. Returns only the rows whose `sort_order` changes, each
- * carrying the item and its new dense index. Empty when the move is a
- * no-op (item already at the target edge, or not found).
- */
-export function reorderGroup(
-	ordered: Item[],
-	itemId: string,
-	dir: ReorderDirection
-): ReorderUpdate[] {
-	const next = reorderedList(ordered, itemId, dir);
-	if (next === ordered) return [];
-
-	// Dense reindex the whole group, then keep only rows that moved. The
-	// dense reindex is what makes this collision-safe: even if every item
-	// currently shares sort_order=0 (a freshly-created collection), the
-	// result assigns distinct 0..n-1 values in the new visual order.
-	const updates: ReorderUpdate[] = [];
-	next.forEach((item, index) => {
-		if (item.sort_order !== index) {
-			updates.push({ item, sort_order: index });
-		}
-	});
-	return updates;
 }
 
 /**

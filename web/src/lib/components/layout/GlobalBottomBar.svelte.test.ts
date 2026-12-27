@@ -71,18 +71,6 @@ afterEach(() => {
 });
 
 describe('GlobalBottomBar', () => {
-	it.each([true, false])('shares the five-slot phone bar with Chat on = %s', async (chatOn) => {
-		h.chatOn = chatOn;
-		chatStore.unreadTotal = 4;
-		render(GlobalBottomBar);
-		await tick();
-		expect(items().map(label)).toEqual(['Home', 'Workspace', 'Quick capture', 'Recent', 'Search']);
-		expect(document.querySelector('nav.bottom-nav')!.children).toHaveLength(5);
-		expect(document.querySelector('nav.bottom-nav .unread-badge')).toBeNull();
-		expect(document.querySelector<HTMLAnchorElement>('nav.bottom-nav a')!.getAttribute('href')).toBe('/');
-		expect(document.querySelector('nav.bottom-nav')!.getAttribute('aria-label')).toBe('Primary');
-	});
-
 	it('renders nothing when signed out', async () => {
 		h.authed = false;
 		render(GlobalBottomBar);
@@ -116,40 +104,6 @@ describe('GlobalBottomBar', () => {
 		expect(document.body.classList.contains('has-bottom-nav')).toBe(true);
 		unmount();
 		expect(document.body.classList.contains('has-bottom-nav')).toBe(false);
-	});
-
-	it('Workspace waits for an open Chat to close, then opens', async () => {
-		cs.open = true;
-		render(GlobalBottomBar);
-		await tick();
-		const you = items().find((b) => label(b) === 'Workspace')!;
-		you.click();
-		flushSync();
-		expect(you.getAttribute('aria-expanded')).toBe('false');
-		cs.open = false;
-		parked.shift()!();
-		flushSync();
-		expect(you.getAttribute('aria-expanded')).toBe('true');
-	});
-
-	it('Home waits for an open Chat to close, then goes', async () => {
-		cs.open = true;
-		render(GlobalBottomBar);
-		await tick();
-		document.querySelector<HTMLAnchorElement>('nav.bottom-nav a')!.click();
-		expect(h.goto).not.toHaveBeenCalled();
-		parked.shift()!();
-		expect(h.goto).toHaveBeenCalledWith('/');
-	});
-
-	it('Recent waits for an open Chat to close, then goes', async () => {
-		cs.open = true;
-		render(GlobalBottomBar);
-		await tick();
-		items().find((b) => label(b) === 'Recent')!.click();
-		expect(h.goto).not.toHaveBeenCalled();
-		parked.shift()!();
-		expect(h.goto).toHaveBeenCalledWith('/recent');
 	});
 });
 

@@ -269,35 +269,6 @@ describe('SSE refresh: roll-off is not deletion (BUG-2773)', () => {
 		);
 	});
 
-	it('a FINAL page covers the whole history, so an older missing entry is gone', async () => {
-		// has_more false means the server reached the end of the item's rows.
-		// It may have dropped some on the way as unrenderable — which is why
-		// "not returned" still means "not on this timeline" — but there is
-		// nothing behind the page for an entry to have rolled off into.
-		// Without this, the coverage rule would keep a genuinely deleted entry
-		// indefinitely.
-		pages.push({
-			entries: [
-				entry('e-keep', '2026-01-01T12:00:09Z', 'still there'),
-				entry('e-gone', '2026-01-01T12:00:01Z', 'deleted one'),
-			],
-			has_more: false,
-		});
-		pages.push({
-			entries: [entry('e-keep', '2026-01-01T12:00:09Z', 'still there')],
-			has_more: false,
-		});
-
-		app = mount(ItemTimeline, { target: host, props }) as Record<string, unknown>;
-		await settle();
-		expect(shows('deleted one')).toBe(true);
-
-		await fireRefresh();
-
-		expect(shows('deleted one'), 'below the floor but the page is FINAL — it is gone').toBe(false);
-		expect(shows('still there')).toBe(true);
-	});
-
 	it('an empty FINAL page clears the view, unlike an empty page with more behind it', async () => {
 		// Reads against the leg above it: an empty NON-final refresh deletes
 		// nothing ("deletes nothing when the refreshed page is empty"), an

@@ -145,10 +145,7 @@ describe('activity page — Audit view', () => {
 		expect(host.querySelector('.actor-badge.agent')!.classList.contains('named')).toBe(false);
 	});
 
-	// The same escaping claim at a second surface, because the
-	// two views build their labels through different code paths and a future
-	// `{@html}` would land in one of them, not both. See the twin case in
-	// timelineActivityAgentName for why this passes today.
+	// A future `{@html}` around the label would turn a name into markup.
 	it('renders a name containing markup as text, never as elements', async () => {
 		const payload = '<img src=x onerror="alert(1)">';
 		await mountPage('audit', [act({ metadata: JSON.stringify({ agent: payload }) })]);

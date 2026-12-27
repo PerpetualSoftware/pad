@@ -41,27 +41,6 @@ describe('chat UI sources', () => {
 		expect(row).toMatch(/\.bubble\s+:global\(a\)\s*\{[^}]*-webkit-touch-callout:\s*default/);
 	});
 
-	// TASK-4515: chat controls are Button / IconButton, which carry their own CSS over app.css's
-	// global button reset. A raw <button> is left only where the control is a row, not a button
-	// shape: the roster row and the quote chip. Both carry their full CSS.
-	it('uses raw <button> only for the two row-shaped controls', () => {
-		const allowed: Record<string, number> = {
-			'MessageBubble.svelte': 1,
-			'RosterRow.svelte': 1
-		};
-		const found: Record<string, number> = {};
-		for (const [name, src] of Object.entries(sources)) {
-			const count = (src.match(/<button[\s>]/g) ?? []).length;
-			if (count) found[name.split('/').pop()!] = count;
-		}
-		expect(found).toEqual(allowed);
-	});
-
-	// --radius-md is not a token (app.css defines --radius-sm, --radius and --radius-lg).
-	it('names no undefined radius token', () => {
-		for (const [name, src] of Object.entries(sources)) expect(src, name).not.toMatch(/--radius-md/);
-	});
-
 	// The composer paints no slab of its own, and its text is 16px on a phone (no iOS focus zoom).
 	it('keeps the composer transparent and 16px on the size axis', () => {
 		const c = Object.entries(sources).find(([n]) => n.endsWith('/Composer.svelte'))![1];

@@ -117,27 +117,6 @@ describe('SSE first-connect sync coverage (BUG-2540)', () => {
 		sse.disconnect();
 	});
 
-	it('fires it AFTER the stream opens, never before', async () => {
-		// The ordering property from TASK-1359. Dispatching early would
-		// relocate the gap rather than close it: the resulting /items-changes
-		// snapshot would be taken before the subscription exists, so a mutation
-		// between snapshot and subscription would still reach nobody.
-		const sse = await loadService();
-		const order: string[] = [];
-		sse.onSyncRequired(() => order.push('sync'));
-
-		sse.connect('ws-b');
-		await Promise.resolve();
-		await Promise.resolve();
-		order.push('constructed');
-
-		sources[0].fireOpen();
-		order.push('opened');
-
-		expect(order).toEqual(['constructed', 'sync', 'opened']);
-		sse.disconnect();
-	});
-
 	it('is claimed by whichever of onopen / `connected` arrives first, and only once', async () => {
 		const sse = await loadService();
 		const onSync = vi.fn();

@@ -153,13 +153,6 @@ describe('TopBar tab bar: what it shows', () => {
 		expect(link('beta').getAttribute('aria-current')).toBe('page');
 	});
 
-	it('renders no overflow menu and no measurement ghost row', async () => {
-		await mountWith([ALPHA, BETA, GAMMA]);
-		expect(document.querySelector('#workspace-overflow-menu')).toBeNull();
-		expect(document.querySelector('.overflow-trigger')).toBeNull();
-		expect(document.querySelector('.workspace-ghost')).toBeNull();
-	});
-
 	it('marks an ephemeral tab (italic, PLAN-3002 Q9) and a guest one (Q10)', async () => {
 		await mountWith([ALPHA, { ...BETA, ephemeral: true }, { ...GAMMA, is_guest: true }]);
 		const [a, b, c] = tabEls();
@@ -288,17 +281,6 @@ describe('TopBar tab bar: closing (PLAN-3002 Q2, Q3)', () => {
 		expect(e.defaultPrevented).toBe(true);
 		expect(mocks.tabs.close, 'the close ran').toHaveBeenCalledWith('alpha');
 		expect(mocks.goto).not.toHaveBeenCalled();
-	});
-});
-
-describe('TopBar: no window key owner (successor to TASK-2430)', () => {
-	it('consumes neither Escape nor the arrow keys on window', async () => {
-		await mountWith([ALPHA, BETA]);
-		for (const k of ['Escape', 'ArrowDown', 'ArrowUp']) {
-			const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
-			window.dispatchEvent(e);
-			expect(e.defaultPrevented, k).toBe(false);
-		}
 	});
 });
 

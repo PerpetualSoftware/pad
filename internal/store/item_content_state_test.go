@@ -56,7 +56,7 @@ func seedStaleItem(t *testing.T, s *store.Store) (wsID, collID string, item *mod
 
 // TestContentStateClearsOnceTheFlushWatermarkCatchesUp is the other half of the
 // control: the marker must go AWAY, not merely appear. A predicate that latches on
-// once an op-log row exists would pass every assertion above and still be wrong for
+// once an op-log row exists would look right on a stale item and still be wrong for
 // every item that has ever been edited collaboratively — which, on this deployment,
 // is most of them.
 func TestContentStateClearsOnceTheFlushWatermarkCatchesUp(t *testing.T) {

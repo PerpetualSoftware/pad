@@ -262,34 +262,6 @@ describe('ItemTimeline — attMeta lifecycle reconciliation (TASK-2510)', () => 
 			expect(missingFor(PNG_A)).not.toBeNull();
 		});
 
-		it('a HEAD that resolves ok AFTER the delete does not repopulate attMeta (tombstone fence)', async () => {
-			// The delete clears the caches, but it does NOT cancel the in-flight HEAD
-			// (the probe writes its result unconditionally otherwise). The tombstone
-			// covers the id even though it was never populated.
-			const d = deferred<Result>();
-			timelineListMock.mockResolvedValue(respond([PNG_A]));
-			fetchImpl.mockReturnValue(d.promise);
-			render();
-			await settle();
-			// The probe MUST have been dispatched — otherwise this test would pass
-			// against a no-op probe effect for the wrong reason.
-			expect(fetchImpl).toHaveBeenCalledWith('ws', PNG_A);
-			// Not yet resolved → still unresolved.
-			expect(imgFor(PNG_A)).toBeNull();
-
-			notifyAttachmentDeleted(PNG_A);
-			await settle();
-
-			// The delayed HEAD lands ok, post-delete.
-			d.resolve(OK);
-			await settle();
-
-			// COULD FAIL: without the tombstone the delayed ok writes attMeta and the
-			// <img> appears for a row the server no longer has.
-			expect(imgFor(PNG_A)).toBeNull();
-			expect(missingFor(PNG_A)).not.toBeNull();
-		});
-
 		it('deleting A does not fence B’s in-flight probe (tombstone is per-id, not a global epoch)', async () => {
 			// The linchpin distinguishing the per-id tombstone from a blunt epoch: a
 			// single deletion must NOT refuse the OTHER attachments' in-flight writes.

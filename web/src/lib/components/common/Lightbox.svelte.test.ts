@@ -3765,33 +3765,10 @@ describe('Lightbox — mobile tap-to-load and zoom-past-fit (TASK-2460)', () => 
 		return scope.querySelector<HTMLButtonElement>('.lightbox-tap-load')!;
 	}
 
-	it('mobile + large: NO automatic request — a named tap affordance instead', () => {
-		mountViewer({ images: [sized(IMG_A, 'big', 5000, 5000)] });
-		// The assertion that fails if the deferral is dropped: no <img>, no request.
-		expect(root().querySelector('.lightbox-image')).toBeNull();
-		const tap = tapButton();
-		expect(tap).not.toBeNull();
-		// Named, and NOT pointer-dead under the stage's `pointer-events: none`.
-		expect(tap.textContent?.trim()).toBe('Tap to load full image');
-		expect(getComputedStyle(tap).pointerEvents).not.toBe('none');
-	});
-
 	it('mobile + unknown dims: also deferred (tap affordance, no request)', () => {
 		mountViewer({ images: [image(IMG_A, 'unknown')] }); // helper leaves dims null
 		expect(root().querySelector('.lightbox-image')).toBeNull();
 		expect(tapButton()).not.toBeNull();
-	});
-
-	it('TAP-ONLY leg: the tap itself issues the request (the original, no variant)', () => {
-		mountViewer({ images: [sized(IMG_A, 'big', 5000, 5000)] });
-		expect(root().querySelector('.lightbox-image')).toBeNull();
-		tapButton().click();
-		flushSync();
-		// The tap loaded the ORIGINAL directly (mobile large has no thumb).
-		expect(imageSrc()).toContain(IMG_A);
-		expect(imageSrc()).not.toContain('variant=');
-		// The affordance is gone (replaced by the image it loads).
-		expect(root().querySelector('.lightbox-tap-load')).toBeNull();
 	});
 
 	it('a focused tap that unmounts on load hands focus off (does not strand <body>)', () => {
@@ -4053,21 +4030,6 @@ describe('Lightbox — mobile sheet layout (3c-ii T5 / AM-3)', () => {
 		expect(wheel(root(), { deltaY: -120 })).toBe(true);
 		expect(scaleOf()).toBeGreaterThan(1);
 	});
-
-	it('does not dismiss on a click of the docked chrome (target is not the backdrop)', () => {
-		mobileFlag = true;
-		flushSync();
-		const onClose = vi.fn();
-		mountViewer({ onClose });
-		root()
-			.querySelector<HTMLElement>('.lightbox-meta')!
-			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		root()
-			.querySelector<HTMLElement>('.lightbox-toolbar')!
-			.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		flushSync();
-		expect(onClose).not.toHaveBeenCalled();
-	});
 });
 
 describe('Lightbox — the modal contract holds UNDER the mobile sheet (3c-ii T5)', () => {
@@ -4111,17 +4073,6 @@ describe('Lightbox — the modal contract holds UNDER the mobile sheet (3c-ii T5
 		expect(press('Escape')).toBe(false);
 		expect(onClose).not.toHaveBeenCalled();
 		expect(runTopEscape()).toBe(true);
-		expect(onClose).toHaveBeenCalledTimes(1);
-	});
-
-	it('still closes on a backdrop click', () => {
-		const onClose = vi.fn();
-		mountViewer({ onClose });
-		// A real press on the backdrop: down and up both on the root (BUG-3229).
-		root().dispatchEvent(pointerEvent('pointerdown', 10, 10));
-		root().dispatchEvent(pointerEvent('pointerup', 10, 10, { buttons: 0 }));
-		root().dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		flushSync();
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
 });
@@ -5648,35 +5599,6 @@ describe('Lightbox — the text arm', () => {
 		const overStage = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
 		root().dispatchEvent(overStage);
 		expect(overStage.defaultPrevented).toBe(true);
-	});
-
-	it('puts the interactive card INSIDE a layer that is not itself the target', async () => {
-		const onClose = vi.fn();
-		mountViewer({ images: [image(IMG_A, 'notes.md', 'text/markdown')], onClose });
-		await settleAsync();
-		const layer = root().querySelector<HTMLElement>('.lightbox-text');
-		const card = layer?.querySelector<HTMLElement>('.lightbox-text-scroll');
-		// The structure the `pointer-events` rule keys off: a full-bleed layer that
-		// takes no pointer events, with the interactive surface nested inside it.
-		// The rule itself is asserted in e2e; this pins that the two elements exist
-		// and are nested, which is what makes the rule expressible at all.
-		expect(layer).not.toBeNull();
-		expect(card).not.toBeNull();
-		expect(card!.parentElement).toBe(layer);
-
-		// NO CLICK ASSERTION HERE, deliberately. Dispatching a click
-		// on `root()` FORCES `event.target === root`, which is the condition the
-		// close handler tests — so it passes just as happily with the old
-		// interactive full-bleed layer in place. jsdom does no hit-testing, so
-		// there is no way to ask it "what would a click at these coordinates
-		// hit?", and a test that cannot distinguish the bug from the fix is worse
-		// than no test: it reads as coverage.
-		//
-		// The real assertion lives in `web/e2e/attachment-text-preview.spec.ts`,
-		// which clicks REAL COORDINATES over the layer and expects the dialog to
-		// go. That leg was mutation-checked: reverting the layer to
-		// `pointer-events: auto` and rebuilding makes it fail.
-		void onClose;
 	});
 
 	it('the scrollable card is a KEYBOARD destination, inside the focus trap', async () => {

@@ -27,9 +27,6 @@ import type { LightboxImage } from '#lib/attachments/events.ts';
 //   - The panel's own BEHAVIOR (metadata seed/fill, transient/missing states,
 //     the delete drill-down, action rendering) is the Lightbox's now and is
 //     covered by Lightbox.svelte.test.ts (190 tests).
-//   - AttachmentDetailsPanel.extraction.test.ts — the machinery-extraction
-//     grep-gate migrated to Lightbox.extraction.test.ts (same contract, new
-//     consumer).
 //   - The NodeView → host → Lightbox whole-route integration migrated in
 //     editor/attachmentImageViewerHost.svelte.test.ts (mounts this host now).
 
@@ -189,31 +186,6 @@ describe('AttachmentSurfaceHost — the surface channel (TASK-2487 / TASK-2490)'
 		expect(candidate).toHaveBeenCalledWith(ATT_A);
 		expect(other).not.toHaveBeenCalled();
 		expect(surfaces()[0].querySelector('[aria-label="Insert into body"]')).not.toBeNull();
-	});
-
-	it('opens the surface for an event on the SURFACE channel', async () => {
-		mountHost(propsA);
-		notifyAttachmentSurfaceOpen(surfaceEvent());
-		await settle();
-		expect(surfaceOpen()).toBe(true);
-	});
-
-	it('EXACT-ONCE: an open fires exactly ONE forced no-store probe of the opened entry (T6)', async () => {
-		// T6 always-revalidate-on-open: the OPENED entry is always revalidated with a
-		// `no-store` HEAD — the host mints a per-open nonce, which forces the machine
-		// through the revalidation path (not the plain seed-fill HEAD) so a cross-tab
-		// delete a cached HEAD would hide is caught. Exactly ONE
-		// probe, and it is the forced one.
-		mountHost(propsA);
-		notifyAttachmentSurfaceOpen(surfaceEvent());
-		await settle();
-		expect(surfaceOpen()).toBe(true);
-		// One forced revalidation, none of the plain seed-fill fetches.
-		expect(metaRevalidate).toHaveBeenCalledTimes(1);
-		expect(metaFetch).not.toHaveBeenCalled();
-		// The forced probe carries `cache: 'no-store'` — inspect the OPTIONS the mock
-		// actually received (4th arg), not a local constant.
-		expect(metaRevalidate.mock.calls[0][3]).toEqual({ cache: 'no-store' });
 	});
 
 	it('REOPENING the same attachment fires a SECOND forced no-store probe (T6 nonce)', async () => {

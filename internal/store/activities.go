@@ -179,7 +179,7 @@ func (s *Store) CreateActivityDebounced(a models.Activity) (string, error) {
 	// mergeActivityMeta overlays `agent` only when the incoming write carries
 	// one and leaves the stale name standing when it does not — which is the
 	// two directions. Both are visible:
-	// TimelineActivityCard reads the stamped name only when actor == "agent"
+	// the web UI reads the stamped name only when actor == "agent"
 	// and prints the person otherwise.
 	//
 	// actor is a SQL predicate; the agent name is matched in Go. Not for want

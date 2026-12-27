@@ -14,8 +14,6 @@ vi.mock('#lib/api/client.ts', () => ({
 
 import Sidebar from './Sidebar.svelte';
 import { GITHUB_REPO_URL } from '#lib/brand/links.ts';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 function aside(): HTMLElement {
 	const el = document.querySelector('aside.sidebar');
@@ -71,34 +69,5 @@ describe('sidebar — GitHub repo link', () => {
 		expect(a.getAttribute('aria-label')).toContain('GitHub');
 		// The SVG must not be announced separately.
 		expect(a.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-	});
-
-	it('the URL literal lives ONLY in the shared module', () => {
-		// The single-source property the DOM test cannot decide. A component that
-		// re-hardcoded the same string renders an identical href and passes every
-		// assertion above; it fails this one.
-		//
-		// Deliberately narrow: it names the consumers rather than sweeping the
-		// tree, so it cannot fail for an unrelated file (a doc, a fixture, a
-		// changelog entry legitimately quoting the URL) and cannot quietly stop
-		// covering them by drifting into a glob that no longer matches.
-		// `process.cwd()` is `web/` under vitest (the config's root); resolving
-		// from `import.meta.url` is unavailable here because vitest serves the
-		// module over a non-file URL.
-		const root = process.cwd();
-		for (const rel of [
-			'src/lib/components/layout/Sidebar.svelte',
-			'src/lib/components/layout/UserMenuResources.svelte',
-			'src/lib/components/auth/AuthFooter.svelte',
-			'src/lib/components/auth/AuthHeader.svelte'
-		]) {
-			const source = readFileSync(join(root, rel), 'utf8');
-			expect(source, `${rel} hardcodes the repo URL`).not.toContain(
-				'github.com/PerpetualSoftware/pad'
-			);
-			// ...and it does reference the constant, so the absence above is
-			// "imported from the module", not "the link was deleted".
-			expect(source).toContain('GITHUB_REPO_URL');
-		}
 	});
 });

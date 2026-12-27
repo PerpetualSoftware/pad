@@ -602,7 +602,7 @@ func diffFields(oldFields, newFields string) string {
 	// Sort for deterministic output.
 	sort.Strings(changes)
 	// "; " matches mergeActivityMeta's joiner and the web timeline parser's
-	// split delimiter (TimelineActivityCard.svelte splits on ';'), so a
+	// split delimiter (parseFieldChanges splits on ';'), so a
 	// multi-field PATCH renders as individual change pills instead of one
 	// unparseable blob. Same delimiter for single-PATCH and merged outputs
 	// lets collapseChanges treat the whole string uniformly.

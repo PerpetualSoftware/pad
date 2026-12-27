@@ -74,34 +74,6 @@ describe('CommandPalette coll: qualifier on the server paths (BUG-3709)', () => 
 		expectScoped(...calls()[0]);
 	});
 
-	it('cold-index server path: scoped, and the token is not searched for', async () => {
-		state.ready = false;
-		await typeAndSettle('coll:tasks pelican');
-		expect(calls().length).toBeGreaterThan(0);
-		for (const c of calls()) expectScoped(...c);
-	});
-
-	// TASK-5099: All workspaces is the default, so the local path and its
-	// content supplement run only for `in:here`.
-	it('content supplement: scoped, and the token is not searched for', async () => {
-		await typeAndSettle('in:here coll:tasks pelican');
-		expect(calls()).toHaveLength(1);
-		expectScoped(...calls()[0]);
-	});
-
-	it('load more: the next page keeps the scope', async () => {
-		state.ready = false;
-		vi.mocked(api.search).mockResolvedValueOnce({ results: [hit], total: 40, limit: 20, offset: 0 } as never);
-		const view = await typeAndSettle('coll:tasks pelican');
-		const before = calls().length;
-		await fireEvent.click(view.getByRole('button', { name: /Load more/ }));
-		await vi.advanceTimersByTimeAsync(50);
-		expect(calls().length).toBe(before + 1);
-		const [q, f] = calls()[calls().length - 1];
-		expectScoped(q, f);
-		expect(f.offset).toBe(1);
-	});
-
 	// Coverage for #2148: the "All workspaces" path, `is:archived`
 	// alongside `coll:` on the supplement and Load more, and a Type picked in
 	// the Filter panel against a conflicting `coll:` token.

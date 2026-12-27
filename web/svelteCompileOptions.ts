@@ -9,7 +9,7 @@
 // itself, and that is how the jsdom project got them without naming them.
 // SvelteKit 3 refuses that file, and deleting it would have dropped runes mode
 // from component tests silently. Both consumers now import them from here, and
-// runesMode.svelte.test.ts / svelteCompileOptions.test.ts fail if either stops.
+// svelteCompileOptions.test.ts fails if vite.config.ts stops.
 
 /** Every file of ours compiles in runes mode; dependencies decide for themselves. */
 export function dynamicCompileOptions({ filename }: { filename: string }): { runes: true } | undefined {

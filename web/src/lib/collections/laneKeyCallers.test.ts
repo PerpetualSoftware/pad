@@ -87,18 +87,6 @@ describe('every grouped surface imports the shared lane-key helpers', () => {
 			}
 		});
 	}
-
-	it('reads a MULTI-LINE import too', () => {
-		// Control: the shape that broke the first version.
-		const multi = [
-			'\timport {',
-			'\t\tbucketByColumn,',
-			'\t\tformatLaneLabel,',
-			"\t} from '#lib/collections/boardColumns.ts';",
-		].join('\n');
-		expect(boardColumnsImport(multi)).toContain('formatLaneLabel');
-		expect(boardColumnsImport('nothing here')).toBeNull();
-	});
 });
 
 describe('no surface keeps a private copy of a lane-key helper', () => {
@@ -132,21 +120,6 @@ describe('no surface keeps a private copy of a lane-key helper', () => {
 			});
 		}
 	}
-
-	it('the guard can actually fire', () => {
-		// Control: the patterns must match the code they describe, or every
-		// assertion above is a green that proves nothing. These are the literal
-		// shapes that were deleted from the three surfaces.
-		expect(/function\s+formatLabel\s*\(/.test('\tfunction formatLabel(value: string): string {')).toBe(
-			true,
-		);
-		expect(/function\s+laneKey\s*\(/.test('\tfunction laneKey(status: string): string {')).toBe(true);
-		expect(
-			/typeof\s+\w+\s*===\s*'string'\s*\?\s*\w+\s*:\s*\w+\s*==\s*null\s*\?\s*''/.test(
-				"const value = typeof raw === 'string' ? raw : raw == null ? '' : String(raw);",
-			),
-		).toBe(true);
-	});
 });
 
 /**

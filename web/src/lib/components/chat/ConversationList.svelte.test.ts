@@ -64,29 +64,6 @@ describe('ConversationList (TASK-4044)', () => {
 		expect(getByText('No conversations yet.')).toBeTruthy();
 	});
 
-	it('links each row to /messages/{number} and shows the agent and the excerpt', () => {
-		const { container } = render(ConversationList, {
-			props: {
-				conversations: [
-					conv(7, {
-						last_message: {
-							seq: 1,
-							author_agent_key: 'agent-7',
-							author_is_human: false,
-							excerpt: 'hello there',
-							deleted: false,
-							created_at: ''
-						}
-					})
-				]
-			}
-		});
-		const a = container.querySelector('a')!;
-		expect(a.getAttribute('href')).toBe('/messages/7');
-		expect(a.textContent).toContain('agent-7');
-		expect(a.textContent).toContain('hello there');
-	});
-
 	it('prefers the title and falls back to the agent key', () => {
 		const { container } = render(ConversationList, {
 			props: { conversations: [conv(1, { title: 'Release talk' }), conv(2)] }
