@@ -5,14 +5,8 @@
 // without a drag — essential on touch (board drag is disabled on
 // mobile) and in long lists where dragging across many rows is painful.
 //
-// Both surfaces persist the same `sort_order` field. This helper takes a
-// group of items in their CURRENT displayed order and returns the
-// `sort_order` updates needed to move one item in a direction. It always
-// produces a dense 0..n-1 reindex of the group, so it is collision-safe
-// even when siblings currently share a `sort_order` (a naive neighbour
-// swap would be a visual no-op in that case). Callers persist only the
-// rows that actually changed — the returned list is already filtered to
-// those.
+// These helpers work out the new order of a group from its CURRENT displayed
+// order. reorderPlan.ts turns that into the `sort_order` values to persist.
 import type { Item } from '#lib/types/index.ts';
 
 export type ReorderDirection = 'top' | 'bottom' | 'up' | 'down';

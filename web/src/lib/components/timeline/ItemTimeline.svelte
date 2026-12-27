@@ -57,6 +57,8 @@
 		/**
 		 * Which entry kinds render (undefined = all). Filter-only: the merged
 		 * feed still fetches every kind, so switching kinds never refetches.
+		 * The list here has cards for comments and versions only; HistoryView
+		 * renders the other kinds.
 		 */
 		visibleKinds?: Array<'comment' | 'activity' | 'version' | 'note' | 'decision'>;
 		/**

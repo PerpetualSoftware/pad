@@ -3,17 +3,11 @@
 // Comments render under the item content on Details; changes and versions
 // render in the pane's tabs. One component cannot be in two DOM locations, so
 // `ItemTimeline` stays the single owner — one fetch, one SSE subscription, one
-// composer — and MIRRORS its feed out for a second `TimelineEntryList`.
+// composer — and MIRRORS its feed out for HistoryView.
 //
-// Two properties hold the split up, and both fail SILENTLY if broken:
-//
-//  1. The mirror carries the WHOLE feed, not the owner's rendered slice. The
-//     owner renders comments only, so publishing `visibleEntries` instead of
-//     `entries` is a one-word edit that leaves the History tab
-//     permanently empty with nothing to report.
-//  2. Every entry kind is routed to some view. A kind in none of the three
-//     filters renders NOWHERE — which is how `note` / `decision` shipped
-//     invisible the first time (BUG-2301).
+// Every entry kind must be routed to some view. A kind in neither filter
+// renders NOWHERE, silently — which is how `note` / `decision` shipped
+// invisible the first time (BUG-2301).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { TimelineEntry, TimelineResponse } from '#lib/types/index.ts';

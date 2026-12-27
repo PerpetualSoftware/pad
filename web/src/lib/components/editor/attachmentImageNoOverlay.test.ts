@@ -16,11 +16,6 @@
 // asserts a real viewer appears, which is the other half, but it counts
 // `.lightbox-backdrop` roots and would not see an extra overlay of a different
 // shape either. Hence: read the source.
-//
-// The CSS half is checked here too. `.attachment-image-lightbox` lived in
-// `app.css`, not in the TS file, so a JS-only sweep would have left a rule for
-// a dialog nothing constructs — dead weight that also reads, to the next
-// person, as evidence the dialog is still a supported surface.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
