@@ -236,3 +236,62 @@ func TestTASK3585_UnknownWithTheTabGoneIsNotReplanned(t *testing.T) {
 		t.Fatalf("another tab was sent the patch %d time(s); it would insert it twice", n)
 	}
 }
+
+func TestTASK3585_UnknownWithNoEditorLeftIsNotReplanned(t *testing.T) {
+	restore := collab.SetApplierTimeoutsForTesting(150*time.Millisecond, 150*time.Millisecond)
+	t.Cleanup(restore)
+	srv := testServerWithCollab(t)
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	f := newPatchFixture(t, srv, "the fox ran\n")
+	tab := dialFakeTab(t, ts.URL, f.item.ID, f.current(t).Content)
+	closeTab := sync.OnceFunc(tab.close)
+	t.Cleanup(closeTab)
+	waitPatchCapable(t, srv, f.item.ID)
+
+	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
+	tab.lateAck.Store(true)
+	code, out, _ := f.patchKey(t, "k-flushed", body)
+	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "content_not_applied" {
+		t.Fatalf("first attempt: %d %v", code, out)
+	}
+	for deadline := time.Now().Add(5 * time.Second); tab.acked.Load() < 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the tab never sent its late ack")
+		}
+	}
+
+	// Flush the edit so the pending-edit guard cannot block a direct write.
+	const flushed = "the fox, then a dog, ran\n"
+	maxID, ok, err := srv.store.MaxOpLogID(f.item.ID)
+	if err != nil || !ok {
+		t.Fatalf("MaxOpLogID: maxID=%d ok=%v err=%v", maxID, ok, err)
+	}
+	rr := doRequest(srv, "PATCH", f.path+"?source=collab-snapshot", map[string]any{
+		"content":       flushed,
+		"op_log_cursor": maxID,
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("snapshot flush: %d %s", rr.Code, rr.Body.String())
+	}
+	if pending, err := srv.store.ItemHasPendingContent(f.item.ID); err != nil || pending {
+		t.Fatalf("after flush: pending=%v err=%v", pending, err)
+	}
+
+	closeTab()
+	for deadline := time.Now().Add(applierProbeBudget); srv.collab.HasElectableApplier(f.item.ID); time.Sleep(applierProbePoll) {
+		if time.Now().After(deadline) {
+			t.Fatal("the closed tab is still electable")
+		}
+	}
+
+	code, out, _ = f.patchKey(t, "k-flushed", body)
+	e, _ := out["error"].(map[string]any)
+	d, _ := e["details"].(map[string]any)
+	if code != http.StatusConflict || e["code"] != "patch_outcome_unknown" || d["seq"] == nil || d["diff"] == nil {
+		t.Errorf("retry with no editor left: got %d, want 409 patch_outcome_unknown with seq and diff, error=%v", code, e)
+	}
+	if got := f.current(t).Content; got != flushed {
+		t.Errorf("stored content after retry: got %q, want %q", got, flushed)
+	}
+}
