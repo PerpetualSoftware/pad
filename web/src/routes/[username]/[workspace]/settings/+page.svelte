@@ -171,6 +171,8 @@
 	let accessMode = $state<'all' | 'specific'>('all');
 	let accessCollectionIds = $state<string[]>([]);
 	let accessLoading = $state(false);
+	// Keep the default access mode hidden and unsavable after a failed read.
+	let accessLoadFailed = $state(false);
 	let accessSaving = $state(false);
 	// Bumped whenever the open access panel changes (open, close, Cancel), so a
 	// read or save answered for one member never paints the panel of another
@@ -1002,18 +1004,23 @@
 	let nonSystemCollections = $derived(collections.filter(c => !c.is_system));
 	let systemCollections = $derived(collections.filter(c => c.is_system));
 
-	async function toggleAccessPanel(userId: string) {
-		// Captured at ENTRY, before any await: the only epoch that cannot be
-		// re-stamped by a concurrent load.
-		const epochAtEntry = captureIdentity();
+	function toggleAccessPanel(userId: string) {
 		if (expandedAccessUserId === userId) {
 			setAccessPanel(null);
 			return;
 		}
+		loadAccessPanel(userId);
+	}
+
+	async function loadAccessPanel(userId: string) {
+		// Captured at ENTRY, before any await: the only epoch that cannot be
+		// re-stamped by a concurrent load.
+		const epochAtEntry = captureIdentity();
 		setAccessPanel(userId);
 		const gen = accessPanelGen;
 		const reqWs = wsSlug;
 		accessLoading = true;
+		accessLoadFailed = false;
 		accessMode = 'all';
 		accessCollectionIds = [];
 		try {
@@ -1028,8 +1035,7 @@
 			accessCollectionIds = data.collection_ids ?? [];
 		} catch {
 			if (!identityHeld(epochAtEntry) || !accessPanelHeld(gen, userId, reqWs)) return;
-			accessMode = 'all';
-			accessCollectionIds = [];
+			accessLoadFailed = true;
 		} finally {
 			// Only the current panel's read may end its loading state: a stale
 			// one clearing it would show the default 'all' form, with Save
@@ -1047,7 +1053,7 @@
 	}
 
 	async function saveCollectionAccess() {
-		if (!expandedAccessUserId || accessSaving) return;
+		if (!expandedAccessUserId || accessSaving || accessLoading || accessLoadFailed) return;
 		// Captured at ENTRY, before any await: the only epoch that cannot be
 		// re-stamped by a concurrent load.
 		const epochAtEntry = captureIdentity();
@@ -1408,7 +1414,7 @@
 											<span class="member-name">{member.user_name}</span>
 											<span class="member-email">{member.user_email}</span>
 										</div>
-										{#if expandedAccessUserId === member.user_id && !accessLoading}
+										{#if expandedAccessUserId === member.user_id && !accessLoading && !accessLoadFailed}
 											<Chip size="sm" color={accessMode === 'specific' ? 'var(--status-blue)' : 'var(--accent-gray)'}>
 												{accessMode === 'all' ? 'All collections' : `${accessCollectionIds.length} collection${accessCollectionIds.length !== 1 ? 's' : ''}`}
 											</Chip>
@@ -1447,6 +1453,16 @@
 									<div class="access-panel">
 										{#if accessLoading}
 											<p class="access-loading">Loading collection access...</p>
+										{:else if accessLoadFailed}
+											<p class="access-loading" role="alert">Could not load this member's collection access.</p>
+											<div class="access-actions">
+												<Button variant="secondary" size="sm" onclick={() => loadAccessPanel(member.user_id)}>
+													Try again
+												</Button>
+												<Button variant="secondary" size="sm" onclick={() => setAccessPanel(null)}>
+													Cancel
+												</Button>
+											</div>
 										{:else}
 											<div class="access-mode-row">
 												<label class="access-mode-label" for="access-mode-{member.user_id}">Collection visibility</label>

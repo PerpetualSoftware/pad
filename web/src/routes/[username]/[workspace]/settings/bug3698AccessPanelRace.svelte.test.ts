@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import { page } from '$app/state';
 import SettingsPage from './+page.svelte';
 import { api } from '#lib/api/client.ts';
@@ -198,6 +198,25 @@ describe('BUG-3698: the access panel only shows and saves the member that is ope
 		saves[0].resolve(ALICE);
 		await settle();
 		expect(modeSelect()!.value).toBe('all');
+	});
+
+	it('hides the access form after a failed read and retries for the same member', async () => {
+		await openMembers();
+		manageAccess('Alice');
+		await waitFor(() => expect(reads.length).toBe(1));
+		reads[0].reject(new Error('boom'));
+		await settle();
+
+		expect(modeSelect()).toBeNull();
+		expect(screen.queryByRole('button', { name: /^Save$/ })).toBeNull();
+		const panel = within(document.querySelector<HTMLElement>('.access-panel')!);
+		expect(panel.getByRole('alert').textContent).toBe("Could not load this member's collection access.");
+
+		panel.getByRole('button', { name: 'Try again' }).click();
+		await waitFor(() => expect(reads.length).toBe(2));
+		expect(reads.map((r) => r.userId)).toEqual(['u-alice', 'u-alice']);
+		reads[1].resolve(ALICE);
+		await waitFor(() => expect(modeSelect()?.value).toBe('specific'));
 	});
 
 	it('a late failed read for Alice does not reset Bob\'s panel', async () => {
