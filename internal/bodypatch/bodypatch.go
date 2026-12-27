@@ -7,6 +7,7 @@
 package bodypatch
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -21,6 +22,23 @@ type Edit struct {
 	// LineHint, when > 0, is the 1-based line on which an ambiguous Old
 	// starts. Ignored when Old occurs once.
 	LineHint int `json:"line_hint,omitempty"`
+}
+
+// UnmarshalJSON requires an explicit replacement string, including "" for deletion.
+func (e *Edit) UnmarshalJSON(b []byte) error {
+	var edit struct {
+		Old      string  `json:"old"`
+		New      *string `json:"new"`
+		LineHint int     `json:"line_hint,omitempty"`
+	}
+	if err := json.Unmarshal(b, &edit); err != nil {
+		return err
+	}
+	if edit.New == nil {
+		return fmt.Errorf(`the edit for %.40q has no "new" text; to delete the old text, send "new": ""`, edit.Old)
+	}
+	*e = Edit{Old: edit.Old, New: *edit.New, LineHint: edit.LineHint}
+	return nil
 }
 
 // MaxEdits bounds one patch.

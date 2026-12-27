@@ -31,6 +31,8 @@ func TestPLAN3578_PatchEditsFromFlags(t *testing.T) {
 		"empty anchor":   {[]string{""}, []string{"b"}, "", "old is empty"},
 		"bad json":       {nil, nil, `{`, "JSON array"},
 		"empty json old": {nil, nil, `[{"old":"","new":"z"}]`, "old is empty"},
+		"missing new":    {nil, nil, `[{"old":"x"}]`, `has no "new" text`},
+		"null new":       {nil, nil, `[{"old":"x","new":null}]`, `has no "new" text`},
 	} {
 		if _, err := patchEditsFromFlags(c.olds, c.news, c.edits, nil); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
