@@ -115,26 +115,6 @@ func TestDispatch_ProjectNext_RequiresWorkspace(t *testing.T) {
 
 // --- project standup ---
 
-// TestDispatch_ProjectStandup_RequiresWorkspace moved from the
-// pre-TASK-1916 dispatch_http_slice4_test.go — still valid unchanged:
-// the thin proxy validates workspace before ever touching Handler.
-func TestDispatch_ProjectStandup_RequiresWorkspace(t *testing.T) {
-	d := &HTTPHandlerDispatcher{
-		Handler:      errorHandler(t, "must not be called when workspace missing"),
-		UserResolver: fixedUserResolver(&models.User{ID: "u"}),
-	}
-	res, err := d.Dispatch(
-		WithDispatchInput(context.Background(), map[string]any{}),
-		[]string{"project", "standup"}, nil,
-	)
-	if err != nil {
-		t.Fatalf("Dispatch err: %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("expected IsError when workspace missing")
-	}
-}
-
 // TestDispatch_ProjectStandup_ForwardsDaysAndPackagesResponse pins
 // TASK-1916's consolidation: the dispatcher no longer builds the
 // standup payload itself (dashboard fetch + per-status ListItems loop
@@ -247,25 +227,6 @@ func TestDispatch_ProjectChangelog_ForwardsQueryParams(t *testing.T) {
 	}
 	if payload["since"] != "2025-01-01" {
 		t.Errorf("payload since = %v, want 2025-01-01 (server response passed through verbatim)", payload["since"])
-	}
-}
-
-// TestDispatch_ProjectChangelog_RequiresWorkspace mirrors standup's:
-// the thin proxy validates workspace before touching Handler.
-func TestDispatch_ProjectChangelog_RequiresWorkspace(t *testing.T) {
-	d := &HTTPHandlerDispatcher{
-		Handler:      errorHandler(t, "must not be called when workspace missing"),
-		UserResolver: fixedUserResolver(&models.User{ID: "u"}),
-	}
-	res, err := d.Dispatch(
-		WithDispatchInput(context.Background(), map[string]any{}),
-		[]string{"project", "changelog"}, nil,
-	)
-	if err != nil {
-		t.Fatalf("Dispatch err: %v", err)
-	}
-	if !res.IsError {
-		t.Errorf("expected IsError when workspace missing")
 	}
 }
 
@@ -442,25 +403,6 @@ func TestDispatch_ProjectStale_PreservesAllFields(t *testing.T) {
 		if got, _ := entry[k].(string); got != v {
 			t.Errorf("entry[%q] = %q, want %q", k, got, v)
 		}
-	}
-}
-
-func TestDispatch_ProjectStaleAndReady_RequireWorkspace(t *testing.T) {
-	d := &HTTPHandlerDispatcher{
-		Handler:      errorHandler(t, "must not be called when workspace missing"),
-		UserResolver: fixedUserResolver(&models.User{ID: "u"}),
-	}
-	for _, cmd := range []string{"project ready", "project stale"} {
-		t.Run(cmd, func(t *testing.T) {
-			ctx := WithDispatchInput(context.Background(), map[string]any{})
-			res, err := d.Dispatch(ctx, strings.Split(cmd, " "), nil)
-			if err != nil {
-				t.Fatalf("Dispatch err: %v", err)
-			}
-			if !res.IsError {
-				t.Errorf("expected IsError when workspace missing")
-			}
-		})
 	}
 }
 

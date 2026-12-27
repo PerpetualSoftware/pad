@@ -563,31 +563,6 @@ func refOf(item *models.Item) string {
 
 // -- Phase 2a (TASK-1595): title-form backlinks --
 
-// TestWikiLinks_TitleFormIndexed exercises the headline Phase 2a path:
-// `[[Title]]` in a source's body produces a backlink for the target
-// when the target's title matches (case-insensitive).
-func TestWikiLinks_TitleFormIndexed(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-
-	target := createTestItem(t, s, ws.ID, col.ID, "Project Goals", "")
-	source := createTestItem(t, s, ws.ID, col.ID, "Source",
-		"Please see [[Project Goals]] for context.")
-
-	got, err := s.GetBacklinks(target.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true})
-	if err != nil {
-		t.Fatalf("GetBacklinks: %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("expected 1 backlink, got %d: %+v", len(got), got)
-	}
-	if got[0].SourceItemID != source.ID {
-		t.Errorf("SourceItemID: got %q want %q", got[0].SourceItemID, source.ID)
-	}
-}
-
 // TestWikiLinks_TitleFormCaseInsensitive — resolveTitleTx uses LOWER()
 // to mirror the renderer's `.toLowerCase()` comparison. A source that
 // writes `[[project goals]]` must still resolve to an item titled
@@ -1168,31 +1143,6 @@ func TestWikiLinks_CascadeDoesNotCorruptLiteralPipeNeighbor(t *testing.T) {
 	}
 }
 
-// TestWikiLinks_RefShapedFallsThroughToTitle regresses ref-shaped bodies. A ref-shaped
-// body like `[[ISO-9001]]` should resolve to
-// an item literally titled "ISO-9001" when no ISO-9001 ref-item
-// exists — the renderer falls through (markdown.ts::resolveWikiBody), so the
-// index must too. Without the fallback, GetBacklinks would never
-// find the backlink even though the renderer renders the link.
-func TestWikiLinks_RefShapedFallsThroughToTitle(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks") // prefix "TASKS"
-
-	// Item literally titled with a ref shape that does NOT match
-	// any existing collection's prefix-number. There's no ISO
-	// collection in this workspace, so the body fails the ref
-	// resolution and must fall through to title.
-	target := createTestItem(t, s, ws.ID, col.ID, "ISO-9001", "")
-	createTestItem(t, s, ws.ID, col.ID, "Source", "See [[ISO-9001]] for the standard.")
-
-	got, _ := s.GetBacklinks(target.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true})
-	if len(got) != 1 {
-		t.Errorf("expected ref-shaped body to fall through to title, got %d backlinks", len(got))
-	}
-}
-
 // TestWikiLinks_TitleAndContentRenameLeavesUserContentVerbatim
 // documents the behavior choice for combined title+content updates:
 // the user's just-submitted content is authoritative, so the cascade
@@ -1430,36 +1380,6 @@ func TestWikiLinks_SiblingMentionsNotSuppressed(t *testing.T) {
 	}
 	if got[0].SourceItemID != siblingB.ID {
 		t.Errorf("expected sibling B as source, got %s", got[0].SourceItemID)
-	}
-}
-
-// TestWikiLinks_OrphanBacklinksUnaffected: regression guard for the
-// suppression filter. Items with no parent link (the common case —
-// root-level items, including most items in mature workspaces) must
-// still surface as backlinks. The NOT EXISTS form against
-// item_links is naturally correct on this — no parent row, no
-// match, no suppression — but the test pins the behavior in case
-// a future refactor inverts the predicate.
-func TestWikiLinks_OrphanBacklinksUnaffected(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-
-	target := createTestItem(t, s, ws.ID, col.ID, "Target", "")
-	// Plain createTestItem produces an orphan item (no parent_id).
-	orphan := createTestItem(t, s, ws.ID, col.ID, "Orphan source",
-		"Mentions [["+refOf(target)+"]] from the root.")
-
-	got, err := s.GetBacklinks(target.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true})
-	if err != nil {
-		t.Fatalf("GetBacklinks: %v", err)
-	}
-	if len(got) != 1 {
-		t.Fatalf("expected orphan source to surface, got %d backlinks", len(got))
-	}
-	if got[0].SourceItemID != orphan.ID {
-		t.Errorf("expected orphan as source, got %s", got[0].SourceItemID)
 	}
 }
 

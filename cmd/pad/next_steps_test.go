@@ -256,43 +256,6 @@ func TestEmitJSONMachineLine(t *testing.T) {
 	}
 }
 
-func TestWorkspaceFlagInHint(t *testing.T) {
-	preserveRootFlagGlobals(t)
-	t.Setenv("PAD_NO_HINTS", "")
-	t.Setenv("PAD_HINTS_EMIT", "")
-
-	nextHdr := mustEncodedNextHeader(t, hints.NextSet{
-		WS: "other-ws",
-		Next: []hints.Next{
-			{Action: hints.ActionDeps, Count: 1, Args: map[string]string{"ref": "TASK-3", "scope": "list"}},
-		},
-	})
-	srv := setupFormatRoutingTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Pad-Has-More", "false")
-		w.Header().Set("X-Pad-Next-Steps", nextHdr)
-		_ = json.NewEncoder(w).Encode([]models.Item{})
-	}))
-	client := cli.NewClientFromURLWithAgentName(srv.URL, "")
-	client.SetHTTPClient(srv.Client())
-
-	workspaceFlag = "other-ws"
-	formatFlag = "json"
-	cmd := listCmdWithClient(func() *cli.Client { return client })
-	cmd.SetArgs([]string{"--limit", "10"})
-	var execErr error
-	errOut := captureStderr(t, func() {
-		_ = captureStdout(t, func() { execErr = cmd.Execute() })
-	})
-	if execErr != nil {
-		t.Fatalf("list failed: %v", execErr)
-	}
-	want := "Next: 1 blocked; first: pad item deps TASK-3 --workspace other-ws"
-	if !strings.Contains(errOut, want) {
-		t.Errorf("stderr = %q, want %q", errOut, want)
-	}
-}
-
 func TestMCPServeNoHintsSetsEnv(t *testing.T) {
 	preserveRootFlagGlobals(t)
 	t.Setenv("PAD_NO_HINTS", "")

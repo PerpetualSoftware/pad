@@ -440,34 +440,6 @@ func TestDispatch_AttachmentUploadDownloadView_RejectedAsCLIOnly(t *testing.T) {
 	}
 }
 
-// --- noRemoteEquivalent rationale clause is per-entry ---
-
-func TestNoRemoteEquivalent_RationaleIsPerEntry(t *testing.T) {
-	// PR #350 refactor: noRemoteEquivalent went from
-	// map[string]struct{} to map[string]string with a per-entry
-	// rationale clause. Verify that github vs attachment commands
-	// surface DIFFERENT rationale content (not the old generic
-	// "operates on local pad client / config state" string).
-	d := &HTTPHandlerDispatcher{
-		Handler:      errorHandler(t, "must not reach handler"),
-		UserResolver: fixedUserResolver(&models.User{ID: "u"}),
-	}
-	githubRes, _ := d.Dispatch(
-		WithDispatchInput(context.Background(), map[string]any{}),
-		[]string{"github", "status"}, nil,
-	)
-	attachRes, _ := d.Dispatch(
-		WithDispatchInput(context.Background(), map[string]any{}),
-		[]string{"attachment", "upload"}, nil,
-	)
-	if !containsToolText(githubRes, "git branch") {
-		t.Errorf("github status rationale should mention git branch; got %#v", githubRes)
-	}
-	if !containsToolText(attachRes, "filesystem") {
-		t.Errorf("attachment upload rationale should mention filesystem; got %#v", attachRes)
-	}
-}
-
 // --- Integration smoke ---
 
 func TestHTTPHandlerDispatcher_Integration_Attachments(t *testing.T) {

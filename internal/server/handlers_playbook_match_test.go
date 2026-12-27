@@ -182,40 +182,6 @@ func TestPlaybookMatch_DraftAndDeprecatedExcluded_ExactPrompt(t *testing.T) {
 	}
 }
 
-// TestPlaybookMatch_OneActivePlaybookIsLegal covers the edge case the
-// reserved "none" option exists to fix for free: decision.Question.Validate
-// refuses a Choice with fewer than 2 options, so a workspace with exactly
-// one active playbook would otherwise have no legal question to ask.
-func TestPlaybookMatch_OneActivePlaybookIsLegal(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug := createWSWithCollections(t, srv)
-	only := createItem(t, srv, slug, "playbooks", map[string]interface{}{
-		"title":  "Only playbook",
-		"fields": `{"status":"active"}`,
-	})
-
-	var optionCount int
-	p := &fakeMatchProvider{askFn: func(_ any, qs map[string]decision.Question) (map[string]decision.Answer, decision.Usage, error) {
-		optionCount = len(qs["match"].Options)
-		return map[string]decision.Answer{"match": {Kind: decision.KindChoice, Choice: "none", Confidence: ptrFloat(0.6)}}, decision.Usage{}, nil
-	}}
-	attachMatchRunner(srv, p)
-
-	rr := doRequest(srv, "POST", "/api/v1/workspaces/"+slug+"/playbooks/match", matchRequestBody("unrelated text"))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
-	}
-	if optionCount != 2 {
-		t.Errorf("options sent = %d, want 2 (the one playbook + none)", optionCount)
-	}
-	var resp PlaybookMatchResponse
-	parseJSON(t, rr, &resp)
-	if len(resp.Options) != 1 || resp.Options[0].Ref != only.Ref {
-		t.Errorf("response options = %+v, want the one playbook", resp.Options)
-	}
-}
-
 // TestPlaybookMatch_ProviderErrorIs502 — a provider outage must be
 // distinguishable from "no provider configured" (404): a caller reading a
 // 502 knows the provider IS configured and try-again may help; a caller

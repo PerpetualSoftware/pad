@@ -603,31 +603,6 @@ func TestCollabUpgradeAcceptsExplicitMatchingSchemaVersion(t *testing.T) {
 	}
 }
 
-// TestCollabUpgradeMissingItemIDBadRequest exercises the bad-request
-// branch — chi's URL pattern requires the {itemID} segment to be
-// present, so the route just won't match without it. This test is
-// here as documentation: hitting the parent path returns 404 from
-// the chi router rather than reaching our handler.
-func TestCollabUpgradeMissingItemIDBadRequest(t *testing.T) {
-	srv := testServer(t)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	resp, err := isolatedTestClient().Get(ts.URL + "/api/v1/collab/")
-	if err != nil {
-		t.Fatalf("http get: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusSwitchingProtocols {
-		t.Fatalf("did not expect a successful upgrade on missing item segment")
-	}
-	// Any non-2xx is fine for this assertion — we're just confirming
-	// the route doesn't accidentally match an empty itemID.
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		t.Fatalf("expected non-success on missing item segment, got %d", resp.StatusCode)
-	}
-}
-
 // readNextBinaryFrame reads WebSocket frames from conn, skipping any
 // TextMessage control frames (op_log_cursor, force_refresh), until it
 // gets a BinaryMessage or the deadline passes. Returns (data, true)

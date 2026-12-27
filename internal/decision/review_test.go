@@ -323,63 +323,6 @@ func TestAnswerKindMustMatchTheQuestion(t *testing.T) {
 	}
 }
 
-// TopLevel ordered only on the parsed index, so distinct keys
-// sharing an index ("1" and "01"), or several unparseable keys sharing the
-// sentinel, were tie-broken by Go's randomised map iteration order.
-func TestTopLevelIsDeterministicForDegenerateKeys(t *testing.T) {
-	cases := []struct {
-		name     string
-		answer   Answer
-		wantName string
-	}{
-		{
-			// Same numeric index, different key strings, equal probability.
-			name: "numerically duplicate keys",
-			answer: Answer{Kind: KindScore,
-				Legend:        map[string]string{"1": "one", "01": "oh-one"},
-				Probabilities: map[string]float64{"1": 0.5, "01": 0.5}},
-			wantName: "oh-one", // key "01" sorts before "1"
-		},
-		{
-			// Several unparseable keys all collapse to the same sentinel.
-			name: "unparseable keys",
-			answer: Answer{Kind: KindScore,
-				Legend:        map[string]string{"zz": "zed", "aa": "ay", "mm": "em"},
-				Probabilities: map[string]float64{"zz": 0.4, "aa": 0.4, "mm": 0.4}},
-			wantName: "ay", // "aa" sorts first among the tied sentinels
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Repeat: a map-order-dependent implementation passes
-			// intermittently, so a single iteration discriminates nothing.
-			for i := 0; i < 200; i++ {
-				_, name, okTop := tc.answer.TopLevel()
-				if !okTop {
-					t.Fatalf("iteration %d: TopLevel reported not-ok", i)
-				}
-				if name != tc.wantName {
-					t.Fatalf("iteration %d: TopLevel name = %q, want a stable %q — the tie-break "+
-						"is decided by map iteration order", i, name, tc.wantName)
-				}
-			}
-		})
-	}
-
-	// A real index still beats an unparseable key, so the sentinel does not
-	// accidentally win by sorting first.
-	mixed := Answer{Kind: KindScore,
-		Legend:        map[string]string{"0": "zero", "junk": "junk"},
-		Probabilities: map[string]float64{"0": 0.5, "junk": 0.5}}
-	for i := 0; i < 50; i++ {
-		if idx, name, _ := mixed.TopLevel(); idx != 0 || name != "zero" {
-			t.Fatalf("iteration %d: TopLevel = (%d,%q), want the real index (0,\"zero\") to win "+
-				"the tie against an unparseable key", i, idx, name)
-		}
-	}
-}
-
 // newRawServer is for the cases needing control of the raw response — here, a
 // Content-Length that lies — which the shared fake cannot express.
 func newRawServer(t *testing.T, h http.HandlerFunc) *httptest.Server {

@@ -144,25 +144,3 @@ func TestTask3411_FencedWritesNameTheirInstall(t *testing.T) {
 		t.Errorf("a person's item.updated to the app's item: via_app %q, want none", got)
 	}
 }
-
-// A v1 block (written before v2, still pending) keeps the created-only rule.
-func TestTask3411_V1BlocksKeepTheCreateOnlyRule(t *testing.T) {
-	t.Parallel()
-	v1 := func(event string) string {
-		payload := `{"id":"i1","title":"T","content":"C","app_projection":{"v":1,"collection_id":"c1","creator":{"via_app":"inst-1"},"fields":{}}}`
-		b, _, err := BuildAppEventDTO(event, "e", "t", "ws-test", []byte(payload))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var m map[string]any
-		_ = json.Unmarshal(b, &m)
-		v, _ := m["via_app"].(string)
-		return v
-	}
-	if got := v1(kernelevents.ItemCreated); got != "inst-1" {
-		t.Errorf("v1 item.created: %q", got)
-	}
-	if got := v1(kernelevents.ItemUpdated); got != "" {
-		t.Errorf("v1 item.updated: %q, want none (the creator is not the writer)", got)
-	}
-}

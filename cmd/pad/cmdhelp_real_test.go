@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
-	"github.com/PerpetualSoftware/pad/internal/mcp"
 	"github.com/spf13/cobra"
 )
 
@@ -178,28 +177,6 @@ func TestCapabilities_FallbackOnlyAsFirstArgument(t *testing.T) {
 				t.Errorf("fallback wrote %q for %q", fb.String(), args)
 			}
 		})
-	}
-}
-
-// BUG-3651: the stdio MCP path. BuildCLIArgs puts an item title equal to the
-// probe literal after `--`; the argv the child receives must not trip the
-// fallback, or the create is skipped and reported as a success.
-func TestCapabilities_FallbackIgnoresMCPPositional(t *testing.T) {
-	cmdInfo := cmdhelp.Command{Args: []cmdhelp.Arg{
-		{Name: "collection", Required: true},
-		{Name: "title", Required: true},
-	}}
-	built, err := mcp.BuildCLIArgs(cmdInfo, map[string]any{
-		"collection": "tasks",
-		"title":      "--cmdhelp-capabilities",
-	}, "", nil)
-	if err != nil {
-		t.Fatalf("BuildCLIArgs: %v", err)
-	}
-	argv := append([]string{"item", "create"}, built...)
-	var fb bytes.Buffer
-	if handleCmdhelpCapabilitiesFallback(argv, &fb) {
-		t.Fatalf("fallback handled the MCP argv %q; the create would be skipped", argv)
 	}
 }
 

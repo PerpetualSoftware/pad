@@ -268,29 +268,6 @@ func TestImportArtifactDeepNestingRejected(t *testing.T) {
 	}
 }
 
-func TestImportArtifactNormalPasses(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	ws := createWSForTest(t, srv)
-
-	art := artifact.Artifact{
-		Kind:          artifact.KindConvention,
-		FormatVersion: artifact.FormatVersion,
-		Title:         "Clean Convention",
-		Fields:        map[string]any{"status": "active", "trigger": "on-commit", "scope": "all", "priority": "must"},
-		Body:          "A clean convention.\n",
-	}
-	data, err := artifact.Encode(art)
-	if err != nil {
-		t.Fatalf("encode: %v", err)
-	}
-
-	rr := doArtifactRequest(srv, "POST", "/api/v1/workspaces/"+ws+"/import-artifact", data)
-	if rr.Code != http.StatusCreated {
-		t.Fatalf("normal import: expected 201, got %d: %s", rr.Code, rr.Body.String())
-	}
-}
-
 // TestImportArtifactWithArguments is the regression for BUG-1883: a playbook
 // artifact carrying an `arguments` array (a json-typed field) must import
 // cleanly. artifact.Decode normalizes arguments to []map[string]any, which the

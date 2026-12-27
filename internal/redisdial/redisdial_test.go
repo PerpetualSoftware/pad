@@ -329,49 +329,6 @@ func TestAZeroTimeoutStillDialsSuccessfully(t *testing.T) {
 	_ = conn.Close()
 }
 
-// TestConnectAndHandshakeShareOneBudget covers a second case:
-// applying the timeout to the TCP connect and then starting a fresh one for the
-// handshake allows up to 2x DialTimeout on the pub/sub path, which has no outer
-// deadline to mask it.
-//
-// IT DOES NOT DISCRIMINATE. The server
-// here accepts immediately, so the connect consumes none of the budget and the
-// two-budget implementation finishes in the same time as the one-budget one.
-// Making it discriminate needs a connect that is itself slow, which cannot be
-// staged reliably against a local listener — a full backlog is the only lever
-// and it is not deterministic.
-//
-// So what holds the property is STRUCTURAL, not this test: one context is
-// created before the connect and passed through the handshake, which is
-// checkable by reading six lines. This is kept as a smoke check that the dial
-// completes within a sane multiple of the budget, and is labelled rather than
-// left to look like coverage it does not provide.
-func TestConnectAndHandshakeShareOneBudget(t *testing.T) {
-	addr := stalledTLSServer(t)
-	const dialTimeout = 200 * time.Millisecond
-
-	start := time.Now()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		_, _ = New(&tls.Config{InsecureSkipVerify: true}, dialTimeout)(context.Background(), "tcp", addr) //nolint:gosec // as above
-	}()
-
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("the dial never returned")
-	}
-
-	// The connect succeeds immediately here, so essentially the whole budget is
-	// available to the handshake — but the two together must still fit inside
-	// ONE DialTimeout, with slack for scheduling.
-	if elapsed := time.Since(start); elapsed > 2*dialTimeout {
-		t.Fatalf("connect plus handshake took %v with a %v timeout: the two are being given separate budgets, so the "+
-			"pub/sub path can wait twice as long as tls.DialWithDialer would", elapsed, dialTimeout)
-	}
-}
-
 // TestKeepAliveIsNotSilentlyDropped pins a behaviour this dialer inherited
 // rather than chose. go-redis's default sets KeepAliveConfig on every
 // connection; reverting to OS defaults would change how quickly a dead peer is

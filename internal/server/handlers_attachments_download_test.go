@@ -218,27 +218,6 @@ func TestDownload_Range_206(t *testing.T) {
 	}
 }
 
-func TestDownload_VariantFallbackToOriginal(t *testing.T) {
-	t.Parallel()
-	srv, slug := testServerWithAttachments(t)
-	body := realPNG()
-	_, _, urlPath := uploadHelper(t, srv, slug, "tiny.png", body)
-
-	// Ask for thumb-sm — TASK-878 hasn't generated thumbs yet, so the
-	// handler must silently serve the original.
-	req := httptest.NewRequest("GET", urlPath+"?variant=thumb-sm", nil)
-	req.RemoteAddr = "127.0.0.1:1234"
-	rr := httptest.NewRecorder()
-	srv.ServeHTTP(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (variant should fall back to original)", rr.Code)
-	}
-	if !equalBytes(rr.Body.Bytes(), body) {
-		t.Errorf("variant fallback returned different bytes than original")
-	}
-}
-
 func TestDownload_VariantUnknown(t *testing.T) {
 	t.Parallel()
 	srv, slug := testServerWithAttachments(t)

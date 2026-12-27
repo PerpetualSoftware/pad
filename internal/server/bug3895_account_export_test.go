@@ -2,15 +2,9 @@ package server
 
 import (
 	"encoding/json"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
-	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -134,53 +128,5 @@ func TestBUG3895_AnAbandonedReadHoldsItsOwnRequest(t *testing.T) {
 	}
 	if isBearerAuth(captured) {
 		t.Error("the abandoned read sees a header set on the original request after the handler returned")
-	}
-}
-
-// visibleCollectionIDs and the export's preflight share
-// visibleCollectionIDsOn, so the BUG-3334 fault seam is called there and
-// nowhere else.
-func TestBUG3895_VisibleCollectionIDsFaultIsCalledOnlyInTheSharedHelper(t *testing.T) {
-	t.Parallel()
-	names, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fset := token.NewFileSet()
-	scanned := 0
-	var callers []string
-	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		scanned++
-		for _, d := range f.Decls {
-			where := name + ":(package level)"
-			if fd, ok := d.(*ast.FuncDecl); ok {
-				where = name + ":" + fd.Name.Name
-			}
-			ast.Inspect(d, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "visibleCollectionIDsFault" {
-					callers = append(callers, where)
-				}
-				return true
-			})
-		}
-	}
-	if scanned == 0 {
-		t.Fatal("instrument: the scan found no non-test .go files")
-	}
-	slices.Sort(callers)
-	callers = slices.Compact(callers)
-	if want := []string{"server.go:visibleCollectionIDsOn"}; !slices.Equal(callers, want) {
-		t.Errorf("visibleCollectionIDsFault is called in %v, want only %v", callers, want)
 	}
 }

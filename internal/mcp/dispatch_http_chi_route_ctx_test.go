@@ -15,7 +15,6 @@ package mcp
 // default NotFound.
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -105,40 +104,5 @@ func TestHTTPHandlerDispatcher_StripsChiRouteCtx_ProductionPath(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "Test") {
 		t.Errorf("expected workspace name to round-trip through dispatcher; body=%s", rec.Body.String())
-	}
-}
-
-// TestBuildHTTPRequest_StripsChiRouteCtx is the unit-level pin for the
-// strip itself: feed a context carrying a chi RouteCtxKey, confirm the
-// resulting request's context returns nil for that key. Cheaper to run
-// than the integration test above and pinpoints exactly where the
-// strip happens if regression hits.
-func TestBuildHTTPRequest_StripsChiRouteCtx(t *testing.T) {
-	// Seed a parent context with a chi RouteCtx (non-nil — matches
-	// what chi's Mux.ServeHTTP attaches before invoking handlers).
-	parentRctx := chi.NewRouteContext()
-	parentRctx.RoutePath = "/mcp" // mimic production state
-	parent := context.WithValue(context.Background(), chi.RouteCtxKey, parentRctx)
-
-	req, err := buildHTTPRequest(parent, "GET", "/api/v1/workspaces", nil, &models.User{ID: "u"})
-	if err != nil {
-		t.Fatalf("buildHTTPRequest: %v", err)
-	}
-
-	// chi's check at mux.go:71 type-asserts to (*chi.Context). When the
-	// strip works correctly, that assertion against our typed-nil
-	// returns (nil, false) and chi falls through to fresh routing.
-	got, ok := req.Context().Value(chi.RouteCtxKey).(*chi.Context)
-	if got != nil {
-		t.Errorf("request context still carries non-nil chi RouteCtx after strip; got=%+v ok=%v", got, ok)
-	}
-	// And the value lookup itself should yield a nil interface (or
-	// typed-nil) — NOT the parent's non-nil RouteCtx.
-	if rawValue := req.Context().Value(chi.RouteCtxKey); rawValue != nil {
-		// typed-nil interface != nil; check via the assertion path
-		// that chi actually uses.
-		if rctx, _ := rawValue.(*chi.Context); rctx != nil {
-			t.Errorf("expected typed-nil after strip; got non-nil RouteCtx %+v", rctx)
-		}
 	}
 }

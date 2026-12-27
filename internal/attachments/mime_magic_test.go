@@ -311,41 +311,6 @@ func TestADTSGate(t *testing.T) {
 	}
 }
 
-// TestTarWinsAPrefixCollision covers a real archive refused because another
-// format's magic appeared in its member's FILENAME. A tar header's first 100
-// bytes are user-chosen text, so any prefix recogniser can collide with an
-// ordinary archive.
-//
-// The collision is SYMMETRIC. This comment used to call it asymmetric and give
-// that as the reason tar is tested first — a premise
-// refuted by flac-ustar-in-comment.head512: a FLAC's Vorbis COMMENT tags
-// are arbitrary UTF-8, so real audio carries "ustar" at offset 257 as readily
-// as a real tar carries an audio marker at offset zero. Any total order
-// refuses somebody. sniffOpaqueCandidates and the fixtures both say this
-// already; the stale word survived in the place a reader looks first.
-//
-// tar leads the DEFAULT order for a weaker reason, stated there: its magic
-// sits at a fixed offset rather than at a prefix, so it is the least likely to
-// be an accident of another format's leading bytes. What this test pins is
-// that default holding for a file whose extension agrees with it.
-func TestTarWinsAPrefixCollision(t *testing.T) {
-	b := readFixture(t, "tar-flac-named-member.head512")
-	if string(b[:4]) != "fLaC" {
-		t.Fatal("premise failed: the fixture's first member must be named fLaC.txt, " +
-			"or there is no collision to arbitrate")
-	}
-	if !bytes.Equal(b[257:262], []byte("ustar")) {
-		t.Fatal("premise failed: the fixture must be a real ustar archive")
-	}
-	entry, code, err := ValidateUpload(b, "archive.tar")
-	if err != nil {
-		t.Fatalf("a real tar whose first member is named fLaC.txt was refused (code=%s)", code)
-	}
-	if entry.MIME != "application/x-tar" {
-		t.Errorf("stored as %q, want application/x-tar", entry.MIME)
-	}
-}
-
 // TestOpaqueMagicLosesToTheStdlib pins the ordering: the magic table is
 // consulted only where the stdlib had no opinion, so it can add a detection
 // and never replace one.

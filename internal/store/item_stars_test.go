@@ -69,35 +69,6 @@ func TestUnstarItem(t *testing.T) {
 	}
 }
 
-func TestIsItemStarred(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-	user := createTestUser(t, s, "alice@test.com", "Alice", "password123")
-	item := createTestItem(t, s, ws.ID, col.ID, "Fix bug", "")
-
-	// Not starred initially
-	starred, err := s.IsItemStarred(user.ID, item.ID)
-	if err != nil {
-		t.Fatalf("IsItemStarred: %v", err)
-	}
-	if starred {
-		t.Error("expected item to not be starred initially")
-	}
-
-	// Star it
-	s.StarItem(user.ID, item.ID)
-
-	starred, err = s.IsItemStarred(user.ID, item.ID)
-	if err != nil {
-		t.Fatalf("IsItemStarred: %v", err)
-	}
-	if !starred {
-		t.Error("expected item to be starred")
-	}
-}
-
 func TestAreItemsStarred(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

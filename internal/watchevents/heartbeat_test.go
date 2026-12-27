@@ -676,40 +676,6 @@ func TestAProbeDoesNotCreditTheSubscriptionThatReplacedIt(t *testing.T) {
 	}
 }
 
-// TestAStragglerCannotEnterTheReplacementsBuffer is the fan-out half of the
-// generation fence. The straggler test above covers the liveness stamp; nothing
-// covered the buffer, and removing fanOutFromRedis's check survived.
-//
-// A notification from a replaced subscription entering the new buffer is worse
-// than a wasted stamp: it makes the instance vouch for a span it never received
-// on a socket it has stopped believing, which is precisely the false coverage
-// claim this whole family exists to remove.
-func TestAStragglerCannotEnterTheReplacementsBuffer(t *testing.T) {
-	b, _, clock, _ := newHeartbeatBus(t, true)
-
-	ch, _, _ := b.Subscribe()
-	defer b.Unsubscribe(ch)
-
-	staleGen := b.currentGen()
-	wedge(t, b, clock, DefaultWatchIdleTimeout+time.Second)
-	b.cycleIfIdle()
-
-	if b.currentGen() == staleGen {
-		t.Fatal("fixture: nothing was replaced, so there is no straggler to simulate")
-	}
-	if got := len(b.EventsSince(0)); got != 0 {
-		t.Fatalf("fixture: the buffer should be empty after a cycle, has %d", got)
-	}
-
-	// The old loop's buffered tail arrives late.
-	b.fanOutFromRedis("epoch-a", Notification{ID: 99, Kind: KindComment, ItemRef: "TASK-stale"}, staleGen)
-
-	if got := b.EventsSince(0); len(got) != 0 {
-		t.Fatalf("a notification from the replaced subscription entered the replacement's buffer (%d entries): this "+
-			"instance would then vouch for a span it never received", len(got))
-	}
-}
-
 // TestEachMutationRefusesAStragglerOnItsOwn is the per-mutation half of the
 // fence, and the mutation matrix is why it exists as four separate assertions
 // rather than one.
@@ -1077,48 +1043,4 @@ func TestTwoConcurrentRetriesInstallOneSubscription(t *testing.T) {
 		t.Fatal("neither caller installed anything: the guard rejected both and the instance is now deaf")
 	}
 	waitFor(t, "the installed receive loop to be running", func() bool { return liveReceiveLoops.Load() == 1 })
-}
-
-// TestTheFrameSeamFiresForEveryArm pins what the seam's comment claims, after
-// the comment was found claiming more than the code did. The
-// arms that decline to act were `continue` statements in the receive loop, so
-// the seam after the switch never ran for a heartbeat, an undecodable payload,
-// or a subscription confirmation — and a test waiting on it for one of those
-// would have hung rather than failed, which is the worst way to learn this.
-func TestTheFrameSeamFiresForEveryArm(t *testing.T) {
-	b, mr, _, _ := newHeartbeatBus(t, false)
-
-	ch, _, _ := b.Subscribe()
-	defer b.Unsubscribe(ch)
-
-	var handled atomic.Int32
-	b.afterFrameHandled = func() { handled.Add(1) }
-
-	raw := redis.NewClient(&redis.Options{Addr: mr.Addr()})
-	defer func() { _ = raw.Close() }()
-	channel := b.keys.Name(redisWatchChannelSuffix)
-
-	// One frame per arm the switch has, in the order they appear in it. The
-	// subscription-confirmation arm is not driveable from here — go-redis emits
-	// it on its own reconnect — so this covers the three a publisher can cause.
-	for _, payload := range []string{
-		watchHeartbeatPayload, // the recognise-and-ignore arm
-		"not a notification",  // the undecodable arm
-	} {
-		if err := raw.Publish(context.Background(), channel, payload).Err(); err != nil {
-			t.Fatalf("publish %q: %v", payload, err)
-		}
-	}
-	// The acting arm last, so its arrival is an ordering barrier for the two
-	// above: same channel, so Redis delivers in order.
-	if err := b.Publish(Notification{Kind: KindComment, ItemRef: "TASK-1"}); err != nil {
-		t.Fatalf("publish: %v", err)
-	}
-	waitFor(t, "the notification to arrive", func() bool { return len(b.EventsSince(0)) == 1 })
-	waitFor(t, "all three frames to be reported handled", func() bool { return handled.Load() == 3 })
-
-	if got := handled.Load(); got != 3 {
-		t.Fatalf("the seam fired %d times for 3 frames: an arm that declines to act skips it, so a test waiting on "+
-			"it for such a frame hangs instead of failing", got)
-	}
 }

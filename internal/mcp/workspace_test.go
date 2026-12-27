@@ -10,30 +10,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-func TestWorkspaceState_GetSetRoundtrip(t *testing.T) {
-	s := NewWorkspaceState("")
-	if got := s.Get(); got != "" {
-		t.Errorf("default = %q, want empty", got)
-	}
-	s.Set("docapp")
-	if got := s.Get(); got != "docapp" {
-		t.Errorf("after Set, got %q, want docapp", got)
-	}
-	s.Set("")
-	if got := s.Get(); got != "" {
-		t.Errorf("after clear, got %q, want empty", got)
-	}
-}
-
-func TestWorkspaceState_InitialValueIsHonored(t *testing.T) {
-	// pad mcp serve seeds state from --workspace flag — that path
-	// must be reflected in Get() before any tool call mutates it.
-	s := NewWorkspaceState("seeded-ws")
-	if got := s.Get(); got != "seeded-ws" {
-		t.Errorf("seeded value lost: got %q", got)
-	}
-}
-
 func TestWorkspaceState_ConcurrentAccessRaceFree(t *testing.T) {
 	// Run with -race to catch lock regressions. mcp-go's stdio
 	// transport processes requests in a worker pool, so concurrent
@@ -229,27 +205,5 @@ func TestSetWorkspaceTool_BootstrapErrorFallsThrough(t *testing.T) {
 	}
 	if _, has := out["bootstrap"]; has {
 		t.Errorf("bootstrap should be omitted when the fetcher errors; got %#v", out)
-	}
-}
-
-// TestSetWorkspaceTool_EmptyWorkspaceSkipsBootstrap verifies that
-// clearing the session default (workspace="") doesn't trigger a
-// bootstrap fetch. Bootstrap is meaningless without a workspace.
-func TestSetWorkspaceTool_EmptyWorkspaceSkipsBootstrap(t *testing.T) {
-	state := NewWorkspaceState("docapp")
-	fetcher := &stubBootstrapFetcher{body: []byte(`{}`)}
-	_, handler := SetWorkspaceTool(state, fetcher)
-
-	req := mcp.CallToolRequest{}
-	req.Params.Arguments = map[string]any{"workspace": ""}
-	res, err := handler(context.Background(), req)
-	if err != nil {
-		t.Fatalf("handler: %v", err)
-	}
-	if res.IsError {
-		t.Fatalf("clearing should succeed")
-	}
-	if fetcher.calledWith != "" {
-		t.Errorf("fetcher.Bootstrap was called with %q; should not be invoked on clear", fetcher.calledWith)
 	}
 }

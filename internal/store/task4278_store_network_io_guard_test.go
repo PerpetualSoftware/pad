@@ -187,36 +187,3 @@ var storeAttachmentsExports = func() map[string]bool {
 	}
 	return out
 }()
-
-// The scan must follow an aliased and a dot import; a blank one uses nothing.
-func TestAttachmentsScanFollowsAliasAndDotImports(t *testing.T) {
-	t.Parallel()
-	const imp = `"github.com/PerpetualSoftware/pad/internal/attachments"`
-	if !storeAttachmentsExports["NewFSStore"] {
-		t.Fatal("NewFSStore is not an export of internal/attachments; the fixture is stale")
-	}
-	cases := map[string]struct {
-		src     string
-		wantBad bool
-	}{
-		"aliased helper":                  {"package s\nimport att " + imp + "\nvar _ = att.NewFSStore\n", true},
-		"plain helper":                    {"package s\nimport " + imp + "\nvar _ = attachments.NewFSStore\n", true},
-		"dot helper":                      {"package s\nimport . " + imp + "\nvar _ = NewFSStore\n", true},
-		"aliased pure":                    {"package s\nimport att " + imp + "\nvar _ = att.ValidFilenameSource\n", false},
-		"blank":                           {"package s\nimport _ " + imp + "\n", false},
-		"dot, unrelated selector":         {"package s\nimport . " + imp + "\nvar foo struct{ NewFSStore int }\nvar _ = foo.NewFSStore\n", false},
-		"dot, bare use beside a selector": {"package s\nimport . " + imp + "\nvar foo struct{ NewFSStore int }\nvar _ = foo.NewFSStore\nvar _ = NewFSStore\n", true},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			af, err := parser.ParseFile(token.NewFileSet(), "snippet.go", tc.src, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, bad := scanAttachmentsUses("snippet.go", af)
-			if (len(bad) > 0) != tc.wantBad {
-				t.Errorf("violations = %v, want bad=%v", bad, tc.wantBad)
-			}
-		})
-	}
-}

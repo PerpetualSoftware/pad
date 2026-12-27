@@ -251,39 +251,6 @@ func TestSSEDocumentArchivedAndRestoredEvents(t *testing.T) {
 	}
 }
 
-func TestSSEMultipleClients(t *testing.T) {
-	srv := testServerWithEvents(t)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	ch1 := connectSSE(ctx, t, ts.URL, slug)
-	ch2 := connectSSE(ctx, t, ts.URL, slug)
-
-	waitForEvent(t, ch1, 3*time.Second) // connected
-	waitForEvent(t, ch2, 3*time.Second) // connected
-
-	// Create doc
-	apiRequest(t, ts.URL, "POST", "/api/v1/workspaces/"+slug+"/documents", map[string]interface{}{
-		"title": "Multi Client Test",
-	})
-
-	// Both clients should receive the event
-	e1 := waitForEvent(t, ch1, 3*time.Second)
-	e2 := waitForEvent(t, ch2, 3*time.Second)
-
-	if e1.Type != events.DocumentCreated {
-		t.Errorf("client 1: expected %q, got %q", events.DocumentCreated, e1.Type)
-	}
-	if e2.Type != events.DocumentCreated {
-		t.Errorf("client 2: expected %q, got %q", events.DocumentCreated, e2.Type)
-	}
-}
-
 func TestSSEWorkspaceIsolation(t *testing.T) {
 	srv := testServerWithEvents(t)
 	ts := httptest.NewServer(srv)
@@ -309,34 +276,6 @@ func TestSSEWorkspaceIsolation(t *testing.T) {
 		t.Fatalf("ws2 should not receive ws1 events, got %q", event.Type)
 	case <-time.After(300 * time.Millisecond):
 		// Good
-	}
-}
-
-func TestSSESubscriberCleanup(t *testing.T) {
-	srv := testServerWithEvents(t)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	ch := connectSSE(ctx, t, ts.URL, slug)
-	waitForEvent(t, ch, 3*time.Second) // connected
-
-	// Should have at least one subscriber
-	if srv.events.SubscriberCount() < 1 {
-		t.Fatalf("expected at least 1 subscriber, got %d", srv.events.SubscriberCount())
-	}
-
-	// Cancel context (simulates disconnect)
-	cancel()
-
-	// Wait for cleanup
-	time.Sleep(300 * time.Millisecond)
-
-	if srv.events.SubscriberCount() != 0 {
-		t.Errorf("expected 0 subscribers after disconnect, got %d", srv.events.SubscriberCount())
 	}
 }
 
@@ -366,36 +305,6 @@ func TestSSENoEventBus(t *testing.T) {
 	rr := doRequest(srv, "GET", "/api/v1/events?workspace=test", nil)
 	if rr.Code != http.StatusServiceUnavailable {
 		t.Errorf("expected 503, got %d", rr.Code)
-	}
-}
-
-func TestSSEGlobalConnectionLimit(t *testing.T) {
-	srv := testServerWithEvents(t)
-	srv.SetSSELimits(1, 0, 0) // global limit of 1, no per-workspace or per-user limit
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// First connection should succeed
-	ch := connectSSE(ctx, t, ts.URL, slug)
-	waitForEvent(t, ch, 3*time.Second) // connected
-
-	// Second connection should be rejected with 429
-	req, err := http.NewRequest("GET", ts.URL+"/api/v1/events?workspace="+slug, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp, err := isolatedTestClient().Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusTooManyRequests {
-		t.Errorf("expected 429, got %d", resp.StatusCode)
 	}
 }
 

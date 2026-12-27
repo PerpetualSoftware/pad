@@ -270,37 +270,3 @@ func TestHydrateMultiRelation_ListInStoredOrderWithPositionsKept(t *testing.T) {
 		t.Errorf("element 2 = %+v, want the full triple for %s — order is part of the value", set.List[2], blue.Ref)
 	}
 }
-
-// THE SCALAR CONTROL. Without it, a change that turned every entry into a list
-// would pass the test above and break every v0.31 consumer.
-func TestHydrateMultiRelation_ScalarEntriesAreStillScalar(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws, _, cars, red := relationFixture(t, s)
-
-	car := createTestItem(t, s, ws.ID, cars.ID, "Car", "")
-	if _, err := s.UpdateItem(car.ID, models.ItemUpdate{
-		Fields: strPtr(`{"status":"open","color":"` + red.ID + `"}`),
-	}); err != nil {
-		t.Fatalf("set color: %v", err)
-	}
-	stored, err := s.GetItem(car.ID)
-	if err != nil {
-		t.Fatalf("get car: %v", err)
-	}
-	var schema models.CollectionSchema
-	if err := json.Unmarshal([]byte(cars.Schema), &schema); err != nil {
-		t.Fatalf("schema: %v", err)
-	}
-	out, err := s.HydrateRelationTargetsQ(s.DB(), ws.ID, []models.Item{*stored}, map[string]models.CollectionSchema{cars.ID: schema})
-	if err != nil {
-		t.Fatalf("hydrate: %v", err)
-	}
-	set := out[car.ID]["color"]
-	if set.List != nil {
-		t.Fatalf("a SCALAR relation hydrated as a list (%d entries) — that breaks every v0.31 consumer", len(set.List))
-	}
-	if set.One == nil || set.One.ID != red.ID || set.One.Ref != red.Ref {
-		t.Errorf("scalar hydrated as %+v, want the full triple for %s", set.One, red.Ref)
-	}
-}

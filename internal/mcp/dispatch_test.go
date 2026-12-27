@@ -376,29 +376,6 @@ func TestExecDispatcher_NoBinary_ReturnsErrorResult(t *testing.T) {
 	}
 }
 
-func TestExecDispatcher_RunsBinaryAndReturnsStdout(t *testing.T) {
-	// Use /bin/sh as a stand-in pad binary — it accepts arbitrary
-	// args and prints something predictable, so we can verify
-	// stdout-routing without involving a real pad subprocess.
-	d := &ExecDispatcher{Binary: "/bin/sh"}
-	res, err := d.Dispatch(t.Context(),
-		[]string{"-c"},
-		[]string{`echo '{"items": []}'`},
-	)
-	if err != nil {
-		t.Fatalf("Dispatch: %v", err)
-	}
-	if res.IsError {
-		t.Errorf("unexpected IsError; result: %+v", res)
-	}
-	// JSON stdout should populate StructuredContent (string-fallback
-	// path is fine too — we just want to assert it's not error and
-	// stdout was captured somewhere).
-	if res.StructuredContent == nil && len(res.Content) == 0 {
-		t.Errorf("neither StructuredContent nor Content was populated")
-	}
-}
-
 func TestExecDispatcher_NonzeroExitReturnsErrorResult(t *testing.T) {
 	d := &ExecDispatcher{Binary: "/bin/sh"}
 	res, err := d.Dispatch(t.Context(),

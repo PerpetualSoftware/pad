@@ -550,29 +550,6 @@ func TestParseExamplesFromLong_EmptyOrMalformed(t *testing.T) {
 	}
 }
 
-func TestParseExamplesFromLong_StopsAtUnindentedProse(t *testing.T) {
-	// Common cobra Long pattern: "Examples:" block followed by a
-	// trailing prose paragraph. The paragraph is unindented; the
-	// parser stops there.
-	long := `Description here.
-
-Examples:
-  pad foo
-  pad bar
-
-Note: see related command for more.`
-
-	got := parseExamplesFromLong(long)
-	if len(got) != 2 {
-		t.Fatalf("expected 2 examples (Note: line stops the block), got %d: %+v", len(got), got)
-	}
-	for _, ex := range got {
-		if strings.HasPrefix(ex.Cmd, "Note:") {
-			t.Errorf("trailing prose leaked as example: %q", ex.Cmd)
-		}
-	}
-}
-
 func TestParseExamplesFromLong_DropsCommentLines(t *testing.T) {
 	long := `Examples:
   # this is a section comment

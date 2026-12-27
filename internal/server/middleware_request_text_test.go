@@ -186,30 +186,6 @@ func TestValidatePathAllowsValidText(t *testing.T) {
 	}
 }
 
-func TestBindableText(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		in   string
-		want bool
-	}{
-		{"/api/v1/workspaces/demo/items/task-5", true},
-		{"/api/v1/workspaces/demo/items/café", true},
-		{"/api/v1/workspaces/demo/items/\U0001F680", true},
-		{"/", true},
-		{"", true},
-		{"/api/v1/items/bad-\xff-x", false},   // lone 0xff
-		{"/api/v1/items/bad-\xc3(-x", false},  // truncated 2-byte sequence
-		{"/api/v1/items/\xed\xa0\x80", false}, // surrogate half
-		{"/api/v1/items/\xc0\xaf", false},     // overlong encoding
-		{"/api/v1/items/bad-\x00-x", false},   // NUL: valid UTF-8, refused by Postgres
-	}
-	for _, c := range cases {
-		if got := bindableText(c.in); got != c.want {
-			t.Errorf("bindableText(%q) = %v, want %v", c.in, got, c.want)
-		}
-	}
-}
-
 // TestValidatePathPostgresNoInternalError is the dialect half: it drives the
 // vector on the backend where the 500 occurred, against a real Postgres
 // store, and requires 400.

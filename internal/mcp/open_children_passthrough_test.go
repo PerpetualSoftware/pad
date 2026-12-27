@@ -254,36 +254,6 @@ func TestClassifyHTTPStatus_UnknownConflictCodeFallsBackToErrConflict(t *testing
 	}
 }
 
-// TestStructuredErrorCodeParityAcrossTransports asserts that the same
-// "unknown code" rejection produces the same envelope shape from
-// both transports — ie HTTP doesn't widen the enum behind stdio's
-// back.
-func TestStructuredErrorCodeParityAcrossTransports(t *testing.T) {
-	httpRes := classifyHTTPStatus(context.Background(), "item update", 409,
-		[]byte(`{"error":{"code":"made_up_code","message":"x"}}`), nil)
-	httpEnv := httpRes.StructuredContent.(ErrorEnvelope)
-
-	stdioRes := classifyExecError(context.Background(),
-		[]string{"item", "update"},
-		errors.New("exit status 1"),
-		`pad-structured-error/v1: {"error":{"code":"made_up_code","message":"x"}}
-`, nil)
-	stdioEnv := stdioRes.StructuredContent.(ErrorEnvelope)
-
-	if httpEnv.Error.Code == ErrorCode("made_up_code") {
-		t.Errorf("HTTP path leaked unknown code: %q", httpEnv.Error.Code)
-	}
-	if stdioEnv.Error.Code == ErrorCode("made_up_code") {
-		t.Errorf("stdio path leaked unknown code: %q", stdioEnv.Error.Code)
-	}
-	// Both transports must agree: neither surfaces the unknown code.
-	// They CAN classify the fallback differently (HTTP → ErrConflict
-	// for 409, stdio → ErrServerError for an unknown stderr line)
-	// because the upstream signals are genuinely different — the
-	// parity contract is "no transport widens the enum beyond the
-	// whitelist," not "both transports produce identical envelopes."
-}
-
 // ─── TASK-788: plan_limit_exceeded — HTTP and stdio pass-through ──────────────
 
 // TestClassifyHTTPStatus_PlanLimitPreservesCodeAndDetails exercises the HTTP

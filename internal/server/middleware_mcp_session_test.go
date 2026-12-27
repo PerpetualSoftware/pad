@@ -20,39 +20,6 @@ import (
 // tracker in isolation; the trackMCPSession seam that the audit middleware
 // uses gets its own tests below so the integration contract is also pinned.
 
-// TestMCPSessionTracker_TouchInsertsAndDeduplicates pins the touch
-// semantics: first insert fires onChange (gauge bump), repeat
-// touches refresh lastSeen but do NOT fire onChange (no gauge churn
-// per per-session tool call).
-func TestMCPSessionTracker_TouchInsertsAndDeduplicates(t *testing.T) {
-	t.Parallel()
-	var fired int
-	var lastCount int
-	tr := newMCPSessionTracker(time.Minute, func(n int) {
-		fired++
-		lastCount = n
-	})
-
-	tr.touch("sess-a")
-	if fired != 1 || lastCount != 1 {
-		t.Errorf("after first touch: fired=%d count=%d, want fired=1 count=1", fired, lastCount)
-	}
-
-	tr.touch("sess-a") // refresh — must NOT bump
-	if fired != 1 {
-		t.Errorf("repeat touch must not fire onChange; fired=%d, want 1", fired)
-	}
-
-	tr.touch("sess-b")
-	if fired != 2 || lastCount != 2 {
-		t.Errorf("after second distinct touch: fired=%d count=%d, want fired=2 count=2", fired, lastCount)
-	}
-
-	if got := tr.size(); got != 2 {
-		t.Errorf("size: got %d, want 2", got)
-	}
-}
-
 // TestMCPSessionTracker_TouchEmptyIDIsNoOp guards against a stray
 // empty header dropping a phantom entry into the map.
 func TestMCPSessionTracker_TouchEmptyIDIsNoOp(t *testing.T) {

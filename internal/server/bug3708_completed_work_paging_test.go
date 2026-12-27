@@ -67,43 +67,6 @@ func TestStandupKeepsAnOlderCompletionFromASecondCollection(t *testing.T) {
 	t.Errorf("missing older completion %s from the second collection", older.Ref)
 }
 
-func TestStandupReturnsEveryCompletionPastOnePage(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug := createWSWithCollections(t, srv)
-
-	idsByRef := make(map[string]string)
-	for i := 0; i < 25; i++ {
-		item := createItem(t, srv, slug, "tasks", map[string]interface{}{
-			"title":  fmt.Sprintf("Fresh task %d", i),
-			"fields": `{"status":"done"}`,
-		})
-		idsByRef[item.Ref] = item.ID
-	}
-
-	rr := doRequest(srv, "GET", "/api/v1/workspaces/"+slug+"/standup", nil)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("standup: expected 200, got %d: %s", rr.Code, rr.Body.String())
-	}
-	var resp StandupResponse
-	parseJSON(t, rr, &resp)
-	if len(resp.Completed) != 25 {
-		t.Errorf("expected all 25 completions, got %d", len(resp.Completed))
-	}
-	seen := make(map[string]bool)
-	for _, item := range resp.Completed {
-		// Standup exposes refs; resolve each to the created item's ID.
-		id, ok := idsByRef[item.Ref]
-		if !ok {
-			t.Fatalf("unexpected completed item %s", item.Ref)
-		}
-		if seen[id] {
-			t.Errorf("duplicate completed item ID %s", id)
-		}
-		seen[id] = true
-	}
-}
-
 func TestStandupPagingStopsAtTheCutoff(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)

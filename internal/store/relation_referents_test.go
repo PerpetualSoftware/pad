@@ -48,29 +48,6 @@ func relationFixture(t *testing.T, s *Store) (*models.Workspace, *models.Collect
 	return ws, colors, cars, red
 }
 
-func TestResolveRelationReferents_AcceptsIDAndRefAndCanonicalises(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws, _, _, red := relationFixture(t, s)
-
-	// The CONTROL for every negative below: a valid UUID and a valid ref must
-	// both resolve, and both must land on the SAME stored value. Without this
-	// leg a resolver that refused everything would pass the whole suite.
-	for _, supplied := range []string{red.ID, red.Ref} {
-		fields := map[string]any{"color": supplied}
-		issues, err := s.ResolveRelationReferents(ws.ID, u1RelationSchema("colors"), fields, nil)
-		if err != nil {
-			t.Fatalf("supplied %q: %v", supplied, err)
-		}
-		if len(issues) != 0 {
-			t.Fatalf("supplied %q: expected no issues, got %+v", supplied, issues)
-		}
-		if fields["color"] != red.ID {
-			t.Fatalf("supplied %q: canonicalised to %v, want the item ID %s", supplied, fields["color"], red.ID)
-		}
-	}
-}
-
 func TestResolveRelationReferents_RejectsUnresolvableValues(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

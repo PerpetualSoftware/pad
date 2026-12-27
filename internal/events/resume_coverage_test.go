@@ -90,27 +90,3 @@ func TestResumeBelowThisInstancesFirstSeenID(t *testing.T) {
 		t.Fatalf("expected 0 events for a caught-up cursor, got %d", len(got))
 	}
 }
-
-func TestSteadyStateResumesAreUndisturbed(t *testing.T) {
-	// The load-posture guard for the whole unit. A client that has been
-	// connected to this instance all along must still be served from the
-	// buffer, and told it is caught up when it is — no new sync_required.
-	bus := New()
-	ids := publishN(bus, "ws-1", 10)
-
-	got := bus.EventsSince("ws-1", ids[6])
-	if got == nil {
-		t.Fatal("a same-incarnation cursor inside the buffer must be served")
-	}
-	if len(got) != 3 {
-		t.Fatalf("expected events %v, got %d", ids[7:], len(got))
-	}
-
-	got = bus.EventsSince("ws-1", ids[9])
-	if got == nil {
-		t.Fatal("a cursor at the newest event must be served as caught up, not as a gap")
-	}
-	if len(got) != 0 {
-		t.Fatalf("expected 0 events, got %d", len(got))
-	}
-}

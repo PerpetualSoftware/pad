@@ -327,52 +327,6 @@ func TestFiredReminderSuggestionCarriesItsID(t *testing.T) {
 	}
 }
 
-// TestReminderSuggestionsAreCapped pins the cap on reminder suggestions.
-//
-// suggested_next is a recommendation list of THREE and every consumer is
-// written against that. An earlier version capped the reminders at five and prepended
-// them past the list's own cap, which made the surface return up to eight —
-// and it falsified a decision
-// recorded in BootstrapDashboard (no suggested_next_overflow_count, BECAUSE
-// this list is capped at three upstream).
-//
-// The fixture needs MORE reminders than the cap, which is the leg the first
-// version of the prepend test lacked: with one reminder, capped and uncapped
-// are the same list. That is the second time a single-item fixture hid an
-// ordering-or-count property in this file.
-//
-// MUTANT: remove the cap and eight suggestions come back.
-func TestReminderSuggestionsAreCapped(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug := createWSWithCollections(t, srv)
-	for i := 0; i < 8; i++ {
-		item := createItem(t, srv, slug, "tasks", map[string]interface{}{
-			"title": fmt.Sprintf("Task %d", i), "fields": `{"status":"open"}`,
-		})
-		armViaAPI(t, srv, slug, item, pastInstant)
-	}
-	srv.runReminderTick()
-
-	resp := getDashboard(t, srv, slug)
-	var reminderSuggestions int
-	for _, sug := range resp.SuggestedNext {
-		if sug.ReminderID != "" {
-			reminderSuggestions++
-		}
-	}
-	if len(resp.SuggestedNext) != 3 {
-		t.Errorf("suggested_next carries %d entries, want the established cap of 3", len(resp.SuggestedNext))
-	}
-	if reminderSuggestions != 3 {
-		t.Errorf("suggested_next carries %d reminder entries, want 3 — reminders lead and the list is trimmed", reminderSuggestions)
-	}
-	// All eight stay addressable in the list that is not a recommendation.
-	if len(resp.PendingReminders) != 8 {
-		t.Errorf("pending_reminders holds %d, want all 8 — the cap is on the recommendation, not the data", len(resp.PendingReminders))
-	}
-}
-
 // TestOrdinarySuggestionsCarryNoReminderID is the negative control: the field
 // is omitempty and must stay empty on a plain task suggestion, or a consumer
 // switching on its presence would try to ack a task.

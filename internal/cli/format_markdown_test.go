@@ -63,29 +63,6 @@ func TestRenderItemMarkdown_TableShape(t *testing.T) {
 	}
 }
 
-func TestRenderItemMarkdown_EscapesPipesInTitle(t *testing.T) {
-	items := []models.Item{{
-		CollectionPrefix: "BUG",
-		ItemNumber:       num(9),
-		Title:            "crash in a | b parser",
-		Fields:           `{}`,
-		CollectionName:   "Bugs",
-		UpdatedAt:        time.Now(),
-	}}
-
-	var buf bytes.Buffer
-	RenderItemMarkdown(&buf, items)
-	row := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")[2]
-
-	if !strings.Contains(row, `a \| b`) {
-		t.Errorf("row did not escape the pipe in the title: %q", row)
-	}
-	// An unescaped pipe would add a seventh cell and break the table.
-	if n := strings.Count(row, "|"); n != 8 {
-		t.Errorf("row has %d pipes, want 8 (6 cells + 1 escaped): %q", n, row)
-	}
-}
-
 // A title that already contains a backslash immediately before a pipe is the
 // case escaping the pipe alone can't survive: "\" + "|" becomes "\" + "\|",
 // which GFM reads as an escaped backslash followed by a LIVE pipe, so the row

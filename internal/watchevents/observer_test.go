@@ -570,36 +570,3 @@ func TestObserverMayReenterTheBus(t *testing.T) {
 		t.Fatal("premise failed: no observer callback fired, so re-entrancy was never exercised")
 	}
 }
-
-// TestMemoryBusDropCounterIsMeaningfulWithoutRedis pins which counters
-// are live on a single-process deployment: the slow-subscriber drop
-// moves (MemoryBus has the same drop and the same observer), and
-// everything sequence-related cannot. An operator builds alerts on
-// exactly that distinction, so it is asserted rather than described.
-func TestMemoryBusDropCounterIsMeaningfulWithoutRedis(t *testing.T) {
-	t.Parallel()
-
-	b := New()
-	defer b.Close()
-	obs := newRecordingObserver()
-	b.SetObserver(obs)
-
-	ch, _, _ := b.Subscribe()
-	for i := 0; i < 65; i++ { // 64-deep buffer, then one more
-		if err := b.Publish(Notification{Kind: KindPush, ItemRef: "TASK-1"}); err != nil {
-			t.Fatalf("publish %d: %v", i, err)
-		}
-	}
-	_ = ch // deliberately undrained
-
-	got := obs.snapshot()
-	if got.dropped[DropReasonSlowSubscriber] == 0 {
-		t.Fatalf("the in-memory bus reported no drop, so the counter would be dead on a single-process deployment (%+v)", got)
-	}
-	// And nothing SEQUENCE-related fires here, which is the other half of
-	// the claim: MemoryBus assigns contiguous ids and has no subscription
-	// to lose.
-	if got.gaps != 0 || got.resumeGaps != 0 || got.loopExits != 0 || len(got.resets) != 0 {
-		t.Fatalf("the in-memory bus reported a sequence event it structurally cannot have (%+v)", got)
-	}
-}

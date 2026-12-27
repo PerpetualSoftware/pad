@@ -40,8 +40,7 @@ type Metrics struct {
 
 	// Redis operability metrics (BUG-2727). Wired from
 	// cmd/pad/cmd_server.go. Which of them are live depends on the
-	// deployment shape, and the distinction is what alerts are built on
-	// (asserted in TestMemoryBusDropCounterIsMeaningfulWithoutRedis):
+	// deployment shape, and the distinction is what alerts are built on:
 	//
 	//   - pad_watchevents_notifications_dropped_total moves on a
 	//     single-process binary too — MemoryBus has the same

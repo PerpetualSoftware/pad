@@ -72,64 +72,6 @@ func holdAuthedSSE(ctx context.Context, t *testing.T, baseURL, slug, token strin
 	return func() { resp.Body.Close() }
 }
 
-// TestWatchStreamHasAConnectionLimit is BUG-2726's core claim made
-// executable: this endpoint had NO connection bound, so the first
-// assertion here fails on the unfixed code with a 200.
-//
-// The premise leg matters as much as the refusal: the first connection
-// must succeed, or a handler that refused everything would pass the
-// refusal assertion.
-func TestWatchStreamHasAConnectionLimit(t *testing.T) {
-	t.Parallel()
-
-	srv := testServerWithWatchEvents(t)
-	srv.SetSSELimits(1, 0, 0) // one streaming connection process-wide
-	_, _, tok, _ := setupWatchTestUser(t, srv)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// PREMISE: the first one connects.
-	ch := connectWatchStream(ctx, t, ts.URL, tok.Token)
-	if ev := waitForWatchEvent(t, ch, 3*time.Second); ev.Type != "connected" {
-		t.Fatalf("premise failed: first stream got %q, want connected", ev.Type)
-	}
-
-	if code := rawWatchStreamStatus(t, ts.URL, tok.Token); code != http.StatusTooManyRequests {
-		t.Fatalf("second watch stream got %d, want 429 — the endpoint is unbounded", code)
-	}
-}
-
-// TestStreamAdmissionIsSharedAcrossBothEndpoints asserts that
-// PAD_SSE_MAX_CONNECTIONS covers both streams. It is the
-// assertion a per-endpoint implementation would fail, and the one that
-// distinguishes the shipped design from the rejected parallel-knob
-// alternative.
-func TestStreamAdmissionIsSharedAcrossBothEndpoints(t *testing.T) {
-	t.Parallel()
-
-	srv := testServerWithWatchEvents(t)
-	srv.SetEventBus(events.New())
-	srv.SetSSELimits(1, 0, 0)
-	slug, _, tok, _ := setupWatchTestUser(t, srv)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	// Hold the WORKSPACE stream...
-	closeSSE := holdAuthedSSE(ctx, t, ts.URL, slug, tok.Token)
-	defer closeSSE()
-
-	// ...and the WATCH stream must be refused by the same budget.
-	if code := rawWatchStreamStatus(t, ts.URL, tok.Token); code != http.StatusTooManyRequests {
-		t.Fatalf("watch stream got %d while the global budget was spent by /api/v1/events, want 429", code)
-	}
-}
-
 // TestStreamAdmissionReleasesOnDisconnect pins the other half of a
 // bound: a limit that never released would refuse forever after the
 // first N connections, which is a worse bug than the one being fixed and

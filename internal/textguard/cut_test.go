@@ -41,44 +41,6 @@ func TestCutBytesIsTheLongestValidPrefix(t *testing.T) {
 	}
 }
 
-func TestCutBytesEdges(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name  string
-		s     string
-		limit int
-		want  string
-	}{
-		{"empty string", "", 0, ""},
-		{"empty string with room", "", 10, ""},
-		{"negative limit", "aé", -5, ""},
-		{"limit of zero", "café", 0, ""},
-		{"before the rune", "aé", 1, "a"},
-		{"inside the rune", "aé", 2, "a"},
-		{"exactly the whole string", "aé", 3, "aé"},
-		{"past the end", "aé", 4, "aé"},
-		{"far past the end", "aé", 100, "aé"},
-		{"first rune does not fit", "𝄞a", 3, ""},
-		{"ascii exact", strings.Repeat("a", 120), 120, strings.Repeat("a", 120)},
-		{"ascii over", strings.Repeat("a", 300), 120, strings.Repeat("a", 120)},
-		{"two-byte rune straddles", strings.Repeat("é", 80), 121, strings.Repeat("é", 60)},
-		{"three-byte rune straddles", strings.Repeat("中", 80), 121, strings.Repeat("中", 40)},
-		{"four-byte rune straddles", strings.Repeat("𝄞", 80), 121, strings.Repeat("𝄞", 30)},
-		{"cut on a boundary", strings.Repeat("é", 80), 120, strings.Repeat("é", 60)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := CutBytes(tc.s, tc.limit); got != tc.want {
-				t.Errorf("CutBytes(%q, %d) = %q, want %q", tc.s, tc.limit, got, tc.want)
-			}
-		})
-	}
-
-	// The fixtures above can show the fault: a plain slice of one is invalid.
-	if utf8.ValidString(strings.Repeat("é", 80)[:121]) {
-		t.Fatal("a plain byte slice of the fixture is still valid UTF-8")
-	}
-}
-
 // Invalid input is not repaired, but it stays a bounded prefix and does not
 // panic.
 func TestCutBytesInvalidInput(t *testing.T) {

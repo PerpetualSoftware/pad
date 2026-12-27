@@ -89,8 +89,8 @@ buildGo127Module {
   checkPhase = ''
     runHook preCheck
     # Match buildGoModule's default checkPhase: don't trim source paths
-    # for tests, since some (e.g. invocation_framing_test.go) locate the
-    # repo root via runtime.Caller.
+    # for tests, since some locate the repo root via
+    # runtime.Caller.
     export GOFLAGS=''${GOFLAGS//-trimpath/}
     # ValidateWebhookURL does a real net.LookupIP as an SSRF guard;
     # these four subtests exercise that path against example.com, which

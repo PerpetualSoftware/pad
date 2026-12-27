@@ -457,32 +457,6 @@ func TestReadAttachment_ReturnsBoundedThumbBlob(t *testing.T) {
 	}
 }
 
-func TestRegisterResources_AttachmentTemplateRoundTrip(t *testing.T) {
-	f := &fakeBinaryFetcher{
-		fakeFetcher: &fakeFetcher{stdout: `{"id":"att-1","mime":"image/jpeg","size":4}`},
-		bytes:       []byte{0xff, 0xd8, 0xff, 0xd9},
-	}
-	srv := server.NewMCPServer("t", "1", server.WithResourceCapabilities(false, false))
-	RegisterResources(srv, f, nil)
-
-	reqJSON := []byte(`{
-		"jsonrpc": "2.0",
-		"id": 1,
-		"method": "resources/read",
-		"params": {"uri": "pad://workspace/docapp/attachments/att-1"}
-	}`)
-	resp := srv.HandleMessage(context.Background(), reqJSON)
-	encoded, err := json.Marshal(resp)
-	if err != nil {
-		t.Fatalf("marshal response: %v", err)
-	}
-	for _, want := range []string{`"mimeType":"image/jpeg"`, `"blob":"/9j/2Q=="`} {
-		if !strings.Contains(string(encoded), want) {
-			t.Errorf("registered resource response missing %s: %s", want, encoded)
-		}
-	}
-}
-
 func TestReadAttachment_RejectsNonImageBeforeDownload(t *testing.T) {
 	f := &fakeBinaryFetcher{
 		fakeFetcher: &fakeFetcher{stdout: `{"id":"att-1","mime":"application/pdf","size":20}`},

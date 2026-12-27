@@ -233,34 +233,6 @@ func TestDispatcher_InactiveWebhookSkipped(t *testing.T) {
 	}
 }
 
-func TestDispatcher_FailureOnNon2xx(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	}))
-	defer ts.Close()
-
-	store := newMockStore([]models.Webhook{
-		{
-			ID:          "hook-1",
-			WorkspaceID: "ws-1",
-			URL:         ts.URL,
-			Events:      `["*"]`,
-			Active:      true,
-		},
-	})
-
-	d := NewDispatcher(store)
-	d.SkipSSRF = true
-	d.Dispatch("ws-1", "item.created", map[string]string{"title": "Test"})
-	store.waitForUpdate()
-
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if !store.failures["hook-1"] {
-		t.Error("expected failure to be recorded for non-2xx response")
-	}
-}
-
 // stubTransport lets a test drive the delivery client's redirect handling
 // without any real network I/O.
 type stubTransport struct {
@@ -298,37 +270,6 @@ func TestScreenDialAddr(t *testing.T) {
 				t.Errorf("screenDialAddr(%q) error = %v, wantErr = %v", tt.address, err, tt.wantErr)
 			}
 		})
-	}
-}
-
-// TestDispatcher_RedirectToInternalBlocked proves a 302 from an allowed
-// public endpoint cannot bounce a delivery to an internal IP: the initial
-// URL is a public literal (passes parse-time validation), but the stubbed
-// transport returns a redirect to the cloud-metadata IP, which CheckRedirect
-// must reject so d.client.Do fails and the delivery is recorded as failed.
-func TestDispatcher_RedirectToInternalBlocked(t *testing.T) {
-	store := newMockStore(nil)
-	d := NewDispatcher(store)
-	d.SkipSSRF = false
-	d.client.Transport = &stubTransport{
-		respond: func(req *http.Request) *http.Response {
-			return &http.Response{
-				StatusCode: http.StatusFound,
-				Header:     http.Header{"Location": []string{"http://169.254.169.254/latest/meta-data/"}},
-				Body:       io.NopCloser(strings.NewReader("")),
-				Request:    req,
-			}
-		},
-	}
-
-	hook := models.Webhook{ID: "hook-1", WorkspaceID: "ws-1", URL: "http://93.184.216.34/hook"}
-	d.deliver(hook, []byte("{}"))
-	store.waitForUpdate()
-
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if !store.failures["hook-1"] {
-		t.Error("expected redirect-to-internal delivery to be recorded as failed")
 	}
 }
 

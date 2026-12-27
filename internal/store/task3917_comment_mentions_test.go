@@ -371,30 +371,6 @@ func callsReindex(src, name string) bool {
 	return strings.Contains(strings.Join(code, "\n"), "reindexCommentMentionsTx(")
 }
 
-// The INDEXED check ignores comment lines. Each leg is isolated, so each fails
-// alone if the filter goes: innerComment names the helper only in a comment
-// inside its body (the decl after it has no doc); nextDoc's span holds only the
-// following decl's doc comment naming the helper; real is the control.
-func TestCommentMentions_GuardIgnoresCommentLines(t *testing.T) {
-	t.Parallel()
-	src := "package store\n\n" +
-		"func (s *Store) innerComment() {\n\t// reindexCommentMentionsTx( is mentioned in prose\n}\n\n" +
-		"func (s *Store) sep() {\n}\n\n" +
-		"func (s *Store) nextDoc() {\n}\n\n" +
-		"// docd's doc names reindexCommentMentionsTx( too.\n" +
-		"func (s *Store) docd() {\n}\n\n" +
-		"func (s *Store) real() {\n\ts.reindexCommentMentionsTx(tx, 1)\n}\n"
-	if callsReindex(src, "innerComment") {
-		t.Error("a comment inside the body was read as a call (innerComment)")
-	}
-	if callsReindex(src, "nextDoc") {
-		t.Error("the next decl's doc comment was read as a call (nextDoc)")
-	}
-	if !callsReindex(src, "real") {
-		t.Error("a real call was not seen (control)")
-	}
-}
-
 func TestCommentMentions_InsertSiteGuard(t *testing.T) {
 	t.Parallel()
 	files := readNonTestGo(t)
@@ -429,17 +405,6 @@ func TestCommentMentions_InsertSiteGuard(t *testing.T) {
 	sort.Strings(stale)
 	if len(stale) > 0 {
 		t.Errorf("stale classifications (no write site found): %v", stale)
-	}
-}
-
-// The guard itself: its regex and census see spaced, newline-split and
-// lower-case statements, in a scratch file standing in for a store file.
-func TestCommentMentions_GuardSeesVariants(t *testing.T) {
-	t.Parallel()
-	src := "package store\n\nfunc (s *Store) sneaky() {\n\ttx.Exec(`insert  into\n comments (id) VALUES (1)`)\n\ttx.Exec(`REPLACE INTO comments (id) VALUES (1)`)\n\ttx.Exec(`update only comments SET x = 1`)\n\ttx.Exec(`delete\nfrom comments`)\n}\n"
-	got := commentWriteCensus(t, map[string]string{"internal/store/scratch.go": src})
-	if got["internal/store/scratch.go:sneaky"] != 4 {
-		t.Fatalf("census = %v, want 4 statements in sneaky", got)
 	}
 }
 

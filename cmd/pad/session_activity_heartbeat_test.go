@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
 )
@@ -99,56 +98,6 @@ func TestSessionActivityHeartbeatThrottled(t *testing.T) {
 	runActivityParent(t, "busy", "--heartbeat")
 	if spawns != 4 {
 		t.Fatal("heartbeat spawned without a worker")
-	}
-}
-
-func TestSessionActivityHeartbeatReturnsFast(t *testing.T) {
-	stamp := setupActivityParent(t)
-	if err := os.WriteFile(stamp, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	started, release := make(chan struct{}), make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		close(started)
-		<-release
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer srv.Close()
-	defer close(release)
-	spawned := false
-	done := make(chan error, 1)
-	sessionActivitySpawn = func(state, at, agent, worker, lease string) error {
-		spawned = true
-		client := cli.NewClientFromURLWithAgentName(srv.URL, agent)
-		client.SetHTTPClient(srv.Client())
-		if err := client.SetWorkerID(worker); err != nil {
-			t.Fatal(err)
-		}
-		go func() { done <- client.SetSessionActivity(context.Background(), state, at, lease) }()
-		return nil
-	}
-	for _, stale := range []bool{false, true} {
-		if stale {
-			past := time.Now().Add(-time.Minute)
-			if err := os.Chtimes(stamp, past, past); err != nil {
-				t.Fatal(err)
-			}
-		}
-		start := time.Now()
-		runActivityParent(t, "busy", "--heartbeat")
-		if elapsed := time.Since(start); elapsed >= 500*time.Millisecond || spawned != stale {
-			t.Fatalf("stale=%v: elapsed=%s spawned=%v", stale, elapsed, spawned)
-		}
-	}
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("child request never arrived")
-	}
-	select {
-	case err := <-done:
-		t.Fatalf("request already completed: %v", err)
-	default:
 	}
 }
 

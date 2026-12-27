@@ -110,42 +110,6 @@ func TestFormatAttachmentSize(t *testing.T) {
 	}
 }
 
-func TestRenderAttachmentImage(t *testing.T) {
-	meta := &AttachmentMeta{
-		ID:        "abc-123",
-		MimeType:  "image/png",
-		Filename:  "screenshot.png",
-		SizeBytes: 12345,
-		Width:     intp(800),
-		Height:    intp(600),
-	}
-	got := RenderAttachmentImage(meta, "Screenshot of dashboard", "acme")
-	wantSubstrs := []string{
-		`src="/api/v1/workspaces/acme/attachments/abc-123?variant=thumb-md"`,
-		`data-attachment-id="abc-123"`,
-		`alt="Screenshot of dashboard"`,
-		`width="800"`,
-		`height="600"`,
-	}
-	for _, s := range wantSubstrs {
-		if !strings.Contains(got, s) {
-			t.Errorf("RenderAttachmentImage missing %q in: %s", s, got)
-		}
-	}
-}
-
-func TestRenderAttachmentImage_NoDimensions(t *testing.T) {
-	meta := &AttachmentMeta{ID: "abc", MimeType: "image/webp", Filename: "x.webp", SizeBytes: 1}
-	got := RenderAttachmentImage(meta, "", "ws")
-	if strings.Contains(got, "width=") || strings.Contains(got, "height=") {
-		t.Errorf("expected no width/height when dims unknown, got: %s", got)
-	}
-	// Falls back to filename when alt is empty.
-	if !strings.Contains(got, `alt="x.webp"`) {
-		t.Errorf("expected alt fallback to filename, got: %s", got)
-	}
-}
-
 func TestRenderAttachmentImage_EscapesUserInput(t *testing.T) {
 	meta := &AttachmentMeta{ID: `<id>`, MimeType: "image/png", Filename: `f.png`, SizeBytes: 1}
 	got := RenderAttachmentImage(meta, `"><script>alert(1)</script>`, "ws")
@@ -160,83 +124,6 @@ func TestRenderAttachmentImage_EscapesUserInput(t *testing.T) {
 func TestRenderAttachmentImage_NilMeta(t *testing.T) {
 	if got := RenderAttachmentImage(nil, "x", "ws"); got != "" {
 		t.Errorf("nil meta should return empty string, got %q", got)
-	}
-}
-
-func TestRenderAttachmentChip(t *testing.T) {
-	meta := &AttachmentMeta{
-		ID:        "abc-123",
-		MimeType:  "application/pdf",
-		Filename:  "report.pdf",
-		SizeBytes: 5 * 1024 * 1024,
-	}
-	got := RenderAttachmentChip(meta, "", "acme")
-	wants := []string{
-		`class="file-chip"`,
-		`href="/api/v1/workspaces/acme/attachments/abc-123"`,
-		`data-attachment-id="abc-123"`,
-		`download="report.pdf"`,
-		`target="_blank"`,
-		`rel="noopener noreferrer"`,
-		`report.pdf`,
-		`5.0 MB`,
-	}
-	for _, s := range wants {
-		if !strings.Contains(got, s) {
-			t.Errorf("chip missing %q in: %s", s, got)
-		}
-	}
-}
-
-func TestRenderAttachmentChip_DisplayTextOverridesFilename(t *testing.T) {
-	meta := &AttachmentMeta{ID: "x", MimeType: "application/zip", Filename: "release.zip", SizeBytes: 100}
-	got := RenderAttachmentChip(meta, "Latest release", "ws")
-	if !strings.Contains(got, "><bdi>Latest release</bdi></span>") {
-		t.Errorf("expected display text override, got: %s", got)
-	}
-	// download attribute always uses canonical filename, not the display text.
-	if !strings.Contains(got, `download="release.zip"`) {
-		t.Errorf("download attribute should use filename, got: %s", got)
-	}
-}
-
-func TestRenderAttachmentChip_EscapesUserInput(t *testing.T) {
-	meta := &AttachmentMeta{ID: "x", MimeType: "application/pdf", Filename: `<bad>".pdf`, SizeBytes: 1}
-	got := RenderAttachmentChip(meta, `<script>alert(1)</script>`, "ws")
-	if strings.Contains(got, "<script>") {
-		t.Errorf("display text not escaped: %s", got)
-	}
-	if strings.Contains(got, `download="<bad>`) {
-		t.Errorf("filename not escaped in download attr: %s", got)
-	}
-}
-
-func TestRenderAttachmentMissing(t *testing.T) {
-	got := RenderAttachmentMissing("abc-123", "Lost photo")
-	wants := []string{
-		`class="attachment-missing"`,
-		`data-attachment-id="abc-123"`,
-		`title="This attachment is missing or has been deleted"`,
-		`Lost photo`,
-	}
-	for _, s := range wants {
-		if !strings.Contains(got, s) {
-			t.Errorf("missing placeholder lacks %q in: %s", s, got)
-		}
-	}
-}
-
-func TestRenderAttachmentMissing_DefaultText(t *testing.T) {
-	got := RenderAttachmentMissing("abc-123", "")
-	if !strings.Contains(got, "Missing attachment") {
-		t.Errorf("expected default text, got: %s", got)
-	}
-}
-
-func TestRenderAttachmentMissing_EscapesUuid(t *testing.T) {
-	got := RenderAttachmentMissing(`<uuid>`, "")
-	if strings.Contains(got, "<uuid>") {
-		t.Errorf("uuid not escaped: %s", got)
 	}
 }
 

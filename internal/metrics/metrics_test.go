@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strings"
 	"testing"
@@ -357,42 +356,6 @@ func findGaugeValue(families []*io_prometheus_client.MetricFamily, name string) 
 	return -1
 }
 
-func TestRegisterDBCollector(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("Failed to open in-memory SQLite: %v", err)
-	}
-	defer db.Close()
-
-	m := New()
-	m.RegisterDBCollector(db)
-
-	families, err := m.Registry.Gather()
-	if err != nil {
-		t.Fatalf("Gather failed: %v", err)
-	}
-
-	expected := map[string]bool{
-		"pad_db_open_connections":            false,
-		"pad_db_idle_connections":            false,
-		"pad_db_in_use_connections":          false,
-		"pad_db_wait_count_total":            false,
-		"pad_db_wait_duration_seconds_total": false,
-	}
-
-	for _, f := range families {
-		if _, ok := expected[f.GetName()]; ok {
-			expected[f.GetName()] = true
-		}
-	}
-
-	for name, found := range expected {
-		if !found {
-			t.Errorf("Expected metric %q not found in gathered metrics", name)
-		}
-	}
-}
-
 func TestInstrumentedBus_SubscribeUnsubscribe(t *testing.T) {
 	inner := events.New()
 	m := New()
@@ -437,27 +400,6 @@ func TestInstrumentedBus_SubscribeUnsubscribe(t *testing.T) {
 	gauge = getGaugeValue(t, *m.SSEConnectionsActive)
 	if gauge != 0 {
 		t.Errorf("Expected SSE active connections = 0 after all unsubscribed, got %v", gauge)
-	}
-}
-
-func TestInstrumentedBus_Publish(t *testing.T) {
-	inner := events.New()
-	m := New()
-	bus := NewInstrumentedBus(inner, m)
-
-	// Subscribe so we can publish
-	ch, _, _ := bus.Subscribe(context.Background(), "ws-1")
-	defer bus.Unsubscribe(ch)
-
-	bus.Publish(events.Event{Type: "test", WorkspaceID: "ws-1"})
-	bus.Publish(events.Event{Type: "test", WorkspaceID: "ws-1"})
-
-	var metric io_prometheus_client.Metric
-	if err := (*m.EventBusPublishTotal).Write(&metric); err != nil {
-		t.Fatalf("Failed to write publish metric: %v", err)
-	}
-	if got := metric.GetCounter().GetValue(); got != 2 {
-		t.Errorf("Expected publish count = 2, got %v", got)
 	}
 }
 

@@ -2144,8 +2144,7 @@ func (b *RedisBus) receiveMessages(ctx context.Context, pubsub *redis.PubSub, wo
 	//
 	// NO TIMEOUT, deliberately. A ReceiveTimeout that expires leaves the
 	// connection alone, but a read bounded by a ctx DEADLINE is treated as a
-	// bad connection and re-subscribes (both pinned in
-	// redis_probe_timeout_test.go). ctx here has no deadline. The read ends
+	// bad connection and re-subscribes. ctx here has no deadline. The read ends
 	// when a reply arrives or when stopRedisSubscription closes the PubSub,
 	// the same way the channel loop does. confirmTimeout is the
 	// establisher's bound, not this read's.

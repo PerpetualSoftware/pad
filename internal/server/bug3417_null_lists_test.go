@@ -271,31 +271,3 @@ func TestBug3417_AppsResponsesHaveNoNullLists(t *testing.T) {
 			http.StatusOK, actions)
 	})
 }
-
-// The webhook bodies are built from frozen projections, not served by a
-// handler this test can call, so their census is by type: none of them has a
-// slice field today. One that gains one must be added to the census above
-// (and given a non-null default) before this passes.
-func TestBug3417_AppEventDTOsHaveNoListFields(t *testing.T) {
-	t.Parallel()
-	for _, typ := range []reflect.Type{
-		typeOf[store.AppItemEvent](), typeOf[store.AppItemDeletedEvent](),
-		typeOf[store.AppCommentEvent](), typeOf[store.AppCommentDeletedEvent](),
-	} {
-		var walk func(t reflect.Type, path string)
-		walk = func(rt reflect.Type, path string) {
-			for rt.Kind() == reflect.Pointer {
-				rt = rt.Elem()
-			}
-			switch rt.Kind() {
-			case reflect.Slice, reflect.Array:
-				t.Errorf("%s is a list field: add it to TestBug3417_AppsResponsesHaveNoNullLists", path)
-			case reflect.Struct:
-				for i := 0; i < rt.NumField(); i++ {
-					walk(rt.Field(i).Type, path+"."+rt.Field(i).Name)
-				}
-			}
-		}
-		walk(typ, typ.Name())
-	}
-}

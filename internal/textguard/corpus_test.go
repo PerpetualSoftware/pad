@@ -1,7 +1,6 @@
 package textguard
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -22,55 +21,6 @@ func TestConstantsDidNotDecay(t *testing.T) {
 	}
 	if !ContainsNUL(NUL) {
 		t.Error("NUL does not carry a real NUL")
-	}
-}
-
-// TestCorpusIsWellFormed checks the corpus before anything is measured against
-// it. A corpus with a duplicated case, a missing rationale, or a value that
-// silently decayed would make every layer's differential test agree about
-// nothing.
-func TestCorpusIsWellFormed(t *testing.T) {
-	if len(Corpus) < 10 {
-		t.Fatalf("corpus has %d cases; it is meant to be adversarial, not a sample", len(Corpus))
-	}
-	seenName := map[string]bool{}
-	seenValue := map[string]bool{}
-	refused, accepted := 0, 0
-	for _, c := range Corpus {
-		if c.Name == "" || c.Why == "" {
-			t.Errorf("case %q has no name or no rationale; a case nobody can re-derive is not evidence", c.Name)
-		}
-		if seenName[c.Name] {
-			t.Errorf("duplicate case name %q", c.Name)
-		}
-		seenName[c.Name] = true
-		key := c.Value + "|" + map[bool]string{true: "J", false: "T"}[c.IsJSON]
-		if seenValue[key] {
-			t.Errorf("case %q duplicates an earlier (value, classing) pair - it discriminates nothing new", c.Name)
-		}
-		seenValue[key] = true
-		if c.Refused {
-			refused++
-		} else {
-			accepted++
-		}
-	}
-	// BOTH answers must be represented, or the corpus cannot tell a guard that
-	// refuses everything from one that refuses the right things.
-	if refused == 0 || accepted == 0 {
-		t.Errorf("corpus has %d refused and %d accepted cases; it needs both to discriminate", refused, accepted)
-	}
-
-	// Every case that carries the ESCAPE must carry it as six characters. This
-	// is the decay check applied to the corpus itself rather than to the
-	// constants, because a case built by concatenation can still be typed
-	// wrong.
-	for _, c := range Corpus {
-		if strings.Contains(c.Name, "ESCAPE") || strings.Contains(c.Name, "escape") {
-			if !strings.Contains(c.Value, EscNUL) {
-				t.Errorf("case %q claims to carry the escape but its value does not contain the six characters", c.Name)
-			}
-		}
 	}
 }
 

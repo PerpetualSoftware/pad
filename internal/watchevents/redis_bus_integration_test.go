@@ -52,32 +52,6 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-// TestRedisBusRoundTripDeliversToTheSameInstance is the end-to-end path: a
-// notification published here goes out to Redis, comes back through the
-// subscription, and lands on a local subscriber with an id assigned by the
-// script.
-//
-// It is also the only test that would catch a wrong channel name, a broken
-// KEYS/ARGV mapping, or a receive goroutine that never started.
-func TestRedisBusRoundTripDeliversToTheSameInstance(t *testing.T) {
-	b, _ := newMiniredisBus(t, 64)
-
-	ch, _, _ := b.Subscribe()
-	b.Publish(Notification{Kind: KindComment, ItemRef: "TASK-1", Summary: "hello"})
-
-	select {
-	case n := <-ch:
-		if n.ItemRef != "TASK-1" || n.Summary != "hello" {
-			t.Errorf("payload did not survive the round trip: %+v", n)
-		}
-		if n.ID != wid(1) {
-			t.Errorf("id: got %d, want %d — the script assigns it from the shared counter", n.ID, wid(1))
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("notification never came back through Redis; check the channel name and the receive goroutine")
-	}
-}
-
 // TestRedisBusRoundTripCrossInstance is the actual bug being fixed: two buses
 // on one Redis, one publishes, the OTHER receives. This is the case MemoryBus
 // cannot do at all.

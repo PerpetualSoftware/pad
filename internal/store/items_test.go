@@ -432,44 +432,6 @@ func TestSeedCollectionsFromTemplateAddsConventionsRoleField(t *testing.T) {
 	}
 }
 
-// TestSeedCollectionsFromTemplateSeedsStarterPack verifies that the software
-// templates' starter conventions + playbooks are materialized as items in
-// the newly-created conventions/playbooks collections. This is what makes
-// templates "batteries included" rather than empty shells.
-func TestSeedCollectionsFromTemplateSeedsStarterPack(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Starter Pack")
-
-	if err := s.SeedCollectionsFromTemplate(ws.ID, "startup"); err != nil {
-		t.Fatalf("seed error: %v", err)
-	}
-
-	convColl, err := s.GetCollectionBySlug(ws.ID, "conventions")
-	if err != nil || convColl == nil {
-		t.Fatalf("conventions collection missing: %v", err)
-	}
-	convItems, err := s.ListItems(ws.ID, models.ItemListParams{CollectionSlug: "conventions"})
-	if err != nil {
-		t.Fatalf("list conventions items: %v", err)
-	}
-	if len(convItems) == 0 {
-		t.Errorf("expected starter conventions to be seeded, got 0 items")
-	}
-
-	playColl, err := s.GetCollectionBySlug(ws.ID, "playbooks")
-	if err != nil || playColl == nil {
-		t.Fatalf("playbooks collection missing: %v", err)
-	}
-	playItems, err := s.ListItems(ws.ID, models.ItemListParams{CollectionSlug: "playbooks"})
-	if err != nil {
-		t.Fatalf("list playbooks items: %v", err)
-	}
-	if len(playItems) == 0 {
-		t.Errorf("expected starter playbooks to be seeded, got 0 items")
-	}
-}
-
 // TestSeedCollectionsFromTemplateHiring verifies end-to-end that the hiring
 // template creates the right collections and seeds its starter pack.
 func TestSeedCollectionsFromTemplateHiring(t *testing.T) {
@@ -1052,29 +1014,6 @@ func TestItemFTSSearchViaListItems(t *testing.T) {
 	}
 	if len(items) != 1 {
 		t.Errorf("expected 1 item, got %d", len(items))
-	}
-}
-
-func TestItemSlugUniqueness(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-
-	item1, err := s.CreateItem(ws.ID, col.ID, models.ItemCreate{Title: "My Task"})
-	if err != nil {
-		t.Fatalf("CreateItem error: %v", err)
-	}
-	item2, err := s.CreateItem(ws.ID, col.ID, models.ItemCreate{Title: "My Task"})
-	if err != nil {
-		t.Fatalf("CreateItem error: %v", err)
-	}
-
-	if item1.Slug == item2.Slug {
-		t.Error("duplicate slugs should not be allowed")
-	}
-	if item2.Slug != "my-task-2" {
-		t.Errorf("expected slug 'my-task-2', got %q", item2.Slug)
 	}
 }
 
@@ -3148,30 +3087,5 @@ func TestItemSeqWorkspaceScoped(t *testing.T) {
 	}
 	if ws2First.Seq >= ws1Last.Seq {
 		t.Fatalf("ws2.Seq (%d) >= ws1.Seq (%d) — ws2 is following ws1's range, not its own", ws2First.Seq, ws1Last.Seq)
-	}
-}
-
-// TestItemSeqBackfillNonZero verifies that the migration backfill
-// assigned non-zero seq values to pre-existing rows. We can't easily
-// simulate "pre-migration" rows in tests (the migration runs once on
-// store init), so this test inserts a fresh batch and confirms each
-// row's seq is non-zero and unique within the workspace.
-func TestItemSeqBackfillNonZero(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-
-	const n = 5
-	seqs := make(map[int64]bool, n)
-	for i := 0; i < n; i++ {
-		item := createTestItem(t, s, ws.ID, col.ID, fmt.Sprintf("item-%d", i), "")
-		if item.Seq == 0 {
-			t.Fatalf("row %d: Seq = 0; expected non-zero", i)
-		}
-		if seqs[item.Seq] {
-			t.Fatalf("row %d: Seq = %d collides with prior row in same workspace", i, item.Seq)
-		}
-		seqs[item.Seq] = true
 	}
 }

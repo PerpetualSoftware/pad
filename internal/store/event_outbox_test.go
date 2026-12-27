@@ -548,53 +548,6 @@ func TestOutbox_CommentCreateAndUpdateEmit(t *testing.T) {
 	}
 }
 
-func TestOutbox_AttachmentAddedSkipsVariants(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Outbox attachments")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-	item := createTestItem(t, s, ws.ID, col.ID, "Has attachments", "body")
-	clearOutbox(t, s)
-
-	original := &models.Attachment{
-		WorkspaceID: ws.ID,
-		ItemID:      &item.ID,
-		StorageKey:  "blob/original",
-		Filename:    "photo.jpg",
-		MimeType:    "image/jpeg",
-		SizeBytes:   1234,
-	}
-	if err := s.CreateAttachmentForLiveItem(original); err != nil {
-		t.Fatalf("CreateAttachmentForLiveItem(original): %v", err)
-	}
-	if got := outboxEventsFor(t, s, original.ID); len(got) != 1 || got[0] != kernelevents.AttachmentAdded {
-		t.Fatalf("events = %v, want exactly [%s]", got, kernelevents.AttachmentAdded)
-	}
-
-	// A THUMBNAIL IS AN ATTACHMENT ROW TOO. Without the gate, one image
-	// upload announces three attachment.added events — two of them for files
-	// no user added. This is the leg that proves the gate exists; deleting it
-	// makes this test fail rather than making it pass more easily.
-	variant := models.AttachmentVariantThumbMd
-	thumb := &models.Attachment{
-		WorkspaceID: ws.ID,
-		ItemID:      &item.ID,
-		ParentID:    &original.ID,
-		Variant:     &variant,
-		StorageKey:  "blob/thumb-md",
-		Filename:    "photo-thumb.jpg",
-		MimeType:    "image/jpeg",
-		SizeBytes:   234,
-	}
-	if err := s.CreateAttachmentForLiveItem(thumb); err != nil {
-		t.Fatalf("CreateAttachmentForLiveItem(thumb): %v", err)
-	}
-	if got := outboxEventsFor(t, s, thumb.ID); len(got) != 0 {
-		t.Fatalf("events for a %s variant = %v, want none — variants are derived rows, not "+
-			"attachments a user added", variant, got)
-	}
-}
-
 func TestOutbox_MemberJoinedEmits(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

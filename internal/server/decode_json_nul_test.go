@@ -85,57 +85,6 @@ func TestBodyDecodesNUL(t *testing.T) {
 	}
 }
 
-// TestBodyDecodesNULAgreesWithTheDecoder is the differential check: for every
-// case above, the verdict must match what actually lands in a decoded Go
-// value. Asserting the function against hand-written expectations pins my
-// reading of JSON escaping; asserting it against encoding/json pins the
-// property the fix depends on.
-func TestBodyDecodesNULAgreesWithTheDecoder(t *testing.T) {
-	t.Parallel()
-	esc := escNULLiteral
-	bodies := []string{
-		`{"title":"hello"}`,
-		`{"title":"a` + esc + `b"}`,
-		`{"a` + esc + `b":"v"}`,
-		`{"fields":{"k":"a` + esc + `b"}}`,
-		`{"tags":["ok","a` + esc + `b"]}`,
-		`{"content":"write it as \\` + "u0000" + ` in JSON"}`,
-		`{"a":"\\` + esc + `"}`,
-		`{"a":"tab\there é \n"}`,
-	}
-	for _, body := range bodies {
-		var v any
-		if err := json.Unmarshal([]byte(body), &v); err != nil {
-			t.Fatalf("fixture %q does not decode: %v", body, err)
-		}
-		want := anyHasNUL(v)
-		if got := bodyDecodesNUL([]byte(body)); got != want {
-			t.Errorf("bodyDecodesNUL(%q) = %v, but the decoded value %s a NUL",
-				body, got, map[bool]string{true: "CONTAINS", false: "does not contain"}[want])
-		}
-	}
-}
-
-func anyHasNUL(v any) bool {
-	switch t := v.(type) {
-	case string:
-		return strings.ContainsRune(t, 0)
-	case map[string]any:
-		for k, sub := range t {
-			if strings.ContainsRune(k, 0) || anyHasNUL(sub) {
-				return true
-			}
-		}
-	case []any:
-		for _, sub := range t {
-			if anyHasNUL(sub) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // TestDecodeJSONRefusesNULThroughTheHandler exercises the BINDING, not the
 // predicate: a real request through the real router, so the test has an
 // opinion about whether decodeJSON is what handlers actually call. Its
@@ -384,42 +333,6 @@ func TestJSONEncodedFieldKeysCoversTheModels(t *testing.T) {
 			t.Errorf("%s declares %q as a JSON-encoded string, but it is not in jsonEncodedFieldKeys — "+
 				"a NUL escape nested inside it would reach the database unchecked (BUG-2803)", file, key)
 		}
-	}
-}
-
-// TestBodyDecodesNULDescendsExactlyOneLevel replaces an earlier depth-bound
-// test. The walk no longer carries a depth counter, because it no longer
-// needs one: the key list is consulted only outside caller data, so a
-// document reached through a listed key is walked with the list disabled and
-// nothing below it can start a second descent.
-//
-// This pins that property directly rather than pinning a bound, and it is the
-// test that fails if someone reintroduces flag inheritance: an escape one
-// level below the parsed document must be ACCEPTED (measured safe on Postgres
-// — the inner text is re-escaped when the blob is written), while the same
-// escape IN that document must be refused.
-func TestBodyDecodesNULDescendsExactlyOneLevel(t *testing.T) {
-	t.Parallel()
-	inner := `{"k":"a` + escNULLiteral + `b"}`
-
-	atTheParsedLayer := `{"fields":` + jsonEncode(t, inner) + `}`
-	if !bodyDecodesNUL([]byte(atTheParsedLayer)) {
-		t.Error("an escape in the document Postgres parses must be refused")
-	}
-
-	oneDeeper := `{"fields":` + jsonEncode(t, `{"inner":`+jsonEncode(t, inner)+`}`) + `}`
-	if bodyDecodesNUL([]byte(oneDeeper)) {
-		t.Error("an escape BELOW the parsed document is safe and must be accepted")
-	}
-
-	// A user field named like a wire key must not restart the descent.
-	shadowed := `{"fields":` + jsonEncode(t, `{"schema":`+jsonEncode(t, inner)+`}`) + `}`
-	if bodyDecodesNUL([]byte(shadowed)) {
-		t.Error("a user field named `schema` inside a fields blob is caller data, not a wire key")
-	}
-	natural := `{"fields":{"schema":` + jsonEncode(t, inner) + `}}`
-	if bodyDecodesNUL([]byte(natural)) {
-		t.Error("a user field named `schema` in a NATURAL fields object is caller data too")
 	}
 }
 

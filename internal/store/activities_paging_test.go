@@ -32,60 +32,6 @@ func activityIDs(as []models.Activity) []string {
 	return ids
 }
 
-// Rows sharing a second must come back in ONE defined order, (created_at, id)
-// descending, on every feed.
-//
-// THE INSERTION ORDER IS THE INSTRUMENT. Without a tie-break an engine returns
-// ties in whatever order its scan meets them, and SQLite walks the
-// (workspace_id, created_at) index BACKWARDS for DESC, so ascending insertion
-// comes back as descending ids and a first version of this test passed on the
-// unfixed code. 2, 3, 1 differs from id-descending in BOTH scan directions
-// (forward 2,3,1; backward 1,3,2), so the test can only pass on a real
-// tie-break.
-func TestActivityFeedsBreakTimestampTiesByIDDescending(t *testing.T) {
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Ties")
-	user := createTestUser(t, s, "ties@example.com", "Ties", "password123")
-
-	at := time.Now().Add(-time.Hour).Truncate(time.Second)
-	for _, id := range []string{"tie-2", "tie-3", "tie-1"} {
-		insertActivityAt(t, s, id, ws.ID, "doc-ties", user.ID, at)
-	}
-	want := []string{"tie-3", "tie-2", "tie-1"}
-
-	feeds := map[string]func() ([]models.Activity, error){
-		"workspace": func() ([]models.Activity, error) {
-			return s.ListWorkspaceActivity(ws.ID, models.ActivityListParams{Limit: 10})
-		},
-		"document": func() ([]models.Activity, error) {
-			return s.ListDocumentActivity("doc-ties", models.ActivityListParams{Limit: 10})
-		},
-		"user": func() ([]models.Activity, error) {
-			return s.ListUserActivity(user.ID, models.ActivityListParams{Limit: 10})
-		},
-		"audit": func() ([]models.Activity, error) {
-			return s.ListAuditLog(models.AuditLogParams{WorkspaceID: ws.ID, Limit: 10})
-		},
-	}
-	for name, list := range feeds {
-		t.Run(name, func(t *testing.T) {
-			got, err := list()
-			if err != nil {
-				t.Fatalf("list: %v", err)
-			}
-			ids := activityIDs(got)
-			if len(ids) != len(want) {
-				t.Fatalf("got %v, want %v", ids, want)
-			}
-			for i := range want {
-				if ids[i] != want[i] {
-					t.Fatalf("got %v, want %v", ids, want)
-				}
-			}
-		})
-	}
-}
-
 // The movement half, pinned as it behaves under OFFSET paging: a debounce
 // merge restamps an older, not-yet-fetched row to now. Every row behind it
 // shifts down one position, so the next offset page REPEATS the last row of

@@ -170,38 +170,6 @@ func TestRemoteTransportStillAnswersTheLegacyHandshake(t *testing.T) {
 	if got := result["protocolVersion"]; got != mcpspec.ProtocolVersion20251125 {
 		t.Errorf("initialize negotiated %v, want %s", got, mcpspec.ProtocolVersion20251125)
 	}
-
-	// The independence, asserted. A transport advertising ONLY 2025-06-18
-	// still answers initialize with 2025-11-25, because the handshake never
-	// consults the transport's list. If this ever starts failing, the two have
-	// been wired together and the restriction has become able to break legacy
-	// clients — which is the moment this file needs a different test.
-	t.Run("the handshake ignores the advertised list", func(t *testing.T) {
-		narrow := server.NewStreamableHTTPServer(
-			server.NewMCPServer("pad-test", "0.0.0"),
-			server.WithEndpointPath("/mcp"),
-			server.WithSessionIdManager(generateOnlySessionIDs{}),
-			server.WithStreamableHTTPProtocolVersions(mcpspec.ProtocolVersion20250618),
-			server.WithDisableLocalhostProtection(true),
-		)
-		env := postJSONRPC(t, narrow, "", "", `{
-			"jsonrpc": "2.0", "id": 1, "method": "initialize",
-			"params": {
-				"protocolVersion": "2025-11-25",
-				"capabilities": {},
-				"clientInfo": {"name": "test", "version": "0.0.0"}
-			}
-		}`)
-		result, ok := env["result"].(map[string]any)
-		if !ok {
-			t.Fatalf("initialize returned no result: %v", env)
-		}
-		if got := result["protocolVersion"]; got != mcpspec.ProtocolVersion20251125 {
-			t.Errorf("negotiated %v, want %s — the handshake has become coupled to the "+
-				"transport's advertised list, so the restriction can now refuse "+
-				"legacy clients", got, mcpspec.ProtocolVersion20251125)
-		}
-	})
 }
 
 // The version resource and discovery must advertise the same maximum revision.

@@ -4,8 +4,7 @@ import type { ChatConversationSummary, LiveSession } from '#lib/types/index.ts';
 
 // How an agent's name is resolved, in precedence order. Source of truth:
 // internal/cli/agent_identity.go ResolveAgentName (registry row, .pad.toml
-// agent_name, $PAD_AGENT, then runtime detection). The Go test
-// TestAgentNameCopyMatchesResolverOrder pins this phrase in the docs too.
+// agent_name, $PAD_AGENT, then runtime detection).
 export const NAME_ORDER = 'registered name, then agent_name in .pad.toml, then PAD_AGENT';
 
 // Under a harness other than Claude Code the session must be armed first (an
