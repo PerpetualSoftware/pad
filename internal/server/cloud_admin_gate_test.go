@@ -792,7 +792,24 @@ func TestPaymentFailed_HappyPath_SendsAndAudits(t *testing.T) {
 		t.Fatalf("SetUserStripeCustomerID: %v", err)
 	}
 
-	mock := mockMailerooEndpoint(t, http.StatusOK, true)
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var mail struct{ HTML, Plain string }
+		if err := json.NewDecoder(r.Body).Decode(&mail); err != nil {
+			t.Errorf("decode email: %v", err)
+		}
+		const billingURL = "https://app.test.getpad.dev/login?redirect=%2Fsettings%2Fbilling"
+		for format, body := range map[string]string{"html": mail.HTML, "plain": mail.Plain} {
+			if !strings.Contains(body, billingURL) {
+				t.Errorf("%s body missing %s", format, billingURL)
+			}
+			if strings.Contains(body, "/billing/portal") {
+				t.Errorf("%s body links directly to /billing/portal", format)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"success":true,"message":"sent"}`)
+	}))
+	t.Cleanup(mock.Close)
 	configureEmailForTest(srv, mock.URL, "https://app.test.getpad.dev")
 
 	req := cloudAdminReq(t, "POST", "/api/v1/admin/payment-failed", map[string]string{
