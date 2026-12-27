@@ -11,7 +11,8 @@ import (
 
 // TestUnsubscribe_SignedOut follows the link an invitation email carries
 // through the router, with no credentials, on an instance that has a user
-// (with none, RequireAuth lets everything through). The signed token decides.
+// (with none, RequireAuth lets everything through). The signed token decides,
+// and opening the link changes nothing: only the button's POST opts out.
 func TestUnsubscribe_SignedOut(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
@@ -22,16 +23,18 @@ func TestUnsubscribe_SignedOut(t *testing.T) {
 		return email.UnsubscribeURL("", addr, secret)
 	}
 	for _, tc := range []struct {
-		name, addr, url string
-		status          int
-		optedOut        bool
+		name, method, addr, url string
+		status                  int
+		optedOut                bool
 	}{
-		{"valid link", "invitee@example.com", link("invitee@example.com", srv.unsubscribeSecret()), http.StatusOK, true},
-		{"wrong signature", "other@example.com", link("other@example.com", "not-the-secret"), http.StatusBadRequest, false},
-		{"no parameters", "nobody@example.com", "/api/v1/unsubscribe", http.StatusBadRequest, false},
+		{"open the link", http.MethodGet, "invitee@example.com", link("invitee@example.com", srv.unsubscribeSecret()), http.StatusOK, false},
+		{"press the button", http.MethodPost, "invitee@example.com", link("invitee@example.com", srv.unsubscribeSecret()), http.StatusOK, true},
+		{"open a wrong signature", http.MethodGet, "other@example.com", link("other@example.com", "not-the-secret"), http.StatusBadRequest, false},
+		{"post a wrong signature", http.MethodPost, "other@example.com", link("other@example.com", "not-the-secret"), http.StatusBadRequest, false},
+		{"no parameters", http.MethodGet, "nobody@example.com", "/api/v1/unsubscribe", http.StatusBadRequest, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rr := doRequest(srv, http.MethodGet, tc.url, nil)
+			rr := doRequest(srv, tc.method, tc.url, nil)
 			if rr.Code != tc.status {
 				t.Fatalf("status = %d, want %d: %s", rr.Code, tc.status, rr.Body.String())
 			}

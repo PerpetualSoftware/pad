@@ -2023,7 +2023,9 @@ func (s *Server) setupRouter() {
 			// Agent signup (TASK-4930): public, and 404 unless switched on.
 			r.Get("/agent-signup", s.handleAgentSignupInfo)
 			r.Post("/agent-signup", s.handleAgentSignup)
-			r.Get("/unsubscribe", s.handleUnsubscribe) // Public: email opt-out (HMAC-signed)
+			// Public: email opt-out (HMAC-signed). GET shows a button, POST opts out.
+			r.Get("/unsubscribe", s.handleUnsubscribe)
+			r.Post("/unsubscribe", s.handleUnsubscribe)
 
 			// Server capabilities — public so the editor can fetch it
 			// pre-login and gate per-format rotate / crop UI on the
