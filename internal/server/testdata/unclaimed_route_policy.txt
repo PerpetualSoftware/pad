@@ -104,6 +104,7 @@ refuse DELETE /api/v1/me/workspace-tabs/{slug}
 refuse PATCH /api/v1/me/workspace-tabs/{slug}
 refuse POST /api/v1/oauth/claim
 allow POST /api/v1/sessions/activity
+refuse POST /api/v1/unsubscribe
 refuse POST /api/v1/workspaces/
 refuse POST /api/v1/workspaces/import
 refuse PUT /api/v1/workspaces/reorder
