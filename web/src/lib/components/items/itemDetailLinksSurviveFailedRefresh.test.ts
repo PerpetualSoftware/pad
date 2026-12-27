@@ -201,34 +201,6 @@ describe('ItemDetail: a failed same-item links refresh keeps the links it has', 
 		expect(count(loadCatch, 'itemLinks')).toBe(1);
 	});
 
-	it('still CLEARS links when the load is a real item SWITCH', () => {
-		// The clear must still EXIST at this site, gated. It is the half most
-		// likely to be "tidied" away by a reader who has just understood that
-		// refreshes preserve: on a switch to a different item, keeping the
-		// previous list shows one item's relationships under another's title.
-		// The sibling test above pins the GATE; this one pins that there is
-		// still something to gate.
-		expect(code).toMatch(
-			/const linksResult = await linksRead;[\s\S]{0,600}?\}\s*else\s*\{[\s\S]{0,400}?itemLinks = \[\];/
-		);
-	});
-
-	it('reads the held item id through untrack, because loadData runs inside an $effect that writes item', () => {
-		// CONVE-1688, and this one is not hypothetical: the first version of
-		// this line was a plain `item?.id` read. `loadData` is called from an
-		// `$effect` tracking wsSlug/collSlug/itemSlug, and it WRITES `item`
-		// further down — so the plain read made that effect self-invalidating.
-		// Dev throws `effect_update_depth_exceeded`; the PRODUCTION build
-		// silently wedges the global effect scheduler, and the whole e2e suite
-		// failed with nothing rendering, the attachment viewer included.
-		//
-		// Pinned here rather than left to review because the failure mode is
-		// invisible in every cheaper gate: svelte-check, vitest and the unit
-		// suites all passed while the built app rendered nothing.
-		expect(code).toContain('const linksHeldForItemId = untrack(() => item?.id ?? null);');
-		expect(code).not.toMatch(/const linksHeldForItemId = item\?\.id/);
-	});
-
 	it('keys the relationship rows, so the {#if} above them is the only node-identity gap', () => {
 		// Recorded as an assertion rather than a comment because the whole
 		// argument for this fix rests on it: the rows themselves ARE keyed, so

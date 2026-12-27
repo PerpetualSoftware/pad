@@ -17,11 +17,6 @@ import type { Item } from '#lib/types/index.ts';
 
 export type ReorderDirection = 'top' | 'bottom' | 'up' | 'down';
 
-export interface ReorderUpdate {
-	item: Item;
-	sort_order: number;
-}
-
 /**
  * Return `ordered` with `itemId` moved one step or to an end per `dir`.
  * Returns the SAME array reference when the move is a no-op (item already
@@ -57,34 +52,6 @@ export function reorderedList(
 	const [moved] = next.splice(from, 1);
 	next.splice(to, 0, moved);
 	return next;
-}
-
-/**
- * Compute the `sort_order` updates to move `itemId` within `ordered`
- * (the group's items in their current displayed order) one step or to an
- * end, per `dir`. Returns only the rows whose `sort_order` changes, each
- * carrying the item and its new dense index. Empty when the move is a
- * no-op (item already at the target edge, or not found).
- */
-export function reorderGroup(
-	ordered: Item[],
-	itemId: string,
-	dir: ReorderDirection
-): ReorderUpdate[] {
-	const next = reorderedList(ordered, itemId, dir);
-	if (next === ordered) return [];
-
-	// Dense reindex the whole group, then keep only rows that moved. The
-	// dense reindex is what makes this collision-safe: even if every item
-	// currently shares sort_order=0 (a freshly-created collection), the
-	// result assigns distinct 0..n-1 values in the new visual order.
-	const updates: ReorderUpdate[] = [];
-	next.forEach((item, index) => {
-		if (item.sort_order !== index) {
-			updates.push({ item, sort_order: index });
-		}
-	});
-	return updates;
 }
 
 /**

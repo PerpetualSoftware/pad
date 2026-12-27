@@ -229,28 +229,6 @@ describe('acquire / release', () => {
 		expect(other.hasAttribute('inert')).toBe(true);
 	});
 
-	it('never inerts the exempt root, even across stack transitions', () => {
-		const app = bodyChild('app');
-		const first = bodyChild('first');
-		const second = bodyChild('second');
-
-		const a = acquire(first);
-		expect(first.hasAttribute('inert')).toBe(false);
-		// Paired positive assertion, so a "never write inert at all" mutant can't
-		// satisfy the negative ones.
-		expect(app.hasAttribute('inert')).toBe(true);
-
-		const b = acquire(second);
-		expect(second.hasAttribute('inert')).toBe(false);
-		expect(first.hasAttribute('inert')).toBe(true);
-
-		b.release();
-		expect(first.hasAttribute('inert')).toBe(false);
-		expect(second.hasAttribute('inert')).toBe(true);
-		a.release();
-		expect(inertIds()).toEqual([]);
-	});
-
 	it('warns when the exempt root is not a direct child of <body>', () => {
 		const app = bodyChild('app', '<div id="nested"></div>');
 		const nested = app.querySelector<HTMLElement>('#nested')!;

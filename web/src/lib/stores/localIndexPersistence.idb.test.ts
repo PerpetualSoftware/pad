@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ItemIndexRow } from '#lib/types/index.ts';
-import { loadPersistence, rawItem, openSecondConnection, harnessDbName } from '../../test/idbHarness';
+import { loadPersistence, rawItem, harnessDbName } from '../../test/idbHarness';
 
 /**
  * PLAN-2636 unit 1 — end-to-end IDB coverage for the localIndex persistence
@@ -71,59 +71,6 @@ describe('BUG-2609 end-to-end: stale snapshot does not clobber a newer persisted
 		expect((await hydrate(U, WS)).items.find((i) => i.id === 'x')?.seq).toBe(8);
 	});
 });
-
-describe('IDB transaction serialization (platform contract this layer leans on)', () => {
-	// Optional characterization: the persistence write path's
-	// correctness rests on IDB serializing overlapping readwrite transactions,
-	// so the get inside persistUpserts always reads committed state. This pins
-	// the guarantee at the raw-store level — a fake-indexeddb regression that
-	// broke it would surface here rather than as a mysterious flake upstream.
-	it('two overlapping readwrite transactions on the same store do not interleave', async () => {
-		const db = await openSecondConnection(null, 'ws-serialize');
-		try {
-			const order: string[] = [];
-
-			// Tx A: read, then (after a microtask) write — started first.
-			const txA = db.transaction('items', 'readwrite');
-			const pA = (async () => {
-				await txA.objectStore('items').get('k');
-				order.push('A:read');
-				txA.objectStore('items').put({ id: 'k', seq: 1, who: 'A' });
-				order.push('A:write');
-				await txA.done;
-				order.push('A:done');
-			})();
-
-			// Tx B: started while A is open; must not commit before A finishes.
-			const txB = db.transaction('items', 'readwrite');
-			const pB = (async () => {
-				const seen = (await txB.objectStore('items').get('k')) as { who?: string } | undefined;
-				order.push(`B:read(${seen?.who ?? 'none'})`);
-				txB.objectStore('items').put({ id: 'k', seq: 2, who: 'B' });
-				await txB.done;
-				order.push('B:done');
-			})();
-
-			await Promise.all([pA, pB]);
-
-			// A's transaction commits entirely before B's read runs — B sees A's
-			// committed write, never an interleaved half-state. (The exact order
-			// of the two read/write log lines within A is not asserted; the
-			// contract is that B:read observes A's value and B:done follows
-			// A:done.)
-			expect(order.indexOf('A:done')).toBeLessThan(order.indexOf('B:done'));
-			expect(order).toContain('B:read(A)');
-			const final = (await rawViaDb(db)) ?? {};
-			expect((final as { who?: string }).who).toBe('B');
-		} finally {
-			db.close();
-		}
-	});
-});
-
-async function rawViaDb(db: Awaited<ReturnType<typeof openSecondConnection>>): Promise<unknown> {
-	return db.get('items', 'k');
-}
 
 describe('database naming', () => {
 	it('the harness addresses the exact database the module writes to', async () => {

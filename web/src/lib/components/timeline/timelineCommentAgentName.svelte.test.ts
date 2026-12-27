@@ -13,7 +13,6 @@ import type { Comment } from '#lib/types/index.ts';
  * CARD renders, and the load-bearing legs are the negative ones — a chip
  * hardcoded back to "Agent" still satisfies a name-is-somewhere assertion if
  * the name also appears in `author`, which is why the two are asserted apart.
- * Same shape as timelineActivityAgentName.svelte.test.ts, deliberately.
  */
 function comment(overrides: Partial<Comment> = {}): Comment {
 	return {

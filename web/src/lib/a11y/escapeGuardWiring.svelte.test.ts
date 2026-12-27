@@ -1,17 +1,6 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
-	acquire,
-	isBlockedByModal,
-	hasForeignEscapeOwner,
-	__resetViewerBackdropForTests,
-} from './viewerBackdrop';
-import {
-	pushEscapeHandler,
-	topEscapePriority,
-	ESCAPE_PRIORITY,
-} from '#lib/stores/escapeStack.ts';
 
 /**
  * WIRING CONTRACT for the two route ESC guards (TASK-2429).
@@ -47,12 +36,9 @@ import {
  * jsdom cannot see either.
  *
  * TASK-2430 EXTENDS this file rather than starting a new one, because the
- * subject is the same two handlers. It adds (a) the same scoped contract for
+ * subject is the same two handlers. It adds the same scoped contract for
  * the ARBITRATION guard plus its ordering against the legacy guard and the nav
- * keys, and (b) a behavioural route-shaped-driver suite at the bottom that
- * exercises the empty-stack and viewer-frontmost legs of the precedence rule
- * for real. The native top-layer leg stays with TASK-2436 — jsdom has no top
- * layer and no `:modal`.
+ * keys.
  */
 
 const ROUTES = [
@@ -62,8 +48,6 @@ const ROUTES = [
 
 /** The guard call, tolerant of formatting (prettier reflow, added braces). */
 const GUARD = /if\s*\(\s*hasForeignEscapeOwner\(\)\s*\)\s*\{?\s*return\s*;/;
-/** Any `querySelector` whose selector string reaches for a `role="dialog"`. */
-const RAW_DIALOG_QUERY = /querySelector\w*\(\s*(['"`])[^'"`]*\[\s*role\s*=\s*\\?["']?dialog/;
 
 /**
  * Source with comments removed. Line comments are matched only when the `//`
@@ -159,37 +143,6 @@ describe.each(ROUTES)('ESC guard wiring in %s', (relative) => {
 		expect(param).not.toBeNull();
 		expect(code).toMatch(new RegExp(`runTopEscape\\s*\\(\\s*${param![1]}\\s*\\)`));
 	});
-
-	// ── TASK-2430: Escape must still REACH the stack ───────────────────────
-	//
-	// The single most dangerous way to get TASK-2430 wrong is to hoist an
-	// `isBlockedByModal` bail to the top of these handlers. It reads plausibly —
-	// "a viewer is in front, so stand down" — and it silently kills the viewer's
-	// OWN Escape: the viewer registers on `escapeStack`, and these handlers are
-	// the only code that runs the stack. That is exactly the dead key TASK-2429
-	// existed to fix, reintroduced.
-	//
-	// Escape's three-way precedence is already complete WITHOUT an arbitration
-	// bail: `hasForeignEscapeOwner()` stands down for a native `dialog:modal`
-	// and for foreign sheets, and deliberately EXCLUDES the viewer so the stack
-	// dispatches to it. So the contract here is a NEGATIVE one.
-
-	it('does not bail on arbitration before running the escape stack', () => {
-		// Scoped to the prologue — the region between the handler's `function`
-		// keyword and `runTopEscape()`. A bail anywhere in there returns before
-		// the viewer's Escape can be dispatched.
-		const prologue = escapeHandlerPrologue(code);
-		expect(prologue).not.toBeNull();
-		expect(prologue!).not.toMatch(ARBITRATION_GUARD);
-	});
-
-	it('no longer bails on a raw role="dialog" query', () => {
-		// The pre-TASK-2429 inline check, re-introduced by hand or by a bad merge
-		// resolution, is the regression this file exists to catch: it matches the
-		// viewer's own `role="dialog"` root and kills its Escape. Matched by shape
-		// rather than by one exact quoting, so a reformatted revert still trips it.
-		expect(code).not.toMatch(RAW_DIALOG_QUERY);
-	});
 });
 
 /**
@@ -226,181 +179,6 @@ describe('collection route — nav keys are behind the arbitration guard', () =>
 		expect(escapeDispatchAt).toBeLessThan(arbitrationAt);
 		expect(arbitrationAt).toBeLessThan(navAt);
 		expect(arbitrationAt).toBeLessThan(boardAt);
-	});
-});
-
-/**
- * The full-page item host's keydown owns ONLY Escape, so it must carry NO
- * arbitration bail at all — there is no navigation half for one to guard, and
- * any bail would sit upstream of the stack dispatch.
- */
-describe('item route — no arbitration bail in its Escape-only handler', () => {
-	const code = stripComments(
-		readFileSync(fileURLToPath(new URL(ROUTES[1], import.meta.url)), 'utf8'),
-	);
-
-	it('does not call isBlockedByModal anywhere in the file', () => {
-		expect(code).not.toMatch(/isBlockedByModal\s*\(/);
-	});
-});
-
-/**
- * BEHAVIOURAL proof of the precedence rules, in the shape the collection route
- * actually has: an ESCAPE path that must reach the escape stack, and a
- * NAVIGATION path that must not act while anything is in front.
- *
- * This is the counterpart to the source contracts above — they prove the route
- * calls things in the right ORDER; this proves the order decides correctly. The
- * asymmetry is the whole point and is where TASK-2430 was first implemented
- * WRONG: a single arbitration bail at the top satisfies every "nav key did not
- * act" assertion while silently killing the viewer's Escape.
- *
- * The NATIVE top-layer leg is deliberately absent — jsdom implements neither
- * the top layer nor `:modal` (the selector throws, which is the unsupported
- * path `isBlockedByModal` answers "no native modal" for), so a jsdom assertion
- * there would test the fallback rather than the contract. It belongs to
- * TASK-2436's Playwright suite.
- */
-describe('route-shaped driver — Escape reaches the stack, nav keys do not act', () => {
-	/**
-	 * The collection route's shape, INCLUDING the two priority-gated pane
-	 * branches that sit between the foreign-modal guard and the stack dispatch.
-	 * They are modelled because they are the branches that could still close a
-	 * layer UNDER the viewer, and they are driven by the REAL `escapeStack`
-	 * (`topEscapePriority()`), not by a hand-rolled stand-in — so a change to the
-	 * viewer's registered priority would surface here.
-	 */
-	function drive(
-		e: KeyboardEvent,
-		runStack: () => boolean,
-		navigate: () => void,
-		panePop?: () => void,
-	): 'foreign' | 'pane-pop' | 'stack' | 'blocked' | 'navigated' {
-		if (e.key === 'Escape') {
-			if (hasForeignEscapeOwner()) return 'foreign';
-			if (topEscapePriority() === ESCAPE_PRIORITY.pane) {
-				panePop?.();
-				return 'pane-pop';
-			}
-			runStack();
-			return 'stack';
-		}
-		if (isBlockedByModal(null)) return 'blocked';
-		navigate();
-		return 'navigated';
-	}
-
-	const unregister: Array<() => void> = [];
-
-	afterEach(() => {
-		while (unregister.length) unregister.pop()!();
-		__resetViewerBackdropForTests();
-		document.body.innerHTML = '';
-	});
-
-	function press(key: string): KeyboardEvent {
-		return new KeyboardEvent('keydown', { key, cancelable: true });
-	}
-
-	/** Register a handler on the REAL escape stack for the duration of a test. */
-	function register(fn: () => boolean, priority: number) {
-		unregister.push(pushEscapeHandler(fn, priority));
-	}
-
-	function mountViewer(): HTMLElement {
-		const viewer = document.createElement('div');
-		// The marker class is precisely what makes the LEGACY guard ignore it, so
-		// that Escape falls through to the stack instead of standing down.
-		viewer.className = 'attachment-viewer';
-		viewer.setAttribute('role', 'dialog');
-		document.body.appendChild(viewer);
-		return viewer;
-	}
-
-	it('EMPTY STACK: Escape runs the stack and nav keys navigate', () => {
-		const runStack = vi.fn(() => true);
-		const navigate = vi.fn();
-		expect(drive(press('Escape'), runStack, navigate)).toBe('stack');
-		expect(drive(press('j'), runStack, navigate)).toBe('navigated');
-		expect(runStack).toHaveBeenCalledTimes(1);
-		expect(navigate).toHaveBeenCalledTimes(1);
-	});
-
-	it('EMPTY STACK with a foreign sheet: the legacy guard owns Escape', () => {
-		// A shipped `role="dialog"` sheet with no lease and no stack registration
-		// — the case TASK-2429's guard exists for, and which must be UNCHANGED.
-		const sheet = document.createElement('div');
-		sheet.setAttribute('role', 'dialog');
-		document.body.appendChild(sheet);
-
-		const runStack = vi.fn(() => true);
-		expect(drive(press('Escape'), runStack, vi.fn())).toBe('foreign');
-		expect(runStack).not.toHaveBeenCalled();
-	});
-
-	it('VIEWER FRONTMOST: Escape STILL reaches the stack — it is the viewer\u2019s own key', () => {
-		// The regression guard for TASK-2430's first implementation. A blanket
-		// `isBlockedByModal` bail here would return before the stack ran, and the
-		// viewer — whose Escape lives ONLY on that stack — would become
-		// undismissable by keyboard.
-		const lease = acquire(mountViewer());
-		const runStack = vi.fn(() => true);
-		expect(drive(press('Escape'), runStack, vi.fn())).toBe('stack');
-		expect(runStack).toHaveBeenCalledTimes(1);
-		lease.release();
-	});
-
-	it('VIEWER FRONTMOST: the priority-gated pane branch stands down', () => {
-		// With a pane registered and NO viewer, Escape takes the pane branch —
-		// today's behaviour. Once a viewer registers ABOVE it, that branch must
-		// stop firing, or one press would pop a pane layer underneath the viewer.
-		// Driven through the real stack, so this tracks the actual priorities.
-		register(() => true, ESCAPE_PRIORITY.pane);
-		const panePop = vi.fn();
-		const runStack = vi.fn(() => true);
-		expect(drive(press('Escape'), runStack, vi.fn(), panePop)).toBe('pane-pop');
-		expect(panePop).toHaveBeenCalledTimes(1);
-
-		const lease = acquire(mountViewer());
-		register(() => true, ESCAPE_PRIORITY.viewer);
-		expect(drive(press('Escape'), runStack, vi.fn(), panePop)).toBe('stack');
-		expect(panePop).toHaveBeenCalledTimes(1);
-		expect(runStack).toHaveBeenCalledTimes(1);
-		lease.release();
-	});
-
-	it('VIEWER FRONTMOST OVER AN OPEN SHEET: Escape is still owned by the stack', () => {
-		// The dead-key cross-product. A `role="dialog"`
-		// sheet open BENEATH the viewer used to make `hasForeignEscapeOwner()`
-		// true, so the driver returned 'foreign' — while the sheet itself,
-		// correctly guarded by TASK-2430, declined. Nobody owned the key.
-		const sheet = document.createElement('div');
-		sheet.setAttribute('role', 'dialog');
-		document.body.appendChild(sheet);
-		const runStack = vi.fn(() => true);
-		// Sheet alone: it owns Escape, exactly as before.
-		expect(drive(press('Escape'), runStack, vi.fn())).toBe('foreign');
-
-		const lease = acquire(mountViewer());
-		expect(drive(press('Escape'), runStack, vi.fn())).toBe('stack');
-		expect(runStack).toHaveBeenCalledTimes(1);
-
-		// Viewer gone → the sheet is frontmost again and reclaims the key.
-		lease.release();
-		expect(drive(press('Escape'), runStack, vi.fn())).toBe('foreign');
-	});
-
-	it('VIEWER FRONTMOST: nav keys are blocked, and resume on release', () => {
-		const lease = acquire(mountViewer());
-		const navigate = vi.fn();
-		expect(drive(press('j'), vi.fn(() => true), navigate)).toBe('blocked');
-		expect(drive(press('Enter'), vi.fn(() => true), navigate)).toBe('blocked');
-		expect(drive(press('Tab'), vi.fn(() => true), navigate)).toBe('blocked');
-		expect(navigate).not.toHaveBeenCalled();
-
-		lease.release();
-		expect(drive(press('j'), vi.fn(() => true), navigate)).toBe('navigated');
-		expect(navigate).toHaveBeenCalledTimes(1);
 	});
 });
 

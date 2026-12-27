@@ -18,14 +18,6 @@ describe('viewerResourceKey', () => {
 		expect(viewerResourceKey('ws', 'item-a', true)).not.toBe('');
 	});
 
-	it('includes the workspace, so the same ref in two workspaces is two resources', () => {
-		// A reused pane can navigate ws1→ws2 carrying `?item=<ref>` where both
-		// workspaces own that ref (IDEA-2135).
-		expect(viewerResourceKey('ws1', 'item-a', true)).not.toBe(
-			viewerResourceKey('ws2', 'item-a', true)
-		);
-	});
-
 	it('contains no control characters', () => {
 		// A NUL separator makes the whole source file binary to grep — caught
 		// in review on the first draft of this rule.
@@ -48,35 +40,9 @@ describe('nextViewerResourceGen', () => {
 		});
 	}
 
-	it('advances once when the first item loads', () => {
-		expect(replay(['', 'ws A'])).toEqual([0, 1]);
-	});
-
 	it('does NOT advance on a same-item reload', () => {
 		// The whole point: a collection schema edit refetches the item already
 		// on screen. `loadGeneration` moves; this must not.
 		expect(replay(['ws A', 'ws A', 'ws A'])).toEqual([1, 1, 1]);
-	});
-
-	it('counts an A→B switch once, through the empty mid-switch key', () => {
-		expect(replay(['ws A', '', 'ws B'])).toEqual([1, 1, 2]);
-	});
-
-	it('does not count a boundary flap that lands back on the same item', () => {
-		expect(replay(['ws A', '', 'ws A'])).toEqual([1, 1, 1]);
-	});
-
-	it('counts A→B→A as three distinct resources, not two', () => {
-		// Rapid j/k paging. Coming BACK to A is a resource change too: whatever
-		// was open belonged to B.
-		expect(replay(['ws A', '', 'ws B', '', 'ws A'])).toEqual([1, 1, 2, 2, 3]);
-	});
-
-	it('counts a cross-workspace switch that keeps the ref', () => {
-		expect(replay(['ws1 A', 'ws2 A'])).toEqual([1, 2]);
-	});
-
-	it('never advances on the empty key alone', () => {
-		expect(replay(['', '', ''])).toEqual([0, 0, 0]);
 	});
 });

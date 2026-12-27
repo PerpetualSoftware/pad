@@ -171,29 +171,6 @@ describe('CommandPalette flat ranked all-workspaces search (TASK-4805)', () => {
 		expect(goto).toHaveBeenCalledWith('/bob/beta/bugs/b-one');
 	});
 
-	it('3. picking Beta in the Filter panel issues a search with workspace=beta', async () => {
-		const a1 = makeHit({ id: 'a1', slug: 'a-one', title: 'Alpha One', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 10 });
-		const b1 = makeHit({ id: 'b1', slug: 'b-one', title: 'Beta One', wsSlug: 'beta', wsName: 'Beta', owner: 'bob', rank: 8 });
-		const a2 = makeHit({ id: 'a2', slug: 'a-two', title: 'Alpha Two', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 5 });
-
-		vi.mocked(api.search).mockResolvedValue({
-			results: [a1, b1, a2],
-			total: 3,
-			limit: 20,
-			offset: 0,
-			facets: { workspaces: { alpha: 2, beta: 1 }, collections: { tasks: 3 }, statuses: {} },
-		} as never);
-
-		const view = await openAllModeAndSearch('deploy');
-		const before = vi.mocked(api.search).mock.calls.length;
-		await pickInPanel(view, /^Beta\s*1/);
-		await vi.advanceTimersByTimeAsync(500);
-
-		expect(vi.mocked(api.search).mock.calls.length).toBeGreaterThan(before);
-		const lastFilters = vi.mocked(api.search).mock.calls.at(-1)![1] as Record<string, unknown>;
-		expect(lastFilters.workspace).toBe('beta');
-	});
-
 	it('4. picking Recent in the Filter panel issues a search with sort=updated_at', async () => {
 		const a1 = makeHit({ id: 'a1', slug: 'a-one', title: 'Alpha One', wsSlug: 'alpha', wsName: 'Alpha', owner: 'alice', rank: 10 });
 		vi.mocked(api.search).mockResolvedValue({

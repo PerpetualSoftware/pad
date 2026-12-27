@@ -128,14 +128,13 @@ func TestRedisBusSubscribeAndReplayIsAtomic(t *testing.T) {
 }
 
 // TestRedisBusSubscribeAndReplayNeverDoubleDelivers is the DETECTOR for the
-// split-lock defect, and it exists because the test above turned out not to be
-// one.
+// split-lock defect.
 //
 // Measured: with subscribe and replay in two separate critical sections (the
-// events.RedisBus layout), the test above killed the mutant in roughly 1 run
-// in 20 — 0 of 5 independent invocations. A single subscribe is one chance at
-// a window a few nanoseconds wide, so a test built on one subscribe is a
-// coin-flip dressed as an assertion.
+// events.RedisBus layout), a test built on one subscribe killed the mutant in
+// roughly 1 run in 20 — 0 of 5 independent invocations. A single subscribe is
+// one chance at a window a few nanoseconds wide, so such a test is a coin-flip
+// dressed as an assertion.
 //
 // BUG-2707: "many chances" turned out to be the same coin flip repeated —
 // an unsynchronized producer looping every 5 microseconds against 600

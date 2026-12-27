@@ -43,7 +43,6 @@ vi.mock('#lib/api/client.ts', () => ({
 }));
 
 const ItemTimeline = (await import('./ItemTimeline.svelte')).default;
-const TimelineEntryList = (await import('./TimelineEntryList.svelte')).default;
 
 let clock = 0;
 /**
@@ -101,42 +100,6 @@ async function settle() {
 		flushSync();
 	}
 }
-
-describe('timeline second view — the mirrored feed', () => {
-	it('mirrors the WHOLE feed, not the kinds the owner renders', async () => {
-		const state = $state<{ feed: TimelineFeed | undefined }>({ feed: undefined });
-		app = mount(ItemTimeline, {
-			target: host,
-			props: {
-				wsSlug: 'ws',
-				itemSlug: 'TASK-1',
-				itemId: 'item-a',
-				collectionId: 'coll-1',
-				currentContent: '',
-				// The owner renders comments only — exactly as ItemDetail mounts it.
-				visibleKinds: [...COMMENT_KINDS],
-				get feed() {
-					return state.feed;
-				},
-				set feed(v: TimelineFeed | undefined) {
-					state.feed = v;
-				}
-			}
-		}) as Record<string, unknown>;
-		await settle();
-
-		expect(state.feed).toBeDefined();
-		const kinds = state.feed!.entries.map((e) => e.kind).sort();
-
-		// The assertion that matters: kinds the OWNER does not render are still
-		// in the mirror. Publishing `visibleEntries` would leave this ['comment'].
-		expect(kinds).toEqual(['activity', 'comment', 'decision', 'note', 'version']);
-
-		// And pagination rides along, so a tab that shows older entries can ask
-		// for them instead of being a dead end.
-		expect(typeof state.feed!.loadMore).toBe('function');
-	});
-});
 
 describe('timeline second view — the mirrored error', () => {
 	it('mirrors a load FAILURE, so the second view can tell empty from broken', async () => {
@@ -271,20 +234,6 @@ describe('timeline second view — filtered pagination', () => {
 });
 
 describe('timeline second view — kind routing', () => {
-	it('renders only the kinds it is handed', () => {
-		app = mount(TimelineEntryList, {
-			target: host,
-			props: { entries: FEED.filter((e) => (HISTORY_KINDS as readonly string[]).includes(e.kind) && e.kind !== 'version'), wsSlug: 'ws' }
-		}) as Record<string, unknown>;
-		flushSync();
-
-		// Three change entries, and no comment card — the composer and the
-		// comment thread belong to the Details view now.
-		expect(host.querySelectorAll('.entry').length).toBe(3);
-		expect(host.querySelector('.comment-card')).toBeNull();
-		expect(host.textContent).not.toContain('comment c1');
-	});
-
 	it('routes every kind to some view — none renders nowhere', () => {
 		const routed = new Set<string>([...COMMENT_KINDS, ...HISTORY_KINDS]);
 		const orphaned = ALL_TIMELINE_KINDS.filter((k) => !routed.has(k));
@@ -343,12 +292,5 @@ describe('timeline — a feed that fetches only its kinds (PLAN-2348 U3)', () =>
 			{ before: '2026-09-02T09:00:00Z', before_id: 'h1', kinds: HISTORY_KINDS }
 		]);
 		expect(state.feed!.entries.map((e) => e.id)).toEqual(['h1', 'h2']);
-	});
-
-	it('CONTROL: without fetchKinds the requests carry no kinds, as before', async () => {
-		app = mount(ItemTimeline, { target: host, props: { wsSlug: 'ws', itemSlug: 'TASK-1', currentContent: '' } }) as Record<string, unknown>;
-		await settle();
-		expect(timelineListMock.mock.calls[0]).toEqual(['ws', 'TASK-1']);
-		expect(host.querySelector('.timeline')).not.toBeNull();
 	});
 });

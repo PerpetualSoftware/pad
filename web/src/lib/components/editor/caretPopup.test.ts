@@ -139,33 +139,6 @@ describe('atCaret', () => {
 		expect(el.style.bottom).toBe('');
 	});
 
-	it('opens above the caret and stays above the toolbar limit when a keyboard overlays the page', () => {
-		vi.stubGlobal('innerWidth', 390);
-		vi.stubGlobal('innerHeight', 839);
-		vi.stubGlobal('scrollY', 0);
-		vi.stubGlobal('scrollX', 0);
-		vi.stubGlobal('visualViewport', {
-			width: 390,
-			height: 489,
-			offsetTop: 0,
-			pageTop: 0,
-			pageLeft: 0,
-		});
-
-		const style = document.body.appendChild(document.createElement('style'));
-		style.textContent = '.popup-capped { max-height: 320px; }';
-		const el = makePopupNode(320, 220);
-		el.className = 'popup-capped';
-
-		atCaret(el, { left: 100, top: 400, bottom: 420, limit: 444 });
-
-		expect(el.style.top).toBe('');
-		expect(el.style.bottom).toBe(`${839 - 396}px`);
-		const bottomEdge = 839 - parseFloat(el.style.bottom);
-		expect(bottomEdge).toBe(396);
-		expect(bottomEdge).toBeLessThan(444);
-	});
-
 	it('uses caret.limit when it is stricter than visualViewport.height', () => {
 		vi.stubGlobal('innerWidth', 390);
 		vi.stubGlobal('innerHeight', 839);

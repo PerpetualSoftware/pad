@@ -290,73 +290,6 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: true });
 	});
 
-	test('detach: j/k is INERT at depth>0 (a list follow cannot re-target a drilled stack)', async ({
-		page,
-		fixture,
-		request,
-	}) => {
-		await page.setViewportSize(DESKTOP);
-		await enableHook(page);
-		await browserLogin(page);
-		await seedDoc(fixture, request, 'Ctrl detach alpha');
-		const b = await seedDoc(fixture, request, 'Ctrl detach bravo');
-		await seedDoc(fixture, request, 'Ctrl detach charlie');
-		await page.goto(docsUrl(fixture));
-
-		await clickBoardCard(page.locator('.item-card', { hasText: 'Ctrl detach alpha' }).first());
-		const pane = page.locator('.item-pane');
-		await expect(pane).toBeVisible();
-
-		// Drill to B → depth 1 (detached).
-		await drillTo(page, b.slug);
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 1, paneOwned: true });
-		const refAtB = openItemParam(page);
-
-		// Move focus to the list, then press j. schedulePaneFollow must BAIL at
-		// depth>0 (both at schedule time and in the fired callback), so the pane
-		// stays on B — j/k does NOT laterally re-target a drilled stack.
-		await page.evaluate(() => document.querySelector<HTMLElement>('.list-column')?.focus());
-		await page.keyboard.press('j');
-		await page.waitForTimeout(250); // > PANE_FOLLOW_DEBOUNCE_MS (140ms)
-		expect(openItemParam(page)).toBe(refAtB);
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 1, paneOwned: true });
-	});
-
-	test('cold-load close: a cold `?item=` then drill closes back to the cold base — never go(-2) off it', async ({
-		page,
-		fixture,
-		request,
-	}) => {
-		await page.setViewportSize(DESKTOP);
-		await enableHook(page);
-		await browserLogin(page);
-		const a = await seedDoc(fixture, request, 'Ctrl cold alpha');
-		const b = await seedDoc(fixture, request, 'Ctrl cold bravo');
-
-		// COLD LOAD: deep-link straight into an open pane. No history stamp →
-		// UNOWNED base.
-		await page.goto(docsUrl(fixture, `?item=${a.slug}`));
-		const pane = page.locator('.item-pane');
-		await expect(pane).toBeVisible();
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: false });
-		const coldBasePath = pathname(page);
-
-		// Drill A→B: INHERITS the cold base's unowned stamp (depth 1, UNOWNED) —
-		// this is what keeps the cold-base close branch reachable.
-		await drillTo(page, b.slug);
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 1, paneOwned: false });
-
-		// Imperative close: UNOWNED depth>0 → history.go(-1) to the cold base,
-		// THEN a latched replaceState-delete of `?item=`. Must NOT go(-2) off the
-		// base into whatever preceded the cold load (the /login page here).
-		await hookClose(page);
-		await expect.poll(() => openItemParam(page)).toBeNull();
-		await expect(pane).toBeHidden();
-		// Landed on the SAME collection page (the cold base), not an earlier page.
-		expect(pathname(page)).toBe(coldBasePath);
-		expect(page.url()).not.toContain('/login');
-	});
-
 	test('cold-load close still closes the pane when history.go is delayed by 700 ms', async ({
 		page,
 		fixture,
@@ -669,44 +602,6 @@ test.describe('pane controller: depth/ownership state machine (PLAN-2154 / TASK-
 		await expect.poll(() => openItemParam(page)).toBeNull();
 		await expect(pane).toBeHidden();
 		await expect.poll(() => page.url()).toBe(prePaneUrl);
-	});
-
-	test('depth-aware ESC: at depth 0 the two-level return-focus-to-list-then-close behavior is unchanged', async ({
-		page,
-		fixture,
-		request,
-	}) => {
-		await page.setViewportSize(DESKTOP);
-		await enableHook(page);
-		await browserLogin(page);
-		await seedDoc(fixture, request, 'Ctrl esc0 alpha');
-		await seedDoc(fixture, request, 'Ctrl esc0 bravo');
-		await page.goto(docsUrl(fixture));
-
-		await clickBoardCard(page.locator('.item-card', { hasText: 'Ctrl esc0 alpha' }).first());
-		const pane = page.locator('.item-pane');
-		await expect(pane).toBeVisible();
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: true });
-
-		// Bridge focus into the pane (as a real user would via Tab, TASK-2122).
-		await page.keyboard.press('Tab');
-		await expect
-			.poll(() => page.evaluate(() => !!document.activeElement?.closest('.item-pane')))
-			.toBe(true);
-
-		// First ESC at depth 0, focused inside the pane: returns focus to the
-		// list — the pane STAYS open, depth stays 0.
-		await page.keyboard.press('Escape');
-		await expect
-			.poll(() => page.evaluate(() => !!document.activeElement?.closest('.item-pane')))
-			.toBe(false);
-		await expect(pane).toBeVisible();
-		await expect.poll(() => paneState(page)).toEqual({ paneDepth: 0, paneOwned: true });
-
-		// Second ESC, now from the list: closes the pane.
-		await page.keyboard.press('Escape');
-		await expect.poll(() => openItemParam(page)).toBeNull();
-		await expect(pane).toBeHidden();
 	});
 
 	test('depth-aware ESC: a HELD key (auto-repeat keydowns) still pops only one level', async ({

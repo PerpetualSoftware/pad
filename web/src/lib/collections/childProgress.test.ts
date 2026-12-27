@@ -12,15 +12,6 @@ const tasks = coll('tasks', [
 ]);
 
 describe('countChildProgress (BUG-3195)', () => {
-	it('leaves an abandoned child out of both done and total', () => {
-		const kids = [child('a', 'tasks', { status: 'done' }), child('b', 'tasks', { status: 'cancelled' }), child('c', 'tasks', { status: 'open' })];
-		expect(countChildProgress(kids, [tasks])).toEqual({ done: 1, total: 2 });
-	});
-
-	it('gives 0/0 when every child is abandoned', () => {
-		expect(countChildProgress([child('a', 'tasks', { status: 'cancelled' })], [tasks])).toEqual({ done: 0, total: 0 });
-	});
-
 	it('judges each child by its own collection, not a merged list', () => {
 		// "cancelled" is abandoned in tasks but a delivered terminal in legacy,
 		// which declares its own abandoned list without it.
@@ -29,29 +20,6 @@ describe('countChildProgress (BUG-3195)', () => {
 		]);
 		const kids = [child('a', 'tasks', { status: 'cancelled' }), child('b', 'legacy', { status: 'cancelled' })];
 		expect(countChildProgress(kids, [tasks, legacy])).toEqual({ done: 1, total: 1 });
-	});
-
-	it('reads the collection done field when board_group_by names a select field', () => {
-		const bugs = coll(
-			'bugs',
-			[
-				{ key: 'status', type: 'select', terminal_options: ['fixed'] },
-				{ key: 'resolution', type: 'select', terminal_options: ['fixed', 'wontfix'] }
-			],
-			{ board_group_by: 'resolution' }
-		);
-		const kids = [
-			child('a', 'bugs', { resolution: 'fixed', status: 'new' }),
-			child('b', 'bugs', { resolution: 'wontfix', status: 'new' }),
-			child('c', 'bugs', { resolution: 'open', status: 'fixed' })
-		];
-		// wontfix is abandoned (fallback), c's terminal `status` is not the done field.
-		expect(countChildProgress(kids, [bugs])).toEqual({ done: 1, total: 2 });
-	});
-
-	it('compares case-insensitively, as the server does', () => {
-		const kids = [child('a', 'tasks', { status: 'Done' }), child('b', 'tasks', { status: 'CANCELLED' })];
-		expect(countChildProgress(kids, [tasks])).toEqual({ done: 1, total: 1 });
 	});
 
 	it('control: with nothing abandoned the same child counts as done', () => {

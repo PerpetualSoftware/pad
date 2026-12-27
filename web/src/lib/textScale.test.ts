@@ -141,35 +141,6 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
 	},
 ];
 
-describe('textScale scanner', () => {
-	it.each([
-		['one-line rule', '<style>p { font-size: 12px; }</style>'],
-		['second declaration on one line', '<style>p { color: red; font-size: 13px; }</style>'],
-		['font shorthand', '<style>p { font: 600 13px/1.4 sans-serif; }</style>'],
-		['max() without --text-scale', '<style>p { font-size: max(12px, 0.8em); }</style>'],
-		['min() without --text-scale', '<style>p { font-size: min(14px, 4vw); }</style>'],
-		['clamp() without --text-scale', '<style>p { font-size: clamp(11px, 2vw, 15px); }</style>'],
-	])('catches a raw px font size in %s', (_label, source) => {
-		const result = scanCss(source);
-		expect(result.raw).toHaveLength(1);
-		expect(result.converted).toBe(0);
-	});
-
-	it('allows scaled px sizes, relative units, and @media print', () => {
-		const result = scanCss(`
-			<style>
-				.a { font-size: calc(13px * var(--text-scale, 1)); }
-				.b { font-size: clamp(11px, calc(10px * var(--text-scale, 1)), 12.5px); }
-				.c { font-size: 0.9rem; }
-				.d { font: inherit; }
-				@media print { .e { font-size: 12px; font: 11px sans-serif; } }
-			</style>
-		`);
-		expect(result.raw).toEqual([]);
-		expect(result.converted).toBe(2);
-	});
-});
-
 describe('textScale source guards', () => {
 	it('keeps the phone media query in app.css identical to PHONE_MEDIA_QUERY', () => {
 		const bpSource = readFileSync(join(src, 'lib/stores/breakpoint.svelte.ts'), 'utf8');

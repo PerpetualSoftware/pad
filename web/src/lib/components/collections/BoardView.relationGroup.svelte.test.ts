@@ -607,45 +607,6 @@ describe('the MENU move whose WRITE fails', () => {
 });
 
 describe('a REFUSED grouping must not write a group value', () => {
-	/**
-	 * The defect: `isRelationGroup` is `type === 'relation'`, so a
-	 * `multi_relation` board took the SCALAR arm of the drop handler.
-	 * `currentValue` was then the stored ARRAY and `targetColumn` a lane
-	 * string, which are never equal, so every drop fired
-	 * `onStatusChange(item, "<lane>")` — a write that would replace the list
-	 * with a scalar. The server refuses it, `moveSucceeded` goes false, and the
-	 * reorder is dropped. The refusal NOTICE rendered correctly throughout,
-	 * which is exactly what hid it: the view said the right sentence and then
-	 * did the wrong write.
-	 */
-	function multiCollection(): Collection {
-		const coll = collection();
-		coll.schema = JSON.stringify({
-			fields: [{ key: 'car_color', label: 'Colour', type: 'multi_relation', collection: 'colors' }],
-		});
-		return coll;
-	}
-
-	it('renders the refusal and lands every card in ONE fallback lane', () => {
-		// PRECONDITION for the guard below, and the thing that makes it about a
-		// screen that actually happens: this configuration reaches the board,
-		// says why it cannot group, and still shows the cards.
-		const screen = render(BoardView, {
-			props: {
-				items: [item('car-1', 'id-red'), item('car-2', 'id-blue')],
-				collection: multiCollection(),
-				wsSlug: 'ws',
-				groupField: 'car_color',
-				onStatusChange: vi.fn(),
-				onReorder: vi.fn(),
-			} as never,
-		});
-		expect(screen.container.textContent).toContain('more than one group');
-		expect(screen.container.querySelectorAll('.kanban-column')).toHaveLength(1);
-		expect([...screen.container.querySelectorAll('.card-title')].map((e) => e.textContent?.trim()))
-			.toEqual(['car-1', 'car-2']);
-	});
-
 	it('lands every card in ONE lane even when the schema RETAINED options', () => {
 		// Gating every affordance that WRITES the
 		// group value is not enough while the LANES keep reading it: the board

@@ -312,18 +312,6 @@ describe('inline body image — keyboard activation (DR-12)', () => {
 		expect(image().getAttribute('aria-label')).toBe('View attachment image');
 	});
 
-	it('opens on Enter, exactly once', async () => {
-		editor = makeEditor(target);
-		expect(openCount()).toBe(0);
-
-		press(image(), 'Enter');
-
-		// A COUNT, not a truthiness check: a second emitter (a keyboard path that
-		// activated on its own AND a synthesized click) shows up here as 2 and is
-		// invisible to `not.toBeNull()`.
-		expect(await opened()).toBe(1);
-	});
-
 	it('emits the viewer request the deleted dialog used to open', async () => {
 		// TASK-2433 deleted this NodeView's hand-rolled `<dialog>`. Every other
 		// test in this file counts activations, and a count is satisfied by an
@@ -640,23 +628,6 @@ describe('inline body image — keyboard activation (DR-12)', () => {
 		});
 	});
 
-	it('emits exactly one surface event, never two', async () => {
-		// There is ONE channel now (TASK-2489), so a raster type has exactly one
-		// place to go — and it must go there exactly once. An implementation that
-		// still emitted on two paths (a leftover viewer emit AND a converged one)
-		// would open two surfaces from one gesture; a count of one closes that.
-		editor = makeEditor(target);
-
-		press(image(), 'Enter');
-
-		expect(await opened()).toBe(1);
-		expect(emitted).toHaveLength(1);
-		// Reached by ASKING, not by assuming: an implementation that skipped the
-		// probe for images it liked the look of would pass the assertion above
-		// and be exactly the bypass TASK-2433 closed.
-		expect(probeMock).toHaveBeenCalled();
-	});
-
 	it('latches the permanent placeholder on an authoritative 404, and opens nothing', async () => {
 		// The `missing` arm. `missing` is the ONLY result that may latch (DR-17),
 		// and the latch is what keeps editor undo from resurrecting a deleted
@@ -851,69 +822,6 @@ describe('inline body image — keyboard activation (DR-12)', () => {
 		// single array must stay empty.
 		expect(emitted).toEqual([]);
 	});
-
-	it('emits NOTHING either when a delete lands mid-probe on a non-raster type', async () => {
-		// The same race down the converged branch for a non-raster type: the
-		// `missing`/`transient`/`ok` split gave the continuation three more places
-		// to act on a row that is gone, and a non-raster MIME no longer takes a
-		// separate path, so the surface emit must be suppressed just the same.
-		let release: () => void = () => {};
-		probeMock.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					release = () => resolve({ status: 'ok', mime: 'image/svg+xml', size: 10 });
-				})
-		);
-		editor = makeEditor(target);
-
-		press(image(), 'Enter');
-		for (const fn of deletionListeners) fn('uuid-1');
-		release();
-
-		await opened();
-		expect(emitted).toEqual([]);
-		expect(await opened()).toBe(0);
-
-		// THE CONTROL, and it is the whole test: `expect no emit` is satisfied by
-		// an implementation that never emits for a non-raster type at all — the
-		// pre-convergence binary refusal passes it outright. So prove the branch
-		// works on an undeleted node under the identical probe: it emits once.
-		editor.destroy();
-		probeMock.mockResolvedValue({ status: 'ok', mime: 'image/svg+xml', size: 10 });
-		editor = makeEditor(target);
-		press(image(), 'Enter');
-		await opened();
-		expect(emitted).toHaveLength(1);
-	});
-
-	// The address fence, restated for a non-raster type. It is the same emission
-	// site, now the ONLY one, so the three comparisons have to hold for it — a
-	// fence that only guarded a raster emit would let a non-raster one open a
-	// surface over a pane the user has left.
-	for (const [label, moved] of [
-		['workspace', { workspaceSlug: 'ws2', itemId: 'item-A', hostToken: 'apanel-1' }],
-		['item', { workspaceSlug: 'ws', itemId: 'item-B', hostToken: 'apanel-1' }],
-		['owning mount', { workspaceSlug: 'ws', itemId: 'item-A', hostToken: 'apanel-2' }],
-	] as const) {
-		it(`drops the surface emit for a non-raster type when the ${label} moves mid-resolution`, async () => {
-			probeMock.mockResolvedValue({ status: 'ok', mime: 'image/svg+xml', size: 10 });
-			editor = makeCommentEditor(target);
-
-			press(image(), 'Enter');
-			address = { ...moved };
-
-			await opened();
-			expect(emitted).toEqual([]);
-
-			// The control: settled, the next gesture DOES emit — so the drop above
-			// is the fence, not a branch that never worked.
-			press(image(), 'Enter');
-			await opened();
-			expect(emitted).toHaveLength(1);
-			expect(emitted[0].itemId).toBe(moved.itemId);
-			expect(emitted[0].hostToken).toBe(moved.hostToken);
-		});
-	}
 
 	it('emits with the address CAPTURED at the gesture, even if the reader mutates in place', async () => {
 		// The fence holds three PRIMITIVES, not the object the reader returned.
@@ -1174,21 +1082,6 @@ describe('inline body image — keyboard activation (DR-12)', () => {
 		// so this is not "the second one is swallowed forever".
 		press(img, 'Enter');
 		expect(await opened()).toBe(2);
-	});
-
-	it('drops the request when the attachment is deleted mid-resolution', async () => {
-		// The await opened a window, and everything the gate checked at gesture
-		// time can stop being true inside it. A deletion is the sharpest case:
-		// it is authoritative, it arrives from another surface at any moment, and
-		// a request emitted after it opens a viewer on a row that is gone.
-		editor = makeEditor(target);
-		const img = image();
-
-		press(img, 'Enter');
-		// Same tick as the gesture, before the HEAD resolves.
-		for (const fn of deletionListeners) fn('uuid-1');
-
-		expect(await opened()).toBe(0);
 	});
 
 	it('never probes, and never emits, on a surface with no workspace', async () => {

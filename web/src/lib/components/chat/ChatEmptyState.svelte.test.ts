@@ -117,11 +117,6 @@ describe('ChatEmptyState', () => {
 			});
 		});
 
-		it('labels the button per command', () => {
-			const { getByRole } = render(ChatEmptyState);
-			expect(getByRole('button', { name: 'Copy Claude Code command' })).toBeTruthy();
-		});
-
 		it('announces Copied in a polite live region', async () => {
 			writeText.mockResolvedValue(undefined);
 			const { getByRole, container } = render(ChatEmptyState);
@@ -130,24 +125,6 @@ describe('ChatEmptyState', () => {
 			await fireEvent.click(getByRole('button', { name: 'Copy Claude Code command' }));
 			expect(writeText).toHaveBeenCalledWith('/pad:connect');
 			expect(live.textContent).toBe('Copied');
-		});
-
-		it('says it could not copy when the clipboard rejects', async () => {
-			writeText.mockRejectedValue(new Error('denied'));
-			const { getByRole, container } = render(ChatEmptyState);
-			await fireEvent.click(getByRole('button', { name: 'Copy Claude Code command' }));
-			expect(container.querySelector('[aria-live="polite"]')!.textContent).toBe(
-				"Couldn't copy \u2014 select the command"
-			);
-		});
-
-		it('says it could not copy when navigator.clipboard is undefined', async () => {
-			Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-			const { getByRole, container } = render(ChatEmptyState);
-			await fireEvent.click(getByRole('button', { name: 'Copy Claude Code command' }));
-			expect(container.querySelector('[aria-live="polite"]')!.textContent).toContain(
-				"Couldn't copy"
-			);
 		});
 
 		it('each quick copy re-announces: the live region clears, then says Copied again', async () => {

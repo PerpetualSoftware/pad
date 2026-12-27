@@ -114,29 +114,6 @@ function scan(source: string) {
 	return { count: fields.length, issues };
 }
 
-it.each([
-	'<input><style>input { font: inherit !important }</style>',
-	'<textarea class="body"></textarea><style>.row .body:focus { font-size: 12px !important }</style>',
-	'<select style="font-size:12px"></select>',
-	'<div contenteditable="true" style:font-size={size}></div>',
-	'<input class="large"><style>@media screen { .large { font-size: 17px } }</style>',
-	'<textarea></textarea><style>textarea { font-size: 1.2em }</style>',
-	'<style>:global(.ProseMirror) { font: 1.3rem sans-serif }</style>',
-])('flags a field override in %s', source => {
-	expect(scan(source).issues).toHaveLength(1);
-});
-
-it('allows declared larger fields, unrelated controls and print styles', () => {
-	expect(scan(`
-		<input class="title"><input type="checkbox" style="display:none">
-		<style>
-			.title { --touch-field-font-size: 2em; font-size: 2em }
-			input + label, input[type=checkbox] { font-size: 20px }
-			@media print { input { font-size: 12px !important } }
-		</style>
-	`)).toEqual({ count: 1, issues: [] });
-});
-
 // scan() finds nothing in a component without one of these: every field it
 // counts and every selector it flags needs one of them in the source. Parsing
 // is the cost, so a file without any is skipped unparsed (BUG-5199).

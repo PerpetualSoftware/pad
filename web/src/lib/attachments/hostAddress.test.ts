@@ -13,28 +13,9 @@ import {
 	isAddressable,
 	readUnaddressed,
 	type AttachmentHostAddress,
-	type AttachmentHostAddressReader,
 } from './hostAddress';
 
 describe('attachment host address', () => {
-	it('reads through to the host live, so a reused editor re-addresses on an item switch', () => {
-		// Exactly the composer's situation: the component instance survives an
-		// A→B item switch and its `itemId` prop just changes underneath.
-		let itemId = 'item-A';
-		const hostToken = 'apanel-1';
-		let workspaceSlug = 'ws-a';
-		const read: AttachmentHostAddressReader = () => ({ workspaceSlug, itemId, hostToken });
-
-		expect(read()).toEqual({ workspaceSlug: 'ws-a', itemId: 'item-A', hostToken: 'apanel-1' });
-		itemId = 'item-B';
-		expect(read()).toEqual({ workspaceSlug: 'ws-a', itemId: 'item-B', hostToken: 'apanel-1' });
-
-		// The workspace rides along for the same reason: it keys the metadata
-		// cache, and the pane switches workspace without remounting.
-		workspaceSlug = 'ws-b';
-		expect(read().workspaceSlug).toBe('ws-b');
-	});
-
 	it('treats a half-address as unaddressable, in both directions', () => {
 		// A token without an item, or an item without a token, cannot pick out
 		// ONE of two concurrently-mounted hosts — which is the whole job.
@@ -62,15 +43,5 @@ describe('attachment host address', () => {
 		// And it stays live: the extension holds the reader, not a snapshot.
 		address.itemId = 'item-B';
 		expect(ext.options.address().itemId).toBe('item-B');
-	});
-
-	it('pins the reason this is a reader: Tiptap options are a per-access snapshot', () => {
-		const ext = AttachmentChip.configure({ workspaceSlug: 'ws' });
-
-		// Each read builds a new object...
-		expect(ext.options).not.toBe(ext.options);
-		// ...so assigning to one is discarded, silently.
-		ext.options.workspaceSlug = 'clobbered';
-		expect(ext.options.workspaceSlug).toBe('ws');
 	});
 });

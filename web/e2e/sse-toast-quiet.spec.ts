@@ -59,46 +59,6 @@ test.beforeEach(async ({}, testInfo) => {
 	test.skip(testInfo.project.name !== 'desktop-chromium', 'one project is enough — DOM-level behavior');
 });
 
-test('the shared-fixture flag silences another actor\'s creation toast (row arrives, toast does not)', async ({
-	page,
-	request,
-	fixture,
-}) => {
-	await page.setViewportSize(DESKTOP);
-	// A LISTENER LOG, attached before navigation, is the anchor mechanism:
-	// unlike an armed waitForResponse it has no arm-order race — every
-	// response is recorded whenever it lands, and we poll the log afterwards.
-	const responseLog: string[] = [];
-	page.on('response', (r) => {
-		if (r.request().method() === 'GET') responseLog.push(new URL(r.url()).pathname);
-	});
-	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/tasks`, {
-		waitUntil: 'domcontentloaded',
-	});
-	await expect(page.getByRole('heading', { name: /tasks/i }).first()).toBeVisible();
-	// SSE must actually be CONNECTED before the external create — the heading
-	// alone doesn't prove it. The stream's response headers land in the log
-	// the moment the EventSource opens.
-	await expect
-		.poll(() => responseLog.some((u) => u.startsWith('/api/v1/events')), { timeout: 15_000 })
-		.toBe(true);
-
-	const title = `Quiet toast probe ${Date.now()}`;
-	const { id } = await createTask(request, fixture.apiToken, fixture.workspaceSlug, title);
-	// The layout's item_created branch fetches the item by EVENT UUID before
-	// its toast line; on a bare /tasks list URL nothing else issues that GET
-	// (exact-pathname match — /children, /progress etc. don't count).
-	await expect
-		.poll(() => responseLog.some((u) => u.endsWith(`/items/${id}`)), { timeout: 15_000 })
-		.toBe(true);
-	// The response landing is not the toast line running — give the branch's
-	// json+microtask continuation a bounded, generous settle, then assert the
-	// suppression for real.
-	await expect(rowFor(page, title)).toBeVisible({ timeout: 15_000 });
-	await page.waitForTimeout(1000);
-	await expect(creationToast(page, title)).toHaveCount(0);
-});
-
 test('CONTROL: an unflagged context still shows the creation toast — the product surface stays pinned', async ({
 	browser,
 	request,

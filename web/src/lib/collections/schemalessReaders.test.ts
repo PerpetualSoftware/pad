@@ -5,9 +5,7 @@
 // the claim worth pinning is a property of the POPULATION, not of any one
 // render. `categoricalFieldValue.test.ts` proves the question is answered
 // correctly. `detailCardRetypedField.svelte.test.ts` is the ONLY place a real
-// component is mounted, and `categoricalRenderers.svelte.test.ts` drives the
-// shared helper across every renderer's shape rather than mounting them — it
-// says so itself. Every other renderer has source-level coverage only.
+// component is mounted. Every other renderer has source-level coverage only.
 //
 // What THIS file proves is narrower than it may read: that no surface IN ITS
 // OWN LIST answers the question privately. Not the whole class — it does not

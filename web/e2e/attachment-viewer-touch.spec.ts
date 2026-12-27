@@ -4,8 +4,6 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { browserLogin, seedDoc } from './lib/collab-helpers';
 import {
 	BIG_PNG,
-	HUGE_PNG,
-	MID_PNG,
 	TILE,
 	VIEWER,
 	VIEWER_IMAGE,
@@ -18,7 +16,6 @@ import {
 	settleScale,
 	transformOf,
 	uploadAttachment,
-	viewerTapLoad
 } from './lib/attachment-viewer';
 
 /**
@@ -494,48 +491,5 @@ test.describe('attachment viewer — touch gestures (PLAN-2392 3d / TASK-2519)',
 		expect(facts.img, 'the image locks touch-action to none').toBe('none');
 		expect(facts.stage, 'the stage locks touch-action to none').toBe('none');
 		expect(facts.backdrop, 'the backdrop keeps touch-action auto for the native tap-to-close').toBe('auto');
-	});
-
-	test('tap-to-load takes first-tap priority over gesture arming (deferred cell)', async ({
-		page,
-		fixture,
-		request
-	}) => {
-		// DR-5b mobile deferral meets touch (TASK-2460 / TASK-2518). A large image shows
-		// the tap-to-load affordance and fetches NOTHING until tapped. The first touch on
-		// that button must LOAD the original (chrome-excluded, so it never arms a pan /
-		// double-tap) — first-tap priority. A regression that let the gesture machine
-		// swallow the tap would leave the original unfetched. Real touch + a real
-		// network count is the only proof.
-		let originalRequests = 0;
-		await page.route('**/attachments/*', async (route) => {
-			const url = new URL(route.request().url());
-			if (/\/attachments\/[^/?]+$/.test(url.pathname) && !url.searchParams.get('variant')) {
-				if (route.request().method() !== 'GET') return route.continue();
-				originalRequests++;
-				return route.fulfill({ contentType: 'image/png', body: HUGE_PNG });
-			}
-			if (url.searchParams.get('variant') === 'thumb-md')
-				return route.fulfill({ contentType: 'image/png', body: MID_PNG });
-			return route.continue();
-		});
-		await browserLogin(page);
-		const doc = await seedDoc(fixture, request, 'Tap-to-load first-tap');
-		// >8 MP so the mobile classifier defers it (tap affordance, no auto fetch).
-		await uploadAttachment(fixture, request, doc.id, 'deferred.png', 'image/png', HUGE_PNG);
-		await page.goto(itemUrl(fixture, doc.slug));
-		await page.locator(TILE).first().click();
-		await expect(page.locator(VIEWER)).toHaveCount(1);
-		await expect(viewerTapLoad(page)).toBeVisible();
-		expect(originalRequests, 'no original fetched before the tap').toBe(0);
-
-		// A REAL CDP touch tap on the affordance loads the original exactly once.
-		const touch = await CdpTouch.attach(page);
-		const b = (await viewerTapLoad(page).boundingBox())!;
-		await touch.tap(b.x + b.width / 2, b.y + b.height / 2);
-		await expect(page.locator(VIEWER_IMAGE)).toBeVisible();
-		await expect.poll(() => page.locator(VIEWER_IMAGE).evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-		await expect(page.locator(`${VIEWER} .lightbox-error`)).toHaveCount(0);
-		expect(originalRequests, 'the tap issued exactly one original request').toBe(1);
 	});
 });

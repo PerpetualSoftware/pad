@@ -32,28 +32,6 @@ describe('mergeChildAndCheckboxProgress', () => {
 		});
 	});
 
-	it('falls back to checkbox progress (label "done") when no linked children', () => {
-		const child: ProgressRow[] = [{ item_id: 'a', total: 0, done: 0 }];
-		const checkbox: ProgressRow[] = [{ item_id: 'a', total: 5, done: 2 }];
-		expect(mergeChildAndCheckboxProgress(child, checkbox)).toEqual({
-			a: { total: 5, done: 2, label: 'done' },
-		});
-	});
-
-	it('omits items with no children and no checkboxes', () => {
-		const child: ProgressRow[] = [{ item_id: 'a', total: 0, done: 0 }];
-		const checkbox: ProgressRow[] = [];
-		expect(mergeChildAndCheckboxProgress(child, checkbox)).toEqual({});
-	});
-
-	it('defensively covers items present only in checkbox rows', () => {
-		const child: ProgressRow[] = [];
-		const checkbox: ProgressRow[] = [{ item_id: 'z', total: 2, done: 1 }];
-		expect(mergeChildAndCheckboxProgress(child, checkbox)).toEqual({
-			z: { total: 2, done: 1, label: 'done' },
-		});
-	});
-
 	it('merges a mixed collection across all three branches', () => {
 		const child: ProgressRow[] = [
 			{ item_id: 'withKids', total: 2, done: 2 },

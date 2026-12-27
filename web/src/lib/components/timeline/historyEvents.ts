@@ -313,8 +313,7 @@ const SCHEDULE_PHRASES: Record<string, (meta: Record<string, unknown>, activity:
 	schedule_reopened: (meta, activity) => {
 		const label = resolutionLabel(meta.state);
 		// The resolving user's name, when the server resolved one and the
-		// undoer is someone else: an agent, or another user. Same rule as
-		// TimelineActivityCard's getActionLabel.
+		// undoer is someone else: an agent, or another user.
 		const name = activity.original_actor_name;
 		if (
 			meta.original_actor === 'user' &&

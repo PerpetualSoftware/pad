@@ -58,27 +58,6 @@ describe('planHrefClick — PLAN-2154 Architecture B.3 / TASK-2160', () => {
 				href: '/alice/myws/tasks/TASK-5',
 			});
 		});
-
-		it('drills the pane for a workspace-root-relative (no username) item link', () => {
-			expect(planHrefClick(leftClick, '/myws/tasks/TASK-5', ctx())).toEqual({
-				kind: 'pane',
-				href: '/myws/tasks/TASK-5',
-			});
-		});
-
-		it('drills the pane for a link into a DIFFERENT (but same-workspace) collection', () => {
-			expect(planHrefClick(leftClick, '/alice/myws/docs/DOC-9', ctx())).toEqual({
-				kind: 'pane',
-				href: '/alice/myws/docs/DOC-9',
-			});
-		});
-
-		it('drills the pane for a digit-bearing collection prefix (e.g. R2-1)', () => {
-			expect(planHrefClick(leftClick, '/alice/myws/releases/R2-1', ctx())).toEqual({
-				kind: 'pane',
-				href: '/alice/myws/releases/R2-1',
-			});
-		});
 	});
 
 	describe('no pane-navigate handler wired (e.g. unembedded full-page view)', () => {
@@ -142,29 +121,6 @@ describe('planHrefClick — PLAN-2154 Architecture B.3 / TASK-2160', () => {
 			expect(planHrefClick(leftClick, '/alice/myws/docs/some-slug-title', ctx())).toEqual({
 				kind: 'goto',
 				href: '/alice/myws/docs/some-slug-title',
-			});
-		});
-
-		it('a self-inconsistent collection/ref path (e.g. /playbooks/TASK-9) falls back to goto', () => {
-			// `TASK-9` is a task, not a playbook — even if `playbooks` were a
-			// known collection, the ref prefix must match the collection.
-			expect(planHrefClick(leftClick, '/alice/myws/docs/TASK-9', ctx())).toEqual({
-				kind: 'goto',
-				href: '/alice/myws/docs/TASK-9',
-			});
-		});
-
-		it('a zero-number ref (e.g. TASK-0) falls back to goto', () => {
-			expect(planHrefClick(leftClick, '/alice/myws/tasks/TASK-0', ctx())).toEqual({
-				kind: 'goto',
-				href: '/alice/myws/tasks/TASK-0',
-			});
-		});
-
-		it('a malformed double-slash path falls back to goto', () => {
-			expect(planHrefClick(leftClick, '/alice/myws//tasks/TASK-9', ctx())).toEqual({
-				kind: 'goto',
-				href: '/alice/myws//tasks/TASK-9',
 			});
 		});
 

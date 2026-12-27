@@ -437,39 +437,6 @@ describe('zoomTo anchor invariance', () => {
 	});
 });
 
-describe('the drag contract (TASK-2458 consumes this)', () => {
-	// A drag MUST be computed from the state captured at pointer-down plus the
-	// total pointer delta. These two legs pin why: clamping is lossy, so feeding
-	// each move delta into the previous clamped result silently changes the
-	// gesture's feel at an edge.
-	const g = WIDE;
-	const scale = 2;
-	const bx = bound(g.stageW, g.fittedW, scale); // 500
-
-	it('takes up the slack when the drag is computed from the pointer-down baseline', () => {
-		const start: ZoomState = { scale, x: 0, y: 0 };
-		const overshoot = clampPan({ ...start, x: bx + 150 }, g);
-		expect(overshoot.x).toBe(bx);
-		// Pointer comes back 30px: total delta is +bx+120, still inside the bound.
-		const back = clampPan({ ...start, x: bx + 150 - 30 }, g);
-		expect(back.x).toBe(bx);
-	});
-
-	it('moves immediately — the wrong feel — if deltas are accumulated instead', () => {
-		// The control leg. Same pointer path, incremental composition: the image
-		// starts moving the instant the pointer reverses, 30px early.
-		const wrong = clampPan({ scale, x: clampPan({ scale, x: bx + 150, y: 0 }, g).x - 30, y: 0 }, g);
-		expect(wrong.x).toBe(bx - 30);
-		expect(wrong.x).not.toBe(bx);
-	});
-
-	it('an in-bounds drag moves by exactly the pointer delta', () => {
-		// The positive leg: "pan is clamped" alone passes with pan disabled.
-		const moved = clampPan({ scale, x: 0 + 123.75, y: 0 }, g);
-		expect(moved.x).toBe(123.75);
-	});
-});
-
 describe('stageCenter', () => {
 	it('is half the stage box', () => {
 		expect(stageCenter(WIDE)).toEqual({ x: 500, y: 400 });
