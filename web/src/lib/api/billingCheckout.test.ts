@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api, BillingCheckoutError } from './client';
 
-// TASK-3468: the client sends the chosen interval and surfaces a refusal's
-// HTTP status, so the page can tell "this interval is not sold" (503) apart.
+// The client sends the chosen interval and preserves the refusal code so
+// the page can distinguish interval_unavailable from temporary failures.
 afterEach(() => vi.unstubAllGlobals());
 
 function stubFetch(status: number, body: unknown) {
@@ -32,12 +32,21 @@ describe('api.billing.createCheckoutSession', () => {
 		expect(sentBody(fn)).toEqual({ interval: 'monthly' });
 	});
 
-	it('a 503 throws BillingCheckoutError carrying the status and the sidecar message', async () => {
-		stubFetch(503, { error: 'This billing interval is not available' });
+	it('a 503 for an unavailable interval preserves the status, code, and message', async () => {
+		stubFetch(503, { code: 'interval_unavailable', error: 'This billing interval is not available' });
 		const err = await api.billing.createCheckoutSession('annual').catch((e) => e);
 		expect(err).toBeInstanceOf(BillingCheckoutError);
 		expect(err.status).toBe(503);
+		expect(err.code).toBe('interval_unavailable');
 		expect(err.message).toBe('This billing interval is not available');
+	});
+
+	it('a plain-text 503 reports a temporary failure without a code', async () => {
+		vi.stubGlobal('fetch', async () => new Response('Service Unavailable', { status: 503 }));
+		const err = await api.billing.createCheckoutSession('annual').catch((e) => e);
+		expect(err).toBeInstanceOf(BillingCheckoutError);
+		expect(err.message).toBe('Billing is temporarily unavailable. Please try again in a few minutes.');
+		expect(err.code).toBeUndefined();
 	});
 
 	it.each([ 'https://invoice.stripe.com/i/test', undefined ])('a payment_due refusal carries its code and invoice URL (%s)', async (url) => {

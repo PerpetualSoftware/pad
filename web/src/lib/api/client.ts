@@ -4326,10 +4326,10 @@ export const api = {
 		 * interval the sidecar actually priced, absent from a sidecar that
 		 * predates it. The caller checks it (decideCheckout) before doing
 		 * `window.location.href = url`. A refusal throws BillingCheckoutError
-		 * carrying the HTTP status; 503 also means "this interval is not sold".
+		 * carrying the HTTP status. A 503 with code `interval_unavailable` means
+		 * the interval is not sold. Any other 5xx means billing is temporarily
+		 * unavailable or not configured.
 		 * A 409 payment_due carries the hosted invoice url when the sidecar has one.
-		 * Returns HTTP 503 with `{ error: string }` when Stripe is not
-		 * configured (PAD_BILLING_AVAILABLE not yet set on the sidecar).
 		 *
 		 * Cross-service notes (pad-cloud sidecar conventions, not pad's):
 		 *
@@ -4358,15 +4358,14 @@ export const api = {
 					signal: deadline.signal
 				});
 				if (!r.ok) {
-					const body = await r.json().catch(() => ({}));
+					const body = (await r.json().catch(() => null)) ?? {};
 					const code = typeof body.code === 'string' && body.code !== '' ? body.code : undefined;
 					const url = typeof body.url === 'string' && body.url !== '' ? body.url : undefined;
-					throw new BillingCheckoutError(
-						(body as { error?: string }).error || `Checkout request failed (${r.status})`,
-						r.status,
-						code,
-						url
-					);
+					const fallback = r.status >= 500
+						? 'Billing is temporarily unavailable. Please try again in a few minutes.'
+						: `Checkout request failed (${r.status})`;
+					const message = typeof body.error === 'string' && body.error !== '' ? body.error : fallback;
+					throw new BillingCheckoutError(message, r.status, code, url);
 				}
 				// `interval` is the one the sidecar priced (TASK-3468); a sidecar
 				// from before TASK-3367 omits it. The caller decides.
