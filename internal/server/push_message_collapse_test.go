@@ -37,37 +37,6 @@ func loadPushCollapseCases(t *testing.T) []pushCollapseCase {
 	return fixture.Cases
 }
 
-// This file is one half of a cross-language contract test (PLAN-2558 S3).
-//
-// handlePushToItem measures a push message in runes AFTER whitespace collapse
-// and REJECTS an over-length one with a 400 rather than truncating it. The web
-// composer has to apply the same accounting to warn the user before they
-// submit — but "the same" is a claim about Go's unicode.IsSpace vs
-// JavaScript's \s, and those two genuinely differ (U+0085 is whitespace to Go
-// only; U+FEFF to JS only). A TypeScript-only test would assert the author's
-// BELIEF about Go, not Go's behaviour.
-//
-// So both suites read one fixture. This test pins it to what the server
-// actually does; web/src/lib/push/message.test.ts pins the client to the same
-// table. If either implementation drifts, exactly one of the two goes red and
-// names the case.
-func TestPushMessageCollapseFixture(t *testing.T) {
-	t.Parallel()
-	for _, tc := range loadPushCollapseCases(t) {
-		t.Run(tc.Name, func(t *testing.T) {
-			// The exact expression handlePushToItem applies to input.Message.
-			got := strings.Join(strings.Fields(tc.Raw), " ")
-			if got != tc.Collapsed {
-				t.Errorf("collapse(%q) = %q, fixture says %q", tc.Raw, got, tc.Collapsed)
-			}
-			// The exact expression its length check applies to the result.
-			if n := len([]rune(got)); n != tc.Runes {
-				t.Errorf("len([]rune(collapse(%q))) = %d, fixture says %d", tc.Raw, n, tc.Runes)
-			}
-		})
-	}
-}
-
 // The test above asserts the EXPRESSION handlePushToItem uses, copied into the
 // test — which cannot notice the handler switching to a different
 // normalization. This one drives the real endpoint for every

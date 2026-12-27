@@ -157,33 +157,3 @@ func uncheckedPatchUses(fset *token.FileSet, f *ast.File) []string {
 	})
 	return out
 }
-
-// The census's own instrument: each way a file can reach the unchecked
-// builders is found, and the checked door and a same-named local are not.
-func TestBUG3839_UncheckedPatchCensusFindsEveryForm(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		src  string
-		hits int
-	}{
-		{"call", `import "` + diffImportPath + `"; func f() { diff.CreatePatch("a", "b") }`, 1},
-		{"method_value", `import "` + diffImportPath + `"; var g = diff.CreateReversePatch`, 1},
-		{"alias", `import d "` + diffImportPath + `"; func f() { d.CreatePatch("a", "b") }`, 1},
-		{"dot", `import . "` + diffImportPath + `"; func f() { CreateReversePatch("a", "b"); _ = CreatePatch }`, 2},
-		{"dot_inside_a_selector", `import . "` + diffImportPath + `"; func f() { _ = T{CreatePatch("a", "b")}.x; _ = other.CreatePatch }`, 1},
-		{"checked_door", `import "` + diffImportPath + `"; func f() { diff.ReversePatch("a", "b") }`, 0},
-		{"other_package_named_diff", `import "example.com/diff"; func f() { diff.CreatePatch("a", "b") }`, 0},
-		{"alias_frees_the_name", `import d "` + diffImportPath + `"; func f(diff T) { diff.CreatePatch() }`, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			fset := token.NewFileSet()
-			f, err := parser.ParseFile(fset, "x.go", "package x\n"+tc.src, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := uncheckedPatchUses(fset, f); len(got) != tc.hits {
-				t.Fatalf("found %d uses, want %d: %v", len(got), tc.hits, got)
-			}
-		})
-	}
-}

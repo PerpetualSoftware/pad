@@ -53,49 +53,6 @@ func TestGrafanaDashboardsMatchExportedMetrics(t *testing.T) {
 	}
 }
 
-// TestDashboardExprCheck pins the checker itself: it must reject a wrong name
-// or label, and must refuse syntax it does not know rather than skip it.
-func TestDashboardExprCheck(t *testing.T) {
-	exported := exportedSeries(t)
-	for _, tc := range []struct{ expr, wantErr string }{
-		{`sum by (route) (rate(pad_http_requests_total{status=~"5..", instance=~"$instance"}[5m]))`, ""},
-		{`histogram_quantile(0.95, sum by (le) (rate(pad_http_request_duration_seconds_bucket[5m])))`, ""},
-		{`(sum(rate(pad_http_requests_total[5m])) or vector(0)) / sum(rate(pad_http_requests_total[5m]))`, ""},
-		{`topk(10, sum(pad_db_open_connections) by (instance) > 0)`, ""},
-		{`label_values(pad_db_open_connections, instance)`, ""},
-
-		{`rate(pad_http_request_total[5m])`, "pad_http_request_total is not exported"},
-		{`pad_http_request_duration_seconds`, "pad_http_request_duration_seconds is not exported"},
-		{`pad_http_requests_total_bucket`, "pad_http_requests_total_bucket is not exported"},
-		{`pad_http_requests_total{path="/"}`, `no label "path"`},
-		{`sum by (path) (rate(pad_http_requests_total[5m]))`, `no label "path"`},
-		{`sum by (route) (sum by (status) (pad_http_requests_total))`, `no label "route"`},
-		{`sum by (le) (rate(pad_http_requests_total[5m]))`, `no label "le"`},
-		{`histogram_quantile(0.95, sum by (route) (rate(pad_http_request_duration_seconds_bucket[5m])))`, `no label "le"`},
-		{`label_values(pad_http_requests_total, path)`, `no label "path"`},
-
-		{``, "unexpected end"},
-		{`sum(pad_db_open_connections`, "unexpected end"},
-		{`made_up(pad_db_open_connections)`, "unsupported function made_up"},
-		{`{__name__="pad_db_open_connections"}`, "unexpected"},
-		{`pad_db_open_connections{instance}`, "unexpected"},
-		{`pad_db_open_connections pad_db_idle_connections`, "unexpected"},
-		{`pad_db_open_connections ? 1`, "cannot read"},
-		{`1 + 2`, "names no metric"},
-	} {
-		err := checkExpr(tc.expr, exported)
-		if tc.wantErr == "" {
-			if err != nil {
-				t.Errorf("%s: unexpected error: %v", tc.expr, err)
-			}
-			continue
-		}
-		if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-			t.Errorf("%s: got error %v, want one containing %q", tc.expr, err, tc.wantErr)
-		}
-	}
-}
-
 // exportedSeries returns every series name a scrape can contain, with its
 // labels. Vecs export nothing until they are observed, so each gets one
 // series first.

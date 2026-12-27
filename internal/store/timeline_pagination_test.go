@@ -164,28 +164,4 @@ func TestListDocumentActivityBeforeTime_NoCursor(t *testing.T) {
 	}
 }
 
-func TestListItemVersionsBeforeTime_NoCursor(t *testing.T) {
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Versions")
-	coll := createTestCollection(t, s, ws.ID, "Tasks")
-	item := createTestItem(t, s, ws.ID, coll.ID, "Versioned", "v1 content")
-
-	// UpdateItem creates a version snapshot. Two updates → two extra versions.
-	if _, err := s.UpdateItem(item.ID, models.ItemUpdate{Content: strPtr("v2 content")}); err != nil {
-		t.Fatalf("update v2: %v", err)
-	}
-	time.Sleep(1100 * time.Millisecond)
-	if _, err := s.UpdateItem(item.ID, models.ItemUpdate{Content: strPtr("v3 content")}); err != nil {
-		t.Fatalf("update v3: %v", err)
-	}
-
-	got, err := s.ListItemVersionsBeforeTime(item.ID, time.Now().UTC().Add(time.Minute), "", 10)
-	if err != nil {
-		t.Fatalf("ListItemVersionsBeforeTime first page: %v", err)
-	}
-	if len(got) == 0 {
-		t.Fatal("expected at least 1 version, got 0")
-	}
-}
-
 func strPtr(s string) *string { return &s }

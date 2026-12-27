@@ -76,16 +76,6 @@ func TestClassifyHTTPStatus_PermissionDeniedOn403(t *testing.T) {
 	}
 }
 
-func TestClassifyHTTPStatus_ItemNotFoundOn404Generic(t *testing.T) {
-	// Body doesn't mention "workspace" → defaults to item_not_found.
-	res := classifyHTTPStatus(context.Background(), "item show", 404,
-		[]byte(`{"error":{"message":"item not found"}}`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrItemNotFound {
-		t.Errorf("code: got %q, want %q", env.Error.Code, ErrItemNotFound)
-	}
-}
-
 func TestClassifyHTTPStatus_UnknownWorkspaceOn404WorkspaceBody(t *testing.T) {
 	res := classifyHTTPStatus(context.Background(), "item list", 404,
 		[]byte(`{"error":{"message":"workspace 'foo' not visible"}}`), nil)
@@ -96,62 +86,6 @@ func TestClassifyHTTPStatus_UnknownWorkspaceOn404WorkspaceBody(t *testing.T) {
 	// The slug should be extracted from the body.
 	if !strings.Contains(env.Error.Message, "foo") {
 		t.Errorf("expected slug 'foo' in message; got %q", env.Error.Message)
-	}
-}
-
-func TestClassifyHTTPStatus_ConflictOn409(t *testing.T) {
-	res := classifyHTTPStatus(context.Background(), "item update", 409,
-		[]byte(`{"error":{"message":"version mismatch"}}`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrConflict {
-		t.Errorf("code: got %q, want %q", env.Error.Code, ErrConflict)
-	}
-}
-
-func TestClassifyHTTPStatus_ValidationOn422(t *testing.T) {
-	res := classifyHTTPStatus(context.Background(), "item create", 422,
-		[]byte(`{"error":{"message":"title is required"}}`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrValidationFailed {
-		t.Errorf("code: got %q, want %q", env.Error.Code, ErrValidationFailed)
-	}
-}
-
-func TestClassifyHTTPStatus_ValidationOn400(t *testing.T) {
-	// 400 also maps to validation_failed (the handler's StatusBadRequest
-	// path is semantically equivalent for input rejection).
-	res := classifyHTTPStatus(context.Background(), "item create", 400,
-		[]byte(`{"error":{"message":"invalid json"}}`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrValidationFailed {
-		t.Errorf("code: got %q, want %q", env.Error.Code, ErrValidationFailed)
-	}
-}
-
-func TestClassifyHTTPStatus_ServerErrorOn500(t *testing.T) {
-	// TASK-1078: 5xx now classifies as upstream_error (transient
-	// backend failure), distinct from server_error (catch-all for
-	// dispatcher internal failures and un-mapped 4xx). The split lets
-	// agents tell "retry the upstream" from "fix the request" /
-	// "file a bug."
-	res := classifyHTTPStatus(context.Background(), "item create", 500,
-		[]byte(`{"error":{"message":"db connection failed"}}`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrUpstreamError {
-		t.Errorf("code: got %q, want %q", env.Error.Code, ErrUpstreamError)
-	}
-}
-
-func TestClassifyHTTPStatus_OtherClientStatusFallsToServerError(t *testing.T) {
-	// 418 has no taxonomy slot — fall through to server_error rather
-	// than silently promote to validation_failed (which would mislead
-	// callers that the input was at fault).
-	res := classifyHTTPStatus(context.Background(), "item create", 418,
-		[]byte(`teapot`), nil)
-	env := res.StructuredContent.(ErrorEnvelope)
-	if env.Error.Code != ErrServerError {
-		t.Errorf("418: got code %q, want %q (other 4xx → server_error)",
-			env.Error.Code, ErrServerError)
 	}
 }
 

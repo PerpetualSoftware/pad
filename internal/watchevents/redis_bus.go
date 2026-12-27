@@ -570,8 +570,9 @@ func NewRedisBusWithKeys(client *redis.Client, size int, keys redisns.Keys, publ
 		// THIS RECEIVE IS LOAD-BEARING FOR receiveMessages, which has no
 		// "skip the first confirmation" flag precisely because this consumes the
 		// initial one. Removing it makes every bus announce a hole at startup.
-		// See that function's comment, and TestNoCoverageIsDroppedAtStartup,
-		// which fails if this line goes away. Skipped only when the SUBSCRIBE
+		// See that function's comment, and
+		// TestAResubscriptionEndsThisInstancesCoverage, whose healthy-start check
+		// fails if this line goes away. Skipped only when the SUBSCRIBE
 		// itself failed above: there is then no initial acknowledgement to
 		// consume, and the first one the loop ever sees — after a
 		// re-establishment — IS a resubscription, so announcing a hole for it
@@ -1255,8 +1256,9 @@ func (b *RedisBus) Close() {
 // GENUINE resubscription, which is precisely the fault this loop exists to
 // catch, while looking like the package that got it right.
 //
-// TestNoCoverageIsDroppedAtStartup is the enforcement, not this comment: it
-// fails if the constructor's Receive is ever removed.
+// TestAResubscriptionEndsThisInstancesCoverage is the enforcement, not this
+// comment: its healthy-start check fails if the constructor's Receive is ever
+// removed.
 //
 // The one case this over-reports is that Receive having FAILED (its 5s
 // timeout warn path) and go-redis subscribing afterwards. That window really

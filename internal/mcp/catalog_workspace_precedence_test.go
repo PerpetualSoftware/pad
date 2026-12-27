@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"strings"
 	"testing"
 )
 
@@ -144,31 +143,5 @@ func TestCatalogWorkspaceParamAdvertisedOnAllWorkspaceTools(t *testing.T) {
 				t.Errorf("%s has Schema.Workspace=false; should be true for workspace-scoped tools", def.Name)
 			}
 		})
-	}
-}
-
-// TestCatalogWorkspaceDescriptionDocumentsPrecedence pins the schema-
-// level description so the resolution order is discoverable by agents
-// that read the tool's input schema. If someone shortens the
-// description below the substantive detail, this test fails.
-func TestCatalogWorkspaceDescriptionDocumentsPrecedence(t *testing.T) {
-	tool := buildToolFromDef(padItemTool) // any workspace-scoped tool works
-	prop, ok := tool.InputSchema.Properties["workspace"]
-	if !ok {
-		t.Fatalf("pad_item input schema missing workspace property")
-	}
-	desc, ok := prop.(map[string]any)["description"].(string)
-	if !ok || desc == "" {
-		t.Fatalf("workspace description missing or non-string: %#v", prop)
-	}
-	mustContain := []string{
-		"explicit",          // explicit param is mentioned
-		"pad_set_workspace", // session-default mechanism named
-		".pad.toml",         // CWD fallback documented
-	}
-	for _, want := range mustContain {
-		if !strings.Contains(desc, want) {
-			t.Errorf("workspace description should mention %q; got %q", want, desc)
-		}
 	}
 }

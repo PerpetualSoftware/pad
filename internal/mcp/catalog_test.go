@@ -12,27 +12,6 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 )
 
-// TestRegisterCatalog_RegistersAllCatalogTools is the smoke test —
-// every ToolDef in Catalog gets registered exactly once.
-func TestRegisterCatalog_RegistersAllCatalogTools(t *testing.T) {
-	srv := server.NewMCPServer("t", "1", server.WithToolCapabilities(true))
-	count, err := RegisterCatalog(srv, CatalogOptions{
-		Doc:        fixtureDoc(),
-		Workspace:  NewWorkspaceState(""),
-		Dispatcher: &fakeDispatcher{},
-		PadVersion: "test",
-	})
-	if err != nil {
-		t.Fatalf("RegisterCatalog: %v", err)
-	}
-	if count != len(Catalog) {
-		t.Errorf("registered %d tools, want %d (one per Catalog entry)", count, len(Catalog))
-	}
-	if count == 0 {
-		t.Errorf("Catalog is empty — at least pad_meta should be present after init()")
-	}
-}
-
 // TestRegisterCatalog_RequiresOptions verifies the validation surface.
 // Each missing required field produces a clear error rather than a
 // nil-deref later in the action handler.

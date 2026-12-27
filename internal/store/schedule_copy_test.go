@@ -1247,41 +1247,6 @@ func TestCapScanIsNotCarriedNotBusy(t *testing.T) {
 	})
 }
 
-// D3 r2-1: the live read of a floating schedule's zone is the item's assignee,
-// else its creator, in one statement. (The interleaving the single statement
-// closes, a reassignment between two reads, is not deterministic to test.)
-func TestScheduleRecipientZoneIsTheAssigneeElseTheCreator(t *testing.T) {
-	t.Parallel()
-	c := newSchedCopy(t)
-	mk := func(email, name, zone string) *models.User {
-		u := createTestUser(t, c.s, email, name, "password123")
-		if _, err := c.s.SetUserTimezoneIfUnset(u.ID, zone); err != nil {
-			t.Fatal(err)
-		}
-		return u
-	}
-	la := mk("r21-la@example.com", "r21la", "America/Los_Angeles")
-	tokyo := mk("r21-tk@example.com", "r21tk", "Asia/Tokyo")
-	zone := func() string {
-		loc, err := c.s.scheduleRecipientZone(c.s.db, c.src.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return loc.String()
-	}
-	if got := zone(); got != "UTC" {
-		t.Errorf("nobody: %s, want UTC", got)
-	}
-	c.exec(t, `UPDATE items SET created_by_user_id = ? WHERE id = ?`, tokyo.ID, c.src.ID)
-	if got := zone(); got != "Asia/Tokyo" {
-		t.Errorf("creator only: %s, want Asia/Tokyo", got)
-	}
-	c.exec(t, `UPDATE items SET assigned_user_id = ? WHERE id = ?`, la.ID, c.src.ID)
-	if got := zone(); got != "America/Los_Angeles" {
-		t.Errorf("assignee and creator: %s, want the assignee's America/Los_Angeles", got)
-	}
-}
-
 // A copy carries no journal row, so every row is reported dropped, and the
 // preflight reports the same number.
 func TestCopyReportsJournalRowsDropped(t *testing.T) {

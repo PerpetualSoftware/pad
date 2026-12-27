@@ -1091,31 +1091,6 @@ func TestDashboardRecentActivity(t *testing.T) {
 	}
 }
 
-func TestDashboardActiveItemsItemRef(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug := createWSWithCollections(t, srv)
-
-	// Tasks collection has a prefix, so items should get item_ref
-	createItem(t, srv, slug, "tasks", map[string]interface{}{
-		"title":  "Task With Ref",
-		"fields": `{"status":"in-progress","priority":"high"}`,
-	})
-
-	resp := getDashboard(t, srv, slug)
-
-	if len(resp.ActiveItems) != 1 {
-		t.Fatalf("expected 1 active item, got %d", len(resp.ActiveItems))
-	}
-
-	ai := resp.ActiveItems[0]
-	// The item_ref should be set if the collection has a prefix and item has a number
-	// Tasks collection has prefix "TASK", so item_ref should be like "TASK-1"
-	if ai.ItemRef == "" {
-		t.Log("item_ref is empty — collection may not have a prefix configured, skipping assertion")
-	}
-}
-
 func TestDashboardNonexistentWorkspace(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)

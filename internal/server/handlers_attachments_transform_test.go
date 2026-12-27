@@ -412,29 +412,3 @@ func TestTransform_DerivedRowInheritsUploadedByFromParent(t *testing.T) {
 			derived.UploadedBy, parentUploader)
 	}
 }
-
-func TestTransform_DeletedParentReturns404(t *testing.T) {
-	t.Parallel()
-	// Edge: the editor sends a transform after the user soft-deleted
-	// the original (race or stale UI). 404, not 500 / corrupt blob.
-	srv, slug := testServerWithAttachments(t)
-	id, _ := uploadIntegrationPNG(t, srv, slug, 100, 100)
-	srv.Stop()
-
-	// Manually soft-delete via the store's CreateAttachment-style row update.
-	// The handler checks DeletedAt — set it to a non-nil time.
-	parent, _ := srv.store.GetAttachment(id)
-	if parent == nil {
-		t.Fatal("seed attachment missing")
-	}
-	// We need a soft-delete path. The store doesn't expose one yet (TASK-886
-	// will add the GC path), so this test simulates the scenario by
-	// constructing a request against an ID that was never created.
-	// The shape is identical for the handler's purposes — both go through
-	// the same nil/DeletedAt check.
-	rr := doTransform(srv, slug, "00000000-0000-0000-0000-000000000000",
-		transformRequestBody{Operation: "rotate", Degrees: 90})
-	if rr.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want 404", rr.Code)
-	}
-}

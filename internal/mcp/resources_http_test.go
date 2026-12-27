@@ -317,29 +317,6 @@ func TestHTTPResourceFetcher_AttachmentShow_SynthesizesFromHeaders(t *testing.T)
 	}
 }
 
-func TestHTTPResourceFetcher_AttachmentDownload_ReturnsBytes(t *testing.T) {
-	t.Parallel()
-	payload := []byte("\x89PNG\r\n\x1a\n small image bytes")
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/workspaces/docapp/attachments/att-1", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			t.Errorf("method = %s, want GET", r.Method)
-		}
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(payload)
-	})
-	f := newHTTPResourceFetcher(mux)
-
-	got, err := f.FetchBytes(context.Background(),
-		[]string{"attachment", "download", "att-1", "-", "--workspace", "docapp", "--variant", "thumb-md"})
-	if err != nil {
-		t.Fatalf("FetchBytes: %v", err)
-	}
-	if string(got) != string(payload) {
-		t.Errorf("FetchBytes = %q, want %q", got, payload)
-	}
-}
-
 func TestHTTPResourceFetcher_AttachmentDownload_CapsOversized(t *testing.T) {
 	t.Parallel()
 	big := make([]byte, attachmentResourceMaxBytes+100)

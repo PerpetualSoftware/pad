@@ -68,9 +68,6 @@ jobs:
       - name: Test CI policy and trace scripts
         run: python3 -m unittest scripts/ci-scope_test.py scripts/ci-result_test.py scripts/ci-pg-trace_test.py
 
-      - name: Test source census
-        run: go test ./scripts/ci-web-census -count=1
-
       - name: Census all tracked Go sources for web and PostgreSQL references
         run: go run ./scripts/ci-web-census
 

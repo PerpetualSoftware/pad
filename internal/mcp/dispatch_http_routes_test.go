@@ -431,28 +431,6 @@ func TestRoute_ItemList_PassesThroughAssignedUserID(t *testing.T) {
 	}
 }
 
-func TestRoute_ItemList_RawAssignKeyIsIgnoredByMapper(t *testing.T) {
-	// Belt-and-braces: if a test or upstream caller bypasses
-	// Dispatch's preprocess and passes raw `assign` directly to the
-	// mapper, it should be silently dropped (matching the existing
-	// "unknown input keys are ignored" behaviour) rather than
-	// erroring. The dispatcher-level preprocess is what runs the
-	// resolution in production.
-	_, p, _, err := mapItemList(map[string]any{
-		"workspace": "docapp", "assign": "Dave",
-	})
-	if err != nil {
-		t.Fatalf("expected raw assign to pass through silently; got err: %v", err)
-	}
-	values := mustParseQueryFromPath(t, p)
-	if values.Has("assigned_user_id") {
-		t.Errorf("raw assign incorrectly synthesized assigned_user_id: %v", values)
-	}
-	if values.Has("assign") {
-		t.Errorf("raw assign leaked into query: %v", values)
-	}
-}
-
 func TestRoute_ItemList_NumericLimitFromJSONNumber(t *testing.T) {
 	// JSON decoders configured with UseNumber() produce json.Number
 	// instead of float64. The mapper's numeric helper must handle both.

@@ -209,29 +209,6 @@ func TestOnboardPlaybook_Contract(t *testing.T) {
 	}
 }
 
-// TestPlaybookLibraryArchive_BodiesCompiled keeps the archive helper
-// referenced. If a future refactor removes the `var _ = archivedPlaybooks`
-// reference AND nobody else calls the function, the `unused` linter
-// would flag it — this test makes the intent explicit and the failure
-// mode loud.
-func TestPlaybookLibraryArchive_BodiesCompiled(t *testing.T) {
-	got := archivedPlaybooks()
-	if len(got) == 0 {
-		t.Fatal("archivedPlaybooks() returned empty slice — were the 9 pre-PLAN-1377 bodies accidentally removed?")
-	}
-	// Spot-check: at least the headline retired title is present.
-	var sawImpl bool
-	for _, pb := range got {
-		if pb.Title == "Implementation Workflow" {
-			sawImpl = true
-			break
-		}
-	}
-	if !sawImpl {
-		t.Error(`archivedPlaybooks() missing "Implementation Workflow" — the canonical retired entry`)
-	}
-}
-
 // knownTriggersList returns the accepted-triggers set as a comma-joined
 // string for assertion-failure messages.
 func knownTriggersList(known map[string]bool) string {

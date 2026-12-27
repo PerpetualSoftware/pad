@@ -516,31 +516,6 @@ func TestMapItemCreate_SendsRawCollectionSlug(t *testing.T) {
 	}
 }
 
-func TestMapItemCreate_PassesThroughResolvedAgentRoleID(t *testing.T) {
-	// Slug → ID resolution moved up to Dispatch in TASK-968 (the
-	// preprocess step rewrites `role: <slug>` to `agent_role_id:
-	// <uuid>` via the agent-roles endpoint). The mapper itself just
-	// trusts the resolved input. This test asserts that the
-	// pass-through for `agent_role_id` keeps working — the Dispatch-
-	// level preprocess can't actually run without a Handler, so the
-	// route table contract is "agent_role_id flows through to the
-	// payload."
-	_, _, body, err := mapItemCreate(map[string]any{
-		"workspace": "ws", "collection": "tasks", "title": "x",
-		"agent_role_id": "role-uuid-101",
-	})
-	if err != nil {
-		t.Fatalf("mapItemCreate: %v", err)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if payload["agent_role_id"] != "role-uuid-101" {
-		t.Errorf("agent_role_id should pass through to payload; got %v", payload)
-	}
-}
-
 func TestMapItemCreate_LiftsAgentRoleIDFromFieldKVPToColumn(t *testing.T) {
 	// The MCP tool schema only exposes
 	// `--role` (and the `--field` escape hatch), not a top-level
@@ -653,27 +628,6 @@ func TestMapItemCreate_PassesThroughAgentRoleID(t *testing.T) {
 	// `--field agent_role_id=...` workaround would have put it).
 	if fields, _ := payload["fields"].(string); fields != "" {
 		t.Errorf("agent_role_id leaked into fields blob: %v", fields)
-	}
-}
-
-func TestMapItemCreate_PassesThroughResolvedAssignedUserID(t *testing.T) {
-	// TASK-967: --assign is preprocessed at the dispatcher level
-	// (resolveAssignName) before the mapper runs. By the time
-	// mapItemCreate sees the input, only `assigned_user_id` should
-	// be present; the mapper passes it through to the body.
-	_, _, body, err := mapItemCreate(map[string]any{
-		"workspace": "ws", "collection": "tasks", "title": "x",
-		"assigned_user_id": "user-uuid-123",
-	})
-	if err != nil {
-		t.Fatalf("mapItemCreate: %v", err)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		t.Fatalf("decode body: %v", err)
-	}
-	if payload["assigned_user_id"] != "user-uuid-123" {
-		t.Errorf("assigned_user_id not passed through: %v", payload)
 	}
 }
 

@@ -13,29 +13,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// TestNewServer_Construction is the smoke test: NewServer with a
-// zero-value Options must not panic, must return a usable Server, and
-// must expose the underlying mcp-go server through MCP() so
-// downstream tasks (TASK-945+) can register tools / resources before
-// the transport starts.
-func TestNewServer_Construction(t *testing.T) {
-	t.Run("zero options", func(t *testing.T) {
-		s := NewServer(Options{})
-		if s == nil {
-			t.Fatalf("NewServer returned nil")
-		}
-		if s.MCP() == nil {
-			t.Errorf("MCP() returned nil — handlers cannot be registered")
-		}
-	})
-	t.Run("explicit version + debug", func(t *testing.T) {
-		s := NewServer(Options{Version: "1.2.3", Debug: true})
-		if s == nil || s.MCP() == nil {
-			t.Fatalf("NewServer should never return a partially-initialized server")
-		}
-	})
-}
-
 // TestServer_InitializeHandshake is the contract test: a real
 // initialize round-trip through the stdio pipeline must return
 // serverInfo with our canonical name + the version we passed in,

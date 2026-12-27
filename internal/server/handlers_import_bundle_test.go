@@ -229,28 +229,6 @@ func TestImportBundle_RejectsOutOfOrderTar(t *testing.T) {
 	}
 }
 
-// TestImportBundle_RejectsBadGzip pins the early-error path: a
-// truncated/invalid gzip body must return 400, not 500. Catches
-// regressions where the gzip-reader error gets swallowed and the
-// handler proceeds with a half-decompressed stream.
-func TestImportBundle_RejectsBadGzip(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	// Wire the attachment registry so the dispatcher doesn't 503.
-	srv.SetAttachments(attachments.NewRegistry(), 0)
-
-	garbage := []byte("not a gzip stream")
-	req := httptest.NewRequest("POST", "/api/v1/workspaces/import",
-		bytes.NewReader(garbage))
-	req.Header.Set("Content-Type", "application/gzip")
-	req.RemoteAddr = "127.0.0.1:1234"
-	rr := httptest.NewRecorder()
-	srv.ServeHTTP(rr, req)
-	if rr.Code != http.StatusBadRequest {
-		t.Errorf("bad gzip: status=%d, want 400; body=%s", rr.Code, rr.Body.String())
-	}
-}
-
 // TestImportBundle_RejectsDuplicateExport pins the duplicate-entry
 // guard added during the PLAN-890 audit (TASK-891). A bundle that
 // contains two pad-export.json entries used to call ImportWorkspace

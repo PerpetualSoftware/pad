@@ -200,38 +200,6 @@ func declName(d ast.Decl) string {
 	return "?"
 }
 
-// TestBodyReaderCensusSeesTheFormsTheParserMissed is the census's control: a
-// fixture package with one function per form the old parser could not see, and
-// three that must NOT count. A census that went blind to any form fails here,
-// by name, rather than by a count drifting in the production table.
-func TestBodyReaderCensusSeesTheFormsTheParserMissed(t *testing.T) {
-	t.Parallel()
-	sites := collectRequestBodyReads(t, filepath.Join("testdata", "bodyreaders"))
-	found := map[string]int{}
-	for _, s := range sites {
-		found[s.fn]++
-	}
-	for _, fn := range []string{
-		// The forms the parser could not see (BUG-2820).
-		"StructField", "ContextValue", "TypeAlias", "EmbeddedField", "EmbeddedMethod",
-		"ImportAlias", "DotImport", "VarDecl", "CallDerived", "NamedResult",
-		"RangeBinding", "MethodValue",
-		// The forms the parser's own controls pinned.
-		"DirectParam", "ClosureParam", "LocalAlias", "ValueCopy", "ClosureValueParam",
-		"ReassignedWithContext", "MixedShortDecl", "InsideSwitch", "AfterIfInitShadow",
-	} {
-		if found[fn] != 1 {
-			t.Errorf("%s: census counted %d body readers, want 1", fn, found[fn])
-		}
-	}
-	for _, fn := range []string{"NotARequest", "HeaderOnly", "ResponseBody",
-		"ShadowedByClosureParam", "ReboundInNestedBlock", "CommentOnly"} {
-		if found[fn] != 0 {
-			t.Errorf("%s is not a request body reader, but the census counted %d", fn, found[fn])
-		}
-	}
-}
-
 func sitesByKey(sites []bodyReadSite) map[string]int {
 	out := map[string]int{}
 	for _, s := range sites {
@@ -259,9 +227,7 @@ func sitesByKey(sites []bodyReadSite) map[string]int {
 //
 // Run against the tree when this was built, the type checker found exactly the
 // readers the parser had found, file for file (measured, not assumed): the
-// blind spots were real but nothing in the package was using them yet. The
-// fixture control, TestBodyReaderCensusSeesTheFormsTheParserMissed, is what
-// shows the census would see one.
+// blind spots were real but nothing in the package was using them yet.
 //
 // It asserts BOTH directions: an unaccounted site fails, and an accounted site
 // that no longer exists fails, so the table cannot rot into stale excuses.

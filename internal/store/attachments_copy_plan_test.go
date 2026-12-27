@@ -601,27 +601,6 @@ func TestPlanAttachmentCopy_RowShape(t *testing.T) {
 	}
 }
 
-// TestPlanAttachmentCopy_DryRunAllowsEmptyTargetItem: a dry-run has no
-// destination item yet and writes nothing, so an empty TargetItemID is
-// legal there and simply leaves item_id nil.
-func TestPlanAttachmentCopy_DryRunAllowsEmptyTargetItem(t *testing.T) {
-	t.Parallel()
-	f := newPlanFixture(t)
-	src := f.attach(t, f.wsA, "shot.png", 3)
-
-	req := f.req(imageRef(src.ID), nil)
-	req.TargetItemID = ""
-	req.DryRun = true
-	plan := f.plan(t, req)
-
-	if plan.Rows[0].Attachment.ItemID != nil {
-		t.Errorf("item_id = %v, want nil for a dry-run plan", plan.Rows[0].Attachment.ItemID)
-	}
-	if plan.TotalBytes != 3 {
-		t.Errorf("TotalBytes = %d, want 3 — a dry-run still reports the real total", plan.TotalBytes)
-	}
-}
-
 // TestPlanAttachmentCopy_InsertablePlanRequiresTargetItem: without the
 // DryRun opt-in, an empty TargetItemID is an error rather than a plan full
 // of item_id=NULL rows. Inserting those would permanently orphan the

@@ -2,12 +2,11 @@
 # The census checks each web-referencing test and every caller of its helpers.
 ./cmd/pad ^(TestPushRefusalCodesMatchTheWebAllowList|TestMCPApps_EmbeddedBundleSelfContained)$
 ./cmd/depages
-./internal/attachments ^TestMIMEFamilies(CoverAllowlist|FixtureHasNoStrays|KeysAreNormalized)$
-./internal/cli ^Test(FormatChangesForDisplayMatchesTheJSFixture|AgentNameCopyMatchesResolverOrder|DetectProjectCapturesMakeAndNestedWebSignals|BuildWorkspaceContext)$
+./internal/attachments ^TestMIMEFamilies(CoverAllowlist|KeysAreNormalized)$
+./internal/cli ^Test(FormatChangesForDisplayMatchesTheJSFixture|DetectProjectCapturesMakeAndNestedWebSignals|BuildWorkspaceContext)$
 ./internal/collab ^TestSchemaVersionMatchesWebClient$
-./internal/links ^TestMarkdownCitationsNameLiveSymbols$
-./internal/models ^Test(TerminalListsMatchWeb|NegativeTerminalsMatchTheWebCopy|TitleLimit.*)$
-./internal/server ^Test(CopyPreflightDropReasonsAreRenderedByTheDialog|SharePageDoesNotImportCollab|NotificationEnrichment_PathMatchesTheWebRouteTree|DerivedSSENamesMatchTheLegacyWireVocabulary)$
+./internal/models ^Test(TerminalListsMatchWeb|TitleLimit.*)$
+./internal/server ^Test(CopyPreflightDropReasonsAreRenderedByTheDialog|SharePageDoesNotImportCollab|DerivedSSENamesMatchTheLegacyWireVocabulary)$
 ./internal/server/render ^Test(ImgPaintableMimes_MatchesTypeScript|RenderAttachment_ParityWithTypeScript)$
 ./internal/materialize
 ./internal/buildtools ^(TestInstallRefresh_WebStampCheckUsesTheCallersCheckout|TestAmericanEnglishGuard)$

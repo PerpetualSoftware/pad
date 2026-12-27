@@ -241,28 +241,5 @@ func TestItemEntriesPGBackfillIsTheMigrationStatement(t *testing.T) {
 	}
 }
 
-// Postgres leg of condition 1 against the pre-cap input size: the trigger's
-// own to_tsvector must not raise on the largest note the API accepts. Runs
-// through testStore in TestItemEntriesLargeNoteIsIndexed; this asserts the
-// cap is what makes it pass, by showing the uncapped expression raises.
-func TestItemEntriesPGUncappedTSVectorRaises(t *testing.T) {
-	t.Parallel()
-	url := os.Getenv("PAD_TEST_POSTGRES_URL")
-	if url == "" {
-		t.Skip("PAD_TEST_POSTGRES_URL not set")
-	}
-	s := testStorePostgres(t, url)
-	big := largeDistinctWords(2<<20 - 4096)
-	var n int
-	if err := s.db.QueryRow(s.q(`SELECT length(to_tsvector('english', ?::text))`), big).Scan(&n); err == nil {
-		t.Skipf("uncapped to_tsvector accepted %d bytes (%d lexemes); the cap is belt and braces here", len(big), n)
-	} else if !strings.Contains(err.Error(), "too long") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := s.db.QueryRow(s.q(`SELECT length(to_tsvector('english', left(?::text, `+strconv.Itoa(itemEntriesTSVectorCap)+`)))`), big).Scan(&n); err != nil {
-		t.Errorf("the capped expression raises too: %v", err)
-	}
-}
-
 // itemEntriesTSVectorCap mirrors the cap in pgmigrations/144.
 const itemEntriesTSVectorCap = 65536

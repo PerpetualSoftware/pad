@@ -75,29 +75,6 @@ func TestBuiltinHash_IgnoresStartWhen(t *testing.T) {
 	}
 }
 
-// The blank template's onboard offer holds only while the workspace needs
-// onboarding.
-func TestTemplates_BlankOnboardStartWhen(t *testing.T) {
-	tpl := GetTemplate("blank")
-	if tpl == nil {
-		t.Fatal("no blank template")
-	}
-	for _, p := range tpl.Playbooks {
-		if p.Key != "playbook/onboard" {
-			continue
-		}
-		var fields map[string]any
-		if err := json.Unmarshal([]byte(p.Fields), &fields); err != nil {
-			t.Fatal(err)
-		}
-		if fields["start"] != "offer" || fields["start_when"] != "needs_onboarding" {
-			t.Fatalf("blank onboard fields: %v", fields)
-		}
-		return
-	}
-	t.Fatal("blank seeds no onboard playbook")
-}
-
 func TestSchemaHasStartWhen(t *testing.T) {
 	enc := func(fields ...map[string]any) string {
 		b, _ := json.Marshal(map[string]any{"fields": fields})

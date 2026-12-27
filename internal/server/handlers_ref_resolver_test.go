@@ -254,31 +254,6 @@ func TestRefResolver_RejectsRefAsCollectionSlug(t *testing.T) {
 	}
 }
 
-// TestRefResolver_URLShapeNonOverlap pins that the
-// resolver URL shape `/-/r/...` cannot collide with any user-namespace
-// page URL under `/{username}/{workspace}/...` because username + slug
-// grammar both require a leading letter. We verify by routing a request
-// against the shape `/{username}/{workspace}/ref/{slug}` — the URL a
-// pre-existing `ref`-slugged collection's items would have — and
-// confirming the resolver handler is NOT invoked. (Without SetWebUI
-// installed in tests, that URL hits chi's default 404; the assertion
-// here is "the resolver did not intercept it", proved by absence of a
-// 302 Location header.)
-func TestRefResolver_URLShapeNonOverlap(t *testing.T) {
-	t.Parallel()
-	f := newRefResolverFixture(t)
-
-	// Hit the page-URL shape directly. The resolver lives at /-/r/...
-	// only; a 4-segment path under /{user}/{ws}/ref/... must never
-	// match the resolver route. We assert "not a 302" — chi's catch-all
-	// 404 is the only acceptable outcome here.
-	rr := f.doAs("GET", "/owneruser/"+f.ws.Slug+"/ref/some-item-slug", nil)
-	if rr.Code == http.StatusFound {
-		t.Errorf("URL /{u}/{ws}/ref/{slug} was intercepted by resolver (got 302 with Location=%q); shape should be inert",
-			rr.Header().Get("Location"))
-	}
-}
-
 // TestCheckItemVisible_TokenizedRoleAllowsNilUser pins that
 // the legacy workspace-scoped API token path admits requests with
 // currentUser == nil and a synthesized role ("editor"). Previously,

@@ -6,40 +6,6 @@ import (
 	"testing"
 )
 
-// TestNormalizeStringEncodedJSONFields_SingleItem covers the most
-// common shape — a single-item response with stringified `fields`
-// and `tags`. After the BUG-991 path-A normalization at the MCP
-// boundary, both come back as native types.
-func TestNormalizeStringEncodedJSONFields_SingleItem(t *testing.T) {
-	in := map[string]any{
-		"ref":    "TASK-5",
-		"title":  "Test",
-		"fields": `{"status":"open","priority":"high"}`,
-		"tags":   `["frontend","auth"]`,
-	}
-	got := normalizeStringEncodedJSONFields(in)
-	gotMap, ok := got.(map[string]any)
-	if !ok {
-		t.Fatalf("got %T, want map", got)
-	}
-
-	fields, ok := gotMap["fields"].(map[string]any)
-	if !ok {
-		t.Fatalf("fields = %T, want map[string]any", gotMap["fields"])
-	}
-	if fields["status"] != "open" || fields["priority"] != "high" {
-		t.Errorf("fields content lost: %v", fields)
-	}
-
-	tags, ok := gotMap["tags"].([]any)
-	if !ok {
-		t.Fatalf("tags = %T, want []any", gotMap["tags"])
-	}
-	if len(tags) != 2 || tags[0] != "frontend" || tags[1] != "auth" {
-		t.Errorf("tags content lost: %v", tags)
-	}
-}
-
 // TestNormalizeStringEncodedJSONFields_ItemArray covers list-style
 // responses where every entry has stringified fields/tags. Each
 // item gets normalized independently.

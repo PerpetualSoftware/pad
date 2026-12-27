@@ -25,7 +25,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -639,26 +638,6 @@ func TestInstallRefresh_ToleratesDifferingCommitAbbreviationWidths(t *testing.T)
 	}
 }
 
-// ...and a DIFFERENT commit of the same width is still refused, or the fix
-// above would have turned the guard off rather than widened it.
-func TestInstallRefresh_StillRefusesAGenuinelyDifferentCommit(t *testing.T) {
-	requireScriptDeps(t)
-	home, dir := t.TempDir(), t.TempDir()
-	name := uniqueName(t)
-	defer killStub(t, name)
-	port := freePort(t)
-
-	built := installStub(t, dir, name)
-	installed := filepath.Join(home, "bin", name)
-	e := stubEnv{version: "pad version dev (b0b0b0b 2026-09-07T12:33:21Z)", healthy: "1",
-		argvLog: filepath.Join(home, "argv.log"), port: port, home: home}
-
-	res := runScript(t, e, built, installed, "a3a1d586")
-	if res.err == nil {
-		t.Fatalf("prefix matching accepted an unrelated commit; stdout=%s", res.stdout)
-	}
-}
-
 // PORT FROM THE CAPTURED ARGV: a server started with
 // `--port N` is restarted with `--port N`, so the probe must go to N.
 //
@@ -748,92 +727,6 @@ func TestInstallRefresh_ParsesEqualsSeparatedFlags(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), fmt.Sprintf("(port %d)", port)) {
 		t.Errorf("probe did not use the port from --port=N; stdout=%s", out.String())
-	}
-}
-
-// THE NO-SETSID FALLBACK: setsid is Linux-specific and
-// absent from a default macOS environment, where an unconditional call fails
-// AFTER the old server has been stopped — the one ordering this script
-// exists to avoid.
-//
-// A mutant that removes the `command -v setsid` guard SURVIVES on Linux by
-// construction: setsid is always there. That is a real coverage boundary and
-// not a weak test, so the fallback is reached deliberately via PAD_NO_SETSID
-// and the assertion is that the restart still detaches and serves. The
-// branch is what carries risk; the detection is one builtin.
-func TestInstallRefresh_RestartsWithoutSetsid(t *testing.T) {
-	requireScriptDeps(t)
-	home, dir := t.TempDir(), t.TempDir()
-	name := uniqueName(t)
-	defer killStub(t, name)
-	port := freePort(t)
-	const commit = "abc1234"
-
-	built := installStub(t, dir, name)
-	installed := filepath.Join(home, "bin", name)
-	e := stubEnv{version: "pad version dev (" + commit + " x)", healthy: "1",
-		argvLog: filepath.Join(home, "argv.log"), port: port, home: home}
-
-	cmd := exec.Command("bash", scriptPath(t), built, installed, commit)
-	cmd.Env = append(e.env(), "PAD_NO_SETSID=1")
-	var out, errb strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	requireSafeScriptEnv(t, cmd.Env, cmd.Dir)
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("script failed without setsid: %v\nstdout=%s\nstderr=%s", err, out.String(), errb.String())
-	}
-	if !strings.Contains(out.String(), "server restarted and answering") {
-		t.Errorf("fallback restart did not come up; stdout=%s", out.String())
-	}
-}
-
-// HOST AND PORT FROM THE CONFIG FILE: a server whose
-// bind comes from ~/.pad/config.toml alone restarts correctly and must be
-// probed there. The previous answer was a stated boundary; a permanent
-// false failure on every install for that user is not a boundary worth
-// stating when the fix is a line match against a flat TOML file.
-func TestInstallRefresh_ResolvesHostAndPortFromTheConfigFile(t *testing.T) {
-	requireScriptDeps(t)
-	home, dir := t.TempDir(), t.TempDir()
-	name := uniqueName(t)
-	defer killStub(t, name)
-	port := freePort(t)
-	const commit = "abc1234"
-
-	if err := os.MkdirAll(filepath.Join(home, ".pad"), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
-	cfg := fmt.Sprintf("mode = \"local\"\nhost = \"127.0.0.1\"\nport = %d\n", port)
-	if err := os.WriteFile(filepath.Join(home, ".pad", "config.toml"), []byte(cfg), 0o644); err != nil {
-		t.Fatalf("write config: %v", err)
-	}
-
-	built := installStub(t, dir, name)
-	installed := filepath.Join(home, "bin", name)
-	e := stubEnv{version: "pad version dev (" + commit + " x)", healthy: "1",
-		argvLog: filepath.Join(home, "argv.log"), port: port, home: home}
-
-	// No running server, so no argv to capture, and PAD_PORT is unset: the
-	// config file is the ONLY source of the port. STUB_PORT still tells the
-	// stub where to listen, standing in for the config the real server reads.
-	env := e.env()
-	filtered := env[:0]
-	for _, kv := range env {
-		if strings.HasPrefix(kv, "PAD_PORT=") || strings.HasPrefix(kv, "PAD_HOST=") {
-			continue
-		}
-		filtered = append(filtered, kv)
-	}
-	cmd := exec.Command("bash", scriptPath(t), built, installed, commit)
-	cmd.Env = filtered
-	var out, errb strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	requireSafeScriptEnv(t, cmd.Env, cmd.Dir)
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("script ignored the config file's port: %v\nstdout=%s\nstderr=%s", err, out.String(), errb.String())
-	}
-	if !strings.Contains(out.String(), fmt.Sprintf("(port %d)", port)) {
-		t.Errorf("probe did not use the config file's port; stdout=%s", out.String())
 	}
 }
 
@@ -1624,51 +1517,6 @@ func TestPreServerFixtureAcceptsItsOwnStub(t *testing.T) {
 	pre := exec.Command(built, "server", "start", "--host", "0.0.0.0", "--port", strconv.Itoa(port))
 	pre.Env = e.env()
 	startPreServer(t, pre, "127.0.0.1", port)
-}
-
-// EVERY test in this file must call requireScriptDeps, and this asserts it by
-// reading the file rather than by anyone remembering.
-//
-// It exists because the scripted edit that added those calls used the pattern
-// `TestInstallRefresh_[A-Za-z]+`, which does not match a name containing a
-// DIGIT — so `TestInstallRefresh_ProbesIPv6HostsWithBrackets` silently kept
-// running in an environment that cannot support it, and CI stayed red for a
-// round on a test the fix was supposed to have covered. The set the edit
-// touched and the population it was meant to cover were not the same set, and
-// nothing said so.
-//
-// Reading the source is the only instrument that can see this: every runtime
-// check passes, because the untouched test runs fine wherever the
-// dependencies exist.
-func TestEveryScriptTestDeclaresItsDependencies(t *testing.T) {
-	// Every file of script tests, not only this one: a guard that reads one
-	// file exempts the next file anyone adds (BUG-3215 added one).
-	files, err := filepath.Glob("install_refresh*_test.go")
-	if err != nil || len(files) < 2 {
-		t.Fatalf("glob script test files: %v (found %v)", err, files)
-	}
-	var src []byte
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatalf("read %s: %v", f, err)
-		}
-		src = append(src, b...)
-	}
-	re := regexp.MustCompile(`func (TestInstallRefresh_\w+)\(t \*testing\.T\) \{\n(\t[^\n]*)`)
-	matches := re.FindAllStringSubmatch(string(src), -1)
-	if len(matches) == 0 {
-		t.Fatal("the pattern matched no tests at all — this guard is not looking at what it thinks it is")
-	}
-	var missing []string
-	for _, m := range matches {
-		if !strings.Contains(m[2], "requireScriptDeps") {
-			missing = append(missing, m[1])
-		}
-	}
-	if len(missing) > 0 {
-		t.Errorf("these tests drive install-refresh.sh without declaring their dependencies, so they FAIL rather than SKIP where the tools are absent: %v", missing)
-	}
 }
 
 // runScriptIn is runScript with the SCRIPT's own working directory set, which

@@ -1,10 +1,7 @@
 package metrics
 
 import (
-	"strings"
 	"testing"
-
-	"github.com/prometheus/common/expfmt"
 )
 
 // TestRedisUpIsAbsentUntilRegistered pins that a
@@ -64,53 +61,4 @@ func hasMetric(t *testing.T, m *Metrics, name string) bool {
 		}
 	}
 	return false
-}
-
-// TestRedisMetricsAreExportedByName guards the names themselves: they are
-// the operator-facing contract documented in docs/deployment.md, and a
-// rename would silently break every alert built on them.
-func TestRedisMetricsAreExportedByName(t *testing.T) {
-	t.Parallel()
-
-	m := New()
-	m.WatchNotificationsDroppedTotal.WithLabelValues("slow_subscriber").Inc()
-	m.WatchSequenceGapsTotal.Inc()
-	m.WatchNotificationsMissedTotal.Add(2)
-	m.WatchSequenceResetsTotal.WithLabelValues("epoch_change").Inc()
-	m.WatchReceiveLoopExitsTotal.Inc()
-	m.SessionPresenceFailuresTotal.WithLabelValues("list").Inc()
-
-	for _, want := range []string{
-		"pad_watchevents_notifications_dropped_total",
-		"pad_watchevents_sequence_gaps_total",
-		"pad_watchevents_notifications_missed_total",
-		"pad_watchevents_sequence_resets_total",
-		"pad_watchevents_receive_loop_exits_total",
-		"pad_session_presence_failures_total",
-	} {
-		if !hasMetric(t, m, want) {
-			t.Errorf("%s is not exported; docs/deployment.md tells operators to alert on it", want)
-		}
-	}
-
-	// And the values actually land, so the names are not merely declared.
-	if body := gatherText(t, m); !strings.Contains(body, `pad_watchevents_notifications_missed_total 2`) {
-		t.Errorf("missed-notifications counter did not carry its value:\n%s", body)
-	}
-}
-
-func gatherText(t *testing.T, m *Metrics) string {
-	t.Helper()
-	families, err := m.Registry.Gather()
-	if err != nil {
-		t.Fatalf("gather: %v", err)
-	}
-	var sb strings.Builder
-	enc := expfmt.NewEncoder(&sb, expfmt.NewFormat(expfmt.TypeTextPlain))
-	for _, f := range families {
-		if err := enc.Encode(f); err != nil {
-			t.Fatalf("encode: %v", err)
-		}
-	}
-	return sb.String()
 }

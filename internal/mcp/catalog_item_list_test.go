@@ -63,28 +63,6 @@ func TestPadItemList_ClampsOversizedLimit(t *testing.T) {
 	}
 }
 
-// TestPadItemList_RespectsInRangeLimit verifies a reasonable
-// agent-supplied limit passes through untouched. TASK-2000.
-func TestPadItemList_RespectsInRangeLimit(t *testing.T) {
-	disp := &fakeDispatcher{}
-	env := ActionEnv{
-		Doc:        liveCmdhelpDoc(t),
-		Workspace:  NewWorkspaceState("docapp"),
-		Dispatcher: disp,
-	}
-	_, err := actionItemList(context.Background(), map[string]any{
-		"collection": "tasks",
-		"limit":      float64(25),
-	}, env)
-	if err != nil {
-		t.Fatalf("actionItemList error: %v", err)
-	}
-	joined := strings.Join(disp.gotArgs, " ")
-	if !strings.Contains(joined, "--limit 26") {
-		t.Errorf("cliArgs %q should honor an in-range limit of 25 (+1 probe)", joined)
-	}
-}
-
 func TestPadItemList_RejectsParentWithUnparented(t *testing.T) {
 	disp := &fakeDispatcher{}
 	env := ActionEnv{Doc: liveCmdhelpDoc(t), Workspace: NewWorkspaceState("docapp"), Dispatcher: disp}

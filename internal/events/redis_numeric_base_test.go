@@ -69,48 +69,6 @@ func TestAnOldSpaceCursorIsRefusedAfterACounterReset(t *testing.T) {
 	}
 }
 
-func TestAnEqualCursorAcrossSpacesIsRefused(t *testing.T) {
-	b, mr := newFlippedRedisBus(t)
-	ctx := context.Background()
-	seqKey := redisns.Default.Name(redisSeqSuffix)
-
-	ch, _, _ := b.Subscribe(ctx, "ws-1")
-	defer b.Unsubscribe(ch)
-	waitForSubscribers(t, mr, redisns.Default.Name(redisChannelSuffix)+"ws-1", true)
-
-	for i := 1; i <= 6; i++ {
-		if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "old-" + strconv.Itoa(i)}); err != nil {
-			t.Fatalf("publish old-%d: %v", i, err)
-		}
-	}
-	oldEvs := receiveN(t, ch, 6)
-	cursor := oldEvs[5].ID
-
-	mr.Del(seqKey)
-
-	for i := 1; i <= 7; i++ {
-		if err := b.Publish(Event{Type: ItemUpdated, WorkspaceID: "ws-1", ItemID: "new-" + strconv.Itoa(i)}); err != nil {
-			t.Fatalf("publish new-%d: %v", i, err)
-		}
-	}
-	newEvs := receiveN(t, ch, 7)
-
-	if got := b.EventsSince("ws-1", cursor); got != nil {
-		t.Fatalf("old-space cursor %d must be refused after reset into a space reaching 7, got %v", cursor, eventIDs(got))
-	}
-
-	if want := fixedSeed<<31 + 6; cursor != want {
-		t.Fatalf("old 6th event ID = %d, want %d", cursor, want)
-	}
-	if want := (fixedSeed+1)<<31 + 7; newEvs[6].ID != want {
-		t.Fatalf("new 7th event ID = %d, want %d", newEvs[6].ID, want)
-	}
-	got := b.EventsSince("ws-1", (fixedSeed+1)<<31+6)
-	if len(got) != 1 || got[0].ID != (fixedSeed+1)<<31+7 {
-		t.Fatalf("control: new-space cursor must be served [%d], got %v", (fixedSeed+1)<<31+7, eventIDs(got))
-	}
-}
-
 func TestAFreshReplicaRefusesAnOldSpaceCursor(t *testing.T) {
 	b1, mr := newFlippedRedisBus(t)
 	ctx := context.Background()

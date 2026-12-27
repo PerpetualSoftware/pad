@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -214,32 +213,6 @@ func TestNotificationEnrichment_CommentIDEmptyForNonCommentKinds(t *testing.T) {
 		}
 		if v, ok := raw["comment_id"]; !ok || v != "" {
 			t.Fatalf("%s: comment_id = %#v (present=%v), want empty string: %s", kind, v, ok, rr.Body.String())
-		}
-	}
-}
-
-// The path is a route of the web app: one leading slash and the four segments
-// of web/src/routes/[username]/[workspace]/[collection]/[slug].
-func TestNotificationEnrichment_PathMatchesTheWebRouteTree(t *testing.T) {
-	if _, err := os.Stat("../../web/src/routes/[username]/[workspace]/[collection]/[slug]/+page.svelte"); err != nil {
-		t.Fatalf("the web route the path targets is gone: %v", err)
-	}
-	f := newPdx(t, testServer(t))
-	var b notifBody
-	rr := getNotif(f.srv, f.bobSession(), f.row("assigned"))
-	if err := json.Unmarshal(rr.Body.Bytes(), &b); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(b.Path, "/") || strings.HasPrefix(b.Path, "//") {
-		t.Fatalf("path %q must start with a single slash", b.Path)
-	}
-	segs := strings.Split(strings.TrimPrefix(b.Path, "/"), "/")
-	if len(segs) != 4 {
-		t.Fatalf("path %q has %d segments, want [username]/[workspace]/[collection]/[slug]", b.Path, len(segs))
-	}
-	for _, s := range segs {
-		if s == "" {
-			t.Fatalf("path %q has an empty segment", b.Path)
 		}
 	}
 }

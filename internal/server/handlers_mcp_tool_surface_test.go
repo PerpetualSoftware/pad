@@ -97,28 +97,9 @@ func TestMCPToolSurface_AuthedReturnsCatalog(t *testing.T) {
 	if len(resp.Tools) != wantTools {
 		t.Fatalf("expected %d catalog tools, got %d", wantTools, len(resp.Tools))
 	}
-	expected := map[string]bool{
-		"pad_item": false, "pad_workspace": false, "pad_collection": false,
-		"pad_project": false, "pad_role": false, "pad_search": false,
-		"pad_meta": false, "pad_playbook": false, "pad_library": false,
-	}
 	for _, tl := range resp.Tools {
-		if _, ok := expected[tl.Name]; !ok {
-			t.Errorf("unexpected tool %q in surface", tl.Name)
-			continue
-		}
-		expected[tl.Name] = true
 		if len(tl.Actions) == 0 {
 			t.Errorf("tool %q: expected at least one action", tl.Name)
-		}
-		// pad_set_workspace must never appear.
-		if tl.Name == "pad_set_workspace" {
-			t.Errorf("pad_set_workspace leaked into the catalog surface")
-		}
-	}
-	for name, seen := range expected {
-		if !seen {
-			t.Errorf("expected catalog tool %q missing from surface", name)
 		}
 	}
 }

@@ -76,8 +76,8 @@ describe('ChatEmptyState', () => {
 		const { container } = render(ChatEmptyState);
 		// SOURCE OF TRUTH: internal/cli/agent_identity.go ResolveAgentName
 		// (registry row, then .pad.toml agent_name, then $PAD_AGENT). The Go test
-		// TestAgentNameCopyMatchesResolverOrder pins the behaviour; this literal
-		// pins the copy. Change all three together.
+		// TestResolveAgentNamePrecedenceChain pins the behaviour; this literal
+		// pins the copy. Change them together.
 		expect(container.textContent).toContain(
 			'registered name, then agent_name in .pad.toml, then PAD_AGENT'
 		);

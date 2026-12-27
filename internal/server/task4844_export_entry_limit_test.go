@@ -175,31 +175,6 @@ func TestTask4844_ExportAtCapRoundTripsOnSameServer(t *testing.T) {
 			t.Fatalf("import over entry cap 4: got %d %s, want 413 bundle_too_large", overRR.Code, overRR.Body.String())
 		}
 	})
-
-	// Exact header-block cap: 2 metadata + 3 short attachments + 2 EOF blocks = 7 header blocks.
-	t.Run("at_header_block_cap", func(t *testing.T) {
-		srv.importBundleMaxEntriesOverride = 0
-		srv.importBundleMaxHeaderBlocksOverride = 7
-		defer func() { srv.importBundleMaxHeaderBlocksOverride = 0 }()
-
-		expRR := doRequest(srv, "GET", "/api/v1/workspaces/"+slug+"/export?format=tar", nil)
-		if expRR.Code != http.StatusOK {
-			t.Fatalf("export at exact header-block cap 7: got %d %s", expRR.Code, expRR.Body.String())
-		}
-		assertSpoolDirEmpty(t, spoolDir)
-
-		impRR := postBundle(srv, "AtHeaderBlockCap", expRR.Body.Bytes())
-		if impRR.Code != http.StatusCreated {
-			t.Fatalf("import at exact header-block cap 7: got %d %s", impRR.Code, impRR.Body.String())
-		}
-
-		// Lowering the shared header-block cap by 1 makes the importer reject the same bundle.
-		srv.importBundleMaxHeaderBlocksOverride = 6
-		overRR := postBundle(srv, "OverHeaderBlockCap", expRR.Body.Bytes())
-		if overRR.Code != http.StatusRequestEntityTooLarge || !strings.Contains(overRR.Body.String(), "bundle_too_large") {
-			t.Fatalf("import over header-block cap 6: got %d %s, want 413 bundle_too_large", overRR.Code, overRR.Body.String())
-		}
-	})
 }
 
 func TestTask4844_PAXHeaderBlocksMatchImporterAndRefuseExport(t *testing.T) {

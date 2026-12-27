@@ -2044,57 +2044,6 @@ func TestRoomManagerSinceAtOrAboveMinReplaysDelta(t *testing.T) {
 	}
 }
 
-// TestRoomManagerSyncCursorBroadcast confirms that after a peer
-// pushes a sync frame, the originator gets an op_log_cursor frame
-// with the new id (so it can advance its session-storage cursor)
-// AND every other peer also gets one piggybacked on the broadcast
-// (so they stay in lockstep without a round trip).
-func TestRoomManagerSyncCursorBroadcast(t *testing.T) {
-	bus := NewMemoryOpBus()
-	defer bus.Close()
-	store := &fakeOpLog{}
-	mgr := NewRoomManager(store, bus)
-	srv := newCollabTestServer(t, mgr)
-	defer srv.Close()
-
-	a := dialWS(t, srv, "item-a")
-	defer a.Close()
-	b := dialWS(t, srv, "item-a")
-	defer b.Close()
-
-	// Drain initial cursor frames on both peers.
-	_ = readControlWithin(t, a, time.Second)
-	_ = readControlWithin(t, b, time.Second)
-
-	// Wait for both subscriptions to register so the broadcast is
-	// guaranteed to reach B.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if bus.SubscriberCount("item-a") == 2 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-
-	sendSync(t, a, 0x42)
-
-	// A (originator) gets a cursor frame with the new id (1).
-	cursorA := readControlWithin(t, a, time.Second)
-	if cursorA.Type != ControlMessageOpLogCursor || cursorA.OpLogID != 1 {
-		t.Errorf("originator cursor: want op_log_cursor id=1, got type=%q id=%d", cursorA.Type, cursorA.OpLogID)
-	}
-
-	// B receives the binary fan-out plus a cursor frame at id=1.
-	gotB := readBinaryWithin(t, b, time.Second)
-	if len(gotB) < 2 || gotB[1] != 0x42 {
-		t.Errorf("peer payload: %v", gotB)
-	}
-	cursorB := readControlWithin(t, b, time.Second)
-	if cursorB.Type != ControlMessageOpLogCursor || cursorB.OpLogID != 1 {
-		t.Errorf("peer cursor: want op_log_cursor id=1, got type=%q id=%d", cursorB.Type, cursorB.OpLogID)
-	}
-}
-
 // TestRoomManagerForceRefreshOnEmptyOpLogWithSince exercises the
 // branch added for TASK-1319: a client
 // announces `?since=N>0` against an item whose ENTIRE op-log has

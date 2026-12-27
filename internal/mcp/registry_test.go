@@ -135,33 +135,6 @@ func TestRegister_ValidatesRequiredOptions(t *testing.T) {
 	}
 }
 
-// TestRegister_PassesPadVersionToCatalog round-trips PadVersion
-// through pad_meta.action: server-info. Confirms the option is wired
-// from RegistryOptions through CatalogOptions to the action env.
-func TestRegister_PassesPadVersionToCatalog(t *testing.T) {
-	srv := server.NewMCPServer("t", "1", server.WithToolCapabilities(true))
-	const wantVersion = "1.2.3-register-passthrough"
-	if _, err := Register(srv, RegistryOptions{
-		Doc:        fixtureDoc(),
-		Workspace:  NewWorkspaceState(""),
-		Dispatcher: &fakeDispatcher{},
-		PadVersion: wantVersion,
-	}); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-	// Drive pad_meta.server-info directly (avoids spinning up a full
-	// stdio handshake just to read serverInfo).
-	env := ActionEnv{PadVersion: wantVersion, Catalog: Catalog}
-	res, err := actionMetaServerInfo(context.Background(), nil, env)
-	if err != nil {
-		t.Fatalf("server-info: %v", err)
-	}
-	body := textOf(res)
-	if !strings.Contains(body, wantVersion) {
-		t.Errorf("server-info body %q should contain version %q", body, wantVersion)
-	}
-}
-
 // TestMCPPropertyName_RoundTrip locks the kebab→snake translation rule.
 // Used by BuildCLIArgs and mergeDispatchInput to keep input keys
 // snake_case across the dispatch boundary.

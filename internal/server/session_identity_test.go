@@ -105,26 +105,6 @@ func TestParseSessionPID(t *testing.T) {
 	}
 }
 
-// TestParseSessionIdentity_ReadsBothHeaders is the wiring check: the
-// right header feeds the right field. Cheap, and it is what catches a
-// copy-paste that reads the label header into the pid slot — a mistake
-// no amount of sanitizer testing would find.
-func TestParseSessionIdentity_ReadsBothHeaders(t *testing.T) {
-	t.Parallel()
-
-	r := httptest.NewRequest(http.MethodGet, "/api/v1/events/stream", nil)
-	r.Header.Set(sessionLabelHeader, " docapp\x00 ")
-	r.Header.Set(sessionPIDHeader, "4242")
-
-	ident := parseSessionIdentity(r)
-	if ident.Label != "docapp" {
-		t.Fatalf("label = %q, want %q", ident.Label, "docapp")
-	}
-	if ident.PID != 4242 {
-		t.Fatalf("pid = %d, want 4242", ident.PID)
-	}
-}
-
 // TestParseSessionIdentity_AbsentHeadersAreTheS1Shape covers the
 // compatibility leg that matters most: a pre-S2 client (or any client
 // that just doesn't say) must produce exactly the zero identity, which

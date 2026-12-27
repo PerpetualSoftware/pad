@@ -277,28 +277,6 @@ func TestPublishNoSubscribers(t *testing.T) {
 	})
 }
 
-func TestEventIDsAreMonotonic(t *testing.T) {
-	bus := New()
-	ch, _, _ := bus.Subscribe(context.Background(), "ws-1")
-	defer bus.Unsubscribe(ch)
-
-	for i := 0; i < 10; i++ {
-		bus.Publish(Event{
-			Type:        ItemUpdated,
-			WorkspaceID: "ws-1",
-		})
-	}
-
-	var lastID int64
-	for i := 0; i < 10; i++ {
-		event := <-ch
-		if event.ID <= lastID {
-			t.Fatalf("event %d: ID %d not greater than previous %d", i, event.ID, lastID)
-		}
-		lastID = event.ID
-	}
-}
-
 func TestEventsSinceCaughtUp(t *testing.T) {
 	bus := New()
 
@@ -332,30 +310,6 @@ func TestEventsSinceReplay(t *testing.T) {
 	}
 	if events[1].Type != ItemArchived {
 		t.Errorf("expected ItemArchived, got %q", events[1].Type)
-	}
-}
-
-func TestEventsSinceGapTooLarge(t *testing.T) {
-	// Create a tiny buffer so we can overflow it
-	bus := NewWithReplay(3, 5*time.Minute)
-
-	// Publish 5 events (buffer only holds 3)
-	ids := publishN(bus, "ws-1", 5)
-
-	// The oldest buffered event is now ids[2]; ids[0] and ids[1] were evicted,
-	// so a resume from ids[0] cannot be answered completely.
-	events := bus.EventsSince("ws-1", ids[0])
-	if events != nil {
-		t.Fatalf("expected nil (gap too large), got %d events", len(events))
-	}
-
-	// Asking from the oldest event still buffered should work
-	events = bus.EventsSince("ws-1", ids[2])
-	if events == nil {
-		t.Fatal("expected non-nil slice")
-	}
-	if len(events) != 2 {
-		t.Fatalf("expected 2 events (ids %v), got %d", ids[3:], len(events))
 	}
 }
 

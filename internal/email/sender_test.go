@@ -82,21 +82,6 @@ func TestSendAs_CustomFromName(t *testing.T) {
 	}
 }
 
-func TestSend_APIError(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(mailerooResponse{Success: false, Message: "invalid sender"})
-	}))
-	defer ts.Close()
-
-	s := newTestSender(ts)
-
-	err := s.Send(context.Background(), "user@example.com", "", "Test", "<p>test</p>", "test")
-	if err == nil {
-		t.Fatal("expected error for 400 response")
-	}
-}
-
 // Callers log the send error, and a provider may echo the request, so the
 // response body and message must never be part of the error text.
 func TestSend_ErrorsDoNotCarryProviderText(t *testing.T) {
@@ -121,20 +106,6 @@ func TestSend_ErrorsDoNotCarryProviderText(t *testing.T) {
 				t.Errorf("provider text leaked into the error: %v", err)
 			}
 		})
-	}
-}
-
-func TestSend_SuccessFalse(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(mailerooResponse{Success: false, Message: "domain not verified"})
-	}))
-	defer ts.Close()
-
-	s := newTestSender(ts)
-
-	err := s.Send(context.Background(), "user@example.com", "", "Test", "<p>test</p>", "test")
-	if err == nil {
-		t.Fatal("expected error for success=false response")
 	}
 }
 

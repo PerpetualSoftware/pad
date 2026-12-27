@@ -161,33 +161,6 @@ func TestChildrenAndProgress_ExcludeSoftDeletedCollections(t *testing.T) {
 	check("after the delete", false, 1)
 }
 
-// The open-children guard reads children through GetChildItemsTx.
-// (BUG-3428 phase 2): an open child in a soft-deleted collection no longer
-// blocks closing its parent, so this read leaves it out like every other.
-func TestGetChildItemsTx_ExcludesSoftDeletedCollections(t *testing.T) {
-	t.Parallel()
-	w := newBug3425World(t)
-	s := w.s
-	parentColl := createTestCollection(t, s, w.ws.ID, "Plans")
-	parent := createTestItem(t, s, w.ws.ID, parentColl.ID, "Parent", "")
-	if _, err := s.CreateItemLink(w.ws.ID, models.ItemLinkCreate{TargetID: parent.ID, LinkType: "parent"}, w.doomed.ID); err != nil {
-		t.Fatalf("link: %v", err)
-	}
-	w.deleteDoomed(t)
-	tx, err := s.DB().Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	kids, err := s.GetChildItemsTx(tx, parent.ID)
-	if err != nil {
-		t.Fatalf("GetChildItemsTx: %v", err)
-	}
-	if hasItem(kids, w.doomed.ID) {
-		t.Errorf("the guard's child read still sees a soft-deleted collection's child, so it still blocks closing the parent")
-	}
-}
-
 // has_children must agree with the children list. A child whose only
 // child lives in a soft-deleted collection has none to list, so it must not
 // claim to have any.

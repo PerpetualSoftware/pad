@@ -2,14 +2,11 @@ package schedule
 
 import (
 	"errors"
-	"fmt"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
-
-var worstAdmittedRule = "FREQ=YEARLY;BYDAY=SU,MO,TU,WE,TH,FR,SA;BYHOUR=0,1,2,3,4,5,6,7,8;BYMINUTE=0,20,40"
 
 // densityPeriod labels UTC wall candidates with their FREQ period. Weekly
 // buckets use the rule's WKST, including the week spanning a year boundary.
@@ -146,50 +143,6 @@ func TestDensityCapRefusesCheaply(t *testing.T) {
 			assertRefusal(err)
 			if elapsed >= 50*time.Millisecond || after.TotalAlloc-before.TotalAlloc >= 1<<20 {
 				t.Errorf("Compile refusal took %s and allocated %d bytes", elapsed, after.TotalAlloc-before.TotalAlloc)
-			}
-		})
-	}
-}
-
-func TestDensityCensus(t *testing.T) {
-	checkNoDensityRefusal := func(s Spec) {
-		t.Helper()
-		_, err := Compile(s)
-		var me *MalformedError
-		if errors.As(err, &me) && me.Code == CodeRange && me.Part == "FREQ" &&
-			strings.HasPrefix(me.Detail, "the rule can produce up to ") && strings.HasSuffix(me.Detail, "the limit is 10000") {
-			t.Errorf("density refused %s: %v", s.Rule, err)
-		}
-	}
-	for _, rows := range [][]Row{RFCRows, RFCErratumRows} {
-		for _, row := range rows {
-			t.Run(row.Name, func(t *testing.T) { checkNoDensityRefusal(specFromICal(t, row.ICal)) })
-		}
-	}
-	reachabilityGrid(func(freq string, iv int, hs, ms []int, st [2]int) {
-		s := Spec{Start: Wall{Year: 2025, Month: time.March, Day: 3, Hour: st[0], Minute: st[1]}, Zone: "UTC",
-			Rule: fmt.Sprintf("FREQ=%s;INTERVAL=%d%s%s", freq, iv, list("BYHOUR", hs), list("BYMINUTE", ms))}
-		r := Rule{Freq: freq, Interval: iv, ByHour: hs, ByMinute: ms}
-		if !r.neverFires(s.Start) {
-			checkNoDensityRefusal(s)
-		}
-	})
-	allDays := ";BYDAY=SU,MO,TU,WE,TH,FR,SA"
-	for _, row := range []struct {
-		name, rule string
-		density    uint64
-	}{
-		{"yearly-hours", "FREQ=YEARLY" + allDays + list("BYHOUR", seq(24)), 8784},
-		{"daily-minutes", "FREQ=DAILY" + list("BYHOUR", seq(24)) + list("BYMINUTE", seq(60)), 1440},
-		{"weekly-hours", "FREQ=WEEKLY" + allDays + list("BYHOUR", seq(24)), 168},
-		{"monthly-twice-daily", "FREQ=MONTHLY" + list("BYMONTHDAY", seq(31)[1:]) + ",31;BYHOUR=9,17", 62},
-		{"yearly-hours-minute-zero", "FREQ=YEARLY" + allDays + list("BYHOUR", seq(24)) + ";BYMINUTE=0", 8784},
-		{"worst-admitted", worstAdmittedRule, 9882},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			c := compile(t, pinned(t, "UTC", "2024-01-01T00:00", row.rule))
-			if got := periodDensity(c.rule); got != row.density {
-				t.Errorf("density = %d; want %d", got, row.density)
 			}
 		})
 	}

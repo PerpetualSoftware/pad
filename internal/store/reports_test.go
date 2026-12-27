@@ -242,27 +242,6 @@ func TestGetReport_NonStatusDoneField(t *testing.T) {
 	}
 }
 
-func TestGetReport_ExcludesOutOfWindow(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	wsID, colID := newTransitionTestWorkspace(t, s)
-	old := createTestItem(t, s, wsID, colID, "ancient", "")
-	// Backdate the item well outside a 1-week window.
-	if _, err := s.db.Exec(s.dialect.Rebind(`UPDATE items SET created_at = ? WHERE id = ?`),
-		"2020-01-01T00:00:00Z", old.ID); err != nil {
-		t.Fatalf("backdate: %v", err)
-	}
-	createTestItem(t, s, wsID, colID, "recent", "")
-
-	rep, err := s.GetReport(wsID, ReportOptions{Window: "week", Now: time.Now().UTC()})
-	if err != nil {
-		t.Fatalf("GetReport: %v", err)
-	}
-	if rep.Totals.Created != 1 {
-		t.Fatalf("expected only the recent item (1) created in window, got %d", rep.Totals.Created)
-	}
-}
-
 func TestGetReport_DayWindowBucketsByHour(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)

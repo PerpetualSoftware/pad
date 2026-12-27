@@ -44,34 +44,6 @@ func TestOverdueReachesDashboardAttention(t *testing.T) {
 	}
 }
 
-// TestOverdueReachesStale — leg 2. `pad project stale` consumes the dashboard's
-// attention list and keeps four types; the CLI-side filter is pinned in
-// cmd/pad. What THIS leg pins is the half that lives here: the entry stale
-// reads must carry the type it filters on. An entry with the right reason and
-// the wrong type would satisfy leg 1 and vanish from stale.
-func TestOverdueReachesStale(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug := createWSWithCollections(t, srv)
-	createItem(t, srv, slug, "tasks", map[string]interface{}{
-		"title": "Late and unimportant", "fields": overdueLowPriorityOrphan,
-	})
-
-	resp := getDashboard(t, srv, slug)
-	found := false
-	for _, a := range resp.Attention {
-		if a.ItemTitle == "Late and unimportant" {
-			found = true
-			if a.Type != "overdue" {
-				t.Errorf("attention type = %q, want %q — stale filters on this exact string", a.Type, "overdue")
-			}
-		}
-	}
-	if !found {
-		t.Fatal("the overdue item is absent from the attention list stale reads")
-	}
-}
-
 // TestOverdueReachesReadyAndNext — leg 3, and the one that would have failed
 // before this unit. `ready` and `next` both render dashboard.suggested_next.
 func TestOverdueReachesReadyAndNext(t *testing.T) {

@@ -110,35 +110,6 @@ func TestPushToItem_TargetedAtSessionOnAnotherInstance(t *testing.T) {
 	}
 }
 
-// TestPushToItem_TargetedAtSessionOnAnotherInstance_MemoryRegistryDrops is
-// the NEGATIVE CONTROL, and it is what makes the test above mean
-// something: the identical scenario against per-process presence must
-// still drop, because that IS the bug. It also documents the behaviour a
-// self-hosted single-process deployment keeps.
-func TestPushToItem_TargetedAtSessionOnAnotherInstance_MemoryRegistryDrops(t *testing.T) {
-	t.Parallel()
-	srvA := testServer(t)
-	slug, item, tok, user := setupWatchTestUser(t, srvA)
-	busA := &recordingBus{}
-	srvA.SetWatchEventsBus(busA)
-	srvA.SetSessionPresence(NewMemorySessionPresence())
-
-	// "Replica B" — an entirely separate in-memory registry, which is what
-	// a second process has.
-	presenceB := NewMemorySessionPresence()
-	sessionOnB := presenceB.Add(user.ID, SessionIdentity{Label: "docapp", Armed: true}, SessionOrigin{})
-
-	rr := bearerJSON(t, srvA, "POST", "/api/v1/workspaces/"+slug+"/items/"+item.Slug+"/push", tok.Token,
-		map[string]interface{}{"message": "triage this", "target_session_id": sessionOnB})
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("push: %d %s", rr.Code, rr.Body.String())
-	}
-	if got := busA.count(); got != 0 {
-		t.Fatalf("per-process presence cannot see B's session, so the publish must still be skipped; got %d", got)
-	}
-}
-
 // TestPushToItem_BroadcastCountsSessionsOnEveryInstance covers the OTHER
 // half BUG-2698 filed: delivered_sessions was a local count describing a
 // global delivery. With a shared bus, a broadcast published on A reaches

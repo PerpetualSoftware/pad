@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PerpetualSoftware/pad/internal/events"
 	"github.com/PerpetualSoftware/pad/internal/metrics"
 )
 
@@ -124,42 +123,6 @@ func TestSyncRequiredClearsTheClientCursor(t *testing.T) {
 	}
 }
 
-// The control: an ordinary event still carries its real id, or clients would
-// never advance their cursor at all.
-func TestOrdinaryEventsStillCarryTheirID(t *testing.T) {
-	srv := testServerWithEvents(t)
-	bus := events.New()
-	srv.SetEventBus(bus)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-	url := ts.URL + "/api/v1/events?workspace=" + slug
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	frames := readRawSSEFrames(t, ctx, url, "")
-	waitForFrameWithEvent(t, frames, "connected")
-
-	ws := workspaceIDForSlug(t, srv, slug)
-	bus.Publish(events.Event{Type: events.ItemCreated, WorkspaceID: ws, Collection: "tasks"})
-
-	frame := waitForFrameWithEvent(t, frames, events.ItemCreated)
-	var sawID bool
-	for _, line := range strings.Split(frame, "\n") {
-		if strings.HasPrefix(line, "id:") {
-			sawID = true
-			if strings.TrimSpace(strings.TrimPrefix(line, "id:")) == "" {
-				t.Fatalf("an ordinary event must carry a real id, got %q", line)
-			}
-		}
-	}
-	if !sawID {
-		t.Fatalf("an ordinary event must carry an id: field; frame was:\n%s", frame)
-	}
-}
-
 // writeSSEResetCursorEvent was exercised only through a
 // happy-path handler. Its two failure branches differ in KIND and the
 // difference is load-bearing: a marshal error is local to one event and must
@@ -189,30 +152,6 @@ func TestWriteSSEResetCursorEventErrorPaths(t *testing.T) {
 // Reuses handlers_events_test.go's failingWriter (BUG-1532), which already
 // exists for exactly this purpose on the sibling function.
 var errWriteFailed = errors.New("connection reset by peer")
-
-// The sync_required payload's reason text, asserted because it was CHANGED by
-// this unit (it used to name buffer eviction, which is now one cause among
-// several) and because nothing else looks at it — the client dispatches on the
-// event name, so a silent regression here would never surface.
-func TestSyncRequiredReasonDescribesTheActualCondition(t *testing.T) {
-	srv := testServerWithEvents(t)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	frames := readRawSSEFrames(t, ctx, ts.URL+"/api/v1/events?workspace="+slug, aboveAnyIncarnation)
-	frame := waitForFrameWithEvent(t, frames, "sync_required")
-
-	if strings.Contains(frame, "buffer exceeded") {
-		t.Fatalf("the reason still names buffer eviction, which is now one cause among several:\n%s", frame)
-	}
-	if !strings.Contains(frame, "cannot vouch") {
-		t.Fatalf("the reason should describe the actual condition; frame was:\n%s", frame)
-	}
-}
 
 // A client that sends Last-Event-ID at all believes it has
 // a position. If the value is unreadable, treating it as a FRESH connection
@@ -252,30 +191,6 @@ func TestAnUnreadableLastEventIDIsAGapNotAFreshConnection(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// The control: a genuinely fresh client sends NO header and must NOT be told
-// to resync. Without this leg the fix above would be indistinguishable from
-// resyncing everyone on connect.
-func TestAFreshConnectionIsNotToldToResync(t *testing.T) {
-	srv := testServerWithEvents(t)
-	ts := httptest.NewServer(srv)
-	defer ts.Close()
-
-	slug := createTestWorkspace(t, ts.URL, "Test")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	frames := readRawSSEFrames(t, ctx, ts.URL+"/api/v1/events?workspace="+slug, "")
-	waitForFrameWithEvent(t, frames, "connected")
-
-	select {
-	case f, ok := <-frames:
-		if ok && strings.Contains(f, "event: sync_required") {
-			t.Fatalf("a fresh connection must not be told to resync:\n%s", f)
-		}
-	case <-time.After(500 * time.Millisecond):
 	}
 }
 

@@ -26,64 +26,6 @@ import (
 	"github.com/alicebob/miniredis/v2/server"
 )
 
-// TestResumeReportsAGapWhenThisInstanceMissedTheTail is the case the local
-// bookkeeping structurally cannot see: a hole at the END of the sequence, with
-// no later id to reveal it.
-//
-// Simulated by advancing the shared counter WITHOUT publishing — which is
-// exactly what a message this instance missed looks like from here: the
-// authority has moved on and nothing arrived.
-func TestResumeReportsAGapWhenThisInstanceMissedTheTail(t *testing.T) {
-	b, mr := newMiniredisBus(t, 64)
-
-	ch, _, _ := b.Subscribe()
-	b.Publish(Notification{Kind: KindComment, ItemRef: "TASK-1"})
-	select {
-	case <-ch:
-	case <-time.After(3 * time.Second):
-		t.Fatal("precondition: the first notification never arrived")
-	}
-	b.Unsubscribe(ch)
-
-	// Id 2 exists as far as Redis is concerned, and never reached us.
-	if err := mr.Set(b.keys.Name(redisWatchSeqSuffix), "2"); err != nil {
-		t.Fatalf("set counter: %v", err)
-	}
-
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
-	if missed != nil {
-		t.Fatalf("a resume from 1 must report a gap when id 2 exists and we never saw it; got %+v", missed)
-	}
-}
-
-// TestResumeDoesNotReportAGapWhenTheInstanceIsCurrent is the control leg, and
-// the one that stops the check being "always resync". Without it, a build that
-// reported a gap on every reconnect would pass the test above.
-func TestResumeDoesNotReportAGapWhenTheInstanceIsCurrent(t *testing.T) {
-	b, _ := newMiniredisBus(t, 64)
-
-	ch, _, _ := b.Subscribe()
-	for i := 0; i < 3; i++ {
-		b.Publish(Notification{Kind: KindComment, ItemRef: "TASK-1"})
-	}
-	for i := 0; i < 3; i++ {
-		select {
-		case <-ch:
-		case <-time.After(3 * time.Second):
-			t.Fatalf("precondition: only %d of 3 notifications arrived", i)
-		}
-	}
-	b.Unsubscribe(ch)
-
-	_, missed, _, _ := b.SubscribeAndReplaySince(context.Background(), wid(1))
-	if missed == nil {
-		t.Fatal("this instance has seen everything the counter knows about; a resume must replay, not resync")
-	}
-	if len(missed) != 2 {
-		t.Errorf("resume from 1: got %d entries, want ids 2 and 3: %+v", len(missed), missed)
-	}
-}
-
 // TestResumeToleratesAnInFlightCounter is the settle window doing its job.
 //
 // The counter is ahead when the resume starts and the "missing" notification

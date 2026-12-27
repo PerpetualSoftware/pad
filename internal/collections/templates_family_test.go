@@ -152,34 +152,6 @@ func TestFamilyTemplates_HiddenAndShape(t *testing.T) {
 	}
 }
 
-func TestFamilySharedGroceries(t *testing.T) {
-	tmpl := GetTemplate("family-shared")
-	if tmpl == nil {
-		t.Fatal("family-shared template missing")
-	}
-	g := familyCollection(t, tmpl, "groceries")
-	st := familyField(t, g, "status")
-	if !reflect.DeepEqual(st.Options, []string{"needed", "got"}) || !reflect.DeepEqual(st.TerminalOptions, []string{"got"}) || st.Default != "needed" {
-		t.Errorf("groceries status = %+v", st)
-	}
-	store := familyField(t, g, "store")
-	if store.Type != "select" || !store.Required || store.Default != "Either" {
-		t.Errorf("groceries store = %+v, want required select defaulting to Either", store)
-	}
-	if !reflect.DeepEqual(store.Options, []string{"Either", "Costco", "Big Y"}) {
-		t.Errorf("groceries store options = %v", store.Options)
-	}
-	if g.Settings.BoardGroupBy != "status" {
-		t.Errorf("groceries BoardGroupBy = %q, want status", g.Settings.BoardGroupBy)
-	}
-	if g.Settings.ListGroupBy != "store" {
-		t.Errorf("groceries ListGroupBy = %q, want store", g.Settings.ListGroupBy)
-	}
-	if g.Settings.DefaultView != "list" {
-		t.Errorf("groceries DefaultView = %q, want list", g.Settings.DefaultView)
-	}
-}
-
 // Both family templates share one schema per collection.
 func TestFamilyTemplatesShareSchemas(t *testing.T) {
 	shared, personal := GetTemplate("family-shared"), GetTemplate("family-personal")

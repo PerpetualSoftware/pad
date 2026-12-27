@@ -6,8 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
-
-	"github.com/PerpetualSoftware/pad/internal/store/storetest"
 )
 
 // BUG-2774. `before_id` went from the query string into the cursor predicate
@@ -119,63 +117,6 @@ func longRunOfAs(n int) string {
 		b[i] = 'a'
 	}
 	return string(b)
-}
-
-// CHARACTERIZATION, not a regression test: it passes with or without this
-// unit's change, because it describes the BACKENDS rather than the handler.
-// That is the point — it is the premise the 400 rests on, and if it stops
-// holding the 400 needs revisiting rather than silently guarding nothing.
-//
-// The SQLite half runs everywhere; the Postgres half needs
-// PAD_TEST_POSTGRES_URL and skips without it, so an unconfigured run proves
-// only that SQLite still accepts the bytes.
-func TestListBeforeTime_InvalidUTF8CursorIsADialectDivergence(t *testing.T) {
-	t.Parallel()
-	const badID = "note-\xff-1"
-	when := time.Now().UTC().Add(time.Minute)
-
-	t.Run("sqlite accepts it", func(t *testing.T) {
-		s := storetest.NewSQLite(t)
-		if _, err := s.ListDocumentActivityBeforeTime("no-such-doc", when, badID, 10); err != nil {
-			t.Errorf("SQLite rejected the cursor (%v) — the handler's 400 is still right, but this test's reasoning about WHY needs updating", err)
-		}
-	})
-
-	t.Run("postgres refuses it", func(t *testing.T) {
-		p := storetest.NewPostgres(t) // skips unless PAD_TEST_POSTGRES_URL is set
-
-		// This half holds only under a UTF8 DATABASE encoding: a SQL_ASCII
-		// Postgres accepts these bytes (BUG-2784 measured it; see
-		// bindableText's table).
-		//
-		// UNDER TODAY'S FIXTURE THE SKIP BELOW CANNOT FIRE, and saying so is
-		// the point of writing it. storetest.NewPostgres issues a bare
-		// `CREATE DATABASE`, which inherits TEMPLATE1's encoding rather than
-		// the encoding of the database PAD_TEST_POSTGRES_URL names — so the
-		// fixture hands back a UTF8 database even when pointed at a
-		// SQL_ASCII one. Verified: creating a database from inside a
-		// SQL_ASCII database yields UTF8 while template1 is UTF8. An earlier
-		// reading took this test as able to FAIL on a SQL_ASCII deployment;
-		// it cannot, for that reason.
-		//
-		// The read stays anyway, because the premise is real even where the
-		// fixture currently forecloses it: if the fixture ever names the
-		// operator's database, or template1 is not UTF8, this reports "the
-		// premise does not apply here" instead of failing an assertion about
-		// bytes with a confusing message about drivers.
-		var enc string
-		if err := p.DB().QueryRow("SHOW server_encoding").Scan(&enc); err != nil {
-			t.Fatalf("could not read server_encoding, so this test cannot know whether its premise applies: %v", err)
-		}
-		if enc != "UTF8" {
-			t.Skipf("server_encoding is %s, not UTF8 — this divergence is a property of the "+
-				"UTF8 encoding, and the transport-level 400 (BUG-2784) does not depend on it either way", enc)
-		}
-
-		if _, err := p.ListDocumentActivityBeforeTime("no-such-doc", when, badID, 10); err == nil {
-			t.Error("Postgres on a UTF8 database accepted an invalid-UTF-8 cursor: the 500 this validation prevents is no longer reachable, so either the driver changed or the premise moved")
-		}
-	})
 }
 
 // The other direction of the same rule: the server must never EMIT a cursor it

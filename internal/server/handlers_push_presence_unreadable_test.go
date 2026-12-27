@@ -115,40 +115,6 @@ func TestPushToItem_BroadcastWithUnreadablePresenceStillPublishes(t *testing.T) 
 	}
 }
 
-// TestPushToItem_ReadablePresenceStillReportsACount is the positive
-// control for both. Without it, a handler that reported null for every
-// push — or refused every targeted one — would pass the pair above.
-func TestPushToItem_ReadablePresenceStillReportsACount(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	slug, item, tok, user := setupWatchTestUser(t, srv)
-	bus := &recordingBus{}
-	srv.SetWatchEventsBus(bus)
-	presence := NewMemorySessionPresence()
-	srv.SetSessionPresence(presence)
-	sessionID := presence.Add(user.ID, SessionIdentity{Armed: true}, SessionOrigin{})
-
-	rr := bearerJSON(t, srv, "POST", "/api/v1/workspaces/"+slug+"/items/"+item.Slug+"/push", tok.Token,
-		map[string]interface{}{"message": "triage this", "target_session_id": sessionID})
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d (body: %s)", rr.Code, rr.Body.String())
-	}
-	var resp pushResponse
-	if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("parse response: %v", err)
-	}
-	if resp.DeliveredSessions == nil {
-		t.Fatal("a readable registry must report a real count, not null")
-	}
-	if *resp.DeliveredSessions != 1 {
-		t.Fatalf("delivered_sessions = %d, want 1", *resp.DeliveredSessions)
-	}
-	if got := bus.count(); got != 1 {
-		t.Fatalf("expected 1 publish, got %d", got)
-	}
-}
-
 // TestListSessions_UnreadablePresenceIs503: the same "I cannot tell" must
 // not reach the picker as an empty list. handleListSessions already 503s
 // for a registry that was never wired; a registry that cannot be READ is

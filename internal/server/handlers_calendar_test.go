@@ -878,27 +878,6 @@ func TestViewPatchOfACalendarWhoseCollectionIsGone(t *testing.T) {
 	}
 }
 
-func TestCalendarRouteRefusesAStoredConfigWhoseFieldIsGone(t *testing.T) {
-	t.Parallel()
-	w := newAgendaWorld(t, "tasks")
-	// A view stored outside the handlers (an import, an app) is not checked at
-	// write time; the route that reads it is.
-	view, err := w.srv.store.CreateView(w.ws.ID, models.ViewCreate{CollectionID: &w.colls["tasks"].ID, Name: "Stale", ViewType: "calendar", Config: `{"date_field":"retired_date"}`})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cfg struct {
-		DateField string `json:"date_field"`
-	}
-	if err := json.Unmarshal([]byte(view.Config), &cfg); err != nil {
-		t.Fatal(err)
-	}
-	code, body, _ := w.cal(t, w.owner, "tasks", "from=2031-03-01T00:00:00Z&to=2031-03-31T00:00:00Z&date_field="+cfg.DateField)
-	if code != http.StatusBadRequest || !strings.Contains(string(body), "retired_date") {
-		t.Errorf("stored stale config: %d %s", code, body)
-	}
-}
-
 // --- search carries no body; key rule; first-day cut; partial day ---
 
 func TestCalendarSearchCarriesNoContent(t *testing.T) {

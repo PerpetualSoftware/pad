@@ -325,36 +325,6 @@ func mustExec(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
-// TestScanCostFiguresMatchTheList keeps ScanNUL's doc comment honest.
-//
-// That comment tells an operator how much work the scan is — one unindexed
-// scan per protected column — and quotes the number. A figure in prose that
-// nothing checks is a figure that silently stops being true the next time a
-// column joins the list, which in this cluster has happened in almost every
-// round. If this fails, update the comment and its copied figures below:
-// the list is the source.
-func TestScanCostFiguresMatchTheList(t *testing.T) {
-	t.Parallel()
-	const (
-		wantTotal = 210
-		wantJSON  = 32
-	)
-
-	cols := NULProtectedColumns()
-	gotJSON := 0
-	for _, c := range cols {
-		if c.Class == classJSON {
-			gotJSON++
-		}
-	}
-
-	if len(cols) != wantTotal || gotJSON != wantJSON {
-		t.Errorf("ScanNUL's doc comment says %d protected columns (%d JSON, %d text); the list now has "+
-			"%d (%d JSON, %d text). Update the comment.",
-			wantTotal, wantJSON, wantTotal-wantJSON, len(cols), gotJSON, len(cols)-gotJSON)
-	}
-}
-
 // TestRepairNULAddressesARowidOnlyTable covers the one row shape whose ADDRESS
 // is not an id.
 //

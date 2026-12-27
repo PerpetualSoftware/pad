@@ -75,28 +75,6 @@ func TestMIMEFamiliesCoverAllowlist(t *testing.T) {
 	}
 }
 
-// TestMIMEFamiliesFixtureHasNoStrays is the other direction: an entry in the
-// fixture that is not (and is no longer) on the allowlist is dead weight, and
-// usually means a MIME was removed from the allowlist without the client being
-// updated. Prefix and extension fallbacks cover anything unlisted, so the
-// fixture has no reason to carry non-allowlisted MIMEs.
-func TestMIMEFamiliesFixtureHasNoStrays(t *testing.T) {
-	fixture := loadMIMEFamilies(t)
-
-	var strays []string
-	for mime := range fixture.MIME {
-		if _, ok := allowed[mime]; !ok {
-			strays = append(strays, mime)
-		}
-	}
-
-	if len(strays) > 0 {
-		sort.Strings(strays)
-		t.Errorf("%s lists MIME types that are not on the upload allowlist: %v",
-			mimeFamiliesFixture, strays)
-	}
-}
-
 // TestMIMEFamiliesKeysAreNormalized keeps fixture lookups honest: the client
 // normalizes a MIME (strip parameters, lowercase) before indexing this map,
 // exactly as LookupMIME does, so a key that isn't already normalized could

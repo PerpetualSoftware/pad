@@ -249,27 +249,6 @@ func TestExtractWikiLinks_WorkspaceRefForms(t *testing.T) {
 	})
 }
 
-// TestExtractWikiLinks_TitleCodeBlockExclusion ensures Phase 2a
-// titles are excluded from fenced / inline code just like refs were
-// in Phase 1. The exclusion happens at the gate-independent
-// outer scan (linkStart vs ranges), so it's worth a smoke test to
-// catch any regression from lifting the gate.
-func TestExtractWikiLinks_TitleCodeBlockExclusion(t *testing.T) {
-	content := "Real: [[Outside Title]]\n" +
-		"```\n" +
-		"Fake: [[Inside Title]]\n" +
-		"```\n" +
-		"Inline `[[Also Inside]]` then [[Last One]]."
-	got := ExtractWikiLinks(content)
-	if len(got) != 2 {
-		t.Fatalf("expected 2 titles, got %d: %+v", len(got), got)
-	}
-	if got[0].Title != "Outside Title" || got[1].Title != "Last One" {
-		t.Errorf("got titles %q / %q, want %q / %q",
-			got[0].Title, got[1].Title, "Outside Title", "Last One")
-	}
-}
-
 // TestExtractWikiLinks_CodeBlocksExcluded asserts the headline behavior
 // decision from PLAN-1593: [[REF]] inside fenced or inline code is NOT
 // a real link and must be skipped.

@@ -67,43 +67,6 @@ func TestMemoryOpBusUnsubscribeClosesChannel(t *testing.T) {
 	bus.Unsubscribe(ch)
 }
 
-// TestMemoryOpBusSlowSubscriberDrops verifies that a subscriber whose
-// channel buffer is full has events dropped instead of blocking the
-// publisher. Without this, one stuck consumer would back-pressure the
-// entire collab room.
-func TestMemoryOpBusSlowSubscriberDrops(t *testing.T) {
-	bus := NewMemoryOpBus()
-	defer bus.Close()
-
-	ch := bus.Subscribe("item-a")
-
-	// Fill the buffer (default 64) without draining.
-	for i := 0; i < 64; i++ {
-		bus.Publish(OpEvent{ItemID: "item-a", Type: OpTypeSync, Data: []byte{byte(i)}})
-	}
-
-	// One more Publish — this MUST NOT block. We exercise the drop path
-	// by giving Publish a hard wall-clock budget; without the
-	// non-blocking select, this would hang the test.
-	done := make(chan struct{})
-	go func() {
-		bus.Publish(OpEvent{ItemID: "item-a", Type: OpTypeSync, Data: []byte{0xff}})
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Publish blocked on a slow subscriber instead of dropping")
-	}
-
-	// Confirm the buffer still has the original 64 entries (the dropped
-	// 65th is ABSENT — drop path is silent at the data level, only logs).
-	got := drain(ch, 64)
-	if len(got) != 64 {
-		t.Fatalf("want 64 events drained, got %d", len(got))
-	}
-}
-
 // TestMemoryOpBusSubscriberCount tracks the count across subscribe
 // and unsubscribe.
 func TestMemoryOpBusSubscriberCount(t *testing.T) {

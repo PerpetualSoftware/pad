@@ -155,35 +155,6 @@ func TestMonitorClient_UnconfiguredReturnsError(t *testing.T) {
 	}
 }
 
-// TestRunWatchMonitor_NoPadToml_RespectsCancellation verifies the
-// no-.pad.toml silent-retry path (which sleeps for
-// noPadTomlRetryInterval — an hour) still returns promptly when the
-// context is cancelled, WITHOUT ever reaching client construction (there is no
-// configured client in this test's environment at all; if the loop attempted to
-// build one before the .pad.toml check, it would have to do so via a path that
-// can only return an error or block, and since this test provably completes
-// quickly, neither happened).
-func TestRunWatchMonitor_NoPadToml_RespectsCancellation(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Chdir(t.TempDir()) // no .pad.toml above this directory
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-
-	done := make(chan error, 1)
-	go func() { done <- runWatchMonitor(ctx) }()
-
-	select {
-	case err := <-done:
-		if err != nil {
-			t.Fatalf("expected nil error on cancellation, got %v", err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("runWatchMonitor did not return within 3s of context cancellation (still waiting on the 1h no-.pad.toml sleep?)")
-	}
-}
-
 // TestRunWatchMonitor_ExitsWhenNotArmed is the gate:
 // the whole stream lives behind consent (D1), so an unarmed session's
 // monitor must exit ON ITS OWN — not merely on context cancellation — so

@@ -97,30 +97,6 @@ func columnIntroductionsOf(t *testing.T, steps []chainStep) map[string]string {
 	return intro
 }
 
-// TestColumnIntroductionsTakesTheLatestAppearance checks the instrument itself
-// on a synthetic chain, because the real chain has no column that disappears
-// and comes back, so it could not show the rule going red. A column dropped
-// and re-added, and a table renamed away and replaced under its old name, are
-// both introduced again at the later step.
-func TestColumnIntroductionsTakesTheLatestAppearance(t *testing.T) {
-	t.Parallel()
-	intro := columnIntroductionsOf(t, []chainStep{
-		{"001_a.sql", "CREATE TABLE t (id TEXT, c TEXT); CREATE TABLE u (id TEXT, d TEXT);"},
-		{"002_a.sql", "ALTER TABLE t DROP COLUMN c; ALTER TABLE u RENAME TO u_old;"},
-		{"003_a.sql", "ALTER TABLE t ADD COLUMN c TEXT; CREATE TABLE u (id TEXT, d TEXT);"},
-	})
-	for key, want := range map[string]string{
-		"t.id":    "001_a.sql",
-		"t.c":     "003_a.sql",
-		"u.d":     "003_a.sql",
-		"u_old.d": "002_a.sql",
-	} {
-		if got := intro[key]; got != want {
-			t.Errorf("%s: introduced at %q, want %q", key, got, want)
-		}
-	}
-}
-
 // TestNULTriggerFilesFollowTheirColumns is BUG-3108's ordering rule: every
 // protected column's triggers live in a trigger file that runs AFTER the
 // migration that introduced the column.

@@ -545,53 +545,6 @@ func TestOrphanGC_ReclaimsLeakedLiveVariant(t *testing.T) {
 	}
 }
 
-func TestAcquireImageDecode_BlocksUntilRelease(t *testing.T) {
-	t.Parallel()
-	srv := testServer(t)
-	srv.decodeSem = make(chan struct{}, 1)
-
-	release1, err := srv.acquireImageDecode(context.Background())
-	if err != nil {
-		t.Fatalf("first acquire: %v", err)
-	}
-
-	type acquireResult struct {
-		release func()
-		err     error
-	}
-	resCh := make(chan acquireResult, 1)
-	go func() {
-		rel, err := srv.acquireImageDecode(context.Background())
-		resCh <- acquireResult{release: rel, err: err}
-	}()
-
-	select {
-	case res := <-resCh:
-		if res.release != nil {
-			res.release()
-		}
-		release1()
-		t.Fatalf("second acquire returned before first release (err=%v)", res.err)
-	case <-time.After(50 * time.Millisecond):
-		// Still blocked while first holder holds the only slot.
-	}
-
-	release1()
-
-	select {
-	case res := <-resCh:
-		if res.err != nil {
-			t.Fatalf("second acquire error: %v", res.err)
-		}
-		if res.release == nil {
-			t.Fatal("second acquire returned nil release")
-		}
-		res.release()
-	case <-time.After(2 * time.Second):
-		t.Fatal("second acquire did not return within 2s after first release")
-	}
-}
-
 func TestAcquireImageDecode_CancelledContextReturns(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)

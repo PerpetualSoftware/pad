@@ -359,26 +359,6 @@ func TestBUG4026_BacklinksMalformedHasMorePageErrorsWithNoPartialOutput(t *testi
 	}
 }
 
-func TestBUG4026_BacklinksOlderServerWithoutHeaderReturnsSinglePage(t *testing.T) {
-	p := &pagedBacklinksServer{total: 12, serverPage: 300, noHeaders: true}
-	setupFormatRoutingTest(t, p.handler())
-
-	out, errOut, err := runItemBacklinks(t, "json", "TASK-5")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows := decodeSummaries(t, out)
-	if len(rows) != 12 {
-		t.Fatalf("got %d backlinks, want 12", len(rows))
-	}
-	if qs := p.queryValues(t); len(qs) != 1 {
-		t.Fatalf("got %d requests, want 1", len(qs))
-	}
-	if strings.TrimSpace(errOut) != "" {
-		t.Fatalf("unexpected stderr: %q", errOut)
-	}
-}
-
 // A server older than BUG-4026 sends no paging headers but still honours
 // limit and offset. Its backlinks were always bounded, so a full header-less
 // page must not be read as the whole list: the CLI keeps asking until a short

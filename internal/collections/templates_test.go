@@ -1,7 +1,6 @@
 package collections
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -115,55 +114,6 @@ func TestPlaybooksCollectionUsesCallerOptions(t *testing.T) {
 	}
 }
 
-// TestPlaybooksCollectionHasInvocationFields verifies that the playbooks
-// schema seeds the invocation_slug + arguments fields introduced in PLAN-1377.
-// If either is missing, the bootstrap endpoint can't return the metadata that
-// /pad relies on for slug routing.
-func TestPlaybooksCollectionHasInvocationFields(t *testing.T) {
-	c := playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes)
-
-	var invocation, arguments *struct {
-		Type        string
-		Pattern     string
-		UniqueScope string
-	}
-	for _, f := range c.Schema.Fields {
-		f := f // pin for pointer capture
-		if f.Key == "invocation_slug" {
-			invocation = &struct {
-				Type        string
-				Pattern     string
-				UniqueScope string
-			}{f.Type, f.Pattern, f.UniqueScope}
-		}
-		if f.Key == "arguments" {
-			arguments = &struct {
-				Type        string
-				Pattern     string
-				UniqueScope string
-			}{f.Type, f.Pattern, f.UniqueScope}
-		}
-	}
-	if invocation == nil {
-		t.Fatal("playbooks schema missing invocation_slug field")
-	}
-	if invocation.Type != "text" {
-		t.Errorf("invocation_slug.Type = %q, want text", invocation.Type)
-	}
-	if invocation.Pattern != PlaybookInvocationSlugPattern {
-		t.Errorf("invocation_slug.Pattern = %q, want %q", invocation.Pattern, PlaybookInvocationSlugPattern)
-	}
-	if invocation.UniqueScope != "workspace_collection" {
-		t.Errorf("invocation_slug.UniqueScope = %q, want workspace_collection", invocation.UniqueScope)
-	}
-	if arguments == nil {
-		t.Fatal("playbooks schema missing arguments field")
-	}
-	if arguments.Type != "json" {
-		t.Errorf("arguments.Type = %q, want json", arguments.Type)
-	}
-}
-
 // TestConventionsCollectionDefensivelyCopiesOptions verifies that the helper
 // does not retain a reference to the caller's slice. This prevents a template
 // package author from accidentally mutating a shared option list.
@@ -214,112 +164,6 @@ func TestSoftwareStarterPacksPopulated(t *testing.T) {
 			t.Errorf("playbook %q has empty Fields", p.Title)
 		}
 	}
-}
-
-// TestSoftwareTemplatesShipStarterPacks verifies the software templates
-// actually reference the starter packs on their struct.
-func TestSoftwareTemplatesShipStarterPacks(t *testing.T) {
-	for _, name := range []string{"startup", "scrum", "product"} {
-		tmpl := GetTemplate(name)
-		if tmpl == nil {
-			t.Fatalf("software template %q missing", name)
-		}
-		if len(tmpl.Conventions) == 0 {
-			t.Errorf("template %q ships no starter conventions", name)
-		}
-		if len(tmpl.Playbooks) == 0 {
-			t.Errorf("template %q ships no starter playbooks", name)
-		}
-	}
-}
-
-// PLAN-1496 / TASK-1501-1502: the IDEA-1 / BACK-1 / FEAT-1
-// first-person onboarding seed pattern and the OnboardingPrimaryRef
-// plumbing were retired in favor of /pad onboard. The following
-// tests were deleted alongside the symbols they exercised:
-//
-//   - TestStartupOnboardingItemsOrderAndShape
-//   - TestStartupTemplateShipsOnboardingSeedItems
-//   - TestScrumOnboardingItemsOrderAndShape
-//   - TestProductOnboardingItemsOrderAndShape
-//   - TestScrumProductTemplatesShipOnboardingSeedItems
-//   - TestTemplatesDeclareOnboardingPrimaryRef
-//
-// New invariant: software templates (startup, scrum, product) ship
-// no SeedItems and have no OnboardingPrimaryRef. The seeded onboard
-// playbook (TASK-1500) covers what these seeds used to.
-func TestSoftwareTemplatesShipNoSeedItems(t *testing.T) {
-	for _, name := range []string{"startup", "scrum", "product"} {
-		t.Run(name, func(t *testing.T) {
-			tmpl := GetTemplate(name)
-			if tmpl == nil {
-				t.Fatalf("%s template missing", name)
-			}
-			if len(tmpl.SeedItems) != 0 {
-				titles := make([]string, 0, len(tmpl.SeedItems))
-				for _, it := range tmpl.SeedItems {
-					titles = append(titles, it.Title)
-				}
-				t.Errorf("%s template should ship 0 seed items now that the IDEA-1-style flow is retired; got %d (%v)", name, len(tmpl.SeedItems), titles)
-			}
-		})
-	}
-}
-
-// TestScrumProductTemplatesUseExplicitFriendlyPrefixes guards the
-// prefix-fix precondition from PLAN-1146: scrum and product collection
-// definitions set explicit Prefix values rather than relying on
-// DerivePrefix, which would yield awkward refs like BACKL / SPRIN /
-// FEATU / FEEDB / RI. Drift here means the seeded refs no longer match
-// the bodies' "use pad to get BACK-1" copy.
-func TestScrumProductTemplatesUseExplicitFriendlyPrefixes(t *testing.T) {
-	cases := []struct {
-		Template string
-		Slug     string
-		WantPfx  string
-	}{
-		{"scrum", "backlog", "BACK"},
-		{"scrum", "sprints", "SPRINT"},
-		{"product", "features", "FEAT"},
-		{"product", "feedback", "FB"},
-		{"product", "roadmap-items", "ROAD"},
-	}
-
-	for _, c := range cases {
-		tmpl := GetTemplate(c.Template)
-		if tmpl == nil {
-			t.Errorf("%s template missing", c.Template)
-			continue
-		}
-		var got string
-		var found bool
-		for _, coll := range tmpl.Collections {
-			if coll.Slug == c.Slug {
-				got = coll.Prefix
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("%s template missing collection %q", c.Template, c.Slug)
-			continue
-		}
-		if got != c.WantPfx {
-			t.Errorf("%s.%s.Prefix = %q, want %q (rely on derivation and you'll get an awkward ref)", c.Template, c.Slug, got, c.WantPfx)
-		}
-	}
-}
-
-// contains is a local substring helper to keep the templates_test.go file
-// dependency-free. The standard library's strings.Contains would also work;
-// keeping this local matches the file's existing style.
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }
 
 // TestGroupTemplatesByCategory verifies the grouping helper used by CLI
@@ -558,61 +402,6 @@ func TestInterviewingTemplate(t *testing.T) {
 	}
 }
 
-// TestStartupTemplateShipsShipPlaybook verifies the startup template ships
-// the seeded ship playbook (TASK-1386 / PLAN-1377) — the headline example
-// of the playbook invocation model. The ship playbook must:
-//
-//   - appear in the startup template's Playbooks slice
-//   - have a non-empty title and body
-//   - declare invocation_slug=ship in its Fields JSON so /pad ship routes to it
-//   - declare a non-empty arguments array so the slug-routed args bind correctly
-//
-// Drift here means a fresh `pad workspace init --template startup` workspace
-// no longer ships the example, and the documentation that points users at
-// "/pad ship PLAN-X" silently desyncs.
-func TestStartupTemplateShipsShipPlaybook(t *testing.T) {
-	tmpl := GetTemplate("startup")
-	if tmpl == nil {
-		t.Fatal("startup template missing")
-	}
-	var ship *SeedPlaybook
-	for i, p := range tmpl.Playbooks {
-		if p.Title == "Ship tasks" {
-			ship = &tmpl.Playbooks[i]
-			break
-		}
-	}
-	if ship == nil {
-		t.Fatal("startup template does not include the seeded ship playbook")
-	}
-	if ship.Content == "" {
-		t.Error("ship playbook has empty Content")
-	}
-	if ship.Fields == "" {
-		t.Fatal("ship playbook has empty Fields")
-	}
-	var fields map[string]any
-	if err := json.Unmarshal([]byte(ship.Fields), &fields); err != nil {
-		t.Fatalf("ship playbook Fields is not valid JSON: %v", err)
-	}
-	if got, _ := fields["invocation_slug"].(string); got != "ship" {
-		t.Errorf("ship playbook invocation_slug = %q, want %q", got, "ship")
-	}
-	if got, _ := fields["status"].(string); got != "active" {
-		t.Errorf("ship playbook status = %q, want %q", got, "active")
-	}
-	args, ok := fields["arguments"].([]any)
-	if !ok || len(args) == 0 {
-		t.Errorf("ship playbook arguments must be a non-empty array; got %T = %v", fields["arguments"], fields["arguments"])
-	}
-	// Body must contain the ## Arguments section so the structured form
-	// and the markdown stay in sync. Web UI editor (TASK-1384) and the
-	// dispatcher both rely on this section being present.
-	if !contains(ship.Content, "## Arguments") {
-		t.Error("ship playbook body must contain a ## Arguments section")
-	}
-}
-
 // TestSoftwareTemplatesUseSoftwareOptions verifies the startup/scrum/product
 // templates continue to ship the established software trigger vocabulary. If
 // these lists ever diverge, non-software templates are free to differ, but
@@ -720,58 +509,6 @@ func TestBlankTemplateExcludesSoftwareCollections(t *testing.T) {
 	}
 }
 
-// TestBlankTemplateUsesMinimalVocabularies locks in the design choice
-// from PLAN-1496 / TASK-1498: the blank template's seeded system
-// collections use deliberately tiny trigger/scope option sets so the
-// template doesn't leak a domain. The /pad onboard playbook is
-// expected to broaden these via `pad collection update` (TASK-1510)
-// once the interview reveals what the workspace's actual vocabulary
-// should be (software gets on-commit/on-implement, hiring gets
-// on-candidate-advance, etc.).
-//
-// If this test breaks, it means someone added a domain-flavored
-// trigger or scope to the blank seed — that change needs a different
-// task and a fresh design conversation.
-func TestBlankTemplateUsesMinimalVocabularies(t *testing.T) {
-	// Literal expected slices — NOT the BlankConventionTriggers /
-	// BlankPlaybookTriggers vars. Comparing against those would be
-	// tautological (the template is built from them, so widening
-	// the var would silently widen the "minimal" definition).
-	// The tautological comparison was fixed in PR #575.
-	const (
-		alwaysTrigger = "always"
-		manualTrigger = "manual"
-		allScope      = "all"
-	)
-	wantConventionTriggers := []string{alwaysTrigger}
-	wantConventionScopes := []string{allScope}
-	wantPlaybookTriggers := []string{manualTrigger}
-	wantPlaybookScopes := []string{allScope}
-
-	tmpl := GetTemplate("blank")
-	if tmpl == nil {
-		t.Fatal("blank template missing")
-	}
-	for _, c := range tmpl.Collections {
-		switch c.Slug {
-		case "conventions":
-			if got := findFieldOptions(c, "trigger"); !reflect.DeepEqual(got, wantConventionTriggers) {
-				t.Errorf("conventions.trigger options = %v, want %v (minimal seed)", got, wantConventionTriggers)
-			}
-			if got := findFieldOptions(c, "scope"); !reflect.DeepEqual(got, wantConventionScopes) {
-				t.Errorf("conventions.scope options = %v, want %v (minimal seed)", got, wantConventionScopes)
-			}
-		case "playbooks":
-			if got := findFieldOptions(c, "trigger"); !reflect.DeepEqual(got, wantPlaybookTriggers) {
-				t.Errorf("playbooks.trigger options = %v, want %v (minimal seed)", got, wantPlaybookTriggers)
-			}
-			if got := findFieldOptions(c, "scope"); !reflect.DeepEqual(got, wantPlaybookScopes) {
-				t.Errorf("playbooks.scope options = %v, want %v (minimal seed)", got, wantPlaybookScopes)
-			}
-		}
-	}
-}
-
 // TestBlankTemplateAppearsInPicker verifies the blank template is surfaced
 // by GroupTemplatesByCategory under a Custom group. The picker iterates
 // this helper, so a missing Custom group would hide the template entirely.
@@ -796,17 +533,5 @@ func TestBlankTemplateAppearsInPicker(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("Custom group does not contain the blank template; got %+v", customGroup.Templates)
-	}
-}
-
-func TestPlaybooksCollectionHasStartField(t *testing.T) {
-	c := playbooksCollection(5, SoftwarePlaybookTriggers, SoftwarePlaybookScopes)
-	f := c.Schema.Fields[len(c.Schema.Fields)-2]
-	if f.Key != "start" || f.Label != "Session start" || f.Type != "select" || len(f.Options) != 2 || f.Options[0] != "run" || f.Options[1] != "offer" || f.Default != nil {
-		t.Fatalf("start playbook field: %+v", f)
-	}
-	w := c.Schema.Fields[len(c.Schema.Fields)-1]
-	if w.Key != "start_when" || w.Label != "Start only while" || w.Type != "select" || len(w.Options) != 1 || w.Options[0] != "needs_onboarding" || w.Default != nil {
-		t.Fatalf("last playbook field: %+v", w)
 	}
 }

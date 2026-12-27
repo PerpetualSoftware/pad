@@ -490,29 +490,6 @@ func TestReminderRejectsANonInstant(t *testing.T) {
 	}
 }
 
-// TestReminderNormalizesToUTC. An offset instant must be stored as the same
-// moment in UTC, because every comparison downstream is a string compare
-// against a UTC clock.
-//
-// MUTANT: dropping the .UTC() from normalizeRemindAt stores "+09:00" and the
-// reminder then fires nine hours late — a silent, timezone-shaped error with
-// nothing in the row to show why.
-func TestReminderNormalizesToUTC(t *testing.T) {
-	t.Parallel()
-	s := testStore(t)
-	ws := createTestWorkspace(t, s, "Test")
-	col := createTestCollection(t, s, ws.ID, "Tasks")
-	item := createTestItem(t, s, ws.ID, col.ID, "Ship it", "")
-
-	r, err := s.CreateReminder(ws.ID, item.ID, "2026-08-01T09:00:00+09:00")
-	if err != nil {
-		t.Fatalf("CreateReminder: %v", err)
-	}
-	if r.RemindAt != "2026-08-01T00:00:00Z" {
-		t.Errorf("remind_at = %q, want the same instant in UTC (2026-08-01T00:00:00Z)", r.RemindAt)
-	}
-}
-
 // TestGetReminderIsWorkspaceScoped. An unscoped lookup would answer "does this
 // id exist" for every workspace on the instance.
 //

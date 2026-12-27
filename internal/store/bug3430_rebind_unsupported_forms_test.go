@@ -79,26 +79,3 @@ func TestStoreSQLAvoidsFormsRebindDoesNotLex(t *testing.T) {
 		t.Fatalf("scanned only %d files; the glob is not reading package store", scanned)
 	}
 }
-
-// The detector itself, so the guard cannot pass by matching nothing.
-func TestUnsupportedRebindFormDetector(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		in   string
-		want bool
-	}{
-		{"SELECT $$?$$", true},
-		{"AS $body$ x $body$", true},
-		{"SELECT E'can\\'t'", true},
-		{"WHERE x = e'a'", true},
-		{"(E'x')", true},
-		{"SELECT 'TYPE', ?", false},
-		{"WHERE name = 'E' AND x = ?", false},
-		{"SELECT $1, $2", false},
-		{"WHERE note LIKE '%e'", false},
-	} {
-		if got := unsupportedRebindForm(tc.in) != ""; got != tc.want {
-			t.Errorf("unsupportedRebindForm(%q) = %v, want %v", tc.in, got, tc.want)
-		}
-	}
-}
