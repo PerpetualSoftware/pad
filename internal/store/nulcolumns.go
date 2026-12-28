@@ -888,6 +888,7 @@ var nulExcluded = map[string]string{
 	"idempotency_keys.claim_token":           "server-minted UUID (TASK-3585)",
 	"idempotency_keys.lease_until":           "server timestamp, now() + lease in RFC3339 (TASK-3585)",
 	"idempotency_keys.patch_id":              "server-minted patch UUID (TASK-3585)",
+	"idempotency_keys.item_id":               "server-minted item UUID (BUG-5510)",
 	"idempotency_keys.conn_id":               "server-minted collab connection id (TASK-3585)",
 	"idempotency_keys.created_at":            "server timestamp from now() (TASK-3585)",
 	"item_builtin_origin.builtin_key":        "refused by models.BuiltinOrigin.Validate unless it matches a lowercase [a-z0-9-/] path, so no NUL can be stored, on every write including import (TASK-3462)",

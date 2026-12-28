@@ -501,7 +501,7 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			beforeSend = func(connID string) error {
 				sends++
 				p.baseSeq = item.Seq
-				recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.Seq, item.Content)
+				recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
 				return recErr
 			}
 		}

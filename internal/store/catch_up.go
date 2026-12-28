@@ -27,7 +27,8 @@ func (sc CatchUpScope) seesNothing() bool {
 	return sc.CollectionIDs != nil && len(sc.CollectionIDs) == 0 && len(sc.ItemIDs) == 0
 }
 
-// clause renders the scope as a predicate on the items alias.
+// clause renders the scope as a predicate on the items alias: empty when the
+// scope is unrestricted, and false for every row when it holds nothing.
 func (sc CatchUpScope) clause(alias string) (string, []any) {
 	ph := func(ids []string, args *[]any) string {
 		p := make([]string, len(ids))
@@ -47,6 +48,8 @@ func (sc CatchUpScope) clause(alias string) (string, []any) {
 		return fmt.Sprintf(" AND %s.collection_id IN (%s)", alias, ph(sc.CollectionIDs, &args)), args
 	case len(sc.ItemIDs) > 0:
 		return fmt.Sprintf(" AND %s.id IN (%s)", alias, ph(sc.ItemIDs, &args)), args
+	case sc.CollectionIDs != nil:
+		return " AND 1=0", nil
 	}
 	return "", nil
 }

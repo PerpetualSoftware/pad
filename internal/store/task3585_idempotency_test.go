@@ -92,6 +92,8 @@ func TestTASK3585_ReleaseAndUnknown(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	ws := createTestWorkspace(t, s, "Idem3")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+	item := createTestItem(t, s, ws.ID, col.ID, "Idem", "base")
 	c, _ := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
 	if err := s.ReleaseIdempotencyKey(ws.ID, "u", "k", c.Token); err != nil {
 		t.Fatal(err)
@@ -100,14 +102,14 @@ func TestTASK3585_ReleaseAndUnknown(t *testing.T) {
 	if c2.Outcome != IdemClaimed {
 		t.Fatalf("a released (refused) key is claimable again: %+v", c2)
 	}
-	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c2.Token, "p1", "conn-7", 41, "base"); err != nil {
+	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c2.Token, "p1", "conn-7", item.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReleaseIdempotencyKey(ws.ID, "u", "k", c2.Token); err != nil {
 		t.Fatal(err)
 	}
 	u, _ := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
-	if u.Outcome != IdemUnknown || u.PatchID != "p1" || u.ConnID != "conn-7" || u.BaseSeq != 41 || u.BaseBody != "base" {
+	if u.Outcome != IdemUnknown || u.PatchID != "p1" || u.ConnID != "conn-7" || u.BaseSeq != item.Seq || u.BaseBody != "base" {
 		t.Fatalf("unknown: %+v", u)
 	}
 	if busy, _ := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute); busy.Outcome != IdemInFlight {
@@ -128,6 +130,8 @@ func TestBUG5408_MarkCannotReopenADoneKey(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	ws := createTestWorkspace(t, s, "Idem5408")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+	item := createTestItem(t, s, ws.ID, col.ID, "Idem", "base")
 	c, err := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +139,7 @@ func TestBUG5408_MarkCannotReopenADoneKey(t *testing.T) {
 	if err := s.CompleteIdempotencyKey(ws.ID, "u", "k", c.Token, 200, `{"ok":true}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p1", "conn-7", 41, "base"); !errors.Is(err, ErrIdempotencyLeaseLost) {
+	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p1", "conn-7", item.ID); !errors.Is(err, ErrIdempotencyLeaseLost) {
 		t.Errorf("marking a done key: %v, want ErrIdempotencyLeaseLost", err)
 	}
 	r, err := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)

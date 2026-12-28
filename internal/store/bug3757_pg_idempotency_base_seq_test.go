@@ -16,21 +16,28 @@ func TestBUG3757_PGIdempotencyBaseSeqBigint(t *testing.T) {
 	}
 	s := testStorePostgres(t, pgURL)
 
-	claim, err := s.ClaimIdempotencyKey("w3757", "u3757", "k3757", "patch", "h3757", time.Minute)
+	ws := createTestWorkspace(t, s, "Idem3757")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+	item := createTestItem(t, s, ws.ID, col.ID, "Idem", "base body")
+	const baseSeq = int64(1) << 40
+	if _, err := s.db.Exec(s.q(`UPDATE items SET seq = ? WHERE id = ?`), baseSeq, item.ID); err != nil {
+		t.Fatalf("set item seq: %v", err)
+	}
+
+	claim, err := s.ClaimIdempotencyKey(ws.ID, "u3757", "k3757", "patch", "h3757", time.Minute)
 	if err != nil {
 		t.Fatalf("claim idempotency key: %v", err)
 	}
 	if claim.Outcome != IdemClaimed {
 		t.Fatalf("claim outcome = %q, want %q", claim.Outcome, IdemClaimed)
 	}
-	const baseSeq = int64(1) << 40
-	if err := s.MarkIdempotencyKeyUnknown("w3757", "u3757", "k3757", claim.Token, "patch3757", "conn3757", baseSeq, "base body"); err != nil {
+	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u3757", "k3757", claim.Token, "patch3757", "conn3757", item.ID); err != nil {
 		t.Fatalf("mark idempotency key unknown with base seq %d: %v", baseSeq, err)
 	}
-	if err := s.ReleaseIdempotencyKey("w3757", "u3757", "k3757", claim.Token); err != nil {
+	if err := s.ReleaseIdempotencyKey(ws.ID, "u3757", "k3757", claim.Token); err != nil {
 		t.Fatalf("release idempotency key: %v", err)
 	}
-	recovered, err := s.ClaimIdempotencyKey("w3757", "u3757", "k3757", "patch", "h3757", time.Minute)
+	recovered, err := s.ClaimIdempotencyKey(ws.ID, "u3757", "k3757", "patch", "h3757", time.Minute)
 	if err != nil {
 		t.Fatalf("recover idempotency key: %v", err)
 	}

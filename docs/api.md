@@ -1187,7 +1187,7 @@ The result includes `dry_run`, `ref`, `marker`, `total`, `counts`, `unscannable`
 | `activities` | Metadata on the item and its comment activities. |
 | `outbox_events` | Stored item and comment snapshots, reminder snapshots and this item's members of bulk events, including dispatched rows. Other items' snapshots are preserved. |
 | `item_patches` | Decoded patch edits. |
-| `idempotency_keys` | This item's subtrees in cached responses; patch-associated responses and plain-text base bodies belong to the patch's item. Keys remain replayable. |
+| `idempotency_keys` | This item's subtrees in cached responses; patch-associated responses and plain-text base bodies belong to the patch's item, including a patch whose outcome is still unknown. Keys remain replayable. |
 | `verifications` | Plain-text evidence and evidence URLs. |
 | `decisions` | Decoded decision answers. No re-evaluation is enqueued. |
 | `builtin_seed` | Built-in seed content and decoded seed fields; the seed hash remains unchanged. |

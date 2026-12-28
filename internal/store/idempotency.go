@@ -164,16 +164,39 @@ func (s *Store) DiscardIdempotencyKey(workspaceID, userID, key, token string) er
 // lease. A second election in one request marks an unknown row again. It
 // returns ErrIdempotencyLeaseLost, and the patch must not be sent, when this
 // token no longer holds the claim or the key is done.
-func (s *Store) MarkIdempotencyKeyUnknown(workspaceID, userID, key, token, patchID, connID string, baseSeq int64, baseBody string) error {
-	res, err := s.db.Exec(s.q(`
-		UPDATE idempotency_keys SET state = 'unknown', patch_id = ?, conn_id = ?, base_seq = ?, base_body = ?
+//
+// It reads the item's seq and body itself, holding the item row, instead of
+// taking them from the caller (BUG-5510). A redaction holds that row too, so it
+// either sees this record or the record is written from the redacted body. The
+// locks are taken item row first, then key row, as RedactItem and the item
+// writes take them.
+func (s *Store) MarkIdempotencyKeyUnknown(workspaceID, userID, key, token, patchID, connID, itemID string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("record a patch on its idempotency key: %w", err)
+	}
+	defer tx.Rollback()
+	read := `SELECT seq, content FROM items WHERE id = ? AND workspace_id = ?`
+	if s.dialect.Driver() == DriverPostgres {
+		read += ` FOR SHARE`
+	}
+	var baseSeq int64
+	var baseBody string
+	if err := tx.QueryRow(s.q(read), itemID, workspaceID).Scan(&baseSeq, &baseBody); err != nil {
+		return fmt.Errorf("record a patch on its idempotency key: read item: %w", err)
+	}
+	res, err := tx.Exec(s.q(`
+		UPDATE idempotency_keys SET state = 'unknown', patch_id = ?, conn_id = ?, item_id = ?, base_seq = ?, base_body = ?
 		WHERE workspace_id = ? AND user_id = ? AND key = ? AND claim_token = ? AND state IN ('pending', 'unknown')`),
-		patchID, connID, baseSeq, baseBody, workspaceID, userID, key, token)
+		patchID, connID, itemID, baseSeq, baseBody, workspaceID, userID, key, token)
 	if err != nil {
 		return fmt.Errorf("record a patch on its idempotency key: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return ErrIdempotencyLeaseLost
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("record a patch on its idempotency key: %w", err)
 	}
 	return nil
 }
