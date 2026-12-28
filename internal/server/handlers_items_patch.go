@@ -75,6 +75,9 @@ type itemPatch struct {
 	idem      *idemClaim
 	retryConn string
 	baseBody  string
+	// nothingApplied is set when a first attempt is known to have changed
+	// nothing in the open editor, so its key may be discarded (BUG-5408).
+	nothingApplied bool
 }
 
 // idemClaim is a request's hold on its idempotency key (TASK-3585).
@@ -86,8 +89,9 @@ type idemClaim struct {
 const idempotencyRoutePatch = "item.patch"
 
 // idempotencyLease bounds how long a claim blocks a concurrent retry; a
-// claim older than this committed nothing (the done write shares the
-// write's transaction) and may be taken over.
+// pending claim older than this committed nothing (the done write shares the
+// write's transaction) and sent nothing (a patch is recorded as unknown before
+// it goes to an editor), and may be taken over.
 const idempotencyLease = 60 * time.Second
 
 // completeIdempotencyTx is the AfterWriteTx that records the patch's answer
@@ -217,9 +221,16 @@ func (s *Server) handlePatchItem(w http.ResponseWriter, r *http.Request) {
 		}
 		// Whatever the outcome below, a claim this request still holds is
 		// given up: a refused write releases the key for a corrected retry;
-		// a committed one is already done and matches nothing; an unknown
-		// one keeps its record and only drops the lease.
-		defer func() { _ = s.store.ReleaseIdempotencyKey(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token) }()
+		// a committed one is already done and matches nothing; one recorded
+		// as sent to an editor keeps its record and only drops the lease,
+		// unless this attempt is known to have changed nothing there.
+		defer func() {
+			if p.nothingApplied && p.retryConn == "" {
+				_ = s.store.DiscardIdempotencyKey(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token)
+				return
+			}
+			_ = s.store.ReleaseIdempotencyKey(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token)
+		}()
 		if p.retryConn != "" && s.collab == nil {
 			s.writePatchOutcomeUnknown(w, r, p)
 			return
@@ -467,6 +478,13 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	}
 	var ack *collab.PatchAck
 	var aerr error
+	// sends counts the times this request set out to send the patch, and
+	// recErr is the error of one it could not record. Only when there was
+	// exactly one can its outcome speak for the whole request: after a restore
+	// superseded an earlier send, that one may have landed whatever the last
+	// one says.
+	var sends int
+	var recErr error
 	if p.retryConn != "" {
 		// TASK-3585: only the connection that received it may resolve it.
 		ack, aerr = s.collab.ApplyExternalPatchOn(item.ID, p.id, edits, p.retryConn)
@@ -475,37 +493,45 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			return contentRouteHandled, nil
 		}
 	} else {
-		ack, aerr = s.collab.ApplyExternalPatch(item.ID, p.id, edits)
-	}
-	if aerr != nil {
-		var unknown *collab.PatchOutcomeUnknownError
-		if errors.As(aerr, &unknown) && p.idem != nil {
-			// Recorded so a retry with the same key goes back to this
-			// connection, whose tab re-acks a patch it applied.
-			base := p.baseBody
-			if p.retryConn == "" {
-				base = item.Content
+		var beforeSend func(string) error
+		if p.idem != nil {
+			// BUG-5408: recorded before the send, so whatever fails after it
+			// (the row write, this process), a retry with the same key goes
+			// back to this connection, whose tab re-acks a patch it applied.
+			beforeSend = func(connID string) error {
+				sends++
 				p.baseSeq = item.Seq
-			}
-			if merr := s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, unknown.ConnID, p.baseSeq, base); merr != nil {
-				slog.Error("idempotency: could not record an unknown patch outcome", "item_id", item.ID, "error", merr)
+				recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.Seq, item.Content)
+				return recErr
 			}
 		}
+		ack, aerr = s.collab.ApplyExternalPatch(item.ID, p.id, edits, beforeSend)
+	}
+	if recErr != nil {
+		// Not recorded, so not sent.
+		p.nothingApplied = sends == 1
+		writeInternalError(w, recErr)
+		return contentRouteHandled, nil
+	}
+	if aerr != nil {
 		var refused *collab.PatchRefusedError
 		switch {
 		case errors.As(aerr, &refused):
+			p.nothingApplied = sends == 1
 			s.writeTabPatchRefusal(w, ref, refused)
-		case errors.Is(aerr, collab.ErrNoActiveRoom), errors.Is(aerr, collab.ErrNoApplierAvailable):
+		case sends == 0 && (errors.Is(aerr, collab.ErrNoActiveRoom) || errors.Is(aerr, collab.ErrNoApplierAvailable)):
 			// No patch-capable editor (an older tab, or the room emptied):
-			// nothing was sent.
+			// nothing was sent. After a recorded send this is the unknown
+			// outcome below: that send may have landed, and its record stays.
 			s.countPatchRefusal("room_open")
 			writePatchRoomOpen(w, ref)
 		case errors.Is(aerr, collab.ErrApplierAmbiguous):
 			writeError(w, http.StatusConflict, "applier_ambiguous",
 				"A concurrent version restore made this patch's outcome ambiguous; re-read the item before retrying.")
 		default:
-			// Timed out, or the tab acknowledged without bodies: the patch may
-			// have landed. Say so rather than claim either way.
+			// Timed out, the tab acknowledged without bodies, or no tab was
+			// left for a second send: the patch may have landed. Say so rather
+			// than claim either way.
 			slog.Warn("collab: patch apply did not confirm", "item_id", item.ID, "error", aerr)
 			writeError2(w, http.StatusConflict, "content_not_applied",
 				ref+": the open editor did not confirm the patch; it may or may not have applied. Re-read the item before retrying.",
@@ -521,6 +547,7 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	// nothing, as the no-room path does (#2055:
 	// this path used to write a version and advance seq for a no-op).
 	if ack.Before == ack.After {
+		p.nothingApplied = sends == 1
 		s.writePatchRefusal(w, ref, bodypatch.ErrNoChange)
 		return contentRouteHandled, nil
 	}
@@ -547,7 +574,9 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	}
 	updated, uerr := s.store.UpdateItemWithParentLink(item.ID, row, nil, parentLink)
 	if uerr != nil {
-		// The document has the patch; only its version row is missing.
+		// The document has the patch; only its version row is missing. A keyed
+		// patch keeps its record, so a retry writes the row without applying
+		// the patch again.
 		slog.Error("collab: patch applied but its version row failed", "item_id", item.ID, "error", uerr)
 		writeInternalError(w, uerr)
 		return contentRouteHandled, nil

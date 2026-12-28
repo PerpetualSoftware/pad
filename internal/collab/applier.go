@@ -382,6 +382,10 @@ type applierPayload struct {
 	patchID  string
 	// onlyConn restricts the election to one connection (TASK-3585's retry).
 	onlyConn string
+	// beforeSend, when set, runs before each send with the reference of the
+	// connection about to receive it (BUG-5408). Its error stops the send and
+	// is returned as is.
+	beforeSend func(connID string) error
 }
 
 func (p applierPayload) isPatch() bool { return p.patchID != "" }
@@ -502,7 +506,13 @@ func (m *RoomManager) ApplyExternalContentGuarded(itemID string, markdown string
 // returns ErrNoApplierAvailable. A refusal comes back as *PatchRefusedError;
 // a success carries the tab's before/after bodies. Never guarded: a patch
 // merges with the tab's own unsent typing instead of replacing it.
-func (m *RoomManager) ApplyExternalPatch(itemID, patchID string, edits json.RawMessage) (*PatchAck, error) {
+//
+// beforeSend, when not nil, is called with the elected connection's reference
+// before the patch goes to it, so the caller can record the send first
+// (BUG-5408). It runs once per send, and there can be more than one: after a
+// failed write, or after a version restore superseded the first. On its error
+// nothing is sent and that error is returned.
+func (m *RoomManager) ApplyExternalPatch(itemID, patchID string, edits json.RawMessage, beforeSend func(connID string) error) (*PatchAck, error) {
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
@@ -513,7 +523,7 @@ func (m *RoomManager) ApplyExternalPatch(itemID, patchID string, edits json.RawM
 	if room == nil {
 		return nil, ErrNoActiveRoom
 	}
-	return m.applyExternal(room, itemID, applierPayload{edits: edits, patchID: patchID}, false)
+	return m.applyExternal(room, itemID, applierPayload{edits: edits, patchID: patchID, beforeSend: beforeSend}, false)
 }
 
 // applyExternal is the restart loop shared by the markdown and patch forms.
@@ -689,6 +699,24 @@ func (m *RoomManager) electAndApply(room *Room, itemID string, payload applierPa
 		if registerErr != nil {
 			// Race: room closed between pickApplier and registration.
 			return nil, registerErr, false, anyWriteSucceeded
+		}
+
+		// BUG-5408: the caller records the send first. Outside the admission
+		// span, which must stay mutex-only because a restore waits on it, and
+		// before the message is built, so its expiry starts after this write.
+		if payload.beforeSend != nil {
+			if err := payload.beforeSend(connRef(applier)); err != nil {
+				room.cancelPendingAck(requestID)
+				return nil, err, false, anyWriteSucceeded
+			}
+			if len(resultCh) > 0 {
+				// A restore finalized this round while the caller was writing.
+				// Nothing was sent in it, so whatever the outcome says, sending
+				// now would put out a patch that is then elected again.
+				room.cancelPendingAck(requestID)
+				room.waitRestoreResolved()
+				return nil, nil, true, anyWriteSucceeded
+			}
 		}
 
 		// Send the applier_request as a TextMessage. y-protocol
