@@ -27,6 +27,9 @@ func TestBUG3757_PGIdempotencyBaseSeqBigint(t *testing.T) {
 	if err := s.MarkIdempotencyKeyUnknown("w3757", "u3757", "k3757", claim.Token, "patch3757", "conn3757", baseSeq, "base body"); err != nil {
 		t.Fatalf("mark idempotency key unknown with base seq %d: %v", baseSeq, err)
 	}
+	if err := s.ReleaseIdempotencyKey("w3757", "u3757", "k3757", claim.Token); err != nil {
+		t.Fatalf("release idempotency key: %v", err)
+	}
 	recovered, err := s.ClaimIdempotencyKey("w3757", "u3757", "k3757", "patch", "h3757", time.Minute)
 	if err != nil {
 		t.Fatalf("recover idempotency key: %v", err)

@@ -1,7 +1,9 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -91,6 +93,24 @@ type fakeTab struct {
 	mu      sync.Mutex
 	seen    map[string][2]string
 	done    chan struct{}
+
+	// patchIDs is every patch id the tab was asked to apply, in order. onAsk,
+	// when set, runs as a request arrives; returning true means it dealt with
+	// the request and the tab does nothing more. Both are guarded by mu.
+	patchIDs []string
+	onAsk    func(collab.ControlMessage) bool
+}
+
+func (ft *fakeTab) setOnAsk(fn func(collab.ControlMessage) bool) {
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	ft.onAsk = fn
+}
+
+func (ft *fakeTab) askedPatchIDs() []string {
+	ft.mu.Lock()
+	defer ft.mu.Unlock()
+	return append([]string(nil), ft.patchIDs...)
 }
 
 func dialFakeTab(t *testing.T, baseURL, itemID, body string) *fakeTab {
@@ -118,6 +138,13 @@ func dialFakeTab(t *testing.T, baseURL, itemID, body string) *fakeTab {
 			}
 			ft.asked.Add(1)
 			send := func(m collab.ControlMessage) { b, _ := json.Marshal(m); _ = c.WriteMessage(websocket.TextMessage, b) }
+			ft.mu.Lock()
+			ft.patchIDs = append(ft.patchIDs, ctl.PatchID)
+			onAsk := ft.onAsk
+			ft.mu.Unlock()
+			if onAsk != nil && onAsk(ctl) {
+				continue
+			}
 			ft.mu.Lock()
 			prev, ok := ft.seen[ctl.PatchID]
 			ft.mu.Unlock()
@@ -293,5 +320,190 @@ func TestTASK3585_UnknownWithNoEditorLeftIsNotReplanned(t *testing.T) {
 	}
 	if got := f.current(t).Content; got != flushed {
 		t.Errorf("stored content after retry: got %q, want %q", got, flushed)
+	}
+}
+
+// patchKeyRow is the stored state of an idempotency key.
+type patchKeyRow struct {
+	state, patchID string
+	leased         bool
+	err            error
+}
+
+func readPatchKeyRow(srv *Server, key string) patchKeyRow {
+	var row patchKeyRow
+	var patchID, lease sql.NullString
+	row.err = srv.store.DB().QueryRow(`SELECT state, patch_id, lease_until FROM idempotency_keys WHERE key = ?`, key).
+		Scan(&row.state, &patchID, &lease)
+	row.patchID, row.leased = patchID.String, lease.Valid
+	return row
+}
+
+// newPatchTabFixture is a patch fixture with one patch-capable tab open on it.
+func newPatchTabFixture(t *testing.T, srv *Server, body string) (*patchFixture, *fakeTab) {
+	t.Helper()
+	ts := httptest.NewServer(srv)
+	t.Cleanup(ts.Close)
+	f := newPatchFixture(t, srv, body)
+	tab := dialFakeTab(t, ts.URL, f.item.ID, f.current(t).Content)
+	t.Cleanup(tab.close)
+	waitPatchCapable(t, srv, f.item.ID)
+	return f, tab
+}
+
+// The tab applied the patch and the row write rolled back. The retry goes back
+// to that tab with the same patch id, so the edit lands once.
+func TestBUG5408_RolledBackRowWriteIsNotReapplied(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
+
+	restore := srv.store.SetItemUpdateCommitHookForTesting(func(*sql.Tx) error {
+		return errors.New("simulated commit failure")
+	})
+	code, out, _ := f.patchKey(t, "k-rollback", body)
+	restore()
+	if code < 500 || tab.applied.Load() != 1 {
+		t.Fatalf("premise: the tab applies and the row write fails; got %d %v, applied %d", code, out, tab.applied.Load())
+	}
+
+	code, out, _ = f.patchKey(t, "k-rollback", body)
+	if code != http.StatusOK {
+		t.Errorf("retry: %d %v", code, out)
+	}
+	if n := tab.applied.Load(); n != 1 {
+		t.Errorf("the tab applied the patch %d times, want 1", n)
+	}
+	if n := tab.asked.Load(); n != 2 {
+		t.Errorf("the tab was asked %d times, want 2", n)
+	}
+	if ids := tab.askedPatchIDs(); len(ids) != 2 || ids[0] != ids[1] {
+		t.Errorf("the retry must carry the first attempt's patch id; got %v", ids)
+	}
+	if code, out, hdr := f.patchKey(t, "k-rollback", body); code != http.StatusOK || hdr.Get("Idempotent-Replayed") != "true" {
+		t.Errorf("third call must replay: %d %v", code, out)
+	}
+}
+
+// By the time a tab sees the patch, the key already names it and is still
+// leased, so nothing that fails afterwards can lose the record.
+func TestBUG5408_PatchIsRecordedBeforeItIsSent(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+	type arrival struct {
+		row     patchKeyRow
+		patchID string
+	}
+	arrived := make(chan arrival, 1)
+	tab.setOnAsk(func(ctl collab.ControlMessage) bool {
+		select {
+		case arrived <- arrival{readPatchKeyRow(srv, "k-before"), ctl.PatchID}:
+		default:
+		}
+		return false
+	})
+	if code, out, _ := f.patchKey(t, "k-before", map[string]any{"edits": edits("fox", "fox, then a dog,")}); code != http.StatusOK {
+		t.Fatalf("patch: %d %v", code, out)
+	}
+	got := <-arrived
+	if got.row.err != nil {
+		t.Fatal(got.row.err)
+	}
+	if got.row.state != "unknown" || got.row.patchID != got.patchID || !got.row.leased {
+		t.Fatalf("key when patch %s arrived: %+v, want unknown, that patch id, and a lease", got.patchID, got.row)
+	}
+}
+
+// A patch that cannot be recorded is not sent, and the key is free again.
+func TestBUG5408_UnrecordedPatchIsNotSent(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+	if _, err := srv.store.DB().Exec(`CREATE TRIGGER bug5408_refuse_unknown BEFORE UPDATE ON idempotency_keys
+		WHEN NEW.state = 'unknown' BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
+	code, out, _ := f.patchKey(t, "k-unrecorded", body)
+	if code < 500 {
+		t.Errorf("an unrecorded patch: %d %v, want 5xx", code, out)
+	}
+	if n := tab.asked.Load(); n != 0 {
+		t.Errorf("the tab was sent an unrecorded patch %d time(s)", n)
+	}
+	if _, err := srv.store.DB().Exec(`DROP TRIGGER bug5408_refuse_unknown`); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = f.patchKey(t, "k-unrecorded", body)
+	if code != http.StatusOK || tab.applied.Load() != 1 {
+		t.Errorf("retry: %d %v, applied %d", code, out, tab.applied.Load())
+	}
+}
+
+// A tab that refuses the patch changed nothing, so the key is released and a
+// corrected request may use it.
+func TestBUG5408_TabRefusalReleasesTheKey(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+	tab.setOnAsk(func(ctl collab.ControlMessage) bool {
+		b, _ := json.Marshal(collab.ControlMessage{Type: collab.ControlMessageApplierRefuse, RequestID: ctl.RequestID, Reason: "anchor_missing"})
+		_ = tab.conn.WriteMessage(websocket.TextMessage, b)
+		return true
+	})
+	code, out, _ := f.patchKey(t, "k-refused", map[string]any{"edits": edits("wolf", "bear")})
+	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "patch_anchor_missing" {
+		t.Fatalf("premise refusal: %d %v", code, out)
+	}
+	tab.setOnAsk(nil)
+	if code, out, _ := f.patchKey(t, "k-refused", map[string]any{"edits": edits("fox", "bear")}); code != http.StatusOK {
+		t.Fatalf("corrected retry with the same key: %d %v", code, out)
+	}
+}
+
+// The tab received the patch, a version restore superseded that send and
+// rolled back, and the tab left. The second election finds no tab, but the
+// patch was sent once, so the answer is unknown and the record stays.
+func TestBUG5408_SupersededSendThenNoTabKeepsTheRecord(t *testing.T) {
+	srv := testServer(t)
+	bus := collab.NewMemoryOpBus()
+	t.Cleanup(bus.Close)
+	// A room is reclaimed as soon as its last connection is removed, which is
+	// how the restore below knows the tab is gone.
+	rm := collab.NewRoomManagerWithConfig(srv.store, bus, collab.RoomManagerConfig{GraceTTL: time.Millisecond})
+	t.Cleanup(rm.Close)
+	srv.SetCollabRoomManager(rm)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+
+	rolledBack := errors.New("simulated restore rollback")
+	restored := make(chan error, 1)
+	tab.setOnAsk(func(collab.ControlMessage) bool {
+		// The commit callback runs after the restore has finalized the send
+		// and while the second election waits for the restore to resolve.
+		restored <- rm.ForceRefreshRoom(f.item.ID, func() (int64, int64, error) {
+			_ = tab.conn.Close()
+			for deadline := time.Now().Add(applierProbeBudget); rm.HasRoom(f.item.ID); time.Sleep(applierProbePoll) {
+				if time.Now().After(deadline) {
+					return 0, 0, errors.New("the closed tab never left the room")
+				}
+			}
+			return 0, 0, rolledBack
+		}, nil)
+		return true
+	})
+
+	code, out, _ := f.patchKey(t, "k-superseded", map[string]any{"edits": edits("fox", "fox, then a dog,")})
+	if err := <-restored; !errors.Is(err, rolledBack) {
+		t.Fatalf("premise restore: %v", err)
+	}
+	if ids := tab.askedPatchIDs(); len(ids) != 1 {
+		t.Fatalf("premise: the patch is sent once; got %v", ids)
+	}
+	e, _ := out["error"].(map[string]any)
+	d, _ := e["details"].(map[string]any)
+	if code != http.StatusConflict || e["code"] != "content_not_applied" || d["content_outcome"] != contentOutcomeUnknown {
+		t.Errorf("a patch that was sent once: %d %v, want 409 content_not_applied with an unknown outcome", code, out)
+	}
+	row := readPatchKeyRow(srv, "k-superseded")
+	if row.err != nil || row.state != "unknown" || row.patchID != tab.askedPatchIDs()[0] {
+		t.Errorf("key after the answer: %+v, want unknown with patch id %s", row, tab.askedPatchIDs()[0])
 	}
 }

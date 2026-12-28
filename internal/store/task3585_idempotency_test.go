@@ -103,6 +103,9 @@ func TestTASK3585_ReleaseAndUnknown(t *testing.T) {
 	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c2.Token, "p1", "conn-7", 41, "base"); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.ReleaseIdempotencyKey(ws.ID, "u", "k", c2.Token); err != nil {
+		t.Fatal(err)
+	}
 	u, _ := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
 	if u.Outcome != IdemUnknown || u.PatchID != "p1" || u.ConnID != "conn-7" || u.BaseSeq != 41 || u.BaseBody != "base" {
 		t.Fatalf("unknown: %+v", u)
@@ -116,5 +119,27 @@ func TestTASK3585_ReleaseAndUnknown(t *testing.T) {
 	}
 	if n, err := s.SweepIdempotencyKeys(time.Now().Add(IdempotencyTTL + time.Minute)); err != nil || n != 1 {
 		t.Fatalf("sweep: %d %v", n, err)
+	}
+}
+
+// A mark that arrives after the key was completed, with the same token, is
+// refused: the committed answer still replays.
+func TestBUG5408_MarkCannotReopenADoneKey(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "Idem5408")
+	c, err := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CompleteIdempotencyKey(ws.ID, "u", "k", c.Token, 200, `{"ok":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p1", "conn-7", 41, "base"); !errors.Is(err, ErrIdempotencyLeaseLost) {
+		t.Errorf("marking a done key: %v, want ErrIdempotencyLeaseLost", err)
+	}
+	r, err := s.ClaimIdempotencyKey(ws.ID, "u", "k", "patch", "h", time.Minute)
+	if err != nil || r.Outcome != IdemReplay || r.Response != `{"ok":true}` {
+		t.Errorf("claim after the refused mark: %+v %v, want a replay", r, err)
 	}
 }
