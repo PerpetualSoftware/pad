@@ -1901,11 +1901,14 @@
 	.members-list { display: flex; flex-direction: column; }
 	.member-row { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); gap: var(--space-3); }
 	.member-info { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+	/* An owner's controls move under the name when the row has no room for both (BUG-5501). */
+	.member-row:has(.btn-access) { flex-wrap: wrap; }
+	.member-row:has(.btn-access) .member-info { flex: 1 1 260px; }
 	.member-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent-blue); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 0.85em; flex-shrink: 0; }
 	.member-details { display: flex; flex-direction: column; min-width: 0; }
 	.member-name { font-weight: 500; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.member-email { font-size: 0.8em; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.member-actions { display: flex; align-items: center; gap: var(--space-2); flex-shrink: 0; }
+	.member-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex-shrink: 0; max-width: 100%; }
 	.role-select { background: var(--bg-tertiary); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); font-size: 0.8em; color: var(--text-primary); cursor: pointer; }
 	/* ── Collection Access ──── */
 	.member-card-wrapper { display: flex; flex-direction: column; }
