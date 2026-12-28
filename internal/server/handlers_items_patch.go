@@ -584,7 +584,7 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			return contentRouteHandled, nil
 		}
 		writeError2(w, http.StatusConflict, "patch_outcome_unknown",
-			ref+": the open editor applied this patch, but recording it failed, so it has no history entry. Do not send it again: re-read the item once the editor has saved it",
+			ref+": the open editor applied this patch, but recording it failed, so it has no history entry. Do not send it again; the item's body shows it once the editor has saved",
 			map[string]interface{}{
 				"ref": ref, "content_outcome": contentOutcomeAppliedPendingFlush,
 				"diff": diff.Unified(p.before, p.after, 3),
@@ -727,7 +727,7 @@ func (s *Server) writePatchOutcomeUnknownFor(w http.ResponseWriter, item *models
 		details["content_state"] = cur.ContentState
 	}
 	writeError2(w, http.StatusConflict, "patch_outcome_unknown",
-		ref+": an earlier attempt of this patch was sent to an open editor that is now gone, and its outcome is not known, so it is not applied again. The edit may already be in the document, or not saved yet: wait, re-read the item, and send the patch again only if the edit is missing",
+		ref+": an earlier attempt of this patch was sent to an open editor that is now gone, and its outcome is not known, so it is not applied again. The edit may already be in the document, or not saved yet: re-read the item later, and send the patch again only when a read with no content_state lacks the edit",
 		details)
 }
 

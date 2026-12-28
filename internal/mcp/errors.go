@@ -1838,7 +1838,7 @@ const PatchNotFoundHint = "Nothing was written. That patch id is not a patch on 
 
 // TASK-3585's hints. Duplicated in internal/cli; a test asserts they match.
 const (
-	PatchOutcomeUnknownHint   = "Do not send this patch again yet: the edit may already be in the document. Wait, then re-read the item. While it shows content_state applied_pending_flush, an editor's edits are not in the body you read, so keep waiting. Only if the edit is still missing after that, send it again with a NEW key."
+	PatchOutcomeUnknownHint   = "The edit may already be in the document. If the message says the editor applied it, do not send it again. Otherwise re-read the item later, without waiting in a loop. While it shows a content_state, its body lacks edits from an editor, so a missing edit proves nothing: ask the user to open the item and look. Send the patch again, with a NEW key, only when a read with no content_state lacks the edit."
 	IdempotencyInFlightHint   = "A request with this key is still running. Wait a moment and retry with the SAME key: you will get its answer, not a second write."
 	IdempotencyKeyReusedHint  = "This key was already used for a different request. Use a new key for a new request; reuse a key only to retry the identical request."
 	IdempotencyTargetGoneHint = "The request this key belongs to already ran and created an item that has since been deleted. Nothing was written now. To create it again, send the request with a NEW key."
