@@ -1870,6 +1870,9 @@
 				}
 				return;
 			}
+			// Only these events change the item row. Comments and reactions belong
+			// to ItemTimeline and must not advance itemGen or record a refresh.
+			if (event.type !== 'item_updated' && event.type !== 'item_archived' && event.type !== 'item_restored') return;
 			// No item of the REQUESTED ref is installed yet (a first load, or
 			// mid-switch A→B with `item` still A): an event cannot be applied,
 			// and a stale archive/delete event for A must not call handleGone()

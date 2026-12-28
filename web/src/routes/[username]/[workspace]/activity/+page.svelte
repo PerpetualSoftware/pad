@@ -185,11 +185,13 @@
 	// identity check → reconcile); this effect mirrors that page's entry:
 	// it reads `authStore.userId` on purpose, so it re-runs for a new
 	// identity, and captures the epoch here, synchronously, for the fence.
+	// Untrack the call so bootstrap state changes cannot restart this effect.
 	$effect(() => {
-		if (!wsSlug) return;
+		const ws = wsSlug;
+		if (!ws) return;
 		const uid = authStore.userId || null;
 		const epochAtEntry = authStore.identityEpoch;
-		void enterWorkspaceIndex(wsSlug, uid, epochAtEntry);
+		untrack(() => void enterWorkspaceIndex(ws, uid, epochAtEntry));
 	});
 
 	// Reload when workspace or filters change
