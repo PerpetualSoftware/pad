@@ -2,6 +2,13 @@ package cli
 
 import "os"
 
+// calledByStdioMCP reports whether the stdio MCP server is running this command.
+// The client then sends X-Pad-Transport, which tells the server that an agent,
+// not a person, is calling, so a body write that names no version is refused
+// even when no agent name resolves (BUG-5393). It is not a name: attribution
+// and lease ownership still follow ResolveAgentName and ResolveWorkerID.
+func calledByStdioMCP() bool { return os.Getenv("PAD_MCP_STDIO") == "1" }
+
 // ResolveAgentName decides what goes in the X-Pad-Agent header, which is the
 // ONLY signal the server has for attributing a write to an agent rather than a
 // human (server.actorFromRequest). Before BUG-2542 the header was populated

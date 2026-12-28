@@ -11,6 +11,7 @@ import (
 
 const (
 	padHintsEmitEnv    = "PAD_HINTS_EMIT"
+	padMCPStdioEnv     = "PAD_MCP_STDIO" // read by internal/cli calledByStdioMCP
 	padNextLinePrefix  = "pad-next: "
 	padNextStepsHeader = "X-Pad-Next-Steps"
 )

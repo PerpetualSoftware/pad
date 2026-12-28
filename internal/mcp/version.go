@@ -2475,7 +2475,13 @@ const CmdhelpVersion = "0.1"
 // boolean sees no change. pad_item schedule-renegotiate refuses apply=true
 // unless preview=false; on stdio it used to commit a change asked for as a
 // preview. No tool name, action enum or annotation moved.
-const ToolSurfaceVersion = "0.144"
+//
+// v0.145 — BUG-5393: a BEHAVIOR change for local MCP. The refusal 0.143 added
+// (content_write_unguarded) now applies to every stdio call. It used to need an
+// agent name, so an unnamed, unregistered stdio server could overwrite a newer
+// body with only a warning. Attribution is unchanged. No tool name, action
+// enum, parameter or annotation moved.
+const ToolSurfaceVersion = "0.145"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a
