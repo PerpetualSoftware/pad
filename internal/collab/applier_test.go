@@ -334,6 +334,67 @@ func TestApplyExternalContentSendsExpiresAt(t *testing.T) {
 	}
 }
 
+// TestApplyExternalContentSendsEmptyMarkdown confirms that clearing a document
+// sends "markdown": "" on the wire. The browser ignores a request without the
+// member, so the write would time out.
+func TestApplyExternalContentSendsEmptyMarkdown(t *testing.T) {
+	bus := NewMemoryOpBus()
+	defer bus.Close()
+	mgr := NewRoomManager(&fakeOpLog{}, bus)
+	defer mgr.Close()
+
+	srv := newCollabTestServer(t, mgr)
+	defer srv.Close()
+
+	conn := dialWS(t, srv, "item-a")
+	defer conn.Close()
+
+	captured := make(chan []byte, 1)
+	go func() {
+		for {
+			mt, data, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			if mt != websocket.TextMessage {
+				continue
+			}
+			var ctl ControlMessage
+			if err := json.Unmarshal(data, &ctl); err != nil {
+				continue
+			}
+			if ctl.Type == ControlMessageApplierRequest {
+				select {
+				case captured <- data:
+				default:
+				}
+				ack := ControlMessage{Type: ControlMessageApplierAck, RequestID: ctl.RequestID}
+				payload, _ := json.Marshal(ack)
+				_ = conn.WriteMessage(websocket.TextMessage, payload)
+			}
+		}
+	}()
+
+	waitElectable(t, mgr, "item-a", 1)
+
+	if err := mgr.ApplyExternalContent("item-a", ""); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	select {
+	case data := <-captured:
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(data, &raw); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got, ok := raw["markdown"]; !ok || string(got) != `""` {
+			t.Errorf("markdown member = %q (present=%v), want an empty string; frame: %s", got, ok, data)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("did not capture applier_request")
+	}
+}
+
 // TestApplyExternalContentRejectsAckFromUnexpectedConn confirms the
 // expectedConn check in resolveApplierAck. We wire two conns; the FIRST
 // is the chosen applier; the SECOND tries to forge an ack for the

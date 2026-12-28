@@ -180,10 +180,11 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 		may: ['saves.settle', 'saver', 'tagSavers.get', 'tagSavers.delete'],
 	},
 	// BUG-3143: one tag batch, re-derived and retried on a conflict. Writes
-	// only this burst's own record (confirmed, token), like flushTagSaver.
+	// only this burst's own record (confirmed, token, base), like flushTagSaver.
+	// The write to base follows the PATCH's await and touches no shown state.
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	sendTagBatch: {
-		reviewed: '212a2ea1dcb9',
+		reviewed: '066de6998a50',
 		why: 'identityHeld(saver.epoch) before the conflict refetch and after it, so the re-send follows a check with no await between; answers null on a lost identity and the drain\'s own check stops',
 		may: ['saver'],
 	},
@@ -477,7 +478,8 @@ const HELPERS: Record<string, string> = {
 	// BUG-3050 U3: the kept local body keeps ITS content_state.
 	// BUG-4996: a clean unseeded raw editor adopts the received row. Still
 	// synchronous, with snapshot ordering guarded by withInflightTags.
-	adoptServerItem: '30f9d96e24ba',
+	// A clean read-only pane adopts the received row too; still synchronous.
+	adoptServerItem: '2f1ed4ff6d39',
 	applyProgress: 'b28014625819',
 	autoResizeTitle: '7b1e2fcd0526',
 	captureIdentity: 'd21ea16a7fe5',
