@@ -51,7 +51,7 @@ describe('handleGroupReorder', () => {
 		// the guard can take while covering both relation types, and a future
 		// third type joins it without touching this file.
 		const guard = body.indexOf('isRelationType(');
-		const write = body.indexOf('.options = newOrder');
+		const write = body.indexOf('.options = options');
 		expect(
 			guard,
 			'the relation guard is gone — or it stopped using isRelationType, in which case check it still covers multi_relation before re-pointing this',
@@ -72,7 +72,7 @@ describe('handleGroupReorder', () => {
 		// a worse regression than the one it prevents.
 		const start = SRC.indexOf('async function handleGroupReorder(');
 		const body = SRC.slice(start, SRC.indexOf('\n\t}', start));
-		expect(body).toContain('.options = newOrder');
+		expect(body).toContain('.options = options');
 		// and the refusal is conditional rather than unconditional
 		expect(body).not.toMatch(/\n\t\treturn;\s*\n\t\ts\.fields\[idx\]\.options/);
 	});
