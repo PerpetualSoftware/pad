@@ -178,8 +178,14 @@
 		// on the same item and its editor is still alive.
 		const reqWs = wsSlug;
 		const reqItem = itemId;
+		// The host closes an inline composer (reply, edit) on success, which would
+		// drop anything typed meanwhile, so it is read-only while the submit is pending.
+		const inline = onCancel !== undefined;
+		const hadFocus = editor.isFocused;
+		let failed = false;
 		saving = true;
 		try {
+			if (inline) editor.setEditable(false, false);
 			await onSubmit(md);
 			// Composer behaviour: clear on success. In edit/reply mode the host
 			// unmounts this component, so the clear is harmless there.
@@ -202,8 +208,13 @@
 			}
 		} catch {
 			// Keep the draft so the user can retry.
+			failed = true;
 		} finally {
 			saving = false;
+			if (inline && editor && !editor.isDestroyed) {
+				editor.setEditable(true, false);
+				if (failed && hadFocus) editor.commands.focus();
+			}
 		}
 	}
 

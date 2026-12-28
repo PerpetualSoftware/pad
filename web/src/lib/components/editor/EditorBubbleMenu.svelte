@@ -269,10 +269,11 @@
 
 		try {
 			const defaultFields = getDefaultFields(coll);
-			// If the selected text is longer than the title, include full text as content
+			// Unless the title is the selected text, that text becomes the body: the
+			// selection is replaced by the link, so the body is its only copy.
 			const trimmedTitle = title.trim();
 			const fullText = text.trim();
-			const content = fullText.length > trimmedTitle.length ? fullText : '';
+			const content = fullText !== trimmedTitle ? fullText : '';
 			const item = await api.items.create(ws, selectedCollectionSlug, {
 				title: trimmedTitle,
 				content,
