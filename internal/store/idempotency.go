@@ -107,12 +107,14 @@ func (s *Store) ClaimIdempotencyKey(workspaceID, userID, key, route, requestHash
 // CompleteIdempotencyKeyTx records the answer inside the write's own
 // transaction. It fails, rolling the write back, unless this token still
 // holds the claim. The body an unknown patch was sent against is dropped: it
-// serves only an unsettled retry.
-func (s *Store) CompleteIdempotencyKeyTx(tx *sql.Tx, workspaceID, userID, key, token string, status int, response string) error {
+// serves only an unsettled retry. itemID is the item the whole answer is about,
+// so redaction covers all of it (BUG-5510); empty when the answer is not about
+// one item.
+func (s *Store) CompleteIdempotencyKeyTx(tx *sql.Tx, workspaceID, userID, key, token, itemID string, status int, response string) error {
 	res, err := tx.Exec(s.q(`
-		UPDATE idempotency_keys SET state = 'done', status = ?, response = ?, lease_until = NULL, base_body = NULL
+		UPDATE idempotency_keys SET state = 'done', status = ?, response = ?, item_id = ?, lease_until = NULL, base_body = NULL
 		WHERE workspace_id = ? AND user_id = ? AND key = ? AND claim_token = ? AND state IN ('pending', 'unknown')`),
-		status, response, workspaceID, userID, key, token)
+		status, response, sql.NullString{String: itemID, Valid: itemID != ""}, workspaceID, userID, key, token)
 	if err != nil {
 		return fmt.Errorf("complete idempotency key: %w", err)
 	}
@@ -124,13 +126,13 @@ func (s *Store) CompleteIdempotencyKeyTx(tx *sql.Tx, workspaceID, userID, key, t
 
 // CompleteIdempotencyKey is CompleteIdempotencyKeyTx for a write that has
 // no transaction of its own (push, TASK-3585), in a transaction of its own.
-func (s *Store) CompleteIdempotencyKey(workspaceID, userID, key, token string, status int, response string) error {
+func (s *Store) CompleteIdempotencyKey(workspaceID, userID, key, token, itemID string, status int, response string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := s.CompleteIdempotencyKeyTx(tx, workspaceID, userID, key, token, status, response); err != nil {
+	if err := s.CompleteIdempotencyKeyTx(tx, workspaceID, userID, key, token, itemID, status, response); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -28,7 +28,7 @@ func TestTASK3585_ClaimCompleteReplay(t *testing.T) {
 	}
 	body := "ALPHA"
 	if _, err := s.UpdateItem(item.ID, models.ItemUpdate{Content: &body, AfterWriteTx: func(tx *sql.Tx, _ *models.Item) error {
-		return s.CompleteIdempotencyKeyTx(tx, ws.ID, "u1", "k1", c.Token, 200, `{"ok":true}`)
+		return s.CompleteIdempotencyKeyTx(tx, ws.ID, "u1", "k1", c.Token, "", 200, `{"ok":true}`)
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestTASK3585_TakeoverAfterADeadClaim(t *testing.T) {
 	}
 	write := func(token, body string) error {
 		_, err := s.UpdateItem(item.ID, models.ItemUpdate{Content: &body, AfterWriteTx: func(tx *sql.Tx, _ *models.Item) error {
-			return s.CompleteIdempotencyKeyTx(tx, ws.ID, "u1", "k", token, 200, `{"by":"`+body+`"}`)
+			return s.CompleteIdempotencyKeyTx(tx, ws.ID, "u1", "k", token, "", 200, `{"by":"`+body+`"}`)
 		}})
 		return err
 	}
@@ -136,7 +136,7 @@ func TestBUG5408_MarkCannotReopenADoneKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CompleteIdempotencyKey(ws.ID, "u", "k", c.Token, 200, `{"ok":true}`); err != nil {
+	if err := s.CompleteIdempotencyKey(ws.ID, "u", "k", c.Token, "", 200, `{"ok":true}`); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p1", "conn-7", item.ID); !errors.Is(err, ErrIdempotencyLeaseLost) {

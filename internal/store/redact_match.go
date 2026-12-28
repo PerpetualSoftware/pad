@@ -214,6 +214,16 @@ func (m *RedactMatcher) rewriteOwnedJSONAt(raw, itemID string, whole, rootFields
 			for k, v := range x {
 				// Forecast row images store a date under the otherwise textual
 				// name "value"; other stores can use that name for item text.
+				// A copy's answer keeps an object under "source", which is
+				// otherwise the name of a write's origin.
+				if m, ok := v.(map[string]any); ok && !fieldMap && k == "source" {
+					next, err := visit(m, k, owned, false)
+					if err != nil {
+						return nil, err
+					}
+					x[k] = next
+					continue
+				}
 				if !fieldMap && (redactStructuralKey(k) || (key == "forecast" && k == "value")) {
 					continue
 				}

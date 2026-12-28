@@ -230,7 +230,7 @@ func TestRedactIdempotencyListOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.CompleteIdempotencyKey(ws.ID, "", "scope-list", claim.Token, 200, string(raw)); err != nil {
+	if err = s.CompleteIdempotencyKey(ws.ID, "", "scope-list", claim.Token, "", 200, string(raw)); err != nil {
 		t.Fatal(err)
 	}
 	m, err := CompileRedactMatcher("scope-token", false, time.Now())

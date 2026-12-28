@@ -810,7 +810,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 	}
 	canon := input
 	canon.OpKey = ""
-	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteCreate, coll.ID, canon, key, func(status int, stored string) {
+	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteCreate, coll.ID, "", canon, key, func(status int, stored string) {
 		var a createdAnswer
 		if json.Unmarshal([]byte(stored), &a) != nil {
 			writeInternalError(w, fmt.Errorf("stored idempotent answer does not decode"))
@@ -1689,7 +1689,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 			}
 			canon := input
 			canon.OpKey = ""
-			hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteAppend, item.ID, canon, key, func(status int, stored string) {
+			hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteAppend, item.ID, item.ID, canon, key, func(status int, stored string) {
 				s.replayAppend(w, r, updateVisIDs, status, stored)
 			})
 			if !ok {

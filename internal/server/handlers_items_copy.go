@@ -471,7 +471,7 @@ func (s *Server) handleCopyItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	linkEndReadable := func(id string) bool { return access.Readable[id] }
-	hold, ok := s.claimKey(w, r, sourceWorkspaceID, idempotencyRouteCopy, item.ID, canon, key, func(status int, stored string) {
+	hold, ok := s.claimKey(w, r, sourceWorkspaceID, idempotencyRouteCopy, item.ID, item.ID, canon, key, func(status int, stored string) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(stored))
@@ -1126,7 +1126,7 @@ func (s *Server) replayArchivedSourceCopy(w http.ResponseWriter, r *http.Request
 	if key != "" {
 		canon := input
 		canon.OpKey = ""
-		hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteCopy, archived.ID, canon, key, func(status int, stored string) {
+		hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteCopy, archived.ID, archived.ID, canon, key, func(status int, stored string) {
 			// The stored answer names the destination item, so it is handed
 			// only to a caller who may still copy THERE (retro CONVE-735
 			// finding on #2070): one who has lost the destination gets the

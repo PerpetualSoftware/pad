@@ -102,7 +102,7 @@ func (s *Server) completeIdempotencyTx(p *itemPatch, pendingFlush bool) func(*sq
 		if err != nil {
 			return err
 		}
-		return s.store.CompleteIdempotencyKeyTx(tx, p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, http.StatusOK, string(b))
+		return s.store.CompleteIdempotencyKeyTx(tx, p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, updated.ID, http.StatusOK, string(b))
 	}
 }
 

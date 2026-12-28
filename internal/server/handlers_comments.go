@@ -112,7 +112,7 @@ func (s *Server) handleCreateComment(w http.ResponseWriter, r *http.Request) {
 	}
 	canon := input
 	canon.OpKey = ""
-	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteComment, item.ID, canon, key, func(status int, stored string) {
+	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRouteComment, item.ID, item.ID, canon, key, func(status int, stored string) {
 		var a commentedAnswer
 		if json.Unmarshal([]byte(stored), &a) != nil {
 			writeInternalError(w, fmt.Errorf("stored idempotent answer does not decode"))
