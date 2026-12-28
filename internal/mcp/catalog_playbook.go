@@ -57,7 +57,7 @@ var padPlaybookTool = ToolDef{
 			},
 			{
 				Name:        "allow_draft",
-				Type:        "boolean",
+				Type:        "bool",
 				Description: "Escape hatch for the draft-playbook gate. action=run refuses a playbook whose status isn't \"active\" (e.g. one still being drafted) with a playbook_not_active error. Set true to run it anyway. Optional for action=run; default false.",
 			},
 			{

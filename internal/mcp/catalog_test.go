@@ -403,3 +403,16 @@ func contains(haystack []string, needle string) bool {
 	}
 	return false
 }
+
+// BUG-5381: a Type the schema builder does not know is published as a string,
+// and a boolean sent as the string it asks for is ignored.
+func TestBUG5381_ParamTypesAreKnown(t *testing.T) {
+	known := map[string]bool{"string": true, "number": true, "bool": true, "array<string>": true, "array<object>": true, "object": true}
+	for _, def := range append(append([]ToolDef{}, Catalog...), AppCatalog...) {
+		for _, p := range def.Schema.Params {
+			if !known[p.Type] {
+				t.Errorf("%s.%s has type %q, which is published as a string", def.Name, p.Name, p.Type)
+			}
+		}
+	}
+}
