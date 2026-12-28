@@ -648,6 +648,9 @@
 		}
 	}
 
+	// The query, sort and workspace doSearch last ran for. A plain let: no effect reads it.
+	let searchedFor = '';
+
 	function doSearch() {
 		clearTimeout(searchTimeout);
 		searchFailed = false;
@@ -656,6 +659,9 @@
 		localCapped = false;
 		offlineFrom = 0;
 		const trimmed = query.trim();
+		const searchKey = `${workspaceStore.current?.slug ?? ''}\n${sortMode}\n${trimmed}`;
+		const edited = searchKey !== searchedFor;
+		searchedFor = searchKey;
 		const p = parseQuery(trimmed);
 		const text = p.text.trim();
 		if (!text) {
@@ -692,6 +698,10 @@
 			// stale one. TASK-2008.
 			clearContentSearch();
 			loading = true;
+			// The rows on screen answer the previous query until the new ones
+			// land, so Enter must not open one armed before the edit. A re-run
+			// for the same query (the workspace list loaded, say) keeps it.
+			if (edited) selectedIdx = -1;
 			// Snapshot what determines the request at dispatch time: the
 			// query text (every filter is in it) and the sort. The current
 			// workspace too, since `in:here` resolves against it. An

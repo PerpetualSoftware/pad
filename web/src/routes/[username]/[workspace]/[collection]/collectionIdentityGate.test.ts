@@ -62,15 +62,23 @@ identityGateSuite({
 				reviewed: '6bc287578592',
 				why: 'collGen, the route, then identityHeld(epochAtEntry) before the collection write; the conflict path checks identity BEFORE its re-read request (BUG-3238) and after it, before the reseed and navigation; both toasts fenced. TASK-3539: the schema it writes back is parseStoredSchema (the stored form), not the render-normalised one; no await or check moved',
 			},
-			createNewItem: { reviewed: 'c1f40e41e043', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
+			// Re-reviewed: the workspace, collection and username are captured before the await; after the same
+			// identity check it navigates only if the route still matches, else toasts. No await or fence moved.
+			createNewItem: { reviewed: '669ad24084f8', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
-			quickCreateInColumn: { reviewed: 'a337f036dba3', why: `${ENTRY}; answers null on a lost identity; the rethrow is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
+			// Re-reviewed: the workspace and collection are captured before the await and used for the epoch, the POST
+			// and the upsert; the pane opens only on the same route, and a failure after a move toasts (still fenced)
+			// and answers null instead of rethrowing. No await or fence moved.
+			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
+			quickCreateInColumn: { reviewed: '908d2a85745d', why: `${ENTRY}; answers null on a lost identity; the rethrow (null after a route move) is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
 			leaveSaveAll: {
 				reviewed: '504ca34d9061',
 				why: 'saveAllDrafts re-checks identityHeld after each create and answers identity_moved; runPendingNav is gated on its own identityHeld(epochAtEntry) return as well, so a no-draft Save all cannot run a pending navigation the NEW user set up (BUG-3238)',
 			},
-			quickCreate: { reviewed: '16dcbf18399c', why: `${ENTRY}; the finally clears creatingNew only under the identity. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still after the catch arm's identityHeld` },
+			// Re-reviewed: the same capture; after the same identity check it clears the title on the same route, else
+			// drops the stored toolbar draft it submitted. No await or fence moved.
+			quickCreate: { reviewed: '817855aec80a', why: `${ENTRY}; the finally clears creatingNew only under the identity. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still after the catch arm's identityHeld` },
 			runBulkOn: { reviewed: 'e4e398e83aa0', why: `${ENTRY}, per chunk and after the delta sync; the Undo action re-checks at click time` },
 			saveCurrentView: { reviewed: '661a1a581b7e', why: `${ENTRY}; the finally clears savingView only under the identity; the append is skipped when a reload already holds the view (TASK-3539)` },
 			deleteView: { reviewed: 'a1d5ad2b3833', why: ENTRY },
@@ -110,10 +118,12 @@ identityGateSuite({
 			{ call: /^setTimeout\($/, body: /searchUrlSyncTimer = undefined/, in: 'scheduleSearchUrlSync', why: 'search URL sync: identityHeld(epochAtSchedule), then the workspace and collection it was scheduled for, before updateUrlFilters', reviewed: 'cee57a658c90' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
-			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: '18db86f285ab' },
+			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
+			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: '18e58b5b747a' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
-			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: 'b1a09832f7c2' },
+			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
+			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: '05e9575e883b' },
 			{ call: /^requestAnimationFrame\($/, body: /./, in: 'scrollFocusedIntoView', why: 'scrolls the focused row into view; writes no state', reviewed: '0cb35a902c5e' },
 			{ call: /^requestAnimationFrame\($/, body: /saveViewInput/, in: 'openSaveView', why: FOCUS, reviewed: '05df866d1a2e' },
 		],
@@ -147,7 +157,8 @@ identityGateSuite({
 			// TASK-3423 rebase: re-reviewed; only kit 3 API swaps reach it (page.url.href, goto reset:false), no await or fence moved.
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
-			installPaneTestHook: 'daf3829a1613',
+			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
+			installPaneTestHook: 'c695edadf083',
 			// TASK-4240: re-reviewed; the calendar_date/calendar_end branch now calls the synchronous applyCalendarUrlParam (empty value ignored). No await, fence or state write moved.
 			loadUrlFilters: 'aa39dfdd9069',
 			// TASK-4315: the query updateUrlFilters writes, factored out; pure read of local state and page.url.
@@ -162,7 +173,8 @@ identityGateSuite({
 			// (holdWriteForHeal, which fences the held write itself). No await, commit or fence moved.
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
-			updateUrlFilters: '84336d33e9ac',
+			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
+			updateUrlFilters: 'db1c20295cb8',
 			// Re-reviewed: it now skips the write unless canPersistWorkspace (a pure, synchronous read) allows it. No await, commit or fence moved.
 			writeDefaultViewId: 'b084f044b027',
 		},
@@ -189,8 +201,8 @@ identityGateSuite({
 		{
 			cls: 3,
 			what: "createNewItem's navigation loses its check while its failure arm keeps one",
-			old: '\t\t\tif (!identityHeld(epochAtEntry)) return;\n\t\t\tgoto(`/${username}/${wsSlug}/${collSlug}/${itemUrlId(item)}?new=1`);\n',
-			new: '\t\t\tgoto(`/${username}/${wsSlug}/${collSlug}/${itemUrlId(item)}?new=1`);\n',
+			old: '\t\t\tif (!identityHeld(epochAtEntry)) return;\n\t\t\tif (ws === wsSlug && coll === collSlug) {\n',
+			new: '\t\t\tif (ws === wsSlug && coll === collSlug) {\n',
 			names: 'createNewItem()',
 		},
 		{
