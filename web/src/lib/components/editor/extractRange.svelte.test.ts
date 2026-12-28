@@ -113,3 +113,22 @@ describe('Extract while the create request is in flight', () => {
 		expect(editor.getText()).toBe('New Alpha Bravo');
 	});
 });
+
+it('keeps the selected text as the body when the title was changed to a longer one', () => {
+	editor.commands.setTextSelection({ from: 1, to: 6 });
+	flushSync();
+	button('Extract').click();
+	flushSync();
+	const input = target.querySelector('input') as HTMLInputElement;
+	input.value = 'Network recovery plan';
+	input.dispatchEvent(new Event('input', { bubbles: true }));
+	flushSync();
+	button('Create').click();
+	flushSync();
+
+	expect(create).toHaveBeenCalledTimes(1);
+	expect(create.mock.calls[0][2]).toMatchObject({
+		title: 'Network recovery plan',
+		content: 'Alpha',
+	});
+});

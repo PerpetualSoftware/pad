@@ -189,6 +189,37 @@ describe('CommentEditor.appendMarkdown', () => {
 		expect(surface().textContent).toContain('quoted while sending');
 	});
 
+	it('makes an inline composer read-only while its submit is in flight', async () => {
+		let fail!: (err: Error) => void;
+		const inFlight = new Promise<void>((_, reject) => {
+			fail = reject;
+		});
+
+		target = document.body.appendChild(document.createElement('div'));
+		app = mount(CommentEditor, {
+			target,
+			props: {
+				wsSlug: 'ws',
+				itemId: 'item-A',
+				content: 'the reply being sent',
+				onCancel: () => {},
+				onSubmit: () => inFlight,
+			},
+		}) as unknown as Handle;
+		flushSync();
+		const editable = () =>
+			surface().querySelector('.ProseMirror')!.getAttribute('contenteditable');
+		expect(editable()).toBe('true');
+
+		submitButton().click();
+		flushSync();
+		expect(editable()).toBe('false');
+
+		fail(new Error('refused'));
+		await vi.waitFor(() => expect(editable()).toBe('true'));
+		expect(surface().textContent).toContain('the reply being sent');
+	});
+
 	it('reports false and changes nothing when there is nothing to insert', () => {
 		const handle = mountComposer();
 
