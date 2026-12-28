@@ -593,8 +593,10 @@
 	// catchable via /items-changes. Without this, returning to the
 	// collection page after creating an item elsewhere could miss
 	// the new row until the next SSE event arrives (TASK-1357).
+	// Untrack the call so bootstrap state changes cannot restart this effect.
 	$effect(() => {
-		if (!wsSlug) return;
+		const ws = wsSlug;
+		if (!ws) return;
 		const uid = authStore.userId || null;
 		// The effect re-runs on an identity change (it reads `authStore.userId`),
 		// so the capture is the CURRENT one and the fence stops the PREVIOUS
@@ -603,7 +605,7 @@
 		// bootstrap → identity check → reconcile, in the order BUG-3084 fixed,
 		// now shared with the workspace activity page (BUG-3181). Errors are the
 		// store's to record (the indexError-gated banner surfaces them).
-		void enterWorkspaceIndex(wsSlug, uid, epochAtEntry);
+		untrack(() => void enterWorkspaceIndex(ws, uid, epochAtEntry));
 	});
 	// isOwner now comes from workspaceStore (PLAN-1100 / TASK-1101) — populated
 	// by workspaceStore.setCurrent via the /me endpoint. The workspaceMembers

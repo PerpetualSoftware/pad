@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { flushSync, mount, unmount, tick } from 'svelte';
 import { page } from '$app/state';
 import type { Activity } from '#lib/types/index.ts';
+import { fake, resetFake } from '../test/mocks/indexedPageStores.svelte';
 
 /**
  * BUG-3160, the workspace activity page: an item event re-reads the feed's
@@ -109,6 +110,18 @@ describe('workspace activity head re-read (BUG-3160)', () => {
 		await mountPage([act('a1', 5)]);
 		expect(enterWorkspaceIndex).toHaveBeenCalledTimes(1);
 		expect(enterWorkspaceIndex.mock.calls[0][0]).toBe('ws');
+	});
+
+	it('does not retry a failed index load when the bootstrap state changes', async () => {
+		enterWorkspaceIndex.mockClear();
+		fake.indexState = 'loading';
+		enterWorkspaceIndex.mockImplementationOnce(async () => {
+			if (fake.indexState === 'loading') fake.indexState = 'error';
+			return false;
+		});
+		await mountPage([act('a1', 5)]);
+		resetFake();
+		expect(enterWorkspaceIndex).toHaveBeenCalledTimes(1);
 	});
 
 	it('a row the debounce merge restamped moves to the top after an item event', async () => {
