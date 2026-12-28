@@ -52,9 +52,9 @@ type redactWrite struct {
 // event_outbox.payload (subject rows) | subject/comment snapshots and projections | owned subtrees only | subject_id establishes root ownership, including projections without ids
 // event_outbox.payload (mention rows) | mixed item snapshots | owned subtrees only | LIKE finds candidates but does not establish root ownership
 // item_patches.edits | subject body edits | whole row is the item's | patch item_id owns old/new text
-// idempotency_keys.response (patch rows) | subject patch response | whole row is the item's | patch_id belongs to the subject
-// idempotency_keys.base_body (patch rows) | subject patch base body | plain text of an item-owned row | patch_id belongs to the subject
-// idempotency_keys.response (mention rows) | possibly bulk/list responses | owned subtrees only | LIKE is only a candidate filter; base_body is not owned
+// idempotency_keys.response (item rows) | answer about the subject (patch, append, copy, push) | whole row is the item's | item_id or patch_id establishes ownership
+// idempotency_keys.base_body (patch rows) | subject patch base body | plain text of an item-owned row | item_id or patch_id establishes ownership
+// idempotency_keys.response (mention rows) | snapshots inside answers about other items, in any workspace | owned subtrees only | LIKE is only a candidate filter; base_body is not owned
 // item_verifications.evidence | subject verification text | plain text of an item-owned row | selected by item_id
 // item_verifications.evidence_url | subject verification URL | plain text of an item-owned row | selected by item_id
 // item_decisions.answer | subject decision answer | whole row is the item's | selected by item_id; numeric leaves and kind stay intact
@@ -107,8 +107,10 @@ func (s *Store) redactStores(p RedactParams) []redactStore {
 		// Other events that mention the item: only its own snapshots inside them.
 		{"event_outbox", "id", "outbox_events", "workspace_id=? AND NOT (COALESCE(subject_id,'')=? OR COALESCE(subject_id,'') IN (SELECT id FROM comments WHERE item_id=?)) AND CAST(payload AS TEXT) LIKE ?", []any{ws, id, id, "%" + id + "%"}, owned("payload")},
 		{"item_patches", "id", "item_patches", "item_id=?", []any{id}, js("edits")},
-		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND patch_id IN (SELECT id FROM item_patches WHERE item_id=?)", []any{ws, id}, append(js("response"), text("base_body")...)},
-		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND (patch_id IS NULL OR patch_id NOT IN (SELECT id FROM item_patches WHERE item_id=?)) AND response LIKE ?", []any{ws, id, "%" + id + "%"}, owned("response")},
+		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "workspace_id=? AND (item_id=? OR patch_id IN (SELECT id FROM item_patches WHERE item_id=?))", []any{ws, id, id}, append(js("response"), text("base_body")...)},
+		// Other cached answers holding a snapshot of the item, in any workspace: a
+		// copy's answer is stored in the source item's workspace.
+		{"idempotency_keys", "workspace_id,user_id,key", "idempotency_keys", "(item_id IS NULL OR item_id<>?) AND (patch_id IS NULL OR patch_id NOT IN (SELECT id FROM item_patches WHERE item_id=?)) AND response LIKE ?", []any{id, id, "%" + id + "%"}, owned("response")},
 		{"item_verifications", "id", "verifications", "item_id=?", []any{id}, text("evidence", "evidence_url")},
 		{"item_decisions", "id", "decisions", "item_id=?", []any{id}, js("answer")},
 		{"item_builtin_origin", "item_id", "builtin_seed", "item_id=?", []any{id}, append(text("seed_content"), js("seed_fields")...)},

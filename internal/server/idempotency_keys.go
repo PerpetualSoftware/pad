@@ -21,9 +21,10 @@ import (
 // share this helper. The same rules: claimed BEFORE any write-path guard,
 // answered inside the write's own transaction, refusals released.
 
-// idemHold is a request's claim on its key, and how to finish it.
+// idemHold is a request's claim on its key, and how to finish it. itemID is the
+// item its answer is about, empty when there is none yet (a create).
 type idemHold struct {
-	workspaceID, userID, key, token string
+	workspaceID, userID, key, token, itemID string
 }
 
 // completeTx records the write's answer in its transaction, guarded by the
@@ -34,7 +35,7 @@ func (s *Server) completeTx(h *idemHold, status int, answer any) func(tx *sql.Tx
 		if err != nil {
 			return err
 		}
-		return s.store.CompleteIdempotencyKeyTx(tx, h.workspaceID, h.userID, h.key, h.token, status, string(b))
+		return s.store.CompleteIdempotencyKeyTx(tx, h.workspaceID, h.userID, h.key, h.token, h.itemID, status, string(b))
 	}
 }
 
@@ -49,8 +50,8 @@ func (s *Server) release(h *idemHold) {
 // request itself and returns ok=false when the key settles it: a stored
 // answer (handed to replay, which writes the response), a key reused for a
 // different request (422), or one in flight (409). With no key it returns
-// (nil, true).
-func (s *Server) claimKey(w http.ResponseWriter, r *http.Request, workspaceID, route, scope string, canon any, key string, replay func(status int, stored string)) (*idemHold, bool) {
+// (nil, true). itemID is the item the answer will be about, or empty.
+func (s *Server) claimKey(w http.ResponseWriter, r *http.Request, workspaceID, route, scope, itemID string, canon any, key string, replay func(status int, stored string)) (*idemHold, bool) {
 	if key == "" {
 		return nil, true
 	}
@@ -76,7 +77,7 @@ func (s *Server) claimKey(w http.ResponseWriter, r *http.Request, workspaceID, r
 			"a request with this idempotency key is still in progress; retry shortly with the same key", map[string]interface{}{"key": key})
 		return nil, false
 	}
-	return &idemHold{workspaceID: workspaceID, userID: userID, key: key, token: c.Token}, true
+	return &idemHold{workspaceID: workspaceID, userID: userID, key: key, token: c.Token, itemID: itemID}, true
 }
 
 // idempotencyRouteCreate names the create route in a key's request hash.
@@ -176,7 +177,7 @@ func pushOutcomeUnknownEnvelope(ref string) any {
 func (s *Server) completeKey(h *idemHold, status int, answer any) {
 	b, err := json.Marshal(answer)
 	if err == nil {
-		err = s.store.CompleteIdempotencyKey(h.workspaceID, h.userID, h.key, h.token, status, string(b))
+		err = s.store.CompleteIdempotencyKey(h.workspaceID, h.userID, h.key, h.token, h.itemID, status, string(b))
 	}
 	if err != nil {
 		slog.Warn("idempotency key not completed after a write with no transaction", "key", h.key, "error", err)

@@ -158,7 +158,7 @@ func redactFixture(t *testing.T, token string) (*Store, *models.Workspace, *mode
 		t.Fatal(err)
 	}
 	response, _ := json.Marshal(map[string]string{"id": item.ID, "content": token})
-	if err = s.CompleteIdempotencyKey(ws.ID, "", "census", claim.Token, 200, string(response)); err != nil {
+	if err = s.CompleteIdempotencyKey(ws.ID, "", "census", claim.Token, "", 200, string(response)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = s.InsertItemVerifications(ws.ID, item.ID, item.Seq, []models.ItemVerification{{CriterionID: "AC-1", CriterionHash: strings.Repeat("a", 64), Verdict: "pass", Evidence: token, EvidenceURL: "https://example.test/" + token, RunID: newID()}}); err != nil {
@@ -224,7 +224,7 @@ func redactFixture(t *testing.T, token string) (*Store, *models.Workspace, *mode
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.MarkIdempotencyKeyUnknown(ws.ID, "", "unknown", unknown.Token, patchID, "synthetic", item.Seq, token); err != nil {
+	if err = s.MarkIdempotencyKeyUnknown(ws.ID, "", "unknown", unknown.Token, patchID, "synthetic", item.ID); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := s.db.Begin()

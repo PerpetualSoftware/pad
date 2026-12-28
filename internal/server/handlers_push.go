@@ -343,7 +343,7 @@ func (s *Server) handlePushToItem(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", kerr.Error())
 		return
 	}
-	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRoutePush, item.ID,
+	hold, ok := s.claimKey(w, r, workspaceID, idempotencyRoutePush, item.ID, item.ID,
 		pushRequest{Message: message, TargetSessionID: targetSessionID}, key,
 		func(status int, stored string) {
 			w.Header().Set("Content-Type", "application/json")
