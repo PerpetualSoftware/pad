@@ -825,6 +825,19 @@ describe('the SSE callback refuses a continuation that spans an identity change'
 	it('CONTROL: the same refetch is adopted under an unchanged identity', async () => {
 		expect(await itemUpdatedRace(false)).toContain('STALE SSE TITLE');
 	});
+
+	it('keeps an item refresh in flight when a comment arrives', async () => {
+		const r = mount();
+		await loaded(r);
+		const gets = deferNext(api.items.get);
+		const settled = sse()({ type: 'item_updated', item_id: 'i1' });
+		await waitFor(() => expect(gets.length).toBe(1));
+		await sse()({ type: 'comment_created', item_id: 'i1' });
+		gets[0]!.resolve({ ...itemFor('i1'), title: 'Updated title' });
+		await settled;
+		await settle();
+		expect(r.container.textContent).toContain('Updated title');
+	});
 });
 
 describe('the load a moved identity triggers does not persist the previous user\'s draft', () => {

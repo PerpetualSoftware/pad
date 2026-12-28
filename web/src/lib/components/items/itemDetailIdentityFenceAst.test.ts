@@ -280,10 +280,12 @@ const NESTED: SignedRow[] = [
 	// BUG-5059/BUG-5060: re-reviewed. The claim also clears healStrand (synchronously, before any await); the
 	// navigation is tracked by renameHeal.track inside the same callback; a skipped heal that keeps the bridge
 	// records healStrand, by the same bridge identity. No await or fence moved.
+	// BUG-5374: re-reviewed. After the collection branch, events other than item_updated, item_archived and
+	// item_restored return synchronously, before the load record and the itemGen bump. No await or fence moved.
 	{
 		body: /event\.type === 'collection_updated'/,
 		why: 'SSE: callbackGen after the collection fetch, itemGen on item branches; a change or a migration arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await',
-		reviewed: '32476e5db786',
+		reviewed: 'bb17f1d9cd75',
 		callbacks: {
 			'chatSurface.runAfterClose(…)': {
 				may: ['renameOverride', 'healStrand'],
@@ -293,7 +295,8 @@ const NESTED: SignedRow[] = [
 	},
 	// BUG-4377: body unchanged; re-hashed because the enclosing onMount it covers holds the SSE unit above, which changed.
 	// BUG-5059/BUG-5060: body unchanged; re-hashed for the same reason (the SSE unit above changed).
-	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: 'e4ede94cb743' },
+	// BUG-5374: body unchanged; re-hashed for the same reason.
+	{ body: /result\.type === 'caught_up'/, why: 'sync: callbackGen after the reconciliation, itemGen on item branches; a result arriving before this load installs its item is only RECORDED (BUG-3198), synchronously, before any await', reviewed: '4b79bbafbc58' },
 	{
 		body: /flushCollabContent\(/,
 		in: '(top level)',
@@ -334,12 +337,13 @@ const CONTINUATIONS: SignedRow[] = [
 	},
 	{
 		// BUG-5060: the SSE rename heal's outcome.
+		// BUG-5374: body unchanged; re-hashed because the enclosing SSE unit changed.
 		call: /\$\{itemSlug\}\$\{chatSurface\.searchForHeal\(currentSearch\(\)\)\}`, \{ replaceState: true, reset: false, \}\)\s*\)\.then\($/,
 		body: /healStrand = /,
 		in: 'chatSurface.runAfterClose(…)',
 		code: '(ok) => { if (!ok && renameOverride === bridge) healStrand = { collectionId: bridge.collectionId, from: bridge.from }; return ok; }',
 		why: 'SSE rename heal outcome: when the navigation did not commit, keeps the bridge (the renamed snapshot may be installed) and records the strand (healStrand) for the next sync pass, only while this heal\'s bridge is still the installed one; reports the outcome to the surface',
-		reviewed: 'a6a3bdcc69b9',
+		reviewed: 'b0a9a4d757e2',
 		may: ['healStrand'],
 	},
 	// TASK-3537: re-reviewed; this continuation's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
