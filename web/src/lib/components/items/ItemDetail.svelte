@@ -4241,10 +4241,9 @@
 		desired: string[]; // latest desired set (in-flight OR pending) for reload reapply
 		running: boolean;
 		confirmed: string; // last server-acknowledged tags JSON (revert target)
-		// BUG-3143: the set every send of this burst re-derives from. The row's
-		// tags when the burst started — the list the user's first gesture was made
-		// against — and never advanced: each `desired` is the display after ALL of
-		// the burst's gestures, so (base, desired) is the burst's whole delta.
+		// BUG-3143: the set the next send re-derives from. The row's tags when the
+		// burst started, then the `desired` each landed batch was built from:
+		// (base, desired) is the user's delta the server does not have yet.
 		base: string[];
 		// The version token of the row whose tags are `confirmed`. Sent on every
 		// PATCH, so a write that landed since is REFUSED (409) rather than
@@ -4307,12 +4306,17 @@
 	 * Every send carries the version token of the row whose tags are
 	 * `confirmed`, so a write that landed since is REFUSED instead of
 	 * overwritten; before this the tag PATCH carried no token. And every send is
-	 * the burst's GESTURE applied to that row — rederiveListWrite(base, desired,
+	 * the unsent GESTURE applied to that row — rederiveListWrite(base, desired,
 	 * confirmed) — not the absolute set the display produced: the display can
 	 * lack a tag another writer added, and a batch after a 409 goes out with a
 	 * CURRENT token, so replaying the display's set there would erase that tag
 	 * with no conflict at all. With no other writer, confirmed == base on the
 	 * first send and this is exactly `desired`.
+	 *
+	 * A batch that lands moves `base` to the `desired` it was built from, so a
+	 * queued edit that undoes it is sent as a change. Not to the returned tags:
+	 * a tag another writer added is in neither `base` nor `desired`, and with it
+	 * in `base` alone the next batch would remove it.
 	 *
 	 * BUG-3084's invariant holds here as in the drain: the first PATCH is issued
 	 * synchronously after the drain's own check; the conflict refetch is a
@@ -4321,13 +4325,16 @@
 	 */
 	async function sendTagBatch(saver: TagSaver): Promise<Item | null> {
 		for (let attempt = 0; ; attempt++) {
-			const toSave = rederiveListWrite(saver.base, saver.desired, parseTags({ tags: saver.confirmed }));
+			const desired = saver.desired;
+			const toSave = rederiveListWrite(saver.base, desired, parseTags({ tags: saver.confirmed }));
 			const token = saver.token;
 			try {
-				return await api.items.update(saver.ws, saver.itemId, {
+				const updated = await api.items.update(saver.ws, saver.itemId, {
 					tags: JSON.stringify(toSave),
 					...(token.kind === 'seq' ? { expected_seq: token.value } : { expected_updated_at: token.value })
 				});
+				saver.base = desired;
+				return updated;
 			} catch (e) {
 				if (!isUpdateConflictError(e) || attempt >= MAX_TAG_OCC_RETRIES) throw e;
 				if (!identityHeld(saver.epoch)) return null;
@@ -4436,8 +4443,8 @@
 
 	// Realtime-refresh convenience: applies the content-adoption rule (under
 	// collab the editor reads Y.Doc so adopt server content verbatim; otherwise
-	// preserve the live local content unless a clean raw editor follows the
-	// row) and the tag overlay. The kept body keeps
+	// preserve the live local content unless a clean raw editor or a clean
+	// read-only pane follows the row) and the tag overlay. The kept body keeps
 	// ITS `content_state` (BUG-3050 U3): the new row's marker describes the new
 	// row's body, and a render reading it would label a body it was not about.
 	function adoptServerItem(updated: Item): Item {
@@ -4446,6 +4453,8 @@
 		// seeds rawBase; never pair a new seq with a locally retained old body.
 		// Pending typing and the rich-to-raw seed still own their shown text.
 		if (collabProvider || item?.content == null || (rawMode && rawSeedMarkdown === null && rawContentSaver.pending === null)) return withInflightTags(updated);
+		// A read-only pane with no unsaved edit has no typing to protect.
+		if (!rawMode && !canEdit && !localDirty && rawContentSaver.pending === null) return withInflightTags(updated);
 		return withInflightTags({ ...updated, content: item.content, content_state: item.content_state });
 	}
 
@@ -6277,6 +6286,12 @@
 		// of a restore the user CONFIRMED before the pane opened — a completed
 		// server-side action whose result must land, not be discarded.
 		if (!item || item.id !== updatedItem.id) return;
+		// The Markdown editor shows its seed over item.content, so an accepted
+		// restore drops the seed and its base. Pending typing keeps both.
+		if (rawMode && rawContentSaver.pending === null && !isOlderSnapshot(item, updatedItem)) {
+			rawSeedMarkdown = null;
+			rawBase.reset();
+		}
 		item = withInflightTags(updatedItem);
 		// BUG-3230 U2: a restore the user confirmed over another session's
 		// unsaved edits says how many it discarded, as a body save does. Here,

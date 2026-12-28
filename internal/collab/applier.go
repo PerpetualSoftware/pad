@@ -154,9 +154,11 @@ type ControlMessage struct {
 	Type      string `json:"type"`
 	RequestID string `json:"request_id,omitempty"`
 
-	// Markdown carries the new item content for applier_request.
-	// Omitted on applier_ack.
-	Markdown string `json:"markdown,omitempty"`
+	// Markdown carries the new item content for a whole-body applier_request.
+	// A pointer, so an empty body is sent as "" rather than dropped: the tab
+	// ignores a request without it. Nil (omitted) on a patch and on every
+	// other frame.
+	Markdown *string `json:"markdown,omitempty"`
 
 	// Guarded marks an applier_request the tab must REFUSE (applier_refuse)
 	// rather than apply while it holds unconfirmed local edits (BUG-3542). Set
@@ -732,11 +734,13 @@ func (m *RoomManager) electAndApply(room *Room, itemID string, payload applierPa
 		msg := ControlMessage{
 			Type:            ControlMessageApplierRequest,
 			RequestID:       requestID,
-			Markdown:        payload.markdown,
 			Edits:           payload.edits,
 			PatchID:         payload.patchID,
 			Guarded:         guarded,
 			ExpiresAtMillis: time.Now().Add(timeouts[attempt]).UnixMilli(),
+		}
+		if !payload.isPatch() {
+			msg.Markdown = &payload.markdown
 		}
 		frame, err := json.Marshal(msg)
 		if err != nil {
