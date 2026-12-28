@@ -2433,7 +2433,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		if kind := updateWriteKind(&input); kind != "" {
 			door := writeDoor(r)
 			actorKind, _ := actorFromRequest(r)
-			refused := refuseUnguardedWrite(door, kind, actorKind)
+			refused := refuseUnguardedWrite(door, kind, writeFromAgent(r))
 			if s.metrics != nil {
 				s.metrics.ContentWritesUnguardedTotal.WithLabelValues(door, kind, strconv.FormatBool(refused)).Inc()
 			}

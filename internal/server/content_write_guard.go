@@ -73,18 +73,27 @@ func updateIsUnguarded(in *models.ItemUpdate) bool {
 }
 
 // refuseUnguardedWrite reports whether an unguarded update is refused: a content
-// write by an agent (actorFromRequest) through the CLI, remote MCP or ChatGPT.
+// write by an agent (writeFromAgent) through the CLI, remote MCP or ChatGPT.
 // The api door is only warned: a CLI older than 0.18.0 sends X-Pad-Agent but no
 // X-Pad-Client, so its agents arrive there and could not be told apart. A ChatGPT
 // call is a remote MCP call, so it is an agent's whether or not its client gave
 // a name (TASK-5281). A person at the CLI and a token caller that names no agent
 // are only warned.
-func refuseUnguardedWrite(door, kind, actor string) bool {
+func refuseUnguardedWrite(door, kind string, fromAgent bool) bool {
 	switch door {
 	case writeDoorCLI, writeDoorMCPRemote, writeDoorChatGPT:
-		return kind == writeKindContent && actor == "agent"
+		return kind == writeKindContent && fromAgent
 	}
 	return false
+}
+
+// writeFromAgent reports whether an agent sent r, for the version check only: a
+// caller actorFromRequest calls an agent, or a CLI run by the stdio MCP server,
+// which may have no agent name (BUG-5393). Such a write is still attributed by
+// actorFromRequest. The header can only make the check stricter.
+func writeFromAgent(r *http.Request) bool {
+	actor, _ := actorFromRequest(r)
+	return actor == "agent" || r.Header.Get("X-Pad-Transport") == "mcp-stdio"
 }
 
 // classifyCollabSnapshot decides whether r is a valid collab-snapshot flush.
