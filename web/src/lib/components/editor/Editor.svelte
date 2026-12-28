@@ -20,7 +20,7 @@
 		type TapPoint,
 	} from '#lib/components/items/touchEditMode.ts';
 	import { Editor } from '@tiptap/core';
-	import { Plugin } from '@tiptap/pm/state';
+	import { Plugin, type Transaction } from '@tiptap/pm/state';
 	import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 	import StarterKit from '@tiptap/starter-kit';
 	import { Collaboration } from '@tiptap/extension-collaboration';
@@ -1090,6 +1090,19 @@
 		linkOpen = true;
 	}
 
+	// The toolbar's + types no `/` to check for, so follow its start through
+	// edits made elsewhere (BUG-5498). A remote render replaces the document, so
+	// its mapping says nothing: the query is still the text before the caret.
+	function followToolbarSlashStart(state: DocSelectionState, transaction: Transaction) {
+		if (isLocalDocChange(transaction)) {
+			slashStartPos = transaction.mapping.map(slashStartPos, -1);
+			return;
+		}
+		const start = state.selection.from - slashQuery.length;
+		if (start >= 0 && caretEndsQuery(state, start, slashQuery)) slashStartPos = start;
+		else closeSlash();
+	}
+
 	// The slash query from the document: what is typed between the `/` and the
 	// caret (TASK-2218's rule, shared with the update handler below). Closes the
 	// menu when the caret has left the command or nothing matches.
@@ -1452,6 +1465,7 @@
 				onDirty?.();
 				clearTimeout(serializeTimer);
 				serializeTimer = setTimeout(drainPendingUpdate, SERIALIZE_COALESCE_MS);
+				if (slashOpen && slashFromToolbar) followToolbarSlashStart(e.state, transaction);
 				if (slashOpen && slashStartPos >= 0) {
 					const curPos = e.state.selection.from;
 					if (curPos <= slashStartPos) { closeSlash(); }

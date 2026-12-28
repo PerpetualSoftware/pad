@@ -1,8 +1,10 @@
 // A caret move closes the slash menu and the [[ picker, and neither deletes
-// text past its own query (BUG-5369).
+// text past its own query (BUG-5369). The toolbar's + menu keeps its place when
+// someone else edits earlier in the document (BUG-5498).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import type { Editor as TiptapEditor } from '@tiptap/core';
+import * as Y from 'yjs';
 
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
@@ -121,12 +123,17 @@ afterEach(async () => {
 	vi.useRealTimers();
 });
 
-function mountEditor(initialContent = 'Hello world', caretCoords = { top: 100, bottom: 120 }) {
+function mountEditor(
+	initialContent = 'Hello world',
+	caretCoords = { top: 100, bottom: 120 },
+	ydoc?: Y.Doc,
+) {
 	instance = mount(Editor, {
 		target: host,
 		props: {
 			content: initialContent,
 			itemId: 'item-1',
+			ydoc,
 			get editable() {
 				return props.editable;
 			},
@@ -187,5 +194,31 @@ describe('a caret move while a picker is open', () => {
 		typeAtStart('[[');
 		moveCaretToEndAndPressEnter();
 		expect(tiptap.getText()).toContain('Keep these words');
+	});
+});
+
+describe("the toolbar's + menu while someone else edits earlier", () => {
+	it('deletes only its own query', () => {
+		keyboard.visible = true;
+		const ydoc = new Y.Doc();
+		mountEditor('', undefined, ydoc);
+		tiptap.commands.insertContent('Keep these t');
+		flushSync();
+		document.querySelector<HTMLButtonElement>('.mt-btn-add')!.click();
+		tiptap.commands.insertContent('a');
+		flushSync();
+
+		const peer = new Y.Doc();
+		Y.applyUpdate(peer, Y.encodeStateAsUpdate(ydoc));
+		const paragraph = peer.getXmlFragment('default').get(0) as Y.XmlElement;
+		(paragraph.get(0) as Y.XmlText).insert(0, 'x');
+		Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(peer), 'remote');
+		flushSync();
+		expect(tiptap.getText()).toBe('xKeep these ta');
+		expect(document.querySelector('.slash-menu')).not.toBeNull();
+
+		dispatchKeyDown('Enter');
+		flushSync();
+		expect(tiptap.getText().trimEnd()).toBe('xKeep these t');
 	});
 });
