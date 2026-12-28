@@ -9,6 +9,7 @@ import (
 
 	protocol "github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/PerpetualSoftware/pad/internal/bodypatch"
 	"github.com/PerpetualSoftware/pad/internal/hints"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/server"
@@ -460,6 +461,39 @@ func TestGetLines_RemoteDoesNotRequestHints(t *testing.T) {
 	}
 	if gotHintsHeader == "next" {
 		t.Errorf("request X-Pad-Hints = %q, want no next opt-in for a lines read", gotHintsHeader)
+	}
+}
+
+// A get with lines tells the subprocess which lines the caller will see. A
+// plain get clears any value inherited from the server's own environment.
+func TestExecDispatcher_GetPassesBodyLines(t *testing.T) {
+	t.Setenv("PAD_MCP_BODY_LINES", "9-9")
+	d := &ExecDispatcher{Binary: "/bin/sh"}
+	env := ActionEnv{
+		Doc:       fixtureDoc(),
+		Workspace: NewWorkspaceState("acme"),
+		Dispatcher: dispatchFunc(func(ctx context.Context, _ []string, _ []string) (*CallToolResult, error) {
+			return d.Dispatch(ctx, []string{"-c"}, []string{
+				`echo '{"ref":"TASK-1","seq":3,"content":"['"${PAD_MCP_BODY_LINES-unset}"']"}'`,
+			})
+		}),
+	}
+	get := func(input map[string]any) any {
+		t.Helper()
+		res, err := actionItemGet(t.Context(), input, env)
+		if err != nil || res == nil || res.IsError {
+			t.Fatalf("actionItemGet: err=%v res=%+v", err, res)
+		}
+		return res.StructuredContent
+	}
+
+	view, ok := get(map[string]any{"ref": "TASK-1", "lines": "1-1"}).(bodypatch.BodyLines)
+	if !ok || len(view.Lines) != 1 || view.Lines[0].Text != "[1-1]" {
+		t.Errorf("get with lines ran the subprocess with %+v, want [1-1]", view.Lines)
+	}
+	item, _ := get(map[string]any{"ref": "TASK-1"}).(map[string]any)
+	if item["content"] != "[]" {
+		t.Errorf("plain get ran the subprocess with %v, want an empty value", item["content"])
 	}
 }
 

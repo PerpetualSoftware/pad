@@ -166,6 +166,8 @@ func (d *ExecDispatcher) Dispatch(ctx context.Context, cmdPath []string, cliArgs
 	cmd := exec.CommandContext(ctx, d.Binary, full...)
 	cmd.Env = withEnvVar(os.Environ(), padHintsEmitEnv, "json")
 	cmd.Env = withEnvVar(cmd.Env, padMCPStdioEnv, "1")
+	// Always set, so an inherited value never applies.
+	cmd.Env = withEnvVar(cmd.Env, padMCPBodyLinesEnv, bodyLines(ctx))
 	limit := d.responseMaxBytes()
 	stdout, stderr, exceeded, err := runCapped(cmd, limit)
 	if exceeded {

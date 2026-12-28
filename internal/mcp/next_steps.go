@@ -11,7 +11,8 @@ import (
 
 const (
 	padHintsEmitEnv    = "PAD_HINTS_EMIT"
-	padMCPStdioEnv     = "PAD_MCP_STDIO" // read by internal/cli calledByStdioMCP
+	padMCPStdioEnv     = "PAD_MCP_STDIO"      // read by internal/cli calledByStdioMCP
+	padMCPBodyLinesEnv = "PAD_MCP_BODY_LINES" // read by cmd/pad showsWholeBody
 	padNextLinePrefix  = "pad-next: "
 	padNextStepsHeader = "X-Pad-Next-Steps"
 )
@@ -28,6 +29,19 @@ func withoutNextSteps(ctx context.Context) context.Context {
 
 func nextStepsSuppressed(ctx context.Context) bool {
 	v, _ := ctx.Value(nextStepsSuppressedKey{}).(bool)
+	return v
+}
+
+type bodyLinesKey struct{}
+
+// withBodyLines marks ctx with the line range the caller will see of a full
+// item read (pad_item get with lines).
+func withBodyLines(ctx context.Context, lines string) context.Context {
+	return context.WithValue(ctx, bodyLinesKey{}, lines)
+}
+
+func bodyLines(ctx context.Context) string {
+	v, _ := ctx.Value(bodyLinesKey{}).(string)
 	return v
 }
 

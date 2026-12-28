@@ -293,7 +293,7 @@ func TestUpdateAutoGuardFromShow(t *testing.T) {
 func TestUpdateAutoGuardFromShowEveryFormat(t *testing.T) {
 	for name, args := range map[string][]string{
 		"table": nil, "json": {"--format", "json"}, "markdown": {"--format", "markdown"},
-		"agent": {"--agent"}, "lines": {"--lines", "1-1"},
+		"agent": {"--agent"}, "lines": {"--lines", "1-"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			const body = "first\nsecond  \n\n"
@@ -306,6 +306,39 @@ func TestUpdateAutoGuardFromShowEveryFormat(t *testing.T) {
 			f.update(t, 50.0, false, "--content", "edited")
 		})
 	}
+}
+
+func TestPartialReadKeepsEarlierRead(t *testing.T) {
+	f := newReadFixture(t, "one\ntwo", 44, "one\nTWO")
+	f.show(t)
+	f.show(t, "--lines", "1-1")
+	f.update(t, 41.0, true, "--stdin")
+}
+
+func TestPartialReadAloneRecordsNothing(t *testing.T) {
+	f := newReadFixture(t, "one\ntwo", 41, "one\ntwo")
+	f.show(t, "--lines", "1-1")
+	f.checkNothingRecorded(t, false)
+}
+
+// The stdio MCP dispatcher asks for the full item and returns only some lines.
+func TestPartialReadThroughMCPKeepsEarlierRead(t *testing.T) {
+	f := newReadFixture(t, "one\ntwo", 44, "one\nTWO")
+	f.show(t)
+	t.Setenv("PAD_MCP_BODY_LINES", "1-1")
+	out := f.show(t, "--format", "json")
+	var full struct {
+		ID      string `json:"id"`
+		Seq     int64  `json:"seq"`
+		Content string `json:"content"`
+	}
+	if err := json.Unmarshal([]byte(out), &full); err != nil {
+		t.Fatalf("show output is not JSON: %v\n%s", err, out)
+	}
+	if full.ID != f.item.ID || full.Seq != 44 || full.Content != "one\nTWO" {
+		t.Errorf("show output = %+v, want the full item", full)
+	}
+	f.update(t, 41.0, true, "--stdin")
 }
 
 func TestUpdateAutoGuardBodyChangedSendsReadSeq(t *testing.T) {
