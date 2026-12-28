@@ -317,7 +317,9 @@ const MARKUP: SignedRow[] = [
 	// BUG-3050 U1 (door A4): the raw-seed refusal adds no await;
 	// its post-loop editor read and the rawSeedDecision check run after the
 	// existing genAtToggle fence and write only locals and a toast.
-	{ body: /genAtToggle/, why: 'Markdown toggle: genAtToggle against loadGeneration after each await', reviewed: 'd40d3524ee23' },
+	// BUG-5418: the seed is now collabFlusher.snapshot, a synchronous read after
+	// the same fence; a null snapshot returns before any write.
+	{ body: /genAtToggle/, why: 'Markdown toggle: genAtToggle against loadGeneration after each await', reviewed: 'c7dcf13a2c49' },
 ];
 
 
