@@ -478,11 +478,11 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	}
 	var ack *collab.PatchAck
 	var aerr error
-	// sends counts the times this request set out to send the patch, and
-	// recErr is the error of one it could not record. Only when there was
-	// exactly one can its outcome speak for the whole request: after a restore
-	// superseded an earlier send, that one may have landed whatever the last
-	// one says.
+	// sends counts the times this request set out to send the patch, with or
+	// without a key, and recErr is the error of one a key could not record.
+	// Only when there was exactly one can its outcome speak for the whole
+	// request: after a restore superseded an earlier send, that one may have
+	// landed whatever the last one says.
 	var sends int
 	var recErr error
 	if p.retryConn != "" {
@@ -493,17 +493,17 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			return contentRouteHandled, nil
 		}
 	} else {
-		var beforeSend func(string) error
-		if p.idem != nil {
+		beforeSend := func(connID string) error {
+			sends++
+			p.baseSeq = item.Seq
+			if p.idem == nil {
+				return nil
+			}
 			// BUG-5408: recorded before the send, so whatever fails after it
 			// (the row write, this process), a retry with the same key goes
 			// back to this connection, whose tab re-acks a patch it applied.
-			beforeSend = func(connID string) error {
-				sends++
-				p.baseSeq = item.Seq
-				recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
-				return recErr
-			}
+			recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
+			return recErr
 		}
 		ack, aerr = s.collab.ApplyExternalPatch(item.ID, p.id, edits, beforeSend)
 	}
@@ -521,8 +521,8 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			s.writeTabPatchRefusal(w, ref, refused)
 		case sends == 0 && (errors.Is(aerr, collab.ErrNoActiveRoom) || errors.Is(aerr, collab.ErrNoApplierAvailable)):
 			// No patch-capable editor (an older tab, or the room emptied):
-			// nothing was sent. After a recorded send this is the unknown
-			// outcome below: that send may have landed, and its record stays.
+			// nothing was sent. After a send this is the unknown outcome below:
+			// that send may have landed, and a key's record of it stays.
 			s.countPatchRefusal("room_open")
 			writePatchRoomOpen(w, ref)
 		case errors.Is(aerr, collab.ErrApplierAmbiguous):
@@ -576,9 +576,19 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	if uerr != nil {
 		// The document has the patch; only its version row is missing. A keyed
 		// patch keeps its record, so a retry writes the row without applying
-		// the patch again.
+		// the patch again. Without a key a retry would apply it twice
+		// (BUG-5508), so the answer says it applied.
 		slog.Error("collab: patch applied but its version row failed", "item_id", item.ID, "error", uerr)
-		writeInternalError(w, uerr)
+		if p.idem != nil {
+			writeInternalError(w, uerr)
+			return contentRouteHandled, nil
+		}
+		writeError2(w, http.StatusConflict, "patch_outcome_unknown",
+			ref+": the open editor applied this patch, but recording it failed, so it has no history entry. Do not send it again; the item's body shows it once the editor has saved",
+			map[string]interface{}{
+				"ref": ref, "content_outcome": contentOutcomeAppliedPendingFlush,
+				"diff": diff.Unified(p.before, p.after, 3),
+			})
 		return contentRouteHandled, nil
 	}
 	return contentRouteApplierWrote, updated
@@ -694,8 +704,13 @@ func (s *Server) claimPatchKey(w http.ResponseWriter, r *http.Request, req *patc
 	return true
 }
 
-// writePatchOutcomeUnknownFor is writePatchOutcomeUnknown for a resolved item
-// (the room path), reading the item fresh for the current seq and body.
+// writePatchOutcomeUnknownFor answers a retry of a patch whose first attempt
+// was sent to a connection that is now gone (TASK-3585). It is NOT re-planned:
+// an insert-shaped edit keeps its anchor and would apply twice. The first
+// attempt may have been confirmed (its row write failed) or not, so the message
+// claims neither (BUG-5509). The item is read fresh for the current seq and
+// body, and the diff runs from the body the patch was sent against to that one;
+// it lacks edits the editor had not saved. The key stays unknown.
 func (s *Server) writePatchOutcomeUnknownFor(w http.ResponseWriter, item *models.Item, p *itemPatch) {
 	cur, err := s.store.GetItem(item.ID)
 	if err != nil || cur == nil {
@@ -712,35 +727,18 @@ func (s *Server) writePatchOutcomeUnknownFor(w http.ResponseWriter, item *models
 		details["content_state"] = cur.ContentState
 	}
 	writeError2(w, http.StatusConflict, "patch_outcome_unknown",
-		ref+": an earlier attempt of this patch reached an editor that never confirmed it, and that editor is gone, so it is not re-applied. Read the diff since then: if your edit is there, it landed",
+		ref+": an earlier attempt of this patch was sent to an open editor that is now gone, and its outcome is not known, so it is not applied again. The edit may already be in the document, or not saved yet: re-read the item later, and send the patch again only when a read with no content_state lacks the edit",
 		details)
 }
 
-// writePatchOutcomeUnknown answers a retry of an unconfirmed patch whose
-// connection is gone (TASK-3585): it is NOT re-planned (an
-// insert-shaped edit keeps its anchor and would apply twice). The caller gets
-// the current seq and the diff from the body the patch was sent against to
-// now, and decides; the key stays unknown.
+// writePatchOutcomeUnknown is writePatchOutcomeUnknownFor for a request whose
+// item is not resolved yet.
 func (s *Server) writePatchOutcomeUnknown(w http.ResponseWriter, r *http.Request, p *itemPatch) {
-	s.countPatchRefusal("outcome_unknown")
 	workspaceID, _ := s.getWorkspaceID(w, r)
 	item, err := s.store.ResolveItem(workspaceID, chi.URLParam(r, "itemSlug"))
 	if err != nil || item == nil {
 		writeInternalError(w, fmt.Errorf("resolve item for an unknown patch outcome: %v", err))
 		return
 	}
-	ref := itemRefOrSlug(*item)
-	details := map[string]interface{}{
-		"ref":      ref,
-		"patch_id": p.id,
-		"seq":      item.Seq,
-		"base_seq": p.baseSeq,
-		"diff":     diff.Unified(p.baseBody, item.Content, 3),
-	}
-	if item.ContentState != "" {
-		details["content_state"] = item.ContentState
-	}
-	writeError2(w, http.StatusConflict, "patch_outcome_unknown",
-		ref+": an earlier attempt of this patch reached an editor that never confirmed it, and that editor is gone, so it is not re-applied. Read the diff since then: if your edit is there, it landed",
-		details)
+	s.writePatchOutcomeUnknownFor(w, item, p)
 }

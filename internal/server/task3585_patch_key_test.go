@@ -385,6 +385,30 @@ func TestBUG5408_RolledBackRowWriteIsNotReapplied(t *testing.T) {
 	}
 }
 
+// Without a key nothing remembers the patch, so the answer must not invite a
+// retry: the tab has already applied it.
+func TestBUG5508_RowWriteFailureWithoutAKey(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+
+	restore := srv.store.SetItemUpdateCommitHookForTesting(func(*sql.Tx) error {
+		return errors.New("simulated commit failure")
+	})
+	code, out, _ := f.patchKey(t, "", map[string]any{"edits": edits("fox", "fox, then a dog,")})
+	restore()
+	e, _ := out["error"].(map[string]any)
+	d, _ := e["details"].(map[string]any)
+	if code != http.StatusConflict || e["code"] != "patch_outcome_unknown" || d["content_outcome"] != contentOutcomeAppliedPendingFlush {
+		t.Errorf("an applied patch with no row: %d %v, want 409 patch_outcome_unknown", code, out)
+	}
+	if dd, _ := d["diff"].(string); !strings.Contains(dd, "+the fox, then a dog, ran") {
+		t.Errorf("details.diff = %q, want the applied edit", dd)
+	}
+	if n := tab.applied.Load(); n != 1 {
+		t.Errorf("the tab applied the patch %d times, want 1", n)
+	}
+}
+
 // By the time a tab sees the patch, the key already names it and is still
 // leased, so nothing that fails afterwards can lose the record.
 func TestBUG5408_PatchIsRecordedBeforeItIsSent(t *testing.T) {
@@ -461,8 +485,15 @@ func TestBUG5408_TabRefusalReleasesTheKey(t *testing.T) {
 
 // The tab received the patch, a version restore superseded that send and
 // rolled back, and the tab left. The second election finds no tab, but the
-// patch was sent once, so the answer is unknown and the record stays.
+// patch was sent once, so the answer is unknown with or without a key,
+// and a key's record stays.
 func TestBUG5408_SupersededSendThenNoTabKeepsTheRecord(t *testing.T) {
+	t.Run("with a key", func(t *testing.T) { supersededSendThenNoTab(t, "k-superseded") })
+	t.Run("without a key", func(t *testing.T) { supersededSendThenNoTab(t, "") })
+}
+
+func supersededSendThenNoTab(t *testing.T, key string) {
+	t.Helper()
 	srv := testServer(t)
 	bus := collab.NewMemoryOpBus()
 	t.Cleanup(bus.Close)
@@ -490,7 +521,7 @@ func TestBUG5408_SupersededSendThenNoTabKeepsTheRecord(t *testing.T) {
 		return true
 	})
 
-	code, out, _ := f.patchKey(t, "k-superseded", map[string]any{"edits": edits("fox", "fox, then a dog,")})
+	code, out, _ := f.patchKey(t, key, map[string]any{"edits": edits("fox", "fox, then a dog,")})
 	if err := <-restored; !errors.Is(err, rolledBack) {
 		t.Fatalf("premise restore: %v", err)
 	}
@@ -502,7 +533,10 @@ func TestBUG5408_SupersededSendThenNoTabKeepsTheRecord(t *testing.T) {
 	if code != http.StatusConflict || e["code"] != "content_not_applied" || d["content_outcome"] != contentOutcomeUnknown {
 		t.Errorf("a patch that was sent once: %d %v, want 409 content_not_applied with an unknown outcome", code, out)
 	}
-	row := readPatchKeyRow(srv, "k-superseded")
+	if key == "" {
+		return
+	}
+	row := readPatchKeyRow(srv, key)
 	if row.err != nil || row.state != "unknown" || row.patchID != tab.askedPatchIDs()[0] {
 		t.Errorf("key after the answer: %+v, want unknown with patch id %s", row, tab.askedPatchIDs()[0])
 	}

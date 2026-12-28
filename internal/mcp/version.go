@@ -2459,6 +2459,14 @@ const CmdhelpVersion = "0.1"
 // when 0.143 was cut, now refuses the same write, with a message and hint that
 // offer only expected_seq. That surface has its own tool list and version
 // (ChatGPTToolSurfaceVersion); nothing on /mcp or stdio moved.
+//
+// Post-0.143, deliberately NO bump (BUG-5509, BUG-5508): the message and hint
+// of patch_outcome_unknown no longer say the editor never confirmed the patch,
+// and tell the caller to wait and re-read instead of trusting details.diff. A
+// patch without an op_key that an open editor applied but whose row write
+// failed used to answer server_error on stdio and upstream_error remotely; it
+// now answers patch_outcome_unknown on both. No tool name, enum, parameter or
+// annotation moved.
 const ToolSurfaceVersion = "0.143"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
