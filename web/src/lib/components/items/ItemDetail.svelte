@@ -8280,7 +8280,19 @@
 									// the new flusher would be cancelled
 									// (PLAN-2105 / TASK-2112).
 									if (!item || item.id !== itemId || genAtToggle !== loadGeneration) return;
-									if (lastFlushed !== null) rawSeedMarkdown = lastFlushed;
+									if (lastFlushed !== null) {
+										// The raw editor saves its text verbatim, so it starts
+										// from the storage form of the document (BUG-5418): wiki
+										// links, not the editor's expanded URLs and markers. No
+										// await since the last read, and the check below refuses
+										// the switch unless this document is the flushed one.
+										const stored = collabFlusher.snapshot({ wsSlug: ws, itemId, baseline, seedMd: null });
+										if (stored === null) {
+											toastStore.show('Editor is recovering — try Markdown again in a moment.', 'info');
+											return;
+										}
+										rawSeedMarkdown = stored;
+									}
 									// BUG-3540: the raw text's base is this seed at the row's seq
 									// now (older than the flush's at worst: a refusal over our own
 									// seed then rebases silently).

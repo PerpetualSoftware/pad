@@ -35,6 +35,7 @@ vi.mock('#lib/components/items/ItemAttachmentStrip.svelte', () => import('../../
 vi.mock('#lib/components/attachments/AttachmentSurfaceHost.svelte', () => import('../../../test/StubComponent.svelte'));
 
 const collab = vi.hoisted(() => ({ lastOpLogID: 42 }));
+const index = vi.hoisted(() => ({ items: [] as unknown[] }));
 vi.mock('#lib/collab/wsProvider.svelte.ts', () => ({
 	CollabProvider: class {
 		state = 'connected';
@@ -116,7 +117,7 @@ vi.mock('#lib/services/sync.svelte.ts', () => ({
 vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrap: vi.fn(async () => {}),
-		getAll: () => [],
+		getAll: () => index.items,
 		retagCollection: vi.fn(),
 		bootstrapStateFor: () => 'cold',
 	},
@@ -227,6 +228,7 @@ beforeEach(() => {
 	resetEpoch();
 	bindReactiveEpoch(auth.__hook);
 	collab.lastOpLogID = 42;
+	index.items = [];
 	vi.mocked(api.items.get).mockClear();
 	vi.mocked(api.items.update).mockClear();
 	vi.mocked(api.items.flushCollabContent).mockClear();
@@ -305,4 +307,18 @@ describe('BUG-3558: every collab flush trigger sends a numeric opLogCursor', () 
 		expectEveryFlushHasNumericCursor(0);
 		expect(flushCalls()[0][3]).toMatchObject({ keepalive: true, opLogCursor: 0 });
 	});
+});
+
+// BUG-5418: the raw editor's text is saved verbatim, so it must start from the
+// stored form of the document, not the rich editor's expanded links.
+it('switching to raw markdown shows wiki links, not the editor form of them', async () => {
+	index.items = [{ id: 't1', slug: 'target', title: 'Target', item_number: 1, collection_prefix: 'TASK' }];
+	const { r } = await mountWithRichEditor('See [Target](/u/ws/tasks/TASK-1 "pad-follows-title:Target")');
+	await fireEvent.click(r.getByTitle('Raw markdown editor'));
+	const raw = await waitFor(() => {
+		const p = stubs().find((s) => 'readonly' in s && 'content' in s && !('onEditor' in s));
+		if (!p) throw new Error('raw editor did not mount');
+		return p;
+	});
+	expect(raw.content).toBe('See [[TASK-1]]');
 });
