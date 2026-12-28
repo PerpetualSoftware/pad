@@ -787,6 +787,9 @@
 	// TASK-2170).
 	let paneHostEl = $state<PaneHost | undefined>();
 
+	// Where the pane's own rename heal is taking the page, as `${ws}/${coll}`;
+	// that heal does not claim `renameNav`. The next collection change clears it.
+	let paneHealTo: string | null = null;
 	const paneController = createPaneController({
 		getOpenItemRef: () => openItemRef,
 		cancelFollow: () => cancelPaneFollow(),
@@ -798,6 +801,7 @@
 		// The pane's collection-rename heal waits like the page's own (BUG-5059),
 		// and carries the same query (BUG-5061).
 		trackRenameHeal: (s, n) => {
+			paneHealTo = `${wsSlug}/${s}`;
 			const healed = renameHeal.track(s, n);
 			holdSearchSyncForHeal();
 			return healed;
@@ -1064,6 +1068,7 @@
 		// and the NEW user's default view was never applied.
 		defaultViewApplied = false;
 		moveHistory.clear();
+		toolbarDrafts.clear();
 	}
 
 	const stopIdentityReload = authStore.onIdentityChange(() => {
@@ -1099,6 +1104,27 @@
 	});
 	onDestroy(stopIdentityReload);
 
+	// The collection the filters, search and toolbar title belong to, as
+	// `${ws}/${coll}`. A plain let: the load effect below reads and writes it.
+	let shownCollection: string | null = null;
+	// Toolbar titles left behind in other collections, by the same key.
+	const toolbarDrafts = new Map<string, string>();
+
+	/** The page moved from one collection to another: nothing typed or filtered comes along. */
+	function switchCollection(from: string, to: string) {
+		// `unparentedFilter` is not here: loadUrlFilters sets it on every load.
+		searchQuery = '';
+		searchResultRank = null;
+		bodySearchCapped = false;
+		activeFilters = {};
+		selectedTags = [];
+		if (quickCreateTitle.trim()) toolbarDrafts.set(from, quickCreateTitle);
+		else toolbarDrafts.delete(from);
+		quickCreateTitle = toolbarDrafts.get(to) ?? '';
+		toolbarDrafts.delete(to);
+		quickCreateOpen = quickCreateTitle.trim() !== '';
+	}
+
 	$effect(() => {
 		// UNTRACKED (BUG-3084). `loadCollection` reads `authStore.identityEpoch`
 		// synchronously — it re-stamps `identityEpochAtLoad` from it before its
@@ -1119,7 +1145,21 @@
 		const ws = wsSlug;
 		const coll = collSlug;
 		const archived = showArchived;
-		if (ws && coll) untrack(() => loadCollection(ws, coll, archived));
+		if (!ws || !coll) return;
+		untrack(() => {
+			const from = shownCollection;
+			const to = `${ws}/${coll}`;
+			shownCollection = to;
+			// A rename heal is the same collection under a new slug. `renameNav`
+			// still names it here: the SSE effect that clears it runs later and
+			// keeps a value equal to the route.
+			if (from !== null && from !== to) {
+				const renamed = (renameNav === coll && from.startsWith(`${ws}/`)) || paneHealTo === to;
+				paneHealTo = null;
+				if (!renamed) switchCollection(from, to);
+			}
+			loadCollection(ws, coll, archived);
+		});
 	});
 
 	/** Finds the row a saved list position names. */
@@ -3046,12 +3086,16 @@
 
 	async function createNewItem() {
 		if (!wsSlug || !collSlug || creatingNew) return;
+		// The page may show another collection by the time the create answers.
+		const ws = wsSlug;
+		const coll = collSlug;
+		const owner = username;
 		const epochAtEntry = captureIdentity();
 		creatingNew = true;
 		try {
 			// BUG-3078: the status default goes through the declared type.
 			const defaultFields: Record<string, any> = createDefaultFields(collection);
-			const item = await api.items.create(wsSlug, collSlug, {
+			const item = await api.items.create(ws, coll, {
 				title: 'Untitled',
 				content: '',
 				fields: JSON.stringify(defaultFields),
@@ -3061,7 +3105,11 @@
 			// into it is the disclosure, and it happens whether or not the
 			// server would let them read it (BUG-3084).
 			if (!identityHeld(epochAtEntry)) return;
-			goto(`/${username}/${wsSlug}/${collSlug}/${itemUrlId(item)}?new=1`);
+			if (ws === wsSlug && coll === collSlug) {
+				goto(`/${owner}/${ws}/${coll}/${itemUrlId(item)}?new=1`);
+			} else {
+				toastStore.show('Created "Untitled"', 'success');
+			}
 		} catch (err: any) {
 			if (!identityHeld(epochAtEntry)) return;
 			if (isPlanLimitError(err)) {
@@ -3131,12 +3179,15 @@
 			toastStore.show(built.message, 'error');
 			throw new Error(built.message);
 		}
+		const ws = wsSlug;
+		const coll = collSlug;
+		const stillHere = () => ws === wsSlug && coll === collSlug;
 		const epochAtEntry = captureIdentity();
 		try {
 			// Epoch before create: a brand-new id is never in the fence set,
 			// so this is the case the epoch guard exists for (BUG-2098).
-			const epoch = localIndex.scopeEpochFor(wsSlug);
-			const item = await api.items.create(wsSlug, collSlug, {
+			const epoch = localIndex.scopeEpochFor(ws);
+			const item = await api.items.create(ws, coll, {
 				title: trimmed,
 				content: '',
 				fields: JSON.stringify(built.fields),
@@ -3147,11 +3198,11 @@
 			// so `leaveSaveAll`'s loop, its only other caller, does not clear a
 			// draft on the strength of a create it must not commit.
 			if (!identityHeld(epochAtEntry)) return null;
-			localIndex.upsert(wsSlug, item, epoch);
+			localIndex.upsert(ws, item, epoch);
 			// Desktop reveal only — `openItemPane` is the same entry point a
 			// plain left-click on an existing card uses, so a created card and
 			// a clicked card land in the same place.
-			if (reveal && !viewport.isMobile) {
+			if (reveal && !viewport.isMobile && stillHere()) {
 				openItemPane(item);
 			}
 			return item;
@@ -3162,10 +3213,15 @@
 			if (identityHeld(epochAtEntry)) {
 				if (isPlanLimitError(err)) {
 					showPlanLimitToast(err, { scope: 'new-item-list', blocked: 'add an item' });
-				} else {
+				} else if (stillHere()) {
 					toastStore.show(err?.message || 'Failed to create item', 'error');
+				} else {
+					toastStore.show(`Couldn't create "${trimmed}": ${err?.message || 'Failed to create item'}`, 'error');
 				}
 			}
+			// A throw makes the board restore the draft text, and the board on
+			// screen now belongs to another collection.
+			if (!stillHere()) return null;
 			throw err;
 		}
 	}
@@ -3356,22 +3412,30 @@
 			toastStore.show(limitError, 'error');
 			return;
 		}
+		const ws = wsSlug;
+		const coll = collSlug;
 		const epochAtEntry = captureIdentity();
 		creatingNew = true;
 		try {
 			// BUG-3078: the status default goes through the declared type.
 			const defaultFields: Record<string, any> = createDefaultFields(collection);
 			// Epoch before create: brand-new id, never fenced (BUG-2098).
-			const epoch = localIndex.scopeEpochFor(wsSlug);
-			const item = await api.items.create(wsSlug, collSlug, {
+			const epoch = localIndex.scopeEpochFor(ws);
+			const item = await api.items.create(ws, coll, {
 				title,
 				content: '',
 				fields: JSON.stringify(defaultFields),
 				source: 'web'
 			});
 			if (!identityHeld(epochAtEntry)) return;
-			localIndex.upsert(wsSlug, item, epoch);
-			quickCreateTitle = '';
+			localIndex.upsert(ws, item, epoch);
+			if (ws === wsSlug && coll === collSlug) {
+				quickCreateTitle = '';
+			} else {
+				// The move put the submitted title away as a draft; it is an item now.
+				const key = `${ws}/${coll}`;
+				if (toolbarDrafts.get(key)?.trim() === title) toolbarDrafts.delete(key);
+			}
 			toastStore.show(`Created "${title}"`, 'success');
 		} catch (err: any) {
 			if (!identityHeld(epochAtEntry)) return;
@@ -4275,10 +4339,10 @@
 		// because:
 		//   * `?view=board` doesn't populate either, so a parsed-state
 		//     check would miss it.
-		//   * `loadUrlFilters` doesn't clear absent params, so a
-		//     parsed-state check might still see leftover values from
-		//     the previous route on cross-collection nav and skip a
-		//     default that the new clean URL would have allowed.
+		//   * `loadUrlFilters` doesn't clear absent params, so after a
+		//     reload of the same route a parsed-state check might still
+		//     see filters the URL no longer names and skip a default
+		//     that the clean URL would have allowed.
 		// Any URL param means user has explicit intent; the only
 		// params the collection page writes (`view`, `q`, field
 		// filters) are all user-driven, so checking for any is safe.
