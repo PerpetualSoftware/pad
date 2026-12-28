@@ -648,7 +648,7 @@
 		}
 	}
 
-	// The query and sort doSearch last ran for. A plain let: no effect reads it.
+	// The query, sort and workspace doSearch last ran for. A plain let: no effect reads it.
 	let searchedFor = '';
 
 	function doSearch() {
@@ -659,7 +659,7 @@
 		localCapped = false;
 		offlineFrom = 0;
 		const trimmed = query.trim();
-		const searchKey = `${sortMode}\n${trimmed}`;
+		const searchKey = `${workspaceStore.current?.slug ?? ''}\n${sortMode}\n${trimmed}`;
 		const edited = searchKey !== searchedFor;
 		searchedFor = searchKey;
 		const p = parseQuery(trimmed);
