@@ -1520,7 +1520,7 @@ const (
 // IdempotencyKeyReusedHint are the recovery guidance for TASK-3585's codes.
 // Duplicated in internal/mcp; a test asserts they match.
 const (
-	PatchOutcomeUnknownHint   = "Nothing new was written. An earlier attempt reached an editor that never confirmed it and is gone, so it is not re-applied: read details.diff (the change since the patch was sent); if your edit is there, it landed. Otherwise send it again with a NEW key."
+	PatchOutcomeUnknownHint   = "Do not send this patch again yet: the edit may already be in the document. Wait, then re-read the item. While it shows content_state applied_pending_flush, an editor's edits are not in the body you read, so keep waiting. Only if the edit is still missing after that, send it again with a NEW key."
 	IdempotencyInFlightHint   = "A request with this key is still running. Wait a moment and retry with the SAME key: you will get its answer, not a second write."
 	IdempotencyKeyReusedHint  = "This key was already used for a different request. Use a new key for a new request; reuse a key only to retry the identical request."
 	IdempotencyTargetGoneHint = "The request this key belongs to already ran and created an item that has since been deleted. Nothing was written now. To create it again, send the request with a NEW key."
