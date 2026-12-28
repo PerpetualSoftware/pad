@@ -1920,7 +1920,7 @@
 	.btn-access-active { background: color-mix(in srgb, var(--accent-blue) 15%, transparent); }
 	.access-panel { background: color-mix(in srgb, var(--bg-secondary) 80%, var(--bg-tertiary)); border: 1px solid var(--border); border-top: none; border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 	.access-loading { font-size: 0.85em; color: var(--text-muted); margin: 0; }
-	.access-mode-row { display: flex; align-items: center; gap: var(--space-3); }
+	.access-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 	.access-mode-label { font-size: 0.85em; color: var(--text-secondary); white-space: nowrap; }
 	.access-coll-list { display: flex; flex-direction: column; gap: var(--space-1); max-height: 240px; overflow-y: auto; padding: var(--space-2); background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: var(--radius); }
 	.access-coll-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); cursor: pointer; font-size: 0.85em; }
