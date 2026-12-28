@@ -66,3 +66,10 @@ func SliceBodyLines(content string, start, end int) (lines []BodyLine, from, to,
 	}
 	return lines, start, end, total
 }
+
+// CoversBody reports whether the parsed range start..end shows every line of
+// content.
+func CoversBody(content string, start, end int) bool {
+	_, from, to, total := SliceBodyLines(content, start, end)
+	return from == 1 && to == total
+}

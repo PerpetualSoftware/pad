@@ -917,6 +917,22 @@ func printItemsGroupedByCollection(items []models.Item) {
 
 // --- show ---
 
+// showsWholeBody reports whether the reader of an item show sees all of
+// content. The range is --lines or, without it, PAD_MCP_BODY_LINES: the stdio
+// MCP dispatcher asks for the full JSON and returns only those lines. A range
+// that does not parse counts as partial.
+func showsWholeBody(content, linesFlag string) bool {
+	lines := linesFlag
+	if lines == "" {
+		lines = os.Getenv("PAD_MCP_BODY_LINES")
+	}
+	if lines == "" {
+		return true
+	}
+	start, end, err := bodypatch.ParseLineRange(lines)
+	return err == nil && bodypatch.CoversBody(content, start, end)
+}
+
 func showCmd() *cobra.Command {
 	var agentOutput bool
 	var linesFlag string
@@ -932,7 +948,10 @@ document (an editor holds unflushed edits), the default table output says so on
 its FIRST line, on stdout. --format markdown does NOT: that output is the body
 verbatim, for redirecting into a file and writing back with "item update
 --stdin", so a notice there would become part of the body. It prints the notice
-on stderr instead. --format json carries it as the content_state field.`,
+on stderr instead. --format json carries it as the content_state field.
+
+A --lines read of part of the body does not count as having read the body. A
+later whole-body "item update" still needs a full read, or --expected-seq.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			client, cfg := getClient()
@@ -961,7 +980,7 @@ on stderr instead. --format json carries it as the content_state field.`,
 			if linesFlag == "" {
 				defer printNextSteps(nextSteps)
 			}
-			if worker := client.WorkerID(); worker != "" {
+			if worker := client.WorkerID(); worker != "" && showsWholeBody(item.Content, linesFlag) {
 				_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)
 			}
 			if agentOutput {

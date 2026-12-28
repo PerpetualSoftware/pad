@@ -1237,7 +1237,7 @@ func actionItemGet(ctx context.Context, input map[string]any, env ActionEnv) (*C
 			out[k] = v
 		}
 	}
-	res, err := env.Dispatch(withoutNextSteps(ctx), []string{"item", "show"}, out)
+	res, err := env.Dispatch(withBodyLines(withoutNextSteps(ctx), s), []string{"item", "show"}, out)
 	if err != nil || res == nil || res.IsError {
 		return res, err
 	}
