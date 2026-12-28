@@ -5277,7 +5277,7 @@
 		onupdated={(updated) => {
 			collectionStore.loadCollections(wsSlug);
 			if (updated && updated.slug !== collSlug) {
-				goto(`/${username}/${wsSlug}/${updated.slug}`);
+				healRoute(updated.slug);
 			} else {
 				loadCollection(wsSlug, collSlug, showArchived);
 			}
