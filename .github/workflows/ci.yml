@@ -390,9 +390,11 @@ jobs:
         include:
           # An Intel machine for now: GitHub has been short of arm64 macOS
           # runners since 2026-12-28, and jobs were canceled before they
-          # started. Go back to macos-latest (arm64, like most Macs) once
-          # those runners are available again (TASK-5511).
-          - os: macos-26-intel
+          # started. Not macos-26-intel, which can freeze mid-job
+          # (actions/runner-images#15596). Go back to macos-latest (arm64,
+          # like most Macs) once those runners are available again
+          # (TASK-5511).
+          - os: macos-15-intel
             binary: pad
             path: ./pad
           - os: windows-latest
