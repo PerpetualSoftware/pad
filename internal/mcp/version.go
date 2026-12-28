@@ -2467,7 +2467,15 @@ const CmdhelpVersion = "0.1"
 // failed used to answer server_error on stdio and upstream_error remotely; it
 // now answers patch_outcome_unknown on both. No tool name, enum, parameter or
 // annotation moved.
-const ToolSurfaceVersion = "0.143"
+//
+// v0.144 — BUG-5381, BUG-5380. pad_collection.tracks_work and
+// pad_playbook.allow_draft are published as booleans, the type the handlers
+// read. They were published as strings, and a string was ignored: tracks_work
+// remotely, allow_draft on both transports. A client that already sent a
+// boolean sees no change. pad_item schedule-renegotiate refuses apply=true
+// unless preview=false; on stdio it used to commit a change asked for as a
+// preview. No tool name, action enum or annotation moved.
+const ToolSurfaceVersion = "0.144"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

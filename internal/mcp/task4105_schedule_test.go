@@ -842,6 +842,7 @@ func TestTASK4356_RenegotiateParity(t *testing.T) {
 		"apply with no revision": {"preview": false},
 		"apply blank revision":   {"preview": false, "revision": " "},
 		"preview not a bool":     {"preview": "no"},
+		"preview with apply":     {"preview": true, "apply": true}, // BUG-5380: stdio committed it
 		"deadline not instant":   {"deadline": "tomorrow"},
 		"deadline a bare date":   {"deadline": "2099-01-01"},
 		"deadline a fraction":    {"deadline": "2099-01-01T09:00:00.5Z"},

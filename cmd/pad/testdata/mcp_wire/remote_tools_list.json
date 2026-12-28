@@ -290,7 +290,7 @@
           },
           "tracks_work": {
             "description": "false: reference, not work.",
-            "type": "string"
+            "type": "boolean"
           },
           "workspace": {
             "description": "Workspace slug; explicit wins. Remote: pass it on every call; local falls back to pad_set_workspace, then .pad.toml.",
@@ -1011,7 +1011,7 @@
           },
           "allow_draft": {
             "description": "Escape hatch for the draft-playbook gate. action=run refuses a playbook whose status isn't \"active\" (e.g. one still being drafted) with a playbook_not_active error. Set true to run it anyway. Optional for action=run; default false.",
-            "type": "string"
+            "type": "boolean"
           },
           "args": {
             "description": "Pre-parsed argument map keyed by the playbook's declared argument names. Use when you've already parsed user intent into discrete values (e.g. an MCP-driven agent). Mutually compatible with raw_args — explicit args take precedence. Optional for action=run.",

@@ -518,8 +518,10 @@ func actionItemScheduleRenegotiate(ctx context.Context, input map[string]any, en
 	if _, ok := out["reason"]; !ok {
 		return errStructured(name, fmt.Errorf("reason is required: a deadline is renegotiated with a reason on record")), nil
 	}
-	apply := false
-	for _, k := range []string{"preview", "remove_deadline"} {
+	// `apply` belongs to schedule-link and schedule-move, but it is also the CLI
+	// flag that commits here, so it never passes through as given (BUG-5380).
+	apply, applyGiven := false, false
+	for _, k := range []string{"preview", "remove_deadline", "apply"} {
 		v, present := out[k]
 		delete(out, k)
 		if !present || v == nil {
@@ -534,7 +536,12 @@ func actionItemScheduleRenegotiate(ctx context.Context, input map[string]any, en
 			apply = true
 		case k == "remove_deadline" && b:
 			out["remove_deadline"] = true
+		case k == "apply" && b:
+			applyGiven = true
 		}
+	}
+	if applyGiven && !apply {
+		return errStructured(name, fmt.Errorf("apply is not a parameter of this action: pass preview=false and the revision a preview returned to commit")), nil
 	}
 	if apply {
 		if _, ok := out["revision"]; !ok {

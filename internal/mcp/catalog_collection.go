@@ -87,7 +87,7 @@ var padCollectionTool = ToolDef{
 			},
 			{
 				Name:        "tracks_work",
-				Type:        "boolean",
+				Type:        "bool",
 				Description: "false: reference, not work.",
 			},
 			{
