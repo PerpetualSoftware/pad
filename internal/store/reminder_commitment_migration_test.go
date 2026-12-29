@@ -25,14 +25,15 @@ func reminderMigrationStore(t *testing.T, pg bool) (*Store, string, string) {
 		fs, dir = pgMigrationsFS, "pgmigrations/"
 		s.mustExec(t, `DELETE FROM schema_migrations WHERE version=?`, name)
 	} else {
-		db, _ := preMigrationDB(t, "183")
+		db, _ := preMigrationItemDB(t, "183")
 		// Bundle cases use current workspace APIs while testing the old reminder schema.
 		// 189 because current resolve, agenda and bundle code reads and writes the
 		// occurrence role snapshot columns (TASK-4714). 190 because the user
 		// reads select users.day_start_minute (TASK-4699), 197 for
 		// users.unclaimed_until (TASK-4930), 204 for
-		// users.touch_edit_button (TASK-4988), and 212 for users.item_history.
-		for _, later := range []string{"187_workspace_slug_claims.sql", "189_occurrence_role_offsets.sql", "190_user_day_start.sql", "197_unclaimed_accounts.sql", "204_user_touch_edit_button.sql", "212_user_item_history.sql"} {
+		// users.touch_edit_button (TASK-4988), 212 for users.item_history, and 201
+		// because a bundle reads item_ref_aliases (BUG-5413).
+		for _, later := range []string{"187_workspace_slug_claims.sql", "189_occurrence_role_offsets.sql", "190_user_day_start.sql", "197_unclaimed_accounts.sql", "201_item_ref_aliases.sql", "204_user_touch_edit_button.sql", "212_user_item_history.sql"} {
 			body, err := migrationsFS.ReadFile("migrations/" + later)
 			if err != nil {
 				t.Fatal(err)

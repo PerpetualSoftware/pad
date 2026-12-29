@@ -17,20 +17,21 @@ type ExportDecodeChecks interface {
 }
 
 var workspaceExportFoldedFields = map[string]string{
-	"VERSION":          "version",
-	"EXPORTED_AT":      "exported_at",
-	"WORKSPACE":        "workspace",
-	"COLLECTIONS":      "collections",
-	"ITEMS":            "items",
-	"COMMENTS":         "comments",
-	"ITEM_LINKS":       "item_links",
-	"ITEM_VERSIONS":    "item_versions",
-	"REMINDERS":        "reminders",
-	"VERIFICATIONS":    "verifications",
-	"SCHEDULES":        "schedules",
-	"SCHEDULE_CHANGES": "schedule_changes",
-	"SCHEDULE_LINKS":   "schedule_links",
-	"SCHEDULE_GATES":   "schedule_gates",
+	"VERSION":            "version",
+	"EXPORTED_AT":        "exported_at",
+	"WORKSPACE":          "workspace",
+	"COLLECTIONS":        "collections",
+	"ITEMS":              "items",
+	"COMMENTS":           "comments",
+	"ITEM_LINKS":         "item_links",
+	"ITEM_VERSIONS":      "item_versions",
+	"REMINDERS":          "reminders",
+	"VERIFICATIONS":      "verifications",
+	"SCHEDULES":          "schedules",
+	"SCHEDULE_CHANGES":   "schedule_changes",
+	"SCHEDULE_LINKS":     "schedule_links",
+	"SCHEDULE_GATES":     "schedule_gates",
+	"STATUS_TRANSITIONS": "status_transitions",
 }
 
 func matchWorkspaceExportField(name string) string {
@@ -38,7 +39,7 @@ func matchWorkspaceExportField(name string) string {
 	case "version", "exported_at", "workspace",
 		"collections", "items", "comments", "item_links", "item_versions",
 		"reminders", "verifications", "schedules",
-		"schedule_changes", "schedule_links", "schedule_gates":
+		"schedule_changes", "schedule_links", "schedule_gates", "status_transitions":
 		return name
 	}
 	return workspaceExportFoldedFields[jsonscan.FoldName([]byte(name))]
@@ -48,7 +49,7 @@ func isWorkspaceExportSliceField(field string) bool {
 	switch field {
 	case "collections", "items", "comments", "item_links", "item_versions",
 		"reminders", "verifications", "schedules",
-		"schedule_changes", "schedule_links", "schedule_gates":
+		"schedule_changes", "schedule_links", "schedule_gates", "status_transitions":
 		return true
 	}
 	return false
@@ -231,6 +232,8 @@ func clearExportSliceField(x *WorkspaceExport, field string) {
 		x.ScheduleLinks = nil
 	case "schedule_gates":
 		x.ScheduleGates = nil
+	case "status_transitions":
+		x.StatusTransitions = nil
 	}
 }
 
@@ -258,6 +261,8 @@ func initExportSliceField(x *WorkspaceExport, field string) {
 		x.ScheduleLinks = make([]ScheduleLinkExport, 0)
 	case "schedule_gates":
 		x.ScheduleGates = make([]ScheduleGateExport, 0)
+	case "status_transitions":
+		x.StatusTransitions = make([]StatusTransitionExport, 0)
 	}
 }
 
@@ -339,6 +344,12 @@ func appendExportSliceElem(x *WorkspaceExport, field string, elemRaw []byte) err
 			return fmt.Errorf("invalid JSON: %w", err)
 		}
 		x.ScheduleGates = append(x.ScheduleGates, v)
+	case "status_transitions":
+		var v StatusTransitionExport
+		if err := json.Unmarshal(elemRaw, &v); err != nil {
+			return fmt.Errorf("invalid JSON: %w", err)
+		}
+		x.StatusTransitions = append(x.StatusTransitions, v)
 	}
 	return nil
 }

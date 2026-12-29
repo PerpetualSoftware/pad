@@ -267,7 +267,7 @@ func TestLapseSkippedAndTerminalDoNotMiss(t *testing.T) {
 }
 
 func TestLapseMigrationPreservesHistory(t *testing.T) {
-	db, rest := preMigrationDB(t, "172")
+	db, rest := preMigrationItemDB(t, "172")
 	s := &Store{db: db, dialect: &sqliteDialect{}}
 	ids := commitmentSeed(t, s)
 	s.mustExec(t, `UPDATE schedule_occurrences SET actual_done_at=?,actual_source='reported',comment_id='preserved-comment' WHERE schedule_id=?`, "2026-10-28T09:30:00Z", ids[0])

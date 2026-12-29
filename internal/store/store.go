@@ -2081,17 +2081,16 @@ func (s *Store) backfillNullItemNumbers() error {
 			continue
 		}
 
-		// Get current max in this workspace
-		var maxNum int
-		if err := s.db.QueryRow(s.q("SELECT COALESCE(MAX(item_number), 0) FROM items WHERE workspace_id = ?"), wsID).Scan(&maxNum); err != nil {
-			return fmt.Errorf("get max item_number for workspace %s: %w", wsID, err)
+		var next int
+		if err := s.db.QueryRow(s.q("SELECT "+nextItemNumberSubquery), wsID, wsID).Scan(&next); err != nil {
+			return fmt.Errorf("get next item_number for workspace %s: %w", wsID, err)
 		}
 
 		for _, itemID := range itemIDs {
-			maxNum++
-			if _, err := s.db.Exec(s.q("UPDATE items SET item_number = ? WHERE id = ?"), maxNum, itemID); err != nil {
+			if _, err := s.db.Exec(s.q("UPDATE items SET item_number = ? WHERE id = ?"), next, itemID); err != nil {
 				return fmt.Errorf("update item_number for item %s: %w", itemID, err)
 			}
+			next++
 		}
 	}
 

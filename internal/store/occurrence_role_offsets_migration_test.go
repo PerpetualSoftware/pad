@@ -28,7 +28,7 @@ func TestOccurrenceRoleOffsetsMigration(t *testing.T) {
 				s = testStorePostgres(t, url)
 				s.mustExec(t, `ALTER TABLE schedule_occurrences DROP COLUMN roles_target_days, DROP COLUMN roles_target_secs, DROP COLUMN roles_earliest_days, DROP COLUMN roles_earliest_secs, DROP COLUMN roles_deadline_days, DROP COLUMN roles_deadline_secs, DROP COLUMN roles_deadline_behavior, DROP COLUMN roles_occupied_days, DROP COLUMN roles_occupied_secs`)
 			} else {
-				db, rest := preMigrationDB(t, "189")
+				db, rest := preMigrationItemDB(t, "189")
 				if len(rest) == 0 || !strings.HasPrefix(rest[0], "189_") {
 					t.Fatalf("migration 189 is not next: %v", rest)
 				}

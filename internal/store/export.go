@@ -356,6 +356,9 @@ func (s *Store) exportWorkspaceBaseQ(q Queryer, slug string) (*models.WorkspaceE
 			Settings:    ws.Settings,
 		},
 	}
+	if export.Workspace.LastItemNumber, err = s.lastItemNumberQ(q, ws.ID); err != nil {
+		return nil, "", err
+	}
 
 	// Collections — including SOFT-DELETED ones, which carry their deleted_at
 	// so the importer can reproduce the archive (BUG-2884).
@@ -495,6 +498,14 @@ func (s *Store) exportWorkspaceBaseQ(q Queryer, slug string) (*models.WorkspaceE
 		}
 	}
 	if err := originRows.Err(); err != nil {
+		return nil, "", err
+	}
+
+	if err := s.exportRefAliasesQ(q, ws.ID, export.Items, itemIndex); err != nil {
+		return nil, "", err
+	}
+
+	if export.StatusTransitions, err = s.exportStatusTransitionsQ(q, ws.ID); err != nil {
 		return nil, "", err
 	}
 
@@ -1245,6 +1256,11 @@ func (s *Store) importWorkspace(data *models.WorkspaceExport, newName string, ow
 			"duplicate", duplicateNumbers,
 			"first_row_id", firstRenumberRow)
 	}
+	if preserveItemNumbers {
+		if err := s.importItemNumberFloorTx(tx, ws.ID, data.Workspace.LastItemNumber); err != nil {
+			return nil, err
+		}
+	}
 
 	// items_per_workspace, resolved here and compared after the insert loop
 	// (BUG-3103). Before this, ImportWorkspace enforced only the user-scoped
@@ -1605,6 +1621,16 @@ func (s *Store) importWorkspace(data *models.WorkspaceExport, newName string, ow
 		}
 	}
 
+	// Former refs, before the second pass, whose wiki-link indexing resolves
+	// [[OLD-1]] through them. A renumbered item has no former ref to keep.
+	if preserveItemNumbers {
+		if err := s.importRefAliasesTx(tx, ws.ID, data.Items, insertedItemMap, func(it models.ItemExport) string {
+			return collPrefix[collMap[it.CollectionID]]
+		}); err != nil {
+			return nil, err
+		}
+	}
+
 	// Second pass: remap parent_id and relation fields (now all items exist).
 	// Use the coerced first-pass fields value as the remap input so a
 	// malformed-and-coerced row doesn't get its coercion clobbered by the
@@ -1767,6 +1793,12 @@ func (s *Store) importWorkspace(data *models.WorkspaceExport, newName string, ow
 			// freshly minted.
 			continue
 		}
+	}
+
+	// Status history, before the schedules: milestone evidence marks the last
+	// transition of each child as it is imported.
+	if err := s.importStatusTransitionsTx(tx, ws.ID, data, collMap, insertedItemMap); err != nil {
+		return nil, err
 	}
 
 	// Import schedules (TASK-4104 D2), after the comments they point at and

@@ -73,10 +73,11 @@ func fullExportFixture() *WorkspaceExport {
 		Version:    WorkspaceExportVersion,
 		ExportedAt: "2026-09-10T10:00:00Z",
 		Workspace: WorkspaceExportMeta{
-			Name:        "Full Workspace",
-			Slug:        "full-workspace",
-			Description: "Everything populated",
-			Settings:    `{"theme":"light"}`,
+			Name:           "Full Workspace",
+			Slug:           "full-workspace",
+			Description:    "Everything populated",
+			Settings:       `{"theme":"light"}`,
+			LastItemNumber: 4,
 		},
 		Collections: []CollectionExport{{
 			ID:          "col-1",
@@ -123,8 +124,13 @@ func fullExportFixture() *WorkspaceExport {
 			LastModifiedBy: "alice",
 			Source:         "web",
 			ItemNumber:     1,
-			CreatedAt:      "2026-09-01T00:00:00Z",
-			UpdatedAt:      "2026-09-02T00:00:00Z",
+			RefAliases: []ItemRefAliasExport{{
+				Prefix:     "OLD",
+				Provenance: "prefix_change",
+				CreatedAt:  "2026-09-01T00:30:00Z",
+			}},
+			CreatedAt: "2026-09-01T00:00:00Z",
+			UpdatedAt: "2026-09-02T00:00:00Z",
 		}},
 		Comments: []CommentExport{{
 			ID:        "com-1",
@@ -268,6 +274,14 @@ func fullExportFixture() *WorkspaceExport {
 			BlockerOccurrenceKey: occKey,
 			OpenedAt:             &openedAt,
 			CreatedAt:            "2026-09-01T09:30:00Z",
+		}},
+		StatusTransitions: []StatusTransitionExport{{
+			ItemID:       "item-1",
+			CollectionID: "col-1",
+			FieldKey:     "status",
+			FromStatus:   "",
+			ToStatus:     "open",
+			CreatedAt:    "2026-09-01T00:00:00Z",
 		}},
 	}
 }

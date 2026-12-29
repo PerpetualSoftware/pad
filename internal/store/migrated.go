@@ -95,9 +95,8 @@ const MigratedMarker = "PAD_MIGRATED_TO_POSTGRES"
 // tables themselves are listed in migratedExcludedTables, which also carries
 // BUG-3958's bookkeeping rows; the lists here are examples:
 //
-//   - DERIVED-FROM-CONTENT (status_transitions, item_wiki_links,
-//     item_relation_links, comment_mentions (TASK-3917), item_patches,
-//     member_collection_access): written as a consequence of a protected
+//   - DERIVED-FROM-CONTENT (item_wiki_links, item_relation_links,
+//     comment_mentions (TASK-3917), item_patches, member_collection_access): written as a consequence of a protected
 //     write, which aborts first. A trigger here would only produce a second
 //     error for one act. (activities used to be here; it is refused, see
 //     below. Two of these also have a startup backfill, noted in
@@ -154,6 +153,10 @@ var migratedRefusalTables = []string{
 	"item_reminders",
 	// TASK-3617: carried since VerificationExport.
 	"item_verifications",
+	// BUG-5412: carried since StatusTransitionExport. Its writers all write a
+	// protected table first, except BackfillStatusTransitions, which runs only at
+	// server start, after store.New has refused a migrated file.
+	"status_transitions",
 
 	// Workspace-scoped user state the bundle does NOT carry. item_stars and
 	// watches are the sharpest: their loss in a migration is already silent
@@ -254,9 +257,6 @@ var migratedExcludedTables = map[string]string{
 	"schedule_reopen_checkpoints": "bookkeeping",
 	"step_up_codes":               "auth",
 	// DERIVED-FROM-CONTENT: written only inside a protected table's write.
-	// Also written by BackfillStatusTransitions (status_transitions_backfill.go:192),
-	// which runs only at server start (cmd/pad/cmd_server.go:313). Same as above.
-	"status_transitions": "derived",
 	// Also written by BackfillWikiLinks (wiki_links_backfill.go:192), at
 	// server start only (cmd/pad/cmd_server.go:197). Same as below.
 	"item_wiki_links": "derived",

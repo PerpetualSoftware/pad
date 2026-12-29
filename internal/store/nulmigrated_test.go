@@ -38,11 +38,12 @@ func TestMigratedTablesCoversTheExport(t *testing.T) {
 		"Schedules":       "item_schedules",
 		"ScheduleChanges": "schedule_changes",
 		// TASK-4353; its overrides ride inside it (nestedTables).
-		"ScheduleLinks": "schedule_links",
-		"ScheduleGates": "schedule_gates",
+		"ScheduleLinks":     "schedule_links",
+		"ScheduleGates":     "schedule_gates",
+		"StatusTransitions": "status_transitions",
 	}
 	// Tables carried inside another section rather than a section of their own.
-	nestedTables := map[string]bool{"schedule_occurrences": true, "schedule_occurrence_overrides": true, "schedule_link_overrides": true}
+	nestedTables := map[string]bool{"schedule_occurrences": true, "schedule_occurrence_overrides": true, "schedule_link_overrides": true, "item_ref_aliases": true}
 
 	migrated := MigratedTables()
 

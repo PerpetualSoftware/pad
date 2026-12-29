@@ -49,6 +49,10 @@ type WorkspaceExport struct {
 	ScheduleLinks []ScheduleLinkExport `json:"schedule_links,omitempty"`
 	// ScheduleGates preserve item blockers and the occurrence captured by each gate (version 4).
 	ScheduleGates []ScheduleGateExport `json:"schedule_gates,omitempty"`
+	// StatusTransitions is the status history of the live items above, each
+	// item's rows in the order they happened. Additive, no version bump: an older
+	// reader ignores it and restores the items without their history.
+	StatusTransitions []StatusTransitionExport `json:"status_transitions,omitempty"`
 	// OmittedScheduleLinks counts the links an export left out because an end
 	// is not in the bundle (its item is deleted). It names nothing about them,
 	// is not part of the bundle's wire form, and is 0 on a decoded bundle.
@@ -56,6 +60,18 @@ type WorkspaceExport struct {
 	hasV2Members         bool
 	hasV3Members         bool
 	hasV4Members         bool
+}
+
+// StatusTransitionExport is one status change of an item. ItemID and
+// CollectionID are source ids, remapped on import; CollectionID is the
+// collection the item was in when it changed.
+type StatusTransitionExport struct {
+	ItemID       string `json:"item_id"`
+	CollectionID string `json:"collection_id"`
+	FieldKey     string `json:"field_key"`
+	FromStatus   string `json:"from_status"`
+	ToStatus     string `json:"to_status"`
+	CreatedAt    string `json:"created_at"`
 }
 
 // ScheduleGateExport carries a gate with source ids for remapping on import.
@@ -358,6 +374,10 @@ type WorkspaceExportMeta struct {
 	Slug        string `json:"slug"`
 	Description string `json:"description"`
 	Settings    string `json:"settings"`
+	// LastItemNumber is the highest item number the workspace ever gave out,
+	// archived items included, so an import does not give it out again. Additive,
+	// no version bump: an older reader ignores it and numbers as it always did.
+	LastItemNumber int `json:"last_item_number,omitempty"`
 }
 
 // CollectionExport holds a collection's data for export.
@@ -464,8 +484,19 @@ type ItemExport struct {
 	LastModifiedBy string         `json:"last_modified_by"`
 	Source         string         `json:"source"`
 	ItemNumber     int            `json:"item_number"`
-	CreatedAt      string         `json:"created_at"`
-	UpdatedAt      string         `json:"updated_at"`
+	// RefAliases are the former prefixes this item still resolves by, each with
+	// the item's own number. Additive, no version bump: an older reader ignores
+	// them and resolves only the current ref.
+	RefAliases []ItemRefAliasExport `json:"ref_aliases,omitempty"`
+	CreatedAt  string               `json:"created_at"`
+	UpdatedAt  string               `json:"updated_at"`
+}
+
+// ItemRefAliasExport is one former ref prefix of an item.
+type ItemRefAliasExport struct {
+	Prefix     string `json:"prefix"`
+	Provenance string `json:"provenance"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // YjsSetAsideExport is one set-aside edit row in a bundle (BUG-3244). The item

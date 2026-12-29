@@ -260,10 +260,10 @@ func (f *FencedTx) CreateItem(in FencedItemCreate) (*models.Item, error) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?,
 		        ?,
 		        0, ?, ?, ?,
-		        (SELECT COALESCE(MAX(item_number), 0) + 1 FROM items WHERE workspace_id = ?),
+		        `+nextItemNumberSubquery+`,
 		        ?, ?, ?, ?, `+nextWorkspaceSeqSubquery+`, ?, ?, ?, ?)
 	`), id, f.workspaceID, in.CollectionID, in.Title, slug, in.Content, fields,
-		f.s.dialect.BoolToInt(false), sortOrder, actor.Kind, actor.Kind, appSource, f.workspaceID,
+		f.s.dialect.BoolToInt(false), sortOrder, actor.Kind, actor.Kind, appSource, f.workspaceID, f.workspaceID,
 		ts, ts, flushedAt, flushedOpLogID, f.workspaceID,
 		actor.UserID, actor.UserID, f.installID, f.installID); err != nil {
 		return nil, fmt.Errorf("fenced item insert: %w", err)

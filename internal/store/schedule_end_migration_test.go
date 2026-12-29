@@ -21,7 +21,7 @@ func TestScheduleEndMigrationBackfillsDismissal(t *testing.T) {
 				s.mustExec(t, `ALTER TABLE item_schedules DROP COLUMN ended_dismissed_at`)
 				fs, path = pgMigrationsFS, "pgmigrations/141_schedule_end_dismissed.sql"
 			} else {
-				db, _ := preMigrationDB(t, "180")
+				db, _ := preMigrationItemDB(t, "180")
 				s = &Store{db: db, dialect: &sqliteDialect{}}
 			}
 			ws := createTestWorkspace(t, s, "End migration")
