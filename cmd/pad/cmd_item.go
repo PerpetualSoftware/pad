@@ -1011,7 +1011,7 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 			// server, or transient I/O). slog at debug would be
 			// ideal but show is a terminal command; we just swallow
 			// silently to avoid noise in agent transcripts.
-			backlinksTop, _ := client.GetBacklinks(ws, item.Slug, 5, 0)
+			backlinksTop, _ := client.GetBacklinks(ws, item.ID, 5, 0)
 
 			if formatFlag == "json" {
 				// Wrap with the inline `backlinks_top` field and shadow
@@ -1162,7 +1162,7 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 			}
 
 			// Show dependencies and lineage relationships
-			links, err := client.GetItemLinks(ws, item.Slug)
+			links, err := client.GetItemLinks(ws, item.ID)
 			if err == nil && len(links) > 0 {
 				var blocks []string
 				var blockedBy []string
@@ -1201,7 +1201,7 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 			}
 
 			// Show recent comments
-			comments, err := client.ListComments(ws, item.Slug)
+			comments, err := client.ListComments(ws, item.ID)
 			if err == nil && len(comments) > 0 {
 				fmt.Println("\n--- Comments ---")
 				// Show last 5 comments
@@ -1290,6 +1290,21 @@ func itemOpenCmdWithOpener(opener func(string) error) *cobra.Command {
 			return opener(itemURL)
 		},
 	}
+}
+
+// nameItemInError puts the item's ref where a server error echoes its ID, for a
+// request that addressed an already resolved item by ID.
+func nameItemInError(err error, item *models.Item) error {
+	apiErr := cli.AsAPIError(err)
+	if apiErr == nil || item.ID == "" {
+		return err
+	}
+	name := cli.ItemRef(*item)
+	if name == "" {
+		name = item.Slug
+	}
+	apiErr.Message = strings.ReplaceAll(apiErr.Message, item.ID, name)
+	return err
 }
 
 func itemWebPath(workspace models.Workspace, item models.Item) (string, error) {
@@ -3719,9 +3734,9 @@ The source item blocks the target item. For example:
 				TargetID: target.ID,
 				LinkType: "blocks",
 			}
-			link, err := client.CreateItemLink(ws, source.Slug, input)
+			link, err := client.CreateItemLink(ws, source.ID, input)
 			if err != nil {
-				return err
+				return nameItemInError(err, source)
 			}
 
 			if formatFlag == "json" {
@@ -3775,9 +3790,9 @@ The source item is blocked by the blocker item. For example:
 				TargetID: source.ID,
 				LinkType: "blocks",
 			}
-			link, err := client.CreateItemLink(ws, blocker.Slug, input)
+			link, err := client.CreateItemLink(ws, blocker.ID, input)
 			if err != nil {
-				return err
+				return nameItemInError(err, blocker)
 			}
 
 			if formatFlag == "json" {
@@ -3853,9 +3868,9 @@ as a plain JSON array; pass an explicit --limit to keep a single bounded page.`,
 			var backlinks []models.Backlink
 			var page cli.ItemListPage
 			if autoPage {
-				backlinks, err = client.ListAllBacklinks(ws, item.Slug, offsetFlag)
+				backlinks, err = client.ListAllBacklinks(ws, item.ID, offsetFlag)
 			} else {
-				backlinks, page, err = client.GetBacklinksPage(ws, item.Slug, limitFlag, offsetFlag)
+				backlinks, page, err = client.GetBacklinksPage(ws, item.ID, limitFlag, offsetFlag)
 			}
 			if err != nil {
 				return err
@@ -3940,7 +3955,7 @@ Shows two sections:
 			}
 
 			// Fetch all links for this item
-			links, err := client.GetItemLinks(ws, item.Slug)
+			links, err := client.GetItemLinks(ws, item.ID)
 			if err != nil {
 				return err
 			}
@@ -4061,7 +4076,7 @@ func unblockCmd() *cobra.Command {
 			}
 
 			// Find the "blocks" link between source and target
-			links, err := client.GetItemLinks(ws, source.Slug)
+			links, err := client.GetItemLinks(ws, source.ID)
 			if err != nil {
 				return err
 			}
@@ -4706,8 +4721,8 @@ func starCmd() *cobra.Command {
 				return fmt.Errorf("resolve %q: %w", args[0], err)
 			}
 
-			if err := client.StarItem(ws, item.Slug); err != nil {
-				return err
+			if err := client.StarItem(ws, item.ID); err != nil {
+				return nameItemInError(err, item)
 			}
 
 			ref := cli.ItemRef(*item)
@@ -4748,8 +4763,8 @@ func unstarCmd() *cobra.Command {
 				return fmt.Errorf("resolve %q: %w", args[0], err)
 			}
 
-			if err := client.UnstarItem(ws, item.Slug); err != nil {
-				return err
+			if err := client.UnstarItem(ws, item.ID); err != nil {
+				return nameItemInError(err, item)
 			}
 
 			ref := cli.ItemRef(*item)

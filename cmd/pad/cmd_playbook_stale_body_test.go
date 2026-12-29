@@ -564,11 +564,13 @@ func TestSnippetRenderersWarnAboutStaleSources(t *testing.T) {
 			})
 		})
 		mux.HandleFunc("/api/v1/workspaces/ws/items/TASK-9", func(w http.ResponseWriter, r *http.Request) {
-			_ = json.NewEncoder(w).Encode(item("TASK-9", "Target"))
+			target := item("TASK-9", "Target")
+			target["id"] = "id-9"
+			_ = json.NewEncoder(w).Encode(target)
 		})
 		// The CLI resolves the ref to an item first and builds the backlinks URL
-		// from its SLUG, so the fixture has to serve the slug path.
-		mux.HandleFunc("/api/v1/workspaces/ws/items/task-9/backlinks", func(w http.ResponseWriter, r *http.Request) {
+		// from its ID, so the fixture has to serve the ID path.
+		mux.HandleFunc("/api/v1/workspaces/ws/items/id-9/backlinks", func(w http.ResponseWriter, r *http.Request) {
 			bls := make([]map[string]any, 0, len(allRefs))
 			for _, ref := range allRefs {
 				bls = append(bls, backlink(ref, ref))

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -94,7 +95,7 @@ func TestDispatch_ItemBlock_ResolvesAndPostsLink(t *testing.T) {
 	}
 	cap := &linkCaptureHandler{t: t}
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/workspaces/docapp/items/task-5/links", cap)
+	mux.Handle("/api/v1/workspaces/docapp/items/id-task-5/links", cap)
 	// Item-resolution catches every other GET on /items/{ref}.
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/", itemPrefetchHandler(t, items))
 
@@ -111,8 +112,8 @@ func TestDispatch_ItemBlock_ResolvesAndPostsLink(t *testing.T) {
 	if cap.postCount != 1 {
 		t.Fatalf("expected 1 POST, got %d", cap.postCount)
 	}
-	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/task-5/links" {
-		t.Errorf("URL slug should come from source_ref; got %q", cap.lastPostPath)
+	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/id-task-5/links" {
+		t.Errorf("URL ID should come from source_ref; got %q", cap.lastPostPath)
 	}
 	var body map[string]any
 	if err := json.Unmarshal([]byte(cap.lastPostBody), &body); err != nil {
@@ -128,7 +129,7 @@ func TestDispatch_ItemBlock_ResolvesAndPostsLink(t *testing.T) {
 
 func TestDispatch_ItemBlockedBy_InvertsURLAndBody(t *testing.T) {
 	// `blocked-by` writes the link as (blocker → source). The URL
-	// path goes through the BLOCKER's slug, body's target_id is the
+	// path goes through the BLOCKER's ID, body's target_id is the
 	// SOURCE item's id. This is the asymmetry that makes the
 	// link-spec table necessary.
 	items := map[string]itemPrefetch{
@@ -137,7 +138,7 @@ func TestDispatch_ItemBlockedBy_InvertsURLAndBody(t *testing.T) {
 	}
 	cap := &linkCaptureHandler{t: t}
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/workspaces/docapp/items/task-3/links", cap) // blocker's URL
+	mux.Handle("/api/v1/workspaces/docapp/items/id-task-3/links", cap) // blocker's URL
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/", itemPrefetchHandler(t, items))
 
 	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
@@ -153,8 +154,8 @@ func TestDispatch_ItemBlockedBy_InvertsURLAndBody(t *testing.T) {
 	if cap.postCount != 1 {
 		t.Fatalf("expected 1 POST, got %d", cap.postCount)
 	}
-	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/task-3/links" {
-		t.Errorf("URL slug must come from blocker_ref (task-3); got %q", cap.lastPostPath)
+	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/id-task-3/links" {
+		t.Errorf("URL ID must come from blocker_ref (id-task-3); got %q", cap.lastPostPath)
 	}
 	var body map[string]any
 	if err := json.Unmarshal([]byte(cap.lastPostBody), &body); err != nil {
@@ -172,7 +173,7 @@ func TestDispatch_ItemImplements_PostsLineageLink(t *testing.T) {
 	}
 	cap := &linkCaptureHandler{t: t}
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/workspaces/docapp/items/task-9/links", cap)
+	mux.Handle("/api/v1/workspaces/docapp/items/id-task-9/links", cap)
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/", itemPrefetchHandler(t, items))
 
 	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
@@ -185,8 +186,8 @@ func TestDispatch_ItemImplements_PostsLineageLink(t *testing.T) {
 	if err != nil || res.IsError {
 		t.Fatalf("Dispatch err=%v IsError=%v: %#v", err, res != nil && res.IsError, res)
 	}
-	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/task-9/links" {
-		t.Errorf("URL slug = %q", cap.lastPostPath)
+	if cap.lastPostPath != "/api/v1/workspaces/docapp/items/id-task-9/links" {
+		t.Errorf("URL ID = %q", cap.lastPostPath)
 	}
 	var body map[string]any
 	if err := json.Unmarshal([]byte(cap.lastPostBody), &body); err != nil {
@@ -210,7 +211,7 @@ func TestDispatch_ItemSplitFrom_UsesCanonicalLinkType(t *testing.T) {
 	}
 	cap := &linkCaptureHandler{t: t}
 	mux := http.NewServeMux()
-	mux.Handle("/api/v1/workspaces/docapp/items/task-22/links", cap)
+	mux.Handle("/api/v1/workspaces/docapp/items/id-22/links", cap)
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/", itemPrefetchHandler(t, items))
 
 	d := &HTTPHandlerDispatcher{Handler: mux, UserResolver: fixedUserResolver(&models.User{ID: "u"})}
@@ -296,7 +297,7 @@ func TestDispatch_ItemUnblock_FindsAndDeletesMatchingLink(t *testing.T) {
 	// Links list endpoint returns one matching `blocks` link plus
 	// some noise so the delete dispatcher has to actually find the
 	// right ID.
-	mux.HandleFunc("/api/v1/workspaces/docapp/items/task-5/links", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/id-5/links", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.Error(w, "unexpected", http.StatusMethodNotAllowed)
 			return
@@ -349,7 +350,7 @@ func TestDispatch_ItemUnblock_WrapsDelete204AsStatusRemoved(t *testing.T) {
 		"TASK-8": {ID: "id-8", Slug: "task-8"},
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/workspaces/docapp/items/task-5/links", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/id-5/links", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]models.ItemLink{
 			{ID: "the-link", SourceID: "id-5", TargetID: "id-8", LinkType: "blocks"},
@@ -386,7 +387,7 @@ func TestDispatch_ItemUnblock_MissingLinkSurfacesError(t *testing.T) {
 	}
 	deleteCount := 0
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/workspaces/docapp/items/task-5/links", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/id-5/links", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[]`))
 	})
@@ -474,7 +475,7 @@ func TestDispatch_ItemRelated_ReturnsGroupedShape(t *testing.T) {
 	// {item_ref, item_title, collection, group_count, groups}.
 	// The dispatcher must mirror that; the
 	// raw-links shape would be a divergence.
-	itemSlug := "task-5"
+	itemID := "id-task-5"
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/TASK-5", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -487,7 +488,7 @@ func TestDispatch_ItemRelated_ReturnsGroupedShape(t *testing.T) {
 			"item_number":5
 		}`))
 	})
-	mux.HandleFunc("/api/v1/workspaces/docapp/items/"+itemSlug+"/links", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/"+itemID+"/links", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		// Mix: outgoing blocks (TASK-5 blocks something) + incoming
 		// implements (something implements TASK-5).
@@ -540,7 +541,7 @@ func TestDispatch_ItemImplementedBy_FiltersIncomingOnly(t *testing.T) {
 	// outgoing implements describe what THIS item implements (not
 	// what implements it). Filtering at the dispatcher matches the
 	// CLI's incomingImplementedBy helper.
-	itemSlug := "idea-12"
+	itemID := "id-idea-12"
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/workspaces/docapp/items/IDEA-12", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -553,7 +554,7 @@ func TestDispatch_ItemImplementedBy_FiltersIncomingOnly(t *testing.T) {
 			"item_number":12
 		}`))
 	})
-	mux.HandleFunc("/api/v1/workspaces/docapp/items/"+itemSlug+"/links", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/workspaces/docapp/items/"+itemID+"/links", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[
 			{"id":"l1","link_type":"implements","source_id":"id-task-7","target_id":"id-idea-12","source_ref":"TASK-7","source_title":"Build it"},
@@ -852,7 +853,7 @@ func TestHTTPHandlerDispatcher_Integration_ItemLinkLifecycle(t *testing.T) {
 	b := create("B")
 
 	// `item block A B` → A blocks B. The dispatcher must resolve
-	// both refs, post the link with A as URL slug + B as target_id.
+	// both refs, post the link with A as URL ID + B as target_id.
 	blockCtx := WithDispatchInput(context.Background(), map[string]any{
 		"workspace": ws.Slug, "source_ref": a, "target_ref": b,
 	})
@@ -909,6 +910,63 @@ func TestHTTPHandlerDispatcher_Integration_ItemLinkLifecycle(t *testing.T) {
 	supRes, err := d.Dispatch(supersedesCtx, []string{"item", "supersedes"}, nil)
 	if err != nil || supRes.IsError {
 		t.Fatalf("supersedes: err=%v IsError=%v: %#v", err, supRes != nil && supRes.IsError, supRes)
+	}
+}
+
+// A doc titled "Task N" has the slug task-N, which resolves to TASK-N. The link
+// must start at the doc the caller named.
+func TestHTTPHandlerDispatcher_Integration_ItemBlockSourceSlugSpellsAnotherRef(t *testing.T) {
+	srv, st := newPadServer(t)
+	owner, err := st.CreateUser(models.UserCreate{Email: "owner@example.com", Name: "Owner", Password: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := st.CreateWorkspace(models.WorkspaceCreate{Name: "Demo", OwnerID: owner.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddWorkspaceMember(ws.ID, owner.ID, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SeedCollectionsFromTemplate(ws.ID, "startup"); err != nil {
+		t.Fatal(err)
+	}
+	create := func(collection, title string) *models.Item {
+		t.Helper()
+		coll, err := st.GetCollectionBySlug(ws.ID, collection)
+		if err != nil || coll == nil {
+			t.Fatalf("collection %s: %v", collection, err)
+		}
+		it, err := st.CreateItem(ws.ID, coll.ID, models.ItemCreate{Title: title, Fields: "{}"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if it, err = st.GetItem(it.ID); err != nil {
+			t.Fatal(err)
+		}
+		return it
+	}
+	task := create("tasks", "First")
+	target := create("tasks", "Second")
+	doc := create("docs", fmt.Sprintf("Task %d", *task.ItemNumber))
+	if doc.Slug != strings.ToLower(task.Ref) || doc.Ref == task.Ref {
+		t.Fatalf("premise: doc %s has slug %q, want the lowercase of %s", doc.Ref, doc.Slug, task.Ref)
+	}
+
+	d := &HTTPHandlerDispatcher{Handler: srv, UserResolver: fixedUserResolver(owner)}
+	ctx := WithDispatchInput(context.Background(), map[string]any{
+		"workspace": ws.Slug, "source_ref": doc.Ref, "target_ref": target.Ref,
+	})
+	res, err := d.Dispatch(ctx, []string{"item", "block"}, nil)
+	if err != nil || res.IsError {
+		t.Fatalf("block: err=%v IsError=%v: %#v", err, res != nil && res.IsError, res)
+	}
+	links, err := st.GetItemLinks(target.ID)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("links on %s = %+v, want 1 (%v)", target.Ref, links, err)
+	}
+	if links[0].SourceID != doc.ID || links[0].TargetID != target.ID {
+		t.Errorf("link is %s -> %s, want %s -> %s", links[0].SourceRef, links[0].TargetRef, doc.Ref, target.Ref)
 	}
 }
 

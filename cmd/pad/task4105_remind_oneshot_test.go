@@ -44,7 +44,7 @@ func TestRemindOneShotUnchanged(t *testing.T) {
 		switch {
 		case c.method == "GET" && c.path == "/workspaces/test/items/TASK-5":
 			return 200, `{"id":"i1","ref":"TASK-5","slug":"t-5","title":"T","collection_slug":"tasks","fields":"{}"}`
-		case c.method == "POST" && c.path == "/workspaces/test/items/t-5/reminders":
+		case c.method == "POST" && c.path == "/workspaces/test/items/i1/reminders":
 			return 201, reminder
 		case c.method == "PATCH" && c.path == "/workspaces/test/reminders/r1":
 			return 200, reminder

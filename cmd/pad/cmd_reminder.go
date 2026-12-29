@@ -131,9 +131,9 @@ Subcommands: forecast, show, done, skip, snooze, move, renegotiate, link, gate, 
 			if err != nil {
 				return err
 			}
-			r, err := client.CreateItemReminder(ws, item.Slug, remindAtFlag)
+			r, err := client.CreateItemReminder(ws, item.ID, remindAtFlag)
 			if err != nil {
-				return err
+				return nameItemInError(err, item)
 			}
 			if formatFlag == "json" {
 				return cli.PrintJSON(r)
@@ -195,7 +195,7 @@ paused (item closed) and will not fire until the item is reopened.`,
 			if err != nil {
 				return err
 			}
-			reminders, err := client.ListItemReminders(ws, item.Slug)
+			reminders, err := client.ListItemReminders(ws, item.ID)
 			if err != nil {
 				return err
 			}

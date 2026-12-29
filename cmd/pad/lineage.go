@@ -140,9 +140,9 @@ func createLineageLink(spec lineageLinkSpec, sourceRef, targetRef string) error 
 		TargetID: target.ID,
 		LinkType: spec.linkType,
 	}
-	link, err := client.CreateItemLink(ws, source.Slug, input)
+	link, err := client.CreateItemLink(ws, source.ID, input)
 	if err != nil {
-		return err
+		return nameItemInError(err, source)
 	}
 
 	if formatFlag == "json" {
@@ -166,7 +166,7 @@ func deleteLineageLink(spec lineageLinkSpec, sourceRef, targetRef string) error 
 		return fmt.Errorf("resolve target %q: %w", targetRef, err)
 	}
 
-	links, err := client.GetItemLinks(ws, source.Slug)
+	links, err := client.GetItemLinks(ws, source.ID)
 	if err != nil {
 		return err
 	}

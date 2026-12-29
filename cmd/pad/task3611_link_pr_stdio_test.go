@@ -34,7 +34,7 @@ func TestStdioLinkPRSendsSuppliedMetadata(t *testing.T) {
 				return
 			}
 			_, _ = io.WriteString(w, base+`}`)
-		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/items/t-1"):
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/items/i1"):
 			body, _ := io.ReadAll(r.Body)
 			var m map[string]any
 			_ = json.Unmarshal(body, &m)
