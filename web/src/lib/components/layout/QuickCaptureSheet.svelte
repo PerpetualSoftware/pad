@@ -2,7 +2,9 @@
 	QuickCaptureSheet — the mobile BottomNav's center "＋" action (PLAN-1694,
 	TASK-1698). A self-contained capture flow: pick a collection, type a title,
 	create. "Add" stays on the current screen and readies the sheet for the
-	next capture; "Add and open" goes to the new item (TASK-3590). Deliberately does NOT reuse the Sidebar's
+	next capture; "Add and open" goes to the new item (TASK-3590), unless the
+	next capture was typed meanwhile: then it stays, as "Add" does (BUG-5522).
+	Deliberately does NOT reuse the Sidebar's
 	quickAdd overlay (uiStore.requestQuickAdd) — that path only works while the Sidebar is
 	mounted and renders a desktop-ish overlay (PLAN-1694). The
 	create logic mirrors Sidebar.svelte's submitQuickAdd so behaviour (default
@@ -189,7 +191,7 @@
 				source: 'web'
 			});
 			const url = prefix ? `${prefix}/${coll.slug}/${itemUrlId(item)}?new=1` : '';
-			if (!openAfter || !url) {
+			if (!openAfter || !url || inputVersion !== sentVersion) {
 				if (url) announceCaptured(item, url);
 				else toastStore.show(`Added ${capturedLabel(item)}`, 'success');
 				// Clear only what was sent: text typed while the request was

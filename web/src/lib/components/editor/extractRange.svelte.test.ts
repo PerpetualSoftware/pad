@@ -1,8 +1,10 @@
 // Extract replaces the text it was opened on, and only that text (BUG-5368).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { Editor } from '@tiptap/core';
+import { Editor, type Extensions } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from 'tiptap-markdown';
+import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 import { page } from '$app/state';
 
 page.params = { username: 'u', workspace: 'ws' };
@@ -18,7 +20,7 @@ vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { canEditCollection: () => true },
 }));
 vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
-	localIndex: { scopeEpochFor: () => 0, upsert: vi.fn() },
+	localIndex: { scopeEpochFor: () => 0, upsert: vi.fn(), getAll: () => [] },
 }));
 
 const EditorBubbleMenu = (await import('./EditorBubbleMenu.svelte')).default;
@@ -52,16 +54,12 @@ async function finishCreate() {
 	flushSync();
 }
 
-beforeEach(() => {
-	document.body.innerHTML = '';
-	onItemCreated.mockReset();
-	create.mockReset();
-	create.mockReturnValue(new Promise((resolve) => (release = resolve)));
+function mountMenu(content: string, extensions: Extensions) {
 	const editorHost = document.body.appendChild(document.createElement('div'));
 	editor = new Editor({
 		element: editorHost,
-		content: '<p>Alpha Bravo</p>',
-		extensions: [StarterKit],
+		content,
+		extensions,
 	});
 	// jsdom has no layout; only the menu's position depends on this.
 	vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({
@@ -83,12 +81,24 @@ beforeEach(() => {
 		},
 	}) as Record<string, unknown>;
 	flushSync();
-});
+}
 
-afterEach(() => {
+function unmountMenu() {
 	if (app) unmount(app as never);
 	app = null;
 	editor.destroy();
+}
+
+beforeEach(() => {
+	document.body.innerHTML = '';
+	onItemCreated.mockReset();
+	create.mockReset();
+	create.mockReturnValue(new Promise((resolve) => (release = resolve)));
+	mountMenu('<p>Alpha Bravo</p>', [StarterKit]);
+});
+
+afterEach(() => {
+	unmountMenu();
 	vi.restoreAllMocks();
 });
 
@@ -130,5 +140,20 @@ it('keeps the selected text as the body when the title was changed to a longer o
 	expect(create.mock.calls[0][2]).toMatchObject({
 		title: 'Network recovery plan',
 		content: 'Alpha',
+	});
+});
+
+it('keeps a linked phrase as the body when the suggested title is accepted (BUG-5521)', () => {
+	unmountMenu();
+	mountMenu('[Alpha](https://example.com/a) Bravo', [
+		StarterKit.configure({ link: false }),
+		SafeLink.configure(SAFE_LINK_OPTIONS),
+		Markdown,
+	]);
+	startExtractingAlpha();
+
+	expect(create.mock.calls[0][2]).toMatchObject({
+		title: 'Alpha',
+		content: '[Alpha](https://example.com/a)',
 	});
 });
