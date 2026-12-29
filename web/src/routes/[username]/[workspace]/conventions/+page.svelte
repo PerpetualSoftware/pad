@@ -516,7 +516,7 @@
 			try {
 				const created = await api.items.get(ws, result.ref);
 				if (created.collection_slug) {
-					link = `/${user}/${ws}/${created.collection_slug}/${created.slug}`;
+					link = `/${user}/${ws}/${created.collection_slug}/${itemUrlId(created)}`;
 				}
 			} catch {
 				link = undefined;

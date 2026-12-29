@@ -11,7 +11,7 @@
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import { titleLimitError } from '#lib/items/titleLimit.ts';
 	import type { Item, Collection, PaneTarget } from '#lib/types/index.ts';
-	import { parseFields, parseSchema, formatItemRef } from '#lib/types/index.ts';
+	import { parseFields, parseSchema, formatItemRef, itemUrlId } from '#lib/types/index.ts';
 	import { collectionsNotStaleFor, categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
 	import { laneKey } from '#lib/collections/boardColumns.ts';
 	import { safeText } from '#lib/fields/fieldShape.ts';
@@ -1007,7 +1007,7 @@
 										<span class="expand-icon" class:expanded={isExpanded}>▸</span>
 									</button>
 								{/if}
-								<a href="/{username}/{wsSlug}/{child.collection_slug}/{child.slug}" class="child-row" class:has-toggle={canExpand} onclick={(e) => handleChildClick(e, child)}>
+								<a href="/{username}/{wsSlug}/{child.collection_slug}/{itemUrlId(child)}" class="child-row" class:has-toggle={canExpand} onclick={(e) => handleChildClick(e, child)}>
 									<span class="child-ref">{formatItemRef(child) ?? ''}</span>
 									<span class="child-title" class:done={isDone}>{child.title}</span>
 									{#if priority}
@@ -1050,7 +1050,7 @@
 						{@const refStatus = categoricalValueFor(scope.collections, child, 'status', parseFields(child).status, collectionsNotStaleFor(scope.collectionsWorkspace, wsSlug))}
 						<div class="child-item-wrapper">
 							<div class="child-row-container">
-								<a href="/{username}/{wsSlug}/{child.collection_slug}/{child.slug}" class="child-row" onclick={(e) => handleChildClick(e, child)}>
+								<a href="/{username}/{wsSlug}/{child.collection_slug}/{itemUrlId(child)}" class="child-row" onclick={(e) => handleChildClick(e, child)}>
 									<span class="child-ref">{formatItemRef(child) ?? ''}</span>
 									<span class="child-title">{child.title}</span>
 									{#if refStatus}

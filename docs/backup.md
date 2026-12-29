@@ -283,6 +283,9 @@ PAD_DB_DRIVER=postgres PAD_DATABASE_URL="postgres://pad:secret@localhost:5432/pa
   once the grace period (`PAD_ORPHAN_GC_GRACE`, 30 days by default) has passed
 - Deleted workspaces. Their attachment files have no record in PostgreSQL, so
   the cleanup job deletes those older than the grace period on its first run
+- Legacy v1 documents. Unattached files that are named only in these documents,
+  or only in comments on archived items, can be deleted by the first cleanup
+  after the migration, with no grace period
 - User accounts and sessions (re-create with `pad auth setup`)
 - Platform settings (reconfigure in admin panel)
 - Activity/audit log (starts fresh)

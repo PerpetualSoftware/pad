@@ -674,7 +674,7 @@
 						<div class="suggested-card">
 							<span class="sug-num">{i + 1}</span>
 							<div class="sug-content">
-								<a href="/{username}/{wsSlug}/{sug.collection}/{sug.item_slug}" class="sug-title">{sug.item_title}</a>
+								<a href="/{username}/{wsSlug}/{sug.collection}/{sug.item_ref ?? sug.item_slug}" class="sug-title">{sug.item_title}</a>
 								<span class="sug-reason">{sug.reason}</span>
 							</div>
 						</div>
@@ -833,7 +833,7 @@
 						<div class="attention-card">
 							<span class="attention-icon">{attentionIcon(alert.type)}</span>
 							<div class="attention-content">
-								<a href="/{username}/{wsSlug}/{alert.collection}/{alert.item_slug}" class="attention-title">{alert.item_title}</a>
+								<a href="/{username}/{wsSlug}/{alert.collection}/{alert.item_ref ?? alert.item_slug}" class="attention-title">{alert.item_title}</a>
 								<span class="attention-reason">{alert.reason}</span>
 							</div>
 						</div>
@@ -868,7 +868,7 @@
 						     enumeration is a grep and not a reading. -->
 						{@const cardStatus = categoricalValueFor(collections, item, 'status', item.status)}
 						{@const cardPriority = categoricalValueFor(collections, item, 'priority', item.priority)}
-						<a href="/{username}/{wsSlug}/{item.collection_slug}/{item.slug}" class="active-card" class:just-created={justCreatedSlugs.has(item.slug)}>
+						<a href="/{username}/{wsSlug}/{item.collection_slug}/{item.item_ref ?? item.slug}" class="active-card" class:just-created={justCreatedSlugs.has(item.slug)}>
 							{#if justCreatedSlugs.has(item.slug)}
 								<span class="just-created-badge">✨ your agent just created this</span>
 							{/if}
@@ -917,7 +917,7 @@
 						     enumeration is a grep and not a reading. -->
 						{@const cardStatus = categoricalValueFor(collections, item, 'status', item.status)}
 						{@const cardPriority = categoricalValueFor(collections, item, 'priority', item.priority)}
-						<a href="/{username}/{wsSlug}/{item.collection_slug}/{item.slug}" class="active-card">
+						<a href="/{username}/{wsSlug}/{item.collection_slug}/{item.item_ref ?? item.slug}" class="active-card">
 							<div class="active-card-top">
 								{#if item.item_ref}
 									<span class="active-ref">{item.item_ref}</span>
@@ -952,7 +952,7 @@
 				</div>
 				<div class="plan-list">
 					{#each visibleRows(dashboard.active_plans, caps.plans, plansExpanded) as plan (plan.slug)}
-						<a href="/{username}/{wsSlug}/plans/{plan.slug}" class="plan-row">
+						<a href="/{username}/{wsSlug}/plans/{plan.ref ?? plan.slug}" class="plan-row">
 							<span class="plan-title" title={plan.title}>{plan.title}</span>
 							<div class="progress-bar">
 								<div class="progress-fill" style="width: {plan.progress}%"></div>
@@ -1067,7 +1067,7 @@
 								<span class="activity-ref">{activity.item_ref}</span>
 							{/if}
 							{#if activity.item_title}
-								<a href="/{username}/{wsSlug}/{activity.collection_slug}/{activity.item_slug}" class="activity-item">{activity.item_title}</a>
+								<a href="/{username}/{wsSlug}/{activity.collection_slug}/{activity.item_ref ?? activity.item_slug}" class="activity-item">{activity.item_title}</a>
 							{/if}
 							{/if}
 							{#if changes}
