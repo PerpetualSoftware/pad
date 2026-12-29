@@ -353,6 +353,9 @@ The --schema and --fields flags accept the same input modes as
   --fields  Compact DSL for the simple case: key:type[:option1,option2,...]
   --schema  Full CollectionSchema JSON: inline, @path, or - for stdin
 
+An empty --fields or --schema leaves the schema as it is. To remove every
+field on purpose, pass --schema '{"fields":[]}'.
+
 Collections can be referenced by slug (e.g. 'tasks') only — there is no
 issue-ID equivalent for collections themselves.`,
 		Example: `  pad collection update tasks --name Issues --icon 🎯
@@ -424,10 +427,15 @@ issue-ID equivalent for collections themselves.`,
 				wantNewItems = v
 			}
 
-			// Schema is only resolved when the user passed --schema or --fields.
-			// Calling the helper with both empty returns "{}" which would wipe
-			// the existing schema — guard against that footgun.
-			if cmd.Flags().Changed("schema") || cmd.Flags().Changed("fields") {
+			// The schema is replaced only when --schema or --fields has a value.
+			// Changed is not enough: stdio MCP passes an optional empty argument
+			// through as `--fields ""`, and the helper resolves two empty inputs
+			// to a schema with no fields, which would erase the stored one
+			// (BUG-5518). An explicit --schema '{"fields":[]}' still clears it.
+			if strings.TrimSpace(fieldsDSL) == "" {
+				fieldsDSL = ""
+			}
+			if schemaInput != "" || fieldsDSL != "" {
 				schemaJSON, err := collectionSchemaJSONFromFlags(schemaInput, fieldsDSL, os.Stdin)
 				if err != nil {
 					return err

@@ -1114,6 +1114,9 @@ func mapCollectionUpdate(input map[string]any) (string, string, []byte, error) {
 		hasSchema = false
 	}
 	rawFields, _ := input["fields"].(string)
+	if strings.TrimSpace(rawFields) == "" {
+		rawFields = "" // whitespace parses to no fields, which would erase the schema
+	}
 	if hasSchema && rawFields != "" {
 		return "", "", nil, fmt.Errorf("fields and schema are mutually exclusive")
 	}
