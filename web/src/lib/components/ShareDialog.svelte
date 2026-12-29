@@ -305,10 +305,10 @@
 			// gone from the server. The toasts are global, so a reopen must
 			// not swallow them, least of all a failed revoke.
 			grants = grants.filter((g) => g.id !== grantId);
-			toastStore.show('Access revoked', 'success');
+			toastStore.show('Direct share removed', 'success');
 		} catch (e: any) {
 			if (!isSameIdentity()) return;
-			toastStore.show(e.message ?? 'Failed to revoke access', 'error');
+			toastStore.show(e.message ?? 'Failed to remove the direct share', 'error');
 		} finally {
 			// Only the busy flag belongs to the open that set it.
 			if (gen === openGen) revokingId = null;
@@ -385,18 +385,19 @@
 
 				<!-- Current grants -->
 				<div class="grants-section">
-					<span class="section-label">People with access</span>
+					<span class="section-label">Direct shares</span>
 
 					{#if loadingGrants}
 						<div class="grants-loading">Loading...</div>
 					{:else if loadError}
 						<div class="error-msg">{loadError}</div>
 					{:else if grants.length === 0}
-						<div class="grants-empty">No one has been granted access yet.</div>
+						<div class="grants-empty">No direct shares yet.</div>
 					{:else}
 						<div class="grants-list">
 							{#each grants as grant (grant.id)}
-								<div class="grant-row">
+								{@const confirming = confirmRevoke?.kind === 'grant' && confirmRevoke.id === grant.id}
+								<div class="grant-row" class:confirming>
 									<div class="grant-user">
 										<span class="grant-name">{grantDisplayName(grant)}</span>
 										{#if grantDisplayEmail(grant)}
@@ -405,25 +406,12 @@
 									</div>
 									<div class="grant-actions">
 										<span class="permission-badge">{formatPermission(grant.permission)}</span>
-										{#if confirmRevoke?.kind === 'grant' && confirmRevoke.id === grant.id}
-											<span class="revoke-confirm" role="group" aria-label="Confirm revoking access">
-												<span class="revoke-confirm-text">Revoke {grantDisplayName(grant)}&rsquo;s access?</span>
-												<button
-													class="revoke-confirm-yes"
-													type="button"
-													onclick={() => {
-														confirmRevoke = null;
-														void handleRevoke(grant.id);
-													}}>Revoke</button
-												>
-												<button class="revoke-confirm-no" type="button" onclick={() => (confirmRevoke = null)}>Cancel</button>
-											</span>
-										{:else}
+										{#if !confirming}
 											<button
 												class="revoke-btn"
 												type="button"
-												title="Revoke access"
-												aria-label="Revoke {grantDisplayName(grant)}’s access"
+												title="Remove direct share"
+												aria-label="Remove direct share with {grantDisplayName(grant)}"
 												onclick={() => (confirmRevoke = { kind: 'grant', id: grant.id })}
 												disabled={revokingId === grant.id}
 											>
@@ -431,6 +419,29 @@
 											</button>
 										{/if}
 									</div>
+									{#if confirming}
+										<!-- Permission falls back from item grant to collection grant to
+										     membership, so removing this share need not end the access. -->
+										<div class="revoke-confirm grant-confirm" role="group" aria-label="Confirm removing the direct share">
+											<span class="revoke-confirm-text">
+												Remove this direct share with {grantDisplayName(grant)}?
+												{type === 'item'
+													? 'Access through the collection or workspace may still apply, including editing.'
+													: 'Access through the workspace or a share on a single item may still apply, including editing.'}
+											</span>
+											<span class="grant-confirm-buttons">
+												<button
+													class="revoke-confirm-yes"
+													type="button"
+													onclick={() => {
+														confirmRevoke = null;
+														void handleRevoke(grant.id);
+													}}>Remove share</button
+												>
+												<button class="revoke-confirm-no" type="button" onclick={() => (confirmRevoke = null)}>Cancel</button>
+											</span>
+										</div>
+									{/if}
 								</div>
 							{/each}
 						</div>
@@ -768,6 +779,31 @@
 	}
 	.revoke-confirm-text {
 		color: var(--text-secondary);
+	}
+	/* A grant's confirm takes its own line under the name and badge. The name
+	   gets a zero basis so a long one truncates instead of wrapping the badge. */
+	.grant-row.confirming {
+		flex-wrap: wrap;
+	}
+	.grant-row.confirming .grant-user {
+		flex: 1 1 0;
+	}
+	.grant-confirm {
+		display: flex;
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+	.grant-confirm .revoke-confirm-text {
+		flex: 1 1 14rem;
+		min-width: 0;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+	.grant-confirm-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--space-2);
 	}
 	.revoke-confirm-yes,
 	.revoke-confirm-no {
