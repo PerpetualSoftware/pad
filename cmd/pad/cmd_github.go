@@ -251,9 +251,9 @@ For example, branch "fix/TASK-5-oauth-bug" would auto-link to TASK-5.`,
 			// row lock. Since BUG-2696 it goes through the typed, validated
 			// github_pr member: fields_patch refuses the key, because a
 			// `--field github_pr=...` write stored an unreadable string.
-			updated, err := client.UpdateItem(ws, item.Slug, gitHubPRUpdate(pr))
+			updated, err := client.UpdateItem(ws, item.ID, gitHubPRUpdate(pr))
 			if err != nil {
-				return fmt.Errorf("failed to update item: %w", err)
+				return fmt.Errorf("failed to update item: %w", nameItemInError(err, item))
 			}
 			if err := verifyPRLinked(updated, pr.Number); err != nil {
 				return err
@@ -407,9 +407,9 @@ func githubUnlinkCmd() *cobra.Command {
 			// BUG-2696 through the typed clear_github_pr member (fields_patch
 			// refuses the key); the server lowers it to a patch DELETE. The
 			// decode above stays: it is how "has no linked PR" is detected.
-			updated, err := client.UpdateItem(ws, item.Slug, models.ItemUpdate{ClearGitHubPR: true})
+			updated, err := client.UpdateItem(ws, item.ID, models.ItemUpdate{ClearGitHubPR: true})
 			if err != nil {
-				return err
+				return nameItemInError(err, item)
 			}
 			if err := verifyPRUnlinked(updated); err != nil {
 				return err

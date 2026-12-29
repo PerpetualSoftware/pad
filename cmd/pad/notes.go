@@ -188,12 +188,12 @@ func legacyAppendNote(client *cli.Client, ws, ref, summary, body string) (*model
 	if err != nil {
 		return nil, entry, structuredAppendRefusal(err, "note", models.ItemFieldImplementationNotes)
 	}
-	updated, err := client.UpdateItem(ws, item.Slug, models.ItemUpdate{
+	updated, err := client.UpdateItem(ws, item.ID, models.ItemUpdate{
 		Fields: &fields,
 		// LastModifiedBy left empty — server-stamped (BUG-2542).
 		Source: "cli",
 	})
-	return updated, entry, err
+	return updated, entry, nameItemInError(err, item)
 }
 
 // legacyAppendDecision is legacyAppendNote for `pad item decide`.
@@ -213,11 +213,11 @@ func legacyAppendDecision(client *cli.Client, ws, ref, decision, body string) (*
 	if err != nil {
 		return nil, entry, structuredAppendRefusal(err, "decision", models.ItemFieldDecisionLog)
 	}
-	updated, err := client.UpdateItem(ws, item.Slug, models.ItemUpdate{
+	updated, err := client.UpdateItem(ws, item.ID, models.ItemUpdate{
 		Fields: &fields,
 		Source: "cli",
 	})
-	return updated, entry, err
+	return updated, entry, nameItemInError(err, item)
 }
 
 // structuredAppendRefusal turns the Append* helpers' refusal — raised locally

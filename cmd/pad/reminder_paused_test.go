@@ -21,7 +21,7 @@ func TestItemReminders_PausedState(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(models.Item{
 				ID: "i1", Slug: "task-5", CollectionSlug: "tasks", CollectionPrefix: "TASK", ItemNumber: &n, Title: "T", Fields: `{"status":"done"}`,
 			})
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/items/task-5/reminders"):
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/items/i1/reminders"):
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"ref": "TASK-5",
 				"reminders": []models.Reminder{

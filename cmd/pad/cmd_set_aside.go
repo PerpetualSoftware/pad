@@ -40,9 +40,9 @@ clears the state. A content write or version restore sent with
 				return err
 			}
 			if discard {
-				n, err := client.DiscardCollabSetAside(ws, item.Slug)
+				n, err := client.DiscardCollabSetAside(ws, item.ID)
 				if err != nil {
-					return err
+					return nameItemInError(err, item)
 				}
 				if formatFlag == "json" {
 					return cli.PrintJSON(map[string]any{"ref": item.Ref, "discarded": n})
@@ -55,9 +55,9 @@ clears the state. A content write or version restore sent with
 				return nil
 			}
 
-			res, err := client.ListCollabSetAside(ws, item.Slug)
+			res, err := client.ListCollabSetAside(ws, item.ID)
 			if err != nil {
-				return err
+				return nameItemInError(err, item)
 			}
 			if formatFlag == "json" {
 				return cli.PrintJSON(res)

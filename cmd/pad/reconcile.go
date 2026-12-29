@@ -209,9 +209,9 @@ func reconcileItem(client *cli.Client, ws string, item *models.Item, apply bool)
 	result.Findings = buildReconcileFindings(item, livePR, prErr, branchExists, branchErr)
 
 	if apply && livePR != nil && needsPRMetadataRefresh(item, livePR) {
-		updatedItem, err := client.UpdateItem(ws, item.Slug, gitHubPRUpdate(livePR))
+		updatedItem, err := client.UpdateItem(ws, item.ID, gitHubPRUpdate(livePR))
 		if err != nil {
-			return nil, err
+			return nil, nameItemInError(err, item)
 		}
 		if err := verifyPRLinked(updatedItem, livePR.Number); err != nil {
 			return nil, err

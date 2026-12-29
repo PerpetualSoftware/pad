@@ -13,20 +13,21 @@ import (
 )
 
 // itemLinkSpec wires a CLI link-command's arg shape to the underlying
-// /api/v1/workspaces/{ws}/items/{slug}/links surface.
+// /api/v1/workspaces/{ws}/items/{id}/links surface.
 //
 // The link-command surface has an asymmetry the route table can't
-// express: the URL path goes through ONE item's slug while the body
-// carries the OTHER item's UUID. Block/implements/supersedes/split-from
-// use (source.Slug, target.ID); blocked-by inverts to (blocker.Slug,
-// source.ID). The mapper would need to know which input key drives
-// which side, and would still need a Handler reference to do the
-// ref→ID prefetch for the body's target_id (the body shape rejects
-// a raw ref).
+// express: the URL path goes through ONE item's ID while the body
+// carries the OTHER item's. Block/implements/supersedes/split-from
+// use (source.ID, target.ID); blocked-by inverts to (blocker.ID,
+// source.ID). The URL never carries a resolved item's slug: a slug can
+// spell another item's ref (a doc titled "Task 1" has slug task-1).
+// The mapper would need to know which input key drives which side, and
+// would still need a Handler reference to do the ref→ID prefetch for
+// the body's target_id (the body shape rejects a raw ref).
 //
 // Lives as method-bound dispatchers on HTTPHandlerDispatcher rather
 // than mappers in the route table for the same reason dispatchItemUpdate
-// does — needs Handler to do the ref→{slug,id} prefetches before
+// does — needs Handler to do the ref→ID prefetches before
 // building the request.
 type itemLinkSpec struct {
 	// cmdKey is the dotted command path, e.g. "item block" — used as
@@ -34,8 +35,8 @@ type itemLinkSpec struct {
 	// stable identifier.
 	cmdKey string
 
-	// urlRefKey is the input key whose resolved item.Slug goes into
-	// the URL path /items/{slug}/links. For `item block` that's
+	// urlRefKey is the input key whose resolved item.ID goes into
+	// the URL path /items/{id}/links. For `item block` that's
 	// `source_ref`; for `item blocked-by` it's `blocker_ref` (the
 	// blocker is the link's source per the data model).
 	urlRefKey string
@@ -131,7 +132,7 @@ type itemPrefetch struct {
 // resolveItemRef does a GET /api/v1/workspaces/{ws}/items/{ref} and
 // returns the resolved id+slug. Used by the link dispatchers to
 // translate user-friendly refs (TASK-5, item slugs, UUIDs) into the
-// {slug for URL, id for body} pair the /links surface expects.
+// item IDs the /links surface expects, in the URL and in the body.
 //
 // Goes through buildAuthedRequest so any OAuth-scope context attached
 // at dispatch time (d.Apply) applies to the prefetch the same way it
@@ -176,7 +177,7 @@ func (d *HTTPHandlerDispatcher) resolveItemRef(
 
 // dispatchCreateItemLink handles the create-side of the link surface
 // (block, blocked-by, implements, supersedes, split-from). Resolves
-// both refs, then POSTs to /items/{urlSlug}/links with body
+// both refs, then POSTs to /items/{urlItemID}/links with body
 // {target_id: <UUID>, link_type: <type>}.
 //
 // Mirrors the CLI's createLineageLink (cmd/pad/lineage.go) and
@@ -234,8 +235,15 @@ func (d *HTTPHandlerDispatcher) dispatchCreateItemLink(
 	}
 
 	urlPath := "/api/v1/workspaces/" + url.PathEscape(workspace) +
-		"/items/" + url.PathEscape(urlItem.Slug) + "/links"
-	return d.executeRequest(ctx, spec.cmdKey, user, http.MethodPost, urlPath, body)
+		"/items/" + url.PathEscape(urlItem.ID) + "/links"
+	res, err := d.executeRequest(ctx, spec.cmdKey, user, http.MethodPost, urlPath, body)
+	// A refusal that echoes the URL's identifier names the item as the caller did.
+	if env := envelopeFrom(res); res != nil && res.IsError && strings.Contains(env.Error.Message+env.Error.Hint, urlItem.ID) {
+		env.Error.Message = strings.ReplaceAll(env.Error.Message, urlItem.ID, urlRef)
+		env.Error.Hint = strings.ReplaceAll(env.Error.Hint, urlItem.ID, urlRef)
+		res = NewErrorResult(env.Error)
+	}
+	return res, err
 }
 
 // dispatchDeleteItemLink handles the un-* side of the link surface
@@ -288,7 +296,7 @@ func (d *HTTPHandlerDispatcher) dispatchDeleteItemLink(
 			fmt.Sprintf("Verify item %q exists in workspace %q.", bodyRef, workspace)), nil
 	}
 
-	links, err := d.listItemLinks(ctx, user, workspace, urlItem.Slug)
+	links, err := d.listItemLinks(ctx, user, workspace, urlItem.ID)
 	if err != nil {
 		if res := tooLargeResultIfExceeded(spec.cmdKey, err); res != nil {
 			return res, nil
@@ -420,7 +428,7 @@ func (d *HTTPHandlerDispatcher) dispatchItemRelated(
 		return validationFailedResult(cmdKey, err.Error(),
 			fmt.Sprintf("Verify item %q exists in workspace %q.", ref, workspace)), nil
 	}
-	links, err := d.listItemLinks(ctx, user, workspace, item.Slug)
+	links, err := d.listItemLinks(ctx, user, workspace, item.ID)
 	if err != nil {
 		if res := tooLargeResultIfExceeded(cmdKey, err); res != nil {
 			return res, nil
@@ -472,7 +480,7 @@ func (d *HTTPHandlerDispatcher) dispatchItemImplementedBy(
 		return validationFailedResult(cmdKey, err.Error(),
 			fmt.Sprintf("Verify item %q exists in workspace %q.", ref, workspace)), nil
 	}
-	links, err := d.listItemLinks(ctx, user, workspace, item.Slug)
+	links, err := d.listItemLinks(ctx, user, workspace, item.ID)
 	if err != nil {
 		if res := tooLargeResultIfExceeded(cmdKey, err); res != nil {
 			return res, nil
@@ -700,7 +708,7 @@ func relatedEntryFromLink(link models.ItemLink, useSource bool) relatedEntry {
 }
 
 // listItemLinks issues an in-handler GET against
-// /api/v1/workspaces/{ws}/items/{slug}/links and decodes the response
+// /api/v1/workspaces/{ws}/items/{ref}/links and decodes the response
 // into models.ItemLink so the un-* dispatchers can find the matching
 // link to delete.
 func (d *HTTPHandlerDispatcher) listItemLinks(

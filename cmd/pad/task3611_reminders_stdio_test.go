@@ -28,7 +28,7 @@ func TestStdioRemindersAndUnremind(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/items/TASK-1"):
 			_, _ = io.WriteString(w, `{"id":"i1","ref":"TASK-1","slug":"t-1","title":"T","collection_slug":"tasks","fields":"{}"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/items/t-1/reminders"):
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/items/i1/reminders"):
 			_, _ = io.WriteString(w, `{"ref":"TASK-1","reminders":[{"id":"r1","item_id":"i1","remind_at":"2099-01-01T09:00:00Z"}]}`)
 		case r.Method == http.MethodDelete && strings.HasSuffix(r.URL.Path, "/reminders/r1"):
 			if refuse {
@@ -67,7 +67,7 @@ func TestStdioRemindersAndUnremind(t *testing.T) {
 	}
 
 	res, reqs := run([]string{"item", "reminders"}, "TASK-1")
-	if res.IsError || !strings.Contains(strings.Join(reqs, ","), "GET /api/v1/workspaces/ws/items/t-1/reminders") {
+	if res.IsError || !strings.Contains(strings.Join(reqs, ","), "GET /api/v1/workspaces/ws/items/i1/reminders") {
 		t.Fatalf("reminders: isError=%v requests=%v", res.IsError, reqs)
 	}
 	res, reqs = run([]string{"item", "unremind"}, "r1")

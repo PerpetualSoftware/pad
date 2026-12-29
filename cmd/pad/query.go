@@ -256,7 +256,7 @@ This is a query-oriented view of the item's immediate context.`,
 			if err != nil {
 				return err
 			}
-			links, err := client.GetItemLinks(ws, item.Slug)
+			links, err := client.GetItemLinks(ws, item.ID)
 			if err != nil {
 				return err
 			}
@@ -315,7 +315,7 @@ implementation tasks.`,
 			if err != nil {
 				return err
 			}
-			links, err := client.GetItemLinks(ws, item.Slug)
+			links, err := client.GetItemLinks(ws, item.ID)
 			if err != nil {
 				return err
 			}
