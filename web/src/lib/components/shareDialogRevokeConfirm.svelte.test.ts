@@ -106,7 +106,7 @@ afterEach(() => {
 });
 
 describe('TASK-2193: revoking from the share dialog asks first', () => {
-  it('the grant × asks, naming who loses access; Cancel revokes nothing', async () => {
+  it('the grant × says the direct share goes and other access may still apply; Cancel removes nothing', async () => {
     apiMock.listItemGrants.mockResolvedValue([
       { id: 'g1', user_id: 'u9', user_email: 'revokeme@example.com', user_name: 'Rev Okee', permission: 'view' },
     ]);
@@ -116,7 +116,10 @@ describe('TASK-2193: revoking from the share dialog asks first', () => {
     flushSync();
     expect(apiMock.deleteItemGrant).not.toHaveBeenCalled();
     const confirm = target.querySelector('.revoke-confirm');
-    expect(confirm?.textContent).toMatch(/Revoke .+ access\?/);
+    expect(confirm?.textContent).toContain('Remove this direct share with Rev Okee?');
+    expect(confirm?.textContent).toContain(
+      'Access through the collection or workspace may still apply, including editing.',
+    );
     target.querySelector<HTMLButtonElement>('.revoke-confirm-no')!.click();
     flushSync();
     expect(target.querySelector('.revoke-confirm')).toBeNull();

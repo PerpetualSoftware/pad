@@ -209,7 +209,7 @@ describe('ShareDialog: an earlier open does not commit into a reopened dialog (B
 		expect(grantsSection().textContent).toContain('Loading...');
 		d2.resolve([]);
 		await settle();
-		expect(grantsSection().textContent).toContain('No one has been granted access yet.');
+		expect(grantsSection().textContent).toContain('No direct shares yet.');
 	});
 
 	it('handleShare success from open #1 on another target does not append or reset the open #2 form, and still toasts', async () => {
@@ -311,7 +311,7 @@ describe('ShareDialog: an earlier open does not commit into a reopened dialog (B
 		await settle();
 
 		expect(grantsSection().textContent).not.toContain('old@example.com');
-		expect(toastShow).toHaveBeenCalledWith('Access revoked', 'success');
+		expect(toastShow).toHaveBeenCalledWith('Direct share removed', 'success');
 	});
 
 	it('handleRevoke failure from open #1 is still reported in open #2', async () => {
