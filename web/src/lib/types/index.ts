@@ -1392,6 +1392,12 @@ export interface ItemWriteWarnings {
 	 * item. It will not fire unless the item is reopened.
 	 */
 	reminder_paused?: string;
+	/**
+	 * The update was stored, but its comment write returned an error, so the
+	 * comment may or may not exist (BUG-5523). Check the item's comments and,
+	 * if it is absent, add only the comment again.
+	 */
+	comment_unconfirmed?: boolean;
 }
 
 // ─── Items index (skinny projection) ─────────────────────────────────────────

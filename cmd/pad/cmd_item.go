@@ -1792,6 +1792,7 @@ with the seq of the copy you actually edited to protect against that gap.`,
 			}
 			warnUnroutedAsk(updated)
 			warnReminderPaused(updated)
+			warnCommentUnconfirmed(updated)
 
 			if formatFlag == "json" {
 				return cli.PrintJSON(cli.NativeItem(updated))
@@ -4899,6 +4900,17 @@ func warnReminderPaused(item *models.Item) {
 		return
 	}
 	fmt.Fprintf(os.Stderr, "warning: closing this item paused its reminder for %s; it will not fire unless the item is reopened\n", item.Warnings.ReminderPaused)
+}
+
+// warnCommentUnconfirmed prints one line to STDERR when the update was stored
+// but its comment write returned an error (warnings.comment_unconfirmed). The
+// comment may exist, so the advice is to check before adding it again.
+func warnCommentUnconfirmed(item *models.Item) {
+	if item == nil || item.Warnings == nil || !item.Warnings.CommentUnconfirmed {
+		return
+	}
+	ref := cli.ItemRef(*item)
+	fmt.Fprintf(os.Stderr, "warning: the item was updated, but its comment could not be confirmed: check `pad item comments %s`, and if it is not there add only the comment with `pad item comment %s \"...\"`\n", ref, ref)
 }
 
 // warnContentStale prints one line to STDERR when a READ served a body the server

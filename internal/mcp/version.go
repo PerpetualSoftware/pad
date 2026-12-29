@@ -2481,6 +2481,11 @@ const CmdhelpVersion = "0.1"
 // agent name, so an unnamed, unregistered stdio server could overwrite a newer
 // body with only a warning. Attribution is unchanged. No tool name, action
 // enum, parameter or annotation moved.
+//
+// Post-0.145, deliberately NO bump (BUG-5523): pad_item update may carry an
+// additive, omitempty warnings.comment_unconfirmed when the update was stored
+// but writing its comment returned an error, and the update action text gains
+// one line naming it. No tool name, action enum, parameter or annotation moved.
 const ToolSurfaceVersion = "0.145"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

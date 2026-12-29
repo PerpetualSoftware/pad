@@ -441,6 +441,7 @@ Actions:
     content: re-read, edit CURRENT content, send new seq. replace=true skips seq checks.
     Neither: refused with content_write_unguarded, nothing written.
     warnings.unrouted_ask: as create; @mention or assign a person.
+    warnings.comment_unconfirmed: check list-comments; if absent, re-send only the comment.
     content_outcome="applied_pending_flush": a browser holds the item; read lags,
     write succeeded. Re-read later, never re-send.
   delete — Archive. Required: ref.
