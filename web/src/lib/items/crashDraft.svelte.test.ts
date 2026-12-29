@@ -51,6 +51,19 @@ describe('crash drafts (TASK-3606)', () => {
 		expect(readRefusedRawDraft('u1', 'i1')).toBeNull();
 	});
 
+	it('BUG-5524: losing write permission clears nothing, then or once it returns', () => {
+		let writable = true;
+		const h = harness({ writable: () => writable });
+		h.tick();
+		writable = false;
+		h.s.atRisk = false;
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
+		writable = true;
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
+	});
+
 	it('switching items clears nothing: the earlier item may not have saved', () => {
 		const h = harness();
 		h.tick();

@@ -122,8 +122,10 @@ const (
 	// full-state catch-up for it.
 	//
 	// While the server cannot re-check the conn's access it drops the
-	// conn's sync frames and holds the answer (BUG-5364): the latest N is
-	// answered once a check succeeds, OK: false if frames were dropped.
+	// conn's sync frames and holds the answer (BUG-5364). It holds it too
+	// while the conn is read-only and has had frames dropped (BUG-5524).
+	// The latest N is answered once neither applies, OK: false if frames
+	// were dropped; a conn that stays read-only is never answered.
 	ControlMessageBarrier    = "barrier"
 	ControlMessageBarrierAck = "barrier_ack"
 )

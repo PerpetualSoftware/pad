@@ -258,14 +258,15 @@ describe('ItemDetail: epoch reads in reactive scopes', () => {
 		expect(SCRIPT.match(/\bfunction (?:captureIdentity|identityHeld)\b/g)).toHaveLength(2);
 	});
 
-	it('the page-load epoch is mentioned at exactly its six known sites', () => {
+	it('the page-load epoch is mentioned at exactly its seven known sites', () => {
 		// Declaration, the loadData re-stamp, runTeardownFlush's guard, the
-		// beforeunload handler, the raw saver's discard, and the crash-draft
+		// beforeunload handler, the raw saver's discard, the crash-draft
 		// snapshot (TASK-3606: whose typing is in the editor, so a draft is never
-		// filed under the next user's key). The collab cleanup and
+		// filed under the next user's key), and the keep when edit permission is
+		// lost (BUG-5524: the same fence, read untracked). The collab cleanup and
 		// the rich teardown flush compare against the CONTEXT's mint-time epoch
 		// instead (#1387), because a load re-stamps this one.
-		expect(SCRIPT.match(/identityEpochAtLoad/g)?.length).toBe(6);
+		expect(SCRIPT.match(/identityEpochAtLoad/g)?.length).toBe(7);
 	});
 
 	it('the collab context carries its mint-time identity, and both rich teardown flushes compare against it', () => {

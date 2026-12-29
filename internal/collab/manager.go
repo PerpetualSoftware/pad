@@ -1565,18 +1565,20 @@ func (m *RoomManager) SetConnWritable(itemID string, conn *websocket.Conn, canWr
 	rc.canWrite.Store(canWrite)
 	rc.writesSuspended = false
 	room.appendMu.Unlock()
-	// BUG-5364: a barrier held during a suspension is answered now, whichever
-	// way the check went.
+	// A barrier held during a suspension is answered now (BUG-5364), unless
+	// the conn is read-only and lost frames: then it stays held until the conn
+	// can write again (BUG-5524).
 	room.answerHeldBarrier(rc)
 }
 
 // SuspendConnWrites makes a writable connection read-only because its access
 // could not be re-checked (BUG-5364), not because its role changed. Its frames
-// are dropped exactly as after SetConnWritable(false), but a drop counts as a
-// failed append and a barrier waits for the next SetConnWritable, so the
-// client keeps protecting those edits and resends them. No-op for a
-// connection that could not write anyway: nothing of its is lost to the
-// failed check. Same fencing as SetConnWritable.
+// are dropped exactly as after SetConnWritable(false), and a drop counts as a
+// failed append there too, but here every barrier waits for the next
+// SetConnWritable, even when nothing was dropped. The client keeps protecting
+// those edits, and resends them once it can write. No-op for a connection that
+// could not write anyway: nothing of its is lost to the failed check. Same
+// fencing as SetConnWritable.
 func (m *RoomManager) SuspendConnWrites(itemID string, conn *websocket.Conn) {
 	room, rc := m.liveConn(itemID, conn)
 	if rc == nil {

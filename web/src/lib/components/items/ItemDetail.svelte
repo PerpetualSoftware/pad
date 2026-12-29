@@ -5520,6 +5520,9 @@
 	// this tab's keeper is held, so newer kept text cannot replace it.
 	let refusedDraftSlot: RefusedRawDraftSlot = 'pending';
 	$effect(() => {
+		// Losing edit permission keeps the unsaved text just before this runs
+		// (BUG-5524), so it is offered without a reload.
+		void canEdit;
 		const id = item && itemMatchesRef ? item.id : null;
 		const body = item?.content ?? '';
 		const userId = authStore.userId;
@@ -5560,8 +5563,11 @@
 	// connection is synced, and says why. Copy is always offered. A stale base
 	// patches only against the live document (TASK-3855), so it waits for the
 	// same editor; any other stale base goes straight to the conflict notice.
+	// Without edit permission the kept text is still shown, to copy (BUG-5524).
 	let restoreBlocked = $derived(
-		refusedDraft && (!refusedDraft.baseStale || restoreReadsLive(refusedDraft, item?.seq ?? 0)) && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
+		refusedDraft && !canEdit
+			? "You can't edit this item now, so this can't be restored. You can still copy it."
+			: refusedDraft && (!refusedDraft.baseStale || restoreReadsLive(refusedDraft, item?.seq ?? 0)) && !rawMode && draftAppliesAsPatch(refusedDraft, item?.seq ?? 0) && restoreWaitsForEditor(collabProvider, !!editorInstance)
 			? RESTORE_WAITS_FOR_EDITOR
 			: null,
 	);
@@ -5677,7 +5683,7 @@
 	// own changes instead (TASK-3607).
 	async function restoreRefusedDraft() {
 		const shown = refusedDraft;
-		if (!shown || !item || refusedDraftBusy) return;
+		if (!shown || !item || !canEdit || refusedDraftBusy) return;
 		// TASK-3856: the crash keeper rewrites a draft it kept as
 		// stale when this tab sends, and that write does not refresh the copy
 		// shown here. For a patch restore the stored one decides; a stale one
@@ -6905,8 +6911,8 @@
 	// it). Called where the text can no longer be saved under its author's
 	// session: an identity change this tab did not start, and a session-expiry
 	// redirect. Never on a confirmed sign-out, which is the user choosing to
-	// discard.
-	function keepAtRiskText(userId: string): void {
+	// discard. `richAtRisk` says whether the rich editor's text needs keeping.
+	function keepAtRiskText(userId: string, richAtRisk = (p: CollabProvider): boolean => p.editsAtRiskOnClose): void {
 		if (!userId || signOutDiscarding()) return;
 		if (rawContentSaver.dirty && item && rawContentSaver.pending !== null) {
 			const b = rawBase.current;
@@ -6914,7 +6920,7 @@
 			return;
 		}
 		const ctx = activeCollabContext;
-		if (!ctx || ctx.retired || !(collabProvider?.editsAtRiskOnClose ?? false)) return;
+		if (!ctx || ctx.retired || !collabProvider || !richAtRisk(collabProvider)) return;
 		const md = collabFlusher.snapshot(ctx);
 		const c = confirmedBase.current();
 		if (md !== null) keepOneShotDraft(userId, ctx.itemId, md, c ? { seq: c.seq, body: c.markdown } : null);
@@ -6963,6 +6969,21 @@
 		snapshot: () => (activeCollabContext ? collabFlusher.snapshot(activeCollabContext) : null),
 		seq: () => item?.seq ?? 0,
 	});
+	// BUG-5524: edit permission lost while typing. The provider is about to be
+	// torn down and the server drops what it still sends, so the text is kept
+	// first. An $effect.pre runs before the template swaps the editor and before
+	// the collab $effect's cleanup. editsMayBeMissing, not editsAtRiskOnClose:
+	// the latter leaves out text typed in the last seconds. Only for the item
+	// shown, and only while the text is this user's (crashDraftSnapshot's fence).
+	$effect.pre(() => {
+		if (canEdit) return;
+		untrack(() => {
+			const ctx = activeCollabContext;
+			if (!item || !ctx || ctx.retired || ctx.itemId !== item.id) return;
+			if (authStore.identityEpoch !== identityEpochAtLoad) return;
+			keepAtRiskText(authStore.userId, (p) => p.editsMayBeMissing);
+		});
+	});
 	// BUG-3850 (decision c9db9612): the base is refreshed before the first
 	// local keystroke after a collaborator's change, while the editor still
 	// holds the document without it.
@@ -6978,6 +6999,7 @@
 			userId: () => authStore.userId,
 			itemId: () => item?.id ?? null,
 			atRisk: () => (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item),
+			writable: () => canEdit,
 			snapshot: crashDraftSnapshot,
 			observe: confirmedBase.refresh,
 			discarding: signOutDiscarding,
@@ -8099,7 +8121,7 @@
 			     Editor, EditorBubbleMenu, provider, collabKey and SSE stay
 			     persistent across an A→B item switch (the no-{#key} perf premise). -->
 			<div class="content-panel" class:body-read-mode={bodyReadMode}>
-				{#if canEdit && refusedDraft}
+				{#if refusedDraft}
 					<RefusedRawDraftNotice
 						savedAt={refusedDraft.savedAt}
 						busy={refusedDraftBusy}
