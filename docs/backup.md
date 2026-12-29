@@ -274,9 +274,15 @@ PAD_DB_DRIVER=postgres PAD_DATABASE_URL="postgres://pad:secret@localhost:5432/pa
   resolving
 - Verifications, reminders and commitments (schedules, their history, time links
   and gates)
+- Attachment records, so references to files keep working. Only the records are
+  copied; the files stay in the data directory. Start the new server with the
+  same `PAD_DATA_DIR`, or copy its `attachments` folder to the new one
 
 **What does NOT get migrated:**
-- Archived items
+- Archived items. Their attachment files are deleted by the server's cleanup job
+  once the grace period (`PAD_ORPHAN_GC_GRACE`, 30 days by default) has passed
+- Deleted workspaces. Their attachment files have no record in PostgreSQL, so
+  the cleanup job deletes those older than the grace period on its first run
 - User accounts and sessions (re-create with `pad auth setup`)
 - Platform settings (reconfigure in admin panel)
 - Activity/audit log (starts fresh)
@@ -284,6 +290,8 @@ PAD_DB_DRIVER=postgres PAD_DATABASE_URL="postgres://pad:secret@localhost:5432/pa
   `items` table. Edits made in a browser tab that has not yet flushed them live
   only in the collaborative op-log, and that log does not travel — so the
   migration refuses to run while any item is in that state (see below).
+
+Before you start the server on PostgreSQL, copy the `attachments` folder together with the SQLite file. That copy is the only way back to files the cleanup job deletes.
 
 When the source contains workspace slug history, use a fresh PostgreSQL database. The migration copies workspace aliases. Hard purge releases all slug claims, allowing those slugs to be reused.
 
