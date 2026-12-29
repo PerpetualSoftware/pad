@@ -3,8 +3,8 @@ package store
 // MigratedTables names the tables `pad db migrate-to-pg` actually copies.
 //
 // The migration is application-level: it walks workspaces and runs
-// ExportWorkspace / ImportWorkspace on each and separately copies slug claims.
-// Only exported workspace content and claims are carried; users, platform settings and auth data
+// ExportWorkspace / ImportWorkspace on each and separately copies attachment
+// records and slug claims. Only those are carried; users, platform settings and auth data
 // are NOT migrated — so a NUL in users.name, platform_settings.value,
 // sessions.user_agent or any oauth table cannot break it.
 //
@@ -68,5 +68,8 @@ func MigratedTables() map[string]bool {
 		// (BUG-5413).
 		"status_transitions": true,
 		"item_ref_aliases":   true,
+		// Not an export section: the migration copies attachment rows itself
+		// (CopyWorkspaceAttachments, BUG-5516), caller-supplied filenames included.
+		"attachments": true,
 	}
 }

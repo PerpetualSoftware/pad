@@ -459,9 +459,13 @@ This reads each workspace from the SQLite database and imports it into
 the PostgreSQL database. Users, platform settings, and auth data are
 NOT migrated — only workspace content (collections, items, comments,
 links, versions, status history, former references, reminders, verifications,
-schedules, occurrence actuals, overrides, schedule changes, time links and
-commitment gates). A schedule or change the import refuses is
+schedules, occurrence actuals, overrides, schedule changes, time links,
+commitment gates and attachment records). A schedule or change the import refuses is
 reported, not migrated.
+
+Attachment files are not moved: the new server must use the same data
+directory, or a copy of its attachments folder. Files of archived items and of
+deleted workspaces are not kept; the new server's cleanup deletes them.
 
 Steps:
   1. Set up a fresh PostgreSQL database
@@ -740,6 +744,7 @@ Steps:
 			}
 
 			migrated := 0
+			archivedFiles := 0
 			var droppedAll []migrateDropped
 			destinationIDs := make(map[string]string)
 			for _, ws := range workspaces {
@@ -799,7 +804,7 @@ Steps:
 				// What this unit does guarantee is the half it can: the
 				// SOURCE is unmarked, so the operator still has a working
 				// database to re-run from.
-				moved, drops, err := migrateImportWorkspaceReporting(dstStore, data, os.Stderr)
+				moved, drops, files, err := migrateWorkspaceWithAttachments(dstStore, srcStore, snapshot, ws.ID, data, os.Stderr)
 				if err != nil {
 					return fmt.Errorf("import %s: %w (nothing has been marked; the SQLite database is unchanged, "+
 						"but PostgreSQL is now PARTIALLY populated — drop and recreate it before re-running)", ws.Slug, err)
@@ -814,7 +819,8 @@ Steps:
 				if len(drops) > 0 {
 					droppedAll = append(droppedAll, migrateDropped{Workspace: ws.Name, Drops: drops})
 				}
-				fmt.Fprintf(os.Stderr, "  OK: %s\n", stats)
+				archivedFiles += files.ArchivedItemOriginals
+				fmt.Fprintf(os.Stderr, "  OK: %s, %d attachments\n", stats, files.Originals)
 				migrated++
 			}
 
@@ -897,9 +903,11 @@ Steps:
 
 			fmt.Fprintln(os.Stderr, "\nNext steps:")
 			fmt.Fprintln(os.Stderr, "  1. Set PAD_DB_DRIVER=postgres and PAD_DATABASE_URL in your environment")
-			fmt.Fprintln(os.Stderr, "  2. Start the server: pad server start")
-			fmt.Fprintln(os.Stderr, "  3. Run 'pad auth setup' to create an admin account on the new database")
-			fmt.Fprintln(os.Stderr, "  4. Verify your data in the web UI")
+			fmt.Fprintln(os.Stderr, "  2. Attachment files are not moved: the new server must use the same data directory, or a copy of its attachments folder")
+			fmt.Fprintln(os.Stderr, "  3. Start the server: pad server start")
+			fmt.Fprintln(os.Stderr, "  4. Run 'pad auth setup' to create an admin account on the new database")
+			fmt.Fprintln(os.Stderr, "  5. Verify your data in the web UI")
+			printMigrateArchivedFiles(os.Stderr, archivedFiles)
 			printMigrateDropSummary(os.Stderr, droppedAll, fromPath)
 
 			return nil
@@ -1193,22 +1201,57 @@ type migrateDropped struct {
 // each schedule the import refused, as it happens, and returns them (TASK-4104).
 // Print-only: the SQLite source is untouched, so nothing is lost.
 func migrateImportWorkspaceReporting(dst *store.Store, data *models.WorkspaceExport, w io.Writer) (*models.Workspace, []models.ImportScheduleDrop, error) {
-	ws, rep, err := dst.ImportWorkspaceWithReport(data, "", "", "", store.WithPreservedSlug())
+	ws, rep, err := migrateImportWorkspaceReport(dst, data, w)
 	if err != nil {
 		return nil, nil, err
+	}
+	return ws, rep.DroppedSchedules, nil
+}
+
+// migrateWorkspaceWithAttachments is the command's step for one workspace: the
+// import, then the attachment rows the export does not carry (BUG-5516), read
+// on the same snapshot q the export was.
+func migrateWorkspaceWithAttachments(dst, src *store.Store, q store.Queryer, sourceWorkspaceID string, data *models.WorkspaceExport, w io.Writer) (*models.Workspace, []models.ImportScheduleDrop, store.MigratedAttachments, error) {
+	ws, rep, err := migrateImportWorkspaceReport(dst, data, w)
+	if err != nil {
+		return nil, nil, store.MigratedAttachments{}, err
+	}
+	files, err := dst.CopyWorkspaceAttachments(src, q, sourceWorkspaceID, ws.ID, rep.ItemIDs)
+	if err != nil {
+		return nil, nil, store.MigratedAttachments{}, fmt.Errorf("copy attachment records: %w", err)
+	}
+	return ws, rep.DroppedSchedules, files, nil
+}
+
+// printMigrateArchivedFiles says what happens to the files of archived items,
+// which the migration leaves behind.
+func printMigrateArchivedFiles(w io.Writer, n int) {
+	if n == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n%d attachment file(s) belong to archived items, which were not migrated. The server deletes those files\n", n)
+	fmt.Fprintln(w, "after the cleanup grace period (PAD_ORPHAN_GC_GRACE, 30 days by default). Copy them first if you need them.")
+}
+
+// migrateImportWorkspaceReport imports data, verifies its schedule gates and
+// prints the schedules the import refused.
+func migrateImportWorkspaceReport(dst *store.Store, data *models.WorkspaceExport, w io.Writer) (*models.Workspace, store.ImportReport, error) {
+	ws, rep, err := dst.ImportWorkspaceWithReport(data, "", "", "", store.WithPreservedSlug())
+	if err != nil {
+		return nil, store.ImportReport{}, err
 	}
 	if len(data.ScheduleGates) > 0 {
 		restored, err := dst.ExportWorkspace(ws.Slug)
 		if err != nil {
-			return nil, nil, fmt.Errorf("verify migrated schedule gates: %w", err)
+			return nil, store.ImportReport{}, fmt.Errorf("verify migrated schedule gates: %w", err)
 		}
 		if err := verifyMigratedGates(data, restored, rep.ItemIDs); err != nil {
-			return nil, nil, err
+			return nil, store.ImportReport{}, err
 		}
 		fmt.Fprintf(w, "  %d schedule gates verified\n", len(restored.ScheduleGates))
 	}
 	printImportScheduleDrops(w, rep.DroppedSchedules)
-	return ws, rep.DroppedSchedules, nil
+	return ws, rep, nil
 }
 
 // verifyMigratedGates compares the captured gate data after remapping source
