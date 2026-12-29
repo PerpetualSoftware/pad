@@ -8122,14 +8122,16 @@
 			     persistent across an A→B item switch (the no-{#key} perf premise). -->
 			<div class="content-panel" class:body-read-mode={bodyReadMode}>
 				{#if refusedDraft}
+					<!-- Without edit permission nothing can be restored, so nothing
+					     is said about what restoring would do (BUG-5524). -->
 					<RefusedRawDraftNotice
 						savedAt={refusedDraft.savedAt}
 						busy={refusedDraftBusy}
 						restoreBlocked={restoreBlocked}
-						newer={refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
+						newer={canEdit && refusedDraft.baseSeq !== undefined && (item?.seq ?? 0) > refusedDraft.baseSeq}
 						appliesChanges={draftAppliesAsPatch(refusedDraft, item?.seq ?? 0)}
 						baseStale={refusedDraft.baseStale === true && (rawMode || !restoreReadsLive(refusedDraft, item?.seq ?? 0))}
-						mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
+						mayReplaceElsewhere={canEdit && restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}
 						partlyLanded={!rawMode && restoreReadsLive(refusedDraft, item?.seq ?? 0)}
 						conflict={refusedDraftConflict && refusedDraftConflict.itemId === item?.id && refusedDraftConflict.savedAt === refusedDraft.savedAt && refusedDraftConflict.base === refusedDraft.baseBody
 							? { base: refusedDraftConflict.base, draft: refusedDraft.markdown }

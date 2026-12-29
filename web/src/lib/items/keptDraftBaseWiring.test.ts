@@ -63,6 +63,6 @@ describe('BUG-4994: kept draft base and notice wiring in ItemDetail', () => {
 
 	it('RefusedRawDraftNotice binds restoreMayReplaceElsewhere imported from draftPatch', () => {
 		expect(src).toMatch(/import \{[^}]*\brestoreMayReplaceElsewhere\b[^}]*\} from '#lib\/items\/draftPatch\.ts';/);
-		expect(src).toContain('mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}');
+		expect(src).toContain('mayReplaceElsewhere={canEdit && restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}');
 	});
 });

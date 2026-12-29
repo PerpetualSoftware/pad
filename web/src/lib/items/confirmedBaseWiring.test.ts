@@ -62,7 +62,7 @@ describe('BUG-3850: confirmed base wiring in ItemDetail', () => {
 
 	it('BUG-3854 / BUG-4994: mayReplaceElsewhere binding delegates to restoreMayReplaceElsewhere', () => {
 		expect(src).toMatch(
-			/mayReplaceElsewhere=\{restoreMayReplaceElsewhere\(refusedDraft, item\?\.seq \?\? 0\)\}/,
+			/mayReplaceElsewhere=\{canEdit && restoreMayReplaceElsewhere\(refusedDraft, item\?\.seq \?\? 0\)\}/,
 		);
 	});
 
