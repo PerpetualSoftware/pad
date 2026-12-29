@@ -42,7 +42,7 @@ var itemEntriesSeedFields = []struct {
 
 func TestItemEntriesMigration_Backfill(t *testing.T) {
 	t.Parallel()
-	db, _ := preMigrationDB(t, "184")
+	db, _ := preMigrationItemDB(t, "184")
 	s := &Store{db: db, dialect: &sqliteDialect{}}
 	ws := createTestWorkspace(t, s, "Entries migration")
 	col := createTestCollection(t, s, ws.ID, "Tasks")

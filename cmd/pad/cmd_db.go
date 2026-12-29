@@ -458,8 +458,9 @@ Uses application-level export/import to transfer all workspace data.
 This reads each workspace from the SQLite database and imports it into
 the PostgreSQL database. Users, platform settings, and auth data are
 NOT migrated — only workspace content (collections, items, comments,
-links, versions, reminders, verifications, schedules, occurrence actuals,
-overrides, schedule changes, time links and commitment gates). A schedule or change the import refuses is
+links, versions, status history, former references, reminders, verifications,
+schedules, occurrence actuals, overrides, schedule changes, time links and
+commitment gates). A schedule or change the import refuses is
 reported, not migrated.
 
 Steps:

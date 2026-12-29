@@ -268,8 +268,15 @@ PAD_DB_DRIVER=postgres PAD_DATABASE_URL="postgres://pad:secret@localhost:5432/pa
 - Workspaces, collections, items, comments
 - Item links (dependencies)
 - Item versions (history)
+- Status history, so completion reports keep their real dates
+- Item numbers: a number an archived item held is not given out again
+- Former references (after a collection move or prefix change), which keep
+  resolving
+- Verifications, reminders and commitments (schedules, their history, time links
+  and gates)
 
 **What does NOT get migrated:**
+- Archived items
 - User accounts and sessions (re-create with `pad auth setup`)
 - Platform settings (reconfigure in admin panel)
 - Activity/audit log (starts fresh)
@@ -424,9 +431,18 @@ member. To move a self-hosted workspace to Pad Cloud this way, the web guide at
 Item reference numbers are preserved when the imported items have positive,
 workspace-unique numbers, including gaps left by deleted items. This keeps
 references such as `[[TASK-2]]` pointing to the same task after restoration or
-SQLite→PostgreSQL migration. Legacy archives with duplicate, missing, or invalid
-numbers retain the sequential-renumbering fallback; references in those archives
-may need manual repair.
+SQLite→PostgreSQL migration. Archived items are not in a bundle, but it records
+the last number the workspace gave out, so new items continue after it and never
+take an archived item's number. Former references, such as `TASK-2` for an item
+that moved to another collection or whose collection changed its prefix, keep
+resolving too. Legacy archives with duplicate, missing, or invalid numbers retain
+the sequential-renumbering fallback, which carries neither the last number nor
+former references; references in those archives may need manual repair.
+
+A bundle also carries the status history of its items, so completions stay on
+their real days in reports. Bundles written before these were added import as
+they always did: numbering continues after the highest number in the bundle, and
+status history and former references are absent.
 
 ### Bodies that were stale when the bundle was written
 

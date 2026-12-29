@@ -64,5 +64,9 @@ func MigratedTables() map[string]bool {
 		"schedule_link_overrides": true,
 		// Commitment gates joined the bundle in version 4.
 		"schedule_gates": true,
+		// Status history (BUG-5412) and former refs, which ride inside each item
+		// (BUG-5413).
+		"status_transitions": true,
+		"item_ref_aliases":   true,
 	}
 }

@@ -105,6 +105,15 @@ const maxItemNumberRetries = 10
 // writes can't both read the same MAX(seq) and produce duplicates.
 const nextWorkspaceSeqSubquery = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM items WHERE workspace_id = ?)"
 
+// nextItemNumberSubquery computes the next item_number of a workspace: one past
+// the higher of its largest number, archived items included, and its
+// item_number_floor, the last number an imported workspace had given out.
+//
+// Callers must append exactly two `workspaceID` args for this fragment, and
+// hold the workspace advisory lock on PostgreSQL. UNION ALL rather than a
+// two-value MAX, which SQLite and PostgreSQL spell differently.
+const nextItemNumberSubquery = "(SELECT MAX(n) + 1 FROM (SELECT COALESCE(MAX(item_number), 0) AS n FROM items WHERE workspace_id = ? UNION ALL SELECT item_number_floor FROM workspaces WHERE id = ?) AS used)"
+
 // unparentedItemPredicate is the canonical structural definition used by
 // list filtering and local-first metadata. Archived/hidden targets still
 // count because the relationship itself is what parents the source item;
@@ -438,11 +447,11 @@ func (s *Store) insertItemTx(tx *sql.Tx, id, workspaceID, collectionID, slug, ts
 		                   content_flushed_at, content_flushed_op_log_id, seq,
 		                   created_by_user_id, last_modified_by_user_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-		        (SELECT COALESCE(MAX(item_number), 0) + 1 FROM items WHERE workspace_id = ?),
+		        `+nextItemNumberSubquery+`,
 		        ?, ?, ?, ?, `+nextWorkspaceSeqSubquery+`, ?, ?)
 	`), id, workspaceID, collectionID, input.Title, slug, input.Content, fields, tags,
 		s.dialect.BoolToInt(input.Pinned), sortOrder, input.ParentID, nullIfEmptyID(input.AssignedUserID), nullIfEmptyID(input.AgentRoleID), roleSortOrder,
-		createdBy, createdBy, source, workspaceID, ts, ts, contentFlushedAt, contentFlushedOpLogID, workspaceID,
+		createdBy, createdBy, source, workspaceID, workspaceID, ts, ts, contentFlushedAt, contentFlushedOpLogID, workspaceID,
 		// BUG-3372: the canonical user columns record WHICH account wrote the
 		// row; created_by/last_modified_by only say user or agent. Empty for
 		// system writers (templates, imports), which name no account.

@@ -28,7 +28,7 @@ func commitmentSQL(t *testing.T, pg bool) string {
 
 func commitmentPreStore(t *testing.T) *Store {
 	t.Helper()
-	db, _ := preMigrationDB(t, "167")
+	db, _ := preMigrationItemDB(t, "167")
 	return &Store{db: db, dialect: &sqliteDialect{}}
 }
 

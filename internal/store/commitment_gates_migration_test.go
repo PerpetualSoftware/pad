@@ -173,7 +173,7 @@ func checkGateMigration(t *testing.T, s *Store, f gateMigrationFix) {
 
 func TestGateMigrationSQLite(t *testing.T) {
 	t.Parallel()
-	db, _ := preMigrationDB(t, "174")
+	db, _ := preMigrationItemDB(t, "174")
 	s := &Store{db: db, dialect: &sqliteDialect{}}
 	f := seedOldGates(t, s)
 	if err := applySQLiteMigration(db, gateMigration, gateMigrationSQL(t, false)); err != nil {

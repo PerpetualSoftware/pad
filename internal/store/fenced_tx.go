@@ -177,7 +177,7 @@ func (f *FencedTx) NextItemNumber() (int64, error) {
 		return 0, err
 	}
 	var n int64
-	if err := f.tx.QueryRow(f.s.q(`SELECT COALESCE(MAX(item_number), 0) + 1 FROM items WHERE workspace_id = ?`), f.workspaceID).Scan(&n); err != nil {
+	if err := f.tx.QueryRow(f.s.q(`SELECT `+nextItemNumberSubquery), f.workspaceID, f.workspaceID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("fenced next item_number: %w", err)
 	}
 	return n, nil

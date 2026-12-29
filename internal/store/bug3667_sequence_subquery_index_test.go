@@ -22,14 +22,14 @@ func TestBUG3667_SequenceSubqueriesAreIndexed(t *testing.T) {
 			strings.Trim(nextTransitionSeqSubquery, "()")},
 		{"nextWorkspaceSeqSubquery (every item write)", "items",
 			strings.Trim(nextWorkspaceSeqSubquery, "()")},
-		{"item number on create", "items",
-			`SELECT COALESCE(MAX(item_number), 0) + 1 FROM items WHERE workspace_id = ?`},
+		{"nextItemNumberSubquery (item number on create)", "items",
+			"SELECT " + nextItemNumberSubquery},
 		{"version_seq on a version insert", "item_versions",
 			`SELECT COALESCE(MAX(version_seq), 0) + 1 FROM item_versions WHERE item_id = ?`},
 	}
 	for _, c := range census {
 		args := []any{}
-		if strings.Contains(c.query, "?") {
+		for range strings.Count(c.query, "?") {
 			args = append(args, "x")
 		}
 		plan := explainPlan(t, s, c.query, args...)

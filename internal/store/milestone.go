@@ -526,7 +526,8 @@ func (s *Store) deriveMilestone(q Queryer, rows *msRows, completedAt string) (mo
 // to a non-terminal done-field value after their evidence was recorded. A child
 // reopened and closed again reads the same as before; this is what still shows
 // the reopen. status_transitions is written by item create, update, move and
-// the fenced writers; the bundle importer and any direct SQL do not write it.
+// the fenced writers. The bundle importer writes a child's history before it
+// marks the imported evidence, so carried history never reads as a reopen.
 func (s *Store) reopenedAfterEvidence(q Queryer, ev []msEvidence) (map[string]bool, error) {
 	out := map[string]bool{}
 	byID := map[string]msEvidence{}

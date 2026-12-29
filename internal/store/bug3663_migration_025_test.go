@@ -52,6 +52,29 @@ func preMigrationDB(t *testing.T, stop string) (*sql.DB, []string) {
 	return db, rest
 }
 
+// preMigrationItemDB is preMigrationDB for a test that creates items through
+// the current code, which reads workspaces.item_number_floor (BUG-5411). That
+// column's migration is applied early and left out of the returned rest.
+func preMigrationItemDB(t *testing.T, stop string) (*sql.DB, []string) {
+	t.Helper()
+	const floor = "218_workspace_item_number_floor.sql"
+	db, names := preMigrationDB(t, stop)
+	data, err := migrationsFS.ReadFile("migrations/" + floor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applySQLiteMigration(db, floor, string(data)); err != nil {
+		t.Fatal(err)
+	}
+	var rest []string
+	for _, name := range names {
+		if name != floor {
+			rest = append(rest, name)
+		}
+	}
+	return db, rest
+}
+
 func TestBUG3663_Migration025UpgradesADatabaseWithVersions(t *testing.T) {
 	db, rest := preMigrationDB(t, "025")
 	ts := "2026-01-01T00:00:00Z"
