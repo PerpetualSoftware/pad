@@ -21,6 +21,8 @@
 //
 // WHAT EACH ARM DOES, and why it is not uniform:
 //
+//   * The value starts from the field's declared default when that is one of its
+//     options (for a `multi_select`, a nonempty list of them), else `options[0]`.
 //   * The conversion is `laneWriteValue`'s, not a second copy of it. For a
 //     `multi_select` it yields `['open']` rather than `'open'`, which the server
 //     ACCEPTS and stores correctly typed (measured against the create handler,
@@ -34,10 +36,10 @@
 //     `laneWriteValue` answers "can this LANE KEY become a value", and a lane
 //     key for a relation is ALREADY the target's item id — its own comment says
 //     so — which is why it passes `relation` straight through. This caller does
-//     not hold a lane key. It holds `options[0]`, a leftover `select` option,
-//     which is never an item id. So the same string is a good value there and a
-//     bad one here, and changing `laneWriteValue` to refuse it would break the
-//     lane path it was written for.
+//     not hold a lane key. It holds the declared default or `options[0]`, a
+//     leftover `select` option, which is never an item id. So the same string
+//     is a good value there and a bad one here, and changing `laneWriteValue`
+//     to refuse it would break the lane path it was written for.
 //
 //     Both arms measured against the create handler rather than reasoned about:
 //     `relation` answers 400 `"open" does not name an item in collection
@@ -58,12 +60,24 @@
 // status (CLI, MCP, plain API) — this module routes onto it rather than opening
 // it. It is still strictly better than the refusal it replaces, because the
 // alternative is no item at all.
-import type { Collection } from '#lib/types/index.ts';
+import type { Collection, FieldDef } from '#lib/types/index.ts';
 import { parseSchema } from '#lib/types/index.ts';
 import { laneWriteValue } from './laneWriteValue';
 
 /** Field types whose values are item references, never a declared option. */
 const REFERENCE_TYPES = new Set(['relation', 'multi_relation']);
+
+/**
+ * The field's declared default when its options allow it: one option, or for a
+ * `multi_select` a nonempty list of options (copied, so callers may mutate it).
+ */
+function declaredDefault(field: FieldDef | undefined): string | string[] | undefined {
+	const options = field?.options ?? [];
+	const value: unknown = field?.default;
+	if (typeof value === 'string') return options.includes(value) ? value : undefined;
+	if (field?.type !== 'multi_select' || !Array.isArray(value) || value.length === 0) return undefined;
+	return value.every((v) => options.includes(v)) ? [...value] : undefined;
+}
 
 /**
  * The `fields` object a new item should be created with.
@@ -84,7 +98,12 @@ export function createDefaultFields(collection: Collection | null | undefined): 
 	// reference-shaped field can be defaulted from one.
 	if (REFERENCE_TYPES.has(statusField?.type ?? '')) return defaults;
 
-	const write = laneWriteValue(statusField, first);
+	const start = declaredDefault(statusField) ?? first;
+	if (typeof start !== 'string') {
+		defaults.status = start;
+		return defaults;
+	}
+	const write = laneWriteValue(statusField, start);
 	if (write.ok) defaults.status = write.value;
 	return defaults;
 }

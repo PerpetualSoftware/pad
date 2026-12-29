@@ -437,6 +437,7 @@
 		const reorderUpdates = groupData[laneKey(groupName)]
 			.filter((i: any) => !i[SHADOW_ITEM_MARKER_PROPERTY_NAME])
 			.map((item, index) => ({ slug: item.id, sort_order: index }));
+		const persistOrder = isReorderable(sortMode, sortReversed);
 
 		isDragging = false;
 
@@ -487,11 +488,11 @@
 			}
 		}
 
-		// Reversed (BUG-3994): the rendered indexes are the stored order upside
-		// down, so writing them would flip it for everyone. Skip only the write:
+		// Reversed (BUG-3994) or sorted: the rendered indexes are not the stored
+		// order, so writing them would change it for everyone. Skip only the write:
 		// the drag state above must still clear, or the list stops following
 		// its props.
-		if (onReorder && reorderUpdates.length > 0 && !sortReversed) {
+		if (onReorder && reorderUpdates.length > 0 && persistOrder) {
 			onReorder(reorderUpdates, itemId);
 		}
 	}

@@ -100,6 +100,26 @@ describe('lane reversal (BUG-3994)', () => {
 		expect(onReorder.mock.calls[0][0]).toEqual([{ slug: items[3].id, sort_order: 0 }]);
 	});
 
+	it('a card moved into a title-sorted lane changes lane and leaves the manual order alone', async () => {
+		const onReorder = vi.fn();
+		const onLaneChange = vi.fn();
+		const r = render(BoardView, { props: { items, collection, onReorder, onLaneChange } });
+		const zone = r.container.querySelector('.column-cards')!;
+		const storedOrder = domOrder(zone);
+		await fireEvent.click(r.getByRole('button', { name: 'Constructor lane actions' }));
+		await fireEvent.click(r.getByRole('menuitem', { name: /Sort lane by/ }));
+		await fireEvent.click(r.getByRole('menuitemradio', { name: /A → Z/ }));
+		await tick();
+		expect(domOrder(zone)).toEqual([...storedOrder].reverse());
+		await fireEvent.click(r.getAllByRole('button', { name: 'Actions for open-newer' })[0]);
+		await fireEvent.click(r.getByRole('menuitem', { name: /Move left/ }));
+		// The move settles after the awaited lane change.
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(onLaneChange).toHaveBeenCalledTimes(1);
+		expect(onLaneChange.mock.calls[0][1]).toBe('constructor');
+		expect(onReorder).not.toHaveBeenCalled();
+	});
+
 	it('reversing a lane keeps it following the page sort mode', async () => {
 		const props = { items, collection, sortMode: 'created' as const, onLaneChange: vi.fn() };
 		const r = render(BoardView, { props });

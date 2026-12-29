@@ -32,6 +32,14 @@ describe('createDefaultFields', () => {
 			.toEqual({ status: 'open' });
 	});
 
+	it('starts from the declared default when it is one of the options', () => {
+		expect(
+			createDefaultFields(
+				coll({ key: 'status', type: 'select', options: ['superseded', 'draft'], default: 'draft' }),
+			),
+		).toEqual({ status: 'draft' });
+	});
+
 	it('CONVERTS for a multi_select instead of omitting', () => {
 		// The arm the server accepts and stores correctly typed. Omitting here
 		// would fall through to the schema default, which is assigned WITHOUT a

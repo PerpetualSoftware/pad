@@ -707,7 +707,7 @@
 		// Source/other zone (the card left this lane) or the item is gone:
 		// no status change — just re-densify this lane's remaining order.
 		dropCooldown = true;
-		if (onReorder && !laneSortFor(columnValue).reversed) {
+		if (onReorder && canReorderLane(columnValue)) {
 			const reorderUpdates = lane
 				.filter((i: any) => !i[SHADOW_ITEM_MARKER_PROPERTY_NAME])
 				.map((item, index) => ({ slug: item.id, sort_order: index }));
@@ -770,6 +770,9 @@
 			}
 		}
 		dropCooldown = true;
+		// Read before the await: a search or sort change while the lane change is
+		// pending does not alter the order this move was made in.
+		const persistOrder = canReorderLane(targetColumn);
 
 		let moveSucceeded = true;
 		const fields = parseFields(item);
@@ -806,8 +809,8 @@
 		}
 
 		if (moveSucceeded) {
-			// Only persist reorder after a successful move into a non-reversed lane.
-			if (onReorder && !laneSortFor(targetColumn).reversed) {
+			// Only persist reorder after a successful move into a lane in manual order.
+			if (onReorder && persistOrder) {
 				const order = placement === 'top' ? (columnData[laneKey(targetColumn)] ?? []) : placement;
 				const reorderUpdates = order
 					.filter((i: any) => !i[SHADOW_ITEM_MARKER_PROPERTY_NAME])

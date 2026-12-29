@@ -22,6 +22,7 @@
 	import { laneWriteValue, laneWriteRefusalMessage } from '#lib/collections/laneWriteValue.ts';
 	import { summarizeBulkFailures, bulkToastMessage } from '#lib/collections/bulkFailureReason.ts';
 	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
+	import { reorderedOptions } from '#lib/collections/reorderedOptions.ts';
 	import { filterSummaryParts, filteredCountLabel, relationSummaryLabel } from '#lib/collections/filterSummary.ts';
 	import PlanLimitPrompt from '#lib/components/billing/PlanLimitPrompt.svelte';
 	import { blockedDraftMessage, draftCreateFields, draftTargets, lostLaneLabel, saveAllDrafts } from '#lib/collections/laneDrafts.ts';
@@ -2998,10 +2999,6 @@
 		const ws = wsSlug;
 		const slug = collSlug;
 		const base = collection;
-		// Join the unified collection-snapshot fence: bump on start, gate every
-		// write, so a concurrent load/SSE-refresh that started later wins and a
-		// stale one can't revert our result (and vice-versa).
-		const collGen = ++collectionGen;
 
 		const s = parseStoredSchema(base);
 		const idx = s.fields.findIndex((f) => f.key === groupField);
@@ -3020,7 +3017,14 @@
 		// ids into the schema as `options` — so it must refuse a multi_relation
 		// too, whose lane values are ARRAYS of ids rather than single ones.
 		if (isRelationType(s.fields[idx].type)) return;
-		s.fields[idx].options = newOrder;
+		const options = reorderedOptions(s.fields[idx].options, newOrder);
+		if (!options) return;
+		// Join the unified collection-snapshot fence: bump on start, gate every
+		// write, so a concurrent load/SSE-refresh that started later wins and a
+		// stale one can't revert our result (and vice-versa). Below the early
+		// returns: a bump with no write would discard a load in flight.
+		const collGen = ++collectionGen;
+		s.fields[idx].options = options;
 		const schemaStr = JSON.stringify(s);
 
 		try {

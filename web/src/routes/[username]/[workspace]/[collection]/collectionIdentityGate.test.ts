@@ -58,8 +58,10 @@ identityGateSuite({
 			},
 			// BUG-4377: re-reviewed. The retarget's claim and goto are now one healRoute call, still inside the
 			// same collGen, route and identityHeld(epochAtEntry) checks; no await or fence moved.
+			// Re-reviewed: the options come from reorderedOptions (pure, synchronous), and the collGen bump moved below
+			// the early returns with no await in between; every fence after the request is unchanged.
 			handleGroupReorder: {
-				reviewed: '6bc287578592',
+				reviewed: '5c48807a80b8',
 				why: 'collGen, the route, then identityHeld(epochAtEntry) before the collection write; the conflict path checks identity BEFORE its re-read request (BUG-3238) and after it, before the reseed and navigation; both toasts fenced. TASK-3539: the schema it writes back is parseStoredSchema (the stored form), not the render-normalised one; no await or check moved',
 			},
 			// Re-reviewed: the workspace, collection and username are captured before the await; after the same
