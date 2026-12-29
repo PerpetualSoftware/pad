@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api } from '#lib/api/client.ts';
 	import type { Item, PaneTarget } from '#lib/types/index.ts';
-	import { parseFields, formatItemRef } from '#lib/types/index.ts';
+	import { parseFields, formatItemRef, itemUrlId } from '#lib/types/index.ts';
 	import { childRowState, countChildProgress, isReferenceChild } from '#lib/collections/childProgress.ts';
 	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 	import { collectionsNotStaleFor, categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
@@ -109,7 +109,7 @@
 					{:else}
 						<span class="expand-spacer"></span>
 					{/if}
-					<a href="/{username}/{wsSlug}/{child.collection_slug}/{child.slug}" class="nested-link" onclick={(e) => handleChildClick(e, child)}>
+					<a href="/{username}/{wsSlug}/{child.collection_slug}/{itemUrlId(child)}" class="nested-link" onclick={(e) => handleChildClick(e, child)}>
 						<span class="nested-ref">{formatItemRef(child) ?? ''}</span>
 						<span class="nested-title" class:done={isDone}>{child.title}</span>
 					</a>

@@ -8,7 +8,7 @@ import {
 	PDFJS_CMAP_DIR, PDFJS_FALLBACK_DIR, PDFJS_FALLBACK_FILES, PDFJS_STANDARD_FONT_DIR
 } from './src/lib/attachments/pdfjsAssets.ts';
 import { BUILD_SOURCE_FILE, buildSourceStamp } from './src/lib/build/buildSourceStamp';
-import { dynamicCompileOptions } from './svelteCompileOptions.ts';
+import { dynamicCompileOptions, warningFilter } from './svelteCompileOptions.ts';
 
 const WEB_DIR = fileURLToPath(new URL('.', import.meta.url));
 
@@ -64,14 +64,15 @@ export default defineConfig({
 		pdfjsAssets(),
 		// The SvelteKit and Svelte config, here rather than in svelte.config.js
 		// (TASK-3423; SvelteKit 3 refuses that file). Kit's own keys (adapter)
-		// stay with kit; the rest, dynamicCompileOptions, is forwarded to
-		// vite-plugin-svelte.
+		// stay with kit; the rest is forwarded to vite-plugin-svelte, and
+		// svelte-check reads compilerOptions from here too.
 		sveltekit({
 			adapter: adapter({
 				pages: 'build',
 				assets: 'build',
 				fallback: 'index.html'
 			}),
+			compilerOptions: { warningFilter },
 			dynamicCompileOptions
 		})
 	],

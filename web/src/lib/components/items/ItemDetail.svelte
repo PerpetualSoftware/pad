@@ -7250,7 +7250,7 @@
 					<a href="/{username}/{wsSlug}/{parentCollSlug}">{parentColl?.icon ?? ''} {parentColl?.name ?? parentCollSlug}</a>
 					<span class="sep">/</span>
 					<a
-						href="/{username}/{wsSlug}/{parentCollSlug}/{breadcrumbTarget.slug}"
+						href="/{username}/{wsSlug}/{parentCollSlug}/{breadcrumbTarget.ref ?? breadcrumbTarget.slug}"
 						onclick={(e) => handleBreadcrumbParentClick(e)}
 					>{item.parent_ref || item.parent_title}</a>
 					<span class="sep">/</span>
@@ -7308,7 +7308,7 @@
 						{#each item.moved_to as dest (dest.workspace_slug + '/' + dest.item_slug)}
 							{@const href =
 								dest.workspace_owner_username && dest.collection_slug
-									? `/${dest.workspace_owner_username}/${dest.workspace_slug}/${dest.collection_slug}/${dest.item_slug}`
+									? `/${dest.workspace_owner_username}/${dest.workspace_slug}/${dest.collection_slug}/${dest.ref ?? dest.item_slug}`
 									: null}
 							<li>
 								{#if href}

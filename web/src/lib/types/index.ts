@@ -2503,6 +2503,7 @@ export interface DashboardResponse {
 	starred_items?: DashboardActiveItem[];
 	active_plans: {
 		slug: string;
+		ref?: string;
 		title: string;
 		progress: number;
 		task_count: number;
@@ -2511,6 +2512,7 @@ export interface DashboardResponse {
 	attention: {
 		type: string;
 		item_slug: string;
+		item_ref?: string;
 		item_title: string;
 		collection: string;
 		reason: string;
