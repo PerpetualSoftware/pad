@@ -94,6 +94,70 @@ func (s *Server) requestSessionInfo(r *http.Request) *store.SessionInfo {
 	return info
 }
 
+// accountDeleteMaxAttempts bounds the deletions one request tries. A user is
+// linked a first customer once, so a stored customer that changes under every
+// attempt is not one more cancel away from settling.
+const accountDeleteMaxAttempts = 3
+
+// cancelStripeForAccountDelete asks the sidecar to cancel customerID and every
+// customer the user owns, before the account is deleted: for the first cancel,
+// and for a repeat when another customer was linked meanwhile. canceled reports
+// that the sidecar did so. When ok is false the cancel failed, the answer has
+// been written, and nothing may be deleted.
+//
+// Cascade Stripe cancel BEFORE the local delete. If this ordering is
+// reversed, a mid-flight failure would wipe the user's StripeCustomerID
+// from our DB while leaving the Stripe subscription active — the user
+// would keep getting charged with no way for us to find and cancel
+// it. TASK-690 / PLAN-645.
+//
+// Skipped when the sidecar isn't configured (self-hosted deploys with no
+// billing).
+//
+// Failure strategy: any non-nil error aborts the delete with a 500.
+// pad-cloud normalizes Stripe 404/resource_missing to a 200 success on
+// its side (see pad-cloud stripe.go isStripeAlreadyGone), so every
+// non-2xx we see here is actually a real failure — 400/403 indicate
+// ops misconfig (bad secret, malformed call), 500 indicates upstream
+// breakage. In none of those cases is it correct to "log and
+// continue": doing so would wipe the user's StripeCustomerID while
+// leaving the Stripe subscription billing, which is the exact
+// regression this task exists to prevent.
+//
+// BUG-3560: the sidecar is asked even when no customer is linked, with
+// the user id, because a user can own a Stripe customer stamped with
+// their id and not linked here (TASK-3549 keeps one link and unions the
+// rest); it cancels every customer the user owns. A sidecar that predates
+// user_id refuses an empty customer_id with 400: it could not have
+// cancelled anything, which is what not asking did before, so that one
+// answer lets the deletion proceed. Only that answer: the old sidecar's
+// exact refusal (olderSidecarRefusedEmptyCustomer). Any other 400 from a
+// current sidecar may come with stamped customers still billing, so it
+// aborts like every other failure (#2036).
+func (s *Server) cancelStripeForAccountDelete(w http.ResponseWriter, userID, customerID string) (canceled, ok bool) {
+	err := s.cloudSidecar.CancelCustomer(customerID, userID)
+	var sidecarErr *billing.SidecarError
+	switch {
+	case err == nil:
+		// Possibly only a stamped, unlinked customer: still billing that
+		// was cancelled, which the partial-delete alert must know.
+		return true, true
+	case customerID == "" && errors.As(err, &sidecarErr) && olderSidecarRefusedEmptyCustomer(sidecarErr):
+		slog.Warn("delete account: sidecar predates user_id; no linked customer to cancel, continuing",
+			"user_id", userID)
+		return false, true
+	default:
+		slog.Error("delete account: sidecar cancel-customer failed, aborting delete",
+			"user_id", userID,
+			"customer_id", customerID,
+			"error", err)
+		// 500: billing sidecar HTTP failure, not a store error; the message says nothing was deleted
+		writeError(w, http.StatusInternalServerError, "billing_cancel_failed",
+			"We couldn't cancel your subscription. Your account was NOT deleted and you have NOT been charged anything new. Please try again in a few minutes or contact support.")
+		return false, false
+	}
+}
+
 // handleDeleteAccount handles POST /api/v1/auth/delete-account.
 // Requires password confirmation. Deletes the user and all owned data.
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -211,57 +275,17 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	// (BUG-3099): read here, before the Stripe cancel, a workspace minted in
 	// between survived as a live workspace of a deleted user.
 
-	// Cascade Stripe cancel BEFORE the local delete. If this ordering is
-	// reversed, a mid-flight failure would wipe the user's StripeCustomerID
-	// from our DB while leaving the Stripe subscription active — the user
-	// would keep getting charged with no way for us to find and cancel
-	// it. TASK-690 / PLAN-645.
-	//
-	// Skipped when the sidecar isn't configured (self-hosted deploys with no
-	// billing).
-	//
-	// Failure strategy: any non-nil error aborts the delete with a 500.
-	// pad-cloud normalizes Stripe 404/resource_missing to a 200 success on
-	// its side (see pad-cloud stripe.go isStripeAlreadyGone), so every
-	// non-2xx we see here is actually a real failure — 400/403 indicate
-	// ops misconfig (bad secret, malformed call), 500 indicates upstream
-	// breakage. In none of those cases is it correct to "log and
-	// continue": doing so would wipe the user's StripeCustomerID while
-	// leaving the Stripe subscription billing, which is the exact
-	// regression this task exists to prevent.
-	//
-	// BUG-3560: the sidecar is asked even when no customer is linked, with
-	// the user id, because a user can own a Stripe customer stamped with
-	// their id and not linked here (TASK-3549 keeps one link and unions the
-	// rest); it cancels every customer the user owns. A sidecar that predates
-	// user_id refuses an empty customer_id with 400: it could not have
-	// cancelled anything, which is what not asking did before, so that one
-	// answer lets the deletion proceed. Only that answer: the old sidecar's
-	// exact refusal (olderSidecarRefusedEmptyCustomer). Any other 400 from a
-	// current sidecar may come with stamped customers still billing, so it
-	// aborts like every other failure (#2036).
+	// The Stripe cancel comes BEFORE the local delete; the reasons are on
+	// cancelStripeForAccountDelete. canceledCustomerID is the customer the last
+	// cancel was asked for.
+	canceledCustomerID := fullUser.StripeCustomerID
 	stripeWasCancelled := false
 	if s.cloudSidecar != nil {
-		err := s.cloudSidecar.CancelCustomer(fullUser.StripeCustomerID, fullUser.ID)
-		var sidecarErr *billing.SidecarError
-		switch {
-		case err == nil:
-			// Possibly only a stamped, unlinked customer: still billing that
-			// was cancelled, which the partial-delete alert below must know.
-			stripeWasCancelled = true
-		case fullUser.StripeCustomerID == "" && errors.As(err, &sidecarErr) && olderSidecarRefusedEmptyCustomer(sidecarErr):
-			slog.Warn("delete account: sidecar predates user_id; no linked customer to cancel, continuing",
-				"user_id", user.ID)
-		default:
-			slog.Error("delete account: sidecar cancel-customer failed, aborting delete",
-				"user_id", user.ID,
-				"customer_id", fullUser.StripeCustomerID,
-				"error", err)
-			// 500: billing sidecar HTTP failure, not a store error; the message says nothing was deleted
-			writeError(w, http.StatusInternalServerError, "billing_cancel_failed",
-				"We couldn't cancel your subscription. Your account was NOT deleted and you have NOT been charged anything new. Please try again in a few minutes or contact support.")
+		canceled, ok := s.cancelStripeForAccountDelete(w, user.ID, canceledCustomerID)
+		if !ok {
 			return
 		}
+		stripeWasCancelled = canceled
 	}
 
 	// TASK-3272: the deletion soft-deletes every live workspace this user
@@ -287,9 +311,44 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	// whole request ends, or answers a retryable 503, before the proxy in
 	// front gives up on it. A deadline before COMMIT rolls the transaction
 	// back; one during COMMIT leaves the outcome unknown (handled below).
-	delCtx, cancelDel := context.WithDeadline(r.Context(), requestStartFrom(r.Context()).Add(accountDeleteTxBudget))
+	deadline := requestStartFrom(r.Context()).Add(accountDeleteTxBudget)
+	delCtx, cancelDel := context.WithDeadline(r.Context(), deadline)
 	defer cancelDel()
-	issuedGrantWorkspaces, err := s.store.DeleteAccountAtomicReportCtx(delCtx, user.ID)
+	var issuedGrantWorkspaces []string
+	if s.cloudSidecar == nil {
+		issuedGrantWorkspaces, err = s.store.DeleteAccountAtomicReportCtx(delCtx, user.ID)
+	} else {
+		// A checkout in another session can link a customer after the cancel
+		// above. The deletion refuses while the stored customer is not the
+		// canceled one, so that one is canceled too before trying again.
+		for attempt := 1; ; attempt++ {
+			issuedGrantWorkspaces, err = s.store.DeleteAccountForCustomerCtx(delCtx, user.ID, canceledCustomerID)
+			var changed *store.StripeCustomerChangedError
+			if !errors.As(err, &changed) {
+				break
+			}
+			// A cancel that could outlast the deadline would leave no time to
+			// delete the account, so it is not started.
+			if attempt == accountDeleteMaxAttempts || time.Until(deadline) < billing.RequestTimeout {
+				slog.Warn("delete account: the Stripe customer changed during the deletion; nothing deleted, user may retry",
+					"user_id", user.ID, "canceled_customer_id", canceledCustomerID,
+					"stripe_customer_id", changed.CustomerID, "attempts", attempt)
+				if stripeWasCancelled {
+					msg, unknown := stripeCancelledBusyMessage(err)
+					writeStripeCancelledBusy(w, msg, unknown)
+				} else {
+					writeBusy(w, err, true)
+				}
+				return
+			}
+			canceled, ok := s.cancelStripeForAccountDelete(w, user.ID, changed.CustomerID)
+			if !ok {
+				return
+			}
+			canceledCustomerID = changed.CustomerID
+			stripeWasCancelled = stripeWasCancelled || canceled
+		}
+	}
 	if errors.Is(err, store.ErrLastAdmin) && !stripeWasCancelled {
 		writeLastActiveAdmin(w)
 		return
@@ -303,10 +362,10 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 			msg, unknown := stripeCancelledBusyMessage(err)
 			if unknown {
 				slog.Error("delete account: STRIPE CANCELED, LOCAL DELETE OUTCOME UNKNOWN (COMMIT interrupted) — account may or may not be deleted",
-					"user_id", user.ID, "stripe_customer_id", fullUser.StripeCustomerID, "error", err)
+					"user_id", user.ID, "stripe_customer_id", canceledCustomerID, "error", err)
 			} else {
 				slog.Error("delete account: STRIPE CANCELED, LOCAL DELETE BUSY (rolled back) — user may retry",
-					"user_id", user.ID, "stripe_customer_id", fullUser.StripeCustomerID, "error", err)
+					"user_id", user.ID, "stripe_customer_id", canceledCustomerID, "error", err)
 			}
 			writeStripeCancelledBusy(w, msg, unknown)
 			return
@@ -331,7 +390,7 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 			slog.Error("delete account: STRIPE CANCELED BUT LOCAL DELETE FAILED — manual operator intervention required",
 				"user_id", user.ID,
 				"email", user.Email,
-				"stripe_customer_id", fullUser.StripeCustomerID,
+				"stripe_customer_id", canceledCustomerID,
 				"error", err)
 			// 500: a non-bound local-delete failure after Stripe was cancelled; IsDBBusy is answered above
 			writeError(w, http.StatusInternalServerError, "partial_delete",

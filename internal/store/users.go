@@ -1562,17 +1562,18 @@ func (s *Store) demoteGuardedTx(tx *sql.Tx, userID string) error {
 // The retried body is database-only: every statement runs in the attempt's
 // transaction, and nothing outside it (files, email, events, billing) is
 // touched here, so a rolled-back attempt leaves nothing behind and a retry
-// repeats no external effect. The account handler's Stripe cancel runs once,
+// repeats no external effect. The account handler's Stripe cancel runs
 // BEFORE this call, on purpose (TASK-690: a cancel that fails must stop the
 // delete); a retry here does not repeat it, and succeeding on a retry is
 // what keeps a late reference from reaching the handler's partial-delete
-// branch.
+// branch. The handler repeats the cancel only when DeleteAccountForCustomerCtx
+// reports that the stored Stripe customer is no longer the canceled one.
 //
 // SQLite never retries: BEGIN IMMEDIATE serialises every writer, so no
 // reference can land inside the transaction, and its errors carry no
 // SQLSTATE for lateUserReference to match.
 func (s *Store) DeleteAccountAtomic(userID string) error {
-	return s.deleteAccountAtomic(context.Background(), userID, nil)
+	return s.deleteAccountAtomic(context.Background(), userID, nil, nil)
 }
 
 // DeleteAccountAtomicCtx is DeleteAccountAtomic under ctx (TASK-4278): every
@@ -1583,7 +1584,7 @@ func (s *Store) DeleteAccountAtomic(userID string) error {
 // workspace purge that holds rows it needs, yet never outlasts the caller's
 // deadline.
 func (s *Store) DeleteAccountAtomicCtx(ctx context.Context, userID string) error {
-	return s.deleteAccountAtomic(ctx, userID, nil)
+	return s.deleteAccountAtomic(ctx, userID, nil, nil)
 }
 
 // DeleteAccountAtomicReport is DeleteAccountAtomic that also reports the
@@ -1599,7 +1600,34 @@ func (s *Store) DeleteAccountAtomicReport(userID string) ([]string, error) {
 // DeleteAccountAtomicCtx.
 func (s *Store) DeleteAccountAtomicReportCtx(ctx context.Context, userID string) ([]string, error) {
 	var issued []string
-	if err := s.deleteAccountAtomic(ctx, userID, &issued); err != nil {
+	if err := s.deleteAccountAtomic(ctx, userID, nil, &issued); err != nil {
+		return nil, err
+	}
+	return issued, nil
+}
+
+// StripeCustomerChangedError is DeleteAccountForCustomerCtx's refusal: the
+// user's stored Stripe customer is not the one the caller canceled. The
+// transaction rolled back and nothing was deleted.
+type StripeCustomerChangedError struct {
+	// CustomerID is the customer stored now; "" when there is none. It is left
+	// out of the error text.
+	CustomerID string
+}
+
+func (e *StripeCustomerChangedError) Error() string {
+	return "delete account: the stored Stripe customer is not the canceled one"
+}
+
+// DeleteAccountForCustomerCtx is DeleteAccountAtomicReportCtx for a caller that
+// has canceled the user's Stripe customer. It deletes only while
+// canceledCustomerID ("" for none) is still the stored customer, compared under
+// the users-row lock, so a customer linked after the cancel is not deleted
+// along with the account while its subscription can still start. Otherwise it
+// returns *StripeCustomerChangedError naming the stored one.
+func (s *Store) DeleteAccountForCustomerCtx(ctx context.Context, userID, canceledCustomerID string) ([]string, error) {
+	var issued []string
+	if err := s.deleteAccountAtomic(ctx, userID, &canceledCustomerID, &issued); err != nil {
 		return nil, err
 	}
 	return issued, nil
@@ -1612,7 +1640,10 @@ func (s *Store) DeleteAccountAtomicReportCtx(ctx context.Context, userID string)
 // deadline (accountDeleteTxBudget) caps it further.
 const AccountDeleteTxTimeout = 45 * time.Second
 
-func (s *Store) deleteAccountAtomic(ctx context.Context, userID string, issuedGrantWorkspaces *[]string) error {
+// deleteAccountAtomic runs the deletion with its retries. canceledCustomerID,
+// when non-nil, is the Stripe customer that must still be stored; see
+// DeleteAccountForCustomerCtx.
+func (s *Store) deleteAccountAtomic(ctx context.Context, userID string, canceledCustomerID *string, issuedGrantWorkspaces *[]string) error {
 	injected := 0
 	for attempt := 1; ; attempt++ {
 		// A deadlock is retried too (BUG-3395). The comments are locked root
@@ -1630,7 +1661,7 @@ func (s *Store) deleteAccountAtomic(ctx context.Context, userID string, issuedGr
 		// the commit; the handler's kicks, invalidations, audit event and
 		// publishes run after this returns, once.
 		err := s.retryOnDeadlockCtx(ctx, "delete_account", func() error {
-			return s.deleteAccountAtomicOnce(ctx, userID, issuedGrantWorkspaces, &injected)
+			return s.deleteAccountAtomicOnce(ctx, userID, canceledCustomerID, issuedGrantWorkspaces, &injected)
 		})
 		constraint, late := lateUserReference(err)
 		if !late || ctx.Err() != nil {
@@ -1705,8 +1736,8 @@ func lateUserReference(err error) (string, bool) {
 // deletion holds the account lock (TASK-3351 lock-order test).
 var deleteAccountAfterUserLockHook func()
 
-func (s *Store) deleteAccountAtomicOnce(ctx context.Context, userID string, issuedGrantWorkspaces *[]string, injected *int) error {
-	return classifyDeleteAccountError(s.deleteAccountAtomicTx(ctx, userID, issuedGrantWorkspaces, injected))
+func (s *Store) deleteAccountAtomicOnce(ctx context.Context, userID string, canceledCustomerID *string, issuedGrantWorkspaces *[]string, injected *int) error {
+	return classifyDeleteAccountError(s.deleteAccountAtomicTx(ctx, userID, canceledCustomerID, issuedGrantWorkspaces, injected))
 }
 
 // classifyDeleteAccountError sorts a deletion attempt's error into the busy
@@ -1722,7 +1753,7 @@ func classifyDeleteAccountError(err error) error {
 	return err
 }
 
-func (s *Store) deleteAccountAtomicTx(ctx context.Context, userID string, issuedGrantWorkspaces *[]string, injected *int) error {
+func (s *Store) deleteAccountAtomicTx(ctx context.Context, userID string, canceledCustomerID *string, issuedGrantWorkspaces *[]string, injected *int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("delete account: begin tx: %w", err)
@@ -1785,13 +1816,20 @@ func (s *Store) deleteAccountAtomicTx(ctx context.Context, userID string, issued
 	// its own lock is the workspaces row, which takes no lock on users (no
 	// foreign key from workspaces.owner_id on Postgres): it holds nothing
 	// this transaction waits for.
-	lock := `SELECT id FROM users WHERE id = ?`
+	//
+	// The Stripe customer is read by the same statement, so it is the one
+	// stored under the lock: a link that committed first is seen here, and a
+	// later one waits and then finds no user row.
+	lock := `SELECT id, COALESCE(stripe_customer_id, '') FROM users WHERE id = ?`
 	if s.dialect.Driver() == DriverPostgres {
 		lock += ` FOR NO KEY UPDATE`
 	}
-	var lockedID string
-	if err := tx.QueryRowContext(ctx, s.q(lock), userID).Scan(&lockedID); err != nil {
+	var lockedID, storedCustomerID string
+	if err := tx.QueryRowContext(ctx, s.q(lock), userID).Scan(&lockedID, &storedCustomerID); err != nil {
 		return fmt.Errorf("delete account: lock user: %w", err)
+	}
+	if canceledCustomerID != nil && storedCustomerID != *canceledCustomerID {
+		return &StripeCustomerChangedError{CustomerID: storedCustomerID}
 	}
 	if deleteAccountAfterUserLockHook != nil {
 		deleteAccountAfterUserLockHook()
