@@ -19,13 +19,13 @@ import (
 	"github.com/PerpetualSoftware/pad/internal/secret"
 )
 
-// defaultTimeout bounds each request. 15s is deliberately longer than the
+// RequestTimeout bounds each request. 15s is deliberately longer than the
 // pad-cloud 10s Stripe client timeout so a genuine upstream cancel that
 // gets close to its own cap still returns to pad instead of being cut off
 // locally — but short enough that a wedged sidecar doesn't block the
 // account-delete handler (which also holds an open HTTP request to the
 // end user) for more than a few seconds.
-const defaultTimeout = 15 * time.Second
+const RequestTimeout = 15 * time.Second
 
 // maxResponseBody caps the size of the response body we will read when
 // decoding pad-cloud's error shape. pad-cloud's cancel-customer endpoint
@@ -80,7 +80,7 @@ func NewCloudClient(baseURL, cloudSecret string) *CloudClient {
 		baseURL:     strings.TrimRight(baseURL, "/"),
 		cloudSecret: secret.New(cloudSecret),
 		http: &http.Client{
-			Timeout: defaultTimeout,
+			Timeout: RequestTimeout,
 		},
 	}
 }
