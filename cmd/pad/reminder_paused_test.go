@@ -139,3 +139,51 @@ func TestItemUpdate_WarnReminderPaused(t *testing.T) {
 		}
 	}
 }
+
+func TestItemUpdate_WarnCommentUnconfirmed(t *testing.T) {
+	const wantStderr = "warning: the item was updated, but its comment could not be confirmed: check `pad item comments TASK-5`, and if it is not there add only the comment with `pad item comment TASK-5 \"...\"`\n"
+
+	for _, format := range []string{"table", "json"} {
+		t.Run(format, func(t *testing.T) {
+			setupFormatRoutingTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				n := 5
+				it := models.Item{
+					ID: "i1", Slug: "task-5", CollectionSlug: "tasks", CollectionPrefix: "TASK", ItemNumber: &n,
+					Title: "Follow up", Fields: `{"status":"open"}`,
+				}
+				if r.Method == http.MethodPatch {
+					it.Warnings = &models.ItemWriteWarnings{CommentUnconfirmed: true}
+				}
+				_ = json.NewEncoder(w).Encode(it)
+			}))
+			formatFlag = format
+			cmd := updateCmd()
+			cmd.SetArgs([]string{"TASK-5", "--title", "Follow up", "--comment", "why"})
+			var execErr error
+			var stdout string
+			stderr := captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					execErr = cmd.Execute()
+				})
+			})
+			if execErr != nil {
+				t.Fatalf("update: %v", execErr)
+			}
+			if !strings.Contains(stderr, wantStderr) {
+				t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+			}
+			if format == "json" {
+				var parsed struct {
+					Warnings map[string]any `json:"warnings"`
+				}
+				if err := json.Unmarshal([]byte(stdout), &parsed); err != nil {
+					t.Fatalf("stdout not valid JSON: %v\nstdout=%q", err, stdout)
+				}
+				if parsed.Warnings["comment_unconfirmed"] != true {
+					t.Fatalf("json warnings = %v, want comment_unconfirmed true", parsed.Warnings)
+				}
+			}
+		})
+	}
+}

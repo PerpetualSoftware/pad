@@ -3016,6 +3016,10 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	// CreateCommentWithActivity: this "updated" activity records
 	// a write that has already committed and must survive a comment failure,
 	// so the two-step order here is the correct one.
+	//
+	// The error can come from the commit itself, so a failure is reported as
+	// unconfirmed, never as "not saved" (BUG-5523).
+	commentUnconfirmed := false
 	if input.Comment != nil && strings.TrimSpace(*input.Comment) != "" {
 		commentInput := models.CommentCreate{
 			Body:       strings.TrimSpace(*input.Comment),
@@ -3028,6 +3032,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		commentInput.Source = source
 		comment, cerr := s.store.CreateComment(workspaceID, updated.ID, currentUserID(r), commentInput)
 		if cerr != nil {
+			commentUnconfirmed = true
 			slog.Warn("failed to create comment on item update", "item_id", updated.ID, "error", cerr)
 		}
 		if cerr == nil && comment != nil {
@@ -3103,13 +3108,14 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	prunedPendingEdits += discardedSetAside
 
 	// Advisory, post-write, same as create (BUG-2850).
-	if len(undeclaredFields) > 0 || len(droppedDefaults) > 0 || contentAppliedPendingFlush || prunedPendingEdits > 0 || unguardedContentWrite || demote.demoted {
+	if len(undeclaredFields) > 0 || len(droppedDefaults) > 0 || contentAppliedPendingFlush || prunedPendingEdits > 0 || unguardedContentWrite || demote.demoted || commentUnconfirmed {
 		warnings := &models.ItemWriteWarnings{
 			UndeclaredFields:      undeclaredFields,
 			DroppedFields:         droppedDefaults,
 			PrunedPendingEdits:    prunedPendingEdits,
 			UnguardedContentWrite: unguardedContentWrite,
 			StartDemoted:          demote.demoted,
+			CommentUnconfirmed:    commentUnconfirmed,
 		}
 		if contentAppliedPendingFlush {
 			warnings.ContentOutcome = contentOutcomeAppliedPendingFlush

@@ -174,3 +174,53 @@ func createReplyFailedLeavesNoActivity(t *testing.T, driver store.DriverType) {
 		t.Errorf("commented activities %d, want 1: the failed reply left an ORPHAN 'commented' activity on the timeline", got)
 	}
 }
+
+// --- site 3: handleUpdateItem with a comment --------------------------------
+
+// BUG-5523: the item update commits before its comment is written, so a failed
+// comment write still answers 200. The response must say the comment is
+// unconfirmed.
+func TestItemUpdate_FailedCommentIsReported(t *testing.T) {
+	f := newCommentFixture(t, store.DriverSQLite)
+	patch := func(title, comment string) models.Item {
+		t.Helper()
+		rr := doRequest(f.srv, "PATCH", "/api/v1/workspaces/"+f.ws.Slug+"/items/"+f.item.Slug,
+			map[string]any{"title": title, "comment": comment})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("update: %d %s", rr.Code, rr.Body.String())
+		}
+		var item models.Item
+		parseJSON(t, rr, &item)
+		// A title change can change the slug the next request is addressed by.
+		f.item.Slug = item.Slug
+		return item
+	}
+
+	ok := patch("First title", "stored")
+	if ok.Warnings != nil && ok.Warnings.CommentUnconfirmed {
+		t.Fatal("a stored comment was reported as unconfirmed")
+	}
+	if got := f.comments(t); got != 1 {
+		t.Fatalf("baseline: want 1 comment, got %d", got)
+	}
+
+	restore := f.srv.store.SetCommentInsertFailureHookForTesting(func(models.CommentCreate) error {
+		return errSimCommentInsert
+	})
+	t.Cleanup(restore)
+
+	failed := patch("Second title", "fails")
+	if failed.Warnings == nil || !failed.Warnings.CommentUnconfirmed {
+		t.Errorf("warnings = %+v, want comment_unconfirmed true", failed.Warnings)
+	}
+	if got := f.comments(t); got != 1 {
+		t.Errorf("comment count %d, want 1 (the failed comment must not exist)", got)
+	}
+	stored, err := f.srv.store.GetItem(f.item.ID)
+	if err != nil || stored == nil {
+		t.Fatalf("GetItem: %v, %v", stored, err)
+	}
+	if stored.Title != "Second title" {
+		t.Errorf("stored title %q, want the update to survive the comment failure", stored.Title)
+	}
+}

@@ -158,6 +158,12 @@ type ItemWriteWarnings struct {
 	// this write closed its item. It will not fire unless the item is reopened.
 	ReminderPaused string `json:"reminder_paused,omitempty"`
 
+	// CommentUnconfirmed marks an update that was stored but whose comment
+	// write returned an error (BUG-5523). The comment may or may not exist:
+	// check the item's comments and, if it is absent, add only the comment
+	// again, not the whole update.
+	CommentUnconfirmed bool `json:"comment_unconfirmed,omitempty"`
+
 	// NotUnique describes each value a move or copy DROPPED because the
 	// destination collection declares that field unique and another item
 	// already holds the value (BUG-2367). Its keys are also in DroppedFields;
