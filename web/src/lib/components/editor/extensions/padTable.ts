@@ -1,4 +1,5 @@
-import { Table } from '@tiptap/extension-table';
+import type { Attributes } from '@tiptap/core';
+import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
 import type { Node } from '@tiptap/pm/model';
 import type MarkdownIt from 'markdown-it';
 
@@ -7,6 +8,29 @@ import type MarkdownIt from 'markdown-it';
 // anything that changes the SCHEMA, renderHTML or markdown serialization belongs
 // here, and nothing DOM- or component-dependent may be imported into this module.
 export const PAD_TABLE_OPTIONS = { resizable: true, HTMLAttributes: { class: 'table-wrapper' } };
+
+/**
+ * The library refuses a `colwidth` that is not a list of positive numbers, and a node the
+ * schema refuses is deleted from the shared document, text included. Stored tables have such
+ * widths (`<col width="auto">` was once read as NaN), so a cell takes any value here; the
+ * table view and the column group skip a width they cannot use.
+ */
+function anyColwidth(attributes: Attributes = {}): Attributes {
+	const { validate: _validate, ...colwidth } = attributes.colwidth ?? {};
+	return { ...attributes, colwidth };
+}
+
+export const PadTableCell = TableCell.extend({
+	addAttributes() {
+		return anyColwidth(this.parent?.());
+	},
+});
+
+export const PadTableHeader = TableHeader.extend({
+	addAttributes() {
+		return anyColwidth(this.parent?.());
+	},
+});
 
 type Serialize = (state: TableState, node: Node, parent: Node, index: number) => void;
 type TableState = {
