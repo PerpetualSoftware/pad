@@ -30,7 +30,7 @@
 	import type * as Y from 'yjs';
 	import TaskList from '@tiptap/extension-task-list';
 	import TaskItem from '@tiptap/extension-task-item';
-	import { TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
+	import { TableRow } from '@tiptap/extension-table';
 	import {
 		CellSelection,
 		deleteRow,
@@ -46,7 +46,7 @@
 	import { SelfMentionHighlight, selfMentionKey } from './extensions/selfMentionHighlight';
 	import { AcceptanceVerdicts, acceptanceVerdictKey } from './extensions/acceptanceVerdicts';
 	import { PadCodeBlock, PAD_CODE_BLOCK_OPTIONS } from './extensions/padCodeBlock';
-	import { PadTable, PAD_TABLE_OPTIONS } from './extensions/padTable';
+	import { PadTable, PadTableCell, PadTableHeader, PAD_TABLE_OPTIONS } from './extensions/padTable';
 	import Placeholder from '@tiptap/extension-placeholder';
 	import { createPlainCodeBlockView } from './codeBlockCopy';
 	import { collectMermaidRerenders } from './mermaidTheme';
@@ -1281,8 +1281,8 @@
 				},
 			}).configure(PAD_TABLE_OPTIONS),
 			TableRow,
-			TableCell,
-			TableHeader,
+			PadTableCell,
+			PadTableHeader,
 			SafeLink.configure(SAFE_LINK_OPTIONS),
 			InlineAtomNoMarks, // BUG-3568
 			// Decoration-only highlight of the viewer's own @mentions (TASK-5031): no node, no mark, no schema change.
