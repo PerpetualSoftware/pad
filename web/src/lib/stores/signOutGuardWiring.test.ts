@@ -58,7 +58,7 @@ describe('BUG-3571: sign-out wiring', () => {
 	it('ItemDetail registers a session-expiry keeper for the signed-in user', () => {
 		const src = readFileSync('src/lib/components/items/ItemDetail.svelte', 'utf8');
 		expect(src).toContain('registerSessionExpiryKeeper(() => keepAtRiskText(authStore.userId))');
-		const fn = src.slice(src.indexOf('function keepAtRiskText(userId: string): void {'));
+		const fn = src.slice(src.indexOf('function keepAtRiskText(userId: string, richAtRisk = (p: CollabProvider): boolean => p.editsAtRiskOnClose): void {'));
 		const body = fn.slice(0, fn.indexOf('\n\t}\n'));
 		expect(body).toContain('signOutDiscarding()');
 		expect(body).toContain('collabFlusher.snapshot(ctx)');

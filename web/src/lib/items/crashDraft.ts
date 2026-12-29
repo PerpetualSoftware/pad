@@ -7,8 +7,10 @@
 //
 // Cleared only on positive confirmation: the SAME item reports nothing at risk
 // any more (the barrier ack), and the kept text is still the one written here.
-// Switching items clears nothing; a draft whose edits did land reads as the
-// stored body on the next open and is cleared there silently ('clear' arm).
+// Losing edit permission clears nothing either: the edits are then no longer
+// tracked, not confirmed (BUG-5524). Switching items clears nothing; a draft
+// whose edits did land reads as the stored body on the next open and is cleared
+// there silently ('clear' arm).
 
 import { keepRefusedRawDraft, clearRefusedRawDraft, readRefusedRawDraft, flagHeldDraftStale, clearHeldDraftIfConfirmed } from './refusedRawDraft';
 
@@ -37,6 +39,12 @@ export interface CrashDraftSource {
 	itemId: () => string | null;
 	/** Whether that item holds edits the server may not have. */
 	atRisk: () => boolean;
+	/**
+	 * Whether the item can be edited now; absent means it can. While it cannot,
+	 * nothing at risk says only that no editor is connected, not that the edits
+	 * were stored (BUG-5524).
+	 */
+	writable?: () => boolean;
 	/** Its markdown and the seq/body it was edited from, or null if unavailable. */
 	snapshot: () => { markdown: string; baseSeq: number; baseBody: string; baseStale?: boolean; patchOnly?: boolean } | null;
 	/** Called on every tick before anything else (BUG-3850: the confirmed base). */
@@ -99,6 +107,13 @@ export function registerCrashDraftKeeper(
 			if (keepRefusedRawDraft(userId, itemId, snap.markdown, Date.now(), { seq: snap.baseSeq, body: snap.baseBody, stale: snap.baseStale, patchOnly: snap.patchOnly, keeper: id })) {
 				setLast({ userId, itemId, markdown: snap.markdown, version, base, baseSeq: snap.baseSeq, baseBody: snap.baseBody, stale: snap.baseStale === true, patchOnly: snap.patchOnly === true });
 			}
+			return;
+		}
+		// Not writable: nothing confirmed the edits, so the draft stays stored.
+		// It is forgotten here, so that a later tick, once the item is writable
+		// again, does not clear it either (BUG-5524).
+		if (source.writable && !source.writable()) {
+			setLast(null);
 			return;
 		}
 		// Nothing at risk on the SAME item this keeper wrote for: the edits are

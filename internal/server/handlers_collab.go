@@ -537,7 +537,9 @@ func (s *Server) collabRevalidationLoop(
 				// during a DB blip, which is cheaper than a demoted editor
 				// writing through one. Suspended rather than demoted
 				// (BUG-5364): what the editor types meanwhile is reported
-				// lost at the next successful tick, and its tab resends it.
+				// lost at the next successful tick that finds it may still
+				// write, and its tab resends it. If the tick finds it demoted,
+				// the tab gets no answer and keeps the text (BUG-5524).
 				s.collab.SuspendConnWrites(itemID, conn)
 				// Re-arm and try again on the next tick.
 				slog.Warn("collab: revalidation error; keeping connection open, read-only",

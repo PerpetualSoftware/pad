@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 describe('BUG-4994: kept draft base and notice wiring in ItemDetail', () => {
 	const src = readFileSync('src/lib/components/items/ItemDetail.svelte', 'utf8');
 
-	const keepAtRiskStart = src.indexOf('function keepAtRiskText(userId: string): void {');
+	const keepAtRiskStart = src.indexOf('function keepAtRiskText(userId: string, richAtRisk = (p: CollabProvider): boolean => p.editsAtRiskOnClose): void {');
 	const keepAtRisk = keepAtRiskStart === -1 ? '' : src.slice(keepAtRiskStart, src.indexOf('\n\t}\n', keepAtRiskStart) + 4);
 
 	const keepaliveStart = src.indexOf('if (keepalive) {');
@@ -63,6 +63,6 @@ describe('BUG-4994: kept draft base and notice wiring in ItemDetail', () => {
 
 	it('RefusedRawDraftNotice binds restoreMayReplaceElsewhere imported from draftPatch', () => {
 		expect(src).toMatch(/import \{[^}]*\brestoreMayReplaceElsewhere\b[^}]*\} from '#lib\/items\/draftPatch\.ts';/);
-		expect(src).toContain('mayReplaceElsewhere={restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}');
+		expect(src).toContain('mayReplaceElsewhere={canEdit && restoreMayReplaceElsewhere(refusedDraft, item?.seq ?? 0)}');
 	});
 });

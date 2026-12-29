@@ -12,7 +12,8 @@ import (
 // BUG-5364: while a failed access re-check suspends a writable connection, its
 // sync frames are dropped. A barrier used to be answered OK all the same, so
 // the tab stopped protecting edits nothing had stored. Now the barrier is held
-// until a clean re-check and then says whether frames were dropped.
+// until a clean re-check and then says whether frames were dropped. BUG-5524: a
+// read-only connection that lost frames holds it too, until it can write again.
 
 // bug5364Peer reads one connection on its own goroutine, so a test can assert
 // that no barrier_ack arrived and go on reading (a gorilla read error, a
@@ -58,7 +59,7 @@ func (p *bug5364Peer) wantNoAck(t *testing.T) {
 		if !open {
 			t.Fatal("the connection closed")
 		}
-		t.Fatalf("barrier %d was answered (ok %s) while writes were suspended, want no answer", msg.N, okString(msg.OK))
+		t.Fatalf("barrier %d was answered (ok %s), want no answer", msg.N, okString(msg.OK))
 	case <-time.After(200 * time.Millisecond):
 	}
 }
@@ -127,7 +128,9 @@ func TestBUG5364_NoDropWhileSuspendedIsConfirmedAfterACleanCheck(t *testing.T) {
 	}
 }
 
-func TestBUG5364_ADemotionFoundByTheCleanCheckIsReportedOnce(t *testing.T) {
+// A demotion does not answer the held barrier: ok=true would confirm the
+// dropped frame, and ok=false would have it resent into the same drop.
+func TestBUG5524_ADemotionKeepsTheBarrierUnanswered(t *testing.T) {
 	mgr, fake, p, rc := bug5364Room(t, false)
 
 	mgr.SuspendConnWrites("item-5364", rc.conn)
@@ -135,15 +138,47 @@ func TestBUG5364_ADemotionFoundByTheCleanCheckIsReportedOnce(t *testing.T) {
 	sendBarrier(t, p.Conn, 1)
 	p.wantNoAck(t)
 	mgr.SetConnWritable("item-5364", rc.conn, false)
-	p.wantAck(t, 1, false)
-
-	// The one resend is dropped as any read-only frame is, and answered OK.
-	sendSync(t, p.Conn, 0x01)
-	sendBarrier(t, p.Conn, 2)
-	p.wantAck(t, 2, true)
+	p.wantNoAck(t)
 	if n := fake.rowCount(); n != 0 {
 		t.Fatalf("a demoted connection persisted %d frame(s)", n)
 	}
+
+	mgr.SetConnWritable("item-5364", rc.conn, true)
+	p.wantAck(t, 1, false)
+	sendSync(t, p.Conn, 0x01) // the tab's resend
+	sendBarrier(t, p.Conn, 2)
+	p.wantAck(t, 2, true)
+	if n := fake.rowCount(); n != 1 {
+		t.Fatalf("the resend stored %d rows, want 1", n)
+	}
+}
+
+// A read-only connection's dropped frame is never confirmed, whether it was
+// demoted without a failed check or joined read-only.
+func TestBUG5524_AReadOnlyDropIsNotConfirmed(t *testing.T) {
+	for name, joinReadOnly := range map[string]bool{"demoted": false, "joined read-only": true} {
+		t.Run(name, func(t *testing.T) {
+			mgr, fake, p, rc := bug5364Room(t, joinReadOnly)
+			if !joinReadOnly {
+				mgr.SetConnWritable("item-5364", rc.conn, false)
+			}
+			sendSync(t, p.Conn, 0x01)
+			sendBarrier(t, p.Conn, 1)
+			p.wantNoAck(t)
+			if n := fake.rowCount(); n != 0 {
+				t.Fatalf("a read-only connection persisted %d frame(s)", n)
+			}
+		})
+	}
+}
+
+// The SyncStep1 every client opens with carries no edits, so dropping it is no
+// loss: a viewer made an editor must not be told to resend its document.
+func TestBUG5524_ADroppedHandshakeIsNotALoss(t *testing.T) {
+	_, _, p, _ := bug5364Room(t, true)
+	sendSync(t, p.Conn, ySyncStep1)
+	sendBarrier(t, p.Conn, 1)
+	p.wantAck(t, 1, true)
 }
 
 func TestBUG5364_OnlyTheLatestSuspendedBarrierIsAnswered(t *testing.T) {
@@ -160,13 +195,11 @@ func TestBUG5364_OnlyTheLatestSuspendedBarrierIsAnswered(t *testing.T) {
 	p.wantNoAck(t)
 }
 
-// Drops that are not a suspension keep their answer: a restore's freeze, an
-// eviction and a read-only role are each answered OK at once.
+// A drop by a restore's freeze or an eviction keeps its answer: OK, at once.
 func TestBUG5364_OtherDropsAreStillAnsweredAtOnce(t *testing.T) {
 	for name, arrange := range map[string]func(*RoomManager, *roomConn){
 		"frozen":  func(_ *RoomManager, rc *roomConn) { rc.frozen.Store(true) },
 		"evicted": func(_ *RoomManager, rc *roomConn) { rc.evicted.Store(true) },
-		"demoted": func(m *RoomManager, rc *roomConn) { m.SetConnWritable("item-5364", rc.conn, false) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			mgr, fake, p, rc := bug5364Room(t, false)
@@ -179,13 +212,6 @@ func TestBUG5364_OtherDropsAreStillAnsweredAtOnce(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a viewer whose check failed", func(t *testing.T) {
-		mgr, _, p, rc := bug5364Room(t, true)
-		mgr.SuspendConnWrites("item-5364", rc.conn)
-		sendSync(t, p.Conn, 0x01)
-		sendBarrier(t, p.Conn, 1)
-		p.wantAck(t, 1, true)
-	})
 }
 
 // Frames and barriers racing the re-check: an OK answer never covers a frame

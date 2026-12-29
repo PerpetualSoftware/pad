@@ -27,6 +27,10 @@ import (
 const (
 	yMessageSync      = 0
 	yMessageAwareness = 1
+
+	// ySyncStep1 is the subtype byte of a sync frame that carries only a
+	// state vector.
+	ySyncStep1 = 0
 )
 
 // DefaultGraceTTL is how long a Room lingers in memory after its
@@ -159,15 +163,16 @@ type roomConn struct {
 
 	// appendFailed records that sync frames of this conn were lost since its
 	// last answered barrier: an op-log append failed (BUG-3523), or they were
-	// dropped while writes were suspended (BUG-5364). Set in
-	// persistSyncFrames, read and cleared when a barrier is answered. Guarded
-	// by appendMu: the revalidation goroutine answers a held barrier.
+	// dropped because the conn could not write, suspended (BUG-5364) or
+	// read-only (BUG-5524). Set in persistSyncFrames, read and cleared when a
+	// barrier is answered. Guarded by appendMu: the revalidation goroutine
+	// answers a held barrier.
 	appendFailed bool
 	// writesSuspended is set while canWrite is false only because the access
 	// re-check failed (SuspendConnWrites), as opposed to a read-only role.
 	// Guarded by appendMu.
 	writesSuspended bool
-	// heldBarrier is the latest barrier that arrived while writesSuspended,
+	// heldBarrier is the latest barrier that arrived while barrierMustWait,
 	// or 0. Guarded by appendMu.
 	heldBarrier int64
 	// barrierMu makes taking a barrier's answer and writing it one step, so
@@ -669,6 +674,19 @@ func (r *Room) readLoop(rc *roomConn) error {
 	}
 }
 
+// anyMayCarryEdits reports whether dropping these sync frames can lose an edit.
+// A SyncStep1 only asks for what its sender lacks, and every client sends one
+// as it connects, so without this each read-only conn would count as having
+// lost something from the start.
+func anyMayCarryEdits(batch [][]byte) bool {
+	for _, f := range batch {
+		if len(f) < 2 || f[1] != ySyncStep1 {
+			return true
+		}
+	}
+	return false
+}
+
 // persistSyncFrames persists and publishes a run of frames read from one
 // connection (BUG-3253): a sync frame and every sync or awareness frame
 // already waiting behind it. The sync frames persist in one transaction;
@@ -727,9 +745,10 @@ func (r *Room) persistSyncFrames(rc *roomConn, run [][]byte) {
 		return
 	}
 	if !rc.canWrite.Load() || rc.evicted.Load() {
-		if rc.writesSuspended && !rc.evicted.Load() {
-			// BUG-5364: dropped because access could not be re-checked, so
-			// the client must resend it once it can.
+		if !rc.evicted.Load() && anyMayCarryEdits(batch) {
+			// Dropped because access could not be re-checked (BUG-5364) or
+			// the role is read-only (BUG-5524). Either way nothing stored
+			// it, so no barrier may confirm it.
 			rc.appendFailed = true
 		}
 		r.publishAwareness(rc, run)
@@ -1046,15 +1065,16 @@ const barrierAckWriteTimeout = 5 * time.Second
 // answerBarrier acknowledges a client's barrier (BUG-3523). readLoop handles
 // frames in order, so every sync frame this conn sent before the barrier has
 // already been persisted or failed; OK says none failed since the last
-// barrier. A frame dropped on purpose (read-only, frozen, evicted) is not a
-// failure: re-sending it would be dropped the same way, and a restore
-// force-refreshes the tab anyway.
+// barrier. A frame dropped by a freeze or an eviction is not a failure:
+// re-sending it would be dropped the same way, and a restore force-refreshes
+// the tab anyway.
 //
-// While writes are suspended (BUG-5364) there is no answer yet: ok=true would
-// confirm frames that were dropped, and ok=false would have the client resend
-// its whole document into the same drop every few seconds. The latest barrier
-// is held instead, and SetConnWritable answers it. The client only ever waits
-// for its latest one.
+// While barrierMustWait there is no answer yet: ok=true would confirm frames
+// that were dropped, and ok=false would have the client resend its whole
+// document into the same drop every few seconds. The latest barrier is held
+// instead, and answered by the SetConnWritable that ends the wait. If none
+// does, it is never answered, and the client goes on treating those edits as
+// at risk. The client only ever waits for its latest one.
 func (r *Room) answerBarrier(rc *roomConn, n int64) {
 	if n <= 0 {
 		return
@@ -1062,7 +1082,7 @@ func (r *Room) answerBarrier(rc *roomConn, n int64) {
 	rc.barrierMu.Lock()
 	defer rc.barrierMu.Unlock()
 	r.appendMu.Lock()
-	if rc.writesSuspended {
+	if rc.barrierMustWait() {
 		rc.heldBarrier = n
 		r.appendMu.Unlock()
 		return
@@ -1075,14 +1095,22 @@ func (r *Room) answerBarrier(rc *roomConn, n int64) {
 	r.writeBarrierAck(rc, n, ok)
 }
 
-// answerHeldBarrier answers the barrier held during a suspension that has just
-// ended, if there is one (BUG-5364).
+// barrierMustWait reports whether a barrier of this conn is held rather than
+// answered: while its writes are suspended (BUG-5364), and while it is
+// read-only having lost frames (BUG-5524). A read-only conn that lost nothing
+// is answered at once. The caller holds appendMu.
+func (rc *roomConn) barrierMustWait() bool {
+	return rc.writesSuspended || (!rc.canWrite.Load() && rc.appendFailed)
+}
+
+// answerHeldBarrier answers the held barrier, if there is one and it no longer
+// has to wait (BUG-5364).
 func (r *Room) answerHeldBarrier(rc *roomConn) {
 	rc.barrierMu.Lock()
 	defer rc.barrierMu.Unlock()
 	r.appendMu.Lock()
 	n := rc.heldBarrier
-	if n == 0 || rc.writesSuspended {
+	if n == 0 || rc.barrierMustWait() {
 		r.appendMu.Unlock()
 		return
 	}
