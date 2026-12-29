@@ -275,14 +275,15 @@ function settleIfCurrent(
 // dropped rather than re-added forever.
 //
 // THE CLASS, asked before choosing (BUG-2981). `workspaces`
-// has exactly three writers — this append, `loadAll`'s commit, and the
-// identity reset's clear — and `create` is the only path that mutates the
-// list LOCALLY. Import, accept-invitation, reorder, delete and restore all
+// has exactly four writers — this append, `applyUpdate`, `loadAll`'s commit,
+// and the identity reset's clear — and `create` and `applyUpdate` are the only
+// paths that mutate the list LOCALLY; `pendingUpdates` below is the second
+// one's record (BUG-5568). Import, accept-invitation, reorder, delete and restore all
 // hand the change to the server and then re-read: import and reorder
 // `await workspaceStore.loadAll()`, accept-invitation navigates, delete and
 // restore navigate. None of them can be answered by an older request, because
 // `createKeyedSingleFlight.run` ALWAYS issues and never joins — so their
-// re-read is necessarily newer than the mutation it follows. A one-member
+// re-read is necessarily newer than the mutation it follows. A two-member
 // class, for a structural reason rather than by luck.
 //
 // WHICH MAKES `run` ALWAYS ISSUING A LOAD-BEARING PROPERTY OF THIS FIX, not
@@ -296,6 +297,22 @@ function settleIfCurrent(
 // time.
 let createSeq = 0;
 let pendingCreates: { seq: number; ws: Workspace }[] = [];
+
+// Workspace updates the server answered while a list request may have been in
+// flight (BUG-5568). That list can predate the save, so `loadAll` lays these
+// over it, by the same rule as `pendingCreates`: only an update newer than the
+// request, and any later list is authoritative. At most one entry per workspace.
+let updateSeq = 0;
+let pendingUpdates: { seq: number; ws: Workspace }[] = [];
+
+/**
+ * `next` in place of `old`. Replaced, not merged: the server omits `context`
+ * and `import_status` once they are cleared, so a merge would bring them back.
+ * `sort_order` is the exception, because an update answer does not carry it.
+ */
+function replaceWorkspace(old: Workspace, next: Workspace): Workspace {
+	return { ...next, sort_order: old.sort_order };
+}
 
 // The keyed single-flight loader fencing `loadAll` (TASK-2947) — the same
 // primitive `collections.svelte.ts` uses, which is the point: generation,
@@ -434,6 +451,7 @@ export const workspaceStore = {
 			// Captured before the request is issued, so it names exactly the
 			// creates the server had already seen when it answered (BUG-2981).
 			const createSeqAtStart = createSeq;
+			const updateSeqAtStart = updateSeq;
 			const list = await api.workspaces.list();
 			// WHICH RESPONSE COMMITS (TASK-2947, and a behaviour change rather
 			// than a move). Two overlapping calls used to leave the OLDER list in
@@ -452,9 +470,17 @@ export const workspaceStore = {
 			pendingCreates = pendingCreates.filter(
 				(c) => c.seq > createSeqAtStart && !list.some((w) => w.id === c.ws.id)
 			);
-			workspaces = pendingCreates.length
+			const listed = pendingCreates.length
 				? [...list, ...pendingCreates.map((c) => c.ws)]
 				: list;
+			// After the creates, so an update to a re-appended one lands too.
+			pendingUpdates = pendingUpdates.filter((u) => u.seq > updateSeqAtStart);
+			workspaces = pendingUpdates.length
+				? listed.map((w) => {
+					const update = pendingUpdates.find((u) => u.ws.id === w.id);
+					return update ? replaceWorkspace(w, update.ws) : w;
+				})
+				: listed;
 			listCommitted = true;
 		});
 	},
@@ -665,6 +691,21 @@ export const workspaceStore = {
 		}
 	},
 
+	/**
+	 * Take the server's answer to a workspace update (BUG-5568). `setCurrent`
+	 * resolves a slug out of `workspaces`, so an answer that reached only
+	 * `current` was undone by going to another workspace and back.
+	 *
+	 * Never selects a workspace, touches membership or adds to the list, so it is
+	 * safe for an answer that arrives after the user moved on. The caller checks
+	 * that the identity it asked under still holds.
+	 */
+	applyUpdate(ws: Workspace) {
+		pendingUpdates = [...pendingUpdates.filter((u) => u.ws.id !== ws.id), { seq: ++updateSeq, ws }];
+		workspaces = workspaces.map((w) => (w.id === ws.id ? replaceWorkspace(w, ws) : w));
+		if (current?.id === ws.id) current = replaceWorkspace(current, ws);
+	},
+
 	async create(data: { name: string; description?: string; template?: string }) {
 		// CLEAR NOTHING UNTIL THE CREATE HAS SUCCEEDED.
 		//
@@ -818,6 +859,7 @@ authStore.onIdentityChange(() => {
 	// regardless of who is currently catching it. Cheap, local, and the four
 	// lines around it are doing exactly the same job.
 	pendingCreates = [];
+	pendingUpdates = [];
 	current = null;
 	currentMembership = null;
 	membershipKnown = false;

@@ -22,8 +22,8 @@ identityGateSuite({
 				reviewed: '6f727cf53655',
 				why: 'loadGen after each await (collectionsGen too for the collections write). It has no identity check, and it re-stamps identityEpochAtLoad BEFORE its awaits, where roles and library re-stamp after the data lands. The advisory list on TASK-3097 carries that. BUG-3260: it no longer writes the name or context (an effect seeds them from the settled store), so it commits strictly less than before. TASK-3413 U9c: the members apps list is written beside members, behind the same loadGen check. TASK-2203: the members failure arm empties the lists and records membersError, behind the same loadGen check; membersError is cleared at entry, before any await. BUG-4343: the members success arm writes invitations through applyInvitations (which may drop the retained join link), behind the same loadGen check; the failure arm still empties the list directly and keeps the link. TASK-5300: the members read moved to loadMembers, which checks the same loadGen condition through current(); the collections read has its own try, whose failure arm records collectionsError behind the loadGen and collectionsGen checks and only while no list has been read',
 			},
-			saveName: { reviewed: 'ceb3bd5e105f', why: `${ENTRY}; the finally clears the button's own busy flag unfenced, on purpose. TASK-5426: every write also requires the page visit it started in (pageVisit, which the page reset effect bumps); the finally clears the busy flag only for that visit, because the reset already cleared it for the next one` },
-			saveContext: { reviewed: 'fb785e6a9284', why: `${ENTRY}, including between the update and the shared-store setCurrent; the finally clears its own busy flag. TASK-5426: the shared-store setCurrent also requires the URL to still name the workspace saved (reqWs); the page writes after it, the failure arm and the busy flag require the page visit it started in` },
+			saveName: { reviewed: 'd3d21dab8cb8', why: `${ENTRY}; the finally clears the button's own busy flag unfenced, on purpose. TASK-5426: every write also requires the page visit it started in (pageVisit, which the page reset effect bumps); the finally clears the busy flag only for that visit, because the reset already cleared it for the next one. BUG-5568: the shared-store applyUpdate is behind the identity check alone, before the visit check, so a late answer still reaches the workspace list; it never selects a workspace` },
+			saveContext: { reviewed: '661d17210bc2', why: `${ENTRY}, including between the update and the first shared-store write; the finally clears its own busy flag. TASK-5426: the shared-store setCurrent also requires the URL to still name the workspace saved (reqWs); the page writes after it, the failure arm and the busy flag require the page visit it started in. BUG-5568: that first write is applyUpdate, behind the identity check alone, so a late answer still reaches the workspace list; it never selects a workspace, and setCurrent follows it with no await between` },
 			handleCollectionCreated: { reviewed: 'c180f196f815', why: 'identityHeld(epochAtEntry) after refreshCollections, which fences its own commit. TASK-5426: then the page visit it started in, before the store reload and closing the dialog' },
 			handleCollectionUpdated: { reviewed: 'f89373ad4946', why: 'identityHeld(epochAtEntry) after refreshCollections, which fences its own commit. TASK-5426: then the page visit it started in, before the store reload' },
 			handleInvite: {
@@ -51,8 +51,8 @@ identityGateSuite({
 		continuations: [
 			{ call: /\.catch\($/, body: /\(\) => false/, in: 'handleInvite', why: 'BUG-4335: maps clipboard rejection to false without committing state; the awaiting caller checks its captured identity', reviewed: 'fcf3ceaa9692' },
 			{ call: /\.catch\($/, body: /\(\) => false/, in: 'handleCopyInvitation', why: 'BUG-4335: maps retry rejection to false without committing state; the awaiting caller checks its captured identity and page identity', reviewed: '2af5dcbd8aa9' },
-			{ call: /^setTimeout\($/, body: /nameStatus = 'idle'/, in: 'saveName', why: `saveName status timer: ${TIMER}, and only for the page visit it was set in (TASK-5426)`, reviewed: 'dbf5b71568df' },
-			{ call: /^setTimeout\($/, body: /contextStatus = 'idle'/, in: 'saveContext', why: `saveContext status timer: ${TIMER}, and only for the page visit it was set in (TASK-5426)`, reviewed: 'ba10877149d5' },
+			{ call: /^setTimeout\($/, body: /nameStatus = 'idle'/, in: 'saveName', why: `saveName status timer: ${TIMER}, and only for the page visit it was set in (TASK-5426)`, reviewed: '9593887d3489' },
+			{ call: /^setTimeout\($/, body: /contextStatus = 'idle'/, in: 'saveContext', why: `saveContext status timer: ${TIMER}, and only for the page visit it was set in (TASK-5426)`, reviewed: '7203eb5ab66f' },
 		],
 		helpers: {
 			accessPanelHeld: '36ce53c8d29c',
@@ -93,8 +93,8 @@ identityGateSuite({
 		{
 			cls: 3,
 			what: "saveContext's check between its two awaits is dropped while the one after the second stays",
-			old: '\t\t\tif (!identityHeld(epochAtEntry)) return;\n\t\t\tawait workspaceStore.setCurrent(updated);\n',
-			new: '\t\t\tawait workspaceStore.setCurrent(updated);\n',
+			old: '\t\t\tif (!identityHeld(epochAtEntry)) return;\n\t\t\tworkspaceStore.applyUpdate(updated);\n\t\t\t// The list takes',
+			new: '\t\t\tworkspaceStore.applyUpdate(updated);\n\t\t\t// The list takes',
 			names: 'saveContext()',
 		},
 		{

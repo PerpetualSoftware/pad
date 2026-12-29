@@ -81,3 +81,46 @@ it('a role change that answers after the move does not change the same person in
 	await settle();
 	expect(role().value).toBe('editor');
 });
+
+// BUG-5568: the store resolves a workspace from its list, so a save has to reach the list too.
+const contextBox = () => document.querySelector<HTMLTextAreaElement>('#workspace-context');
+const saved = { ...ws('a'), context: { stack: { languages: ['saved'] } } };
+async function editContextInA() {
+	vi.mocked(api.workspaces.list).mockResolvedValueOnce([ws('a'), ws('b')] as never);
+	await workspaceStore.loadAll();
+	window.location.hash = '';
+	render(SettingsPage);
+	await waitFor(() => expect(contextBox()?.value).toContain('"a"'));
+	await fireEvent.input(contextBox()!, { target: { value: JSON.stringify(saved.context) } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Save Context' }));
+	expect(api.workspaces.update).toHaveBeenLastCalledWith('a', { context: saved.context });
+}
+async function returnToA() {
+	page.params = { username: 'dave', workspace: 'a' };
+	flushSync();
+	await waitFor(() => expect(workspaceStore.current?.slug).toBe('a'));
+	await settle();
+	await waitFor(() => expect(contextBox()).not.toBeNull());
+}
+
+it('a saved context is still shown after going to another workspace and back', async () => {
+	vi.mocked(api.workspaces.update).mockResolvedValueOnce(saved as never);
+	await editContextInA();
+	await settle();
+	await moveToB();
+	await returnToA();
+	expect(contextBox()?.value).toContain('"saved"');
+});
+
+it('a context save that answers after the move is shown on return, and does not select its workspace', async () => {
+	let answer!: (v: unknown) => void;
+	vi.mocked(api.workspaces.update).mockReturnValueOnce(new Promise((res) => { answer = res; }) as never);
+	await editContextInA();
+	await moveToB();
+	answer(saved);
+	await settle();
+	expect(workspaceStore.current?.slug).toBe('b');
+	expect(contextBox()?.value).toContain('"b"');
+	await returnToA();
+	expect(contextBox()?.value).toContain('"saved"');
+});
