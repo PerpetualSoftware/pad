@@ -385,15 +385,26 @@
 	// previous user's name, members and invitations on screen the moment the
 	// spinner went away.
 	let lastLoadKey: string | null = null;
+	// Which stay on which workspace this is. The route component is reused across workspaces, so a
+	// save that answers after the reset below compares this before it writes the page (TASK-5426).
+	let pageVisit = 0;
 	$effect(() => {
 		const key = `${sessionUserId}\n${wsSlug}`;
 		if (key === lastLoadKey) return;
 		lastLoadKey = key;
 		untrack(() => {
+			pageVisit++;
 			wsName = '';
 			contextEditor = '';
 			nameEdited = false;
 			contextEdited = false;
+			savingName = false;
+			nameStatus = 'idle';
+			savingContext = false;
+			contextStatus = 'idle';
+			contextError = '';
+			showCreateModal = false;
+			editingCollection = null;
 			collections = [];
 			collectionsError = null;
 			collectionsRead = false;
@@ -410,6 +421,10 @@
 			// the form here must not stay busy for a request that no longer belongs to this page.
 			inviteSeq++;
 			inviting = false;
+			// So is a half-filled one: its email and role, Owner included, were meant for the workspace
+			// that was left (BUG-5388).
+			inviteEmail = '';
+			inviteRole = 'editor';
 			workspaceApps = [];
 			// An access panel belongs to the workspace it was opened in
 			// (BUG-3698): closing it also retires any read or save
@@ -628,27 +643,32 @@
 		// Captured at ENTRY, before any await: the only epoch that cannot be
 		// re-stamped by a concurrent load.
 		const epochAtEntry = captureIdentity();
+		const visit = pageVisit;
 		savingName = true;
 		nameStatus = 'idle';
 		try {
 			await api.workspaces.update(wsSlug, { name: wsName.trim() });
 			if (!identityHeld(epochAtEntry)) return;
+			if (visit !== pageVisit) return;
 			nameStatus = 'saved';
 			// The TIMER is its own commit point. It fires two seconds after the
 			// await returned, so a check at the await tells you nothing about
 			// who is signed in when this runs.
 			setTimeout(() => {
 				if (!identityHeld(epochAtEntry)) return;
+				if (visit !== pageVisit) return;
 				nameStatus = 'idle';
 			}, 2000);
 		} catch {
 			if (!identityHeld(epochAtEntry)) return;
+			if (visit !== pageVisit) return;
 			nameStatus = 'error';
 		} finally {
 			// `savingName` is the button's own disabled flag, not a report about
 			// the request — leaving it stuck true would strand the new user's
-			// UI, so it is cleared unfenced on purpose.
-			savingName = false;
+			// UI, so no identity check on purpose. A new visit already
+			// cleared it, and may have a save of its own running.
+			if (visit === pageVisit) savingName = false;
 		}
 	}
 
@@ -704,12 +724,14 @@
 			return;
 		}
 
+		const visit = pageVisit;
+		const reqWs = wsSlug;
 		savingContext = true;
 		try {
 			const hasKeys = Object.keys(parsed as Record<string, unknown>).length > 0;
 			const updated = hasKeys
-				? await api.workspaces.update(wsSlug, { context: parsed as WorkspaceContext })
-				: await api.workspaces.update(wsSlug, {
+				? await api.workspaces.update(reqWs, { context: parsed as WorkspaceContext })
+				: await api.workspaces.update(reqWs, {
 					settings: stripContextFromSettings(workspaceStore.current?.settings)
 				});
 
@@ -717,31 +739,39 @@
 			// writes a SHARED store, so committing it under a changed identity
 			// pushes the previous session's workspace into the new one's app,
 			// not merely into this page.
+			// The store follows the URL, not this page: a save that answers after the user moved to
+			// another workspace must not select the old one again.
+			if (page.params.workspace !== reqWs) return;
 			if (!identityHeld(epochAtEntry)) return;
 			await workspaceStore.setCurrent(updated);
 			if (!identityHeld(epochAtEntry)) return;
+			if (visit !== pageVisit) return;
 			contextEditor = formatContextEditor(updated.context);
 			contextStatus = 'saved';
 			setTimeout(() => {
 				if (!identityHeld(epochAtEntry)) return;
+				if (visit !== pageVisit) return;
 				if (contextStatus === 'saved') contextStatus = 'idle';
 			}, 2000);
 		} catch (err: unknown) {
 			if (!identityHeld(epochAtEntry)) return;
+			if (visit !== pageVisit) return;
 			contextError = err instanceof Error ? err.message : 'Failed to save workspace context';
 			contextStatus = 'error';
 		} finally {
-			savingContext = false;
+			if (visit === pageVisit) savingContext = false;
 		}
 	}
 	async function handleCollectionCreated() {
 		// Captured at ENTRY, before any await: the only epoch that cannot be
 		// re-stamped by a concurrent load.
 		const epochAtEntry = captureIdentity();
+		const visit = pageVisit;
 		await refreshCollections(wsSlug);
 		// refreshCollections fences its OWN commit; this one is for the two
 		// writes below it, which are this function's and not its callee's.
 		if (!identityHeld(epochAtEntry)) return;
+		if (visit !== pageVisit) return;
 		collectionStore.loadCollections(wsSlug);
 		showCreateModal = false;
 	}
@@ -749,9 +779,11 @@
 		// Captured at ENTRY, before any await: the only epoch that cannot be
 		// re-stamped by a concurrent load.
 		const epochAtEntry = captureIdentity();
+		const visit = pageVisit;
 		editingCollection = null;
 		await refreshCollections(wsSlug);
 		if (!identityHeld(epochAtEntry)) return;
+		if (visit !== pageVisit) return;
 		collectionStore.loadCollections(wsSlug);
 	}
 	// BUG-4343: replace `invitations` from a SUCCESSFUL members-list response, and drop the
@@ -915,7 +947,7 @@
 		if (!ok || !identityHeld(epochAtEntry) || reqWs !== wsSlug) return;
 		try {
 			await api.members.remove(reqWs, userId);
-			if (!identityHeld(epochAtEntry)) return;
+			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			members = members.filter(m => m.user_id !== userId);
 			toastStore.show(`Removed ${name}`, 'success');
 		} catch (err) {
@@ -923,7 +955,7 @@
 			// workspace's member is the half the server cannot bound: the
 			// request is refused for the new user, and the message still
 			// reaches them.
-			if (!identityHeld(epochAtEntry)) return;
+			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			toastStore.show(memberChangeFailure(err, 'Failed to remove member'), 'error');
 		}
 	}
@@ -991,11 +1023,11 @@
 		}
 		try {
 			await api.members.updateRole(reqWs, userId, newRole);
-			if (!identityHeld(epochAtEntry)) return;
+			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			members = members.map(m => m.user_id === userId ? { ...m, role: newRole } : m);
 			toastStore.show('Role updated', 'success');
 		} catch (err) {
-			if (!identityHeld(epochAtEntry)) return;
+			if (!identityHeld(epochAtEntry) || wsSlug !== reqWs) return;
 			revert();
 			toastStore.show(memberChangeFailure(err, 'Failed to update role'), 'error');
 		}

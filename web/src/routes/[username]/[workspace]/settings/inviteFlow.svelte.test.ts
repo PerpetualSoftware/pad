@@ -475,6 +475,20 @@ describe('BUG-4335: invitation creation and clipboard feedback', () => {
 		slow.resolve({ email: EMAIL, role: 'editor', join_url: URL });
 	});
 
+	it('drops a half-filled invitation, its role included, when the workspace changes (BUG-5388)', async () => {
+		await mount();
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Email address to invite' }), { target: { value: EMAIL } });
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Role for the invitee' }), { target: { value: 'owner' } });
+		expect((screen.getByRole('combobox', { name: 'Role for the invitee' }) as HTMLSelectElement).value).toBe('owner');
+		page.params = { username: 'dave', workspace: 'other' };
+		flushSync();
+		await tick();
+		await waitFor(() => expect(vi.mocked(api.members.list).mock.calls.some(([ws]) => ws === 'other')).toBe(true));
+		const email = (await screen.findByRole('textbox', { name: 'Email address to invite' })) as HTMLInputElement;
+		expect(email.value).toBe('');
+		expect((screen.getByRole('combobox', { name: 'Role for the invitee' }) as HTMLSelectElement).value).toBe('editor');
+	});
+
 	it('an invite response that lands after leaving and returning to the workspace writes nothing', async () => {
 		const slow = deferred<{ email: string; role: string; join_url: string }>();
 		vi.mocked(api.members.invite).mockReturnValueOnce(slow.promise as never);
