@@ -27,6 +27,10 @@ import (
 const (
 	yMessageSync      = 0
 	yMessageAwareness = 1
+
+	// ySyncStep1 is the subtype byte of a sync frame that carries only a
+	// state vector.
+	ySyncStep1 = 0
 )
 
 // DefaultGraceTTL is how long a Room lingers in memory after its
@@ -670,6 +674,19 @@ func (r *Room) readLoop(rc *roomConn) error {
 	}
 }
 
+// anyMayCarryEdits reports whether dropping these sync frames can lose an edit.
+// A SyncStep1 only asks for what its sender lacks, and every client sends one
+// as it connects, so without this each read-only conn would count as having
+// lost something from the start.
+func anyMayCarryEdits(batch [][]byte) bool {
+	for _, f := range batch {
+		if len(f) < 2 || f[1] != ySyncStep1 {
+			return true
+		}
+	}
+	return false
+}
+
 // persistSyncFrames persists and publishes a run of frames read from one
 // connection (BUG-3253): a sync frame and every sync or awareness frame
 // already waiting behind it. The sync frames persist in one transaction;
@@ -728,7 +745,7 @@ func (r *Room) persistSyncFrames(rc *roomConn, run [][]byte) {
 		return
 	}
 	if !rc.canWrite.Load() || rc.evicted.Load() {
-		if !rc.evicted.Load() {
+		if !rc.evicted.Load() && anyMayCarryEdits(batch) {
 			// Dropped because access could not be re-checked (BUG-5364) or
 			// the role is read-only (BUG-5524). Either way nothing stored
 			// it, so no barrier may confirm it.

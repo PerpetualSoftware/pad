@@ -821,25 +821,14 @@ func TestSupportAccess_CollabDropsWritesAndControlFrames(t *testing.T) {
 			t.Fatalf("write control frame %s: %v", ctl.Type, err)
 		}
 	}
-	// Barrier on adminConn proves the server's readLoop processed every frame above in order.
-	barrierRaw, _ := json.Marshal(collab.ControlMessage{Type: collab.ControlMessageBarrier, N: 7})
-	if err := adminConn.WriteMessage(websocket.TextMessage, barrierRaw); err != nil {
-		t.Fatalf("write barrier: %v", err)
+	// A presence frame is still relayed for a read-only connection, in readLoop
+	// order, so its arrival proves every frame above was processed. A barrier
+	// would not do: it is not answered once such a connection lost a frame.
+	adminPresence := []byte{0x01, 0x02, 0x03, 0x04}
+	if err := adminConn.WriteMessage(websocket.BinaryMessage, adminPresence); err != nil {
+		t.Fatalf("write admin presence frame: %v", err)
 	}
-	_ = adminConn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	gotBarrierAck := false
-	for !gotBarrierAck {
-		mt, data, err := adminConn.ReadMessage()
-		if err != nil {
-			t.Fatalf("waiting for barrier_ack: %v", err)
-		}
-		if mt == websocket.TextMessage {
-			var msg collab.ControlMessage
-			if json.Unmarshal(data, &msg) == nil && msg.Type == collab.ControlMessageBarrierAck && msg.N == 7 {
-				gotBarrierAck = true
-			}
-		}
-	}
+	waitOwnerBinary(adminPresence, adminSyncFrame, "support-view-presence")
 
 	// Verify support-view frames persisted ZERO new rows (still 1 from editorFrame1).
 	if got := countOps(); got != 1 {

@@ -172,6 +172,15 @@ func TestBUG5524_AReadOnlyDropIsNotConfirmed(t *testing.T) {
 	}
 }
 
+// The SyncStep1 every client opens with carries no edits, so dropping it is no
+// loss: a viewer made an editor must not be told to resend its document.
+func TestBUG5524_ADroppedHandshakeIsNotALoss(t *testing.T) {
+	_, _, p, _ := bug5364Room(t, true)
+	sendSync(t, p.Conn, ySyncStep1)
+	sendBarrier(t, p.Conn, 1)
+	p.wantAck(t, 1, true)
+}
+
 func TestBUG5364_OnlyTheLatestSuspendedBarrierIsAnswered(t *testing.T) {
 	mgr, _, p, rc := bug5364Room(t, false)
 
