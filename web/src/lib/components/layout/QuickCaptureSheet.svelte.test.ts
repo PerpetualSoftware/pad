@@ -205,6 +205,24 @@ describe('QuickCaptureSheet keeps your place (TASK-3590)', () => {
 		expect(title().value).toBe('next thought');
 	});
 
+	it('Add and open keeps text typed while the create was in flight, and offers Open instead (BUG-5522)', async () => {
+		let resolve!: (v: unknown) => void;
+		vi.mocked(api.items.create).mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+		const onclose = mount();
+		await tick();
+		await fireEvent.input(title(), { target: { value: 'first' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add and open' }));
+		await fireEvent.input(title(), { target: { value: 'next thought' } });
+		resolve({ id: 'i1', slug: 's1', title: 'first', collection_prefix: 'TASK', item_number: 1 });
+		await settle();
+		expect(title().value).toBe('next thought');
+		expect(goto).not.toHaveBeenCalled();
+		expect(onclose).not.toHaveBeenCalled();
+		const toast = toastStore.toasts.at(-1);
+		expect(toast?.link).toBe('/u/ws/tasks/TASK-1?new=1');
+		expect(toast?.action?.label).toBe('Open');
+	});
+
 	// TASK-3599 (retro of #2067): the same text typed again while the create
 	// was in flight is the next capture, not this one.
 	it('identical text retyped while the create was in flight is kept', async () => {

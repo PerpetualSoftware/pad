@@ -12,6 +12,7 @@
 	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 	import { toBlockquote } from '#lib/utils/markdown.ts';
 	import { fixedTop } from './visibleArea';
+	import { isPlainRange, rangeToMarkdown } from './extractContent';
 
 	let {
 		editor,
@@ -52,6 +53,7 @@
 	let selFrom = $state(0);
 	let selTo = $state(0);
 	let selectedText = $state('');
+	let selectionIsPlain = $state(false);
 
 	// Extract form state
 	let showForm = $state(false);
@@ -59,6 +61,10 @@
 	let selectedCollectionSlug = $state('');
 	let creating = $state(false);
 	let errorMsg = $state('');
+
+	// The link replaces the selection, so the new item's body is the only copy of
+	// anything its title does not hold.
+	let sendsBody = $derived(!selectionIsPlain || selectedText.trim() !== title.trim());
 
 	let menuEl = $state<HTMLDivElement>();
 
@@ -98,6 +104,7 @@
 		selFrom = from;
 		selTo = to;
 		selectedText = text;
+		selectionIsPlain = isPlainRange(editor.state.doc, from, to);
 		positionMenu(from, to);
 		visible = true;
 	}
@@ -159,8 +166,9 @@
 	function quoteSelection() {
 		if (!editor || !onComment) return;
 		// Re-extract with a PARAGRAPH separator. `selectedText` is joined with a
-		// single space (line 77) because Extract uses it as an item TITLE, where
-		// newlines would be wrong — but that join silently flattens a
+		// single space because Extract suggests it as an item TITLE, where
+		// newlines would be wrong (the item's body is made from the document
+		// instead, see extractContent.ts) — but that join silently flattens a
 		// multi-paragraph selection into one run-on line, and a quote has to
 		// keep the shape of what was quoted. Before that join was fixed, `toBlockquote`'s
 		// blank-line handling could never be reached from this
@@ -205,8 +213,8 @@
 	async function handleCreate() {
 		if (!editor || creating || !title.trim()) return;
 		// BUG-3115: a long selection seeds a title the server would refuse.
-		// Say so here; the full selection still becomes the body once the
-		// title is shortened.
+		// Say so here; the selection still becomes the body once the title is
+		// shortened.
 		const limitError = titleLimitError(title.trim());
 		if (limitError) {
 			errorMsg = limitError;
@@ -269,11 +277,14 @@
 
 		try {
 			const defaultFields = getDefaultFields(coll);
-			// Unless the title is the selected text, that text becomes the body: the
-			// selection is replaced by the link, so the body is its only copy.
+			// The selection is replaced by the link, so the body is its only copy.
+			// It is empty only when the title already holds everything: plain text,
+			// equal to the title. Otherwise it is the selection as markdown (BUG-5521).
 			const trimmedTitle = title.trim();
-			const fullText = text.trim();
-			const content = fullText !== trimmedTitle ? fullText : '';
+			const titleHoldsAll = isPlainRange(doc, from, to) && text.trim() === trimmedTitle;
+			const content = titleHoldsAll
+				? ''
+				: rangeToMarkdown(originEditor, doc, from, to, localIndex.getAll(ws));
 			const item = await api.items.create(ws, selectedCollectionSlug, {
 				title: trimmedTitle,
 				content,
@@ -440,6 +451,9 @@
 					</button>
 					<button class="btn-cancel" onclick={cancelForm}>Cancel</button>
 				</div>
+				{#if sendsBody}
+					<div class="form-help">The selected content will move into the new item.</div>
+				{/if}
 				{#if errorMsg}
 					<div class="form-error">{errorMsg}</div>
 				{/if}
@@ -588,6 +602,12 @@
 	.btn-cancel:hover {
 		color: var(--text-primary);
 		background: var(--bg-hover);
+	}
+
+	.form-help {
+		font-size: 0.8em;
+		color: var(--text-muted);
+		padding: 0 var(--space-1);
 	}
 
 	.form-error {
