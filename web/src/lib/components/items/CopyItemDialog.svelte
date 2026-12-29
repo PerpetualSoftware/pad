@@ -52,8 +52,9 @@ user hunting for an item that provably does not exist.
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { copyDropReasonMessage } from '#lib/items/copyDropReasons.ts';
 	import { isCollectable, uncollectableReason } from '#lib/items/copyNeedsValue.ts';
+	import { moveLosses, moveLossSentence } from '#lib/items/moveLosses.ts';
 	import { canEditCollection } from '#lib/utils/permissions.ts';
-	import { parseSchema } from '#lib/types/index.ts';
+	import { parseFields, parseSchema } from '#lib/types/index.ts';
 	import type {
 		Collection,
 		FieldDef,
@@ -100,11 +101,14 @@ user hunting for an item that provably does not exist.
 		oncopied: (result: ItemCopyResult) => void;
 		/**
 		 * Open with this collection of the SOURCE workspace already chosen, so
-		 * the preflight runs at once (BUG-3200). The pane menu's move sets it
-		 * when the server refused a move for a value only the user can supply,
-		 * handing the user to the needs_value picker instead of a toast.
+		 * the preflight runs at once. The pane menu's move sets it when the
+		 * move would lose field values (BUG-5520), or when the server refused
+		 * it for a value only the user can supply (BUG-3200).
 		 */
 		initialCollection?: string;
+		/** The source collection's fields: their labels and defaults decide
+		 *  what a same-workspace move loses. */
+		sourceSchemaFields?: FieldDef[];
 	}
 
 	let {
@@ -118,7 +122,8 @@ user hunting for an item that provably does not exist.
 		flushContent,
 		onmove,
 		oncopied,
-		initialCollection = ''
+		initialCollection = '',
+		sourceSchemaFields = []
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -298,6 +303,22 @@ user hunting for an item that provably does not exist.
 
 	let warnings = $derived(preflight?.warnings ?? null);
 
+	/** A move inside the workspace keeps the assignee and agent role, so the
+	 *  preflight's copy-shaped `assignment` rows are false for it. */
+	let droppedRows = $derived(
+		(preflight?.fields.dropped ?? []).filter((f) => crossWorkspace || f.kind !== 'assignment')
+	);
+
+	/** Names what a same-workspace move would lose; empty when nothing is. */
+	let lossNotice = $derived(
+		preflight && !crossWorkspace
+			? moveLossSentence(
+					preflight.destination.collection_name,
+					moveLosses(preflight, parseFields(item), sourceSchemaFields)
+				)
+			: ''
+	);
+
 	let linkRows = $derived(
 		warnings
 			? [
@@ -336,7 +357,7 @@ user hunting for an item that provably does not exist.
 				: 'Copying…'
 			: preparing
 				? 'Checking…'
-				: staleReview
+				: staleReview || lossNotice
 					? effectiveMode === 'move'
 						? 'Move anyway'
 						: 'Copy anyway'
@@ -1208,6 +1229,9 @@ user hunting for an item that provably does not exist.
 					<p class="notice notice-error" role="alert">{preflightError}</p>
 				{:else if preflight}
 					<div class="preview" class:stale={preflightLoading}>
+						{#if lossNotice}
+							<p class="notice notice-warn" role="status">{lossNotice}</p>
+						{/if}
 						<!-- Carried -->
 						<div class="bucket">
 							<h4 class="bucket-title">Carried over ({preflight.fields.carried.length})</h4>
@@ -1229,13 +1253,13 @@ user hunting for an item that provably does not exist.
 						</div>
 
 						<!-- Dropped -->
-						{#if preflight.fields.dropped.length > 0}
+						{#if droppedRows.length > 0}
 							<div class="bucket">
 								<h4 class="bucket-title">
-									Not carried over ({preflight.fields.dropped.length})
+									Not carried over ({droppedRows.length})
 								</h4>
 								<ul class="bucket-list">
-									{#each preflight.fields.dropped as f (f.key + f.kind)}
+									{#each droppedRows as f (f.key + f.kind)}
 										<li>
 											<span class="k">{f.label || f.key}</span>
 											<span class="v muted">{f.detail ?? dropReason(f.reason)}</span>
