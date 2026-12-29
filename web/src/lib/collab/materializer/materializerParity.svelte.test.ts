@@ -223,12 +223,19 @@ interface Case {
  * diverge; that cause is fixed, so any disagreement now is a new defect. */
 const MAX_TAB_DISAGREEMENTS = 0;
 
+/** Moves a position inside an emoji to its start. An editor cursor never stands
+ * there, and Yjs replaces the two halves of a split one, so tabs would differ. */
+function wholeChar(ed: TiptapEditor, pos: number): number {
+	const { nodeBefore, nodeAfter } = ed.state.doc.resolve(pos);
+	return /[\uD800-\uDBFF]$/.test(nodeBefore?.text ?? '') && /^[\uDC00-\uDFFF]/.test(nodeAfter?.text ?? '') ? pos - 1 : pos;
+}
+
 function randomTextPos(ed: TiptapEditor, rnd: () => number): number | null {
 	const size = ed.state.doc.content.size;
 	for (let tries = 0; tries < 20; tries++) {
 		const pos = 1 + Math.floor(rnd() * Math.max(1, size - 1));
 		try {
-			if (ed.state.doc.resolve(pos).parent.inlineContent) return pos;
+			if (ed.state.doc.resolve(pos).parent.inlineContent) return wholeChar(ed, pos);
 		} catch {
 			/* out of range */
 		}
@@ -255,11 +262,11 @@ function randomOp(ed: TiptapEditor, rnd: () => number): void {
 		} else if (r < 0.55) {
 			const from = 1 + Math.floor(rnd() * Math.max(1, size - 2));
 			const to = Math.min(size, from + 1 + Math.floor(rnd() * 20));
-			ed.commands.deleteRange({ from, to });
+			ed.commands.deleteRange({ from: wholeChar(ed, from), to: wholeChar(ed, to) });
 		} else if (r < 0.68) {
 			const from = randomTextPos(ed, rnd);
 			if (from !== null) {
-				const to = Math.min(ed.state.doc.resolve(from).end(), from + 1 + Math.floor(rnd() * 8));
+				const to = wholeChar(ed, Math.min(ed.state.doc.resolve(from).end(), from + 1 + Math.floor(rnd() * 8)));
 				const chain = ed.chain().setTextSelection({ from, to });
 				pick([
 					() => chain.toggleBold(),
