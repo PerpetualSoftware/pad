@@ -20,6 +20,8 @@
  * - An HTML block passes through only if every tag in it matches some rule;
  *   otherwise the whole block becomes an HtmlBlock, verbatim (stored as a
  *   ```html fence), so nothing in it is dropped.
+ * - The checkbox the checklist plugin makes from `- [x]` passes through, so the
+ *   item keeps its tick (BUG-5551).
  * - Comments become literal text: a hidden comment that is then dropped is
  *   the loss this exists to stop.
  *
@@ -145,6 +147,10 @@ function ruleMatches(tag: Tag, rules: Rule[], inlineOnly: boolean): boolean {
 }
 
 const STACK = Symbol('padHtmlProseStack');
+/** Marks the checkbox token that markdown-it-task-lists puts in a checklist item. */
+const TASK_CHECKBOX = 'padTaskCheckbox';
+/** The tag that plugin writes, as earlier editors also stored it in bodies. */
+const TASK_CHECKBOX_TAG = /^<input class="task-list-item-checkbox"( checked="")? disabled="" type="checkbox">$/;
 
 function escapeText(md: MarkdownIt, s: string): string {
 	return md.utils.escapeHtml(s);
@@ -154,8 +160,32 @@ function escapeText(md: MarkdownIt, s: string): string {
 export function installHtmlProseGuard(md: MarkdownIt, editor: Editor): void {
 	const rules = () => schemaTagRules(editor.schema);
 
+	// markdown-it-task-lists writes its checkbox as an html_inline token, always
+	// the first child of an item it gives the `task-list-item` class. TaskItem
+	// reads the tick from that tag, so it must render as a tag (BUG-5551). It is
+	// found by position, not by its text: the same tag typed in a body stays text.
+	md.core.ruler.push('pad_task_checkbox', (state) => {
+		for (let i = 2; i < state.tokens.length; i++) {
+			if (state.tokens[i].type !== 'inline' || state.tokens[i - 2].attrGet('class') !== 'task-list-item') continue;
+			const children = state.tokens[i].children ?? [];
+			const checkbox = children[0];
+			if (checkbox?.type !== 'html_inline') continue;
+			checkbox.meta = TASK_CHECKBOX;
+			// Editors before this fix stored the tag as text at the start of the item,
+			// one more on each edit, and unticked the box. Drop those and keep the
+			// tick if any of them had it.
+			while (children[1]?.type === 'text' && children[1].content.trim() === '' && children[2]?.type === 'html_inline') {
+				const stored = TASK_CHECKBOX_TAG.exec(children[2].content);
+				if (!stored) break;
+				if (stored[1]) checkbox.content = children[2].content;
+				children.splice(1, 2);
+			}
+		}
+	});
+
 	md.renderer.rules.html_inline = (tokens, idx, _options, env) => {
 		const src = tokens[idx].content;
+		if (tokens[idx].meta === TASK_CHECKBOX) return src;
 		const tag = parseTag(src);
 		if (!tag) return escapeText(md, src); // comments, processing instructions, CDATA
 		const e = env as Record<symbol, string[] | undefined>;

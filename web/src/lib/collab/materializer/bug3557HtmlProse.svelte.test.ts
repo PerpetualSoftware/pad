@@ -111,6 +111,27 @@ describe('BUG-3557: angle-bracketed prose survives the editor round trip', () =>
 	}
 });
 
+describe('BUG-5551: a Markdown checklist survives the editor round trip', () => {
+	it('keeps its ticks, and a typed checkbox tag stays text', () => {
+		const typed = '<input class="task-list-item-checkbox" checked="" disabled="" type="checkbox">';
+		const { tab, materialized } = run(`- [x] First done\n- [ ] Second open\n  - [X] Nested ${typed}\n\nAfter\n\n- ${typed} plain`);
+		for (const out of [tab, materialized]) {
+			expect(out.match(/- \[[ x]\] .*/g)).toEqual(['- [x] First done', '- [ ] Second open', `- [x] Nested ${typed}`]);
+			expect(out).toContain(`- ${typed} plain`);
+		}
+	});
+
+	it('an item stored with the checkbox tag as text reads back as a checklist', () => {
+		const off = '<input class="task-list-item-checkbox" disabled="" type="checkbox">';
+		const on = '<input class="task-list-item-checkbox" checked="" disabled="" type="checkbox">';
+		const { tab, materialized } = run(`- [ ] ${off} ${on} First **done**\n\n- [ ] ${off} Second open\n\n- [x] ${off} Ticked since`);
+		for (const out of [tab, materialized]) {
+			expect(out).not.toContain('<input');
+			expect(out.match(/- \[[ x]\] .*/g)).toEqual(['- [x] First **done**', '- [ ] Second open', '- [x] Ticked since']);
+		}
+	});
+});
+
 /**
  * The other side of the allowlist: HTML the schema CAN hold still reads as
  * markup, so the editor's own HTML output keeps round-tripping, and text
