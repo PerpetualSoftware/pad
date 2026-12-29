@@ -100,6 +100,7 @@
 	import { editorStore } from '#lib/stores/editor.svelte.ts';
 	import type { Item, Collection, CollectionSettings, QuickAction, ItemLink, AgentRole, PaneTarget, ResolvedItemIdentity, ItemCopyResult } from '#lib/types/index.ts';
 	import type { ItemVerification } from '#lib/types/index.ts';
+	import type { ItemCopyPreflight } from '#lib/types/index.ts';
 	import { parseFields, parseSchema, parseSettings, parseTags, formatItemRef, itemUrlId, type ItemIndexRow } from '#lib/types/index.ts';
 	import ItemPicker from './ItemPicker.svelte';
 	import QuickActionsMenu from '#lib/components/common/QuickActionsMenu.svelte';
@@ -118,6 +119,7 @@
 	import EditCollectionModal from '#lib/components/collections/EditCollectionModal.svelte';
 	import ShareDialog from '#lib/components/ShareDialog.svelte';
 	import CopyItemDialog from '#lib/components/items/CopyItemDialog.svelte';
+	import { moveLosses, moveLossLabels } from '#lib/items/moveLosses.ts';
 	import { copyResultToast } from '#lib/items/copyResultToast.ts';
 	import PushToAgentDialog from '#lib/components/items/PushToAgentDialog.svelte';
 	import {
@@ -6397,8 +6399,9 @@
 	let copyDialogOpen = $state(false);
 	/**
 	 * The collection the copy dialog opens on. Empty for the ⋯ entry; set when
-	 * a pane-menu move was refused for a value only the user can supply, so the
-	 * dialog's preflight shows the needs_value picker at once (BUG-3200).
+	 * a pane-menu move would lose field values (BUG-5520), or was refused for a
+	 * value only the user can supply (BUG-3200), so the dialog previews that
+	 * move at once.
 	 */
 	let copyDialogInitialCollection = $state('');
 
@@ -6738,7 +6741,9 @@
 	/**
 	 * Move the item to another collection IN THIS WORKSPACE.
 	 *
-	 * Two call sites: the pane menu's move drill-down (fire-and-forget), and
+	 * Two call sites: the pane menu's move drill-down, which passes no
+	 * overrides and so first asks the preflight what the move would lose,
+	 * handing any loss to the copy dialog (BUG-5520); and
 	 * CopyItemDialog when the chosen destination workspace IS this one (DR-18) —
 	 * which finally passes `fieldOverrides`, closing the intra-workspace dead
 	 * end where the server's `missing_required_fields` refusal became an
@@ -6789,6 +6794,9 @@
 		const sourceCollSlug = collSlug;
 		const sourceItemSlug = itemSlug;
 		const parentRef = formatItemRef(sourceItem) ?? sourceItem.slug;
+		const sourceFields = parseFields(sourceItem);
+		const sourceSchemaFields = schema.fields;
+		const identity = captureIdentity();
 		// Generation fence for the toasts (the nav is separately guarded by
 		// navIfStillCurrent below). If the pane switched to another item while
 		// the move was in flight, A's move feedback must not surface over B.
@@ -6820,6 +6828,42 @@
 			}
 		};
 		try {
+			// The menu's move drops what the destination cannot hold, so ask
+			// first (BUG-5520). The dialog's own call passes overrides: its
+			// preview has already shown the losses.
+			if (fieldOverrides === undefined) {
+				let preflight: ItemCopyPreflight;
+				try {
+					preflight = await api.items.copyPreflight(sourceWs, sourceItem.id, {
+						target_workspace: sourceWs,
+						target_collection: targetSlug,
+						archive_source: false,
+					});
+				} catch (e) {
+					if (!identityHeld(identity)) return { status: 'cancelled' };
+					console.error('Move preflight failed:', e);
+					const message = 'Could not check what this move would change, so nothing was moved. Try again.';
+					if (stillOnSource()) toastStore.show(message, 'error');
+					return { status: 'failed', message };
+				}
+				if (!identityHeld(identity)) return { status: 'cancelled' };
+				const losses = moveLosses(preflight, sourceFields, sourceSchemaFields);
+				if (losses.length > 0) {
+					if (stillOnSource()) {
+						copyDialogInitialCollection = targetSlug;
+						copyDialogOpen = true;
+					} else {
+						toastStore.show(
+							`${parentRef} was not moved: it would lose ${moveLossLabels(losses)}. Open it to review the move.`,
+							'info',
+							10000
+						);
+					}
+					return { status: 'cancelled' };
+				}
+				// Nothing lost: move, even if the pane has since switched items.
+				// An invalid preflight is left for the server to refuse below.
+			}
 			const moved = await doMove(false);
 			if (stillOnSource()) showMovedToast(targetSlug, moved);
 			navIfStillCurrent(moved.slug);
@@ -8888,6 +8932,7 @@
 				sourceUnavailable={isArchived}
 				flushContent={flushContentBeforeCopy}
 				initialCollection={copyDialogInitialCollection}
+				sourceSchemaFields={schema.fields}
 				onmove={(targetSlug, fieldOverrides) =>
 					handedDown !== identityKey
 						? Promise.resolve({ status: 'cancelled' as const })
