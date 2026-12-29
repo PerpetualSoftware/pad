@@ -119,9 +119,7 @@ async function itemRef(
 
 /**
  * Ctrl/cmd-click `target` and assert a new tab opened at the full-page item
- * route ending in `idSegment` (a ref OR a slug — hrefs are built with whichever
- * the surface prefers; `ChildItems` uses slugs, relationships and the graph use
- * refs).
+ * route ending in `idSegment`, the item's ref.
  *
  * OBSERVED THROUGH CDP, NOT THROUGH `BrowserContext`'s `page` EVENT (BUG-2993).
  *
@@ -271,7 +269,7 @@ test.describe('content-link anchor interception (PLAN-2154 / TASK-2159)', () => 
 		// The pane retarget reset the tab to Details — re-activate Relationships.
 		await pane.getByRole('tab', { name: 'Relationships' }).click();
 		await expect(childRow).toBeVisible();
-		await ctrlClickOpensItemTab(page, childRow, child.slug);
+		await ctrlClickOpensItemTab(page, childRow, childRef);
 		expect(openItemParam(page)).toBe(new URL(paneUrlAtParent).searchParams.get('item'));
 	});
 
