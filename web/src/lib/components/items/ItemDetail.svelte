@@ -6842,8 +6842,9 @@
 				} catch (e) {
 					if (!identityHeld(identity)) return { status: 'cancelled' };
 					console.error('Move preflight failed:', e);
-					const message = 'Could not check what this move would change, so nothing was moved. Try again.';
-					if (stillOnSource()) toastStore.show(message, 'error');
+					const message = `Could not check what this move would change, so ${parentRef} was not moved. Try again.`;
+					// Names the item, so it is safe to show over another one.
+					toastStore.show(message, 'error');
 					return { status: 'failed', message };
 				}
 				if (!identityHeld(identity)) return { status: 'cancelled' };

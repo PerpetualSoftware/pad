@@ -228,7 +228,8 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	handleCreateLink: { reviewed: 'e4a49a817ffb', why: 'switchedAway after each await; the append is skipped when a refresh already holds the link (TASK-3539)' },
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
 	// TASK-5131: re-reviewed; only the canceled-move toast text changed (spelling).
-	handleMove: { reviewed: '9762d530046c', why: 'stillOnSource() on every arm, including inside navIfStillCurrent, and before the BUG-3200 needs-value handoff writes the dialog state' },
+	// BUG-5520: re-reviewed. The preflight before the move is followed by identityHeld on both arms; its two toasts name the item, so they show over another one on purpose.
+	handleMove: { reviewed: '9603436129dd', why: 'identityHeld after the preflight, whose toasts name the item; stillOnSource() on every other arm, including inside navIfStillCurrent, and before either handoff (BUG-3200, BUG-5520) writes the dialog state' },
 	// BUG-3230 U0: the pending-edits question for the pane's raw and fallback
 	// saves, and the recovery offer for markdown an unload save could not store.
 	// TASK-3537: re-reviewed; this unit's body is unchanged. It re-hashed because the #lib/types/index.ts import line it names lost getTerminalOptions (the dead terminalStatuses feed).
