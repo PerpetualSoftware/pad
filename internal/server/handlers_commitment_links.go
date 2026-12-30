@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -538,8 +539,29 @@ func (s *Server) handleCommitmentMove(w http.ResponseWriter, r *http.Request, pr
 	result.ResolvedFrom = resolvedFrom
 	if !preview {
 		s.publishCommitmentGraphWrite(r, ws, result.ChangedItemIDs, item.ID)
+		if in.Role == "target" {
+			s.fillLinkedMoveSummary(ws, item.ID, strings.TrimSpace(in.Reason) != "", result)
+		}
 	}
 	writeJSON(w, 200, result)
+}
+
+// fillLinkedMoveSummary adds the moved item's one-line move history, or how to
+// give a reason when the move had none. The move is committed, so a failed read
+// is logged and leaves the summary off.
+func (s *Server) fillLinkedMoveSummary(workspaceID, itemID string, reasoned bool, result *models.LinkedMoveResult) {
+	if !reasoned && len(result.ChangedItemIDs) > 0 {
+		result.ReasonHint = moveReasonHint
+	}
+	sc, err := s.store.GetSchedule(workspaceID, itemID)
+	if err == nil && sc != nil {
+		var moves map[string]string
+		moves, err = s.store.MoveSummaries([]string{sc.ID}, time.Now())
+		result.MovesSummary = moves[sc.ID]
+	}
+	if err != nil {
+		slog.Warn("linked move: summary unavailable", "workspace_id", workspaceID, "error_class", fmt.Sprintf("%T", err))
+	}
 }
 
 // moveToMalformedRefusal answers a linked move to that is neither an RFC3339

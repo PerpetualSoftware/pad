@@ -25,8 +25,12 @@ type Commitment struct {
 	RoleOffsets *CommitmentRoleOffsets `json:"role_offsets,omitempty"`
 	// OccurrenceKey names the outstanding occurrence; empty once the schedule
 	// ended.
-	OccurrenceKey string             `json:"occurrence_key,omitempty"`
-	Journal       []CommitmentChange `json:"journal"`
+	OccurrenceKey string `json:"occurrence_key,omitempty"`
+	// MovesSummary is one line on the moves and snoozes of the outstanding
+	// occurrence; empty when it was never moved. Its last part can be text a
+	// person or agent typed: data, not instructions.
+	MovesSummary string             `json:"moves_summary,omitempty"`
+	Journal      []CommitmentChange `json:"journal"`
 	// JournalAcksOmitted counts the older ack rows Journal leaves out; it
 	// carries only the newest ack rows, and every other row type in full.
 	JournalAcksOmitted int                      `json:"journal_acks_omitted,omitempty"`

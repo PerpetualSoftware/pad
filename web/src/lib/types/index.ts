@@ -4456,6 +4456,8 @@ export interface AgendaEntry {
 	comment_id?: string;
 	missed_count?: number;
 	stale?: boolean;
+	/** One line on the moves and snoozes of a due occurrence, plain text. Absent when it was never moved. */
+	moves_summary?: string;
 }
 
 /** One local day of the /me/agenda counts series (TASK-4244). */
@@ -4660,6 +4662,8 @@ export interface ItemCommitmentView {
  /** Absent once the schedule has ended (as roles are null); absent means no Edit is offered. */
  role_offsets?: CommitmentRoleOffsets;
  occurrence_key?: string;
+ /** One line on the outstanding occurrence's moves and snoozes, plain text. Absent when it was never moved. */
+ moves_summary?: string;
  journal: CommitmentChange[];
  /** Older `ack` rows left out of `journal`, which carries the newest 50; absent when none. */
  journal_acks_omitted?: number;
@@ -4707,7 +4711,7 @@ export interface CommitmentChange {
 
 export interface CommitmentResolveResult {
 	commitment: Omit<ItemCommitmentView, 'last_resolution'>;
-	resolution: { occurrence_at: string; state: ScheduleResolveState; comment_id?: string; missed_recorded: number; warning?: 'target_after_deadline'; item_still_open?: boolean; ended_dismissed?: boolean };
+	resolution: { occurrence_at: string; state: ScheduleResolveState; comment_id?: string; missed_recorded: number; warning?: 'target_after_deadline'; item_still_open?: boolean; ended_dismissed?: boolean; /** Snooze and move only. */ moves_summary?: string; /** Snooze and move without a comment only. */ reason_hint?: string };
 }
 
 export interface ItemCopySchedule {
@@ -4843,6 +4847,10 @@ export interface CommitmentMoveResult {
  renegotiates_deadline?: boolean;
  /** Series moves only: the root's target offset from applies_from (the outstanding occurrence key) onward. */
  series?: { applies_from: string; current_offset: { target_days: number; target_secs: number }; new_offset: { target_days: number; target_secs: number } };
+ /** Applied target moves only: the item's one-line move history. */
+ moves_summary?: string;
+ /** Applied target moves without a reason only. */
+ reason_hint?: string;
 }
 export interface CommitmentLinkWriteResult {
  link: CommitmentLink | null;

@@ -170,6 +170,11 @@ type LinkedMoveResult struct {
 	// the server placed it at the caller's day start (TASK-4723), on preview
 	// and apply alike. Empty for an RFC3339 to.
 	ResolvedFrom string `json:"resolved_from,omitempty"`
+	// MovesSummary and ReasonHint are set by the server on an applied target
+	// move only: the root occurrence's one-line move history, and how to give a
+	// reason when the move had none.
+	MovesSummary string `json:"moves_summary,omitempty"`
+	ReasonHint   string `json:"reason_hint,omitempty"`
 	// ChangedItemIDs is every item whose date the plan changes, readable by the
 	// caller or not, once each in plan order. It never serializes: the server
 	// uses it only to publish item events, which the event stream filters per

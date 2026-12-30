@@ -210,6 +210,9 @@ type DashboardReminder struct {
 	Collection   string  `json:"collection"`
 	RemindAt     string  `json:"remind_at"`
 	FiredAt      string  `json:"fired_at"`
+	// MovesSummary is one line on the due occurrence's moves and snoozes; absent
+	// when it was never moved.
+	MovesSummary string `json:"moves_summary,omitempty"`
 }
 
 // Blocked-item resolution (both the attention-blocked section and the
@@ -846,10 +849,25 @@ func (s *Server) buildDashboard(workspaceID string, r *http.Request, opts dashbo
 		markDegraded("pending_reminders", err)
 	} else {
 		resp.PendingRemindersTruncated = truncated
+		scheduleIDs := make([]string, 0, len(pending))
+		for _, pr := range pending {
+			if pr.ScheduleID != nil {
+				scheduleIDs = append(scheduleIDs, *pr.ScheduleID)
+			}
+		}
+		moves, err := s.store.MoveSummaries(scheduleIDs, now)
+		if err != nil {
+			// The reminders themselves are still listed.
+			markDegraded("pending_reminders", err)
+		}
 		for _, pr := range pending {
 			firedAt := ""
 			if pr.FiredAt != nil {
 				firedAt = *pr.FiredAt
+			}
+			movesSummary := ""
+			if pr.ScheduleID != nil {
+				movesSummary = moves[*pr.ScheduleID]
 			}
 			resp.PendingReminders = append(resp.PendingReminders, DashboardReminder{
 				ID: pr.ID, ScheduleID: pr.ScheduleID, OccurrenceAt: pr.OccurrenceAt,
@@ -859,6 +877,8 @@ func (s *Server) buildDashboard(workspaceID string, r *http.Request, opts dashbo
 				Collection: pr.CollectionSlug,
 				RemindAt:   pr.RemindAt,
 				FiredAt:    firedAt,
+
+				MovesSummary: movesSummary,
 			})
 		}
 	}
@@ -1514,13 +1534,17 @@ func (s *Server) buildDashboard(workspaceID string, r *http.Request, opts dashbo
 			if len(reminderSuggestions) == maxReminderSuggestions {
 				break
 			}
+			reason := "REMINDER due — armed for " + pr.RemindAt
+			if pr.MovesSummary != "" {
+				reason += ". " + pr.MovesSummary
+			}
 			reminderSuggestions = append(reminderSuggestions, DashboardSuggestion{
 				ReminderID: pr.ID, ScheduleID: pr.ScheduleID, OccurrenceAt: pr.OccurrenceAt,
 				ItemSlug:   pr.ItemSlug,
 				ItemRef:    pr.ItemRef,
 				ItemTitle:  pr.ItemTitle,
 				Collection: pr.Collection,
-				Reason:     "REMINDER due — armed for " + pr.RemindAt,
+				Reason:     reason,
 			})
 		}
 		// ONE ENTRY PER ITEM ACROSS THE TWO SOURCES. An item

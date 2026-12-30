@@ -261,6 +261,7 @@ type bootstrapAgendaRow struct {
 	AllDay       bool                   `json:"all_day"`
 	Roles        models.CommitmentRoles `json:"roles"`
 	MissedCount  int                    `json:"missed_count"`
+	MovesSummary string                 `json:"moves_summary"`
 }
 
 // printBootstrapAgenda renders rows, counts and incomplete sections.
@@ -291,6 +292,9 @@ func printBootstrapAgenda(a *bootstrapAgendaView) {
 		}
 		// A title is item data: one line, so it cannot open a line of its own.
 		fmt.Printf("- [%s] %s — %s (%s%s)\n", r.Ref, strings.Join(strings.Fields(r.Title), " "), at, schedule.CommitmentKind(r.Roles.Deadline != nil, r.Roles.OccupiedUntil != nil), missed)
+		if r.MovesSummary != "" {
+			fmt.Printf("  %s\n", r.MovesSummary)
+		}
 	}
 	fmt.Printf("## Agenda (%s, %s)\n", a.Today, a.Tz)
 	if a.Note != "" {

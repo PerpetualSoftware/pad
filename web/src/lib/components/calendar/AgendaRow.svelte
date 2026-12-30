@@ -128,6 +128,7 @@
 					{#if compact}{@render pills()}{/if}
 				</div>
 			{/if}
+			{#if entry.moves_summary}<p class="moves">{entry.moves_summary}</p>{/if}
 		</div>
 		<div class="row-end">
 			{#if !compact}<div class="row-pills">{@render pills()}</div>{/if}
@@ -160,6 +161,8 @@
 	.meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: calc(12px * var(--text-scale, 1)); color: var(--text-muted); margin-top: 1px; }
 	/* Its own flex item, so the dot keeps its space and a wrap never strands it at the end of a line. */
 	.ack { display: inline-flex; gap: 6px; min-width: 0; color: var(--text-secondary); }
+	/* One quiet line of plain text that wraps; a typed reason can hold a long unbroken word. */
+	.moves { margin: 2px 0 0; font-size: calc(12px * var(--text-scale, 1)); line-height: 1.4; color: var(--text-muted); overflow-wrap: anywhere; }
 	.ref { font-family: var(--font-mono); font-size: calc(11.5px * var(--text-scale, 1)); }
 	.inline-meta { flex: 0 0 auto; font-size: calc(12px * var(--text-scale, 1)); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
 	.row-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; }

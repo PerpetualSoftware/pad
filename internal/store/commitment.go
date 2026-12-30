@@ -227,6 +227,7 @@ func (s *Store) GetCommitmentForReaders(workspaceID, itemID string, canRead, mil
 	if err != nil {
 		return nil, err
 	}
+	out.MovesSummary = summarizeMoves(changes, out.OccurrenceKey, time.Now())
 	reversed := map[string]string{}
 	for _, c := range changes {
 		if c.ChangeType != "reopen" || c.AfterJSON == nil {
