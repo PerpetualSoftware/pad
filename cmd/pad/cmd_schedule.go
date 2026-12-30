@@ -45,6 +45,7 @@ type scheduleView struct {
 	Audience         string                     `json:"audience"`
 	NextOccurrence   *scheduleOccurrence        `json:"next_occurrence"`
 	NextOverrideAt   *string                    `json:"next_override_at"`
+	MovesSummary     string                     `json:"moves_summary"`
 	MissedCount      int                        `json:"missed_count"`
 	MissedTruncated  bool                       `json:"missed_truncated"`
 	Stale            bool                       `json:"stale"`
@@ -233,6 +234,9 @@ whether the schedule is active, ended or in error.`,
 				}
 			} else if v.NextOverrideAt != nil {
 				fmt.Fprintf(w, "Deferred to:\t%s\n", fmtInstant(*v.NextOverrideAt, nil))
+			}
+			if v.MovesSummary != "" {
+				fmt.Fprintf(w, "Moves:\t%s\n", v.MovesSummary)
 			}
 			if v.MissedCount > 0 {
 				missed := strconv.Itoa(v.MissedCount)
@@ -430,6 +434,8 @@ func remindResolveCmd(v resolveVerb) *cobra.Command {
 					EndedDismissed bool   `json:"ended_dismissed"`
 					Until          string `json:"until"`
 					ResolvedFrom   string `json:"resolved_from"`
+					MovesSummary   string `json:"moves_summary"`
+					ReasonHint     string `json:"reason_hint"`
 				} `json:"resolution"`
 			}
 			_ = json.Unmarshal(raw, &resp)
@@ -467,6 +473,7 @@ func remindResolveCmd(v resolveVerb) *cobra.Command {
 				line += fmt.Sprintf(". %s stays open in Outstanding until it is closed or dismissed (pad remind dismiss %s).", args[0], args[0])
 			}
 			fmt.Println(line)
+			printMoveNotes(resp.Resolution.MovesSummary, resp.Resolution.ReasonHint, `-m/--comment "why"`)
 			return nil
 		},
 	}
@@ -494,6 +501,17 @@ func remindResolveCmd(v resolveVerb) *cobra.Command {
 		c.Flags().StringVar(&until, "until", "", "when: an RFC3339 instant, a wall time in your zone (2026-11-10T09:00)"+map[bool]string{true: ", a duration (2h, 1d)", false: ""}[v.state == "snooze"]+", or a bare date at the start of your day (2026-11-10)")
 	}
 	return c
+}
+
+// printMoveNotes prints the occurrence's move history and, when the server says
+// the move had no reason, the CLI flag that records one, each on its own line.
+func printMoveNotes(summary, hint, flag string) {
+	if summary != "" {
+		fmt.Println(summary)
+	}
+	if hint != "" {
+		fmt.Printf("No reason was given. %s records one.\n", flag)
+	}
 }
 
 // resolveSentence is the line a resolve prints. resolvedFrom "day_start"

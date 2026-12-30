@@ -67,6 +67,7 @@ type agendaEntry struct {
 	CommentID      string                  `json:"comment_id,omitempty"`
 	MissedCount    int                     `json:"missed_count,omitempty"`
 	Stale          bool                    `json:"stale,omitempty"`
+	MovesSummary   string                  `json:"moves_summary,omitempty"`
 	// EndedAt is set on a schedule_ended Outstanding entry: when the item's
 	// schedule ended while the item stayed open (TASK-4537).
 	EndedAt string `json:"ended_at,omitempty"`
@@ -589,7 +590,31 @@ func expandAgendaSchedules(st *store.Store, schedules []store.AgendaSchedule, lo
 			res.Entries[i].Forecast = forecasts[res.Entries[i].ScheduleID]
 		}
 	}
-	return res, nil
+	return res, fillMoveSummaries(st, res.Entries, now)
+}
+
+// fillMoveSummaries sets the one-line move history on the due (or fired) open
+// occurrences among rows, in one batched read.
+func fillMoveSummaries(st *store.Store, rows []agendaEntry, now time.Time) error {
+	due := func(e agendaEntry) bool {
+		return e.Type == "schedule" && models.IsOpenOccurrenceState(e.State) && (e.Fired || e.Overdue)
+	}
+	var ids []string
+	for _, e := range rows {
+		if due(e) {
+			ids = append(ids, e.ScheduleID)
+		}
+	}
+	moves, err := st.MoveSummaries(ids, now)
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if due(rows[i]) {
+			rows[i].MovesSummary = moves[rows[i].ScheduleID]
+		}
+	}
+	return nil
 }
 
 // agendaOptionalInstant formats an optional instant in the response timezone.

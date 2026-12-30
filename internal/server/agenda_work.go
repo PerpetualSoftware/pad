@@ -184,6 +184,9 @@ func (s *Server) appendAgendaWork(run *agendaRead, workspaceID string, scope sto
 			rows[i].Forecast = forecasts[rows[i].ScheduleID]
 		}
 	}
+	if err := fillMoveSummaries(s.store, resp.PriorityList[priorityStart:], run.now); err != nil {
+		slog.Warn("agenda: move summaries unavailable", "workspace_id", workspaceID, "error_class", fmt.Sprintf("%T", err))
+	}
 }
 
 func finishAgendaWork(resp *agendaResponse) {

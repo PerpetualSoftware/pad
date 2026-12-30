@@ -2486,6 +2486,12 @@ const CmdhelpVersion = "0.1"
 // additive, omitempty warnings.comment_unconfirmed when the update was stored
 // but writing its comment returned an error, and the update action text gains
 // one line naming it. No tool name, action enum, parameter or annotation moved.
+//
+// Post-0.145, deliberately NO bump (TASK-5570): schedule, agenda, dashboard and
+// bootstrap results may carry an additive, omitempty moves_summary; snooze and
+// move answers may carry reason_hint; a due reminder's reason in next and ready
+// may end with the same line. No tool name, action enum, parameter, description
+// or annotation moved.
 const ToolSurfaceVersion = "0.145"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

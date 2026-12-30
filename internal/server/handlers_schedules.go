@@ -716,8 +716,22 @@ func (s *Server) resolveItemSchedule(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	if in.State == "snooze" || in.State == "move" {
+		if v.MovesSummary != "" {
+			resolution["moves_summary"] = v.MovesSummary
+		}
+		if in.Comment == nil {
+			resolution["reason_hint"] = resolveReasonHint
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"commitment": v, "resolution": resolution})
 }
+
+// The hints name the member that carries a reason; it is never required.
+const (
+	resolveReasonHint = "No reason was given. The comment field records one."
+	moveReasonHint    = "No reason was given. The reason field records one."
+)
 
 // resolveActivityMeta is the names-only metadata of a resolution: the schedule's
 // kind and the state chosen. No comment text, wall, instant or rule.

@@ -28,6 +28,12 @@ describe('AgendaRow', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Actions TASK-1' }));
 		expect(screen.getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual(['Set forecast…', 'Skip', 'Snooze…', 'Move target…', 'Bring to today']);
 	});
+	it.each([false, true])('a due row shows its move history as plain text, and a row without one shows nothing (compact %s)', compact => {
+		const text = 'Moved 2 times in 4 days: +1d, +3d. Last reason: <b>vendor</b>.';
+		const { container } = mount({ overdue: true, moves_summary: text }, { compact });
+		expect(container.querySelector('.moves')?.textContent).toBe(text); expect(container.querySelector('.moves b')).toBeNull();
+		cleanup(); expect(mount({ overdue: true }, { compact }).container.querySelector('.moves')).toBeNull();
+	});
 	it.each(['scheduled', 'done', 'skipped', 'moved', 'unrecorded'] as const)('a %s row is quiet: one link, no actions', state => {
 		const { row } = mount({ state });
 		expect(row.dataset.density).toBe('quiet');

@@ -202,8 +202,8 @@ func TestSnoozeDoesNotChangeTarget(t *testing.T) {
 	assertMoveArm(t, f, sc, "2026-10-31T10:15:00Z")
 	entries := moveEntries(t, f, sc.ID)
 	e := entries[len(entries)-1]
-	if e.ChangeType != "snooze" || e.BeforeJSON != nil || e.AfterJSON != nil || e.Role != nil {
-		t.Fatalf("snooze journaled a date change: %+v", e)
+	if e.ChangeType != "snooze" || e.BeforeJSON == nil || e.AfterJSON == nil || e.Role != nil {
+		t.Fatalf("snooze journal row: %+v", e)
 	}
 }
 

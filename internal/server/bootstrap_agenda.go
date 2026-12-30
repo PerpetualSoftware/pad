@@ -48,7 +48,13 @@ type BootstrapAgendaRow struct {
 	OccurrenceKey string                 `json:"occurrence_key,omitempty"`
 	MissedCount   int                    `json:"missed_count"`
 	Stale         bool                   `json:"stale,omitempty"` // missed_count >= 2
-	Resolve       []string               `json:"resolve"`         // pad item remind <verb> <ref>
+	// MovesSummary is one line on the moves and snoozes of a due occurrence;
+	// absent when it was never moved.
+	MovesSummary string   `json:"moves_summary,omitempty"`
+	Resolve      []string `json:"resolve"` // pad item remind <verb> <ref>
+
+	scheduleID string
+	due        bool // fired, or at or before now
 }
 
 // BootstrapAgenda is the bootstrap's `agenda` section; the key is absent when
@@ -124,6 +130,9 @@ func (s *Server) buildBootstrapAgenda(workspaceID string, user *models.User, r *
 		return nil, err
 	}
 	out := projectBootstrapAgenda(set, zone, now)
+	if out != nil {
+		s.fillBootstrapMoves(workspaceID, now, out.DueToday, out.Carried)
+	}
 	run.recipient, run.audience = user.ID, "human"
 	if agent {
 		run.audience = "agent"
@@ -159,9 +168,35 @@ func bootstrapAgendaRows(rows []store.BootstrapAgendaRow, loc *time.Location, no
 			SnoozedUntil: agendaOptionalInstant(r.SnoozedUntil, loc),
 			Ref:          r.ItemRef, Title: r.ItemTitle, State: r.Schedule.OccurrenceState(), Fired: r.Schedule.ReminderFired, AcknowledgedAt: r.Schedule.AcknowledgedAt, AcknowledgedBy: r.Schedule.AcknowledgedBy, At: r.Due.In(loc).Format(time.RFC3339), AllDay: r.AllDay,
 			Roles: r.Roles, OccurrenceKey: r.OccurrenceKey, MissedCount: r.MissedCount, Stale: r.MissedCount >= 2, Resolve: bootstrapAgendaResolve,
+			scheduleID: r.Schedule.ID, due: r.Schedule.ReminderFired || !r.Due.After(now),
 		})
 	}
 	return out
+}
+
+// fillBootstrapMoves sets the one-line move history on the due rows of lists,
+// in one batched read. A failed read leaves it off and is logged.
+func (s *Server) fillBootstrapMoves(workspaceID string, now time.Time, lists ...[]BootstrapAgendaRow) {
+	var ids []string
+	for _, rows := range lists {
+		for _, r := range rows {
+			if r.due {
+				ids = append(ids, r.scheduleID)
+			}
+		}
+	}
+	moves, err := s.store.MoveSummaries(ids, now)
+	if err != nil {
+		slog.Warn("agenda: move summaries unavailable", "workspace_id", workspaceID, "error_class", fmt.Sprintf("%T", err))
+		return
+	}
+	for _, rows := range lists {
+		for i := range rows {
+			if rows[i].due {
+				rows[i].MovesSummary = moves[rows[i].scheduleID]
+			}
+		}
+	}
 }
 
 // projectBootstrapAgenda applies the limits to a read. Nil when there is
@@ -294,5 +329,6 @@ func (s *Server) handleStaleAgenda(w http.ResponseWriter, r *http.Request, works
 	}
 	resp.Truncated = set.Truncated || set.Incomplete
 	resp.Entries = bootstrapAgendaRows(rows, zone.Loc, now)
+	s.fillBootstrapMoves(workspaceID, now, resp.Entries)
 	writeJSON(w, http.StatusOK, resp)
 }

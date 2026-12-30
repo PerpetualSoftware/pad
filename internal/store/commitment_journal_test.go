@@ -290,8 +290,8 @@ func TestSnoozeIsJournaledButWritesNoOverride(t *testing.T) {
 	if f.count(t, `SELECT COUNT(*) FROM schedule_occurrence_overrides WHERE schedule_id=?`, sc.ID) != 0 {
 		t.Fatal("snooze wrote role override")
 	}
-	if entries[1].Before != "" || entries[1].After != "" {
-		t.Fatal("snooze journaled a date change")
+	if b, a := commitmentSnapshot(t, entries[1].Before), commitmentSnapshot(t, entries[1].After); b["next_override_at"] != nil || a["next_override_at"] != NormalizeInstant(until) {
+		t.Fatalf("snooze snapshots: %v then %v", b, a)
 	}
 	if cur := f.reload(t, f.item.ID); cur.NextOverrideAt == nil || *cur.NextOverrideAt != NormalizeInstant(until) {
 		t.Fatal("snooze semantics changed")

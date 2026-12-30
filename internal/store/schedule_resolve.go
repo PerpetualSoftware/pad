@@ -499,19 +499,18 @@ func (s *Store) resolveOccurrenceAt(workspaceID, itemID string, in ResolveInput,
 		} else if err := s.armManagedReminderTx(tx, sc, NormalizeInstant(fire)); err != nil {
 			return nil, err
 		}
+		reason, source := "", "system"
 		if in.State == "move" {
-			reason, source := "Rescheduled", "system"
-			if in.Comment != nil && strings.TrimSpace(in.Comment.Input.Body) != "" {
-				reason, source = in.Comment.Input.Body, "user"
-			}
-			after, err := s.scheduleSnapshotTx(tx, sc.ID)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.journalResolutionTx(tx, undo, sc.ID, in.State, key, role, before, after, in.Actor, reason, source); err != nil {
-				return nil, err
-			}
-		} else if err := s.journalResolutionTx(tx, undo, sc.ID, in.State, key, "", "", "", in.Actor, "", "system"); err != nil {
+			reason = "Rescheduled"
+		}
+		if in.Comment != nil && strings.TrimSpace(in.Comment.Input.Body) != "" {
+			reason, source = in.Comment.Input.Body, "user"
+		}
+		after, err := s.scheduleSnapshotTx(tx, sc.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.journalResolutionTx(tx, undo, sc.ID, in.State, key, role, before, after, in.Actor, reason, source); err != nil {
 			return nil, err
 		}
 		if err := s.finishResolutionUndoTx(tx, sc, undo); err != nil {

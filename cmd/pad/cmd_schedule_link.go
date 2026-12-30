@@ -455,6 +455,7 @@ func runLinkedMove(c *cobra.Command, ref, role, to, scope string, f linkedWriteF
 		return err
 	}
 	renderLinkedMove(m, f.apply, hint)
+	printMoveNotes(m.MovesSummary, m.ReasonHint, `--reason "why"`)
 	return nil
 }
 
