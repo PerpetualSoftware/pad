@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const clearIdentity = vi.hoisted(() => vi.fn());
 vi.mock('./auth.svelte', () => ({
-	authStore: { onIdentityChange: () => () => {}, userId: 'u1' },
+	authStore: { onIdentityChange: () => () => {}, userId: 'u1', clear: clearIdentity },
 }));
 
 const { confirmDialog } = await import('./confirmDialog.svelte');
@@ -86,6 +87,18 @@ describe('BUG-3571: confirmSignOut', () => {
 		await expect(signOutLogout(async () => 'ok')).resolves.toBe('ok');
 		expect(signOutDiscarding()).toBe(true);
 		off();
+	});
+
+	// TASK-5430: the identity goes with the session, and only with it.
+	it('signOutLogout clears the identity once logout succeeds, and not when it rejects', async () => {
+		clearIdentity.mockClear();
+		await expect(signOutLogout(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
+		expect(clearIdentity).not.toHaveBeenCalled();
+
+		await signOutLogout(async () => {
+			expect(clearIdentity, 'not before the logout answers').not.toHaveBeenCalled();
+		});
+		expect(clearIdentity).toHaveBeenCalledOnce();
 	});
 
 	// #2041, (b): suppressed must equal discarded.

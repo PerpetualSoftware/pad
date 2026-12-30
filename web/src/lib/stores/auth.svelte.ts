@@ -26,8 +26,9 @@ let generation = 0;
 //
 // A subscription rather than a call at each sign-out site, for the same reason
 // `answeredMembership` is keyed by user rather than cleared on logout: it makes
-// the invalidation STRUCTURAL. There are two `authStore.clear()` sites today
-// and a third would not have to remember anything, and it fires on sign-IN as a
+// the invalidation STRUCTURAL. `authStore.clear()` runs in `signOutLogout`
+// (every sign-out control) and on account deletion; a further site would not
+// have to remember anything, and it fires on sign-IN as a
 // different user too, which no logout path could have covered.
 //
 // The direction of the dependency is unchanged: `workspace.svelte.ts` imports
@@ -125,8 +126,8 @@ let identityEstablished = false;
 // RELOAD in `routes/+layout.svelte`, and no `{#key}` on this value survives
 // anywhere in the tree. The distinction matters to anyone deciding whether a
 // route needs a fence of its own, because the reload is CONDITIONAL — it does
-// not fire on a sign-IN from anonymous, and does not fire on sign-out (both
-// sign-out sites navigate away themselves) — so a route component can outlive
+// not fire on a sign-IN from anonymous, and does not fire on sign-out (the
+// sign-out sites move on by themselves) — so a route component can outlive
 // an identity change with in-flight work. `$state` stays: nothing reads this
 // from a template TODAY, and the next thing that does must not have to
 // rediscover why a plain `let` would be silently wrong.

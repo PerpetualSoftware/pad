@@ -217,9 +217,8 @@ describe('BUG-3005: which identity transitions reload the tab', () => {
 	});
 
 	it('CLEARS but does not reload on SIGN-OUT', async () => {
-		// Both sign-out sites navigate away by themselves — account delete with
-		// `location.href`, console logout with a hard navigation for the same
-		// reason — and a reload racing them ABORTS one of the two. That is not
+		// The sign-out sites move on by themselves, most with a navigation of
+		// their own, and a reload racing it ABORTS one of the two. That is not
 		// a hypothesis: `account-delete.spec.ts:147` failed with
 		// `net::ERR_ABORTED; maybe frame was detached?` and that is how this
 		// branch learned it.

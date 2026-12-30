@@ -7,8 +7,8 @@
 //
 // Confirming is the user choosing to discard: the item drops its text and
 // keeps nothing (no kept draft, no unload save, no second prompt), because
-// logout navigates away BEFORE the identity changes, and that unload would
-// otherwise ask again and save or keep the text on a shared machine.
+// the identity change and the unload that follow the logout would otherwise
+// ask again and save or keep the text on a shared machine.
 //
 // Part 2: any explicit sign-out also purges every draft this browser kept for
 // the user (refusedRawDraft), on every item, not only the open ones: kept
@@ -29,7 +29,7 @@ const sources = new Set<SignOutGuardSource>();
 
 // Set once the user confirms signing out over at-risk edits, until the page
 // navigates away. Open items read it to stand down every save, keep and
-// prompt during that navigation. A logout that fails resets it
+// prompt while the identity is cleared and during that navigation. A logout that fails resets it
 // (signOutFailed), so an aborted sign-out does not leave items unable to save.
 let discarding = false;
 
@@ -49,16 +49,27 @@ export function signOutFailed(): void {
  * error goes on to the caller, so an aborted sign-out never leaves an open
  * item unable to save or prompt (#2041). Every sign-out
  * control logs out through this; the wiring test holds them to it.
+ *
+ * One that succeeds clears the identity here, before the caller navigates, so
+ * every control drops the user's stored state and a failed one drops none of
+ * it (TASK-5430). Only a rejected logout rejects: by the cleanup the session
+ * has ended, so a throw there is logged.
  */
 export async function signOutLogout<T>(logout: () => Promise<T>): Promise<T> {
+	let result: T;
 	try {
-		const result = await logout();
-		purgeItemHistory();
-		return result;
+		result = await logout();
 	} catch (err) {
 		signOutFailed();
 		throw err;
 	}
+	try {
+		purgeItemHistory();
+		authStore.clear();
+	} catch (err) {
+		console.error('sign-out cleanup failed', err);
+	}
+	return result;
 }
 
 /** Register an open item; the returned function unregisters it. */

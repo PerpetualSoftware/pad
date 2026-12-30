@@ -65,9 +65,10 @@
 		if (!(await confirmSignOut())) return;
 		try {
 			await signOutLogout(() => api.auth.logout());
-		} finally {
-			authStore.clear();
 			window.location.href = '/login';
+		} catch {
+			// Still signed in, and the helper has reset the discard: stay put.
+			toastStore.show("Couldn't sign you out. Please try again.", 'error');
 		}
 	}
 </script>

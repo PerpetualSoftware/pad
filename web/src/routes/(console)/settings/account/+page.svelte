@@ -1045,8 +1045,10 @@
 		if (!(await confirmSignOut())) return;
 		try {
 			await signOutLogout(() => api.auth.logout());
-		} catch {}
-		authStore.clear();
+		} catch {
+			deleteError = "Couldn't sign you out. Please try again.";
+			return;
+		}
 		window.location.href = '/login?redirect=' + encodeURIComponent('/settings/account');
 	}
 
