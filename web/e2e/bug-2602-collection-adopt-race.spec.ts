@@ -152,7 +152,7 @@ test('BUG-2602: a held cross-collection load released after a move cannot revert
 	// convergence happens on the veto path after release.)
 	const paneRefetch = page.waitForResponse(
 		(r) =>
-			r.url().endsWith(`/items/${item.slug}`) &&
+			r.url().endsWith(`/items/${item.id}`) &&
 			r.request().method() === 'GET' &&
 			r.ok(),
 		{ timeout: 15_000 },

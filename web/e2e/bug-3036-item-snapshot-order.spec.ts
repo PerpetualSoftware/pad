@@ -188,11 +188,13 @@ test.describe('BUG-3036: whole-item snapshots are ordered by the row seq', () =>
 		await expect(gamma).toHaveValue('gamma-0');
 		await expect.poll(() => streams.length, { message: 'PREMISE: the pane opened its event stream' }).toBeGreaterThan(0);
 
-		// Hold the pane's re-reads (it reads by SLUG), armed only now so the
-		// load's own GET is not caught.
+		// Hold the pane's re-reads (it reads by id), armed only now so the
+		// load's own GET is not caught. The hold ends once the older read is
+		// captured: beta's 409 retry below reads by id too and must go through.
 		const heldReads: Held[] = [];
-		await page.route(`**/api/v1/workspaces/*/items/${item.slug}`, async (route) => {
-			if (route.request().method() !== 'GET') return route.fallback();
+		let holding = true;
+		await page.route(`**/api/v1/workspaces/*/items/${item.id}`, async (route) => {
+			if (route.request().method() !== 'GET' || !holding) return route.fallback();
 			heldReads.push({ route, response: await route.fetch() });
 		});
 		// The same event also makes the sync service pull a delta (`/changes`)
@@ -226,6 +228,7 @@ test.describe('BUG-3036: whole-item snapshots are ordered by the row seq', () =>
 		// The re-read it causes is served from the row as it stands NOW — gamma-ext,
 		// beta-0 — and held.
 		await expect.poll(() => heldReads.length, { message: 'PREMISE: the event made the pane re-read' }).toBeGreaterThan(0);
+		holding = false;
 		const olderCount = heldReads.length;
 
 		// A newer write lands while that read is in flight. Beta's FIRST attempt
@@ -258,7 +261,7 @@ test.describe('BUG-3036: whole-item snapshots are ordered by the row seq', () =>
 		// too, and the incremental path must refuse them as well.
 		for (const h of heldReads.splice(0)) await h.route.fulfill({ response: h.response });
 		for (const h of heldDeltas.splice(0)) await h.route.fulfill({ response: h.response });
-		await page.unroute(`**/api/v1/workspaces/*/items/${item.slug}`);
+		await page.unroute(`**/api/v1/workspaces/*/items/${item.id}`);
 		for (const pattern of DELTAS) await page.context().unroute(pattern);
 		await page.waitForTimeout(500);
 		await expect(beta, 'BUG-3036: an older delta reverted a newer write on screen').toHaveValue('beta-1');

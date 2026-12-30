@@ -941,3 +941,30 @@ describe('the field write\'s OCC retry does not re-send across an identity chang
 		await waitFor(() => expect(vi.mocked(api.items.update)).toHaveBeenCalledTimes(2));
 	});
 });
+
+describe('renaming an item opened by its slug (BUG-5575)', () => {
+	it('keeps the body editor, reads by id from then on, and lets go when the address changes', async () => {
+		const row = (slug: string, title: string) => ({ ...itemFor(slug), id: 'uuid-1', title });
+		vi.mocked(api.items.get).mockImplementationOnce(async () => row('harbor-plan', 'Harbor plan') as never);
+		vi.mocked(api.items.update).mockImplementationOnce(async () => row('harbor-renamed', 'Harbor renamed') as never);
+		const r = mount('harbor-plan');
+		await waitFor(() => expect(collab.constructed).toBe(1));
+
+		await fireEvent.click(r.container.querySelector('button.title')!);
+		await settle();
+		const input = r.container.querySelector('textarea.title-input') as HTMLTextAreaElement;
+		await fireEvent.input(input, { target: { value: 'Harbor renamed' } });
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		await waitFor(() => expect(r.container.querySelector('button.title')?.textContent).toContain('Harbor renamed'));
+		await settle();
+		expect(collab.destroyed, 'the rename tore the editor down').toBe(0);
+		const panels = stubs().filter((p) => p.itemId === 'uuid-1' && typeof p.itemSlug === 'string');
+		expect(new Set(panels.map((p) => p.itemSlug))).toEqual(new Set(['uuid-1']));
+
+		// The next item's read never answers: the old editor must not wait for it.
+		vi.mocked(api.items.get).mockImplementationOnce(() => new Promise(() => {}));
+		await r.rerender({ username: 'u', wsSlug: 'ws', collSlug: 'tasks', ref: 'other-item' });
+		await settle();
+		expect(collab.destroyed).toBe(1);
+	});
+});

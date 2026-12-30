@@ -312,6 +312,10 @@
 	// item.id and rawMode carried over until ws2's load resolves (IDEA-2135).
 	// In single-workspace usage this always equals `wsSlug` → byte-identical.
 	let loadedItemWsSlug = $state('');
+	// The address the held item was loaded by, and that item's id, stamped with
+	// it. A rename gives the item a new slug while the address keeps the old one
+	// (BUG-5575); this pair is what still ties the two together.
+	let loadedAddress = $state.raw<{ ref: string; itemId: string } | null>(null);
 	let collection = $state<Collection | null>(null);
 	let loading = $state(true);
 	let error = $state('');
@@ -738,13 +742,25 @@
 	// false the instant `wsSlug` changes — before ws2's load resolves — so
 	// `collabKey`/`scrollReady`/`resolvedIdentity` and the rawMode-reset gate all
 	// tighten together instead of lingering on the previous workspace's item.
-	let itemMatchesRef = $derived(
+	let addressNamesItem = $derived(
 		item !== null &&
-			loadedItemWsSlug === wsSlug &&
 			(item.id === itemSlug ||
 				item.slug === itemSlug ||
 				`${item.collection_prefix}-${item.item_number}` === itemSlug),
 	);
+	// The second arm is a renamed item still open at its old slug (BUG-5575). It
+	// compares the address too, so it turns false the instant that changes.
+	let itemMatchesRef = $derived(
+		item !== null &&
+			loadedItemWsSlug === wsSlug &&
+			(addressNamesItem ||
+				(loadedAddress?.ref === itemSlug && loadedAddress.itemId === item.id)),
+	);
+	// What requests name the item by. The server no longer resolves a slug the
+	// item was renamed away from, and may give it to another item, so from then
+	// on it is the id. `itemSlug` stays the identity the `{#key}` blocks use: a
+	// rename must not remount them.
+	let requestRef = $derived(item && itemMatchesRef && !addressNamesItem ? item.id : itemSlug);
 	let scrollReady = $derived(!loading && itemMatchesRef);
 	$effect(() => {
 		onReady?.(scrollReady);
@@ -1217,7 +1233,7 @@
 		const published = commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null;
 		// A peeking master is view-only (TASK-2172), like every other edit surface here.
 		return !peeking && !!published && published.view === null && published.editable === true
-			&& published.wsSlug === wsSlug && published.itemSlug === itemSlug && published.itemId === item?.id
+			&& published.wsSlug === wsSlug && published.itemSlug === requestRef && published.itemId === item?.id
 			&& published.authEpoch === authStore.identityEpoch;
 	});
 
@@ -1225,7 +1241,7 @@
 	const addDatePending = $derived.by(() => {
 		const published = commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null;
 		return !peeking && canEdit && commitmentPanelMounted && (!published
-			|| published.wsSlug !== wsSlug || published.itemSlug !== itemSlug || published.itemId !== item?.id
+			|| published.wsSlug !== wsSlug || published.itemSlug !== requestRef || published.itemId !== item?.id
 			|| published.authEpoch !== authStore.identityEpoch
 			|| (published.view === undefined && !published.failed));
 	});
@@ -1855,14 +1871,13 @@
 				} else if (event.items_changed && item && itemMatchesRef) {
 					const reqItemId = item.id;
 					const reqWsSlug = wsSlug;
-					const reqItemSlug = itemSlug;
 					// Dedicated item-snapshot gen: the migration refetch
 					// and loadData no longer share loadGeneration, so a stale
 					// loadData response can't overwrite the migrated item (and
 					// vice-versa).
 					const myItemGen = ++itemGen;
 					try {
-						const updated = await api.items.get(reqWsSlug, reqItemSlug);
+						const updated = await api.items.get(reqWsSlug, reqItemId);
 						if (item && item.id === reqItemId && myItemGen === itemGen) {
 							item = adoptServerItem(updated);
 						}
@@ -1921,10 +1936,9 @@
 				}
 				const archItemId = item.id;
 				const archWsSlug = wsSlug;
-				const archItemSlug = itemSlug;
 				const myItemGen = ++itemGen;
 				try {
-					const archived = await api.items.get(archWsSlug, archItemSlug);
+					const archived = await api.items.get(archWsSlug, archItemId);
 					if (!item || item.id !== archItemId || myItemGen !== itemGen) return;
 					item = withInflightTags(archived);
 				} catch {
@@ -1951,14 +1965,13 @@
 			// (TASK-754-style race guard, mirrored from loadData()).
 			const reqItemId = item.id;
 			const reqWsSlug = wsSlug;
-			const reqItemSlug = itemSlug;
 			// One switch case runs per event, so bump the item-snapshot gen once.
 			const myItemGen = ++itemGen;
 
 			switch (event.type) {
 				case 'item_updated': {
 					try {
-						const updated = await api.items.get(reqWsSlug, reqItemSlug);
+						const updated = await api.items.get(reqWsSlug, reqItemId);
 						// Bail if the user navigated away before this resolved.
 						if (!item || item.id !== reqItemId || myItemGen !== itemGen) return;
 						// Drop TASK-1243's conservative content-skip
@@ -1994,7 +2007,7 @@
 				}
 				case 'item_restored': {
 					try {
-						const updated = await api.items.get(reqWsSlug, reqItemSlug);
+						const updated = await api.items.get(reqWsSlug, reqItemId);
 						if (!item || item.id !== reqItemId || myItemGen !== itemGen) return;
 						item = adoptServerItem(updated);
 					} catch {
@@ -2077,10 +2090,9 @@
 				}
 				const delItemId = item.id;
 				const delWsSlug = wsSlug;
-				const delItemSlug = itemSlug;
 				const myItemGen = ++itemGen;
 				try {
-					const refreshed = await api.items.get(delWsSlug, delItemSlug);
+					const refreshed = await api.items.get(delWsSlug, delItemId);
 					if (!item || item.id !== delItemId || myItemGen !== itemGen) return;
 					item = withInflightTags(refreshed);
 				} catch {
@@ -2103,7 +2115,6 @@
 			// resolution clobber the newly-loaded item.
 			const reqItemId = item.id;
 			const reqWsSlug = wsSlug;
-			const reqItemSlug = itemSlug;
 
 			if (result.type === 'incremental') {
 				// Check if our item is in the changed set
@@ -2131,7 +2142,7 @@
 			// Full refresh fallback
 			const myItemGen = ++itemGen;
 			try {
-				const updated = await api.items.get(reqWsSlug, reqItemSlug);
+				const updated = await api.items.get(reqWsSlug, reqItemId);
 				if (!item || item.id !== reqItemId || myItemGen !== itemGen) return;
 				item = adoptServerItem(updated);
 				// Same collection-moved handling as the SSE + incremental
@@ -2458,7 +2469,7 @@
 						(indexBoot.catch(() => {}), undefined)
 					: indexBoot;
 			const [itemData, collData] = await Promise.all([
-				api.items.get(wsSlug, itemSlug).catch((err) => {
+				api.items.get(wsSlug, untrack(() => requestRef)).catch((err) => {
 					// Tag an item-specific not-found for the catch's cache scrub,
 					// then re-throw so the load still fails as before.
 					if (err instanceof PadApiError && err.code === 'not_found') {
@@ -2488,6 +2499,7 @@
 			if (myItemGen === itemGen) {
 				item = withInflightTags(itemData);
 				loadedItemWsSlug = reqWsSlug;
+				loadedAddress = { ref: reqItemSlug, itemId: itemData.id };
 			}
 			// Recently viewed (TASK-5099), for the search palette's number
 			// group. After the myGen gate, so a superseded load records nothing;
@@ -4528,10 +4540,9 @@
 		if (destroyed || !item) return;
 		const reqItemId = item.id;
 		const reqWsSlug = wsSlug;
-		const reqItemSlug = itemSlug;
 		const myItemGen = ++itemGen;
 		try {
-			const updated = await api.items.get(reqWsSlug, reqItemSlug);
+			const updated = await api.items.get(reqWsSlug, reqItemId);
 			// `destroyed` after every await too (BUG-3198): the
 			// load path now calls this, and a pane closed mid-read bumps
 			// loadGeneration but not itemGen, so the item fence alone let the
@@ -6039,7 +6050,7 @@
 		const reqSlug = itemSlug;
 		const ticket = ++progressIssued;
 		try {
-			const p = await api.items.progress(reqWs, reqSlug);
+			const p = await api.items.progress(reqWs, requestRef);
 			if (gen !== loadGeneration || reqSlug !== itemSlug || reqWs !== wsSlug) return;
 			applyProgress(ticket, p);
 		} catch {
@@ -6527,9 +6538,8 @@
 		if (!targetItem) return;
 		const gen = loadGeneration;
 		const ws = wsSlug;
-		const slug = itemSlug;
 		try {
-			const refreshed = await api.items.get(ws, slug);
+			const refreshed = await api.items.get(ws, targetItem.id);
 			if (switchedAway(targetItem, gen)) return;
 			// Don't clobber a NEWER snapshot: an SSE/sync update (or another
 			// client restoring the source) can land while this GET is in flight,
@@ -6587,16 +6597,15 @@
 		// Capture target + generation before the awaits; drop the post-await
 		// write if the pane switched items mid-request (PLAN-2105 / TASK-2112).
 		const targetItem = item;
-		const targetSlug = itemSlug;
 		const gen = loadGeneration;
 		restoring = true;
 		try {
-			await api.items.restore(wsSlug, targetSlug);
+			await api.items.restore(wsSlug, targetItem.id);
 			// Before the follow-up GET, not only after it: a request issued
 			// after a switch or an identity change goes out on whatever cookie
 			// is current (BUG-3084).
 			if (switchedAway(targetItem, gen)) return;
-			const refreshed = await api.items.get(wsSlug, targetSlug);
+			const refreshed = await api.items.get(wsSlug, targetItem.id);
 			if (switchedAway(targetItem, gen)) return;
 			item = withInflightTags(refreshed);
 			toastStore.show('Item restored', 'success');
@@ -6685,7 +6694,6 @@
 		// otherwise B's refresh could land under C's ref, carrying the current
 		// item's content.
 		const targetItem = item;
-		const targetSlug = itemSlug;
 		const targetWs = wsSlug;
 		const gen = loadGeneration;
 		try {
@@ -6693,7 +6701,7 @@
 			if (switchedAway(targetItem, gen)) return;
 			itemLinks = itemLinks.filter(l => l.id !== linkId);
 			// Refresh item to update parent info
-			const refreshed = await api.items.get(targetWs, targetSlug);
+			const refreshed = await api.items.get(targetWs, targetItem.id);
 			if (switchedAway(targetItem, gen) || !item) return;
 			item = withInflightTags({ ...refreshed, content: item.content, content_state: item.content_state });
 			toastStore.show('Relationship removed', 'success');
@@ -6732,7 +6740,6 @@
 		// is the current item. Use the captured slug for the refresh GET and
 		// drop the result if we switched away.
 		const sourceItem = item;
-		const targetSlug = itemSlug;
 		const targetWs = wsSlug;
 		const gen = loadGeneration;
 		const direction = addLinkDirection;
@@ -6749,7 +6756,7 @@
 			// pending/in-flight search in onDestroy — nothing to clear here.
 			showAddLink = false;
 			// Refresh item to update parent info
-			const refreshed = await api.items.get(targetWs, targetSlug);
+			const refreshed = await api.items.get(targetWs, sourceItem.id);
 			if (switchedAway(sourceItem, gen) || !item) return;
 			item = withInflightTags({ ...refreshed, content: item.content, content_state: item.content_state });
 			toastStore.show('Relationship added', 'success');
@@ -7980,9 +7987,9 @@
 				{#if commitmentPanelMounted}
 					{#key identityKey}
 					{@const handedDown = identityKey}
-					<ItemCommitmentPanel {wsSlug} {itemSlug} {item} {collection}
+					<ItemCommitmentPanel {wsSlug} itemSlug={requestRef} {item} {collection}
 						onSnapshot={(snapshot) => {
-							if (handedDown !== identityKey || !itemMatchesRef || snapshot.wsSlug !== wsSlug || snapshot.itemId !== item?.id || snapshot.itemSlug !== itemSlug || snapshot.authEpoch !== authStore.identityEpoch) return;
+							if (handedDown !== identityKey || !itemMatchesRef || snapshot.wsSlug !== wsSlug || snapshot.itemId !== item?.id || snapshot.itemSlug !== requestRef || snapshot.authEpoch !== authStore.identityEpoch) return;
 							commitmentSnapshot = { identity: handedDown, snapshot };
 						}}
 						{addDateOpen}
@@ -8657,7 +8664,7 @@
 					bind:this={timelineRef}
 					{wsSlug}
 					{username}
-					{itemSlug}
+					itemSlug={requestRef}
 					currentContent={item.content ?? ''}
 					currentContentStale={isBodyStale(item)}
 					items={localIndex.getAll(wsSlug)}
@@ -8683,7 +8690,7 @@
 					bind:feed={timelineFeed}
 					{wsSlug}
 					{username}
-					{itemSlug}
+					itemSlug={requestRef}
 					itemId={itemMatchesRef ? item.id : undefined}
 					currentContent={item.content ?? ''}
 					fetchKinds={HISTORY_KINDS}
@@ -8746,7 +8753,7 @@
 		{/if}
 
 		{#if item && itemMatchesRef && visibility.seenVisible}
-			<ItemCommitmentLinks {wsSlug} {username} {itemSlug} itemId={item.id} snapshot={commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null} onOpenTarget={paneOpenTarget} />
+			<ItemCommitmentLinks {wsSlug} {username} itemSlug={requestRef} itemId={item.id} snapshot={commitmentSnapshot?.identity === identityKey ? commitmentSnapshot.snapshot : null} onOpenTarget={paneOpenTarget} />
 		{/if}
 
 		<!-- Add Relationship — a source-item-scoped REST link create, side-independent,
@@ -8812,7 +8819,7 @@
 				     a source of drill-click swallowing. -->
 				{#key identityKey}
 				{@const handedDown = identityKey}
-				<ChildItems {wsSlug} {username} {itemSlug} itemId={item.id} parentFields={fields} onChildrenChange={(children) => { if (keyedSlug !== itemSlug || handedDown !== identityKey) return; handleChildrenChange(children); }} {canEdit} frozen={false} selfDirty={localDirty} selfLastSaveTime={localLastSaveTime} onOpenTarget={paneOpenTarget} progress={computedOverrides._progressTotal !== undefined ? { done: computedOverrides._progressDone, total: computedOverrides._progressTotal, percentage: computedOverrides.progress } : undefined} />
+				<ChildItems {wsSlug} {username} itemSlug={requestRef} itemId={item.id} parentFields={fields} onChildrenChange={(children) => { if (keyedSlug !== itemSlug || handedDown !== identityKey) return; handleChildrenChange(children); }} {canEdit} frozen={false} selfDirty={localDirty} selfLastSaveTime={localLastSaveTime} onOpenTarget={paneOpenTarget} progress={computedOverrides._progressTotal !== undefined ? { done: computedOverrides._progressDone, total: computedOverrides._progressTotal, percentage: computedOverrides.progress } : undefined} />
 				{/key}
 			</div>
 		{/if}
@@ -8834,7 +8841,7 @@
 				<BacklinksPanel
 					{wsSlug}
 					{username}
-					{itemSlug}
+					itemSlug={requestRef}
 					itemId={item.id}
 					onCountChange={(n) => { if (keyedSlug !== itemSlug || handedDown !== identityKey) return; backlinksCount = n; }}
 				/>
@@ -8852,7 +8859,7 @@
 				<RelationBacklinksPanel
 					{wsSlug}
 					{username}
-					{itemSlug}
+					itemSlug={requestRef}
 					itemId={item.id}
 				/>
 			</div>
@@ -8902,7 +8909,7 @@
 						!timelineFeed.error &&
 						!timelineFeed.hasMore}
 					{wsSlug}
-					{itemSlug}
+					itemSlug={requestRef}
 					currentContent={item.content ?? ''}
 					currentContentStale={isBodyStale(item)}
 					changeContext={timelineChangeContext}
