@@ -472,3 +472,28 @@ describe('BUG-2991: the create-workspace modal does not act for a session that e
 		expect(onWorkspaceCreated).toHaveBeenCalledWith(WS);
 	});
 });
+
+describe('BUG-5389: one submit at a time', () => {
+	it.each(['create', 'import'] as const)('a second Enter does not start a second %s', async (kind) => {
+		const request = deferred<typeof WS>();
+		const post = kind === 'create' ? api.workspaces.create : api.workspaces.importBundle;
+		post.mockReturnValue(request.promise);
+
+		const { container } = render(CreateWorkspaceModal, { props: {} });
+		if (kind === 'import') await attachBundle(container);
+		const name = container.querySelector('#ws-create-name') as HTMLInputElement;
+		await fireEvent.input(name, { target: { value: 'Other' } });
+		await fireEvent.keyDown(name, { key: 'Enter' });
+		await fireEvent.keyDown(name, { key: 'Enter' });
+		await settle();
+
+		expect(post).toHaveBeenCalledTimes(1);
+		if (kind === 'create') expect(btn(container, /^Creating…$/).disabled).toBe(true);
+
+		request.resolve(WS);
+		await settle();
+
+		expect(goto).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith('/alice/other');
+	});
+});
