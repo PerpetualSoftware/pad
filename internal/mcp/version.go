@@ -2492,6 +2492,11 @@ const CmdhelpVersion = "0.1"
 // move answers may carry reason_hint; a due reminder's reason in next and ready
 // may end with the same line. No tool name, action enum, parameter, description
 // or annotation moved.
+//
+// Post-0.145, deliberately NO bump (TASK-5386): remote pad_collection create
+// reads fields the way its description already says. A relation's third part is
+// its target collection, and a relation without one is refused. No tool name,
+// action enum, parameter, description or annotation moved.
 const ToolSurfaceVersion = "0.145"
 
 // MetaVersionURI is the canonical URI of the queryable version document.

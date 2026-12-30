@@ -749,9 +749,9 @@ func (c *Client) DeleteItem(wsSlug, itemSlug string) error {
 // docapp" instead of a context-free "Item not found". It returns a fresh
 // *APIError (same Code/Details, enriched Message) rather than a wrapper type,
 // so the concrete type stays *APIError — both errors.As AND direct
-// err.(*APIError) assertions (e.g. bulk-update's per-row code capture) keep
-// matching. (That holds for the read endpoints this wraps; a write that sent an
-// op_key comes back as *OpKeyError, so callers use AsAPIError.) Any other error (or nil) passes through unchanged.
+// err.(*APIError) assertions keep matching. (That holds for the read endpoints
+// this wraps; a write that sent an op_key comes back as *OpKeyError, so callers
+// use AsAPIError.) Any other error (or nil) passes through unchanged.
 func wrapItemNotFound(err error, itemSlug, wsSlug string) error {
 	if err == nil {
 		return nil

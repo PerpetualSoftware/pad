@@ -583,46 +583,44 @@ func TestMapCollectionCreate_ParsesFieldsDSL(t *testing.T) {
 	}
 }
 
-func TestParseCollectionFieldsDSL_LabelTitleCasesUnderscoredKey(t *testing.T) {
-	got, err := parseCollectionFieldsDSL("due_date:date")
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	fields, _ := got["fields"].([]struct {
-		Key      string   `json:"key"`
-		Label    string   `json:"label"`
-		Type     string   `json:"type"`
-		Options  []string `json:"options,omitempty"`
-		Required bool     `json:"required,omitempty"`
-		Default  string   `json:"default,omitempty"`
-	})
-	// The slice is the inner-typed struct; reflect via JSON round-trip.
-	jb, _ := json.Marshal(got["fields"])
-	var rt []map[string]any
-	_ = json.Unmarshal(jb, &rt)
-	if len(rt) != 1 {
-		t.Fatalf("fields length = %d, want 1 (got %v)", len(rt), fields)
-	}
-	if rt[0]["label"] != "Due Date" {
-		t.Errorf("label = %v, want \"Due Date\"", rt[0]["label"])
-	}
-}
-
-func TestParseCollectionFieldsDSL_RejectsMalformedEntry(t *testing.T) {
-	_, err := parseCollectionFieldsDSL("bare-key-no-type")
-	if err == nil {
-		t.Errorf("expected error for entry with no type")
-	}
-}
-
-func TestParseCollectionFieldsDSL_EmptyReturnsEmptyFields(t *testing.T) {
-	got, err := parseCollectionFieldsDSL("")
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	jb, _ := json.Marshal(got["fields"])
-	if string(jb) != "[]" {
-		t.Errorf("expected empty fields array; got %s", jb)
+// TestMapCollectionCreate_FieldsDSL pins that remote create reads `fields` with
+// the shared parser: a relation's third part is its target collection, and a
+// relation without one is refused, since no value could ever be stored in it.
+func TestMapCollectionCreate_FieldsDSL(t *testing.T) {
+	for _, tc := range []struct {
+		name, fields, want string
+	}{
+		{"relation", "reviewer:relation:people", `{"fields":[{"key":"reviewer","label":"Reviewer","type":"relation","collection":"people"}]}`},
+		{"multi_relation", "owners:multi_relation:people", `{"fields":[{"key":"owners","label":"Owners","type":"multi_relation","collection":"people"}]}`},
+		{"label from key", "due_date:date", `{"fields":[{"key":"due_date","label":"Due Date","type":"date"}]}`},
+		{"empty", "", `{"fields":[]}`},
+		{"relation without a target", "reviewer:relation", ""},
+		{"multi_relation without a target", "owners:multi_relation", ""},
+		{"no type", "bare-key-no-type", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, body, err := mapCollectionCreate(map[string]any{
+				"workspace": "docapp", "name": "Reviews", "fields": tc.fields,
+			})
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("fields %q accepted, want an error; body %s", tc.fields, body)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("mapCollectionCreate: %v", err)
+			}
+			var payload struct {
+				Schema string `json:"schema"`
+			}
+			if err := json.Unmarshal(body, &payload); err != nil {
+				t.Fatalf("decode body: %v", err)
+			}
+			if payload.Schema != tc.want {
+				t.Errorf("schema = %s, want %s", payload.Schema, tc.want)
+			}
+		})
 	}
 }
 
