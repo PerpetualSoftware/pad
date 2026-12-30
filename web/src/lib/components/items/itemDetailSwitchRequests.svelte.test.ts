@@ -14,7 +14,8 @@
  * The panels here are the recording stub, so a mount is a props snapshot: the
  * first leg asserts no panel ever mounts with an `itemSlug` naming one item
  * and an `itemId` naming another. The second pins that progress and links are
- * issued together rather than one after the other.
+ * issued together rather than one after the other. The third pins that a first
+ * open requests members and roles with them (TASK-5422).
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/svelte';
@@ -186,5 +187,22 @@ describe('a split-pane switch (TASK-2228)', () => {
 		expect(vi.mocked(api.links.list)).toHaveBeenCalledWith('ws', 'i2');
 		releaseProgress();
 		await waitFor(() => expect(r.container.textContent).toContain('Item i2'));
+	});
+
+	it('requests members and roles on a first open without waiting for progress (TASK-5422)', async () => {
+		let releaseProgress: () => void = () => {};
+		vi.mocked(api.items.progress).mockImplementationOnce(
+			() => new Promise((res) => { releaseProgress = () => res({ total: 0, done: 0, percentage: 0 } as never); }),
+		);
+		vi.mocked(api.members.list).mockClear();
+		vi.mocked(api.agentRoles.list).mockClear();
+		const r = render(ItemDetail, { props: props({ embedded: true }) });
+		await settle();
+		await waitFor(() => expect(vi.mocked(api.items.progress)).toHaveBeenCalledWith('ws', 'i1'));
+		// progress has not answered; both lists must already be on the wire.
+		expect(vi.mocked(api.members.list)).toHaveBeenCalledWith('ws');
+		expect(vi.mocked(api.agentRoles.list)).toHaveBeenCalledWith('ws');
+		releaseProgress();
+		await waitFor(() => expect(r.container.textContent).toContain('Item i1'));
 	});
 });
