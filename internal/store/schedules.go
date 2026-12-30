@@ -1174,10 +1174,18 @@ func (s *Store) updateCommitmentAt(workspaceID, itemID string, upd models.Schedu
 			return nil, err
 		}
 	}
+	// Read before the commit: afterwards another writer can change or delete the row.
+	updated, err := s.getScheduleQ(tx, workspaceID, itemID, false)
+	if err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("update schedule: %w", err)
 	}
-	return s.GetSchedule(workspaceID, itemID)
+	if s.afterScheduleWriteCommit != nil {
+		s.afterScheduleWriteCommit()
+	}
+	return updated, nil
 }
 
 // storedFireInstant recomputes a managed row's instant after a lead or target

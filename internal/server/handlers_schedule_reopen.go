@@ -57,7 +57,15 @@ func (s *Server) handleReopenItemCommitment(w http.ResponseWriter, r *http.Reque
 		writeInternalError(w, err)
 		return
 	}
+	if sc == nil {
+		writeScheduleNotFound(w)
+		return
+	}
 	view, err := s.buildCommitmentView(r, workspaceID, item, sc, "")
+	if errors.Is(err, store.ErrScheduleNotFound) {
+		writeScheduleNotFound(w)
+		return
+	}
 	if err != nil {
 		writeInternalError(w, err)
 		return

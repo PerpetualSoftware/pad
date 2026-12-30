@@ -234,6 +234,10 @@ type Store struct {
 	// so tests can prove a failed audit write rolls back the grant change.
 	supportAuditFault func(action string) error
 
+	// afterScheduleWriteCommit is a TEST-ONLY hook, nil in production, run right
+	// after a schedule update or an occurrence resolution commits.
+	afterScheduleWriteCommit func()
+
 	// afterItemRestoreOrMoveCommit is a TEST-ONLY seam, nil in production.
 	// restoreItemOnce and MoveItemWithPreCheck call it right after their
 	// COMMIT and before they return. It exists for BUG-2717: both used to
