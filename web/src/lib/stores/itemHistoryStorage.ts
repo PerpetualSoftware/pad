@@ -51,3 +51,35 @@ export function writeHistory(userId: string, stack: Stack): void {
 		// Keep the in-memory stack when storage is unavailable.
 	}
 }
+
+// Addresses an item was renamed away from while this tab showed it (BUG-5576).
+// The server keeps no old slugs, so a reload or Back at one answers not found;
+// this says which item it was. Under `prefix`, so purgeItemHistory drops it too.
+const addressPrefix = `${prefix}address:`;
+const addressLimit = 20;
+type RetiredAddress = { ws: string; address: string; item_id: string };
+
+function readRetiredAddresses(userId: string): RetiredAddress[] {
+	try {
+		const raw = JSON.parse(sessionStorage.getItem(addressPrefix + userId) ?? '[]');
+		return Array.isArray(raw) ? raw.filter((e) => typeof e?.item_id === 'string' && e.item_id) : [];
+	} catch {
+		return [];
+	}
+}
+
+export function retireAddress(userId: string, ws: string, address: string, itemId: string): void {
+	if (!canPersistWorkspace(ws)) return;
+	const others = readRetiredAddresses(userId).filter((e) => e.ws !== ws || e.address !== address);
+	const kept = [{ ws, address, item_id: itemId }, ...others].slice(0, addressLimit);
+	try {
+		sessionStorage.setItem(addressPrefix + userId, JSON.stringify(kept));
+	} catch {
+		// Storage is optional.
+	}
+}
+
+/** The item `address` named before a rename in this tab, if it is known. */
+export function itemAtRetiredAddress(userId: string, ws: string, address: string): string | undefined {
+	return readRetiredAddresses(userId).find((e) => e.ws === ws && e.address === address)?.item_id;
+}
