@@ -151,6 +151,21 @@ export function redirectQueryFragment(
 }
 
 /**
+ * The /login address that returns a signed-out visitor to `url` after sign-in.
+ *
+ * A URL already on /login comes back unchanged: on a phone the root layout and
+ * a nested layout can both redirect, and the second must not wipe the target
+ * the first one set. The hash is kept because settings pages open at an anchor
+ * (`/settings/account#notifications`). A default destination or an unsafe path
+ * gives a bare /login.
+ */
+export function loginHref(url: Pick<URL, 'pathname' | 'search' | 'hash'>): string {
+	const here = url.pathname + url.search + url.hash;
+	if (url.pathname === '/login') return here;
+	return '/login' + redirectQueryFragment(validateRedirect(here));
+}
+
+/**
  * Where a successful signup goes (TASK-3595). An explicit destination wins:
  * a `?redirect=` (OAuth authorize, CLI/MCP auth, an invitation's join page,
  * any preserved deep link) or an invitation the signup accepted. Otherwise a

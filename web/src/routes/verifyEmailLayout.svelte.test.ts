@@ -46,8 +46,8 @@ describe('email verification links in the root layout', () => {
 
 	it('sends a signed-out visit to an app page to /login', async () => {
 		vi.spyOn(api.auth, 'session').mockResolvedValue(signedOut);
-		page.url = new URL('http://localhost/alice/ws/tasks');
+		page.url = new URL('http://localhost/agenda?audience=agents');
 		render(Layout, { props: { children } });
-		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/login', { replaceState: true }));
+		await waitFor(() => expect(goto).toHaveBeenCalledExactlyOnceWith('/login?redirect=%2Fagenda%3Faudience%3Dagents', { replaceState: true }));
 	});
 });

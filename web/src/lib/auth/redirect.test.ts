@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_REDIRECT, validateRedirect, redirectQueryFragment, postSignupTarget } from './redirect';
+import { DEFAULT_REDIRECT, validateRedirect, redirectQueryFragment, postSignupTarget, loginHref } from './redirect';
 
 // Regression pins for the open-redirect guard in validateRedirect (BUG-1929
 // follow-up). A bare `startsWith('/')` check is not enough — these
@@ -44,4 +44,18 @@ it.each(['/', '/console', '/console/'])('omits the default %s and lands signup i
 it('uses root as the default and forwards a real destination', () => {
  expect(DEFAULT_REDIRECT).toBe('/');
  expect(redirectQueryFragment('/settings/account')).toBe('?redirect=%2Fsettings%2Faccount');
+});
+
+describe('loginHref', () => {
+	it.each([
+		['/agenda', '?audience=agents', '', '/login?redirect=%2Fagenda%3Faudience%3Dagents'],
+		['/settings/account', '', '#notifications', '/login?redirect=%2Fsettings%2Faccount%23notifications'],
+		['/', '', '', '/login'],
+		['/console', '', '', '/login'],
+		['//evil.example/x', '', '', '/login'],
+		['/%2Fevil.example', '', '', '/login'],
+		['/login', '?redirect=%2Fagenda', '', '/login?redirect=%2Fagenda']
+	])('%s%s%s gives %s', (pathname, search, hash, expected) => {
+		expect(loginHref({ pathname, search, hash })).toBe(expected);
+	});
 });
