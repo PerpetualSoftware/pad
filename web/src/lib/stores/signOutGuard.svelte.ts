@@ -48,6 +48,16 @@ export function signOutFailed(): void {
 }
 
 /**
+ * A sign-out that stays in this tab is done: the signed-in pages are gone, so
+ * the next user's items save, and a 401 means an expired session again. A hard
+ * navigation needs no call; it drops both flags with the document.
+ */
+export function signOutFinished(): void {
+	discarding = false;
+	setSigningOut(false);
+}
+
+/**
  * Run a sign-out's logout. One that rejects resets the discard before the
  * error goes on to the caller, so an aborted sign-out never leaves an open
  * item unable to save or prompt (#2041). Every sign-out

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
+	import { confirmSignOut, signOutFinished, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -93,6 +93,7 @@
 			return;
 		}
 		await goto(signInHref, { replaceState: true });
+		signOutFinished();
 	}
 
 	async function claim() {

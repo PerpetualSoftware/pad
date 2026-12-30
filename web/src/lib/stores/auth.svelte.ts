@@ -1,6 +1,5 @@
 import { api, type AuthSession } from '#lib/api/client.ts';
 import { setPersistenceAdmin } from './workspacePersistence';
-import { setSigningOut } from './sessionExpiryKeep.ts';
 
 let session = $state<AuthSession | null>(null);
 let loading = $state(false);
@@ -284,8 +283,6 @@ export const authStore = {
 				if (isCurrent()) {
 					const historyWasEnabled = session?.user && session.user.id === s?.user?.id && authStore.itemHistoryEnabled;
 					session = s;
-					// Signed in again: a 401 means an expired session once more.
-					if (s?.user) setSigningOut(false);
 					notifyIdentityChange();
 					if (historyWasEnabled && !authStore.itemHistoryEnabled) notifyItemHistoryDisabled();
 				}

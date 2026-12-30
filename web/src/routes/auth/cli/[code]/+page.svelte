@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
+	import { confirmSignOut, signOutFinished, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -146,7 +146,8 @@
 					: "Couldn't sign you out. Please try again or close this tab.";
 			return;
 		}
-		goto(`/login?redirect=/auth/cli/${code}`, { replaceState: true });
+		await goto(`/login?redirect=/auth/cli/${code}`, { replaceState: true });
+		signOutFinished();
 	}
 </script>
 

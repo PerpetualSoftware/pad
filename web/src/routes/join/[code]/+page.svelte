@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { api, PadApiError, type ClaudeSignInMode, type InvitationPreview } from '#lib/api/client.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
-	import { confirmSignOut, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
+	import { confirmSignOut, signOutFinished, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
@@ -331,6 +331,7 @@
 		} finally {
 			switching = false;
 		}
+		signOutFinished();
 		// Signed out whichever invitation is showing now, so restart that one.
 		void start(flowCode);
 	}

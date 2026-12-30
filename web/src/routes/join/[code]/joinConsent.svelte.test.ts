@@ -80,6 +80,7 @@ vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { loadAll: v
 import { page } from '$app/state';
 import { PadApiError } from '#lib/api/client.ts';
 import { clearPersistentIdentityState } from '#lib/stores/identityReload.svelte.ts';
+import { isSigningOut } from '#lib/stores/sessionExpiryKeep.ts';
 import JoinPage from './+page.svelte';
 
 async function settle() {
@@ -536,6 +537,7 @@ describe('an invitation for a different account (TASK-5433)', () => {
 		const address = document.querySelector<HTMLInputElement>('#join-email')!;
 		expect(address.value).toBe('inv@example.com');
 		expect(address.readOnly).toBe(true);
+		expect(isSigningOut(), 'an expired session redirects again').toBe(false);
 
 		mocks.login.mockResolvedValue({});
 		mocks.accept.mockResolvedValue({ workspace_slug: 'acme', owner_username: 'o' });

@@ -33,8 +33,9 @@ export function runSessionExpiryKeepers(): void {
 	}
 }
 
-// Set from the start of an explicit sign-out until somebody is signed in again
-// or the logout fails. The session ends while the page is still up, so its
+// Set from the start of an explicit sign-out until the logout fails, the
+// document goes, or a page that stays in the tab says it is done
+// (signOutFinished). The session ends while the page is still up, so its
 // requests answer 401; following those would replace the sign-out's own
 // destination with a /login that returns to this user's page (TASK-5430).
 let signingOut = false;
