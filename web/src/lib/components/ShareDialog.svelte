@@ -455,12 +455,18 @@
 						<button
 							class="create-link-btn"
 							type="button"
+							aria-describedby="share-dialog-link-note"
 							onclick={handleCreateShareLink}
 							disabled={creatingLink}
 						>
-							{creatingLink ? 'Creating...' : '+ Create link'}
+							{creatingLink ? 'Creating...' : '+ Create public link'}
 						</button>
 					</div>
+					<p class="grant-note" id="share-dialog-link-note">
+						{type === 'collection'
+							? "Anyone with a public link can read every item in this collection without signing in, except archived items. Filters don't limit what's shared."
+							: 'Anyone with a public link can read this item without signing in.'}
+					</p>
 
 					<!-- BUG-4892: a link created while the list loads carries its one-time
 					     token, so neither the loading text nor a load error may hide it. -->
@@ -471,7 +477,7 @@
 						{#if loadingLinks}
 							<div class="grants-loading">Loading...</div>
 						{:else if !linksError}
-							<div class="grants-empty">No share links yet. Create one to share via URL.</div>
+							<div class="grants-empty">No share links yet.</div>
 						{/if}
 					{:else}
 						<div class="share-links-list" class:after-error={Boolean(linksError)}>
