@@ -14,6 +14,7 @@
 	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
 	import TimezoneSync from '#lib/components/TimezoneSync.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { loginHref } from '#lib/auth/redirect.ts';
 	import { legalNoticeStore } from '#lib/stores/legalNotice.svelte.ts';
 	import {
 		reloadForIdentityChange,
@@ -267,7 +268,7 @@
 			const auth = await authStore.load();
 			if (!auth) {
 				if (!isAuthPage) {
-					goto('/login', { replaceState: true });
+					goto(loginHref(page.url), { replaceState: true });
 				}
 				authReady = true;
 				return;
@@ -281,7 +282,7 @@
 			}
 			if (!auth.authenticated) {
 				if (!isAuthPage) {
-					goto('/login', { replaceState: true });
+					goto(loginHref(page.url), { replaceState: true });
 				}
 				authReady = true;
 				return;

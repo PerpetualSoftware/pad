@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import ChatOff from '#lib/components/chat/ChatOff.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { loginHref } from '#lib/auth/redirect.ts';
 	import { chatSetting } from '#lib/stores/chatSetting.svelte.ts';
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { useViewportFit } from '#lib/chat/viewportOwner.svelte.ts';
@@ -44,7 +45,8 @@
 	});
 
 	// A sign-out, or a swap to a signed-out identity, while /messages is open sends
-	// the visitor to /login (TASK-4044 2b-ii, row J). Read-only on authStore.
+	// the visitor to a bare /login, because the next person to sign in may be someone
+	// else (TASK-4044 2b-ii, row J). Read-only on authStore.
 	onMount(() =>
 		authStore.onIdentityChange(() => {
 			if (!authStore.authenticated) goto('/login', { replaceState: true });
@@ -58,11 +60,11 @@
 		try {
 			const session = await authStore.load();
 			if (!session?.authenticated) {
-				goto('/login', { replaceState: true });
+				goto(loginHref(page.url), { replaceState: true });
 				return;
 			}
 		} catch {
-			goto('/login', { replaceState: true });
+			goto(loginHref(page.url), { replaceState: true });
 			return;
 		}
 		ready = true;

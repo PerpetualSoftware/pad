@@ -236,7 +236,7 @@ describe('/messages layout (TASK-4044)', () => {
 		h.load.mockResolvedValue({ authenticated: false });
 		const { queryByTestId } = render(MessagesLayout, { props: { children: child } });
 		await settle();
-		expect(h.goto).toHaveBeenCalledWith('/login', { replaceState: true });
+		expect(h.goto).toHaveBeenCalledWith('/login?redirect=%2Fmessages', { replaceState: true });
 		expect(queryByTestId('child')).toBeNull();
 	});
 
@@ -244,7 +244,7 @@ describe('/messages layout (TASK-4044)', () => {
 		h.load.mockRejectedValue(new Error('down'));
 		const { queryByTestId } = render(MessagesLayout, { props: { children: child } });
 		await settle();
-		expect(h.goto).toHaveBeenCalledWith('/login', { replaceState: true });
+		expect(h.goto).toHaveBeenCalledWith('/login?redirect=%2Fmessages', { replaceState: true });
 		expect(queryByTestId('child')).toBeNull();
 	});
 
@@ -306,7 +306,7 @@ describe('/messages with the Chat setting off (TASK-4315)', () => {
 		h.load.mockResolvedValue({ authenticated: false });
 		const { queryByRole } = render(MessagesLayout, { props: { children: child } });
 		await settle();
-		expect(h.goto).toHaveBeenCalledWith('/login', { replaceState: true });
+		expect(h.goto).toHaveBeenCalledWith('/login?redirect=%2Fmessages', { replaceState: true });
 		expect(queryByRole('heading', { name: /chat is off/i })).toBeNull();
 	});
 });

@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { loginHref } from '#lib/auth/redirect.ts';
 	import { onMount } from 'svelte';
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
 	import { ITEM_IN_PARAM, parseItemIn } from '#lib/components/home/homePane.ts';
@@ -12,11 +13,11 @@
 		try {
 			const session = await authStore.load();
 			if (!session?.authenticated) {
-				goto('/login', { replaceState: true });
+				goto(loginHref(page.url), { replaceState: true });
 				return;
 			}
 		} catch {
-			goto('/login', { replaceState: true });
+			goto(loginHref(page.url), { replaceState: true });
 			return;
 		}
 		ready = true;
