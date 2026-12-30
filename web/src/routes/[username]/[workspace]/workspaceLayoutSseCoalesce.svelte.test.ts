@@ -139,4 +139,16 @@ describe('workspace layout: an SSE callback stops when its coalesced run is canc
 		await settle();
 		expect(api.collections.list.mock.calls.length).toBe(loadsBefore + 1);
 	});
+
+	it('item_created reloads the collections once without fetching the item (TASK-5398)', async () => {
+		render(Layout, { props: { children: childSnippet } });
+		await settle();
+		api.items.get.mockClear();
+		const loadsBefore = api.collections.list.mock.calls.length;
+		for (const cb of itemCallbacks) void cb({ type: 'item_created', item_id: 'i1', workspace_id: 'w1', title: 'x', source: 'cli' });
+		await new Promise((res) => setTimeout(res, 1500));
+		await settle();
+		expect(api.items.get).not.toHaveBeenCalled();
+		expect(api.collections.list.mock.calls.length).toBe(loadsBefore + 1);
+	});
 });

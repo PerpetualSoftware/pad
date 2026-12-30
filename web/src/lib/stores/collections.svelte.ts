@@ -6,21 +6,10 @@ import { hydrateCollections, persistCollections, readDurableEpoch } from './loca
 import { createKeyedSingleFlight } from './singleFlight';
 
 let collections = $state<Collection[]>([]);
-let items = $state<Item[]>([]);
-// Workspace slug the current `items` array was loaded for. Used to decide
-// whether `items` is stale for a different workspace (BUG-1461). `items` is
-// a single global slot, so without this stamp a navigation from workspace A
-// to workspace B would leave A's items in the store and freshness checks
-// based purely on `items.length` would silently accept them as B's data —
-// causing wiki-link resolution (which scans `items` for title/ref matches)
-// to render `[[X]]` brackets as plain text. Null = no load completed yet
-// for a full workspace; a non-null value pairs the items array with its
-// source workspace.
-let itemsWorkspace = $state<string | null>(null);
-// Workspace slug the current `collections` array was loaded for — the
-// collections analogue of `itemsWorkspace`. `collections` is likewise a
-// single global slot that retains the previous workspace's data while
-// `loadCollections()` for the new workspace is in flight. A consumer that
+// Workspace slug the current `collections` array was loaded for.
+// `collections` is a single global slot that retains the previous
+// workspace's data while `loadCollections()` for the new workspace is in
+// flight. A consumer that
 // pairs the collections with a specific `wsSlug` — e.g. TASK-2160's editor
 // content-link gate maps collection slug → ref prefix and validates a link
 // against the CURRENT workspace — must be able to tell "these collections
@@ -41,35 +30,21 @@ let loading = $state(false);
 // `singleFlight.ts`'s own note, for why every other call site must NOT join.
 //
 // `loading` stays a `$state` in this file rather than moving into the loader,
-// because `loadItems` writes the same flag.
+// because `clear` writes the same flag.
 const collectionsFlight = createKeyedSingleFlight<string>({
 	setLoading: (v) => { loading = v; },
 });
 
 export const collectionStore = {
 	get collections() { return collections; },
-	get items() { return items; },
-	get itemsWorkspace() { return itemsWorkspace; },
 	get collectionsWorkspace() { return collectionsWorkspace; },
 	get activeItem() { return activeItem; },
 	get loading() { return loading; },
 
 	/**
-	 * Returns true when `items` was last loaded as a full-workspace list
-	 * (no collection filter) for the given workspace slug. Callers that
-	 * need ALL items for wiki-link resolution should use this gate rather
-	 * than `items.length === 0` — the latter can't distinguish "empty
-	 * workspace" from "stale items from a different workspace."
-	 */
-	itemsAreFreshFor(ws: string): boolean {
-		return itemsWorkspace === ws;
-	},
-
-	/**
 	 * Returns true when the `collections` array was last loaded for the given
-	 * workspace slug — the collections analogue of `itemsAreFreshFor`. A
-	 * consumer that pairs collection metadata (e.g. slug → prefix) with a
-	 * specific workspace must gate on this rather than trust a possibly-stale
+	 * workspace slug. A consumer that pairs collection metadata (e.g. slug →
+	 * prefix) with a specific workspace must gate on this rather than trust a possibly-stale
 	 * global array mid workspace-switch.
 	 */
 	collectionsAreFreshFor(ws: string): boolean {
@@ -215,73 +190,8 @@ export const collectionStore = {
 		});
 	},
 
-	async loadItems(ws: string, collectionSlug?: string, params?: Record<string, string | number | boolean | undefined>) {
-		const isSameIdentity = authStore.identityFence();
-		loading = true;
-		try {
-			if (collectionSlug) {
-				const result = await api.items.listByCollection(ws, collectionSlug, params);
-				// A response issued as someone else must not become this
-				// session's item list (BUG-3005). Assigned through a local
-				// first, because `items = await ...` publishes whatever comes
-				// back before any check can run.
-				if (!isSameIdentity() || workspaceClosed(ws)) return;
-				items = result;
-				// Partial load — the stored array no longer represents the
-				// full workspace, so invalidate the freshness stamp. A
-				// downstream caller asking `itemsAreFreshFor(ws)` will
-				// correctly trigger a full re-load.
-				itemsWorkspace = null;
-			} else {
-				const result = await api.items.list(ws, params);
-				if (!isSameIdentity() || workspaceClosed(ws)) return;
-				items = result;
-				itemsWorkspace = ws;
-			}
-		} finally {
-			// FENCED TOO. `loading` is module state written
-			// after an await like any other: A's load settling while B's is
-			// still in flight would clear B's flag and flash empty-state or
-			// error UI mid-load. `clear()` resets the flag on the identity
-			// change itself, so nothing is left stuck true.
-			if (isSameIdentity()) loading = false;
-		}
-	},
-
-	async loadItem(ws: string, slug: string) {
-		const isSameIdentity = authStore.identityFence();
-		const result = await api.items.get(ws, slug);
-		// Returns null rather than the fetched item when the identity moved:
-		// the caller asked on behalf of a session that has ended, and handing
-		// it the item would put it on screen for whoever is signed in now
-		// (BUG-3005). `activeItem` is left as the reset found it.
-		if (!isSameIdentity() || workspaceClosed(ws)) return null;
-		activeItem = result;
-		return activeItem;
-	},
-
 	setActiveItem(item: Item | null) {
 		activeItem = item;
-	},
-
-	addItem(item: Item) {
-		if (!items.find(i => i.id === item.id)) {
-			items = [...items, item];
-		}
-	},
-
-	updateItemInList(item: Item) {
-		items = items.map(i => i.id === item.id ? item : i);
-		if (activeItem?.id === item.id) {
-			activeItem = item;
-		}
-	},
-
-	removeItem(slug: string) {
-		items = items.filter(i => i.slug !== slug);
-		if (activeItem?.slug === slug) {
-			activeItem = null;
-		}
 	},
 
 	/**
@@ -289,14 +199,12 @@ export const collectionStore = {
 	 * A different workspace may already be loading in the same layout.
 	 */
 	clear(ws?: string) {
-		if (ws && collectionsWorkspace !== ws && itemsWorkspace !== ws) return;
+		if (ws && collectionsWorkspace !== ws) return;
 		collections = [];
-		items = [];
-		itemsWorkspace = null;
 		collectionsWorkspace = null;
 		activeItem = null;
-		// The flag any in-flight load will now decline to clear (see the fenced
-		// `finally` in `loadItems`). Reset here so the identity change itself
+		// The flag any in-flight load will now decline to clear (see the `finally`
+		// in `singleFlight.ts`). Reset here so the identity change itself
 		// owns it and no consumer is left waiting on a load that will never
 		// report finished.
 		if (ws && !collectionsFlight.inFlightFor(ws)) return;
@@ -313,17 +221,17 @@ export const collectionStore = {
 
 onWorkspaceClosed((ws) => collectionStore.clear(ws));
 
-// Drop the previous user's collections, items and open item when the signed-in
+// Drop the previous user's collections and open item when the signed-in
 // user changes (BUG-3005).
 //
 // Every piece of state here belongs to a user and none of it is keyed by one:
 // the loader is keyed by workspace SLUG, and the workspace layout drives it
 // from a slug-keyed effect, so a same-route sign-in as a different user starts
 // no new load at all. Routes that read `collections` — Roles, the item picker,
-// the editor's link gate — then render A's collection names and item titles
-// inside B's session.
+// the editor's link gate — then render A's collection names inside B's
+// session.
 //
-// The FRESHNESS STAMPS are cleared with the arrays, deliberately. Leaving
+// The FRESHNESS STAMP is cleared with the array, deliberately. Leaving
 // `collectionsWorkspace` set while emptying `collections` would make
 // `collectionsAreFreshFor(ws)` answer true for an empty list, which is the one
 // answer that stops TASK-2200's recovery from re-fetching.

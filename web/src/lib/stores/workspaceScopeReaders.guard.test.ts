@@ -121,7 +121,7 @@ describe('ItemDetail import closure reads workspace state through workspaceScope
 		for (const m of ['current', 'isOwner', 'currentMembership', 'canEditItem', 'canEditCollection', 'setCurrent', 'loadAll', 'create']) {
 			expect(workspaceMembers).toContain(m);
 		}
-		for (const m of ['collections', 'collectionsWorkspace', 'collectionsAreFreshFor', 'loadCollections', 'ensureCollections', 'loadItems', 'addItem', 'clear']) {
+		for (const m of ['collections', 'collectionsWorkspace', 'collectionsAreFreshFor', 'loadCollections', 'ensureCollections', 'setActiveItem', 'clear']) {
 			expect(collectionMembers).toContain(m);
 		}
 		for (const m of Object.keys(COLLECTION_STORE_ALLOWED)) expect(collectionMembers).toContain(m);

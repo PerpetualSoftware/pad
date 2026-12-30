@@ -13,7 +13,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const api = vi.hoisted(() => ({
 	collections: { list: vi.fn() },
-	items: { list: vi.fn(), listByCollection: vi.fn(), get: vi.fn() },
 }));
 // `withRequestDeadline` (BUG-3216) passes straight through: these legs are
 // about identity fencing, and a real deadline would only add a timer.
@@ -57,7 +56,6 @@ beforeEach(() => {
 	vi.resetModules();
 	auth.resetListeners();
 	api.collections.list.mockReset();
-	api.items.list.mockReset();
 });
 
 describe('collectionStore loading flag', () => {
@@ -67,8 +65,8 @@ describe('collectionStore loading flag', () => {
 		// empty-state or error UI mid-load.
 		const { collectionStore } = await import('./collections.svelte');
 		let resolveA!: (v: unknown) => void;
-		api.items.list.mockReturnValueOnce(new Promise((r) => { resolveA = r; }));
-		const loadA = collectionStore.loadItems('ws');
+		api.collections.list.mockReturnValueOnce(new Promise((r) => { resolveA = r; }));
+		const loadA = collectionStore.loadCollections('ws');
 		expect(collectionStore.loading).toBe(true);
 
 		auth.fireIdentityChange();
@@ -76,8 +74,8 @@ describe('collectionStore loading flag', () => {
 		expect(collectionStore.loading).toBe(false);
 
 		// B starts its own load, then A settles underneath it.
-		api.items.list.mockReturnValueOnce(new Promise(() => {}));
-		void collectionStore.loadItems('ws');
+		api.collections.list.mockReturnValueOnce(new Promise(() => {}));
+		void collectionStore.loadCollections('ws');
 		expect(collectionStore.loading).toBe(true);
 
 		resolveA([]);

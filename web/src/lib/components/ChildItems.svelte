@@ -10,6 +10,7 @@
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import { titleLimitError } from '#lib/items/titleLimit.ts';
+	import { createKeyedCoalescer } from '#lib/utils/keyedCoalescer.ts';
 	import type { Item, Collection, PaneTarget } from '#lib/types/index.ts';
 	import { parseFields, parseSchema, formatItemRef, itemUrlId } from '#lib/types/index.ts';
 	import { collectionsNotStaleFor, categoricalValueFor } from '#lib/collections/categoricalFieldValue.ts';
@@ -388,11 +389,22 @@
 		});
 	});
 
+	// An SSE burst reloads the children once (TASK-5397), on the workspace
+	// layout's timing: 300 ms after the last event, at most 1 s after the first.
+	// Keyed by workspace and item, so a run that fires after a switch is dropped.
+	const childrenKey = (ws: string, slug: string) => `${ws}/${slug}`;
+	const childrenSoon = createKeyedCoalescer(async (key: string) => {
+		if (destroyed || key !== childrenKey(wsSlug, itemSlug)) return;
+		await loadChildren();
+	}, { waitMs: 300, maxWaitMs: 1000 });
+
 	$effect(() => {
 		unsubscribeSSE?.();
 		unsubscribeSSE = null;
+		childrenSoon.cancelAll();
 
 		if (!wsSlug || !itemSlug) return;
+		const key = childrenKey(wsSlug, itemSlug);
 
 		unsubscribeSSE = sseService.onItemEvent((event) => {
 			if (!['item_created', 'item_updated', 'item_archived', 'item_restored'].includes(event.type)) return;
@@ -403,7 +415,8 @@
 			// mounted second ItemDetail's save must not suppress THIS
 			// instance's reload (PLAN-2154 D2 / R4).
 			if (event.type === 'item_updated' && (selfDirty || Date.now() - selfLastSaveTime < 5000)) return;
-			loadChildren();
+			// A canceled run (item switch or teardown) needs no handling.
+			childrenSoon.run(key).catch(() => {});
 		});
 	});
 
@@ -417,6 +430,7 @@
 		// can't write into the wrong item or toast after teardown.
 		destroyed = true;
 		clearTimeout(searchDebounceTimer);
+		childrenSoon.cancelAll();
 		unsubscribeSSE?.();
 		unsubscribeSync?.();
 	});

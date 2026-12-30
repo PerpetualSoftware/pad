@@ -103,9 +103,9 @@ describe('ChildItems self-save reload suppression (PLAN-2154 Phase 0 / TASK-2156
 		await mountChildItems({ selfDirty: true, selfLastSaveTime: 0 });
 
 		fireItemUpdated('some-child-id');
-		// Give any (wrongly) scheduled reload a chance to fire before asserting
-		// the count never moved.
-		await new Promise((r) => setTimeout(r, 20));
+		// Past the 300 ms coalescing window, so a (wrongly) scheduled reload
+		// would have fired before asserting the count never moved.
+		await new Promise((r) => setTimeout(r, 400));
 		expect(childrenMock).toHaveBeenCalledTimes(1);
 	});
 
@@ -113,8 +113,16 @@ describe('ChildItems self-save reload suppression (PLAN-2154 Phase 0 / TASK-2156
 		await mountChildItems({ selfDirty: false, selfLastSaveTime: Date.now() });
 
 		fireItemUpdated('some-child-id');
-		await new Promise((r) => setTimeout(r, 20));
+		await new Promise((r) => setTimeout(r, 400));
 		expect(childrenMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('reloads once for a burst of 20 item_updated events (TASK-5397)', async () => {
+		await mountChildItems({ selfDirty: false, selfLastSaveTime: 0 });
+
+		for (let i = 0; i < 20; i++) fireItemUpdated(`child-${i}`);
+		await new Promise((r) => setTimeout(r, 400)); // past the 300 ms window
+		expect(childrenMock).toHaveBeenCalledTimes(2);
 	});
 
 	it("a DIFFERENT (unrelated) instance's dirty state does not suppress THIS instance's reload", async () => {
