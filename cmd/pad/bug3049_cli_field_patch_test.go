@@ -12,22 +12,34 @@ import (
 // Each of these commands did a GET, edited the decoded blob, and PATCHed the
 // whole thing back. Anything written to the row between the GET and the PATCH
 // was reverted: a network round trip wide for `bulk-update` (per row), and as
-// wide as a `gh` API call for `pad project reconcile --apply`.
+// wide as a `gh` API call for `pad project reconcile --apply`. `bulk-update`
+// no longer sends the GET at all (TASK-5383).
 //
 // The fake server below is not a spy — it IMPLEMENTS BOTH WRITE SEMANTICS the
 // real server has (`fields` replaces the blob, `fields_patch` merges per key
 // with nil deleting) and lands a concurrent write immediately after serving the
-// client's GET. So the assertion is the real consequence — did the concurrent
+// client's GET, or immediately before applying its PATCH when the client sent no
+// GET. So the assertion is the real consequence — did the concurrent
 // key survive — and a door that goes back to sending `fields` fails, rather
 // than a test that merely reads the payload's shape and agrees with itself.
 
 // fieldsRaceServer serves one item, applies `concurrent` onto its stored fields
-// the first time the item is READ, and applies whatever write shape the client
-// sends. Returns a func giving the item's stored fields at any point.
+// once (after the first READ, or before the first PATCH if no read came first),
+// and applies whatever write shape the client sends. Returns a func giving the item's stored fields at any point.
 func fieldsRaceServer(t *testing.T, stored map[string]any, concurrent map[string]any) (http.Handler, func() map[string]any) {
 	t.Helper()
 	var mu sync.Mutex
 	raced := false
+	// race lands the concurrent write, once. Called with mu held.
+	race := func() {
+		if raced {
+			return
+		}
+		raced = true
+		for k, v := range concurrent {
+			stored[k] = v
+		}
+	}
 
 	snapshot := func() map[string]any {
 		mu.Lock()
@@ -54,13 +66,10 @@ func fieldsRaceServer(t *testing.T, stored map[string]any, concurrent map[string
 			})
 			// The concurrent writer lands AFTER the client has read, which is
 			// the window this bug lives in.
-			if !raced {
-				raced = true
-				for k, v := range concurrent {
-					stored[k] = v
-				}
-			}
+			race()
 		case http.MethodPatch:
+			// A client that sent no GET still meets the concurrent write.
+			race()
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			if blob, ok := body["fields"].(string); ok {

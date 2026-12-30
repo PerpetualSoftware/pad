@@ -17,12 +17,6 @@ func TestBulkUpdate_SendsRefuseUndeclaredFields(t *testing.T) {
 	var patches []map[string]any
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
-		case http.MethodGet:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": "item-1", "slug": "a-note", "title": "A note",
-				"collection_slug": "notes", "collection_prefix": "NOTE",
-				"item_number": 1, "fields": `{"status":"open"}`,
-			})
 		case http.MethodPatch:
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
