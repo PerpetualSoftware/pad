@@ -32,3 +32,18 @@ export function runSessionExpiryKeepers(): void {
 		}
 	}
 }
+
+// Set from the start of an explicit sign-out until somebody is signed in again
+// or the logout fails. The session ends while the page is still up, so its
+// requests answer 401; following those would replace the sign-out's own
+// destination with a /login that returns to this user's page (TASK-5430).
+let signingOut = false;
+
+export function setSigningOut(value: boolean): void {
+	signingOut = value;
+}
+
+/** Whether a 401 is the sign-out's own doing rather than an expired session. */
+export function isSigningOut(): boolean {
+	return signingOut;
+}

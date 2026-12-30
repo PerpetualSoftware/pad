@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { api } from './client';
-import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
+import { registerSessionExpiryKeeper, setSigningOut } from '#lib/stores/sessionExpiryKeep.ts';
 
 // BUG-3571 part 2: a session-expiry 401 runs the open items' keepers BEFORE
 // it navigates, since the redirect does not move the identity epoch and the
@@ -101,6 +101,23 @@ describe('BUG-3571 part 2: the 401 redirect keeps first', () => {
 		mockFetchOnce(401, { error: { code: 'unauthorized', message: 'Invalid email or password' } });
 		await expect(api.auth.login('a@b.c', 'x')).rejects.toBeTruthy();
 		expect(keeper).not.toHaveBeenCalled();
+		off();
+	});
+
+	// TASK-5430: the page is still up when an explicit sign-out ends the session.
+	it("a 401 during an explicit sign-out neither keeps nor replaces the sign-out's destination", async () => {
+		const win = stubWindow('/ws/tasks');
+		win.location.href = '/login';
+		const keeper = vi.fn();
+		const off = registerSessionExpiryKeeper(keeper);
+		mockFetchOnce(401, { error: { code: 'unauthorized', message: 'Not logged in' } });
+		setSigningOut(true);
+		await expect(api.items.list('ws')).rejects.toMatchObject({ code: 'unauthorized' });
+		expect(win.location.href).toBe('/login');
+		expect(keeper).not.toHaveBeenCalled();
+		setSigningOut(false);
+		await expect(api.items.list('ws')).rejects.toMatchObject({ code: 'unauthorized' });
+		expect(win.location.href).toContain('/login?redirect=');
 		off();
 	});
 

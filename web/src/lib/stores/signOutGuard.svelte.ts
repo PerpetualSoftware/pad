@@ -15,6 +15,7 @@
 // drafts now include text kept when the user was signed out under it, and an
 // explicit sign-out leaves nothing of theirs on the device.
 import { purgeItemHistory } from './itemHistoryStorage';
+import { setSigningOut } from './sessionExpiryKeep.ts';
 import { purgeAll, unsealChatRecords } from '#lib/chat/chatRecords.ts';
 import { confirmDialog } from './confirmDialog.svelte';
 import { authStore } from './auth.svelte';
@@ -29,8 +30,9 @@ const sources = new Set<SignOutGuardSource>();
 
 // Set once the user confirms signing out over at-risk edits, until the page
 // navigates away. Open items read it to stand down every save, keep and
-// prompt while the identity is cleared and during that navigation. A logout that fails resets it
-// (signOutFailed), so an aborted sign-out does not leave items unable to save.
+// prompt while the identity is cleared and during that navigation. A logout
+// that fails resets it (signOutFailed), so an aborted sign-out does not leave
+// items unable to save.
 let discarding = false;
 
 /** Whether a confirmed sign-out discard is under way. */
@@ -42,6 +44,7 @@ export function signOutDiscarding(): boolean {
 export function signOutFailed(): void {
 	unsealChatRecords();
 	discarding = false;
+	setSigningOut(false);
 }
 
 /**
@@ -57,6 +60,7 @@ export function signOutFailed(): void {
  */
 export async function signOutLogout<T>(logout: () => Promise<T>): Promise<T> {
 	let result: T;
+	setSigningOut(true);
 	try {
 		result = await logout();
 	} catch (err) {

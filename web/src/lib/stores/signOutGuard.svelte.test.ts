@@ -7,6 +7,7 @@ vi.mock('./auth.svelte', () => ({
 
 const { confirmDialog } = await import('./confirmDialog.svelte');
 const { registerSignOutGuard, confirmSignOut, signOutDiscarding, signOutFailed, signOutLogout } = await import('./signOutGuard.svelte');
+const { isSigningOut } = await import('./sessionExpiryKeep.ts');
 const { keepRefusedRawDraft, readRefusedRawDraft } = await import('#lib/items/refusedRawDraft.ts');
 
 // BUG-3571: signing out asks first while an open item holds at-risk edits;
@@ -94,11 +95,13 @@ describe('BUG-3571: confirmSignOut', () => {
 		clearIdentity.mockClear();
 		await expect(signOutLogout(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
 		expect(clearIdentity).not.toHaveBeenCalled();
+		expect(isSigningOut(), 'an expired session redirects again').toBe(false);
 
 		await signOutLogout(async () => {
 			expect(clearIdentity, 'not before the logout answers').not.toHaveBeenCalled();
 		});
 		expect(clearIdentity).toHaveBeenCalledOnce();
+		expect(isSigningOut()).toBe(true);
 	});
 
 	// #2041, (b): suppressed must equal discarded.
