@@ -81,6 +81,11 @@
 	let templates = $state<WorkspaceTemplate[]>([]);
 	let loadingTemplates = $state(false);
 	let importing = $state(false);
+	// BUG-5389: one submit at a time. Enter in the name field reaches the
+	// submit functions without passing the disabled button, and every create
+	// or import the server receives makes its own workspace. Both functions
+	// check both flags, because the two tabs share this dialog.
+	let creating = $state(false);
 	let importFile = $state<File | null>(null);
 	// BUG-3475: where an import is, so the dialog can say so instead of a
 	// bare "Importing..." that never ended when the upload stalled.
@@ -140,6 +145,7 @@
 			templatesExpanded = false;
 			importFile = null;
 			importing = false;
+			creating = false;
 			// A NEW OPEN ENDS any earlier operation (BUG-3475). A continuation
 			// still resolving an import's outcome would otherwise paint it onto
 			// this fresh dialog: the reset below clears the phase, and nothing
@@ -225,11 +231,15 @@
 	}
 
 	async function createWorkspace() {
+		// Before `++opSeq`: a refused submit must not supersede the one in
+		// flight (BUG-5389).
+		if (creating || importing) return;
 		if (!newName.trim()) return;
 		// Captured for the FAILURE path only — the success path is fenced in the
 		// store, which returns null when the user changed.
 		const createUser = authStore.userId;
 		const myOp = ++opSeq;
+		creating = true;
 		try {
 			const ws = await workspaceStore.create({
 				name: newName.trim(),
@@ -244,9 +254,9 @@
 			// No toast either — nothing failed for the user in front of us, and
 			// they did not start this create.
 			// Not the operation anyone is waiting on any more —
-			// a later create/import, or a remount that started one, has
-			// superseded this. Silent return: no callback, no navigation, no
-			// close.
+			// the dialog was opened again since, here or in a remounted
+			// instance, and that superseded this. Silent return: no callback,
+			// no navigation, no close.
 			if (!alive || myOp !== opSeq) return;
 			if (!ws) {
 				// RETURN WITHOUT CLOSING. `close()` is global —
@@ -288,10 +298,15 @@
 				const detail = err instanceof Error && err.message ? err.message : '';
 				toastStore.show(detail ? `Failed to create workspace: ${detail}` : 'Failed to create workspace', 'error');
 			}
+		} finally {
+			// Fenced as the import's is: a stale create must not re-enable the
+			// button under a newer one.
+			if (alive && myOp === opSeq) creating = false;
 		}
 	}
 
 	async function importWorkspace() {
+		if (creating || importing) return;
 		if (!importFile) return;
 		// OPERATION TOKEN, because `importing` is COMPONENT state and the
 		// component outlives the operation. A stale import's
@@ -711,8 +726,8 @@
 		<div class="modal-footer">
 			<Button variant="secondary" onclick={close}>Cancel</Button>
 			{#if mode === 'create'}
-				<Button variant="primary" onclick={createWorkspace} disabled={!newName.trim()}>
-					Create Workspace
+				<Button variant="primary" onclick={createWorkspace} disabled={!newName.trim() || creating || importing}>
+					{creating ? 'Creating…' : 'Create Workspace'}
 				</Button>
 			{:else if importPhase === 'uploading' || importPhase === 'finishing'}
 				<Button variant="secondary" onclick={cancelUpload} disabled={importPhase === 'finishing'}>
@@ -727,7 +742,7 @@
 				{@const view = importOutcome}
 				<Button variant="primary" onclick={() => openImported(view)}>Open workspace</Button>
 			{:else}
-				<Button variant="primary" onclick={importWorkspace} disabled={!importFile || importing}>
+				<Button variant="primary" onclick={importWorkspace} disabled={!importFile || creating || importing}>
 					{importPhase === 'outcome' ? 'Try again' : importing ? 'Importing...' : 'Import Workspace'}
 				</Button>
 			{/if}
