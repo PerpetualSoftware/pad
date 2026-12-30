@@ -41,11 +41,9 @@ func TestGetItemWrapsNotFound(t *testing.T) {
 	if _, err := client.GetItem("docapp", "TASK-999999"); err == nil || err.Error() != want {
 		t.Errorf("GetItem: got %v, want %q", err, want)
 	} else {
-		// The enriched error must stay a *concrete* *APIError so BOTH
-		// errors.As and — critically — direct `err.(*APIError)` assertions
-		// keep matching. bulk-update's per-row code capture (cmd_item.go)
-		// uses a non-unwrapping direct assertion; a wrapper type would
-		// silently drop the not_found code there.
+		// The enriched error stays a *concrete* *APIError, so both errors.As
+		// (which AsAPIError uses) and a direct `err.(*APIError)` assertion
+		// keep matching.
 		apiErr, ok := err.(*APIError)
 		if !ok {
 			t.Fatalf("GetItem error must be a concrete *APIError (direct assertion), got %T", err)

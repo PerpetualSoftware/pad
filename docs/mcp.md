@@ -1003,8 +1003,9 @@ so one force confirmation covers both warnings; the key is absent otherwise.
 Closing leaves the schedule live; reopening resumes its
 outstanding/scheduled agenda entries. One-shots, ended schedules and
 terminal-to-terminal edits are not refused by this guard. Move/copy keep their
-existing schedule handling. CLI update and bulk-update print the next occurrence
-and the `--force` retry to stderr and exit non-zero on `schedule_active`.
+existing schedule handling. On `schedule_active`, CLI update prints the next
+occurrence and the `--force` retry to stderr and exits non-zero; bulk-update
+prints them to stdout on the refused item's row and exits 0.
 
 ## Reopen a schedule resolution (v0.118)
 

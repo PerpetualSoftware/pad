@@ -708,9 +708,12 @@ func mapCollectionCreate(input map[string]any) (string, string, []byte, error) {
 		}
 		schemaJSON = encoded
 	} else {
-		schema, err := parseCollectionFieldsDSL(dsl)
+		schema, err := collections.ParseFieldsDSL(dsl)
 		if err != nil {
 			return "", "", nil, fmt.Errorf("parse --fields: %w", err)
+		}
+		if schema.Fields == nil {
+			schema.Fields = []models.FieldDef{} // send [], not null
 		}
 		b, err := json.Marshal(schema)
 		if err != nil {
@@ -764,65 +767,6 @@ func mapCollectionCreate(input map[string]any) (string, string, []byte, error) {
 	}
 	urlPath := "/api/v1/workspaces/" + url.PathEscape(workspace) + "/collections"
 	return http.MethodPost, urlPath, body, nil
-}
-
-// parseCollectionFieldsDSL parses the CLI's --fields DSL into a
-// {fields: [...]} map ready for json.Marshal. Empty input returns an
-// empty Fields slice (the handler accepts that — collections without
-// custom fields are valid).
-//
-// Matches cmd/pad/main.go's collectionsCreateCmd parsing exactly:
-//
-//   - Splits on `;`. Whitespace and empty entries between are skipped.
-//   - Each entry splits on `:` (max 3 parts).
-//   - Fewer than 2 parts → error (caller wraps as "parse --fields").
-//   - Third part splits on `,` for select options.
-//   - status select gets required:true + default := first option.
-//
-// Lives here so the MCP collection.create surface stays in lockstep
-// with the CLI without an internal/cli or cmd/pad import.
-func parseCollectionFieldsDSL(dsl string) (map[string]any, error) {
-	type fieldDef struct {
-		Key      string   `json:"key"`
-		Label    string   `json:"label"`
-		Type     string   `json:"type"`
-		Options  []string `json:"options,omitempty"`
-		Required bool     `json:"required,omitempty"`
-		Default  string   `json:"default,omitempty"`
-	}
-	out := map[string]any{"fields": []fieldDef{}}
-	if dsl == "" {
-		return out, nil
-	}
-
-	fields := []fieldDef{}
-	for _, raw := range strings.Split(dsl, ";") {
-		f := strings.TrimSpace(raw)
-		if f == "" {
-			continue
-		}
-		parts := strings.SplitN(f, ":", 3)
-		if len(parts) < 2 {
-			return nil, fmt.Errorf("invalid field definition %q (expected key:type[:options])", f)
-		}
-		fd := fieldDef{
-			Key:   parts[0],
-			Label: titleCaseLabel(parts[0]),
-			Type:  parts[1],
-		}
-		if len(parts) == 3 && parts[2] != "" {
-			fd.Options = strings.Split(parts[2], ",")
-		}
-		if fd.Type == "select" && fd.Key == "status" {
-			fd.Required = true
-			if len(fd.Options) > 0 {
-				fd.Default = fd.Options[0]
-			}
-		}
-		fields = append(fields, fd)
-	}
-	out["fields"] = fields
-	return out, nil
 }
 
 // encodeSchemaForBody converts a `schema` MCP input value into a
