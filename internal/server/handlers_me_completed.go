@@ -63,7 +63,7 @@ func (s *Server) handleMeCompleted(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := meCompletedResponse{From: from.Format(time.RFC3339), To: to.Format(time.RFC3339), Tz: zone.Name, TimezoneNote: note, Entries: []agendaEntry{}}
 	deadline := s.agendaNow().Add(meCompletedBudget)
-	admitted, err := s.meAgendaWorkspaces(r, user)
+	admitted, err := s.needsAdmittedWorkspaces(r, user)
 	if err != nil {
 		writeInternalError(w, err)
 		return

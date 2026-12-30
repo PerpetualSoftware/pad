@@ -51,9 +51,10 @@ type workspaceTabsResponse struct {
 
 // tabsVisibleWorkspaces is the set every tab read and write is checked
 // against: the caller's workspaces (members and guests, live only), narrowed
-// by an OAuth token's allow-list exactly as GET /workspaces narrows it.
+// by an OAuth token's allow-list exactly as GET /workspaces narrows it. Read
+// without item activity: a tab's updated_at is the tab row's own.
 func (s *Server) tabsVisibleWorkspaces(r *http.Request, userID string) ([]models.Workspace, error) {
-	visible, err := s.store.GetUserWorkspaces(userID)
+	visible, err := s.store.GetUserWorkspacesWithoutActivityQ(s.store.DB(), userID)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +392,7 @@ func (s *Server) accountExportWorkspaceTabs(ctx context.Context, userID string) 
 	if err != nil {
 		return nil, err
 	}
-	visible, err := s.store.GetUserWorkspacesQ(s.store.QContext(ctx), userID)
+	visible, err := s.store.GetUserWorkspacesWithoutActivityQ(s.store.QContext(ctx), userID)
 	if err != nil {
 		return nil, err
 	}

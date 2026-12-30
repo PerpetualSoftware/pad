@@ -42,13 +42,6 @@ func meAgendaCaller(w http.ResponseWriter, r *http.Request) (*models.User, bool)
 	return user, true
 }
 
-// meAgendaWorkspaces is needsAdmittedWorkspaces without each workspace's last
-// item activity, which neither /me/agenda nor /me/completed reads: UpdatedAt is
-// the workspace row's own.
-func (s *Server) meAgendaWorkspaces(r *http.Request, user *models.User) ([]models.Workspace, error) {
-	return s.admittedWorkspaces(s.store.QContext(r.Context()), r, user, s.store.GetUserWorkspacesWithoutActivityQ)
-}
-
 // agendaWorkspaceOwner is the username of ws's owner. A store error is not a
 // missing owner; a vanished owner leaves it empty.
 func (s *Server) agendaWorkspaceOwner(ws models.Workspace) (string, error) {
@@ -130,7 +123,7 @@ func (s *Server) handleMeAgenda(w http.ResponseWriter, r *http.Request) {
 		run.audience = "agent"
 	}
 	applyAgendaAudience(run, audience)
-	admitted, err := s.meAgendaWorkspaces(r, user)
+	admitted, err := s.needsAdmittedWorkspaces(r, user)
 	if err != nil {
 		writeInternalError(w, err)
 		return
