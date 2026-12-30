@@ -12,6 +12,8 @@ const FOCUS = 'focuses an input the same interaction rendered, one frame later; 
 identityGateSuite({
 	surface: '[collection]',
 	source: new URL('./+page.svelte', import.meta.url),
+	// TASK-5429: the rows that reach `items` are re-hashed. Its archived flag now comes from a derived
+	// boolean, archivedRowsInView, with the same value; no await, write or fence moved.
 	table: {
 		asyncFunctions: {
 			// BUG-4377: re-reviewed. The claim and the goto moved into healRoute (a helper below); the route,
@@ -24,17 +26,17 @@ identityGateSuite({
 				why: 'the route (ws, slug), then identityHeld(epochAtEntry), then the collection id and navigating.to, before the retag, the sidebar refresh and the heal (healRoute)',
 			},
 			deltaSync: { reviewed: '7d1d1cc1f857', why: 'identityHeld(epochAtEntry) after the reconcile; the page commits nothing itself' },
-			refreshProgress: { reviewed: '32c5a7a42d6d', why: `${ENTRY}, on both arms` },
+			refreshProgress: { reviewed: 'e2e0eb16b9f2', why: `${ENTRY}, on both arms` },
 			// BUG-3994: the new synchronous sort-reversal preference read sits beside
 			// loadSortMode, after the existing loadSeq + identityHeld checks; no await
 			// or fence moved. The views and members catch rows change only through
 			// this enclosing context: they still return fallbacks and commit nothing.
 			loadCollection: {
-				reviewed: 'a745c32a673c',
+				reviewed: 'e785592b1abe',
 				why: 'loadSeq then identityHeld(epochAtEntry) after every await, with collection writes also gated on collectionGen; re-stamps identityEpochAtLoad at entry; the finally clears metaLoading on loadSeq alone, deliberately',
 			},
 			commitFieldWrite: {
-				reviewed: '5d14d383002c',
+				reviewed: 'b3acec1091f6',
 				why: `${ENTRY}; extracted field-write core from handleStatusChange: the closing-guard confirm (open_children or schedule_active, TASK-4538) gets identityHeld as its re-check, the forced re-send checks again, and expected_seq update_conflict rethrows without toasting so callers handle conflicts`,
 			},
 			handleStatusChange: {
@@ -42,11 +44,11 @@ identityGateSuite({
 				why: `${ENTRY}; delegates the field write to commitFieldWrite, fails the MoveHistory record on lost identity or throw, records the move and attaches an Undo toast action guarded by identityHeld(epochAtEntry) at click time`,
 			},
 			commitSortWrites: {
-				reviewed: 'fe0aca4f8a59',
+				reviewed: '5b173f940310',
 				why: 'extracted sort-order write core from handleReorder: optimistic upserts before any await, identityHeld(epochAtEntry) after the request, before each settle, before a refusal restores original rows, and after bounded read-backs; restores unconfirmed cards to lastConfirmed and marks scope stale',
 			},
 			handleReorder: {
-				reviewed: '193186e5d00a',
+				reviewed: '6e5f4893b415',
 				why: `${ENTRY}; plans lane order, delegates persistence and read-back to commitSortWrites, fails the MoveHistory record if identity moved, and records landed sort_order changes under moveHistory`,
 			},
 			// Re-reviewed: a step whose touched card left the index stops before
@@ -66,22 +68,22 @@ identityGateSuite({
 			},
 			// Re-reviewed: the workspace, collection and username are captured before the await; after the same
 			// identity check it navigates only if the route still matches, else toasts. No await or fence moved.
-			createNewItem: { reviewed: '669ad24084f8', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
+			createNewItem: { reviewed: 'cf675336d31c', why: `${ENTRY}, the navigation into the new item included; the finally clears creatingNew only under the identity` },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
 			// Re-reviewed: the workspace and collection are captured before the await and used for the epoch, the POST
 			// and the upsert; the pane opens only on the same route, and a failure after a move toasts (still fenced)
 			// and answers null instead of rethrowing. No await or fence moved.
 			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
-			quickCreateInColumn: { reviewed: '908d2a85745d', why: `${ENTRY}; answers null on a lost identity; the rethrow (null after a route move) is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
+			quickCreateInColumn: { reviewed: '4116564f8f82', why: `${ENTRY}; answers null on a lost identity; the rethrow (null after a route move) is unfenced, deliberately. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still under the catch arm's identityHeld. TASK-3423: the hash moved only because createPaneController, reached through openItemPane, lost its getPaneScrollTop dep (kit 3's snapshot() restores pane scroll now); no await, write or fence moved` },
 			leaveSaveAll: {
 				reviewed: '504ca34d9061',
 				why: 'saveAllDrafts re-checks identityHeld after each create and answers identity_moved; runPendingNav is gated on its own identityHeld(epochAtEntry) return as well, so a no-draft Save all cannot run a pending navigation the NEW user set up (BUG-3238)',
 			},
 			// Re-reviewed: the same capture; after the same identity check it clears the title on the same route, else
 			// drops the stored toolbar draft it submitted. No await or fence moved.
-			quickCreate: { reviewed: '817855aec80a', why: `${ENTRY}; the finally clears creatingNew only under the identity. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still after the catch arm's identityHeld` },
-			runBulkOn: { reviewed: 'e4e398e83aa0', why: `${ENTRY}, per chunk and after the delta sync; the Undo action re-checks at click time` },
+			quickCreate: { reviewed: 'f9c66e2d6d20', why: `${ENTRY}; the finally clears creatingNew only under the identity. TASK-3601: the plan-limit refusal names its inline scope and blocked action (the call's arguments only), still after the catch arm's identityHeld` },
+			runBulkOn: { reviewed: '335fc5022cfb', why: `${ENTRY}, per chunk and after the delta sync; the Undo action re-checks at click time` },
 			saveCurrentView: { reviewed: '661a1a581b7e', why: `${ENTRY}; the finally clears savingView only under the identity; the append is skipped when a reload already holds the view (TASK-3539)` },
 			deleteView: { reviewed: 'a1d5ad2b3833', why: ENTRY },
 		},
@@ -89,9 +91,9 @@ identityGateSuite({
 			// BUG-4377: re-reviewed. The rename arm's claim and goto are now one healRoute call; it runs after
 			// pageIdentityHeld() and before any await, as the inline goto did.
 			{ body: /event\.type === 'collection_updated'/, why: "SSE item events: pageIdentityHeld() at entry; the refresh arm checks collGen, the slug, then identityHeld(epochAtEntry) before its write", reviewed: 'c04e4963c0df' },
-			{ body: /result\.workspace !== wsSlug/, why: 'sync results: pageIdentityHeld() at entry, identityHeld(epochAtEntry) after the progress refresh', reviewed: 'a3a8d4f5de69' },
+			{ body: /result\.workspace !== wsSlug/, why: 'sync results: pageIdentityHeld() at entry, identityHeld(epochAtEntry) after the progress refresh', reviewed: 'efc58e38f556' },
 			{ body: /BODY_SEARCH_PAGE/, why: 'search timer, as an async function: identityHeld(epochAtSchedule) at fire time and after EVERY page of the search, with the query, route and archived-flag snapshots (TASK-2864) and the timer it fired under (a newer run of the effect supersedes it), on the success AND catch arms; one commit after the walk (BUG-3710); the cap flag commits beside the rank map under the same fence', reviewed: '1c21aad3bcc9' },
-			{ body: /REORDER_READBACK_DELAYS_MS/, why: 'reorder read-back per card (BUG-3699/3700, landed or refused, moved into commitSortWrites): identityHeld(epochAtEntry) after every wait and after the read, before the upsert, which the scope epoch and the seq guard also fence; a failed read commits nothing and retries on the bounded schedule; a refused card always reads back, a landed one stops once a stamped row at or past its seq is held, and a read older than its write is retried; a read for a card a later reorder holds optimistically is not applied, over a stamped row the seq guard decides', reviewed: 'ab8e028b3c8d' },
+			{ body: /REORDER_READBACK_DELAYS_MS/, why: 'reorder read-back per card (BUG-3699/3700, landed or refused, moved into commitSortWrites): identityHeld(epochAtEntry) after every wait and after the read, before the upsert, which the scope epoch and the seq guard also fence; a failed read commits nothing and retries on the bounded schedule; a refused card always reads back, a landed one stops once a stamped row at or past its seq is held, and a read older than its write is retried; a read for a card a later reorder holds optimistically is not applied, over a stamped row the seq guard decides', reviewed: '7a4436c929c8' },
 		],
 		markup: [],
 		continuations: [
@@ -101,10 +103,10 @@ identityGateSuite({
 			// BUG-5061: body unchanged; re-hashed because healRoute, which it covers, now hands a pending search
 			// sync to the heal gate through holdSearchSyncForHeal (the same inline code, factored out).
 			{ call: /replaceState: replace \}\)\)\.then\($/, body: /renameNav = null/, in: 'chatSurface.runAfterClose(…)', why: 'rename navigation outcome: when it did not commit (failed, or a guard cancelled it) clears renameNav only if it still holds this target; reports the outcome to the surface', reviewed: 'dce9ded3732f' },
-			{ call: /plansProgress\(ws\)\.catch\($/, body: /./, why: 'refreshProgress fetch: a failure reads as none; commits nothing', reviewed: '762e1c524efb' },
-			{ call: /api\.views\.list\(ws, coll\)\.catch\($/, body: /./, why: 'loadCollection views fetch: a failure reads as none; commits nothing', reviewed: '0ec83c82aa47' },
+			{ call: /plansProgress\(ws\)\.catch\($/, body: /./, why: 'refreshProgress fetch: a failure reads as none; commits nothing', reviewed: '5206cbede364' },
+			{ call: /api\.views\.list\(ws, coll\)\.catch\($/, body: /./, why: 'loadCollection views fetch: a failure reads as none; commits nothing', reviewed: '9a62a28819a6' },
 			{ call: /handleStatusChange\(item, value, 'priority'\)\.catch\($/, body: /./, why: 'card priority write (TASK-2214): the rejection was already toasted inside handleStatusChange, which fences its own commits; the catch commits nothing', reviewed: '8405d65b80af' },
-			{ call: /api\.members\.list\(ws\)\.catch\($/, body: /./, why: 'loadCollection members fetch: a failure reads as none; commits nothing', reviewed: 'e4cae07734e0' },
+			{ call: /api\.members\.list\(ws\)\.catch\($/, body: /./, why: 'loadCollection members fetch: a failure reads as none; commits nothing', reviewed: '8343521a5283' },
 			{ call: /^setTimeout\($/, body: /BODY_SEARCH_PAGE/, why: 'search timer, as the deferred callback: the same unit as the nested row above', reviewed: '1c21aad3bcc9' },
 			{ call: /^setTimeout\($/, body: /identityHeld\(epochAtSchedule\)\) return; bypassNavGuard/, why: 'leave-guard popstate reset: identityHeld(epochAtSchedule) before clearing bypassNavGuard. TASK-4315: the enclosing guard now returns first on a shallow navigation; the reset and its fence did not move', reviewed: 'd112d92b84d9' },
 			{
@@ -121,11 +123,11 @@ identityGateSuite({
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
 			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
-			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: '18e58b5b747a' },
+			{ call: /^setTimeout\($/, body: /\bfollow\(\)/, in: 'schedulePaneFollow', why: 'pane follow: identityHeld(epochAtSchedule) after clearing its own timer handle, then the ref and depth, before opening the pane; a follow that opens nothing (or that the controller would drop, paneNavInFlight) clears pendingFollow behind the fence; one that navigates arms a settle timer on the same handle (so cancelPaneFollow clears it), itself fenced by identityHeld, that drops a target still pending after PANE_FOLLOW_SETTLE_MS (BUG-3204)', reviewed: '24e6f246d3c9' },
 			// BUG-5059: body unchanged; re-hashed because the createPaneController declaration it reaches gained the trackRenameHeal dep (a synchronous call into renameHeal.track); no await or fence moved.
 			// BUG-5061: body unchanged; re-hashed because that declaration gained the healSearch dep (a pure read) and its trackRenameHeal callback now also calls holdSearchSyncForHeal (synchronous); no await or fence moved.
 			// Re-hashed: the createPaneController declaration it reaches records the pane heal's target in a plain let; no await or fence moved.
-			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: '05e9575e883b' },
+			{ call: /^setTimeout\($/, body: /pendingFollow === issued/, in: 'setTimeout(…)', why: 'pane follow settle check (BUG-3204): identityHeld(epochAtSchedule) first, then clears pendingFollow only if it is still the target this follow issued', reviewed: '670fa14429f7' },
 			{ call: /^requestAnimationFrame\($/, body: /./, in: 'scrollFocusedIntoView', why: 'scrolls the focused row into view; writes no state', reviewed: '0cb35a902c5e' },
 			{ call: /^requestAnimationFrame\($/, body: /saveViewInput/, in: 'openSaveView', why: FOCUS, reviewed: '05df866d1a2e' },
 		],

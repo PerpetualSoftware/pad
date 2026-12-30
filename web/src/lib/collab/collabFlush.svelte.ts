@@ -164,8 +164,10 @@ export interface CollabFlusher {
 	 *  canonicalize against a destroyed editor. No-op when already memoized,
 	 *  when there is no seed, or when canonicalization is unavailable. */
 	prime(ctx: CollabFlushContext): void;
-	/** Classify the replay once, before local edits can resemble a flat seed. */
-	noteReplayed(ctx: CollabFlushContext, markdown: string): void;
+	/** Classify the replay once, before local edits can resemble a flat seed.
+	 *  `readMarkdown` serializes the whole document, so it is called only while
+	 *  the replay is still unclassified; null means the editor cannot be read. */
+	noteReplayed(ctx: CollabFlushContext, readMarkdown: () => string | null): void;
 	/** Cancel the pending debounce without flushing. Leaves dedupe state intact. */
 	cancel(): void;
 	/** Reset the per-item dedupe baseline (`lastFlushedContent`). Call on item
@@ -225,8 +227,10 @@ export function createCollabFlusher(config: CollabFlusherConfig): CollabFlusher 
 		}
 	}
 
-	function noteReplayed(ctx: CollabFlushContext, markdown: string): void {
+	function noteReplayed(ctx: CollabFlushContext, readMarkdown: () => string | null): void {
 		if (ctx.legacyFlat !== undefined) return;
+		const markdown = readMarkdown();
+		if (markdown === null) return;
 		prime(ctx);
 		if (ctx.seedFlat === undefined || ctx.seedCanonical === undefined) return;
 		ctx.legacyFlat = config.normalize(markdown) === ctx.seedFlat && ctx.seedFlat !== ctx.seedCanonical;

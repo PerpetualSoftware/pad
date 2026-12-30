@@ -3744,10 +3744,7 @@
 		if (!collabProvider.replayComplete) return;
 		if (ydoc.getXmlFragment('default').length > 0) {
 			untrack(() => {
-				const markdown = liveEditorMarkdown();
-				if (activeCollabContext && markdown !== null) {
-					collabFlusher.noteReplayed(activeCollabContext, markdown);
-				}
+				if (activeCollabContext) collabFlusher.noteReplayed(activeCollabContext, liveEditorMarkdown);
 			});
 		}
 		// The server elects ONE seeder per room (BUG-3240). Two tabs electing
