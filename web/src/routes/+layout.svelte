@@ -228,21 +228,22 @@
 			// there puts a full page load in the middle of the login flow.
 			if (!previousUserId) return;
 
-			// SIGN-OUT CLEARS BUT DOES NOT RELOAD. Both sign-out sites navigate
-			// away by themselves — account delete with `location.href`, console
-			// logout with a hard navigation for the same reason — and a reload
-			// racing them ABORTS one of the two. That is not a hypothesis: it
+			// SIGN-OUT CLEARS BUT DOES NOT RELOAD. The sign-out sites move on by
+			// themselves — account delete and the user menus with
+			// `location.href`, the CLI and email pages with `goto`, the
+			// invitation page by showing its sign-in form — and a reload
+			// racing a navigation ABORTS one of the two. That is not a hypothesis: it
 			// is `account-delete.spec.ts:147` failing with
 			// `net::ERR_ABORTED; maybe frame was detached?`, which is how this
 			// branch learned it. The persistent clears still have to happen,
-			// because a hard navigation drops the tab's memory and not
+			// because even a hard navigation drops the tab's memory and not
 			// localStorage, sessionStorage or IndexedDB.
 			//
 			// A SWAP has no such navigation of its own, so there the reload IS
 			// the mechanism.
 			//
-			// The property is the same either way: every transition away from a
-			// real user drops that user's in-tab state.
+			// Either way, every transition away from a real user drops that
+			// user's stored state.
 			if (!authStore.userId) {
 				clearPersistentIdentityState();
 				return;

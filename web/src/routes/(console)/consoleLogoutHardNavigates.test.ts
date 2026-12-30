@@ -17,10 +17,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 function logoutBody(file: string): string {
+	return functionBody(file, 'async function handleLogout()', '\n\t}');
+}
+
+function functionBody(file: string, signature: string, end: string): string {
 	const src = readFileSync(resolve(__dirname, file), 'utf8').replace(/^[ \t]*\/\/.*$/gm, '');
-	const start = src.indexOf('async function handleLogout()');
-	expect(start, `${file} no longer declares logout()`).toBeGreaterThan(-1);
-	return src.slice(start, src.indexOf('\n\t}', start));
+	const start = src.indexOf(signature);
+	expect(start, `${file} no longer declares ${signature}`).toBeGreaterThan(-1);
+	return src.slice(start, src.indexOf(end, start));
 }
 
 describe('console sign-out', () => {
@@ -33,8 +37,18 @@ describe('console sign-out', () => {
 	it('still clears the auth store first', () => {
 		// Order matters: `clear()` is what fires the identity listeners that run
 		// the persistent clears, and a navigation started first can cut them off.
-		const body = logoutBody('../../lib/components/layout/AccountSheet.svelte');
-		expect(body.indexOf('authStore.clear()')).toBeLessThan(body.indexOf('window.location.href'));
+		// The clear is inside signOutLogout (TASK-5430), after the logout itself.
+		for (const file of ['AccountSheet.svelte', 'TopBar.svelte']) {
+			const body = logoutBody(`../../lib/components/layout/${file}`);
+			const logout = body.indexOf('await signOutLogout(');
+			expect(logout, file).toBeGreaterThan(-1);
+			expect(logout, file).toBeLessThan(body.indexOf('window.location.href'));
+			expect(body, file).not.toContain('authStore.clear()');
+		}
+		const helper = functionBody('../../lib/stores/signOutGuard.svelte.ts', 'export async function signOutLogout', '\n}');
+		const loggedOut = helper.indexOf('await logout()');
+		expect(loggedOut).toBeGreaterThan(-1);
+		expect(helper.indexOf('authStore.clear()')).toBeGreaterThan(loggedOut);
 	});
 
 	it('account deletion still hard-navigates too — the site this one now matches', () => {

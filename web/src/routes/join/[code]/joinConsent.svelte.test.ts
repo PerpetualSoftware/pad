@@ -17,19 +17,31 @@ const mocks = vi.hoisted(() => ({
 	verify2FA: vi.fn(),
 	refreshInvitations: vi.fn(async () => {}),
 	clearProof: vi.fn(),
+	logout: vi.fn(),
+	loadAuth: vi.fn(),
+	clearIdentity: vi.fn(),
 }));
+const signedIn = vi.hoisted(() => ({ user: null as null | { id: string; email: string } }));
 
 // Reactive, so a leg can change the code under a mounted page, as an SPA
 // navigation from one /join link to another does.
 vi.mock('$app/state', async () => ({ page: (await import('../../../test/mocks/reactivePage.svelte')).page }));
 vi.mock('$app/navigation', () => ({ goto: mocks.goto, replaceState: vi.fn() }));
 vi.mock('#lib/api/client.ts', () => ({
+	PadApiError: class extends Error {
+		code: string;
+		constructor(o: { code: string; message: string }) {
+			super(o.message);
+			this.code = o.code;
+		}
+	},
 	api: {
 		auth: {
 			session: mocks.session,
 			login: mocks.login,
 			register: mocks.register,
 			verify2FA: mocks.verify2FA,
+			logout: mocks.logout,
 			checkUsername: vi.fn(),
 		},
 		members: {
@@ -42,8 +54,16 @@ vi.mock('#lib/api/client.ts', () => ({
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		cloudMode: false,
+		get user() {
+			return signedIn.user;
+		},
+		get userId() {
+			return signedIn.user?.id ?? '';
+		},
 		ensureLoaded: vi.fn(async () => {}),
-		load: vi.fn(async () => ({ authenticated: true })),
+		load: mocks.loadAuth,
+		clear: mocks.clearIdentity,
+		onIdentityChange: () => () => {},
 	},
 }));
 // The "+" badge must not keep counting an invitation this page accepted or
@@ -51,13 +71,16 @@ vi.mock('#lib/stores/auth.svelte.ts', () => ({
 vi.mock('#lib/stores/pendingInvitations.svelte.ts', () => ({
 	pendingInvitations: { refresh: mocks.refreshInvitations },
 }));
-vi.mock('#lib/invitations/proof.ts', () => ({
-	captureInvitationProof: () => '',
+vi.mock('#lib/invitations/proof.ts', async (original) => ({
+	...(await original<typeof import('#lib/invitations/proof.ts')>()),
 	clearInvitationProof: mocks.clearProof,
 }));
 vi.mock('#lib/stores/workspace.svelte.ts', () => ({ workspaceStore: { loadAll: vi.fn(async () => {}) } }));
 
 import { page } from '$app/state';
+import { PadApiError } from '#lib/api/client.ts';
+import { clearPersistentIdentityState } from '#lib/stores/identityReload.svelte.ts';
+import { isSigningOut } from '#lib/stores/sessionExpiryKeep.ts';
 import JoinPage from './+page.svelte';
 
 async function settle() {
@@ -77,6 +100,8 @@ const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test
 beforeEach(() => {
 	for (const fn of Object.values(mocks)) fn.mockReset();
 	mocks.goto.mockResolvedValue(undefined);
+	mocks.loadAuth.mockResolvedValue({ authenticated: true });
+	signedIn.user = null;
 	(page as { params: Record<string, string> }).params = { code: 'abc123' };
 	page.url = new URL('http://localhost/join/abc123');
 	mocks.preview.mockResolvedValue({
@@ -460,5 +485,81 @@ describe('invitation whose inviter can no longer grant it (BUG-3770)', () => {
 			cleanup();
 			document.body.innerHTML = '';
 		}
+	});
+});
+
+// TASK-5433: the server binds an invitation to one address. Its refusal of any
+// other account offers a switch on this page.
+describe('an invitation for a different account (TASK-5433)', () => {
+	const PROOF = 'a'.repeat(32);
+	const alerts = () => Array.from(document.querySelectorAll('[role="alert"]')).map((el) => el.textContent?.trim());
+
+	// Signed in as other@example.com, with the emailed proof kept in this tab.
+	async function refusedAccept() {
+		sessionStorage.setItem('pad.invite-proof.abc123', PROOF);
+		mocks.session.mockResolvedValue({ authenticated: true });
+		// This tab's store is behind until it re-reads the session.
+		mocks.loadAuth.mockImplementation(async () => {
+			signedIn.user = { id: 'u1', email: 'other@example.com' };
+			return { authenticated: true };
+		});
+		mocks.accept.mockRejectedValue(
+			new (PadApiError as unknown as new (o: object) => Error)({
+				code: 'invitation_email_mismatch',
+				message: 'This invitation was sent to a different email address.',
+			})
+		);
+		render(JoinPage);
+		await settle();
+		await fireEvent.click(byTestId('join-accept')!);
+		await settle();
+		expect(byTestId('join-switch-account')).not.toBeNull();
+	}
+
+	it('a refused accept offers a switch, which signs out, shows the invited address and keeps the proof', async () => {
+		await refusedAccept();
+		expect(alerts()).toEqual(['This invitation is for a different account.']);
+		expect(document.body.textContent).toContain('Invited: inv@example.com');
+		expect(document.body.textContent).toContain('Signed in as: other@example.com');
+
+		mocks.logout.mockResolvedValue({ ok: true });
+		// What the root layout does with the clear.
+		mocks.clearIdentity.mockImplementation(() => {
+			signedIn.user = null;
+			clearPersistentIdentityState();
+		});
+		mocks.session.mockResolvedValue({ authenticated: false });
+		await fireEvent.click(byTestId('join-switch-account')!);
+		await settle();
+		expect(mocks.logout).toHaveBeenCalledOnce();
+		expect(mocks.clearIdentity).toHaveBeenCalledOnce();
+		expect(mocks.goto).not.toHaveBeenCalled();
+		const address = document.querySelector<HTMLInputElement>('#join-email')!;
+		expect(address.value).toBe('inv@example.com');
+		expect(address.readOnly).toBe(true);
+		expect(isSigningOut(), 'an expired session redirects again').toBe(false);
+
+		mocks.login.mockResolvedValue({});
+		mocks.accept.mockResolvedValue({ workspace_slug: 'acme', owner_username: 'o' });
+		await fireEvent.input(document.querySelector('#join-password')!, { target: { value: 'password123' } });
+		await fireEvent.click(submitBtn());
+		await settle();
+		await fireEvent.click(byTestId('join-accept')!);
+		await settle();
+		expect(mocks.login).toHaveBeenCalledWith('inv@example.com', 'password123');
+		expect(mocks.accept).toHaveBeenLastCalledWith('abc123', PROOF);
+	});
+
+	it('a failed logout keeps the card, says so, and does not clear the identity', async () => {
+		await refusedAccept();
+		mocks.logout.mockRejectedValue(new Error('offline'));
+		await fireEvent.click(byTestId('join-switch-account')!);
+		await settle();
+		expect(alerts()).toEqual([
+			'This invitation is for a different account.',
+			"Couldn't sign you out. Please try again.",
+		]);
+		expect(mocks.clearIdentity).not.toHaveBeenCalled();
+		expect((byTestId('join-switch-account') as HTMLButtonElement).disabled).toBe(false);
 	});
 });

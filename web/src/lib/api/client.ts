@@ -179,7 +179,7 @@ import type {
 	LegalNoticeResponse,
 	AdminLegalNoticeResponse,
 } from '#lib/types/index.ts';
-import { runSessionExpiryKeepers } from '#lib/stores/sessionExpiryKeep.ts';
+import { isSigningOut, runSessionExpiryKeepers } from '#lib/stores/sessionExpiryKeep.ts';
 import { parseContentDispositionFilename } from '#lib/utils/contentDisposition.ts';
 import { reportWorkspaceWrite } from './workspaceWrites';
 import { noteServerDate } from './serverClock';
@@ -914,8 +914,11 @@ function getCSRFToken(): string | null {
  * keepers first (BUG-3571 part 2): the redirect does not change the identity
  * epoch, so nothing else keeps the signed-out user's unsaved text, and the
  * unload flush that follows goes out on a dead session.
+ *
+ * During an explicit sign-out it does nothing: that control navigates itself.
  */
 function redirectToLogin(href: string): void {
+	if (isSigningOut()) return;
 	runSessionExpiryKeepers();
 	window.location.href = href;
 }

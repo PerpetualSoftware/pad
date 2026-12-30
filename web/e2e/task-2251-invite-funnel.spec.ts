@@ -8,8 +8,8 @@ import { browserLogin } from './lib/collab-helpers';
  *  - An unknown code says the link is invalid, instead of offering a signup
  *    that can only fail at the end.
  *  - A signed-out invitee is told WHICH workspace invited them.
- *  - The code survives a trip through /login: a failed accept's "Go to login"
- *    carries it, and signing in there comes back to this invitation.
+ *  - An accept refused for the wrong account leads to a sign-in as the invitee,
+ *    on this invitation, in the same tab (TASK-5433).
  */
 
 const PASSWORD = 'correct-horse-battery-staple-2251';
@@ -81,35 +81,34 @@ test.describe('invitation funnel (TASK-2251)', () => {
 		}
 	});
 
-	test("a failed accept's login link carries the code, and signing in comes back to the invitation", async ({ browser }) => {
+	test('a refused accept offers a switch, and the invitee joins in the same tab', async ({ browser }) => {
 		const tag = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
 		const world = await seed(tag);
 		// Signed in as the ADMIN, who is not the invited address: the accept is
-		// refused, which is the error state whose login link used to drop the code.
-		const wrongUser = await browser.newContext({ baseURL: suiteFixture().baseURL });
-		const invitee = await signedOut(browser);
+		// refused, and the page offers to switch account.
+		const context = await signedOut(browser);
 		try {
-			const page = await wrongUser.newPage();
+			const page = await context.newPage();
 			await browserLogin(page);
 			await page.goto(`/join/${world.code}`);
 			await page.getByTestId('join-accept').click();
-			const login = page.getByRole('link', { name: 'Go to login' });
-			await expect(login).toBeVisible();
-			const href = await login.getAttribute('href');
-			expect(href).toBe(`/login?redirect=${encodeURIComponent(`/join/${world.code}`)}`);
+			await expect(page.getByText('This invitation is for a different account.')).toBeVisible();
+			await expect(page.getByText(`Invited: ${world.email}`)).toBeVisible();
+			await page.getByTestId('join-switch-account').click();
 
-			// Follow that link as the invitee, sign in, and land back on this
-			// invitation's accept card.
-			const p2 = await invitee.newPage();
-			await p2.goto(href!);
-			await p2.getByLabel('Email', { exact: true }).fill(world.email);
-			await p2.getByLabel('Password', { exact: true }).fill(PASSWORD);
-			await p2.getByRole('button', { name: 'Sign in' }).click();
-			await expect(p2).toHaveURL(new RegExp(`/join/${world.code}$`));
-			await expect(p2.getByTestId('join-accept')).toBeVisible();
+			// Still on the invitation, with its own sign-in form for the invitee.
+			const address = page.getByLabel('Email', { exact: true });
+			await expect(address).toHaveValue(world.email);
+			await expect(address).toHaveAttribute('readonly', '');
+			await expect(page).toHaveURL(new RegExp(`/join/${world.code}$`));
+			await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+			await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+			await expect(page.getByText(`Signed in as ${world.email}`)).toBeVisible();
+			await page.getByTestId('join-accept').click();
+			await expect(page).toHaveURL(new RegExp(`/${world.slug}(\\?.*)?$`));
 		} finally {
-			await wrongUser.close();
-			await invitee.close();
+			await context.close();
 			await world.cleanup();
 		}
 	});

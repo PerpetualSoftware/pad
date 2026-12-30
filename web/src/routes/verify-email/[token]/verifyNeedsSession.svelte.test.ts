@@ -48,6 +48,7 @@ vi.mock('#lib/stores/auth.svelte.ts', () => ({
 		},
 		ensureLoaded: async () => {},
 		load: async () => {},
+		clear: () => {},
 		// The page's sign-out asks through confirmDialog (BUG-3571), which
 		// listens for identity changes when it loads.
 		onIdentityChange: () => () => {},

@@ -4,8 +4,9 @@
 	import { untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, type ClaudeSignInMode, type InvitationPreview } from '#lib/api/client.ts';
+	import { api, PadApiError, type ClaudeSignInMode, type InvitationPreview } from '#lib/api/client.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { confirmSignOut, signOutFinished, signOutLogout } from '#lib/stores/signOutGuard.svelte.ts';
 	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import { pendingInvitations } from '#lib/stores/pendingInvitations.svelte.ts';
 	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
@@ -33,7 +34,7 @@
 	// same-origin relative path — no open redirect.
 	let oauthRedirectTarget = $derived(validateRedirect(`/join/${code}`));
 	let status = $state<
-		'loading' | 'login' | 'register' | 'confirm' | 'accepting' | 'declining' | 'declined' | 'not-joined' | 'error' | 'setup' | '2fa' | 'invalid' | 'inviter-changed'
+		'loading' | 'login' | 'register' | 'confirm' | 'accepting' | 'declining' | 'declined' | 'not-joined' | 'wrong-account' | 'error' | 'setup' | '2fa' | 'invalid' | 'inviter-changed'
 	>('loading');
 	// The invited workspace's name, from the preview, for the accept/decline
 	// card (BUG-2136 U2).
@@ -69,6 +70,10 @@
 	let submitting = $state(false);
 	let challengeToken = $state('');
 	let totpCode = $state('');
+
+	// Signing out of the wrong account (TASK-5433).
+	let switching = $state(false);
+	let switchError = $state('');
 
 	let lastMethod = $state<AuthMethod | null>(null);
 	let claudeMode = $state<ClaudeSignInMode>();
@@ -114,12 +119,14 @@
 		// Nothing typed for the previous invitation is carried to this one.
 		// `submitting` is left alone: a sign-in still out keeps the
 		// form busy until it answers, so a second one cannot overlap it.
+		// `switching` is too, for a logout still out.
 		name = '';
 		username = '';
 		password = '';
 		confirmPassword = '';
 		passwordError = '';
 		totpCode = '';
+		switchError = '';
 		usernameManuallyEdited = false;
 		if (checkTimeout) clearTimeout(checkTimeout);
 		checkTimeout = null;
@@ -159,6 +166,9 @@
 				// is not consent; the card offers accept or decline.
 				if (!(await applyPreview(previewPromise, current))) return;
 				status = 'confirm';
+				// A sign-in on this page can restart the flow before authStore
+				// has read it.
+				if (!authStore.user) void refreshSession();
 				return;
 			}
 			if (session.setup_required) {
@@ -235,6 +245,16 @@
 		recordAuthMethod(provider);
 	}
 
+	// Re-read the session into authStore, which a signup or sign-in on this page
+	// leaves saying "signed out". A failed read is tolerated.
+	async function refreshSession() {
+		const session = await authStore.load().catch(() => null);
+		// load() joins a session read already in flight, and one sent before
+		// this page's sign-in set the cookie answers "signed out".
+		// A second read, sent now, carries the new session.
+		if (!session?.authenticated) await authStore.load().catch(() => {});
+	}
+
 	// Land IN the workspace just joined (TASK-3279, PLAN-3002 Q5), after an
 	// accept or a signup with this invitation code (BUG-3284); the workspace
 	// layout opens it as an ephemeral tab. The list is reloaded first so the
@@ -250,11 +270,7 @@
 		joined: { workspace_slug?: string; owner_username?: string } | undefined,
 		current: () => boolean
 	) {
-		const session = await authStore.load().catch(() => null);
-		// load() joins a session read already in flight, and one sent before
-		// this page's sign-in set the cookie answers "signed out".
-		// A second read, sent now, carries the new session.
-		if (!session?.authenticated) await authStore.load().catch(() => {});
+		await refreshSession();
 		await workspaceStore.loadAll().catch(() => {});
 		const dest =
 			joined?.workspace_slug && joined.owner_username
@@ -279,9 +295,45 @@
 			await landInJoinedWorkspace(result, current);
 		} catch (err: unknown) {
 			if (!current()) return;
-			errorMsg = err instanceof Error ? err.message : 'Failed to accept invitation';
-			status = 'error';
+			await showRefusal(err, 'Failed to accept invitation', current);
 		}
+	}
+
+	// The server binds an invitation to one address and refuses any other
+	// account. That refusal offers a switch (TASK-5433); every other one is the
+	// error state. The session is read first, so the card names the account
+	// that was refused.
+	async function showRefusal(err: unknown, fallback: string, current: () => boolean) {
+		if (err instanceof PadApiError && err.code === 'invitation_email_mismatch') {
+			await refreshSession();
+			if (!current()) return;
+			status = 'wrong-account';
+			return;
+		}
+		errorMsg = err instanceof Error ? err.message : fallback;
+		status = 'error';
+	}
+
+	// Sign out here and show this invitation's own form. The email proof is kept:
+	// start() reads it back from sessionStorage.
+	async function switchAccount() {
+		if (switching) return;
+		switching = true;
+		switchError = '';
+		const current = flowFence();
+		try {
+			// BUG-3571: unsaved edits in an open item are asked about first.
+			if (!(await confirmSignOut())) return;
+			await signOutLogout(() => api.auth.logout());
+		} catch {
+			if (current()) switchError = "Couldn't sign you out. Please try again.";
+			return;
+		} finally {
+			switching = false;
+		}
+		signOutFinished();
+		// Signed out whichever invitation is showing now, so restart that one.
+		void start(flowCode);
 	}
 
 	// Decline from the link (BUG-2136): deletes the invitation; nothing joins.
@@ -297,8 +349,7 @@
 			status = 'declined';
 		} catch (err: unknown) {
 			if (!current()) return;
-			errorMsg = err instanceof Error ? err.message : 'Failed to decline invitation';
-			status = 'error';
+			await showRefusal(err, 'Failed to decline invitation', current);
 		}
 	}
 
@@ -424,6 +475,7 @@
 			// step, because creating the account here is the intent to join.
 			submitting = false;
 			status = 'confirm';
+			void refreshSession();
 		} catch (err: unknown) {
 			if (!current()) {
 				submitting = false;
@@ -464,6 +516,7 @@
 			// 2FA verified: ask, as above (BUG-2136).
 			submitting = false;
 			status = 'confirm';
+			void refreshSession();
 		} catch (err: unknown) {
 			if (!current()) {
 				submitting = false;
@@ -501,6 +554,9 @@
 				You've been invited to join
 				{#if invitedWorkspaceName}<strong>{invitedWorkspaceName}</strong>{:else}a workspace{/if}.
 			</p>
+			{#if authStore.user?.email}
+				<p class="hint address">Signed in as {authStore.user.email}</p>
+			{/if}
 			<div class="form confirm-actions">
 				<button onclick={acceptInvitation} data-testid="join-accept">Accept invitation</button>
 				<button class="secondary-button" onclick={declineInvitation} data-testid="join-decline" type="button">Decline</button>
@@ -534,6 +590,23 @@
 			</p>
 			<p class="hint">Ask a workspace owner to invite you again.</p>
 			<a href="/" class="link">Go to Pad</a>
+		{:else if status === 'wrong-account'}
+			<p class="subtitle" role="alert">This invitation is for a different account.</p>
+			{#if invitedEmail || authStore.user?.email}
+				<p class="hint address">
+					{#if invitedEmail}Invited: {invitedEmail}<br />{/if}
+					{#if authStore.user?.email}Signed in as: {authStore.user.email}{/if}
+				</p>
+			{/if}
+			<div class="form confirm-actions">
+				<button onclick={switchAccount} disabled={switching} data-testid="join-switch-account" type="button">
+					{switching ? 'Signing out...' : 'Switch account to join'}
+				</button>
+				{#if switchError}
+					<p class="error" role="alert">{switchError}</p>
+				{/if}
+			</div>
+			<p class="switch-mode"><a href="/" class="link">Go to Pad</a></p>
 		{:else if status === 'error'}
 			<p class="subtitle error-text" role="alert">{errorMsg}</p>
 			<!-- Back to this invitation after signing in (TASK-2251): the code
@@ -742,6 +815,11 @@
 		font-size: 0.85rem;
 		margin-bottom: var(--space-6);
 		line-height: 1.4;
+	}
+
+	/* A long address wraps rather than widening the card. */
+	.address {
+		overflow-wrap: anywhere;
 	}
 
 	.error-text {

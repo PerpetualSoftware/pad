@@ -8,6 +8,7 @@
 	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import { tabsStore } from '#lib/stores/tabs.svelte.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
+	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import { uiStore } from '#lib/stores/ui.svelte.ts';
 	import { api } from '#lib/api/client.ts';
 	import type { WorkspaceTab } from '#lib/types/index.ts';
@@ -434,7 +435,8 @@
 			await signOutLogout(() => api.auth.logout());
 			window.location.href = '/login';
 		} catch {
-			// The helper has reset the discard; staying put is the whole answer.
+			// Still signed in, and the helper has reset the discard: stay put.
+			toastStore.show("Couldn't sign you out. Please try again.", 'error');
 		}
 	}
 

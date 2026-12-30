@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const clearIdentity = vi.hoisted(() => vi.fn());
 vi.mock('./auth.svelte', () => ({
-	authStore: { onIdentityChange: () => () => {}, userId: 'u1' },
+	authStore: { onIdentityChange: () => () => {}, userId: 'u1', clear: clearIdentity },
 }));
 
 const { confirmDialog } = await import('./confirmDialog.svelte');
 const { registerSignOutGuard, confirmSignOut, signOutDiscarding, signOutFailed, signOutLogout } = await import('./signOutGuard.svelte');
+const { isSigningOut } = await import('./sessionExpiryKeep.ts');
 const { keepRefusedRawDraft, readRefusedRawDraft } = await import('#lib/items/refusedRawDraft.ts');
 
 // BUG-3571: signing out asks first while an open item holds at-risk edits;
@@ -86,6 +88,20 @@ describe('BUG-3571: confirmSignOut', () => {
 		await expect(signOutLogout(async () => 'ok')).resolves.toBe('ok');
 		expect(signOutDiscarding()).toBe(true);
 		off();
+	});
+
+	// TASK-5430: the identity goes with the session, and only with it.
+	it('signOutLogout clears the identity once logout succeeds, and not when it rejects', async () => {
+		clearIdentity.mockClear();
+		await expect(signOutLogout(() => Promise.reject(new Error('offline')))).rejects.toThrow('offline');
+		expect(clearIdentity).not.toHaveBeenCalled();
+		expect(isSigningOut(), 'an expired session redirects again').toBe(false);
+
+		await signOutLogout(async () => {
+			expect(clearIdentity, 'not before the logout answers').not.toHaveBeenCalled();
+		});
+		expect(clearIdentity).toHaveBeenCalledOnce();
+		expect(isSigningOut()).toBe(true);
 	});
 
 	// #2041, (b): suppressed must equal discarded.
