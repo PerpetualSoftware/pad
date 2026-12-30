@@ -309,6 +309,8 @@ const KNOWN_CONTINUATIONS: Record<string, string> = {
 	'lib/components/editor/Editor.svelte::<callback of onMount>::api.server.capabilities.then':
 		'global: unauthenticated, binary-static capabilities; a fence would disable the next identity\'s toolbar (BUG-3105)',
 	'lib/components/editor/Editor.svelte::<callback of onMount>::api.server.capabilities.catch': 'no-op: empty handler',
+	'lib/components/ChildItems.svelte::<callback of sseService.onItemEvent>::childrenSoon.run.catch':
+		'no-op: empty handler for a canceled run; loadChildren carries its own fence (TASK-5397)',
 	'lib/components/fields/FieldEditor.svelte::sendTyped::settled.then':
 		'release: clears the typed display for a settled write; must run under any identity',
 	'lib/components/timeline/ItemTimeline.svelte::<callback of $effect>::tick.then': 'ui: DOM role pass, cancelled on re-run',

@@ -395,12 +395,6 @@
 				case 'item_created': {
 					// Reload collections to update counts
 					reloadCollectionsSoon(eventWs);
-					try {
-						const item = await api.items.get(eventWs, event.item_id);
-						collectionStore.addItem(item);
-					} catch {
-						// Item might not be fetchable by event ID, refresh collection
-					}
 					// `quietExternalToasts` is the BUG-2334 e2e kill switch for exactly
 					// this toast — the one place another actor's SSE traffic becomes a
 					// click-intercepting surface. See its doc in the toast store.
@@ -445,21 +439,10 @@
 								// focus-follows-editing host `collectionStore.activeItem`
 								// ping-pongs master↔pane on each click, so the active item may
 								// have SWITCHED during this await. Don't clobber the new active
-								// side's reclaim with the item this event was for; the list
-								// refresh below is still valid for the fetched item regardless.
+								// side's reclaim with the item this event was for.
 								if (collectionStore.activeItem?.id === activeItem.id) {
 									collectionStore.setActiveItem(updated);
 								}
-								collectionStore.updateItemInList(updated);
-							} catch {}
-						}
-					} else {
-						// Update the item in the store's items list even if it's not the active item
-						const existing = collectionStore.items.find(i => i.id === event.item_id);
-						if (existing) {
-							try {
-								const updated = await api.items.get(eventWs, existing.id);
-								collectionStore.updateItemInList(updated);
 							} catch {}
 						}
 					}
@@ -468,7 +451,6 @@
 
 				case 'item_archived': {
 					reloadCollectionsSoon(eventWs);
-					collectionStore.removeItem(event.item_id);
 					break;
 				}
 

@@ -1119,11 +1119,9 @@
 
 	function getFilteredLinks() {
 		// Pull link targets from the shared local-first read model (the
-		// same source the detail page resolves wiki-links from), NOT
-		// the collection store's items — that slot is only populated by the
-		// legacy full-content loadItems() path, which the detail page no
-		// longer calls. localIndex carries every workspace item (skinny,
-		// no body) and is already hydrated on these routes.
+		// same source the detail page resolves wiki-links from).
+		// localIndex carries every workspace item (skinny, no body) and is
+		// already hydrated on these routes.
 		const wsSlug = scope.slug;
 		const items = localIndex.getAll(wsSlug);
 		if (!linkQuery) return items.slice(0, 10);

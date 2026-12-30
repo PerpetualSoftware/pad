@@ -38,7 +38,7 @@
  *
  * The `loading` flag stays OWNED BY THE STORE and is written through the
  * optional `setLoading` callback, rather than being state on this object. Both
- * stores share their flag with other methods (`loadItems` next door in
+ * stores share their flag with other methods (`clear` next door in
  * collections), so a flag owned here would have had to either absorb those
  * writers or answer a different question than the one the UI reads today.
  */
