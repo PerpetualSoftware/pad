@@ -303,7 +303,7 @@ func (s *Server) handleGetRoleQueue(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
-	colls, err := s.store.ListCollections(workspaceID)
+	colls, err := s.store.ListLiveCollections(workspaceID)
 	if err != nil {
 		writeInternalError(w, err)
 		return

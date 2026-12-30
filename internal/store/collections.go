@@ -478,6 +478,43 @@ func (s *Store) ListTraitedCollectionsQ(q Queryer, workspaceID string) ([]collec
 	return out, rows.Err()
 }
 
+// ListLiveCollections returns the workspace's live collections in the same
+// order and with the same columns as ListCollections, but leaves ItemCount and
+// ActiveItemCount at zero: it is one query, where ListCollections adds an
+// aggregate over the items and one count per collection. Use it wherever the
+// counts are not read. ListCollectionsMinimal is the variant that also returns
+// soft-deleted collections.
+func (s *Store) ListLiveCollections(workspaceID string) ([]models.Collection, error) {
+	rows, err := s.db.Query(s.q(`
+		SELECT id, workspace_id, name, slug, prefix, icon, description,
+		       schema, settings, traits, sort_order, is_default, is_system, created_at, updated_at
+		FROM collections
+		WHERE workspace_id = ? AND deleted_at IS NULL
+		ORDER BY sort_order ASC, created_at ASC, name ASC, slug ASC
+	`), workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("list live collections: %w", err)
+	}
+	defer rows.Close()
+
+	var result []models.Collection
+	for rows.Next() {
+		var c models.Collection
+		var createdAt, updatedAt string
+		if err := rows.Scan(
+			&c.ID, &c.WorkspaceID, &c.Name, &c.Slug, &c.Prefix, &c.Icon, &c.Description,
+			&c.Schema, &c.Settings, &c.Traits, &c.SortOrder, &c.IsDefault, &c.IsSystem,
+			&createdAt, &updatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan live collection: %w", err)
+		}
+		c.CreatedAt = parseTime(createdAt)
+		c.UpdatedAt = parseTime(updatedAt)
+		result = append(result, c)
+	}
+	return result, rows.Err()
+}
+
 func (s *Store) ListCollections(workspaceID string) ([]models.Collection, error) {
 	return s.ListCollectionsQ(s.db, workspaceID)
 }

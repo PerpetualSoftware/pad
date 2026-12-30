@@ -686,7 +686,7 @@ func reportCollectionFor(c models.Collection) reportCollection {
 // filtered to the given slugs) and resolves each one's done field + positive
 // terminal values.
 func (s *Store) resolveReportCollections(workspaceID string, opts ReportOptions) ([]reportCollection, error) {
-	all, err := s.ListCollections(workspaceID)
+	all, err := s.ListLiveCollections(workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list collections for report: %w", err)
 	}
