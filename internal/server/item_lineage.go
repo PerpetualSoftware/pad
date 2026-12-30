@@ -22,19 +22,22 @@ func (s *Server) enrichItemsWithParent(r *http.Request, workspaceID string, item
 	hasVis := len(visibleIDs) > 0 && visibleIDs[0] != nil
 
 	// U6 hydration runs BEFORE the parent-map early return below. The two are
-	// unrelated decorations, and a workspace with no parent links at all would
+	// unrelated decorations, and a page with no parent links at all would
 	// otherwise return here and silently ship every list read unhydrated.
 	s.hydrateRelationTargets(r, workspaceID, items)
 	s.hydrateItemsAppAttribution(items) // SPEC-6 U9c
 
-	parentMap, err := s.store.GetParentMap(workspaceID)
+	itemIDs := make([]string, len(items))
+	for i := range items {
+		itemIDs[i] = items[i].ID
+	}
+	parentMap, err := s.store.GetParentMapForItems(workspaceID, itemIDs)
 	if err != nil || len(parentMap) == 0 {
 		return
 	}
-	// Collect only the parent IDs of the items we're actually returning —
-	// not every parent link in the workspace. Scoping here keeps the batch
-	// fetch below proportional to the page size, not the whole workspace
-	// (BUG-2003).
+	// Collect the distinct parent IDs. Both lookups cover only the items
+	// we're returning, so their cost follows the page size, not the whole
+	// workspace (BUG-2003, TASK-5415).
 	parentIDSet := make(map[string]bool, len(items))
 	for i := range items {
 		if pid, ok := parentMap[items[i].ID]; ok {
