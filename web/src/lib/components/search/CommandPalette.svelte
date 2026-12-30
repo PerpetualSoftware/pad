@@ -1283,7 +1283,12 @@
 			r.workspace?.owner_username ?? workspaceStore.current?.owner_username;
 		const collSlug = r.item.collection_slug;
 		if (ws && wsUsername && collSlug) {
-			goto(`/${wsUsername}/${ws}/${collSlug}/${itemUrlId(r.item)}`);
+			// A comment match opens at that comment (the item page reads ?comment=).
+			const comment =
+				r.matched_in === 'comment' && r.comment_id
+					? `?comment=${encodeURIComponent(r.comment_id)}`
+					: '';
+			goto(`/${wsUsername}/${ws}/${collSlug}/${itemUrlId(r.item)}${comment}`);
 		}
 		uiStore.closeSearch();
 	}
