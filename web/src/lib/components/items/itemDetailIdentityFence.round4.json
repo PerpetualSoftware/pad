@@ -47,15 +47,15 @@
 			"id": "G21",
 			"finding": "P1-1",
 			"what": "un-awaited follow-up request before the fence",
-			"old": "\t\t\tawait api.items.restore(wsSlug, targetSlug);",
-			"new": "\t\t\tawait api.items.restore(wsSlug, targetSlug);\n\t\t\tvoid api.items.get(wsSlug, targetSlug);"
+			"old": "\t\t\tawait api.items.restore(wsSlug, targetItem.id);",
+			"new": "\t\t\tawait api.items.restore(wsSlug, targetItem.id);\n\t\t\tvoid api.items.get(wsSlug, targetItem.id);"
 		},
 		{
 			"id": "G23",
 			"finding": "P1-1",
 			"what": "un-awaited helper call before the fence",
-			"old": "case 'item_updated': {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tconst updated = await api.items.get(reqWsSlug, reqItemSlug);",
-			"new": "case 'item_updated': {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tconst updated = await api.items.get(reqWsSlug, reqItemSlug);\n\t\t\t\t\t\tvoid refreshCollectionIfMoved(updated);"
+			"old": "case 'item_updated': {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tconst updated = await api.items.get(reqWsSlug, reqItemId);",
+			"new": "case 'item_updated': {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tconst updated = await api.items.get(reqWsSlug, reqItemId);\n\t\t\t\t\t\tvoid refreshCollectionIfMoved(updated);"
 		},
 		{
 			"id": "G24",
