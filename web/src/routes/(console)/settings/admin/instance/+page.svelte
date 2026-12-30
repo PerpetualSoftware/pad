@@ -29,8 +29,11 @@
 		'automated_backups'
 	] as const;
 
-	// Platform settings
-	let platformSettings = $state<PlatformSettings>({});
+	// Platform settings. Null until a read succeeds: a form built from a failed
+	// read would show everything as off, and saving it would turn it off.
+	let platformSettings = $state<PlatformSettings | null>(null);
+	let settingsLoadError = $state('');
+	let loadingPlatform = $state(false);
 	// GET /admin/settings returns the Maileroo key masked (abcd...wxyz / ****).
 	// Track whether the admin actually re-typed it so we never persist the mask
 	// back over the real stored key (BUG-1890).
@@ -254,14 +257,27 @@
 
 	let loading = $state(true);
 
+	// Also the Retry action, so the last error stays up until a read succeeds.
+	async function loadPlatformSettings() {
+		if (loadingPlatform) return;
+		loadingPlatform = true;
+		try {
+			platformSettings = (await adminFetch('/admin/settings')) ?? {};
+			settingsLoadError = '';
+		} catch (e) {
+			settingsLoadError = e instanceof Error ? e.message : 'Failed to load';
+		} finally {
+			loadingPlatform = false;
+		}
+	}
+
 	async function loadSettings() {
 		try {
-			const [limitsData, settingsData] = await Promise.all([
+			const [limitsData] = await Promise.all([
 				adminFetch('/admin/limits').catch(() => null),
-				adminFetch('/admin/settings').catch(() => ({}))
+				loadPlatformSettings()
 			]);
 			limits = limitsData;
-			platformSettings = settingsData ?? {};
 		} finally {
 			loading = false;
 		}
@@ -289,6 +305,7 @@
 	}
 
 	async function savePlatformSettings() {
+		if (!platformSettings) return;
 		savingPlatform = true;
 		platformStatus = 'idle';
 		try {
@@ -322,6 +339,7 @@
 	}
 
 	async function saveIntegrations() {
+		if (!platformSettings) return;
 		savingIntegrations = true;
 		integrationsStatus = 'idle';
 		try {
@@ -362,6 +380,17 @@
 		loadNotice();
 	});
 </script>
+
+{#snippet settingsLoadFailed()}
+	<div class="email-card">
+		<p class="save-msg error-msg" role="alert">Could not load: {settingsLoadError}</p>
+		<div class="edit-actions">
+			<button class="btn" disabled={loadingPlatform} onclick={loadPlatformSettings}>
+				{loadingPlatform ? 'Retrying...' : 'Retry'}
+			</button>
+		</div>
+	</div>
+{/snippet}
 
 <div class="settings-page">
 	{#if loading}
@@ -426,92 +455,96 @@
 				Configure transactional email for invitations, password resets, and notifications.
 			</p>
 
-			<div class="email-card">
-				<div class="email-field">
-					<label for="email-provider">Provider</label>
-					<select
-						id="email-provider"
-						value={platformSettings.email_provider ?? ''}
-						onchange={(e) => {
-							platformSettings = { ...platformSettings, email_provider: e.currentTarget.value };
-						}}
-					>
-						<option value="">None (disabled)</option>
-						<option value="maileroo">Maileroo</option>
-					</select>
-				</div>
-
-				{#if platformSettings.email_provider === 'maileroo'}
+			{#if platformSettings}
+				<div class="email-card">
 					<div class="email-field">
-						<label for="email-api-key">API Key</label>
-						<input
-							id="email-api-key"
-							type="password"
-							value={platformSettings.maileroo_api_key ?? ''}
-							oninput={(e) => {
-								apiKeyEdited = true;
-								platformSettings = {
-									...platformSettings,
-									maileroo_api_key: e.currentTarget.value
-								};
+						<label for="email-provider">Provider</label>
+						<select
+							id="email-provider"
+							value={platformSettings.email_provider ?? ''}
+							onchange={(e) => {
+								platformSettings = { ...platformSettings, email_provider: e.currentTarget.value };
 							}}
-							placeholder="Maileroo sending key"
+						>
+							<option value="">None (disabled)</option>
+							<option value="maileroo">Maileroo</option>
+						</select>
+					</div>
+
+					{#if platformSettings.email_provider === 'maileroo'}
+						<div class="email-field">
+							<label for="email-api-key">API Key</label>
+							<input
+								id="email-api-key"
+								type="password"
+								value={platformSettings.maileroo_api_key ?? ''}
+								oninput={(e) => {
+									apiKeyEdited = true;
+									platformSettings = {
+										...platformSettings,
+										maileroo_api_key: e.currentTarget.value
+									};
+								}}
+								placeholder="Maileroo sending key"
+							/>
+						</div>
+					{/if}
+
+					<div class="email-field">
+						<label for="email-from">From Address</label>
+						<input
+							id="email-from"
+							type="email"
+							value={platformSettings.email_from ?? ''}
+							oninput={(e) => {
+								platformSettings = { ...platformSettings, email_from: e.currentTarget.value };
+							}}
+							placeholder="noreply@yourdomain.com"
 						/>
 					</div>
-				{/if}
 
-				<div class="email-field">
-					<label for="email-from">From Address</label>
-					<input
-						id="email-from"
-						type="email"
-						value={platformSettings.email_from ?? ''}
-						oninput={(e) => {
-							platformSettings = { ...platformSettings, email_from: e.currentTarget.value };
-						}}
-						placeholder="noreply@yourdomain.com"
-					/>
-				</div>
+					<div class="email-field">
+						<label for="email-from-name">From Name</label>
+						<input
+							id="email-from-name"
+							type="text"
+							value={platformSettings.email_from_name ?? ''}
+							oninput={(e) => {
+								platformSettings = { ...platformSettings, email_from_name: e.currentTarget.value };
+							}}
+							placeholder="Pad"
+						/>
+					</div>
 
-				<div class="email-field">
-					<label for="email-from-name">From Name</label>
-					<input
-						id="email-from-name"
-						type="text"
-						value={platformSettings.email_from_name ?? ''}
-						oninput={(e) => {
-							platformSettings = { ...platformSettings, email_from_name: e.currentTarget.value };
-						}}
-						placeholder="Pad"
-					/>
-				</div>
-
-				<div class="edit-actions">
-					<button class="btn primary" disabled={savingPlatform} onclick={savePlatformSettings}>
-						{savingPlatform ? 'Saving...' : 'Save Email Settings'}
-					</button>
-					{#if platformStatus === 'saved'}
-						<span class="save-msg">Saved</span>
-					{:else if platformStatus === 'error'}
-						<span class="save-msg">Failed to save</span>
-					{/if}
-				</div>
-			</div>
-
-			{#if platformSettings.email_provider}
-				<div class="email-card">
-					<p class="email-subheading">Test Email</p>
 					<div class="edit-actions">
-						<button class="btn" disabled={testingEmail} onclick={sendTestEmail}>
-							{testingEmail ? 'Sending...' : 'Send Test Email'}
+						<button class="btn primary" disabled={savingPlatform} onclick={savePlatformSettings}>
+							{savingPlatform ? 'Saving...' : 'Save Email Settings'}
 						</button>
-						{#if testEmailResult}
-							<span class="save-msg" class:error-msg={testEmailResult.type === 'error'}>
-								{testEmailResult.message}
-							</span>
+						{#if platformStatus === 'saved'}
+							<span class="save-msg">Saved</span>
+						{:else if platformStatus === 'error'}
+							<span class="save-msg">Failed to save</span>
 						{/if}
 					</div>
 				</div>
+
+				{#if platformSettings.email_provider}
+					<div class="email-card">
+						<p class="email-subheading">Test Email</p>
+						<div class="edit-actions">
+							<button class="btn" disabled={testingEmail} onclick={sendTestEmail}>
+								{testingEmail ? 'Sending...' : 'Send Test Email'}
+							</button>
+							{#if testEmailResult}
+								<span class="save-msg" class:error-msg={testEmailResult.type === 'error'}>
+									{testEmailResult.message}
+								</span>
+							{/if}
+						</div>
+					</div>
+				{/if}
+			{:else}
+				{@render settingsLoadFailed()}
 			{/if}
 		</section>
 
@@ -886,44 +919,48 @@
 				workspaces. Disabled by default; enable only if you understand the risk.
 			</p>
 
-			<div class="email-card">
-				<label class="toggle-row">
-					<input
-						type="checkbox"
-						checked={platformSettings.webmcp_enabled === 'true'}
-						onchange={(e) => {
-							platformSettings = {
-								...platformSettings,
-								webmcp_enabled: e.currentTarget.checked ? 'true' : 'false'
-							};
-						}}
-					/>
-					<span>Enable WebMCP (browser AI agent tools)</span>
-				</label>
+			{#if platformSettings}
+				<div class="email-card">
+					<label class="toggle-row">
+						<input
+							type="checkbox"
+							checked={platformSettings.webmcp_enabled === 'true'}
+							onchange={(e) => {
+								platformSettings = {
+									...platformSettings,
+									webmcp_enabled: e.currentTarget.checked ? 'true' : 'false'
+								};
+							}}
+						/>
+						<span>Enable WebMCP (browser AI agent tools)</span>
+					</label>
 
-				{#if adminStore.stats?.cloud_mode}
-					<div class="email-field">
-						<label for="claude-signin">Sign in with Claude</label>
-						<select id="claude-signin" bind:value={platformSettings.claude_signin} aria-describedby="claude-signin-hint">
-							<option value="off">Off</option>
-							<option value="preview">Preview</option>
-							<option value="on">On</option>
-						</select>
-						<span class="save-msg" id="claude-signin-hint">Preview shows the button only on pages opened with ?preview=claude.</span>
-					</div>
-				{/if}
-
-				<div class="edit-actions">
-					<button class="btn primary" disabled={savingIntegrations} onclick={saveIntegrations}>
-						{savingIntegrations ? 'Saving...' : 'Save Integrations'}
-					</button>
-					{#if integrationsStatus === 'saved'}
-						<span class="save-msg">Saved</span>
-					{:else if integrationsStatus === 'error'}
-						<span class="save-msg">Failed to save</span>
+					{#if adminStore.stats?.cloud_mode}
+						<div class="email-field">
+							<label for="claude-signin">Sign in with Claude</label>
+							<select id="claude-signin" bind:value={platformSettings.claude_signin} aria-describedby="claude-signin-hint">
+								<option value="off">Off</option>
+								<option value="preview">Preview</option>
+								<option value="on">On</option>
+							</select>
+							<span class="save-msg" id="claude-signin-hint">Preview shows the button only on pages opened with ?preview=claude.</span>
+						</div>
 					{/if}
+
+					<div class="edit-actions">
+						<button class="btn primary" disabled={savingIntegrations} onclick={saveIntegrations}>
+							{savingIntegrations ? 'Saving...' : 'Save Integrations'}
+						</button>
+						{#if integrationsStatus === 'saved'}
+							<span class="save-msg">Saved</span>
+						{:else if integrationsStatus === 'error'}
+							<span class="save-msg">Failed to save</span>
+						{/if}
+					</div>
 				</div>
-			</div>
+			{:else}
+				{@render settingsLoadFailed()}
+			{/if}
 		</section>
 	{/if}
 </div>
