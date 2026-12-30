@@ -90,6 +90,10 @@ func (s *Server) handleDismissEndedCommitment(w http.ResponseWriter, r *http.Req
 		s.publishItemUpdatedFromRequest(workspaceID, item, r, true)
 	}
 	v, err := s.buildCommitmentView(r, workspaceID, item, sc, "")
+	if errors.Is(err, store.ErrScheduleNotFound) {
+		writeScheduleNotFound(w)
+		return
+	}
 	if err != nil {
 		writeInternalError(w, err)
 		return

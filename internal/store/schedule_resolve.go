@@ -322,7 +322,7 @@ func (s *Store) resolveOccurrenceAt(workspaceID, itemID string, in ResolveInput,
 		if err != nil {
 			return nil, err
 		}
-		return s.commitResolve(tx, workspaceID, itemID, res)
+		return s.commitResolve(tx, workspaceID, itemID, res, commitResolution)
 	}
 	// Every write below stores the recipient's reading; the caller's zone only
 	// gated acceptance. A snooze or move that kept the caller's reading would
@@ -453,11 +453,7 @@ func (s *Store) resolveOccurrenceAt(workspaceID, itemID string, in ResolveInput,
 			if err := s.finishResolutionUndoTx(tx, sc, undo); err != nil {
 				return nil, err
 			}
-			if err := budget.commit(tx); err != nil {
-				return nil, err
-			}
-			res.Schedule, err = s.GetSchedule(workspaceID, itemID)
-			return res, err
+			return s.commitResolve(tx, workspaceID, itemID, res, budget.commit)
 		}
 		until := time.Time{}
 		if p, err := time.Parse(time.RFC3339, NormalizeInstant(*in.Until)); err == nil {
@@ -516,7 +512,7 @@ func (s *Store) resolveOccurrenceAt(workspaceID, itemID string, in ResolveInput,
 		if err := s.finishResolutionUndoTx(tx, sc, undo); err != nil {
 			return nil, err
 		}
-		return s.commitResolve(tx, workspaceID, itemID, res)
+		return s.commitResolve(tx, workspaceID, itemID, res, commitResolution)
 	}
 
 	closed, err := s.closeOccurrenceTx(tx, sc, in, rec, x, nowT, actual, actualSource, commentID, before)
@@ -536,7 +532,7 @@ func (s *Store) resolveOccurrenceAt(workspaceID, itemID string, in ResolveInput,
 	if err := s.finishResolutionUndoTx(tx, sc, undo); err != nil {
 		return nil, err
 	}
-	return s.commitResolve(tx, workspaceID, itemID, res)
+	return s.commitResolve(tx, workspaceID, itemID, res, commitResolution)
 }
 
 // completeLapsedOccurrenceTx records work delivered after an obligation closed.
@@ -610,7 +606,7 @@ func (s *Store) completeLapsedOccurrenceTx(tx *sql.Tx, sc *models.ItemSchedule, 
 	if err := s.finishResolutionUndoTx(tx, sc, undo); err != nil {
 		return nil, err
 	}
-	return s.commitResolve(tx, sc.WorkspaceID, sc.ItemID, res)
+	return s.commitResolve(tx, sc.WorkspaceID, sc.ItemID, res, commitResolution)
 }
 
 // closeOccurrenceTx is the shared done, skip and lapse advance path. The caller
@@ -954,15 +950,27 @@ func (s *Store) armManagedReminderTx(tx *sql.Tx, sc *models.ItemSchedule, remind
 	return nil
 }
 
-func (s *Store) commitResolve(tx *sql.Tx, workspaceID, itemID string, res *ResolveResult) (*ResolveResult, error) {
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("resolve schedule: %w", err)
-	}
+// commitResolve reads the resolved schedule on the writing transaction, then
+// commits. A read after the commit could return another writer's row, or none.
+func (s *Store) commitResolve(tx *sql.Tx, workspaceID, itemID string, res *ResolveResult, commit func(*sql.Tx) error) (*ResolveResult, error) {
 	var err error
-	if res.Schedule, err = s.GetSchedule(workspaceID, itemID); err != nil {
+	if res.Schedule, err = s.getScheduleQ(tx, workspaceID, itemID, false); err != nil {
 		return nil, err
 	}
+	if err := commit(tx); err != nil {
+		return nil, err
+	}
+	if s.afterScheduleWriteCommit != nil {
+		s.afterScheduleWriteCommit()
+	}
 	return res, nil
+}
+
+func commitResolution(tx *sql.Tx) error {
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("resolve schedule: %w", err)
+	}
+	return nil
 }
 
 // nextAfterResolve is the occurrence a done or skip advances to, and the

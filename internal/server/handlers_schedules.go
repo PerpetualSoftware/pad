@@ -712,6 +712,10 @@ func (s *Server) resolveItemSchedule(w http.ResponseWriter, r *http.Request) {
 		resolution["resolved_from"] = resolvedFromDayStart
 	}
 	v, err := s.buildCommitmentView(r, workspaceID, item, res.Schedule, "")
+	if errors.Is(err, store.ErrScheduleNotFound) {
+		writeScheduleNotFound(w)
+		return
+	}
 	if err != nil {
 		writeInternalError(w, err)
 		return
