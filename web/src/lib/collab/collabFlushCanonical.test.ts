@@ -143,20 +143,28 @@ describe('flat legacy replay dedupe (BUG-4447)', () => {
 	it('recognizes a flat replay once, skips saving and stamps the stored baseline', async () => {
 		const { flusher, save, stampWatermark } = makeFlusher(options);
 		const c = ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' });
-		flusher.noteReplayed(c, 'one two');
+		flusher.noteReplayed(c, () => 'one two');
 		expect(c.legacyFlat).toBe(true);
-		flusher.noteReplayed(c, 'one\ntwo');
+		flusher.noteReplayed(c, () => 'one\ntwo');
 		expect(c.legacyFlat).toBe(true);
 		expect(await flusher.flush(c, 'one two', false)).toBe('deduped');
 		expect(save).not.toHaveBeenCalled();
 		expect(stampWatermark).toHaveBeenCalledWith(expect.objectContaining({ content: 'one\ntwo' }));
 	});
+	it('does not serialize the document again once the replay is classified', () => {
+		const { flusher } = makeFlusher(options);
+		const c = ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' });
+		const readMarkdown = vi.fn(() => 'one two');
+		flusher.noteReplayed(c, readMarkdown);
+		flusher.noteReplayed(c, readMarkdown);
+		expect(readMarkdown).toHaveBeenCalledTimes(1);
+	});
 	it('a new-era document edited to seedFlat still saves', async () => {
 		const { flusher, save } = makeFlusher(options);
 		const c = ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' });
-		flusher.noteReplayed(c, 'one\ntwo');
+		flusher.noteReplayed(c, () => 'one\ntwo');
 		expect(c.legacyFlat).toBe(false);
-		flusher.noteReplayed(c, 'one two');
+		flusher.noteReplayed(c, () => 'one two');
 		expect(c.legacyFlat).toBe(false);
 		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, 'one two', false)).toBe('flushed');
@@ -171,7 +179,7 @@ describe('flat legacy replay dedupe (BUG-4447)', () => {
 	it('a real edit on a legacy document saves, including a later revert to flat', async () => {
 		const { flusher, save } = makeFlusher(options);
 		const c = ctx({ baseline: 'one\ntwo', seedMd: 'one\ntwo' });
-		flusher.noteReplayed(c, 'one two');
+		flusher.noteReplayed(c, () => 'one two');
 		flusher.noteOwed('item-1');
 		expect(await flusher.flush(c, 'one two edited', false)).toBe('flushed');
 		flusher.noteOwed('item-1');

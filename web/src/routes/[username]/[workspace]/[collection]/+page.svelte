@@ -359,6 +359,12 @@
 	// TASK-1367.
 	let parsedSearch = $derived(parseSearchQuery(searchQuery));
 
+	// Archived rows are in view when the Show archived toggle is on OR the
+	// query carries `is:archived` (TASK-2864). A boolean of its own, because
+	// `parsedSearch` is a new object on every keystroke: reading it inside
+	// `items` rebuilt and re-sorted the whole collection as the user typed.
+	let archivedRowsInView = $derived(showArchived || parsedSearch.archived);
+
 	// `items` is now a $derived view over the local-first read model
 	// (localIndex, PLAN-1343 / TASK-1355-1356). The collection page no
 	// longer calls /items-index on every navigation; bootstrap is
@@ -370,10 +376,9 @@
 	let items = $derived<Item[]>(
 		wsSlug && collSlug
 			? localIndex
-					// Archived rows are in view when the Show archived toggle is on
-					// OR the query carries `is:archived` (TASK-2864). Search only:
-					// loading, progress and the persisted view key keep the toggle.
-					.getByCollection(wsSlug, collSlug, { includeArchived: showArchived || parsedSearch.archived })
+					// Search only: loading, progress and the persisted view key
+					// keep the toggle.
+					.getByCollection(wsSlug, collSlug, { includeArchived: archivedRowsInView })
 					.map((row) => ({ ...row, content: '', content_state: undefined }) as Item)
 			: [],
 	);

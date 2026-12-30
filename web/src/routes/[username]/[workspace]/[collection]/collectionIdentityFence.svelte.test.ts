@@ -776,6 +776,32 @@ describe('the collection page stops a commit when the identity moves mid-flight'
 		]);
 	});
 
+	it('typing a search re-reads the collection rows only when is:archived changes', async () => {
+		const reads = vi.spyOn(localIndex, 'getByCollection');
+		try {
+			await mountPage();
+			searchOpeners[0]!();
+			await tick();
+			const onSearchChange = await waitFor(() => {
+				const fn = findProp<(q: string) => void>('onSearchChange');
+				if (!fn) throw new Error('filter bar not rendered yet');
+				return fn;
+			});
+			reads.mockClear();
+			for (const q of ['f', 'fo', 'foo']) {
+				onSearchChange(q);
+				await tick();
+			}
+			expect(searchBarProps()?.searchQuery).toBe('foo');
+			expect(reads).not.toHaveBeenCalled();
+			onSearchChange('is:archived foo');
+			await tick();
+			expect(reads.mock.calls.at(-1)?.[2]).toEqual({ includeArchived: true });
+		} finally {
+			reads.mockRestore();
+		}
+	});
+
 	it('the identity-change listener clears the previous session\'s search text', async () => {
 		// DRIVEN, not asserted about (the refusal-vs-absence rule in the shared
 		// core's header). The source guard proves `resetPerSessionState()`
