@@ -1,6 +1,6 @@
 // The calendar grid ignores sortMode, so a sort control there would do nothing.
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, waitFor, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, waitFor, screen, within } from '@testing-library/svelte';
 
 vi.mock('#lib/components/collections/CalendarView.svelte', () => import('../../../../test/StubComponent.svelte'));
 vi.mock('#lib/components/collections/BoardView.svelte', () => import('../../../../test/StubComponent.svelte'));
@@ -35,6 +35,11 @@ const ROW = vi.hoisted(() => ({
 	id: 'i1', slug: 'i1', title: 'Row', item_number: 1, collection_slug: 'tasks',
 	fields: '{"status":"open"}', tags: '[]', sort_order: 0,
 	created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+}));
+const ROW2 = vi.hoisted(() => ({
+	id: 'i2', slug: 'i2', title: 'Second row', item_number: 2, collection_slug: 'tasks',
+	fields: '{"status":"open"}', tags: '[]', sort_order: 1,
+	created_at: '2025-12-31T00:00:00Z', updated_at: '2025-12-31T00:00:00Z',
 }));
 const collectionGets = vi.hoisted(() => [] as Array<{ resolve: (v: unknown) => void }>);
 const deferredBulk = vi.hoisted(() => [] as Array<{ resolve: (v: unknown) => void; reject: (e: unknown) => void }>);
@@ -85,7 +90,7 @@ vi.mock('#lib/services/sync.svelte.ts', () => ({ syncService: { onSync: () => ()
 vi.mock('#lib/stores/localIndex.svelte.ts', () => ({
 	localIndex: {
 		bootstrap: vi.fn(async () => {}), reconcile: vi.fn(async () => true),
-		getByCollection: () => [ROW], upsert: () => {}, scopeEpochFor: () => 1,
+		getByCollection: () => [ROW, ROW2], upsert: () => {}, scopeEpochFor: () => 1,
 		retagCollection: vi.fn(), reset: vi.fn(), bootstrapStateFor: () => 'ready',
 		accessRevokedFor: () => false, pendingResyncFor: () => false,
 		includesUnparentedMetadataFor: () => true,
@@ -127,6 +132,7 @@ vi.mock('#lib/stores/collections.svelte.ts', () => ({
 	},
 }));
 
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import CollectionPage from './+page.svelte';
 
@@ -183,4 +189,35 @@ it('names the New button without its symbol', async () => {
 	await mountPage('list');
 	expect(screen.getByRole('button', { name: 'New Task' })).toHaveClass('new-btn');
 	expect(screen.getByRole('button', { name: 'New Task' })).toHaveAttribute('aria-label', 'New Task');
+});
+
+// jsdom does not click a button on Enter, so whether the page canceled the key
+// stands in for whether the browser would activate the control.
+describe('Enter on a focused toolbar control while a row is highlighted (TASK-5446)', () => {
+	beforeEach(() => { vi.clearAllMocks(); });
+
+	it('is left to a control reached with Tab', async () => {
+		await mountPage('list');
+		const filters = screen.getByRole('button', { name: 'Toggle filters' });
+		await fireEvent.keyDown(document.body, { key: 'Tab' });
+		filters.focus();
+		await fireEvent.keyDown(filters, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(filters);
+		// fireEvent resolves to false when the event was defaultPrevented.
+		expect(await fireEvent.keyDown(filters, { key: 'Enter' })).toBe(true);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('opens the highlighted row after the control was clicked', async () => {
+		await mountPage('list');
+		const filters = screen.getByRole('button', { name: 'Toggle filters' });
+		await fireEvent.pointerDown(filters);
+		filters.focus();
+		await fireEvent.keyDown(filters, { key: 'ArrowDown' });
+		await fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+		expect(await fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(false);
+		expect(goto).toHaveBeenCalledTimes(1);
+		const opened = new URL(String(vi.mocked(goto).mock.calls[0]![0]), 'http://localhost');
+		expect(opened.searchParams.get('item')).toBe('#2');
+	});
 });
