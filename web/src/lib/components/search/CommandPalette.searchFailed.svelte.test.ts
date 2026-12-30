@@ -43,6 +43,7 @@ vi.mock('#lib/stores/ui.svelte.ts', () => ({
 }));
 vi.mock('#lib/stores/coveredPage.svelte.ts', () => ({ coveredPage: { enter: () => () => {} } }));
 
+import { goto } from '$app/navigation';
 import { api, networkUnreachableError, PadApiError } from '#lib/api/client.ts';
 import CommandPalette from './CommandPalette.svelte';
 
@@ -211,6 +212,15 @@ describe('CommandPalette comment matches', () => {
 			expect(view.getAllByTestId('match-marker')).toHaveLength(1);
 			// It is part of the option, so a screen reader hears it with the result.
 			expect(marker.closest('[role="option"]')?.textContent).toContain('Pelican notes');
+		});
+
+		it(`opens a comment match at its comment with a ${index} local index`, async () => {
+			state.ready = ready;
+			vi.mocked(goto).mockClear();
+			vi.mocked(api.search).mockResolvedValueOnce({ results: [{ ...hit, matched_in: 'comment', comment_id: 'comment-one' }], total: 1, limit: 20, offset: 0 } as never);
+			const view = await typeAndSettle(q);
+			await fireEvent.click(view.getByText('Pelican notes').closest('[role="option"]') as HTMLElement);
+			expect(vi.mocked(goto).mock.calls).toEqual([['/u/ws/docs/pelican-notes?comment=comment-one']]);
 		});
 
 		for (const [matched_in, entry_id] of [
