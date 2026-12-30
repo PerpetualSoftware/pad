@@ -307,6 +307,9 @@
 
 	async function importWorkspace() {
 		if (creating || importing) return;
+		// The bundle already arrived and the footer offers only "Open
+		// workspace": Enter must not import it a second time (BUG-5389).
+		if (importOutcome?.kind === 'complete' || importOutcome?.kind === 'kept') return;
 		if (!importFile) return;
 		// OPERATION TOKEN, because `importing` is COMPONENT state and the
 		// component outlives the operation. A stale import's
