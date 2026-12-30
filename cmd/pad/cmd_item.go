@@ -4577,23 +4577,12 @@ Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 			failed := make([]updateFailure, 0)
 
 			for _, slug := range args {
-				// Get current item to merge fields
-				item, err := client.GetItem(ws, slug)
-				if err != nil {
-					if formatFlag != "json" {
-						fmt.Printf("  %s %s — %s\n", red.Sprint("✗"), slug, err)
-					}
-					failed = append(failed, updateFailure{Ref: slug, Error: err.Error()})
-					continue
-				}
-
 				// BUG-3049: patch the keys this command sets, nothing else.
 				// It used to decode the item's stored blob, set status and/or
 				// priority on the decoded map, and PATCH the whole blob back —
 				// one GET and one write per row, so any field written between
-				// them was reverted. With N rows the window is N round-trips
-				// long. The GetItem above stays: `item` supplies the ref for the
-				// result row.
+				// them was reverted. No GET is needed now: the PATCH response
+				// supplies the ref for the result row (TASK-5383).
 				var changeParts []string
 				applied := map[string]any{}
 				patch := map[string]interface{}{}
@@ -4620,7 +4609,7 @@ Items can be referenced by issue ID (e.g. TASK-5) or slug.`,
 					RefuseUndeclaredFields: true,
 				}
 
-				_, err = client.UpdateItem(ws, slug, input)
+				item, err := client.UpdateItem(ws, slug, input)
 				if err != nil {
 					// IDEA-1494: preserve the structured server
 					// error per row so the JSON envelope (and any
