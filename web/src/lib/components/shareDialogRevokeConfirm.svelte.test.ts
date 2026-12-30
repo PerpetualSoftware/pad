@@ -74,7 +74,7 @@ async function settle() {
   flushSync();
 }
 
-function render() {
+function render(over: Record<string, unknown> = {}) {
   target = document.body.appendChild(document.createElement('div'));
   instance = mount(ShareDialog, {
     target,
@@ -84,6 +84,7 @@ function render() {
       targetSlug: 'ITEM-1',
       targetName: 'Item One',
       open: true,
+      ...over,
     } as Record<string, unknown>,
   });
   flushSync();
@@ -157,5 +158,32 @@ describe('TASK-2193: revoking from the share dialog asks first', () => {
     target.querySelector<HTMLButtonElement>('.revoke-confirm-yes')!.click();
     await settle();
     expect(apiMock.deleteShareLink).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TASK-5432: the share dialog says what a public link shows', () => {
+  it('beside existing links, for a collection and for an item', async () => {
+    const link = { id: 'l1', token: '', view_count: 0, created_at: '2026-10-01T00:00:00Z', require_auth: false };
+    apiMock.listCollectionGrants.mockResolvedValue([]);
+    apiMock.listCollectionShareLinks.mockResolvedValue([link]);
+    apiMock.listItemShareLinks.mockResolvedValue([link]);
+    const button = () => target.querySelector<HTMLButtonElement>('.create-link-btn')!;
+    const note = () => target.querySelector('.share-links-section .grant-note');
+
+    render({ type: 'collection', targetSlug: 'tasks', targetName: 'Tasks' });
+    await settle();
+    expect(target.querySelectorAll('.share-link-row')).toHaveLength(1);
+    expect(note()?.textContent?.trim()).toBe(
+      "Anyone with a public link can read every item in this collection without signing in, except archived items. Filters don't limit what's shared.",
+    );
+    expect(button().textContent?.trim()).toBe('+ Create public link');
+    expect(button().getAttribute('aria-describedby')).toBe(note()!.id);
+
+    unmount(instance!);
+    target.remove();
+    render();
+    await settle();
+    expect(target.querySelectorAll('.share-link-row')).toHaveLength(1);
+    expect(note()?.textContent?.trim()).toBe('Anyone with a public link can read this item without signing in.');
   });
 });

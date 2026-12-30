@@ -382,7 +382,7 @@ describe('ShareDialog: an earlier open does not commit into a reopened dialog (B
 
 		await reopen();
 
-		expect(createBtn().textContent?.trim()).toBe('+ Create link');
+		expect(createBtn().textContent?.trim()).toBe('+ Create public link');
 		expect(createBtn().disabled).toBe(false);
 
 		createD.reject(new Error('late'));
