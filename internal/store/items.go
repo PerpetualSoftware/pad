@@ -5138,35 +5138,78 @@ func (s *Store) GetParentForItem(itemID string) (*models.ItemLink, error) {
 }
 
 // GetParentMap returns a map of item ID -> parent item ID for all parent links
-// in a workspace. Used for efficient batch lookups (e.g., dashboard, list enrichment).
+// in a workspace. Used where the whole workspace is needed (the dashboard);
+// callers with a known set of items use GetParentMapForItems.
 //
 // Links whose source or target item is soft-deleted are excluded so that
 // dashboard orphan-detection (handlers_dashboard.go) and similar enrichment
 // passes don't treat a task whose parent has been archived as still parented.
 // See BUG-734.
 func (s *Store) GetParentMap(workspaceID string) (map[string]string, error) {
+	m := make(map[string]string)
+	if err := s.addParentLinks(m, workspaceID, ""); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// GetParentMapForItems is GetParentMap limited to the given child items, so
+// enriching a page does not read every parent link in the workspace. Items
+// with no live parent are absent from the map.
+func (s *Store) GetParentMapForItems(workspaceID string, itemIDs []string) (map[string]string, error) {
+	m := make(map[string]string, len(itemIDs))
+	// Chunked to stay under the bind-parameter limit on an unpaginated list.
+	const chunk = 400
+	for start := 0; start < len(itemIDs); start += chunk {
+		part := itemIDs[start:min(start+chunk, len(itemIDs))]
+		placeholders := make([]string, len(part))
+		args := make([]any, len(part))
+		for i, id := range part {
+			placeholders[i] = "?"
+			args[i] = id
+		}
+		cond := " AND il.source_id IN (" + strings.Join(placeholders, ",") + ")"
+		if err := s.addParentLinks(m, workspaceID, cond, args...); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// addParentLinks adds the workspace's live child -> parent links to m. It is
+// the one copy of the query behind GetParentMap and GetParentMapForItems;
+// extraCond, with its args, is appended to the WHERE clause.
+//
+// CROSS JOIN is an ordinary inner join that SQLite never reorders. Without it,
+// and without table statistics, a list of source IDs makes SQLite walk every
+// item in the workspace and probe each one against the whole list.
+func (s *Store) addParentLinks(m map[string]string, workspaceID, extraCond string, extraArgs ...any) error {
+	args := append([]any{workspaceID}, extraArgs...)
 	rows, err := s.db.Query(s.q(fmt.Sprintf(`
 		SELECT il.source_id, il.target_id FROM item_links il
-		JOIN items s ON s.id = il.source_id AND s.deleted_at IS NULL AND s.workspace_id = il.workspace_id
-		JOIN items t ON t.id = il.target_id AND t.deleted_at IS NULL AND t.workspace_id = il.workspace_id
-		JOIN collections sc ON sc.id = s.collection_id AND sc.deleted_at IS NULL
-		JOIN collections tc ON tc.id = t.collection_id AND tc.deleted_at IS NULL
+		CROSS JOIN items s
+		CROSS JOIN items t
+		CROSS JOIN collections sc
+		CROSS JOIN collections tc
 		WHERE il.workspace_id = ? AND il.link_type IN (%s)
-	`, childLinkTypeSQL())), workspaceID)
+		  AND s.id = il.source_id AND s.deleted_at IS NULL AND s.workspace_id = il.workspace_id
+		  AND t.id = il.target_id AND t.deleted_at IS NULL AND t.workspace_id = il.workspace_id
+		  AND sc.id = s.collection_id AND sc.deleted_at IS NULL
+		  AND tc.id = t.collection_id AND tc.deleted_at IS NULL%s
+	`, childLinkTypeSQL(), extraCond)), args...)
 	if err != nil {
-		return nil, fmt.Errorf("get parent map: %w", err)
+		return fmt.Errorf("get parent map: %w", err)
 	}
 	defer rows.Close()
 
-	m := make(map[string]string)
 	for rows.Next() {
 		var sourceID, targetID string
 		if err := rows.Scan(&sourceID, &targetID); err != nil {
-			return nil, err
+			return err
 		}
 		m[sourceID] = targetID
 	}
-	return m, rows.Err()
+	return rows.Err()
 }
 
 // LineageRef is a skinny projection of a parent item — only the fields

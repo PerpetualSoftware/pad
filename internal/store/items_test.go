@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strings"
 	"testing"
 
@@ -1384,6 +1385,60 @@ func TestGetParentMap_ExcludesSoftDeletedEndpoints(t *testing.T) {
 	}
 	if _, hasEntry := m[child.ID]; hasEntry {
 		t.Errorf("expected child to drop from parent map after the child itself was soft-deleted")
+	}
+}
+
+// TestGetParentMapForItems covers the page-scoped parent lookup used by list
+// enrichment: only the requested children, across query chunks, with the same
+// live-parent rule as GetParentMap (TASK-5415).
+func TestGetParentMapForItems(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "Test")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+
+	p1 := createTestItem(t, s, ws.ID, col.ID, "Parent One", "")
+	p2 := createTestItem(t, s, ws.ID, col.ID, "Parent Two", "")
+	gone := createTestItem(t, s, ws.ID, col.ID, "Archived Parent", "")
+	c1 := createTestItem(t, s, ws.ID, col.ID, "Child One", "")
+	c2 := createTestItem(t, s, ws.ID, col.ID, "Child Two", "")
+	c3 := createTestItem(t, s, ws.ID, col.ID, "Child Three", "")
+	orphan := createTestItem(t, s, ws.ID, col.ID, "Child Of Archived", "")
+	for _, l := range []struct{ child, parent string }{
+		{c1.ID, p1.ID}, {c2.ID, p2.ID}, {c3.ID, p1.ID}, {orphan.ID, gone.ID},
+	} {
+		if _, err := s.SetParentLink(ws.ID, l.child, l.parent, "user"); err != nil {
+			t.Fatalf("SetParentLink: %v", err)
+		}
+	}
+	if err := s.DeleteItem(gone.ID); err != nil {
+		t.Fatalf("DeleteItem: %v", err)
+	}
+
+	// Over two chunks of IDs, with real children in the first and the last.
+	many := []string{c1.ID, orphan.ID}
+	for i := 0; i < 900; i++ {
+		many = append(many, fmt.Sprintf("no-such-item-%d", i))
+	}
+	many = append(many, c2.ID, c3.ID)
+
+	for _, tc := range []struct {
+		name string
+		ids  []string
+		want map[string]string
+	}{
+		{"one child", []string{c1.ID}, map[string]string{c1.ID: p1.ID}},
+		{"several chunks", many, map[string]string{c1.ID: p1.ID, c2.ID: p2.ID, c3.ID: p1.ID}},
+		{"archived parent", []string{orphan.ID}, map[string]string{}},
+		{"no items", nil, map[string]string{}},
+	} {
+		got, err := s.GetParentMapForItems(ws.ID, tc.ids)
+		if err != nil {
+			t.Fatalf("%s: GetParentMapForItems: %v", tc.name, err)
+		}
+		if got == nil || !maps.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
