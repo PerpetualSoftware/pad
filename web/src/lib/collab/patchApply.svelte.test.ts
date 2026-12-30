@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { TextSelection } from '@tiptap/pm/state';
-import type { Node as PMNode } from '@tiptap/pm/model';
+import { Node as PMNode } from '@tiptap/pm/model';
 import { createHeadlessEditor } from './materializer/headless';
 import { applyPatch, applyEditsToText, planPatch, type PatchContext } from './patchApply';
 
@@ -166,6 +166,27 @@ describe('PLAN-3578 step 2: narrowed apply', () => {
 		expect(applyPatch(ed, [{ old: 'two', new: '2' }], ctx)).toMatchObject({ ok: false, reason: 'anchor_ambiguous', lines: [1, 1] });
 		expect(applyPatch(ed, [{ old: '', new: 'x' }], ctx)).toMatchObject({ ok: false, reason: 'empty_anchor' });
 		expect(ed.state.doc).toBe(doc);
+	});
+
+	it('builds each block signature at most once per patch (TASK-5396)', () => {
+		const count = 60;
+		const texts = Array.from({ length: count }, (_, i) => `paragraph ${i} of the document`);
+		const ed = editorWith(texts.join('\n\n'));
+		expect(ed.state.doc.childCount).toBe(count);
+		// A signature walks its block's descendants; nothing else here walks a paragraph's.
+		const spy = vi.spyOn(PMNode.prototype, 'descendants');
+		let walked: PMNode[];
+		try {
+			expect(applyPatch(ed, [{ old: texts[30], new: 'edited' }], ctx).ok).toBe(true);
+			walked = (spy.mock.contexts as PMNode[]).filter((n) => n.type.name === 'paragraph');
+		} finally {
+			spy.mockRestore();
+		}
+		expect(walked.length, 'no signature was counted, so the bound below is vacuous').toBeGreaterThan(0);
+		// The live blocks plus the parsed ones.
+		expect(walked.length).toBeLessThanOrEqual(2 * count);
+		expect(new Set(walked).size).toBe(walked.length);
+		expect(blocks(ed.state.doc).map((b) => b.textContent)).toEqual(texts.with(30, 'edited'));
 	});
 });
 

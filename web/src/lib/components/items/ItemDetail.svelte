@@ -2627,6 +2627,10 @@
 			// awaited in turn (TASK-2228): the switch pays one round trip for the
 			// pair instead of two. Each settles into a result, so the one awaited
 			// second can never surface as an unhandled rejection.
+			//
+			// Members and roles start here too, on a cache miss (TASK-5422), and
+			// are applied after links. `listsWs` is the workspace they were asked
+			// for, so a cached list is always keyed by its own workspace.
 			const progressTicket = ++progressIssued;
 			const progressRead = api.items.progress(wsSlug, itemData.id).then(
 				(value) => ({ ok: true as const, value }),
@@ -2636,6 +2640,21 @@
 				(value) => ({ ok: true as const, value }),
 				() => ({ ok: false as const }),
 			);
+			const listsWs = wsSlug;
+			const membersHit = cachedMembersWs === listsWs ? cachedMembers : null;
+			const membersRead = membersHit
+				? null
+				: api.members.list(listsWs).then(
+						(value) => ({ ok: true as const, value }),
+						() => ({ ok: false as const }),
+					);
+			const rolesHit = cachedRolesWs === listsWs ? cachedRoles : null;
+			const rolesRead = rolesHit
+				? null
+				: api.agentRoles.list(listsWs).then(
+						(value) => ({ ok: true as const, value }),
+						() => ({ ok: false as const }),
+					);
 			const progressResult = await progressRead;
 			if (myGen !== loadGeneration) return;
 			if (progressResult.ok) {
@@ -2684,33 +2703,38 @@
 				if (linksHeldForItemId !== itemData.id) itemLinks = [];
 			}
 
-			// Load workspace members and agent roles for the assignment picker.
-			// Both are workspace-invariant, so reuse the cached copy on a
-			// same-workspace switch and only fetch on a cache miss (TASK-2120).
+			// Apply workspace members and agent roles for the assignment picker.
+			// Both are workspace-invariant, so a same-workspace switch reuses the
+			// cached copy and only a cache miss was requested above (TASK-2120).
 			// A cache hit is a synchronous assignment (no await), so it needs no
-			// generation fence — the last per-item await above already bailed if
-			// a newer load started.
-			if (cachedMembersWs === wsSlug && cachedMembers) {
-				workspaceMembers = cachedMembers;
-			} else {
-				try {
-					const membersData = await api.members.list(wsSlug);
-					if (myGen !== loadGeneration) return;
-					workspaceMembers = membersData.members ?? [];
+			// generation fence — the last await above already bailed if a newer
+			// load started. A failed read leaves its cache unset, so the next
+			// load asks again.
+			if (membersRead) {
+				const membersResult = await membersRead;
+				if (myGen !== loadGeneration) return;
+				if (membersResult.ok) {
+					workspaceMembers = membersResult.value.members ?? [];
 					cachedMembers = workspaceMembers;
-					cachedMembersWs = wsSlug;
-				} catch { if (myGen !== loadGeneration) return; workspaceMembers = []; }
+					cachedMembersWs = listsWs;
+				} else {
+					workspaceMembers = [];
+				}
+			} else if (membersHit) {
+				workspaceMembers = membersHit;
 			}
-			if (cachedRolesWs === wsSlug && cachedRoles) {
-				agentRoles = cachedRoles;
-			} else {
-				try {
-					const roles = await api.agentRoles.list(wsSlug);
-					if (myGen !== loadGeneration) return;
-					agentRoles = roles;
-					cachedRoles = roles;
-					cachedRolesWs = wsSlug;
-				} catch { if (myGen !== loadGeneration) return; agentRoles = []; }
+			if (rolesRead) {
+				const rolesResult = await rolesRead;
+				if (myGen !== loadGeneration) return;
+				if (rolesResult.ok) {
+					agentRoles = rolesResult.value;
+					cachedRoles = rolesResult.value;
+					cachedRolesWs = listsWs;
+				} else {
+					agentRoles = [];
+				}
+			} else if (rolesHit) {
+				agentRoles = rolesHit;
 			}
 		} catch (e: any) {
 			// A newer load (or an onDestroy teardown bump) owns the state — don't

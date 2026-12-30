@@ -106,10 +106,21 @@ export function parseDetached(editor: Editor, markdown: string): PMNode | null {
  * The accepted equivalence (PLAN-3578): a live block and a
  * parsed block are the same block when they are equal, or differ only by a
  * link mark's title attribute, or by bold/italic marks on whitespace.
+ * `signatures` holds the ones already built, so a caller comparing many pairs
+ * builds each block's at most once (TASK-5396).
  */
-export function blocksEquivalent(live: PMNode, parsed: PMNode): boolean {
+export function blocksEquivalent(live: PMNode, parsed: PMNode, signatures: Map<PMNode, string> = new Map()): boolean {
 	if (live.eq(parsed)) return true;
-	return signature(live) === signature(parsed);
+	return cachedSignature(live, signatures) === cachedSignature(parsed, signatures);
+}
+
+function cachedSignature(n: PMNode, signatures: Map<PMNode, string>): string {
+	let sig = signatures.get(n);
+	if (sig === undefined) {
+		sig = signature(n);
+		signatures.set(n, sig);
+	}
+	return sig;
 }
 
 function signature(n: PMNode): string {
@@ -142,13 +153,14 @@ function align(live: PMNode, a: PMNode): Map<number, number> {
 	let L = live.childCount;
 	if (L > 0 && isEmptyParagraph(live.child(L - 1))) L--;
 	const M = a.childCount;
+	const signatures = new Map<PMNode, string>();
 	const dp: number[][] = Array.from({ length: L + 1 }, () => new Array(M + 1).fill(0));
 	for (let i = L - 1; i >= 0; i--)
 		for (let j = M - 1; j >= 0; j--)
-			dp[i][j] = blocksEquivalent(live.child(i), a.child(j)) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+			dp[i][j] = blocksEquivalent(live.child(i), a.child(j), signatures) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
 	const map = new Map<number, number>();
 	for (let i = 0, j = 0; i < L && j < M; ) {
-		if (blocksEquivalent(live.child(i), a.child(j)) && dp[i][j] === dp[i + 1][j + 1] + 1) {
+		if (blocksEquivalent(live.child(i), a.child(j), signatures) && dp[i][j] === dp[i + 1][j + 1] + 1) {
 			map.set(j, i);
 			i++;
 			j++;
