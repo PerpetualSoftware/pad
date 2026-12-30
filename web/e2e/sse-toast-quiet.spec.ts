@@ -2,26 +2,17 @@ import { test, expect, suiteFixture } from './fixtures';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 /**
- * BUG-2334 — the cross-actor SSE toast kill switch, pinned from BOTH sides.
+ * BUG-2334: the cross-actor SSE toast kill switch, seen from the side that
+ * does not use it.
  *
  * The shared e2e fixture sets `pad:e2e-quiet-external-toasts` on every
  * context, silencing the "X created: …" info toasts that OTHER specs'
  * seeding used to stack over bottom-right UI (the graph drawer's detail
  * card), racing unrelated clicks suite-wide.
  *
- * Leg 1 proves the flag works where the suite relies on it. Leg 2 is the
- * CONTROL: a context WITHOUT the flag still shows the toast — the real
- * product behavior cannot silently regress behind the suite-wide silence.
- *
- * The quiet leg's anchor is the layout handler's OWN observable: its
- * `item_created` branch fetches the item BY EVENT UUID (`api.items.get`,
- * +layout.svelte) before the toast line runs, and on a bare list URL
- * nothing else issues that exact by-uuid GET (deltaSync uses /changes and
- * slug routes). A pre-attached response LOG (no arm-order race) is polled
- * for that pathname, the SSE stream's own response gates the create (the
- * heading doesn't prove connectedness), and a bounded settle covers the
- * fetch→toast continuation — so a missing toast is real suppression, never
- * a not-yet-arrived event or a row painted by the page's own sync.
+ * This is the CONTROL: a context WITHOUT the flag still shows the toast, so
+ * the real product behavior cannot silently regress behind the suite-wide
+ * silence.
  */
 
 const DESKTOP = { width: 1280, height: 900 };
