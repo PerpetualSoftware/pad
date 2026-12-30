@@ -44,13 +44,20 @@
 			.filter((d) => !(d.guestHidden && isGuest))
 	);
 
+	// Only this workspace's list: the store holds the last one's until the next
+	// load lands (TASK-5434).
+	let wsSlug = $derived(workspaceStore.current?.slug ?? '');
+	let wsId = $derived(workspaceStore.current?.id);
+	let collections = $derived(collectionStore.collectionsFor(wsSlug, wsId));
+	let collectionsStatus = $derived(collectionStore.collectionsStatusFor(wsSlug, wsId));
+
 	// Grouped by the bootstrap_include trait, not a slug list. TASK-2657.
-	let regularCollections = $derived(
-		collectionStore.collections.filter((c) => !isAgentCollection(c))
-	);
-	let agentCollections = $derived(
-		collectionStore.collections.filter((c) => isAgentCollection(c))
-	);
+	let regularCollections = $derived(collections.filter((c) => !isAgentCollection(c)));
+	let agentCollections = $derived(collections.filter((c) => isAgentCollection(c)));
+
+	function retryCollections() {
+		void collectionStore.loadCollections(wsSlug).catch(() => {});
+	}
 
 	// Close on navigation (the tiles/collections navigate on select).
 	afterNavigate((nav) => {
@@ -91,7 +98,17 @@
 		</div>
 
 		<!-- Collections -->
-		{#if regularCollections.length || agentCollections.length}
+		{#if collectionsStatus !== 'ready'}
+			<div class="ws-label">Collections</div>
+			{#if collectionsStatus === 'loading'}
+				<p class="ws-status" role="status">Loading collections…</p>
+			{:else}
+				<p class="ws-status" role="alert">Couldn't load collections.</p>
+				<div class="coll-row">
+					<button class="coll" type="button" onclick={retryCollections}>Retry</button>
+				</div>
+			{/if}
+		{:else if regularCollections.length || agentCollections.length}
 			<div class="ws-label">Collections</div>
 			<div class="ws-collections">
 				{#each regularCollections as coll (coll.id)}
@@ -196,6 +213,12 @@
 	}
 
 	/* Collections */
+	.ws-status {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		font-size: 0.95em;
+		color: var(--text-muted);
+	}
 	.ws-collections {
 		display: flex;
 		flex-direction: column;

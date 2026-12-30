@@ -80,9 +80,14 @@
 		activeKey && activeKey.startsWith('collection:') ? activeKey.slice('collection:'.length) : null
 	);
 
+	// Only this workspace's list: the store holds the last one's until the next
+	// load lands (TASK-5434).
+	let collections = $derived(wsSlug ? collectionStore.collectionsFor(wsSlug, shellWorkspace?.id) : []);
+	let collectionsStatus = $derived(wsSlug ? collectionStore.collectionsStatusFor(wsSlug, shellWorkspace?.id) : 'loading');
+
 	let activeColl = $derived(
 		activeCollectionSlug
-			? collectionStore.collections.find(c => c.slug === activeCollectionSlug)
+			? collections.find(c => c.slug === activeCollectionSlug)
 			: null
 	);
 
@@ -102,6 +107,12 @@
 	// Drag-and-drop reordering state
 	let sidebarCollections: Collection[] = $state([]);
 	let isDraggingSidebar = $state(false);
+	// The workspace a drag started in. sidebarCollections stays frozen on its
+	// rows until the drop is saved, even if the workspace changes meanwhile.
+	let dragWorkspace = $state<string | undefined>();
+	let sidebarStatus = $derived(
+		isDraggingSidebar && dragWorkspace !== wsSlug && collectionsStatus === 'ready' ? 'loading' : collectionsStatus
+	);
 	let reorderGeneration = 0;
 	const flipDurationMs = 150;
 
@@ -110,10 +121,10 @@
 	// than a hardcoded slug list, which mis-grouped any workspace that renamed
 	// them and could never see a third one. TASK-2657.
 	let regularCollections = $derived(
-		collectionStore.collections.filter(c => !isAgentCollection(c))
+		collections.filter(c => !isAgentCollection(c))
 	);
 	let agentCollections = $derived(
-		collectionStore.collections.filter(c => isAgentCollection(c))
+		collections.filter(c => isAgentCollection(c))
 	);
 
 	// Create targets are the collections the caller may create in, grant-aware
@@ -132,6 +143,7 @@
 	});
 
 	function handleCollectionConsider(e: CustomEvent<DndEvent<Collection>>) {
+		if (!isDraggingSidebar) dragWorkspace = wsSlug;
 		sidebarCollections = e.detail.items;
 		isDraggingSidebar = true;
 	}
@@ -141,7 +153,8 @@
 		sidebarCollections = reordered;
 		const generation = ++reorderGeneration;
 
-		if (!wsSlug || !workspaceStore.isOwner) {
+		// A drop after a switch must not reorder the new workspace.
+		if (!wsSlug || dragWorkspace !== wsSlug || !workspaceStore.isOwner) {
 			isDraggingSidebar = false;
 			return;
 		}
@@ -163,6 +176,10 @@
 		}
 	}
 
+	function retryCollections() {
+		if (wsSlug) void collectionStore.loadCollections(wsSlug).catch(() => {});
+	}
+
 	function startQuickAdd(coll: Collection) {
 		quickAddSession++;
 		quickAddSubmitting = false;
@@ -174,13 +191,13 @@
 
 	// Watch for Cmd-N quick-add requests from the layout.
 	//
-	// A request is consumed at once, even while membership is still loading, in
-	// which case no collection reads as creatable and it does nothing. Holding
-	// it until membership settled was tried (BUG-3258) and withdrawn: the
-	// request is one global flag with no workspace identity, so every hold
-	// had a new cross-workspace timing hole. The window is only a workspace's
-	// FIRST resolution in a session; a repeat resolution serves the prior
-	// answer (TASK-2988).
+	// A request is consumed at once, even while membership or the collection
+	// list is still loading, in which case no collection reads as creatable and
+	// it does nothing. Holding it until membership settled was tried (BUG-3258)
+	// and withdrawn: the request is one global flag with no workspace identity,
+	// so every hold had a new cross-workspace timing hole. The membership window
+	// is only a workspace's FIRST resolution in a session; a repeat resolution
+	// serves the prior answer (TASK-2988).
 	$effect(() => {
 		if (uiStore.quickAddRequested) {
 			const targetSlug = uiStore.quickAddTargetSlug;
@@ -196,6 +213,21 @@
 				?? creatableCollections[0];
 			if (target) startQuickAdd(target);
 		}
+	});
+
+	// The dialog stays open across a workspace switch (browser Back). Once the
+	// new list is ready, move it to a collection there and keep the typed title.
+	$effect(() => {
+		if (!quickAddCollection || quickAddSubmitting || collectionsStatus !== 'ready') return;
+		if (quickAddCollection.workspace_id === shellWorkspace?.id) return;
+		const slug = quickAddCollection.slug;
+		const target = creatableCollections.find(c => c.slug === slug)
+			?? creatableCollections.find(c => c.slug === 'tasks')
+			?? creatableCollections[0];
+		if (!target) return;
+		quickAddCollection = target;
+		quickAddError = null;
+		pickerOpen = false;
 	});
 
 	function autofocus(node: HTMLElement) {
@@ -220,10 +252,12 @@
 		if (!wsSlug || !quickAddCollection || !quickAddTitle.trim() || quickAddSubmitting) return;
 		const coll = quickAddCollection;
 		const title = quickAddTitle.trim();
-		// Permission can change while the dialog is open (BUG-3258); the
-		// dialog keeps the collection it opened on.
-		if (!workspaceStore.canEditCollection(coll.id)) {
-			quickAddError = `You can't create items in ${coll.name}.`;
+		// Permission (BUG-3258) and the workspace can change while the dialog
+		// is open.
+		if (!creatableCollections.some(c => c.id === coll.id)) {
+			quickAddError = collectionsStatus === 'loading'
+				? 'Collections are still loading. Try again in a moment.'
+				: `You can't create items in ${coll.name}.`;
 			return;
 		}
 		// BUG-3115: this used to close the dialog and clear the text BEFORE the
@@ -483,7 +517,12 @@
 					</div>
 				{/if}
 
-				{#if sidebarCollections.length > 0}
+				{#if sidebarStatus === 'loading'}
+					<p class="collections-status" role="status">Loading collections…</p>
+				{:else if sidebarStatus === 'failed'}
+					<p class="collections-status" role="alert">Couldn't load collections.</p>
+					<button class="nav-item" type="button" onclick={retryCollections}>Retry</button>
+				{:else if sidebarCollections.length > 0}
 					{#if !isGuest}
 					<div class="section-header">
 						<span class="section-label">Collections</span>
@@ -872,6 +911,12 @@
 		margin-top: var(--space-2);
 		border-top: 1px solid var(--border);
 		padding-top: var(--space-3);
+	}
+	.collections-status {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		font-size: 0.875em;
+		color: var(--text-muted);
 	}
 	.section-label {
 		font-size: 0.7em;

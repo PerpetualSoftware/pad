@@ -74,7 +74,13 @@
 	const targetSlug = $derived(wsSlug || selectedWorkspace?.slug);
 	// '' when no link can be built (BUG-4802): the capture is confirmed without one.
 	const targetPrefix = $derived(wsSlug ? wsPrefix : selectedWorkspace ? (workspaceHomePath(selectedWorkspace) ?? '') : '');
-	const collections = $derived((wsSlug ? collectionStore.collections : targetCollections).filter(c => !isAgentCollection(c) && (wsSlug ? workspaceStore.canEditCollection(c.id) : canEditCollection(targetMembership, c.id))));
+	// With a wsSlug, only that workspace's list: the store holds the last one's
+	// until the next load lands (TASK-5434).
+	const routeWorkspaceId = $derived(wsSlug ? [workspaceStore.current, ...(workspaceStore.workspaces ?? [])].find(w => w?.slug === wsSlug)?.id : undefined);
+	const routeStatus = $derived(wsSlug ? collectionStore.collectionsStatusFor(wsSlug, routeWorkspaceId) : 'ready');
+	const listLoading = $derived(wsSlug ? routeStatus === 'loading' : loadingWorkspace);
+	const listError = $derived(wsSlug ? (routeStatus === 'failed' ? "Couldn't load collections." : '') : workspaceError);
+	const collections = $derived((wsSlug ? collectionStore.collectionsFor(wsSlug, routeWorkspaceId) : targetCollections).filter(c => !isAgentCollection(c) && (wsSlug ? workspaceStore.canEditCollection(c.id) : canEditCollection(targetMembership, c.id))));
 
 	// Apply a workspace preselect on the closed-to-open edge before the
 	// target-loading effect runs, so off-route opens load the preselected
@@ -111,6 +117,11 @@
 		if (open && !wsSlug && targetSlug) { const slug = targetSlug; untrack(() => { void loadTarget(slug); }); }
 		return () => { request++; };
 	});
+
+	function retryList() {
+		if (wsSlug) void collectionStore.loadCollections(wsSlug).catch(() => {});
+		else if (targetSlug) void loadTarget(targetSlug);
+	}
 
 	let selectedSlug = $state('');
 	let title = $state('');
@@ -234,9 +245,12 @@
 				{#each workspaceStore.workspaces ?? [] as workspace}<option value={workspace.slug}>{workspace.name}</option>{/each}
 			</select>
 		{/if}
-		{#if loadingWorkspace}<p role="status">Loading collections…</p>{/if}
-		{#if workspaceError}<p role="alert">{workspaceError}</p><button onclick={() => targetSlug && loadTarget(targetSlug)}>Retry</button>{/if}
-		{#if loadingWorkspace || workspaceError}
+		{#if listLoading}<p role="status">Loading collections…</p>{/if}
+		{#if listError}
+			<p role="alert">{listError}</p>
+			<div class="capture-actions"><button class="capture-cancel" type="button" onclick={retryList}>Retry</button></div>
+		{/if}
+		{#if listLoading || listError}
 			<!-- Loading or failed: the status above stands in for the empty state. -->
 		{:else if collections.length === 0}
 			<p class="capture-empty">You can't add items in this workspace.</p>

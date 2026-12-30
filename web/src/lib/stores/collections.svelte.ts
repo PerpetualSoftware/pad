@@ -16,6 +16,8 @@ let collections = $state<Collection[]>([]);
 // are actually this workspace's" from "stale from the last workspace".
 // Null = no load completed yet.
 let collectionsWorkspace = $state<string | null>(null);
+// The workspace slug whose latest load failed. Null while any load runs.
+let failedWorkspace = $state<string | null>(null);
 let activeItem = $state<Item | null>(null);
 let loading = $state(false);
 
@@ -35,6 +37,10 @@ const collectionsFlight = createKeyedSingleFlight<string>({
 	setLoading: (v) => { loading = v; },
 });
 
+function holdsWorkspace(slug: string, workspaceId?: string): boolean {
+	return collectionsWorkspace === slug || (!!workspaceId && collections[0]?.workspace_id === workspaceId);
+}
+
 export const collectionStore = {
 	get collections() { return collections; },
 	get collectionsWorkspace() { return collectionsWorkspace; },
@@ -49,6 +55,26 @@ export const collectionStore = {
 	 */
 	collectionsAreFreshFor(ws: string): boolean {
 		return collectionsWorkspace === ws;
+	},
+
+	/**
+	 * This workspace's collections, or [] while the array holds another
+	 * workspace's (TASK-5434). For rendering or creating under one workspace.
+	 *
+	 * Pass the id where it is known: a URL can hold a workspace's former slug,
+	 * so the array can be stamped with that while the caller has the new one.
+	 */
+	collectionsFor(slug: string, workspaceId?: string): Collection[] {
+		return holdsWorkspace(slug, workspaceId) ? collections : [];
+	},
+
+	/**
+	 * Whether `collectionsFor` has this workspace's list. An empty list is
+	 * 'ready', and so is one whose refresh failed.
+	 */
+	collectionsStatusFor(slug: string, workspaceId?: string): 'ready' | 'loading' | 'failed' {
+		if (holdsWorkspace(slug, workspaceId)) return 'ready';
+		return failedWorkspace === slug ? 'failed' : 'loading';
 	},
 
 	get defaultCollections() {
@@ -105,8 +131,8 @@ export const collectionStore = {
 	 * recovery reads to decide whether to keep re-fetching. A cached list
 	 * marked fresh would stop the retry that is the only route back to a real
 	 * one. So the cache is a read for a caller that wants it, not a substitute
-	 * for the array; the sidebar stays empty until a fetch succeeds, and that
-	 * is the correct trade rather than an oversight.
+	 * for the array; the sidebar shows no collections until a fetch succeeds,
+	 * and that is the correct trade rather than an oversight.
 	 */
 	async cachedCollection(ws: string, slug: string): Promise<Collection | null> {
 		const list = await collectionStore.cachedCollections(ws);
@@ -156,6 +182,7 @@ export const collectionStore = {
 		// ALWAYS ISSUES — `run` never coalesces. The join is `ensureCollections`'s
 		// alone, via `inFlightFor`, because every other caller here knows the list
 		// MOVED and a request issued before that move cannot answer it.
+		failedWorkspace = null;
 		return collectionsFlight.run(ws, async ({ isLatest }) => {
 			// STRICTLY BEFORE the request, not concurrently with it.
 			// Running them together looked free and was not: `Promise.all`
@@ -169,7 +196,13 @@ export const collectionStore = {
 			// being issued synchronously; it depends on the in-flight slot, which
 			// `run` publishes synchronously before calling this.
 			const epochBefore = await readDurableEpoch(userId, ws);
-			const result = await api.collections.list(ws);
+			let result: Collection[];
+			try {
+				result = await api.collections.list(ws);
+			} catch (err) {
+				if (isLatest() && isSameIdentity()) failedWorkspace = ws;
+				throw err;
+			}
 			// Drop a stale response: a newer loadCollections (e.g. a workspace
 			// switch that resolved first) has superseded this one, so writing
 			// `collections`/`collectionsWorkspace` here would clobber the newer
@@ -199,6 +232,7 @@ export const collectionStore = {
 	 * A different workspace may already be loading in the same layout.
 	 */
 	clear(ws?: string) {
+		if (!ws || failedWorkspace === ws) failedWorkspace = null;
 		if (ws && collectionsWorkspace !== ws) return;
 		collections = [];
 		collectionsWorkspace = null;

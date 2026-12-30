@@ -13,12 +13,13 @@ vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: tr
 vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { current: { slug: 'ws', owner_username: 'u' }, canEditCollection: () => true },
 }));
-vi.mock('#lib/stores/collections.svelte.ts', () => ({
-	collectionStore: { collections: [
+vi.mock('#lib/stores/collections.svelte.ts', () => {
+	const collections = [
 		{ id: '1', slug: 'tasks', name: 'Tasks' },
 		{ id: '2', slug: 'guides', name: 'Guides', traits: '{"bootstrap_include":["body"]}' },
-	] },
-}));
+	];
+	return { collectionStore: { collections, collectionsFor: () => collections, collectionsStatusFor: () => 'ready' } };
+});
 vi.mock('#lib/api/client.ts', () => ({
 	api: { health: async () => ({ version: 'dev' }) }, isPlanLimitError: () => false, planLimitMessage: () => '',
 }));
