@@ -9,7 +9,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 	workspaceStore: { workspaces: [], current: { slug: 'ws', name: 'Work', owner_username: 'a' } }
 }));
-vi.mock('#lib/stores/collections.svelte.ts', () => ({ collectionStore: { collections: [] } }));
+vi.mock('#lib/stores/collections.svelte.ts', () => ({
+	collectionStore: { collections: [], collectionsFor: () => [], collectionsStatusFor: () => 'ready' }
+}));
 vi.mock('#lib/api/client.ts', () => ({ api: { auth: { session: async () => ({
 	item_history_available: true, user: { id: 'u', item_history: true }
 }) } } }));

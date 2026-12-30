@@ -22,5 +22,7 @@ export const collectionStore = {
 	get collections() {
 		return state.collections;
 	},
+	collectionsFor: () => state.collections,
+	collectionsStatusFor: () => 'ready',
 	loadCollections: () => Promise.resolve(),
 };
