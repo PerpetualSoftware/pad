@@ -1078,9 +1078,10 @@ keep the existing MCP prompt budget.
 
 Agenda, schedule and bootstrap results pass through the optional `snoozed_until` reminder re-fire marker from the [REST contract](api.md); target placement and overdue facts are unchanged.
 
-The same results pass through the optional `moves_summary` line, schedule-snooze and
-schedule-move answers also `resolution.reason_hint`, and the `next` and `ready`
-reason of a due reminder ends with the line when it was moved. No tool, parameter
+The same results pass through the optional `moves_summary` line. A `schedule-resolve`
+snooze or move also carries `resolution.reason_hint`, and an applied `schedule-move`
+`reason_hint`, when no reason was given. The `next` and `ready` reason of a due
+reminder ends with the line when it was moved. No tool, parameter
 or description changes.
 
 
