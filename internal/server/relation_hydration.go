@@ -161,7 +161,7 @@ func (s *Server) itemVisibleForQ(r *http.Request, workspaceID string, includeTra
 // the rest would only make a larger map for it to walk past. A collection with
 // no relation field contributes no work either way.
 func (s *Server) relationSchemasForWorkspace(workspaceID string) (map[string]models.CollectionSchema, error) {
-	colls, err := s.store.ListCollections(workspaceID)
+	colls, err := s.store.ListLiveCollections(workspaceID)
 	if err != nil {
 		return nil, err
 	}

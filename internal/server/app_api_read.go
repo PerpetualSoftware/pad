@@ -230,7 +230,7 @@ func (s *Server) appCollectionDTO(c *models.Collection) AppCollection {
 
 func (s *Server) appListCollections(w http.ResponseWriter, r *http.Request) {
 	ac := appContextFrom(r)
-	all, err := s.store.ListCollections(ac.WorkspaceID)
+	all, err := s.store.ListLiveCollections(ac.WorkspaceID)
 	if err != nil {
 		writeInternalError(w, err)
 		return

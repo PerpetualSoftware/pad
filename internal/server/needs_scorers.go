@@ -146,7 +146,7 @@ func (m *needsMemo) blocks() (*blocksGraph, error) {
 	edges, err := memoLoad(m, "blocks_edges", &m.edges, func() ([]store.BlocksEdge, error) { return m.s.store.GetBlocksEdges(m.wsID) })
 	if err == nil {
 		var colls []models.Collection
-		colls, err = memoLoad(m, "collections", &m.colls, func() ([]models.Collection, error) { return m.s.store.ListCollections(m.wsID) })
+		colls, err = memoLoad(m, "collections", &m.colls, func() ([]models.Collection, error) { return m.s.store.ListLiveCollections(m.wsID) })
 		if err == nil {
 			m.graph = newBlocksGraph(edges, colls)
 		}

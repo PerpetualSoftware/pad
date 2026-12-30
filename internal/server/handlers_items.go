@@ -105,7 +105,7 @@ func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 	// Every filter key must name a field (BUG-3480): here, a field some
 	// collection the caller can see declares.
 	if len(params.Fields) > 0 || len(params.FieldsAnyOf) > 0 {
-		colls, err := s.store.ListCollections(workspaceID)
+		colls, err := s.store.ListLiveCollections(workspaceID)
 		if err != nil {
 			writeInternalError(w, err)
 			return

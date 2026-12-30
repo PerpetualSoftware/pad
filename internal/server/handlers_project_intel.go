@@ -151,7 +151,7 @@ func (s *Server) projectIntelVisibility(r *http.Request, workspaceID string) (co
 func (s *Server) listTerminalItemsSince(
 	workspaceID string, collIDs, itemIDs []string, cutoff time.Time, limit int,
 ) ([]models.Item, map[string]string) {
-	colls, err := s.store.ListCollections(workspaceID)
+	colls, err := s.store.ListLiveCollections(workspaceID)
 	if err != nil {
 		return nil, nil
 	}

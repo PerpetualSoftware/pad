@@ -999,3 +999,43 @@ func TestCollectionAccessorsShareOneHydration(t *testing.T) {
 		t.Error("GetCollectionAnyState(soft-deleted).DeletedAt is nil; the deleted_at column is not being hydrated")
 	}
 }
+
+// TestListLiveCollectionsMatchesListCollections: the count-free list returns
+// the rows of ListCollections, in its order and without archived collections,
+// and differs only in the counts (TASK-5403).
+func TestListLiveCollectionsMatchesListCollections(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "ListLiveCollections")
+	things := createTestCollection(t, s, ws.ID, "Things")
+	createTestCollection(t, s, ws.ID, "Others")
+	gone := createTestCollection(t, s, ws.ID, "Gone")
+	createTestItem(t, s, ws.ID, things.ID, "Counted", "")
+	if err := s.DeleteCollection(gone.ID, ""); err != nil {
+		t.Fatalf("DeleteCollection: %v", err)
+	}
+
+	want, err := s.ListCollections(ws.ID)
+	if err != nil {
+		t.Fatalf("ListCollections: %v", err)
+	}
+	counted := 0
+	for i := range want {
+		if want[i].ID == gone.ID {
+			t.Fatal("ListCollections returned an archived collection")
+		}
+		counted += want[i].ItemCount
+		want[i].ItemCount, want[i].ActiveItemCount = 0, 0
+	}
+	if counted != 1 {
+		t.Fatalf("ListCollections counted %d items, want 1", counted)
+	}
+
+	got, err := s.ListLiveCollections(ws.ID)
+	if err != nil {
+		t.Fatalf("ListLiveCollections: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ListLiveCollections differs from ListCollections without counts:\n got: %+v\nwant: %+v", got, want)
+	}
+}
