@@ -647,8 +647,11 @@
 		savingName = true;
 		nameStatus = 'idle';
 		try {
-			await api.workspaces.update(wsSlug, { name: wsName.trim() });
+			const updated = await api.workspaces.update(wsSlug, { name: wsName.trim() });
 			if (!identityHeld(epochAtEntry)) return;
+			// Before the visit check: the store needs the new name even when the
+			// user has already moved on (BUG-5568).
+			workspaceStore.applyUpdate(updated);
 			if (visit !== pageVisit) return;
 			nameStatus = 'saved';
 			// The TIMER is its own commit point. It fires two seconds after the
@@ -735,14 +738,16 @@
 					settings: stripContextFromSettings(workspaceStore.current?.settings)
 				});
 
-			// CHECKED AFTER THE FIRST AWAIT AND BEFORE THE SECOND: setCurrent
-			// writes a SHARED store, so committing it under a changed identity
-			// pushes the previous session's workspace into the new one's app,
-			// not merely into this page.
-			// The store follows the URL, not this page: a save that answers after the user moved to
-			// another workspace must not select the old one again.
-			if (page.params.workspace !== reqWs) return;
+			// CHECKED AFTER THE FIRST AWAIT AND BEFORE THE SECOND: applyUpdate
+			// and setCurrent write a SHARED store, so committing under a changed
+			// identity pushes the previous session's workspace into the new
+			// one's app, not merely into this page.
 			if (!identityHeld(epochAtEntry)) return;
+			workspaceStore.applyUpdate(updated);
+			// The list takes the answer wherever the user is now, or coming back would show the old
+			// text (BUG-5568). The SELECTION follows the URL: a save that answers after the user moved
+			// to another workspace must not select the old one again.
+			if (page.params.workspace !== reqWs) return;
 			await workspaceStore.setCurrent(updated);
 			if (!identityHeld(epochAtEntry)) return;
 			if (visit !== pageVisit) return;

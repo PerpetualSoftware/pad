@@ -26,8 +26,8 @@
 		ondelete?: () => void;
 	} = $props();
 
-	// The slug this banner cleared, so it hides at once, before the store
-	// re-resolves `current` from the PATCH answer.
+	// The slug this banner cleared, so it hides at once, whatever `status`
+	// still says.
 	let clearedFor = $state<string | null>(null);
 	let note = $state<string | null>(null);
 	// Plain, not $state: the effect below reads AND writes it, and a rune
@@ -68,6 +68,8 @@
 			// The store is shared: never commit one session's answer into the
 			// next signed-in identity's app (the settings page's rule).
 			if (authStore.identityEpoch !== epoch) return;
+			// The list too, or the marker returns on the next visit (BUG-5568).
+			workspaceStore.applyUpdate(updated);
 			clearedFor = s;
 			if (workspaceStore.current?.slug === s) await workspaceStore.setCurrent(updated);
 			if (authStore.identityEpoch !== epoch) return;

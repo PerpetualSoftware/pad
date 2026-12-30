@@ -172,3 +172,32 @@ describe('BUG-2981 — loadAll vs create', () => {
 		expect(store.workspaces.map((w) => w.slug)).toEqual(['b-own']);
 	});
 });
+
+describe('BUG-5568 — loadAll vs applyUpdate', () => {
+	it('keeps a saved context over an older list request, and lets a later one win', async () => {
+		const store = await load();
+		const withContext = (language: string, sort_order: number): Workspace => ({
+			...ws('a'), sort_order, context: { stack: { languages: [language] } },
+		});
+		const languages = () => store.workspaces.map((w) => w.context?.stack?.languages);
+		api.workspaces.list.mockResolvedValueOnce([withContext('old', 3)]);
+		await store.loadAll();
+
+		// Asked before the save was answered, so it can hold the old text.
+		const list = deferred<Workspace[]>();
+		api.workspaces.list.mockReturnValueOnce(list.promise);
+		const loading = store.loadAll();
+		store.applyUpdate(withContext('saved', 0));
+		expect(languages()).toEqual([['saved']]);
+		list.resolve([withContext('old', 3)]);
+		await loading;
+		expect(languages()).toEqual([['saved']]);
+		// The update answer carries no order of its own.
+		expect(store.workspaces[0].sort_order).toBe(3);
+
+		// Asked after the save: the server's word, whatever it says.
+		api.workspaces.list.mockResolvedValueOnce([withContext('later', 3)]);
+		await store.loadAll();
+		expect(languages()).toEqual([['later']]);
+	});
+});

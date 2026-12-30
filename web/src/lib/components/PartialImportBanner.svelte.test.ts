@@ -38,6 +38,7 @@ vi.mock('#lib/stores/workspace.svelte.ts', () => ({
 			mocks.setCurrent.push(ws);
 			return Promise.resolve();
 		}),
+		applyUpdate: vi.fn(),
 		loadAll: vi.fn(() => Promise.resolve())
 	}
 }));
