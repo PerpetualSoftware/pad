@@ -3732,6 +3732,27 @@
 		}, PANE_FOLLOW_DEBOUNCE_MS);
 	}
 
+	// Enter belongs to a focused button or link, unless it is a row's own link:
+	// there it opens the highlighted row (TASK-5446).
+	const ROW_LINK = 'a.card-link, a.title-link';
+	function ownsEnter(el: Element | null): boolean {
+		return (
+			!!el?.matches?.('button, summary, a[href], [role="button"], [role="link"]') &&
+			!el.matches(ROW_LINK)
+		);
+	}
+
+	// A click leaves focus on the control, so click, j, Enter would press that
+	// control again instead of opening the row. When a key moves the highlight,
+	// drop focus from a control the pointer reached; one reached with Tab keeps
+	// it. `:focus-visible` cannot tell them apart: Chromium turns it on for a
+	// clicked button at the next key press (TASK-5446).
+	let pointerSinceTab = false;
+	function blurClickedControl() {
+		const active = document.activeElement;
+		if (pointerSinceTab && ownsEnter(active)) (active as HTMLElement).blur();
+	}
+
 	// Board keyboard nav (PLAN-2105 / TASK-2119): step the focus over the
 	// board's ACTUAL rendered structure (from BoardView) so j/k stay within a
 	// column and h/l switch columns, instead of stepping the flat sorted list
@@ -3748,6 +3769,7 @@
 		const idx = filteredItems.findIndex((i) => i.id === nextId);
 		if (idx < 0) return;
 		focusedIndex = idx;
+		blurClickedControl();
 		scrollFocusedIntoView();
 		schedulePaneFollow();
 	}
@@ -3764,11 +3786,15 @@
 		const idx = filteredItems.findIndex((i) => i.id === nextId);
 		if (idx < 0) return;
 		focusedIndex = idx;
+		blurClickedControl();
 		scrollFocusedIntoView();
 		schedulePaneFollow();
 	}
 
 	function handlePageKeydown(e: KeyboardEvent) {
+		// Before every guard, so a Tab pressed in a field or the pane counts.
+		if (e.key === 'Tab') pointerSinceTab = false;
+
 		const target = e.target as HTMLElement | null;
 
 		// General backstop: a focused control that ALREADY handled this key
@@ -4004,6 +4030,8 @@
 				}
 				break;
 			case 'Enter':
+				// Let the browser activate the focused control (TASK-5446).
+				if (ownsEnter(target)) break;
 				if (focusedIndex >= 0 && focusedIndex < filteredItems.length) {
 					e.preventDefault();
 					const item = filteredItems[focusedIndex];
@@ -4018,8 +4046,8 @@
 				// so the user can step back out of the pane. Gated to the list
 				// KEYBOARD-NAV context only: the pane is open, we're on the desktop
 				// split (mobile focus is already trapped in the overlay), the list
-				// cursor is active, and focus is on <body> (the state right after a
-				// j/k step, which doesn't move DOM focus) OR ON A ROW ANCHOR. We
+				// cursor is active, and focus is on <body> (where a j/k step leaves
+				// it, or puts it by blurring a clicked control) OR ON A ROW ANCHOR. We
 				// match the row LINK (`a.card-link` / `a.title-link`), NOT the
 				// `.focused` marker — a click focuses row A, then j/k moves the
 				// marker to B without moving DOM focus, so the focused-marker check
@@ -4035,7 +4063,7 @@
 					!viewport.isMobile &&
 					focusedIndex >= 0 &&
 					paneHostEl &&
-					(target === document.body || !!target?.matches?.('a.card-link, a.title-link'))
+					(target === document.body || !!target?.matches?.(ROW_LINK))
 				) {
 					e.preventDefault();
 					paneHostEl.focusPaneRegion();
@@ -4559,7 +4587,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={handlePageKeydown} />
+<svelte:window onkeydown={handlePageKeydown} onpointerdowncapture={() => (pointerSinceTab = true)} />
 
 <!--
 	Split-pane layout (PLAN-2105 / TASK-2112). When `?item=` is set the page
