@@ -134,7 +134,9 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 		itemIDs = grantedItemIDs
 	}
 
-	items, err := s.store.ListItems(workspaceID, models.ItemListParams{CollectionIDs: collIDs, ItemIDs: itemIDs})
+	// NoContent: nodes read metadata and fields, and edges come from the link
+	// tables, so no body is needed.
+	items, err := s.store.ListItems(workspaceID, models.ItemListParams{CollectionIDs: collIDs, ItemIDs: itemIDs, NoContent: true})
 	if err != nil {
 		writeInternalError(w, err)
 		return

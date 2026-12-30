@@ -447,7 +447,7 @@ func (s *Server) searchFanOutWorkspaces(r *http.Request) ([]*models.Workspace, e
 		}
 		return []*models.Workspace{ws}, nil
 	}
-	memberships, err := s.store.GetUserWorkspaces(user.ID)
+	memberships, err := s.store.GetUserWorkspacesWithoutActivityQ(s.store.DB(), user.ID)
 	if err != nil {
 		return nil, err
 	}

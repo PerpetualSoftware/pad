@@ -190,19 +190,14 @@ func (s *Server) handleMeNeeds(w http.ResponseWriter, r *http.Request) {
 // memberships and guest workspaces, narrowed to a token's consent allow-list
 // and, for a token bound to one workspace, to that workspace alone. Since
 // BUG-3982 every door confines a pinned user token that way; this ID filter
-// predates it and is kept.
+// predates it and is kept. No caller shows a workspace's last item activity, so
+// it is not read: UpdatedAt is the workspace row's own.
 func (s *Server) needsAdmittedWorkspaces(r *http.Request, user *models.User) ([]models.Workspace, error) {
 	return s.needsAdmittedWorkspacesQ(s.store.QContext(r.Context()), r, user)
 }
 
 func (s *Server) needsAdmittedWorkspacesQ(q store.Queryer, r *http.Request, user *models.User) ([]models.Workspace, error) {
-	return s.admittedWorkspaces(q, r, user, s.store.GetUserWorkspacesQ)
-}
-
-// admittedWorkspaces is the admission rule over either read of the user's own
-// workspaces: with their last item activity, or without it.
-func (s *Server) admittedWorkspaces(q store.Queryer, r *http.Request, user *models.User, userWorkspaces func(store.Queryer, string) ([]models.Workspace, error)) ([]models.Workspace, error) {
-	member, err := userWorkspaces(q, user.ID)
+	member, err := s.store.GetUserWorkspacesWithoutActivityQ(q, user.ID)
 	if err != nil {
 		return nil, err
 	}
