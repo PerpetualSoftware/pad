@@ -20,6 +20,7 @@
 	import { registerSignOutGuard, signOutDiscarding } from '#lib/stores/signOutGuard.svelte.ts';
 	import ItemHistory from '#lib/components/layout/ItemHistory.svelte';
 	import { itemHistory } from '#lib/stores/itemHistory.svelte.ts';
+	import { itemAtRetiredAddress, retireAddress } from '#lib/stores/itemHistoryStorage.ts';
 	import { recentItems } from '#lib/stores/recentItems.svelte.ts';
 	import { registerCrashDraftKeeper, keeperOwnsDraft } from '#lib/items/crashDraft.ts';
 	import { registerSessionExpiryKeeper } from '#lib/stores/sessionExpiryKeep.ts';
@@ -762,6 +763,12 @@
 	// rename must not remount them.
 	let requestRef = $derived(item && itemMatchesRef && !addressNamesItem ? item.id : itemSlug);
 	let scrollReady = $derived(!loading && itemMatchesRef);
+	// The address a rename left behind still has to open the item after a reload
+	// or Back (BUG-5576), so this tab keeps which item it was.
+	$effect(() => {
+		if (!item || !scrollReady || addressNamesItem) return;
+		retireAddress(untrack(() => authStore.userId) || '', wsSlug, itemSlug, item.id);
+	});
 	$effect(() => {
 		onReady?.(scrollReady);
 	});
@@ -2470,6 +2477,15 @@
 					: indexBoot;
 			const [itemData, collData] = await Promise.all([
 				api.items.get(wsSlug, untrack(() => requestRef)).catch((err) => {
+					// An address the item was renamed away from in this tab (BUG-5576).
+					// Asked only after the server knows no item there: a slug given to
+					// another item since then opens that one.
+					if (!identityHeld(reqIdentity)) throw err;
+					if (!(err instanceof PadApiError) || err.code !== 'not_found') throw err;
+					const retiredId = itemAtRetiredAddress(authStore.userId || '', reqWsSlug, reqItemSlug);
+					if (!retiredId) throw err;
+					return api.items.get(reqWsSlug, retiredId);
+				}).catch((err) => {
 					// Tag an item-specific not-found for the catch's cache scrub,
 					// then re-throw so the load still fails as before.
 					if (err instanceof PadApiError && err.code === 'not_found') {

@@ -175,7 +175,7 @@ const auth = vi.hoisted(() => {
 });
 vi.mock('#lib/stores/auth.svelte.ts', () => ({ authStore: auth }));
 
-import { api } from '#lib/api/client.ts';
+import { api, PadApiError } from '#lib/api/client.ts';
 import { localIndex } from '#lib/stores/localIndex.svelte.ts';
 import { toastStore } from '#lib/stores/toast.svelte.ts';
 import ItemDetail from './ItemDetail.svelte';
@@ -966,5 +966,33 @@ describe('renaming an item opened by its slug (BUG-5575)', () => {
 		await r.rerender({ username: 'u', wsSlug: 'ws', collSlug: 'tasks', ref: 'other-item' });
 		await settle();
 		expect(collab.destroyed).toBe(1);
+	});
+
+	it('opens the item again when the page reloads at the old slug (BUG-5576)', async () => {
+		const row = (slug: string, title: string) => ({ ...itemFor(slug), id: 'uuid-1', title });
+		let slug = 'harbor-plan';
+		const read = vi.mocked(api.items.get).getMockImplementation()!;
+		vi.mocked(api.items.get).mockImplementation(async (_ws: string, ref: string) => {
+			if (ref === slug || ref === 'uuid-1') return row(slug, slug) as never;
+			throw Object.assign(new PadApiError('', ''), { message: 'Item not found', code: 'not_found' });
+		});
+		vi.mocked(api.items.update).mockImplementationOnce(async () => row((slug = 'harbor-renamed'), slug) as never);
+		try {
+			const r = mount('harbor-plan');
+			await waitFor(() => expect(r.container.querySelector('button.title')).not.toBeNull());
+			await fireEvent.click(r.container.querySelector('button.title')!);
+			await settle();
+			const input = r.container.querySelector('textarea.title-input') as HTMLTextAreaElement;
+			await fireEvent.input(input, { target: { value: 'harbor-renamed' } });
+			await fireEvent.keyDown(input, { key: 'Enter' });
+			await waitFor(() => expect(r.container.querySelector('button.title')?.textContent).toContain('harbor-renamed'));
+			await settle();
+			r.unmount();
+
+			const again = mount('harbor-plan');
+			await waitFor(() => expect(again.container.querySelector('button.title')?.textContent).toContain('harbor-renamed'));
+		} finally {
+			vi.mocked(api.items.get).mockImplementation(read);
+		}
 	});
 });
