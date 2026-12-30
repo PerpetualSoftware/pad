@@ -425,6 +425,12 @@ type Item struct {
 	// for content must not claim its empty body is stale.
 	ContentState string `json:"content_state,omitempty"`
 
+	// ContentPreview is set only on the item lists, and only when the request
+	// asked for previews (ContentPreviewHeader). Content is then empty, which
+	// says nothing about whether the item has a body; ContentState describes
+	// the preview.
+	ContentPreview string `json:"content_preview,omitempty"`
+
 	Fields         string     `json:"fields"` // JSON string
 	Tags           string     `json:"tags"`   // JSON array string
 	Pinned         bool       `json:"pinned"`

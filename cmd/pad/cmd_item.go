@@ -621,6 +621,13 @@ in that collection are shown. Items with status "done" are hidden by default.`,
 				defer client.SetWantNextSteps(false)
 			}
 
+			// Only --format json --full prints bodies; every other output
+			// needs a preview at most.
+			if formatFlag != "json" || !fullOutput {
+				client.SetWantContentPreview(true)
+				defer client.SetWantContentPreview(false)
+			}
+
 			if len(args) > 0 {
 				// Raw slug first so an exact collection name is never shadowed
 				// by its singular alias (BUG-2630); the fallback preserves

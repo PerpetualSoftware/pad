@@ -122,24 +122,6 @@ func TestToItemAgentView_KeepsWorkContextAndDropsStoragePlumbing(t *testing.T) {
 	}
 }
 
-// TestContentPreview_TruncatesAndStrips checks the preview helper.
-func TestContentPreview_TruncatesAndStrips(t *testing.T) {
-	if got := contentPreview(""); got != "" {
-		t.Errorf("empty content should yield empty preview, got %q", got)
-	}
-	if got := contentPreview("\n\n## Title line\nmore"); got != "Title line" {
-		t.Errorf("preview should take first non-blank line, heading-stripped, got %q", got)
-	}
-	long := strings.Repeat("a", contentPreviewLimit+50)
-	got := contentPreview(long)
-	if !strings.HasSuffix(got, "…") {
-		t.Errorf("over-long preview should be ellipsized, got %q", got)
-	}
-	if len([]rune(got)) > contentPreviewLimit+1 {
-		t.Errorf("preview should be capped near %d runes, got %d", contentPreviewLimit, len([]rune(got)))
-	}
-}
-
 // TestRawJSONOrNil_OmitsEmpty confirms empty containers are dropped so
 // the summary stays lean and never emits invalid RawMessage("").
 func TestRawJSONOrNil_OmitsEmpty(t *testing.T) {

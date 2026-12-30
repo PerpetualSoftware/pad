@@ -88,7 +88,7 @@ func TestBodyDerivedTextSitesAreAllRuledOn(t *testing.T) {
 	helpers := map[string]bool{
 		"snippetAround":   true,
 		"PlaybookSummary": true,
-		"contentPreview":  true,
+		"BodyPreview":     true,
 		"FTSSnippet":      true,
 	}
 
@@ -105,9 +105,13 @@ func TestBodyDerivedTextSitesAreAllRuledOn(t *testing.T) {
 			count:  2,
 			reason: "backlink snippets (both query sites) — models.Backlink.ContentState carries the marker, set only when a snippet was produced",
 		},
-		"internal/cli/item_summary.go:contentPreview": {
+		"internal/cli/item_summary.go:BodyPreview": {
 			count:  1,
 			reason: "list previews — cli.ItemSummary.ContentState carries the marker (BUG-3000)",
+		},
+		"internal/server/handlers_items.go:BodyPreview": {
+			count:  1,
+			reason: "opt-in list previews — models.Item.ContentState stays on the row and describes the preview (TASK-5384)",
 		},
 		"internal/server/handlers_bootstrap.go:PlaybookSummary": {
 			count:  1,
@@ -218,7 +222,7 @@ func TestBodyDerivedTextSitesAreAllRuledOn(t *testing.T) {
 			// then returned false — and that shortcut was a bypass: the
 			// value-use arm below never ran inside it, so a compiling, callable
 			// `func (p ReviewProjection) PlaybookSummary() string { render :=
-			// contentPreview; return render(p.Content) }` served unmarked stale
+			// BodyPreview; return render(p.Content) }` served unmarked stale
 			// prose while this guard passed. Renaming the method made it fail,
 			// which is the tell that the guard was keying on the wrong thing.
 			//

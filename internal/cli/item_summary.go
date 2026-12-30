@@ -94,39 +94,6 @@ type ItemAgentView struct {
 	Decisions []models.ItemDecision `json:"decisions,omitempty"`
 }
 
-// contentPreviewLimit caps the content_preview at a small, agent-friendly
-// length. A preview exists so an agent can recognize an item without pulling
-// the whole body; the full body is one `pad item show <ref>` away.
-const contentPreviewLimit = 200
-
-// contentPreview returns the first non-empty line of the body (markdown
-// stripped of a leading heading marker), truncated to contentPreviewLimit
-// runes with an ellipsis when longer. Empty content yields "".
-func contentPreview(content string) string {
-	trimmed := strings.TrimSpace(content)
-	if trimmed == "" {
-		return ""
-	}
-	// Take the first non-blank line so the preview is a coherent snippet
-	// rather than a mid-sentence cut across a blank line.
-	line := trimmed
-	for _, l := range strings.Split(trimmed, "\n") {
-		if s := strings.TrimSpace(l); s != "" {
-			line = s
-			break
-		}
-	}
-	// Drop a leading markdown heading marker for readability.
-	line = strings.TrimLeft(line, "#")
-	line = strings.TrimSpace(line)
-
-	runes := []rune(line)
-	if len(runes) > contentPreviewLimit {
-		return strings.TrimSpace(string(runes[:contentPreviewLimit])) + "…"
-	}
-	return line
-}
-
 // rawJSONOrNil returns s as json.RawMessage when it is a non-empty, non-empty-
 // container JSON value, else nil (so the field is omitted). Guards against
 // json.RawMessage("") — which is invalid JSON — and drops the noise of empty
@@ -170,6 +137,12 @@ func NativeJSONOr(s string, empty string) json.RawMessage {
 
 // ToItemSummary projects a single models.Item into the summary shape.
 func ToItemSummary(item models.Item) ItemSummary {
+	// A server asked for previews sends one instead of the body. An older
+	// server sends the body, and the preview is cut from it here.
+	preview := item.ContentPreview
+	if preview == "" {
+		preview = models.BodyPreview(item.Content)
+	}
 	return ItemSummary{
 		Ref:             item.Ref,
 		Title:           item.Title,
@@ -179,7 +152,7 @@ func ToItemSummary(item models.Item) ItemSummary {
 		Fields:          rawJSONOrNil(item.Fields),
 		Tags:            rawJSONOrNil(item.Tags),
 		Pinned:          item.Pinned,
-		ContentPreview:  contentPreview(item.Content),
+		ContentPreview:  preview,
 		ContentState:    item.ContentState,
 		ParentRef:       item.ParentRef,
 		AssignedUser:    item.AssignedUserName,

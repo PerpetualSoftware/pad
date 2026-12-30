@@ -36,11 +36,12 @@ type Client struct {
 	// that can transfer multi-GiB payloads (workspace export
 	// bundles). Sharing the default 10s timeout would kill those
 	// transfers mid-flight on anything but a local network.
-	streamClient  *http.Client
-	authToken     secret.Secret // session or API token, sent as Authorization: Bearer
-	agentName     string        // optional agent name, sent as X-Pad-Agent header
-	hintsDisabled bool          // when true, sends X-Pad-Hints: off on every request
-	wantNextSteps bool          // when true (and hints enabled), sends X-Pad-Hints: next
+	streamClient       *http.Client
+	authToken          secret.Secret // session or API token, sent as Authorization: Bearer
+	agentName          string        // optional agent name, sent as X-Pad-Agent header
+	hintsDisabled      bool          // when true, sends X-Pad-Hints: off on every request
+	wantNextSteps      bool          // when true (and hints enabled), sends X-Pad-Hints: next
+	wantContentPreview bool          // when true, item lists ask for previews instead of bodies
 	// workerOnce/workerID: the lease worker id sent as X-Pad-Worker
 	// (TASK-3613), resolved on the first request rather than at
 	// construction, since resolving it may mint one into the registry.
@@ -167,6 +168,12 @@ func (c *Client) SetHintsDisabled(disabled bool) {
 // when hints are not disabled.
 func (c *Client) SetWantNextSteps(want bool) {
 	c.wantNextSteps = want
+}
+
+// SetWantContentPreview controls whether item lists ask for a content_preview
+// in place of each body. An older server ignores it and sends bodies.
+func (c *Client) SetWantContentPreview(want bool) {
+	c.wantContentPreview = want
 }
 
 // ServerIdentity proves possession of the returned server key with a fresh challenge.
@@ -3719,6 +3726,9 @@ func (c *Client) newRequest(method, path string, body io.Reader) (*http.Request,
 		req.Header.Set("X-Pad-Hints", "off")
 	} else if c.wantNextSteps {
 		req.Header.Set("X-Pad-Hints", "next")
+	}
+	if c.wantContentPreview {
+		req.Header.Set(models.ContentPreviewHeader, models.ContentPreviewValue)
 	}
 	return req, nil
 }
