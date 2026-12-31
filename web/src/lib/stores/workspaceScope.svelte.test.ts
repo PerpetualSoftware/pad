@@ -12,10 +12,14 @@ const h = vi.hoisted(() => ({
 	epoch: 0,
 	resets: new Set<() => void>(),
 	globalMembership: null as WorkspaceMembership | null,
+	cloudMode: false,
+	emailVerified: true,
 }));
 vi.mock('#lib/api/client.ts', () => ({ api: { workspaces: { me: h.me }, collections: { list: h.list } } }));
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
+		get cloudMode() { return h.cloudMode; },
+		get emailVerified() { return h.emailVerified; },
 		identityFence: () => {
 			const epoch = h.epoch;
 			return () => epoch === h.epoch;
@@ -81,6 +85,8 @@ beforeEach(() => {
 	h.epoch++;
 	h.resets.clear();
 	h.globalMembership = membership('owner');
+	h.cloudMode = false;
+	h.emailVerified = true;
 	page.params = {};
 });
 afterEach(() => cleanup());
@@ -215,5 +221,27 @@ describe('workspaceScope() with no context', () => {
 		expect(out.dataset.editCollection).toBe('false');
 		expect(out.dataset.collections).toBe('');
 		expect(out.dataset.fresh).toBe('false');
+	});
+});
+
+describe('an unverified email (BUG-5387)', () => {
+	it('blocks editing on Pad Cloud only, on a workspace route and in an item scope', async () => {
+		h.me.mockResolvedValue(membership('editor'));
+		h.list.mockResolvedValue([]);
+		page.params = { workspace: 'pad', username: 'mara' };
+		const scope = createItemWorkspaceScope('kit', 'other');
+		await settle();
+		for (const [cloud, verified, edits] of [[true, false, false], [true, true, true], [false, false, true]]) {
+			h.cloudMode = cloud;
+			h.emailVerified = verified;
+			render(WorkspaceScopeProbe);
+			const probe = screen.getByTestId('scope');
+			expect(probe.dataset.editItem).toBe(String(edits));
+			expect(probe.dataset.editCollection).toBe(String(edits));
+			expect(scope.canEditItem(item)).toBe(edits);
+			expect(scope.canEditCollection('c1')).toBe(edits);
+			cleanup();
+		}
+		scope.dispose();
 	});
 });
