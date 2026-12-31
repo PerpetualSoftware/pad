@@ -2675,8 +2675,10 @@ func (s *Store) fieldDayExpr(key string, completed *completedDayCache) (string, 
 // transition, so a row is judged by the collection it was written under. It
 // counts when it is on the done field of the item's current collection, unless
 // its value is a current option of its own collection's done field that is not a
-// completed one. A value that is no longer an option, or a collection that no
-// longer exists, still counts.
+// completed one. A renamed option carries its earlier rows along only while it
+// keeps its meaning (historyRenames), and renames made before that rule carried
+// none, so a value that is no longer an option still counts, as does a
+// collection that no longer exists.
 func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, []any, error) {
 	colls, err := s.ListCollectionsMinimal(workspaceID)
 	if err != nil {

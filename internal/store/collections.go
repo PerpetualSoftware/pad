@@ -932,7 +932,12 @@ func (s *Store) UpdateCollection(id string, input models.CollectionUpdate) (*mod
 	// no guaranteed-409. The workspace seq lock was already taken above (before
 	// the row lock) to preserve the item-create lock order.
 	if len(input.Migrations) > 0 {
-		if _, err := s.applyFieldMigrationsTx(tx, id, existing.WorkspaceID, input.Migrations); err != nil {
+		before := collectionShapeOf(lockedSchema, lockedSettings.String)
+		after, err := s.readCollectionShapeTx(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := s.applyFieldMigrationsTx(tx, id, existing.WorkspaceID, input.Migrations, before, after); err != nil {
 			return nil, fmt.Errorf("apply field migrations: %w", err)
 		}
 	}
@@ -1098,7 +1103,12 @@ func (s *Store) MigrateItemFieldValues(collectionID string, migrations []models.
 		return 0, err
 	}
 
-	totalAffected, err := s.applyFieldMigrationsTx(tx, collectionID, workspaceID, migrations)
+	// Only values move here, so the shape is the same before and after.
+	shape, err := s.readCollectionShapeTx(tx, collectionID)
+	if err != nil {
+		return 0, err
+	}
+	totalAffected, err := s.applyFieldMigrationsTx(tx, collectionID, workspaceID, migrations, shape, shape)
 	if err != nil {
 		return totalAffected, err
 	}
@@ -1124,8 +1134,10 @@ func (s *Store) MigrateItemFieldValues(collectionID string, migrations []models.
 // migration failure must roll back the schema AND the concurrency token, or a
 // 500 leaves the row changed and every client retry blind-409s). Callers must
 // already hold the workspace seq lock (acquireWorkspaceSeqLock) so the per-row
-// seq bumps serialize on Postgres.
-func (s *Store) applyFieldMigrationsTx(tx *sql.Tx, collectionID, workspaceID string, migrations []models.FieldMigration) (int64, error) {
+// seq bumps serialize on Postgres. before and after are the collection's schema
+// and settings around the change; they decide which status history follows the
+// rename (historyRenames).
+func (s *Store) applyFieldMigrationsTx(tx *sql.Tx, collectionID, workspaceID string, migrations []models.FieldMigration, before, after collectionShape) (int64, error) {
 	ts := now()
 	var totalAffected int64
 
@@ -1241,6 +1253,9 @@ func (s *Store) applyFieldMigrationsTx(tx *sql.Tx, collectionID, workspaceID str
 					"to":    m.RenameOptions[oldVal],
 				})
 			}
+		}
+		if err := s.renameStatusHistoryTx(tx, workspaceID, collectionID, m.Field, historyRenames(m, before, after)); err != nil {
+			return totalAffected, err
 		}
 	}
 

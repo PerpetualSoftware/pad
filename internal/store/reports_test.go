@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -892,4 +893,143 @@ func TestGetReport_DefaultExcludesSystemCollections(t *testing.T) {
 	if !has(named.Collections, "house-rules") || named.Totals.Created != 2 {
 		t.Errorf("?collections=house-rules = %v created %d; want it included with its 2 items", named.Collections, named.Totals.Created)
 	}
+}
+
+// Renaming a done option must not drop the completions recorded under its old
+// name from the weeks they happened in.
+func TestGetReport_CompletedSurvivesOptionRename(t *testing.T) {
+	t.Parallel()
+	w := newRangeWorld(t)
+	it := w.mk(t, "finished", `{"status":"open"}`)
+	w.setStatus(t, it, "done")
+
+	completed := func(when string) {
+		t.Helper()
+		r, err := w.s.GetReport(w.wsID, ReportOptions{Window: "week"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := collCount(r.CompletedByCollection, w.coll.Slug); n != 1 {
+			t.Errorf("%s: completed = %d, want 1", when, n)
+		}
+		at := time.Now()
+		scope := PendingReminderScope{CollectionIDs: []string{w.coll.ID}}
+		agenda, err := w.s.ListCompletedForAgenda(w.wsID, scope, at.Add(-time.Hour), at.Add(time.Hour), 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(agenda) != 1 || agenda[0].ItemID != it.ID {
+			t.Errorf("%s: agenda completed = %v, want the finished item", when, agenda)
+		}
+	}
+	completed("before the rename")
+	schema := strings.ReplaceAll(fieldRangeSchema, `"done"`, `"shipped"`)
+	if _, err := w.s.UpdateCollection(w.coll.ID, models.CollectionUpdate{
+		Schema:     &schema,
+		Migrations: []models.FieldMigration{{Field: "status", RenameOptions: map[string]string{"done": "shipped"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	completed("after the rename")
+}
+
+// A rename map is applied to the recorded changes all at once: with a swap of
+// two open options and a chain onto a new one, each from and to value is mapped
+// exactly once, and nothing else about the rows moves.
+func TestOptionRename_HistoryMapsEachValueOnce(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "History")
+	schema := func(opts string) string {
+		return `{"fields":[{"key":"status","type":"select","options":[` + opts + `],"default":"open","terminal_options":["done"]}]}`
+	}
+	coll, err := s.CreateCollection(ws.ID, models.CollectionCreate{Name: "Tasks", Schema: schema(`"open","a","b","c","done"`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &rangeWorld{s: s, wsID: ws.ID, coll: coll}
+	it := w.mk(t, "worked", `{"status":"open"}`)
+	for _, st := range []string{"a", "b", "c", "done"} {
+		w.setStatus(t, it, st)
+	}
+
+	type row struct {
+		id, createdAt string
+		seq           int64
+	}
+	read := func() (rows []row, moves []string) {
+		t.Helper()
+		rs, err := s.db.Query(s.q(`SELECT id, created_at, seq, from_status, to_status FROM status_transitions WHERE collection_id = ? ORDER BY seq`), coll.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rs.Close()
+		for rs.Next() {
+			var r row
+			var from, to string
+			if err := rs.Scan(&r.id, &r.createdAt, &r.seq, &from, &to); err != nil {
+				t.Fatal(err)
+			}
+			rows, moves = append(rows, r), append(moves, from+">"+to)
+		}
+		if err := rs.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return rows, moves
+	}
+	before, moves := read()
+	if want := []string{">open", "open>a", "a>b", "b>c", "c>done"}; !slices.Equal(moves, want) {
+		t.Fatalf("moves before = %v, want %v", moves, want)
+	}
+	// a and b swap; open takes the name c, and c moves on to a new name.
+	next := schema(`"c","b","a","d","done"`)
+	if _, err := s.UpdateCollection(coll.ID, models.CollectionUpdate{
+		Schema: &next,
+		Migrations: []models.FieldMigration{{Field: "status", RenameOptions: map[string]string{
+			"a": "b", "b": "a", "open": "c", "c": "d",
+		}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, moves := read()
+	if want := []string{">c", "c>b", "b>a", "a>d", "d>done"}; !slices.Equal(moves, want) {
+		t.Errorf("moves after = %v, want %v", moves, want)
+	}
+	if !slices.Equal(after, before) {
+		t.Errorf("ids, dates or seqs changed: %v, want %v", after, before)
+	}
+}
+
+// Merging an open option into a finished one must not turn the past moves into
+// the open option into completions.
+func TestOptionRename_OpenMergedIntoDoneAddsNoCompletion(t *testing.T) {
+	t.Parallel()
+	w := newRangeWorld(t)
+	withReview := strings.Replace(fieldRangeSchema, `"open","done"`, `"open","review","done"`, 1)
+	if _, err := w.s.UpdateCollection(w.coll.ID, models.CollectionUpdate{Schema: &withReview}); err != nil {
+		t.Fatal(err)
+	}
+	it := w.mk(t, "reviewed", `{"status":"open"}`)
+	w.setStatus(t, it, "review")
+	w.setStatus(t, it, "done")
+
+	completed := func(when string) {
+		t.Helper()
+		r, err := w.s.GetReport(w.wsID, ReportOptions{Window: "week"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := collCount(r.CompletedByCollection, w.coll.Slug); n != 1 {
+			t.Errorf("%s: completed = %d, want 1", when, n)
+		}
+	}
+	completed("before the merge")
+	merged := fieldRangeSchema
+	if _, err := w.s.UpdateCollection(w.coll.ID, models.CollectionUpdate{
+		Schema:     &merged,
+		Migrations: []models.FieldMigration{{Field: "status", RenameOptions: map[string]string{"review": "done"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	completed("after the merge")
 }
