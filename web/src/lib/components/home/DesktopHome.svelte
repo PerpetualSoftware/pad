@@ -27,8 +27,10 @@
 	import AudienceToggle from '#lib/components/calendar/AudienceToggle.svelte';
 	import AgendaRow from '#lib/components/calendar/AgendaRow.svelte';
 	import AgendaCompleted from '#lib/components/calendar/AgendaCompleted.svelte';
+	import ScheduleEndDialog, { type ScheduleEndChoice } from '#lib/components/calendar/ScheduleEndDialog.svelte';
+	import { createItemCommitmentActions } from '#lib/components/items/itemCommitmentActions.svelte.ts';
 	import { audienceCounts, filterAudience, type AudienceView } from '#lib/calendar/audience.ts';
-	import { completedPreferencePrefix, filterEntries, isSnoozed, attentionEntries, deadlineTone, entryKey, isOpenState, dayCounts, outstandingMatches, shiftDay, dayWindow, weekLabel, workOccurrence, roleMarkers, type AgendaAction } from '#lib/calendar/presentation.ts';
+	import { completedPreferencePrefix, filterEntries, isSnoozed, attentionEntries, deadlineTone, entryKey, isOpenState, dayCounts, shiftDay, dayWindow, weekLabel, workOccurrence, roleMarkers, type AgendaAction } from '#lib/calendar/presentation.ts';
 	import type { AgendaResponse, AgendaEntry, AgendaWorkEntry, NeedsRow, NeedsSnoozeRequest } from '#lib/types/index.ts';
 
 	let paneHost = $state<HomePaneHost | undefined>();
@@ -46,8 +48,23 @@
 	let actionError = $state('');
 	let menu = $state('');
 	let busy = $state<Record<string, boolean>>({});
+	// Done, Skip and Acknowledge on a Today row. Home shows many items, so the identity is constant:
+	// each entry names its own item, and the account fence still applies.
+	const occurrences = createItemCommitmentActions({
+		identity: () => ({ wsSlug: '', itemSlug: '', itemId: '' }),
+		zone: () => zone,
+		refresh: async () => {
+			await homeOverview.load('/', true);
+			occurrences.refreshed();
+			return !homeOverview.error;
+		}
+	});
+	onDestroy(occurrences.dispose);
+	const occurrencePending = (entry: AgendaEntry) => !!(occurrences.pending[entryKey(entry)] || occurrences.saved[entryKey(entry)]);
+	// While the schedule-end dialog is open, it shows its own error.
+	const alertText = $derived(actionError || (occurrences.endChoice ? '' : occurrences.actionError));
 	// A call fenced off by an identity change never clears its busy flag, so the next person starts with none.
-	onDestroy(authStore.onIdentityChange(() => { busy = {}; menu = ''; actionError = ''; }));
+	onDestroy(authStore.onIdentityChange(() => { busy = {}; menu = ''; actionError = ''; occurrences.reset(); }));
 	const zone = $derived(homeOverview.zone);
 	const today = $derived(homeOverview.today);
 	let weekOffset = $state(0);
@@ -145,7 +162,7 @@
 	const needsLimit = $derived(viewport.isMobile ? 2 : 4);
 	async function snooze(row: NeedsRow, body: NeedsSnoozeRequest) {
 		const key = needKey(row); if (busy[key]) return;
-		const sameIdentity = authStore.identityFence(); busy = { ...busy, [key]: true }; actionError = '';
+		const sameIdentity = authStore.identityFence(); busy = { ...busy, [key]: true }; actionError = ''; occurrences.actionError = '';
 		try {
 			await api.needs.snooze(row.workspace.slug, row.item.ref, { ...body, ...(row.marker ? { marker: row.marker } : {}) });
 			if (sameIdentity()) await homeOverview.load('/', true);
@@ -157,7 +174,7 @@
 	const loadTargets = createGiveTargetCache();
 	async function needsAction(row: NeedsRow, fn: (sameIdentity: () => boolean) => Promise<void>) {
 		const key = needKey(row); if (busy[key]) return;
-		const sameIdentity = authStore.identityFence(); busy = { ...busy, [key]: true }; actionError = '';
+		const sameIdentity = authStore.identityFence(); busy = { ...busy, [key]: true }; actionError = ''; occurrences.actionError = '';
 		try { await fn(sameIdentity); }
 		finally { if (sameIdentity()) busy = { ...busy, [key]: false }; }
 	}
@@ -195,20 +212,16 @@
 	function openAgendaOn(day: string) {
 		void goto(`/agenda?day=${day}&audience=${audience}`);
 	}
-	async function action(entry: AgendaEntry, kind: AgendaAction) {
+	function action(entry: AgendaEntry, kind: AgendaAction) {
 		// The full agenda records a lapsed occurrence at its own instant; Home hands it over.
 		if ((kind !== 'done' && kind !== 'ack' && kind !== 'skip') || entry.state === 'lapsed') { openAgenda(); return; }
-		const key = entryKey(entry); if (busy[key] || !entry.workspace) return;
-		const sameIdentity = authStore.identityFence(); busy = { ...busy, [key]: true }; actionError = '';
-		try {
-			const view = await api.getCommitment(entry.workspace, entry.item_ref);
-			if (!sameIdentity()) return;
-			const occurrence = view.next_occurrence;
-			if (!occurrence || !outstandingMatches(entry, view)) throw new Error('This occurrence changed. Open the full agenda to review it.');
-			await api.resolveCommitment(entry.workspace, entry.item_ref, { occurrence_at: occurrence.at, state: kind });
-			if (sameIdentity()) await homeOverview.load('/', true);
-		} catch { if (sameIdentity()) actionError = 'Could not update this occurrence. Open the full agenda to review it.'; }
-		finally { if (sameIdentity()) busy = { ...busy, [key]: false }; }
+		actionError = '';
+		occurrences.action(entry, kind);
+	}
+	async function chooseEnd(choice: ScheduleEndChoice) {
+		await occurrences.chooseEnd(choice);
+		// Whether the item was closed or the schedule continues.
+		if (occurrences.announcement) toastStore.show(occurrences.announcement, 'success');
 	}
 </script>
 
@@ -224,7 +237,7 @@
 		<div class="summary"><p><span class="summary-date">{`${date} · `}</span><strong>{homeOverview.needs?.total ?? '…'}</strong> need you{#if !cut}{' · '}<strong>{homeOverview.agenda ? owed : '…'}</strong> owed today{/if}{#if !todayCut}{' · '}<strong>{homeOverview.agenda ? pastDeadline : '…'}</strong> past deadline{/if}</p><a href="/agenda">Open the full agenda →</a></div>
 	</header>
 	{#if homeOverview.error}<p role="alert">{homeOverview.error} <button onclick={() => homeOverview.load('/', true)}>Retry</button></p>{/if}
-	{#if actionError}<p role="alert">{actionError}</p>{/if}
+	{#if alertText}<p role="alert">{alertText}</p>{/if}
 	{#if weekOffset !== 0}
 		<div class="strip-week"><span>{weekLabel(firstDay, viewport.isMobile)}</span><button type="button" class="invitations-toggle" onclick={backToThisWeek}>This week</button></div>
 	{/if}
@@ -241,8 +254,8 @@
 		<section class="panel today-panel" aria-label="Today">
 			<header><h2>Today <span class="today-date">{new Intl.DateTimeFormat('en-US', {weekday:'short', day:'numeric',timeZone:zone}).format(new Date())}</span></h2><AudienceToggle value={audience} counts={toggleCounts} onchange={value => audience = value} /></header>
 			{#if todayCut}<p class="empty" role="status">Some of today could not be loaded. <button type="button" class="invitations-toggle" onclick={() => homeOverview.load('/', true)}>Retry</button></p>{/if}
-			{#if attention.length}<h3>{pastDeadline ? 'Past deadline' : 'Needs attention'}</h3><ul>{#each attention as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} showDay pending={!!busy[entryKey(entry)]} onaction={action} onopenitem={openInPane} />{/each}</ul>{/if}
-			<h3>Today</h3><ul>{#each todayRows as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} pending={!!busy[entryKey(entry)]} onaction={action} onopenitem={openInPane} />{/each}</ul>
+			{#if attention.length}<h3>{pastDeadline ? 'Past deadline' : 'Needs attention'}</h3><ul>{#each attention as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} showDay pending={occurrencePending(entry)} onaction={action} onopenitem={openInPane} />{/each}</ul>{/if}
+			<h3>Today</h3><ul>{#each todayRows as entry (entryKey(entry))}<AgendaRow compact={viewport.isMobile} {entry} {zone} {audience} pending={occurrencePending(entry)} onaction={action} onopenitem={openInPane} />{/each}</ul>
 			{#if !homeOverview.loading && homeOverview.agenda && !cut && !todayRows.length}<p class="empty">Nothing scheduled today.</p>{/if}
 			{#if showCompleted}<ul><AgendaCompleted {audience} total={homeOverview.completedToday} load={homeOverview.loadCompletedToday} {zone} compact={viewport.isMobile} onaction={action} onopenitem={openInPane} /></ul>{/if}
 			<footer><span>{#if !homeOverview.agenda}Agents: …{:else if !cut}Agents: {agents.length} {agents.length === 1 ? 'reminder' : 'reminders'} today, {agentCounts.owed} owed, {agentCounts.missed} missed{/if}</span><a href="/agenda?audience=agents">Agents →</a></footer>
@@ -271,6 +284,9 @@
 	</section>
 </div>
 <HomePaneHost bind:this={paneHost} />
+<ScheduleEndDialog open={!!occurrences.endChoice} entry={occurrences.endChoice?.entry ?? null} details={occurrences.endChoice?.details ?? null} mobile={viewport.isMobile}
+	pending={occurrences.endChoice ? !!occurrences.pending[entryKey(occurrences.endChoice.entry)] : false} error={occurrences.endError}
+	onclose={occurrences.closeEnd} onchoose={choice => void chooseEnd(choice)} />
 </div>
 <style>
 	.home-row { display: flex; align-items: flex-start; }
