@@ -2957,21 +2957,24 @@ export const api = {
 		 * `before` alone is accepted for external clients that cannot produce
 		 * an id, while `before_id` alone is a 400 — it matches nothing on its
 		 * own and would silently page from the beginning.
+		 *
+		 * Always asks for `summary=true`: version entries come without their
+		 * bodies (`content` is ""). A card loads its own change from
+		 * `versions.diff` when it is opened.
 		 */
 		list: (
 			ws: string,
 			itemSlug: string,
 			params?: { limit?: number; before?: string; before_id?: string; kinds?: readonly string[] }
 		) => {
-			const qs = new URLSearchParams();
+			const qs = new URLSearchParams({ summary: 'true' });
 			if (params?.limit != null) qs.set('limit', String(params.limit));
 			// PLAN-2348 U3: only these entry kinds, so a view pages through
 			// what it renders. Omitted means every kind.
 			if (params?.kinds?.length) qs.set('kinds', params.kinds.join(','));
 			if (params?.before) qs.set('before', params.before);
 			if (params?.before_id) qs.set('before_id', params.before_id);
-			const suffix = qs.toString() ? `?${qs}` : '';
-			return request<TimelineResponse>(`/workspaces/${ws}/items/${itemSlug}/timeline${suffix}`);
+			return request<TimelineResponse>(`/workspaces/${ws}/items/${itemSlug}/timeline?${qs}`);
 		}
 	},
 

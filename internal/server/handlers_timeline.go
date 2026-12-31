@@ -54,6 +54,11 @@ import (
 // fetched comments, so without them only ListDocumentActivityBeforeTime's
 // query-time exclusion applies. That exclusion is the primary mechanism;
 // the backstop covers a comment deleted between the two reads.
+//
+// `summary=true` leaves out version bodies: `content` is "" and `is_diff` is
+// false on every version entry, as on the version list. Entries, order,
+// grouping and cursors are the same. The body of one version, or its change,
+// comes from the version and diff endpoints.
 func (s *Server) handleListItemTimeline(w http.ResponseWriter, r *http.Request) {
 	workspaceID, ok := s.getWorkspaceID(w, r)
 	if !ok {
@@ -208,7 +213,11 @@ func (s *Server) handleListItemTimeline(w http.ResponseWriter, r *http.Request) 
 
 	var versions []models.Version
 	if want("version") {
-		versions, err = s.store.ListItemVersionsBeforeTime(item.ID, before, beforeID, perSource)
+		listVersions := s.store.ListItemVersionsBeforeTime
+		if r.URL.Query().Get("summary") == "true" {
+			listVersions = s.store.ListItemVersionSummariesBeforeTime
+		}
+		versions, err = listVersions(item.ID, before, beforeID, perSource)
 		if err != nil {
 			writeInternalError(w, err)
 			return
