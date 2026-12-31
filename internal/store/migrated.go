@@ -257,8 +257,8 @@ var migratedExcludedTables = map[string]string{
 	"schedule_reopen_checkpoints": "bookkeeping",
 	"step_up_codes":               "auth",
 	// DERIVED-FROM-CONTENT: written only inside a protected table's write.
-	// Also written by BackfillWikiLinks (wiki_links_backfill.go:192), at
-	// server start only (cmd/pad/cmd_server.go:197). Same as below.
+	// Also written by BackfillWikiLinks (wiki_links_backfill.go), at
+	// server start only (cmd/pad/cmd_server.go). Same as below.
 	"item_wiki_links": "derived",
 	// Also written by BackfillRelationLinks (relation_links_backfill.go:279),
 	// at server start only (cmd/pad/cmd_server.go:217). And

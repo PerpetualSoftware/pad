@@ -202,9 +202,9 @@ func serveCmd() *cobra.Command {
 			}
 
 			// Backfill: populate item_wiki_links from existing item bodies
-			// (PLAN-1593 / TASK-1594). Idempotent — items already indexed
-			// at write time get a cheap EXISTS-skip; only newly-introduced
-			// items (e.g. from a fresh migration) actually parse. Failures
+			// (PLAN-1593 / TASK-1594). Idempotent — the scan leaves out items
+			// already indexed at write time and items with no `[[`; only
+			// newly-introduced items (e.g. from a fresh migration) parse. Failures
 			// here aren't fatal: a partial run leaves the table consistent
 			// and the next boot picks up where this one stopped.
 			if bf, err := s.BackfillWikiLinks(); err != nil {
@@ -217,7 +217,7 @@ func serveCmd() *cobra.Command {
 					"errors", bf.Errors,
 				)
 			} else if bf.ItemsScanned > 0 {
-				// Steady-state: scanned but nothing new to do.
+				// Candidates found, but none held a link to index.
 				slog.Debug("Wiki-link backfill no-op",
 					"items_scanned", bf.ItemsScanned, "errors", bf.Errors)
 			}
