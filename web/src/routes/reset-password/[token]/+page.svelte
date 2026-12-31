@@ -44,9 +44,13 @@
 			// new password is set, and the TOTP step happens at sign-in.
 			if (result.requires_login) {
 				await goto('/login?notice=password_reset', { replaceState: true });
+				loading = false;
 				return;
 			}
-			await goto('/', { replaceState: true });
+			// A full load, because the root layout reads the session only on mount.
+			// authStore.load() + goto could show an error after a reset that worked.
+			// The form stays busy while the page unloads: the token is spent.
+			window.location.replace('/');
 		} catch (err: unknown) {
 			if (err instanceof Error && isPasswordRuleError(err.message)) {
 				passwordError = err.message;
@@ -55,7 +59,6 @@
 			} else {
 				error = 'Failed to reset password.';
 			}
-		} finally {
 			loading = false;
 		}
 	}
