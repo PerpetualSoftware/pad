@@ -205,10 +205,8 @@
 		try {
 			await api.auth.unlinkProvider(provider);
 			if (!isSameIdentity()) return;
-			// Refresh profile to get updated providers list
-			const refreshed = await api.auth.me();
-			if (!isSameIdentity()) return;
-			profile = refreshed;
+			// The answer settles the list. A second read could fail and make a finished change look failed (BUG-5583).
+			if (profile) profile = { ...profile, oauth_providers: profile.oauth_providers?.filter((p) => p !== provider) };
 			providerMsg = `${providerName(provider)} unlinked.`;
 		} catch (err) {
 			if (isSameIdentity()) providerError = err instanceof Error ? err.message : 'Failed to unlink provider';
@@ -715,10 +713,8 @@
 			recoveryCodes = result.recovery_codes;
 			totpStep = 'recovery';
 			totpCode = '';
-			// Refresh profile to get updated totp_enabled
-			const refreshed = await api.auth.me();
-			if (!isSameIdentity()) return;
-			profile = refreshed;
+			// No second read: see unlinkProvider (BUG-5583).
+			if (profile) profile = { ...profile, totp_enabled: true };
 		} catch (err) {
 			if (!isSameIdentity()) return;
 			if (allowPrompt && err instanceof PadApiError && err.code === 'step_up_required') {
@@ -771,10 +767,8 @@
 			totpStep = 'idle';
 			totpSetup = null;
 			recoveryCodes = [];
-			// Refresh profile
-			const refreshed = await api.auth.me();
-			if (!isSameIdentity()) return;
-			profile = refreshed;
+			// No second read: see unlinkProvider (BUG-5583).
+			if (profile) profile = { ...profile, totp_enabled: false };
 		} catch (err) {
 			if (isSameIdentity()) totpError = err instanceof Error ? err.message : 'Failed to disable 2FA';
 		} finally {
