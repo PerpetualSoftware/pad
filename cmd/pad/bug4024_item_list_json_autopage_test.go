@@ -387,7 +387,6 @@ func TestBUG4024_CollectionAliasFallbackStillPagesToCompletion(t *testing.T) {
 }
 
 // --- the existing ListAll* callers: normal multi-page input is unchanged ---
-// (reconcile and github status are also covered by bug3793_reconcile_pages_test.go.)
 
 func TestBUG4024_CallerReconcileReadsEveryPage(t *testing.T) {
 	p := &pagedItemServer{total: 7, serverPage: 3, withCode: true}
@@ -427,6 +426,8 @@ func TestBUG4024_CallerStandupReadsEveryInProgressPage(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/dashboard"):
 			_, _ = w.Write([]byte(`{}`))
+		case strings.HasSuffix(r.URL.Path, "/standup"):
+			_, _ = w.Write([]byte(`{"days":1,"completed":[]}`))
 		case strings.HasSuffix(r.URL.Path, "/collections"):
 			_, _ = w.Write([]byte(`[]`))
 		default:

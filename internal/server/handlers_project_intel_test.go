@@ -92,6 +92,17 @@ func backdateItemUpdatedAt(t *testing.T, srv *Server, itemID string, daysAgo int
 	}
 }
 
+// backdateItemCompletion makes an item look finished daysAgo: its status
+// history and its updated_at both move back.
+func backdateItemCompletion(t *testing.T, srv *Server, itemID string, daysAgo int) {
+	t.Helper()
+	backdateItemUpdatedAt(t, srv, itemID, daysAgo)
+	ts := time.Now().AddDate(0, 0, -daysAgo).UTC().Format(time.RFC3339)
+	if _, err := srv.store.DB().Exec(`UPDATE status_transitions SET created_at = ? WHERE item_id = ?`, ts, itemID); err != nil {
+		t.Fatalf("backdate transitions of %s: %v", itemID, err)
+	}
+}
+
 func TestProjectStandupEndpoint_HappyPath(t *testing.T) {
 	t.Parallel()
 	srv := testServer(t)
@@ -146,7 +157,7 @@ func TestProjectStandupEndpoint_DaysParam_FiltersOldCompletions(t *testing.T) {
 		"title":  "Shipped a while ago",
 		"fields": `{"status":"done"}`,
 	})
-	backdateItemUpdatedAt(t, srv, old.ID, 5)
+	backdateItemCompletion(t, srv, old.ID, 5)
 
 	// Default days=1: the 5-day-old completion must be excluded.
 	rr := doRequest(srv, "GET", "/api/v1/workspaces/"+slug+"/standup", nil)

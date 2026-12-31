@@ -3,24 +3,14 @@ package main
 import (
 	"encoding/json"
 	"testing"
-	"time"
-	_ "time/tzdata"
 )
 
-// The changelog's since is the user's calendar day, not the machine's. The
-// machine runs UTC-12 and the user is in Kiritimati (UTC+14): 26 hours apart,
-// so the two days always differ.
+// The changelog's since is the day the server worked out in the user's zone.
+// The command prints it as given, whatever the machine's or the user's zone.
 func TestTZ4128_ChangelogSinceIsUserDay(t *testing.T) {
-	kiri, err := time.LoadLocation("Pacific/Kiritimati")
-	if err != nil {
-		t.Fatal(err)
-	}
 	hits := 0
 	root := tzCLI(t, tzStub(`"Pacific/Kiritimati"`, &hits))
-	sinceDay := func() string { return time.Now().AddDate(0, 0, -7).In(kiri).Format("2006-01-02") }
-	before := sinceDay()
 	out, _, err := tzRun(t, root, "project", "changelog", "--days", "7", "--format", "json")
-	after := sinceDay()
 	if err != nil {
 		t.Fatalf("changelog: %v (out=%q)", err, out)
 	}
@@ -30,8 +20,8 @@ func TestTZ4128_ChangelogSinceIsUserDay(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &resp); err != nil {
 		t.Fatalf("parse %q: %v", out, err)
 	}
-	if resp.Since != before && resp.Since != after {
-		t.Errorf("since = %q, want the Kiritimati day %q (or %q across midnight)", resp.Since, before, after)
+	if resp.Since != tzChangelogDay {
+		t.Errorf("since = %q, want the server's day %q", resp.Since, tzChangelogDay)
 	}
 }
 
