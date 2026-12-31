@@ -3978,12 +3978,9 @@ func (s *Server) handleCollectionCheckboxProgress(w http.ResponseWriter, r *http
 // visible before calling this helper — the helper does NOT write HTTP
 // responses.
 //
-// N+1 note: the restricted-visibility recompute path issues one GetChildItems
-// query per parent item. For large collections (e.g. tasks with hundreds of
-// items and a guest caller) this can be expensive. The plans endpoint shared
-// the same trade-off; it was tolerable for small plan sets. Fixing this
-// requires a single-query recompute (e.g. a bulk join limited to visible
-// child collections) — tracked as a known limitation, deferred.
+// Children are read for progressParentChunk parents per query, not one query
+// per parent (TASK-5404). A failed read fails the whole call: the totals from
+// GetAllItemProgress count children this caller may not see.
 func (s *Server) collectionChildrenProgress(
 	r *http.Request,
 	workspaceID string,
@@ -4031,33 +4028,44 @@ func (s *Server) collectionChildrenProgress(
 
 	// Recompute each parent's progress using only visible children so hidden
 	// child counts don't leak through the aggregate totals.
-	for i, p := range allProgress {
-		children, cerr := s.store.GetChildItems(p.ItemID)
-		if cerr != nil {
-			continue
+	for start := 0; start < len(allProgress); start += progressParentChunk {
+		chunk := allProgress[start:min(start+progressParentChunk, len(allProgress))]
+		parentIDs := make([]string, len(chunk))
+		for i, p := range chunk {
+			parentIDs[i] = p.ItemID
 		}
-		total, done := 0, 0
-		for _, child := range children {
-			if !isCollectionVisible(child.CollectionID, visibleIDs) {
-				continue
-			}
-			if !s.isItemVisibleToGuest(r, workspaceID, &child, fullCollIDs, grantedItemIDs) {
-				continue
-			}
-			counted, isDone := childProgressState(child.Fields, child.CollectionID, ctxMap)
-			if !counted {
-				continue
-			}
-			total++
-			if isDone {
-				done++
-			}
+		childrenByParent, err := s.store.GetChildItemsForParents(parentIDs)
+		if err != nil {
+			return nil, err
 		}
-		allProgress[i].Total = total
-		allProgress[i].Done = done
+		for i := range chunk {
+			total, done := 0, 0
+			for _, child := range childrenByParent[chunk[i].ItemID] {
+				if !isCollectionVisible(child.CollectionID, visibleIDs) {
+					continue
+				}
+				if !s.isItemVisibleToGuest(r, workspaceID, &child, fullCollIDs, grantedItemIDs) {
+					continue
+				}
+				counted, isDone := childProgressState(child.Fields, child.CollectionID, ctxMap)
+				if !counted {
+					continue
+				}
+				total++
+				if isDone {
+					done++
+				}
+			}
+			chunk[i].Total = total
+			chunk[i].Done = done
+		}
 	}
 	return allProgress, nil
 }
+
+// progressParentChunk bounds one IN (...) list, and the children held in
+// memory at once, in collectionChildrenProgress.
+const progressParentChunk = 400
 
 // handlePlansProgress returns child item completion progress for all
 // non-deleted plans. Kept as a backward-compat endpoint at /plans-progress;
