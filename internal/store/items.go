@@ -4193,6 +4193,12 @@ func (s *Store) restoreItemOnce(id string, opt mutationOptions) (*models.Item, e
 		return nil, err
 	}
 
+	// BUG-5410: another item may have taken a unique_scope value while this one
+	// was archived.
+	if err := s.checkUniqueOnRestoreTx(tx, id); err != nil {
+		return nil, err
+	}
+
 	// BUG-2629: re-assert the item's attachment references at the moment it
 	// becomes live again. While archived, the live AttachmentReferenced scan
 	// can't see this item's refs, so the orphan GC may have let their
