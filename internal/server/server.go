@@ -2828,9 +2828,8 @@ func (s *Server) setupRouter() {
 					r.Put("/me/seen", s.handleMarkCaughtUp)
 
 					// Project intelligence reads — next/standup/changelog
-					// (PLAN-1888 / TASK-1894). Mirror `pad project
-					// next|standup|changelog` (cmd/pad/main.go) — KEEP IN
-					// SYNC, see handlers_project_intel.go's doc comments.
+					// (PLAN-1888 / TASK-1894). How the CLI relates to
+					// each is in handlers_project_intel.go's doc comments.
 					// The MCP HTTP transport's dispatchProjectNext/Standup/
 					// Changelog (internal/mcp/dispatch_http_project.go)
 					// proxy directly to these three handlers (TASK-1916),

@@ -20,6 +20,9 @@ import (
 const tzNotice = "times shown in UTC; set yours with pad auth timezone <IANA>\n"
 const tzMissing = "times shown in UTC; your time zone Mars/Olympus is not available on this machine\n"
 
+// tzChangelogDay is the since day tzStub answers when the request names none.
+const tzChangelogDay = "2026-02-28"
+
 func tzCLI(t *testing.T, handler http.HandlerFunc) *cobra.Command {
 	t.Helper()
 	setTempHomeMain(t)
@@ -55,6 +58,14 @@ func tzStub(zone string, hits *int) http.HandlerFunc {
 				note = "unset"
 			}
 			fmt.Fprintf(w, `{"timezone":%s,"timezone_note":%q,"suggested_next":[]}`, z, note)
+		case strings.HasSuffix(r.URL.Path, "/standup"):
+			fmt.Fprint(w, `{"days":1,"completed":[]}`)
+		case strings.HasSuffix(r.URL.Path, "/changelog"):
+			since := r.URL.Query().Get("since")
+			if since == "" {
+				since = tzChangelogDay
+			}
+			fmt.Fprintf(w, `{"period":"p","since":%q,"total":0,"groups":[]}`, since)
 		case strings.HasSuffix(r.URL.Path, "/auth/tokens"):
 			fmt.Fprint(w, `[{"id":"a","created_at":"2026-01-15T18:30:00Z","expires_at":"2026-01-15T18:30:00Z"},{"id":"b","created_at":"2026-01-15T18:30:00Z","expires_at":"2026-01-15T18:30:00Z"}]`)
 		default:

@@ -1714,6 +1714,71 @@ func (c *Client) GetReport(wsSlug, window, collections string) (json.RawMessage,
 	return result, c.get(path, &result)
 }
 
+// StandupItem mirrors one row of the server's StandupResponse.
+type StandupItem struct {
+	Ref      string `json:"ref"`
+	Title    string `json:"title"`
+	Status   string `json:"status,omitempty"`
+	Priority string `json:"priority,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// StandupResponse holds the parts of GET /standup the CLI reads. Days is the
+// window the server used, which is its default when the caller sent 0 or less.
+type StandupResponse struct {
+	Days      int           `json:"days"`
+	Completed []StandupItem `json:"completed"`
+}
+
+// GetStandup returns the workspace standup for the last days days.
+func (c *Client) GetStandup(wsSlug string, days int) (*StandupResponse, error) {
+	var result StandupResponse
+	if err := c.get("/workspaces/"+url.PathEscape(wsSlug)+"/standup?days="+strconv.Itoa(days), &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ChangelogItem mirrors one row of a ChangelogGroup.
+type ChangelogItem struct {
+	Ref    string `json:"ref"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+}
+
+// ChangelogGroup mirrors one collection's completed items.
+type ChangelogGroup struct {
+	Collection string          `json:"collection"`
+	Icon       string          `json:"icon,omitempty"`
+	Count      int             `json:"count"`
+	Items      []ChangelogItem `json:"items"`
+}
+
+// ChangelogResponse mirrors the server's GET /changelog response.
+type ChangelogResponse struct {
+	Period string           `json:"period"`
+	Since  string           `json:"since"`
+	Total  int              `json:"total"`
+	Groups []ChangelogGroup `json:"groups"`
+}
+
+// GetChangelog returns the completed items of the window. since (YYYY-MM-DD)
+// wins over days, and parent scopes to one parent; both are optional.
+func (c *Client) GetChangelog(wsSlug string, days int, since, parent string) (*ChangelogResponse, error) {
+	q := url.Values{"days": {strconv.Itoa(days)}}
+	if since != "" {
+		q.Set("since", since)
+	}
+	if parent != "" {
+		q.Set("parent", parent)
+	}
+	var result ChangelogResponse
+	if err := c.get("/workspaces/"+url.PathEscape(wsSlug)+"/changelog?"+q.Encode(), &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 // --- Bootstrap ---
 
 // GetAgentBootstrap returns the consolidated bootstrap blob — workspace +

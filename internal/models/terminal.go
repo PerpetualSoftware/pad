@@ -143,7 +143,7 @@ func IsNegativeTerminal(value string) bool {
 // PositiveTerminalValuesForDoneField is TerminalValuesForDoneField minus the
 // values that close WITHOUT delivering — the values that count as completed
 // *work*. It is the ONE resolver for that question (BUG-2347): the changelog,
-// standup, the CLI's changelog copy and report throughput all call it.
+// standup and report throughput all call it.
 //
 // Which values are "abandoned": the done field's own `abandoned_options` when
 // it declares any; otherwise the global NegativeTerminals names. The global
