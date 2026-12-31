@@ -700,14 +700,14 @@ describe('token and danger-zone writers', () => {
 		held.resolve(EXPORT);
 		await flush();
 		expect(state.download).not.toHaveBeenCalled();
-		expect(screen.queryByText('Your data export has downloaded.')).toBeNull();
+		expect(screen.queryByText('Your data export is ready.')).toBeNull();
 		expect(button('Export my data')).toBeEnabled();
 	});
 	it('an export that lands under the same identity downloads once and shows the message', async () => {
 		state.exportData.mockResolvedValueOnce(EXPORT);
 		await ready();
 		await fireEvent.click(button('Export my data'));
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 		expect(state.download).toHaveBeenCalledTimes(1);
 		expect(state.download).toHaveBeenCalledWith('pad-account.json', '{"user":"u1"}', 'application/json');
 	});
@@ -733,7 +733,7 @@ describe('token and danger-zone writers', () => {
 		await flush();
 		expect(button('Exporting...')).toBeDisabled();
 		b.resolve(EXPORT);
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 	});
 
 	describe('BUG-4361: the export result shows where the export started', () => {
@@ -755,9 +755,9 @@ describe('token and danger-zone writers', () => {
 			state.exportData.mockResolvedValueOnce(EXPORT);
 			await ready();
 			await exportFromNudge();
-			await within(confirmBlock()).findByText('Your data export has downloaded.');
-			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
-			expect(within(dataCard()).queryByText('Your data export has downloaded.')).toBeNull();
+			await within(confirmBlock()).findByText('Your data export is ready.');
+			expect(screen.getAllByText('Your data export is ready.')).toHaveLength(1);
+			expect(within(dataCard()).queryByText('Your data export is ready.')).toBeNull();
 		});
 		it('cancelling the confirm moves a nudge export error back to the Your data card, once', async () => {
 			state.exportData.mockRejectedValueOnce(new Error('Export failed in nudge'));
@@ -774,9 +774,9 @@ describe('token and danger-zone writers', () => {
 			await ready();
 			await fireEvent.click(button('Delete my account'));
 			await fireEvent.click(within(dataCard()).getByRole('button', { name: 'Export my data' }));
-			await within(dataCard()).findByText('Your data export has downloaded.');
-			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
-			expect(within(confirmBlock()).queryByText('Your data export has downloaded.')).toBeNull();
+			await within(dataCard()).findByText('Your data export is ready.');
+			expect(screen.getAllByText('Your data export is ready.')).toHaveLength(1);
+			expect(within(confirmBlock()).queryByText('Your data export is ready.')).toBeNull();
 		});
 	});
 });
@@ -858,9 +858,9 @@ describe('per-identity form state reset', () => {
 		state.exportData.mockResolvedValueOnce(EXPORT);
 		await ready();
 		await fireEvent.click(button('Export my data'));
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 		await bump();
-		expect(screen.queryByText('Your data export has downloaded.')).toBeNull();
+		expect(screen.queryByText('Your data export is ready.')).toBeNull();
 	});
 	it('an OAuth link banner from the page load survives the first sign-in (previous user none)', async () => {
 		state.cloud = true;

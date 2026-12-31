@@ -343,29 +343,59 @@
 	let loadedEpoch = $state<number | null>(null);
 	const profileReady = $derived(loadedEpoch === authStore.identityEpoch);
 
+	// The profile and the token list load independently (BUG-5582): a failure of one says so in its own
+	// sections and leaves the other usable. `profileReady` and `tokensLoaded` mean the current identity's read succeeded.
+	let profileLoading = $state(false);
+	let profileFailed = $state(false);
+	let tokensLoading = $state(false);
+	let tokensFailed = $state(false);
+	let tokensLoaded = $state(false);
+
+	// In both reads, an answer that settles after an identity change belongs to the previous user and is
+	// dropped untouched: the identity listener has started the reads for the current one.
 	async function loadProfile() {
+		if (profileLoading) return;
 		const epoch = authStore.identityEpoch;
 		const isSameIdentity = authStore.identityFence();
+		profileLoading = true;
 		try {
-			const [me, tokenList] = await Promise.all([
-				api.auth.me(),
-				api.auth.tokens.list()
-			]);
-			// A load that settles after an identity change belongs to the previous user. Drop it untouched:
-			// the identity listener has started the load for the current one.
+			const me = await api.auth.me();
 			if (!isSameIdentity()) return;
 			profile = me;
 			profileName = me.name;
 			profileUsername = me.username;
 			timezone = me.timezone ?? '';
 			dayStart = me.day_start ?? DEFAULT_DAY_START;
-			tokens = tokenList;
 			loadedEpoch = epoch;
+			profileFailed = false;
 		} catch {
-			if (!isSameIdentity()) return;
-			profileError = 'Failed to load profile';
+			if (isSameIdentity()) profileFailed = true;
+		} finally {
+			if (isSameIdentity()) profileLoading = false;
 		}
-		loading = false;
+	}
+
+	async function loadTokens() {
+		if (tokensLoading) return;
+		const isSameIdentity = authStore.identityFence();
+		tokensLoading = true;
+		try {
+			const list = await api.auth.tokens.list();
+			if (!isSameIdentity()) return;
+			tokens = list;
+			tokensLoaded = true;
+			tokensFailed = false;
+		} catch {
+			if (isSameIdentity()) tokensFailed = true;
+		} finally {
+			if (isSameIdentity()) tokensLoading = false;
+		}
+	}
+
+	async function loadAccount() {
+		const isSameIdentity = authStore.identityFence();
+		await Promise.all([loadProfile(), loadTokens()]);
+		if (isSameIdentity()) loading = false;
 	}
 
 	// Everything the previous identity typed, was shown, or had in flight (TASK-4129). The fenced settles
@@ -445,6 +475,12 @@
 			profileUsername = '';
 			timezone = '';
 			tokens = [];
+			// Reads in flight belonged to the previous identity; their fenced finally will not clear these.
+			profileLoading = false;
+			profileFailed = false;
+			tokensLoading = false;
+			tokensFailed = false;
+			tokensLoaded = false;
 			// A zone Save in flight belonged to the previous identity; its fenced finally will not clear these.
 			timezoneSaving = false;
 			timezoneError = '';
@@ -463,9 +499,9 @@
 			historySaving = false;
 			historyError = '';
 			// Signed out: nothing to load, and its 401s would race the caller's own navigation (#2342 E2E).
-			if (authStore.userId) void loadProfile();
+			if (authStore.userId) void loadAccount();
 		});
-		void loadProfile();
+		void loadAccount();
 		return () => {
 			query.removeEventListener('change', update);
 			stopListening();
@@ -946,7 +982,7 @@
 			// The download is the identity-bound effect, so the fence sits before it.
 			if (!isSameIdentity()) return;
 			downloadTextFile(filename, text, 'application/json');
-			exportMsg = 'Your data export has downloaded.';
+			exportMsg = 'Your data export is ready.';
 		} catch (err) {
 			if (isSameIdentity()) exportError = err instanceof Error ? err.message : 'Failed to export your data. Please try again.';
 		} finally {
@@ -1079,6 +1115,21 @@
 	<title>Settings - Pad</title>
 </svelte:head>
 
+{#snippet notLoaded(message: string, failed: boolean, busy: boolean, retry: () => void, blocked = false)}
+	{#if failed}
+		<p class="error" role="alert">{message}</p>
+		<div class="btn-row">
+			<Button onclick={retry} disabled={busy || blocked}>{busy ? 'Retrying…' : 'Retry'}</Button>
+		</div>
+	{:else}
+		<p class="empty-text">Loading...</p>
+	{/if}
+{/snippet}
+
+{#snippet profileNotLoaded()}
+	{@render notLoaded('Couldn’t load your profile.', profileFailed, profileLoading, loadProfile)}
+{/snippet}
+
 <div class="account-layout">
 <div class="settings-page" use:indexCards>
 	{#if loading}
@@ -1088,55 +1139,59 @@
 		<section class="card" id="profile">
 			<h2 class="card-title">Profile</h2>
 			<div class="card-body">
-				<div class="field">
-					<label for="profile-name">Name</label>
-					<input id="profile-name" type="text" bind:value={profileName} disabled={profileSaving} />
-				</div>
-				<div class="field">
-					<label for="profile-username">Username</label>
-					<input id="profile-username" type="text" bind:value={profileUsername} disabled={profileSaving} />
-				</div>
-				<div class="field">
-					<label for="profile-email">Email</label>
-					<input id="profile-email" type="email" value={profile?.email ?? ''} disabled readonly />
-				</div>
-				<div class="field">
-					<label for="timezone">Time zone</label>
-					<div class="timezone-row">
-						<input id="timezone" list="timezones" bind:value={timezone} disabled={timezoneSaving} />
-						<Button onclick={saveTimezone} disabled={!profileReady || timezoneSaving || !timezone.trim()}>Save time zone</Button>
+				{#if !profileReady}
+					{@render profileNotLoaded()}
+				{:else}
+					<div class="field">
+						<label for="profile-name">Name</label>
+						<input id="profile-name" type="text" bind:value={profileName} disabled={profileSaving} />
 					</div>
-					<datalist id="timezones">{#each timezones as tz}<option value={tz}></option>{/each}</datalist>
-					{#if profile?.timezone === null}<p class="plan-desc">Not set, times use UTC</p>{/if}
-					{#if browserTimezone}
-						<div class="timezone-helper">
-							<Button variant="ghost" size="sm" onclick={() => timezone = browserTimezone} disabled={timezoneSaving}>Use browser zone ({browserTimezone})</Button>
+					<div class="field">
+						<label for="profile-username">Username</label>
+						<input id="profile-username" type="text" bind:value={profileUsername} disabled={profileSaving} />
+					</div>
+					<div class="field">
+						<label for="profile-email">Email</label>
+						<input id="profile-email" type="email" value={profile?.email ?? ''} disabled readonly />
+					</div>
+					<div class="field">
+						<label for="timezone">Time zone</label>
+						<div class="timezone-row">
+							<input id="timezone" list="timezones" bind:value={timezone} disabled={timezoneSaving} />
+							<Button onclick={saveTimezone} disabled={!profileReady || timezoneSaving || !timezone.trim()}>Save time zone</Button>
 						</div>
-					{/if}
-					{#if timezoneError}<p class="error" role="alert">{timezoneError}</p>{/if}
-					{#if timezoneMsg}<p class="success" role="status">{timezoneMsg}</p>{/if}
-				</div>
-				<div class="field">
-					<label for="day-start">Day starts at</label>
-					<div class="timezone-row">
-						<input id="day-start" type="time" bind:value={dayStart} disabled={dayStartSaving} />
-						<Button onclick={saveDayStart} disabled={!profileReady || dayStartSaving || !dayStart}>Save day start</Button>
+						<datalist id="timezones">{#each timezones as tz}<option value={tz}></option>{/each}</datalist>
+						{#if profile?.timezone === null}<p class="plan-desc">Not set, times use UTC</p>{/if}
+						{#if browserTimezone}
+							<div class="timezone-helper">
+								<Button variant="ghost" size="sm" onclick={() => timezone = browserTimezone} disabled={timezoneSaving}>Use browser zone ({browserTimezone})</Button>
+							</div>
+						{/if}
+						{#if timezoneError}<p class="error" role="alert">{timezoneError}</p>{/if}
+						{#if timezoneMsg}<p class="success" role="status">{timezoneMsg}</p>{/if}
 					</div>
-					{#if profile && profile.day_start == null}<p class="plan-desc">Not set, defaults to {DEFAULT_DAY_START}</p>{/if}
-					{#if dayStartError}<p class="error" role="alert">{dayStartError}</p>{/if}
-					{#if dayStartMsg}<p class="success" role="status">{dayStartMsg}</p>{/if}
-				</div>
-				{#if profileError}
-					<p class="error">{profileError}</p>
+					<div class="field">
+						<label for="day-start">Day starts at</label>
+						<div class="timezone-row">
+							<input id="day-start" type="time" bind:value={dayStart} disabled={dayStartSaving} />
+							<Button onclick={saveDayStart} disabled={!profileReady || dayStartSaving || !dayStart}>Save day start</Button>
+						</div>
+						{#if profile && profile.day_start == null}<p class="plan-desc">Not set, defaults to {DEFAULT_DAY_START}</p>{/if}
+						{#if dayStartError}<p class="error" role="alert">{dayStartError}</p>{/if}
+						{#if dayStartMsg}<p class="success" role="status">{dayStartMsg}</p>{/if}
+					</div>
+					{#if profileError}
+						<p class="error">{profileError}</p>
+					{/if}
+					{#if profileMsg}
+						<p class="success">{profileMsg}</p>
+					{/if}
+					<div class="btn-row">
+						<Button variant="primary" onclick={saveProfile} disabled={!profileReady || profileSaving}>
+							{profileSaving ? 'Saving...' : 'Save Changes'}
+						</Button>
+					</div>
 				{/if}
-				{#if profileMsg}
-					<p class="success">{profileMsg}</p>
-				{/if}
-				<div class="btn-row">
-					<Button variant="primary" onclick={saveProfile} disabled={!profileReady || profileSaving}>
-						{profileSaving ? 'Saving...' : 'Save Changes'}
-					</Button>
-				</div>
 			</div>
 		</section>
 
@@ -1328,69 +1383,73 @@
 						<Button variant="secondary" onclick={cancelSetup} disabled={totpStepUpBusy}>Cancel</Button>
 					</div>
 				{:else if totpStep === 'idle'}
-					<div class="totp-status-row">
-						<div class="totp-status-info">
-							<span class="totp-label">Status</span>
+					{#if !profileReady}
+						{@render profileNotLoaded()}
+					{:else}
+						<div class="totp-status-row">
+							<div class="totp-status-info">
+								<span class="totp-label">Status</span>
+								{#if profile?.totp_enabled}
+									<span class="totp-badge enabled">Enabled</span>
+								{:else}
+									<span class="totp-badge">Disabled</span>
+								{/if}
+							</div>
 							{#if profile?.totp_enabled}
-								<span class="totp-badge enabled">Enabled</span>
-							{:else}
-								<span class="totp-badge">Disabled</span>
-							{/if}
-						</div>
-						{#if profile?.totp_enabled}
-							{#if showDisableConfirm}
-								<div class="disable-confirm">
-									{#if hasNoPassword}
-										<p class="section-desc">This account has no password. Enter a code from your authenticator app, or one of your recovery codes, to disable 2FA.</p>
-										<div class="field">
-											<input
-												type="text"
-												placeholder="123456 or a recovery code"
-												bind:value={disablePassword}
-												disabled={totpSaving}
-												autocomplete="one-time-code"
-												aria-label="Authenticator code or recovery code"
-											/>
+								{#if showDisableConfirm}
+									<div class="disable-confirm">
+										{#if hasNoPassword}
+											<p class="section-desc">This account has no password. Enter a code from your authenticator app, or one of your recovery codes, to disable 2FA.</p>
+											<div class="field">
+												<input
+													type="text"
+													placeholder="123456 or a recovery code"
+													bind:value={disablePassword}
+													disabled={totpSaving}
+													autocomplete="one-time-code"
+													aria-label="Authenticator code or recovery code"
+												/>
+											</div>
+										{:else}
+											<p class="section-desc">Enter your password to disable 2FA.</p>
+											<div class="field">
+												<input aria-label="Current password"
+													type="password"
+													placeholder="Current password"
+													bind:value={disablePassword}
+													disabled={totpSaving}
+													autocomplete="current-password"
+												/>
+											</div>
+										{/if}
+										{#if totpError}
+											<p class="error">{totpError}</p>
+										{/if}
+										<div class="btn-row">
+											<Button variant="danger" onclick={disableTOTP} disabled={totpSaving}>
+												{totpSaving ? 'Disabling...' : 'Confirm Disable'}
+											</Button>
+											<Button variant="secondary" onclick={() => { showDisableConfirm = false; disablePassword = ''; totpError = ''; }} disabled={totpSaving}>
+												Cancel
+											</Button>
 										</div>
-									{:else}
-										<p class="section-desc">Enter your password to disable 2FA.</p>
-										<div class="field">
-											<input aria-label="Current password"
-												type="password"
-												placeholder="Current password"
-												bind:value={disablePassword}
-												disabled={totpSaving}
-												autocomplete="current-password"
-											/>
-										</div>
-									{/if}
-									{#if totpError}
-										<p class="error">{totpError}</p>
-									{/if}
+									</div>
+								{:else}
 									<div class="btn-row">
-										<Button variant="danger" onclick={disableTOTP} disabled={totpSaving}>
-											{totpSaving ? 'Disabling...' : 'Confirm Disable'}
-										</Button>
-										<Button variant="secondary" onclick={() => { showDisableConfirm = false; disablePassword = ''; totpError = ''; }} disabled={totpSaving}>
-											Cancel
+										<Button variant="danger" onclick={() => { showDisableConfirm = true; totpError = ''; totpMsg = ''; }}>
+											Disable 2FA
 										</Button>
 									</div>
-								</div>
+								{/if}
 							{:else}
 								<div class="btn-row">
-									<Button variant="danger" onclick={() => { showDisableConfirm = true; totpError = ''; totpMsg = ''; }}>
-										Disable 2FA
+									<Button variant="primary" onclick={startTOTPSetup} disabled={totpSaving}>
+										{totpSaving ? 'Setting up...' : 'Enable 2FA'}
 									</Button>
 								</div>
 							{/if}
-						{:else}
-							<div class="btn-row">
-								<Button variant="primary" onclick={startTOTPSetup} disabled={totpSaving}>
-									{totpSaving ? 'Setting up...' : 'Enable 2FA'}
-								</Button>
-							</div>
-						{/if}
-					</div>
+						</div>
+					{/if}
 					{#if totpMsg}
 						<p class="success">{totpMsg}</p>
 					{/if}
@@ -1462,31 +1521,35 @@
 				<h2 class="card-title">Linked Accounts</h2>
 				<div class="card-body">
 					<p class="section-desc">Link OAuth providers for single sign-on. You can sign in with any linked provider.</p>
-					{#each linkProviders as p (p.id)}
-						{@const linked = profile?.oauth_providers?.includes(p.id) ?? false}
-						<!-- Apple (and any non-web-linkable provider) only appears
-						     once linked — there's no web flow to link it, so an
-						     unlinked row with no action would just be noise. -->
-						{#if p.webLinkable || linked}
-							<div class="provider-row">
-								<div class="provider-info">
-									<span class="provider-name">{p.name}</span>
+					{#if !profileReady}
+						{@render profileNotLoaded()}
+					{:else}
+						{#each linkProviders as p (p.id)}
+							{@const linked = profile?.oauth_providers?.includes(p.id) ?? false}
+							<!-- Apple (and any non-web-linkable provider) only appears
+							     once linked — there's no web flow to link it, so an
+							     unlinked row with no action would just be noise. -->
+							{#if p.webLinkable || linked}
+								<div class="provider-row">
+									<div class="provider-info">
+										<span class="provider-name">{p.name}</span>
+										{#if linked}
+											<span class="provider-badge linked">Linked</span>
+										{:else}
+											<span class="provider-badge">Not linked</span>
+										{/if}
+									</div>
 									{#if linked}
-										<span class="provider-badge linked">Linked</span>
+										<Button variant="danger" size="sm" onclick={() => unlinkProvider(p.id)}>Unlink</Button>
+									{:else if p.id === 'claude'}
+										<ClaudeButton href="/auth/claude/link" label="Link your Claude account" />
 									{:else}
-										<span class="provider-badge">Not linked</span>
+										<a href="/auth/{p.id}/link" data-sveltekit-reload class="primary-btn small">Link {p.name}</a>
 									{/if}
 								</div>
-								{#if linked}
-									<Button variant="danger" size="sm" onclick={() => unlinkProvider(p.id)}>Unlink</Button>
-								{:else if p.id === 'claude'}
-									<ClaudeButton href="/auth/claude/link" label="Link your Claude account" />
-								{:else}
-									<a href="/auth/{p.id}/link" data-sveltekit-reload class="primary-btn small">Link {p.name}</a>
-								{/if}
-							</div>
-						{/if}
-					{/each}
+							{/if}
+						{/each}
+					{/if}
 					{#if providerMsg}<p class="success" role="status" aria-live="polite">{providerMsg}</p>{/if}
 					{#if providerError}<p class="error" role="alert" aria-live="assertive">{providerError}</p>{/if}
 				</div>
@@ -1566,7 +1629,7 @@
 						bind:value={newTokenName}
 						disabled={tokenCreating || tokenStepUp?.retry === 'create'}
 					/>
-					<Button variant="primary" onclick={() => createToken()} disabled={tokenCreating || !!tokenStepUp || !newTokenName.trim()}>
+					<Button variant="primary" onclick={() => createToken()} disabled={tokenCreating || tokensLoading || !!tokenStepUp || !newTokenName.trim()}>
 						{tokenCreating ? 'Creating...' : 'Create'}
 					</Button>
 				</div>
@@ -1592,7 +1655,10 @@
 					<p class="error">{tokenError}</p>
 				{/if}
 
-				{#if tokens.length > 0}
+				{#if !tokensLoaded}
+					<!-- No Retry while a key is being made: the list answer could miss the new key. -->
+					{@render notLoaded('Couldn’t load your API tokens.', tokensFailed, tokensLoading, loadTokens, tokenCreating || tokenStepUp?.retry === 'create')}
+				{:else if tokens.length > 0}
 					<div class="token-list">
 						{#each tokens as token (token.id)}
 							{@const access = describeTokenScopes(token.scopes)}
