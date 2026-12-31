@@ -27,6 +27,7 @@ var supportAccessAllowedRoutes = map[string]string{
 	"/api/v1/workspaces/{slug}/":                                         models.SupportAccessKindList, // workspace metadata; partial-import note stays hidden under support view
 	"/api/v1/workspaces/{slug}/activity":                                 models.SupportAccessKindList, // workspace activity; support_access.* rows are excluded
 	"/api/v1/workspaces/{slug}/agenda":                                   models.SupportAccessKindList,
+	"/api/v1/workspaces/{slug}/agent-activity":                           models.SupportAccessKindList,
 	"/api/v1/workspaces/{slug}/agent-roles/":                             models.SupportAccessKindList,
 	"/api/v1/workspaces/{slug}/agent-roles/{roleID}/":                    models.SupportAccessKindList,
 	"/api/v1/workspaces/{slug}/agent-roles/{roleID}/queue":               models.SupportAccessKindList,

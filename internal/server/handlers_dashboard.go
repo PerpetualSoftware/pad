@@ -418,6 +418,58 @@ func (s *Server) handleGetDashboard(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// AgentActivityResponse is the body of GET /workspaces/{ws}/agent-activity.
+type AgentActivityResponse struct {
+	HasAgentActivity bool `json:"has_agent_activity"`
+}
+
+// handleGetAgentActivity answers the dashboard's has_agent_activity alone, so
+// the connect-agent banner does not build a whole dashboard on every
+// workspace entry (TASK-5428).
+func (s *Server) handleGetAgentActivity(w http.ResponseWriter, r *http.Request) {
+	workspaceID, ok := s.getWorkspaceID(w, r)
+	if !ok {
+		return
+	}
+	collIDs, itemIDs, _, err := s.projectIntelVisibility(r, workspaceID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	hasAgent, err := s.workspaceHasAgentActivity(workspaceID, collIDs, itemIDs)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, AgentActivityResponse{HasAgentActivity: hasAgent})
+}
+
+// workspaceHasAgentActivity reports whether an agent has worked in the
+// workspace, as far as the caller can see. The EXISTS check is filtered by the
+// caller's visibility so a guest can't infer agent-sourced items in
+// collections they don't have access to; see store.WorkspaceHasAgentActivity.
+//
+// A workspace created through an agent surface (`pad init`, `pad workspace
+// init`, MCP pad_workspace.create, all of which persist source cli/mcp)
+// already has an agent wired up before that agent creates its first item, so
+// it counts too (BUG-1557). That is a workspace-level property, not
+// visibility-scoped, and is only read when the EXISTS check came up empty. A
+// failure to load it is logged and not fatal: the dashboard and bootstrap also
+// use this, and a missing source signal must not break them.
+func (s *Server) workspaceHasAgentActivity(workspaceID string, collIDs, itemIDs []string) (bool, error) {
+	hasAgent, err := s.store.WorkspaceHasAgentActivity(workspaceID, collIDs, itemIDs)
+	if err != nil || hasAgent {
+		return hasAgent, err
+	}
+	ws, err := s.store.GetWorkspaceByID(workspaceID)
+	if err != nil {
+		slog.Warn("workspace source lookup failed (agent activity fallback)",
+			"workspace_id", workspaceID, "error", err)
+		return false, nil
+	}
+	return ws != nil && (ws.Source == "cli" || ws.Source == "mcp"), nil
+}
+
 type dashboardBuildOpts struct {
 	// actionableOnly skips sections that /next and /standup never read
 	// (HasAgentActivity, NeedsOnboarding, Summary, OnboardingSeed,
@@ -537,37 +589,9 @@ func (s *Server) buildDashboard(workspaceID string, r *http.Request, opts dashbo
 	}
 
 	if !opts.actionableOnly {
-		// Cheap EXISTS query — drives the connect-agent banner's auto-hide on
-		// the web side. Filtered by the same visibility set used elsewhere in
-		// this handler (dashCollIDs / dashItemIDs) so a guest can't infer the
-		// existence of agent-sourced items in collections they don't have
-		// access to. See WorkspaceHasAgentActivity for the rationale.
-		hasAgent, err := s.store.WorkspaceHasAgentActivity(workspaceID, dashCollIDs, dashItemIDs)
+		hasAgent, err := s.workspaceHasAgentActivity(workspaceID, dashCollIDs, dashItemIDs)
 		if err != nil {
 			return nil, err
-		}
-		// A workspace created through an agent surface (`pad init`, `pad
-		// workspace init`, MCP pad_workspace.create — all persist source
-		// cli/mcp) already has an agent wired up before that agent creates its
-		// first item. Fold that in so the "connect an agent" banner and the
-		// onboarding launchpad's "Agent connected" step don't nag right after
-		// `pad init` (BUG-1557). Unlike WorkspaceHasAgentActivity this is a
-		// workspace-level property (not visibility-scoped), so it's OR'd in
-		// unconditionally — but only queried when the cheap item EXISTS check
-		// came up empty. A load failure is non-fatal: buildDashboardResponse
-		// also backs the bootstrap endpoint, and a missing source signal must
-		// not break the whole dashboard.
-		if !hasAgent {
-			if ws, wErr := s.store.GetWorkspaceByID(workspaceID); wErr == nil && ws != nil {
-				hasAgent = ws.Source == "cli" || ws.Source == "mcp"
-			} else if wErr != nil {
-				// Non-fatal: hasAgent already has a valid value from the
-				// EXISTS check above; this is only a source-signal fallback.
-				// Log it but don't degrade the response — the banner just
-				// stays visible one render longer, no section renders empty.
-				slog.Warn("dashboard: workspace source lookup failed (agent banner fallback)",
-					"workspace_id", workspaceID, "error", wErr)
-			}
 		}
 		resp.HasAgentActivity = hasAgent
 

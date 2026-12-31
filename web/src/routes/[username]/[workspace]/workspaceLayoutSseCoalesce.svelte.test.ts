@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { get: vi.fn(), me: vi.fn(), list: vi.fn() },
 	collections: { list: vi.fn() },
 	items: { starred: vi.fn(), list: vi.fn(), get: vi.fn() },
-	dashboard: { get: vi.fn() },
+	dashboard: { agentActivity: vi.fn() },
 	tags: { list: vi.fn() },
 }));
 
@@ -100,7 +100,7 @@ describe('workspace layout: an SSE callback stops when its coalesced run is canc
 		api.items.get.mockResolvedValue({ id: 'i1', slug: 'i1', title: 'x' });
 		api.workspaces.get.mockResolvedValue({ id: 'w1', slug: 'ws', name: 'WS' });
 		api.workspaces.me.mockResolvedValue({ role: 'owner' });
-		api.dashboard.get.mockResolvedValue({ has_agent_activity: true });
+		api.dashboard.agentActivity.mockResolvedValue({ has_agent_activity: true });
 		api.tags.list.mockResolvedValue([]);
 		page.params.workspace = 'ws';
 		page.params.username = 'alice';

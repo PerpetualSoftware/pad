@@ -279,7 +279,7 @@ test("Back after a reload on the item's full page restores the place, though the
 	// Whether an agent has worked here is the server's answer; this one says no, when it is let go.
 	let answer = Promise.resolve();
 	let letGo = () => {};
-	await page.route(/\/workspaces\/[^/]+\/dashboard(\?|$)/, async (route) => {
+	await page.route(/\/workspaces\/[^/]+\/agent-activity(\?|$)/, async (route) => {
 		const res = await route.fetch();
 		const json = { ...(await res.json()), has_agent_activity: false };
 		await answer;

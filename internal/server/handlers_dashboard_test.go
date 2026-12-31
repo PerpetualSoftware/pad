@@ -67,6 +67,16 @@ func TestDashboardHasAgentActivityFromWorkspaceSource(t *testing.T) {
 		}
 		var resp DashboardResponse
 		parseJSON(t, rr, &resp)
+		// The banner's own read must give the dashboard's answer (TASK-5428).
+		rr = doRequestWithCookie(srv, "GET", "/api/v1/workspaces/"+slug+"/agent-activity", nil, sessionToken)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("agent-activity: expected 200, got %d: %s", rr.Code, rr.Body.String())
+		}
+		var alone AgentActivityResponse
+		parseJSON(t, rr, &alone)
+		if alone.HasAgentActivity != resp.HasAgentActivity {
+			t.Fatalf("agent-activity = %v, dashboard = %v", alone.HasAgentActivity, resp.HasAgentActivity)
+		}
 		return resp.HasAgentActivity
 	}
 

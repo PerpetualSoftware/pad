@@ -9,7 +9,7 @@ test('desktop: Tab enters the pane after a blank click and j', async ({ page, fi
 	await seedDoc(fixture, request, 'Blank click bravo');
 	// Keep the banner's blank top margin available even if other specs have
 	// already recorded agent activity in the shared workspace.
-	await page.route(`**/workspaces/${fixture.workspaceSlug}/dashboard`, route =>
+	await page.route(`**/workspaces/${fixture.workspaceSlug}/agent-activity`, route =>
 		route.fulfill({ json: { has_agent_activity: false } }),
 	);
 	await page.goto(`/${fixture.adminUsername}/${fixture.workspaceSlug}/docs?view=list`);
