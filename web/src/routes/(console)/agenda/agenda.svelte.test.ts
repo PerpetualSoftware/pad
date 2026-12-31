@@ -174,6 +174,16 @@ describe('agenda item pane', () => {
 
 describe('agenda Day page', () => {
  beforeEach(() => localStorage.setItem('pad-agenda-mode:user-a', 'day'));
+ it('Day shows the selected date with its deadline and forecast, not the target day', async () => {
+  const target = '2026-11-03T14:00:00Z';
+  h.agenda.mockResolvedValue(response([row({ state: 'scheduled', at: target, day: '2026-11-03', wall: '2026-11-03T09:00:00', roles: { ...row().roles!, target, deadline: '2026-11-05T22:00:00Z' } })], {
+   forecasts: [{ schedule_id: 's2', item_ref: 'EX-31', item_title: 'Forecast item', collection: 'tasks', day: '2026-11-05', workspace: 'work', workspace_name: 'First workspace', owner_username: 'alice', forecast: { value: '2026-11-05T20:00:00Z', set_by: 'user-a', set_by_kind: 'user', set_by_name: 'Alice', set_at: '2026-11-01T12:00:00Z', source: 'web' } }]
+  }));
+  await mount();
+  expect([...document.querySelectorAll<HTMLElement>('[data-day-heading]')].map(heading => heading.dataset.dayHeading)).toEqual(['2026-11-05']);
+  const markers = [...daySection('2026-11-05').querySelectorAll<HTMLElement>('[data-role]')];
+  expect(markers.map(marker => [marker.dataset.role, marker.dataset.ref])).toEqual([['deadline', 'EX-30'], ['forecast', 'EX-31']]);
+ });
  it('renders two workspaces, routes, time, checkbox and one polite status', async () => {
   h.agenda.mockResolvedValue(response([row(), row({ workspace: 'other', owner_username: 'bob', workspace_name: 'Second workspace', item_ref: 'EX-31', item_title: 'Second item', schedule_id: 'schedule-2', all_day: true })]));
   await mount();
