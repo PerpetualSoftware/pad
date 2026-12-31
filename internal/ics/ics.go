@@ -19,10 +19,13 @@ type Calendar struct {
 
 type Event struct {
 	// UID is the local part; the writer adds @pad and removes unsafe characters.
-	UID      string
-	Summary  string
-	URL      string
-	Target   string
+	UID     string
+	Summary string
+	URL     string
+	Target  string
+	// End is exclusive. One that is not after Target, or that is a date where
+	// Target is an instant (or the reverse), is ignored: moving an occurrence
+	// changes its target and leaves its occupied end behind.
 	End      string
 	Deadline string
 }
@@ -93,18 +96,18 @@ func writeEvent(line func(string) error, e Event, now time.Time) error {
 		if err != nil {
 			return fmt.Errorf("ics: invalid event date")
 		}
-		lines = append(lines, "DTSTART;VALUE=DATE:"+d.Format("20060102"), "DTEND;VALUE=DATE:"+d.AddDate(0, 0, 1).Format("20060102"))
+		end := d.AddDate(0, 0, 1)
+		if occupied, err := time.Parse("2006-01-02", e.End); err == nil && occupied.After(d) {
+			end = occupied
+		}
+		lines = append(lines, "DTSTART;VALUE=DATE:"+d.Format("20060102"), "DTEND;VALUE=DATE:"+end.Format("20060102"))
 	} else {
 		d, err := time.Parse(time.RFC3339, e.Target)
 		if err != nil {
 			return fmt.Errorf("ics: invalid event instant")
 		}
 		lines = append(lines, "DTSTART:"+d.UTC().Format("20060102T150405Z"))
-		if e.End != "" {
-			end, err := time.Parse(time.RFC3339, e.End)
-			if err != nil {
-				return fmt.Errorf("ics: invalid event end")
-			}
+		if end, err := time.Parse(time.RFC3339, e.End); err == nil && end.After(d) {
 			lines = append(lines, "DTEND:"+end.UTC().Format("20060102T150405Z"))
 		}
 	}

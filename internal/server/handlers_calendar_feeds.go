@@ -270,6 +270,10 @@ func (s *Server) readCalendarFeed(r *http.Request, f *store.CalendarFeed, u *mod
 		}
 		workspaces = append(workspaces, workspaceScope{ws, scope, owner})
 	}
+	// The window's bounds are UTC midnights; floating times and dated fields
+	// inside it are read in the owner's zone, as on their agenda. Adjacent
+	// chunks can then share a local day, which the UID check below drops.
+	zone := usertz.Resolve(u.Timezone)
 	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	from, to := day.AddDate(0, 0, -90), day.AddDate(0, 0, 365)
 	complete := true
@@ -284,7 +288,7 @@ func (s *Server) readCalendarFeed(r *http.Request, f *store.CalendarFeed, u *mod
 		if end.After(to) {
 			end = to
 		}
-		run := s.newAgendaRead(start, end, usertz.Zone{Name: "UTC", Loc: time.UTC}, "")
+		run := s.newAgendaRead(start, end, zone, "")
 		run.recipient = u.ID
 		run.audience = "human"
 		// The same audiences the entry loop below keeps.

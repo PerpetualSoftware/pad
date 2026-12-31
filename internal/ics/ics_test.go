@@ -14,6 +14,8 @@ func TestICSGolden(t *testing.T) {
 		{UID: "schedule.2031-03-10T09:00", Summary: "TASK-1 Timed", URL: "https://pad.example/alice/work/tasks/task-1", Target: "2031-03-10T09:00:00+02:00", End: "2031-03-10T10:00:00+02:00", Deadline: "2031-03-11T12:00:00Z"},
 		{UID: "item.due_date.2031-03-10", Summary: "TASK-2 All-day; comma, slash\\\nline", Target: "2031-03-10", Deadline: "2031-03-12"},
 		{UID: "long", Summary: "TASK-3 " + strings.Repeat("界é", 24), Target: "2031-03-13"},
+		{UID: "trip", Summary: "TASK-4 Three days", Target: "2031-03-14", End: "2031-03-17"},
+		{UID: "moved", Summary: "TASK-5 Moved to a time", Target: "2031-03-20T09:00:00Z", End: "2031-03-17"},
 	}}
 	var b bytes.Buffer
 	if err := Write(&b, c); err != nil {
