@@ -8,9 +8,10 @@ import (
 )
 
 // Right after a large import the Postgres tables have no planner statistics.
-// The has-children lookup must stay fast there. It is best-effort, so a query
-// canceled by the statement timeout shows up as missing flags.
-func TestPopulateHasChildren_WithoutTableStatistics(t *testing.T) {
+// The batched child lookups must stay fast there. PopulateHasChildren is
+// best-effort, so a query canceled by the statement timeout shows up as
+// missing flags.
+func TestBatchedChildLookups_WithoutTableStatistics(t *testing.T) {
 	t.Parallel()
 	s := pgOnly(t)
 	// One connection, so the statement timeout below covers every query.
@@ -52,8 +53,10 @@ func TestPopulateHasChildren_WithoutTableStatistics(t *testing.T) {
 
 	exec("SET statement_timeout = '10s'")
 	children := make([]models.Item, n)
+	ids := make([]string, n)
 	for i := range children {
-		children[i].ID = fmt.Sprintf("c%d", i+1)
+		ids[i] = fmt.Sprintf("c%d", i+1)
+		children[i].ID = ids[i]
 	}
 	s.PopulateHasChildren(children)
 
@@ -68,5 +71,13 @@ func TestPopulateHasChildren_WithoutTableStatistics(t *testing.T) {
 	}
 	if children[n-1].HasChildren {
 		t.Error("the last child has no children but is flagged")
+	}
+
+	byParent, err := s.GetChildItemsForParents(ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byParent) != n-1 {
+		t.Errorf("children found for %d parents, want %d", len(byParent), n-1)
 	}
 }
