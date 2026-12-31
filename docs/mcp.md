@@ -225,7 +225,8 @@ has_cycle, truncated}`, and the same plan as readable lines in the text channel.
   in a blocking cycle, and the tasks behind them, share one last wave, and
   `has_cycle` is true.
 - `blockers` holds `{ref, title, status, terminal, in_plan}`, closed ones included.
-  A blocker outside the plan has `in_plan: false` and moves no wave.
+  A blocker outside the plan has `in_plan: false` and moves no wave. When
+  `truncated` is true, a child that was cut reads `in_plan: false` too.
 - `references` holds children of reference collections as `{id, ref, title,
   status}`. They have no wave and are in neither `counts` nor `progress`.
 
@@ -233,7 +234,7 @@ At most 300 children are returned, work and references together; `truncated` mar
 a cut. Only built-in fields leave the tool. Each `show` makes five existing reads
 (the item, its progress, the workspace graph, the children and the collections)
 through the normal authenticated request path and writes nothing. There is no
-change feed, so the view repeats `show`: every 30 seconds, only while fullscreen
+change feed, so the view repeats `show`: every 60 seconds, only while fullscreen
 and visible, backing off to 120 seconds on rate limits. Inline it has a Refresh
 button.
 

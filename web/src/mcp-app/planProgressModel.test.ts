@@ -131,13 +131,12 @@ describe('barModel', () => {
 });
 
 describe('poll pace', () => {
-	it('runs every 30 seconds and backs off to 60 and 120', () => {
-		expect(PLAN_POLL_MS).toBe(30_000);
-		expect(nextDelay(0, false, PLAN_POLL_MS)).toBe(30_000);
-		expect(nextDelay(30_000, true, PLAN_POLL_MS)).toBe(60_000);
+	it('runs every 60 seconds and backs off to 120', () => {
+		expect(PLAN_POLL_MS).toBe(60_000);
+		expect(nextDelay(0, false, PLAN_POLL_MS)).toBe(60_000);
 		expect(nextDelay(60_000, true, PLAN_POLL_MS)).toBe(120_000);
 		expect(nextDelay(120_000, true, PLAN_POLL_MS)).toBe(120_000);
-		expect(nextDelay(120_000, false, PLAN_POLL_MS)).toBe(30_000);
-		expect(nextDelay(0, true, PLAN_POLL_MS)).toBe(60_000);
+		expect(nextDelay(120_000, false, PLAN_POLL_MS)).toBe(60_000);
+		expect(nextDelay(0, true, PLAN_POLL_MS)).toBe(120_000);
 	});
 });

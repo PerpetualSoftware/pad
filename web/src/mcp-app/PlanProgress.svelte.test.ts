@@ -225,6 +225,46 @@ describe('PlanProgress', () => {
 		expect(screen.getByText(/Only the first 300/)).toBeInTheDocument();
 	});
 
+	it('names a blocker that is not listed as cut, not as outside the plan, when the list was cut', async () => {
+		const ctx = setup();
+		await show(ctx, ok(snapshot({ truncated: true })));
+		const [row] = rowsIn('Wave 3');
+		expect(row).toHaveTextContent('Blocked by TASK-3, TASK-9 (not in the 300 listed)');
+		expect(row).not.toHaveTextContent('outside this plan');
+	});
+
+	it('names every status and its count in the legend, so color is never the only signal', async () => {
+		const ctx = setup();
+		const counts = [
+			count('open', 2), count('in-progress', 3), count('waiting', 1), count('', 4),
+			count('done', 5, { terminal: true }), count('cancelled', 6, { terminal: true, abandoned: true })
+		];
+		await show(ctx, ok(snapshot({ progress: { done: 5, total: 15 }, counts })));
+		expect(legend(ctx)).toEqual(['open 2', 'in-progress 3', 'waiting 1', 'no status 4', 'done 5', 'cancelled 6 not counted']);
+	});
+
+	const pill = (row: HTMLElement) => row.querySelector<HTMLElement>('.state')!;
+
+	it("tints each row's status pill with the color its status has in the bar", async () => {
+		const ctx = setup();
+		await show(ctx, ok(snapshot({
+			children: [
+				child('1', 1), child('2', 1, { status: 'in-progress' }), child('3', 1, { status: 'active' }),
+				child('4', 1, { status: 'waiting' }), child('5', 1, { status: 'done', terminal: true }),
+				child('6', 1, { status: 'cancelled', terminal: true, abandoned: true })
+			],
+			references: [{ id: 'r', ref: 'DOC-6', title: 'Sync protocol', status: 'draft' }]
+		})));
+		const pills = rowsIn('Wave 1').map(pill);
+		expect(pills.map(el => el.style.getPropertyValue('--pill'))).toEqual([
+			'var(--status-blue)', 'var(--accent-amber)', 'var(--text-muted)', 'var(--text-muted)', 'var(--live)', ''
+		]);
+		expect(pills.map(el => el.classList.contains('tinted'))).toEqual([true, true, true, true, true, false]);
+		// The name stays on the pill, and a reference is not in the bar, so it takes no color.
+		expect(pills[0]).toHaveTextContent('open');
+		expect(pill(rowsIn('References')[0]).classList.contains('tinted')).toBe(false);
+	});
+
 	it('renders titles as text, never as markup, and survives repeated ids', async () => {
 		const ctx = setup();
 		const title = '<img src=x onerror=alert(1)>';
@@ -251,12 +291,30 @@ describe('PlanProgress', () => {
 		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Renamed');
 	});
 
+	it('never calls show for a card that stays hidden, or stays inline', async () => {
+		vi.useFakeTimers();
+		const hidden = setup();
+		setVisibility('hidden');
+		await show(hidden, ok(snapshot()), SHOW_ARGS, FULL);
+		await advance(600_000);
+		expect(hidden.call).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+		hidden.unmount();
+
+		setVisibility('visible');
+		const inline = setup();
+		await show(inline, ok(snapshot()), SHOW_ARGS, { displayMode: 'inline' });
+		await advance(600_000);
+		expect(inline.call).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
 	it('makes one call when a refresh starts while a poll is still out', async () => {
 		vi.useFakeTimers();
 		let release!: (result: ToolResultLike) => void;
 		const ctx = setup(() => new Promise<ToolResultLike>(resolve => { release = resolve; }));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		// Going inline brings the Refresh button back while the poll has no answer.
 		ctx.handlers().onHostContext?.({ displayMode: 'inline' });
@@ -270,17 +328,17 @@ describe('PlanProgress', () => {
 		expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
 	});
 
-	it('polls every 30 seconds, only while fullscreen and visible', async () => {
+	it('polls every 60 seconds, only while fullscreen and visible', async () => {
 		vi.useFakeTimers();
 		const ctx = setup();
 		await show(ctx, ok(snapshot()), SHOW_ARGS, { displayMode: 'inline' });
 		ctx.handlers().onHostContext?.(FULL);
-		await advance(29_999);
+		await advance(59_999);
 		expect(ctx.call).not.toHaveBeenCalled();
 		await advance(1);
 		expect(ctx.call.mock.calls).toEqual([['pad_plan_progress', SHOW_ARGS]]);
 		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
 
 		setVisibility('hidden');
@@ -302,15 +360,15 @@ describe('PlanProgress', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it('backs off to 60 and 120 seconds when rate limited, and returns to 30', async () => {
+	it('backs off to 120 seconds when rate limited, and returns to 60', async () => {
 		vi.useFakeTimers();
 		let limited = true;
 		const ctx = setup(() => limited ? fail('rate_limited', 'HTTP 429') : ok(snapshot()));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		expect(screen.getByRole('status')).toHaveTextContent('Live, slowed');
-		await advance(59_999);
+		await advance(119_999);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
@@ -320,7 +378,9 @@ describe('PlanProgress', () => {
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(3);
 		expect(screen.getByRole('status')).not.toHaveTextContent('slowed');
-		await advance(30_000);
+		await advance(59_999);
+		expect(ctx.call).toHaveBeenCalledTimes(3);
+		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(4);
 		expect(titlesIn('Wave 2')).toEqual(['Write queue']);
 	});
@@ -329,8 +389,8 @@ describe('PlanProgress', () => {
 		vi.useFakeTimers();
 		const ctx = setup(() => Promise.reject(new Error('Request timed out')));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-		await advance(30_000);
-		await advance(59_999);
+		await advance(60_000);
+		await advance(119_999);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
@@ -370,11 +430,11 @@ describe('PlanProgress', () => {
 		let broken = true;
 		const ctx = setup(() => broken ? fail('server_error', 'boom') : ok(snapshot()));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-		await advance(30_000);
+		await advance(60_000);
 		expect(screen.getByRole('alert')).toHaveTextContent('boom');
 		expect(titlesIn('Wave 2')).toEqual(['Write queue']);
 		broken = false;
-		await advance(30_000);
+		await advance(60_000);
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
@@ -395,7 +455,7 @@ describe('PlanProgress', () => {
 		const ctx = setup(() => ok(snapshot({ plan: { ...PLAN, archived } })));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
 		// The poll itself brings the archived answer.
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		expect(screen.getByText('Archived')).toBeInTheDocument();
 		await advance(600_000);
@@ -406,7 +466,7 @@ describe('PlanProgress', () => {
 		await clickRefresh();
 		expect(ctx.call).toHaveBeenCalledTimes(2);
 		expect(screen.queryByText('Archived')).toBeNull();
-		await advance(29_999);
+		await advance(59_999);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(3);
@@ -428,7 +488,7 @@ describe('PlanProgress', () => {
 			vi.useFakeTimers();
 			const ctx = setup(() => fail(code, `message for ${code}`));
 			await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-			await advance(30_000);
+			await advance(60_000);
 			expect(screen.getByRole('alert')).toHaveTextContent(code.endsWith('not_found') ? 'Plan not found' : `message for ${code}`);
 			expect(screen.queryByRole('heading')).toBeNull();
 			await advance(600_000);
@@ -443,13 +503,13 @@ describe('PlanProgress', () => {
 		const other = snapshot({ plan: { ...PLAN, ref: 'PLAN-2', title: 'Second plan' } });
 		const ctx = setup((_tool, args) => args.ref === 'PLAN-1' ? new Promise<ToolResultLike>(resolve => { release = resolve; }) : ok(other));
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		await show(ctx, ok(other), { ...SHOW_ARGS, ref: 'PLAN-2' }, FULL);
 		release(ok(snapshot({ plan: { ...PLAN, title: 'Stale' } })));
 		await settle();
 		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Second plan');
-		await advance(30_000);
+		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
 		expect(ctx.call.mock.calls[1][1]).toMatchObject({ ref: 'PLAN-2' });
 	});
@@ -487,6 +547,33 @@ describe('plan card status colors', () => {
 		expect(palette(card, ':global(:root) {', names)).toEqual(light);
 		expect(palette(card, ":global(:root[data-theme='dark']) {", names)).toEqual(dark);
 		expect(palette(card, ':global(:root:not([data-theme])) {', names)).toEqual(dark);
+	});
+
+	it('keeps pill text at 4.5:1 or more on the card, light and dark', () => {
+		const rule = card.match(/\.state\.tinted \{[^}]*\}/)?.[0] ?? '';
+		const tint = Number(rule.match(/background: color-mix\(in srgb, var\(--pill\) (\d+)%, transparent\);/)?.[1]) / 100;
+		const ink = Number(rule.match(/[^-]color: color-mix\(in srgb, var\(--pill\) (\d+)%, var\(--text\)\);/)?.[1]) / 100;
+		expect(tint).toBeGreaterThan(0);
+		expect(ink).toBeGreaterThan(0);
+		const rgb = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+		const mix = (a: number[], b: number[], share: number) => a.map((v, i) => share * v + (1 - share) * b[i]);
+		const luminance = (c: number[]) => c.map(v => v / 255)
+			.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+			.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+		const ratio = (a: number[], b: number[]) => {
+			const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+			return (high + 0.05) / (low + 0.05);
+		};
+		const names = ['--status-blue', '--accent-amber', '--accent-orange', '--accent-gray'];
+		for (const opener of [':global(:root) {', ":global(:root[data-theme='dark']) {"]) {
+			const own = palette(card, opener, ['--fallback-bg', '--fallback-text', '--fallback-muted', '--fallback-live', ...names]);
+			const bg = rgb(own['--fallback-bg']!);
+			for (const name of [...names, '--fallback-muted', '--fallback-live']) {
+				const color = rgb(own[name]!);
+				const found = ratio(mix(color, rgb(own['--fallback-text']!), ink), mix(color, bg, tint));
+				expect(found, `${name} in ${opener}`).toBeGreaterThanOrEqual(4.5);
+			}
+		}
 	});
 
 	it('draws segments and swatches with the status color, and done with the live color', () => {

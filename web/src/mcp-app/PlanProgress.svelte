@@ -7,7 +7,7 @@
 	import type { Bridge, HostContext, connectApp } from './bridge';
 	import { parseToolError, type ToolResultLike } from './model';
 	import { nextDelay, shouldPoll } from './boardModel';
-	import { barModel, groupWaves, parsePlanProgress, PLAN_POLL_MS, type PlanChild, type PlanProgress } from './planProgressModel';
+	import { barModel, groupWaves, openColor, parsePlanProgress, PLAN_POLL_MS, type PlanChild, type PlanProgress } from './planProgressModel';
 
 	type ToolError = { code: string; message: string };
 	/** `limited` and `unanswered` slow the poll down; `failed` has already said why. */
@@ -214,11 +214,21 @@
 	});
 	const canRetry = $derived.by(() => { void failure; return target().ref !== undefined; });
 
-	/** Finished and abandoned blockers no longer block. */
-	const blockedBy = (child: PlanChild): string => child.blockers
-		.filter(blocker => !blocker.terminal)
-		.map(blocker => blocker.in_plan ? blocker.ref : `${blocker.ref} (outside this plan)`)
-		.join(', ');
+	/** Finished and abandoned blockers no longer block. In a cut list, a blocker with
+	 *  no row may be a child that was cut, so it is not called outside the plan. */
+	const blockedBy = (child: PlanChild): string => {
+		const elsewhere = data?.truncated ? 'not in the 300 listed' : 'outside this plan';
+		return child.blockers
+			.filter(blocker => !blocker.terminal)
+			.map(blocker => blocker.in_plan ? blocker.ref : `${blocker.ref} (${elsewhere})`)
+			.join(', ');
+	};
+
+	/** The row's status color, as in the bar; an abandoned row takes none. */
+	const pillColor = (child: PlanChild): string | undefined => {
+		if (child.abandoned) return undefined;
+		return child.terminal ? 'var(--live)' : openColor(child.status);
+	};
 </script>
 
 {#if data}
@@ -298,7 +308,7 @@
 					{#each group.children as child (child.id)}
 						{@const blockers = blockedBy(child)}
 						<li class="row" class:done={child.terminal && !child.abandoned} class:abandoned={child.abandoned}>
-							<span class="state">{child.status || 'no status'}</span>
+							<span class="state" class:tinted={!child.abandoned} style:--pill={pillColor(child)}>{child.status || 'no status'}</span>
 							<span class="ref">{child.ref}</span>
 							<span class="main">
 								<span class="item-title">{child.title}</span>
@@ -517,13 +527,18 @@
 	}
 	.row:first-child { border-top: 0; }
 	.state { justify-self: start; max-width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: var(--small); }
+	/* The app's status pill (CommandPalette): a faint tint, and the color mixed into the text so it reads. */
+	.state.tinted {
+		border-color: transparent;
+		background: color-mix(in srgb, var(--pill) 15%, transparent);
+		color: color-mix(in srgb, var(--pill) 55%, var(--text));
+	}
 	.main { display: flex; flex-direction: column; min-width: 0; }
 	.sub { font-size: var(--small); color: var(--muted); }
 	.sub.blocked { color: var(--danger); }
 	.who { justify-self: end; font-size: var(--small); color: var(--muted); text-align: right; }
 
-	/* Delivered work steps back: an outlined live color and muted text. */
-	.row.done .state { border-color: var(--live); background: transparent; }
+	/* Delivered work steps back: muted text beside its live-colored pill. */
 	.row.done .item-title, .row.done .ref { color: var(--muted); }
 	/* Closed without delivering never looks delivered: dashed, unfilled and struck. */
 	.row.abandoned .state { border-style: dashed; background: transparent; color: var(--muted); }

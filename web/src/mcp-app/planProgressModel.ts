@@ -3,7 +3,7 @@
 import { statusColor } from '../lib/utils/fieldColors';
 import { uniqueBy } from '../lib/utils/unique';
 
-export const PLAN_POLL_MS = 30_000;
+export const PLAN_POLL_MS = 60_000;
 
 export interface PlanBlocker {
 	ref: string;
@@ -111,7 +111,7 @@ export interface BarEntry {
 }
 
 /** pad's color for the status name. Its green is muted here: in this bar, green means finished. */
-function openColor(status: string): string {
+export function openColor(status: string): string {
 	const color = statusColor(status);
 	return color === statusColor('done') ? 'var(--text-muted)' : color;
 }

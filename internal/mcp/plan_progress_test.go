@@ -697,6 +697,11 @@ func TestPlanProgress_CutsAt300(t *testing.T) {
 	if !strings.Contains(textOf(res), "Only the first 300 children are listed.") {
 		t.Fatalf("text does not say the list was cut: %.200s", textOf(res))
 	}
+	// The text names the cut blocker by ref alone. It must not place it outside the plan.
+	text := textOf(res)
+	if want := fmt.Sprintf("(blocked by %s)", items[300].Ref); !strings.Contains(text, want) || strings.Contains(text, "outside") {
+		t.Fatalf("cut blocker in text, want %q and no \"outside\": %.300s", want, text)
+	}
 }
 
 func TestPlanProgress_RestrictedMemberSeesNothingHidden(t *testing.T) {

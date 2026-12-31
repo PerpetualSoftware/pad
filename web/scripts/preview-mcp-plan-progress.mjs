@@ -9,7 +9,7 @@
 //   node scripts/preview-mcp-plan-progress.mjs <out-dir> --shots   # also screenshots the states
 //
 // Open plan-progress-preview.html?mode=inline&theme=dark&state=archived&vars=1 by hand to poke at it.
-// Modes: fullscreen (default), inline. States: normal, statuses, error, archived, empty, missing.
+// Modes: fullscreen (default), inline. States: normal, statuses, truncated, error, archived, empty, missing.
 import { build } from 'esbuild';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -97,6 +97,8 @@ const statuses = {
 };
 const answers = {
 	statuses,
+	// As a cut list reads: TASK-64 has no row, so the card cannot say where it is.
+	truncated: { ...statuses, truncated: true },
 	archived: { ...full, plan: { ...full.plan, archived: true } },
 	empty: { ...full, plan: { ...full.plan, title: 'Plan the next quarter', status: 'draft' }, progress: { done: 0, total: 0 }, counts: [], children: [], references: [] }
 };
@@ -197,6 +199,7 @@ if (flags.includes('--shots')) {
 		shots.push([`inline-desktop-${theme}`, 1280, 800, theme, 'inline', 'normal', '']);
 		shots.push([`statuses-desktop-${theme}`, 1280, 800, theme, 'fullscreen', 'statuses', '']);
 		shots.push([`statuses-host-${theme}`, 1280, 800, theme, 'fullscreen', 'statuses', 'vars']);
+		shots.push([`truncated-desktop-${theme}`, 1280, 800, theme, 'fullscreen', 'truncated', '']);
 		shots.push([`inline-phone-${theme}`, 390, 780, theme, 'inline', 'normal', '']);
 		shots.push([`archived-desktop-${theme}`, 1280, 800, theme, 'fullscreen', 'archived', '']);
 		shots.push([`error-desktop-${theme}`, 1280, 800, theme, 'inline', 'error', '']);
