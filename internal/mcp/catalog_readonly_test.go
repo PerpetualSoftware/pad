@@ -21,13 +21,15 @@ func TestReadOnlyCatalog_AllToolsRegistered(t *testing.T) {
 	want := map[string]bool{
 		// pad_meta is from TASK-979; the read-only tools are TASK-980;
 		// pad_item is TASK-981; pad_playbook is TASK-1381 (PLAN-1377).
-		"pad_meta":       false,
-		"pad_board":      false,
-		"pad_workspace":  false,
-		"pad_collection": false,
-		"pad_project":    false,
-		"pad_role":       false,
-		"pad_chat":       false,
+		"pad_meta":  false,
+		"pad_board": false,
+		// pad_plan_progress — PerpetualSoftware/pad#3123. AppCatalog, like the board.
+		"pad_plan_progress": false,
+		"pad_workspace":     false,
+		"pad_collection":    false,
+		"pad_project":       false,
+		"pad_role":          false,
+		"pad_chat":          false,
 		// pad_needs — TASK-4643. The caller's needs-you inbox.
 		"pad_needs":    false,
 		"pad_search":   false,
@@ -85,6 +87,7 @@ func TestReadOnlyCatalog_ActionsMatchCmdhelp(t *testing.T) {
 	expected := map[[2]string][]string{
 		{"pad_board", "show"}:          {"board", "show"},
 		{"pad_board", "changes"}:       {"board", "changes"},
+		{"pad_plan_progress", "show"}:  {"plan-progress", "show"},
 		{"pad_chat", "list"}:           {"chat", "list"},
 		{"pad_chat", "inbox"}:          {"chat", "inbox"},
 		{"pad_chat", "show"}:           {"chat", "show"},
@@ -223,7 +226,7 @@ func TestReadOnlyCatalog_ActionsMatchCmdhelp(t *testing.T) {
 
 	// Direction 1: every expected cmdPath resolves in cmdhelp.
 	for key, cmdPath := range expected {
-		if key[0] == "pad_board" {
+		if key[0] == "pad_board" || key[0] == "pad_plan_progress" {
 			if _, ok := (&HTTPHandlerDispatcher{}).specialRoutes()[strings.Join(cmdPath, " ")]; !ok {
 				t.Errorf("app route %v missing", cmdPath)
 			}
@@ -295,6 +298,7 @@ func TestReadOnlyCatalog_ActionsDispatchExpectedCmdPath(t *testing.T) {
 	expected := map[[2]string][]string{
 		{"pad_board", "show"}:          {"board", "show"},
 		{"pad_board", "changes"}:       {"board", "changes"},
+		{"pad_plan_progress", "show"}:  {"plan-progress", "show"},
 		{"pad_chat", "list"}:           {"chat", "list"},
 		{"pad_chat", "inbox"}:          {"chat", "inbox"},
 		{"pad_chat", "show"}:           {"chat", "show"},

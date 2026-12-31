@@ -2497,7 +2497,10 @@ const CmdhelpVersion = "0.1"
 // reads fields the way its description already says. A relation's third part is
 // its target collection, and a relation without one is refused. No tool name,
 // action enum, parameter, description or annotation moved.
-const ToolSurfaceVersion = "0.145"
+//
+// v0.146 — PerpetualSoftware/pad#3123: additive read-only pad_plan_progress
+// show tool, remote HTTP with Apps only. Stdio tools are unchanged.
+const ToolSurfaceVersion = "0.146"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
 // Lives outside the pad://workspace/{ws}/... namespace because it's a

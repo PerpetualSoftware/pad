@@ -3,7 +3,7 @@ package mcp
 import "context"
 
 // AppCatalog is registered only by the remote HTTP server with Apps enabled.
-var AppCatalog = []ToolDef{padBoardTool}
+var AppCatalog = []ToolDef{padBoardTool, padPlanProgressTool}
 
 var padBoardTool = ToolDef{
 	Name: "pad_board",

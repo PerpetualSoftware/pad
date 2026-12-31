@@ -990,6 +990,46 @@
       "name": "pad_needs"
     },
     {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://pad/plan-progress"
+        },
+        "ui/resourceUri": "ui://pad/plan-progress"
+      },
+      "annotations": {
+        "title": "Pad plan progress",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "description": "Read-only progress of one plan, or of any item with children: tasks in the order their blockers allow, backing the plan progress view.\n\nActions:\n  show — Progress, status counts, tasks grouped in waves, blockers and reference documents. A task's wave follows the last task in the plan that blocks it. Canceled tasks are listed but not counted in progress.\n    Required: workspace, ref.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "description": "See the tool description.",
+            "enum": [
+              "show"
+            ],
+            "type": "string"
+          },
+          "ref": {
+            "description": "Ref of the plan or other parent item, e.g. PLAN-7. Required.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Workspace slug; explicit wins. Remote: pass it on every call; local falls back to pad_set_workspace, then .pad.toml.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "pad_plan_progress"
+    },
+    {
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

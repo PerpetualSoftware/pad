@@ -488,6 +488,7 @@ func (d *HTTPHandlerDispatcher) buildSpecialRoutes() map[string]specialDispatchF
 	return map[string]specialDispatchFn{
 		"board show":          d.dispatchBoard("show"),
 		"board changes":       d.dispatchBoard("changes"),
+		"plan-progress show":  d.dispatchPlanProgress,
 		"chat show":           d.dispatchChat("show"),
 		"chat send":           d.dispatchChat("send"),
 		"chat delete":         d.dispatchChat("delete"),

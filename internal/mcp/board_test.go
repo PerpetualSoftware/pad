@@ -439,7 +439,7 @@ func TestPadBoard_ChangesExactCollection(t *testing.T) {
 	}
 }
 
-// With Apps on, the instructions count pad_board among the tools; without
+// With Apps on, the instructions count the Apps-only tools too; without
 // Apps the sentence is absent.
 func TestMCPApps_BoardInstructionsCount(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
@@ -449,10 +449,10 @@ func TestMCPApps_BoardInstructionsCount(t *testing.T) {
 			t.Fatal("base instructions missing")
 		}
 		// The apps text has its own heading, corrects the base count and says
-		// pad_board takes action like the others.
+		// the Apps-only tools take action like the others.
 		got := strings.Contains(text, "\n## MCP Apps (this connection only)\n") &&
-			strings.Contains(text, "fourteen tools total") &&
-			strings.Contains(text, "Pass `action` to `pad_board`")
+			strings.Contains(text, "fifteen tools total") &&
+			strings.Contains(text, "Pass `action` to `pad_board` and `pad_plan_progress`")
 		if got != enabled {
 			t.Fatalf("apps=%v: apps section present=%v", enabled, got)
 		}
