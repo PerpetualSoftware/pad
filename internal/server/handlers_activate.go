@@ -34,7 +34,14 @@ func (s *Server) requireActivateWebSession(next http.Handler) http.Handler {
 				}
 				probe = r.WithContext(context.WithValue(r.Context(), ctxAuthKind, authKindSessionBearer))
 			}
-			info := s.requestSessionInfo(probe)
+			info, err := s.lookupRequestSession(probe)
+			if err != nil {
+				if r.Context().Err() != nil {
+					return // client gone: quiet
+				}
+				writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Session validation failed")
+				return
+			}
 			if info == nil || info.Kind != store.SessionKindWeb || info.User.IsApp() {
 				writeActivationSessionRequired(w)
 				return

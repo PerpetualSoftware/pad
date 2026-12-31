@@ -66,11 +66,19 @@ func isCLIClient(r *http.Request) bool {
 // middleware authenticated (handlers that fall back to validateSessionCookie)
 // is read from the cookie.
 func (s *Server) requestSessionInfo(r *http.Request) *store.SessionInfo {
+	info, _ := s.lookupRequestSession(r)
+	return info
+}
+
+// lookupRequestSession is requestSessionInfo for a caller that runs before the
+// auth middleware: it reports a lookup that failed, which is not a missing
+// session.
+func (s *Server) lookupRequestSession(r *http.Request) (*store.SessionInfo, error) {
 	var token secret.Secret
 	fromCookie := false
 	switch authKind(r) {
 	case authKindAPIToken:
-		return nil
+		return nil, nil
 	case authKindSessionBearer:
 		token, _ = bearerToken(r)
 	default:
@@ -82,16 +90,19 @@ func (s *Server) requestSessionInfo(r *http.Request) *store.SessionInfo {
 		}
 	}
 	if token.IsZero() {
-		return nil
+		return nil, nil
 	}
 	info, err := s.store.ValidateSessionContext(r.Context(), token.Reveal())
-	if err != nil || info == nil || info.User == nil {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if info == nil || info.User == nil {
+		return nil, nil
 	}
 	if fromCookie && !cookieKindAccepted(info) {
-		return nil
+		return nil, nil
 	}
-	return info
+	return info, nil
 }
 
 // accountDeleteMaxAttempts bounds the deletions one request tries. A user is
