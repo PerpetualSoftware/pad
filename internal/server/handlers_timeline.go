@@ -239,7 +239,15 @@ func (s *Server) handleListItemTimeline(w http.ResponseWriter, r *http.Request) 
 		decisions = nil
 	}
 
-	entries := buildTimeline(comments, activities, versions, notes, decisions)
+	// A reply nested under a comment past `limit` would be cut with it, and
+	// the cursor is already older than the reply, so no later page could
+	// return it. Rebuild with such comments marked until none is left: a
+	// promoted reply can push another parent past the limit.
+	cutParents := map[string]bool{}
+	entries := buildTimeline(comments, activities, versions, notes, decisions, cutParents)
+	for markCutParents(entries, limit, cutParents) {
+		entries = buildTimeline(comments, activities, versions, notes, decisions, cutParents)
+	}
 
 	// Determine if there are more entries beyond this page, and where the
 	// next one starts. The cursor is the server's to compute: it over-fetched
@@ -498,8 +506,10 @@ func structuredTimelineEntries(item *models.Item, before time.Time, beforeID str
 
 // buildTimeline merges comments, activities, versions, implementation notes,
 // and decision-log entries into a single chronological stream, applying
-// deduplication and collapsing logic.
-func buildTimeline(comments []models.Comment, activities []models.Activity, versions []models.Version, notes, decisions []models.TimelineEntry) []models.TimelineEntry {
+// deduplication and collapsing logic. Replies to a comment in cutParents are
+// emitted as top-level entries. It resets comments' Replies, so it can be
+// called again on the same slices; entries from an earlier call are then stale.
+func buildTimeline(comments []models.Comment, activities []models.Activity, versions []models.Version, notes, decisions []models.TimelineEntry, cutParents map[string]bool) []models.TimelineEntry {
 	// Activities the fetched comments link to, skipped below. This is NOT the
 	// mechanism that keeps a comment-linked activity off the timeline —
 	// ListDocumentActivityBeforeTime excludes those at the query, which is
@@ -536,15 +546,16 @@ func buildTimeline(comments []models.Comment, activities []models.Activity, vers
 	// Add comment entries (only top-level; replies are nested under parents).
 	commentsByID := make(map[string]*models.Comment, len(comments))
 	for i := range comments {
+		comments[i].Replies = nil
 		commentsByID[comments[i].ID] = &comments[i]
 	}
 	for i := range comments {
 		c := comments[i]
-		// Nest replies under their parent if the parent was fetched on this page.
-		// If the parent is on a different page, treat the reply as a top-level entry
+		// Nest a reply only under a parent this page returns. If the parent was
+		// not fetched, or is cut from the page, the reply is a top-level entry
 		// so it doesn't silently vanish.
 		if c.ParentID != "" {
-			if parent, ok := commentsByID[c.ParentID]; ok {
+			if parent, ok := commentsByID[c.ParentID]; ok && !cutParents[c.ParentID] {
 				parent.Replies = append(parent.Replies, c)
 				continue
 			}
@@ -639,6 +650,19 @@ func buildTimeline(comments []models.Comment, activities []models.Activity, vers
 	})
 
 	return collapseAutosaveBursts(entries)
+}
+
+// markCutParents adds to cutParents every comment past `limit` that has nested
+// replies, and reports whether it added any.
+func markCutParents(entries []models.TimelineEntry, limit int, cutParents map[string]bool) bool {
+	marked := false
+	for i := limit; i < len(entries); i++ {
+		if c := entries[i].Comment; c != nil && len(c.Replies) > 0 {
+			cutParents[c.ID] = true
+			marked = true
+		}
+	}
+	return marked
 }
 
 // autosaveBurstWindow is how close two collab-snapshot versions must be (with no
