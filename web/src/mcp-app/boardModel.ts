@@ -83,8 +83,8 @@ export function applyChanges(board: Board, changes: BoardChanges): Board {
 	return { ...board, columns, unplaced, cursor: changes.cursor, access_epoch: changes.access_epoch };
 }
 
-export function nextDelay(prev: number, rateLimited: boolean): number {
-	return rateLimited ? Math.min(Math.max(prev, 10_000) * 2, 120_000) : 10_000;
+export function nextDelay(prev: number, rateLimited: boolean, base = 10_000): number {
+	return rateLimited ? Math.min(Math.max(prev, base) * 2, 120_000) : base;
 }
 
 export function shouldPoll({ displayMode, visible }: { displayMode?: string; visible: boolean }): boolean {

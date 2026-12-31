@@ -63,7 +63,7 @@ it('refuses all calls outside the frozen allowlist before reaching the SDK', asy
 	expect(Object.isFrozen(ALLOWED_CALLS)).toBe(true);
 });
 it('forwards every allowed pair and preserves the result', async () => {
-	expect(ALLOWED_CALLS).toEqual(['pad_item:get', 'pad_item:update', 'pad_collection:list', 'pad_board:show', 'pad_board:changes']);
+	expect(ALLOWED_CALLS).toEqual(['pad_item:get', 'pad_item:update', 'pad_collection:list', 'pad_board:show', 'pad_board:changes', 'pad_plan_progress:show']);
 	const bridge = await connectApp({ onToolInput() {}, onToolResult() {} });
 	const result = { structuredContent: { ok: true } }; sdk.callServerTool.mockResolvedValue(result);
 	for (const pair of ALLOWED_CALLS) {
@@ -71,7 +71,7 @@ it('forwards every allowed pair and preserves the result', async () => {
 		expect(await bridge.call(tool, args)).toBe(result);
 		expect(sdk.callServerTool).toHaveBeenLastCalledWith({ name: tool, arguments: args });
 	}
-	expect(sdk.callServerTool).toHaveBeenCalledTimes(5);
+	expect(sdk.callServerTool).toHaveBeenCalledTimes(6);
 });
 it('keeps the app source within its bridge and rendering boundaries', () => {
 	const root = fileURLToPath(new URL('.', import.meta.url));
