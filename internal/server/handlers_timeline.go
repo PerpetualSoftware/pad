@@ -556,6 +556,16 @@ func buildTimeline(comments []models.Comment, activities []models.Activity, vers
 		// so it doesn't silently vanish.
 		if c.ParentID != "" {
 			if parent, ok := commentsByID[c.ParentID]; ok && !cutParents[c.ParentID] {
+				// An answer to a reply goes under the same top-level entry as
+				// the reply: clients draw one level of replies. The hop bound
+				// only guards against a cycle in stored parents.
+				for hops := 0; hops < len(comments) && parent.ParentID != ""; hops++ {
+					up, ok := commentsByID[parent.ParentID]
+					if !ok || cutParents[parent.ParentID] {
+						break
+					}
+					parent = up
+				}
 				parent.Replies = append(parent.Replies, c)
 				continue
 			}
