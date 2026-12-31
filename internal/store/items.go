@@ -7223,9 +7223,24 @@ func itemVersionDiffFrom(versions []models.Version, versionID, currentContent st
 // When beforeID is empty (first page / no cursor), the secondary id tie-breaker
 // is omitted. See ListCommentsBeforeTime for the rationale (BUG-1086).
 func (s *Store) ListItemVersionsBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
+	return s.listItemVersionsBeforeTime(itemVersionCols, itemID, before, beforeID, limit)
+}
+
+// ListItemVersionSummariesBeforeTime is ListItemVersionsBeforeTime without the
+// bodies: Content is never read from the database, and Content and IsDiff come
+// back zero, as in the version list's summary mode.
+func (s *Store) ListItemVersionSummariesBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
+	versions, err := s.listItemVersionsBeforeTime(itemVersionSummaryCols, itemID, before, beforeID, limit)
+	for i := range versions {
+		// "Is a patch" means nothing without the patch.
+		versions[i].IsDiff = false
+	}
+	return versions, err
+}
+
+func (s *Store) listItemVersionsBeforeTime(selectCols, itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
 	// Stored timestamps are UTC text compared lexically, so the cursor must be UTC too.
 	ts := before.UTC().Format(time.RFC3339)
-	const selectCols = itemVersionCols
 	// Deliberately keeps `id DESC` (NOT version_seq DESC). This is a keyset-
 	// paginated query and the cursor below filters on id (`created_at = ? AND
 	// id < ?`); the ORDER-BY key MUST match the cursor key or a same-second
@@ -7264,7 +7279,13 @@ func (s *Store) ListItemVersionsBeforeTime(itemID string, before time.Time, befo
 // FROM clause: the row, plus the writer's name joined from users as activities
 // do (PLAN-2348 U2). Every column is qualified, because users also has
 // created_at and id.
-const itemVersionCols = `v.id, v.item_id, v.content, v.change_summary, v.created_by, v.source, v.is_diff, v.created_at,
+const itemVersionCols = `v.id, v.item_id, v.content, ` + itemVersionMetaCols
+
+// itemVersionSummaryCols is itemVersionCols with an empty string where the body
+// goes, so both scan the same way.
+const itemVersionSummaryCols = `v.id, v.item_id, '', ` + itemVersionMetaCols
+
+const itemVersionMetaCols = `v.change_summary, v.created_by, v.source, v.is_diff, v.created_at,
 	COALESCE(v.user_id, ''), COALESCE(u.name, ''), v.lines_added, v.lines_removed, v.is_create, v.imported,
 	COALESCE(v.body_sha256, '')`
 
