@@ -79,11 +79,12 @@
 	// while the request is out, instead of blanking it, and keeps it on a
 	// failure; only an answer changes it.
 	function refreshHasAgentActivity(slug: string, quiet = false) {
-		if (!slug) return;
+		// A dismissed banner never shows, so its answer is not worth a request.
+		if (!slug || dismissed) return;
 		const mySeq = ++fetchSeq;
 		if (!quiet) hasAgentActivity = null;
 		api.dashboard
-			.get(slug)
+			.agentActivity(slug)
 			.then((d) => {
 				if (mySeq !== fetchSeq) return; // a newer request superseded us
 				if (slug !== wsSlug) return; // workspace changed under us
@@ -104,7 +105,8 @@
 	}
 
 	// Effect B — refetch on workspace change. Per CONVE-606, kept separate
-	// from the localStorage sync above.
+	// from the localStorage sync above. It must stay BELOW Effect A, which
+	// sets `dismissed` for the new workspace first.
 	$effect(() => {
 		const slug = wsSlug;
 		untrack(() => refreshHasAgentActivity(slug));

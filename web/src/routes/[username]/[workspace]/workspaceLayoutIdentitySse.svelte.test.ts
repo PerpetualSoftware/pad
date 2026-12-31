@@ -22,7 +22,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { get: vi.fn(), me: vi.fn(), list: vi.fn() },
 	collections: { list: vi.fn() },
 	items: { starred: vi.fn(), list: vi.fn() },
-	dashboard: { get: vi.fn() },
+	dashboard: { agentActivity: vi.fn() },
 	tags: { list: vi.fn() },
 }));
 
@@ -107,7 +107,7 @@ describe('workspace layout across an identity change', () => {
 		api.items.starred.mockResolvedValue([]);
 		api.workspaces.get.mockResolvedValue({ id: 'w1', slug: 'ws', name: 'WS' });
 		api.workspaces.me.mockResolvedValue({ role: 'owner' });
-		api.dashboard.get.mockResolvedValue({ has_agent_activity: true });
+		api.dashboard.agentActivity.mockResolvedValue({ has_agent_activity: true });
 		api.tags.list.mockResolvedValue([]);
 		page.params.workspace = 'ws';
 		page.params.username = 'alice';

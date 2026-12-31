@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		dashboard: {
-			get: vi.fn(() => {
+			agentActivity: vi.fn(() => {
 				mocks.gets++;
 				return Promise.resolve(mocks.answers.shift() ?? { has_agent_activity: false });
 			}),
@@ -171,6 +171,21 @@ describe('ConnectBanner keyboard path (BUG-4336)', () => {
 		expect(localStorage.getItem('pad-connect-banner-dismissed-ws')).toBe('true');
 		expect(banner()).toBeNull();
 		expect(document.querySelector('dialog')).not.toHaveAttribute('open');
+	});
+
+	it('asks nothing for a dismissed workspace, and asks again for one that is not', async () => {
+		localStorage.setItem('pad-connect-banner-dismissed-ws', 'true');
+		const r = render(ConnectBanner, { props: { wsSlug: 'ws', serverUrl: 'http://x' } });
+		await flush();
+		expect(mocks.gets, 'a dismissed banner still asked').toBe(0);
+		await r.rerender({ wsSlug: 'other', serverUrl: 'http://x' });
+		await flush();
+		expect(mocks.gets).toBe(1);
+		expect(banner()).not.toBeNull();
+		await r.rerender({ wsSlug: 'ws', serverUrl: 'http://x' });
+		await flush();
+		expect(mocks.gets, 'switching to a dismissed workspace asked').toBe(1);
+		expect(banner()).toBeNull();
 	});
 
 	it.each(['immediate', 'delayed', 'moved focus'])('restores focus when activity hides the opener (%s)', async timing => {

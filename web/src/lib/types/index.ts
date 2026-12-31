@@ -2494,6 +2494,10 @@ export interface CatchUpResponse {
 	degraded?: string[];
 }
 
+export interface AgentActivityResponse {
+	has_agent_activity: boolean;
+}
+
 export interface DashboardResponse {
 	summary: {
 		total_items: number;

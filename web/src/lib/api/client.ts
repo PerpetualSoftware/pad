@@ -62,6 +62,7 @@ import type {
 	CommentCreate,
 	Version,
 	ItemVersionDiff,
+	AgentActivityResponse,
 	DashboardResponse,
 	DashboardSuggestion,
 	StandupResponse,
@@ -3014,7 +3015,10 @@ export const api = {
 
 	dashboard: {
 		get: (ws: string) =>
-			request<DashboardResponse>(`/workspaces/${ws}/dashboard`)
+			request<DashboardResponse>(`/workspaces/${ws}/dashboard`),
+		/** The dashboard's has_agent_activity alone, without building the rest. */
+		agentActivity: (ws: string) =>
+			request<AgentActivityResponse>(`/workspaces/${ws}/agent-activity`)
 	},
 
 	// ── Catch-up digest (TASK-3615) ──────────────────────────────────────────

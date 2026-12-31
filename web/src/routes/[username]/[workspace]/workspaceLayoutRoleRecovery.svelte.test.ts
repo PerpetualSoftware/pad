@@ -7,7 +7,7 @@ const api = vi.hoisted(() => ({
 	workspaces: { get: vi.fn(), me: vi.fn(), list: vi.fn() },
 	collections: { list: vi.fn() },
 	items: { starred: vi.fn(), list: vi.fn(), get: vi.fn() },
-	dashboard: { get: vi.fn() },
+	dashboard: { agentActivity: vi.fn() },
 	tags: { list: vi.fn() },
 }));
 
@@ -92,7 +92,7 @@ describe('workspace layout: a failed role read is repeated when the connection r
 		api.workspaces.get.mockImplementation(async (slug: string) => ({ id: `id-${slug}`, slug, name: slug }));
 		api.workspaces.me.mockReset();
 		api.workspaces.me.mockResolvedValue({ role: 'owner' });
-		api.dashboard.get.mockResolvedValue({ has_agent_activity: true });
+		api.dashboard.agentActivity.mockResolvedValue({ has_agent_activity: true });
 		api.tags.list.mockResolvedValue([]);
 		page.params.workspace = `ws-${++n}`;
 		page.params.username = 'alice';
