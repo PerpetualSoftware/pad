@@ -39,6 +39,10 @@ func TestSessionAuth_FailedLookupIsNotSignedOut(t *testing.T) {
 	t.Run("session check, cookie", func(t *testing.T) {
 		assertBusy(t, doRequestWithCookie(srv, "GET", "/api/v1/auth/session", nil, token), false)
 	})
+	t.Run("device activation, cookie", func(t *testing.T) {
+		body := map[string]any{"code": "BCDF-GHJK"}
+		assertBusy(t, doRequestWithCookie(srv, "POST", "/api/v1/activate/lookup", body, token), true)
+	})
 	t.Run("page, cookie", func(t *testing.T) {
 		// The SPA is mounted outside SessionAuth; a short link runs through it.
 		for _, path := range []string{"/login", "/-/r/some-workspace/TASK-1"} {
