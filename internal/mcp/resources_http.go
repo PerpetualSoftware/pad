@@ -196,7 +196,8 @@ func (f *HTTPResourceFetcher) fetchItemList(ctx context.Context, user *models.Us
 		// we must not surface them here (the resource always passes --all).
 		q.Set("non_terminal", "true")
 	}
-	body, err := f.getJSON(ctx, user, "/api/v1/workspaces/"+url.PathEscape(ws)+"/items?"+q.Encode())
+	body, err := f.getJSONWithHeader(ctx, user, "/api/v1/workspaces/"+url.PathEscape(ws)+"/items?"+q.Encode(),
+		models.ContentPreviewHeader, models.ContentPreviewValue)
 	if err != nil {
 		return "", err
 	}
@@ -304,9 +305,18 @@ func (f *HTTPResourceFetcher) fetchAttachmentMetadata(ctx context.Context, user 
 // any 4xx/5xx to a Go error (the resource protocol surfaces these as
 // JSON-RPC errors).
 func (f *HTTPResourceFetcher) getJSON(ctx context.Context, user *models.User, urlPath string) ([]byte, error) {
+	return f.getJSONWithHeader(ctx, user, urlPath, "", "")
+}
+
+// getJSONWithHeader is getJSON with one extra request header; an empty name
+// sends none.
+func (f *HTTPResourceFetcher) getJSONWithHeader(ctx context.Context, user *models.User, urlPath, header, value string) ([]byte, error) {
 	req, err := f.d.buildAuthedRequest(ctx, http.MethodGet, urlPath, nil, user)
 	if err != nil {
 		return nil, err
+	}
+	if header != "" {
+		req.Header.Set(header, value)
 	}
 	resp, exceeded := f.d.serveCapped(req)
 	defer resp.Body.Close()

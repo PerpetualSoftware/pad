@@ -157,6 +157,7 @@ func (s *Server) handleListItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.attachListNextSteps(w, r, workspaceID, "", "", params, result, visibleIDs, fullCollIDs, grantedItemIDs)
+	previewListContent(r, result)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -714,6 +715,7 @@ func (s *Server) handleListCollectionItems(w http.ResponseWriter, r *http.Reques
 	s.enrichItemsWithParent(r, workspaceID, result, visibleIDs)
 
 	s.attachListNextSteps(w, r, workspaceID, coll.ID, coll.Slug, params, result, visibleIDs, lcFullCollIDs, lcGrantedItemIDs)
+	previewListContent(r, result)
 	writeJSON(w, http.StatusOK, result)
 }
 
@@ -4830,6 +4832,19 @@ func (s *Server) listItemsPage(w http.ResponseWriter, workspaceID string, params
 		w.Header().Set(itemListHasMoreHeader, "false")
 	}
 	return items, nil
+}
+
+// previewListContent swaps each row's body for its preview when the request
+// asked for that (models.ContentPreviewHeader). ContentState stays: a stale
+// body makes a stale preview.
+func previewListContent(r *http.Request, items []models.Item) {
+	if !strings.EqualFold(strings.TrimSpace(r.Header.Get(models.ContentPreviewHeader)), models.ContentPreviewValue) {
+		return
+	}
+	for i := range items {
+		items[i].ContentPreview = models.BodyPreview(items[i].Content)
+		items[i].Content = ""
+	}
 }
 
 // parseListWindow reads ?limit= and ?offset= for a bounded list that is not an

@@ -17,6 +17,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -123,6 +125,36 @@ func TestHTTPItemList_DefaultIsSummaryShape(t *testing.T) {
 	}
 	if items[0].Content != "" {
 		t.Errorf("summary item carries a content field: %q", items[0].Content)
+	}
+}
+
+// TASK-5384: the tool and the resource never receive the bodies they would
+// drop.
+func TestHTTPItemList_SummaryNeverReceivesBodies(t *testing.T) {
+	d := newListSummaryFixture(t)
+	inner := d.Handler
+	var received string
+	d.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		inner.ServeHTTP(rec, r)
+		received = rec.Body.String()
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	})
+	const preview = "An unremarkable first line that the preview may keep."
+
+	tool := dispatchList(t, d, map[string]any{"workspace": "list-ws"})
+	if strings.Contains(received, listSummaryContentMarker) || !strings.Contains(tool, preview) {
+		t.Errorf("tool received %s\nand answered %s", received, tool)
+	}
+
+	resource, err := (&HTTPResourceFetcher{d: d}).Fetch(context.Background(),
+		[]string{"item", "list", "--all", "--workspace", "list-ws", "--format", "json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(received, listSummaryContentMarker) || !strings.Contains(resource, preview) {
+		t.Errorf("resource received %s\nand answered %s", received, resource)
 	}
 }
 

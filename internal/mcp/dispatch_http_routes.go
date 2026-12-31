@@ -1643,16 +1643,15 @@ func mapItemList(input map[string]any) (string, string, []byte, error) {
 // SHAPE: the exec path projects items through cli.ToItemSummaries
 // (cmd/pad/cmd_item.go — the CLI's default, lifted by --full), while a
 // routeTable entry can only build the request — RouteMapper has no
-// response-transform hook, and the server's list endpoint has no
-// projection parameter (parseItemListParams enumerates its accepted
-// set). So a bare pad_item.list over HTTP returned up to 50 FULL
+// response-transform hook. So a bare pad_item.list over HTTP returned up to 50 FULL
 // content bodies — the exact token blowup TASK-2000's limit was
 // written to prevent. Same keep-remote-identical-to-stdio rationale
 // (and the same cli.ToItemSummaries projection) as
 // HTTPResourceFetcher.fetchItemList in resources_http.go.
 //
 // mapItemList stays the single source for URL/filter construction;
-// this method only adds the response-side projection. `full: true`
+// this method adds the response-side projection, and asks the server for
+// previews so the bodies it would drop are never sent. `full: true`
 // opts back into complete bodies — the same escape the stdio path has
 // (BuildCLIArgs forwards it as the CLI's --full flag), so the two
 // transports agree in BOTH modes.
@@ -1685,6 +1684,7 @@ func (d *HTTPHandlerDispatcher) dispatchItemList(
 		// must be permission_denied here too, not server_error.
 		return buildRequestErrorResult(cmdKey, err), nil
 	}
+	req.Header.Set(models.ContentPreviewHeader, models.ContentPreviewValue)
 	resp, exceeded := d.serveCapped(req)
 	if exceeded {
 		return responseTooLargeResult(cmdKey, d.responseMaxBytes()), nil
