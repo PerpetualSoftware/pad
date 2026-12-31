@@ -982,7 +982,7 @@
 			// The download is the identity-bound effect, so the fence sits before it.
 			if (!isSameIdentity()) return;
 			downloadTextFile(filename, text, 'application/json');
-			exportMsg = 'Your data export has downloaded.';
+			exportMsg = 'Your data export is ready.';
 		} catch (err) {
 			if (isSameIdentity()) exportError = err instanceof Error ? err.message : 'Failed to export your data. Please try again.';
 		} finally {
