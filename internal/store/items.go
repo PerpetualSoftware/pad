@@ -2647,9 +2647,10 @@ func (s *Store) itemOrder(workspaceID string, params models.ItemListParams, comp
 // A date field is the first ten characters of its stored value, which is the day
 // in the value's own offset on both date shapes and both dialects. `created` is
 // the UTC day of created_at. `completed` is the UTC day of the item's latest
-// transition into a positive terminal status (terminal minus abandoned, as the
-// reports resolve it), and only while the item is still in one: an abandoned,
-// reopened or never-transitioned item has none.
+// recorded move into a finished status, and only while the item is in a
+// positive terminal status (terminal minus abandoned, as the reports resolve
+// it): an abandoned, reopened or never-transitioned item has none. See
+// completedExpr for which moves count.
 func (s *Store) fieldDayExpr(key string, completed *completedDayCache) (string, []any, bool) {
 	switch key {
 	case "created":
@@ -2664,29 +2665,45 @@ func (s *Store) fieldDayExpr(key string, completed *completedDayCache) (string, 
 }
 
 // completedExpr builds the `completed` expression over the workspace's
-// collections (just scope, when set): the day of the item's latest move into a
-// positive terminal status, or the whole instant when instant is set. It is ""
-// when no collection can complete an item. A failed collection read is an error:
-// a filter that cannot be built must not read as an empty result.
+// collections (just scope, when set): the day of the item's latest recorded
+// move into a finished status, or the whole instant when instant is set, while
+// the item is in a positive terminal status. It is "" when no collection can
+// complete an item. A failed collection read is an error: a filter that cannot
+// be built must not read as an empty result.
+//
+// Moving an item to another collection and renaming an option write no
+// transition, so a row is judged by the collection it was written under. It
+// counts when it is on the done field of the item's current collection, unless
+// its value is a current option of its own collection's done field that is not a
+// completed one. A value that is no longer an option, or a collection that no
+// longer exists, still counts.
 func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, []any, error) {
 	colls, err := s.ListCollectionsMinimal(workspaceID)
 	if err != nil {
 		return "", nil, fmt.Errorf("completed expression: %w", err)
 	}
-	var rcs []reportCollection
-	var cur []string
-	var curArgs []any
+	var cur, done, unfinished []string
+	var curArgs, doneArgs, unfinishedArgs []any
 	for _, c := range colls {
+		rc := reportCollectionFor(c)
+		// Every collection, not only scope: a row may come from any of them.
+		if open := unfinishedOptions(rc); len(open) > 0 {
+			unfinished = append(unfinished, "(st.collection_id = ? AND st.field_key = ? AND "+s.dialect.LowerText("st.to_status")+" IN ("+placeholders(len(open))+"))")
+			unfinishedArgs = append(unfinishedArgs, rc.id, rc.doneKey)
+			for _, v := range open {
+				unfinishedArgs = append(unfinishedArgs, v)
+			}
+		}
 		if scope != "" && c.ID != scope {
 			continue
 		}
-		rc := reportCollectionFor(c)
 		// The done key comes from a schema, not a request, and is still held to
 		// the key rule before it reaches the SQL text.
 		if len(rc.positiveTerminals) == 0 || !isValidFieldKey(rc.doneKey) {
 			continue
 		}
-		rcs = append(rcs, rc)
+		done = append(done, "(i.collection_id = ? AND st.field_key = ?)")
+		doneArgs = append(doneArgs, rc.id, rc.doneKey)
 		ph := make([]string, len(rc.positiveTerminals))
 		curArgs = append(curArgs, rc.id)
 		for i, v := range rc.positiveTerminals {
@@ -2695,23 +2712,44 @@ func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, 
 		}
 		cur = append(cur, "(i.collection_id = ? AND "+s.dialect.LowerText(s.dialect.JSONExtractText("i.fields", rc.doneKey))+" IN ("+strings.Join(ph, ",")+"))")
 	}
-	posExpr, posArgs := s.positiveTerminalExpr(rcs)
-	if posExpr == "" {
+	if len(cur) == 0 {
 		return "", nil, nil
+	}
+	counts := "(" + strings.Join(done, " OR ") + ") AND st.to_status <> ''"
+	if len(unfinished) > 0 {
+		counts += " AND NOT (" + strings.Join(unfinished, " OR ") + ")"
 	}
 	latest := "substr(MAX(st.created_at), 1, 10)"
 	if instant {
 		latest = "MAX(st.created_at)"
 	}
-	expr := "(CASE WHEN (" + strings.Join(cur, " OR ") + ") THEN (SELECT " + latest + " FROM status_transitions st WHERE st.item_id = i.id AND " + posExpr + ") END)"
-	return expr, append(curArgs, posArgs...), nil
+	expr := "(CASE WHEN (" + strings.Join(cur, " OR ") + ") THEN (SELECT " + latest + " FROM status_transitions st WHERE st.item_id = i.id AND " + counts + ") END)"
+	return expr, append(append(curArgs, doneArgs...), unfinishedArgs...), nil
+}
+
+// unfinishedOptions is the lowercased options of the collection's done field
+// that are not completed values: the open ones and the abandoned ones.
+func unfinishedOptions(rc reportCollection) []string {
+	completed := make(map[string]bool, len(rc.positiveTerminals))
+	for _, v := range rc.positiveTerminals {
+		completed[strings.ToLower(v)] = true
+	}
+	var out []string
+	for _, v := range rc.doneOptions {
+		if v = strings.ToLower(v); !completed[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // CompletedInstants returns, for each of itemIDs inside collectionID that is
 // currently in a positive terminal status, the instant (RFC3339 UTC) of its
-// latest move into one: the `completed` date of the calendar. An item with no
-// such move, a reopened one and an abandoned one have no entry. itemIDs must
-// already be within the caller's scope; this narrows, it never widens.
+// latest recorded move into a finished status: the `completed` date of the
+// calendar. The date survives a move to another collection and a renamed option
+// (see completedExpr). An item with no such move, a reopened one and an
+// abandoned one have no entry. itemIDs must already be within the caller's
+// scope; this narrows, it never widens.
 func (s *Store) CompletedInstants(workspaceID, collectionID string, itemIDs []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(itemIDs) == 0 {

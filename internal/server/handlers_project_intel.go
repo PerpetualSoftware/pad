@@ -122,10 +122,10 @@ func (s *Server) projectIntelVisibility(r *http.Request, workspaceID string) (co
 	return collIDs, itemIDs, visibleIDs, nil
 }
 
-// listTerminalItemsSince fetches items whose latest move into a *positive*
-// terminal is after cutoff, by status history (store.CompletedInstants) and
-// not by last edit. An item with no recorded move into its collection's
-// current values is judged by its last edit. Terminal values are resolved per
+// listTerminalItemsSince fetches items in a *positive* terminal whose completed
+// date is after cutoff, by status history (store.CompletedInstants) and not by
+// last edit. An item with no usable status change on record is judged by its
+// last edit. Terminal values are resolved per
 // collection via models.CollectionCompletedWorkValues (schema terminal_options, minus the
 // field's abandoned_options, or minus models.NegativeTerminals when it
 // declares none — BUG-2347) rather than iterating the global
@@ -259,10 +259,9 @@ func (s *Server) listTerminalItemsSince(
 				break
 			}
 			for _, item := range candidates {
-				// No entry: a move to another collection or a renamed option
-				// keeps the item done but leaves its history under the old
-				// one. Its last edit, already after the cutoff, stands in, so
-				// finished work is never lost from the report.
+				// No entry: the item is done but has no usable status change
+				// on record. Its last edit, already after the cutoff, stands
+				// in, so finished work is never lost from the report.
 				if text, ok := completedAt[item.ID]; ok {
 					at, err := time.Parse(time.RFC3339, text)
 					if err != nil || !at.After(cutoff) {
