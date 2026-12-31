@@ -66,7 +66,7 @@ type AnyHint = AccessHint | ChatNotice;
 function createAccessStream() {
 	let source: EventSource | null = null;
 	let running = false;
-	// Bumped by stop() and by every identity change; a timer or probe from an
+	// Bumped by shutDown() and by every identity change; a timer or probe from an
 	// older generation is dropped.
 	let generation = 0;
 	let attempt = 0;
@@ -177,6 +177,16 @@ function createAccessStream() {
 		const c = channel;
 		channel = null;
 		c?.close();
+	}
+
+	// End for good, until the next start(). Leaving the election matters as much
+	// as closing the source: a held lock keeps every waiting tab dark.
+	function shutDown() {
+		running = false;
+		generation++;
+		clearTimer();
+		closeSource();
+		leaveElection();
 	}
 
 	// Join the election: listen on the channel, and queue for the lock. The
@@ -316,7 +326,7 @@ function createAccessStream() {
 			}
 			// 401 / 403: a dead credential. Retrying it forever is the loop
 			// the workspace stream's `unauthorized` handling exists to stop.
-			if (gen === generation) running = false;
+			if (gen === generation) shutDown();
 		});
 	}
 
@@ -359,9 +369,7 @@ function createAccessStream() {
 		});
 		s.addEventListener('unauthorized', () => {
 			if (!current()) return;
-			running = false;
-			closeSource();
-			leaveElection();
+			shutDown();
 		});
 		s.onerror = () => {
 			if (!current()) return;
@@ -396,11 +404,7 @@ function createAccessStream() {
 			join();
 		},
 		stop() {
-			running = false;
-			generation++;
-			clearTimer();
-			closeSource();
-			leaveElection();
+			shutDown();
 		},
 		get connected() {
 			return source !== null;
