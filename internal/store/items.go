@@ -6468,6 +6468,8 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 	}
 
 	// Batch query: which of these IDs are targets of a parent link?
+	// EXISTS stays in the select list: there Postgres cannot flatten it into
+	// the outer join, whose order is poor when the tables have no statistics.
 	placeholders := make([]string, len(ids))
 	args := make([]any, len(ids))
 	for i, id := range ids {
@@ -6475,11 +6477,13 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 		args[i] = id
 	}
 	query := fmt.Sprintf(`
-		SELECT DISTINCT il.target_id FROM item_links il
-		JOIN items child ON child.id = il.source_id AND child.deleted_at IS NULL AND child.workspace_id = il.workspace_id
-		JOIN items par ON par.id = il.target_id AND par.workspace_id = il.workspace_id
-		JOIN collections cc ON cc.id = child.collection_id AND cc.deleted_at IS NULL
-		WHERE il.link_type IN (%s) AND il.target_id IN (%s)
+		SELECT par.id, EXISTS (
+			SELECT 1 FROM item_links il
+			JOIN items child ON child.id = il.source_id AND child.deleted_at IS NULL AND child.workspace_id = il.workspace_id
+			JOIN collections cc ON cc.id = child.collection_id AND cc.deleted_at IS NULL
+			WHERE il.target_id = par.id AND il.workspace_id = par.workspace_id AND il.link_type IN (%s)
+		)
+		FROM items par WHERE par.id IN (%s)
 	`, childLinkTypeSQL(), strings.Join(placeholders, ","))
 
 	rows, err := s.db.Query(s.q(query), args...)
@@ -6489,11 +6493,12 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 	defer rows.Close()
 
 	for rows.Next() {
-		var targetID string
-		if err := rows.Scan(&targetID); err != nil {
+		var id string
+		var has bool
+		if err := rows.Scan(&id, &has); err != nil {
 			continue
 		}
-		if i, ok := idx[targetID]; ok {
+		if i, ok := idx[id]; ok && has {
 			items[i].HasChildren = true
 		}
 	}
