@@ -53,6 +53,12 @@ const NO_COLLECTIONS: Collection[] = [];
 
 const onWorkspaceRoute = () => !!page.params.workspace;
 
+// The server refuses every content write, and the live editor's connection,
+// from a Pad Cloud account whose email is not verified, whatever its role
+// (EmailVerificationBlocks). Reads stay open, so an item shows read-only until
+// the session reports the address verified (BUG-5387).
+const emailBlocksEditing = () => authStore.cloudMode && !authStore.emailVerified;
+
 // The route's workspace, through the global stores, while there is one;
 // closed off workspace routes.
 const ROUTE_SCOPE: WorkspaceScope = {
@@ -69,10 +75,10 @@ const ROUTE_SCOPE: WorkspaceScope = {
 		return onWorkspaceRoute() ? workspaceStore.currentMembership : null;
 	},
 	canEditItem(item) {
-		return onWorkspaceRoute() && workspaceStore.canEditItem(item);
+		return onWorkspaceRoute() && !emailBlocksEditing() && workspaceStore.canEditItem(item);
 	},
 	canEditCollection(collectionId) {
-		return onWorkspaceRoute() && workspaceStore.canEditCollection(collectionId);
+		return onWorkspaceRoute() && !emailBlocksEditing() && workspaceStore.canEditCollection(collectionId);
 	},
 	get collections() {
 		return onWorkspaceRoute() ? collectionStore.collections : NO_COLLECTIONS;
@@ -166,10 +172,10 @@ export function createItemWorkspaceScope(
 			return membership;
 		},
 		canEditItem(item) {
-			return perms.canEditItem(membership, item);
+			return !emailBlocksEditing() && perms.canEditItem(membership, item);
 		},
 		canEditCollection(collectionId) {
-			return perms.canEditCollection(membership, collectionId);
+			return !emailBlocksEditing() && perms.canEditCollection(membership, collectionId);
 		},
 		get collections() {
 			return collections;
