@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -153,9 +154,9 @@ func UniqueFieldConflictsMessage(keys []string) string {
 	return fmt.Sprintf("fields %q must be unique in the destination collection, and other items there already have these values; set different values with field overrides", keys)
 }
 
-// UniqueFieldHeldError is a create or update refused under the store's lock
-// because a unique_scope value it writes is already held by another live item
-// of the collection (BUG-3812). Its sentence is the one the server's check
+// UniqueFieldHeldError is a create, update or restore refused under the store's
+// lock because a unique_scope value it writes is already held by another live
+// item of the collection (BUG-3812). Its sentence is the one the server's check
 // before the write answers, holder slug included, so a write that loses the
 // race reads the same as one refused up front.
 type UniqueFieldHeldError struct {
@@ -193,6 +194,42 @@ func (s *Store) checkUniqueTx(tx Queryer, collectionID, excludeItemID string, uc
 		return fmt.Errorf("unique field holder %s: %w", c.holderID, err)
 	}
 	return &UniqueFieldHeldError{Key: c.key, Value: c.value, HolderSlug: slug}
+}
+
+// checkUniqueOnRestoreTx runs checkUniqueTx for an archived item about to be
+// restored (BUG-5410), under the lock checkUniqueTx requires. The item's row and
+// its collection's schema are read here, in tx, and the collection in any state,
+// since an item can be restored into an archived one. A row that is missing or
+// already live is left to the caller's UPDATE, which answers sql.ErrNoRows.
+//
+// A fields blob or schema that will not parse yields no check rather than an
+// error, as in replaceRelationLinks, so it does not block the restore.
+func (s *Store) checkUniqueOnRestoreTx(tx *sql.Tx, itemID string) error {
+	var collectionID, fieldsJSON string
+	err := tx.QueryRow(s.q(`SELECT collection_id, fields FROM items WHERE id = ? AND deleted_at IS NOT NULL`), itemID).
+		Scan(&collectionID, &fieldsJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("unique field check on restore: read item: %w", err)
+	}
+	coll, err := s.GetCollectionAnyStateTx(tx, collectionID)
+	if err != nil {
+		return fmt.Errorf("unique field check on restore: %w", err)
+	}
+	if coll == nil {
+		return nil
+	}
+	var schema models.CollectionSchema
+	if err := models.UnmarshalItemFieldSchema([]byte(coll.Schema), &schema); err != nil {
+		return nil
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(fieldsJSON), &fields); err != nil {
+		return nil
+	}
+	return s.checkUniqueTx(tx, collectionID, itemID, &models.UniqueCheck{Schema: schema.Fields, Fields: fields})
 }
 
 // UniqueFieldConflictError is a copy refused because a destination
