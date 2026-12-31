@@ -9,13 +9,12 @@ import (
 
 // BackfillWikiLinksResult reports what the backfill did so cmd/pad/main.go
 // can log a one-line summary at startup. Repeat runs should report
-// ItemsScanned > 0 but LinksInserted near 0 (already-indexed items
-// re-parse to the same row set, and we cap the per-source work with a
-// short-circuit on "already has rows" — see below).
+// ItemsScanned near 0: the scan leaves out items that already have rows
+// and items whose body has no `[[`.
 type BackfillWikiLinksResult struct {
-	// ItemsScanned is the number of items the backfill iterated.
-	// Counts every non-soft-deleted item with non-empty content,
-	// regardless of whether the item produced any link rows.
+	// ItemsScanned is the number of candidates the backfill opened a
+	// transaction for: live items whose body contains `[[` and that had
+	// no link rows at the scan, whether or not they then produced any.
 	ItemsScanned int
 
 	// ItemsIndexed is the count of items that actually got new
@@ -43,15 +42,16 @@ var (
 	wikiBackfillAfterReadHook func(s *Store, tx *sql.Tx, workspaceID, itemID string)
 )
 
-// BackfillWikiLinks scans every item with non-empty content and
-// re-parses its body to populate `item_wiki_links`. Designed to be
+// BackfillWikiLinks finds every live item whose body may hold a wiki link
+// but has no rows, and parses it to populate `item_wiki_links`. Designed to be
 // called from server startup after migrations have run. Idempotent:
 //
 //   - On first boot after migration 061, the table is empty and
-//     every item with content produces its full link row set.
-//   - On every subsequent boot, items that already have rows in
-//     `item_wiki_links` are skipped via a cheap EXISTS check — the
-//     work-per-startup decays to "scan the items list and short-circuit".
+//     every item with links produces its full link row set.
+//   - On every subsequent boot, the candidate query leaves out items that
+//     already have rows and items with no `[[`, so neither costs a
+//     transaction or the workspace lock. What still repeats is an item
+//     whose only `[[` yields no link (inside code, or malformed).
 //   - If an item is rewritten between boots (write-time hook ran),
 //     its rows are already current and the backfill skips it.
 //
@@ -77,11 +77,16 @@ func (s *Store) BackfillWikiLinks() (*BackfillWikiLinksResult, error) {
 	result := &BackfillWikiLinksResult{}
 
 	// The predicate only narrows the candidates; the locked re-read below
-	// decides. An item emptied or deleted after the scan is skipped there.
+	// decides. An item emptied, deleted or indexed after the scan is skipped
+	// there. An item the predicate leaves out needs no work: the parser
+	// matches nothing without a literal `[[`, and a link added after the scan
+	// is indexed by the write that adds it.
 	rows, err := s.db.Query(s.q(`
-		SELECT id, workspace_id
-		FROM items
-		WHERE content != '' AND deleted_at IS NULL
+		SELECT i.id, i.workspace_id
+		FROM items i
+		WHERE i.deleted_at IS NULL
+		  AND i.content LIKE '%[[%'
+		  AND NOT EXISTS (SELECT 1 FROM item_wiki_links l WHERE l.source_item_id = i.id)
 	`))
 	if err != nil {
 		return nil, fmt.Errorf("scan items for backfill: %w", err)
@@ -169,7 +174,8 @@ func (s *Store) backfillWikiLinksItem(itemID, workspaceID string) (int, error) {
 		return 0, nil
 	}
 
-	// Short-circuit: an item that already has rows was indexed at write time.
+	// Short-circuit: an item that has rows by now was indexed by a write that
+	// landed after the scan.
 	//
 	// Scanned into a bool — not an int — because `SELECT EXISTS`
 	// returns a boolean on Postgres (`true`/`false`) and an
