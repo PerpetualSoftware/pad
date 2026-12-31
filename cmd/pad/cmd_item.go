@@ -128,6 +128,13 @@ func (l liftedColumns) apply(assignedUserID, agentRoleID **string) {
 	}
 }
 
+// hasArbitraryFields reports whether the command carries --field or
+// --fields-json input, the only field input that is read against the
+// collection schema (value types, and column names a schema declares itself).
+func hasArbitraryFields(fieldFlags []string, fieldsJSON string) bool {
+	return len(fieldFlags) > 0 || strings.TrimSpace(fieldsJSON) != ""
+}
+
 // parseFieldFlag parses a --field key=value flag value according to the
 // field's declared schema type. JSON-typed and multi_select fields receive
 // parsed JSON values, number-typed fields receive numbers, and checkbox
@@ -275,10 +282,14 @@ Run with --help-collections to see available collections and their status values
 			// authoritative about an alias — always retry (nil gate) so a typed
 			// --field parses against the aliased collection's schema. Best-effort:
 			// a miss degrades to string fields either way.
-			if coll, err := cli.WithCollectionAliasFallback(rawSlug, nil, func(slug string) (*models.Collection, error) {
-				return client.GetCollection(ws, slug)
-			}); err == nil {
-				_ = models.UnmarshalItemFieldSchema([]byte(coll.Schema), &collSchema)
+			// Only arbitrary field input reads the schema; without any, the
+			// request is skipped.
+			if hasArbitraryFields(fieldFlags, fieldsJSON) {
+				if coll, err := cli.WithCollectionAliasFallback(rawSlug, nil, func(slug string) (*models.Collection, error) {
+					return client.GetCollection(ws, slug)
+				}); err == nil {
+					_ = models.UnmarshalItemFieldSchema([]byte(coll.Schema), &collSchema)
+				}
 			}
 			for _, kv := range fieldFlags {
 				key, val, ferr := items.SplitFieldEntry(kv)
@@ -1467,10 +1478,19 @@ with the seq of the copy you actually edited to protect against that gap.`,
 			ws := getWorkspace()
 			slug := args[0]
 
-			// First get the current item to merge fields
-			item, err := client.GetItem(ws, slug)
-			if err != nil {
-				return err
+			// The current item is read only when this command uses it: a body
+			// write needs its body (the version guard and the outcome line),
+			// and arbitrary fields and --clear-parent need its collection's
+			// schema. Anything else is one PATCH, which the server resolves
+			// and authorizes itself. item is nil when it was not read.
+			needsSchema := hasArbitraryFields(fieldFlags, fieldsJSON) || clearParent
+			writesBody := useStdin || clearContent || content != ""
+			var item *models.Item
+			if needsSchema || writesBody {
+				var err error
+				if item, err = client.GetItem(ws, slug); err != nil {
+					return err
+				}
 			}
 
 			input := models.ItemUpdate{}
@@ -1570,7 +1590,7 @@ with the seq of the copy you actually edited to protect against that gap.`,
 				// to their declared types (BUG-1125). Schema-fetch failure
 				// degrades gracefully: all values stay as strings.
 				var collSchema models.CollectionSchema
-				if item.CollectionSlug != "" {
+				if needsSchema && item.CollectionSlug != "" {
 					if coll, err := client.GetCollection(ws, item.CollectionSlug); err == nil {
 						_ = models.UnmarshalItemFieldSchema([]byte(coll.Schema), &collSchema)
 					}
@@ -1631,8 +1651,8 @@ with the seq of the copy you actually edited to protect against that gap.`,
 					// server — the ambiguity is created HERE, at the surface
 					// that accepted --clear-parent, so this surface must
 					// refuse rather than push the decision server-side.
-					// collSchema is already fetched above for --field type
-					// parsing, so this check is free — no extra request.
+					// needsSchema covers --clear-parent, so collSchema is
+					// loaded here even without --field.
 					for _, f := range collSchema.Fields {
 						if f.Key == "parent" || f.Key == "plan" {
 							return fmt.Errorf("--clear-parent: this collection defines its own %q field, so the hierarchy-clear flag can't be expressed for it", f.Key)
@@ -1739,7 +1759,10 @@ with the seq of the copy you actually edited to protect against that gap.`,
 				autoSeq, readSeq, warningSuffix = bodyWriteGuard(client.WorkerID(), cfg.BaseURL(), item)
 				input.ExpectedSeq = autoSeq
 			}
-			readRef := cmp.Or(item.Ref, cli.ItemRef(*item), slug)
+			readRef := slug
+			if item != nil {
+				readRef = cmp.Or(item.Ref, cli.ItemRef(*item), slug)
+			}
 			updated, err := client.UpdateItem(ws, slug, input)
 			if err != nil {
 				// IDEA-1494: render the open-children list when the
