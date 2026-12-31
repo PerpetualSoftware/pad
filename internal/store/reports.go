@@ -450,6 +450,8 @@ func (s *Store) reportCompletedItems(workspaceID string, colls []reportCollectio
 //     status-preserving moves record no transition), so this is a deliberate
 //     limitation — the same current-collection attribution the backfill and
 //     completed-by-collection use. Items rarely change collection.
+//   - an option renamed since t appears under its new name, unless the rename
+//     changed its meaning (historyRenames).
 //
 // Same-second multi-hops (an item changing status 2+ times within one second)
 // are resolved deterministically via the monotonic `seq` tiebreak (TASK-1643):
