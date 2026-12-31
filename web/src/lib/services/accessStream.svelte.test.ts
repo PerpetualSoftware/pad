@@ -568,6 +568,26 @@ describe('accessStream election (BUG-3318)', () => {
 		expect(h.load).toHaveBeenCalledTimes(4);
 	});
 
+	it('a leader whose reconnect probe is refused hands the stream to a waiting tab', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
+		const a = await freshStream();
+		const b = await freshStream();
+		a.start();
+		await flush();
+		b.start();
+		await flush();
+		expect(sources).toHaveLength(1);
+
+		sources[0].readyState = FakeEventSource.CLOSED;
+		sources[0].onerror?.();
+		// The probe settles first, then the lock passes on.
+		await flush();
+		await flush();
+		expect(sources).toHaveLength(2);
+		expect(sources.filter((s) => !s.closed)).toHaveLength(1);
+		expect(a.connected).toBe(false);
+	});
+
 	it('relays a chat notice to a follower, which hands it to its own chat store', async () => {
 		const a = await freshStream();
 		const b = await freshStream();
