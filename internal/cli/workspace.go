@@ -50,49 +50,44 @@ func (p *PadToml) PadTomlAutoArm() bool {
 	return p != nil && p.Push != nil && p.Push.AutoArm
 }
 
-// DetectWorkspace walks up the directory tree from cwd looking for .pad.toml.
+// DetectWorkspace returns flagOverride when set, otherwise the workspace of
+// the directory's link file (see FindWorkspaceLink).
 func DetectWorkspace(flagOverride string) (string, error) {
 	if flagOverride != "" {
 		return flagOverride, nil
 	}
-
-	cwd, err := os.Getwd()
+	link, err := FindWorkspaceLink()
 	if err != nil {
 		return "", err
 	}
-
-	dir := cwd
-	for {
-		configPath := filepath.Join(dir, ".pad.toml")
-		if _, err := os.Stat(configPath); err == nil {
-			var cfg PadToml
-			if _, err := toml.DecodeFile(configPath, &cfg); err != nil {
-				return "", fmt.Errorf("parse %s: %w", configPath, err)
-			}
-			if cfg.Workspace != "" {
-				return cfg.Workspace, nil
-			}
-		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
+	if link == nil {
+		return "", fmt.Errorf("no workspace linked. Run 'pad workspace init' to create one")
 	}
+	return link.Workspace, nil
+}
 
-	return "", fmt.Errorf("no workspace linked. Run 'pad workspace init' to create one")
+// FindWorkspaceLink walks up from cwd to the nearest .pad.toml that names a
+// workspace and returns that whole file, so the workspace and the url always
+// come from the same place (BUG-5584). Files without a workspace are skipped.
+// Returns nil if no file names one, and an error if a file on the way cannot
+// be parsed.
+func FindWorkspaceLink() (*PadToml, error) {
+	return nearestPadToml(func(p *PadToml) bool { return p.Workspace != "" })
 }
 
 // LoadPadToml finds and reads the nearest .pad.toml by walking up from cwd.
-// Returns nil if no .pad.toml is found (not an error).
+// Returns nil if no .pad.toml is found (not an error). Use it for settings
+// such as agent_name and [push]; use FindWorkspaceLink for workspace and url.
 func LoadPadToml() (*PadToml, error) {
-	cwd, err := os.Getwd()
+	return nearestPadToml(func(*PadToml) bool { return true })
+}
+
+// nearestPadToml returns the first .pad.toml, from cwd up, that accept takes.
+func nearestPadToml(accept func(*PadToml) bool) (*PadToml, error) {
+	dir, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-
-	dir := cwd
 	for {
 		configPath := filepath.Join(dir, ".pad.toml")
 		if _, err := os.Stat(configPath); err == nil {
@@ -100,17 +95,17 @@ func LoadPadToml() (*PadToml, error) {
 			if _, err := toml.DecodeFile(configPath, &cfg); err != nil {
 				return nil, fmt.Errorf("parse %s: %w", configPath, err)
 			}
-			return &cfg, nil
+			if accept(&cfg) {
+				return &cfg, nil
+			}
 		}
 
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			break
+			return nil, nil
 		}
 		dir = parent
 	}
-
-	return nil, nil
 }
 
 // WriteWorkspaceLink writes a .pad.toml in the given directory.

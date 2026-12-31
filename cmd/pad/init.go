@@ -411,7 +411,26 @@ func ensureWorkspace(out io.Writer, client *cli.Client, cfg *config.Config, cwd,
 	dim := color.New(color.Faint)
 
 	// Always check for an existing CWD link first — never blindly clobber.
-	existingSlug, _ := cli.DetectWorkspace("")
+	// An unreadable .pad.toml may hold that link, so stop before creating
+	// anything.
+	existingSlug := ""
+	link, err := cli.FindWorkspaceLink()
+	if err != nil {
+		return nil, false, "", err
+	}
+	if link != nil {
+		existingSlug = link.Workspace
+
+		// The link's slug means something only on the link's own server, so
+		// never look it up, or write a link, on another one (BUG-5584). A
+		// link with no url does not name a server and is accepted.
+		if target := padTomlURLFor(cfg); link.URL != "" && !sameServerURL(link.URL, target) {
+			return nil, false, "", fmt.Errorf(
+				"this directory is linked to workspace %q on %s, but %s was asked for; .pad.toml is unchanged.\n"+
+					"To move the directory to a workspace that is already there, run 'pad workspace link <slug> --url %s'",
+				link.Workspace, link.URL, displayServerURL(target), cfg.BaseURL())
+		}
+	}
 
 	// ── Slug-driven path ──────────────────────────────────────
 	// Caller said "use this exact workspace by slug." Look it up; never
@@ -456,21 +475,30 @@ func ensureWorkspace(out io.Writer, client *cli.Client, cfg *config.Config, cwd,
 	// ── Name-driven path (legacy interactive behavior) ────────
 	if existingSlug != "" {
 		ws, err := client.GetWorkspace(existingSlug)
-		if err == nil && ws != nil {
+		if err == nil {
 			return ws, false, "", nil
 		}
-		// Linked but workspace doesn't exist on server — fall through to create/link.
+		// Only a definite not_found makes the link stale and falls through to
+		// create/link. Any other failure says nothing about the workspace, so
+		// the link must stay (BUG-5584).
+		var apiErr *cli.APIError
+		if !errors.As(err, &apiErr) || apiErr.Code != "not_found" {
+			return nil, false, "", fmt.Errorf(
+				"look up linked workspace %q on %s: %w", existingSlug, cfg.BaseURL(), err)
+		}
 	}
 
 	// Check if a workspace with this name already exists
 	var ws *models.Workspace
 	workspaces, err := client.ListWorkspaces()
-	if err == nil {
-		for i := range workspaces {
-			if strings.EqualFold(workspaces[i].Name, name) {
-				ws = &workspaces[i]
-				break
-			}
+	if err != nil {
+		// Without the list, creating could duplicate an existing workspace.
+		return nil, false, "", fmt.Errorf("list workspaces: %w", err)
+	}
+	for i := range workspaces {
+		if strings.EqualFold(workspaces[i].Name, name) {
+			ws = &workspaces[i]
+			break
 		}
 	}
 

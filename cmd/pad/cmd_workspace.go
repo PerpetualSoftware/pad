@@ -859,16 +859,18 @@ Use 'pad workspace list' to see available workspaces.`,
 			// --format json never prompts: a JSON caller is a script.
 			jsonOut := formatFlag == "json"
 
-			// Already linked only when the existing link names a workspace
-			// this server has AND already points at this server. A link
+			// Already linked only when the existing link names the requested
+			// workspace, this server has it, AND the link already points at
+			// this server. A link to another workspace is changed to the
+			// requested one by the lookup below (BUG-5584). A link
 			// whose url pins another server is re-pointed (TASK-3612): after
 			// `pad workspace link <slug> --url https://app.getpad.dev` a
 			// directory moved to Cloud must stop talking to the old server,
 			// even when Cloud's slug is the same as the old one.
-			existing, _ := cli.LoadPadToml()
-			if existing != nil && existing.Workspace != "" && sameServerURL(existing.URL, targetURL) {
+			existing, _ := cli.FindWorkspaceLink()
+			if existing != nil && sameServerURL(existing.URL, targetURL) {
 				ws, err := client.GetWorkspace(existing.Workspace)
-				if err == nil && ws != nil {
+				if err == nil && (ws.Slug == nameOrSlug || strings.EqualFold(ws.Name, nameOrSlug)) {
 					if jsonOut {
 						return cli.PrintJSON(map[string]any{
 							"slug": ws.Slug, "name": ws.Name, "already_linked": true, "server": targetURL,

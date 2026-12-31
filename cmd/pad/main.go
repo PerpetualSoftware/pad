@@ -405,7 +405,13 @@ func applyPadTomlOverride(cfg *config.Config) {
 	if cfg.LoadedFromFlags {
 		return
 	}
-	pt, _ := cli.LoadPadToml()
+	// The url comes from the file that names the workspace, so the two never
+	// disagree (BUG-5584). With no workspace linked, the nearest file's url
+	// applies.
+	pt, _ := cli.FindWorkspaceLink()
+	if pt == nil {
+		pt, _ = cli.LoadPadToml()
+	}
 	if pt == nil || pt.URL == "" {
 		return
 	}
