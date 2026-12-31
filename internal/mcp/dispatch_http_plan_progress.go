@@ -393,11 +393,23 @@ func planProgressText(r planProgressResult) string {
 		if c.Assignee != "" {
 			b.WriteString(", " + planLine(c.Assignee))
 		}
+		// A blocker with a row of its own is named by ref. One without has
+		// no other line in this text, so its state and title go here. In a
+		// cut list it may be a cut child, so the text cannot call it outside.
+		where := "outside this plan"
+		if r.Truncated {
+			where = fmt.Sprintf("not in the %d listed", planChildLimit)
+		}
 		var open []string
 		for _, blocker := range c.Blockers {
-			if !blocker.Terminal {
-				open = append(open, blocker.Ref)
+			if blocker.Terminal {
+				continue
 			}
+			label := blocker.Ref
+			if !blocker.InPlan {
+				label += fmt.Sprintf(" (%s: %s, %s)", where, planStatusText(blocker.Status), planLine(blocker.Title))
+			}
+			open = append(open, label)
 		}
 		if len(open) > 0 {
 			fmt.Fprintf(&b, " (blocked by %s)", strings.Join(open, ", "))

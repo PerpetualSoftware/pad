@@ -226,7 +226,9 @@ has_cycle, truncated}`, and the same plan as readable lines in the text channel.
   `has_cycle` is true.
 - `blockers` holds `{ref, title, status, terminal, in_plan}`, closed ones included.
   A blocker outside the plan has `in_plan: false` and moves no wave. When
-  `truncated` is true, a child that was cut reads `in_plan: false` too.
+  `truncated` is true, a child that was cut reads `in_plan: false` too. The text
+  answer names a blocker by ref, and adds the state and title of one that is
+  not `in_plan`, since it has no line of its own.
 - `references` holds children of reference collections as `{id, ref, title,
   status}`. They have no wave and are in neither `counts` nor `progress`.
 

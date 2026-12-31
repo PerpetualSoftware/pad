@@ -435,6 +435,11 @@ func TestPlanProgress_BlockerOutsidePlan(t *testing.T) {
 	if n := len(planRows(out["children"])); n != 1 {
 		t.Fatalf("children: %d, want 1", n)
 	}
+	// The outside blocker has no row of its own, so the text says what it is.
+	text := textOf(f.show(t, context.Background(), nil))
+	if want := fmt.Sprintf("(blocked by %s (outside this plan: open, Outside))", outside.Ref); !strings.Contains(text, want) {
+		t.Fatalf("text:\n%s\nwant %q", text, want)
+	}
 }
 
 func TestPlanProgress_CycleEnds(t *testing.T) {
@@ -697,9 +702,9 @@ func TestPlanProgress_CutsAt300(t *testing.T) {
 	if !strings.Contains(textOf(res), "Only the first 300 children are listed.") {
 		t.Fatalf("text does not say the list was cut: %.200s", textOf(res))
 	}
-	// The text names the cut blocker by ref alone. It must not place it outside the plan.
+	// The cut blocker has no row either. The text must not place it outside the plan.
 	text := textOf(res)
-	if want := fmt.Sprintf("(blocked by %s)", items[300].Ref); !strings.Contains(text, want) || strings.Contains(text, "outside") {
+	if want := fmt.Sprintf("(blocked by %s (not in the 300 listed: open, Task 300))", items[300].Ref); !strings.Contains(text, want) || strings.Contains(text, "outside") {
 		t.Fatalf("cut blocker in text, want %q and no \"outside\": %.300s", want, text)
 	}
 }
@@ -1011,7 +1016,7 @@ func TestPlanProgress_TextOpenBlockersOnly(t *testing.T) {
 	f.blocks(t, cancelled, held)
 	f.blocks(t, outside, held)
 	got := f.text(t)
-	for _, want := range []string{"  " + free.Ref + " [open] Free\n", "  " + held.Ref + " [open] Held (blocked by " + outside.Ref + ")"} {
+	for _, want := range []string{"  " + free.Ref + " [open] Free\n", "  " + held.Ref + " [open] Held (blocked by " + outside.Ref + " (outside this plan: open, Outside))"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("text:\n%s\nwant a line %q", got, want)
 		}
