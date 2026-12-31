@@ -17,6 +17,7 @@ func TestSessionAuth_FailedLookupIsNotSignedOut(t *testing.T) {
 	st := storetest.NewPostgresBounded(t, store.RuntimeLimits{Lock: 400 * time.Millisecond})
 	srv := New(st)
 	t.Cleanup(srv.Stop)
+	srv.SetWebUI(webFS(map[string]string{"index.html": "<!doctype html><html><head></head></html>"}))
 	token := bootstrapFirstUser(t, srv, "owner-5409@example.com", "Owner")
 	const protected = "/api/v1/workspaces"
 
@@ -39,8 +40,11 @@ func TestSessionAuth_FailedLookupIsNotSignedOut(t *testing.T) {
 		assertBusy(t, doRequestWithCookie(srv, "GET", "/api/v1/auth/session", nil, token), false)
 	})
 	t.Run("page, cookie", func(t *testing.T) {
-		if rr := doRequestWithCookie(srv, "GET", "/login", nil, token); rr.Code >= 500 {
-			t.Fatalf("status = %d, want no server error; body %s", rr.Code, rr.Body.String())
+		// The SPA is mounted outside SessionAuth; a short link runs through it.
+		for _, path := range []string{"/login", "/-/r/some-workspace/TASK-1"} {
+			if rr := doRequestWithCookie(srv, "GET", path, nil, token); rr.Code >= 500 {
+				t.Errorf("GET %s: status = %d, want no server error; body %s", path, rr.Code, rr.Body.String())
+			}
 		}
 	})
 
