@@ -21,7 +21,9 @@ vi.mock('#lib/stores/ui.svelte.ts', () => ({
 	}
 }));
 
+import { goto, type AfterNavigate } from '$app/navigation';
 import MobileContextBar from './MobileContextBar.svelte';
+import { recordNavigation, __resetInAppHistoryForTests } from '#lib/nav/inAppHistory.ts';
 import { coveredPage, __resetCoveredPageForTests } from '#lib/stores/coveredPage.svelte.ts';
 
 type Geometry = { height: number; offsetTop: number; pageTop: number; scale?: number };
@@ -169,5 +171,31 @@ describe('MobileContextBar with the on-screen keyboard up', () => {
 		expect(remove.mock.calls.map(([type, fn]) => [type, fn])).toEqual(added);
 		expect(removeWindow.mock.calls.some(([type, fn]) => type === 'scroll' && fn === added[0][1])).toBe(true);
 		expect(rafQueue).toHaveLength(0);
+	});
+});
+
+describe('MobileContextBar Back', () => {
+	const savedState: unknown = history.state;
+	afterEach(() => {
+		history.replaceState(savedState, '');
+		__resetInAppHistoryForTests();
+	});
+
+	it('Back goes to the parent page after returning to the page Pad was entered on', () => {
+		const visit = (type: AfterNavigate['type'], pathname: string, historyIndex: number) => {
+			history.replaceState({ 'sveltekit:metadata': { historyIndex } }, '');
+			const to = { url: new URL(pathname, 'http://localhost') };
+			recordNavigation({ type, to } as AfterNavigate);
+		};
+		visit('enter', '/u/ws/tasks', 100);
+		visit('link', '/u/ws/docs', 101);
+		visit('popstate', '/u/ws/tasks', 100);
+		const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+
+		render(MobileContextBar);
+		document.querySelector<HTMLButtonElement>('.cb-back')!.click();
+
+		expect(back).not.toHaveBeenCalled();
+		expect(goto).toHaveBeenCalledExactlyOnceWith('/u/ws', { replaceState: true });
 	});
 });

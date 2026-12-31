@@ -15,6 +15,7 @@
 	import TimezoneSync from '#lib/components/TimezoneSync.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { loginHref } from '#lib/auth/redirect.ts';
+	import { recordNavigation } from '#lib/nav/inAppHistory.ts';
 	import { legalNoticeStore } from '#lib/stores/legalNotice.svelte.ts';
 	import {
 		reloadForIdentityChange,
@@ -355,6 +356,13 @@
 	// Resume and poll results wait until the user leaves the current page.
 	afterNavigate((nav) => {
 		if (!nav.shallow && showNotices) legalNoticeStore.onNavigate();
+	});
+
+	// In the root layout because the phone top bar, which reads this for Back, mounts
+	// only inside a workspace and would miss the pages before it.
+	afterNavigate((nav) => {
+		if (nav.shallow) return;
+		recordNavigation(nav);
 	});
 
 	// The chat unread count (TASK-4044) runs only while the signed-in user has
