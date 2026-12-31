@@ -837,7 +837,10 @@ events are excluded from both. Calendar names are `Pad (<username>)`, optionally
 followed by `: <feed name>`; agent names end with ` Agent calendar` and carry
 `COLOR:mediumpurple`. Events expose only item references, titles, web links and
 effective dates, with separate hard-deadline events when distinct from targets.
-They never expose bodies, comments, attendees or locations.
+They never expose bodies, comments, attendees or locations. Floating times are
+read in the feed owner's time zone setting (UTC when unset). An all-day event
+runs to its occupied end, or one day without one; an occupied end that a moved
+target has passed, or that no longer matches it in kind, is left out.
 
 Fetches evaluate current workspace admission and item visibility as the feed's
 user. Explicit workspace ids intersect that admitted set, so lost access drops

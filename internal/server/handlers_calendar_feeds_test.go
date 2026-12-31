@@ -147,6 +147,21 @@ func TestCalendarFeedLayersAndContent(t *testing.T) {
 		}
 	}
 }
+
+// A floating 9 AM is 9 AM where the owner is, not 9 AM UTC.
+func TestCalendarFeedFloatingTimeUsesOwnerZone(t *testing.T) {
+	w := newAgendaWorld(t, "tasks")
+	w.srv.agendaClock = func() time.Time { return meAgendaNow }
+	if _, err := w.srv.store.SetUserTimezoneIfUnset(w.owner.ID, "America/Los_Angeles"); err != nil {
+		t.Fatal(err)
+	}
+	w.item(t, "tasks", "Floating", `{"status":"open"}`, &models.ScheduleCreate{Kind: "check", Dtstart: "2031-03-11T09:00", Floating: true, Audience: "human"})
+	f := createTestCalendarFeed(t, w.srv, w.owner, "mine")
+	body := fetchTestCalendarFeed(w.srv, f.Token).Body.String()
+	if !strings.Contains(body, "DTSTART:20310311T160000Z\r\n") {
+		t.Fatalf("9 AM in Los Angeles is not 16:00Z in the feed:\n%s", body)
+	}
+}
 func TestCalendarFeedCapAndCallerRefusals(t *testing.T) {
 	w := newAgendaWorld(t)
 	s := w.srv
