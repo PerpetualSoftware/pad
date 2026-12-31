@@ -182,6 +182,7 @@ type reportCollection struct {
 	doneKey           string
 	positiveTerminals []string
 	allTerminals      []string // positive + negative; used to identify still-open (WIP) items
+	doneOptions       []string // every option the done field declares
 }
 
 // GetReport computes the windowed project report for a workspace.
@@ -673,12 +674,20 @@ func reportCollectionFor(c models.Collection) reportCollection {
 	doneKey, terminals := models.TerminalValuesForDoneField(schema, settings)
 	// The shared resolver, so abandoned_options apply here too (BUG-2347).
 	_, positives := models.PositiveTerminalValuesForDoneField(schema, settings)
+	var options []string
+	for _, f := range schema.Fields {
+		if f.Key == doneKey && f.Type == "select" {
+			options = f.Options
+			break
+		}
+	}
 	return reportCollection{
 		id:                c.ID,
 		slug:              c.Slug,
 		doneKey:           doneKey,
 		positiveTerminals: positives,
 		allTerminals:      terminals,
+		doneOptions:       options,
 	}
 }
 

@@ -213,6 +213,52 @@ func TestFieldRange_Completed(t *testing.T) {
 	}
 }
 
+// A finished item keeps its completed date when it moves to another collection
+// or when its done option is renamed: neither writes a status change.
+func TestFieldRange_CompletedSurvivesMoveAndRename(t *testing.T) {
+	t.Parallel()
+	w := newRangeWorld(t)
+	second, err := w.s.CreateCollection(w.wsID, models.CollectionCreate{Name: "Second", Schema: fieldRangeSchema})
+	if err != nil {
+		t.Fatal(err)
+	}
+	completedAt := func(it *models.Item, collID, want string) {
+		t.Helper()
+		got, err := w.s.CompletedInstants(w.wsID, collID, []string{it.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[it.ID] != want {
+			t.Errorf("%s: completed = %q, want %q", it.Title, got[it.ID], want)
+		}
+	}
+
+	moved := w.mk(t, "moved", `{"status":"open"}`)
+	w.setStatus(t, moved, "done")
+	w.stampTransitions(t, moved, "2026-11-10T09:00:00Z")
+	if _, err := w.s.MoveItem(moved.ID, second.ID, `{"status":"done"}`); err != nil {
+		t.Fatal(err)
+	}
+	// Before the rename, while done is still an option where the row was written.
+	completedAt(moved, second.ID, "2026-11-10T09:00:00Z")
+
+	renamed := w.mk(t, "renamed", `{"status":"open"}`)
+	w.setStatus(t, renamed, "done")
+	w.stampTransitions(t, renamed, "2026-11-12T09:00:00Z")
+	schema := strings.ReplaceAll(fieldRangeSchema, `"done"`, `"shipped"`)
+	if _, err := w.s.UpdateCollection(w.coll.ID, models.CollectionUpdate{
+		Schema:     &schema,
+		Migrations: []models.FieldMigration{{Field: "status", RenameOptions: map[string]string{"done": "shipped"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	completedAt(moved, second.ID, "2026-11-10T09:00:00Z")
+	completedAt(renamed, w.coll.ID, "2026-11-12T09:00:00Z")
+	win := models.ItemListParams{FieldRanges: []models.FieldRange{{Key: "completed", From: "2026-11-01", To: "2026-11-30"}}}
+	sameTitles(t, "completed in november", w.titles(t, win), "moved", "renamed")
+}
+
 // A caller-supplied key reaches the SQL text on both dialects (JSONExtractText
 // interpolates it), so the store itself must refuse what is not a plain key.
 func TestFieldRange_UnsafeKeyMatchesNothing(t *testing.T) {
