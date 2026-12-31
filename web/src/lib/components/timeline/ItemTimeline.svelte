@@ -865,6 +865,21 @@
 	}
 
 	/**
+	 * Combines entries from two fetches. The server nests a reply only when its
+	 * parent is on the same page, so one fetch can hold a reply under its parent
+	 * and another hold it as an entry of its own. The entry wins; the nested
+	 * copy is dropped so the reply shows once.
+	 */
+	function mergeEntries(list: TimelineEntry[]): TimelineEntry[] {
+		const ids = new Set(list.map((e) => e.id));
+		return byNewestFirst(list).map((e) =>
+			e.comment?.replies?.some((r) => ids.has(r.id))
+				? { ...e, comment: { ...e.comment, replies: e.comment.replies.filter((r) => !ids.has(r.id)) } }
+				: e
+		);
+	}
+
+	/**
 	 * `forKinds` is the CALLER's view filter (IDEA-2843).
 	 *
 	 * The hop loop below used to stop as soon as a page added any entry of any
@@ -936,7 +951,7 @@
 				// rather than strings — see the note there, including the
 				// correction that sub-second timestamps are not reachable from
 				// today's server.
-				entries = byNewestFirst([...entries, ...newEntries]);
+				entries = mergeEntries([...entries, ...newEntries]);
 				hasMore = resp.has_more;
 				nextCursor = cursorFrom(resp, entries);
 				// Stop as soon as the press produced something THE CALLER can see.
@@ -1201,7 +1216,7 @@
 				.filter((e) => !(!freshIds.has(e.id) && coveredByFreshPage(e)))
 				.map((e) => freshById.get(e.id) ?? e);
 
-			entries = byNewestFirst([...newEntries, ...updatedExisting]);
+			entries = mergeEntries([...newEntries, ...updatedExisting]);
 		} catch (err) {
 			// A failed SSE-driven refresh is not fatal — the timeline keeps
 			// showing what it already has — but silently dropping it leaves

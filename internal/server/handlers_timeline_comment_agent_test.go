@@ -1,7 +1,9 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -204,5 +206,64 @@ func TestTimeline_LinkedActivityNeverLeaksAtCommentWindowEdge(t *testing.T) {
 		if e.Kind == "activity" && e.ID == early.ActivityID {
 			t.Fatalf("early comment's activity %s rendered as a standalone card while the comment was outside the window", early.ActivityID)
 		}
+	}
+}
+
+// A new reply to an old comment must be on the first page even when its parent
+// is cut from that page: the next cursor is already older than the reply.
+func TestTimeline_ReplyToACutParentIsStillReturned(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	ws := createWSForTest(t, srv)
+	item := timelineItemWithStructured(t, srv, ws, "", "")
+
+	const limit = 3
+	base := time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC)
+	pin := func(id string, sec int) {
+		t.Helper()
+		ts := base.Add(time.Duration(sec) * time.Second).Format(time.RFC3339)
+		if _, err := srv.store.DB().Exec(fmt.Sprintf("UPDATE comments SET created_at = '%s' WHERE id = '%s'", ts, id)); err != nil {
+			t.Fatalf("set comment time: %v", err)
+		}
+	}
+	var ids []string // oldest first, the reply last
+	for i := 0; i < limit+1; i++ {
+		c := postComment(t, srv, ws, item.Slug, "", fmt.Sprintf("comment %d", i))
+		pin(c.ID, i)
+		ids = append(ids, c.ID)
+	}
+	reply := postReply(t, srv, ws, ids[0], "", "reply to the oldest")
+	pin(reply.ID, limit+1)
+	ids = append(ids, reply.ID)
+
+	seen := map[string]int{}
+	filter := fmt.Sprintf("kinds=comment&limit=%d", limit)
+	query := filter
+	for page := 1; ; page++ {
+		if page > 5 {
+			t.Fatal("paging did not terminate within 5 requests")
+		}
+		resp := fetchTimeline(t, srv, ws, item.Slug, query)
+		for _, e := range resp.Entries {
+			seen[e.ID]++
+			for _, r := range e.Comment.Replies {
+				seen[r.ID]++
+			}
+		}
+		if page == 1 && seen[reply.ID] != 1 {
+			t.Errorf("the reply is on the first page %d times, want 1", seen[reply.ID])
+		}
+		if !resp.HasMore {
+			break
+		}
+		query = filter + "&before=" + url.QueryEscape(resp.NextBefore) + "&before_id=" + url.QueryEscape(resp.NextBeforeID)
+	}
+	for i, id := range ids {
+		if seen[id] != 1 {
+			t.Errorf("comment %d of %d (oldest first, the reply last) was returned %d times, want 1", i+1, len(ids), seen[id])
+		}
+	}
+	if len(seen) != len(ids) {
+		t.Errorf("returned %d distinct comments, want %d", len(seen), len(ids))
 	}
 }
