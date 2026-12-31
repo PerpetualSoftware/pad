@@ -1,5 +1,6 @@
 // The item page's occurrence actions (TASK-4600): Done, Skip, Snooze, Move,
 // Bring to today and Set forecast on the commitment's current occurrence.
+// Home (DesktopHome.svelte) uses it for Done, Skip and Acknowledge.
 //
 // A narrow copy of the Agenda flows (routes/(console)/agenda/+page.svelte:
 // action, resolve, chooseEnd, loadTitles, moveError, commitTarget, moveTarget,
