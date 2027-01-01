@@ -15,6 +15,10 @@ import (
 // planChildLimit caps the children returned, work and reference together.
 const planChildLimit = 300
 
+// planChildRead is how many children are read to choose those from: the most
+// the children door answers at once.
+const planChildRead = 1000
+
 type planProgressResult struct {
 	Workspace  string          `json:"workspace"`
 	Plan       planSummary     `json:"plan"`
@@ -132,12 +136,14 @@ func (d *HTTPHandlerDispatcher) dispatchPlanProgress(ctx context.Context, input 
 		return failure, nil
 	}
 	var graph planGraph
-	if failure := read("/graph?include_terminal=true", "graph", func(raw []byte) error { return json.Unmarshal(raw, &graph) }); failure != nil {
+	// Only the links into this plan's children: the whole workspace's graph
+	// costs the same for a plan of three tasks as for the largest one.
+	if failure := read("/graph?include_terminal=true&blocking_children_of="+url.QueryEscape(plan.ID), "graph", func(raw []byte) error { return json.Unmarshal(raw, &graph) }); failure != nil {
 		return failure, nil
 	}
-	// One more than the cap: executeRequest drops the door's has-more header.
+	// More than the cap, so that the cut can keep the open work.
 	var items []models.Item
-	if failure := read(fmt.Sprintf("%s/children?limit=%d", itemPath, planChildLimit+1), "children", func(raw []byte) error { return json.Unmarshal(raw, &items) }); failure != nil {
+	if failure := read(fmt.Sprintf("%s/children?summary=true&limit=%d", itemPath, planChildRead), "children", func(raw []byte) error { return json.Unmarshal(raw, &items) }); failure != nil {
 		return failure, nil
 	}
 	var cols []models.Collection
@@ -152,12 +158,12 @@ func (d *HTTPHandlerDispatcher) dispatchPlanProgress(ctx context.Context, input 
 
 func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph, items []models.Item, cols []models.Collection) planProgressResult {
 	result := planProgressResult{Progress: progress, Counts: []planCount{}, Children: []planChild{}, References: []planReference{}}
-	if len(items) > planChildLimit {
-		items, result.Truncated = items[:planChildLimit], true
-	}
 	collections := make(map[string]models.Collection, len(cols))
 	for _, c := range cols {
 		collections[c.ID] = c
+	}
+	if len(items) > planChildLimit {
+		items, result.Truncated = openWorkFirst(items, collections)[:planChildLimit], true
 	}
 	_, planTerminal, _ := planItemState(plan, collections)
 	result.Plan = planSummary{Ref: plan.Ref, Title: plan.Title, Status: projectBoardItem(plan).Status, Terminal: planTerminal, Archived: plan.DeletedAt != nil}
@@ -187,6 +193,9 @@ func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph,
 	}
 
 	blockedBy := make([][]int, len(result.Children))
+	// The links between open tasks alone: a closed task holds nothing up, so a
+	// cycle through one is no cycle to report.
+	openBlockedBy := make([][]int, len(result.Children))
 	seen := map[[2]string]bool{}
 	for _, e := range graph.Edges {
 		target, ok := work[e.Target]
@@ -202,10 +211,13 @@ func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph,
 		result.Children[target].Blockers = append(result.Children[target].Blockers, blocker)
 		if source, ok := work[e.Source]; ok {
 			blockedBy[target] = append(blockedBy[target], source)
+			if !result.Children[source].Terminal && !result.Children[target].Terminal {
+				openBlockedBy[target] = append(openBlockedBy[target], source)
+			}
 		}
 	}
-	waves, hasCycle := planWaves(blockedBy)
-	result.HasCycle = hasCycle
+	waves, _ := planWaves(blockedBy)
+	_, result.HasCycle = planWaves(openBlockedBy)
 	for i := range result.Children {
 		result.Children[i].Wave = waves[i]
 		// The graph query has no order of its own. Sort, so that two polls of
@@ -221,6 +233,20 @@ func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph,
 	slices.SortStableFunc(result.Children, func(a, b planChild) int { return a.Wave - b.Wave })
 	result.Counts = planCounts(result.Children, planStatusOrder(cols, hasWork))
 	return result
+}
+
+// openWorkFirst puts the open tasks before everything else. Each part keeps the
+// plan's manual order.
+func openWorkFirst(items []models.Item, collections map[string]models.Collection) []models.Item {
+	open, rest := make([]models.Item, 0, len(items)), []models.Item{}
+	for _, it := range items {
+		if reference, terminal, _ := planItemState(it, collections); reference || terminal {
+			rest = append(rest, it)
+		} else {
+			open = append(open, it)
+		}
+	}
+	return append(open, rest...)
 }
 
 // planItemState judges one item by its own collection, as childProgressState
@@ -347,7 +373,11 @@ func planCounts(children []planChild, order map[string]int) []planCount {
 // does not render the view.
 func planProgressText(r planProgressResult) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (%s): %s\n", r.Plan.Ref, r.Workspace, planLine(r.Plan.Title))
+	if r.Plan.Ref == "" {
+		fmt.Fprintf(&b, "%s (%s)\n", planLine(r.Plan.Title), r.Workspace)
+	} else {
+		fmt.Fprintf(&b, "%s (%s): %s\n", r.Plan.Ref, r.Workspace, planLine(r.Plan.Title))
+	}
 	status := planStatusText(r.Plan.Status)
 	if r.Plan.Archived {
 		status += " (archived)"
@@ -381,7 +411,7 @@ func planProgressText(r planProgressResult) string {
 		b.WriteString("Some tasks block each other in a cycle. The last wave holds them and the tasks behind them.\n")
 	}
 	if r.Truncated {
-		fmt.Fprintf(&b, "Only the first %d children are listed.\n", planChildLimit)
+		fmt.Fprintf(&b, "Only %d children are listed, open work first.\n", planChildLimit)
 	}
 	wave := 0
 	for _, c := range r.Children {
@@ -409,7 +439,11 @@ func planProgressText(r planProgressResult) string {
 			}
 			label := blocker.Ref
 			if !blocker.InPlan {
-				label += fmt.Sprintf(" (%s: %s, %s)", where, planStatusText(blocker.Status), planLine(blocker.Title))
+				at := where
+				if blocker.Ref == r.Plan.Ref {
+					at = "this plan"
+				}
+				label += fmt.Sprintf(" (%s: %s, %s)", at, planStatusText(blocker.Status), planLine(blocker.Title))
 			}
 			open = append(open, label)
 		}

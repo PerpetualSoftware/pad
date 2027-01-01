@@ -156,7 +156,7 @@ describe('PlanProgress', () => {
 		const ctx = setup();
 		const answer = snapshot({ children: [child('3', 1, { blockers: [blocker('DOC-6'), blocker('PLAN-1', { in_plan: false })] })] });
 		await show(ctx, ok(answer), { ...SHOW_ARGS, ref: 'offline-sync' });
-		expect(rowsIn('Wave 1')[0]).toHaveTextContent('Blocked by DOC-6, PLAN-1 (outside this plan)');
+		expect(rowsIn('Wave 1')[0]).toHaveTextContent('Blocked by DOC-6, PLAN-1 (this plan)');
 		expect(ctx.container.querySelector('header')).toHaveTextContent('PLAN-1');
 		await clickRefresh();
 		expect(ctx.call.mock.calls).toEqual([['pad_plan_progress', { action: 'show', workspace: 'demo', ref: 'offline-sync' }]]);
@@ -236,7 +236,7 @@ describe('PlanProgress', () => {
 		const ctx = setup();
 		await show(ctx, ok(snapshot({ has_cycle: true, truncated: true })));
 		expect(screen.getByText(/block each other/)).toBeInTheDocument();
-		expect(screen.getByText(/Only the first 300/)).toBeInTheDocument();
+		expect(screen.getByText(/Only 300 items .* open work first/)).toBeInTheDocument();
 	});
 
 	it('names a blocker that is not listed as cut, not as outside the plan, when the list was cut', async () => {
@@ -245,6 +245,15 @@ describe('PlanProgress', () => {
 		const [row] = rowsIn('Wave 3');
 		expect(row).toHaveTextContent('Blocked by TASK-3, TASK-9 (not in the 300 listed)');
 		expect(row).not.toHaveTextContent('outside this plan');
+	});
+
+	it('calls a blocker that is the plan itself "this plan", in a cut list too', async () => {
+		const ctx = setup();
+		const children = [child('3', 1, { blockers: [blocker('PLAN-1', { in_plan: false }), blocker('TASK-9', { in_plan: false })] })];
+		await show(ctx, ok(snapshot({ children })));
+		expect(rowsIn('Wave 1')[0]).toHaveTextContent('Blocked by PLAN-1 (this plan), TASK-9 (outside this plan)');
+		await show(ctx, ok(snapshot({ children, truncated: true })));
+		expect(rowsIn('Wave 1')[0]).toHaveTextContent('Blocked by PLAN-1 (this plan), TASK-9 (not in the 300 listed)');
 	});
 
 	it('names every status and its count in the legend, so color is never the only signal', async () => {
@@ -346,8 +355,11 @@ describe('PlanProgress', () => {
 		vi.useFakeTimers();
 		const ctx = setup();
 		await show(ctx, ok(snapshot()), SHOW_ARGS, { displayMode: 'inline' });
+		expect(region('Progress of PLAN-1')).not.toHaveAttribute('tabindex');
 		ctx.handlers().onHostContext?.(FULL);
 		await advance(59_999);
+		// Fullscreen the card itself scrolls, so the keyboard must reach it.
+		expect(region('Progress of PLAN-1')).toHaveAttribute('tabindex', '0');
 		expect(ctx.call).not.toHaveBeenCalled();
 		await advance(1);
 		expect(ctx.call.mock.calls).toEqual([['pad_plan_progress', SHOW_ARGS]]);
@@ -381,7 +393,7 @@ describe('PlanProgress', () => {
 		await show(ctx, ok(snapshot()), SHOW_ARGS, FULL);
 		await advance(60_000);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
-		expect(screen.getByRole('status')).toHaveTextContent('Live, slowed');
+		expect(screen.getByRole('status')).toHaveTextContent(/^As of .+, retrying$/);
 		await advance(119_999);
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		await advance(1);
@@ -391,7 +403,7 @@ describe('PlanProgress', () => {
 		limited = false;
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(3);
-		expect(screen.getByRole('status')).not.toHaveTextContent('slowed');
+		expect(screen.getByRole('status')).toHaveTextContent(/^Live$/);
 		await advance(59_999);
 		expect(ctx.call).toHaveBeenCalledTimes(3);
 		await advance(1);
@@ -408,7 +420,7 @@ describe('PlanProgress', () => {
 		expect(ctx.call).toHaveBeenCalledTimes(1);
 		await advance(1);
 		expect(ctx.call).toHaveBeenCalledTimes(2);
-		expect(screen.getByRole('status')).toHaveTextContent('Live, slowed');
+		expect(screen.getByRole('status')).toHaveTextContent(/^As of .+, retrying$/);
 		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Offline sync');
 	});
 
@@ -448,8 +460,104 @@ describe('PlanProgress', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent('boom');
 		expect(titlesIn('Wave 2')).toEqual(['Write queue']);
 		broken = false;
-		await advance(60_000);
+		await advance(120_000);
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('slows down on any failed poll, says so and why, and keeps a dismissed reason away while it repeats', async () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date('2026-05-04T10:00:00Z'));
+		const good = (): ToolResultLike => ok(snapshot());
+		const tooLarge = (): ToolResultLike => fail('too_large', 'The answer is too large');
+		let answer: () => ToolResultLike | Promise<ToolResultLike> = tooLarge;
+		const ctx = setup(() => answer());
+		await show(ctx, ok(snapshot()), SHOW_ARGS, { ...FULL, locale: 'en-GB', timeZone: 'UTC' });
+		const dismiss = async () => { await fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' })); await settle(); };
+		const calls = () => ctx.call.mock.calls.length;
+
+		await advance(60_000);
+		expect(calls()).toBe(1);
+		expect(screen.getByRole('alert')).toHaveTextContent('The answer is too large');
+		// The time of the last good answer, not of the failed try.
+		expect(screen.getByRole('status')).toHaveTextContent(/^As of 10:00, retrying$/);
+		expect(ctx.container.querySelector('.dot')).toHaveClass('slowed');
+		expect(titlesIn('Wave 2')).toEqual(['Write queue']);
+		await dismiss();
+		await advance(119_999);
+		expect(calls()).toBe(1);
+		await advance(1);
+		expect(calls()).toBe(2);
+		expect(screen.queryByRole('alert')).toBeNull();
+
+		// Another reason shows, whichever kind of failure it is.
+		answer = () => fail('rate_limited', 'HTTP 429');
+		await advance(120_000);
+		expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+		answer = () => Promise.reject(new Error('Request timed out'));
+		await advance(120_000);
+		expect(screen.getByRole('alert')).toHaveTextContent('Request timed out');
+		answer = () => ok({ nonsense: true });
+		await advance(120_000);
+		expect(screen.getByRole('alert')).toHaveTextContent('could not be reloaded');
+		answer = tooLarge;
+		await advance(120_000);
+		await dismiss();
+
+		// After a good answer the same reason is news again.
+		answer = good;
+		await advance(120_000);
+		expect(screen.getByRole('status')).toHaveTextContent(/^Live$/);
+		expect(ctx.container.querySelector('.dot')).not.toHaveClass('slowed');
+		answer = tooLarge;
+		await advance(60_000);
+		expect(screen.getByRole('alert')).toHaveTextContent('The answer is too large');
+	});
+
+	it('shows a plan that has no ref by its title, and refreshes only with a ref the host sent', async () => {
+		vi.useFakeTimers();
+		const bare = ok(snapshot({ plan: { ...PLAN, ref: '' } }));
+		const ctx = setup(() => bare);
+		await show(ctx, bare, { ...SHOW_ARGS, ref: 'offline-sync' }, FULL);
+		expect(region('Progress of Offline sync')).toBeInTheDocument();
+		expect(ctx.container.querySelector('header .ref')).toBeNull();
+		await advance(60_000);
+		expect(ctx.call.mock.calls).toEqual([['pad_plan_progress', { ...SHOW_ARGS, ref: 'offline-sync' }]]);
+
+		// No ref from the host either: nothing to ask for again.
+		await show(ctx, bare, { action: 'show', workspace: 'demo' }, FULL);
+		expect(vi.getTimerCount()).toBe(0);
+		await advance(600_000);
+		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+		expect(screen.getByRole('status')).toHaveTextContent('As of');
+		ctx.handlers().onHostContext?.({ displayMode: 'inline' });
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+		expect(ctx.call).toHaveBeenCalledTimes(1);
+	});
+
+	it('says so when an answer is not an error but cannot be read', async () => {
+		const ctx = setup();
+		for (const unreadable of [ok({ nonsense: true }), ok(undefined), { content: [{ type: 'text', text: 'hello' }] }]) {
+			await show(ctx, unreadable);
+			expect(screen.getByRole('alert')).toHaveTextContent('The plan could not be read');
+			expect(screen.queryByRole('heading')).toBeNull();
+		}
+	});
+
+	it('shows why "Try again" failed when the call is rate limited or times out', async () => {
+		let answer: () => ToolResultLike | Promise<ToolResultLike> = () => fail('rate_limited', 'HTTP 429');
+		const ctx = setup(() => answer());
+		await show(ctx, fail('server_error', 'boom'));
+		const retry = async () => { await fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await settle(); };
+		await retry();
+		expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+		answer = () => Promise.reject(new Error('Request timed out'));
+		await retry();
+		expect(screen.getByRole('alert')).toHaveTextContent('Request timed out');
+		answer = () => ok(snapshot());
+		await retry();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Offline sync');
 	});
 
 	it('badges an archived plan and arms no poll', async () => {

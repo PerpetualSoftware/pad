@@ -4213,7 +4213,10 @@ func (s *Server) handleGetItemChildren(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, offset := parseListWindow(r)
-	params := store.ChildListParams{Limit: limit + 1, Offset: offset}
+	// summary=true leaves out each child's body and has_children, and neither
+	// is read.
+	summary := r.URL.Query().Get("summary") == "true"
+	params := store.ChildListParams{Limit: limit + 1, Offset: offset, NoContent: summary}
 	if visibleIDs != nil {
 		params.CollectionIDs = visibleIDs
 		params.FullCollectionIDs, params.GrantedItemIDs = fullCollIDs, grantedItemIDs
@@ -4229,6 +4232,10 @@ func (s *Server) handleGetItemChildren(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.enrichItemsWithParent(r, workspaceID, children, visibleIDs)
+	if summary {
+		writeJSON(w, http.StatusOK, children)
+		return
+	}
 	if visibleIDs != nil {
 		// Visibility-aware has_children: only count visible grandchildren
 		// One visible grandchild decides it; the probe reads one row

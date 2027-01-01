@@ -74,13 +74,14 @@ const parseCount = (x: Record<string, unknown>): PlanCount | null => typeof x.st
 // Tool results are untrusted input to the view: this keeps only well-formed
 // rows, drops repeats of a list key, and returns null for any other shape.
 export function parsePlanProgress(x: unknown): PlanProgress | null {
-	if (!isObject(x) || typeof x.workspace !== 'string' || !isObject(x.plan) || !id(x.plan.ref)) return null;
+	if (!isObject(x) || typeof x.workspace !== 'string' || !isObject(x.plan)) return null;
 	const { plan, progress } = x;
 	if (!isObject(progress) || !whole(progress.done) || !whole(progress.total)) return null;
 	if (!Array.isArray(x.counts) || !Array.isArray(x.children) || !Array.isArray(x.references)) return null;
 	return {
 		workspace: x.workspace,
-		plan: { ref: plan.ref as string, title: str(plan.title), status: str(plan.status), terminal: plan.terminal === true, archived: plan.archived === true },
+		// Empty for an item that has no ref.
+		plan: { ref: str(plan.ref), title: str(plan.title), status: str(plan.status), terminal: plan.terminal === true, archived: plan.archived === true },
 		progress: { done: progress.done, total: progress.total },
 		counts: uniqueBy(rows(x.counts, parseCount), countKey),
 		children: uniqueBy(rows(x.children, parseChild), child => child.id),

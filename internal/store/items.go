@@ -6250,6 +6250,8 @@ type ChildListParams struct {
 	CollectionIDs     []string
 	FullCollectionIDs []string
 	GrantedItemIDs    []string
+	// NoContent leaves the body out of the read, as in ItemListParams.
+	NoContent bool
 }
 
 // ListChildItems is GetChildItems with the caller's visibility applied in the
@@ -6263,8 +6265,14 @@ func (s *Store) ListChildItems(parentItemID string, p ChildListParams) ([]models
 	if p.CollectionIDs != nil && len(p.CollectionIDs) == 0 {
 		return nil, nil
 	}
+	// As in ListItems: the body and its marker are left out together, so a row
+	// never claims a stale body it does not carry.
+	contentCol, stateCol := "i.content", contentStateSQL
+	if p.NoContent {
+		contentCol, stateCol = "''", "''"
+	}
 	query := `
-		SELECT DISTINCT i.id, i.workspace_id, i.collection_id, i.title, i.slug, i.content, ` + contentStateSQL + `, i.fields, i.tags,
+		SELECT DISTINCT i.id, i.workspace_id, i.collection_id, i.title, i.slug, ` + contentCol + `, ` + stateCol + `, i.fields, i.tags,
 		       i.pinned, i.sort_order, i.parent_id, i.assigned_user_id, i.agent_role_id, i.role_sort_order,
 		       i.created_by, i.last_modified_by, i.source,
 		       i.item_number, i.seq, i.created_at, i.updated_at,

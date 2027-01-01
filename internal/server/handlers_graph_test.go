@@ -2,6 +2,8 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -553,4 +555,181 @@ func TestGraph_AdminBearer_RestrictedMemberIsScoped(t *testing.T) {
 	if graphNode(cookieResp, visItem.Ref) == nil {
 		t.Errorf("cookie admin graph missing the visible collection's node: %+v", cookieResp.Nodes)
 	}
+}
+
+// TestGraphBlockingChildrenOf reads one plan's blocks edges as four callers.
+// Each sees an edge only when both of its ends are visible to them, and a node
+// only when such an edge names it.
+func TestGraphBlockingChildrenOf(t *testing.T) {
+	t.Parallel()
+	bothBackends(t, func(t *testing.T, srv *Server) {
+		const password = "correct-horse-battery-staple"
+		ownerCookie := bootstrapFirstUser(t, srv, "owner@test.com", "Owner")
+		rr := doRequestWithCookie(srv, "POST", "/api/v1/workspaces", map[string]string{"name": "Graph children", "template": "startup"}, ownerCookie)
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("create workspace: %d %s", rr.Code, rr.Body.String())
+		}
+		var ws models.Workspace
+		parseJSON(t, rr, &ws)
+		owner, err := srv.store.GetUserByEmail("owner@test.com")
+		if err != nil {
+			t.Fatal(err)
+		}
+		colls := map[string]string{}
+		for _, slug := range []string{"plans", "tasks", "ideas"} {
+			coll, err := srv.store.GetCollectionBySlug(ws.ID, slug)
+			if err != nil || coll == nil {
+				t.Fatalf("collection %s: %v", slug, err)
+			}
+			colls[slug] = coll.ID
+		}
+		names := map[string]string{} // ref → short name, for readable failures
+		add := func(name, slug, status string) *models.Item {
+			t.Helper()
+			it, err := srv.store.CreateItem(ws.ID, colls[slug], models.ItemCreate{Title: name, Content: "body", Fields: `{"status":"` + status + `"}`})
+			if err != nil {
+				t.Fatal(err)
+			}
+			names[it.Ref] = name
+			return it
+		}
+		link := func(source, target *models.Item, linkType string) {
+			t.Helper()
+			if _, err := srv.store.CreateItemLink(ws.ID, models.ItemLinkCreate{TargetID: target.ID, LinkType: linkType}, source.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		plan := add("plan", "plans", "active")
+		a, b, done := add("a", "tasks", "open"), add("b", "tasks", "open"), add("done", "tasks", "done")
+		out, out2 := add("out", "tasks", "open"), add("out2", "tasks", "open")
+		hidden, hiddenOut := add("hidden", "ideas", "new"), add("hiddenOut", "ideas", "new")
+		for _, child := range []*models.Item{a, hidden} {
+			link(child, plan, "parent")
+		}
+		link(b, plan, "implements")
+		link(out, a, "blocks")
+		// Rows from an import can hold another spelling.
+		if _, err := srv.store.DB().Exec(srv.store.D().Rebind(`UPDATE item_links SET link_type = 'Blocks' WHERE source_id = ? AND target_id = ?`), out.ID, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		link(a, b, "blocks")
+		link(done, b, "blocks")
+		link(plan, a, "blocks")
+		link(hiddenOut, b, "blocks")
+		link(a, hidden, "blocks")
+		// Never answered: both ends outside the plan, a child that blocks an
+		// outside item, and a link of another type.
+		link(out, out2, "blocks")
+		link(b, out2, "blocks")
+		link(a, b, "related")
+
+		user := func(name string) *models.User {
+			t.Helper()
+			u, err := srv.store.CreateUser(models.UserCreate{Email: name + "@test.com", Name: name, Username: name, Password: password})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return u
+		}
+		member := user("limited")
+		if err := srv.store.AddWorkspaceMember(ws.ID, member.ID, "editor"); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.store.SetMemberCollectionAccess(ws.ID, member.ID, "specific", []string{colls["plans"], colls["tasks"]}); err != nil {
+			t.Fatal(err)
+		}
+		itemGuest := user("itemguest")
+		for _, it := range []*models.Item{plan, a, b} {
+			if _, err := srv.store.CreateItemGrant(ws.ID, it.ID, itemGuest.ID, "view", owner.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		collGuest := user("collguest")
+		for _, slug := range []string{"plans", "tasks"} {
+			if _, err := srv.store.CreateCollectionGrant(ws.ID, colls[slug], collGuest.ID, "view", owner.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cookies := map[string]string{"owner": ownerCookie}
+		for _, name := range []string{"limited", "itemguest", "collguest"} {
+			cookies[name] = loginUser(t, srv, name+"@test.com", password)
+		}
+
+		get := func(as, query string) *httptest.ResponseRecorder {
+			return doRequestWithCookie(srv, "GET", "/api/v1/workspaces/"+ws.Slug+"/graph?"+query, nil, cookies[as])
+		}
+		check := func(t *testing.T, as, query string, wantEdges []string) {
+			t.Helper()
+			rr := get(as, query)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("%s: %d %s", query, rr.Code, rr.Body.String())
+			}
+			var resp GraphResponse
+			parseJSON(t, rr, &resp)
+			edges, nodes, wantNodes := []string{}, []string{}, []string{}
+			for _, e := range resp.Edges {
+				edges = append(edges, names[e.Source]+" "+e.Type+" "+names[e.Target])
+			}
+			for _, n := range resp.Nodes {
+				nodes = append(nodes, names[n.Ref])
+				if n.ID == "" || n.Title != names[n.Ref] || n.Status == "" || n.IsTerminal != (n.Ref == done.Ref) || n.ChildCount != 0 {
+					t.Errorf("node %+v", n)
+				}
+			}
+			for _, e := range wantEdges {
+				ends := strings.Split(e, " blocks ")
+				wantNodes = append(wantNodes, ends...)
+			}
+			slices.Sort(wantNodes)
+			wantNodes = slices.Compact(wantNodes)
+			for _, list := range [][]string{edges, nodes, wantEdges} {
+				slices.Sort(list)
+			}
+			if !slices.Equal(edges, wantEdges) || !slices.Equal(nodes, wantNodes) {
+				t.Fatalf("edges %q, nodes %q\nwant  %q, nodes %q", edges, nodes, wantEdges, wantNodes)
+			}
+		}
+
+		for _, tc := range []struct {
+			name, as, query string
+			want            []string
+		}{
+			{"full member", "owner", "&include_terminal=true",
+				[]string{"out blocks a", "a blocks b", "done blocks b", "plan blocks a", "hiddenOut blocks b", "a blocks hidden"}},
+			{"full member, open items only", "owner", "",
+				[]string{"out blocks a", "a blocks b", "plan blocks a", "hiddenOut blocks b", "a blocks hidden"}},
+			{"member restricted to some collections", "limited", "&include_terminal=true",
+				[]string{"out blocks a", "a blocks b", "done blocks b", "plan blocks a"}},
+			{"guest with item grants", "itemguest", "&include_terminal=true",
+				[]string{"a blocks b", "plan blocks a"}},
+			{"guest with collection grants", "collguest", "&include_terminal=true",
+				[]string{"out blocks a", "a blocks b", "done blocks b", "plan blocks a"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				for _, key := range []string{plan.ID, plan.Ref} {
+					check(t, tc.as, "blocking_children_of="+key+tc.query, slices.Clone(tc.want))
+				}
+			})
+		}
+
+		t.Run("hidden and missing parents answer alike", func(t *testing.T) {
+			for _, as := range []string{"limited", "itemguest", "collguest"} {
+				hiddenAnswer, missing := get(as, "blocking_children_of="+hidden.Ref), get(as, "blocking_children_of=IDEA-999")
+				if hiddenAnswer.Code != http.StatusNotFound || missing.Code != http.StatusNotFound || hiddenAnswer.Body.String() != missing.Body.String() {
+					t.Errorf("%s: hidden %d %s, missing %d %s", as, hiddenAnswer.Code, hiddenAnswer.Body, missing.Code, missing.Body)
+				}
+			}
+		})
+		t.Run("not together with focus", func(t *testing.T) {
+			if rr := get("owner", "blocking_children_of="+plan.Ref+"&focus="+plan.Ref); rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "bad_request") {
+				t.Fatalf("with focus: %d %s", rr.Code, rr.Body.String())
+			}
+		})
+		t.Run("archived parent", func(t *testing.T) {
+			if err := srv.store.DeleteItem(plan.ID); err != nil {
+				t.Fatal(err)
+			}
+			check(t, "limited", "include_terminal=true&blocking_children_of="+plan.ID, []string{"out blocks a", "a blocks b", "done blocks b"})
+		})
+	})
 }

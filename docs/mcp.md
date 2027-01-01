@@ -183,7 +183,8 @@ a missing item return the same `item_not_found` code.
 `show` returns `{workspace, plan, progress, counts, children, references,
 has_cycle, truncated}`, and the same plan as readable lines in the text channel.
 
-- `plan` is `{ref, title, status, terminal, archived}`. `archived` is true for an
+- `plan` is `{ref, title, status, terminal, archived}`. `ref` is empty for an item
+  that has none; the text and the card then name the plan by title. `archived` is true for an
   archived item, which `show` still answers for; the text channel says so too.
 - `progress` is `{done, total}`, exactly as `GET .../items/{ref}/progress` answers.
   It leaves out abandoned children (closed without delivering) and children of
@@ -202,24 +203,40 @@ has_cycle, truncated}`, and the same plan as readable lines in the text channel.
   assignee, wave, blockers}`, sorted by wave and then in the plan's own order. A
   task's wave follows the last task in the plan that blocks it, starting at 1.
   Closed blockers keep their place, so waves do not renumber as work closes. Tasks
-  in a blocking cycle, and the tasks behind them, share one last wave, and
-  `has_cycle` is true.
+  in a blocking cycle, and the tasks behind them, share one last wave.
+  `has_cycle` is true only when open tasks block each other in a cycle: a closed
+  task holds nothing up, so a cycle through one is not reported.
 - `blockers` holds `{ref, title, status, terminal, in_plan}`, closed ones included.
   A blocker outside the plan has `in_plan: false` and moves no wave. When
   `truncated` is true, a child that was cut reads `in_plan: false` too. The card
   and the text answer show only open blockers, and only on open tasks. The text
   names a blocker by ref, and adds the state and title of one that is not
-  `in_plan`, since it has no line of its own.
+  `in_plan`, since it has no line of its own. The plan itself can block a task. It
+  has `in_plan: false` like any item that is not a child, and both the card and
+  the text call it "this plan".
 - `references` holds children of reference collections as `{id, ref, title,
   status}`. They have no wave and are in neither `counts` nor `progress`.
 
 At most 300 children are returned, work and references together; `truncated` marks
-a cut. Only built-in fields leave the tool. Each `show` makes five existing reads
-(the item, its progress, the workspace graph, the children and the collections)
-through the normal authenticated request path and writes nothing. There is no
-change feed, so the view repeats `show`: every 60 seconds, only while fullscreen
-and visible, backing off to 120 seconds on rate limits. Inline it has a Refresh
-button.
+a cut. The cut keeps open work first and then everything else, each part in the
+plan's own order, and chooses from the first 1000 children. Only built-in fields
+leave the tool.
+
+Each `show` makes five existing reads through the normal authenticated request
+path: the item, its progress, the graph, the children and the collections. The
+graph is read with `blocking_children_of`, so it holds only the links that block
+this plan's children and not the whole workspace, and the children with
+`summary=true`, without their bodies. `show` changes no item. Its item read has
+the one side effect any `get` has: when the item is an active playbook started at
+session start, it is marked as fetched for the caller's session.
+
+There is no change feed, so the view repeats `show`: every 60 seconds, only while
+fullscreen and visible. After a repeat that fails for any reason and leaves the
+card its data, it waits 120 seconds, shows the reason, and says "As of (time of
+the last good answer), retrying" instead of "Live" until an answer comes. An
+answer that the plan is gone or not readable for this viewer clears the card.
+Inline it has a Refresh button. Without a ref to ask for, it neither repeats nor
+offers Refresh.
 
 ## Tool description detail (moved for the prompt budget)
 

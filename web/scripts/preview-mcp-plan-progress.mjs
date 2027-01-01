@@ -9,7 +9,7 @@
 //   node scripts/preview-mcp-plan-progress.mjs <out-dir> --shots   # also screenshots the states
 //
 // Open plan-progress-preview.html?mode=inline&theme=dark&state=archived&vars=1 by hand to poke at it.
-// Modes: fullscreen (default), inline. States: normal, statuses, truncated, error, archived, empty, missing.
+// Modes: fullscreen (default), inline. States: normal, statuses, truncated, error, slowed, unreadable, plan-blocker, archived, empty, missing.
 import { build } from 'esbuild';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -99,6 +99,9 @@ const answers = {
 	statuses,
 	// As a cut list reads: TASK-64 has no row, so the card cannot say where it is.
 	truncated: { ...statuses, truncated: true },
+	'plan-blocker': { ...statuses, children: statuses.children.map(child => child.ref === 'TASK-134'
+		? { ...child, blockers: [blocker('PLAN-12', 'active', false, false), ...child.blockers] } : child) },
+	unreadable: { unexpected: true },
 	archived: { ...full, plan: { ...full.plan, archived: true } },
 	empty: { ...full, plan: { ...full.plan, title: 'Plan the next quarter', status: 'draft' }, progress: { done: 0, total: 0 }, counts: [], children: [], references: [] }
 };
@@ -115,6 +118,7 @@ window.previewCalls = calls;
 async function callTool({ name, arguments: args = {} }) {
 	calls.push({ name, args });
 	if (name !== 'pad_plan_progress') return fail('not_found', 'unknown tool');
+	if (state === 'slowed') return fail('too_large', 'The answer is too large to return');
 	if (state === 'error') return fail('server_error', 'pad plan progress: the server did not answer');
 	return first;
 }
@@ -203,6 +207,10 @@ if (flags.includes('--shots')) {
 		shots.push([`inline-phone-${theme}`, 390, 780, theme, 'inline', 'normal', '']);
 		shots.push([`archived-desktop-${theme}`, 1280, 800, theme, 'fullscreen', 'archived', '']);
 		shots.push([`error-desktop-${theme}`, 1280, 800, theme, 'inline', 'error', '']);
+		for (const state of ['slowed', 'unreadable', 'plan-blocker']) {
+			shots.push([`${state}-desktop-${theme}`, 1280, 800, theme, 'fullscreen', state, '']);
+			shots.push([`${state}-phone-${theme}`, 390, 780, theme, 'fullscreen', state, '']);
+		}
 	}
 	shots.push(['empty-desktop-light', 1280, 800, 'light', 'inline', 'empty', '']);
 	shots.push(['not-found-desktop-light', 1280, 800, 'light', 'inline', 'missing', '']);
@@ -211,6 +219,8 @@ if (flags.includes('--shots')) {
 		for (const [name, width, height, theme, mode, state, extra] of shots) {
 			const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme, hasTouch: width < 600, isMobile: width < 600 });
 			const tab = await context.newPage();
+			// The slowed state needs a poll to fail, and the first is due after a minute.
+			if (state === 'slowed') await tab.clock.install();
 			const errors = [];
 			tab.on('pageerror', error => errors.push(String(error)));
 			tab.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -224,7 +234,14 @@ if (flags.includes('--shots')) {
 				await card.getByRole('button', { name: 'Refresh' }).click();
 				await card.getByRole('alert').waitFor();
 			}
-			await tab.waitForTimeout(250);
+			if (state === 'slowed') {
+				await tab.clock.runFor(61_000);
+				await card.getByText(/retrying/).waitFor();
+				// The ring the keyboard shows on the scrolling section.
+				await tab.keyboard.press('Tab');
+			}
+			if (state === 'unreadable') await card.getByRole('alert').waitFor();
+			await new Promise(done => setTimeout(done, 250));
 			if (await card.locator('img').count() > 0) failures.push(`${name}: a title rendered an img element`);
 			const overflow = await card.locator('html').evaluate(el => el.scrollWidth - el.clientWidth);
 			if (overflow > 0) failures.push(`${name}: the view is ${overflow}px wider than its frame`);
