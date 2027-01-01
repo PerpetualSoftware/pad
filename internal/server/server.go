@@ -500,6 +500,10 @@ type Server struct {
 	// after 28 days by default to meet the 30-day privacy promise.
 	workspacePurge workspacePurgeConfig
 
+	// importRecovery tracks the bundle imports running in this process and
+	// the sweep that finishes those a stopped server left behind (BUG-5592).
+	importRecovery importRecovery
+
 	// outboxDrain holds the periodic config + lifecycle for the SPEC-3 event
 	// outbox drain (TASK-2714). Mirrors orphanGC. Configured via
 	// SetOutboxDrainConfig + started via StartOutboxDrain; Stop() signals the
@@ -881,6 +885,7 @@ func (s *Server) Stop() {
 	// Soft-deleted-workspace hard-purge sweeper (TASK-1966). Same
 	// lifecycle pattern; signal BEFORE Wait() so the goroutine exits.
 	s.stopWorkspacePurgeSweeper()
+	s.stopImportRecovery()
 	// SPEC-3 event outbox drain (TASK-2714). Same lifecycle pattern; an
 	// in-flight delivery is tracked on s.bg and awaited below.
 	s.stopOutboxDrain()
