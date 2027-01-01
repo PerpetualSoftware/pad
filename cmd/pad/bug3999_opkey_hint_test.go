@@ -62,8 +62,8 @@ func TestBUG3999_FailedWritesPrintTheirKey(t *testing.T) {
 				var buf bytes.Buffer
 				writeRootStructuredError(&buf, err)
 				want := "--op-key " + key
-				if !strings.Contains(buf.String(), "idempotency key was "+key) || !strings.Contains(buf.String(), want) {
-					t.Fatalf("stderr must name the key; got %q", buf.String())
+				if !strings.Contains(buf.String(), "idempotency key was "+key) || !strings.Contains(buf.String(), want) || !strings.Contains(buf.String(), "24 hours") {
+					t.Fatalf("stderr must name the key and how long it protects a retry; got %q", buf.String())
 				}
 			})
 		}
