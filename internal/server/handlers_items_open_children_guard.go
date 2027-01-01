@@ -8,9 +8,11 @@ package server
 //  1. The PATCH supplies a fields update.
 //  2. The new value for the parent collection's resolved done-field
 //     key is in TerminalValuesForDoneField.
-//  3. The CURRENT value for that key is NOT in the terminal set.
-//     (no-op terminal → terminal and terminal-to-terminal transitions
-//     bypass the guard — only entering the terminal set is gated.)
+//  3. The CURRENT value is NOT already terminal. (no-op terminal →
+//     terminal and terminal-to-terminal transitions bypass the guard —
+//     only entering the terminal set is gated.) On a collection move
+//     the current value is judged by the SOURCE collection's done field
+//     and terminal set, because that is where it was written.
 //  4. The parent item has at least one non-deleted child whose own
 //     collection schema reports the child as non-terminal.
 //
@@ -139,6 +141,10 @@ type openChildrenGuardContext struct {
 	parentSettings  models.CollectionSettings
 	newFieldMap     map[string]any
 	currentFieldsJS string
+	// current is the schema and settings currentFieldsJS belongs to, when
+	// they are not the parent ones: a move sets its source collection here.
+	// nil = parentSchema and parentSettings.
+	current *doneContext
 	// visibility filters, all pre-computed once by the handler.
 	visibleCollectionIDs []string // nil = unrestricted
 	guestFullCollIDs     []string
@@ -172,9 +178,14 @@ func (s *Server) runOpenChildrenGuard(tx *sql.Tx, ctx openChildrenGuardContext) 
 	}
 	// Trigger condition #3: the current value must NOT already be
 	// terminal. terminal → terminal and no-op terminal transitions
-	// bypass.
-	currentVal := extractFieldString(ctx.currentFieldsJS, doneKey)
-	if currentVal != "" && valueInSet(currentVal, terminalValues) {
+	// bypass. A moved item's current value belongs to the collection it is
+	// leaving, whose done field and terminal values can both differ.
+	currentKey, currentTerminals := doneKey, terminalValues
+	if ctx.current != nil {
+		currentKey, currentTerminals = models.TerminalValuesForDoneField(ctx.current.schema, ctx.current.settings)
+	}
+	currentVal := extractFieldString(ctx.currentFieldsJS, currentKey)
+	if currentVal != "" && valueInSet(currentVal, currentTerminals) {
 		return nil, nil
 	}
 

@@ -257,6 +257,16 @@ describe('BUG-5364: a barrier the server does not answer', () => {
 		expect(provider.editsAtRiskOnClose).toBe(true);
 	});
 
+	it('typing that never pauses still sends barriers, and is at risk when none is answered', async () => {
+		const sock = connect();
+		for (let i = 0; i < 30; i++) {
+			doc.getText('t').insert(0, 'a');
+			await vi.advanceTimersByTimeAsync(1_000);
+		}
+		expect(barriers(sock).length).toBeGreaterThan(1);
+		expect(provider.editsAtRiskOnClose).toBe(true);
+	});
+
 	it('steady typing over answered barriers is never at risk', async () => {
 		const sock = connect();
 		for (let i = 0; i < 8; i++) {

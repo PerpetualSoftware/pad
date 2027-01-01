@@ -31,7 +31,7 @@ const state = vi.hoisted(() => ({
 	epoch: 0, signalCount: 0, userId: 'u1', cloud: false, planLimit: false,
 	extra: {} as Record<string, unknown>,
 	epochSignal: null as null | { set(key: string, value: number): unknown },
-	meQueue: [] as Array<Promise<unknown>>,
+	meFails: false,
 	listeners: new Set<(previousUserId: string) => void>(),
 	toCanvas: vi.fn(),
 	exportData: vi.fn(),
@@ -70,7 +70,7 @@ vi.mock('#lib/api/client.ts', () => ({
 			put: vi.fn()
 		},
 		auth: {
-			me: vi.fn(async () => state.meQueue.length ? state.meQueue.shift() : profileOf('Pat')),
+			me: vi.fn(async () => { if (state.meFails) throw new Error('offline'); return profileOf('Pat'); }),
 			stepUp: { status: vi.fn(async () => ({ factor: 'password', active_until: new Date(Date.now() + 600000).toISOString() })) },
 			totp: { disable: vi.fn(), setup: vi.fn(), verify: vi.fn() },
 			tokens: { list: vi.fn(async () => []), create: vi.fn(), rotate: vi.fn(), delete: vi.fn() },
@@ -124,7 +124,7 @@ beforeEach(() => {
 	for (const m of [mocked.unlink, mocked.forgot, mocked.setup, mocked.verify, mocked.disable, mocked.create, mocked.del, state.update, state.exportData, state.download, state.toCanvas, state.planToast, state.clear, state.load]) m.mockReset();
 	state.load.mockImplementation(async () => {});
 	state.epoch = 0; state.userId = 'u1'; state.cloud = false; state.planLimit = false; state.extra = {};
-	state.meQueue = []; state.listeners.clear();
+	state.meFails = false; state.listeners.clear();
 });
 afterEach(() => { vi.restoreAllMocks(); window.history.replaceState({}, '', '/'); });
 
@@ -165,19 +165,15 @@ describe('profile writers', () => {
 		await flush();
 		expect(screen.queryByText('GitHub unlinked.')).toBeNull();
 	});
-	it('an unlink whose profile refresh lands after an identity change does not replace the profile', async () => {
+	it('BUG-5583: a finished unlink shows as done when no profile read would succeed', async () => {
 		state.cloud = true;
-		const stale = deferred();
 		mocked.unlink.mockResolvedValueOnce(undefined as never);
 		await ready();
-		state.meQueue = [stale.promise];
+		state.meFails = true;
 		await fireEvent.click(button('Unlink'));
-		await waitFor(() => expect(state.meQueue.length).toBe(0));
-		await bump();
-		stale.resolve(profileOf('Old', { oauth_providers: [] }));
-		await flush();
-		expect(screen.queryByText('GitHub unlinked.')).toBeNull();
-		expect(screen.getByRole('button', { name: 'Unlink' })).toBeInTheDocument();
+		expect(await screen.findByText('GitHub unlinked.')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Unlink' })).toBeNull();
+		expect(screen.queryByText('offline')).toBeNull();
 	});
 
 	it('a profile save that lands after an identity change writes nothing, skips the store reload, and leaves Save idle', async () => {
@@ -445,18 +441,16 @@ describe('2FA writers', () => {
 		await flush();
 		expect(screen.queryByText('Invalid code from old')).toBeNull();
 	});
-	it('a verify whose profile refresh lands after an identity change does not replace the profile', async () => {
+	it('BUG-5583: a finished 2FA setup shows as enabled when no profile read would succeed', async () => {
 		mocked.verify.mockResolvedValueOnce({ recovery_codes: ['RC-1'] } as never);
 		await toVerifyStep();
-		const stale = deferred();
-		state.meQueue = [stale.promise];
+		state.meFails = true;
 		await fireEvent.click(button('Verify & Enable'));
-		await waitFor(() => expect(state.meQueue.length).toBe(0));
-		await bump();
-		stale.resolve(profileOf('Old', { totp_enabled: true }));
+		await screen.findByText('RC-1');
 		await flush();
-		expect(text()).not.toContain('RC-1');
-		expect(screen.queryByText('Enabled')).toBeNull();
+		await fireEvent.click(button('Done'));
+		expect(screen.getByText('Enabled')).toBeInTheDocument();
+		expect(screen.queryByText('offline')).toBeNull();
 	});
 	it('a verify the old identity left late does not clear the new identity\'s Verifying state', async () => {
 		const a = deferred(); const b = deferred();
@@ -505,18 +499,15 @@ describe('2FA writers', () => {
 		await flush();
 		expect(screen.queryByText('Wrong password for old')).toBeNull();
 	});
-	it('a disable whose profile refresh lands after an identity change does not replace the profile', async () => {
+	it('BUG-5583: a finished 2FA disable shows as disabled when no profile read would succeed', async () => {
 		mocked.disable.mockResolvedValueOnce(undefined as never);
 		await toDisableConfirm();
-		const stale = deferred();
-		state.meQueue = [stale.promise];
+		state.meFails = true;
 		await fireEvent.click(button('Confirm Disable'));
-		await waitFor(() => expect(state.meQueue.length).toBe(0));
-		await bump();
-		stale.resolve(profileOf('Old', { totp_enabled: false }));
+		await screen.findByText('Two-factor authentication has been disabled.');
 		await flush();
-		expect(screen.getByText('Enabled')).toBeInTheDocument();
-		expect(screen.queryByText('Two-factor authentication has been disabled.')).toBeNull();
+		expect(screen.getByText('Disabled')).toBeInTheDocument();
+		expect(screen.queryByText('offline')).toBeNull();
 	});
 	it('a disable the old identity left late does not clear the new identity\'s Disabling state', async () => {
 		const a = deferred(); const b = deferred();
@@ -700,14 +691,14 @@ describe('token and danger-zone writers', () => {
 		held.resolve(EXPORT);
 		await flush();
 		expect(state.download).not.toHaveBeenCalled();
-		expect(screen.queryByText('Your data export has downloaded.')).toBeNull();
+		expect(screen.queryByText('Your data export is ready.')).toBeNull();
 		expect(button('Export my data')).toBeEnabled();
 	});
 	it('an export that lands under the same identity downloads once and shows the message', async () => {
 		state.exportData.mockResolvedValueOnce(EXPORT);
 		await ready();
 		await fireEvent.click(button('Export my data'));
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 		expect(state.download).toHaveBeenCalledTimes(1);
 		expect(state.download).toHaveBeenCalledWith('pad-account.json', '{"user":"u1"}', 'application/json');
 	});
@@ -733,7 +724,7 @@ describe('token and danger-zone writers', () => {
 		await flush();
 		expect(button('Exporting...')).toBeDisabled();
 		b.resolve(EXPORT);
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 	});
 
 	describe('BUG-4361: the export result shows where the export started', () => {
@@ -755,9 +746,9 @@ describe('token and danger-zone writers', () => {
 			state.exportData.mockResolvedValueOnce(EXPORT);
 			await ready();
 			await exportFromNudge();
-			await within(confirmBlock()).findByText('Your data export has downloaded.');
-			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
-			expect(within(dataCard()).queryByText('Your data export has downloaded.')).toBeNull();
+			await within(confirmBlock()).findByText('Your data export is ready.');
+			expect(screen.getAllByText('Your data export is ready.')).toHaveLength(1);
+			expect(within(dataCard()).queryByText('Your data export is ready.')).toBeNull();
 		});
 		it('cancelling the confirm moves a nudge export error back to the Your data card, once', async () => {
 			state.exportData.mockRejectedValueOnce(new Error('Export failed in nudge'));
@@ -774,9 +765,9 @@ describe('token and danger-zone writers', () => {
 			await ready();
 			await fireEvent.click(button('Delete my account'));
 			await fireEvent.click(within(dataCard()).getByRole('button', { name: 'Export my data' }));
-			await within(dataCard()).findByText('Your data export has downloaded.');
-			expect(screen.getAllByText('Your data export has downloaded.')).toHaveLength(1);
-			expect(within(confirmBlock()).queryByText('Your data export has downloaded.')).toBeNull();
+			await within(dataCard()).findByText('Your data export is ready.');
+			expect(screen.getAllByText('Your data export is ready.')).toHaveLength(1);
+			expect(within(confirmBlock()).queryByText('Your data export is ready.')).toBeNull();
 		});
 	});
 });
@@ -858,9 +849,9 @@ describe('per-identity form state reset', () => {
 		state.exportData.mockResolvedValueOnce(EXPORT);
 		await ready();
 		await fireEvent.click(button('Export my data'));
-		await screen.findByText('Your data export has downloaded.');
+		await screen.findByText('Your data export is ready.');
 		await bump();
-		expect(screen.queryByText('Your data export has downloaded.')).toBeNull();
+		expect(screen.queryByText('Your data export is ready.')).toBeNull();
 	});
 	it('an OAuth link banner from the page load survives the first sign-in (previous user none)', async () => {
 		state.cloud = true;

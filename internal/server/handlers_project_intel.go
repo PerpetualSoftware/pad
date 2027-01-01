@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,11 +14,10 @@ import (
 // This file implements the browser/REST surface for the "project
 // intelligence" reads (PLAN-1888 / TASK-1894): next, standup, changelog.
 //
-// KEEP IN SYNC — these three handlers are the canonical server-side
-// reshaping contract, alongside cmd/pad/main.go's nextCmd / standupCmd /
-// changelogCmd (the CLI implementations of `pad project
-// next|standup|changelog --format json`). The two must agree on defaults,
-// per-status best-effort semantics, and output shape.
+// The CLI (cmd/pad/cmd_project.go) renders the changelog and the standup's
+// completed list from these handlers. KEEP IN SYNC: `pad project next` and the
+// other standup sections are still built by the CLI from the dashboard and the
+// item list, so those must agree with these handlers on output shape.
 //
 // internal/mcp/dispatch_http_project.go's dispatchProjectNext /
 // dispatchProjectStandup / dispatchProjectChangelog are NOT a third
@@ -38,10 +38,9 @@ import (
 // ranking parity with dashboard.suggested_next without scanning completed
 // items or assembling unused dashboard sections.
 
-// parseDaysParam reads a "days" query param with a fallback default. Mirrors
-// the CLI's `n > 0` gate (standupCmd/changelogCmd flag defaults); the MCP
-// HTTP transport forwards `days` as-is and relies on this same gate rather
-// than replicating it (TASK-1916). Absent, non-numeric, zero, or negative
+// parseDaysParam reads a "days" query param with a fallback default. The CLI
+// and the MCP HTTP transport forward `days` as-is and rely on this gate
+// rather than replicating it (TASK-1916). Absent, non-numeric, zero, or negative
 // all silently fall back to the default rather than erroring — this also
 // matches this codebase's existing REST convention for lenient numeric
 // query params (handleGetWorkspaceGraph's
@@ -59,10 +58,9 @@ func parseDaysParam(r *http.Request, def int) int {
 	return n
 }
 
-// itemMatchesParentFilter mirrors the CLI's parent-filter matching
-// (cmd/pad/main.go's changelogCmd): case-insensitive comparison against the
-// item's parent link id, parent ref, or parent title. Lets an agent/user
-// pass a UUID, an issue ref like "PLAN-3", or the human-readable title.
+// itemMatchesParentFilter is the changelog's parent filter: a
+// case-insensitive comparison against the item's parent link id, parent ref,
+// or parent title. Lets an agent/user pass a UUID, an issue ref like "PLAN-3", or the human-readable title.
 func itemMatchesParentFilter(item models.Item, parent string) bool {
 	for _, v := range []string{item.ParentLinkID, item.ParentRef, item.ParentTitle} {
 		if v != "" && strings.EqualFold(v, parent) {
@@ -124,20 +122,23 @@ func (s *Server) projectIntelVisibility(r *http.Request, workspaceID string) (co
 	return collIDs, itemIDs, visibleIDs, nil
 }
 
-// listTerminalItemsSince fetches items that reached a *positive* terminal
-// since cutoff. Terminal values are resolved per collection via
-// models.CollectionCompletedWorkValues (schema terminal_options, minus the
+// listTerminalItemsSince fetches items in a *positive* terminal whose completed
+// date is after cutoff, by status history (store.CompletedInstants) and not by
+// last edit. An item with no usable status change on record is judged by its
+// last edit. Terminal values are resolved per
+// collection via models.CollectionCompletedWorkValues (schema terminal_options, minus the
 // field's abandoned_options, or minus models.NegativeTerminals when it
 // declares none — BUG-2347) rather than iterating the global
 // DefaultTerminalStatuses union — so a collection that only declares
 // "shipped" is not scanned for "done", and a disabled convention is not
 // counted as completed work (BUG-1049).
 //
-// Pages newest first per (done-field, value) group until the cutoff or
-// the list ends, like the CLI (BUG-3793 / BUG-3708), scoped to the
-// collections that share that pair. limit is a page size, not a cap;
-// a non-positive limit keeps a single unbounded ListItems call. A store
-// error skips the rest of that group, keeping rows already gathered:
+// Pages by updated_at, newest first, per (done-field, value) group until the
+// cutoff or the list ends (BUG-3793 / BUG-3708), scoped to the collections
+// that share that pair. A completion is itself an update, so updated_at is
+// never earlier than it and the pages hold every candidate. limit is a page
+// size, not a cap; a non-positive limit keeps a single unbounded ListItems
+// call. A store error skips the rest of that group, keeping rows already gathered:
 // a transient failure on one status must not blank out the whole report.
 // The MCP transport inherits this by proxying here (TASK-1916) rather
 // than replicating the loop.
@@ -146,8 +147,6 @@ func (s *Server) projectIntelVisibility(r *http.Request, workspaceID string) (co
 // id, so a caller renders the value that closed the item rather than the
 // literal "status", which is blank for a collection whose done field is
 // something else (BUG-2640). See completedWorkValue.
-//
-// KEEP IN SYNC with cmd/pad/cmd_project.go's listCompletedWorkSince.
 func (s *Server) listTerminalItemsSince(
 	workspaceID string, collIDs, itemIDs []string, cutoff time.Time, limit int,
 ) ([]models.Item, map[string]string) {
@@ -245,10 +244,29 @@ func (s *Server) listTerminalItemsSince(
 				break
 			}
 			reachedCutoff := false
+			var candidates []models.Item
+			idsByColl := map[string][]string{}
 			for _, item := range items {
 				if !item.UpdatedAt.After(cutoff) {
 					reachedCutoff = true
 					continue
+				}
+				candidates = append(candidates, item)
+				idsByColl[item.CollectionID] = append(idsByColl[item.CollectionID], item.ID)
+			}
+			completedAt, err := s.completedInstantsByCollection(workspaceID, idsByColl)
+			if err != nil {
+				break
+			}
+			for _, item := range candidates {
+				// No entry: the item is done but has no usable status change
+				// on record. Its last edit, already after the cutoff, stands
+				// in, so finished work is never lost from the report.
+				if text, ok := completedAt[item.ID]; ok {
+					at, err := time.Parse(time.RFC3339, text)
+					if err != nil || !at.After(cutoff) {
+						continue
+					}
 				}
 				// Defensive. An item's collection holds one value for its done
 				// field, so it matches at most one of its own groups now that the
@@ -267,6 +285,20 @@ func (s *Server) listTerminalItemsSince(
 		}
 	}
 	return out, doneField
+}
+
+// completedInstantsByCollection looks up store.CompletedInstants for each
+// collection's items and returns one map keyed by item id.
+func (s *Server) completedInstantsByCollection(workspaceID string, idsByColl map[string][]string) (map[string]string, error) {
+	out := map[string]string{}
+	for collID, ids := range idsByColl {
+		instants, err := s.store.CompletedInstants(workspaceID, collID, ids)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, instants)
+	}
+	return out, nil
 }
 
 // completedWorkValue is the value that closed a completed-work item: its own
@@ -308,8 +340,8 @@ func (s *Server) handleGetProjectNext(w http.ResponseWriter, r *http.Request) {
 
 // --- GET /workspaces/{slug}/standup ---
 
-// StandupItem is one row in a StandupResponse list. Field-for-field mirror
-// of cmd/pad/main.go's standupCmd `standupItem` JSON type. The MCP HTTP
+// StandupItem is one row in a StandupResponse list. cli.StandupItem is its
+// client-side mirror. The MCP HTTP
 // transport's dispatchProjectStandup proxies to this endpoint (TASK-1916)
 // rather than defining its own type, so this is the sole server-side shape.
 type StandupItem struct {
@@ -320,8 +352,7 @@ type StandupItem struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// StandupResponse mirrors cmd/pad/main.go's standupCmd `standupJSON` type
-// exactly; the MCP HTTP transport proxies to this endpoint (TASK-1916) and
+// StandupResponse is the standup report. The MCP HTTP transport proxies to this endpoint (TASK-1916) and
 // passes the encoded response through verbatim.
 type StandupResponse struct {
 	// Timezone and TimezoneNote: see DashboardResponse (TASK-4101).
@@ -340,10 +371,10 @@ type StandupResponse struct {
 //	days (optional, default 1) — lookback window for "completed" items.
 //	See parseDaysParam for the lenient-default semantics.
 //
-// Mirrors `pad project standup --format json` (cmd/pad/main.go standupCmd)
-// exactly: actionable-only dashboard build (BUG-3705) for blockers /
-// suggested-next, plus a per-terminal-status ListItems loop (limit 20,
-// best-effort) for "completed", plus an unbounded in-progress ListItems call.
+// It joins an actionable-only dashboard build (BUG-3705) for blockers /
+// suggested-next, listTerminalItemsSince (page size 20, best-effort) for
+// "completed", and an unbounded in-progress ListItems call.
+// `pad project standup` reads its completed list from here.
 // The MCP HTTP transport's dispatchProjectStandup proxies straight here (TASK-1916).
 func (s *Server) handleGetProjectStandup(w http.ResponseWriter, r *http.Request) {
 	workspaceID, ok := s.getWorkspaceID(w, r)
@@ -438,8 +469,7 @@ func (s *Server) handleGetProjectStandup(w http.ResponseWriter, r *http.Request)
 
 // --- GET /workspaces/{slug}/changelog ---
 
-// ChangelogItem is one row in a ChangelogGroup. Field-for-field mirror of
-// cmd/pad/main.go's changelogCmd `changelogItem` JSON type. The MCP HTTP
+// ChangelogItem is one row in a ChangelogGroup. The MCP HTTP
 // transport's dispatchProjectChangelog proxies to this endpoint (TASK-1916)
 // rather than defining its own type.
 type ChangelogItem struct {
@@ -449,7 +479,7 @@ type ChangelogItem struct {
 }
 
 // ChangelogGroup is one collection's bucket of completed items within the
-// changelog window. Mirrors changelogCmd's `changelogGroup`.
+// changelog window.
 type ChangelogGroup struct {
 	Collection string          `json:"collection"`
 	Icon       string          `json:"icon,omitempty"`
@@ -457,8 +487,9 @@ type ChangelogGroup struct {
 	Items      []ChangelogItem `json:"items"`
 }
 
-// ChangelogResponse mirrors changelogCmd's `changelogJSON` type exactly; the
-// MCP HTTP transport proxies to this endpoint (TASK-1916) and passes the
+// ChangelogResponse is the changelog report, which `pad project changelog`
+// renders through its client-side mirror, cli.ChangelogResponse. The MCP HTTP
+// transport proxies to this endpoint (TASK-1916) and passes the
 // encoded response through verbatim.
 type ChangelogResponse struct {
 	Period string           `json:"period"`
@@ -473,19 +504,17 @@ type ChangelogResponse struct {
 //
 //	days   (optional, default 7) — lookback window. See parseDaysParam.
 //	since  (optional, YYYY-MM-DD) — takes precedence over days when both are
-//	       given (silent since-wins, matching the CLI's if/else — REST
-//	       doesn't get to be the odd one out). Malformed since → 400
-//	       bad_request (matches the CLI's hard error; the MCP transport gets
+//	       given (silent since-wins). Malformed since → 400
+//	       bad_request (the CLI checks it first; the MCP transport gets
 //	       this for free by proxying — see TASK-1916's note on
 //	       dispatchProjectChangelog about the resulting generic-hint
 //	       divergence from the pre-consolidation bespoke wording).
 //	parent (optional, ref/slug/UUID/title) — scope to items whose parent
 //	       matches, via itemMatchesParentFilter.
 //
-// Mirrors `pad project changelog --format json` (cmd/pad/main.go
-// changelogCmd) exactly: a per-terminal-status ListItems loop (limit 100,
-// best-effort), cutoff + parent filtering, grouped by collection preserving
-// first-seen order. The MCP HTTP transport's dispatchProjectChangelog
+// It runs listTerminalItemsSince (page size 100, best-effort), filters by
+// parent, and groups by collection preserving first-seen order.
+// `pad project changelog` renders this answer. The MCP HTTP transport's dispatchProjectChangelog
 // proxies straight here (TASK-1916).
 func (s *Server) handleGetProjectChangelog(w http.ResponseWriter, r *http.Request) {
 	workspaceID, ok := s.getWorkspaceID(w, r)
@@ -539,8 +568,7 @@ func (s *Server) handleGetProjectChangelog(w http.ResponseWriter, r *http.Reques
 		items = filtered
 	}
 
-	// Group by collection slug, preserving first-seen ordering (matches the
-	// CLI's groupOrder slice).
+	// Group by collection slug, preserving first-seen ordering.
 	groupOrder := make([]string, 0)
 	groups := make(map[string]*ChangelogGroup)
 	for _, item := range items {

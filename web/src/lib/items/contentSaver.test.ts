@@ -104,4 +104,23 @@ describe('createContentSaver', () => {
 		vi.advanceTimersByTime(1);
 		expect(save).toHaveBeenCalledTimes(1);
 	});
+
+	it('a failed save stays failed while its text is pending, until the text is cleared', () => {
+		const onFailedChange = vi.fn();
+		const saver = createContentSaver({ save: vi.fn(), onFailedChange });
+
+		saver.saveFailed(); // nothing pending, nothing unsaved
+		expect(onFailedChange).not.toHaveBeenCalled();
+
+		saver.queue('a');
+		saver.saveFailed();
+		saver.saveFailed();
+		expect(onFailedChange.mock.calls).toEqual([[true]]);
+
+		saver.queue('ab');
+		expect(onFailedChange.mock.calls).toEqual([[true]]);
+
+		saver.clearPending();
+		expect(onFailedChange.mock.calls).toEqual([[true], [false]]);
+	});
 });

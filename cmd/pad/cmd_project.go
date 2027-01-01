@@ -302,72 +302,6 @@ func nextCmd() *cobra.Command {
 	return cmd
 }
 
-// listCompletedWorkSince fetches items that reached a *positive* terminal
-// since cutoff. Terminal values are resolved per collection via
-// models.CollectionCompletedWorkValues — KEEP IN SYNC with
-// server.listTerminalItemsSince (BUG-1049). Best-effort per collection
-// and status: a list error skips that query rather than failing the
-// whole report. It also returns each collection's resolved done field keyed by
-// collection id, which completedWorkValue reads (BUG-2640).
-func listCompletedWorkSince(client *cli.Client, ws string, cutoff time.Time, limit int) ([]models.Item, map[string]string) {
-	colls, err := client.ListCollections(ws)
-	if err != nil {
-		return nil, nil
-	}
-	var out []models.Item
-	// Each item once (BUG-2639): the server's list endpoint splits a filter
-	// value containing a comma into an IN list, so a collection whose
-	// completed-work values include both "x" and "x,y" returns an item with
-	// status x for both queries. The server copy dedups the same way.
-	seen := map[string]bool{}
-	doneField := make(map[string]string, len(colls))
-	for _, c := range colls {
-		field, values := models.CollectionCompletedWorkValues(c.Schema, c.Settings)
-		doneField[c.ID] = field
-		// A published doc is not shipped work (PLAN-3535): a reference
-		// collection contributes nothing. KEEP IN SYNC with the server.
-		if !models.CollectionTracksWorkJSON(c.Settings) {
-			continue
-		}
-		for _, status := range values {
-			// Newest first, `limit` rows a page, until a page reaches past the
-			// cutoff or the list ends (BUG-3793): one page used to be
-			// read as every match, so a status with more than `limit` items
-			// changed since the cutoff lost the older ones from the report.
-			for offset := 0; ; {
-				params := url.Values{
-					field:   {status},
-					"sort":  {"updated_at:desc"},
-					"limit": {strconv.Itoa(limit)},
-				}
-				if offset > 0 {
-					params.Set("offset", strconv.Itoa(offset))
-				}
-				items, page, err := client.ListCollectionItemsReport(ws, c.Slug, params)
-				if err != nil {
-					break
-				}
-				reachedCutoff := false
-				for _, item := range items {
-					if !item.UpdatedAt.After(cutoff) {
-						reachedCutoff = true
-						continue
-					}
-					if !seen[item.ID] {
-						seen[item.ID] = true
-						out = append(out, item)
-					}
-				}
-				if reachedCutoff || !page.HasMore || page.NextOffset <= offset {
-					break
-				}
-				offset = page.NextOffset
-			}
-		}
-	}
-	return out, doneField
-}
-
 // withoutReferenceItems drops the items of REFERENCE collections (PLAN-3535)
 // from an open-work list. If the collections cannot be read the list is
 // returned unchanged, today's behaviour. KEEP IN SYNC with the server's
@@ -396,17 +330,6 @@ func withoutReferenceItems(client *cli.Client, ws string, items []models.Item) [
 		}
 	}
 	return kept
-}
-
-// completedWorkValue is the value that closed a completed-work item: its own
-// collection's done field, falling back to "status" for a collection the map
-// does not know. KEEP IN SYNC with the server's completedWorkValue (BUG-2640).
-func completedWorkValue(item models.Item, doneField map[string]string) string {
-	field := doneField[item.CollectionID]
-	if field == "" {
-		field = "status"
-	}
-	return extractFieldFromJSON(item.Fields, field)
 }
 
 // --- standup ---
@@ -461,8 +384,10 @@ func standupCmd() *cobra.Command {
 				return fmt.Errorf("parsing dashboard: %w", err)
 			}
 
-			cutoff := time.Now().AddDate(0, 0, -days)
-			completedItems, doneField := listCompletedWorkSince(client, ws, cutoff, 20)
+			standup, err := client.GetStandup(ws, days)
+			if err != nil {
+				return fmt.Errorf("reading completed items: %w", err)
+			}
 
 			// Fetch in-progress items: all of them, paged (BUG-3704).
 			inProgressItems, err := client.ListAllItems(ws, url.Values{
@@ -476,55 +401,41 @@ func standupCmd() *cobra.Command {
 
 			// Build JSON output if requested
 			if formatFlag == "json" {
-				type standupItem struct {
-					Ref      string `json:"ref"`
-					Title    string `json:"title"`
-					Status   string `json:"status,omitempty"`
-					Priority string `json:"priority,omitempty"`
-					Reason   string `json:"reason,omitempty"`
-				}
-
 				type standupJSON struct {
-					Date          string        `json:"date"`
-					Days          int           `json:"days"`
-					Completed     []standupItem `json:"completed"`
-					InProgress    []standupItem `json:"in_progress"`
-					Blockers      []standupItem `json:"blockers"`
-					SuggestedNext []standupItem `json:"suggested_next"`
+					Date          string            `json:"date"`
+					Days          int               `json:"days"`
+					Completed     []cli.StandupItem `json:"completed"`
+					InProgress    []cli.StandupItem `json:"in_progress"`
+					Blockers      []cli.StandupItem `json:"blockers"`
+					SuggestedNext []cli.StandupItem `json:"suggested_next"`
 				}
 
 				output := standupJSON{
 					Date:          cli.FormatInstant(time.Now(), "2006-01-02"),
-					Days:          days,
-					Completed:     []standupItem{},
-					InProgress:    []standupItem{},
-					Blockers:      []standupItem{},
-					SuggestedNext: []standupItem{},
+					Days:          standup.Days,
+					Completed:     []cli.StandupItem{},
+					InProgress:    []cli.StandupItem{},
+					Blockers:      []cli.StandupItem{},
+					SuggestedNext: []cli.StandupItem{},
 				}
 
-				for _, item := range completedItems {
-					output.Completed = append(output.Completed, standupItem{
-						Ref:    cli.ItemRef(item),
-						Title:  item.Title,
-						Status: completedWorkValue(item, doneField),
-					})
-				}
+				output.Completed = append(output.Completed, standup.Completed...)
 				for _, item := range inProgressItems {
-					output.InProgress = append(output.InProgress, standupItem{
+					output.InProgress = append(output.InProgress, cli.StandupItem{
 						Ref:      cli.ItemRef(item),
 						Title:    item.Title,
 						Priority: extractFieldFromJSON(item.Fields, "priority"),
 					})
 				}
 				for _, a := range dash.Attention {
-					output.Blockers = append(output.Blockers, standupItem{
+					output.Blockers = append(output.Blockers, cli.StandupItem{
 						Ref:    a.ItemRef,
 						Title:  a.ItemTitle,
 						Reason: a.Reason,
 					})
 				}
 				for _, s := range dash.SuggestedNext {
-					output.SuggestedNext = append(output.SuggestedNext, standupItem{
+					output.SuggestedNext = append(output.SuggestedNext, cli.StandupItem{
 						Ref:    s.ItemRef,
 						Title:  s.ItemTitle,
 						Reason: s.Reason,
@@ -549,14 +460,13 @@ func standupCmd() *cobra.Command {
 			// Completed
 			fmt.Println()
 			bold.Println("✅ Completed")
-			if len(completedItems) == 0 {
+			if len(standup.Completed) == 0 {
 				fmt.Println("  " + dim.Sprint("(none)"))
 			} else {
-				for _, item := range completedItems {
-					ref := cli.ItemRef(item)
+				for _, item := range standup.Completed {
 					refStr := ""
-					if ref != "" {
-						refStr = dim.Sprintf("%-10s", ref) + "  "
+					if item.Ref != "" {
+						refStr = dim.Sprintf("%-10s", item.Ref) + "  "
 					}
 					fmt.Printf("  %s%s\n", refStr, green.Sprint(item.Title))
 				}
@@ -808,148 +718,40 @@ func changelogCmd() *cobra.Command {
 			client, _ := getClient()
 			ws := getWorkspace()
 
-			// Determine cutoff date
-			var cutoff time.Time
 			if since != "" {
-				parsed, err := time.Parse("2006-01-02", since)
-				if err != nil {
+				if _, err := time.Parse("2006-01-02", since); err != nil {
 					return fmt.Errorf("invalid --since date (expected YYYY-MM-DD): %w", err)
 				}
-				cutoff = parsed
-			} else {
-				cutoff = time.Now().AddDate(0, 0, -days)
 			}
 
-			allItems, doneField := listCompletedWorkSince(client, ws, cutoff, 100)
-
-			// Filter by parent if specified
-			filterParent := parentRef
-			if filterParent != "" {
-				var filtered []models.Item
-				for _, item := range allItems {
-					// Check parent link (populated by API enrichment)
-					if strings.EqualFold(item.ParentLinkID, filterParent) ||
-						strings.EqualFold(item.ParentRef, filterParent) ||
-						strings.EqualFold(item.ParentTitle, filterParent) {
-						filtered = append(filtered, item)
-					}
-				}
-				allItems = filtered
-			}
-
-			// Group by collection
-			type collectionGroup struct {
-				Name  string
-				Icon  string
-				Items []models.Item
-			}
-			groupOrder := []string{}
-			groups := map[string]*collectionGroup{}
-
-			for _, item := range allItems {
-				key := item.CollectionSlug
-				if key == "" {
-					key = "other"
-				}
-				if _, exists := groups[key]; !exists {
-					name := item.CollectionName
-					if name == "" {
-						name = key
-					}
-					groups[key] = &collectionGroup{
-						Name: name,
-						Icon: item.CollectionIcon,
-					}
-					groupOrder = append(groupOrder, key)
-				}
-				groups[key].Items = append(groups[key].Items, item)
-			}
-
-			// Determine period label
-			periodLabel := fmt.Sprintf("last %d days", days)
-			if since != "" {
-				periodLabel = "since " + since
-			}
-			if filterParent != "" {
-				periodLabel += " (parent: " + filterParent + ")"
+			changelog, err := client.GetChangelog(ws, days, since, parentRef)
+			if err != nil {
+				return err
 			}
 
 			// JSON output
 			if formatFlag == "json" {
-				type changelogItem struct {
-					Ref    string `json:"ref"`
-					Title  string `json:"title"`
-					Status string `json:"status"`
-				}
-				type changelogGroup struct {
-					Collection string          `json:"collection"`
-					Icon       string          `json:"icon,omitempty"`
-					Count      int             `json:"count"`
-					Items      []changelogItem `json:"items"`
-				}
-				type changelogJSON struct {
-					Period string           `json:"period"`
-					Since  string           `json:"since"`
-					Total  int              `json:"total"`
-					Groups []changelogGroup `json:"groups"`
-				}
-
-				// since is a calendar day: an explicit --since as given (it
-				// parsed as UTC midnight, so a zone would shift it), else the
-				// cutoff's day in the user's zone, not the machine's.
-				sinceDay := since
-				if sinceDay == "" {
-					sinceDay = cli.FormatInstant(cutoff, "2006-01-02")
-				}
-
-				output := changelogJSON{
-					Period: periodLabel,
-					Since:  sinceDay,
-					Total:  len(allItems),
-					Groups: []changelogGroup{},
-				}
-
-				for _, key := range groupOrder {
-					g := groups[key]
-					cg := changelogGroup{
-						Collection: g.Name,
-						Icon:       g.Icon,
-						Count:      len(g.Items),
-						Items:      []changelogItem{},
-					}
-					for _, item := range g.Items {
-						cg.Items = append(cg.Items, changelogItem{
-							Ref:    cli.ItemRef(item),
-							Title:  item.Title,
-							Status: completedWorkValue(item, doneField),
-						})
-					}
-					output.Groups = append(output.Groups, cg)
-				}
-
-				return cli.PrintJSON(output)
+				return cli.PrintJSON(changelog)
 			}
 
 			// Markdown output
 			if formatFlag == "markdown" {
-				fmt.Printf("# Changelog — %s\n\n", periodLabel)
+				fmt.Printf("# Changelog — %s\n\n", changelog.Period)
 
-				if len(allItems) == 0 {
+				if changelog.Total == 0 {
 					fmt.Println("No completed items in this period.")
 					return nil
 				}
 
-				for _, key := range groupOrder {
-					g := groups[key]
+				for _, g := range changelog.Groups {
 					icon := g.Icon
 					if icon == "" {
-						icon = collectionDefaultIcon(key)
+						icon = collectionDefaultIcon(g.Collection)
 					}
-					fmt.Printf("## %s %s (%d)\n\n", icon, g.Name, len(g.Items))
+					fmt.Printf("## %s %s (%d)\n\n", icon, g.Collection, g.Count)
 					for _, item := range g.Items {
-						ref := cli.ItemRef(item)
-						if ref != "" {
-							fmt.Printf("- **%s** %s\n", ref, item.Title)
+						if item.Ref != "" {
+							fmt.Printf("- **%s** %s\n", item.Ref, item.Title)
 						} else {
 							fmt.Printf("- %s\n", item.Title)
 						}
@@ -966,29 +768,27 @@ func changelogCmd() *cobra.Command {
 			headerColor := color.New(color.Bold, color.FgCyan)
 			green := color.New(color.FgGreen)
 
-			headerColor.Printf("📦 Changelog — %s\n", periodLabel)
+			headerColor.Printf("📦 Changelog — %s\n", changelog.Period)
 			fmt.Println(dim.Sprint(strings.Repeat("═", 40)))
 
-			if len(allItems) == 0 {
+			if changelog.Total == 0 {
 				fmt.Println()
 				fmt.Println(dim.Sprint("  No completed items in this period."))
 				fmt.Println()
 				return nil
 			}
 
-			for _, key := range groupOrder {
-				g := groups[key]
+			for _, g := range changelog.Groups {
 				icon := g.Icon
 				if icon == "" {
-					icon = collectionDefaultIcon(key)
+					icon = collectionDefaultIcon(g.Collection)
 				}
 				fmt.Println()
-				bold.Printf("%s %s (%d)\n", icon, g.Name, len(g.Items))
+				bold.Printf("%s %s (%d)\n", icon, g.Collection, g.Count)
 				for _, item := range g.Items {
-					ref := cli.ItemRef(item)
 					refStr := ""
-					if ref != "" {
-						refStr = dim.Sprintf("%-10s", ref) + "  "
+					if item.Ref != "" {
+						refStr = dim.Sprintf("%-10s", item.Ref) + "  "
 					}
 					fmt.Printf("  %s%s\n", refStr, green.Sprint(item.Title))
 				}

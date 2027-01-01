@@ -154,13 +154,16 @@ func writeRootStructuredError(w io.Writer, err error) {
 }
 
 // writeOpKeyHint prints the idempotency key a failed write sent (BUG-3999), so
-// a retry after an unclear outcome can reuse it. It prints on any failure of a
-// write that carried a key: the wording is conditional, and one rule beats a
-// status-code table. stderr only, so --format json stdout stays parseable.
+// a retry after an unclear outcome can reuse it. The key protects a retry only
+// while the server remembers it (24 hours), and a server without the
+// idempotency_keys capability ignores it, so the hint says to check first. It
+// prints on any failure of a write that carried a key: the wording is
+// conditional, and one rule beats a status-code table. stderr only, so --format
+// json stdout stays parseable.
 func writeOpKeyHint(w io.Writer, err error) {
 	var oe *cli.OpKeyError
 	if errors.As(err, &oe) {
-		fmt.Fprintf(w, "pad: this write's idempotency key was %s; if the outcome is unclear, re-run the same command with --op-key %s (the same request with the same key is applied at most once)\n", oe.Key, oe.Key)
+		fmt.Fprintf(w, "pad: this write's idempotency key was %s; check first whether the write landed. If it did not, re-run the same command with --op-key %s within 24 hours of the first attempt; after that, or on an older server without idempotency keys, a re-run can apply the write twice\n", oe.Key, oe.Key)
 	}
 }
 
@@ -405,7 +408,13 @@ func applyPadTomlOverride(cfg *config.Config) {
 	if cfg.LoadedFromFlags {
 		return
 	}
-	pt, _ := cli.LoadPadToml()
+	// The url comes from the file that names the workspace, so the two never
+	// disagree (BUG-5584). With no workspace linked, the nearest file's url
+	// applies.
+	pt, _ := cli.FindWorkspaceLink()
+	if pt == nil {
+		pt, _ = cli.LoadPadToml()
+	}
 	if pt == nil || pt.URL == "" {
 		return
 	}

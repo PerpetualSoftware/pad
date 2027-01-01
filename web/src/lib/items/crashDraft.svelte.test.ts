@@ -71,6 +71,22 @@ describe('crash drafts (TASK-3606)', () => {
 		h.s.atRisk = false;
 		h.tick();
 		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
+		// Coming back does not either: the editor was reloaded without that text.
+		h.s.itemId = 'i1';
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
+	});
+
+	it('BUG-5601: leaving and coming back between two ticks clears nothing and gives up the draft', () => {
+		let load = 1;
+		const h = harness({ load: () => load });
+		h.tick();
+		expect(keeperOwnsDraft('u1', 'i1', 'draft')).toBe(true);
+		load = 3;
+		h.s.atRisk = false;
+		expect(keeperOwnsDraft('u1', 'i1', 'draft')).toBe(false);
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
 	});
 
 	it('a newer keep from another producer is not erased by the confirmation', () => {

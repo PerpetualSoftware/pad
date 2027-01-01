@@ -21,7 +21,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { page } from '$app/state';
-	import { goto, afterNavigate } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 	import { titleStore } from '#lib/stores/title.svelte.ts';
 	import { paneOverlay } from '#lib/stores/paneOverlay.svelte.ts';
@@ -29,18 +29,9 @@
 	import { coveredPage } from '#lib/stores/coveredPage.svelte.ts';
 	import AccountButton from './AccountButton.svelte';
 	import WorkspaceSwitcher from '#lib/components/layout/WorkspaceSwitcher.svelte';
+	import { hasEarlierPage } from '#lib/nav/inAppHistory.ts';
 	import { workspacePrefix } from '#lib/utils/workspace-route.ts';
 	import { fixedTop, visibleArea } from '#lib/components/editor/visibleArea.ts';
-
-	// Count in-app page changes so goBack() knows whether history.back() stays
-	// inside Pad. One that keeps the path does not count: opening an item over a
-	// list and closing it can leave no entry behind. history.length is unreliable — a deep link opened from
-	// another site/app still has prior history (PLAN-1694).
-	let inAppNavs = $state(0);
-	afterNavigate((nav) => {
-		if (nav.shallow) return;
-		if (nav.type !== 'enter' && nav.from?.url.pathname !== nav.to?.url.pathname) inAppNavs += 1;
-	});
 
 	function humanize(seg: string | undefined): string {
 		if (!seg) return '';
@@ -74,7 +65,7 @@
 	let canGoBack = $derived(segments.length >= 1);
 
 	// Deterministic parent (drop the last path segment) — used as a safe
-	// fallback when there's no in-app history to go back to (deep link).
+	// fallback when no earlier history entry is a Pad page (deep link).
 	let parentHref = $derived.by(() => {
 		const parts = page.url.pathname.split('/');
 		parts.pop();
@@ -129,12 +120,14 @@
 	function goBack() {
 		if (paneOverlay.top) return paneOverlay.top.back();
 		// history.back() restores the list's scroll/filter state when we got
-		// here via in-app navigation; fall back to the computed parent on a
-		// deep link (no in-app history to pop) (PLAN-1694).
-		if (inAppNavs > 0 && typeof history !== 'undefined') {
+		// here via in-app navigation; fall back to the computed parent on the
+		// page Pad was entered on (PLAN-1694). Replace, not push: a pushed parent
+		// would have this page as its earlier one, and Back would alternate
+		// between the two.
+		if (hasEarlierPage(page.url.pathname)) {
 			history.back();
 		} else {
-			goto(parentHref);
+			goto(parentHref, { replaceState: true });
 		}
 	}
 </script>

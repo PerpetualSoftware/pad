@@ -122,7 +122,8 @@ it('an identity change clears a save in flight for the previous identity', async
 	await fireEvent.click(save);
 	await waitFor(() => expect(input).toBeDisabled());
 	changeIdentity();
-	await waitFor(() => expect(input).toBeEnabled());
+	// The fields are replaced while the new identity loads, so find the input again.
+	await waitFor(() => expect(screen.getByLabelText('Day starts at')).toBeEnabled());
 	pending.resolve({ id: 'u1', day_start: '05:00' });
 	await new Promise((r) => setTimeout(r, 0));
 	expect(state.storeSet).not.toHaveBeenCalled();

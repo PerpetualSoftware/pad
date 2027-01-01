@@ -237,16 +237,30 @@
 	const lifted = $derived(new Set(attention.filter(item => item.inWindow).map(item => entryKey(item.entry))));
 	const markers = $derived(new Map([...roleMarkers(unfiltered, zone, data?.forecasts ?? [], data?.next_from)].map(([date, roles]) => [date, { deadlines: filterAudience(roles.deadlines, audience), forecasts: filterAudience(roles.forecasts, audience) }])));
 	const markerCounts = $derived(new Map([...markers].map(([date, roles]) => [date, { forecasts: roles.forecasts.length, deadlines: roles.deadlines.length }])));
-	const dayRows = (date: string) => groups.find(group => group.day === date)?.entries ?? [];
+	// Day range: the window also holds occurrences whose target is on another day. Those shown nowhere else on
+	// the page (neither under Needs attention nor as a marker on the selected day) keep a group on their own day.
+	const offDateGroups = $derived.by(() => {
+		if (mode !== 'day') return [];
+		const selected = markers.get(day);
+		const marked = new Set([...(selected?.deadlines ?? []), ...(selected?.forecasts ?? [])].map(entryKey));
+		return groups.filter(group => group.day !== day)
+			.map(group => ({ day: group.day, entries: group.entries.filter(entry => !lifted.has(entryKey(entry)) && !marked.has(entryKey(entry))) }))
+			.filter(group => group.entries.length > 0);
+	});
+	const offDate = (date: string) => offDateGroups.find(group => group.day === date);
+	const dayRows = (date: string) => (offDate(date) ?? groups.find(group => group.day === date))?.entries ?? [];
+	// An off-date group lists its rows only.
+	const dayMarkers = (date: string) => offDate(date) ? undefined : markers.get(date);
 	function summary(date: string) {
-		const deadlines = markers.get(date)?.deadlines.length ?? 0;
+		const deadlines = dayMarkers(date)?.deadlines.length ?? 0;
 		return [daySummary(dayRows(date)), ...(deadlines ? [`${deadlines} deadline${deadlines === 1 ? '' : 's'}`] : [])].filter(Boolean).join(' · ');
 	}
-	const listDays = $derived(mode === 'week' ? stripDays : groups.map(group => group.day));
+	const listDays = $derived(mode === 'week' ? stripDays : [day, ...offDateGroups.map(group => group.day)]);
+	const hasMarkers = $derived(listDays.some(date => !!(markers.get(date)?.deadlines.length || markers.get(date)?.forecasts.length)));
 	// A cut read may have left completed entries out, so their line shows no number.
 	const completedPartial = $derived(!!(data?.truncated || data?.events_truncated));
 	const hiddenCompleted = $derived(!showCompleted && !!data && entries.length === 0 && filterAudience(data.entries, audience).some(isCompleted));
-	const nothing = $derived(!!data && !loading && !loadError && !incomplete && !hiddenCompleted && entries.length === 0 && attention.length === 0);
+	const nothing = $derived(!!data && !loading && !loadError && !incomplete && !hiddenCompleted && entries.length === 0 && attention.length === 0 && !hasMarkers);
 	// What a drag over a day would do, in words.
 	const dragNote = $derived.by(() => {
 		if (!dragging || !hoverDay || unchanged(dragging, targetOnDay(dragging, hoverDay, zone))) return null;
@@ -1144,11 +1158,11 @@
 								{/snippet}
 							</EmptyState>
 						</div>
-					{:else if data && (entries.length > 0 || attention.length > 0)}
+					{:else if data && (entries.length > 0 || attention.length > 0 || hasMarkers)}
 						{#if attention.length}<AgendaAttention {audience} {isAgent} items={attention} {zone} {now} {pending} {saved} compact={mobile} onaction={action} onopenitem={openInPane} />{/if}
 						{#each listDays as date (date)}
 							<AgendaDayGroup {audience} {isAgent} {completedPartial} day={date} {today} entries={dayRows(date).filter(entry => !lifted.has(entryKey(entry)))} lifted={dayRows(date).filter(entry => lifted.has(entryKey(entry))).length} summary={summary(date)}
-								deadlines={markers.get(date)?.deadlines} forecasts={markers.get(date)?.forecasts} {zone} {now} complete={!dayIncomplete(date)}
+								deadlines={dayMarkers(date)?.deadlines} forecasts={dayMarkers(date)?.forecasts} {zone} {now} complete={!dayIncomplete(date)}
 								{pending} {saved} compact={mobile} movable={mode === 'week' && !mobile} {dragging} hover={hoverDay === date} impact={dragImpact} titles={linkedTitles}
 								onaction={action} onopenitem={openInPane} ondragstart={startDrag} ondragend={endDrag} onenter={enterDay} ondrop={dropDay} />
 						{/each}

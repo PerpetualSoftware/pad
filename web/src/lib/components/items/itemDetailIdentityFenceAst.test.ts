@@ -125,6 +125,14 @@ const COLLAB_SAVE_CODE =
 // TASK-3441: every hash re-pinned in that change, here and in the route identity
 // gates, moved only through import lines in the coverage closure: `$lib/x` became
 // `#lib/x.ts`. No unit body changed.
+// BUG-5595: re-reviewed rawContentSaver's save, resolveRawStale and
+// flushRawIfPending. Each gained synchronous saveFailed()/saveLanded() calls
+// after its existing item and generation fence (the keepalive catch had none, so
+// its call carries the same check inline); those write rawSaveFailed
+// through onFailedChange and nothing else. flushRawIfPending also gained a catch
+// for a refusal's failed re-read, behind the same item and genAtFlush check.
+// No await or fence moved. Every other
+// hash re-pinned in that change follows these bodies in the coverage closure.
 const ASYNC_FUNCTIONS: Record<string, Row> = {
 	adoptOrConvergeToLiveCollection: { reviewed: '7b4290419854', why: 'myGen against loadGeneration before adopting' },
 	// TASK-4315: re-reviewed. The heal's goto moved into chatSurface.runAfterClose (runs at once with Chat closed, else after Chat closes); the identity checks and the renameOverride claim still precede it.
@@ -144,7 +152,8 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// TASK-5298: re-reviewed; the only change is errorIsNotFound (a plain let), cleared with `error` before the first await and set beside it after the catch's myGen check. The continuations inside loadData re-hashed with it; their bodies are unchanged.
 	// TASK-5323: re-reviewed; recordView also carries the loaded status, and the item fetch's catch drops the item from recentItems (see its row). The other continuations re-hashed with it; their bodies are unchanged.
 	// TASK-5422: re-reviewed; members and roles are requested beside progress and links on a cache miss, and each await of theirs is followed by the myGen check before any state or cache write. The other continuations re-hashed with it; their bodies are unchanged.
-	loadData: { reviewed: '07bba6e158bc', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
+	// BUG-5601: re-reviewed; the only change is a synchronous editorTextLoad++ (a plain let the crash keeper reads) before the keepalive flush, ahead of the first await. The continuations inside loadData re-hashed with it; their bodies are unchanged.
+	loadData: { reviewed: '9ef0fa2f0ca1', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
 	startEditTitle: { reviewed: 'fbea4f41e0eb', why: 'focuses and sizes the input it opened synchronously', may: ['el', 'titleInputEl.focus', 'titleInputEl.setSelectionRange'] },
 	// BUG-2836: saveTitle's own lines are unchanged (the diff
 	// touches only a $derived beside titleDraft and the textarea's aria
@@ -200,7 +209,7 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	updateAssignedUser: { reviewed: 'c426c7ae04f3', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
 	updateAgentRole: { reviewed: '57c4ae7d6f31', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
 	flushRawIfPending: {
-		reviewed: '0b252f306325',
+		reviewed: '162f648b6c2a',
 		why: 'genAtFlush against loadGeneration after each PATCH; the re-entrancy waiter returns state; the finally clears this drain\'s own in-flight flag' + SETTLE_NOTE,
 		may: ['saves.settle', 'rawFlushInFlight'],
 		bareAwaits: ['await new Promise((r) => setTimeout(r, 50));'],
@@ -244,11 +253,11 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// workspace and index); nothing after the await reads live state anew, and
 	// the fences after it are unchanged.
 	decideRawStale: {
-		reviewed: '3841dc0212e8',
+		reviewed: '8da85dc0217e',
 		why: 'item id and gen against loadGeneration after the read, after the open-tab canonical forms are computed, and after the dialog, before the base moves or the reload writes',
 	},
 	resolveRawStale: {
-		reviewed: '69c5d75ac274',
+		reviewed: '93f54cde9697',
 		why: 'resends only on an outcome decideRawStale fenced; the catch checks item id and gen before its toast; the finally clears this pane\'s own one-question-at-a-time flag',
 		may: ['rawStalePromptOpen'],
 	},
@@ -261,14 +270,14 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// BUG-3540: the restore sends the shown row's seq; a conflict refetches
 	// (fenced) and keeps the draft.
 	restoreRefusedDraft: {
-		reviewed: 'b8db0ff49462',
+		reviewed: '128707820b90',
 		why: 'item id, gen against loadGeneration, and the captured identity (TASK-3607) after every await; the finally clears this pane\'s own busy flag; a draft the item moved on from is handed to applyRefusedDraftChanges, awaited last, with nothing committed after it (TASK-3607). BUG-3850: before that hand-off, a synchronous return while restoreBlocked (a $derived read, no await, no write). BUG-3850: its body is unchanged; restoreBlocked gained a synchronous !refusedDraft.baseStale read, still no await and no write. TASK-3856: it first re-reads the stored draft, a synchronous localStorage read, and when that copy has the same markdown and is now baseStale it assigns refusedDraft and returns; no await precedes that write, and nothing after it changed. TASK-3856: that condition also requires draftAppliesAsPatch(shown, item.seq), a pure synchronous read, so a whole-body restore goes ahead; still no await before the write. BUG-3863: the TASK-3856 guard re-reads the slot the shown draft is stored in (refusedDraftSlot, a plain component-level let, read synchronously before any await), and the success clear calls resolveKeptDraft (both slots, onlyIf-guarded, synchronous) at the same place behind the same fence; no new await. BUG-3854: draftAppliesAsPatch moved from a local helper to the draftPatch import, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: the TASK-3856 guard, after its synchronous refusedDraft = stored, goes ahead with the stored copy (a local `let d`) instead of returning when that copy reconciles against the live document (restoreReadsLive, rawMode, restoreWaitsForEditor and the activeCollabContext checks, all synchronous reads); no await precedes the write, and the hand-off to applyRefusedDraftChanges is unchanged. BUG-5524: the first guard also returns when !canEdit, and restoreBlocked reads canEdit; both synchronous reads, no await and no write.',
 		may: ['refusedDraftBusy'],
 	},
 	// TASK-3607: a crash draft's own changes go as a patch; the conflict and
 	// result states are keyed to the item they were computed for.
 	applyRefusedDraftChanges: {
-		reviewed: 'dac0177d8542',
+		reviewed: '3715be1be66c',
 		why: 'commits before the first await are synchronous (BUG-3850: the edits come from restoreEdits(d), a pure synchronous call before the first await, null for a stale base so it takes the existing conflict branch); after the patch and after the refetch, stale() (item id, gen against loadGeneration, captured identity) before any commit or toast, both catches included (a failed refetch after a landed patch says so); the pending-flush branch only drops the raw seed, after the fenced patch await; the finally clears this pane\'s own busy flag. BUG-3863: the two clears of the shown draft (nothing to restore, and after the patch landed) now call resolveKeptDraft, which removes that same text from the held slot and then the pending one, each onlyIf-guarded; synchronous localStorage writes at the same places, behind the same fences; no new await and no new write to component state. BUG-3854: body unchanged, re-hashed by the draftPatch import line gaining draftAppliesAsPatch, no await or fence moved. BUG-4994: body unchanged, re-hashed via refusedRawDraft/draftPatch imports. TASK-3855: before the first await it reads activeCollabContext and, for a stale rich draft with a synced editor on this item, the live document (collabFlusher.snapshot, synchronous) and passes it to restoreEdits; a live body that already holds the draft resolves it (resolveKeptDraft, refusedDraft = null, a toast) before any await, like the existing nothing-to-restore branch. After the patch await, behind the same stale() fence, restoreOutcome (pure) decides between the existing clear-and-success commits and keeping the draft with restoredDraftResult and an info toast; the catch adds idempotency_key_reused to the conflict branch behind its existing stale() fence. No new await.',
 		may: ['refusedDraftBusy'],
 	},
@@ -309,9 +318,9 @@ const NESTED: SignedRow[] = [
 		may: ['saves.settle'],
 	},
 	// TASK-3548: the raw save's answer to a refusal re-reads the row before arming the resend.
-	{ body: /sendBase && isContentNotAppliedUnconfirmed\(e\)/, why: 'raw refusal answer (TASK-3548): genAtSave against loadGeneration before the re-read and again after it, before the base moves and the resend is armed', reviewed: 'a787162e99b9' },
+	{ body: /sendBase && isContentNotAppliedUnconfirmed\(e\)/, why: 'raw refusal answer (TASK-3548): genAtSave against loadGeneration before the re-read and again after it, before the base moves and the resend is armed', reviewed: '41573a3cf00b' },
 	// BUG-3230 U0: the legacy content save's refusal handler.
-	{ body: /askToOverwritePendingEdits\(reqItem\.id, gen, pendingEditsReason\(e\)\)/, why: 'fallback refusal: switchedAway before the question, and again after it before the resend', reviewed: '19dd81cc8a5f' },
+	{ body: /askToOverwritePendingEdits\(reqItem\.id, gen, pendingEditsReason\(e\)\)/, why: 'fallback refusal: switchedAway before the question, and again after it before the resend', reviewed: 'a953a5f00669' },
 ];
 
 /** Async functions in the markup. */
@@ -356,23 +365,23 @@ const CONTINUATIONS: SignedRow[] = [
 	// TASK-5298: the connection-recovery listener's answer to the follow-up series.
 	{ call: /^loadData\(\)\.then\($/, body: /route !== routeKey/, why: 'recovery load outcome: reads the route and the error to say whether to ask again; commits nothing', reviewed: '1dfd323a615f' },
 	// BUG-5576: the retry at an address the item was renamed away from. loadData and its other continuations re-hashed with it; their bodies are unchanged.
-	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\($/, body: /itemAtRetiredAddress/, why: 'loadData item fetch, retired address: on not_found, and only while identityHeld for the identity that asked, reads the item this tab knew at the address, by the workspace and address captured before the await; commits nothing', reviewed: 'e3dd33cd2763' },
-	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\([\s\S]*\)\.catch\($/, body: /itemFetchNotFound/, why: 'loadData item fetch: sets a flag local to that load and re-throws; on not_found, and only while identityHeld for the identity that asked, drops the item it asked for from recentItems, by the workspace and ref captured before the await', reviewed: '981d52b7ae86' },
+	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\($/, body: /itemAtRetiredAddress/, why: 'loadData item fetch, retired address: on not_found, and only while identityHeld for the identity that asked, reads the item this tab knew at the address, by the workspace and address captured before the await; commits nothing', reviewed: 'd84764e45b47' },
+	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\([\s\S]*\)\.catch\($/, body: /itemFetchNotFound/, why: 'loadData item fetch: sets a flag local to that load and re-throws; on not_found, and only while identityHeld for the identity that asked, drops the item it asked for from recentItems, by the workspace and ref captured before the await', reviewed: 'f2bc8497cedc' },
 	// TASK-4600: the loadData continuation rows below re-hashed only because loadData gained a synchronous addDateOpen reset.
 	// BUG-3473: the background index catch-up on an already-populated index.
-	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '9182ff484765' },
+	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: 'd6da2f9b4336' },
 	// TASK-2228: loadData issues progress and links together and settles each
 	// into a plain result object; loadData's own myGen checks after each await
 	// fence the use of those results.
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '5459618bd1ab' },
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: '340c08f334e3' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '5459618bd1ab' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: '340c08f334e3' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
 	// TASK-5422: members and roles settle the same way.
-	{ call: /api\.members\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData members read, value arm: builds a result object and commits nothing', reviewed: '5459618bd1ab' },
-	{ call: /api\.members\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData members read, failure arm: builds a result object and commits nothing', reviewed: '340c08f334e3' },
-	{ call: /api\.agentRoles\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData roles read, value arm: builds a result object and commits nothing', reviewed: '5459618bd1ab' },
-	{ call: /api\.agentRoles\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData roles read, failure arm: builds a result object and commits nothing', reviewed: '340c08f334e3' },
+	{ call: /api\.members\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData members read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.members\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData members read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
+	{ call: /api\.agentRoles\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData roles read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.agentRoles\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData roles read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
 	{
 		call: /^setTimeout\($/,
 		body: /staleConnecting = true/,
@@ -388,7 +397,7 @@ const CONTINUATIONS: SignedRow[] = [
 		body: /teardownFlushed/,
 		in: 'onBeforeUnload',
 		code: '() => { teardownFlushed = false; }',
-		why: 're-arms the BUG-3005 teardown latch, itself identity-checked. TASK-2199: the prompt decision now also counts unsent collab edits and an uncopied offline version; nothing else moved. BUG-3556: the prompt reads the provider getter editsAtRiskOnClose instead of unsentLocalEdits (a read, no await, no write); nothing else moved. BUG-3571: one early return when a confirmed sign-out discard is under way (signOutDiscarding(), a module read; no await, no write); nothing else moved', reviewed: '898b251befe5',
+		why: 're-arms the BUG-3005 teardown latch, itself identity-checked. TASK-2199: the prompt decision now also counts unsent collab edits and an uncopied offline version; nothing else moved. BUG-3556: the prompt reads the provider getter editsAtRiskOnClose instead of unsentLocalEdits (a read, no await, no write); nothing else moved. BUG-3571: one early return when a confirmed sign-out discard is under way (signOutDiscarding(), a module read; no await, no write); nothing else moved', reviewed: '3d061b469941',
 		may: ['teardownFlushed'],
 	},
 	{ call: /^queueMicrotask\($/, body: /./, why: 'collab lazy seed: refuses a retired or re-identified context first. BUG-3582: seedMd above it is now computed by toEditorMarkdown, the same value as the inline conversion it replaced; the microtask is unchanged. BUG-4447: it also resets seedFlat and legacyFlat on the context it just checked, synchronously, with no await. BUG-5006: seeding is wrapped in a synchronous try/finally guard and marks seededHere only on the active context; the identity check still precedes every write. TASK-5423: the enclosing effect hands noteReplayed a getter for the editor markdown instead of the text; the microtask is unchanged.', reviewed: '67a4f56bdbd2' },
@@ -407,22 +416,22 @@ const CONTINUATIONS: SignedRow[] = [
 		call: /^setTimeout\($/,
 		body: /send\(false\)\.catch\(/,
 		in: 'handleContentUpdate',
-		why: 'content debounce: loadData clears this timer before its first await, so the callback never runs across a load', reviewed: '766481aaca82',
+		why: 'content debounce: loadData clears this timer before its first await, so the callback never runs across a load', reviewed: '7d671375f56f',
 		startSafe: true,
 		pin: (src, unit) => clearsBeforeFirstAwait(src, 'loadData', 'contentDebounceTimer') ?? assignedTo(src, unit, 'contentDebounceTimer'),
 	},
 	// BUG-3230 U0: the fallback save is refused rather than replacing another
 	// tab's unstored edits; the refusal asks, then resends once on overwrite.
-	{ call: /^send\(false\)\.catch\($/, body: /./, why: 'content save refusal: switchedAway before the question, and again after it before the resend', reviewed: '19dd81cc8a5f' },
-	{ call: /return send\(true\); \}\)\.then\($/, body: /^\(sent\) =>/, why: 'content save: switchedAway', reviewed: 'b8cfd0e122d4' },
-	{ call: /showSaved\(saveTok\); \}\)\.catch\($/, body: /./, why: 'content save failure: switchedAway', reviewed: '489f42a1f15c' },
+	{ call: /^send\(false\)\.catch\($/, body: /./, why: 'content save refusal: switchedAway before the question, and again after it before the resend', reviewed: 'a953a5f00669' },
+	{ call: /return send\(true\); \}\)\.then\($/, body: /^\(sent\) =>/, why: 'content save: switchedAway', reviewed: '0433c34b5b10' },
+	{ call: /showSaved\(saveTok\); \}\)\.catch\($/, body: /./, why: 'content save failure: switchedAway', reviewed: '24c330b936f1' },
 	{
 		call: /\.finally\($/,
 		body: /^\(\) => saves\.settle\(saveTok\)$/,
 		in: 'setTimeout(…)',
 		code: '() => saves.settle(saveTok)',
 		why: SETTLE_WHY,
-		reviewed: 'ca85e0d63b4e',
+		reviewed: '85fad0da388b',
 		may: ['saves.settle'],
 	},
 	// BUG-3230 U0: the unload save keeps its text in this browser before it goes
@@ -436,32 +445,33 @@ const CONTINUATIONS: SignedRow[] = [
 		in: '{save}',
 		code: "() => { clearRefusedRawDraft(draftUser, reqItemId, markdown); if (item && item.id === reqItemId && genAtSave === loadGeneration && rawContentSaver.pending === markdown) { rawContentSaver.clearPending(); editorStore.setDirty(false); localDirty = false; } }",
 		why: 'raw keepalive save: removes the kept text by the captured user and item, then genAtSave against loadGeneration',
-		reviewed: '1e6c6cdf65d9',
+		reviewed: '4c4950b9b48f',
 		may: ['clearRefusedRawDraft'],
 	},
 	{
 		call: /localDirty = false; \} \}\) \.catch\($/,
 		body: /^\(e\) =>/,
 		in: '{save}',
-		code: "(e) => { if (isSupersededWriteError(e)) clearRefusedRawDraft(draftUser, reqItemId, markdown); else if (isUpdateConflictError(e)) { toastStore.show( 'Your markdown edits were not saved: this item changed after you opened the raw editor. They are kept in this browser, and opening the item offers them back.', 'error', ); } else if (isEditsNotStoredRefusal(e)) { toastStore.show( pendingEditsReason(e) === 'set_aside' ? 'Your markdown edits were not saved: this item has edits an editor upgrade set aside. They are kept in this browser, and opening the item offers them back.' : 'Your markdown edits were not saved: another tab has edits to this item that are not stored yet. They are kept in this browser, and opening the item offers them back.', 'error', ); } }",
+		code: "(e) => { if ( !isSupersededWriteError(e) && item && item.id === reqItemId && genAtSave === loadGeneration && rawContentSaver.pending === markdown ) { rawContentSaver.saveFailed(); } if (isSupersededWriteError(e)) clearRefusedRawDraft(draftUser, reqItemId, markdown); else if (isUpdateConflictError(e)) { toastStore.show( 'Your markdown edits were not saved: this item changed after you opened the raw editor. They are kept in this browser, and opening the item offers them back.', 'error', ); } else if (isEditsNotStoredRefusal(e)) { toastStore.show( pendingEditsReason(e) === 'set_aside' ? 'Your markdown edits were not saved: this item has edits an editor upgrade set aside. They are kept in this browser, and opening the item offers them back.' : 'Your markdown edits were not saved: another tab has edits to this item that are not stored yet. They are kept in this browser, and opening the item offers them back.', 'error', ); } }",
 		// BUG-3540: a stale-base refusal (update_conflict) is reported like the
 		// pending one; the kept draft stays for the next open.
+		// BUG-5595: first marks the text failed, only behind the item id and genAtSave checks.
 		why: 'raw keepalive failure: a superseded answer removes the kept text by the captured user and item; a refusal (pending edits or a stale base, BUG-3540) is reported whichever item is shown',
-		reviewed: '1a5a1cf99c4a',
+		reviewed: 'a3d3ea7fe1f2',
 		may: ['isSupersededWriteError', 'clearRefusedRawDraft', 'isUpdateConflictError', 'isEditsNotStoredRefusal', 'pendingEditsReason', 'toastStore.show'],
 	},
 	// BUG-3540: the save now also carries expected_seq; the base moves only after the fence.
-	{ call: /expected_seq: sendBase\.seq \} : \{\}\), \}\)\.then\($/, body: /^\(updated\) =>/, why: 'raw foreground save: genAtSave against loadGeneration, before the base moves (BUG-3540)', reviewed: 'a175badd5eec' },
+	{ call: /expected_seq: sendBase\.seq \} : \{\}\), \}\)\.then\($/, body: /^\(updated\) =>/, why: 'raw foreground save: genAtSave against loadGeneration, before the base moves (BUG-3540)', reviewed: '048e06e09a84' },
 	// BUG-3230 U0: the answer to a refused raw save arms one resend.
-	{ call: /askToOverwritePendingEdits\(reqItemId, genAtSave, pendingEditsReason\(e\)\)\.then\($/, body: /./, why: 'raw refusal answer: genAtSave against loadGeneration before arming the resend', reviewed: 'a787162e99b9' },
-	{ call: /content: item\.content, content_state: item\.content_state \}\); \} \}\)\.catch\($/, body: /./, why: 'raw foreground failure: genAtSave against loadGeneration', reviewed: '153033adf3a0' },
+	{ call: /askToOverwritePendingEdits\(reqItemId, genAtSave, pendingEditsReason\(e\)\)\.then\($/, body: /./, why: 'raw refusal answer: genAtSave against loadGeneration before arming the resend', reviewed: '41573a3cf00b' },
+	{ call: /content: item\.content, content_state: item\.content_state \}\); \} \}\)\.catch\($/, body: /./, why: 'raw foreground failure: genAtSave against loadGeneration', reviewed: '4f96d9f17dc6' },
 	{
 		call: /\.finally\($/,
 		body: /^\(\) => saves\.settle\(saveTok\)$/,
 		in: '{save}',
 		code: '() => saves.settle(saveTok)',
 		why: SETTLE_WHY,
-		reviewed: '517d89b71a8f',
+		reviewed: '32a0924c22a8',
 		may: ['saves.settle'],
 	},
 ];
@@ -488,7 +498,7 @@ const HELPERS: Record<string, string> = {
 	// BUG-4996: a clean unseeded raw editor adopts the received row. Still
 	// synchronous, with snapshot ordering guarded by withInflightTags.
 	// A clean read-only pane adopts the received row too; still synchronous.
-	adoptServerItem: '2f1ed4ff6d39',
+	adoptServerItem: 'ef7273d9e9af',
 	applyProgress: 'b28014625819',
 	autoResizeTitle: '7b1e2fcd0526',
 	captureIdentity: 'd21ea16a7fe5',
@@ -500,7 +510,7 @@ const HELPERS: Record<string, string> = {
 	// BUG-3540: re-reviewed; body unchanged, re-hashed by a name it reaches (rawContentSaver's save or rawBase); no await or fence moved.
 	// BUG-3571: one early return when a confirmed sign-out
 	// discard is under way (signOutDiscarding(), a module read); no await.
-	runTeardownFlush: '088bbf771e36',
+	runTeardownFlush: '3afe1777e22e',
 	// BUG-3124 unit B: the cursor-advance settle. Synchronous; arms the flusher's
 	// single timer only for the current, identity-held context.
 	showSaved: 'da4e1c8258d7',

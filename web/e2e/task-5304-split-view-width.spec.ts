@@ -62,7 +62,8 @@ async function seed(): Promise<Seeded> {
 			ref = await item(coll, { title: `A card in ${status} with a title of ordinary length`, fields: JSON.stringify({ status }) });
 		let ask = '';
 		for (let i = 0; i < 3; i++) ask = await item(asks, { title: `Owner controls stay hidden after an outage ${i}`, assigned_user_id: me.id });
-		const day = new Date().toISOString().slice(0, 10);
+		// Tomorrow in the last 15 minutes of a day, so the 23:50 schedule is never already past.
+		const day = new Date(Date.now() + 15 * 60_000).toISOString().slice(0, 10);
 		await ok(await member.post(`/api/v1/workspaces/${ws}/items/${ask}/commitment`, {
 			data: {
 				dtstart: `${day}T23:50:00`, tz: 'UTC', audience: 'human',

@@ -315,6 +315,40 @@ func TestPartialReadKeepsEarlierRead(t *testing.T) {
 	f.update(t, 41.0, true, "--stdin")
 }
 
+// A show whose output cannot be written fails and leaves the earlier read in
+// place, so the next update is still guarded by the version that was seen.
+func TestFailedShowKeepsEarlierRead(t *testing.T) {
+	for name, args := range map[string][]string{
+		"table": nil, "json": {"--format", "json"}, "markdown": {"--format", "markdown"}, "agent": {"--agent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newReadFixture(t, "one\ntwo", 44, "one\nTWO")
+			f.show(t)
+
+			// Writes to a file opened read-only fail.
+			readOnly, err := os.Open(os.DevNull)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer readOnly.Close()
+			cmd := showCmd()
+			cmd.Flags().StringVar(&formatFlag, "format", "table", "")
+			cmd.SilenceErrors, cmd.SilenceUsage = true, true
+			cmd.SetArgs(append([]string{f.item.Ref}, args...))
+			func() {
+				orig := os.Stdout
+				os.Stdout = readOnly
+				defer func() { os.Stdout = orig }()
+				err = cmd.Execute()
+			}()
+			if err == nil {
+				t.Error("show succeeded without writing its output")
+			}
+			f.update(t, 41.0, true, "--stdin")
+		})
+	}
+}
+
 func TestPartialReadAloneRecordsNothing(t *testing.T) {
 	f := newReadFixture(t, "one\ntwo", 41, "one\ntwo")
 	f.show(t, "--lines", "1-1")

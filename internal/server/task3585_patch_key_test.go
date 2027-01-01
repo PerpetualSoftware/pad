@@ -205,7 +205,7 @@ func TestTASK3585_UnknownResolvesThroughTheSameTab(t *testing.T) {
 	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
 	tab.lateAck.Store(true)
 	code, out, _ := f.patchKey(t, "k-u", body)
-	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "content_not_applied" {
+	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "patch_outcome_unknown" {
 		t.Fatalf("premise: the first attempt's outcome is unknown; got %d %v", code, out)
 	}
 	tab.lateAck.Store(false)
@@ -279,7 +279,7 @@ func TestTASK3585_UnknownWithNoEditorLeftIsNotReplanned(t *testing.T) {
 	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
 	tab.lateAck.Store(true)
 	code, out, _ := f.patchKey(t, "k-flushed", body)
-	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "content_not_applied" {
+	if e, _ := out["error"].(map[string]any); code != http.StatusConflict || e["code"] != "patch_outcome_unknown" {
 		t.Fatalf("first attempt: %d %v", code, out)
 	}
 	for deadline := time.Now().Add(5 * time.Second); tab.acked.Load() < 1; time.Sleep(10 * time.Millisecond) {
@@ -382,6 +382,46 @@ func TestBUG5408_RolledBackRowWriteIsNotReapplied(t *testing.T) {
 	}
 	if code, out, hdr := f.patchKey(t, "k-rollback", body); code != http.StatusOK || hdr.Get("Idempotent-Replayed") != "true" {
 		t.Errorf("third call must replay: %d %v", code, out)
+	}
+}
+
+// The row write rolled back and, by the retry, the tab no longer has the
+// bodies of the patch it applied. It refuses without applying, the answer says
+// the patch applied, and the key keeps its record.
+func TestBUG5589_RetryTheTabAlreadyApplied(t *testing.T) {
+	srv := testServerWithCollab(t)
+	f, tab := newPatchTabFixture(t, srv, "the fox ran\n")
+	body := map[string]any{"edits": edits("fox", "fox, then a dog,")}
+
+	restore := srv.store.SetItemUpdateCommitHookForTesting(func(*sql.Tx) error {
+		return errors.New("simulated commit failure")
+	})
+	code, out, _ := f.patchKey(t, "k-applied", body)
+	restore()
+	if code < 500 || tab.applied.Load() != 1 {
+		t.Fatalf("premise: the tab applies and the row write fails; got %d %v, applied %d", code, out, tab.applied.Load())
+	}
+
+	tab.setOnAsk(func(ctl collab.ControlMessage) bool {
+		b, _ := json.Marshal(collab.ControlMessage{Type: collab.ControlMessageApplierRefuse, RequestID: ctl.RequestID, Reason: "already_applied"})
+		_ = tab.conn.WriteMessage(websocket.TextMessage, b)
+		return true
+	})
+	code, out, _ = f.patchKey(t, "k-applied", body)
+	e, _ := out["error"].(map[string]any)
+	d, _ := e["details"].(map[string]any)
+	if code != http.StatusConflict || e["code"] != "patch_outcome_unknown" || d["content_outcome"] != contentOutcomeAppliedPendingFlush {
+		t.Errorf("retry: %d %v, want 409 patch_outcome_unknown with %s", code, out, contentOutcomeAppliedPendingFlush)
+	}
+	if n := tab.applied.Load(); n != 1 {
+		t.Errorf("the tab applied the patch %d times, want 1", n)
+	}
+	ids := tab.askedPatchIDs()
+	if len(ids) != 2 || ids[0] != ids[1] {
+		t.Fatalf("the retry must carry the first attempt's patch id; got %v", ids)
+	}
+	if row := readPatchKeyRow(srv, "k-applied"); row.err != nil || row.state != "unknown" || row.patchID != ids[0] {
+		t.Errorf("key after the answer: %+v, want unknown with patch id %s", row, ids[0])
 	}
 }
 
@@ -530,8 +570,8 @@ func supersededSendThenNoTab(t *testing.T, key string) {
 	}
 	e, _ := out["error"].(map[string]any)
 	d, _ := e["details"].(map[string]any)
-	if code != http.StatusConflict || e["code"] != "content_not_applied" || d["content_outcome"] != contentOutcomeUnknown {
-		t.Errorf("a patch that was sent once: %d %v, want 409 content_not_applied with an unknown outcome", code, out)
+	if code != http.StatusConflict || e["code"] != "patch_outcome_unknown" || d["content_outcome"] != contentOutcomeUnknown {
+		t.Errorf("a patch that was sent once: %d %v, want 409 patch_outcome_unknown with an unknown outcome", code, out)
 	}
 	if key == "" {
 		return

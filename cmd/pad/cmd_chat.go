@@ -133,7 +133,7 @@ func chatSendCmd() *cobra.Command {
 				in.OpKey = &opKey
 			}
 			if !cmd.Flags().Changed("context-workspace") {
-				link, err := cli.LoadPadToml()
+				link, err := cli.FindWorkspaceLink()
 				if err != nil {
 					return err
 				}

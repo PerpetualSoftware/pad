@@ -500,6 +500,10 @@ type Server struct {
 	// after 28 days by default to meet the 30-day privacy promise.
 	workspacePurge workspacePurgeConfig
 
+	// importRecovery tracks the bundle imports running in this process and
+	// the sweep that finishes those a stopped server left behind (BUG-5592).
+	importRecovery importRecovery
+
 	// outboxDrain holds the periodic config + lifecycle for the SPEC-3 event
 	// outbox drain (TASK-2714). Mirrors orphanGC. Configured via
 	// SetOutboxDrainConfig + started via StartOutboxDrain; Stop() signals the
@@ -881,6 +885,7 @@ func (s *Server) Stop() {
 	// Soft-deleted-workspace hard-purge sweeper (TASK-1966). Same
 	// lifecycle pattern; signal BEFORE Wait() so the goroutine exits.
 	s.stopWorkspacePurgeSweeper()
+	s.stopImportRecovery()
 	// SPEC-3 event outbox drain (TASK-2714). Same lifecycle pattern; an
 	// in-flight delivery is tracked on s.bg and awaited below.
 	s.stopOutboxDrain()
@@ -2828,9 +2833,8 @@ func (s *Server) setupRouter() {
 					r.Put("/me/seen", s.handleMarkCaughtUp)
 
 					// Project intelligence reads — next/standup/changelog
-					// (PLAN-1888 / TASK-1894). Mirror `pad project
-					// next|standup|changelog` (cmd/pad/main.go) — KEEP IN
-					// SYNC, see handlers_project_intel.go's doc comments.
+					// (PLAN-1888 / TASK-1894). How the CLI relates to
+					// each is in handlers_project_intel.go's doc comments.
 					// The MCP HTTP transport's dispatchProjectNext/Standup/
 					// Changelog (internal/mcp/dispatch_http_project.go)
 					// proxy directly to these three handlers (TASK-1916),

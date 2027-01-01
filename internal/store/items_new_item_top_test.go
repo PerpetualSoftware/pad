@@ -98,15 +98,12 @@ func TestNewItemTop_DraggedLane(t *testing.T) {
 	}
 }
 
-// createChild mirrors createItemChecked: the create is told it is a child
-// (UnderParent), then the parent link is written as a second step.
+// createChild mirrors createItemChecked: one create that also writes the
+// parent link (LinkParentID).
 func createChild(t *testing.T, s *Store, wsID, colID, parentID, title string) models.Item {
 	t.Helper()
-	it, err := s.CreateItem(wsID, colID, models.ItemCreate{Title: title, Fields: `{"status":"open"}`, UnderParent: true})
+	it, err := s.CreateItem(wsID, colID, models.ItemCreate{Title: title, Fields: `{"status":"open"}`, LinkParentID: parentID})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SetParentLink(wsID, it.ID, parentID, "test"); err != nil {
 		t.Fatal(err)
 	}
 	return *it

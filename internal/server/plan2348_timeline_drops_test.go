@@ -259,7 +259,7 @@ func TestBuildTimeline_AttributionOnlyRowAcrossASecondBoundary(t *testing.T) {
 	versions := []models.Version{{ID: "v1", CreatedAt: at.Add(200 * time.Millisecond)}}
 
 	shown := map[string]bool{}
-	for _, e := range buildTimeline(nil, acts, versions, nil, nil) {
+	for _, e := range buildTimeline(nil, acts, versions, nil, nil, nil) {
 		if e.Kind == "activity" && e.Activity != nil {
 			shown[e.Activity.ID] = true
 		}

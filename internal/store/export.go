@@ -2018,6 +2018,14 @@ func (s *Store) importWorkspace(data *models.WorkspaceExport, newName string, ow
 		}
 	}
 
+	// Written late, so the heartbeat age starts at the commit and not at the
+	// start of a long import.
+	if mintOpts.importing {
+		if err := s.markWorkspaceImportingTx(tx, ws.ID); err != nil {
+			return nil, fmt.Errorf("mark workspace importing: %w", err)
+		}
+	}
+
 	// An import is a new workspace and counts against the owner's limit
 	// (BUG-2808). The check runs LAST, just before the commit, rather than
 	// at the top: the owner lock it takes is held until the commit, and an

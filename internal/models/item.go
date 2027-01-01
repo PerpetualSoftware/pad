@@ -1346,12 +1346,14 @@ type UniqueCheck struct {
 }
 
 type ItemCreate struct {
-	// UnderParent is set by the caller that links the new item to a parent
-	// right after the create (the parent is an item_links edge written in a
-	// second step, so the store cannot see it at insert time). A child is
-	// created at sort_order 0 and appends under its parent; a parentless item
-	// is created on top of its collection (BUG-4005). Internal-only.
-	UnderParent bool `json:"-"`
+	// LinkParentID is the item the new one is linked to as a child, already
+	// resolved and authorized by the caller. The parent link (an item_links
+	// edge) is written inside the create's transaction, so the item and its
+	// link commit together or not at all (BUG-5588). A child is created at
+	// sort_order 0 and appends under its parent; a parentless item is created
+	// on top of its collection (BUG-4005). Not the legacy ParentID column
+	// below. Internal-only.
+	LinkParentID string `json:"-"`
 	// Append keeps the pre-BUG-4005 create position, sort_order 0, for the
 	// bulk, ordered, non-interactive creates (template seeds, an app's
 	// artifacts), so they list in the order they were made.
@@ -1365,8 +1367,9 @@ type ItemCreate struct {
 	// the store ignores it.
 	OpKey string `json:"op_key,omitempty"`
 	// AfterWriteTx, when set, runs inside the create's transaction after the
-	// row is inserted and re-read, before COMMIT (TASK-3585: the idempotency
-	// key's answer). An error rolls the create back. Internal.
+	// row and any parent link are written and the row is re-read, before
+	// COMMIT (TASK-3585: the idempotency key's answer). An error rolls the
+	// create back. Internal.
 	AfterWriteTx   func(tx *sql.Tx, created *Item) error `json:"-"`
 	Title          string                                `json:"title"`
 	Content        string                                `json:"content,omitempty"`

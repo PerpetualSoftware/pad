@@ -228,7 +228,7 @@ func TestWikiLinks_CodeBlocksExcludedAtIndexTime(t *testing.T) {
 
 // TestWikiLinks_BackfillIdempotent — calling BackfillWikiLinks twice
 // produces the same final state. The first call populates rows; the
-// second short-circuits via the EXISTS check and inserts nothing new.
+// second finds no candidates and inserts nothing new.
 func TestWikiLinks_BackfillIdempotent(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
@@ -263,6 +263,35 @@ func TestWikiLinks_BackfillIdempotent(t *testing.T) {
 	bls, _ := s.GetBacklinks(target.ID, ws.ID, 50, 0, BacklinksVisibility{Unrestricted: true})
 	if len(bls) != 1 {
 		t.Errorf("after backfill: expected 1 backlink, got %d", len(bls))
+	}
+}
+
+// TestWikiLinks_BackfillOpensOnlyUnindexedLinkBodies: a restart must not lock
+// and reread an item that is already indexed or that has no `[[` (TASK-5382).
+func TestWikiLinks_BackfillOpensOnlyUnindexedLinkBodies(t *testing.T) {
+	t.Parallel()
+	s := testStore(t)
+	ws := createTestWorkspace(t, s, "Test")
+	col := createTestCollection(t, s, ws.ID, "Tasks")
+
+	target := createTestItem(t, s, ws.ID, col.ID, "Target", "Prose with no links.")
+	createTestItem(t, s, ws.ID, col.ID, "Indexed", "Links to [["+refOf(target)+"]].")
+	unindexed := createTestItem(t, s, ws.ID, col.ID, "Unindexed", "Also links to [["+refOf(target)+"]].")
+	if _, err := s.db.Exec(s.q(`DELETE FROM item_wiki_links WHERE source_item_id = ?`), unindexed.ID); err != nil {
+		t.Fatalf("clear rows: %v", err)
+	}
+
+	for i, want := range []BackfillWikiLinksResult{
+		{ItemsScanned: 1, ItemsIndexed: 1, LinksInserted: 1},
+		{},
+	} {
+		got, err := s.BackfillWikiLinks()
+		if err != nil {
+			t.Fatalf("BackfillWikiLinks (run %d): %v", i+1, err)
+		}
+		if *got != want {
+			t.Errorf("run %d = %+v, want %+v", i+1, *got, want)
+		}
 	}
 }
 
@@ -1231,9 +1260,9 @@ func TestWikiLinks_DuplicateSlashTitleNoTheft(t *testing.T) {
 }
 
 // createChildItem creates a test item and wires it as a child of
-// parentID via SetParentLink — the same path the HTTP handler takes
-// in production (handlers_items.go calls SetParentLink after
-// CreateItem). The wiki_links suppression filter queries
+// parentID via SetParentLink, which writes the same item_links row
+// an HTTP create with a parent writes (both go through
+// setParentLinkTx). The wiki_links suppression filter queries
 // item_links with link_type='parent'; using SetParentLink here
 // keeps the tests honest against the real storage layer.
 //

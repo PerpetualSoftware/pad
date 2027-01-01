@@ -48,7 +48,7 @@ func TestStandupKeepsAnOlderCompletionFromASecondCollection(t *testing.T) {
 		"title":  "Older completion in another collection",
 		"fields": `{"status":"done"}`,
 	})
-	backdateItemUpdatedAt(t, srv, older.ID, 2)
+	backdateItemCompletion(t, srv, older.ID, 2)
 
 	rr = doRequest(srv, "GET", "/api/v1/workspaces/"+slug+"/standup?days=7", nil)
 	if rr.Code != http.StatusOK {
@@ -85,7 +85,7 @@ func TestStandupPagingStopsAtTheCutoff(t *testing.T) {
 			"title":  fmt.Sprintf("Old task %d", i),
 			"fields": `{"status":"done"}`,
 		})
-		backdateItemUpdatedAt(t, srv, item.ID, 10)
+		backdateItemCompletion(t, srv, item.ID, 10)
 	}
 
 	rr := doRequest(srv, "GET", "/api/v1/workspaces/"+slug+"/standup?days=7", nil)

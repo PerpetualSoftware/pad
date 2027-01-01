@@ -5,7 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
+
+	"github.com/PerpetualSoftware/pad/internal/models"
 )
 
 // The multi_select half of an option rename (BUG-3224). The scalar pass in
@@ -168,4 +172,103 @@ func renameArrayElements(raw string, renames map[string]string) (string, []strin
 	}
 	sort.Strings(renamed)
 	return string(bytes.TrimRight(buf.Bytes(), "\n")), renamed, nil
+}
+
+// collectionShape is what decides whether a value of a field is completed,
+// abandoned or open.
+type collectionShape struct {
+	schema   models.CollectionSchema
+	settings models.CollectionSettings
+}
+
+// collectionShapeOf parses the stored JSON. A parse failure falls back to the
+// defaults, as in reportCollectionFor.
+func collectionShapeOf(schemaJSON, settingsJSON string) collectionShape {
+	var c collectionShape
+	if schemaJSON != "" {
+		_ = models.UnmarshalItemFieldSchema([]byte(schemaJSON), &c.schema)
+	}
+	if settingsJSON != "" {
+		_ = json.Unmarshal([]byte(settingsJSON), &c.settings)
+	}
+	return c
+}
+
+func (s *Store) readCollectionShapeTx(tx *sql.Tx, collectionID string) (collectionShape, error) {
+	var schema string
+	var settings sql.NullString
+	if err := tx.QueryRow(s.q(`SELECT schema, settings FROM collections WHERE id = ?`), collectionID).Scan(&schema, &settings); err != nil {
+		return collectionShape{}, fmt.Errorf("read collection schema for migrate: %w", err)
+	}
+	return collectionShapeOf(schema, settings.String), nil
+}
+
+// valueClass is "completed", "abandoned" or "open" for a value of field, read
+// as if field were the done field.
+func (c collectionShape) valueClass(field, value string) string {
+	settings := c.settings
+	settings.BoardGroupBy = field
+	value = strings.ToLower(value)
+	same := func(v string) bool { return strings.ToLower(v) == value }
+	if _, vals := models.PositiveTerminalValuesForDoneField(c.schema, settings); slices.ContainsFunc(vals, same) {
+		return "completed"
+	}
+	if _, vals := models.AbandonedValuesForDoneField(c.schema, settings); slices.ContainsFunc(vals, same) {
+		return "abandoned"
+	}
+	return "open"
+}
+
+// historyRenames returns the pairs of m that status_transitions follows. On a
+// done field that is every pair whose old value, before the change, is of the
+// same class as its new value after it. A pair that crosses is left out:
+// merging an open option into a finished one would turn every past move into
+// it into a completion.
+func historyRenames(m models.FieldMigration, before, after collectionShape) map[string]string {
+	isDone := m.Field == models.DoneFieldKey(before.schema, before.settings) ||
+		m.Field == models.DoneFieldKey(after.schema, after.settings)
+	out := map[string]string{}
+	for oldVal, newVal := range m.RenameOptions {
+		if oldVal == newVal {
+			continue
+		}
+		if isDone && before.valueClass(m.Field, oldVal) != after.valueClass(m.Field, newVal) {
+			continue
+		}
+		out[oldVal] = newVal
+	}
+	return out
+}
+
+// renameStatusHistoryTx maps the recorded from and to values of one field of a
+// collection through renames, each value once. Rows of archived items and of
+// items that have since moved away are included: a row is judged by the
+// collection it was written under.
+func (s *Store) renameStatusHistoryTx(tx *sql.Tx, workspaceID, collectionID, field string, renames map[string]string) error {
+	if len(renames) == 0 {
+		return nil
+	}
+	olds := make([]string, 0, len(renames))
+	for o := range renames {
+		olds = append(olds, o)
+	}
+	sort.Strings(olds)
+	var whens strings.Builder
+	var caseArgs, oldArgs []any
+	for _, o := range olds {
+		whens.WriteString(" WHEN CAST(? AS TEXT) THEN CAST(? AS TEXT)")
+		caseArgs = append(caseArgs, o, renames[o])
+		oldArgs = append(oldArgs, o)
+	}
+	in := placeholders(len(olds))
+	args := slices.Concat(caseArgs, caseArgs, []any{workspaceID, collectionID, field}, oldArgs, oldArgs)
+	if _, err := tx.Exec(s.q(`
+		UPDATE status_transitions
+		SET from_status = CASE from_status`+whens.String()+` ELSE from_status END,
+		    to_status = CASE to_status`+whens.String()+` ELSE to_status END
+		WHERE workspace_id = ? AND collection_id = ? AND field_key = ?
+		  AND (from_status IN (`+in+`) OR to_status IN (`+in+`))`), args...); err != nil {
+		return fmt.Errorf("rename option %s in status history: %w", field, err)
+	}
+	return nil
 }

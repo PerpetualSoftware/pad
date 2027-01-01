@@ -865,6 +865,21 @@
 	}
 
 	/**
+	 * Combines entries from two fetches. The server nests a reply only when its
+	 * parent is on the same page, so one fetch can hold a reply under its parent
+	 * and another hold it as an entry of its own. The entry wins; the nested
+	 * copy is dropped so the reply shows once.
+	 */
+	function mergeEntries(list: TimelineEntry[]): TimelineEntry[] {
+		const ids = new Set(list.map((e) => e.id));
+		return byNewestFirst(list).map((e) =>
+			e.comment?.replies?.some((r) => ids.has(r.id))
+				? { ...e, comment: { ...e.comment, replies: e.comment.replies.filter((r) => !ids.has(r.id)) } }
+				: e
+		);
+	}
+
+	/**
 	 * `forKinds` is the CALLER's view filter (IDEA-2843).
 	 *
 	 * The hop loop below used to stop as soon as a page added any entry of any
@@ -936,7 +951,7 @@
 				// rather than strings — see the note there, including the
 				// correction that sub-second timestamps are not reachable from
 				// today's server.
-				entries = byNewestFirst([...entries, ...newEntries]);
+				entries = mergeEntries([...entries, ...newEntries]);
 				hasMore = resp.has_more;
 				nextCursor = cursorFrom(resp, entries);
 				// Stop as soon as the press produced something THE CALLER can see.
@@ -1201,7 +1216,7 @@
 				.filter((e) => !(!freshIds.has(e.id) && coveredByFreshPage(e)))
 				.map((e) => freshById.get(e.id) ?? e);
 
-			entries = byNewestFirst([...newEntries, ...updatedExisting]);
+			entries = mergeEntries([...newEntries, ...updatedExisting]);
 		} catch (err) {
 			// A failed SSE-driven refresh is not fatal — the timeline keeps
 			// showing what it already has — but silently dropping it leaves
@@ -1368,8 +1383,8 @@
 
 	let submitting: boolean = $state(false);
 
-	// Posts a new comment. Throws on failure so CommentEditor preserves the
-	// draft; clears itself on success.
+	// Posts a new comment. Throws on every failure, also after the reader has left
+	// the item, so CommentEditor preserves the draft; clears itself on success.
 	async function submitComment(body: string) {
 		// Capture the item + workspace before the await so a mid-flight item switch can't
 		// leak A's error into B's view or refresh B off A's mutation (TASK-2112).
@@ -1397,9 +1412,9 @@
 			if (!isSameIdentity()) return;
 			await loadTimeline();
 		} catch (err: any) {
-			if (reqSlug !== itemSlug || reqWs !== wsSlug) return;
-			if (!isSameIdentity()) return;
-			error = err?.message ?? 'Failed to post comment';
+			if (reqSlug === itemSlug && reqWs === wsSlug && isSameIdentity()) {
+				error = err?.message ?? 'Failed to post comment';
+			}
 			throw err;
 		} finally {
 			submitting = false;
@@ -1550,6 +1565,7 @@
 				bind:this={composerRef}
 				{wsSlug}
 				{itemId}
+				draftKey={itemId}
 				{hostToken}
 				placeholder={viewport.isCoarsePointer ? 'Write a comment…' : 'Write a comment… (paste or drop an image to attach)'}
 				submitLabel="Comment"

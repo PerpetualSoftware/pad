@@ -290,7 +290,10 @@ func (s *Server) TokenAuth(next http.Handler) http.Handler {
 }
 
 // SessionAuth middleware resolves session cookies into authenticated users.
-// If a user was already resolved by TokenAuth, this is a no-op.
+// If a user was already resolved by TokenAuth, this is a no-op. A missing,
+// expired or wrong-kind session continues anonymously. A lookup that failed is
+// not a signed-out session: under /api/ it answers the store error, public
+// routes included; any other path continues anonymously, never to a JSON error.
 func (s *Server) SessionAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Already authenticated by TokenAuth — user-bound API tokens set
@@ -315,8 +318,18 @@ func (s *Server) SessionAuth(next http.Handler) http.Handler {
 		if err != nil && r.Context().Err() != nil {
 			return // client gone: quiet (TASK-4278)
 		}
+		if err != nil {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Session validation failed")
+				return
+			}
+			slog.Warn("session lookup failed (request continues anonymously)",
+				"error", err, "path", logging.RedactPath(r.URL.Path))
+			next.ServeHTTP(w, r)
+			return
+		}
 		// A CLI session is a bearer credential, never a cookie (BUG-3350).
-		if err != nil || session == nil || !cookieKindAccepted(session) {
+		if session == nil || !cookieKindAccepted(session) {
 			next.ServeHTTP(w, r)
 			return
 		}

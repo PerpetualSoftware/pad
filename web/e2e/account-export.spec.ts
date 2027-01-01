@@ -26,5 +26,5 @@ test('Danger Zone: Export my data downloads pad-account-export.json', async ({ p
 	// `Content-Disposition: attachment; filename="pad-account-export.json"`.
 	expect(download.suggestedFilename()).toBe('pad-account-export.json');
 
-	await expect(page.getByText('Your data export has downloaded.')).toBeVisible();
+	await expect(page.getByText('Your data export is ready.')).toBeVisible();
 });

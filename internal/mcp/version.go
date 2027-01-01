@@ -2498,6 +2498,11 @@ const CmdhelpVersion = "0.1"
 // its target collection, and a relation without one is refused. No tool name,
 // action enum, parameter, description or annotation moved.
 //
+// Post-0.145, deliberately NO bump (BUG-5589): a patch that an open editor did
+// not confirm used to answer a generic conflict remotely and server_error on
+// stdio; it now answers patch_outcome_unknown on both. No tool name, action
+// enum, parameter or annotation moved.
+//
 // v0.146 — PerpetualSoftware/pad#3123: additive read-only pad_plan_progress
 // show tool, remote HTTP with Apps only. Stdio tools are unchanged.
 const ToolSurfaceVersion = "0.146"

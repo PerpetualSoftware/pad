@@ -1210,8 +1210,8 @@ func TestRunItemCopy_RefusesOnInvalidWithoutNamedFields(t *testing.T) {
 
 // On a server that does NOT honour idempotency keys, a re-run can duplicate,
 // so the message says check first and carries no key hint: main's BUG-3999
-// hint promises the key is applied at most once, which only a keyed server
-// keeps (TASK-4131).
+// hint suggests a re-run with the key, which only a keyed server makes safe
+// (TASK-4131).
 func TestRunItemCopy_AmbiguousFailureNeverSuggestsARetry(t *testing.T) {
 	d := &recordingDeps{
 		t:         t,

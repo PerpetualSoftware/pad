@@ -957,9 +957,6 @@ type itemCreateError struct {
 	// a busy database (store.IsDBBusy) with the retryable 503 instead of the
 	// status/code/message, and never publishes cause's text (TASK-4278).
 	cause error
-	// busyMessage replaces the default busy wording when "nothing was saved"
-	// would be untrue (the item was created and a later step was busy).
-	busyMessage string
 }
 
 func (e *itemCreateError) Error() string { return e.message }
@@ -979,16 +976,16 @@ func (e *itemCreateError) write(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e.cause != nil {
-		writeStoreErrorBusyAs(w, r, e.cause, e.status, e.code, e.message, e.busyMessage)
+		writeStoreErrorR(w, r, e.cause, e.status, e.code, e.message)
 		return
 	}
 	writeError(w, e.status, e.code, e.message)
 }
 
 // createItemChecked is the shared item-create core: schema-field validation →
-// workspace-unique-field precheck → persist → optional parent link → activity
-// log + SSE event. (The webhook dispatch that used to close this list is gone
-// — TASK-2714 moved webhook delivery to the outbox drain, fed by the row the
+// workspace-unique-field precheck → persist (with the optional parent link, in
+// one transaction) → activity log + SSE event. (The webhook dispatch that used
+// to close this list is gone — TASK-2714 moved webhook delivery to the outbox drain, fed by the row the
 // persist step's own transaction writes.) Both handleCreateItem and the
 // artifact-import handler call it so neither path can drop straight to
 // store.CreateItem and skip validation, the uniqueness precheck, or the
@@ -1108,9 +1105,9 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 	// schema moved since.
 	validatedSchema := coll.Schema
 	input.ValidatedSchema = &validatedSchema
-	// BUG-4005: the parent link is written after the create, so tell the
-	// store now that this item is a child (it appends, it is not put on top).
-	input.UnderParent = parentValue != ""
+	// BUG-5588: the store writes the parent link in the create's transaction,
+	// so the item, its link and the idempotency key commit together.
+	input.LinkParentID = parentValue
 	item, err := s.store.CreateItem(workspaceID, coll.ID, input, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
 		// BUG-2808: the cap, counted under the insert's lock, was reached after
@@ -1155,33 +1152,6 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 		}
 		slog.Error("createItemChecked: store.CreateItem failed", "error", err)
 		return nil, storeItemCreateError(err, "An internal error occurred")
-	}
-
-	// Create parent link if specified
-	if parentValue != "" {
-		actor, _ := actorFromRequest(r)
-		if _, err := s.store.SetParentLinkAs(workspaceID, item.ID, parentValue, actor, currentUserID(r)); err != nil {
-			// The item exists: a busy answer must not say "nothing was saved".
-			// err.Error() is logged, never published.
-			slog.Error("createItemChecked: item created but parent link failed", "item_id", item.ID, "error", err)
-			cerr := storeItemCreateError(err, "The item was created but its parent link failed")
-			cerr.busyMessage = "The item was created, but the server was too busy to link its parent. Open the item and set the parent again."
-			return nil, cerr
-		}
-		// SetParentLink advances the source seq because it changes the
-		// local-first is_unparented bit. Re-read before publishing/returning
-		// so a create-with-parent event never advertises the stale create seq.
-		// The item and its parent link are already committed at this point, so
-		// a failed readback must NOT fail the create — that would return a 500
-		// for an item that exists and invite a duplicate-creating retry. Degrade
-		// to the item we already hold; the only cost is an event advertising the
-		// pre-link seq, which the next delta poll reconciles.
-		if fresh, rerr := s.store.GetItem(item.ID); rerr == nil && fresh != nil {
-			item = fresh
-		} else {
-			slog.Warn("createItemChecked: post-parent-link readback failed; returning pre-link snapshot",
-				"item_id", item.ID, "error", rerr)
-		}
 	}
 
 	actor, source := actorFromRequest(r)
@@ -1841,8 +1811,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	}
 
 	// IDEA-1494: precheck closure populated below when the patch
-	// includes a fields update AND --force is NOT set. Threads into
-	// the three UpdateItem call sites that follow. nil = no guard.
+	// includes a fields update AND --force is NOT set, or when dates were
+	// filled automatically (BUG-5594, force included). Threads into the
+	// UpdateItem call sites that follow. nil = nothing to check.
 	var openChildrenPrecheck func(tx *sql.Tx, existing *models.Item) error
 
 	// BUG-2013: the parent-link change is captured
@@ -2171,7 +2142,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		// merged view (current fields ∪ patch), then lift back only a date the
 		// helper genuinely FILLED (i.e. the current value was empty). Dates the
 		// caller set explicitly in the patch are left as-is; dates already set
-		// on the item are preserved untouched.
+		// on the item are preserved untouched. "Empty" is re-decided under the
+		// write lock for the keys recorded in autoDateKeys (BUG-5594).
+		var autoDateKeys []string
 		currentFields := map[string]any{}
 		if item.Fields != "" && item.Fields != "{}" {
 			_ = json.Unmarshal([]byte(item.Fields), &currentFields)
@@ -2199,6 +2172,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 			if nv, ok := mergedForDates[dk]; ok {
 				if s, isStr := nv.(string); isStr && s != "" {
 					patchMap[dk] = nv // newly filled — ride along in the merge
+					autoDateKeys = append(autoDateKeys, dk)
 				}
 			}
 		}
@@ -2254,6 +2228,21 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				txCtx.newFieldMap = merged
 				txCtx.currentFieldsJS = existing.Fields
 				return s.runItemClosingGuards(tx, txCtx)
+			}
+		}
+
+		// BUG-5594: a date saved since the read above wins over the filled one.
+		// Dropped before the guard runs, so the guard sees the patch that will
+		// be written, and dropped under force too, where there is no guard.
+		if len(autoDateKeys) > 0 {
+			guard := openChildrenPrecheck
+			openChildrenPrecheck = func(tx *sql.Tx, existing *models.Item) error {
+				// Unreadable stored fields leave the patch alone; the store's merge refuses them.
+				dropFilledDates(existing.Fields, patchMap, autoDateKeys)
+				if guard == nil {
+					return nil
+				}
+				return guard(tx, existing)
 			}
 		}
 
@@ -3248,10 +3237,13 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "Item not found or not archived")
 			return
 		}
-		// If restore flips the partial unique index back into play and a
-		// replacement playbook has already claimed the archived item's
-		// invocation_slug, RestoreItem returns a UNIQUE constraint
-		// violation. Map it to 409, matching the create/update paths.
+		// Another live item holds one of the item's unique_scope values.
+		if writeUniqueFieldHeld(w, err) {
+			return
+		}
+		// The unique index on invocation_slug also covers a collection whose
+		// schema does not declare the field unique, which the check above
+		// skips. Map its violation to 409, matching the create/update paths.
 		if strings.Contains(err.Error(), "UNIQUE constraint") || strings.Contains(err.Error(), "duplicate key") {
 			writeError(w, http.StatusConflict, "conflict", "Cannot restore: another item has claimed this slug or invocation slug")
 			return
@@ -3635,13 +3627,13 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 
 	// IDEA-1494: same open-children guard as the regular update
 	// path. `pad item move ... --field status=completed` would
-	// otherwise bypass it. We classify the proposed transition
-	// against the DESTINATION collection's schema (conservative —
-	// honors the schema the item is moving INTO, so a target-schema
-	// terminal value can't be smuggled in via a source whose schema
-	// doesn't recognize the value as terminal). Visibility filter is
-	// pre-computed and fails closed on lookup error, mirroring the
-	// update path.
+	// otherwise bypass it. The new value is classified against the
+	// DESTINATION collection, so a value that closes the item there
+	// can't slip in via a source that doesn't treat it as terminal.
+	// The old value is classified against the SOURCE collection, the
+	// only one whose rules say whether the item was already closed.
+	// Visibility filter is pre-computed and fails closed on lookup
+	// error, mirroring the update path.
 	//
 	// Force override on the move path lives on the URL query
 	// (?force=true). Move's request body shape is already fixed
@@ -3674,6 +3666,7 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 			parentSchema:         targetSchema,
 			parentSettings:       destSettings,
 			newFieldMap:          result.Fields,
+			current:              &doneContext{schema: sourceSchema, settings: collectionSettingsOf(sourceColl)},
 			visibleCollectionIDs: visIDs,
 			guestFullCollIDs:     guestFull,
 			guestGrantedItemIDs:  guestGranted,
@@ -3978,12 +3971,9 @@ func (s *Server) handleCollectionCheckboxProgress(w http.ResponseWriter, r *http
 // visible before calling this helper — the helper does NOT write HTTP
 // responses.
 //
-// N+1 note: the restricted-visibility recompute path issues one GetChildItems
-// query per parent item. For large collections (e.g. tasks with hundreds of
-// items and a guest caller) this can be expensive. The plans endpoint shared
-// the same trade-off; it was tolerable for small plan sets. Fixing this
-// requires a single-query recompute (e.g. a bulk join limited to visible
-// child collections) — tracked as a known limitation, deferred.
+// Children are read for progressParentChunk parents per query, not one query
+// per parent (TASK-5404). A failed read fails the whole call: the totals from
+// GetAllItemProgress count children this caller may not see.
 func (s *Server) collectionChildrenProgress(
 	r *http.Request,
 	workspaceID string,
@@ -4031,33 +4021,44 @@ func (s *Server) collectionChildrenProgress(
 
 	// Recompute each parent's progress using only visible children so hidden
 	// child counts don't leak through the aggregate totals.
-	for i, p := range allProgress {
-		children, cerr := s.store.GetChildItems(p.ItemID)
-		if cerr != nil {
-			continue
+	for start := 0; start < len(allProgress); start += progressParentChunk {
+		chunk := allProgress[start:min(start+progressParentChunk, len(allProgress))]
+		parentIDs := make([]string, len(chunk))
+		for i, p := range chunk {
+			parentIDs[i] = p.ItemID
 		}
-		total, done := 0, 0
-		for _, child := range children {
-			if !isCollectionVisible(child.CollectionID, visibleIDs) {
-				continue
-			}
-			if !s.isItemVisibleToGuest(r, workspaceID, &child, fullCollIDs, grantedItemIDs) {
-				continue
-			}
-			counted, isDone := childProgressState(child.Fields, child.CollectionID, ctxMap)
-			if !counted {
-				continue
-			}
-			total++
-			if isDone {
-				done++
-			}
+		childrenByParent, err := s.store.GetChildItemsForParents(parentIDs)
+		if err != nil {
+			return nil, err
 		}
-		allProgress[i].Total = total
-		allProgress[i].Done = done
+		for i := range chunk {
+			total, done := 0, 0
+			for _, child := range childrenByParent[chunk[i].ItemID] {
+				if !isCollectionVisible(child.CollectionID, visibleIDs) {
+					continue
+				}
+				if !s.isItemVisibleToGuest(r, workspaceID, &child, fullCollIDs, grantedItemIDs) {
+					continue
+				}
+				counted, isDone := childProgressState(child.Fields, child.CollectionID, ctxMap)
+				if !counted {
+					continue
+				}
+				total++
+				if isDone {
+					done++
+				}
+			}
+			chunk[i].Total = total
+			chunk[i].Done = done
+		}
 	}
 	return allProgress, nil
 }
+
+// progressParentChunk bounds one IN (...) list, and the children held in
+// memory at once, in collectionChildrenProgress.
+const progressParentChunk = 400
 
 // handlePlansProgress returns child item completion progress for all
 // non-deleted plans. Kept as a backward-compat endpoint at /plans-progress;

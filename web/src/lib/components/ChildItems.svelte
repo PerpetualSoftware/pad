@@ -686,17 +686,8 @@
 		} catch (e: any) {
 			if (stale()) return;
 			const msg: string = e?.message ?? 'Failed to add child';
-			if (typeof msg === 'string' && msg.includes('item created but parent link failed')) {
-				// DR-5: the item committed but the parent edge failed. Surface
-				// it and refresh; do NOT auto-retry (would orphan-duplicate).
-				addOpen = false;
-				resetForm();
-				toastStore.show(msg, 'error');
-				loadChildren();
-			} else {
-				// DR-6a: any other 400/error — keep the form open to retry.
-				toastStore.show(msg, 'error');
-			}
+			// DR-6a: on any failure, keep the form open to retry.
+			toastStore.show(msg, 'error');
 		} finally {
 			// Busy flag is per-instance UI, not identity-scoped data (data
 			// writes above are fenced by stale()). Clear it whenever the

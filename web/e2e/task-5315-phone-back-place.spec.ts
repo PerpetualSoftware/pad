@@ -29,7 +29,8 @@ async function ok(resp: Awaited<ReturnType<APIRequestContext['get']>>, what: str
 	return resp.json();
 }
 
-const dayAt = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+/** Counted from tomorrow in the last 15 minutes of a day, so a 23:50 schedule is never already past. */
+const dayAt = (offset: number) => new Date(Date.now() + 15 * 60_000 + offset * 86_400_000).toISOString().slice(0, 10);
 
 let made: Promise<Seeded> | undefined;
 const seeded = () => (made ??= seed());

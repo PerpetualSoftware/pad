@@ -268,6 +268,7 @@ type MintOption func(*mintOptions)
 type mintOptions struct {
 	planLimit    bool
 	preserveSlug bool
+	importing    bool
 	expiresAt    time.Time
 }
 
@@ -294,6 +295,14 @@ func WithPlanLimit() MintOption {
 // workspace leaves it off and gets a canonical slug.
 func WithPreservedSlug() MintOption {
 	return func(o *mintOptions) { o.preserveSlug = true }
+}
+
+// WithImportingMark makes ImportWorkspace record, in its own transaction, that
+// the import has not ended (BUG-5592). Only the bundle import passes it: it
+// restores attachments after the commit, and must then call
+// FinishWorkspaceImport or SetWorkspaceImportPartial.
+func WithImportingMark() MintOption {
+	return func(o *mintOptions) { o.importing = true }
 }
 
 func resolveMintOptions(opts []MintOption) mintOptions {

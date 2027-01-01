@@ -118,20 +118,20 @@ it('a profile load that settles after an identity change is dropped and the new 
 	await waitFor(() => expect(name).toHaveValue('New'));
 	expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
 });
-it('both Save buttons are disabled while the profile is reloading for a new identity', async () => {
+it('the profile fields and both Save buttons are gone while the profile is reloading for a new identity', async () => {
 	render(AccountSettings);
-	const name = await screen.findByLabelText('Name');
-	await waitFor(() => expect(name).toHaveValue('Pat'));
+	await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Pat'));
 	const pending = deferred<unknown>();
 	state.meQueue = [pending.promise];
 	state.zone = 'Asia/Tokyo';
 	changeIdentity();
-	await waitFor(() => expect(name).toHaveValue(''));
-	await fireEvent.input(screen.getByLabelText('Time zone'), { target: { value: 'Europe/Paris' } });
-	expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
-	expect(screen.getByRole('button', { name: 'Save time zone' })).toBeDisabled();
+	await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
+	expect(screen.queryByLabelText('Time zone')).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Save Changes' })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Save time zone' })).toBeNull();
 	pending.resolve(profileOf('New'));
-	await waitFor(() => expect(name).toHaveValue('New'));
+	await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('New'));
+	expect(screen.getByLabelText('Time zone')).toHaveValue('Asia/Tokyo');
 	expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
 	expect(screen.getByRole('button', { name: 'Save time zone' })).toBeEnabled();
 });

@@ -174,9 +174,9 @@ func (s *Store) acquireWorkspaceSeqLock(tx *sql.Tx, workspaceID string) error {
 //	parent-link-cycle lock  ->  workspace seq lock  ->  parent-children batch
 //
 // No transaction takes any of these in the reverse relative order, and only
-// edge-adding transactions take the cycle lock at all (a plain UpdateItem /
-// CreateItem / clear-parent never requests it), so the classic AB/BA deadlock
-// shape can't form.
+// edge-adding transactions take the cycle lock at all (a plain UpdateItem, a
+// CreateItem without a LinkParentID and clear-parent never request it), so the
+// classic AB/BA deadlock shape can't form.
 //
 // On SQLite the global BEGIN IMMEDIATE write lock already serializes every
 // writer, so this is a no-op there (the N-hop race can't manifest on SQLite).
@@ -422,12 +422,12 @@ func (s *Store) insertItemTx(tx *sql.Tx, id, workspaceID, collectionID, slug, ts
 	// the MIN(sort_order) - 1 of the collection's parentless live items, so it
 	// lands on top of a lane, or at MAX(sort_order) + 1 when the collection's
 	// settings.new_items is "bottom"; two concurrent creates must not read the
-	// same MIN or MAX. A child (UnderParent, or a ParentID column value) is created at 0
+	// same MIN or MAX. A child (LinkParentID, or a ParentID column value) is created at 0
 	// and appends under its parent by created_at ASC then item_number ASC (the
 	// workspace sequence, so same-second siblings keep creation order), the
 	// order ship and decompose rely on (BUG-3527, BUG-4005).
 	sortOrder := 0
-	if !input.UnderParent && !input.Append && (input.ParentID == nil || *input.ParentID == "") {
+	if input.LinkParentID == "" && !input.Append && (input.ParentID == nil || *input.ParentID == "") {
 		sortOrder, err = s.newParentlessSortOrderTx(tx, collectionID)
 		if err != nil {
 			return err
@@ -588,6 +588,10 @@ func nullIfEmptyID(p *string) any {
 //   - input.ParentID is NOT checked to belong to workspaceID, and no parent
 //     cycle walk runs. Callers that set it must validate it; the copy path
 //     scrubs it to nil (DR-17 — the copy is unparented).
+//   - input.LinkParentID is NOT checked to belong to workspaceID either; the
+//     caller resolves and authorizes it. A caller that already holds a
+//     workspace seq lock must leave it empty: linking takes the parent-link
+//     lock, which comes first in the lock order.
 //
 // What it does NOT trust: input.AssignedUserID and input.AgentRoleID are
 // validated against workspaceID, exactly as CreateItem does.
@@ -669,6 +673,15 @@ func (s *Store) createItemTxWithID(tx *sql.Tx, id, workspaceID, collectionID str
 		source = "web"
 	}
 
+	// The parent link below adds a parent edge, so its lock comes first: the
+	// order is parent-link -> seq -> parent-children (see
+	// acquireWorkspaceParentLinkLock). Nothing above takes a lock.
+	if input.LinkParentID != "" {
+		if err := s.acquireWorkspaceParentLinkLock(tx, workspaceID); err != nil {
+			return nil, err
+		}
+	}
+
 	// Take the workspace advisory lock BEFORE allocating the slug (Postgres;
 	// no-op on SQLite, where BEGIN IMMEDIATE already holds the write lock from
 	// the transaction's first statement). The slug scan is a read-modify-write
@@ -724,6 +737,18 @@ func (s *Store) createItemTxWithID(tx *sql.Tx, id, workspaceID, collectionID str
 
 	if err := s.insertItemTx(tx, id, workspaceID, collectionID, slug, ts, fields, tags, createdBy, source, input); err != nil {
 		return nil, fmt.Errorf("insert item: %w", err)
+	}
+
+	// BUG-5588: the parent link commits with the item, and with whatever
+	// AfterWriteTx records. Before the read-back, because the link advances
+	// the item's seq: the one item.created event and the hooks below see the
+	// final row, and no item.updated follows. The item was inserted by this
+	// transaction, so no one else can have moved its parent and
+	// errParentSetChanged cannot occur.
+	if input.LinkParentID != "" {
+		if _, err := s.setParentLinkTx(tx, workspaceID, id, input.LinkParentID, createdBy, input.ActorUserID); err != nil {
+			return nil, err
+		}
 	}
 
 	item, err := s.getItemTx(tx, id)
@@ -2647,9 +2672,10 @@ func (s *Store) itemOrder(workspaceID string, params models.ItemListParams, comp
 // A date field is the first ten characters of its stored value, which is the day
 // in the value's own offset on both date shapes and both dialects. `created` is
 // the UTC day of created_at. `completed` is the UTC day of the item's latest
-// transition into a positive terminal status (terminal minus abandoned, as the
-// reports resolve it), and only while the item is still in one: an abandoned,
-// reopened or never-transitioned item has none.
+// recorded move into a finished status, and only while the item is in a
+// positive terminal status (terminal minus abandoned, as the reports resolve
+// it): an abandoned, reopened or never-transitioned item has none. See
+// completedExpr for which moves count.
 func (s *Store) fieldDayExpr(key string, completed *completedDayCache) (string, []any, bool) {
 	switch key {
 	case "created":
@@ -2664,29 +2690,47 @@ func (s *Store) fieldDayExpr(key string, completed *completedDayCache) (string, 
 }
 
 // completedExpr builds the `completed` expression over the workspace's
-// collections (just scope, when set): the day of the item's latest move into a
-// positive terminal status, or the whole instant when instant is set. It is ""
-// when no collection can complete an item. A failed collection read is an error:
-// a filter that cannot be built must not read as an empty result.
+// collections (just scope, when set): the day of the item's latest recorded
+// move into a finished status, or the whole instant when instant is set, while
+// the item is in a positive terminal status. It is "" when no collection can
+// complete an item. A failed collection read is an error: a filter that cannot
+// be built must not read as an empty result.
+//
+// Moving an item to another collection and renaming an option write no
+// transition, so a row is judged by the collection it was written under. It
+// counts when it is on the done field of the item's current collection, unless
+// its value is a current option of its own collection's done field that is not a
+// completed one. A renamed option carries its earlier rows along only while it
+// keeps its meaning (historyRenames), and renames made before that rule carried
+// none, so a value that is no longer an option still counts, as does a
+// collection that no longer exists.
 func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, []any, error) {
 	colls, err := s.ListCollectionsMinimal(workspaceID)
 	if err != nil {
 		return "", nil, fmt.Errorf("completed expression: %w", err)
 	}
-	var rcs []reportCollection
-	var cur []string
-	var curArgs []any
+	var cur, done, unfinished []string
+	var curArgs, doneArgs, unfinishedArgs []any
 	for _, c := range colls {
+		rc := reportCollectionFor(c)
+		// Every collection, not only scope: a row may come from any of them.
+		if open := unfinishedOptions(rc); len(open) > 0 {
+			unfinished = append(unfinished, "(st.collection_id = ? AND st.field_key = ? AND "+s.dialect.LowerText("st.to_status")+" IN ("+placeholders(len(open))+"))")
+			unfinishedArgs = append(unfinishedArgs, rc.id, rc.doneKey)
+			for _, v := range open {
+				unfinishedArgs = append(unfinishedArgs, v)
+			}
+		}
 		if scope != "" && c.ID != scope {
 			continue
 		}
-		rc := reportCollectionFor(c)
 		// The done key comes from a schema, not a request, and is still held to
 		// the key rule before it reaches the SQL text.
 		if len(rc.positiveTerminals) == 0 || !isValidFieldKey(rc.doneKey) {
 			continue
 		}
-		rcs = append(rcs, rc)
+		done = append(done, "(i.collection_id = ? AND st.field_key = ?)")
+		doneArgs = append(doneArgs, rc.id, rc.doneKey)
 		ph := make([]string, len(rc.positiveTerminals))
 		curArgs = append(curArgs, rc.id)
 		for i, v := range rc.positiveTerminals {
@@ -2695,23 +2739,44 @@ func (s *Store) completedExpr(workspaceID, scope string, instant bool) (string, 
 		}
 		cur = append(cur, "(i.collection_id = ? AND "+s.dialect.LowerText(s.dialect.JSONExtractText("i.fields", rc.doneKey))+" IN ("+strings.Join(ph, ",")+"))")
 	}
-	posExpr, posArgs := s.positiveTerminalExpr(rcs)
-	if posExpr == "" {
+	if len(cur) == 0 {
 		return "", nil, nil
+	}
+	counts := "(" + strings.Join(done, " OR ") + ") AND st.to_status <> ''"
+	if len(unfinished) > 0 {
+		counts += " AND NOT (" + strings.Join(unfinished, " OR ") + ")"
 	}
 	latest := "substr(MAX(st.created_at), 1, 10)"
 	if instant {
 		latest = "MAX(st.created_at)"
 	}
-	expr := "(CASE WHEN (" + strings.Join(cur, " OR ") + ") THEN (SELECT " + latest + " FROM status_transitions st WHERE st.item_id = i.id AND " + posExpr + ") END)"
-	return expr, append(curArgs, posArgs...), nil
+	expr := "(CASE WHEN (" + strings.Join(cur, " OR ") + ") THEN (SELECT " + latest + " FROM status_transitions st WHERE st.item_id = i.id AND " + counts + ") END)"
+	return expr, append(append(curArgs, doneArgs...), unfinishedArgs...), nil
+}
+
+// unfinishedOptions is the lowercased options of the collection's done field
+// that are not completed values: the open ones and the abandoned ones.
+func unfinishedOptions(rc reportCollection) []string {
+	completed := make(map[string]bool, len(rc.positiveTerminals))
+	for _, v := range rc.positiveTerminals {
+		completed[strings.ToLower(v)] = true
+	}
+	var out []string
+	for _, v := range rc.doneOptions {
+		if v = strings.ToLower(v); !completed[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // CompletedInstants returns, for each of itemIDs inside collectionID that is
 // currently in a positive terminal status, the instant (RFC3339 UTC) of its
-// latest move into one: the `completed` date of the calendar. An item with no
-// such move, a reopened one and an abandoned one have no entry. itemIDs must
-// already be within the caller's scope; this narrows, it never widens.
+// latest recorded move into a finished status: the `completed` date of the
+// calendar. The date survives a move to another collection and a renamed option
+// (see completedExpr). An item with no such move, a reopened one and an
+// abandoned one have no entry. itemIDs must already be within the caller's
+// scope; this narrows, it never widens.
 func (s *Store) CompletedInstants(workspaceID, collectionID string, itemIDs []string) (map[string]string, error) {
 	out := map[string]string{}
 	if len(itemIDs) == 0 {
@@ -4153,6 +4218,12 @@ func (s *Store) restoreItemOnce(id string, opt mutationOptions) (*models.Item, e
 		return nil, err
 	}
 
+	// BUG-5410: another item may have taken a unique_scope value while this one
+	// was archived.
+	if err := s.checkUniqueOnRestoreTx(tx, id); err != nil {
+		return nil, err
+	}
+
 	// BUG-2629: re-assert the item's attachment references at the moment it
 	// becomes live again. While archived, the live AttachmentReferenced scan
 	// can't see this item's refs, so the orphan GC may have let their
@@ -4746,10 +4817,10 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 	// re-read, which is the SAME scan and carried the same fields. A consumer
 	// wanting the edge reads the item, exactly as before.
 	//
-	// The regression it closes: createItemChecked calls this AFTER CreateItem
-	// has committed item.created with a pre-link snapshot. Without an event
-	// here the frozen created row — with the stale seq — was the only thing on
-	// the wire, and nothing corrected it.
+	// The item was committed before this link, so without an event here the
+	// last thing on the wire would be a row with a stale seq, and nothing would
+	// correct it. An item created WITH a parent does not come through here: its
+	// link is written in the create's transaction (createItemTxWithID).
 	//
 	// The snapshot MUST come from getItemTx: a pool read takes a different
 	// connection, cannot see this uncommitted write, and would emit the
@@ -4757,8 +4828,9 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 	//
 	// EMITTED HERE RATHER THAN IN setParentLinkTx, which is the shared core.
 	// UpdateItemWithParentLink reuses that core inside the item-update
-	// transaction and already emits its own item events from the field diff;
-	// putting the emit in the shared function would double-emit on that path.
+	// transaction and already emits its own item events from the field diff,
+	// and createItemTxWithID emits item.created after linking; putting the emit
+	// in the shared function would double-emit on those paths.
 	child, err := s.getItemTx(tx, itemID)
 	if err != nil {
 		return nil, err
@@ -4790,10 +4862,11 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 // setParentLinkTx performs the lock acquisition, cycle check, and the
 // DELETE-then-INSERT of the parent link entirely within the caller's
 // transaction, returning the new link's id. It is the shared core of the
-// public SetParentLink (which opens its own tx) AND UpdateItemWithParentLink
+// public SetParentLink (which opens its own tx), UpdateItemWithParentLink
 // (which reuses the item-update tx so the field write and the link write
 // commit or roll back together — closing the partial-commit window from
-// BUG-2013).
+// BUG-2013) AND createItemTxWithID (which reuses the create's tx for the same
+// reason, BUG-5588).
 //
 // Lock acquisition routes through AcquireParentChildrenLocks, so re-acquiring
 // keys the enclosing tx already holds (as UpdateItemWithParentLink does after
@@ -4856,7 +4929,8 @@ func (s *Store) setParentLinkTx(tx *sql.Tx, workspaceID, itemID, parentID, creat
 	// A→B→C→D→A, whose per-endpoint lock sets {B,C} and {D,A} are disjoint)
 	// used to slip past this per-endpoint walk. The tx-owning callers now hold
 	// the workspace-scoped parent-link cycle lock (acquireWorkspaceParentLinkLock,
-	// taken outermost in setParentLinkOnce / updateItemWithParentLinkOnce), which
+	// taken outermost in setParentLinkOnce / updateItemWithParentLinkOnce /
+	// createItemTxWithID), which
 	// serializes ALL parent-edge additions in the workspace — so this walk runs
 	// against a snapshot no concurrent add can mutate, catching arbitrary N-hop
 	// cycles.
@@ -6270,6 +6344,12 @@ func (s *Store) GetChildItemsForParents(parentIDs []string) (map[string][]models
 		-- literal for content (child batching needs the metadata, not the body), and
 		-- a staleness marker on an empty body would be a false signal about content
 		-- this query never returns.
+		-- The links are read first, on their own: without table statistics
+		-- Postgres otherwise tests every pair of items against the parent list.
+		WITH links AS MATERIALIZED (
+			SELECT source_id, target_id, workspace_id FROM item_links
+			WHERE link_type IN (%s) AND target_id IN (%s)
+		)
 		SELECT DISTINCT il.target_id,
 		       i.id, i.workspace_id, i.collection_id, i.title, i.slug, '', i.fields, i.tags,
 		       i.pinned, i.sort_order, i.parent_id, i.assigned_user_id, i.agent_role_id, i.role_sort_order,
@@ -6280,7 +6360,7 @@ func (s *Store) GetChildItemsForParents(parentIDs []string) (map[string][]models
 		       COALESCE(ar.name, ''), COALESCE(ar.slug, ''), COALESCE(ar.icon, ''), i.deleted_at
 		FROM items i
 		JOIN collections c ON c.id = i.collection_id
-		JOIN item_links il ON il.source_id = i.id AND il.link_type IN (%s) AND il.target_id IN (%s) AND il.workspace_id = i.workspace_id
+		JOIN links il ON il.source_id = i.id AND il.workspace_id = i.workspace_id
 		JOIN items par ON par.id = il.target_id AND par.workspace_id = il.workspace_id
 		LEFT JOIN users au ON au.id = i.assigned_user_id
 		LEFT JOIN agent_roles ar ON ar.id = i.agent_role_id
@@ -6422,6 +6502,8 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 	}
 
 	// Batch query: which of these IDs are targets of a parent link?
+	// EXISTS stays in the select list: there Postgres cannot flatten it into
+	// the outer join, whose order is poor when the tables have no statistics.
 	placeholders := make([]string, len(ids))
 	args := make([]any, len(ids))
 	for i, id := range ids {
@@ -6429,11 +6511,13 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 		args[i] = id
 	}
 	query := fmt.Sprintf(`
-		SELECT DISTINCT il.target_id FROM item_links il
-		JOIN items child ON child.id = il.source_id AND child.deleted_at IS NULL AND child.workspace_id = il.workspace_id
-		JOIN items par ON par.id = il.target_id AND par.workspace_id = il.workspace_id
-		JOIN collections cc ON cc.id = child.collection_id AND cc.deleted_at IS NULL
-		WHERE il.link_type IN (%s) AND il.target_id IN (%s)
+		SELECT par.id, EXISTS (
+			SELECT 1 FROM item_links il
+			JOIN items child ON child.id = il.source_id AND child.deleted_at IS NULL AND child.workspace_id = il.workspace_id
+			JOIN collections cc ON cc.id = child.collection_id AND cc.deleted_at IS NULL
+			WHERE il.target_id = par.id AND il.workspace_id = par.workspace_id AND il.link_type IN (%s)
+		)
+		FROM items par WHERE par.id IN (%s)
 	`, childLinkTypeSQL(), strings.Join(placeholders, ","))
 
 	rows, err := s.db.Query(s.q(query), args...)
@@ -6443,11 +6527,12 @@ func (s *Store) PopulateHasChildren(items []models.Item) {
 	defer rows.Close()
 
 	for rows.Next() {
-		var targetID string
-		if err := rows.Scan(&targetID); err != nil {
+		var id string
+		var has bool
+		if err := rows.Scan(&id, &has); err != nil {
 			continue
 		}
-		if i, ok := idx[targetID]; ok {
+		if i, ok := idx[id]; ok && has {
 			items[i].HasChildren = true
 		}
 	}
@@ -7223,9 +7308,24 @@ func itemVersionDiffFrom(versions []models.Version, versionID, currentContent st
 // When beforeID is empty (first page / no cursor), the secondary id tie-breaker
 // is omitted. See ListCommentsBeforeTime for the rationale (BUG-1086).
 func (s *Store) ListItemVersionsBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
+	return s.listItemVersionsBeforeTime(itemVersionCols, itemID, before, beforeID, limit)
+}
+
+// ListItemVersionSummariesBeforeTime is ListItemVersionsBeforeTime without the
+// bodies: Content is never read from the database, and Content and IsDiff come
+// back zero, as in the version list's summary mode.
+func (s *Store) ListItemVersionSummariesBeforeTime(itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
+	versions, err := s.listItemVersionsBeforeTime(itemVersionSummaryCols, itemID, before, beforeID, limit)
+	for i := range versions {
+		// "Is a patch" means nothing without the patch.
+		versions[i].IsDiff = false
+	}
+	return versions, err
+}
+
+func (s *Store) listItemVersionsBeforeTime(selectCols, itemID string, before time.Time, beforeID string, limit int) ([]models.Version, error) {
 	// Stored timestamps are UTC text compared lexically, so the cursor must be UTC too.
 	ts := before.UTC().Format(time.RFC3339)
-	const selectCols = itemVersionCols
 	// Deliberately keeps `id DESC` (NOT version_seq DESC). This is a keyset-
 	// paginated query and the cursor below filters on id (`created_at = ? AND
 	// id < ?`); the ORDER-BY key MUST match the cursor key or a same-second
@@ -7264,7 +7364,13 @@ func (s *Store) ListItemVersionsBeforeTime(itemID string, before time.Time, befo
 // FROM clause: the row, plus the writer's name joined from users as activities
 // do (PLAN-2348 U2). Every column is qualified, because users also has
 // created_at and id.
-const itemVersionCols = `v.id, v.item_id, v.content, v.change_summary, v.created_by, v.source, v.is_diff, v.created_at,
+const itemVersionCols = `v.id, v.item_id, v.content, ` + itemVersionMetaCols
+
+// itemVersionSummaryCols is itemVersionCols with an empty string where the body
+// goes, so both scan the same way.
+const itemVersionSummaryCols = `v.id, v.item_id, '', ` + itemVersionMetaCols
+
+const itemVersionMetaCols = `v.change_summary, v.created_by, v.source, v.is_diff, v.created_at,
 	COALESCE(v.user_id, ''), COALESCE(u.name, ''), v.lines_added, v.lines_removed, v.is_create, v.imported,
 	COALESCE(v.body_sha256, '')`
 

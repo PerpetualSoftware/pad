@@ -998,26 +998,45 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 			if linesFlag == "" {
 				defer printNextSteps(nextSteps)
 			}
-			if worker := client.WorkerID(); worker != "" && showsWholeBody(item.Content, linesFlag) {
-				_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)
+			// Call only once the body is on stdout: a read recorded for output
+			// nobody saw would guard a later update with the wrong version.
+			recordRead := func() {
+				if worker := client.WorkerID(); worker != "" && showsWholeBody(item.Content, linesFlag) {
+					_ = cli.RecordRead(worker, cfg.BaseURL(), item.ID, item.Seq, item.Content)
+				}
 			}
 			if agentOutput {
-				return cli.PrintJSONCompact(cli.ToItemAgentView(*item))
+				if err := cli.PrintJSONCompact(cli.ToItemAgentView(*item)); err != nil {
+					return err
+				}
+				recordRead()
+				return nil
 			}
 			if linesFlag != "" {
 				lines, from, to, total := bodypatch.SliceBodyLines(item.Content, lineStart, lineEnd)
 				out := bodypatch.BodyLines{Ref: cli.ItemRef(*item), Seq: item.Seq, ContentState: item.ContentState,
 					Start: from, End: to, TotalLines: total, Lines: lines}
 				if formatFlag == "json" {
-					return cli.PrintJSON(out)
+					if err := cli.PrintJSON(out); err != nil {
+						return err
+					}
+					recordRead()
+					return nil
 				}
-				fmt.Printf("%s · seq %d · lines %d-%d of %d\n", out.Ref, out.Seq, from, to, total)
+				if _, err := fmt.Printf("%s · seq %d · lines %d-%d of %d\n", out.Ref, out.Seq, from, to, total); err != nil {
+					return err
+				}
 				if item.ContentState != "" {
-					fmt.Printf("content_state: %s (the stored body is behind the live document)\n", item.ContentState)
+					if _, err := fmt.Printf("content_state: %s (the stored body is behind the live document)\n", item.ContentState); err != nil {
+						return err
+					}
 				}
 				for _, l := range lines {
-					fmt.Printf("%5d  %s\n", l.N, l.Text)
+					if _, err := fmt.Printf("%5d  %s\n", l.N, l.Text); err != nil {
+						return err
+					}
 				}
+				recordRead()
 				return nil
 			}
 
@@ -1043,12 +1062,16 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 					Tags         json.RawMessage   `json:"tags"`
 					BacklinksTop []models.Backlink `json:"backlinks_top,omitempty"`
 				}
-				return cli.PrintJSON(wrappedItem{
+				if err := cli.PrintJSON(wrappedItem{
 					Item:         item,
 					Fields:       cli.NativeJSONOr(item.Fields, "{}"),
 					Tags:         cli.NativeJSONOr(item.Tags, "[]"),
 					BacklinksTop: backlinksTop,
-				})
+				}); err != nil {
+					return err
+				}
+				recordRead()
+				return nil
 			}
 
 			if formatFlag == "markdown" {
@@ -1074,7 +1097,10 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 				if item.Content == "" && !models.IsContentStateStale(item.ContentState) {
 					fmt.Fprintf(os.Stderr, "%s has no body; --format markdown prints the body only. Use `pad item show %s --agent` for its title, status and fields.\n", item.Ref, item.Ref)
 				}
-				fmt.Print(item.Content)
+				if _, err := fmt.Print(item.Content); err != nil {
+					return err
+				}
+				recordRead()
 				return nil
 			}
 
@@ -1120,8 +1146,11 @@ later whole-body "item update" still needs a full read, or --expected-seq.`,
 			// here: an item whose STORED body is empty while its document holds
 			// the real text is exactly that case.
 			if item.Content != "" {
-				fmt.Println(item.Content)
+				if _, err := fmt.Println(item.Content); err != nil {
+					return err
+				}
 			}
+			recordRead()
 
 			// Show linked code context if present
 			if pr := extractPRFromItem(item); pr != nil {

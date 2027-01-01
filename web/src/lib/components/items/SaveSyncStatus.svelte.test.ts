@@ -1,5 +1,5 @@
 // TASK-2221 (audit C38): the sticky save/sync chip and its polite live region.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import type { SaveStatus } from '#lib/items/saveTracker.svelte.ts';
 import type { CollabConnectionState } from '#lib/collab/wsProvider.svelte.ts';
@@ -8,8 +8,8 @@ import SaveSyncStatus from './SaveSyncStatus.svelte';
 let app: Record<string, unknown> | null = null;
 let host: HTMLElement;
 
-function render(save: SaveStatus, collab: CollabConnectionState | null) {
-	const props = $state({ saveStatus: save, collabState: collab });
+function render(save: SaveStatus, collab: CollabConnectionState | null, onRetryBody?: () => void) {
+	const props = $state({ saveStatus: save, collabState: collab, bodyUnsaved: false, onRetryBody });
 	host = document.createElement('div');
 	document.body.appendChild(host);
 	app = mount(SaveSyncStatus, { target: host, props }) as Record<string, unknown>;
@@ -85,5 +85,40 @@ describe('SaveSyncStatus', () => {
 	it('a connection problem outranks a save in the chip', () => {
 		render('saving', 'offline');
 		expect(chip()).toBe('Offline');
+	});
+
+	it('a body that did not save stays marked through another write, until a retry saves it', () => {
+		const onRetryBody = vi.fn();
+		const p = render('idle', null, onRetryBody);
+		const retry = () => host.querySelector<HTMLButtonElement>('button[aria-label="Retry saving Markdown"]');
+		p.bodyUnsaved = true;
+		flushSync();
+		expect(chip()).toBe('Not saved');
+		expect(said()).toBe('Markdown not saved.');
+
+		// Another write, a title say, saves.
+		p.saveStatus = 'saving';
+		flushSync();
+		p.saveStatus = 'saved';
+		flushSync();
+		expect(chip()).toBe('Not saved');
+		expect(said()).toBe('Markdown not saved.');
+
+		const button = retry()!;
+		button.click();
+		expect(onRetryBody).toHaveBeenCalledTimes(1);
+		p.saveStatus = 'saving';
+		flushSync();
+		expect(retry()).toBe(button);
+		expect(button.getAttribute('aria-disabled')).toBe('true');
+		button.click();
+		expect(onRetryBody).toHaveBeenCalledTimes(1);
+
+		p.bodyUnsaved = false;
+		p.saveStatus = 'saved';
+		flushSync();
+		expect(chip()).toBe('✓ Saved');
+		expect(said()).toBe('Saved');
+		expect(retry()).toBeNull();
 	});
 });

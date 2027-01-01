@@ -226,7 +226,7 @@ it('refuses Done when the outstanding occurrence is a different instant at the s
 	render(Home);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Done TASK-1' }));
 	await vi.waitFor(() => expect(h.getCommitment).toHaveBeenCalled());
-	expect(await screen.findByText(/Open the full agenda to review it/)).toBeTruthy();
+	expect(await screen.findByText(/This occurrence changed\. Review the updated entry/)).toBeTruthy();
 	expect(h.resolve).not.toHaveBeenCalled();
 });
 
