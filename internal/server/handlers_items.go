@@ -1811,8 +1811,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 	}
 
 	// IDEA-1494: precheck closure populated below when the patch
-	// includes a fields update AND --force is NOT set. Threads into
-	// the three UpdateItem call sites that follow. nil = no guard.
+	// includes a fields update AND --force is NOT set, or when dates were
+	// filled automatically (BUG-5594, force included). Threads into the
+	// UpdateItem call sites that follow. nil = nothing to check.
 	var openChildrenPrecheck func(tx *sql.Tx, existing *models.Item) error
 
 	// BUG-2013: the parent-link change is captured
@@ -2141,7 +2142,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		// merged view (current fields ∪ patch), then lift back only a date the
 		// helper genuinely FILLED (i.e. the current value was empty). Dates the
 		// caller set explicitly in the patch are left as-is; dates already set
-		// on the item are preserved untouched.
+		// on the item are preserved untouched. "Empty" is re-decided under the
+		// write lock for the keys recorded in autoDateKeys (BUG-5594).
+		var autoDateKeys []string
 		currentFields := map[string]any{}
 		if item.Fields != "" && item.Fields != "{}" {
 			_ = json.Unmarshal([]byte(item.Fields), &currentFields)
@@ -2169,6 +2172,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 			if nv, ok := mergedForDates[dk]; ok {
 				if s, isStr := nv.(string); isStr && s != "" {
 					patchMap[dk] = nv // newly filled — ride along in the merge
+					autoDateKeys = append(autoDateKeys, dk)
 				}
 			}
 		}
@@ -2224,6 +2228,21 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 				txCtx.newFieldMap = merged
 				txCtx.currentFieldsJS = existing.Fields
 				return s.runItemClosingGuards(tx, txCtx)
+			}
+		}
+
+		// BUG-5594: a date saved since the read above wins over the filled one.
+		// Dropped before the guard runs, so the guard sees the patch that will
+		// be written, and dropped under force too, where there is no guard.
+		if len(autoDateKeys) > 0 {
+			guard := openChildrenPrecheck
+			openChildrenPrecheck = func(tx *sql.Tx, existing *models.Item) error {
+				// Unreadable stored fields leave the patch alone; the store's merge refuses them.
+				dropFilledDates(existing.Fields, patchMap, autoDateKeys)
+				if guard == nil {
+					return nil
+				}
+				return guard(tx, existing)
 			}
 		}
 

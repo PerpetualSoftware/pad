@@ -850,23 +850,8 @@ func (s *Server) bulkFieldUpdate(r *http.Request, workspaceID string, item *mode
 			// request typed that value, so the concurrent one wins: the key is
 			// dropped from the patch. A date the CALLER supplied is not in
 			// autoDateKeys and is untouched by this.
-			if len(autoDateKeys) > 0 {
-				locked := map[string]any{}
-				if existing.Fields != "" && existing.Fields != "{}" {
-					if err := json.Unmarshal([]byte(existing.Fields), &locked); err != nil {
-						// Unreadable under the lock: the merge itself will
-						// refuse, so leave the patch alone rather than guess.
-						return nil
-					}
-				}
-				for _, k := range autoDateKeys {
-					// ANY value under the lock counts as set, not only a
-					// non-empty string (BUG-3831): a concurrent writer's
-					// non-string value is still theirs to keep.
-					if lockedValueIsSet(locked, k) {
-						delete(patch, k)
-					}
-				}
+			if !dropFilledDates(existing.Fields, patch, autoDateKeys) {
+				return nil // unreadable: the merge itself will refuse
 			}
 			if force {
 				return nil
@@ -1532,6 +1517,29 @@ func lockedValueIsSet(locked map[string]any, k string) bool {
 	}
 	if s, isString := v.(string); isString && s == "" {
 		return false
+	}
+	return true
+}
+
+// dropFilledDates deletes from patch each automatically filled date key that
+// holds a value on the locked row: the fill meant "only if still empty", and
+// that was decided before the lock. ANY value counts, not only a non-empty
+// string (BUG-3831). False means lockedFields is unreadable and patch was left
+// alone; the store's merge refuses such a row.
+func dropFilledDates(lockedFields string, patch map[string]any, autoDateKeys []string) bool {
+	if len(autoDateKeys) == 0 {
+		return true
+	}
+	locked := map[string]any{}
+	if lockedFields != "" && lockedFields != "{}" {
+		if err := json.Unmarshal([]byte(lockedFields), &locked); err != nil {
+			return false
+		}
+	}
+	for _, k := range autoDateKeys {
+		if lockedValueIsSet(locked, k) {
+			delete(patch, k)
+		}
 	}
 	return true
 }
