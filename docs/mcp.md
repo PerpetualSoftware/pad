@@ -202,10 +202,11 @@ has_cycle, truncated}`, and the same plan as readable lines in the text channel.
 - `children` holds the work: `{id, ref, title, status, terminal, abandoned,
   assignee, wave, blockers}`, sorted by wave and then in the plan's own order. A
   task's wave follows the last task in the plan that blocks it, starting at 1.
-  Closed blockers keep their place, so waves do not renumber as work closes. Tasks
-  in a blocking cycle, and the tasks behind them, share one last wave.
-  `has_cycle` is true only when open tasks block each other in a cycle: a closed
-  task holds nothing up, so a cycle through one is not reported.
+  Closed blockers keep their place, so waves do not renumber as work closes. Open
+  tasks that block each other in a cycle, and the open tasks behind them, share one
+  last wave, and `has_cycle` is true. A closed task holds nothing up, so a cycle
+  through one is not reported: a closed task in a cycle, or behind one, is placed in
+  wave 1.
 - `blockers` holds `{ref, title, status, terminal, in_plan}`, closed ones included.
   A blocker outside the plan has `in_plan: false` and moves no wave. When
   `truncated` is true, a child that was cut reads `in_plan: false` too. The card

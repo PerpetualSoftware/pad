@@ -460,7 +460,8 @@ func TestPlanProgress_CycleEnds(t *testing.T) {
 	}
 }
 
-// A closed task holds nothing up, so a cycle needs open tasks all the way round.
+// A closed task holds nothing up, so a cycle needs open tasks all the way round,
+// and open work behind a closed cycle is not moved to the last wave.
 func TestPlanProgress_ClosedCycleIsNotReported(t *testing.T) {
 	f := newPlanFixture(t)
 	a, b := f.child(t, f.col, "A", "done"), f.child(t, f.col, "B", "done")
@@ -469,14 +470,19 @@ func TestPlanProgress_ClosedCycleIsNotReported(t *testing.T) {
 	f.blocks(t, b, a)
 	f.blocks(t, open, closed)
 	f.blocks(t, closed, open)
+	behind := f.child(t, f.col, "Behind", "open")
+	f.blocks(t, a, behind)
+	x, y, z := f.child(t, f.col, "X", "open"), f.child(t, f.col, "Y", "open"), f.child(t, f.col, "Z", "open")
+	f.blocks(t, x, y)
+	f.blocks(t, y, z)
 	res := f.show(t, context.Background(), nil)
 	out := boardJSON(t, res)
 	if out["has_cycle"] != false || strings.Contains(textOf(res), "cycle") {
 		t.Fatalf("has_cycle %v, text:\n%s", out["has_cycle"], textOf(res))
 	}
-	for _, it := range []*models.Item{a, b, open, closed} {
-		if w := planWaveOf(t, out, it); w != 1 {
-			t.Errorf("%s wave = %d, want 1", it.Title, w)
+	for it, want := range map[*models.Item]int{a: 1, b: 1, closed: 1, open: 2, behind: 2, x: 1, y: 2, z: 3} {
+		if w := planWaveOf(t, out, it); w != want {
+			t.Errorf("%s wave = %d, want %d", it.Title, w, want)
 		}
 	}
 }

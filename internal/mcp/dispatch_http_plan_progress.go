@@ -193,9 +193,6 @@ func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph,
 	}
 
 	blockedBy := make([][]int, len(result.Children))
-	// The links between open tasks alone: a closed task holds nothing up, so a
-	// cycle through one is no cycle to report.
-	openBlockedBy := make([][]int, len(result.Children))
 	seen := map[[2]string]bool{}
 	for _, e := range graph.Edges {
 		target, ok := work[e.Target]
@@ -211,13 +208,22 @@ func buildPlanProgress(plan models.Item, progress planProgress, graph planGraph,
 		result.Children[target].Blockers = append(result.Children[target].Blockers, blocker)
 		if source, ok := work[e.Source]; ok {
 			blockedBy[target] = append(blockedBy[target], source)
-			if !result.Children[source].Terminal && !result.Children[target].Terminal {
-				openBlockedBy[target] = append(openBlockedBy[target], source)
-			}
 		}
 	}
-	waves, _ := planWaves(blockedBy)
-	_, result.HasCycle = planWaves(openBlockedBy)
+	waves, hasCycle := planWaves(blockedBy)
+	if hasCycle {
+		// A closed task holds nothing up, so a cycle through one is none. The
+		// last wave is what could not be placed: its closed tasks wait for
+		// nothing, and what is still stuck after that is a cycle of open tasks.
+		last := slices.Max(waves)
+		for i, c := range result.Children {
+			if c.Terminal && waves[i] == last {
+				blockedBy[i] = nil
+			}
+		}
+		waves, hasCycle = planWaves(blockedBy)
+	}
+	result.HasCycle = hasCycle
 	for i := range result.Children {
 		result.Children[i].Wave = waves[i]
 		// The graph query has no order of its own. Sort, so that two polls of
