@@ -25,6 +25,7 @@
 	import { Markdown } from 'tiptap-markdown';
 	import { flankingMarkExtensions } from '#lib/components/editor/extensions/flankingMarks.ts';
 	import { api } from '#lib/api/client.ts';
+	import { clearCommentDraft, getCommentDraft, setCommentDraft } from '#lib/comments/commentDrafts.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import { notifyAttachmentUploaded, toUploadedAttachment } from '#lib/attachments/events.ts';
@@ -39,8 +40,14 @@
 	import type { AttachmentHostAddress } from '#lib/attachments/hostAddress.ts';
 
 	interface Props {
-		/** Initial markdown body. Parsed as markdown on mount. */
+		/** Initial markdown body. Parsed as markdown on mount. A kept draft replaces it. */
 		content?: string;
+		/**
+		 * Keeps the unfinished text in memory under this key (the item's UUID),
+		 * so the next editor mounted with it starts from that text. Read once,
+		 * at mount.
+		 */
+		draftKey?: string;
 		ariaLabel?: string;
 		placeholder?: string;
 		/** Workspace slug — required for attachment upload + image URLs. */
@@ -81,6 +88,7 @@
 
 	let {
 		content = '',
+		draftKey,
 		ariaLabel = 'Comment',
 		placeholder = 'Write a comment…',
 		wsSlug,
@@ -101,12 +109,26 @@
 	let pendingUploads = $state(0);
 	let empty = $state(true);
 	let saving = $state(false);
+	let restored = $state(false);
+	// Set at mount, for the life of the editor. Never true again once the identity changed.
+	let keptKey: string | undefined;
+	let mayKeep = () => false;
 
 	let busy = $derived(submitting || saving || pendingUploads > 0);
 
-	function currentMarkdown(): string {
-		if (!editor) return '';
-		return unescapeDocLinks((editor.storage as any).markdown?.getMarkdown?.() ?? '').trim();
+	function currentMarkdown(from = editor): string {
+		if (!from) return '';
+		return unescapeDocLinks((from.storage as any).markdown?.getMarkdown?.() ?? '').trim();
+	}
+
+	function keepDraft(markdown: string) {
+		if (keptKey && mayKeep()) setCommentDraft(keptKey, markdown);
+	}
+
+	// A normal edit, so undo brings the text back.
+	function discardDraft() {
+		if (busy || !editor) return;
+		editor.chain().clearContent().focus().run();
 	}
 
 	/**
@@ -120,9 +142,9 @@
 	 * ONCE, inside `new Editor({...})` in `onMount` below, and this component
 	 * has no `$effect` syncing it afterwards. Writing the prop on a mounted
 	 * composer is a SILENT no-op — no error, no warning, the text is simply
-	 * dropped. A `{#key}` remount would work but would destroy an in-progress
-	 * draft, which is the thing `doSubmit`'s identity capture (PLAN-2105 /
-	 * TASK-2112) exists to protect.
+	 * dropped. A `{#key}` remount would work but would destroy the undo history,
+	 * and without a `draftKey` the in-progress draft too, which is the thing
+	 * `doSubmit`'s identity capture (PLAN-2105 / TASK-2112) exists to protect.
 	 *
 	 * Append, never replace: a draft the user has already typed is kept and the
 	 * addition goes after a blank line, so quoting a second passage into the
@@ -184,6 +206,8 @@
 		const hadFocus = editor.isFocused;
 		let failed = false;
 		saving = true;
+		// Before the await: another editor for the item must not offer text that is being posted.
+		if (keptKey && mayKeep()) clearCommentDraft(keptKey);
 		try {
 			if (inline) editor.setEditable(false, false);
 			await onSubmit(md);
@@ -207,8 +231,10 @@
 				editor.commands.clearContent();
 			}
 		} catch {
-			// Keep the draft so the user can retry.
+			// Keep the draft so the user can retry, here or in the item's next editor.
 			failed = true;
+			if (editor && !editor.isDestroyed) keepDraft(currentMarkdown());
+			else if (keptKey && getCommentDraft(keptKey) === undefined) keepDraft(md);
 		} finally {
 			saving = false;
 			if (inline && editor && !editor.isDestroyed) {
@@ -241,12 +267,16 @@
 		if (!element) return;
 		// The identity this composer was opened under. A notice about a stored
 		// upload names its file, so it must not reach a different user after a
-		// sign-out (the BUG-3105 class).
+		// sign-out (the BUG-3105 class). Nor may this composer's text be kept for them.
 		const isSameIdentity = authStore.identityFence();
+		keptKey = draftKey;
+		mayKeep = isSameIdentity;
+		const draft = keptKey ? getCommentDraft(keptKey) : undefined;
+		restored = draft !== undefined;
 
 		editor = new Editor({
 			element,
-			content,
+			content: draft ?? content,
 			autofocus: autofocus ? 'end' : false,
 			extensions: [
 				// The five marks come from flankingMarkExtensions(), in StarterKit's
@@ -340,6 +370,9 @@
 			},
 			onUpdate: ({ editor: e }) => {
 				empty = e.isEmpty;
+				if (empty) restored = false;
+				// Here and not at teardown: the next editor can mount before this one is gone.
+				keepDraft(currentMarkdown(e));
 			}
 		});
 		empty = editor.isEmpty;
@@ -394,6 +427,11 @@
 	<div class="ce-actions" bind:this={actionsEl}>
 		{#if pendingUploads > 0}
 			<span class="ce-hint">Uploading {pendingUploads} file{pendingUploads === 1 ? '' : 's'}…</span>
+		{:else if restored && !empty}
+			<div class="ce-restored">
+				<span class="ce-hint">Draft restored</span>
+				<button class="ce-discard" type="button" onclick={discardDraft} disabled={busy}>Discard</button>
+			</div>
 		{:else if !viewport.isCoarsePointer}
 			<span class="ce-hint">
 				{onCancel ? 'Ctrl+Enter to submit · Esc to cancel' : 'Ctrl+Enter to submit · paste or drop an image'}
@@ -486,6 +524,14 @@
 		color: var(--text-muted);
 	}
 
+	.ce-restored {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		min-width: 0;
+		column-gap: var(--space-2);
+	}
+
 	.ce-buttons {
 		display: flex;
 		margin-left: auto;
@@ -512,7 +558,8 @@
 		cursor: not-allowed;
 	}
 
-	.ce-cancel {
+	.ce-cancel,
+	.ce-discard {
 		padding: var(--space-1) var(--space-3);
 		background: transparent;
 		border: 1px solid var(--border);
@@ -522,13 +569,20 @@
 		cursor: pointer;
 	}
 
-	.ce-cancel:hover:not(:disabled) {
+	.ce-cancel:hover:not(:disabled),
+	.ce-discard:hover:not(:disabled) {
 		background: var(--bg-tertiary);
+	}
+
+	.ce-discard:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 
 	@media (pointer: coarse) {
 		.ce-submit,
-		.ce-cancel {
+		.ce-cancel,
+		.ce-discard {
 			min-width: 44px;
 			min-height: 44px;
 		}
