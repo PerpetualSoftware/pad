@@ -136,6 +136,19 @@ func TestRemoteMergesUpstreamHint(t *testing.T) {
 		}
 	})
 
+	// BUG-5596: the word "workspace" in the hint is not a workspace 404.
+	t.Run("item found in another workspace stays item_not_found", func(t *testing.T) {
+		body := []byte(`{"error":{"code":"not_found","message":"Item not found","hint":"TASK-5 is in workspace \"x\", which you can read; retry there."}}`)
+		res := classifyHTTPStatus(context.Background(), "item show", http.StatusNotFound, body, nil)
+		env := decodeEnvelope(t, res)
+		if env.Error.Code != ErrItemNotFound {
+			t.Fatalf("Code = %q, want %q", env.Error.Code, ErrItemNotFound)
+		}
+		if !strings.HasPrefix(env.Error.Hint, `TASK-5 is in workspace "x", which you can read; retry there.`) {
+			t.Errorf("Hint = %q, want the upstream hint first", env.Error.Hint)
+		}
+	})
+
 	t.Run("skips upstream hint for unknown_workspace", func(t *testing.T) {
 		body := []byte(`{"error":{"code":"not_found","message":"Workspace not found","hint":"did you mean workspace \"acme\"?"}}`)
 		res := classifyHTTPStatusKind(
