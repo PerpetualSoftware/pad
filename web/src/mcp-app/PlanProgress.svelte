@@ -214,9 +214,11 @@
 	});
 	const canRetry = $derived.by(() => { void failure; return target().ref !== undefined; });
 
-	/** Finished and abandoned blockers no longer block. In a cut list, a blocker with
-	 *  no row may be a child that was cut, so it is not called outside the plan. */
+	/** Finished and abandoned blockers no longer block, and a closed task waits for
+	 *  nothing. In a cut list, a blocker with no row may be a child that was cut, so it
+	 *  is not called outside the plan. */
 	const blockedBy = (child: PlanChild): string => {
+		if (child.terminal) return '';
 		const elsewhere = data?.truncated ? 'not in the 300 listed' : 'outside this plan';
 		return child.blockers
 			.filter(blocker => !blocker.terminal)

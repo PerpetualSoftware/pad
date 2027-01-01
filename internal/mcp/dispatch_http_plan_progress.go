@@ -124,9 +124,9 @@ func (d *HTTPHandlerDispatcher) dispatchPlanProgress(ctx context.Context, input 
 	if failure := read("/items/"+url.PathEscape(ref), "item", func(raw []byte) error { return json.Unmarshal(raw, &plan) }); failure != nil {
 		return failure, nil
 	}
-	// The item door also resolves refs of moved items. The doors below match
-	// exactly, so they get the ref it answered with.
-	itemPath := "/items/" + url.PathEscape(plan.Ref)
+	// The doors below get the item's ID. Its ref changes if the plan moves to
+	// another collection between two reads, and an item can lack one.
+	itemPath := "/items/" + url.PathEscape(plan.ID)
 	var progress planProgress
 	if failure := read(itemPath+"/progress", "progress", func(raw []byte) error { return json.Unmarshal(raw, &progress) }); failure != nil {
 		return failure, nil
@@ -402,7 +402,9 @@ func planProgressText(r planProgressResult) string {
 		}
 		var open []string
 		for _, blocker := range c.Blockers {
-			if blocker.Terminal {
+			// A closed task waits for nothing, and a closed blocker holds
+			// nothing up.
+			if c.Terminal || blocker.Terminal {
 				continue
 			}
 			label := blocker.Ref

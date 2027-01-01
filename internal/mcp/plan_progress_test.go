@@ -791,10 +791,11 @@ func TestPlanProgress_ReadsFiveDoorsInOrder(t *testing.T) {
 	base := "GET /api/v1/workspaces/" + f.ws.Slug
 	want := []string{
 		base + "/items/" + asked,
-		// From here on, the ref the item door answered with.
-		base + "/items/" + f.plan.Ref + "/progress",
+		// From here on the plan's ID: its ref changes if it moves to another
+		// collection between two reads.
+		base + "/items/" + f.plan.ID + "/progress",
 		base + "/graph?include_terminal=true",
-		base + "/items/" + f.plan.Ref + "/children?limit=301",
+		base + "/items/" + f.plan.ID + "/children?limit=301",
 		base + "/collections",
 	}
 	if !reflect.DeepEqual(f.doors.calls, want) {
@@ -1015,8 +1016,12 @@ func TestPlanProgress_TextOpenBlockersOnly(t *testing.T) {
 	f.blocks(t, cancelled, free)
 	f.blocks(t, cancelled, held)
 	f.blocks(t, outside, held)
-	got := f.text(t)
-	for _, want := range []string{"  " + free.Ref + " [open] Free\n", "  " + held.Ref + " [open] Held (blocked by " + outside.Ref + " (outside this plan: open, Outside))"} {
+	// A closed task waits for nothing, though its blocker is still open.
+	done, dropped := f.child(t, f.col, "Shipped", "done"), f.child(t, f.col, "Dropped", "cancelled")
+	f.blocks(t, outside, done)
+	f.blocks(t, outside, dropped)
+	got := f.text(t) + "\n"
+	for _, want := range []string{"  " + done.Ref + " [done] Shipped\n", "  " + dropped.Ref + " [cancelled] Dropped\n", "  " + free.Ref + " [open] Free\n", "  " + held.Ref + " [open] Held (blocked by " + outside.Ref + " (outside this plan: open, Outside))"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("text:\n%s\nwant a line %q", got, want)
 		}

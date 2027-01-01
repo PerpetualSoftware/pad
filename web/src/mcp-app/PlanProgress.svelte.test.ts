@@ -118,6 +118,20 @@ describe('PlanProgress', () => {
 		expect(rowsIn('Wave 3')[0]).toHaveTextContent('Blocked by TASK-3, TASK-9 (outside this plan)');
 	});
 
+	it('shows no blocker on a closed task, though the blocker is still open', async () => {
+		const ctx = setup();
+		await show(ctx, ok(snapshot({ children: [
+			child('3', 1),
+			child('2', 2, { status: 'done', terminal: true, blockers: [blocker('TASK-3')] }),
+			child('5', 2, { status: 'cancelled', terminal: true, abandoned: true, blockers: [blocker('TASK-3')] }),
+			child('4', 2, { blockers: [blocker('TASK-3')] })
+		] })));
+		const [done, dropped, open] = rowsIn('Wave 2');
+		expect(done).not.toHaveTextContent('Blocked by');
+		expect(dropped).not.toHaveTextContent('Blocked by');
+		expect(open).toHaveTextContent('Blocked by TASK-3');
+	});
+
 	it('marks an abandoned row and does not style it as delivered', async () => {
 		const ctx = setup();
 		await show(ctx);
