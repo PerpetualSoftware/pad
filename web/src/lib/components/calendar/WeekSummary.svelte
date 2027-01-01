@@ -88,15 +88,18 @@
 				</svg>
 				{#if caption.length}<div class="cap" class:each={range === 'week'} aria-hidden="true">{#each caption as text, index (index)}<span>{text}</span>{/each}</div>{/if}
 			</div>
-			<table class="sr-only">
-				<caption>Daily counts</caption>
-				<thead><tr><th scope="col">Day</th><th scope="col">Completed</th><th scope="col">Open at day end</th><th scope="col">Burn-down</th></tr></thead>
-				<tbody>
-					{#each counts as item, index (index)}
-						<tr><th scope="row"><time datetime={item.day}>{rowDay.format(at(item.day))}</time></th><td>{item.completed}</td><td>{item.open}</td><td>{item.burndown}</td></tr>
-					{/each}
-				</tbody>
-			</table>
+			<!-- The wrapper is what hides it: a table ignores the 1px width and would widen a phone page. -->
+			<div class="sr-only">
+				<table>
+					<caption>Daily counts</caption>
+					<thead><tr><th scope="col">Day</th><th scope="col">Completed</th><th scope="col">Open at day end</th><th scope="col">Burn-down</th></tr></thead>
+					<tbody>
+						{#each counts as item, index (index)}
+							<tr><th scope="row"><time datetime={item.day}>{rowDay.format(at(item.day))}</time></th><td>{item.completed}</td><td>{item.open}</td><td>{item.burndown}</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		{/if}
 	</div>
 </section>
