@@ -71,6 +71,10 @@ describe('crash drafts (TASK-3606)', () => {
 		h.s.atRisk = false;
 		h.tick();
 		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
+		// Coming back does not either: the editor was reloaded without that text.
+		h.s.itemId = 'i1';
+		h.tick();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('draft');
 	});
 
 	it('a newer keep from another producer is not erased by the confirmation', () => {

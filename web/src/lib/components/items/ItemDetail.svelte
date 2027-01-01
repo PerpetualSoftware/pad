@@ -5604,7 +5604,12 @@
 			}
 			const shown = offerKeptDraft(userId, id, body, (md) => keeperOwnsDraft(userId, id, md));
 			refusedDraftSlot = shown?.slot ?? 'pending';
-			refusedDraft = shown?.draft ?? null;
+			// Text this tab's editor still holds needs no offer (BUG-5600). The
+			// keeper clears it once it is saved. Without edit permission, or once
+			// the editor was reloaded without it, it is offered.
+			const stillOpen =
+				shown?.slot === 'pending' && canEdit && unsavedTextOpen() && keeperOwnsDraft(userId, id, shown.draft.markdown);
+			refusedDraft = stillOpen ? null : (shown?.draft ?? null);
 		});
 	});
 
@@ -7082,6 +7087,10 @@
 		if (!confirmed) return { markdown: md, ...base, baseStale: true, patchOnly: true };
 		return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}), patchOnly: true };
 	}
+	// Whether the open editor holds text the server may not have.
+	function unsavedTextOpen(): boolean {
+		return (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item);
+	}
 	const confirmedBase = createConfirmedBaseTracker({
 		context: () => {
 			const ctx = activeCollabContext;
@@ -7123,7 +7132,7 @@
 		return registerCrashDraftKeeper({
 			userId: () => authStore.userId,
 			itemId: () => item?.id ?? null,
-			atRisk: () => (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item),
+			atRisk: unsavedTextOpen,
 			writable: () => canEdit,
 			snapshot: crashDraftSnapshot,
 			observe: confirmedBase.refresh,
@@ -7148,7 +7157,7 @@
 	// signOutDiscarding() then stands down this item's saves and prompts).
 	$effect(() => {
 		return registerSignOutGuard({
-			atRisk: () => (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item),
+			atRisk: unsavedTextOpen,
 			discard: () => {
 				rawContentSaver.cancel();
 				if (item) clearRefusedRawDraft(authStore.userId, item.id);

@@ -93,6 +93,10 @@ export function registerCrashDraftKeeper(
 		const itemId = source.itemId();
 		source.observe?.();
 		if (!userId || !itemId || source.discarding?.()) return;
+		// Another item is shown now. The draft stays stored but is forgotten here:
+		// coming back reloads the editor without that text, so nothing at risk
+		// then would not mean it was saved (BUG-5601).
+		if (last && last.itemId !== itemId) setLast(null);
 		if (source.atRisk()) {
 			const version = source.version?.();
 			if (version !== undefined && last && last.userId === userId && last.itemId === itemId && last.version === version) return;
