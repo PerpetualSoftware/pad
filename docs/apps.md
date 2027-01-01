@@ -388,6 +388,7 @@ The payload is built from a snapshot taken when the event happened, not from liv
 
 - A `2xx` response is a delivery.
 - A `5xx`, `408`, `425` or `429` response, a timeout (10 seconds per attempt) or a network error is retried: up to 3 attempts with a growing delay, and if those fail the event stays owed and is tried again on later passes.
+- While an endpoint keeps failing, Pad stops sending to it for the rest of a delivery pass and tries again on a later one, so events can arrive out of order.
 - Any other `4xx`, or a `3xx` (redirects are never followed), is permanent: the event is not retried.
 - An event still undelivered **24 hours** after it occurred is dropped and counted in `undelivered_dropped`. A receiver that sees a day-old change should resync through the API.
 - Deliveries are capped at 600 a minute per install (burst 60). Excess is deferred, not dropped.
