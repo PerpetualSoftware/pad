@@ -568,11 +568,17 @@ const (
 	// The same step's message for a pull request into release-*, which names its
 	// base; the push message above is kept as it was.
 	refusePRMsg = `echo "::error::nix/package.nix has a stale vendorHash in this pull request into $GITHUB_BASE_REF, and only main is healed. Commit the vendorHash printed by the Recompute step above into nix/package.nix and push again."`
-	// The release branch's extra check in the changes job: main may hold pending
-	// MCP notes, a release may not.
-	mcpNotesLine = `push:refs/heads/release-*) go run ./scripts/mcp-notes release-check ;;`
-	stopLine     = `echo "# STOP THE LINE: a race run on $GITHUB_REF_NAME failed or did not finish"`
+	stopLine    = `echo "# STOP THE LINE: a race run on $GITHUB_REF_NAME failed or did not finish"`
 )
+
+// mcpNotesRun is the changes job's "Check MCP notes" step, whole: main may hold
+// pending notes, a release may not. Allowing its lines one by one would let a
+// main-only arm be added to the case.
+const mcpNotesRun = `case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+  pull_request:*) go run ./scripts/mcp-notes check "$BASE_SHA" "$HEAD_SHA" ;;
+  push:refs/heads/release-*) go run ./scripts/mcp-notes release-check ;;
+esac
+`
 
 // branchMarks are the ways a workflow can read the branch, matched without
 // regard to case (GitHub's expression contexts are case-insensitive): the
@@ -686,8 +692,9 @@ func takeIf(m map[string]any, want string) (map[string]any, bool) {
 // gated to main would make a release-* push run less than a main push does.
 // The deliberate exceptions, each an exact value in a fixed place: the heal
 // job's if; the Nix refusal step's if and its message line, in the nix job,
-// on exactly one step; the MCP notes step's two lines in the changes job, which
-// add a check on release-*; and the stop-the-line notice line. on: and
+// on exactly one step; the MCP notes step's whole script, in the changes job,
+// on exactly one step with no key that could switch it off; and the
+// stop-the-line notice line. on: and
 // concurrency: are pinned exactly elsewhere. Local actions and reusable
 // workflows run code this scan cannot read, so neither may appear.
 func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
@@ -705,7 +712,7 @@ func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
 		if !ok || len(jobs) == 0 {
 			t.Fatalf("%s: no jobs", file)
 		}
-		refusals := 0
+		refusals, noteChecks := 0, 0
 		for name, jv := range jobs {
 			job, ok := jv.(map[string]any)
 			if !ok {
@@ -732,8 +739,13 @@ func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
 					t.Fatalf("%s %s step %d: not a mapping", file, name, i)
 				}
 				lineAllow := []string{stopLine}
-				if file == "ci.yml" && name == "changes" && step["name"] == "Check MCP notes" {
-					lineAllow = append(lineAllow, `case "$GITHUB_EVENT_NAME:$GITHUB_REF" in`, mcpNotesLine)
+				if file == "ci.yml" && name == "changes" && step["name"] == "Check MCP notes" && step["run"] == mcpNotesRun {
+					noteChecks++
+					if keys := slices.Sorted(maps.Keys(step)); !slices.Equal(keys, []string{"env", "name", "run"}) {
+						t.Errorf("ci.yml changes: the MCP notes step has keys %q, want only env, name and run", keys)
+					}
+					step = maps.Clone(step)
+					delete(step, "run")
 				}
 				if file == "ci.yml" && name == "nix" {
 					var took bool
@@ -752,6 +764,9 @@ func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
 		}
 		if file == "ci.yml" && refusals != 1 {
 			t.Errorf("ci.yml nix: %d steps carry the stale-hash refusal's if, want exactly 1", refusals)
+		}
+		if file == "ci.yml" && noteChecks != 1 {
+			t.Errorf("ci.yml changes: %d steps run the MCP notes check as pinned, want exactly 1", noteChecks)
 		}
 	}
 }
