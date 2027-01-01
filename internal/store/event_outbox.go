@@ -828,10 +828,10 @@ func scrubUserRefsInNode(node any, userID string) bool {
 //
 // Candidate rows are found by `subject_id = ?` (catches every member row,
 // whose subject IS the user) OR a payload substring prefilter. NEITHER arm is
-// indexed — migrations 081/082/083 index (occurred_at,id), dispatched_at,
-// (workspace_id,occurred_at), batch_id and (claimed_at,occurred_at), and
-// nothing on subject_id — so this is a scan over the retention window either
-// way. An earlier version of this note called subject_id indexed; it is not
+// indexed — migrations 081/082/083/220 index (occurred_at,id), dispatched_at,
+// (workspace_id,occurred_at), batch_id, (claimed_at,occurred_at) and
+// (attempts,occurred_at,id), and nothing on subject_id — so this is a scan
+// over the retention window either way. An earlier version of this note called subject_id indexed; it is not
 // The CAST
 // is load-bearing: payload is JSONB on Postgres and TEXT on SQLite, and LIKE
 // on jsonb is not a thing. A uuid carries no LIKE metacharacters and is
@@ -1708,13 +1708,14 @@ func (s *Store) emitItemUpdateEventsAsInstallTx(tx *sql.Tx, before, after *model
 	return nil
 }
 
-// ListPendingOutboxEvents returns up to limit undispatched events in drain
-// order.
+// ListPendingOutboxEvents returns up to limit undispatched events, oldest
+// first.
 //
 // Ordering is (occurred_at, id) and is NOT a delivery-order contract — SPEC-3
-// v1 promises at-least-once with duplicates possible, not ordering. The id tie
-// break exists so the drain itself is deterministic when timestamps collide,
-// not so consumers can infer sequence.
+// v1 promises at-least-once with duplicates possible, not ordering. It is not
+// the drain's order either: the claim puts retries behind new events. The id
+// tie break exists so this read is deterministic when timestamps collide, not
+// so consumers can infer sequence.
 //
 // NOT THE DRAIN'S QUERY. The drain claims (ClaimPendingOutboxEvents) so that
 // multi-instance deployments do not deliver every row once per instance; this
@@ -1993,7 +1994,11 @@ func (s *Store) PruneUndispatchedOutbox(before, leaseCutoff string) (int64, erro
 const pruneOutboxChunk = 400
 
 // ClaimPendingOutboxEvents claims up to limit pending events for one drain
-// pass and returns them, oldest first.
+// pass and returns them, fewest failed attempts first, then oldest.
+//
+// ATTEMPTS COME FIRST because a failed event is claimable again at once:
+// ordered by age alone, events owed to one failing endpoint would fill every
+// pass and hold up every other workspace.
 //
 // WHY A CLAIM AT ALL. Pad Cloud runs N instances against one database and each
 // runs the drain, so an unclaimed pending row is delivered N times BY
@@ -2083,12 +2088,14 @@ func (s *Store) claimOutboxIDs(token string, ids []string, leaseCutoff string) e
 }
 
 // pendingClaimCandidates returns the ids a claim pass should attempt: the
-// oldest claimable pending rows, plus as many claimable siblings of any batch
-// they belong to as the byte budget and row cap still allow.
+// claimable pending rows with the fewest attempts, oldest first among equals
+// (idx_event_outbox_claim_order serves that order), plus as many claimable
+// siblings of any batch they belong to as the byte budget and row cap still
+// allow.
 func (s *Store) pendingClaimCandidates(limit int, leaseCutoff string) ([]string, error) {
 	size := s.dialect.OctetLength("payload")
 	// OVERSIZED ROWS ARE EXCLUDED IN SQL, not filtered in Go, and that is the
-	// difference between a fix and a second jam. Candidates are the oldest
+	// difference between a fix and a second jam. Candidates are the first
 	// `limit` claimable rows; a row skipped in Go would still have consumed
 	// its slot, so a hundred oversized rows at the head of the queue would
 	// return a hundred skips and drain nothing behind them until the 7-day
@@ -2109,7 +2116,7 @@ func (s *Store) pendingClaimCandidates(limit int, leaseCutoff string) ([]string,
 		WHERE dispatched_at IS NULL
 		  AND (claimed_at IS NULL OR claimed_at < ?)
 		  AND `+size+` <= ?
-		ORDER BY occurred_at, id
+		ORDER BY attempts, occurred_at, id
 		LIMIT ?
 	`), leaseCutoff, s.outboxClaimableRowCap(), limit)
 	if err != nil {
@@ -2286,7 +2293,7 @@ func (s *Store) outboxEventsClaimedBy(token string) ([]OutboxEvent, error) {
 		SELECT id, workspace_id, event_type, subject_kind, COALESCE(subject_id, ''), payload, hop, occurred_at, attempts, COALESCE(last_error, ''), COALESCE(batch_id, '')
 		FROM event_outbox
 		WHERE claimed_by = ? AND dispatched_at IS NULL
-		ORDER BY occurred_at, id
+		ORDER BY attempts, occurred_at, id
 	`), token)
 	if err != nil {
 		return nil, fmt.Errorf("read claimed outbox events: %w", err)

@@ -253,8 +253,9 @@ func (s *Server) runOutboxDrainTick() {
 			}
 		}
 	}
+	failing := appHookFailures{}
 	for _, unit := range groupOutboxDeliveries(events) {
-		s.deliverOutboxUnit(unit)
+		s.deliverOutboxUnit(unit, failing)
 	}
 
 	if err := s.runOutboxRetention(settings.dispatchedRetention, settings.undispatchedMaxAge, settings.lease); err != nil {
@@ -387,8 +388,9 @@ func singleOutboxDelivery(ev store.OutboxEvent) outboxDelivery {
 }
 
 // deliverOutboxUnit puts one wire event on the webhook surface and acks or
-// releases its rows according to the outcome.
-func (s *Server) deliverOutboxUnit(unit outboxDelivery) {
+// releases its rows according to the outcome. failing is the pass's app-hook
+// failure tracker.
+func (s *Server) deliverOutboxUnit(unit outboxDelivery, failing appHookFailures) {
 	if s.webhooks == nil {
 		// No dispatcher configured (self-hosted with webhooks off, most
 		// tests). The event has nowhere to go and is not owed to anyone, so
@@ -426,7 +428,7 @@ func (s *Server) deliverOutboxUnit(unit outboxDelivery) {
 	// App hooks (TASK-3408 U10b): their own body, admission and policy. Until
 	// per-endpoint state (U10c), an event owed to either side is retried for
 	// both, as owner endpoints already are for each other.
-	appOwed, err := s.deliverAppHooks(unit)
+	appOwed, err := s.deliverAppHooks(unit, failing)
 	if err != nil {
 		s.failOutboxRows(unit.claimToken, unit.rowIDs, "app delivery: "+err.Error())
 		return

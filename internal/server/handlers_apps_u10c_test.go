@@ -365,3 +365,84 @@ func TestAppDelivery_LedgerCountsRequests(t *testing.T) {
 		t.Fatalf("ledger %s/%d, want rate_limited/4 (the request sent before the cap counts)", st, n)
 	}
 }
+
+// An event owed to a failing app endpoint does not take the claim's slots from
+// another workspace's newer event.
+func TestOutboxDrain_FailingAppDoesNotHoldUpAnotherWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newDeliveryEnv(t)
+	e.redeemNow(t)
+	st := e.srv.store
+	other, err := st.CreateWorkspace(models.WorkspaceCreate{Name: "Healthy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := st.CreateCollection(other.ID, models.CollectionCreate{Name: "Notes", Slug: "notes"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.tick(t) // drain what the setup emitted
+	if n := e.pendingOutbox(t); n != 0 {
+		t.Fatalf("%d events pending after setup", n)
+	}
+
+	var ok atomic.Int32
+	ok.Store(http.StatusNoContent)
+	healthy := ownerSink(t, &deliveryEnv{upgradeEnv: &upgradeEnv{appsEnv: &appsEnv{srv: e.srv, wsID: other.ID}}}, &ok)
+	e.status["/hooks"] = http.StatusServiceUnavailable
+	e.srv.SetOutboxDrainConfig(0, 0, 0, 0, 1)
+
+	e.item(t, e.companion.ID, "Owed to the failing app")
+	if _, err := st.CreateItem(other.ID, coll.ID, models.ItemCreate{Title: "Healthy", Fields: `{}`}); err != nil {
+		t.Fatal(err)
+	}
+	// Strictly newer: timestamps have one-second precision.
+	if _, err := st.DB().Exec(`UPDATE event_outbox SET occurred_at = ? WHERE workspace_id = ? AND dispatched_at IS NULL`,
+		time.Now().UTC().Add(time.Minute).Format(time.RFC3339), other.ID); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		e.tick(t)
+	}
+	if n := healthy.Load(); n != 1 {
+		t.Fatalf("the healthy workspace's endpoint received %d deliveries behind a failing app, want 1", n)
+	}
+	if len(e.hooksAt("/hooks")) == 0 {
+		t.Fatal("the failing app endpoint was never tried")
+	}
+	var owed string
+	if err := st.DB().QueryRow(`SELECT workspace_id FROM event_outbox WHERE dispatched_at IS NULL`).Scan(&owed); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.pendingOutbox(t); n != 1 || owed != e.wsID {
+		t.Fatalf("%d events owed (workspace %s), want only the failing app's", n, owed)
+	}
+}
+
+// After a few failures in a row an endpoint is sent nothing more in that pass;
+// its events stay owed and a later pass delivers them.
+func TestAppDelivery_FailingEndpointIsLeftAloneForTheRestOfThePass(t *testing.T) {
+	t.Parallel()
+	e := newDeliveryEnv(t)
+	e.redeemNow(t)
+	e.status["/hooks"] = http.StatusServiceUnavailable
+	for i := 0; i < 6; i++ {
+		e.item(t, e.companion.ID, fmt.Sprintf("Event %d", i))
+	}
+	e.tick(t)
+	if got := len(e.hooksAt("/hooks")); got != 9 {
+		t.Fatalf("the failing endpoint received %d requests in one pass, want 9 (3 events of 3 attempts)", got)
+	}
+	if n := e.pendingOutbox(t); n != 6 {
+		t.Fatalf("%d events owed after the pass, want all 6", n)
+	}
+
+	delete(e.status, "/hooks")
+	e.tick(t)
+	if got := len(e.hooksAt("/hooks")) - 9; got != 6 {
+		t.Fatalf("the recovered endpoint received %d deliveries, want 6", got)
+	}
+	if n := e.pendingOutbox(t); n != 0 {
+		t.Fatalf("%d events still owed after recovery", n)
+	}
+}
