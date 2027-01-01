@@ -1383,8 +1383,8 @@
 
 	let submitting: boolean = $state(false);
 
-	// Posts a new comment. Throws on failure so CommentEditor preserves the
-	// draft; clears itself on success.
+	// Posts a new comment. Throws on every failure, also after the reader has left
+	// the item, so CommentEditor preserves the draft; clears itself on success.
 	async function submitComment(body: string) {
 		// Capture the item + workspace before the await so a mid-flight item switch can't
 		// leak A's error into B's view or refresh B off A's mutation (TASK-2112).
@@ -1412,9 +1412,9 @@
 			if (!isSameIdentity()) return;
 			await loadTimeline();
 		} catch (err: any) {
-			if (reqSlug !== itemSlug || reqWs !== wsSlug) return;
-			if (!isSameIdentity()) return;
-			error = err?.message ?? 'Failed to post comment';
+			if (reqSlug === itemSlug && reqWs === wsSlug && isSameIdentity()) {
+				error = err?.message ?? 'Failed to post comment';
+			}
 			throw err;
 		} finally {
 			submitting = false;
@@ -1565,6 +1565,7 @@
 				bind:this={composerRef}
 				{wsSlug}
 				{itemId}
+				draftKey={itemId}
 				{hostToken}
 				placeholder={viewport.isCoarsePointer ? 'Write a comment…' : 'Write a comment… (paste or drop an image to attach)'}
 				submitLabel="Comment"
