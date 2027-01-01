@@ -900,6 +900,9 @@
 	// `saves`, which reports the newest write, so another field's "Saved" cannot
 	// hide it. Written only by rawContentSaver's onFailedChange.
 	let rawSaveFailed = $state(false);
+	// Counts the loads that dropped the text the editor held, for the crash
+	// keeper (BUG-5601). Plain: no effect needs to re-run on it.
+	let editorTextLoad = 0;
 
 	// Per-instance shadow of editorStore.dirty/lastSaveTime (PLAN-2154 Phase 0 /
 	// R4, TASK-2156). editorStore is a module singleton — with a second
@@ -2296,6 +2299,9 @@
 		// the whole call since BUG-3192; this stays as the same defence as the
 		// `linksHeldForItemId` read above.
 		untrack(() => {
+			// Not on a reload of the same item in rich mode: its editor keeps
+			// the text, so the crash keeper goes on tracking it (BUG-5601).
+			if (!itemMatchesRef || rawContentSaver.dirty) editorTextLoad++;
 			if (rawContentSaver.dirty && item) {
 				rawContentSaver.flushNow({ keepalive: true });
 			}
@@ -7133,6 +7139,7 @@
 			userId: () => authStore.userId,
 			itemId: () => item?.id ?? null,
 			atRisk: unsavedTextOpen,
+			load: () => editorTextLoad,
 			writable: () => canEdit,
 			snapshot: crashDraftSnapshot,
 			observe: confirmedBase.refresh,
