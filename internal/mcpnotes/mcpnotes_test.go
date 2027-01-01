@@ -3,6 +3,7 @@ package mcpnotes
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,6 +26,9 @@ type repo struct {
 
 func newRepo(t *testing.T) *repo {
 	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available") // The Nix build's sandbox has none.
+	}
 	// Inherited GIT_* variables (a hook sets GIT_DIR) would point git at
 	// another repository.
 	for _, kv := range os.Environ() {
