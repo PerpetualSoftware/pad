@@ -19,6 +19,16 @@ README.md:Done and Cancelled columns  # alt text describing the board screenshot
 docs/api.md:An abandoned, cancelled, open  # names the default status value cancelled
 docs/api.md:succeeded | cancelled | lapsed  # gate outcome enum value cancelled
 docs/mcp.md:item status. Cancelled,  # gate outcome value cancelled
+docs/mcp-changelog.md:behaviour  # history moved verbatim; never reworded
+docs/mcp-changelog.md:honoured  # history moved verbatim; never reworded
+docs/mcp-changelog.md:normalise  # history moved verbatim; never reworded
+docs/mcp-changelog.md:normalised  # history moved verbatim; never reworded
+docs/mcp-changelog.md:normalises  # history moved verbatim; never reworded
+docs/mcp-changelog.md:normalising  # history moved verbatim; never reworded
+docs/mcp-changelog.md:recognises  # history moved verbatim; never reworded
+docs/mcp-changelog.md:serialised  # history moved verbatim; never reworded
+docs/mcp-changelog.md:serialises  # history moved verbatim; never reworded
+docs/mcp-changelog.md:acknowledgement  # history moved verbatim; never reworded
 skills/pad/SKILL.md:in-progress, or cancelled  # names the default status value cancelled
 internal/collections/templates/shared/ship.md:already done or cancelled  # names the default status value cancelled
 web/src/lib/components/collections/FieldEditor.svelte:(cancelled, rejected, overturned  # example status option values, stored as written

@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/PerpetualSoftware/pad/internal/cmdhelp"
 	mcpserver "github.com/PerpetualSoftware/pad/internal/mcp"
+	"github.com/PerpetualSoftware/pad/internal/mcpnotes"
 )
 
 // TASK-2306. The MCP wire contract, as golden bytes: the `initialize` result
@@ -33,15 +35,17 @@ import (
 // A DIFF HERE IS A WIRE-CONTRACT CHANGE. If it is intended (a catalog edit, an
 // instructions.md edit), regenerate with
 //
-//	PAD_UPDATE_MCP_GOLDEN=1 go test ./cmd/pad/ -run TestMCPWireGolden
+//	PAD_UPDATE_MCP_GOLDEN=1 go test ./cmd/pad/ -run WireGolden
 //
-// review the testdata diff as the contract diff it is, and decide whether it
-// owes a ToolSurfaceVersion bump. If it is NOT intended, that is the defect.
+// review the testdata diff as the contract diff it is, and add a note in
+// internal/mcp/unreleased/. If it is NOT intended, that is the defect.
 //
-// The only field normalised is serverInfo.version, which is the build's
-// version string and not part of the contract. The JSON is re-indented for
-// readable diffs; indentation cannot change a token, so every key, value,
-// escape and ordering is still compared exactly.
+// Two fields are normalized: serverInfo.version, which is the build's version
+// string, and the tool surface number, which changes at release and is not
+// what a catalog change is reviewed for. The JSON is re-indented, and each
+// long string is stored as its pieces under "<key>#lines", so a diff shows the
+// sentence that moved. Neither changes a token: every key, value, escape and
+// ordering is still compared exactly.
 
 const mcpGoldenDir = "testdata/mcp_wire"
 
@@ -129,8 +133,8 @@ func TestMCPWireGolden_Remote(t *testing.T) {
 	compareGolden(t, "remote_tools_list.json", resultOf(t, listRaw))
 }
 
-// resultOf extracts a response's `result`, with serverInfo.version replaced
-// by a placeholder. The rest of the bytes are passed through untouched.
+// resultOf extracts a response's `result`, with serverInfo.version and the
+// tool surface number replaced by placeholders. The rest of the bytes are passed through untouched.
 func resultOf(t *testing.T, msg []byte) []byte {
 	t.Helper()
 	if len(msg) == 0 {
@@ -147,7 +151,7 @@ func resultOf(t *testing.T, msg []byte) []byte {
 	if v := fullVersion(); v != "" {
 		out = bytes.Replace(out, []byte(`"version":`+mustJSON(t, v)), []byte(`"version":"<pad-version>"`), 1)
 	}
-	return out
+	return bytes.Replace(out, []byte(`"version":`+mustJSON(t, mcpserver.ToolSurfaceVersion)), []byte(`"version":"<tool-surface-version>"`), 1)
 }
 
 func mustJSON(t *testing.T, v any) string {
@@ -166,12 +170,16 @@ func compareGolden(t *testing.T, name string, got []byte) {
 		t.Fatalf("%s: not JSON: %v", name, err)
 	}
 	pretty.WriteByte('\n')
+	got = splitLongStrings(pretty.Bytes())
+	if !bytes.Equal(joinLongStrings(got), pretty.Bytes()) {
+		t.Fatalf("%s: splitting the long strings lost something; the golden cannot stand for the wire bytes", name)
+	}
 	path := filepath.Join(mcpGoldenDir, name)
 	if os.Getenv("PAD_UPDATE_MCP_GOLDEN") == "1" {
 		if err := os.MkdirAll(mcpGoldenDir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, pretty.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(path, got, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -180,12 +188,83 @@ func compareGolden(t *testing.T, name string, got []byte) {
 	if err != nil {
 		t.Fatalf("%s: %v (generate it with PAD_UPDATE_MCP_GOLDEN=1)", path, err)
 	}
-	if !bytes.Equal(want, pretty.Bytes()) {
+	if !bytes.Equal(want, got) {
 		t.Fatalf("%s: the MCP wire contract moved.\n%s\n"+
 			"If this is intended, regenerate with PAD_UPDATE_MCP_GOLDEN=1, review the testdata diff as the "+
-			"contract diff it is, and decide whether it owes a ToolSurfaceVersion bump.",
-			path, firstDiff(want, pretty.Bytes()))
+			"contract diff it is, and add a note.\n%s",
+			path, firstDiff(want, got), mcpnotes.HowToAddNote)
 	}
+}
+
+// longString is the length past which a string value is stored in pieces.
+const longString = 120
+
+const pieceIndent = "  "
+
+var (
+	stringLine = regexp.MustCompile(`^( *)("(?:[^"\\]|\\.)*)": "((?:[^"\\]|\\.)*)"(,?)$`)
+	splitOpen  = regexp.MustCompile(`^( *)("(?:[^"\\]|\\.)*)#lines": \[$`)
+	pieceCut   = regexp.MustCompile(`\\n|\\.|\. | / `)
+)
+
+// splitLongStrings rewrites each `"key": "long value"` line of indented JSON
+// as an array under "key#lines", cut after every newline escape, ". " and
+// " / ". It works on the escaped text, so the pieces joined are the value's
+// exact wire bytes.
+func splitLongStrings(pretty []byte) []byte {
+	var out []string
+	for _, line := range strings.Split(string(pretty), "\n") {
+		m := stringLine.FindStringSubmatch(line)
+		if m == nil || len(m[3]) <= longString {
+			out = append(out, line)
+			continue
+		}
+		indent, key, value, comma := m[1], m[2], m[3], m[4]
+		var pieces []string
+		start := 0
+		for _, cut := range pieceCut.FindAllStringIndex(value, -1) {
+			// Any other escape matches only so that the n of `\\n` is not
+			// taken for a newline.
+			if sep := value[cut[0]:cut[1]]; sep[0] == '\\' && sep != `\n` || cut[1] == len(value) {
+				continue
+			}
+			pieces = append(pieces, value[start:cut[1]])
+			start = cut[1]
+		}
+		if pieces == nil {
+			out = append(out, line)
+			continue
+		}
+		pieces = append(pieces, value[start:])
+		sep := "\",\n" + indent + pieceIndent + "\""
+		out = append(out, indent+key+`#lines": [`, indent+pieceIndent+`"`+strings.Join(pieces, sep)+`"`, indent+"]"+comma)
+	}
+	return []byte(strings.Join(out, "\n"))
+}
+
+// joinLongStrings undoes splitLongStrings.
+func joinLongStrings(split []byte) []byte {
+	var out []string
+	lines := strings.Split(string(split), "\n")
+	for i := 0; i < len(lines); i++ {
+		m := splitOpen.FindStringSubmatch(lines[i])
+		if m == nil {
+			out = append(out, lines[i])
+			continue
+		}
+		indent, key := m[1], m[2]
+		var value strings.Builder
+		for i++; i < len(lines) && !strings.HasPrefix(lines[i], indent+"]"); i++ {
+			piece := strings.TrimPrefix(lines[i], indent+pieceIndent+`"`)
+			value.WriteString(strings.TrimSuffix(strings.TrimSuffix(piece, ","), `"`))
+		}
+		comma := ""
+		if i < len(lines) {
+			comma = strings.TrimPrefix(lines[i], indent+"]")
+		}
+		out = append(out, indent+key+`": "`+value.String()+`"`+comma)
+	}
+	return []byte(strings.Join(out, "\n"))
 }
 
 // firstDiff names the first differing line, so a failure says where.

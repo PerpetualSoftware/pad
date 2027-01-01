@@ -1,4 +1,4 @@
-.PHONY: build test test-nix-hash test-pg test-pg-down test-pg-project dev clean web dev-web serve restart lint install check vuln web-check web-test web-audit
+.PHONY: build test test-nix-hash test-pg test-pg-down test-pg-project dev clean web dev-web serve restart lint install check vuln web-check web-test web-audit mcp-release
 
 BINARY=pad
 BUILD_DIR=./cmd/pad
@@ -385,3 +385,9 @@ check: lint
 	$(MAKE) web-check
 	$(MAKE) web-test
 	$(MAKE) web-audit
+
+# Turn the notes in internal/mcp/unreleased/ into a section of
+# docs/mcp-changelog.md and the next tool surface number. Run it on the release
+# branch; it edits files and does not commit.
+mcp-release:
+	go run ./scripts/mcp-notes release "$(VERSION)"

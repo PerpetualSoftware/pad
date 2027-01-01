@@ -439,22 +439,19 @@ func TestPadBoard_ChangesExactCollection(t *testing.T) {
 	}
 }
 
-// With Apps on, the instructions count the Apps-only tools too; without
-// Apps the sentence is absent.
-func TestMCPApps_BoardInstructionsCount(t *testing.T) {
+// With Apps on, the instructions add a section for the Apps-only tools;
+// without Apps it is absent.
+func TestMCPApps_BoardInstructions(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		init := appsWireResult(t, appsTestServer(t, enabled), "initialize", map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "t", "version": "1"}})
 		text, _ := init["instructions"].(string)
-		if enabled && !strings.Contains(text, "Thirteen tools total") {
-			t.Fatal("base instructions missing")
-		}
-		// The apps text has its own heading, corrects the base count and says
-		// the Apps-only tools take action like the others.
-		got := strings.Contains(text, "\n## MCP Apps (this connection only)\n") &&
-			strings.Contains(text, "fifteen tools total") &&
-			strings.Contains(text, "Pass `action` to `pad_board` and `pad_plan_progress`")
-		if got != enabled {
-			t.Fatalf("apps=%v: apps section present=%v", enabled, got)
+		for _, want := range []string{
+			"\n## MCP Apps (this connection only)\n",
+			"\n- `pad_board` show opens a live board of a collection; changes keeps it current.",
+		} {
+			if got := strings.Contains(text, want); got != enabled {
+				t.Fatalf("apps=%v: %q present=%v", enabled, want, got)
+			}
 		}
 	}
 }

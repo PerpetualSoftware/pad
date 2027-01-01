@@ -1,6 +1,10 @@
 package mcp
 
-import _ "embed"
+import (
+	_ "embed"
+	"strings"
+	"sync"
+)
 
 // Instructions is the server-level instructions string advertised to
 // MCP clients in the initialize response. Tells agents WHEN to reach
@@ -20,8 +24,27 @@ import _ "embed"
 // server.WithInstructions in NewServer (server.go); the future
 // remote handshake in PLAN-943 will do the same.
 //
+// It is built on first use, because the catalog is filled in init functions.
+var Instructions = sync.OnceValue(buildInstructions)
+
 //go:embed instructions.md
-var Instructions string
+var instructionsSource string
+
+// buildInstructions turns instructions.md into the text clients get. The file
+// keeps each sentence of a tool bullet on its own indented line and leaves the
+// action list out, so two changes to one tool rarely touch the same line.
+func buildInstructions() string {
+	text := strings.ReplaceAll(instructionsSource, "\n  ", " ")
+	lines := strings.Split(text, "\n")
+	for _, def := range Catalog {
+		for i, line := range lines {
+			if strings.HasPrefix(line, "- `"+def.Name+"` ") {
+				lines[i] = strings.Replace(line, "{actions}", strings.Join(sortedActionNames(def), " / "), 1)
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
 
 // AppsInstructions is appended only on the remote HTTP Apps surface.
 //

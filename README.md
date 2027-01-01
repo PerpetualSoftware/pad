@@ -425,25 +425,27 @@ directory for `claude-code`, and an `[mcp_servers.pad]` table in
 project-scoped, it's install-on-request only — `--all` and `pad mcp status` cover
 the per-user clients (including Codex) and skip it.
 
-**Tool catalog (v0.146)** — twelve resource × action tools plus `pad_set_workspace`, and `pad_board` and `pad_plan_progress` on remote HTTP with Apps enabled. Undeclared input keys are rejected with a structured error rather than silently dropped, and field values are typed against the collection schema on the server:
+**Tool catalog** — resource × action tools plus `pad_set_workspace`, and `pad_board` and `pad_plan_progress` on remote HTTP with Apps enabled. Undeclared input keys are rejected with a structured error rather than silently dropped, and field values are typed against the collection schema on the server:
 
-| Tool | Actions |
+| Tool | What it is for |
 |---|---|
-| `pad_item` | `create`, `update`, `delete`, `get`, `list`, `move`, `restore`, `link`, `unlink`, `deps`, `context`, `star`, `unstar`, `starred`, `comment`, `list-comments`, `edit-comment`, `delete-comment`, `backlinks`, `bulk-update`, `note`, `decide`, `export`, `import`, `history`, `remind`, `ack-reminder`, `reminders`, `unremind`, `schedule`, `schedule-forecast`, `schedule-child`, `schedule-edit`, `schedule-resolve`, `schedule-reopen`, `schedule-renegotiate`, `schedule-link`, `schedule-unlink`, `schedule-move`, `schedule-gate`, `schedule-dismiss`, `schedule-delete`, `agenda`, `link-pr`, `unlink-pr`, `claim`, `release`, `patch` |
-| `pad_workspace` | `list`, `members`, `invite`, `storage`, `audit-log`, `create`, `claim`, `deleted`, `restore`, `rename` |
-| `pad_collection` | `list`, `create`, `update`, `delete`, `list-archived`, `restore` |
-| `pad_project` | `dashboard`, `next`, `ready`, `stale`, `standup`, `changelog`, `report`, `activity`, `catch-up` |
-| `pad_role` | `list`, `create`, `update`, `delete`, `park`, `unpark` |
-| `pad_search` | `query` |
-| `pad_playbook` | `list`, `get`, `run`, `match` |
-| `pad_library` | `list`, `get`, `activate` |
-| `pad_attachment` | `list`, `show`, `delete`, `restore` |
-| `pad_board` | `show`, `changes` (remote HTTP with Apps only; read-only collection board) |
-| `pad_plan_progress` | `show` (remote HTTP with Apps only; read-only progress of one plan) |
-| `pad_chat` | `list`, `inbox`, `show`, `send`, `delete`, `read` (global agent chat; excluded from ChatGPT) |
-| `pad_needs` | `list`, `not-mine`, `restore` (your needs-you inbox; `not-mine` can give the item to a role or person first; excluded from ChatGPT) |
-| `pad_meta` | `server-info`, `version`, `tool-surface`, `bootstrap`, `claim-link` |
+| `pad_item` | items: create, edit, search by field, relate, comment on, schedule and claim them |
+| `pad_workspace` | workspaces, their members, storage and audit log |
+| `pad_collection` | collections and their schemas |
+| `pad_project` | dashboard, what to work on next, standups, changelogs and reports |
+| `pad_role` | agent roles and their queues |
+| `pad_search` | full-text search across items |
+| `pad_playbook` | find playbooks and run them with arguments |
+| `pad_library` | ready-made conventions and playbooks to activate |
+| `pad_attachment` | attachment metadata, delete and restore |
+| `pad_board` | remote HTTP with Apps only; read-only collection board |
+| `pad_plan_progress` | remote HTTP with Apps only; read-only progress of one plan |
+| `pad_chat` | global agent chat; excluded from ChatGPT |
+| `pad_needs` | your needs-you inbox; `not-mine` can give the item to a role or person first; excluded from ChatGPT |
+| `pad_meta` | server and version details, and the context an agent loads at the start |
 | `pad_set_workspace` | session-default workspace pinning (response embeds the bootstrap blob) |
+
+`pad_meta` with `action: tool-surface` lists every action.
 
 Plus resources at `pad://workspaces`, `pad://workspace/{ws}/dashboard`,
 `pad://workspace/{ws}/items`, `pad://workspace/{ws}/items/{ref}`,
@@ -453,9 +455,9 @@ Plus resources at `pad://workspaces`, `pad://workspace/{ws}/dashboard`,
 and `pad://_meta/version`.
 
 **Stability contract.** The catalog is versioned
-(`tool_surface_version: "0.146"`) and advertised in the initialize handshake and at
+(`tool_surface_version`) and advertised in the initialize handshake and at
 `pad://_meta/version`, so external agents can pin against it; the per-version
-changelog lives in [`internal/mcp/version.go`](internal/mcp/version.go). Errors
+changelog lives in [`docs/mcp-changelog.md`](docs/mcp-changelog.md). Errors
 come back as structured envelopes (`{error: {code, message, hint, ...}}`) from a
 closed code list in `internal/mcp/errors.go`. Branch on `code`, not message
 text, and treat `stored_state_unreadable` as STOP rather than retry.
