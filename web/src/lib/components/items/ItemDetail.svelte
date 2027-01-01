@@ -900,6 +900,9 @@
 	// `saves`, which reports the newest write, so another field's "Saved" cannot
 	// hide it. Written only by rawContentSaver's onFailedChange.
 	let rawSaveFailed = $state(false);
+	// Counts the loads that dropped the text the editor held, for the crash
+	// keeper (BUG-5601). Plain: no effect needs to re-run on it.
+	let editorTextLoad = 0;
 
 	// Per-instance shadow of editorStore.dirty/lastSaveTime (PLAN-2154 Phase 0 /
 	// R4, TASK-2156). editorStore is a module singleton — with a second
@@ -2296,6 +2299,9 @@
 		// the whole call since BUG-3192; this stays as the same defence as the
 		// `linksHeldForItemId` read above.
 		untrack(() => {
+			// Not on a reload of the same item in rich mode: its editor keeps
+			// the text, so the crash keeper goes on tracking it (BUG-5601).
+			if (!itemMatchesRef || rawContentSaver.dirty) editorTextLoad++;
 			if (rawContentSaver.dirty && item) {
 				rawContentSaver.flushNow({ keepalive: true });
 			}
@@ -5604,7 +5610,12 @@
 			}
 			const shown = offerKeptDraft(userId, id, body, (md) => keeperOwnsDraft(userId, id, md));
 			refusedDraftSlot = shown?.slot ?? 'pending';
-			refusedDraft = shown?.draft ?? null;
+			// Text this tab's editor still holds needs no offer (BUG-5600). The
+			// keeper clears it once it is saved. Without edit permission, or once
+			// the editor was reloaded without it, it is offered.
+			const stillOpen =
+				shown?.slot === 'pending' && canEdit && unsavedTextOpen() && keeperOwnsDraft(userId, id, shown.draft.markdown);
+			refusedDraft = stillOpen ? null : (shown?.draft ?? null);
 		});
 	});
 
@@ -7082,6 +7093,10 @@
 		if (!confirmed) return { markdown: md, ...base, baseStale: true, patchOnly: true };
 		return { markdown: md, baseSeq: confirmed.seq, baseBody: confirmed.markdown, ...(confirmed.remoteAfter || confirmed.sentAfter ? { baseStale: true } : {}), patchOnly: true };
 	}
+	// Whether the open editor holds text the server may not have.
+	function unsavedTextOpen(): boolean {
+		return (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item);
+	}
 	const confirmedBase = createConfirmedBaseTracker({
 		context: () => {
 			const ctx = activeCollabContext;
@@ -7123,7 +7138,8 @@
 		return registerCrashDraftKeeper({
 			userId: () => authStore.userId,
 			itemId: () => item?.id ?? null,
-			atRisk: () => (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item),
+			atRisk: unsavedTextOpen,
+			load: () => editorTextLoad,
 			writable: () => canEdit,
 			snapshot: crashDraftSnapshot,
 			observe: confirmedBase.refresh,
@@ -7148,7 +7164,7 @@
 	// signOutDiscarding() then stands down this item's saves and prompts).
 	$effect(() => {
 		return registerSignOutGuard({
-			atRisk: () => (collabProvider?.editsAtRiskOnClose ?? false) || (rawContentSaver.dirty && !!item),
+			atRisk: unsavedTextOpen,
 			discard: () => {
 				rawContentSaver.cancel();
 				if (item) clearRefusedRawDraft(authStore.userId, item.id);

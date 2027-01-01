@@ -2,9 +2,10 @@
  * BUG-5524: a tab that loses edit permission while typing keeps its text. The
  * collab provider is torn down on the loss, so the text must be kept before
  * that, and the kept-draft notice must show it, to copy, without a reload.
+ * BUG-5600: the notice stays away while the editor still holds the text.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { flushSync, tick } from 'svelte';
 import { readFileSync } from 'node:fs';
 
@@ -19,7 +20,12 @@ vi.mock('#lib/components/editor/Editor.svelte', () => ({
 }));
 vi.mock('#lib/components/editor/EditorBubbleMenu.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('#lib/components/editor/EditorLinkPopover.svelte', () => import('../../../test/StubComponent.svelte'));
-vi.mock('#lib/components/editor/RawMarkdownEditor.svelte', () => import('../../../test/StubComponent.svelte'));
+const raw = vi.hoisted(() => ({ onUpdate: null as ((md: string) => void) | null }));
+vi.mock('#lib/components/editor/RawMarkdownEditor.svelte', () => ({
+	default: (_anchor: unknown, props: { onUpdate: (md: string) => void }) => {
+		raw.onUpdate = props.onUpdate;
+	},
+}));
 vi.mock('#lib/components/fields/FieldEditor.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('#lib/components/fields/TagInput.svelte', () => import('../../../test/StubComponent.svelte'));
 vi.mock('#lib/components/timeline/ItemTimeline.svelte', () => import('../../../test/StubComponent.svelte'));
@@ -103,6 +109,7 @@ vi.mock('#lib/api/client.ts', () => ({
 		code = '';
 	},
 	isUpdateConflictError: () => false,
+	isSupersededWriteError: () => false,
 }));
 
 vi.mock('#lib/services/sse.svelte.ts', () => ({
@@ -162,7 +169,8 @@ vi.mock('#lib/stores/auth.svelte.ts', () => ({
 }));
 
 import ItemDetail from './ItemDetail.svelte';
-import { offerKeptDraft } from '#lib/items/refusedRawDraft.ts';
+import { api } from '#lib/api/client.ts';
+import { offerKeptDraft, readRefusedRawDraft } from '#lib/items/refusedRawDraft.ts';
 import { page } from '$app/state';
 
 // A workspace route, so the workspace scope these components read forwards
@@ -220,4 +228,29 @@ describe('ItemDetail: edit permission lost while typing (BUG-5524)', () => {
 			/registerCrashDraftKeeper\(\{[\s\S]*?writable: \(\) => canEdit,[\s\S]*?\n\t\t\}\);/,
 		);
 	});
+});
+
+describe('ItemDetail: unsaved Markdown the editor still holds (BUG-5600)', () => {
+	it('is not offered back when another save moves the item on', async () => {
+		vi.mocked(api.items.update).mockImplementation((async (_ws: string, id: string, patch: { content?: string; title?: string }) => {
+			if (patch.content !== undefined) throw new Error('not stored');
+			return { ...itemFor(id), title: patch.title, seq: 2 };
+		}) as never);
+		const r = render(ItemDetail, { props: { username: 'u', wsSlug: 'ws', collSlug: 'tasks', ref: 'i1' } });
+		await fireEvent.click(await r.findByTitle('Raw markdown editor'));
+		await waitFor(() => expect(raw.onUpdate).not.toBeNull());
+		raw.onUpdate!('typed in Markdown');
+		await waitFor(() => expect(readRefusedRawDraft('u1', 'i1')?.markdown).toBe('typed in Markdown'), { timeout: 4000 });
+
+		await fireEvent.click(r.getByRole('button', { name: 'Item i1' }));
+		const title = r.getByRole('textbox', { name: 'Item title' });
+		await fireEvent.input(title, { target: { value: 'Renamed' } });
+		await fireEvent.keyDown(title, { key: 'Enter' });
+		await r.findByRole('button', { name: 'Renamed' });
+		flushSync();
+		await tick();
+
+		expect(r.queryByTestId('refused-raw-draft')).toBeNull();
+		expect(readRefusedRawDraft('u1', 'i1')?.markdown, 'still kept for a crash').toBe('typed in Markdown');
+	}, 10000);
 });

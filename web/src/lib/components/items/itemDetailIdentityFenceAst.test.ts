@@ -152,7 +152,8 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	// TASK-5298: re-reviewed; the only change is errorIsNotFound (a plain let), cleared with `error` before the first await and set beside it after the catch's myGen check. The continuations inside loadData re-hashed with it; their bodies are unchanged.
 	// TASK-5323: re-reviewed; recordView also carries the loaded status, and the item fetch's catch drops the item from recentItems (see its row). The other continuations re-hashed with it; their bodies are unchanged.
 	// TASK-5422: re-reviewed; members and roles are requested beside progress and links on a cache miss, and each await of theirs is followed by the myGen check before any state or cache write. The other continuations re-hashed with it; their bodies are unchanged.
-	loadData: { reviewed: '7da74ea23aec', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
+	// BUG-5601: re-reviewed; the only change is a synchronous editorTextLoad++ (a plain let the crash keeper reads) before the keepalive flush, ahead of the first await. The continuations inside loadData re-hashed with it; their bodies are unchanged.
+	loadData: { reviewed: '9ef0fa2f0ca1', why: 'IS the load: myGen against loadGeneration after every await; the BUG-3198 re-read of a changed item runs after the install, keyed on the installed item id, and fences itself on itemGen' },
 	startEditTitle: { reviewed: 'fbea4f41e0eb', why: 'focuses and sizes the input it opened synchronously', may: ['el', 'titleInputEl.focus', 'titleInputEl.setSelectionRange'] },
 	// BUG-2836: saveTitle's own lines are unchanged (the diff
 	// touches only a $derived beside titleDraft and the textarea's aria
@@ -364,23 +365,23 @@ const CONTINUATIONS: SignedRow[] = [
 	// TASK-5298: the connection-recovery listener's answer to the follow-up series.
 	{ call: /^loadData\(\)\.then\($/, body: /route !== routeKey/, why: 'recovery load outcome: reads the route and the error to say whether to ask again; commits nothing', reviewed: '1dfd323a615f' },
 	// BUG-5576: the retry at an address the item was renamed away from. loadData and its other continuations re-hashed with it; their bodies are unchanged.
-	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\($/, body: /itemAtRetiredAddress/, why: 'loadData item fetch, retired address: on not_found, and only while identityHeld for the identity that asked, reads the item this tab knew at the address, by the workspace and address captured before the await; commits nothing', reviewed: '56eb0898b431' },
-	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\([\s\S]*\)\.catch\($/, body: /itemFetchNotFound/, why: 'loadData item fetch: sets a flag local to that load and re-throws; on not_found, and only while identityHeld for the identity that asked, drops the item it asked for from recentItems, by the workspace and ref captured before the await', reviewed: '8552ce3f68d2' },
+	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\($/, body: /itemAtRetiredAddress/, why: 'loadData item fetch, retired address: on not_found, and only while identityHeld for the identity that asked, reads the item this tab knew at the address, by the workspace and address captured before the await; commits nothing', reviewed: 'd84764e45b47' },
+	{ call: /api\.items\.get\(wsSlug, untrack\(\(\) => requestRef\)\)\.catch\([\s\S]*\)\.catch\($/, body: /itemFetchNotFound/, why: 'loadData item fetch: sets a flag local to that load and re-throws; on not_found, and only while identityHeld for the identity that asked, drops the item it asked for from recentItems, by the workspace and ref captured before the await', reviewed: 'f2bc8497cedc' },
 	// TASK-4600: the loadData continuation rows below re-hashed only because loadData gained a synchronous addDateOpen reset.
 	// BUG-3473: the background index catch-up on an already-populated index.
-	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: '8a7be9aaa23c' },
+	{ call: /indexBoot\.catch\($/, body: /^/, why: 'background index catch-up: swallows its failure and commits nothing', reviewed: 'd6da2f9b4336' },
 	// TASK-2228: loadData issues progress and links together and settles each
 	// into a plain result object; loadData's own myGen checks after each await
 	// fence the use of those results.
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: 'bf282b549551' },
-	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: '0c06592a77ef' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: 'bf282b549551' },
-	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: '0c06592a77ef' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData progress read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.items\.progress\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData progress read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\(\s*$/, body: /ok: true/, why: 'loadData links read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.links\.list\(wsSlug, itemData\.id\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData links read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
 	// TASK-5422: members and roles settle the same way.
-	{ call: /api\.members\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData members read, value arm: builds a result object and commits nothing', reviewed: 'bf282b549551' },
-	{ call: /api\.members\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData members read, failure arm: builds a result object and commits nothing', reviewed: '0c06592a77ef' },
-	{ call: /api\.agentRoles\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData roles read, value arm: builds a result object and commits nothing', reviewed: 'bf282b549551' },
-	{ call: /api\.agentRoles\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData roles read, failure arm: builds a result object and commits nothing', reviewed: '0c06592a77ef' },
+	{ call: /api\.members\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData members read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.members\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData members read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
+	{ call: /api\.agentRoles\.list\(listsWs\)\.then\(\s*$/, body: /ok: true/, why: 'loadData roles read, value arm: builds a result object and commits nothing', reviewed: '30800c1e439f' },
+	{ call: /api\.agentRoles\.list\(listsWs\)\.then\([\s\S]*ok: true[\s\S]*,\s*$/, body: /ok: false/, why: 'loadData roles read, failure arm: builds a result object and commits nothing', reviewed: 'a88f8b44016a' },
 	{
 		call: /^setTimeout\($/,
 		body: /staleConnecting = true/,
