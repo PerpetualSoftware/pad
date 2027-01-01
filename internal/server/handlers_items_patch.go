@@ -501,7 +501,7 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			}
 			// BUG-5408: recorded before the send, so whatever fails after it
 			// (the row write, this process), a retry with the same key goes
-			// back to this connection, whose tab re-acks a patch it applied.
+			// back to this connection, whose tab never applies a patch twice.
 			recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
 			return recErr
 		}
@@ -516,6 +516,14 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	if aerr != nil {
 		var refused *collab.PatchRefusedError
 		switch {
+		case errors.As(aerr, &refused) && refused.Reason == "already_applied":
+			// The tab applied this patch on an earlier send and no longer has
+			// its bodies, so no row can be written for it. The key's record
+			// stays unknown.
+			s.countPatchRefusal("outcome_unknown")
+			writeError2(w, http.StatusConflict, "patch_outcome_unknown",
+				ref+": the open editor already applied this patch, but it was not recorded, so it has no history entry. Do not send it again; the item's body shows it once the editor has saved",
+				map[string]interface{}{"ref": ref, "content_outcome": contentOutcomeAppliedPendingFlush})
 		case errors.As(aerr, &refused):
 			p.nothingApplied = sends == 1
 			s.writeTabPatchRefusal(w, ref, refused)
@@ -533,8 +541,11 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			// left for a second send: the patch may have landed. Say so rather
 			// than claim either way.
 			slog.Warn("collab: patch apply did not confirm", "item_id", item.ID, "error", aerr)
-			writeError2(w, http.StatusConflict, "content_not_applied",
-				ref+": the open editor did not confirm the patch; it may or may not have applied. Re-read the item before retrying.",
+			msg := ref + ": the open editor did not confirm the patch; it may or may not have applied. Re-read the item before sending it again"
+			if p.idem != nil {
+				msg += ". A retry of the same request with the SAME key is safe: it goes back to that editor only"
+			}
+			writeError2(w, http.StatusConflict, "patch_outcome_unknown", msg,
 				map[string]interface{}{"ref": ref, "content_outcome": contentOutcomeUnknown})
 		}
 		return contentRouteHandled, nil

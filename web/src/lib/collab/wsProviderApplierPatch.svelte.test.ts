@@ -144,4 +144,21 @@ describe('patch re-send (TASK-3585)', () => {
 		expect(controls(sock).filter((c) => c.request_id === 'p2').map((c) => c.type)).toEqual(['applier_apply_start', 'applier_ack']);
 		provider.destroy();
 	});
+
+	it('refuses a patch whose bodies it no longer has, without applying it again', () => {
+		let applies = 0;
+		const { provider, sock } = setup((_e, _i, _x, openBracket) => {
+			openBracket();
+			applies++;
+			return { ok: true, before: 'a', after: 'b' };
+		});
+		sock.control({ ...patchRequest(), patch_id: 'patch-a' });
+		for (let i = 0; i < 32; i++) sock.control({ ...patchRequest(), request_id: `o${i}`, patch_id: `other-${i}` });
+		sock.control({ ...patchRequest(), request_id: 'again', patch_id: 'patch-a' });
+		expect(applies).toBe(33);
+		expect(controls(sock).filter((c) => c.request_id === 'again')).toEqual([
+			{ type: 'applier_refuse', request_id: 'again', reason: 'already_applied' },
+		]);
+		provider.destroy();
+	});
 });

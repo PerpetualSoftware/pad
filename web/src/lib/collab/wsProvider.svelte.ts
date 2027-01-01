@@ -1429,10 +1429,16 @@ export class CollabProvider {
 	 * canonical before/after it reported. A patch the server sends AGAIN
 	 * (its first ack was late, and the caller retried with its idempotency
 	 * key) is re-acked from here and never applied twice: an insert-shaped
-	 * edit would keep its anchor. Bounded; oldest first out.
+	 * edit would keep its anchor. The bodies are bounded, oldest first out;
+	 * `appliedPatchIDs` is not.
 	 */
 	private readonly appliedPatches = new Map<string, { before: string; after: string }>();
 	private static readonly APPLIED_PATCHES_MAX = 32;
+	/**
+	 * The id of every patch this provider applied, never evicted. One whose
+	 * bodies are gone is refused with `already_applied`, not applied again.
+	 */
+	private readonly appliedPatchIDs = new Set<string>();
 
 	private handleApplierPatch(
 		requestID: string,
@@ -1457,6 +1463,10 @@ export class CollabProvider {
 			// the original before/after.
 			ws.send(JSON.stringify({ type: 'applier_apply_start', request_id: requestID }));
 			ws.send(JSON.stringify({ type: 'applier_ack', request_id: requestID, before: seen.before, after: seen.after }));
+			return;
+		}
+		if (this.appliedPatchIDs.has(patchID)) {
+			ws.send(JSON.stringify({ type: 'applier_refuse', request_id: requestID, reason: 'already_applied' }));
 			return;
 		}
 		let bracketOpened = false;
@@ -1488,7 +1498,8 @@ export class CollabProvider {
 			return;
 		}
 		// Remembered BEFORE the expiry check: a late apply still happened, and
-		// a retry of it must be re-acked, not applied again.
+		// a retry of it must not be applied again.
+		this.appliedPatchIDs.add(patchID);
 		this.appliedPatches.set(patchID, { before: result.before, after: result.after });
 		if (this.appliedPatches.size > CollabProvider.APPLIED_PATCHES_MAX) {
 			this.appliedPatches.delete(this.appliedPatches.keys().next().value!);

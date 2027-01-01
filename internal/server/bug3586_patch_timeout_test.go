@@ -103,7 +103,7 @@ func TestBUG3586_TimedOutPatchIsNotResentToAnotherTab(t *testing.T) {
 	}
 	e, _ := out["error"].(map[string]any)
 	d, _ := e["details"].(map[string]any)
-	if code != http.StatusConflict || e["code"] != "content_not_applied" || d["content_outcome"] != contentOutcomeUnknown {
+	if code != http.StatusConflict || e["code"] != "patch_outcome_unknown" || d["content_outcome"] != contentOutcomeUnknown {
 		t.Fatalf("want the unknown outcome, got %d %v", code, out)
 	}
 }
