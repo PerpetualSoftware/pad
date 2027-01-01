@@ -45,7 +45,7 @@ func TestBUG5510_RedactReachesAnUnresolvedPatch(t *testing.T) {
 	other := createTestItem(t, s, ws.ID, col.ID, "Other", body)
 	for key, id := range map[string]string{"subject": item.ID, "other": other.ID} {
 		c := bug5510Claim(t, s, ws.ID, key)
-		if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", key, c.Token, "patch-"+key, "conn-"+key, id); err != nil {
+		if _, err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", key, c.Token, "patch-"+key, "conn-"+key, id); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.ReleaseIdempotencyKey(ws.ID, "u", key, c.Token); err != nil {
@@ -86,7 +86,7 @@ func TestBUG5510_MarkAfterRedactionStoresTheRedactedBody(t *testing.T) {
 
 	m := bug5510Redact(t, s, ws.ID, item.ID)
 
-	if err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p", "conn", item.ID); err != nil {
+	if _, err := s.MarkIdempotencyKeyUnknown(ws.ID, "u", "k", c.Token, "p", "conn", item.ID); err != nil {
 		t.Fatal(err)
 	}
 	var base string

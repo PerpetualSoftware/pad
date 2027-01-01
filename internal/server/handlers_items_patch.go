@@ -75,6 +75,9 @@ type itemPatch struct {
 	idem      *idemClaim
 	retryConn string
 	baseBody  string
+	// sentSeq is the item's seq read just before the patch was sent. A restore
+	// boundary above it means the text was replaced after the send (BUG-5605).
+	sentSeq int64
 	// nothingApplied is set when a first attempt is known to have changed
 	// nothing in the open editor, so its key may be discarded (BUG-5408).
 	nothingApplied bool
@@ -125,6 +128,26 @@ func idempotencyKey(r *http.Request, opKey string) (string, error) {
 		}
 	}
 	return k, nil
+}
+
+// errPatchRestoredAfterSend: the item's restore boundary moved after the patch
+// was sent to an open editor, so the confirmed patch must not be recorded.
+var errPatchRestoredAfterSend = errors.New("the item was restored or its text was replaced after the patch was sent")
+
+// refusePatchRestoredAfterSend is the precheck of the write that records a
+// confirmed patch. It reads the boundary inside that write's transaction, so a
+// restore, a redaction or a replace either is seen here or commits after it.
+func (s *Server) refusePatchRestoredAfterSend(sentSeq int64) func(*sql.Tx, *models.Item) error {
+	return func(tx *sql.Tx, existing *models.Item) error {
+		boundary, ok, err := s.store.ItemLastRestoreSeqTx(tx, existing.ID)
+		if err != nil {
+			return err
+		}
+		if ok && boundary > sentSeq {
+			return errPatchRestoredAfterSend
+		}
+		return nil
+	}
 }
 
 // errPatchNotFound: an undo named a patch this item does not have.
@@ -464,7 +487,8 @@ func stampSeqChain(meta string, prev, seq int64, versionID string) string {
 // records the patched body as a version attributed to this request
 // (ExternalContent, as the markdown applier path does since BUG-3327) and
 // moves the seq, so the activity entry joins the seq chain. A patch carries
-// no field changes, so nothing can refuse that write after the apply.
+// no field changes, so only a restore boundary that moved after the send
+// refuses that write (BUG-5605).
 func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input *models.ItemUpdate, parentLink *store.ParentLinkUpdate, p *itemPatch) (contentRoute, *models.Item) {
 	ref := itemRefOrSlug(*item)
 	if p.undoItemID != "" && p.undoItemID != item.ID {
@@ -479,7 +503,8 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	var ack *collab.PatchAck
 	var aerr error
 	// sends counts the times this request set out to send the patch, with or
-	// without a key, and recErr is the error of one a key could not record.
+	// without a key, and recErr is the error of one a key could not record or
+	// whose item seq could not be read.
 	// Only when there was exactly one can its outcome speak for the whole
 	// request: after a restore superseded an earlier send, that one may have
 	// landed whatever the last one says.
@@ -496,19 +521,22 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 		beforeSend := func(connID string) error {
 			sends++
 			p.baseSeq = item.Seq
+			// The seq is read here, not taken from item: a restore that
+			// committed before this send is already in the editor's document.
 			if p.idem == nil {
-				return nil
+				p.sentSeq, recErr = s.store.ItemSeq(item.ID)
+				return recErr
 			}
 			// BUG-5408: recorded before the send, so whatever fails after it
 			// (the row write, this process), a retry with the same key goes
 			// back to this connection, whose tab never applies a patch twice.
-			recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
+			p.sentSeq, recErr = s.store.MarkIdempotencyKeyUnknown(p.idem.workspaceID, p.idem.userID, p.idem.key, p.idem.token, p.id, connID, item.ID)
 			return recErr
 		}
 		ack, aerr = s.collab.ApplyExternalPatch(item.ID, p.id, edits, beforeSend)
 	}
 	if recErr != nil {
-		// Not recorded, so not sent.
+		// Not recorded, or no seq to check against, so not sent.
 		p.nothingApplied = sends == 1
 		writeInternalError(w, recErr)
 		return contentRouteHandled, nil
@@ -585,7 +613,20 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 	if p.idem != nil {
 		row.AfterWriteTx = s.completeIdempotencyTx(p, true)
 	}
-	updated, uerr := s.store.UpdateItemWithParentLink(item.ID, row, nil, parentLink)
+	updated, uerr := s.store.UpdateItemWithParentLink(item.ID, row, s.refusePatchRestoredAfterSend(p.sentSeq), parentLink)
+	if errors.Is(uerr, errPatchRestoredAfterSend) {
+		// Nothing was written. The answer carries no diff and no edits: they
+		// quote the text that was replaced. A key keeps its unknown record.
+		slog.Warn("collab: patch not recorded; the item was restored or replaced after it was sent", "item_id", item.ID)
+		s.countPatchRefusal("outcome_unknown")
+		msg := ref + ": the item was restored or its text was replaced after the patch was sent, so the patch was not recorded. Re-read the item before sending it again"
+		if p.idem != nil {
+			msg += " with a new key"
+		}
+		writeError2(w, http.StatusConflict, "patch_outcome_unknown", msg,
+			map[string]interface{}{"ref": ref, "content_outcome": contentOutcomeUnknown})
+		return contentRouteHandled, nil
+	}
 	if uerr != nil {
 		// The document has the patch; only its version row is missing. A keyed
 		// patch keeps its record, so a retry writes the row without applying
@@ -711,6 +752,7 @@ func (s *Server) claimPatchKey(w http.ResponseWriter, r *http.Request, req *patc
 		p.id = c.PatchID
 		p.retryConn = c.ConnID
 		p.baseSeq = c.BaseSeq
+		p.sentSeq = c.BaseSeq
 		p.baseBody = c.BaseBody
 	}
 	p.idem = &idemClaim{workspaceID: workspaceID, userID: userID, key: key, token: c.Token}
