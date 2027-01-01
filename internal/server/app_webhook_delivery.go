@@ -65,13 +65,42 @@ func (s *Server) countAppDelivery(result string) {
 	}
 }
 
+// appHookFailureLimit is how many events in a row may fail transiently on one
+// app hook before the rest of the pass leaves it alone. Each costs up to three
+// timed-out attempts, and the pass delivers one event at a time, so every
+// other workspace waits behind them.
+const appHookFailureLimit = 3
+
+// appHookFailures counts consecutive transient failures per webhook id within
+// one drain pass. A new pass starts empty, so a recovered endpoint is tried
+// again. Not locked: a pass is single-threaded.
+type appHookFailures map[string]int
+
+func (f appHookFailures) stopped(webhookID string) bool {
+	return f[webhookID] >= appHookFailureLimit
+}
+
+func (f appHookFailures) record(webhookID string, res webhooks.AppResult) {
+	switch res {
+	case webhooks.AppTransient:
+		f[webhookID]++
+	case webhooks.AppDelivered, webhooks.AppPermanent:
+		// The endpoint answered, or policy settled it without a wait.
+		delete(f, webhookID)
+	}
+	// Refused, deferred and rate-limited results say nothing about whether
+	// the endpoint is up.
+}
+
 // deliverAppHooks delivers one outbox unit to the workspace's app hooks and
 // reports whether the event is still owed to any of them. It reads the
 // UNSTRIPPED payload: the app body is built from its app-projection block.
 //
 // An error is the server's (listing hooks, building the poster): nothing
 // was attempted and the event is still owed.
-func (s *Server) deliverAppHooks(unit outboxDelivery) (owed bool, err error) {
+//
+// A hook that failing reports as stopped is sent nothing and stays owed.
+func (s *Server) deliverAppHooks(unit outboxDelivery, failing appHookFailures) (owed bool, err error) {
 	// A member of a bulk operation is never delivered to an app, whether it
 	// is claimed alone or folded under its header (item.bulk_updated, not
 	// subscribable). Which of the two happens depends on claim timing, so
@@ -169,12 +198,20 @@ func (s *Server) deliverAppHooks(unit outboxDelivery) (owed bool, err error) {
 			}
 			continue
 		}
+		if failing.stopped(t.WebhookID) {
+			// Nothing was sent, so the delivery ledger and metrics get no
+			// entry. The event itself goes back as a failed attempt, which
+			// keeps it behind new events.
+			owed = true
+			continue
+		}
 		installID := t.InstallID
 		res, sent := s.webhooks.DeliverAppEvent(adm, poster, webhooks.AppDelivery{
 			WebhookID: t.WebhookID, Event: unit.eventType, CollectionID: collectionID, OccurredAt: unit.occurredAt, Body: body,
 			// The cap is per ATTEMPT: a retry spends a token too.
 			RateGate: func() bool { return s.appRate.allow(installID) },
 		})
+		failing.record(t.WebhookID, res)
 		s.countAppDelivery(res.String())
 		status := appDeliveryStatus(res)
 		if err := s.store.RecordDelivery(unit.eventID, t.WebhookID, status, "", sent); err != nil {
