@@ -3627,13 +3627,13 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 
 	// IDEA-1494: same open-children guard as the regular update
 	// path. `pad item move ... --field status=completed` would
-	// otherwise bypass it. We classify the proposed transition
-	// against the DESTINATION collection's schema (conservative —
-	// honors the schema the item is moving INTO, so a target-schema
-	// terminal value can't be smuggled in via a source whose schema
-	// doesn't recognize the value as terminal). Visibility filter is
-	// pre-computed and fails closed on lookup error, mirroring the
-	// update path.
+	// otherwise bypass it. The new value is classified against the
+	// DESTINATION collection, so a value that closes the item there
+	// can't slip in via a source that doesn't treat it as terminal.
+	// The old value is classified against the SOURCE collection, the
+	// only one whose rules say whether the item was already closed.
+	// Visibility filter is pre-computed and fails closed on lookup
+	// error, mirroring the update path.
 	//
 	// Force override on the move path lives on the URL query
 	// (?force=true). Move's request body shape is already fixed
@@ -3666,6 +3666,7 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 			parentSchema:         targetSchema,
 			parentSettings:       destSettings,
 			newFieldMap:          result.Fields,
+			current:              &doneContext{schema: sourceSchema, settings: collectionSettingsOf(sourceColl)},
 			visibleCollectionIDs: visIDs,
 			guestFullCollIDs:     guestFull,
 			guestGrantedItemIDs:  guestGranted,

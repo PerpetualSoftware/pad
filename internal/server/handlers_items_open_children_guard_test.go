@@ -763,6 +763,106 @@ func TestOpenChildrenGuard_MoveItem_ForceOverrides(t *testing.T) {
 	}
 }
 
+// TestOpenChildrenGuard_MoveItem_ClassifiesOldValueBySourceCollection: whether
+// a moved parent was already closed is decided by the collection it is leaving,
+// not by the one it is entering.
+func TestOpenChildrenGuard_MoveItem_ClassifiesOldValueBySourceCollection(t *testing.T) {
+	t.Parallel()
+	srv := testServer(t)
+	slug := createWSWithCollections(t, srv)
+	base := "/api/v1/workspaces/" + slug
+
+	for _, coll := range []map[string]any{
+		{
+			"name":   "Strict",
+			"schema": `{"fields":[{"key":"status","label":"Status","type":"select","options":["open","review","done"],"terminal_options":["done"]}]}`,
+		},
+		{
+			"name":   "Loose",
+			"schema": `{"fields":[{"key":"status","label":"Status","type":"select","options":["open","review","done"],"terminal_options":["review","done"]}]}`,
+		},
+		{
+			"name":     "Resolved",
+			"schema":   `{"fields":[{"key":"resolution","label":"Resolution","type":"select","options":["pending","fixed"],"terminal_options":["fixed"]}]}`,
+			"settings": `{"board_group_by":"resolution"}`,
+		},
+	} {
+		if rr := doRequest(srv, "POST", base+"/collections", coll); rr.Code != http.StatusCreated {
+			t.Fatalf("create collection %s: %d %s", coll["name"], rr.Code, rr.Body.String())
+		}
+	}
+
+	seed := func(t *testing.T, collection string, fields map[string]any) models.Item {
+		t.Helper()
+		parent := mustCreate(t, srv, slug, collection, map[string]any{"title": "parent", "fields": fields})
+		mustCreate(t, srv, slug, "tasks", map[string]any{
+			"title":  "open child",
+			"fields": map[string]any{"status": "open", "parent": parent.Ref},
+		})
+		return parent
+	}
+	requireCollection := func(t *testing.T, ref, want string) {
+		t.Helper()
+		rr := doRequest(srv, "GET", base+"/items/"+ref, nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("re-read parent: %d %s", rr.Code, rr.Body.String())
+		}
+		var fresh models.Item
+		parseJSON(t, rr, &fresh)
+		if fresh.CollectionSlug != want {
+			t.Errorf("parent collection: want %q, got %q", want, fresh.CollectionSlug)
+		}
+	}
+
+	t.Run("single", func(t *testing.T) {
+		parent := seed(t, "strict", map[string]any{"status": "review"})
+		rr := doRequest(srv, "POST", base+"/items/"+parent.Ref+"/move", map[string]any{
+			"target_collection": "loose",
+			"field_overrides":   map[string]any{"status": "done"},
+		})
+		var resp struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+		if rr.Code != http.StatusConflict || resp.Error.Code != "open_children" {
+			t.Errorf("want 409 open_children, got %d: %s", rr.Code, rr.Body.String())
+		}
+		requireCollection(t, parent.Ref, "strict")
+	})
+
+	t.Run("bulk", func(t *testing.T) {
+		parent := seed(t, "strict", map[string]any{"status": "review"})
+		rr := doRequest(srv, "POST", base+"/items/bulk", map[string]any{
+			"ids": []string{parent.ID}, "op": "move", "collection": "loose", "status": "done",
+		})
+		var resp struct {
+			Updated []any `json:"updated"`
+			Failed  []struct {
+				Code string `json:"code"`
+			} `json:"failed"`
+		}
+		parseJSON(t, rr, &resp)
+		if len(resp.Updated) != 0 || len(resp.Failed) != 1 || resp.Failed[0].Code != "open_children" {
+			t.Errorf("want one open_children failure, got %d: %s", rr.Code, rr.Body.String())
+		}
+		requireCollection(t, parent.Ref, "strict")
+	})
+
+	t.Run("already closed in source", func(t *testing.T) {
+		parent := seed(t, "resolved", map[string]any{"resolution": "fixed"})
+		rr := doRequest(srv, "POST", base+"/items/"+parent.Ref+"/move", map[string]any{
+			"target_collection": "strict",
+			"field_overrides":   map[string]any{"status": "done"},
+		})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("want 200 for a parent its source already treats as closed, got %d: %s", rr.Code, rr.Body.String())
+		}
+		requireCollection(t, parent.Ref, "strict")
+	})
+}
+
 // TestOpenChildrenGuard_LinkMutationRace covers this invariant: a
 // concurrent SetParentLink that attempts to attach a non-terminal
 // child to a parent while a terminal-status UPDATE on the parent is

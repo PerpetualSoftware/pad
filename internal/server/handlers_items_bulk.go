@@ -1272,8 +1272,9 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 		return nil, &bulkOpError{message: "failed to serialize fields"}
 	}
 
-	// Open-children guard (unless force), classified against the
-	// DESTINATION schema — same as handleMoveItem. A collection move
+	// Open-children guard (unless force): the new value is classified
+	// against the DESTINATION collection and the old one against the
+	// SOURCE, same as handleMoveItem. A collection move
 	// that also sets a terminal status would otherwise mark a parent
 	// terminal while it still has open children. Routing every
 	// collection move through MoveItemWithPreCheck closes the bypass
@@ -1295,6 +1296,7 @@ func (s *Server) bulkMoveCollection(r *http.Request, workspaceID string, item *m
 			parentSchema:         targetSchema,
 			parentSettings:       destSettings,
 			newFieldMap:          result.Fields,
+			current:              &doneContext{schema: sourceSchema, settings: collectionSettingsOf(sourceColl)},
 			visibleCollectionIDs: visibleIDs,
 			guestFullCollIDs:     guestFull,
 			guestGrantedItemIDs:  guestGranted,
