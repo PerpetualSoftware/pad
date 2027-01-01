@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -90,6 +91,8 @@ type GraphResponse struct {
 //     edges among them. An unknown/invisible ref returns 404.
 //   - depth=N — focus-mode hop count (default 2, clamped to
 //     [1, maxFocusDepth]). Ignored without focus.
+//   - blocking_children_of=ID|REF — only the blocks edges into this item's
+//     children; see writeBlockingChildrenGraph. 400 together with focus.
 //
 // Visibility follows the dashboard model exactly: collection-level
 // visibility via visibleCollectionIDs, item-level guest grants via
@@ -104,6 +107,15 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 	}
 	includeTerminal := r.URL.Query().Get("include_terminal") == "true"
 	focus := r.URL.Query().Get("focus")
+	parent := r.URL.Query().Get("blocking_children_of")
+	if parent != "" && focus != "" {
+		writeError(w, http.StatusBadRequest, "bad_request", "focus and blocking_children_of cannot be used together")
+		return
+	}
+	if parent != "" {
+		s.writeBlockingChildrenGraph(w, r, workspaceID, parent, includeTerminal)
+		return
+	}
 	depth := defaultFocusDepth
 	if d := r.URL.Query().Get("depth"); d != "" {
 		if n, err := strconv.Atoi(d); err == nil {
@@ -117,21 +129,10 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 		depth = maxFocusDepth
 	}
 
-	visibleIDs, err := s.visibleCollectionIDs(r, workspaceID)
+	collIDs, itemIDs, err := s.graphVisibility(r, workspaceID)
 	if err != nil {
 		writeInternalError(w, err)
 		return
-	}
-	fullCollIDs, grantedItemIDs, err := s.guestResourceFilter(r, workspaceID)
-	if err != nil {
-		writeInternalError(w, err)
-		return
-	}
-	collIDs := visibleIDs
-	var itemIDs []string
-	if len(grantedItemIDs) > 0 {
-		collIDs = fullCollIDs
-		itemIDs = grantedItemIDs
 	}
 
 	// NoContent: nodes read metadata and fields, and edges come from the link
@@ -163,21 +164,13 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 
 	// Per-item terminal/status data for every visible item, keyed by ID.
 	// Computed once; both the whole-workspace path and focus BFS read it.
-	type itemMeta struct {
-		terminal bool
-		status   string
-	}
-	metaByID := make(map[string]itemMeta, len(items))
+	metaByID := make(map[string]graphItemMeta, len(items))
 	focusID := ""
 	for _, item := range items {
 		if item.Ref == "" {
 			continue
 		}
-		terminal := isItemDone(item.Fields, item.CollectionID, ctxMap)
-		var fields map[string]any
-		_ = json.Unmarshal([]byte(item.Fields), &fields)
-		status, _ := fields["status"].(string)
-		metaByID[item.ID] = itemMeta{terminal: terminal, status: status}
+		metaByID[item.ID] = newGraphItemMeta(item, ctxMap)
 		if focus != "" && item.Ref == focus {
 			focusID = item.ID
 		}
@@ -275,19 +268,8 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 		if item.Ref == "" || !included[item.ID] {
 			continue
 		}
-		m := metaByID[item.ID]
 		refByID[item.ID] = item.Ref
-		resp.Nodes = append(resp.Nodes, GraphNode{
-			ID:         item.ID,
-			Ref:        item.Ref,
-			Title:      item.Title,
-			Collection: item.CollectionSlug,
-			Status:     m.status,
-			IsTerminal: m.terminal,
-			ChildCount: childCount[item.ID],
-			UpdatedAt:  item.UpdatedAt,
-			Role:       item.AgentRoleSlug,
-		})
+		resp.Nodes = append(resp.Nodes, newGraphNode(item, metaByID[item.ID], childCount[item.ID]))
 	}
 
 	for _, l := range links {
@@ -299,5 +281,134 @@ func (s *Server) handleGetWorkspaceGraph(w http.ResponseWriter, r *http.Request)
 		resp.Edges = append(resp.Edges, GraphEdge{Source: srcRef, Target: tgtRef, Type: l.Type})
 	}
 
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// graphVisibility is the caller's reach over the graph's items, as the
+// CollectionIDs and ItemIDs pair ListItems takes: nil collIDs with no itemIDs is
+// every item, otherwise an item in one of the collections OR one of the items.
+func (s *Server) graphVisibility(r *http.Request, workspaceID string) (collIDs, itemIDs []string, err error) {
+	visibleIDs, err := s.visibleCollectionIDs(r, workspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	fullCollIDs, grantedItemIDs, err := s.guestResourceFilter(r, workspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(grantedItemIDs) > 0 {
+		return fullCollIDs, grantedItemIDs, nil
+	}
+	return visibleIDs, nil, nil
+}
+
+// graphItemMeta is the state of one item that its node shows.
+type graphItemMeta struct {
+	terminal bool
+	status   string
+}
+
+func newGraphItemMeta(item models.Item, ctxMap map[string]doneContext) graphItemMeta {
+	var fields map[string]any
+	_ = json.Unmarshal([]byte(item.Fields), &fields)
+	status, _ := fields["status"].(string)
+	return graphItemMeta{terminal: isItemDone(item.Fields, item.CollectionID, ctxMap), status: status}
+}
+
+func newGraphNode(item models.Item, m graphItemMeta, childCount int) GraphNode {
+	return GraphNode{
+		ID:         item.ID,
+		Ref:        item.Ref,
+		Title:      item.Title,
+		Collection: item.CollectionSlug,
+		Status:     m.status,
+		IsTerminal: m.terminal,
+		ChildCount: childCount,
+		UpdatedAt:  item.UpdatedAt,
+		Role:       item.AgentRoleSlug,
+	}
+}
+
+// writeBlockingChildrenGraph answers the blocks edges whose target is a visible
+// child of the parent, and only the nodes those edges name. Neither the items
+// nor the links of the whole workspace are read, so child_count is not computed
+// and stays 0.
+//
+// The parent is resolved as the children door does it: an archived one still
+// answers, and a hidden one answers like a missing one. An edge with an end the
+// caller may not see is left out with its node, whichever end it is.
+func (s *Server) writeBlockingChildrenGraph(w http.ResponseWriter, r *http.Request, workspaceID, parentRef string, includeTerminal bool) {
+	parent, err := s.store.ResolveItemIncludeDeleted(workspaceID, parentRef)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	if parent == nil {
+		writeError(w, http.StatusNotFound, "not_found", "Item not found")
+		return
+	}
+	if !s.requireItemVisible(w, r, workspaceID, parent) {
+		return
+	}
+	collIDs, itemIDs, err := s.graphVisibility(r, workspaceID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	links, err := s.store.ListChildBlockLinks(workspaceID, parent.ID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	ends := make([]string, 0, 2*len(links))
+	for _, l := range links {
+		ends = append(ends, l.SourceID, l.TargetID)
+	}
+	slices.Sort(ends)
+	// By id alone: ListItems reads CollectionIDs and ItemIDs together as one
+	// permission, so the caller's reach is applied to the rows below.
+	items, err := s.store.ListGraphItemsByID(workspaceID, slices.Compact(ends))
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	// All collections, as for the whole workspace: an item granted on its own
+	// is judged by its collection's rules even when that collection is hidden.
+	allCollections, err := s.store.ListCollectionsMinimal(workspaceID)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	ctxMap := buildDoneContextMap(allCollections)
+
+	nodeByID := make(map[string]GraphNode, len(items))
+	for _, item := range items {
+		visible := (collIDs == nil && len(itemIDs) == 0) || slices.Contains(collIDs, item.CollectionID) || slices.Contains(itemIDs, item.ID)
+		if !visible || item.Ref == "" {
+			continue
+		}
+		m := newGraphItemMeta(item, ctxMap)
+		if m.terminal && !includeTerminal {
+			continue
+		}
+		nodeByID[item.ID] = newGraphNode(item, m, 0)
+	}
+
+	resp := GraphResponse{Nodes: []GraphNode{}, Edges: []GraphEdge{}}
+	named := make(map[string]bool, len(nodeByID))
+	for _, l := range links {
+		source, srcOK := nodeByID[l.SourceID]
+		target, tgtOK := nodeByID[l.TargetID]
+		if !srcOK || !tgtOK {
+			continue
+		}
+		resp.Edges = append(resp.Edges, GraphEdge{Source: source.Ref, Target: target.Ref, Type: l.Type})
+		for _, node := range []GraphNode{source, target} {
+			if !named[node.ID] {
+				named[node.ID] = true
+				resp.Nodes = append(resp.Nodes, node)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, resp)
 }

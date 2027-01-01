@@ -460,6 +460,57 @@ func TestPlanProgress_CycleEnds(t *testing.T) {
 	}
 }
 
+// A closed task holds nothing up, so a cycle needs open tasks all the way round,
+// and open work behind a closed cycle is not moved to the last wave.
+func TestPlanProgress_ClosedCycleIsNotReported(t *testing.T) {
+	f := newPlanFixture(t)
+	a, b := f.child(t, f.col, "A", "done"), f.child(t, f.col, "B", "done")
+	open, closed := f.child(t, f.col, "Open", "open"), f.child(t, f.col, "Closed", "cancelled")
+	f.blocks(t, a, b)
+	f.blocks(t, b, a)
+	f.blocks(t, open, closed)
+	f.blocks(t, closed, open)
+	behind := f.child(t, f.col, "Behind", "open")
+	f.blocks(t, a, behind)
+	x, y, z := f.child(t, f.col, "X", "open"), f.child(t, f.col, "Y", "open"), f.child(t, f.col, "Z", "open")
+	f.blocks(t, x, y)
+	f.blocks(t, y, z)
+	res := f.show(t, context.Background(), nil)
+	out := boardJSON(t, res)
+	if out["has_cycle"] != false || strings.Contains(textOf(res), "cycle") {
+		t.Fatalf("has_cycle %v, text:\n%s", out["has_cycle"], textOf(res))
+	}
+	for it, want := range map[*models.Item]int{a: 1, b: 1, closed: 1, open: 2, behind: 2, x: 1, y: 2, z: 3} {
+		if w := planWaveOf(t, out, it); w != want {
+			t.Errorf("%s wave = %d, want %d", it.Title, w, want)
+		}
+	}
+}
+
+// The plan itself is not outside the plan, and a cut list changes nothing
+// about that.
+func TestPlanProgress_TextPlanAsBlocker(t *testing.T) {
+	f := newPlanFixture(t)
+	held := f.child(t, f.col, "Held", "open")
+	f.blocks(t, f.plan, held)
+	want := fmt.Sprintf("[open] Held (blocked by %s (this plan: active, Offline sync))", f.plan.Ref)
+	if got := f.text(t); !strings.Contains(got, want) {
+		t.Fatalf("text:\n%s\nwant %q", got, want)
+	}
+	raw, err := json.Marshal(f.result(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cut planProgressResult
+	if err := json.Unmarshal(raw, &cut); err != nil {
+		t.Fatal(err)
+	}
+	cut.Truncated = true
+	if got := planProgressText(cut); !strings.Contains(got, want) {
+		t.Fatalf("cut list:\n%s\nwant %q", got, want)
+	}
+}
+
 // The store refuses a self-link and a duplicate, but an imported or older row
 // could still carry one.
 func TestPlanProgress_SelfAndRepeatedLinksIgnored(t *testing.T) {
@@ -676,64 +727,130 @@ func TestPlanProgress_RequiredArguments(t *testing.T) {
 
 func TestPlanProgress_CutsAt300(t *testing.T) {
 	f := newPlanFixture(t)
-	items := make([]*models.Item, 301)
+	items := make([]*models.Item, 300, 302)
 	for i := range items {
-		items[i] = f.child(t, f.col, fmt.Sprintf("Task %d", i), "open")
-		if i == 299 {
-			if out := f.result(t); len(out["children"].([]any)) != 300 || out["truncated"] != false {
-				t.Fatalf("300 children: %d, truncated %v", len(out["children"].([]any)), out["truncated"])
-			}
+		status := "open"
+		if i == 5 {
+			status = "done"
 		}
+		items[i] = f.child(t, f.col, fmt.Sprintf("Task %d", i), status)
 	}
-	f.blocks(t, items[300], items[0])
+	closed := items[5]
+	listed := func(out map[string]any) []string {
+		ids := []string{}
+		for _, row := range planRows(out["children"]) {
+			ids = append(ids, row["id"].(string))
+		}
+		return ids
+	}
+	// Nothing is cut: every child, closed ones too, in the plan's own order.
+	all := []string{}
+	for _, it := range items {
+		all = append(all, it.ID)
+	}
+	if out := f.result(t); !slices.Equal(listed(out), all) || out["truncated"] != false {
+		t.Fatalf("300 children: %d, truncated %v", len(listed(out)), out["truncated"])
+	}
+	// Open work comes before closed work, so an open task past 300 stays and
+	// the closed one is cut, though it is earlier in the plan.
+	items = append(items, f.child(t, f.col, "Task 300", "open"))
+	out := f.result(t)
+	if ids := listed(out); len(ids) != 300 || out["truncated"] != true || ids[299] != items[300].ID || slices.Contains(ids, closed.ID) {
+		t.Fatalf("301 children: %d, truncated %v, closed task listed %v", len(ids), out["truncated"], slices.Contains(ids, closed.ID))
+	}
+	// With more than 300 open tasks the last open one is cut too.
+	items = append(items, f.child(t, f.col, "Task 301", "open"))
+	f.blocks(t, items[301], items[0])
 	res := f.show(t, context.Background(), nil)
-	out := boardJSON(t, res)
-	if len(out["children"].([]any)) != 300 || out["truncated"] != true {
-		t.Fatalf("301 children: %d, truncated %v", len(out["children"].([]any)), out["truncated"])
+	out = boardJSON(t, res)
+	if ids := listed(out); len(ids) != 300 || out["truncated"] != true || slices.Contains(ids, items[301].ID) {
+		t.Fatalf("302 children: %d, truncated %v", len(ids), out["truncated"])
 	}
 	// The cut child is no longer in the list, so its link moves no wave.
 	row := childRow(t, out, items[0])
 	if b := planRows(row["blockers"]); row["wave"] != float64(1) || len(b) != 1 || b[0]["in_plan"] != false {
 		t.Fatalf("blocked by the cut child: %v", row)
 	}
-	if out["progress"].(map[string]any)["total"] != float64(301) {
+	if out["progress"].(map[string]any)["total"] != float64(302) {
 		t.Fatalf("progress: %v", out["progress"])
 	}
-	if !strings.Contains(textOf(res), "Only the first 300 children are listed.") {
-		t.Fatalf("text does not say the list was cut: %.200s", textOf(res))
+	text := textOf(res)
+	if !strings.Contains(text, "Only 300 children are listed, open work first.") {
+		t.Fatalf("text does not say the list was cut: %.200s", text)
 	}
 	// The cut blocker has no row either. The text must not place it outside the plan.
-	text := textOf(res)
-	if want := fmt.Sprintf("(blocked by %s (not in the 300 listed: open, Task 300))", items[300].Ref); !strings.Contains(text, want) || strings.Contains(text, "outside") {
+	if want := fmt.Sprintf("(blocked by %s (not in the 300 listed: open, Task 301))", items[301].Ref); !strings.Contains(text, want) || strings.Contains(text, "outside") {
 		t.Fatalf("cut blocker in text, want %q and no \"outside\": %.300s", want, text)
 	}
 }
 
-func TestPlanProgress_RestrictedMemberSeesNothingHidden(t *testing.T) {
-	f := newPlanFixture(t)
-	hiddenChild := f.child(t, f.other, "Hidden child", "open")
-	hiddenBlocker := f.add(t, f.other, "Hidden blocker", `{"status":"open"}`)
-	visible := f.child(t, f.col, "Visible", "open")
-	f.blocks(t, hiddenChild, visible)
-	f.blocks(t, hiddenBlocker, visible)
-	if full, _ := json.Marshal(f.show(t, context.Background(), nil)); !strings.Contains(string(full), hiddenBlocker.Ref) {
-		t.Fatalf("a full member must see the blocker: %s", full)
-	}
-	f.limitTo(t, f.plans, f.col)
-	res := f.show(t, context.Background(), nil)
-	out := boardJSON(t, res)
-	raw, _ := json.Marshal(res)
-	for _, it := range []*models.Item{hiddenChild, hiddenBlocker} {
-		if strings.Contains(string(raw), it.Ref) || strings.Contains(string(raw), it.Title) || strings.Contains(string(raw), it.ID) {
-			t.Fatalf("%s leaks: %s", it.Title, raw)
+// Each of these callers may see the plan and its visible child, and neither the
+// hidden child nor the hidden blocker.
+func TestPlanProgress_LimitedCallersSeeNothingHidden(t *testing.T) {
+	guest := func(t *testing.T, f *planFixture, grant func(userID string) error) {
+		t.Helper()
+		u, err := f.st.CreateUser(models.UserCreate{Email: "guest@example.com", Name: "Guest", Password: "irrelevant"})
+		if err != nil {
+			t.Fatal(err)
 		}
+		if err := grant(u.ID); err != nil {
+			t.Fatal(err)
+		}
+		f.user = u
+		f.d.UserResolver = fixedUserResolver(u)
 	}
-	if row := childRow(t, out, visible); row["wave"] != float64(1) || len(row["blockers"].([]any)) != 0 {
-		t.Fatalf("visible child: %v", row)
-	}
-	done, total := f.progressDoor(t)
-	if total != 1 || !reflect.DeepEqual(out["progress"], any(map[string]any{"done": done, "total": total})) {
-		t.Fatalf("progress %v, door %v/%v", out["progress"], done, total)
+	for name, limit := range map[string]func(t *testing.T, f *planFixture, visible *models.Item){
+		"restricted member": func(t *testing.T, f *planFixture, _ *models.Item) { f.limitTo(t, f.plans, f.col) },
+		"guest with item grants": func(t *testing.T, f *planFixture, visible *models.Item) {
+			owner := f.user.ID
+			guest(t, f, func(userID string) error {
+				for _, it := range []*models.Item{f.plan, visible} {
+					if _, err := f.st.CreateItemGrant(f.ws.ID, it.ID, userID, "view", owner); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+		},
+		"guest with collection grants": func(t *testing.T, f *planFixture, _ *models.Item) {
+			owner := f.user.ID
+			guest(t, f, func(userID string) error {
+				for _, col := range []*models.Collection{f.plans, f.col} {
+					if _, err := f.st.CreateCollectionGrant(f.ws.ID, col.ID, userID, "view", owner); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlanFixture(t)
+			hiddenChild := f.child(t, f.other, "Hidden child", "open")
+			hiddenBlocker := f.add(t, f.other, "Hidden blocker", `{"status":"open"}`)
+			visible := f.child(t, f.col, "Visible", "open")
+			f.blocks(t, hiddenChild, visible)
+			f.blocks(t, hiddenBlocker, visible)
+			if full, _ := json.Marshal(f.show(t, context.Background(), nil)); !strings.Contains(string(full), hiddenBlocker.Ref) {
+				t.Fatalf("a full member must see the blocker: %s", full)
+			}
+			limit(t, f, visible)
+			res := f.show(t, context.Background(), nil)
+			out := boardJSON(t, res)
+			raw, _ := json.Marshal(res)
+			for _, it := range []*models.Item{hiddenChild, hiddenBlocker} {
+				if strings.Contains(string(raw), it.Ref) || strings.Contains(string(raw), it.Title) || strings.Contains(string(raw), it.ID) {
+					t.Fatalf("%s leaks: %s", it.Title, raw)
+				}
+			}
+			if row := childRow(t, out, visible); row["wave"] != float64(1) || len(row["blockers"].([]any)) != 0 {
+				t.Fatalf("visible child: %v", row)
+			}
+			done, total := f.progressDoor(t)
+			if total != 1 || !reflect.DeepEqual(out["progress"], any(map[string]any{"done": done, "total": total})) {
+				t.Fatalf("progress %v, door %v/%v", out["progress"], done, total)
+			}
+		})
 	}
 }
 
@@ -794,8 +911,8 @@ func TestPlanProgress_ReadsFiveDoorsInOrder(t *testing.T) {
 		// From here on the plan's ID: its ref changes if it moves to another
 		// collection between two reads.
 		base + "/items/" + f.plan.ID + "/progress",
-		base + "/graph?include_terminal=true",
-		base + "/items/" + f.plan.ID + "/children?limit=301",
+		base + "/graph?include_terminal=true&blocking_children_of=" + f.plan.ID,
+		base + "/items/" + f.plan.ID + "/children?summary=true&limit=1000",
 		base + "/collections",
 	}
 	if !reflect.DeepEqual(f.doors.calls, want) {

@@ -18,11 +18,13 @@ describe('parsePlanProgress', () => {
 		const parsed = parsePlanProgress(answer({ references: [{ id: 'd', ref: 'DOC-1', title: 'Protocol', status: 'draft' }] }));
 		expect(parsed).toMatchObject({ workspace: 'demo', plan: { ref: 'PLAN-1', archived: false }, progress: { done: 1, total: 3 } });
 		expect(parsed?.children).toHaveLength(1);
+		// An item can lack a ref.
+		for (const plan of [{ title: 'x' }, { title: 'x', ref: '' }]) expect(parsePlanProgress(answer({ plan }))?.plan).toMatchObject({ ref: '', title: 'x' });
 		expect(parsed?.references).toEqual([{ id: 'd', ref: 'DOC-1', title: 'Protocol', status: 'draft' }]);
 	});
 
 	it('refuses other shapes', () => {
-		for (const bad of [null, 'x', [], {}, answer({ workspace: 3 }), answer({ plan: null }), answer({ plan: { title: 'x' } }),
+		for (const bad of [null, 'x', [], {}, answer({ workspace: 3 }), answer({ plan: null }),
 			answer({ progress: null }), answer({ progress: { done: '1', total: 3 } }), answer({ children: null }),
 			answer({ counts: {} }), answer({ references: undefined })]) {
 			expect(parsePlanProgress(bad), JSON.stringify(bad)).toBeNull();
