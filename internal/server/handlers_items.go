@@ -929,10 +929,7 @@ func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
 
 	// The visibility checked before the write, not a second, unchecked
 	// resolution after it (BUG-3334).
-	if err := s.enrichItemForResponse(r, item, visibleIDs); err != nil {
-		writeInternalError(w, err)
-		return
-	}
+	s.enrichSavedItem(r, item, visibleIDs)
 	s.attachUnroutedAsk(workspaceID, item)
 
 	if isStartSlotCollection(coll) {
@@ -2869,9 +2866,9 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		return
 	}
 	// BUG-3080: the write has COMMITTED on every path that reaches here, so
-	// this tab's mark moves now — not at the response. Enrichment below can
-	// still fail with a 500, and a mark left behind then would let this tab's
-	// older write pass its check and overwrite what was just stored.
+	// this tab's mark moves now — not at the response. A mark left behind by
+	// anything below would let this tab's older write pass its check and
+	// overwrite what was just stored.
 	clientWriteApplied = true
 
 	// BUG-2013: the parent-link mutation is no longer a separate
@@ -3061,10 +3058,7 @@ func (s *Server) updateItem(w http.ResponseWriter, r *http.Request, b *builtinIt
 		}
 	}
 
-	if err := s.enrichItemForResponse(r, updated, updateVisIDs); err != nil {
-		writeInternalError(w, err)
-		return
-	}
+	s.enrichSavedItem(r, updated, updateVisIDs)
 
 	// BUG-2995: on the applier path `updated` is the row as it stood BEFORE this
 	// request, because applierFirstWrite nils Content so the markdown can travel
@@ -3260,10 +3254,7 @@ func (s *Server) handleRestoreItem(w http.ResponseWriter, r *http.Request) {
 	s.logActivity(workspaceID, restored.ID, "restored", r)
 	s.publishItemEventWithCollectionID(r.Context(), sseItemRestored, workspaceID, restored.ID, restored.CollectionID, restored.Title, restored.CollectionSlug, actor, actorNameFromRequest(r), source, restored.Seq)
 
-	if err := s.enrichItemForResponse(r, restored, restoreVisIDs); err != nil {
-		writeInternalError(w, err)
-		return
-	}
+	s.enrichSavedItem(r, restored, restoreVisIDs)
 
 	writeJSON(w, http.StatusOK, restored)
 }
@@ -3763,10 +3754,7 @@ func (s *Server) handleMoveItem(w http.ResponseWriter, r *http.Request) {
 	s.publishWatchNotifications(workspaceID, moved, actor, actorNameForMove)
 
 	// The visibility checked before the write (BUG-3334).
-	if err := s.enrichItemForResponse(r, moved, targetVisibleIDs); err != nil {
-		writeInternalError(w, err)
-		return
-	}
+	s.enrichSavedItem(r, moved, targetVisibleIDs)
 
 	if len(notUnique) > 0 {
 		// For invocation_slug the item has stopped answering to that slug, and

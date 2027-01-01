@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -138,6 +139,16 @@ func (s *Server) enrichItemForResponse(r *http.Request, item *models.Item, visib
 	}
 
 	return nil
+}
+
+// enrichSavedItem is enrichItemForResponse for an item this request has just
+// written. The write is committed, so a failed read is logged and the item goes
+// out without the fields it could not derive: an error would invite a retry
+// that repeats the write (BUG-5604).
+func (s *Server) enrichSavedItem(r *http.Request, item *models.Item, visibleIDs []string) {
+	if err := s.enrichItemForResponse(r, item, visibleIDs); err != nil {
+		slog.Warn("saved item answered without its derived fields", "item_id", item.ID, "workspace_id", item.WorkspaceID, "error", err)
+	}
 }
 
 // deriveItemClosure computes derived closure (superseded, implemented, split)
