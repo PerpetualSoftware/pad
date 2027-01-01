@@ -1468,10 +1468,16 @@ func classify404(
 ) *CallToolResult {
 	// Workspace-shaped 404s: route through the existing
 	// unknown_workspace path so available_workspaces enrichment fires.
-	// Body-string sniffing is the legacy fallback for callers that
-	// pass ResourceUnknown.
+	// String sniffing is the legacy fallback for callers that pass
+	// ResourceUnknown. It reads the upstream message when there is one,
+	// never the advisory hint: an item 404 can carry a hint naming
+	// another workspace that has the item (BUG-5596).
+	sniffed := bodyMessage
+	if sniffed == "" {
+		sniffed = bodyText
+	}
 	if kind == ResourceWorkspace ||
-		(kind == ResourceUnknown && strings.Contains(strings.ToLower(bodyText), "workspace")) {
+		(kind == ResourceUnknown && strings.Contains(strings.ToLower(sniffed), "workspace")) {
 		slug := refOrSlug
 		if slug == "" {
 			slug = extractUnknownWorkspaceSlug(bodyText)
