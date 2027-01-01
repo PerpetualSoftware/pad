@@ -8,15 +8,16 @@
 	 * live region that tells a screen reader about the changes that matter.
 	 *
 	 * The chip shows only what needs attention or confirms a write: Saving…,
-	 * Markdown not saved, ✓ Saved, Reconnecting…, Offline. The steady states (synced, idle) and the
-	 * first connect show nothing. Announced: Saved, Reconnecting, Offline, and
-	 * Back online after either of those. Saving is not announced (it fires on
+	 * Not saved, ✓ Saved, Reconnecting…, Offline. The steady states (synced,
+	 * idle) and the first connect show nothing. Announced: Saved, Markdown not
+	 * saved, Reconnecting, Offline, and Back online after either of those. Saving is not announced (it fires on
 	 * every debounced keystroke burst).
 	 *
 	 * `bodyUnsaved` says a raw Markdown save failed and its text is still
 	 * pending. `saveStatus` reports the newest write, so while it is true
 	 * another write's "Saved" is neither shown nor announced. Retry stays
-	 * rendered for as long, also while saving, so it keeps keyboard focus.
+	 * rendered for as long, also while saving, so it keeps keyboard focus. The
+	 * chip's label is short so a phone header shows it whole.
 	 */
 	let {
 		saveStatus,
@@ -34,7 +35,7 @@
 		if (collabState === 'offline') return { kind: 'offline', label: 'Offline' };
 		if (collabState === 'reconnecting') return { kind: 'reconnecting', label: 'Reconnecting…' };
 		if (saveStatus === 'saving') return { kind: 'saving', label: 'Saving…' };
-		if (bodyUnsaved) return { kind: 'unsaved', label: 'Markdown not saved' };
+		if (bodyUnsaved) return { kind: 'unsaved', label: 'Not saved' };
 		if (saveStatus === 'saved') return { kind: 'saved', label: '✓ Saved' };
 		return null;
 	});

@@ -6052,6 +6052,12 @@
 				return true;
 			}
 			return false;
+		} catch {
+			// A refusal's re-read of the item failed: the text is still unsaved.
+			if (!item || item.id !== reqItemId || genAtFlush !== loadGeneration) return false;
+			rawContentSaver.saveFailed();
+			toastStore.show('Failed to save content', 'error');
+			return false;
 		} finally {
 			saves.settle(saveTok);
 			rawFlushInFlight = false;

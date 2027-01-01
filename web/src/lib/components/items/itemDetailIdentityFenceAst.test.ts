@@ -129,7 +129,9 @@ const COLLAB_SAVE_CODE =
 // flushRawIfPending. Each gained synchronous saveFailed()/saveLanded() calls
 // after its existing item and generation fence (the keepalive catch had none, so
 // its call carries the same check inline); those write rawSaveFailed
-// through onFailedChange and nothing else. No await or fence moved. Every other
+// through onFailedChange and nothing else. flushRawIfPending also gained a catch
+// for a refusal's failed re-read, behind the same item and genAtFlush check.
+// No await or fence moved. Every other
 // hash re-pinned in that change follows these bodies in the coverage closure.
 const ASYNC_FUNCTIONS: Record<string, Row> = {
 	adoptOrConvergeToLiveCollection: { reviewed: '7b4290419854', why: 'myGen against loadGeneration before adopting' },
@@ -206,7 +208,7 @@ const ASYNC_FUNCTIONS: Record<string, Row> = {
 	updateAssignedUser: { reviewed: 'c426c7ae04f3', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
 	updateAgentRole: { reviewed: '57c4ae7d6f31', why: 'gen against loadGeneration on both arms' + SETTLE_NOTE, may: ['saves.settle'] },
 	flushRawIfPending: {
-		reviewed: '3266c5afd209',
+		reviewed: '162f648b6c2a',
 		why: 'genAtFlush against loadGeneration after each PATCH; the re-entrancy waiter returns state; the finally clears this drain\'s own in-flight flag' + SETTLE_NOTE,
 		may: ['saves.settle', 'rawFlushInFlight'],
 		bareAwaits: ['await new Promise((r) => setTimeout(r, 50));'],

@@ -62,7 +62,11 @@ export interface ContentSaver {
 	 * save does not clear it: neither makes the text saved.
 	 */
 	saveFailed(): void;
-	/** A save landed while a newer edit is queued: clears failed, keeps the pending text. */
+	/**
+	 * An older text landed while a newer one is pending. Clears failed only if
+	 * the newer one is still queued to send; one whose own save already failed
+	 * stays marked.
+	 */
 	saveLanded(): void;
 	/** The markdown awaiting a save, or null when clean. */
 	readonly pending: string | null;
@@ -117,7 +121,7 @@ export function createContentSaver(config: ContentSaverConfig): ContentSaver {
 	}
 
 	function saveLanded(): void {
-		setFailed(false);
+		if (timer !== undefined) setFailed(false);
 	}
 
 	return {

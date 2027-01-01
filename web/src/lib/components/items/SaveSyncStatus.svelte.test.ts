@@ -93,7 +93,7 @@ describe('SaveSyncStatus', () => {
 		const retry = () => host.querySelector<HTMLButtonElement>('button[aria-label="Retry saving Markdown"]');
 		p.bodyUnsaved = true;
 		flushSync();
-		expect(chip()).toBe('Markdown not saved');
+		expect(chip()).toBe('Not saved');
 		expect(said()).toBe('Markdown not saved.');
 
 		// Another write, a title say, saves.
@@ -101,7 +101,7 @@ describe('SaveSyncStatus', () => {
 		flushSync();
 		p.saveStatus = 'saved';
 		flushSync();
-		expect(chip()).toBe('Markdown not saved');
+		expect(chip()).toBe('Not saved');
 		expect(said()).toBe('Markdown not saved.');
 
 		const button = retry()!;
