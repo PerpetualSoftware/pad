@@ -957,9 +957,6 @@ type itemCreateError struct {
 	// a busy database (store.IsDBBusy) with the retryable 503 instead of the
 	// status/code/message, and never publishes cause's text (TASK-4278).
 	cause error
-	// busyMessage replaces the default busy wording when "nothing was saved"
-	// would be untrue (the item was created and a later step was busy).
-	busyMessage string
 }
 
 func (e *itemCreateError) Error() string { return e.message }
@@ -979,16 +976,16 @@ func (e *itemCreateError) write(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e.cause != nil {
-		writeStoreErrorBusyAs(w, r, e.cause, e.status, e.code, e.message, e.busyMessage)
+		writeStoreErrorR(w, r, e.cause, e.status, e.code, e.message)
 		return
 	}
 	writeError(w, e.status, e.code, e.message)
 }
 
 // createItemChecked is the shared item-create core: schema-field validation →
-// workspace-unique-field precheck → persist → optional parent link → activity
-// log + SSE event. (The webhook dispatch that used to close this list is gone
-// — TASK-2714 moved webhook delivery to the outbox drain, fed by the row the
+// workspace-unique-field precheck → persist (with the optional parent link, in
+// one transaction) → activity log + SSE event. (The webhook dispatch that used
+// to close this list is gone — TASK-2714 moved webhook delivery to the outbox drain, fed by the row the
 // persist step's own transaction writes.) Both handleCreateItem and the
 // artifact-import handler call it so neither path can drop straight to
 // store.CreateItem and skip validation, the uniqueness precheck, or the
@@ -1108,9 +1105,9 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 	// schema moved since.
 	validatedSchema := coll.Schema
 	input.ValidatedSchema = &validatedSchema
-	// BUG-4005: the parent link is written after the create, so tell the
-	// store now that this item is a child (it appends, it is not put on top).
-	input.UnderParent = parentValue != ""
+	// BUG-5588: the store writes the parent link in the create's transaction,
+	// so the item, its link and the idempotency key commit together.
+	input.LinkParentID = parentValue
 	item, err := s.store.CreateItem(workspaceID, coll.ID, input, s.workspaceLimitMintOpts(r)...)
 	if err != nil {
 		// BUG-2808: the cap, counted under the insert's lock, was reached after
@@ -1155,33 +1152,6 @@ func (s *Server) createItemChecked(r *http.Request, workspaceID string, coll *mo
 		}
 		slog.Error("createItemChecked: store.CreateItem failed", "error", err)
 		return nil, storeItemCreateError(err, "An internal error occurred")
-	}
-
-	// Create parent link if specified
-	if parentValue != "" {
-		actor, _ := actorFromRequest(r)
-		if _, err := s.store.SetParentLinkAs(workspaceID, item.ID, parentValue, actor, currentUserID(r)); err != nil {
-			// The item exists: a busy answer must not say "nothing was saved".
-			// err.Error() is logged, never published.
-			slog.Error("createItemChecked: item created but parent link failed", "item_id", item.ID, "error", err)
-			cerr := storeItemCreateError(err, "The item was created but its parent link failed")
-			cerr.busyMessage = "The item was created, but the server was too busy to link its parent. Open the item and set the parent again."
-			return nil, cerr
-		}
-		// SetParentLink advances the source seq because it changes the
-		// local-first is_unparented bit. Re-read before publishing/returning
-		// so a create-with-parent event never advertises the stale create seq.
-		// The item and its parent link are already committed at this point, so
-		// a failed readback must NOT fail the create — that would return a 500
-		// for an item that exists and invite a duplicate-creating retry. Degrade
-		// to the item we already hold; the only cost is an event advertising the
-		// pre-link seq, which the next delta poll reconciles.
-		if fresh, rerr := s.store.GetItem(item.ID); rerr == nil && fresh != nil {
-			item = fresh
-		} else {
-			slog.Warn("createItemChecked: post-parent-link readback failed; returning pre-link snapshot",
-				"item_id", item.ID, "error", rerr)
-		}
 	}
 
 	actor, source := actorFromRequest(r)

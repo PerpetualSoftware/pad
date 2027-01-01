@@ -1260,9 +1260,9 @@ func TestWikiLinks_DuplicateSlashTitleNoTheft(t *testing.T) {
 }
 
 // createChildItem creates a test item and wires it as a child of
-// parentID via SetParentLink — the same path the HTTP handler takes
-// in production (handlers_items.go calls SetParentLink after
-// CreateItem). The wiki_links suppression filter queries
+// parentID via SetParentLink, which writes the same item_links row
+// an HTTP create with a parent writes (both go through
+// setParentLinkTx). The wiki_links suppression filter queries
 // item_links with link_type='parent'; using SetParentLink here
 // keeps the tests honest against the real storage layer.
 //

@@ -174,9 +174,9 @@ func (s *Store) acquireWorkspaceSeqLock(tx *sql.Tx, workspaceID string) error {
 //	parent-link-cycle lock  ->  workspace seq lock  ->  parent-children batch
 //
 // No transaction takes any of these in the reverse relative order, and only
-// edge-adding transactions take the cycle lock at all (a plain UpdateItem /
-// CreateItem / clear-parent never requests it), so the classic AB/BA deadlock
-// shape can't form.
+// edge-adding transactions take the cycle lock at all (a plain UpdateItem, a
+// CreateItem without a LinkParentID and clear-parent never request it), so the
+// classic AB/BA deadlock shape can't form.
 //
 // On SQLite the global BEGIN IMMEDIATE write lock already serializes every
 // writer, so this is a no-op there (the N-hop race can't manifest on SQLite).
@@ -422,12 +422,12 @@ func (s *Store) insertItemTx(tx *sql.Tx, id, workspaceID, collectionID, slug, ts
 	// the MIN(sort_order) - 1 of the collection's parentless live items, so it
 	// lands on top of a lane, or at MAX(sort_order) + 1 when the collection's
 	// settings.new_items is "bottom"; two concurrent creates must not read the
-	// same MIN or MAX. A child (UnderParent, or a ParentID column value) is created at 0
+	// same MIN or MAX. A child (LinkParentID, or a ParentID column value) is created at 0
 	// and appends under its parent by created_at ASC then item_number ASC (the
 	// workspace sequence, so same-second siblings keep creation order), the
 	// order ship and decompose rely on (BUG-3527, BUG-4005).
 	sortOrder := 0
-	if !input.UnderParent && !input.Append && (input.ParentID == nil || *input.ParentID == "") {
+	if input.LinkParentID == "" && !input.Append && (input.ParentID == nil || *input.ParentID == "") {
 		sortOrder, err = s.newParentlessSortOrderTx(tx, collectionID)
 		if err != nil {
 			return err
@@ -588,6 +588,10 @@ func nullIfEmptyID(p *string) any {
 //   - input.ParentID is NOT checked to belong to workspaceID, and no parent
 //     cycle walk runs. Callers that set it must validate it; the copy path
 //     scrubs it to nil (DR-17 — the copy is unparented).
+//   - input.LinkParentID is NOT checked to belong to workspaceID either; the
+//     caller resolves and authorizes it. A caller that already holds a
+//     workspace seq lock must leave it empty: linking takes the parent-link
+//     lock, which comes first in the lock order.
 //
 // What it does NOT trust: input.AssignedUserID and input.AgentRoleID are
 // validated against workspaceID, exactly as CreateItem does.
@@ -669,6 +673,15 @@ func (s *Store) createItemTxWithID(tx *sql.Tx, id, workspaceID, collectionID str
 		source = "web"
 	}
 
+	// The parent link below adds a parent edge, so its lock comes first: the
+	// order is parent-link -> seq -> parent-children (see
+	// acquireWorkspaceParentLinkLock). Nothing above takes a lock.
+	if input.LinkParentID != "" {
+		if err := s.acquireWorkspaceParentLinkLock(tx, workspaceID); err != nil {
+			return nil, err
+		}
+	}
+
 	// Take the workspace advisory lock BEFORE allocating the slug (Postgres;
 	// no-op on SQLite, where BEGIN IMMEDIATE already holds the write lock from
 	// the transaction's first statement). The slug scan is a read-modify-write
@@ -724,6 +737,18 @@ func (s *Store) createItemTxWithID(tx *sql.Tx, id, workspaceID, collectionID str
 
 	if err := s.insertItemTx(tx, id, workspaceID, collectionID, slug, ts, fields, tags, createdBy, source, input); err != nil {
 		return nil, fmt.Errorf("insert item: %w", err)
+	}
+
+	// BUG-5588: the parent link commits with the item, and with whatever
+	// AfterWriteTx records. Before the read-back, because the link advances
+	// the item's seq: the one item.created event and the hooks below see the
+	// final row, and no item.updated follows. The item was inserted by this
+	// transaction, so no one else can have moved its parent and
+	// errParentSetChanged cannot occur.
+	if input.LinkParentID != "" {
+		if _, err := s.setParentLinkTx(tx, workspaceID, id, input.LinkParentID, createdBy, input.ActorUserID); err != nil {
+			return nil, err
+		}
 	}
 
 	item, err := s.getItemTx(tx, id)
@@ -4792,10 +4817,10 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 	// re-read, which is the SAME scan and carried the same fields. A consumer
 	// wanting the edge reads the item, exactly as before.
 	//
-	// The regression it closes: createItemChecked calls this AFTER CreateItem
-	// has committed item.created with a pre-link snapshot. Without an event
-	// here the frozen created row — with the stale seq — was the only thing on
-	// the wire, and nothing corrected it.
+	// The item was committed before this link, so without an event here the
+	// last thing on the wire would be a row with a stale seq, and nothing would
+	// correct it. An item created WITH a parent does not come through here: its
+	// link is written in the create's transaction (createItemTxWithID).
 	//
 	// The snapshot MUST come from getItemTx: a pool read takes a different
 	// connection, cannot see this uncommitted write, and would emit the
@@ -4803,8 +4828,9 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 	//
 	// EMITTED HERE RATHER THAN IN setParentLinkTx, which is the shared core.
 	// UpdateItemWithParentLink reuses that core inside the item-update
-	// transaction and already emits its own item events from the field diff;
-	// putting the emit in the shared function would double-emit on that path.
+	// transaction and already emits its own item events from the field diff,
+	// and createItemTxWithID emits item.created after linking; putting the emit
+	// in the shared function would double-emit on those paths.
 	child, err := s.getItemTx(tx, itemID)
 	if err != nil {
 		return nil, err
@@ -4836,10 +4862,11 @@ func (s *Store) setParentLinkOnce(workspaceID, itemID, parentID, createdBy, user
 // setParentLinkTx performs the lock acquisition, cycle check, and the
 // DELETE-then-INSERT of the parent link entirely within the caller's
 // transaction, returning the new link's id. It is the shared core of the
-// public SetParentLink (which opens its own tx) AND UpdateItemWithParentLink
+// public SetParentLink (which opens its own tx), UpdateItemWithParentLink
 // (which reuses the item-update tx so the field write and the link write
 // commit or roll back together — closing the partial-commit window from
-// BUG-2013).
+// BUG-2013) AND createItemTxWithID (which reuses the create's tx for the same
+// reason, BUG-5588).
 //
 // Lock acquisition routes through AcquireParentChildrenLocks, so re-acquiring
 // keys the enclosing tx already holds (as UpdateItemWithParentLink does after
@@ -4902,7 +4929,8 @@ func (s *Store) setParentLinkTx(tx *sql.Tx, workspaceID, itemID, parentID, creat
 	// A→B→C→D→A, whose per-endpoint lock sets {B,C} and {D,A} are disjoint)
 	// used to slip past this per-endpoint walk. The tx-owning callers now hold
 	// the workspace-scoped parent-link cycle lock (acquireWorkspaceParentLinkLock,
-	// taken outermost in setParentLinkOnce / updateItemWithParentLinkOnce), which
+	// taken outermost in setParentLinkOnce / updateItemWithParentLinkOnce /
+	// createItemTxWithID), which
 	// serializes ALL parent-edge additions in the workspace — so this walk runs
 	// against a snapshot no concurrent add can mutate, catching arbitrary N-hop
 	// cycles.

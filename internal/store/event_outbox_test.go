@@ -2128,14 +2128,13 @@ func TestOutbox_PruneUndispatchedSparesAClaimedRow(t *testing.T) {
 	}
 }
 
-// TestOutbox_SetParentLinkEmitsItemUpdated pins the fix for the create-with-
-// parent regression.
+// TestOutbox_SetParentLinkEmitsItemUpdated pins the event of linking an item
+// that already exists.
 //
-// CreateItem commits item.created with a PRE-LINK snapshot, and the parent
-// link lands in a separate transaction afterwards. The hand-called webhook
-// that the drain replaced dispatched the handler's post-link re-read, so a
-// consumer saw the parent; without an event of its own, the frozen created row
-// would be the only thing on the wire.
+// The link lands in its own transaction, after the one that emitted the item's
+// last event. Without an event of its own, that earlier row, with its stale
+// seq, would be the last thing on the wire. (An item created with a parent is
+// linked inside the create's transaction and emits item.created only.)
 //
 // The criterion, per SPEC-3 v1.6: a parent link writes the item's OWN row
 // (seq, the unparented bit), so it emits. A relationship-graph link writes only
