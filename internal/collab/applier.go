@@ -171,8 +171,8 @@ type ControlMessage struct {
 	Guarded bool `json:"guarded,omitempty"`
 
 	// Reason accompanies applier_refuse ("unconfirmed_edits"; for a patch,
-	// "anchor_missing", "anchor_ambiguous", "unstable_roundtrip" or
-	// "parse_refused").
+	// "anchor_missing", "anchor_ambiguous", "unstable_roundtrip",
+	// "parse_refused" or "already_applied").
 	Reason string `json:"reason,omitempty"`
 
 	// PLAN-3578 step 2. Edits carries a content-anchored patch on an
@@ -294,9 +294,11 @@ type PatchAck struct {
 }
 
 // PatchRefusedError is a patch the applier tab refused (PLAN-3578 step 2):
-// nothing was applied. Reason is the tab's ("anchor_missing",
-// "anchor_ambiguous", "unstable_roundtrip", "parse_refused"); Edit, Lines and
-// Line locate it.
+// this request applied nothing. Reason is the tab's ("anchor_missing",
+// "anchor_ambiguous", "unstable_roundtrip", "parse_refused",
+// "already_applied"); Edit, Lines and Line locate it. With "already_applied"
+// the document does hold the patch: this tab applied it on an earlier send and
+// no longer has its before/after bodies.
 type PatchRefusedError struct {
 	Reason string
 	Edit   *int
@@ -349,7 +351,8 @@ func (r *Room) takePatchResult(requestID string) (*PatchAck, *PatchRefusedError)
 // confirmed it (BUG-3586: it is not re-sent elsewhere). It IS
 // ErrAllAppliersTimedOut for callers that only branch on that; ConnID names
 // the connection, the only one that may resolve it (TASK-3585: its tab
-// remembers the patches it applied and re-acks one it is sent again).
+// remembers the patches it applied and re-acks one it is sent again, or
+// refuses it as "already_applied" once its bodies are gone).
 type PatchOutcomeUnknownError struct {
 	ConnID string
 }

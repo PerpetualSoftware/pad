@@ -2497,6 +2497,11 @@ const CmdhelpVersion = "0.1"
 // reads fields the way its description already says. A relation's third part is
 // its target collection, and a relation without one is refused. No tool name,
 // action enum, parameter, description or annotation moved.
+//
+// Post-0.145, deliberately NO bump (BUG-5589): a patch that an open editor did
+// not confirm used to answer a generic conflict remotely and server_error on
+// stdio; it now answers patch_outcome_unknown on both. No tool name, action
+// enum, parameter or annotation moved.
 const ToolSurfaceVersion = "0.145"
 
 // MetaVersionURI is the canonical URI of the queryable version document.
