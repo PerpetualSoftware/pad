@@ -1770,7 +1770,9 @@ func (s *Store) FindOwnerlessWorkspaces() ([]string, error) {
 
 // BackfillWorkspaceOwnersToAdmin assigns the earliest active (non-disabled)
 // human platform admin as owner of live workspaces that have no members, and of
-// live workspaces with no owner_id and no human member.
+// live workspaces with no owner_id and no human member. A workspace whose
+// import has not ended is left to RecoverDeadImport, which gives it to its
+// importer (BUG-5592).
 // Called only by the server command on self-hosted instances, never on Cloud
 // and never automatically when opening a database.
 func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
@@ -1790,7 +1792,8 @@ func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
 		SELECT w.id FROM workspaces w
 		WHERE w.deleted_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM workspace_members wm WHERE wm.workspace_id = w.id)
-	`))
+		AND NOT EXISTS (SELECT 1 FROM workspace_import_status st WHERE st.workspace_id = w.id AND st.status = ?)
+	`), importStatusImporting)
 	if err != nil {
 		return fmt.Errorf("find memberless workspaces: %w", err)
 	}
@@ -1817,8 +1820,9 @@ func (s *Store) BackfillWorkspaceOwnersToAdmin() error {
 	// Backfill owner_id on live workspaces that still lack one (earliest human
 	// owner member -> earliest human member -> earliest active human admin).
 	ownerlessRows, err := s.db.Query(s.q(`
-		SELECT id FROM workspaces WHERE (owner_id = '' OR owner_id IS NULL) AND deleted_at IS NULL
-	`))
+		SELECT w.id FROM workspaces w WHERE (w.owner_id = '' OR w.owner_id IS NULL) AND w.deleted_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM workspace_import_status st WHERE st.workspace_id = w.id AND st.status = ?)
+	`), importStatusImporting)
 	if err != nil {
 		return fmt.Errorf("find workspaces without owner_id: %w", err)
 	}

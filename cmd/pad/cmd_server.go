@@ -960,6 +960,9 @@ func serveCmd() *cobra.Command {
 			}
 			srv.StartWorkspacePurgeSweeper()
 
+			// Bundle imports a stopped server left without an owner.
+			srv.StartImportRecoverySweeper()
+
 			// Attach webhook dispatcher for outgoing notifications
 			srv.SetWebhookDispatcher(webhooks.NewDispatcher(s))
 

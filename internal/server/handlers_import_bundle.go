@@ -299,7 +299,11 @@ func (s *Server) handleImportWorkspaceBundle(w http.ResponseWriter, r *http.Requ
 	staleBodies := &staleBodyTally{}
 	var importReport store.ImportReport
 	var bundled store.WorkspaceContentCounts
-	ws, err := s.importBundle(r, gz, newName, mint, repair, staleBodies, &importReport, &bundled)
+	// The run spans the handler, not just importBundle, because the owner row
+	// is written here. Deferred, so a panic ends it too.
+	run := &importRun{s: s}
+	defer run.end()
+	ws, err := s.importBundle(r, gz, newName, mint, run, repair, staleBodies, &importReport, &bundled)
 	if err != nil {
 		// A plan-limit refusal from the store (BUG-2808) is decided before the
 		// import's commit, so the transaction rolled back and there is no
@@ -463,11 +467,19 @@ func (s *Server) handleImportWorkspaceBundle(w http.ResponseWriter, r *http.Requ
 	// is not a successful import.
 	if mint.OwnerID != "" {
 		if err := s.addOwnerOrCompensate("import bundle", ws.ID, ws.Slug, mint.OwnerID); err != nil {
+			// A workspace this kept still has its importing row, so the
+			// recovery sweep tries the owner again.
 			report(importStateUnknown, nil)
 			writeInternalError(w, err)
 			return
 		}
 	}
+	// Before run.end, so the sweep never sees a finished import's row.
+	if err := s.store.FinishWorkspaceImport(ws.ID); err != nil {
+		slog.Error("import: could not remove the importing marker; the workspace will be marked partial",
+			"workspace_id", ws.ID, "error", err)
+	}
+	run.end()
 	if staleBodies.Count > 0 {
 		slog.Info("bundle import carried item bodies that were behind their live collaborative documents",
 			"workspace_id", ws.ID, "stale_bodies", staleBodies.Count)
@@ -616,7 +628,7 @@ func (b *importTransportBody) failed() bool {
 // Split out from the handler so tests can drive it with a tar.Reader
 // over an in-memory bundle and assert on the resulting state without
 // a live HTTP server.
-func (s *Server) importBundle(req *http.Request, r io.Reader, newName string, mint workspaceMintAuth, repair *nulRepairTally, staleBodies *staleBodyTally, report *store.ImportReport, bundled *store.WorkspaceContentCounts) (result *models.Workspace, retErr error) {
+func (s *Server) importBundle(req *http.Request, r io.Reader, newName string, mint workspaceMintAuth, run *importRun, repair *nulRepairTally, staleBodies *staleBodyTally, report *store.ImportReport, bundled *store.WorkspaceContentCounts) (result *models.Workspace, retErr error) {
 	ctx := req.Context()
 	// The bundle door is the SECOND body shape behind the import route, and
 	// it mints through the same store call, so it takes the same mint
@@ -859,7 +871,10 @@ func (s *Server) importBundle(req *http.Request, r io.Reader, newName string, mi
 				bundled.Comments = len(export.Comments)
 			}
 			var rep store.ImportReport
-			ws, rep, err = s.importWorkspace(req.Context(), export, newName, mint)
+			ws, rep, err = s.importWorkspace(req.Context(), export, newName, mint, store.WithImportingMark())
+			if err == nil {
+				run.start(ws.ID)
+			}
 			if report != nil {
 				*report = rep
 			}
@@ -1164,10 +1179,11 @@ func drainTarPadding(r io.Reader) (nonZero bool, err error) {
 
 // keepMintedWorkspaceAfterPanic runs the keep door for a workspace a panicking
 // import had already minted (BUG-3191): the importer is attached as owner, or
-// the workspace is removed when that fails. With no resolved importer (the
-// fresh-install window, a legacy token) there is nobody to attach, which is
-// the handler's keep arm's answer too. The outcome is logged, because the
-// response is chi's generic 500 and cannot name the workspace.
+// the workspace is removed when that fails. What is kept is marked partial.
+// With no resolved importer (the fresh-install window, a legacy token) there
+// is nobody to attach, which is the handler's keep arm's answer too. The
+// outcome is logged, because the response is chi's generic 500 and cannot name
+// the workspace.
 //
 // The stack is captured HERE, in the deferred call, where the panicking frames
 // are still on the goroutine's stack; the re-panic that follows is what chi's
@@ -1175,6 +1191,9 @@ func drainTarPadding(r io.Reader) (nonZero bool, err error) {
 // panic site.
 func (s *Server) keepMintedWorkspaceAfterPanic(ws *models.Workspace, ownerID string, panicked any) {
 	stack := string(debug.Stack())
+	// Last, after the owner handling: a stop before it leaves the importing
+	// row, which the recovery sweep still attaches an owner for.
+	defer s.markPartialImport(ws, fmt.Errorf("panic: %v", panicked), partialImportPanicked)
 	if ownerID == "" {
 		slog.Error("import: panic after the workspace was created; kept, with no importer to attach",
 			"workspace_id", ws.ID, "workspace_slug", ws.Slug, "panic", fmt.Sprint(panicked), "stack", stack)
@@ -1413,6 +1432,14 @@ func newImportCorrelationID() string {
 // built, and the marker is what says so (TASK-896).
 const partialImportRollbackFailed = "the import failed and the partial workspace could not be removed"
 
+// partialImportPanicked is the category for an import that panicked.
+const partialImportPanicked = "the server hit an internal error, so attachments, and links to them in the content, may be missing"
+
+// partialImportNote is the stored note: fixed text and a correlation id.
+func partialImportNote(category, ref string) string {
+	return "Import did not finish: " + category + ". Reference " + ref + "."
+}
+
 // markPartialImport records the durable partial-import marker on a workspace
 // an import left behind (TASK-896). The note is SANITIZED: the category and a
 // correlation id; the raw error, which can name paths and internal detail,
@@ -1421,7 +1448,7 @@ const partialImportRollbackFailed = "the import failed and the partial workspace
 // already says what happened.
 func (s *Server) markPartialImport(ws *models.Workspace, err error, category string) {
 	ref := newImportCorrelationID()
-	note := "Import did not finish: " + category + ". Reference " + ref + "."
+	note := partialImportNote(category, ref)
 	slog.Warn("import: partial workspace marked",
 		"workspace_id", ws.ID, "workspace_slug", ws.Slug, "import_ref", ref, "category", category, "error", err)
 	if merr := s.store.SetWorkspaceImportPartial(ws.ID, note); merr != nil {

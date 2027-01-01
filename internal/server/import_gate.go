@@ -91,7 +91,7 @@ func (g *importGate) release(ownerID string) {
 // importWorkspace is the one way this package reaches the store's import, so
 // both body shapes of POST /workspaces/import share the gate. The slot covers
 // the transaction only, never the upload or the attachment restore.
-func (s *Server) importWorkspace(ctx context.Context, data *models.WorkspaceExport, newName string, mint workspaceMintAuth) (*models.Workspace, store.ImportReport, error) {
+func (s *Server) importWorkspace(ctx context.Context, data *models.WorkspaceExport, newName string, mint workspaceMintAuth, opts ...store.MintOption) (*models.Workspace, store.ImportReport, error) {
 	release, err := s.importGate.acquire(ctx, mint.OwnerID)
 	if err != nil {
 		return nil, store.ImportReport{}, err
@@ -101,5 +101,5 @@ func (s *Server) importWorkspace(ctx context.Context, data *models.WorkspaceExpo
 	// Only the wait uses the request context. If the client disconnects
 	// after uploading, the transaction must finish so the client can find
 	// the result through GET /workspaces/import-status.
-	return s.store.ImportWorkspaceWithReport(data, newName, mint.OwnerID, mint.Source, s.planLimitMintOpts(mint.OwnerID)...)
+	return s.store.ImportWorkspaceWithReport(data, newName, mint.OwnerID, mint.Source, append(opts, s.planLimitMintOpts(mint.OwnerID)...)...)
 }
