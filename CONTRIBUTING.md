@@ -101,6 +101,7 @@ enabling progress tracking on the phase detail page.
 - Include a description of what changed and why
 - Add tests for new backend functionality
 - Verify `make build` and `make test` pass before opening
+- If you change an MCP tool, add a short note in `internal/mcp/unreleased/`. Do not pick a version number.
 
 ### Code Style
 

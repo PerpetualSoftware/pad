@@ -24,7 +24,7 @@ type MetaPayload struct {
 	CmdhelpVersion string `json:"cmdhelp_version"`
 
 	// ToolSurfaceVersion is the MCP tool catalog stability tier. See
-	// the ToolSurfaceVersion constant for the bump policy. Independent
+	// internal/mcp/unreleased/README.md for what raises it. Independent
 	// of CmdhelpVersion: the catalog can rev without changing the CLI.
 	ToolSurfaceVersion string `json:"tool_surface_version"`
 

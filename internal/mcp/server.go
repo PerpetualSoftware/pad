@@ -60,7 +60,7 @@ func NewServer(opts Options) *Server {
 	if version == "" {
 		version = FallbackVersion
 	}
-	instructions := Instructions
+	instructions := Instructions()
 	if opts.Instructions != "" {
 		instructions = opts.Instructions
 	}

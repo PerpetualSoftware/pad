@@ -541,7 +541,7 @@ func topLevelValueProvided(key string, v any) bool {
 }
 
 // compatIDFieldKeys are the v0.16 remote-transport compat params. They are
-// deliberately never schema-declared (see version.go), which is exactly why
+// deliberately never schema-declared (see docs/mcp-changelog.md), which is exactly why
 // they need naming here: nothing else in this file knows they can arrive at
 // the top level.
 var compatIDFieldKeys = map[string]bool{

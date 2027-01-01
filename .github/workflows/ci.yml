@@ -75,6 +75,16 @@ jobs:
         id: scope
         run: python3 scripts/ci-scope.py
 
+      - name: Check MCP notes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            pull_request:*) go run ./scripts/mcp-notes check "$BASE_SHA" "$HEAD_SHA" ;;
+            push:refs/heads/release-*) go run ./scripts/mcp-notes release-check ;;
+          esac
+
   go:
     needs: changes
     if: needs.changes.outputs.go == 'true'

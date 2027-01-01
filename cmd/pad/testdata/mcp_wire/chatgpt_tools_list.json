@@ -71,7 +71,11 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Archive an item by its ref. It disappears from lists and search; restore_item brings it back. Confirm with the user before archiving.",
+      "description#lines": [
+        "Archive an item by its ref. ",
+        "It disappears from lists and search; restore_item brings it back. ",
+        "Confirm with the user before archiving."
+      ],
       "inputSchema": {
         "properties": {
           "ref": {
@@ -116,7 +120,10 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "Show your own catch-up digest: what needs you, and what others did since you last marked the workspace caught up. Never marks it.",
+      "description#lines": [
+        "Show your own catch-up digest: what needs you, and what others did since you last marked the workspace caught up. ",
+        "Never marks it."
+      ],
       "inputSchema": {
         "properties": {
           "workspace": {
@@ -156,7 +163,10 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Create an item in a collection: a title, and optionally content (markdown), status, priority, parent and other fields. Returns the new item's ref.",
+      "description#lines": [
+        "Create an item in a collection: a title, and optionally content (markdown), status, priority, parent and other fields. ",
+        "Returns the new item's ref."
+      ],
       "inputSchema": {
         "properties": {
           "assign": {
@@ -328,7 +338,10 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "Open a workspace: get its overview, with its collections and their fields, always-on conventions, playbooks and current activity. Call it first for the workspace the user picked from list_workspaces.",
+      "description#lines": [
+        "Open a workspace: get its overview, with its collections and their fields, always-on conventions, playbooks and current activity. ",
+        "Call it first for the workspace the user picked from list_workspaces."
+      ],
       "inputSchema": {
         "properties": {
           "workspace": {
@@ -524,7 +537,10 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "List a workspace's collections (for example Tasks, Bugs, Ideas, Docs) with their fields and allowed values. Use it before create_item to pick a collection and valid field values.",
+      "description#lines": [
+        "List a workspace's collections (for example Tasks, Bugs, Ideas, Docs) with their fields and allowed values. ",
+        "Use it before create_item to pick a collection and valid field values."
+      ],
       "inputSchema": {
         "properties": {
           "workspace": {
@@ -609,7 +625,10 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "List a workspace's items, optionally narrowed to one collection, status, priority, assignee or parent. Returns summaries; use get_item for an item's full content.",
+      "description#lines": [
+        "List a workspace's items, optionally narrowed to one collection, status, priority, assignee or parent. ",
+        "Returns summaries; use get_item for an item's full content."
+      ],
       "inputSchema": {
         "properties": {
           "all": {
@@ -729,7 +748,11 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "List the Pad workspaces you can open, with each one's slug. Start here: every other tool takes a workspace slug. If the list is empty, create a workspace at https://app.getpad.dev first.",
+      "description#lines": [
+        "List the Pad workspaces you can open, with each one's slug. ",
+        "Start here: every other tool takes a workspace slug. ",
+        "If the list is empty, create a workspace at https://app.getpad.dev first."
+      ],
       "inputSchema": {
         "properties": {},
         "required": [],
@@ -939,7 +962,10 @@
         "idempotentHint": true,
         "openWorldHint": false
       },
-      "description": "Full-text search over a workspace's items. Returns matching items with their ref (for example TASK-12), title and status.",
+      "description#lines": [
+        "Full-text search over a workspace's items. ",
+        "Returns matching items with their ref (for example TASK-12), title and status."
+      ],
       "inputSchema": {
         "properties": {
           "collection": {
@@ -1008,7 +1034,13 @@
         "idempotentHint": false,
         "openWorldHint": false
       },
-      "description": "Change an item: its title, content, status, priority, parent or fields. Only what you pass changes. A content change needs expected_seq, the seq from the get_item it is based on; other changes do not. Every content change is saved as a version first, so it can be undone from the item's History. Use add_comment to explain a status change.",
+      "description#lines": [
+        "Change an item: its title, content, status, priority, parent or fields. ",
+        "Only what you pass changes. ",
+        "A content change needs expected_seq, the seq from the get_item it is based on; other changes do not. ",
+        "Every content change is saved as a version first, so it can be undone from the item's History. ",
+        "Use add_comment to explain a status change."
+      ],
       "inputSchema": {
         "properties": {
           "assign": {
@@ -1024,7 +1056,10 @@
             "type": "string"
           },
           "expected_seq": {
-            "description": "The item's seq from your last read. If the item changed since, the update is refused instead of overwriting the other change.",
+            "description#lines": [
+              "The item's seq from your last read. ",
+              "If the item changed since, the update is refused instead of overwriting the other change."
+            ],
             "type": "number"
           },
           "fields": {

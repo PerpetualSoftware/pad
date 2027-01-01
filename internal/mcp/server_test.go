@@ -91,15 +91,15 @@ func TestServer_InitializeAdvertisesInstructions(t *testing.T) {
 	if res.Instructions == "" {
 		t.Fatalf("initialize response has empty instructions; want non-empty")
 	}
-	if res.Instructions != Instructions {
+	if res.Instructions != Instructions() {
 		t.Errorf("initialize response instructions diverge from embedded source")
 	}
 	// Sanity check on the embedded content — confirms instructions.md
 	// shipped with the build (otherwise the file might be empty after
 	// a botched embed).
-	if !strings.Contains(Instructions, "Pad is a project tracker") {
+	if !strings.Contains(Instructions(), "Pad is a project tracker") {
 		t.Errorf("embedded instructions look truncated or wrong; first 80 chars: %q",
-			truncate(Instructions, 80))
+			truncate(Instructions(), 80))
 	}
 }
 
