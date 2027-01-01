@@ -62,7 +62,7 @@ skills/pad/SKILL.md    agent skill
 
 - REST at `/api/v1/`. Before adding or changing an endpoint, status/error code or request/response shape, read `docs/api.md`. New endpoint notes go there, not in this file.
 - MCP (`pad mcp serve` stdio, `/mcp` HTTP): before changing a tool, action, parameter, annotation, result shape or server instructions, read `docs/mcp.md`.
-- Any MCP catalog, annotation, schema or `instructions.md` change moves the golden bytes. Regenerate: `PAD_UPDATE_MCP_GOLDEN=1 go test ./cmd/pad/ -run TestMCPWireGolden`, and decide from the diff whether `ToolSurfaceVersion` (`internal/mcp/version.go`) needs a bump.
+- Any MCP catalog, annotation, schema or `instructions.md` change moves the golden bytes. Regenerate: `PAD_UPDATE_MCP_GOLDEN=1 go test ./cmd/pad/ -run WireGolden`, and add a note `internal/mcp/unreleased/<name>.md` (`kind: additive`, `behavior`, `breaking` or `none`; format in that directory's README). A behavior change that leaves the goldens alone needs a note too. Never edit `internal/mcp/tool_surface_version.txt` or `docs/mcp-changelog.md`: `make mcp-release` writes them.
 - When adding a `pad` command, decide whether it belongs on the MCP surface (`docs/mcp.md` says how).
 - CLI reference: `pad --help` and `pad <group> --help`. Items are referenced by issue ID (`TASK-5`); collection names accept singular forms.
 
