@@ -3,7 +3,8 @@ import type { ToolResultLike } from './model';
 export type { ToolResultLike } from './model';
 
 export const ALLOWED_CALLS = Object.freeze([
-	'pad_item:get', 'pad_item:update', 'pad_collection:list', 'pad_board:show', 'pad_board:changes'
+	'pad_item:get', 'pad_item:update', 'pad_collection:list', 'pad_board:show', 'pad_board:changes',
+	'pad_plan_progress:show'
 ] as const);
 
 /** What the host tells the view about itself: theme, style variables, safe area, locale. */

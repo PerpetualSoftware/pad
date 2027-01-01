@@ -51,7 +51,7 @@ func TestMCPApps_KillSwitch(t *testing.T) {
 				if response.Error != nil || response.Result == nil {
 					t.Fatalf("%s: %s", method, raw)
 				}
-				found, boardFound := false, false
+				found, boardFound, planFound := false, false, false
 				if method == "tools/list" {
 					for _, tool := range response.Result["tools"] {
 						if tool["name"] == "pad_item" {
@@ -59,6 +59,9 @@ func TestMCPApps_KillSwitch(t *testing.T) {
 						}
 						if tool["name"] == "pad_board" {
 							boardFound = true
+						}
+						if tool["name"] == "pad_plan_progress" {
+							planFound = true
 						}
 					}
 				} else {
@@ -69,6 +72,9 @@ func TestMCPApps_KillSwitch(t *testing.T) {
 						if r["uri"] == "ui://pad/board" {
 							boardFound = true
 						}
+						if r["uri"] == "ui://pad/plan-progress" {
+							planFound = true
+						}
 					}
 				}
 				if found != enabled {
@@ -76,6 +82,9 @@ func TestMCPApps_KillSwitch(t *testing.T) {
 				}
 				if boardFound != enabled {
 					t.Fatalf("%s board=%v, want %v", method, boardFound, enabled)
+				}
+				if planFound != enabled {
+					t.Fatalf("%s plan progress=%v, want %v", method, planFound, enabled)
 				}
 			}
 		})
@@ -94,7 +103,12 @@ func TestMCPApps_EmbeddedBundleSelfContained(t *testing.T) {
 	if err != nil {
 		t.Fatalf("real card build without board.html: %v", err)
 	}
-	for name, raw := range map[string][]byte{"card": pad.MCPAppItemCardHTML, "board": board} {
+	// Likewise the plan progress card.
+	planProgress, err := pad.MCPAppFS.ReadFile("web/build-mcp-app/plan-progress.html")
+	if err != nil {
+		t.Fatalf("real card build without plan-progress.html: %v", err)
+	}
+	for name, raw := range map[string][]byte{"card": pad.MCPAppItemCardHTML, "board": board, "plan progress": planProgress} {
 		text := strings.TrimSpace(string(raw))
 		if !strings.HasPrefix(strings.ToLower(text), "<!doctype html") {
 			t.Fatalf("%s: missing HTML doctype", name)

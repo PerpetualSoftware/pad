@@ -9,16 +9,20 @@ import (
 
 const BoardURI = "ui://pad/board"
 
+const PlanProgressURI = "ui://pad/plan-progress"
+
 const ItemCardURI = "ui://pad/item-card"
 const AppMIMEType = "text/html;profile=mcp-app"
 
 // AppUI contains the remote HTTP MCP Apps assets.
 type AppUI struct {
-	ItemCardHTML []byte
-	BoardHTML    []byte
+	ItemCardHTML     []byte
+	BoardHTML        []byte
+	PlanProgressHTML []byte
 }
 
-// RegisterAppResources installs the remote card and board, including placeholder builds.
+// RegisterAppResources installs the remote card, board and plan progress view,
+// including placeholder builds.
 func RegisterAppResources(srv *server.MCPServer, ui AppUI) {
 	srv.AddResource(mcp.NewResource(ItemCardURI, "Pad item card", mcp.WithMIMEType(AppMIMEType)),
 		func(context.Context, mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
@@ -34,10 +38,21 @@ func RegisterAppResources(srv *server.MCPServer, ui AppUI) {
 				Meta: map[string]any{"ui": map[string]any{"preferredDisplayMode": "fullscreen"}},
 			}}, nil
 		})
+	srv.AddResource(mcp.NewResource(PlanProgressURI, "Pad plan progress", mcp.WithMIMEType(AppMIMEType)),
+		func(context.Context, mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
+			return []mcp.ResourceContents{mcp.TextResourceContents{
+				URI: PlanProgressURI, MIMEType: AppMIMEType, Text: string(ui.PlanProgressHTML),
+				Meta: map[string]any{"ui": map[string]any{"preferredDisplayMode": "fullscreen"}},
+			}}, nil
+		})
 }
 
 func boardToolUIMeta() map[string]any {
 	return map[string]any{"ui": map[string]any{"resourceUri": BoardURI}, "ui/resourceUri": BoardURI}
+}
+
+func planProgressToolUIMeta() map[string]any {
+	return map[string]any{"ui": map[string]any{"resourceUri": PlanProgressURI}, "ui/resourceUri": PlanProgressURI}
 }
 
 func itemToolUIMeta() map[string]any {

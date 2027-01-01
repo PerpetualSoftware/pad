@@ -75,9 +75,10 @@ type toolSurfaceToolSummary struct {
 //     delete/restore write.
 //   - pad_meta:       server-info/version/tool-surface/bootstrap all read.
 var readOnlyActions = map[string]map[string]bool{
-	"pad_board": {"show": true, "changes": true},
-	"pad_chat":  {"list": true, "inbox": true},
-	"pad_needs": {"list": true},
+	"pad_board":         {"show": true, "changes": true},
+	"pad_plan_progress": {"show": true},
+	"pad_chat":          {"list": true, "inbox": true},
+	"pad_needs":         {"list": true},
 	"pad_item": {
 		"reminders":     true,
 		"get":           true,

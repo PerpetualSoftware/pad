@@ -86,6 +86,8 @@ var lifecycleSites = map[string]string{
 	"internal/server/handlers_items.go::collectionChildrenProgress::childProgressState": "exclude: childProgressState",
 	"internal/server/handlers_items.go::handleGetItemProgress::childProgressState":      "exclude: childProgressState",
 	"internal/server/handlers_dashboard.go::buildDashboard::childProgressState":         "exclude: active-plan progress, childProgressState",
+	"internal/mcp/dispatch_http_plan_progress.go::planItemState::IsTerminalItem":        "exclude: reference children are split out by CollectionTracksWorkJSON before counts and waves",
+	"internal/mcp/dispatch_http_plan_progress.go::planItemState::IsAbandonedItem":       "exclude: reference children are split out by CollectionTracksWorkJSON before counts and waves",
 
 	// Dashboard open-work sections.
 	"internal/server/handlers_item_context.go::handleGetItemContext::isItemDone":            "exclude: item-context conflicts (PLAN-3598) mirror the dashboard: the subject item checks isReferenceCollection first; a blocker keeps a reference BLOCKER, an explicit link; a closed parent of any collection is an anomaly (the close guard skips only reference children)",

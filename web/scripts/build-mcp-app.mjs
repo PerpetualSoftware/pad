@@ -70,6 +70,7 @@ async function buildApp(source, output, title) {
 try {
 	await buildApp('card.ts', 'item-card.html', 'Pad item card');
 	await buildApp('board.ts', 'board.html', 'Pad board');
+	await buildApp('planProgress.ts', 'plan-progress.html', 'Pad plan progress');
 } catch (error) {
 	console.error(`build-mcp-app: ${error.message}`);
 	process.exit(1);

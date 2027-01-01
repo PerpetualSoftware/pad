@@ -255,6 +255,9 @@ func RegisterCatalog(srv *server.MCPServer, opts CatalogOptions) (int, error) {
 		if opts.Apps && def.Name == "pad_board" {
 			tool.Meta = &mcp.Meta{AdditionalFields: boardToolUIMeta()}
 		}
+		if opts.Apps && def.Name == "pad_plan_progress" {
+			tool.Meta = &mcp.Meta{AdditionalFields: planProgressToolUIMeta()}
+		}
 		handler := makeFanOutHandler(def, env)
 		srv.AddTool(tool, handler)
 		count++
@@ -336,6 +339,9 @@ func annotationForDef(def ToolDef) mcp.ToolAnnotation {
 	title := ""
 	if def.Name == "pad_board" {
 		title = "Pad board"
+	}
+	if def.Name == "pad_plan_progress" {
+		title = "Pad plan progress"
 	}
 	return mcp.ToolAnnotation{
 		Title:           title,

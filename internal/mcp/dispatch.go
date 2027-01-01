@@ -144,6 +144,9 @@ func (d *ExecDispatcher) Dispatch(ctx context.Context, cmdPath []string, cliArgs
 	if len(cmdPath) > 0 && cmdPath[0] == "board" {
 		return NewErrorResult(ErrorPayload{Code: ErrServerError, Message: "pad_board requires the remote HTTP MCP transport with Apps enabled"}), nil
 	}
+	if len(cmdPath) > 0 && cmdPath[0] == "plan-progress" {
+		return NewErrorResult(ErrorPayload{Code: ErrServerError, Message: "pad_plan_progress requires the remote HTTP MCP transport with Apps enabled"}), nil
+	}
 	if d.Binary == "" {
 		return errorResult("dispatcher: binary path not configured"), nil
 	}

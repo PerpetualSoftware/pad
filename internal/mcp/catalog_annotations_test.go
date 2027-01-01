@@ -34,9 +34,10 @@ func TestCatalogTools_AnnotationsExplicit(t *testing.T) {
 		destructive = "destructive"
 	)
 	table := map[string]string{
-		"pad_search":  read,
-		"pad_board":   read,
-		"pad_project": read,
+		"pad_search":        read,
+		"pad_board":         read,
+		"pad_plan_progress": read,
+		"pad_project":       read,
 		// pad_playbook.run is side-effect-free by design (returns the
 		// body + bound args for the agent to execute) — all three
 		// actions are reads.
