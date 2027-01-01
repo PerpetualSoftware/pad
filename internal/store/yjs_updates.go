@@ -397,12 +397,22 @@ func (s *Store) MaxOpLogID(itemID string) (int64, bool, error) {
 // ?content_seq seed predates the last restore; unlike the in-memory
 // lastRestoreSeqs fast-path, it survives a server restart.
 func (s *Store) ItemLastRestoreSeq(itemID string) (int64, bool, error) {
+	return s.itemLastRestoreSeq(s.db, itemID)
+}
+
+// ItemLastRestoreSeqTx is ItemLastRestoreSeq inside the caller's transaction,
+// so a write can compare the boundary under its own locks.
+func (s *Store) ItemLastRestoreSeqTx(tx *sql.Tx, itemID string) (int64, bool, error) {
+	return s.itemLastRestoreSeq(tx, itemID)
+}
+
+func (s *Store) itemLastRestoreSeq(q Queryer, itemID string) (int64, bool, error) {
 	if itemID == "" {
 		return 0, false, errors.New("ItemLastRestoreSeq: itemID is required")
 	}
 	query := s.dialect.Rebind(`SELECT last_restore_seq FROM items WHERE id = ?`)
 	var v sql.NullInt64
-	if err := s.db.QueryRow(query, itemID).Scan(&v); err != nil {
+	if err := q.QueryRow(query, itemID).Scan(&v); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, false, nil
 		}
@@ -412,6 +422,15 @@ func (s *Store) ItemLastRestoreSeq(itemID string) (int64, bool, error) {
 		return 0, false, nil
 	}
 	return v.Int64, true, nil
+}
+
+// ItemSeq returns the item's current seq. A missing item is an error.
+func (s *Store) ItemSeq(itemID string) (int64, error) {
+	var seq int64
+	if err := s.db.QueryRow(s.q(`SELECT seq FROM items WHERE id = ?`), itemID).Scan(&seq); err != nil {
+		return 0, fmt.Errorf("item seq: %w", err)
+	}
+	return seq, nil
 }
 
 // StampRestoreBoundaryOpIDTx sets items.restore_boundary_op_id INSIDE the

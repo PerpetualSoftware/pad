@@ -224,7 +224,7 @@ func redactFixture(t *testing.T, token string) (*Store, *models.Workspace, *mode
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.MarkIdempotencyKeyUnknown(ws.ID, "", "unknown", unknown.Token, patchID, "synthetic", item.ID); err != nil {
+	if _, err = s.MarkIdempotencyKeyUnknown(ws.ID, "", "unknown", unknown.Token, patchID, "synthetic", item.ID); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := s.db.Begin()
