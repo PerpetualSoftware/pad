@@ -297,6 +297,14 @@ func TestMatchesEvent(t *testing.T) {
 		{`["item.created", "item.updated"]`, "item.deleted", false},
 		{`invalid`, "item.created", false},
 		{`[]`, "item.created", false},
+		// Stored before the create endpoint turned a comma-separated filter
+		// into a JSON array.
+		{`item.created, item.updated`, "item.created", true},
+		{`item.created, item.updated`, "item.updated", true},
+		{`item.created, item.updated`, "item.deleted", false},
+		{`["*"`, "item.created", false},
+		{``, "item.created", false},
+		{`,`, "item.created", false},
 	}
 
 	for _, tt := range tests {
