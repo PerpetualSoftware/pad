@@ -939,7 +939,9 @@ func (s *Store) copyItemAcrossWorkspacesTx(req CrossWorkspaceCopyRequest, source
 		Fields:  newFieldsJSON,
 		Tags:    source.Tags,
 		// ParentID stays nil (DR-17): the source's parent lives in A, and
-		// DR-4 rules out dragging relatives along.
+		// DR-4 rules out dragging relatives along. LinkParentID must stay
+		// empty too: this transaction already holds the seq locks, and
+		// linking would take the parent-link lock after them.
 		ParentID:       nil,
 		AssignedUserID: assignedUserID,
 		AgentRoleID:    nil,

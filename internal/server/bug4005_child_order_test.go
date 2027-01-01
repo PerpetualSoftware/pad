@@ -8,7 +8,7 @@ import (
 )
 
 // BUG-4005: the HTTP create tells the store whether the new item is a child
-// (the parent link is written after the insert), so a parentless item lands
+// (ItemCreate.LinkParentID), so a parentless item lands
 // on top of its collection and a child appends under its parent.
 func TestBUG4005_CreateOverHTTPParentlessOnTopChildAppends(t *testing.T) {
 	t.Parallel()
