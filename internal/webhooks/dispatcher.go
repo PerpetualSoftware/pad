@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -754,15 +755,23 @@ func RetryableStatus(code int) bool {
 	return false
 }
 
-// matchesEvent checks whether a webhook's event filter (JSON array)
-// includes the given event name, or the wildcard "*".
-func matchesEvent(eventsJSON, event string) bool {
+// matchesEvent checks whether a webhook's event filter includes the given
+// event name, or the wildcard "*". The filter is a JSON array. SQLite rows
+// written before the create endpoint normalized its input can also hold the
+// comma-separated list as it was sent, so that form is read too (BUG-5591).
+// A malformed array or a filter that names nothing matches no event.
+func matchesEvent(filter, event string) bool {
 	var eventList []string
-	if err := json.Unmarshal([]byte(eventsJSON), &eventList); err != nil {
-		// Malformed JSON — treat as no match
-		return false
+	if err := json.Unmarshal([]byte(filter), &eventList); err != nil {
+		if strings.HasPrefix(strings.TrimSpace(filter), "[") {
+			return false
+		}
+		eventList = strings.Split(filter, ",")
 	}
 	for _, e := range eventList {
+		if e = strings.TrimSpace(e); e == "" {
+			continue
+		}
 		if e == "*" || e == event {
 			return true
 		}
