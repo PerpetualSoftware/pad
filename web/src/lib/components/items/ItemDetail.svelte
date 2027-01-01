@@ -896,6 +896,10 @@
 	// gates read.
 	const saves = new SaveTracker();
 	const saveStatus = $derived(saves.status);
+	// The raw body's last save failed and its text is still pending. Apart from
+	// `saves`, which reports the newest write, so another field's "Saved" cannot
+	// hide it. Written only by rawContentSaver's onFailedChange.
+	let rawSaveFailed = $state(false);
 
 	// Per-instance shadow of editorStore.dirty/lastSaveTime (PLAN-2154 Phase 0 /
 	// R4, TASK-2156). editorStore is a module singleton — with a second
@@ -5276,6 +5280,9 @@
 	// reactive bookkeeping stays here as the injected `save`.
 	const rawContentSaver = createContentSaver({
 		debounceMs: 1200,
+		onFailedChange: (failed) => {
+			rawSaveFailed = failed;
+		},
 		save: (markdown, { keepalive }) => {
 			if (!item) return;
 			// DISCARD RATHER THAN PERSIST WHEN THE IDENTITY MOVED (BUG-3005).
@@ -5350,6 +5357,14 @@
 						}
 					})
 					.catch((e) => {
+						// The user stayed on the page: its text is still unsaved.
+						if (
+							!isSupersededWriteError(e) &&
+							item && item.id === reqItemId && genAtSave === loadGeneration &&
+							rawContentSaver.pending === markdown
+						) {
+							rawContentSaver.saveFailed();
+						}
 						// Superseded: a newer write of this tab landed, so this text
 						// is not what the item should hold.
 						if (isSupersededWriteError(e)) clearRefusedRawDraft(draftUser, reqItemId, markdown);
@@ -5421,6 +5436,7 @@
 					// Newer pending edit; keep local content, adopt
 					// server-side metadata only. The next debounce
 					// cycle will land the queued edit.
+					rawContentSaver.saveLanded();
 					item = withInflightTags({ ...updated, content: item.content, content_state: item.content_state });
 				}
 			}).catch((e) => {
@@ -5438,6 +5454,8 @@
 				// BUG-3230 U0: the text stays pending (and the pane dirty) unless
 				// the user chooses to overwrite, which resends it once.
 				if (isEditsNotStoredRefusal(e)) {
+					// Not stored while the question is open, nor if the answer is no.
+					rawContentSaver.saveFailed();
 					void askToOverwritePendingEdits(reqItemId, genAtSave, pendingEditsReason(e)).then(async (ok) => {
 						if (!ok || !item || item.id !== reqItemId || genAtSave !== loadGeneration) return;
 						// TASK-3548: an unconfirmed-edits refusal moved the row's seq;
@@ -5453,6 +5471,7 @@
 					});
 					return;
 				}
+				rawContentSaver.saveFailed();
 				toastStore.show('Failed to save content', 'error');
 			}).finally(() => saves.settle(saveTok));
 		},
@@ -5527,8 +5546,10 @@
 			if (outcome === 'rebased' || outcome === 'overwrite') {
 				if (!rawContentSaver.flushNow()) rawOverwriteArmed = false;
 			}
+			if (outcome === 'dismiss') rawContentSaver.saveFailed();
 		} catch {
 			if (!item || item.id !== reqItemId || gen !== loadGeneration) return;
+			rawContentSaver.saveFailed();
 			toastStore.show('Failed to save content', 'error');
 		} finally {
 			rawStalePromptOpen = false;
@@ -5965,6 +5986,7 @@
 						// Newer edit pending — keep our local
 						// content but adopt server-side metadata
 						// (timestamps, version, modified_by).
+						rawContentSaver.saveLanded();
 						item = withInflightTags({ ...updated, content: item.content, content_state: item.content_state });
 					}
 				} catch (e) {
@@ -5991,6 +6013,7 @@
 						if (outcome === 'rebased' && lastOverwrite) overwriteNext = true;
 						if (outcome === 'rebased' || outcome === 'overwrite') continue;
 						if (outcome === 'reload') break;
+						rawContentSaver.saveFailed();
 						lastError = true;
 						break;
 					}
@@ -6012,9 +6035,11 @@
 							overwriteNext = true;
 							continue;
 						}
+						rawContentSaver.saveFailed();
 						lastError = true;
 						break;
 					}
+					rawContentSaver.saveFailed();
 					toastStore.show('Failed to save content', 'error');
 					lastError = true;
 					break;
@@ -6027,11 +6052,22 @@
 				return true;
 			}
 			return false;
+		} catch {
+			// A refusal's re-read of the item failed: the text is still unsaved.
+			if (!item || item.id !== reqItemId || genAtFlush !== loadGeneration) return false;
+			rawContentSaver.saveFailed();
+			toastStore.show('Failed to save content', 'error');
+			return false;
 		} finally {
 			saves.settle(saveTok);
 			rawFlushInFlight = false;
 		}
 	}
+
+	// The save indicator's Retry: the same drain that leaving raw mode uses.
+	const retryRawSave = () => {
+		void flushRawIfPending();
+	};
 
 	let computedOverrides = $state<Record<string, any>>({});
 
@@ -7208,7 +7244,7 @@
 							{/if}
 						</button>
 					{/if}
-					<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} />
+					<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} bodyUnsaved={rawSaveFailed} onRetryBody={retryRawSave} />
 					<!-- Not over a list: the header's Back is the one Back there. -->
 					{#if viewport.isMobile && !embedded}<ItemHistory />{/if}
 				</nav>
@@ -7248,7 +7284,7 @@
 						</button>
 					{/if}
 				</div>
-				<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} />
+				<SaveSyncStatus {saveStatus} collabState={collabProvider?.state ?? null} bodyUnsaved={rawSaveFailed} onRetryBody={retryRawSave} />
 				<div class="pane-header-actions">
 					<button
 						type="button"
@@ -7501,8 +7537,8 @@
 			{/if}
 			<span class="meta-sep">·</span>
 			<span title={new Date(item.updated_at).toLocaleString()}>Updated {relativeTime(item.updated_at)}</span>
-			<span class="save-status" class:saving={saveStatus === 'saving'} class:saved={saveStatus === 'saved'} class:visible={saveStatus !== 'idle'}>
-				{#if saveStatus === 'saving'}Saving...{:else}✓ Saved{/if}
+			<span class="save-status" class:saving={saveStatus === 'saving'} class:unsaved={rawSaveFailed && saveStatus !== 'saving'} class:saved={saveStatus === 'saved' && !rawSaveFailed} class:visible={saveStatus !== 'idle' || rawSaveFailed}>
+				{#if saveStatus === 'saving'}Saving...{:else if rawSaveFailed}Markdown not saved{:else}✓ Saved{/if}
 			</span>
 			{#if collabProvider}
 				<!-- Pending-sync indicator (TASK-1264). Visible only while
@@ -9735,6 +9771,7 @@
 	.save-status.visible { opacity: 1; }
 	.save-status.saving { color: var(--text-muted); }
 	.save-status.saved { color: var(--accent-green); }
+	.save-status.unsaved { color: var(--accent-red); }
 
 	/* Collab connection state badge (TASK-1264). Always-visible while
 	   the WS provider exists; colour communicates state. The dot is the
