@@ -541,9 +541,11 @@ func (s *Server) patchViaApplier(w http.ResponseWriter, item *models.Item, input
 			// left for a second send: the patch may have landed. Say so rather
 			// than claim either way.
 			slog.Warn("collab: patch apply did not confirm", "item_id", item.ID, "error", aerr)
-			msg := ref + ": the open editor did not confirm the patch; it may or may not have applied. Re-read the item before sending it again"
+			msg := ref + ": the open editor did not confirm the patch; it may or may not have applied. "
 			if p.idem != nil {
-				msg += ". A retry of the same request with the SAME key is safe: it goes back to that editor only"
+				msg += "Retry the same request with the SAME key first: it goes back to that editor only and cannot apply twice. Re-read the item before sending it with a new key"
+			} else {
+				msg += "Re-read the item before sending it again"
 			}
 			writeError2(w, http.StatusConflict, "patch_outcome_unknown", msg,
 				map[string]interface{}{"ref": ref, "content_outcome": contentOutcomeUnknown})
