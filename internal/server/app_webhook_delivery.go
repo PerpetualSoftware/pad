@@ -199,7 +199,9 @@ func (s *Server) deliverAppHooks(unit outboxDelivery, failing appHookFailures) (
 			continue
 		}
 		if failing.stopped(t.WebhookID) {
-			// Nothing was attempted, so nothing is recorded or counted.
+			// Nothing was sent, so the delivery ledger and metrics get no
+			// entry. The event itself goes back as a failed attempt, which
+			// keeps it behind new events.
 			owed = true
 			continue
 		}

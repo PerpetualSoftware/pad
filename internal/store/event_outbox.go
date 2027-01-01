@@ -831,7 +831,8 @@ func scrubUserRefsInNode(node any, userID string) bool {
 // indexed — migrations 081/082/083/220 index (occurred_at,id), dispatched_at,
 // (workspace_id,occurred_at), batch_id, (claimed_at,occurred_at) and
 // (attempts,occurred_at,id), and nothing on subject_id — so this is a scan
-// over the retention window either way. An earlier version of this note called subject_id indexed; it is not
+// over the retention window either way. An earlier version of this note called
+// subject_id indexed; it is not.
 // The CAST
 // is load-bearing: payload is JSONB on Postgres and TEXT on SQLite, and LIKE
 // on jsonb is not a thing. A uuid carries no LIKE metacharacters and is
@@ -2087,11 +2088,19 @@ func (s *Store) claimOutboxIDs(token string, ids []string, leaseCutoff string) e
 	return nil
 }
 
+// outboxRetryShare: a claim of limit rows takes up to limit/outboxRetryShare
+// retries on top, at least one.
+const outboxRetryShare = 10
+
 // pendingClaimCandidates returns the ids a claim pass should attempt: the
 // claimable pending rows with the fewest attempts, oldest first among equals
-// (idx_event_outbox_claim_order serves that order), plus as many claimable
-// siblings of any batch they belong to as the byte budget and row cap still
-// allow.
+// (idx_event_outbox_claim_order serves that order), then a small share of
+// retries, plus as many claimable siblings of any batch they belong to as the
+// byte budget and row cap still allow.
+//
+// The retry share is on top of limit. Without it, a steady flood of new events
+// would fill every pass and an event that failed once would never be tried
+// again.
 func (s *Store) pendingClaimCandidates(limit int, leaseCutoff string) ([]string, error) {
 	size := s.dialect.OctetLength("payload")
 	// OVERSIZED ROWS ARE EXCLUDED IN SQL, not filtered in Go, and that is the
@@ -2110,20 +2119,6 @@ func (s *Store) pendingClaimCandidates(limit int, leaseCutoff string) ([]string,
 	// Postgres's own 1 GB field limit, and outside the Go heap, so the
 	// crash-looping drain this exists to protect stays up either way. Named
 	// rather than left for a reader to discover.
-	rows, err := s.db.Query(s.q(`
-		SELECT id, COALESCE(batch_id, ''), `+size+`
-		FROM event_outbox
-		WHERE dispatched_at IS NULL
-		  AND (claimed_at IS NULL OR claimed_at < ?)
-		  AND `+size+` <= ?
-		ORDER BY attempts, occurred_at, id
-		LIMIT ?
-	`), leaseCutoff, s.outboxClaimableRowCap(), limit)
-	if err != nil {
-		return nil, fmt.Errorf("list claimable outbox events: %w", err)
-	}
-	defer rows.Close()
-
 	seen := map[string]bool{}
 	var ids []string
 	budget := s.outboxClaimBudget()
@@ -2132,32 +2127,55 @@ func (s *Store) pendingClaimCandidates(limit int, leaseCutoff string) ([]string,
 	// same answer.
 	seenBatch := map[string]bool{}
 	var batches []string
-	for rows.Next() {
-		var id, batch string
-		var bytes int
-		if err := rows.Scan(&id, &batch, &bytes); err != nil {
-			return nil, fmt.Errorf("scan claimable outbox event: %w", err)
+	take := func(minAttempts, limit int) error {
+		rows, err := s.db.Query(s.q(`
+			SELECT id, COALESCE(batch_id, ''), `+size+`
+			FROM event_outbox
+			WHERE dispatched_at IS NULL
+			  AND attempts >= ?
+			  AND (claimed_at IS NULL OR claimed_at < ?)
+			  AND `+size+` <= ?
+			ORDER BY attempts, occurred_at, id
+			LIMIT ?
+		`), minAttempts, leaseCutoff, s.outboxClaimableRowCap(), limit)
+		if err != nil {
+			return fmt.Errorf("list claimable outbox events: %w", err)
 		}
-		if seen[id] {
-			continue
+		defer rows.Close()
+		for rows.Next() {
+			var id, batch string
+			var bytes int
+			if err := rows.Scan(&id, &batch, &bytes); err != nil {
+				return fmt.Errorf("scan claimable outbox event: %w", err)
+			}
+			if seen[id] {
+				continue
+			}
+			// ALWAYS TAKE THE FIRST ROW, whatever it costs. The budget is smaller
+			// than the per-row cap, so a legitimately written row can exceed a whole
+			// pass; refusing it here would starve it in every pass forever. Past the
+			// first, the budget is what stops a pass accumulating.
+			if len(ids) > 0 && (bytes > budget || len(ids) >= s.outboxClaimRows()) {
+				break
+			}
+			budget -= bytes
+			seen[id] = true
+			ids = append(ids, id)
+			if batch != "" && !seenBatch[batch] {
+				seenBatch[batch] = true
+				batches = append(batches, batch)
+			}
 		}
-		// ALWAYS TAKE THE FIRST ROW, whatever it costs. The budget is smaller
-		// than the per-row cap, so a legitimately written row can exceed a whole
-		// pass; refusing it here would starve it in every pass forever. Past the
-		// first, the budget is what stops a pass accumulating.
-		if len(ids) > 0 && (bytes > budget || len(ids) >= s.outboxClaimRows()) {
-			break
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("iterate claimable outbox events: %w", err)
 		}
-		budget -= bytes
-		seen[id] = true
-		ids = append(ids, id)
-		if batch != "" && !seenBatch[batch] {
-			seenBatch[batch] = true
-			batches = append(batches, batch)
-		}
+		return nil
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate claimable outbox events: %w", err)
+	if err := take(0, limit); err != nil {
+		return nil, err
+	}
+	if err := take(1, max(1, limit/outboxRetryShare)); err != nil {
+		return nil, err
 	}
 
 	// SIBLINGS ARE SPENT FROM THE SAME BUDGET, which knowingly relaxes the
