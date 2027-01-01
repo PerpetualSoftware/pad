@@ -71,10 +71,17 @@ const SYNC_SAFETY_NET_MS = 10_000;
 
 /**
  * BUG-3523: how long the tab's local sends must be quiet before it asks the
- * server, with one barrier, whether everything it sent has been stored. One
- * barrier per burst, not per keystroke.
+ * server, with one barrier, whether everything it sent has been stored. A
+ * burst gets one barrier, not one per keystroke, unless it outlasts
+ * BARRIER_MAX_WAIT_MS.
  */
 export const BARRIER_IDLE_MS = 2_000;
+
+/**
+ * BUG-5590: the longest a barrier waits after the first local send that no
+ * barrier covers yet, so typing that never pauses is checked too.
+ */
+export const BARRIER_MAX_WAIT_MS = 5_000;
 
 /**
  * BUG-5364: how long a barrier may go unanswered before the edits it covers
@@ -437,8 +444,9 @@ export class CollabProvider {
 	// answer the server may not hold those edits.
 	private resendUnconfirmed = false;
 	// The barrier that clears `localSentOnSocket` (BUG-3523): once the local
-	// sends go quiet, one `barrier` control frame goes out; the server answers
-	// it after every frame sent before it has been persisted, and an OK ack
+	// sends go quiet, or have gone on for BARRIER_MAX_WAIT_MS, one `barrier`
+	// control frame goes out; the server answers it
+	// after every frame sent before it has been persisted, and an OK ack
 	// covering every local send so far means the socket carries nothing of
 	// ours the op-log could be missing. A server that never answers (one older
 	// than the barrier) leaves the tab owing the catch-up, which is the safe
@@ -447,6 +455,9 @@ export class CollabProvider {
 	private barrierN = 0;
 	private barrierPending: { n: number; covers: number } | null = null;
 	private barrierTimer: ReturnType<typeof setTimeout> | undefined;
+	// When the first local send that no barrier covers yet went out, or null
+	// (BUG-5590).
+	private uncoveredSince: number | null = null;
 	// When the oldest barrier still waiting for an answer went out, or null
 	// (BUG-5364): a server that cannot vouch for this tab's writes holds the
 	// answer back, and later barriers must not restart the wait.
@@ -789,6 +800,7 @@ export class CollabProvider {
 		this.localSentOnSocket = false;
 		clearTimeout(this.barrierTimer);
 		this.barrierTimer = undefined;
+		this.uncoveredSince = null;
 		this.barrierPending = null;
 		this.barrierWaitSince = null;
 		this.connected = false;
@@ -821,6 +833,7 @@ export class CollabProvider {
 		this.syncGraceTimer = undefined;
 		clearTimeout(this.barrierTimer);
 		this.barrierTimer = undefined;
+		this.uncoveredSince = null;
 
 		// Best-effort presence cleanup before tearing the socket down.
 		// If we're already disconnected the awareness send is a no-op.
@@ -1622,8 +1635,9 @@ export class CollabProvider {
 	 * server confirmed them (`catchUpOwed`), resent and not yet confirmed
 	 * (`resendUnconfirmed`), or covered by a barrier the server has not
 	 * answered for BARRIER_OVERDUE_MS. An ordinary send still awaiting its
-	 * barrier is left out: that is every keystroke for a moment, and asking
-	 * then would be noise. Never true while `editsMayBeMissing` is false.
+	 * barrier (at most BARRIER_MAX_WAIT_MS) is left out: that is every
+	 * keystroke for a moment, and asking then would be noise. Never true
+	 * while `editsMayBeMissing` is false.
 	 */
 	get editsAtRiskOnClose(): boolean {
 		return this.unsentLocalEdits || this.catchUpOwed || this.resendUnconfirmed || this.barrierOverdue;
@@ -1642,12 +1656,18 @@ export class CollabProvider {
 		}
 		this.localSentOnSocket = true;
 		this.localSendSeq++;
+		const now = Date.now();
+		this.uncoveredSince ??= now;
+		const left = Math.max(0, this.uncoveredSince + BARRIER_MAX_WAIT_MS - now);
 		clearTimeout(this.barrierTimer);
-		this.barrierTimer = setTimeout(() => this.sendBarrier(), BARRIER_IDLE_MS);
+		this.barrierTimer = setTimeout(() => this.sendBarrier(), Math.min(BARRIER_IDLE_MS, left));
 	}
 
 	private sendBarrier(): void {
 		this.barrierTimer = undefined;
+		// Before the return below: a time left behind would make every later
+		// send fire at once.
+		this.uncoveredSince = null;
 		const ws = this.ws;
 		if (!this.localSentOnSocket || !ws || ws.readyState !== this.WebSocketImpl.OPEN) return;
 		const n = ++this.barrierN;

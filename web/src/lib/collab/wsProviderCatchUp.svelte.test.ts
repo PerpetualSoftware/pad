@@ -134,9 +134,9 @@ describe('the reconnect catch-up is sent only when something can be missing (BUG
 });
 
 describe('the barrier clears what the socket carried (BUG-3523)', () => {
-	it('one barrier per burst, sent only once the local sends go quiet', async () => {
+	it('one barrier for a burst shorter than the longest wait, sent once the local sends go quiet', async () => {
 		const first = connect();
-		for (let i = 0; i < 10; i++) {
+		for (let i = 0; i < 8; i++) {
 			doc.getText('t').insert(0, String(i));
 			await vi.advanceTimersByTimeAsync(BARRIER_IDLE_MS / 4);
 		}
