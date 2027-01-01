@@ -568,7 +568,10 @@ const (
 	// The same step's message for a pull request into release-*, which names its
 	// base; the push message above is kept as it was.
 	refusePRMsg = `echo "::error::nix/package.nix has a stale vendorHash in this pull request into $GITHUB_BASE_REF, and only main is healed. Commit the vendorHash printed by the Recompute step above into nix/package.nix and push again."`
-	stopLine    = `echo "# STOP THE LINE: a race run on $GITHUB_REF_NAME failed or did not finish"`
+	// The release branch's extra check in the changes job: main may hold pending
+	// MCP notes, a release may not.
+	mcpNotesLine = `push:refs/heads/release-*) go run ./scripts/mcp-notes release-check ;;`
+	stopLine     = `echo "# STOP THE LINE: a race run on $GITHUB_REF_NAME failed or did not finish"`
 )
 
 // branchMarks are the ways a workflow can read the branch, matched without
@@ -683,7 +686,8 @@ func takeIf(m map[string]any, want string) (map[string]any, bool) {
 // gated to main would make a release-* push run less than a main push does.
 // The deliberate exceptions, each an exact value in a fixed place: the heal
 // job's if; the Nix refusal step's if and its message line, in the nix job,
-// on exactly one step; and the stop-the-line notice line. on: and
+// on exactly one step; the MCP notes step's two lines in the changes job, which
+// add a check on release-*; and the stop-the-line notice line. on: and
 // concurrency: are pinned exactly elsewhere. Local actions and reusable
 // workflows run code this scan cannot read, so neither may appear.
 func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
@@ -728,6 +732,9 @@ func TestCIWorkflows_NoOtherBranchGates(t *testing.T) {
 					t.Fatalf("%s %s step %d: not a mapping", file, name, i)
 				}
 				lineAllow := []string{stopLine}
+				if file == "ci.yml" && name == "changes" && step["name"] == "Check MCP notes" {
+					lineAllow = append(lineAllow, `case "$GITHUB_EVENT_NAME:$GITHUB_REF" in`, mcpNotesLine)
+				}
 				if file == "ci.yml" && name == "nix" {
 					var took bool
 					if step, took = takeIf(step, refuseIf); took {
