@@ -84,6 +84,7 @@ test.describe('TASK-5609: passkey sign-in', () => {
 			await post('login', { email: ACCOUNT.email, password: ACCOUNT.password });
 			const csrf = (await api.storageState()).cookies.find((c) => c.name === 'pad_csrf')?.value ?? '';
 			const headers = { 'X-CSRF-Token': csrf };
+			await post('step-up/verify', { password: ACCOUNT.password }, headers);
 			({ secret } = await post('2fa/setup', {}, headers));
 			await post('2fa/verify', { secret, code: totpCode(secret) }, headers);
 		} finally {
