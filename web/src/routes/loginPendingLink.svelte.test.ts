@@ -207,6 +207,32 @@ describe('login page pending provider link (TASK-4745)', () => {
 		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', '123456', undefined, false);
 	});
 
+	it('takes a typed recovery code on a keyboard with letters (BUG-5628)', async () => {
+		login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
+		await mountAt('/login');
+		const email = host.querySelector<HTMLInputElement>('#login-email')!;
+		email.value = 'owner@example.com';
+		email.dispatchEvent(new Event('input', { bubbles: true }));
+		await submitPassword('pw-123456789');
+		const field = host.querySelector<HTMLInputElement>('#login-totp')!;
+		expect(field.getAttribute('inputmode')).toBe('numeric');
+		[...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Use a recovery code')!.click();
+		await settle();
+		expect(field.getAttribute('inputmode')).toBe('text');
+		expect(host.querySelector('label[for="login-totp"]')?.textContent).toBe('Recovery code');
+		expect(document.activeElement).toBe(field);
+		// Six digits on the way to a longer code must not send it.
+		for (const typed of ['234567', '234567ABCDEFGH23']) {
+			field.value = typed;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		await settle();
+		expect(verify2FA).not.toHaveBeenCalled();
+		host.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+		await settle();
+		expect(verify2FA).toHaveBeenCalledExactlyOnceWith('ch', undefined, '234567ABCDEFGH23', undefined);
+	});
+
 	it('carries the consent to the 2FA step', async () => {
 		pendingLink.mockResolvedValue(pending);
 		login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
