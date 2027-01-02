@@ -6,6 +6,8 @@ import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from 'tiptap-markdown';
 import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 import { page } from '$app/state';
+import type { Item } from '#lib/types/index.ts';
+import { markdownToWikiLinks, unescapeDocLinks } from '#lib/utils/markdown.ts';
 
 page.params = { username: 'u', workspace: 'ws' };
 
@@ -28,8 +30,11 @@ const EditorBubbleMenu = (await import('./EditorBubbleMenu.svelte')).default;
 let target: HTMLDivElement;
 let editor: Editor;
 let app: Record<string, unknown> | null = null;
-let release: (item: { title: string }) => void;
+let release: (item: Item) => void;
 const onItemCreated = vi.fn();
+
+const task = (item_number: number) =>
+	({ title: 'Alpha', slug: `alpha-${item_number}`, item_number, collection_prefix: 'TASK', collection_slug: 'tasks' }) as Item;
 
 function button(name: string): HTMLButtonElement {
 	return Array.from(target.querySelectorAll('button')).find((b) =>
@@ -49,7 +54,7 @@ function startExtractingAlpha() {
 }
 
 async function finishCreate() {
-	release({ title: 'Alpha' });
+	release(task(2));
 	await vi.waitFor(() => expect(onItemCreated).toHaveBeenCalledTimes(1));
 	flushSync();
 }
@@ -110,7 +115,10 @@ describe('Extract while the create request is in flight', () => {
 
 		await finishCreate();
 
-		expect(editor.getText()).toBe('[[Alpha]] Bravo');
+		expect(editor.getJSON().content?.[0].content).toMatchObject([
+			{ text: 'Alpha', marks: [{ type: 'link', attrs: { href: '/u/ws/tasks/TASK-2' } }] },
+			{ text: ' Bravo' },
+		]);
 	});
 
 	it('leaves the document alone when it was edited meanwhile', async () => {
@@ -156,4 +164,19 @@ it('keeps a linked phrase as the body when the suggested title is accepted (BUG-
 		title: 'Alpha',
 		content: '[Alpha](https://example.com/a)',
 	});
+});
+
+it('links to the new item when an older one has the same title (BUG-5625)', async () => {
+	unmountMenu();
+	mountMenu('Alpha Bravo', [
+		StarterKit.configure({ link: false }),
+		SafeLink.configure(SAFE_LINK_OPTIONS),
+		Markdown,
+	]);
+	startExtractingAlpha();
+	await finishCreate();
+
+	const { markdown } = editor.storage as unknown as { markdown: { getMarkdown(): string } };
+	const saved = markdownToWikiLinks(unescapeDocLinks(markdown.getMarkdown()), [task(1), task(2)]);
+	expect(saved).toBe('[[TASK-2]] Bravo');
 });
