@@ -28,7 +28,7 @@
 	import ChatEnterSendsToggle from '#lib/components/settings/ChatEnterSendsToggle.svelte';
 	import CharacterShortcutsToggle from '#lib/components/common/CharacterShortcutsToggle.svelte';
 	import KeybindingsEditor from '#lib/components/settings/KeybindingsEditor.svelte';
-	import type { User, APIToken, APITokenWithSecret, TOTPSetupResponse, StepUpStatus, PasskeyList as Passkeys } from '#lib/types/index.ts';
+	import type { User, APIToken, APITokenWithSecret, TOTPDisableProof, TOTPSetupResponse, StepUpStatus, PasskeyList as Passkeys } from '#lib/types/index.ts';
 	import { describeTokenScopes } from '#lib/settings/tokenScopes.ts';
 
 	// Profile
@@ -186,6 +186,13 @@
 	let totpError = $state('');
 	let recoveryCodes = $state<string[]>([]);
 	let disablePassword = $state('');
+	// The second field of an account with a password: a code from the
+	// authenticator, one from an email, or none on a server that sends no email.
+	let disableCode = $state('');
+	let disableCodeFrom = $state<'authenticator' | 'email' | 'none'>('authenticator');
+	let disableCodeSending = $state(false);
+	let disablePasswordInput = $state<HTMLInputElement>();
+	let disableCodeInput = $state<HTMLInputElement>();
 	let showDisableConfirm = $state(false);
 	// The account's passkeys, as the list in the 2FA card last read them (TASK-5609).
 	let passkeys = $state<Passkeys | null>(null);
@@ -194,9 +201,7 @@
 	// The open passkey prompt; cleared to make it stale.
 	let passkeyTry: AbortController | null = null;
 	const canDisableWithPasskey = $derived(
-		profile?.password_set === false &&
-			passkeysWorkHere(passkeys) &&
-			!!passkeys?.passkeys.some((p) => p.usable)
+		passkeysWorkHere(passkeys) && !!passkeys?.passkeys.some((p) => p.usable)
 	);
 
 	// Linked providers always offer Unlink, including native-only Apple and disabled Claude.
@@ -440,7 +445,7 @@
 		totpMsg = '';
 		totpError = '';
 		recoveryCodes = [];
-		disablePassword = '';
+		clearDisable();
 		stopPasskey();
 		passkeys = null;
 		showDisableConfirm = false;
@@ -756,23 +761,74 @@
 
 	async function disableTOTP() {
 		totpError = '';
-		// TASK-2190: an account with no password proves itself with the second
-		// factor instead: a code from the authenticator app, or a recovery code.
-		const factor = disablePassword.trim();
-		if (!factor) {
-			totpError = hasNoPassword
-				? 'Enter a code from your authenticator app, or a recovery code, to disable 2FA.'
-				: 'Please enter your password to disable 2FA.';
+		if (!hasNoPassword && !disablePassword.trim()) {
+			totpError = 'Please enter your password to disable 2FA.';
+			return;
+		}
+		// TASK-2190: an account with no password types its code in the one field it has.
+		const code = (hasNoPassword ? disablePassword : disableCode).trim();
+		if (!code && disableCodeFrom !== 'none') {
+			totpError =
+				disableCodeFrom === 'email'
+					? 'Enter the code from the email to disable 2FA.'
+					: 'Enter a code from your authenticator app, or a recovery code, to disable 2FA.';
 			return;
 		}
 		stopPasskey();
-		await submitDisable(
-			hasNoPassword
-				? /^\d{6}$/.test(factor)
-					? { code: factor }
-					: { recovery_code: factor }
-				: disablePassword
-		);
+		await submitDisable({
+			...(hasNoPassword ? {} : { password: disablePassword }),
+			...(disableCodeFrom === 'none'
+				? { lost_codes: true }
+				: disableCodeFrom === 'email'
+					? { email_code: code }
+					: /^\d{6}$/.test(code)
+						? { code }
+						: { recovery_code: code })
+		});
+	}
+
+	function clearDisable() {
+		disablePassword = '';
+		disableCode = '';
+		disableCodeFrom = 'authenticator';
+		disableCodeSending = false;
+	}
+
+	// Changes the second field and puts the focus in it, or in the password
+	// field when there is none.
+	async function askDisableCode(from: typeof disableCodeFrom) {
+		disableCode = '';
+		disableCodeFrom = from;
+		await tick();
+		(disableCodeInput ?? disablePasswordInput)?.focus();
+	}
+
+	function useAuthenticator() {
+		totpError = '';
+		void askDisableCode('authenticator');
+	}
+
+	async function sendDisableCode() {
+		const isSameIdentity = authStore.identityFence();
+		stopPasskey();
+		totpError = '';
+		if (!authStore.emailConfigured) {
+			await askDisableCode('none');
+			return;
+		}
+		let from = disableCodeFrom;
+		disableCodeSending = true;
+		try {
+			await api.auth.totp.sendDisableCode();
+			from = 'email';
+		} catch (err) {
+			if (!isSameIdentity()) return;
+			if (err instanceof PadApiError && err.code === 'email_not_configured') from = 'none';
+			else totpError = err instanceof Error ? err.message : 'Could not send the code. Please try again.';
+		} finally {
+			if (isSameIdentity()) disableCodeSending = false;
+		}
+		if (isSameIdentity()) await askDisableCode(from);
 	}
 
 	function stopPasskey() {
@@ -784,12 +840,18 @@
 	function cancelDisable() {
 		stopPasskey();
 		showDisableConfirm = false;
-		disablePassword = '';
+		clearDisable();
 		totpError = '';
 	}
 
-	// Only for an account with no password, which proves itself with its second factor.
+	// In place of the code. An account with a password gives that as well.
 	async function disableWithPasskey() {
+		const password = hasNoPassword ? undefined : disablePassword;
+		if (password !== undefined && !password.trim()) {
+			totpError = 'Enter your password first.';
+			disablePasswordInput?.focus();
+			return;
+		}
 		const thisTry = new AbortController();
 		passkeyTry = thisTry;
 		passkeyWaiting = true;
@@ -798,7 +860,8 @@
 		try {
 			const passkey = await proveWithPasskey('totp_disable', thisTry.signal);
 			if (passkeyTry !== thisTry) return;
-			if (passkey) await submitDisable({ passkey }, failed);
+			// With a password, the server's answer says which of the two was wrong.
+			if (passkey) await submitDisable({ password, passkey }, password === undefined ? failed : undefined);
 			else totpError = failed;
 		} catch {
 			if (passkeyTry === thisTry) totpError = failed;
@@ -809,16 +872,16 @@
 		disableWithPasskeyButton?.focus();
 	}
 
-	async function submitDisable(factor: Parameters<typeof api.auth.totp.disable>[0], failed?: string) {
+	async function submitDisable(proof: TOTPDisableProof, failed?: string) {
 		const isSameIdentity = authStore.identityFence();
 		totpSaving = true;
 		try {
-			await api.auth.totp.disable(factor);
+			await api.auth.totp.disable(proof);
 			if (!isSameIdentity()) return;
 			passkeys = null;
 			totpMsg = 'Two-factor authentication has been disabled.';
 			showDisableConfirm = false;
-			disablePassword = '';
+			clearDisable();
 			totpStep = 'idle';
 			totpSetup = null;
 			recoveryCodes = [];
@@ -1474,31 +1537,63 @@
 												/>
 											</div>
 										{:else}
-											<p class="section-desc">Enter your password to disable 2FA.</p>
+											<p class="section-desc">{disableCodeFrom === 'none' ? 'Enter your password to disable 2FA.' : 'Enter your password and a code to disable 2FA.'}</p>
 											{@render passkeysGoToo()}
 											<div class="field">
 												<input aria-label="Current password"
 													type="password"
 													placeholder="Current password"
+													bind:this={disablePasswordInput}
 													bind:value={disablePassword}
 													disabled={totpSaving}
 													autocomplete="current-password"
 												/>
+											</div>
+											{#if disableCodeFrom === 'none'}
+												<p class="section-desc below-field">This server sends no email, so your password is enough.</p>
+											{:else}
+												{#if disableCodeFrom === 'email'}
+													<p class="section-desc below-field" id="disable-code-sent">We emailed a code to {profile?.email}. It works for 10 minutes.</p>
+												{/if}
+												<div class="field">
+													<input
+														type="text"
+														placeholder={disableCodeFrom === 'email' ? 'Code from the email' : '123456 or a recovery code'}
+														bind:this={disableCodeInput}
+														bind:value={disableCode}
+														disabled={totpSaving}
+														autocomplete="one-time-code"
+														aria-label={disableCodeFrom === 'email' ? 'Code from the email' : 'Authenticator code or recovery code'}
+														aria-describedby={disableCodeFrom === 'email' ? 'disable-code-sent' : undefined}
+													/>
+												</div>
+											{/if}
+											<div class="btn-row wrap">
+												{#if disableCodeFrom !== 'none'}
+													<Button variant="ghost" onclick={sendDisableCode} disabled={totpSaving || disableCodeSending}>
+														{disableCodeSending ? 'Sending…' : disableCodeFrom === 'email' ? 'Send a new code' : 'I lost my codes'}
+													</Button>
+												{/if}
+												{#if disableCodeFrom !== 'authenticator'}
+													<Button variant="ghost" onclick={useAuthenticator} disabled={totpSaving || disableCodeSending}>
+														Use my authenticator instead
+													</Button>
+												{/if}
 											</div>
 										{/if}
 										{#if totpError}
 											<p class="error" role="alert">{totpError}</p>
 										{/if}
 										<div class="btn-row wrap">
-											<Button variant="danger" onclick={disableTOTP} disabled={totpSaving}>
+											<Button variant="danger" onclick={disableTOTP} disabled={totpSaving || disableCodeSending}>
 												{totpSaving ? 'Disabling...' : 'Confirm Disable'}
 											</Button>
 											{#if canDisableWithPasskey}
-												<Button variant="secondary" bind:element={disableWithPasskeyButton} onclick={disableWithPasskey} disabled={totpSaving || passkeyWaiting}>
+												<Button variant="secondary" bind:element={disableWithPasskeyButton} onclick={disableWithPasskey} disabled={totpSaving || disableCodeSending || passkeyWaiting}>
 													{passkeyWaiting ? 'Waiting for your passkey…' : 'Use your passkey'}
 												</Button>
 											{/if}
-											<Button variant="secondary" onclick={cancelDisable} disabled={totpSaving}>
+											<Button variant="secondary" onclick={cancelDisable} disabled={totpSaving || disableCodeSending}>
 												Cancel
 											</Button>
 										</div>
@@ -2434,6 +2529,10 @@
 		font-size: 0.8rem;
 		color: var(--text-muted);
 		margin-top: calc(-1 * var(--space-2));
+	}
+
+	.section-desc.below-field {
+		margin-top: 0;
 	}
 
 	.primary-btn.small {

@@ -636,7 +636,7 @@ func (s *Server) sendPasskeyAddedNotice(user *models.User, at time.Time) {
 }
 
 // handlePasskeyVerifyOptions opens a passkey prompt for a signed-in session:
-// to step up, or to turn TOTP off on an account with no password.
+// to step up, or to turn TOTP off.
 func (s *Server) handlePasskeyVerifyOptions(w http.ResponseWriter, r *http.Request) {
 	session := s.passkeySession(w, r)
 	if session == nil {
@@ -656,7 +656,7 @@ func (s *Server) handlePasskeyVerifyOptions(w http.ResponseWriter, r *http.Reque
 		factor, _ := s.stepUpFactor(user, session)
 		allowed = factor == "totp"
 	case store.PasskeyPurposeTOTPDisable:
-		allowed = !user.HasPassword()
+		allowed = true
 	default:
 		writeError(w, http.StatusBadRequest, "validation_error", "purpose must be step_up or totp_disable")
 		return

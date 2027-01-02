@@ -351,11 +351,11 @@ func TestBUG4019_RecoveryCodeRecoversAnUndecryptableSecret(t *testing.T) {
 		t.Fatalf("reused recovery code: %d %s, want 401", status, body)
 	}
 
-	// Setup refuses while 2FA is on, so the way out is the password disable door,
-	// which never reads the secret.
-	rr := doRequestWithCookie(srv, "POST", "/api/v1/auth/2fa/disable", map[string]any{"password": "pw-test-12345"}, token)
+	// Setup refuses while 2FA is on, so the way out is the disable door with the
+	// password and a recovery code, which never reads the secret.
+	rr := doRequestWithCookie(srv, "POST", "/api/v1/auth/2fa/disable", map[string]any{"password": "pw-test-12345", "recovery_code": codes[1]}, token)
 	if rr.Code != http.StatusOK {
-		t.Fatalf("disable with password: %d %s", rr.Code, rr.Body.String())
+		t.Fatalf("disable with password and recovery code: %d %s", rr.Code, rr.Body.String())
 	}
 	// The disable rotates the session; the response carries the live token.
 	var dis struct {

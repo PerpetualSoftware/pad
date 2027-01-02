@@ -96,7 +96,7 @@ describe('TASK-2190: an account with no password', () => {
 		await waitFor(() => expect(state.disabled).toEqual([{ code: '123456' }]));
 	});
 
-	it('an account WITH a password keeps the password form and sends the password', async () => {
+	it('an account WITH a password keeps the password form and sends the password and a code', async () => {
 		state.passwordSet = true;
 		render(AccountSettings);
 		await waitFor(() => expect(screen.getByLabelText('Current password')).toBeInTheDocument());
@@ -110,7 +110,10 @@ describe('TASK-2190: an account with no password', () => {
 		const input = await screen.findByPlaceholderText('Current password');
 		(input as HTMLInputElement).value = 'hunter22';
 		input.dispatchEvent(new Event('input', { bubbles: true }));
+		const code = screen.getByLabelText('Authenticator code or recovery code');
+		(code as HTMLInputElement).value = '123456';
+		code.dispatchEvent(new Event('input', { bubbles: true }));
 		button(/confirm disable/i)!.click();
-		await waitFor(() => expect(state.disabled).toEqual(['hunter22']));
+		await waitFor(() => expect(state.disabled).toEqual([{ password: 'hunter22', code: '123456' }]));
 	});
 });

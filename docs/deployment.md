@@ -1583,6 +1583,8 @@ enhancement; the server does not need it to run.
 
 Email enables sending workspace invitation links. Without it, users can still join via CLI invite codes.
 
+Email also protects turning two-factor authentication off. An account with a password turns it off with the password and a code, a recovery code or a passkey. Somebody who lost their codes gets one by email instead. On a server without email, the password alone is enough for somebody who says the codes are lost, so configure email if that matters to you.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PAD_MAILEROO_API_KEY` | — | Maileroo sending API key |

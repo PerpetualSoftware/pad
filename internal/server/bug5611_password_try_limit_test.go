@@ -18,7 +18,7 @@ func TestBUG5611_PasswordTriesShareOneLimit(t *testing.T) {
 		body               func(password string) map[string]any
 	}{
 		{"turn 2FA off", "POST", "/api/v1/auth/2fa/disable", func(p string) map[string]any {
-			return map[string]any{"password": p}
+			return map[string]any{"password": p, "code": "000000"}
 		}},
 		{"change password", "PATCH", "/api/v1/auth/me", func(p string) map[string]any {
 			return map[string]any{"current_password": p, "new_password": "Another-Strong-Pass-5611"}
@@ -43,7 +43,7 @@ func TestBUG5611_PasswordTriesShareOneLimit(t *testing.T) {
 			user, tok := loginTestUserAs(t, srv, "limit-5611@example.com", "Limited", right)
 			enableTOTPForDeleteUser(t, srv, user.ID)
 			other, otherTok := loginTestUserAs(t, srv, "other-5611@example.com", "Other", right)
-			enableTOTPForDeleteUser(t, srv, other.ID)
+			otherSecret := enableTOTPForDeleteUser(t, srv, other.ID)
 
 			for i := 0; i < burst; i++ {
 				rr := doRequestWithCookie(srv, grind.method, grind.path, grind.body(wrong), tok)
@@ -63,7 +63,7 @@ func TestBUG5611_PasswordTriesShareOneLimit(t *testing.T) {
 			if u, err := srv.store.ValidatePassword(user.Email, right); err != nil || u == nil {
 				t.Errorf("the password changed past the limit: %v", err)
 			}
-			rr := doRequestWithCookie(srv, "POST", "/api/v1/auth/2fa/disable", map[string]any{"password": right}, otherTok)
+			rr := doRequestWithCookie(srv, "POST", "/api/v1/auth/2fa/disable", map[string]any{"password": right, "code": validTOTPCode(t, otherSecret)}, otherTok)
 			if rr.Code != http.StatusOK {
 				t.Errorf("another account: %d %s, want 200", rr.Code, rr.Body.String())
 			}

@@ -45,6 +45,18 @@ export interface TOTPVerifyResponse {
 	recovery_codes: string[];
 }
 
+/** What turning 2FA off is proved with: the password, where the account has
+ *  one, and one other field (TASK-5619). lost_codes counts only on a server
+ *  that sends no email. */
+export interface TOTPDisableProof {
+	password?: string;
+	code?: string;
+	recovery_code?: string;
+	passkey?: AuthenticationResponseJSON;
+	email_code?: string;
+	lost_codes?: true;
+}
+
 export interface TOTPDisableResponse {
 	enabled: boolean;
 }

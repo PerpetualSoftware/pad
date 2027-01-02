@@ -142,11 +142,17 @@ func task3867Mail(t *testing.T, e *tokenAuthEnv) *task3867Mailbox {
 			return
 		}
 		var payload struct {
-			Plain string `json:"plain"`
+			Subject string `json:"subject"`
+			Plain   string `json:"plain"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 			t.Error(err)
 			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if payload.Subject == "Two-factor authentication was turned off" {
+			_, _ = w.Write([]byte(`{"success":true}`)) // a notice, with no code
 			return
 		}
 		code := regexp.MustCompile(`\b[0-9]{6}\b`).FindString(payload.Plain)
@@ -154,7 +160,6 @@ func task3867Mail(t *testing.T, e *tokenAuthEnv) *task3867Mailbox {
 			t.Error("email has no six digit code")
 		}
 		m.codes <- code
-		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"success":true}`))
 	}))
 	t.Cleanup(stub.Close)
@@ -598,7 +603,7 @@ func TestTask3867ReEnrolOverExistingSecretResetsPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	task3867Factor(t, e, "totp")
-	rr := doRequestWithBearer(e.srv, "POST", "/api/v1/auth/2fa/disable", e.sessTok, map[string]string{"password": "correct-horse-battery-staple"})
+	rr := doRequestWithBearer(e.srv, "POST", "/api/v1/auth/2fa/disable", e.sessTok, map[string]string{"password": "correct-horse-battery-staple", "recovery_code": "ABCDEFGHIJKLMNOP"})
 	task3867Want(t, rr, 200, "")
 	var disabled struct {
 		Token string `json:"token"`

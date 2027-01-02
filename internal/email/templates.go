@@ -283,6 +283,26 @@ func (s *Sender) SendPasskeyAdded(ctx context.Context, to, name string, at time.
 	return s.Send(ctx, to, name, subject, htmlBody, plainBody)
 }
 
+// SendTwoFactorOff tells the account's owner that two-factor authentication was
+// turned off.
+func (s *Sender) SendTwoFactorOff(ctx context.Context, to, name string, at time.Time) error {
+	subject := "Two-factor authentication was turned off"
+	cloudMode := s.CloudMode()
+
+	intro := fmt.Sprintf("Hi %s, two-factor authentication was turned off for your Pad account on %s. Signing in now takes only your password or a linked account.",
+		name, at.UTC().Format("January 2, 2006 at 15:04 UTC"))
+	warning := "If this wasn't you, change your password and turn two-factor authentication on again in your account settings."
+
+	bodyHTML := `  <p style="font-size: 16px; line-height: 1.5;">` + html.EscapeString(intro) + "</p>\n" +
+		`  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(warning) + "</p>\n"
+	bodyPlain := intro + "\n\n" + warning
+
+	footer := "You received this because two-factor authentication was turned off for your Pad account."
+	htmlBody := buildHTMLShell(bodyHTML, footer, cloudMode)
+	plainBody := buildPlainShell(bodyPlain, footer, cloudMode)
+	return s.Send(ctx, to, name, subject, htmlBody, plainBody)
+}
+
 // providerLabel is a provider's display name.
 func providerLabel(provider string) string {
 	switch provider {
@@ -415,6 +435,20 @@ func (s *Sender) SendStepUpCode(ctx context.Context, to, code string) error {
 	note := "If you did not request this code, do not share it."
 	cloud := s.CloudMode()
 	return s.Send(ctx, to, "", "Verify your API key access change", buildHTMLShell(body, note, cloud), buildPlainShell(fmt.Sprintf("Your verification code is: %s\n\nThis code expires in 10 minutes and can be used once.", code), note, cloud))
+}
+
+// SendTwoFactorOffCode sends a single-use code that turns two-factor
+// authentication off, for an owner who lost their codes.
+func (s *Sender) SendTwoFactorOffCode(ctx context.Context, to, code string) error {
+	use := "Use this code to turn off two-factor authentication for your Pad account:"
+	expiry := "It expires in 10 minutes and works once."
+	warning := "If you didn't ask for this, somebody is signed in to your account. Don't share the code, and change your password."
+	body := fmt.Sprintf(`<p>%s</p><p style="font-size: 24px; font-weight: bold;">%s</p><p>%s</p><p>%s</p>`,
+		html.EscapeString(use), html.EscapeString(code), html.EscapeString(expiry), html.EscapeString(warning))
+	footer := "You received this because a code to turn off two-factor authentication was requested for your Pad account."
+	cloud := s.CloudMode()
+	return s.Send(ctx, to, "", "Code to turn off two-factor authentication", buildHTMLShell(body, footer, cloud),
+		buildPlainShell(use+"\n\n"+code+"\n\n"+expiry+"\n\n"+warning, footer, cloud))
 }
 
 // APIKeyRevokedSource describes where an exposed key was reported.

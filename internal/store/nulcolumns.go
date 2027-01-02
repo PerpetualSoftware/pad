@@ -656,6 +656,7 @@ var nulExcluded = map[string]string{
 	"step_up_codes.id":         "server value: UUID (TASK-3867)",
 	"step_up_codes.user_id":    "server value: user UUID (TASK-3867)",
 	"step_up_codes.session_id": "server value: session UUID (TASK-3867)",
+	"step_up_codes.purpose":    "server value: fixed enum step_up|totp_disable (TASK-5619)",
 	"step_up_codes.code_hash":  "server value: salted SHA256 hex (TASK-3867)",
 	"step_up_codes.expires_at": "server value: RFC3339 expiry (TASK-3867)",
 	"step_up_codes.used_at":    "server value: RFC3339 consume time (TASK-3867)",

@@ -2562,21 +2562,28 @@ type TOTPDisableResponse struct {
 	Token   string `json:"token"`
 }
 
-// TOTPDisable turns 2FA off. An account with a password proves itself with
-// it; one without sends a current code or a recovery code (#1879).
-func (c *Client) TOTPDisable(password, code, recoveryCode string) (*TOTPDisableResponse, error) {
-	body := map[string]string{}
-	if password != "" {
-		body["password"] = password
-	}
-	if code != "" {
-		body["code"] = code
-	}
-	if recoveryCode != "" {
-		body["recovery_code"] = recoveryCode
-	}
+// TOTPDisableProof is what turning 2FA off is proved with. An account with a
+// password sends it and one other field; one without sends Code or
+// RecoveryCode (#1879).
+type TOTPDisableProof struct {
+	Password     string `json:"password,omitempty"`
+	Code         string `json:"code,omitempty"`
+	RecoveryCode string `json:"recovery_code,omitempty"`
+	// EmailCode is the code TOTPDisableSendEmail asked for.
+	EmailCode string `json:"email_code,omitempty"`
+	// LostCodes says there is no code to give, on a server that sends no email.
+	LostCodes bool `json:"lost_codes,omitempty"`
+}
+
+// TOTPDisable turns 2FA off.
+func (c *Client) TOTPDisable(proof TOTPDisableProof) (*TOTPDisableResponse, error) {
 	var result TOTPDisableResponse
-	return &result, c.post("/auth/2fa/disable", body, &result)
+	return &result, c.post("/auth/2fa/disable", proof, &result)
+}
+
+// TOTPDisableSendEmail emails the code that stands in for lost codes.
+func (c *Client) TOTPDisableSendEmail() error {
+	return c.post("/auth/2fa/disable-email", nil, nil)
 }
 
 // Bootstrap creates the first admin account on a fresh instance.

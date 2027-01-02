@@ -154,7 +154,13 @@ func (s *Server) handleStepUpEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "step_up_factor_mismatch", "Email is not the current verification factor")
 		return
 	}
-	id, code, expires, err := s.store.CreateStepUpCode(session.User.ID, session.ID)
+	s.sendStepUpCode(w, r, session, store.StepUpCodePurposeStepUp, sender.SendStepUpCode)
+}
+
+// sendStepUpCode makes a code of purpose for the session, hands it to send and
+// writes the answer.
+func (s *Server) sendStepUpCode(w http.ResponseWriter, r *http.Request, session *store.SessionInfo, purpose string, send func(ctx context.Context, to, code string) error) {
+	id, code, expires, err := s.store.CreateStepUpCode(session.User.ID, session.ID, purpose)
 	if err != nil {
 		var limit *store.ErrStepUpSendLimit
 		if errors.As(err, &limit) {
@@ -170,7 +176,7 @@ func (s *Server) handleStepUpEmail(w http.ResponseWriter, r *http.Request) {
 	// short, and the provider may deliver even when it reports an error.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 15*time.Second)
 	defer cancel()
-	if err := sender.SendStepUpCode(ctx, session.User.Email, code); err != nil {
+	if err := send(ctx, session.User.Email, code); err != nil {
 		// Retired, not deleted: the row still counts toward the hourly send
 		// cap, so repeated failures cannot refund it and loop sends.
 		if retireErr := s.store.RetireStepUpCode(id); retireErr != nil {
@@ -260,7 +266,7 @@ func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "validation_error", "code is required")
 			return
 		}
-		verified, err := s.store.VerifyStepUpCode(user.ID, session.ID, input.Code.Reveal())
+		verified, err := s.store.VerifyStepUpCode(user.ID, session.ID, store.StepUpCodePurposeStepUp, input.Code.Reveal())
 		if err != nil {
 			writeInternalError(w, err)
 			return

@@ -2075,6 +2075,7 @@ func (s *Server) setupRouter() {
 				r.Post("/2fa/setup", s.handleTOTPSetup)
 				r.Post("/2fa/verify", s.handleTOTPVerify)
 				r.Post("/2fa/disable", s.handleTOTPDisable)
+				r.Post("/2fa/disable-email", s.handleTOTPDisableEmail)
 				r.Post("/2fa/login-verify", s.handleTOTPLoginVerify)
 				r.Post("/2fa/passkey-options", s.handlePasskeyLoginOptions)
 

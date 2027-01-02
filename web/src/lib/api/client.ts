@@ -121,6 +121,7 @@ import type {
 	SharePayload,
 	TOTPSetupResponse,
 	TOTPVerifyResponse,
+	TOTPDisableProof,
 	TOTPDisableResponse,
 	AdminAnalytics,
 	AdminBillingStats,
@@ -3656,14 +3657,13 @@ export const api = {
 					method: 'POST',
 					body: JSON.stringify({ code, secret })
 				}),
-			// An account with a password gives it; one without (signed up with
-			// Google, GitHub or Apple) gives a current code or a recovery code
-			// instead (TASK-2190).
-			disable: (factor: string | { password?: string; code?: string; recovery_code?: string; passkey?: AuthenticationResponseJSON }) =>
+			disable: (proof: TOTPDisableProof) =>
 				request<TOTPDisableResponse>('/auth/2fa/disable', {
 					method: 'POST',
-					body: JSON.stringify(typeof factor === 'string' ? { password: factor } : factor)
-				})
+					body: JSON.stringify(proof)
+				}),
+			// Emails the code that stands in for lost codes.
+			sendDisableCode: () => request<{ sent: boolean; expires_at: string }>('/auth/2fa/disable-email', { method: 'POST' })
 		},
 		stepUp: {
 			status: () => request<StepUpStatus>('/auth/step-up'),

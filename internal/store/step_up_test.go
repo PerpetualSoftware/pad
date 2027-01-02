@@ -52,7 +52,7 @@ func stepUpExec(t *testing.T, s *store.Store, q string, args ...any) {
 func TestStepUpCodeLifecycle(t *testing.T) {
 	stepUpBackends(t, func(t *testing.T, s *store.Store) {
 		u, session, _ := stepUpUser(t, s, "codes@example.com")
-		id, code, expiry, err := s.CreateStepUpCode(u.ID, session.ID)
+		id, code, expiry, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestStepUpCodeLifecycle(t *testing.T) {
 			t.Fatal("code not hashed")
 		}
 		// A different session cannot consume this code.
-		if ok, err := s.VerifyStepUpCode(u.ID, "another-session", code); err != nil || ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, "another-session", store.StepUpCodePurposeStepUp, code); err != nil || ok {
 			t.Fatalf("session isolation: %v %v", ok, err)
 		}
 		wrong := "000000"
@@ -75,35 +75,35 @@ func TestStepUpCodeLifecycle(t *testing.T) {
 			wrong = "000001"
 		}
 		for i := 0; i < 5; i++ {
-			if ok, err := s.VerifyStepUpCode(u.ID, session.ID, wrong); err != nil || ok {
+			if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, wrong); err != nil || ok {
 				t.Fatalf("wrong attempt %d: %v %v", i, ok, err)
 			}
 		}
-		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, code); err != nil || ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, code); err != nil || ok {
 			t.Fatalf("exhausted: %v %v", ok, err)
 		}
-		_, fresh, _, err := s.CreateStepUpCode(u.ID, session.ID)
+		_, fresh, _, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, code); err != nil || ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, code); err != nil || ok {
 			t.Fatalf("superseded: %v %v", ok, err)
 		}
-		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, fresh); err != nil || !ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, fresh); err != nil || !ok {
 			t.Fatalf("fresh: %v %v", ok, err)
 		}
-		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, fresh); err != nil || ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, fresh); err != nil || ok {
 			t.Fatalf("replay: %v %v", ok, err)
 		}
-		id, expired, _, err := s.CreateStepUpCode(u.ID, session.ID)
+		id, expired, _, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 		if err != nil {
 			t.Fatal(err)
 		}
 		stepUpExec(t, s, `UPDATE step_up_codes SET expires_at=? WHERE id=?`, time.Now().Add(-time.Minute).UTC().Format(time.RFC3339), id)
-		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, expired); err != nil || ok {
+		if ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, expired); err != nil || ok {
 			t.Fatalf("expired: %v %v", ok, err)
 		}
-		_, _, _, err = s.CreateStepUpCode(u.ID, session.ID)
+		_, _, _, err = s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 		var limited *store.ErrStepUpSendLimit
 		if !errors.As(err, &limited) || limited.RetryAfter <= 0 || limited.RetryAfter > time.Hour {
 			t.Fatalf("send limit: %v", err)
@@ -113,12 +113,12 @@ func TestStepUpCodeLifecycle(t *testing.T) {
 		if err := s.RetireStepUpCode(id); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, _, err := s.CreateStepUpCode(u.ID, session.ID); !errors.As(err, &limited) {
+		if _, _, _, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp); !errors.As(err, &limited) {
 			t.Fatalf("retired send refunded the cap: %v", err)
 		}
 		// Logging out does not reset the user-wide rate limit.
 		stepUpExec(t, s, `DELETE FROM sessions WHERE id=?`, session.ID)
-		if _, _, _, err := s.CreateStepUpCode(u.ID, "new-session"); !errors.As(err, &limited) {
+		if _, _, _, err := s.CreateStepUpCode(u.ID, "new-session", store.StepUpCodePurposeStepUp); !errors.As(err, &limited) {
 			t.Fatalf("logout reset send cap: %v", err)
 		}
 		stepUpExec(t, s, `UPDATE step_up_codes SET created_at=? WHERE user_id=?`, time.Now().Add(-3*time.Hour).UTC().Format(time.RFC3339), u.ID)
@@ -134,7 +134,7 @@ func TestStepUpCodeLifecycle(t *testing.T) {
 func TestStepUpConcurrentConsume(t *testing.T) {
 	stepUpBackends(t, func(t *testing.T, s *store.Store) {
 		u, session, _ := stepUpUser(t, s, "consume@example.com")
-		_, code, _, err := s.CreateStepUpCode(u.ID, session.ID)
+		_, code, _, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -146,7 +146,7 @@ func TestStepUpConcurrentConsume(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				ok, err := s.VerifyStepUpCode(u.ID, session.ID, code)
+				ok, err := s.VerifyStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp, code)
 				if err != nil {
 					t.Error(err)
 				}
@@ -173,7 +173,7 @@ func TestStepUpConcurrentSendLimit(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				_, _, _, err := s.CreateStepUpCode(u.ID, session.ID)
+				_, _, _, err := s.CreateStepUpCode(u.ID, session.ID, store.StepUpCodePurposeStepUp)
 				if err == nil {
 					wins.Add(1)
 				} else {

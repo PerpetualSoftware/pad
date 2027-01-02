@@ -11,6 +11,13 @@ import (
 	"time"
 )
 
+// What an emailed code proves. A code of one purpose never verifies another.
+// The words are those of the matching passkey purposes.
+const (
+	StepUpCodePurposeStepUp      = "step_up"
+	StepUpCodePurposeTOTPDisable = "totp_disable"
+)
+
 // ErrStepUpSendLimit reports the remaining wait before another email code
 // can be sent. Rows survive logout so the limit belongs to the account.
 type ErrStepUpSendLimit struct{ RetryAfter time.Duration }
@@ -22,10 +29,11 @@ func stepUpCodeHash(id, code string) string {
 	return hex.EncodeToString(hash[:])
 }
 
-// CreateStepUpCode replaces unused codes across the account and enforces
-// three sends per rolling hour under the account lock. The code is returned
-// once for delivery; the id lets the caller remove a failed delivery.
-func (s *Store) CreateStepUpCode(userID, sessionID string) (id, code string, expiresAt time.Time, err error) {
+// CreateStepUpCode replaces the account's unused codes of the same purpose and
+// enforces three sends per rolling hour, over all purposes together, under the
+// account lock. The code is returned once for delivery; the id lets the caller
+// retire a failed delivery.
+func (s *Store) CreateStepUpCode(userID, sessionID, purpose string) (id, code string, expiresAt time.Time, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return "", "", time.Time{}, fmt.Errorf("create step-up code: begin: %w", err)
@@ -51,10 +59,10 @@ func (s *Store) CreateStepUpCode(userID, sessionID string) (id, code string, exp
 	code = fmt.Sprintf("%06d", value.Int64())
 	expiresAt = current.Add(10 * time.Minute)
 	ts := current.Format(time.RFC3339)
-	if _, err := tx.Exec(s.q(`UPDATE step_up_codes SET used_at=? WHERE user_id=? AND used_at IS NULL`), ts, userID); err != nil {
+	if _, err := tx.Exec(s.q(`UPDATE step_up_codes SET used_at=? WHERE user_id=? AND purpose=? AND used_at IS NULL`), ts, userID, purpose); err != nil {
 		return "", "", time.Time{}, fmt.Errorf("replace step-up codes: %w", err)
 	}
-	if _, err := tx.Exec(s.q(`INSERT INTO step_up_codes (id,user_id,session_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?,?)`), id, userID, sessionID, stepUpCodeHash(id, code), expiresAt.Format(time.RFC3339), ts); err != nil {
+	if _, err := tx.Exec(s.q(`INSERT INTO step_up_codes (id,user_id,session_id,purpose,code_hash,expires_at,created_at) VALUES (?,?,?,?,?,?,?)`), id, userID, sessionID, purpose, stepUpCodeHash(id, code), expiresAt.Format(time.RFC3339), ts); err != nil {
 		return "", "", time.Time{}, fmt.Errorf("insert step-up code: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -70,12 +78,13 @@ func (s *Store) RetireStepUpCode(id string) error {
 	return err
 }
 
-// VerifyStepUpCode charges an attempt before comparing the hash. The final
+// VerifyStepUpCode checks a code against the session's newest unused one of the
+// same purpose. It charges an attempt before comparing the hash. The final
 // conditional consume makes one code successful at most once, even when
 // multiple correct attempts race.
-func (s *Store) VerifyStepUpCode(userID, sessionID, code string) (bool, error) {
+func (s *Store) VerifyStepUpCode(userID, sessionID, purpose, code string) (bool, error) {
 	var id, hash string
-	err := s.db.QueryRow(s.q(`SELECT id,code_hash FROM step_up_codes WHERE user_id=? AND session_id=? AND used_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`), userID, sessionID, now()).Scan(&id, &hash)
+	err := s.db.QueryRow(s.q(`SELECT id,code_hash FROM step_up_codes WHERE user_id=? AND session_id=? AND purpose=? AND used_at IS NULL AND expires_at>? ORDER BY created_at DESC LIMIT 1`), userID, sessionID, purpose, now()).Scan(&id, &hash)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
