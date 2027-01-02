@@ -1765,6 +1765,9 @@ func (s *Server) handleUpdateCurrentUser(w http.ResponseWriter, r *http.Request)
 		}
 
 		// Verify current password
+		if !s.allowPasswordTry(w, user.ID) {
+			return
+		}
 		valid, err := s.store.ValidatePassword(user.Email, input.CurrentPassword.Reveal())
 		if err != nil {
 			writeStoreErrorR(w, r, err, http.StatusInternalServerError, "internal_error", "Failed to validate password")

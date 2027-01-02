@@ -229,7 +229,9 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// Verify password
+		if !s.allowPasswordTry(w, user.ID) {
+			return
+		}
 		valid, err := s.store.ValidatePassword(user.Email, input.Password.Reveal())
 		if err != nil {
 			writeInternalError(w, err)
