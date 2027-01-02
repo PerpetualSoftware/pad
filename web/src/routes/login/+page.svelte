@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import { page } from '$app/state';
-	import { api, PadApiError, type ClaudeSignInMode, type PendingLinkResult, type PendingLinkState } from '#lib/api/client.ts';
+	import { api, PadApiError, type ClaudeSignInMode, type PendingLinkResult, type PendingLinkState, type VerifiedSignIn } from '#lib/api/client.ts';
 	import { authStore } from '#lib/stores/auth.svelte.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import SetupRequiredNotice from '#lib/components/auth/SetupRequiredNotice.svelte';
@@ -12,6 +12,8 @@
 	import ClaudeButton from '#lib/components/auth/ClaudeButton.svelte';
 	import AuthOAuthButtons from '#lib/components/auth/AuthOAuthButtons.svelte';
 	import AuthIntentBanner from '#lib/components/auth/AuthIntentBanner.svelte';
+	import PasskeyOffer from '#lib/components/auth/PasskeyOffer.svelte';
+	import { getPasskey, passkeySupported } from '#lib/auth/passkey.ts';
 	import {
 		recordAuthMethod,
 		getLastAuthMethod,
@@ -32,12 +34,34 @@
 
 	let cloudMode = $state(false);
 	let claudeMode = $state<ClaudeSignInMode>();
-	let step = $state<'credentials' | '2fa'>('credentials');
+	let step = $state<'credentials' | '2fa' | 'passkey-offer'>('credentials');
 	let challengeToken = $state('');
 	let totpCode = $state('');
 	// True when the code step was opened by an OAuth challenge, so the
 	// password method is not recorded as the last-used one.
 	let challengeFromOAuth = false;
+
+	// The second factor by passkey (TASK-5609). The code form is the ground
+	// state: it shows until the server says a passkey is available, and stays
+	// one click away after that.
+	const PASSKEY_FIRST_MS = 3000;
+	// Under the five minutes the server keeps a prompt's options.
+	const PREPARED_MS = 4 * 60 * 1000;
+	let secondFactor = $state<'code' | 'passkey'>('code');
+	let passkeyAvailable = $state(false);
+	let passkeyWaiting = $state(false);
+	let passkeyButton = $state<HTMLButtonElement>();
+	let passkeyGroup = $state<HTMLDivElement>();
+	// Set once somebody touches the code form, which a late answer must not take away.
+	let codeFormUsed = false;
+	// The options that came with "a passkey is available", good for one prompt.
+	let preparedOptions: { options: PublicKeyCredentialRequestOptionsJSON; at: number } | null = null;
+	// The open try; replaced or cleared to make the old one stale.
+	let passkeyTry: AbortController | null = null;
+	// A code and a passkey sent side by side must not both finish the sign-in.
+	let finishing = false;
+	let signedIn = $state.raw<VerifiedSignIn | null>(null);
+	onDestroy(stopPasskey);
 
 	// Banner for ?error= redirects coming back from pad-cloud's OAuth
 	// handlers. Distinct from `error` above (which is driven by form
@@ -154,9 +178,8 @@
 		if (typeof window === 'undefined') return;
 		const found = readChallengeFragment(window.location.href);
 		if (!found) return;
-		challengeToken = found.challenge;
 		challengeFromOAuth = true;
-		step = '2fa';
+		openSecondFactor(found.challenge);
 		history.replaceState(history.state, '', found.cleaned);
 	}
 
@@ -278,9 +301,7 @@
 			const response = await api.auth.login(email, password, linkConsent());
 
 			if (response.requires_2fa && response.challenge_token) {
-				challengeToken = response.challenge_token;
-				step = '2fa';
-				error = '';
+				openSecondFactor(response.challenge_token);
 				return;
 			}
 
@@ -323,10 +344,8 @@
 				? await api.auth.verify2FA(challengeToken, code, undefined, linkConsent())
 				: await api.auth.verify2FA(challengeToken, undefined, code, linkConsent());
 
-			if (!challengeFromOAuth) recordAuthMethod('password');
-			await authStore.load();
-			announcePendingLink(response.pending_link);
-			await navigateToRedirectTarget(redirectTarget);
+			stopPasskey();
+			await finishSecondFactor(response);
 		} catch (err: unknown) {
 			if (err instanceof PadApiError && err.code === 'account_disabled') {
 				accountDisabled = true;
@@ -341,7 +360,149 @@
 		}
 	}
 
+	function openSecondFactor(challenge: string) {
+		challengeToken = challenge;
+		step = '2fa';
+		secondFactor = 'code';
+		passkeyAvailable = false;
+		preparedOptions = null;
+		codeFormUsed = false;
+		error = '';
+		void askForPasskey(challenge);
+	}
+
+	async function askForPasskey(challenge: string) {
+		if (!passkeySupported()) return;
+		// After a provider sign-in there was no click on this page, and a
+		// browser may block a prompt without one.
+		const openPrompt = !challengeFromOAuth;
+		const askedAt = Date.now();
+		let answer;
+		try {
+			answer = await api.auth.passkeys.signInOptions(challenge);
+		} catch {
+			return;
+		}
+		if (challenge !== challengeToken || step !== '2fa' || !answer.available) return;
+		passkeyAvailable = true;
+		preparedOptions = { options: answer.options, at: Date.now() };
+		if (codeFormUsed || loading || Date.now() - askedAt > PASSKEY_FIRST_MS) return;
+		secondFactor = 'passkey';
+		if (openPrompt && !pendingLink) void usePasskey(true);
+		else void focusPasskey();
+	}
+
+	function noteCodeFormUse(form: HTMLFormElement) {
+		// A key still held down from the password form is not use of this one.
+		const note = (event: Event) => {
+			if (!(event instanceof KeyboardEvent && event.repeat)) codeFormUsed = true;
+		};
+		for (const type of ['input', 'pointerdown', 'keydown']) form.addEventListener(type, note);
+	}
+
+	// A disabled button cannot hold focus, so its group does while the prompt is open.
+	async function focusPasskey() {
+		await tick();
+		(passkeyWaiting ? passkeyGroup : passkeyButton)?.focus();
+	}
+
+	function stopPasskey() {
+		passkeyTry?.abort();
+		passkeyTry = null;
+		passkeyWaiting = false;
+	}
+
+	function useCode() {
+		stopPasskey();
+		error = '';
+		secondFactor = 'code';
+		codeFormUsed = true;
+	}
+
+	// A prompt uses its options up, so every further try asks for new ones.
+	async function takePasskeyOptions(signal: AbortSignal) {
+		const prepared = preparedOptions;
+		preparedOptions = null;
+		if (prepared && Date.now() - prepared.at < PREPARED_MS) return prepared.options;
+		const answer = await api.auth.passkeys.signInOptions(challengeToken, signal);
+		return answer.available ? answer.options : null;
+	}
+
+	async function usePasskey(opensItself = false) {
+		if (passkeyWaiting || loading) return;
+		const thisTry = new AbortController();
+		const isStale = () => passkeyTry !== thisTry;
+		const challenge = challengeToken;
+		// Read before the prompt: an offer to link that loads under it was not seen.
+		const consent = linkConsent();
+		passkeyTry = thisTry;
+		passkeyWaiting = true;
+		secondFactor = 'passkey';
+		error = '';
+		void focusPasskey();
+		let answered = false;
+		try {
+			const options = await takePasskeyOptions(thisTry.signal);
+			if (isStale()) return;
+			if (!options) {
+				passkeyAvailable = false;
+				useCode();
+				return;
+			}
+			const passkey = await getPasskey(options, thisTry.signal);
+			if (isStale()) return;
+			answered = true;
+			const response = await api.auth.verify2FAPasskey(challenge, passkey, consent);
+			// Even if the code form was opened meanwhile: the browser is signed in now.
+			await finishSecondFactor(response);
+		} catch (err: unknown) {
+			if (isStale()) return;
+			if (err instanceof PadApiError && err.code === 'account_disabled') {
+				accountDisabled = true;
+			} else if (err instanceof PadApiError && err.code === 'credentials_changed') {
+				// No further try can pass, so say what the server says.
+				error = err.message;
+			} else if (!opensItself || answered) {
+				error = "That didn't work. Try again, or use a code.";
+			}
+		} finally {
+			if (!isStale()) {
+				passkeyTry = null;
+				passkeyWaiting = false;
+				if (step === '2fa' && secondFactor === 'passkey') void focusPasskey();
+			}
+		}
+	}
+
+	// Every two-factor sign-in ends here. The offer comes before the redirect:
+	// the person is signed in, and what waited for that waits for the answer.
+	async function finishSecondFactor(response: VerifiedSignIn) {
+		if (finishing) return;
+		finishing = true;
+		try {
+			if (!challengeFromOAuth) recordAuthMethod('password');
+			if (response.passkey_offer && passkeySupported()) {
+				signedIn = response;
+				step = 'passkey-offer';
+				return;
+			}
+			await completeSignIn(response, false);
+		} catch (err) {
+			finishing = false;
+			throw err;
+		}
+	}
+
+	async function completeSignIn(response: VerifiedSignIn, passkeyAdded: boolean) {
+		await authStore.load();
+		announcePendingLink(response.pending_link);
+		if (passkeyAdded) toastStore.show('Passkey added.', 'success');
+		await navigateToRedirectTarget(redirectTarget);
+	}
+
 	function handleBack() {
+		stopPasskey();
+		secondFactor = 'code';
 		step = 'credentials';
 		challengeToken = '';
 		challengeFromOAuth = false;
@@ -361,6 +522,13 @@
 	}
 </script>
 
+{#snippet linkChoice(provider: string, disabled: boolean)}
+	<label class="link-pending">
+		<input type="checkbox" name="link_pending" bind:checked={linkPending} {disabled} />
+		Link {providerLabel(provider)} to this account
+	</label>
+{/snippet}
+
 <AuthHeader {cloudMode} />
 
 <div class="login-page" class:cloud-mode={cloudMode}>
@@ -376,7 +544,7 @@
 		{/if}
 
 		<!-- A pending link says it better, with the account's own options. -->
-		{#if oauthBanner && !(oauthBanner.kind === 'not_linked' && pendingLink)}
+		{#if oauthBanner && step !== 'passkey-offer' && !(oauthBanner.kind === 'not_linked' && pendingLink)}
 			<div
 				class="oauth-banner"
 				class:error-tone={oauthBanner.kind === 'not_linked' || (oauthBanner.kind === 'generic' && oauthBanner.tone === 'error')}
@@ -414,7 +582,7 @@
 			</div>
 		{/if}
 
-		{#if pendingLink && !setupRequired}
+		{#if pendingLink && !setupRequired && step !== 'passkey-offer'}
 			<div class="oauth-banner" role="status" aria-live="polite" data-testid="pending-link-banner">
 				<p class="oauth-banner-msg">
 					You already have a Pad account with this email. Sign in to link {providerLabel(pendingLink.provider)}.
@@ -440,7 +608,7 @@
 			</div>
 		{/if}
 
-		{#if !setupRequired && step !== '2fa' && lastMethod && !oauthBanner && !pendingLink}
+		{#if !setupRequired && step === 'credentials' && lastMethod && !oauthBanner && !pendingLink}
 			<div class="last-used-banner" role="status" aria-live="polite">
 				<span class="last-used-emoji" aria-hidden="true">👋</span>
 				<span class="last-used-text">
@@ -458,10 +626,40 @@
 				{setupMethod}
 				nextStep="Once setup is complete, return here to sign in."
 			/>
+		{:else if step === 'passkey-offer' && signedIn}
+			{@const response = signedIn}
+			<PasskeyOffer onfinished={(added) => completeSignIn(response, added)} />
+		{:else if step === '2fa' && secondFactor === 'passkey'}
+			<p class="subtitle" id="login-2fa-title">Two-factor authentication</p>
+
+			<div class="form" role="group" aria-labelledby="login-2fa-title" tabindex="-1" bind:this={passkeyGroup}>
+				{#if pendingLink}
+					{@render linkChoice(pendingLink.provider, passkeyWaiting)}
+				{/if}
+
+				{#if error}
+					<p class="error" role="alert">{error}</p>
+				{/if}
+
+				<button type="button" bind:this={passkeyButton} onclick={() => usePasskey()} disabled={passkeyWaiting}>
+					{passkeyWaiting ? 'Waiting for your passkey…' : 'Use your passkey'}
+				</button>
+
+				<div class="other-ways">
+					<button class="back-button" onclick={useCode} type="button">Use a code instead</button>
+					<button class="back-button" onclick={handleBack} type="button">Back to sign in</button>
+				</div>
+			</div>
 		{:else if step === '2fa'}
 			<p class="subtitle">Two-factor authentication</p>
 
-			<form class="form" method="post" novalidate onsubmit={(e) => { e.preventDefault(); handleVerify2FA(); }}>
+			<form
+				class="form"
+				method="post"
+				novalidate
+				onsubmit={(e) => { e.preventDefault(); handleVerify2FA(); }}
+				use:noteCodeFormUse
+			>
 				<p class="hint" id="login-totp-hint">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
 
 				<label class="field-label" for="login-totp">Authentication code</label>
@@ -480,10 +678,7 @@
 				/>
 
 				{#if pendingLink}
-					<label class="link-pending">
-						<input type="checkbox" name="link_pending" bind:checked={linkPending} disabled={loading} />
-						Link {providerLabel(pendingLink.provider)} to this account
-					</label>
+					{@render linkChoice(pendingLink.provider, loading)}
 				{/if}
 
 				{#if error}
@@ -498,9 +693,14 @@
 					{/if}
 				</button>
 
-				<button class="back-button" onclick={handleBack} disabled={loading} type="button">
-					Back to sign in
-				</button>
+				<div class="other-ways">
+					{#if passkeyAvailable}
+						<button class="back-button" onclick={() => usePasskey()} disabled={loading} type="button">Use your passkey</button>
+					{/if}
+					<button class="back-button" onclick={handleBack} disabled={loading} type="button">
+						Back to sign in
+					</button>
+				</div>
 			</form>
 		{:else}
 			<p class="subtitle">Sign in to continue</p>
@@ -531,10 +731,7 @@
 				/>
 
 				{#if pendingLink}
-					<label class="link-pending">
-						<input type="checkbox" name="link_pending" bind:checked={linkPending} disabled={loading} />
-						Link {providerLabel(pendingLink.provider)} to this account
-					</label>
+					{@render linkChoice(pendingLink.provider, loading)}
 				{/if}
 
 				{#if error}
@@ -625,6 +822,10 @@
 		gap: var(--space-4);
 	}
 
+	.form:focus {
+		outline: none;
+	}
+
 	.hint {
 		color: var(--text-muted);
 		font-size: 0.85rem;
@@ -708,6 +909,11 @@
 		font-size: 0.85rem;
 		font-weight: 400;
 		padding: var(--space-2) var(--space-4);
+	}
+
+	.other-ways {
+		display: flex;
+		flex-direction: column;
 	}
 
 	.back-button:hover:not(:disabled) {
