@@ -37,6 +37,8 @@
 	let step = $state<'credentials' | '2fa' | 'passkey-offer'>('credentials');
 	let challengeToken = $state('');
 	let totpCode = $state('');
+	let recovery = $state(false);
+	let codeField = $state<HTMLInputElement>();
 	// True when the code step was opened by an OAuth challenge, so the
 	// password method is not recorded as the last-used one.
 	let challengeFromOAuth = false;
@@ -332,7 +334,7 @@
 		const code = totpCode.trim();
 
 		if (!code) {
-			error = 'Please enter your authentication code.';
+			error = recovery ? 'Please enter a recovery code.' : 'Please enter your authentication code.';
 			return;
 		}
 
@@ -364,6 +366,7 @@
 		challengeToken = challenge;
 		step = '2fa';
 		secondFactor = 'code';
+		recovery = false;
 		passkeyAvailable = false;
 		preparedOptions = null;
 		codeFormUsed = false;
@@ -500,6 +503,16 @@
 		await navigateToRedirectTarget(redirectTarget);
 	}
 
+	// Recovery codes contain letters, so they need a keyboard the code field's keypad may not offer.
+	async function toggleRecovery() {
+		recovery = !recovery;
+		totpCode = '';
+		error = '';
+		// Focus opens the keyboard, so the field must ask for the new one first.
+		await tick();
+		codeField?.focus();
+	}
+
 	function handleBack() {
 		stopPasskey();
 		secondFactor = 'code';
@@ -507,6 +520,7 @@
 		challengeToken = '';
 		challengeFromOAuth = false;
 		totpCode = '';
+		recovery = false;
 		error = '';
 	}
 
@@ -660,19 +674,23 @@
 				onsubmit={(e) => { e.preventDefault(); handleVerify2FA(); }}
 				use:noteCodeFormUse
 			>
-				<p class="hint" id="login-totp-hint">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
+				<p class="hint" id="login-totp-hint">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication.' : 'Enter the 6-digit code from your authenticator app.'}</p>
 
-				<label class="field-label" for="login-totp">Authentication code</label>
+				<label class="field-label" for="login-totp">{recovery ? 'Recovery code' : 'Authentication code'}</label>
 				<input
 					id="login-totp"
 					name="totp"
 					type="text"
-					placeholder="123456"
+					placeholder={recovery ? undefined : '123456'}
+					bind:this={codeField}
 					bind:value={totpCode}
-					use:autoSubmitCode={!pendingLink}
+					use:autoSubmitCode={!pendingLink && !recovery}
 					disabled={loading}
 					autocomplete="one-time-code"
-					inputmode="numeric"
+					inputmode={recovery ? 'text' : 'numeric'}
+					autocapitalize="none"
+					autocorrect="off"
+					spellcheck={false}
 					aria-describedby="login-totp-hint"
 					use:autofocus
 				/>
@@ -694,6 +712,9 @@
 				</button>
 
 				<div class="other-ways">
+					<button class="back-button" onclick={toggleRecovery} disabled={loading} type="button">
+						{recovery ? 'Use an authenticator code' : 'Use a recovery code'}
+					</button>
 					{#if passkeyAvailable}
 						<button class="back-button" onclick={() => usePasskey()} disabled={loading} type="button">Use your passkey</button>
 					{/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PasswordRuleHint from '#lib/components/auth/PasswordRuleHint.svelte';
 	import { isPasswordRuleError, localPasswordProblem, passwordDescribedBy } from '#lib/auth/passwordRule.ts';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, PadApiError, type ClaudeSignInMode, type InvitationPreview } from '#lib/api/client.ts';
@@ -70,6 +70,8 @@
 	let submitting = $state(false);
 	let challengeToken = $state('');
 	let totpCode = $state('');
+	let recovery = $state(false);
+	let codeField = $state<HTMLInputElement>();
 
 	// Signing out of the wrong account (TASK-5433).
 	let switching = $state(false);
@@ -126,6 +128,7 @@
 		confirmPassword = '';
 		passwordError = '';
 		totpCode = '';
+		recovery = false;
 		switchError = '';
 		usernameManuallyEdited = false;
 		if (checkTimeout) clearTimeout(checkTimeout);
@@ -497,7 +500,7 @@
 		const code = totpCode.trim();
 
 		if (!code) {
-			formError = 'Please enter your authentication code.';
+			formError = recovery ? 'Please enter a recovery code.' : 'Please enter your authentication code.';
 			return;
 		}
 
@@ -527,10 +530,21 @@
 		}
 	}
 
+	// Recovery codes contain letters, so they need a keyboard the code field's keypad may not offer.
+	async function toggleRecovery() {
+		recovery = !recovery;
+		totpCode = '';
+		formError = '';
+		// Focus opens the keyboard, so the field must ask for the new one first.
+		await tick();
+		codeField?.focus();
+	}
+
 	function handleBack2FA() {
 		status = 'login';
 		challengeToken = '';
 		totpCode = '';
+		recovery = false;
 		formError = '';
 		submitting = false;
 	}
@@ -616,21 +630,25 @@
 			<p class="subtitle">Two-factor authentication</p>
 
 			<form class="form" method="post" novalidate onsubmit={(e) => { e.preventDefault(); handleVerify2FA(); }}>
-				<p class="hint" id="join-totp-hint">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
+				<p class="hint" id="join-totp-hint">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-factor authentication.' : 'Enter the 6-digit code from your authenticator app.'}</p>
 
-				<label class="field-label" for="join-totp">Authentication code</label>
+				<label class="field-label" for="join-totp">{recovery ? 'Recovery code' : 'Authentication code'}</label>
 				<input
 					id="join-totp"
 					name="totp"
 					aria-describedby="join-totp-hint"
 					use:autofocus
 					type="text"
-					placeholder="123456"
+					placeholder={recovery ? undefined : '123456'}
+					bind:this={codeField}
 					bind:value={totpCode}
-					use:autoSubmitCode
+					use:autoSubmitCode={!recovery}
 					disabled={submitting}
 					autocomplete="one-time-code"
-					inputmode="numeric"
+					inputmode={recovery ? 'text' : 'numeric'}
+					autocapitalize="none"
+					autocorrect="off"
+					spellcheck={false}
 				/>
 
 				{#if formError}
@@ -645,9 +663,14 @@
 					{/if}
 				</button>
 
-				<button class="back-button" onclick={handleBack2FA} disabled={submitting} type="button">
-					Back to sign in
-				</button>
+				<div class="other-ways">
+					<button class="back-button" onclick={toggleRecovery} disabled={submitting} type="button">
+						{recovery ? 'Use an authenticator code' : 'Use a recovery code'}
+					</button>
+					<button class="back-button" onclick={handleBack2FA} disabled={submitting} type="button">
+						Back to sign in
+					</button>
+				</div>
 			</form>
 		{:else}
 			<p class="subtitle">
@@ -897,6 +920,10 @@
 		font-size: 0.85rem;
 		font-weight: 400;
 		padding: var(--space-2) var(--space-4);
+	}
+	.other-ways {
+		display: flex;
+		flex-direction: column;
 	}
 	.back-button:hover:not(:disabled) {
 		color: var(--text-primary);

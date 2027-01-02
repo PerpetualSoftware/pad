@@ -202,6 +202,29 @@ describe('/join/[code] asks before joining (BUG-2136)', () => {
 		expect(mocks.accept).not.toHaveBeenCalled();
 	});
 
+	it('takes a typed recovery code on a keyboard with letters (BUG-5628)', async () => {
+		mocks.session.mockResolvedValue({ authenticated: false });
+		mocks.login.mockResolvedValue({ requires_2fa: true, challenge_token: 'ch' });
+		mocks.verify2FA.mockResolvedValue({});
+		render(JoinPage);
+		await settle();
+		await fireEvent.input(document.querySelector('input[type="password"]')!, { target: { value: 'password123' } });
+		await fireEvent.click(submitBtn());
+		await settle();
+		const button = (name: string) =>
+			[...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!;
+		await fireEvent.click(button('Use a recovery code'));
+		const field = document.querySelector<HTMLInputElement>('#join-totp')!;
+		expect(field.getAttribute('inputmode')).toBe('text');
+		await fireEvent.input(field, { target: { value: '234567' } });
+		await fireEvent.input(field, { target: { value: '234567ABCDEFGH23' } });
+		await settle();
+		expect(mocks.verify2FA).not.toHaveBeenCalled();
+		await fireEvent.click(button('Verify'));
+		await settle();
+		expect(mocks.verify2FA).toHaveBeenCalledExactlyOnceWith('ch', undefined, '234567ABCDEFGH23');
+	});
+
 	it('a registration kept without its invitation says so and lands nowhere (BUG-3438)', async () => {
 		mocks.session.mockResolvedValue({ authenticated: false });
 		mocks.preview.mockResolvedValue({ found: true, email: 'new@example.com', has_account: false, workspace_name: 'Acme' });
