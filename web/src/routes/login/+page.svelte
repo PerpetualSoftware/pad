@@ -688,7 +688,7 @@
 					disabled={loading}
 					autocomplete="one-time-code"
 					inputmode={recovery ? 'text' : 'numeric'}
-					autocapitalize="characters"
+					autocapitalize="none"
 					autocorrect="off"
 					spellcheck={false}
 					aria-describedby="login-totp-hint"
