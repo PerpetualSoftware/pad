@@ -3,7 +3,7 @@ import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { Comment } from '#lib/types/index.ts';
 
-const h = vi.hoisted(() => ({ coarse: false }));
+const h = vi.hoisted(() => ({ coarse: false, upload: (): Promise<unknown> => new Promise(() => {}) }));
 vi.mock('#lib/stores/breakpoint.svelte.ts', async (orig) => {
 	const real = await orig<typeof import('#lib/stores/breakpoint.svelte.ts')>();
 	return {
@@ -14,7 +14,7 @@ vi.mock('#lib/stores/breakpoint.svelte.ts', async (orig) => {
 vi.mock('#lib/api/client.ts', () => ({
 	api: {
 		timeline: { list: async () => ({ entries: [], has_more: false }) },
-		attachments: { downloadUrl: () => '', upload: () => new Promise(() => {}) }
+		attachments: { downloadUrl: () => '', upload: () => h.upload() }
 	}
 }));
 
@@ -37,14 +37,27 @@ describe('CommentEditor hints', () => {
 		expect(container.textContent).not.toMatch(/Ctrl|Esc|paste|drop/);
 	});
 
-	it('still counts uploads on a touch device', async () => {
-		h.coarse = true;
-		const { container } = render(CommentEditor, { wsSlug: 'ws', onSubmit: noop });
+	function pasteFile(container: HTMLElement) {
 		const paste = new Event('paste', { bubbles: true, cancelable: true });
 		const file = new File(['x'], 'x.png', { type: 'image/png' });
 		Object.assign(paste, { clipboardData: { files: [file], items: [{ kind: 'file', type: file.type, getAsFile: () => file }], types: ['Files'], getData: () => '' } });
 		container.querySelector('.ProseMirror')!.dispatchEvent(paste);
+	}
+
+	it('still counts uploads on a touch device', async () => {
+		h.coarse = true;
+		const { container } = render(CommentEditor, { wsSlug: 'ws', onSubmit: noop });
+		pasteFile(container);
 		await vi.waitFor(() => expect(container.querySelector('.ce-hint')?.textContent).toContain('Uploading 1 file…'));
+	});
+
+	it('says an uploaded file stays on the item if the comment is canceled', async () => {
+		vi.spyOn(h, 'upload').mockResolvedValueOnce({ id: 'a1', filename: 'x.png', mime: 'image/png', category: 'image', size: 1 });
+		const { container } = render(CommentEditor, { wsSlug: 'ws', itemId: 'item', onSubmit: noop, onCancel: noop });
+		pasteFile(container);
+		await vi.waitFor(() =>
+			expect(container.querySelector('.ce-hint')?.textContent).toBe('Saved to Attachments. Stays there if you cancel.')
+		);
 	});
 
 	it('keeps the desktop text', () => {

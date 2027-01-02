@@ -110,11 +110,19 @@
 	let empty = $state(true);
 	let saving = $state(false);
 	let restored = $state(false);
+	// The item that got a file from this composer. Compared with `itemId`, which can change under it.
+	let uploadedTo = $state<string>();
 	// Set at mount, for the life of the editor. Never true again once the identity changed.
 	let keptKey: string | undefined;
 	let mayKeep = () => false;
 
 	let busy = $derived(submitting || saving || pendingUploads > 0);
+	// An upload belongs to the item at once, whatever happens to the comment.
+	let uploadedNote = $derived(
+		uploadedTo && uploadedTo === itemId
+			? `Saved to Attachments. Stays there if you ${onCancel ? 'cancel' : "don't post"}.`
+			: ''
+	);
 
 	function currentMarkdown(from = editor): string {
 		if (!from) return '';
@@ -229,6 +237,7 @@
 				currentMarkdown() === md
 			) {
 				editor.commands.clearContent();
+				uploadedTo = undefined;
 			}
 		} catch {
 			// Keep the draft so the user can retry, here or in the item's next editor.
@@ -331,6 +340,7 @@
 							// does, or the strip stays stale until reload
 							// (PLAN-2382 / TASK-2385).
 							notifyAttachmentUploaded(uploadItemId, toUploadedAttachment(result));
+							uploadedTo = uploadItemId;
 							return result;
 						} finally {
 							pendingUploads -= 1;
@@ -429,9 +439,11 @@
 			<span class="ce-hint">Uploading {pendingUploads} file{pendingUploads === 1 ? '' : 's'}…</span>
 		{:else if restored && !empty}
 			<div class="ce-restored">
-				<span class="ce-hint">Draft restored</span>
+				<span class="ce-hint">{uploadedNote || 'Draft restored'}</span>
 				<button class="ce-discard" type="button" onclick={discardDraft} disabled={busy}>Discard</button>
 			</div>
+		{:else if uploadedNote}
+			<span class="ce-hint">{uploadedNote}</span>
 		{:else if !viewport.isCoarsePointer}
 			<span class="ce-hint">
 				{onCancel ? 'Ctrl+Enter to submit · Esc to cancel' : 'Ctrl+Enter to submit · paste or drop an image'}
