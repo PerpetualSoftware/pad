@@ -102,6 +102,13 @@ func securityMigration(t *testing.T, pg bool) string {
 	return string(data)
 }
 
+// securityActionsAfterBackfill are newer than the backfill migration, so no
+// row it touches can hold them.
+var securityActionsAfterBackfill = map[string]bool{
+	models.ActionPasskeyAdded:   true,
+	models.ActionPasskeyRemoved: true,
+}
+
 func TestSecurityLogMigrationBackfillMatchesWriter(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
@@ -116,7 +123,9 @@ func TestSecurityLogMigrationBackfillMatchesWriter(t *testing.T) {
 	}
 	target := `{"target_user_id":"` + v.ID + `"}`
 	for action := range models.SecurityLogSubjects {
-		seed(action, "", target)
+		if !securityActionsAfterBackfill[action] {
+			seed(action, "", target)
+		}
 	}
 	seed(models.ActionRoleChanged, ws.ID, target)
 	seed(models.ActionLogout, "", target)
@@ -144,7 +153,7 @@ func TestSecurityLogMigrationCoversEveryAction(t *testing.T) {
 	for _, pg := range []bool{false, true} {
 		sqlText := securityMigration(t, pg)
 		for action := range models.SecurityLogSubjects {
-			if !strings.Contains(sqlText, "'"+action+"'") {
+			if !securityActionsAfterBackfill[action] && !strings.Contains(sqlText, "'"+action+"'") {
 				t.Errorf("postgres=%v: missing %s", pg, action)
 			}
 		}

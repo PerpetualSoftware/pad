@@ -375,7 +375,7 @@ func (s *Store) claimAccountTx(tx *sql.Tx, userID string, unusable []byte, ts, c
 		args        []any
 	}{
 		{"reset credentials", `UPDATE users SET password_hash = ?, password_set = ?, totp_secret = '', totp_enabled = ?, recovery_codes = '',
-			email_verified_at = ?, updated_at = ?, credential_epoch = credential_epoch + 1, name = ?, username = ? WHERE id = ?`,
+			passkey_offer_off_at = NULL, email_verified_at = ?, updated_at = ?, credential_epoch = credential_epoch + 1, name = ?, username = ? WHERE id = ?`,
 			[]any{string(unusable), s.dialect.BoolToInt(false), s.dialect.BoolToInt(false), ts, ts, name, username, userID}},
 		// Sign-in providers linked before the claim were linked by someone
 		// else (TASK-3351); the claimant links their own.
@@ -418,6 +418,8 @@ func (s *Store) claimAccountTx(tx *sql.Tx, userID string, unusable []byte, ts, c
 		{"delete cli handoffs", `DELETE FROM cli_auth_sessions WHERE user_id = ?`, []any{userID}},
 		{"delete reset tokens", `DELETE FROM password_reset_tokens WHERE user_id = ?`, []any{userID}},
 		{"delete step-up codes", `DELETE FROM step_up_codes WHERE user_id = ?`, []any{userID}},
+		{"delete passkeys", `DELETE FROM user_passkeys WHERE user_id = ?`, []any{userID}},
+		{"delete passkey challenges", `DELETE FROM passkey_challenges WHERE user_id = ?`, []any{userID}},
 		{"delete verification tokens", `DELETE FROM email_verification_tokens WHERE user_id = ?`, []any{userID}},
 		{"delete pending provider links", `DELETE FROM oauth_pending_links WHERE user_id = ?`, []any{userID}},
 		{"delete grants elsewhere (collections)", `DELETE FROM collection_grants WHERE user_id = ? AND workspace_id IN ` + notOwned, []any{userID, userID}},
