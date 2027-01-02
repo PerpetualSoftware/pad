@@ -185,6 +185,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 // handleTOTPDisable disables 2FA for the current user. Requires the
 // current password for verification.
 func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if isAPITokenAuth(r) {
 		writeError(w, http.StatusForbidden, "forbidden", "2FA management requires an interactive session, not an API token")
 		return
@@ -303,6 +304,7 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 // code, a recovery code or a passkey. The challenge token is HMAC-signed, bound to the
 // caller's IP or to a PKCE challenge (TASK-4137), and short-lived.
 func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if s.refuseCrossSiteSignIn(w, r) { // BUG-3350, as handleLogin
 		return
 	}

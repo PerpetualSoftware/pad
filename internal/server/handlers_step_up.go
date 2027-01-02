@@ -116,6 +116,7 @@ func (s *Server) stepUpSession(w http.ResponseWriter, r *http.Request) *store.Se
 }
 
 func (s *Server) handleStepUpStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !requireInteractiveSession(w, r) {
 		return
 	}
@@ -185,6 +186,7 @@ func (s *Server) handleStepUpEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if !requireInteractiveSession(w, r) {
 		return
 	}
