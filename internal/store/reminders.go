@@ -54,12 +54,18 @@ import (
 // the arbiter, the pin and the reads all refuse it here rather than one of
 // them deciding it is "unreachable" on the others' behalf. Belt on top of
 // braces, with the braces now actually present.
+//
+// THE COLLECTION MUST BE LIVE TOO. Archiving one leaves its items untouched,
+// so without this its reminders would fire for items nobody can see. They stay
+// armed, and the next pass after a restore catches up.
 const reminderFireable = `EXISTS (
 		SELECT 1 FROM items i
+		JOIN collections c ON c.id = i.collection_id
 		JOIN workspaces w ON w.id = i.workspace_id
 		WHERE i.id = item_reminders.item_id
 		  AND i.workspace_id = item_reminders.workspace_id
 		  AND i.deleted_at IS NULL
+		  AND c.deleted_at IS NULL
 		  AND w.deleted_at IS NULL
 	)`
 
@@ -364,6 +370,7 @@ func (s *Store) ListPendingReminders(workspaceID string, scope PendingReminderSc
 		  AND r.fired_at IS NOT NULL
 		  AND r.acked_at IS NULL
 		  AND i.deleted_at IS NULL
+		  AND c.deleted_at IS NULL
 		  AND w.deleted_at IS NULL`
 	args := []any{workspaceID}
 
@@ -548,9 +555,10 @@ func (s *Store) dueReminderCandidates(nowTS string, limit int) ([]string, error)
 //	marking, so that checking and writing are one atomic act. A reminder may
 //	be marked fired, and its event emitted, only if at that instant: its
 //	fired_at is still NULL, its remind_at is still at or before the pass's
-//	nowTS, its item is still not soft-deleted, and its workspace is still not
-//	soft-deleted. A managed row also requires its item to be non-terminal per
-//	its collection schema, re-asserted in that same fire UPDATE.
+//	nowTS, its item is still not soft-deleted, and neither its collection nor
+//	its workspace is soft-deleted. A managed row also requires its item to
+//	be non-terminal per its collection schema, re-asserted in that same fire
+//	UPDATE.
 //
 // The reason it is worded as "the scan proves nothing" rather than as a list:
 // a list invites the next person to add a condition to the scan and stop. Four
@@ -593,6 +601,10 @@ func (s *Store) dueReminderCandidates(nowTS string, limit int) ([]string, error)
 // fire return without emitting. "At that instant" in the invariant means the
 // commit instant, and the pin is what makes the predicate's instant and the
 // commit instant the same one.
+//
+// THE COLLECTION IS CHECKED BUT NOT PINNED. An archive that commits in the same
+// instant as a fire is equivalent to one just after it, and a lock on the
+// collection row would add a lock-order risk.
 //
 // Emission happens after the predicate passed and inside the same transaction,
 // so an event cannot describe a state that no longer held when it was written.
