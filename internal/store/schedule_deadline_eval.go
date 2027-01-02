@@ -156,6 +156,11 @@ const (
 	pgInstantShape = `^` + pgDate + `T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]+)?(Z|[+-](0[0-9]|1[0-5]):[0-5][0-9])$`
 )
 
+// liveCollectionSQL requires the collection of item i to be live. Archiving a
+// collection leaves its items untouched, so the evaluator checks it itself. It
+// is not part of deadlineFromSQL, which user actions read through as well.
+const liveCollectionSQL = `EXISTS (SELECT 1 FROM collections c WHERE c.id=i.collection_id AND c.deleted_at IS NULL)`
+
 func (s *Store) deadlinePage(now time.Time, cursor *deadlineCandidate) ([]deadlineCandidate, error) {
 	epoch := func(col string) string { return `CAST(strftime('%s',` + col + `) AS REAL)` }
 	if s.dialect.Driver() == DriverPostgres {
@@ -167,7 +172,7 @@ func (s *Store) deadlinePage(now time.Time, cursor *deadlineCandidate) ([]deadli
 	// available the row sorts first, so Go reports the row error and the scan
 	// goes on; when the schedule has a valid next_at the row is ordered by that.
 	approx := `COALESCE(` + epoch("o.value_at") + `,` + epoch("sc.next_at") + `+sc.deadline_days*86400.0+sc.deadline_secs,0.0)`
-	query := `WITH deadlines AS (SELECT ` + deadlineColumnsSQL + `,` + approx + ` AS approximate` + deadlineFromSQL + `)
+	query := `WITH deadlines AS (SELECT ` + deadlineColumnsSQL + `,` + approx + ` AS approximate` + deadlineFromSQL + ` AND ` + liveCollectionSQL + `)
  SELECT * FROM deadlines WHERE approximate<=?`
 	args := []any{now.Add(deadlineEvalSlop).Unix()}
 	if cursor != nil {
@@ -434,8 +439,11 @@ func (s *Store) evaluateDeadline(candidate deadlineCandidate, nowT time.Time) (b
 		}
 		return false, nil, err
 	}
+	// An item in an archived collection is skipped like a closed one. The pin
+	// does not hold the collection: an archive committing now is equivalent to
+	// one just after this pass.
 	var open bool
-	if err := tx.QueryRow(s.q(`SELECT `+filter+` FROM items i WHERE i.id=?`), append(args, candidate.sc.ItemID)...).Scan(&open); err != nil {
+	if err := tx.QueryRow(s.q(`SELECT (`+filter+`) AND `+liveCollectionSQL+` FROM items i WHERE i.id=?`), append(args, candidate.sc.ItemID)...).Scan(&open); err != nil {
 		return false, nil, err
 	}
 	if !open {

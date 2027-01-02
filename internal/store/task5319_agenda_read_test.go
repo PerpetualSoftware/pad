@@ -442,7 +442,8 @@ func TestTASK5319OpenItemListsAnswerAsBefore(t *testing.T) {
 		})
 	}
 
-	// The reminder and deadline reads take no scope and keep deleted collections.
+	// The reminder and deadline reads take no scope. The two status checks judge
+	// the item alone; the due reminders also need a live collection.
 	open := want(PendingReminderScope{}, false, "")
 	isOpen := map[string]bool{}
 	for _, id := range open {
@@ -474,8 +475,8 @@ func TestTASK5319OpenItemListsAnswerAsBefore(t *testing.T) {
 	for _, id := range due {
 		got = append(got, w.ids(t, `SELECT item_id FROM item_reminders WHERE id = ?`, id)...)
 	}
-	if !reflect.DeepEqual(sorted(got), sorted(open)) {
-		t.Errorf("due reminders: %d items, want %d", len(got), len(open))
+	if live := want(PendingReminderScope{}, true, ""); !reflect.DeepEqual(sorted(got), sorted(live)) {
+		t.Errorf("due reminders: %d items, want %d", len(got), len(live))
 	}
 }
 
