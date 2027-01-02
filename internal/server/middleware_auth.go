@@ -1541,7 +1541,7 @@ func webViewRouteRefused(r *http.Request) bool {
 		case len(segs) == 2 && segs[0] == "2fa":
 			// login-verify and passkey-options are sign-in steps that never
 			// read the cookie.
-			return segs[1] == "setup" || segs[1] == "verify" || segs[1] == "disable"
+			return segs[1] == "setup" || segs[1] == "verify" || segs[1] == "disable" || segs[1] == "disable-email"
 		case len(segs) == 2 && segs[0] == "step-up":
 			return segs[1] == "email" || segs[1] == "verify"
 		case len(segs) == 4 && segs[0] == "cli" && segs[1] == "sessions" && segs[3] == "approve":

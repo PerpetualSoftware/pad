@@ -350,7 +350,7 @@ func TestTOTPDisableRemovesPasskeys(t *testing.T) {
 	a.add(t, newPasskeyDevice(t))
 	passkeyOptions(t, a.do("POST", "/passkeys/options", map[string]any{}))
 
-	rr := a.do("POST", "/2fa/disable", map[string]any{"password": passkeyTestPassword})
+	rr := a.do("POST", "/2fa/disable", map[string]any{"password": passkeyTestPassword, "code": validTOTPCode(t, passkeyTestSecret)})
 	task3867Want(t, rr, 200, "")
 	for _, table := range []string{"user_passkeys", "passkey_challenges"} {
 		if n := count(t, srv, `SELECT COUNT(*) FROM `+table+` WHERE user_id = ?`, a.user.ID); n != 0 {

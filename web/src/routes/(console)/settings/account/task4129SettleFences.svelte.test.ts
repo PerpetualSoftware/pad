@@ -476,6 +476,7 @@ describe('2FA writers', () => {
 		await ready();
 		await fireEvent.click(button('Disable 2FA'));
 		await fireEvent.input(screen.getByPlaceholderText('Current password'), { target: { value: 'pw' } });
+		await fireEvent.input(screen.getByLabelText('Authenticator code or recovery code'), { target: { value: '123456' } });
 	}
 	it('a disable that lands after an identity change writes no message', async () => {
 		const held = deferred();
@@ -527,6 +528,7 @@ describe('2FA writers', () => {
 	async function toDisableConfirmAgain() {
 		await fireEvent.click(button('Disable 2FA'));
 		await fireEvent.input(screen.getByPlaceholderText('Current password'), { target: { value: 'pw' } });
+		await fireEvent.input(screen.getByLabelText('Authenticator code or recovery code'), { target: { value: '123456' } });
 	}
 });
 

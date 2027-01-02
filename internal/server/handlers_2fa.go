@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -17,6 +18,7 @@ import (
 	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 
+	"github.com/PerpetualSoftware/pad/internal/email"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/secret"
 	"github.com/PerpetualSoftware/pad/internal/store"
@@ -182,8 +184,93 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleTOTPDisable disables 2FA for the current user. Requires the
-// current password for verification.
+// handleTOTPDisableEmail emails the code that stands in for lost codes when an
+// account with a password turns 2FA off. It grants no step-up.
+func (s *Server) handleTOTPDisableEmail(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if !requireInteractiveSession(w, r) {
+		return
+	}
+	session := s.stepUpSession(w, r)
+	if session == nil {
+		return
+	}
+	if !session.User.TOTPEnabled {
+		writeError(w, http.StatusBadRequest, "bad_request", "2FA is not enabled")
+		return
+	}
+	if !session.User.HasPassword() {
+		writeError(w, http.StatusConflict, "no_password",
+			"This account has no password: turn 2FA off with a code from your authenticator app, a recovery code or a passkey")
+		return
+	}
+	sender := s.email
+	if sender == nil {
+		writeError(w, http.StatusConflict, "email_not_configured", "This server sends no email")
+		return
+	}
+	s.sendStepUpCode(w, r, session, store.StepUpCodePurposeTOTPDisable, sender.SendTwoFactorOffCode)
+}
+
+// totpDisableInput is the body of POST /auth/2fa/disable: the password, where
+// the account has one, and one second proof.
+type totpDisableInput struct {
+	Password     secret.Secret   `json:"password"`
+	Code         secret.Secret   `json:"code"`
+	RecoveryCode secret.Secret   `json:"recovery_code"`
+	Passkey      json.RawMessage `json:"passkey"`
+	// EmailCode is a code from /auth/2fa/disable-email.
+	EmailCode secret.Secret `json:"email_code"`
+	// LostCodes says there is no code to give, on a server that sends no email.
+	LostCodes bool `json:"lost_codes"`
+}
+
+// problem says what is wrong with the body for this account, or "" when it can
+// be checked. canEmail is whether the server has a mail sender.
+func (in *totpDisableInput) problem(hasPassword, canEmail bool) string {
+	withPasskey := passkeySent(in.Passkey)
+	if !hasPassword {
+		switch {
+		case !in.EmailCode.IsZero() || in.LostCodes:
+			return "This account has no password: turn 2FA off with a code from your authenticator app, a recovery code or a passkey"
+		case withPasskey && (!in.Code.IsZero() || !in.RecoveryCode.IsZero()):
+			return passkeyOrCodeMessage
+		case !withPasskey && in.Code.IsZero() && in.RecoveryCode.IsZero():
+			return "This account has no password: enter a code from your authenticator app, or a recovery code, to disable 2FA"
+		}
+		return ""
+	}
+	if in.Password.IsZero() {
+		return "Password is required to disable 2FA"
+	}
+	proofs := 0
+	for _, sent := range []bool{!in.Code.IsZero(), !in.RecoveryCode.IsZero(), withPasskey, !in.EmailCode.IsZero(), in.LostCodes} {
+		if sent {
+			proofs++
+		}
+	}
+	switch {
+	case proofs == 0 && canEmail:
+		return "Also give a code from your authenticator app, a recovery code or a passkey. If you lost your codes, ask for a code by email and send it as email_code"
+	case proofs == 0:
+		return "Also give a code from your authenticator app, a recovery code or a passkey. If you lost your codes, say so with lost_codes"
+	case proofs > 1:
+		return "Send one of code, recovery_code, passkey, email_code and lost_codes, not several"
+	case in.LostCodes && canEmail:
+		return "This server can email you a code: ask for one and send it as email_code"
+	}
+	return ""
+}
+
+// handleTOTPDisable turns 2FA off for the current user. An account with a
+// password gives the password and one of: a code, a recovery code, a passkey
+// or an emailed code. Where the server sends no email, lost_codes lets the
+// password stand alone. An account without a password (TASK-2190) gives a code,
+// a recovery code or a passkey.
+//
+// The body's shape is checked before anything is charged or spent, and the
+// password before the second proof, so a wrong password spends no recovery
+// code, passkey challenge or email-code try.
 func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if isAPITokenAuth(r) {
@@ -202,33 +289,35 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var input struct {
-		Password     secret.Secret `json:"password"`
-		Code         secret.Secret `json:"code"`
-		RecoveryCode secret.Secret `json:"recovery_code"`
-		// Passkey stands in for the code, on an account with no password.
-		Passkey json.RawMessage `json:"passkey"`
-	}
+	var input totpDisableInput
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
 		return
 	}
-	withPasskey := passkeySent(input.Passkey)
-	if withPasskey && user.HasPassword() {
-		writeError(w, http.StatusBadRequest, "validation_error", "This account has a password: enter it to disable 2FA")
+	input.Code = secret.New(strings.TrimSpace(input.Code.Reveal()))
+	input.RecoveryCode = secret.New(strings.TrimSpace(input.RecoveryCode.Reveal()))
+	input.EmailCode = secret.New(strings.TrimSpace(input.EmailCode.Reveal()))
+	// Read once: the admin settings can change the sender during the request.
+	sender := s.email
+	if problem := input.problem(user.HasPassword(), sender != nil); problem != "" {
+		writeError(w, http.StatusBadRequest, "validation_error", problem)
 		return
 	}
-	if withPasskey && (!input.Code.IsZero() || !input.RecoveryCode.IsZero()) {
-		writeError(w, http.StatusBadRequest, "validation_error", passkeyOrCodeMessage)
-		return
+
+	// Both are bound to the session, which may refuse: before the password try
+	// is charged.
+	var session *store.SessionInfo
+	if passkeySent(input.Passkey) {
+		if session = s.passkeySession(w, r); session == nil {
+			return
+		}
+	} else if !input.EmailCode.IsZero() {
+		if session = s.stepUpSession(w, r); session == nil {
+			return
+		}
 	}
 
 	if user.HasPassword() {
-		if input.Password.IsZero() {
-			writeError(w, http.StatusBadRequest, "validation_error", "Password is required to disable 2FA")
-			return
-		}
-
 		if !s.allowPasswordTry(w, user.ID) {
 			return
 		}
@@ -242,40 +331,11 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "invalid_password", "Incorrect password")
 			return
 		}
-	} else if withPasskey {
-		session := s.passkeySession(w, r)
-		if session == nil {
-			return
-		}
-		ok, answered := s.checkPasskey(w, user, "user:"+user.ID, store.PasskeyPurposeTOTPDisable, session.ID, input.Passkey)
-		if answered {
-			return
-		}
-		if !ok {
-			writePasskeyRefused(w, http.StatusForbidden)
-			return
-		}
-	} else {
-		// TASK-2190: an account with no password (signed up with Google,
-		// GitHub or Apple) had no way to pass this door, so it could never
-		// turn 2FA off. It proves itself with the second factor instead, a
-		// current code or a recovery code, through login's own check: the
-		// same limiter (six an hour, counted per user) and the same
-		// single-use claim, so a stolen session cannot grind the code.
-		if input.Code.IsZero() && input.RecoveryCode.IsZero() {
-			writeError(w, http.StatusBadRequest, "validation_error",
-				"This account has no password: enter a code from your authenticator app, or a recovery code, to disable 2FA")
-			return
-		}
-		verification, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
-		if answered {
-			return
-		}
-		if verification == "" {
-			time.Sleep(500 * time.Millisecond)
-			writeError(w, http.StatusForbidden, "invalid_code", "Invalid verification code")
-			return
-		}
+	}
+
+	factor, ok := s.checkTOTPDisableProof(w, user, session, &input)
+	if !ok {
+		return
 	}
 
 	if err := s.store.DisableTOTP(user.ID); err != nil {
@@ -283,7 +343,8 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.logAuditEvent(models.ActionTOTPDisabled, r, "")
+	s.logAuditEvent(models.ActionTOTPDisabled, r, auditMeta(map[string]string{"factor": factor}))
+	s.sendTwoFactorOffNotice(sender, user, time.Now())
 
 	// Disabling 2FA weakens the account's auth surface — rotate every
 	// other session the same way we do for password changes. Otherwise
@@ -298,6 +359,64 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"enabled": false,
 		"token":   token,
+	})
+}
+
+// checkTOTPDisableProof checks the second proof of a body that passed
+// problem, and names it for the audit log. ok is false when it wrote the
+// refusal. session is the caller's, for a passkey or an emailed code.
+func (s *Server) checkTOTPDisableProof(w http.ResponseWriter, user *models.User, session *store.SessionInfo, input *totpDisableInput) (factor string, ok bool) {
+	switch {
+	case passkeySent(input.Passkey):
+		ok, answered := s.checkPasskey(w, user, "user:"+user.ID, store.PasskeyPurposeTOTPDisable, session.ID, input.Passkey)
+		if !ok && !answered {
+			writePasskeyRefused(w, http.StatusForbidden)
+		}
+		return "passkey", ok
+	case !input.EmailCode.IsZero():
+		verified, err := s.store.VerifyStepUpCode(user.ID, session.ID, store.StepUpCodePurposeTOTPDisable, input.EmailCode.Reveal())
+		if err != nil {
+			writeInternalError(w, err)
+			return "", false
+		}
+		factor = "email_code"
+		if !verified {
+			factor = ""
+		}
+	case input.LostCodes:
+		return "password_only", true
+	default:
+		// Login's own check: the same limiter, counted per user, and the same
+		// single-use claim.
+		verification, answered := s.checkSecondFactor(w, user, "user:"+user.ID, input.Code.Reveal(), input.RecoveryCode.Reveal())
+		if answered {
+			return "", false
+		}
+		factor = verification
+		if verification == "verified" {
+			factor = "code"
+		}
+	}
+	if factor == "" {
+		time.Sleep(500 * time.Millisecond)
+		writeError(w, http.StatusForbidden, "invalid_code", "Invalid verification code")
+		return "", false
+	}
+	return factor, true
+}
+
+// sendTwoFactorOffNotice emails the account's owner, as
+// sendPasskeyAddedNotice does for an added passkey.
+func (s *Server) sendTwoFactorOffNotice(sender *email.Sender, user *models.User, at time.Time) {
+	if sender == nil {
+		slog.Info("2FA turned off; no email configured for the notice", "user_id", user.ID)
+		return
+	}
+	to, name, userID := user.Email, user.Name, user.ID
+	s.goAsync(func() {
+		if err := sender.SendTwoFactorOff(context.Background(), to, name, at); err != nil {
+			slog.Error("failed to send 2FA-off notice", "error", err, "user_id", userID)
+		}
 	})
 }
 

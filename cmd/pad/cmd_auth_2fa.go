@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strings"
 
@@ -62,14 +63,17 @@ func twoFactorDisableCmd() *cobra.Command {
 		Example: `  pad auth 2fa disable`,
 		Long: `Turn off two-factor authentication.
 
-An account with a password confirms with the password. An account without
-one (signed up with GitHub, Google or Apple) confirms with a code from the
-authenticator app or a recovery code. Turning 2FA off signs out your other
-sessions; this one is kept.`,
+An account with a password confirms with the password and a code from the
+authenticator app or a recovery code. If you have neither code, type 'lost':
+Pad emails you a code, or, on a server that sends no email, asks whether to
+go on with the password alone. An account without a password (signed up with
+GitHub, Google or Apple) confirms with a code from the authenticator app or a
+recovery code. Turning 2FA off signs out your other sessions; this one is
+kept.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if formatFlag == "json" {
-				return fmt.Errorf("pad auth 2fa disable asks for your password or a code and has no --format json output; run it without --format json")
+				return fmt.Errorf("pad auth 2fa disable asks for your password and a code and has no --format json output; run it without --format json")
 			}
 			client, cfg := getClient()
 			return runTwoFactorDisable(client, bufio.NewReader(os.Stdin), cmd.OutOrStdout(), func(token string) error {
@@ -195,9 +199,10 @@ func totpEnrolStepUp(client *cli.Client, in *bufio.Reader, out io.Writer) error 
 	return nil
 }
 
-// runTwoFactorDisable asks for whichever proof the account takes: its
-// password, or, for an account with none (#1879), a current code or a
-// recovery code. saveToken stores the replacement session the server issues.
+// runTwoFactorDisable asks for the proof the account takes: its password and a
+// code, or, for an account with no password (#1879), a code alone. A code is a
+// current one from the app or a recovery code. saveToken stores the replacement
+// session the server issues.
 func runTwoFactorDisable(client *cli.Client, in *bufio.Reader, out io.Writer, saveToken func(string) error) error {
 	sec, err := client.GetAccountSecurity()
 	if err != nil {
@@ -207,35 +212,37 @@ func runTwoFactorDisable(client *cli.Client, in *bufio.Reader, out io.Writer, sa
 		return fmt.Errorf("2FA is not on for this account")
 	}
 
-	var password, code, recovery string
+	var proof cli.TOTPDisableProof
 	if sec.PasswordSet == nil || *sec.PasswordSet {
 		fmt.Fprint(out, "Password: ")
-		password, err = readPasswordFrom(in)
+		proof.Password, err = readPasswordFrom(in)
 		if err != nil {
 			return fmt.Errorf("read password: %w", err)
 		}
 		fmt.Fprintln(out)
-		if password == "" {
+		if proof.Password == "" {
 			return fmt.Errorf("no password entered; 2FA is still on")
+		}
+		fmt.Fprint(out, "Code from your authenticator app, or a recovery code (type 'lost' if you have neither): ")
+		entered := readStepUpLine(in)
+		if strings.EqualFold(entered, "lost") {
+			err = proveLostCodes(client, in, out, &proof)
+		} else {
+			err = proveWithCode(entered, &proof)
+		}
+		if err != nil {
+			return err
 		}
 	} else {
 		fmt.Fprintln(out, "This account has no password. Confirm with a code from your authenticator app,")
 		fmt.Fprintln(out, "or one of your recovery codes.")
 		fmt.Fprint(out, "Code or recovery code: ")
-		line, _ := in.ReadString('\n')
-		entered := strings.TrimSpace(line)
-		if entered == "" {
-			return fmt.Errorf("no code entered; 2FA is still on")
-		}
-		// The same split login makes: six digits is a code from the app.
-		if len(entered) == 6 && isAllDigits(entered) {
-			code = entered
-		} else {
-			recovery = entered
+		if err := proveWithCode(readStepUpLine(in), &proof); err != nil {
+			return err
 		}
 	}
 
-	resp, err := client.TOTPDisable(password, code, recovery)
+	resp, err := client.TOTPDisable(proof)
 	if err != nil {
 		var apiErr *cli.APIError
 		if errors.As(err, &apiErr) {
@@ -264,6 +271,49 @@ func runTwoFactorDisable(client *cli.Client, in *bufio.Reader, out io.Writer, sa
 		return fmt.Errorf("2FA is off, but this CLI is now signed out: saving its new session failed (%w); run '%s'", err, cli.LoginCommand())
 	}
 	return nil
+}
+
+// proveWithCode sorts what was typed the way login does: six digits is a code
+// from the app, anything else a recovery code.
+func proveWithCode(entered string, proof *cli.TOTPDisableProof) error {
+	switch {
+	case entered == "":
+		return fmt.Errorf("no code entered; 2FA is still on")
+	case len(entered) == 6 && isAllDigits(entered):
+		proof.Code = entered
+	default:
+		proof.RecoveryCode = entered
+	}
+	return nil
+}
+
+// proveLostCodes stands in for a code the user no longer has: a code by email,
+// or, when the server sends none, the user's word that the codes are lost.
+func proveLostCodes(client *cli.Client, in *bufio.Reader, out io.Writer, proof *cli.TOTPDisableProof) error {
+	err := client.TOTPDisableSendEmail()
+	if err == nil {
+		fmt.Fprintln(out, "We emailed you a code. It works for 10 minutes.")
+		fmt.Fprint(out, "Email code: ")
+		if proof.EmailCode = readStepUpLine(in); proof.EmailCode == "" {
+			return fmt.Errorf("no code entered; 2FA is still on")
+		}
+		return nil
+	}
+	// 404: a server from before this route, which takes the password alone.
+	var apiErr *cli.APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != "email_not_configured" && apiErr.Status != http.StatusNotFound {
+		return totpEnrolError(err)
+	}
+	if apiErr.Code == "email_not_configured" {
+		fmt.Fprintln(out, "This server sends no email.")
+	}
+	fmt.Fprint(out, "Turn 2FA off with your password alone? [y/N] ")
+	switch strings.ToLower(readStepUpLine(in)) {
+	case "y", "yes":
+		proof.LostCodes = true
+		return nil
+	}
+	return fmt.Errorf("2FA is still on")
 }
 
 // replaceSessionToken swaps the active profile's saved session for the one the

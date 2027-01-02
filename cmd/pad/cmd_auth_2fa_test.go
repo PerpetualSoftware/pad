@@ -21,6 +21,7 @@ import (
 
 	"github.com/PerpetualSoftware/pad/internal/cli"
 	"github.com/PerpetualSoftware/pad/internal/config"
+	"github.com/PerpetualSoftware/pad/internal/email"
 	"github.com/PerpetualSoftware/pad/internal/models"
 	"github.com/PerpetualSoftware/pad/internal/server"
 	"github.com/PerpetualSoftware/pad/internal/store"
@@ -30,6 +31,7 @@ import (
 const twoFAPassword = "correct-horse-battery-staple"
 
 type twoFAFixture struct {
+	srv        *server.Server
 	store      *store.Store
 	url        string
 	httpClient *http.Client
@@ -42,7 +44,7 @@ func newTwoFAFixture(t *testing.T) *twoFAFixture {
 	t.Cleanup(srv.Stop)
 	ts := httptest.NewServer(srv)
 	t.Cleanup(ts.Close)
-	return &twoFAFixture{store: s, url: ts.URL, httpClient: ts.Client()}
+	return &twoFAFixture{srv: srv, store: s, url: ts.URL, httpClient: ts.Client()}
 }
 
 // session returns a CLI client signed in as user with a fresh session.
@@ -249,11 +251,11 @@ func TestTASK403_DisableWithPassword(t *testing.T) {
 	f := newTwoFAFixture(t)
 	u := f.passwordUser(t, "disable@example.com")
 	client, oldTok := f.session(t, u)
-	enable(t, client)
+	_, codes, _ := enable(t, client)
 
 	// A wrong password leaves it on.
 	var out bytes.Buffer
-	err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader("wrong-password\n")), &out, func(string) error {
+	err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader("wrong-password\n"+codes[0]+"\n")), &out, func(string) error {
 		t.Fatal("saveToken called on a refused disable")
 		return nil
 	})
@@ -270,7 +272,7 @@ func TestTASK403_DisableWithPassword(t *testing.T) {
 	// The right one turns it off and hands back a working session.
 	var saved string
 	out.Reset()
-	if err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader(twoFAPassword+"\n")), &out, func(tok string) error {
+	if err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader(twoFAPassword+"\n"+codes[0]+"\n")), &out, func(tok string) error {
 		saved = tok
 		return nil
 	}); err != nil {
@@ -297,10 +299,10 @@ func TestBUG3882_DisableFailsWhenTheNewSessionCannotBeSaved(t *testing.T) {
 	f := newTwoFAFixture(t)
 	u := f.passwordUser(t, "disable-save@example.com")
 	client, oldTok := f.session(t, u)
-	enable(t, client)
+	_, codes, _ := enable(t, client)
 
 	var out bytes.Buffer
-	err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader(twoFAPassword+"\n")), &out, func(string) error {
+	err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader(twoFAPassword+"\n"+codes[0]+"\n")), &out, func(string) error {
 		return errors.New("disk full")
 	})
 	if err == nil {
@@ -383,7 +385,7 @@ func TestTASK403_DisableWhenOffRefuses(t *testing.T) {
 }
 
 // A server that predates `password_set` took only a password, so the CLI
-// asks for one when the key is missing.
+// asks for one when the key is missing. It ignores the code.
 func TestTASK403_DisableAgainstAnOlderServerAsksForThePassword(t *testing.T) {
 	var sent map[string]string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -403,11 +405,11 @@ func TestTASK403_DisableAgainstAnOlderServerAsksForThePassword(t *testing.T) {
 	c.SetHTTPClient(ts.Client())
 	c.SetAuthToken("padsess_old")
 	var out bytes.Buffer
-	if err := runTwoFactorDisable(c, bufio.NewReader(strings.NewReader("pw\n")), &out, func(string) error { return nil }); err != nil {
+	if err := runTwoFactorDisable(c, bufio.NewReader(strings.NewReader("pw\n123456\n")), &out, func(string) error { return nil }); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
-	if sent["password"] != "pw" || sent["code"] != "" || sent["recovery_code"] != "" {
-		t.Fatalf("sent %v, want only the password", sent)
+	if sent["password"] != "pw" || sent["code"] != "123456" || sent["recovery_code"] != "" {
+		t.Fatalf("sent %v, want the password and the code", sent)
 	}
 }
 
@@ -430,7 +432,7 @@ func TestBUG3882_DisableFailsWhenTheServerSendsNoNewSession(t *testing.T) {
 	c.SetHTTPClient(ts.Client())
 	c.SetAuthToken("padsess_old")
 	var out bytes.Buffer
-	err := runTwoFactorDisable(c, bufio.NewReader(strings.NewReader("pw\n")), &out, func(string) error {
+	err := runTwoFactorDisable(c, bufio.NewReader(strings.NewReader("pw\n123456\n")), &out, func(string) error {
 		t.Fatal("saveToken called with no token to save")
 		return nil
 	})
@@ -442,6 +444,66 @@ func TestBUG3882_DisableFailsWhenTheServerSendsNoNewSession(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "2FA is off") {
 		t.Fatalf("the disable did not reach the server's reply, so this is not the no-token branch:\n%s", out.String())
+	}
+}
+
+func TestTask5619_DisableWithLostCodesTakesAnEmailedCode(t *testing.T) {
+	f := newTwoFAFixture(t)
+	u := f.passwordUser(t, "lost-mail@example.com")
+	client, _ := f.session(t, u)
+	enable(t, client)
+
+	// The mailbox types the code it receives into the prompt.
+	pr, pw := ioPipe()
+	mail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m struct {
+			Plain string `json:"plain"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		if code := regexp.MustCompile(`\b[0-9]{6}\b`).FindString(m.Plain); code != "" {
+			go func() { _, _ = pw.Write([]byte(code + "\n")) }()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	t.Cleanup(mail.Close)
+	sender := email.NewSender("test-key", "pad@example.com", "Pad", "")
+	sender.SetEndpoint(mail.URL, mail.Client())
+	f.srv.SetEmailSender(sender)
+
+	var out bytes.Buffer
+	in := bufio.NewReader(io.MultiReader(strings.NewReader(twoFAPassword+"\nLost\n"), pr))
+	if err := runTwoFactorDisable(client, in, &out, func(string) error { return nil }); err != nil {
+		t.Fatalf("disable: %v\n%s", err, out.String())
+	}
+	if f.totpEnabled(t, u.ID) {
+		t.Fatal("2FA still on")
+	}
+}
+
+func TestTask5619_DisableWithLostCodesOnAServerWithoutEmail(t *testing.T) {
+	f := newTwoFAFixture(t)
+	u := f.passwordUser(t, "lost-nomail@example.com")
+	client, _ := f.session(t, u)
+	enable(t, client)
+
+	disable := func(answer string) (string, error) {
+		var out bytes.Buffer
+		err := runTwoFactorDisable(client, bufio.NewReader(strings.NewReader(twoFAPassword+"\nlost\n"+answer+"\n")), &out, func(string) error { return nil })
+		return out.String(), err
+	}
+	out, err := disable("")
+	if err == nil || !strings.Contains(err.Error(), "still on") || !strings.Contains(out, "sends no email") {
+		t.Fatalf("err = %v, want 'still on' after saying the server sends no email:\n%s", err, out)
+	}
+	if !f.totpEnabled(t, u.ID) {
+		t.Fatal("2FA was turned off without a yes")
+	}
+	if out, err := disable("y"); err != nil {
+		t.Fatalf("disable: %v\n%s", err, out)
+	}
+	if f.totpEnabled(t, u.ID) {
+		t.Fatal("2FA still on")
 	}
 }
 

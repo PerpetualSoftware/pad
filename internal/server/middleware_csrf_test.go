@@ -276,6 +276,7 @@ func TestCSRF_AuthMutatingEndpoints_RequireCSRF(t *testing.T) {
 		{"oauth-unlink", http.MethodPost, "/api/v1/auth/oauth-unlink", `{"provider":"github"}`},
 		{"2fa setup", http.MethodPost, "/api/v1/auth/2fa/setup", ""},
 		{"2fa disable", http.MethodPost, "/api/v1/auth/2fa/disable", `{"password":"x"}`},
+		{"2fa disable email", http.MethodPost, "/api/v1/auth/2fa/disable-email", ""},
 		{"delete account", http.MethodPost, "/api/v1/auth/delete-account", `{"password":"x"}`},
 		{"create token", http.MethodPost, "/api/v1/auth/tokens", `{"name":"t"}`},
 		{"delete token", http.MethodDelete, "/api/v1/auth/tokens/some-id", ""},
