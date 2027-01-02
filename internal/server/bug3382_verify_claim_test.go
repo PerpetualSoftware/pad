@@ -90,6 +90,7 @@ func (f squatFixture) plant(t *testing.T) {
 	if _, err := s.CreateAPIToken(f.squatter.ID, models.APITokenCreate{Name: "planted"}, 30, 0); err != nil {
 		t.Fatal(err)
 	}
+	plantPasskey(t, f.srv, f.squatter.ID)
 	cli, err := s.CreateCLIAuthSession()
 	if err != nil {
 		t.Fatal(err)
@@ -176,16 +177,18 @@ func TestBUG3382_MailboxOwnerClaimsTheAddress(t *testing.T) {
 		t.Error("the squatter's password survived the claim")
 	}
 	for what, q := range map[string]string{
-		"sessions":      `SELECT COUNT(*) FROM sessions WHERE user_id = ?`,
-		"api tokens":    `SELECT COUNT(*) FROM api_tokens WHERE user_id = ?`,
-		"cli handoffs":  `SELECT COUNT(*) FROM cli_auth_sessions WHERE user_id = ?`,
-		"memberships":   `SELECT COUNT(*) FROM workspace_members WHERE user_id = ? AND workspace_id = '` + f.adminWS.ID + `'`,
-		"item grants":   `SELECT COUNT(*) FROM item_grants WHERE user_id = ?`,
-		"watches":       `SELECT COUNT(*) FROM watches WHERE user_id = ?`,
-		"tabs":          `SELECT COUNT(*) FROM user_workspace_tabs WHERE user_id = ?`,
-		"recent items":  `SELECT COUNT(*) FROM user_recent_items WHERE user_id = ?`,
-		"legal notices": `SELECT COUNT(*) FROM user_legal_notices WHERE user_id = ?`,
-		"owned live ws": `SELECT COUNT(*) FROM workspaces WHERE owner_id = ? AND deleted_at IS NULL`,
+		"sessions":        `SELECT COUNT(*) FROM sessions WHERE user_id = ?`,
+		"api tokens":      `SELECT COUNT(*) FROM api_tokens WHERE user_id = ?`,
+		"cli handoffs":    `SELECT COUNT(*) FROM cli_auth_sessions WHERE user_id = ?`,
+		"memberships":     `SELECT COUNT(*) FROM workspace_members WHERE user_id = ? AND workspace_id = '` + f.adminWS.ID + `'`,
+		"item grants":     `SELECT COUNT(*) FROM item_grants WHERE user_id = ?`,
+		"watches":         `SELECT COUNT(*) FROM watches WHERE user_id = ?`,
+		"tabs":            `SELECT COUNT(*) FROM user_workspace_tabs WHERE user_id = ?`,
+		"recent items":    `SELECT COUNT(*) FROM user_recent_items WHERE user_id = ?`,
+		"legal notices":   `SELECT COUNT(*) FROM user_legal_notices WHERE user_id = ?`,
+		"passkeys":        `SELECT COUNT(*) FROM user_passkeys WHERE user_id = ?`,
+		"passkey prompts": `SELECT COUNT(*) FROM passkey_challenges WHERE user_id = ?`,
+		"owned live ws":   `SELECT COUNT(*) FROM workspaces WHERE owner_id = ? AND deleted_at IS NULL`,
 	} {
 		if n := count(t, f.srv, q, f.squatter.ID); n != 0 {
 			t.Errorf("%s survived the claim: %d", what, n)

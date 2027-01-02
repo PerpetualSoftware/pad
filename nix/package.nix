@@ -79,7 +79,7 @@ buildGo127Module {
   # build has other fixed-output derivations (every npm tarball importNpmLock
   # fetches is one), so `grep got:` can hand you a hash that belongs to
   # something else entirely. The script anchors on the go-modules derivation.
-  vendorHash = "sha256-15duReUVLB1jOr4IHd4PmEUJQtzN8U5eie+wZfgzgAQ=";
+  vendorHash = "sha256-1zeF0j/on4TkJgusTuXejDiFvRlXxbloOAgwNjDmfPc=";
 
   subPackages = [ "cmd/pad" ];
 

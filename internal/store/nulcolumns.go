@@ -184,6 +184,7 @@ var nulColumns = []nulColumn{
 	{"users", "username", classText},
 	{"users", "avatar_url", classText},
 	{"users", "timezone", classText},
+	{"user_passkeys", "name", classText},
 	// users.recovery_codes is deliberately absent: newline-joined bcrypt
 	// hashes of server-generated codes. It LOOKS like JSON and is not.
 
@@ -438,11 +439,14 @@ var nulTriggerMigrations = []string{
 	"202_nul_invariant_triggers_post201.sql",
 	"207_nul_invariant_triggers_post206.sql",
 	"210_nul_invariant_triggers_post209.sql",
+	"222_nul_invariant_triggers_post221.sql",
 }
 
 // nulColumnTriggerFile assigns a column to a trigger file other than the
 // first. Every column not named here is in nulTriggerMigrations[0].
 var nulColumnTriggerFile = map[string]string{
+	// 221 introduced user_passkeys.
+	"user_passkeys.name": "222_nul_invariant_triggers_post221.sql",
 	// 209 introduced support_access_grants.
 	"support_access_grants.note": "210_nul_invariant_triggers_post209.sql",
 	// 206 introduced the table (TASK-4317).
@@ -656,6 +660,23 @@ var nulExcluded = map[string]string{
 	"step_up_codes.expires_at": "server value: RFC3339 expiry (TASK-3867)",
 	"step_up_codes.used_at":    "server value: RFC3339 consume time (TASK-3867)",
 	"step_up_codes.created_at": "server value: RFC3339 creation time (TASK-3867)",
+
+	"users.passkey_offer_off_at":        "server value: RFC3339 time from now() (TASK-5609, migration 221)",
+	"user_passkeys.id":                  "server value: UUID (TASK-5609)",
+	"user_passkeys.user_id":             "server value: user UUID (TASK-5609)",
+	"user_passkeys.rp_id":               "server value: host name from the server's own configuration (TASK-5609)",
+	"user_passkeys.credential_id":       "server-encoded base64url of decoded bytes (TASK-5609)",
+	"user_passkeys.public_key":          "server-encoded base64url of decoded bytes (TASK-5609)",
+	"user_passkeys.transports":          "JSON array the server writes from a fixed set of transport names (TASK-5609)",
+	"user_passkeys.created_at":          "server value: RFC3339 time from now() (TASK-5609)",
+	"user_passkeys.last_used_at":        "server value: RFC3339 time from now() (TASK-5609)",
+	"passkey_challenges.challenge_hash": "server value: SHA256 hex (TASK-5609)",
+	"passkey_challenges.user_id":        "server value: user UUID (TASK-5609)",
+	"passkey_challenges.purpose":        "fixed enum constrained by CHECK (TASK-5609)",
+	"passkey_challenges.bind_hash":      "server value: SHA256 hex (TASK-5609)",
+	"passkey_challenges.session_data":   "JSON the server builds when it opens the prompt; no request text (TASK-5609)",
+	"passkey_challenges.expires_at":     "server value: RFC3339 expiry (TASK-5609)",
+	"passkey_challenges.created_at":     "server value: RFC3339 time from now() (TASK-5609)",
 
 	"oauth_pending_links.id":         "server value: UUID (TASK-4745)",
 	"oauth_pending_links.token_hash": "server value: SHA256 hex of a server-generated token (TASK-4745)",

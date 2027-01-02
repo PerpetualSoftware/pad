@@ -22,11 +22,13 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import NotificationSettings from '#lib/components/settings/NotificationSettings.svelte';
 	import CalendarFeedsSettings from '#lib/components/settings/CalendarFeedsSettings.svelte';
+	import PasskeyList from '#lib/components/settings/PasskeyList.svelte';
+	import { passkeysWorkHere, proveWithPasskey } from '#lib/auth/passkey.ts';
 	import SecurityLogSettings from '#lib/components/settings/SecurityLogSettings.svelte';
 	import ChatEnterSendsToggle from '#lib/components/settings/ChatEnterSendsToggle.svelte';
 	import CharacterShortcutsToggle from '#lib/components/common/CharacterShortcutsToggle.svelte';
 	import KeybindingsEditor from '#lib/components/settings/KeybindingsEditor.svelte';
-	import type { User, APIToken, APITokenWithSecret, TOTPSetupResponse, StepUpStatus } from '#lib/types/index.ts';
+	import type { User, APIToken, APITokenWithSecret, TOTPSetupResponse, StepUpStatus, PasskeyList as Passkeys } from '#lib/types/index.ts';
 	import { describeTokenScopes } from '#lib/settings/tokenScopes.ts';
 
 	// Profile
@@ -185,6 +187,17 @@
 	let recoveryCodes = $state<string[]>([]);
 	let disablePassword = $state('');
 	let showDisableConfirm = $state(false);
+	// The account's passkeys, as the list in the 2FA card last read them (TASK-5609).
+	let passkeys = $state<Passkeys | null>(null);
+	let passkeyWaiting = $state(false);
+	let disableWithPasskeyButton = $state<HTMLButtonElement>();
+	// The open passkey prompt; cleared to make it stale.
+	let passkeyTry: AbortController | null = null;
+	const canDisableWithPasskey = $derived(
+		profile?.password_set === false &&
+			passkeysWorkHere(passkeys) &&
+			!!passkeys?.passkeys.some((p) => p.usable)
+	);
 
 	// Linked providers always offer Unlink, including native-only Apple and disabled Claude.
 	const linkProviders = $derived([
@@ -428,6 +441,8 @@
 		totpError = '';
 		recoveryCodes = [];
 		disablePassword = '';
+		stopPasskey();
+		passkeys = null;
 		showDisableConfirm = false;
 		newTokenName = '';
 		newTokenAccess = 'write';
@@ -503,6 +518,7 @@
 		return () => {
 			query.removeEventListener('change', update);
 			stopListening();
+			stopPasskey();
 		};
 	});
 
@@ -749,18 +765,57 @@
 				: 'Please enter your password to disable 2FA.';
 			return;
 		}
+		stopPasskey();
+		await submitDisable(
+			hasNoPassword
+				? /^\d{6}$/.test(factor)
+					? { code: factor }
+					: { recovery_code: factor }
+				: disablePassword
+		);
+	}
 
+	function stopPasskey() {
+		passkeyTry?.abort();
+		passkeyTry = null;
+		passkeyWaiting = false;
+	}
+
+	function cancelDisable() {
+		stopPasskey();
+		showDisableConfirm = false;
+		disablePassword = '';
+		totpError = '';
+	}
+
+	// Only for an account with no password, which proves itself with its second factor.
+	async function disableWithPasskey() {
+		const thisTry = new AbortController();
+		passkeyTry = thisTry;
+		passkeyWaiting = true;
+		totpError = '';
+		const failed = "That didn't work. Try again, or use a code.";
+		try {
+			const passkey = await proveWithPasskey('totp_disable', thisTry.signal);
+			if (passkeyTry !== thisTry) return;
+			if (passkey) await submitDisable({ passkey }, failed);
+			else totpError = failed;
+		} catch {
+			if (passkeyTry === thisTry) totpError = failed;
+		}
+		if (passkeyTry !== thisTry) return;
+		stopPasskey();
+		await tick();
+		disableWithPasskeyButton?.focus();
+	}
+
+	async function submitDisable(factor: Parameters<typeof api.auth.totp.disable>[0], failed?: string) {
 		const isSameIdentity = authStore.identityFence();
 		totpSaving = true;
 		try {
-			await api.auth.totp.disable(
-				hasNoPassword
-					? /^\d{6}$/.test(factor)
-						? { code: factor }
-						: { recovery_code: factor }
-					: disablePassword
-			);
+			await api.auth.totp.disable(factor);
 			if (!isSameIdentity()) return;
+			passkeys = null;
 			totpMsg = 'Two-factor authentication has been disabled.';
 			showDisableConfirm = false;
 			disablePassword = '';
@@ -770,7 +825,7 @@
 			// No second read: see unlinkProvider (BUG-5583).
 			if (profile) profile = { ...profile, totp_enabled: false };
 		} catch (err) {
-			if (isSameIdentity()) totpError = err instanceof Error ? err.message : 'Failed to disable 2FA';
+			if (isSameIdentity()) totpError = failed ?? (err instanceof Error ? err.message : 'Failed to disable 2FA');
 		} finally {
 			if (isSameIdentity()) totpSaving = false;
 		}
@@ -1071,15 +1126,22 @@
 	// /login sends a signed-in visitor straight on, so a fresh sign-in starts
 	// with a sign-out. It lands back here to finish the delete.
 	async function signInAgainToDelete() {
+		try {
+			await signInAgain('/settings/account');
+		} catch (err) {
+			deleteError = err instanceof Error ? err.message : '';
+		}
+	}
+
+	async function signInAgain(target: string) {
 		// BUG-3571: unsaved edits in an open item are asked about first.
 		if (!(await confirmSignOut())) return;
 		try {
 			await signOutLogout(() => api.auth.logout());
 		} catch {
-			deleteError = "Couldn't sign you out. Please try again.";
-			return;
+			throw new Error("Couldn't sign you out. Please try again.");
 		}
-		window.location.href = '/login?redirect=' + encodeURIComponent('/settings/account');
+		window.location.href = '/login?redirect=' + encodeURIComponent(target);
 	}
 
 	function formatDate(dateStr: string): string {
@@ -1117,6 +1179,12 @@
 		</div>
 	{:else}
 		<p class="empty-text">Loading...</p>
+	{/if}
+{/snippet}
+
+{#snippet passkeysGoToo()}
+	{#if passkeys?.passkeys.length}
+		<p class="section-desc">This also removes your passkeys.</p>
 	{/if}
 {/snippet}
 
@@ -1369,7 +1437,7 @@
 			<h2 class="card-title">Two-Factor Authentication</h2>
 			<div class="card-body">
 				{#if totpStepUp}
-					<StepUpPrompt factor={totpStepUp.factor} unavailableReason={totpStepUp.unavailable_reason} onverified={totpIdentityVerified} formId="totp-step-up" bind:busy={totpStepUpBusy} bind:canVerify={totpStepUpCanVerify} description="Verify your identity before turning on two-factor authentication. Verification lasts 10 minutes in this session." />
+					<StepUpPrompt factor={totpStepUp.factor} unavailableReason={totpStepUp.unavailable_reason} passkey={totpStepUp.passkey} onverified={totpIdentityVerified} formId="totp-step-up" bind:busy={totpStepUpBusy} bind:canVerify={totpStepUpCanVerify} description="Verify your identity before turning on two-factor authentication. Verification lasts 10 minutes in this session." />
 					<div class="btn-row">
 						{#if totpStepUp.factor !== 'unavailable'}
 							<Button variant="primary" type="submit" form="totp-step-up" disabled={!totpStepUpCanVerify}>{totpStepUpBusy ? 'Verifying…' : 'Verify'}</Button>
@@ -1394,6 +1462,7 @@
 									<div class="disable-confirm">
 										{#if hasNoPassword}
 											<p class="section-desc">This account has no password. Enter a code from your authenticator app, or one of your recovery codes, to disable 2FA.</p>
+											{@render passkeysGoToo()}
 											<div class="field">
 												<input
 													type="text"
@@ -1406,6 +1475,7 @@
 											</div>
 										{:else}
 											<p class="section-desc">Enter your password to disable 2FA.</p>
+											{@render passkeysGoToo()}
 											<div class="field">
 												<input aria-label="Current password"
 													type="password"
@@ -1417,13 +1487,18 @@
 											</div>
 										{/if}
 										{#if totpError}
-											<p class="error">{totpError}</p>
+											<p class="error" role="alert">{totpError}</p>
 										{/if}
-										<div class="btn-row">
+										<div class="btn-row wrap">
 											<Button variant="danger" onclick={disableTOTP} disabled={totpSaving}>
 												{totpSaving ? 'Disabling...' : 'Confirm Disable'}
 											</Button>
-											<Button variant="secondary" onclick={() => { showDisableConfirm = false; disablePassword = ''; totpError = ''; }} disabled={totpSaving}>
+											{#if canDisableWithPasskey}
+												<Button variant="secondary" bind:element={disableWithPasskeyButton} onclick={disableWithPasskey} disabled={totpSaving || passkeyWaiting}>
+													{passkeyWaiting ? 'Waiting for your passkey…' : 'Use your passkey'}
+												</Button>
+											{/if}
+											<Button variant="secondary" onclick={cancelDisable} disabled={totpSaving}>
 												Cancel
 											</Button>
 										</div>
@@ -1449,6 +1524,11 @@
 					{/if}
 					{#if totpError && !showDisableConfirm}
 						<p class="error">{totpError}</p>
+					{/if}
+					{#if profileReady && profile?.totp_enabled && authStore.authenticated}
+						{#key authStore.identityEpoch}
+							<PasskeyList bind:list={passkeys} onsigninagain={() => signInAgain('/settings/account#two-factor-authentication')} />
+						{/key}
 					{/if}
 
 				{:else if totpStep === 'setup'}
@@ -1608,7 +1688,7 @@
 				{/if}
 
 				{#if tokenStepUp?.retry === 'create'}
-					<StepUpPrompt factor={tokenStepUp.status.factor} unavailableReason={tokenStepUp.status.unavailable_reason} onverified={tokenIdentityVerified} formId="token-create-step-up" bind:busy={tokenStepUpBusy} bind:canVerify={tokenStepUpCanVerify} description="Verify your identity to create this key. Verification lasts 10 minutes in this session." />
+					<StepUpPrompt factor={tokenStepUp.status.factor} unavailableReason={tokenStepUp.status.unavailable_reason} passkey={tokenStepUp.status.passkey} onverified={tokenIdentityVerified} formId="token-create-step-up" bind:busy={tokenStepUpBusy} bind:canVerify={tokenStepUpCanVerify} description="Verify your identity to create this key. Verification lasts 10 minutes in this session." />
 					<div class="modal-actions">
 						<Button variant="secondary" onclick={cancelTokenStepUp} disabled={tokenStepUpBusy}>Cancel</Button>
 						{#if tokenStepUp.status.factor !== 'unavailable'}
@@ -1886,7 +1966,7 @@
 	{#if tokenToRotate && tokenStepUp?.retry === 'rotate'}
 		<div class="delete-token-modal">
 			<h3 id="rotate-token-title" class="modal-title">Rotate the token “{tokenToRotate.name}”?</h3>
-			<StepUpPrompt factor={tokenStepUp.status.factor} unavailableReason={tokenStepUp.status.unavailable_reason} onverified={tokenIdentityVerified} formId="token-rotate-step-up" bind:busy={tokenStepUpBusy} bind:canVerify={tokenStepUpCanVerify} description="Verify your identity to rotate this key. Verification lasts 10 minutes in this session." />
+			<StepUpPrompt factor={tokenStepUp.status.factor} unavailableReason={tokenStepUp.status.unavailable_reason} passkey={tokenStepUp.status.passkey} onverified={tokenIdentityVerified} formId="token-rotate-step-up" bind:busy={tokenStepUpBusy} bind:canVerify={tokenStepUpCanVerify} description="Verify your identity to rotate this key. Verification lasts 10 minutes in this session." />
 			<div class="modal-actions">
 				<Button variant="secondary" onclick={closeRotateToken} disabled={tokenStepUpBusy}>Cancel</Button>
 				{#if tokenStepUp.status.factor !== 'unavailable'}
@@ -2445,6 +2525,10 @@
 	.btn-row {
 		display: flex;
 		gap: var(--space-2);
+	}
+
+	.btn-row.wrap {
+		flex-wrap: wrap;
 	}
 
 	.secondary-btn {

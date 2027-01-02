@@ -358,6 +358,11 @@ type RateLimiters struct {
 	// valid challenge_token can grind through the small recovery-code
 	// space before the 5-minute challenge expires.
 	RecoveryCode *ipRateLimiter
+	// PasskeyOptions caps how often a passkey prompt may be opened: 20 a
+	// minute, burst 20, per sign-in token (hashed) or per user. Opening one
+	// writes a row. It is not the Auth bucket, which a sign-in that tries a
+	// passkey and then a code would nearly use up.
+	PasskeyOptions *ipRateLimiter
 	// SharePasswordIP throttles password guesses on a single share link from a
 	// single source IP. Keyed on SHA-256(share ID)+client IP and charged on
 	// every attempt BEFORE the bcrypt compare, so a single grinder is capped
@@ -629,6 +634,10 @@ func NewRateLimiters() *RateLimiters {
 			Rate:  rate.Limit(6.0 / 3600.0),
 			Burst: 6,
 		}),
+		PasskeyOptions: newIPRateLimiter(rateLimitConfig{
+			Rate:  rate.Limit(20.0 / 60.0),
+			Burst: 20,
+		}),
 		// SharePasswordIP: up to 5 guesses per share+IP, refilling at 10/hour. A
 		// share password is entered by people who already know it, so a
 		// legitimate viewer needs only a try or two — burst 5 leaves slop for
@@ -793,6 +802,7 @@ func (rls *RateLimiters) Stop() {
 		rls.ICSFeed,
 		rls.ICSFeedIP,
 		rls.RecoveryCode,
+		rls.PasskeyOptions,
 		rls.SharePasswordIP,
 		rls.SharePasswordShare,
 		rls.MCPPerToken,

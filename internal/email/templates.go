@@ -263,6 +263,26 @@ func (s *Sender) SendProviderLinked(ctx context.Context, to, name, provider stri
 	return s.Send(ctx, to, name, subject, htmlBody, plainBody)
 }
 
+// SendPasskeyAdded tells the account's owner that a passkey was added. It does
+// not repeat the passkey's name, which whoever added it chose.
+func (s *Sender) SendPasskeyAdded(ctx context.Context, to, name string, at time.Time) error {
+	subject := "A passkey was added to your Pad account"
+	cloudMode := s.CloudMode()
+
+	intro := fmt.Sprintf("Hi %s, a passkey was added to your Pad account on %s. You can use it instead of a code when you sign in.",
+		name, at.UTC().Format("January 2, 2006 at 15:04 UTC"))
+	warning := "If this wasn't you, remove it in your account settings and change your password."
+
+	bodyHTML := `  <p style="font-size: 16px; line-height: 1.5;">` + html.EscapeString(intro) + "</p>\n" +
+		`  <p style="font-size: 15px; line-height: 1.5;">` + html.EscapeString(warning) + "</p>\n"
+	bodyPlain := intro + "\n\n" + warning
+
+	footer := "You received this because a passkey was added to your Pad account."
+	htmlBody := buildHTMLShell(bodyHTML, footer, cloudMode)
+	plainBody := buildPlainShell(bodyPlain, footer, cloudMode)
+	return s.Send(ctx, to, name, subject, htmlBody, plainBody)
+}
+
 // providerLabel is a provider's display name.
 func providerLabel(provider string) string {
 	switch provider {

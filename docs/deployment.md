@@ -86,10 +86,17 @@ All configuration is via environment variables or a config file (`~/.pad/config.
 | `PAD_PORT` | `7777` | Listen port |
 | `PAD_URL` | — | Public-facing base URL (e.g., `https://pad.example.com`). Used for invitation, password-reset, and share-link emails, and as the public origin for [MCP](#mcp-for-agents-self-hosted). **Required when `PAD_HOST=0.0.0.0`** — otherwise emailed links point at `http://0.0.0.0:port` and are unreachable to recipients. |
 | `PUBLIC_URL` | — | Alternative to `PAD_URL` using the generic env-var convention. Server-side only — does not affect CLI mode, does not influence the CLI's API endpoint, and is not persisted to `config.toml`. Precedence: `PAD_URL` > `PUBLIC_URL` > constructed `http://host:port`. |
+| `PAD_PASSKEY_RP_ID` | host in `PAD_URL` | Site name [passkeys](#passkeys) belong to. Accepts that host or a parent domain of it. |
 | `PAD_DATA_DIR` | `~/.pad` | Data directory for SQLite DB, logs, and config. Must be an absolute path; a relative value is refused at startup with an error naming the variable. When `PAD_DB_PATH` is also set, it wins, and an absolute `PAD_DB_PATH` makes this value moot |
 | `PAD_LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |
 | `PAD_MODE` | `local` | Mode: `local`, `remote`, `cloud` |
 | `PAD_EXPORT_METADATA_MAX_BYTES` | `104857600` (100 MiB) | Shared maximum size in bytes for workspace export metadata (`pad-export.json` and `attachments/manifest.json`) on both export and import (plain JSON and tar.gz bundles). Exports exceeding this limit refuse with `422 export_too_large` before streaming; imports exceeding it refuse with `413 bundle_too_large`. |
+
+### Passkeys
+
+An account with two-factor authentication on can add passkeys and use one instead of a code. They work when the server's public URL (`PAD_URL`, else `PUBLIC_URL`) is `https` with a domain name such as `pad.example.com`, or `http://localhost`. Behind a proxy that terminates TLS, set `PAD_URL` to the `https` address; Pad itself need not see TLS. At an IP address, a one-word host name, a plain `http` name or any address other than `PAD_URL`, passkeys are not offered and codes work as before.
+
+A passkey belongs for good to the site name it was made for, by default the host in `PAD_URL`. **If you change that host, everyone has to add their passkeys again.** Codes and recovery codes keep working. To be able to move between hosts of one domain, set `PAD_PASSKEY_RP_ID` to the parent domain (`example.com` for `pad.example.com`) before anyone adds a passkey. Every site under that domain can then ask the browser for these passkeys, though Pad accepts them only from `PAD_URL`. A value that is neither the `PAD_URL` host nor a parent of it, or that is a public suffix such as `co.uk`, turns passkeys off with a warning in the log. The variable is read from the environment only, not from `config.toml`.
 
 ### Attachments
 

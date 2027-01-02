@@ -37,6 +37,8 @@ const (
 	ActionStepUpFailed          = "step_up_failed"
 	ActionTOTPEnabled           = "totp_enabled"
 	ActionTOTPDisabled          = "totp_disabled"
+	ActionPasskeyAdded          = "passkey_added"
+	ActionPasskeyRemoved        = "passkey_removed"
 	ActionMemberInvited         = "member_invited"
 	// ActionMemberInviteDeclined: the invitee declined a pending invitation
 	// (BUG-2136). The invitation row is deleted; this is its trail.
@@ -140,6 +142,8 @@ var SecurityLogSubjects = map[string]SubjectRule{
 	ActionAccountClaimed:         SubjectSelf,
 	ActionTOTPEnabled:            SubjectSelf,
 	ActionTOTPDisabled:           SubjectSelf,
+	ActionPasskeyAdded:           SubjectSelf,
+	ActionPasskeyRemoved:         SubjectSelf,
 	ActionTokenCreated:           SubjectSelf,
 	ActionTokenRotated:           SubjectSelf,
 	ActionTokenUpdated:           SubjectSelf,

@@ -39,6 +39,8 @@ var adminActivityMetadataKeys = map[string][]string{
 	models.ActionUserEnabled:                    {"target_user_id"},
 	models.ActionTOTPEnabled:                    {},
 	models.ActionTOTPDisabled:                   {},
+	models.ActionPasskeyAdded:                   {},
+	models.ActionPasskeyRemoved:                 {},
 	models.ActionStepUpVerified:                 {"factor"},
 	models.ActionStepUpFailed:                   {"factor"},
 	models.ActionSessionIPChanged:               {"old_ip", "new_ip"},

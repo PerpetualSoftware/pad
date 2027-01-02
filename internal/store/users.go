@@ -2013,6 +2013,8 @@ func (s *Store) eraseUserTxCtx(ctx context.Context, tx *sql.Tx, userID string) e
 		// would remove it with the users row; deleting it here says so.
 		{"delete agent signup", "DELETE FROM agent_signups WHERE user_id = ?"},
 		{"delete legal notice records", "DELETE FROM user_legal_notices WHERE user_id = ?"},
+		{"delete passkeys", "DELETE FROM user_passkeys WHERE user_id = ?"},
+		{"delete passkey challenges", "DELETE FROM passkey_challenges WHERE user_id = ?"},
 	}
 	for _, stmt := range deletes {
 		if err := exec(stmt.what, stmt.query); err != nil {
@@ -2266,11 +2268,29 @@ func (s *Store) EnableTOTP(userID, expectedSecret, hashedRecoveryCodes string) e
 // outlive the secret it belonged to and reject a future re-enrollment's codes.
 // The enrolment timestamp stays: it is ignored while disabled and overwritten
 // by every successful EnableTOTP.
+//
+// The account's passkeys and open passkey prompts go in the same transaction:
+// a passkey is never the only second factor, and one left behind would come
+// back unnoticed when TOTP is turned on again. The users row is written first,
+// so a passkey being added waits on it and then finds TOTP off.
 func (s *Store) DisableTOTP(userID string) error {
-	_, err := s.db.Exec(s.q(`UPDATE users SET totp_enabled = ?, totp_secret = '', recovery_codes = '', totp_last_step = NULL, updated_at = ? WHERE id = ?`),
-		s.dialect.BoolToInt(false), now(), userID)
+	tx, err := s.db.Begin()
 	if err != nil {
+		return fmt.Errorf("disable totp: begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(s.q(`UPDATE users SET totp_enabled = ?, totp_secret = '', recovery_codes = '', totp_last_step = NULL, updated_at = ? WHERE id = ?`),
+		s.dialect.BoolToInt(false), now(), userID); err != nil {
 		return fmt.Errorf("disable totp: %w", err)
+	}
+	if _, err := tx.Exec(s.q(`DELETE FROM user_passkeys WHERE user_id = ?`), userID); err != nil {
+		return fmt.Errorf("disable totp: delete passkeys: %w", err)
+	}
+	if _, err := tx.Exec(s.q(`DELETE FROM passkey_challenges WHERE user_id = ?`), userID); err != nil {
+		return fmt.Errorf("disable totp: delete passkey challenges: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("disable totp: commit: %w", err)
 	}
 	return nil
 }

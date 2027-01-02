@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -184,6 +185,7 @@ func (s *Server) handleTOTPVerify(w http.ResponseWriter, r *http.Request) {
 // handleTOTPDisable disables 2FA for the current user. Requires the
 // current password for verification.
 func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if isAPITokenAuth(r) {
 		writeError(w, http.StatusForbidden, "forbidden", "2FA management requires an interactive session, not an API token")
 		return
@@ -204,9 +206,20 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		Password     secret.Secret `json:"password"`
 		Code         secret.Secret `json:"code"`
 		RecoveryCode secret.Secret `json:"recovery_code"`
+		// Passkey stands in for the code, on an account with no password.
+		Passkey json.RawMessage `json:"passkey"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "Invalid request body")
+		return
+	}
+	withPasskey := passkeySent(input.Passkey)
+	if withPasskey && user.HasPassword() {
+		writeError(w, http.StatusBadRequest, "validation_error", "This account has a password: enter it to disable 2FA")
+		return
+	}
+	if withPasskey && (!input.Code.IsZero() || !input.RecoveryCode.IsZero()) {
+		writeError(w, http.StatusBadRequest, "validation_error", passkeyOrCodeMessage)
 		return
 	}
 
@@ -225,6 +238,19 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		if valid == nil {
 			time.Sleep(500 * time.Millisecond)
 			writeError(w, http.StatusForbidden, "invalid_password", "Incorrect password")
+			return
+		}
+	} else if withPasskey {
+		session := s.passkeySession(w, r)
+		if session == nil {
+			return
+		}
+		ok, answered := s.checkPasskey(w, user, "user:"+user.ID, store.PasskeyPurposeTOTPDisable, session.ID, input.Passkey)
+		if answered {
+			return
+		}
+		if !ok {
+			writePasskeyRefused(w, http.StatusForbidden)
 			return
 		}
 	} else {
@@ -275,9 +301,10 @@ func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 
 // handleTOTPLoginVerify completes a login that requires 2FA verification.
 // Requires a valid challenge token (from the login response) plus a TOTP
-// code or recovery code. The challenge token is HMAC-signed, bound to the
+// code, a recovery code or a passkey. The challenge token is HMAC-signed, bound to the
 // caller's IP or to a PKCE challenge (TASK-4137), and short-lived.
 func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if s.refuseCrossSiteSignIn(w, r) { // BUG-3350, as handleLogin
 		return
 	}
@@ -285,6 +312,9 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 		ChallengeToken secret.Secret `json:"challenge_token"`
 		Code           secret.Secret `json:"code"`
 		RecoveryCode   secret.Secret `json:"recovery_code"`
+		// Passkey is the browser's answer to 2fa/passkey-options, in place of
+		// a code.
+		Passkey json.RawMessage `json:"passkey"`
 		// CodeVerifier completes a challenge bound to a PKCE S256 challenge
 		// (oauth-login's two_factor_pkce_challenge, TASK-4137).
 		CodeVerifier *secret.Secret `json:"code_verifier"`
@@ -316,7 +346,12 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 	input.Code = secret.New(strings.TrimSpace(input.Code.Reveal()))
 	input.RecoveryCode = secret.New(strings.TrimSpace(input.RecoveryCode.Reveal()))
 
-	if input.Code.IsZero() && input.RecoveryCode.IsZero() {
+	withPasskey := passkeySent(input.Passkey)
+	if withPasskey && (!input.Code.IsZero() || !input.RecoveryCode.IsZero()) {
+		writeError(w, http.StatusBadRequest, "validation_error", passkeyOrCodeMessage)
+		return
+	}
+	if !withPasskey && input.Code.IsZero() && input.RecoveryCode.IsZero() {
 		writeError(w, http.StatusBadRequest, "validation_error", "A TOTP code or recovery code is required")
 		return
 	}
@@ -351,7 +386,20 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 	// Keyed on the challenge (hashed, so the limiter map never holds the raw
 	// HMAC token): a captured challenge is not a license to grind codes.
 	ch := sha256.Sum256([]byte(input.ChallengeToken.Reveal()))
-	verification, answered := s.checkSecondFactor(w, user, hex.EncodeToString(ch[:]), input.Code.Reveal(), input.RecoveryCode.Reveal())
+	attemptKey := hex.EncodeToString(ch[:])
+	var verification string
+	var answered bool
+	if withPasskey {
+		var ok bool
+		ok, answered = s.checkPasskey(w, user, attemptKey, store.PasskeyPurposeLogin, input.ChallengeToken.Reveal(), input.Passkey)
+		if !ok && !answered {
+			writePasskeyRefused(w, http.StatusUnauthorized)
+			return
+		}
+		verification = "passkey"
+	} else {
+		verification, answered = s.checkSecondFactor(w, user, attemptKey, input.Code.Reveal(), input.RecoveryCode.Reveal())
+	}
 	if answered {
 		return
 	}
@@ -379,14 +427,23 @@ func (s *Server) handleTOTPLoginVerify(w http.ResponseWriter, r *http.Request) {
 		"user":  sessionUserPayload(user),
 		"token": token,
 	}
+	// "verified" is an authenticator code. A recovery code often means a lost
+	// device, which is no moment for an offer.
+	if verification == "verified" && s.offerPasskey(r, user.ID) {
+		resp["passkey_offer"] = true
+	}
 	if pl := s.completePendingLinkFor(w, r, user, input.PendingLinkToken, input.LinkPending); pl != nil {
 		resp["pending_link"] = pl
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// passkeyOrCodeMessage refuses a request that carries both proofs, before
+// either is charged or spent.
+const passkeyOrCodeMessage = "Send a passkey or a code, not both"
+
 // checkSecondFactor verifies a TOTP code, or failing that a recovery code,
-// for user, the way login does. Every door that accepts a second factor uses
+// for user, the way login does. Every door that accepts a code uses
 // it, so none has an attempt path of its own (TASK-2190):
 //   - each branch is charged against the RecoveryCode limiter (6 an hour) under
 //     "totp:"+attemptKey and "rc:"+attemptKey before it is checked;

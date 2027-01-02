@@ -1530,13 +1530,17 @@ func webViewRouteRefused(r *http.Request) bool {
 		switch {
 		case segs[0] == "tokens":
 			return write
+		case segs[0] == "passkeys":
+			// Every change to a sign-in factor, removal included.
+			return r.Method != http.MethodGet
 		case len(segs) == 1:
 			switch segs[0] {
 			case "webview-session", "delete-account", "register", "oauth-link", "oauth-unlink":
 				return write
 			}
 		case len(segs) == 2 && segs[0] == "2fa":
-			// login-verify is a sign-in step that never reads the cookie.
+			// login-verify and passkey-options are sign-in steps that never
+			// read the cookie.
 			return segs[1] == "setup" || segs[1] == "verify" || segs[1] == "disable"
 		case len(segs) == 2 && segs[0] == "step-up":
 			return segs[1] == "email" || segs[1] == "verify"

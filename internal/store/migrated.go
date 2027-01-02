@@ -256,6 +256,8 @@ var migratedExcludedTables = map[string]string{
 	// Local reversal evidence is intentionally omitted from every bundle.
 	"schedule_reopen_checkpoints": "bookkeeping",
 	"step_up_codes":               "auth",
+	"user_passkeys":               "auth",
+	"passkey_challenges":          "auth",
 	// DERIVED-FROM-CONTENT: written only inside a protected table's write.
 	// Also written by BackfillWikiLinks (wiki_links_backfill.go), at
 	// server start only (cmd/pad/cmd_server.go). Same as below.

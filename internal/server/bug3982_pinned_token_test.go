@@ -271,6 +271,7 @@ var pinnedAllowedGlobalRoutes = map[string]bool{
 	"POST /api/v1/credentials/revoke/github":           true, // public: authenticated by GitHub signature
 	"POST /api/v1/agent-signup":                        true, // public: mints a new account, takes no authority from the caller (TASK-4930)
 	"POST /api/v1/auth/2fa/login-verify":               true,
+	"POST /api/v1/auth/2fa/passkey-options":            true,
 	"POST /api/v1/auth/bootstrap":                      true,
 	"POST /api/v1/auth/cli/sessions":                   true,
 	"POST /api/v1/auth/forgot-password":                true,
