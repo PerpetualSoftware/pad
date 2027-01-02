@@ -58,12 +58,13 @@
 	// the API is owner-scoped and the page leaks nothing.
 	onMount(async () => {
 		try {
-			const session = await authStore.load();
+			const session = await authStore.ensureLoaded();
 			if (!session?.authenticated) {
 				goto(loginHref(page.url), { replaceState: true });
 				return;
 			}
 		} catch {
+			// Without a session the page would say Chat is off, so go to login.
 			goto(loginHref(page.url), { replaceState: true });
 			return;
 		}

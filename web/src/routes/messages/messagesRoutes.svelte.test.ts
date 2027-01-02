@@ -68,6 +68,7 @@ vi.mock('#lib/api/client.ts', () => ({
 vi.mock('#lib/stores/auth.svelte.ts', () => ({
 	authStore: {
 		load: h.load,
+		ensureLoaded: h.load,
 		get user() {
 			return { chat_enabled: live.chatOn };
 		},
