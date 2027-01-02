@@ -88,6 +88,9 @@ import type {
 	APITokenUpdate,
 	StepUpStatus,
 	StepUpProof,
+	Passkey,
+	PasskeyList,
+	PasskeyRequest,
 	Reaction,
 	TimelineResponse,
 	AgentRole,
@@ -948,7 +951,7 @@ function loginReturnHref(): string {
  * `register` never actually 401s server-side today (only 400/403) but is
  * included for defense-in-depth per the audit.
  */
-const AUTH_FORM_401_PATHS = new Set(['/auth/login', '/auth/register', '/auth/2fa/login-verify']);
+const AUTH_FORM_401_PATHS = new Set(['/auth/login', '/auth/register', '/auth/2fa/login-verify', '/auth/2fa/passkey-options']);
 
 /**
  * Authenticated credential-reconfirmation endpoints (TASK-1962) sit behind
@@ -1524,6 +1527,15 @@ export interface ImportURLResponse {
 	source_url: string;
 	fetched_at: string;
 	content_type: string;
+}
+
+// The answer of a finished two-factor sign-in.
+export interface VerifiedSignIn {
+	user: { id: string; email: string; username: string; name: string; role: string };
+	token: string;
+	pending_link?: PendingLinkResult;
+	// Present, true, when the page should offer to add a passkey (TASK-5609).
+	passkey_offer?: boolean;
 }
 
 export interface LoginResponse {
@@ -3447,12 +3459,22 @@ export const api = {
 				body: JSON.stringify({ email, password, ...(linkPending !== undefined ? { link_pending: linkPending } : {}) })
 			}),
 		verify2FA: (challengeToken: string, code?: string, recoveryCode?: string, linkPending?: boolean) =>
-			request<{ user: { id: string; email: string; username: string; name: string; role: string }; token: string; pending_link?: PendingLinkResult }>('/auth/2fa/login-verify', {
+			request<VerifiedSignIn>('/auth/2fa/login-verify', {
 				method: 'POST',
 				body: JSON.stringify({
 					challenge_token: challengeToken,
 					code: code || undefined,
 					recovery_code: recoveryCode || undefined,
+					...(linkPending !== undefined ? { link_pending: linkPending } : {})
+				})
+			}),
+		// The same step with a passkey in place of the code (TASK-5609).
+		verify2FAPasskey: (challengeToken: string, passkey: AuthenticationResponseJSON, linkPending?: boolean) =>
+			request<VerifiedSignIn>('/auth/2fa/login-verify', {
+				method: 'POST',
+				body: JSON.stringify({
+					challenge_token: challengeToken,
+					passkey,
 					...(linkPending !== undefined ? { link_pending: linkPending } : {})
 				})
 			}),
@@ -3637,7 +3659,7 @@ export const api = {
 			// An account with a password gives it; one without (signed up with
 			// Google, GitHub or Apple) gives a current code or a recovery code
 			// instead (TASK-2190).
-			disable: (factor: string | { password?: string; code?: string; recovery_code?: string }) =>
+			disable: (factor: string | { password?: string; code?: string; recovery_code?: string; passkey?: AuthenticationResponseJSON }) =>
 				request<TOTPDisableResponse>('/auth/2fa/disable', {
 					method: 'POST',
 					body: JSON.stringify(typeof factor === 'string' ? { password: factor } : factor)
@@ -3647,6 +3669,29 @@ export const api = {
 			status: () => request<StepUpStatus>('/auth/step-up'),
 			sendEmailCode: () => request<{sent: boolean; expires_at: string}>('/auth/step-up/email', {method: 'POST'}),
 			verify: (proof: StepUpProof) => request<{active_until: string}>('/auth/step-up/verify', {method: 'POST', body: JSON.stringify(proof)}),
+		},
+		// Passkeys beside the authenticator code (TASK-5609).
+		passkeys: {
+			// Quiet: the code form is on the page whatever this answers.
+			signInOptions: (challengeToken: string, signal?: AbortSignal) =>
+				request<PasskeyRequest>('/auth/2fa/passkey-options', {
+					method: 'POST',
+					body: JSON.stringify({ challenge_token: challengeToken }),
+					background: true,
+					signal
+				}),
+			verifyOptions: (purpose: 'step_up' | 'totp_disable', signal?: AbortSignal) =>
+				request<PasskeyRequest>('/auth/passkeys/verify-options', { method: 'POST', body: JSON.stringify({ purpose }), signal }),
+			list: () => request<PasskeyList>('/auth/passkeys'),
+			options: (signal?: AbortSignal) =>
+				request<{ options: PublicKeyCredentialCreationOptionsJSON }>('/auth/passkeys/options', { method: 'POST', body: '{}', signal }),
+			add: (credential: RegistrationResponseJSON, name: string) =>
+				request<Passkey>('/auth/passkeys', { method: 'POST', body: JSON.stringify({ credential, name }) }),
+			rename: (id: string, name: string) =>
+				request<Passkey>(`/auth/passkeys/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+			remove: (id: string) => request<void>(`/auth/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+			// keepalive: the page moves on without waiting for the answer.
+			declineOffer: () => request<void>('/auth/passkeys/decline-offer', { method: 'POST', body: '{}', background: true, keepalive: true }),
 		},
 		tokens: {
 			update: (tokenId: string, input: APITokenUpdate) => request<APIToken>(`/auth/tokens/${encodeURIComponent(tokenId)}`, {method: 'PATCH', body: JSON.stringify(input)}),

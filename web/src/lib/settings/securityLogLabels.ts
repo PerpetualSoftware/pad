@@ -29,6 +29,7 @@ function keyLabel(verb: string, details: SecurityEvent['details']): string {
 export function securityEventLabel({ action, details }: SecurityEvent): string {
 	switch (action) {
 		case 'login':
+			if (details['2fa'] === 'passkey') return 'Signed in with a passkey';
 			return details['2fa'] === 'recovery_code' ? 'Signed in with a recovery code' : 'Signed in';
 		case 'oauth_login':
 			return (details.new_user === true || details.new_user === 'true' ? 'Signed up' : 'Signed in') + withProvider(details.provider);
@@ -37,6 +38,8 @@ export function securityEventLabel({ action, details }: SecurityEvent): string {
 		case 'account_claimed': return 'Account claimed' + withProvider(details.provider);
 		case 'totp_enabled': return 'Two-factor authentication turned on';
 		case 'totp_disabled': return 'Two-factor authentication turned off';
+		case 'passkey_added': return 'Passkey added';
+		case 'passkey_removed': return 'Passkey removed';
 		case 'token_created': return keyLabel('created', details);
 		case 'token_rotated': return keyLabel('rotated', details);
 		case 'token_updated': return keyLabel('changed', details);
@@ -64,15 +67,20 @@ export function securityEventLabel({ action, details }: SecurityEvent): string {
 	}
 }
 
-function userAgentSummary(ua: string): string {
-	if (/^pad\/|pad-cli/i.test(ua)) return 'Pad CLI';
+/** "Chrome on macOS", or '' for a user agent it does not recognize. */
+export function browserOnPlatform(ua: string): string {
 	const browser = /Edg(e|A|iOS)?\//.test(ua) ? 'Edge'
 		: /Firefox|FxiOS/.test(ua) ? 'Firefox'
 		: /Chrome|CriOS/.test(ua) ? 'Chrome'
 		: /Safari/.test(ua) ? 'Safari' : '';
 	const platform = ua.includes('Android') ? 'Android' : ua.match(/iPhone|iPad|Windows|Linux|Macintosh/)?.[0];
-	if (!browser || !platform) return ua.slice(0, 40);
+	if (!browser || !platform) return '';
 	return `${browser} on ${platform === 'Macintosh' ? 'macOS' : platform}`;
+}
+
+function userAgentSummary(ua: string): string {
+	if (/^pad\/|pad-cli/i.test(ua)) return 'Pad CLI';
+	return browserOnPlatform(ua) || ua.slice(0, 40);
 }
 
 const actors = {

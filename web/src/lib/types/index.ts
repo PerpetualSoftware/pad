@@ -84,13 +84,44 @@ export interface StepUpStatus {
 	active_until: string | null;
 	/** Set only when factor is 'unavailable'; an older server omits it. */
 	unavailable_reason?: 'sign_in_again' | 'no_factor';
+	/** A passkey can stand in for the code; factor stays 'totp'. */
+	passkey?: boolean;
 }
 
 export interface StepUpProof {
 	code?: string;
 	recovery_code?: string;
 	password?: string;
+	passkey?: AuthenticationResponseJSON;
 }
+
+// ─── Passkeys (TASK-5609) ─────────────────────────────────────────────────────
+
+export interface Passkey {
+	id: string;
+	name: string;
+	created_at: string;
+	last_used_at: string | null;
+	/** False for a passkey that belongs to another address. */
+	usable: boolean;
+	/** The host name the passkey belongs to. */
+	rp_id: string;
+}
+
+export interface PasskeyList {
+	/** Whether this server can use passkeys at all. */
+	available: boolean;
+	/** The one origin they work on, or ''. */
+	origin: string;
+	/** What adding one needs from this session first. */
+	add: 'ready' | 'step_up' | 'sign_in_again' | 'totp_required';
+	passkeys: Passkey[];
+}
+
+/** Options for one passkey prompt. Each answer is good for a single try. */
+export type PasskeyRequest =
+	| { available: false }
+	| { available: true; options: PublicKeyCredentialRequestOptionsJSON };
 
 export interface APITokenWithSecret extends APIToken {
 	token: string;
