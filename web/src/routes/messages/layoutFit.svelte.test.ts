@@ -29,13 +29,17 @@ vi.mock('#lib/stores/ui.svelte.ts', () => ({
 		}
 	}
 }));
-vi.mock('#lib/stores/auth.svelte.ts', () => ({
-	authStore: {
-		load: async () => ({ authenticated: true }),
-		onIdentityChange: () => () => {},
-		authenticated: true
-	}
-}));
+vi.mock('#lib/stores/auth.svelte.ts', () => {
+	const load = async () => ({ authenticated: true });
+	return {
+		authStore: {
+			load,
+			ensureLoaded: load,
+			onIdentityChange: () => () => {},
+			authenticated: true
+		}
+	};
+});
 vi.mock('#lib/stores/chatSetting.svelte.ts', () => ({ chatSetting: { enabled: true } }));
 
 import Layout from './+layout.svelte';

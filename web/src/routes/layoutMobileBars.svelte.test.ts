@@ -62,6 +62,7 @@ import PhoneShellRoutes from '../test/PhoneShellRoutes.svelte';
 import { authStore } from '#lib/stores/auth.svelte.ts';
 import { chatInbox } from '#lib/stores/chatInbox.svelte.ts';
 import { page } from '$app/state';
+import { goto } from '$app/navigation';
 import { lastWorkspace } from '#lib/stores/lastWorkspace.svelte.ts';
 import { workspaceStore } from '#lib/stores/workspace.svelte.ts';
 
@@ -142,6 +143,23 @@ describe('phone route landmarks and Account access', () => {
 		expect(document.querySelectorAll('main')).toHaveLength(1);
 		expect(document.querySelector('main.main-content')).not.toBeNull();
 		expect(document.querySelector(path === '/messages' ? '.messages-main' : '.console-main')?.closest('main')).not.toBeNull();
+	});
+
+	it.each([
+		['/', '.console-main'],
+		['/messages', '.messages-main'],
+	])('checks the session once at %s and stays when a second check would fail', async (path, container) => {
+		// beforeEach replaces the rejection for the next test.
+		api.auth.session
+			.mockResolvedValueOnce({
+				authenticated: true,
+				user: { id: 'u1', email: 'u1@example.com', chat_enabled: true },
+			})
+			.mockRejectedValue(new Error('offline'));
+		await mountRoute(path);
+		expect(document.querySelector(container)).not.toBeNull();
+		expect(api.auth.session).toHaveBeenCalledTimes(1);
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('opens Account from the standalone phone inbox header', async () => {

@@ -11,14 +11,13 @@
 	onMount(async () => {
 		if (!viewport.isMobile) { ready = true; return; }
 		try {
-			const session = await authStore.load();
+			const session = await authStore.ensureLoaded();
 			if (!session?.authenticated) {
 				goto(loginHref(page.url), { replaceState: true });
 				return;
 			}
 		} catch {
-			goto(loginHref(page.url), { replaceState: true });
-			return;
+			// A failed check is not a sign-out: show the page; an API 401 redirects through the client.
 		}
 		ready = true;
 	});
