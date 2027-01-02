@@ -9,7 +9,7 @@
  * gate does not: the RULE on a NEW handler, which the gate accepts with any
  * row. Keep both. Neither is a duplicate of the other.
  *
- * The page is small — one async function, one timer — and the temptation on a
+ * The page is small — two async functions, three timers — and the temptation on a
  * small surface is to assert less. The filed survey counted this page as ONE
  * commit point and the widened instrument found two (checkpoint 6); reading
  * found a third (the sync-subscription callback) that no instrument
@@ -101,12 +101,14 @@ describe('the dashboard fences every async commit point', () => {
 	it('enumerates the population it claims to cover', () => {
 		// COUNTS ASSERTED so a new member cannot arrive unnoticed. The filed
 		// survey reported 1; the widened instrument reports 2 (checkpoint 6).
-		expect(src.asyncFunctions().size, 'a top-level async function was added or removed').toBe(1);
-		expect([...src.asyncFunctions().keys()]).toEqual(['load']);
+		// `reloadBoard` (BUG-5631) awaits load() and re-arms after a failed refresh.
+		expect(src.asyncFunctions().size, 'a top-level async function was added or removed').toBe(2);
+		expect([...src.asyncFunctions().keys()]).toEqual(['reloadBoard', 'load']);
 		expect(src.markupAsyncArrows(), 'an inline async arrow appeared in the markup').toHaveLength(0);
 		expect(src.nestedAsyncCallbacks(), 'an async callback arrived').toHaveLength(0);
-		// 2 since BUG-3447: the 30 s poll and the live-onboarding reload.
-		expect(src.deferredTimers(), 'a setTimeout/setInterval arrived or left').toHaveLength(2);
+		// 3 since BUG-5631: the 30 s poll, the live-onboarding reload and the
+		// event reload's interval timer, which only hands over to reloadBoard().
+		expect(src.deferredTimers(), 'a setTimeout/setInterval arrived or left').toHaveLength(3);
 		expect(src.effectBlocks(), 'an $effect arrived or left — disposition it below').toHaveLength(7);
 	});
 
@@ -143,24 +145,27 @@ describe('the dashboard fences every async commit point', () => {
 			return CODE.slice(open, close + 1);
 		}
 
-		/** The callback body of the page's one timer of this kind. */
+		/** The callback body of the page's one timer of this kind that calls load() itself. */
 		function timerBody(kind: 'setInterval' | 'setTimeout'): string {
-			const found = src.deferredTimers().filter((t) => t.label.startsWith(kind));
-			expect(found, `expected exactly one ${kind} — re-point this guard`).toHaveLength(1);
+			const found = src.deferredTimers().filter((t) => t.label.startsWith(kind) && /\bload\(/.test(t.body));
+			expect(found, `expected exactly one ${kind} calling load() — re-point this guard`).toHaveLength(1);
 			return found[0]!.body;
 		}
 
-		const SITES: Array<{ name: string; body: string; call: RegExp; allowedWrites: string[] }> = [
+		const SITES: Array<{ name: string; body: string; call: RegExp; allowedWrites: string[]; awaitsLoad?: boolean }> = [
 			{
 				name: 'the keyed load effect',
 				body: loadEffect(),
 				call: /\bload\(wsSlug\)/,
-				allowedWrites: ['dashboard', 'dashboardSlug', 'collections', 'dashError', 'notFoundSlug', 'onboardingTrack', 'justCreatedSlugs', 'lastLoadKey'],
+				allowedWrites: ['dashboard', 'dashboardSlug', 'collections', 'dashError', 'notFoundSlug', 'onboardingTrack', 'justCreatedSlugs', 'lastLoadKey', 'boardReloadTimer', 'boardReloadPending', 'lastBoardReloadAt'],
 			},
 			{ name: 'the 30 s poll', body: timerBody('setInterval'), call: /\bload\(wsSlug, true\)/, allowedWrites: [] },
 			// BUG-3447: an item or collection event while onboarding re-arms this
 			// debounce; its body is only the load() call.
 			{ name: 'the live-onboarding reload', body: timerBody('setTimeout'), call: /\bload\(wsSlug, true\)/, allowedWrites: [] },
+			// BUG-5631: awaits load() only to read whether the refresh failed; it
+			// writes nothing and re-arms the event reload's timer.
+			{ name: 'the event reload', body: src.asyncFunctions().get('reloadBoard') ?? '', call: /\bawait load\(slug, true\)/, allowedWrites: [], awaitsLoad: true },
 			{ name: 'the sync-subscription callback', body: syncCallbackBody(), call: /\bload\(wsSlug, true\)/, allowedWrites: [] },
 			// TASK-2227: a hidden tab coming back with no live stream catches up.
 			{
@@ -195,7 +200,9 @@ describe('the dashboard fences every async commit point', () => {
 		for (const site of SITES) {
 			expect(site.body, `${site.name} has no body — re-point this guard`).not.toBe('');
 			if (!site.call.test(site.body)) offenders.push(`${site.name}: no longer delegates to load()`);
-			if (NO_REQUEST.test(site.body)) {
+			// The one allowed await is the load() call itself.
+			const beside = site.awaitsLoad ? site.body.replace(/\basync function\b/, '').replace(site.call, '') : site.body;
+			if (NO_REQUEST.test(beside)) {
 				offenders.push(`${site.name}: issues its own request or continuation beside load() — a commit ` +
 					'point the fence inside load() never sees');
 			}

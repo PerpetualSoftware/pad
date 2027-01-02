@@ -381,6 +381,14 @@
 	// the `dashError` branch sits after it. So the previous user's data came
 	// back on a 500 or a 403, which is the worst moment for it to.
 	let lastLoadKey: string | null = null;
+	// Event-driven board reload state (BUG-5631, see `scheduleBoardReload`).
+	// Plain `let`, never `$state`: nothing renders from it.
+	const BOARD_RELOAD_SETTLE_MS = 1000;
+	const BOARD_RELOAD_MIN_MS = 30000;
+	let boardReloadTimer: ReturnType<typeof setTimeout> | undefined;
+	let boardReloadPending = false;
+	let lastBoardReloadAt = 0; // 0: no event reload yet
+	let destroyed = false;
 	$effect(() => {
 		const key = `${sessionUserId}\n${wsSlug}`;
 		if (key === lastLoadKey) return;
@@ -399,6 +407,11 @@
 			// created them.
 			onboardingTrack = null;
 			justCreatedSlugs = new Set();
+			// A reload owed to the previous key is not owed to this one.
+			clearTimeout(boardReloadTimer);
+			boardReloadTimer = undefined;
+			boardReloadPending = false;
+			lastBoardReloadAt = 0;
 			if (wsSlug) load(wsSlug);
 		});
 	});
@@ -418,10 +431,10 @@
 	// waiting on the 30 s poll, because item and collection events update the
 	// sidebar, not this page. While the workspace still needs onboarding, those
 	// events schedule one silent reload, coalesced so an agent's burst of
-	// writes costs one request. Once onboarding is over the board is the
-	// aggregated view the poll and sync already keep, and events are ignored.
-	// The callback is synchronous and only schedules `load`, which carries its
-	// own identity fence and sequence token.
+	// writes costs one request. Once onboarding is over, item events reload the
+	// board through `scheduleBoardReload` instead, at a minimum interval
+	// (BUG-5631). The callback is synchronous and only schedules `load`, which
+	// carries its own identity fence and sequence token.
 	const LIVE_ONBOARDING_RELOAD_MS = 400;
 	let liveReloadTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -431,9 +444,10 @@
 		// or not, refetched the server's heaviest aggregation twice a minute,
 		// even with SSE connected and syncService already reloading on real
 		// changes. It now skips a tick in a hidden tab and while the stream is
-		// live, and runs when it is reconnecting, refused, or polling under the
-		// HTTP/1.1 stream budget (BUG-3320). A hidden tab coming back with no
-		// live stream catches up once.
+		// live (item events reload the board then, BUG-5631), and runs when it
+		// is reconnecting, refused, or polling under the HTTP/1.1 stream budget
+		// (BUG-3320). A hidden tab coming back with no live stream catches up
+		// once.
 		pollTimer = setInterval(() => {
 			if (wsSlug && pollTickWanted()) load(wsSlug, true);
 		}, 30000);
@@ -453,25 +467,34 @@
 			}
 		});
 		unsubscribeItems = sseService.onItemEvent((event) => {
-			// Ignored only once THIS workspace's board is known to be past
+			// Settled only once THIS workspace's board is known to be past
 			// onboarding. Before its first load commits, the load in flight may
 			// have read the state before the agent's write, so the event still
 			// arms a reload.
-			if (dashboardSlug === wsSlug && !needsOnboarding) return;
-			if (event.type !== 'item_created' && event.type !== 'collection_updated') return;
-			// Trailing debounce: a burst re-arms one timer, whose body is only
-			// the fenced load() call, and only for the workspace it was armed
-			// in: a timer that outlives a workspace switch would otherwise
-			// start a load for the next one and supersede its own.
-			const armedFor = wsSlug;
-			clearTimeout(liveReloadTimer);
-			liveReloadTimer = setTimeout(() => {
-				if (wsSlug && wsSlug === armedFor) load(wsSlug, true);
-			}, LIVE_ONBOARDING_RELOAD_MS);
+			const settled = dashboardSlug === wsSlug && !needsOnboarding;
+			if (!settled && (event.type === 'item_created' || event.type === 'collection_updated')) {
+				// Trailing debounce: a burst re-arms one timer, whose body is only
+				// the fenced load() call, and only for the workspace it was armed
+				// in: a timer that outlives a workspace switch would otherwise
+				// start a load for the next one and supersede its own.
+				const armedFor = wsSlug;
+				clearTimeout(liveReloadTimer);
+				liveReloadTimer = setTimeout(() => {
+					if (wsSlug && wsSlug === armedFor) load(wsSlug, true);
+				}, LIVE_ONBOARDING_RELOAD_MS);
+				return;
+			}
+			// Other events are not progress on the launchpad.
+			if (dashboardSlug === wsSlug && needsOnboarding) return;
+			// The board shows no reactions.
+			if (event.type === 'reaction_added' || event.type === 'reaction_removed') return;
+			scheduleBoardReload();
 		});
 		const onVisible = () => {
 			if (document.visibilityState === 'visible' && wsSlug && sseService.status !== 'connected') {
 				load(wsSlug, true);
+			} else if (boardReloadPending) {
+				scheduleBoardReload();
 			}
 		};
 		document.addEventListener('visibilitychange', onVisible);
@@ -486,7 +509,36 @@
 		unsubscribeRecovered?.();
 		unsubscribeItems?.();
 		clearTimeout(liveReloadTimer);
+		destroyed = true;
+		clearTimeout(boardReloadTimer);
 	});
+
+	// BUG-5631: item events reload the board while the stream is live. The
+	// request is heavy, so event reloads start at least BOARD_RELOAD_MIN_MS
+	// apart. An armed timer is never re-armed, so a steady stream of events
+	// cannot starve the reload. A hidden tab only records that one is owed;
+	// `onVisible` schedules it.
+	function scheduleBoardReload() {
+		boardReloadPending = true;
+		if (document.visibilityState === 'hidden') return;
+		if (boardReloadTimer !== undefined) return;
+		const armedFor = wsSlug;
+		const delay = Math.max(BOARD_RELOAD_SETTLE_MS, lastBoardReloadAt + BOARD_RELOAD_MIN_MS - Date.now());
+		boardReloadTimer = setTimeout(() => {
+			boardReloadTimer = undefined;
+			if (!wsSlug || wsSlug !== armedFor) return;
+			if (document.visibilityState === 'hidden') return;
+			boardReloadPending = false;
+			lastBoardReloadAt = Date.now();
+			reloadBoard(armedFor);
+		}, delay);
+	}
+
+	// A failed refresh is owed again, so it heals after the interval.
+	async function reloadBoard(slug: string) {
+		await load(slug, true);
+		if (dashError && wsSlug === slug && !destroyed) scheduleBoardReload();
+	}
 
 	// Monotonic load token (plain, non-reactive) guarding against a
 	// superseded dashboard fetch committing out of order. Concurrent

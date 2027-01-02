@@ -2,8 +2,8 @@
 // swap to the dashboard once the first item exists) waited on the 30 s poll:
 // item and collection events updated the sidebar, not this page. While the
 // workspace still needs onboarding, the page now refetches on those events
-// (coalesced), and it does not once onboarding is over: the board is the
-// aggregated view the poll and sync already keep.
+// (coalesced). Once onboarding is over, item events reload the board too, with
+// a minimum interval between those reloads (BUG-5631).
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -36,6 +36,7 @@ vi.mock('#lib/api/client.ts', () => ({
 }));
 vi.mock('#lib/services/sse.svelte.ts', () => ({
 	sseService: {
+		status: 'connected',
 		onItemEvent: (cb: (e: Record<string, unknown>) => void) => {
 			mocks.itemEventCallbacks.push(cb);
 			return () => {
@@ -116,7 +117,7 @@ function fire(event: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
 	(api.dashboard.get as unknown as { mockClear: () => void }).mockClear();
 	mocks.itemEventCallbacks = [];
 	mocks.unsubscribed = 0;
@@ -155,13 +156,22 @@ describe('the launchpad follows the agent live (BUG-3447)', () => {
 		expect(dashboardGets()).toBe(1);
 	});
 
-	it('does not refetch on events once onboarding is over (the poll and sync own the board)', async () => {
+	it('after onboarding, a burst costs one reload and the next waits for the interval', async () => {
 		mocks.needsOnboarding = false;
 		await mount();
-		fire({ type: 'item_created', item_id: 'i1' });
+		fire({ type: 'item_updated', item_id: 'i1' });
+		fire({ type: 'comment_created', item_id: 'i1' });
+		fire({ type: 'item_created', item_id: 'i2' });
 		await vi.advanceTimersByTimeAsync(2000);
 		await flush();
-		expect(dashboardGets()).toBe(1);
+		expect(dashboardGets(), 'the burst did not cost exactly one reload').toBe(2);
+		fire({ type: 'item_updated', item_id: 'i1' });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await flush();
+		expect(dashboardGets(), 'the next reload did not wait for the interval').toBe(2);
+		await vi.advanceTimersByTimeAsync(25_000);
+		await flush();
+		expect(dashboardGets(), 'the event inside the interval was dropped').toBe(3);
 	});
 
 	it('stops listening when the page goes away', async () => {

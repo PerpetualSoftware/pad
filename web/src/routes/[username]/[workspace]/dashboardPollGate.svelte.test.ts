@@ -1,6 +1,7 @@
 // TASK-2227: the dashboard's 30 s poll refetched the server's heaviest
 // aggregation every tick in every open tab, hidden or not, even with the live
-// stream connected and syncService already reloading on real changes (measured:
+// stream connected and syncService already reloading on real changes (item
+// events reload the board too since BUG-5631) (measured:
 // 72 s idle with SSE connected = 8 calls / 112,890 B). A tick now does nothing
 // in a hidden tab or while the stream is live; it runs when the stream is
 // reconnecting, refused, or polling under the HTTP/1.1 budget (BUG-3320). A
