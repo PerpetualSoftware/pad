@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Editor } from '@tiptap/core';
 	import type { Collection, Item } from '#lib/types/index.ts';
-	import { isAgentCollection } from '#lib/types/index.ts';
+	import { formatItemRef, isAgentCollection } from '#lib/types/index.ts';
 	import { createDefaultFields } from '#lib/collections/createDefaults.ts';
 	import { api, isPlanLimitError } from '#lib/api/client.ts';
 	import { showPlanLimitToast } from '#lib/billing/planLimitToast.ts';
@@ -13,6 +13,7 @@
 	import { toBlockquote } from '#lib/utils/markdown.ts';
 	import { fixedTop } from './visibleArea';
 	import { isPlainRange, rangeToMarkdown } from './extractContent';
+	import { itemLinkHref } from './itemLinkHref';
 
 	let {
 		editor,
@@ -210,6 +211,37 @@
 		return createDefaultFields(collection);
 	}
 
+	/**
+	 * Replace the range with a link to `item`. The link holds the item's address:
+	 * `[[Title]]` text would go to the first item with that title.
+	 */
+	function insertItemLink(ed: Editor, from: number, to: number, item: Item, href: string) {
+		ed.chain()
+			.focus()
+			.deleteRange({ from, to })
+			.command(({ tr, commands }) => {
+				const link = ed.schema.marks.link;
+				const at = tr.doc.resolve(from);
+				const inCode = [at.nodeBefore, at.nodeAfter].every((node) =>
+					node?.marks.some((mark) => mark.type !== link && mark.type.excludes(link))
+				);
+				// Only a textblock restricts marks; elsewhere the text gets a paragraph.
+				const allowed = !at.parent.isTextblock || at.parent.type.allowsMarkType(link);
+				if (!href || !allowed || inCode) {
+					return commands.insertContentAt(from, `[[${formatItemRef(item) ?? item.title}]]`);
+				}
+				const inserted = commands.insertContentAt(from, {
+					type: 'text',
+					text: item.title,
+					marks: [{ type: 'link', attrs: { href } }],
+				});
+				// The link mark is inclusive, so text typed next would extend it.
+				tr.removeStoredMark(link);
+				return inserted;
+			})
+			.run();
+	}
+
 	async function handleCreate() {
 		if (!editor || creating || !title.trim()) return;
 		// BUG-3115: a long selection seeds a title the server would refuse.
@@ -228,6 +260,9 @@
 		// `wsSlug` prop post-await could mis-attribute the item if the user
 		// navigated to another workspace mid-create.
 		const ws = wsSlug;
+		// The link's address, captured for the same reason.
+		const linkUsername = scope.username;
+		const linkWorkspace = scope.slug;
 
 		// Capture the ORIGINATING editor instance too. This bubble menu is
 		// bound to the PERSISTENT editor (outside the split pane's {#key}),
@@ -319,19 +354,18 @@
 				return;
 			}
 
-			// Replace the extracted text with a wiki-link, unless the document
+			// Before the insert: a save leaves a link alone when the local index
+			// does not know its item.
+			onItemCreated?.(item, ws, sinceEpoch);
+
+			// Replace the extracted text with a link, unless the document
 			// changed during the request: the range may now cover other text.
 			const unchanged = originEditor.state.doc.eq(doc);
 			if (unchanged) {
-				originEditor
-					.chain()
-					.focus()
-					.deleteRange({ from, to })
-					.insertContentAt(from, `[[${item.title}]]`)
-					.run();
+				const href = itemLinkHref(item, linkUsername, linkWorkspace);
+				insertItemLink(originEditor, from, to, item, href);
 			}
 
-			onItemCreated?.(item, ws, sinceEpoch);
 			toastStore.show(
 				unchanged
 					? `Created "${item.title}"`

@@ -41,6 +41,7 @@
 		TableMap,
 		columnResizingPluginKey,
 	} from '@tiptap/pm/tables';
+	import { itemLinkHref } from './itemLinkHref';
 	import { SafeLink, SAFE_LINK_OPTIONS } from './extensions/safeLink';
 	import { InlineAtomNoMarks } from './extensions/inlineAtomNoMarks';
 	import { SelfMentionHighlight, selfMentionKey } from './extensions/selfMentionHighlight';
@@ -566,7 +567,7 @@
 
 	import { Markdown } from 'tiptap-markdown';
 	import { unescapeDocLinks } from '#lib/utils/markdown.ts';
-	import { formatItemRef, itemUrlId, type Item, type ItemVerification } from '#lib/types/index.ts';
+	import { formatItemRef, type Item, type ItemVerification } from '#lib/types/index.ts';
 	import { workspaceScope } from '#lib/stores/workspaceScope.svelte.ts';
 	import { localIndex } from '#lib/stores/localIndex.svelte.ts';
 	import { viewport } from '#lib/stores/breakpoint.svelte.ts';
@@ -1142,18 +1143,11 @@
 		// `[[` picker left open at freeze time must not mutate the read-only doc.
 		if (!editor || !editor.isEditable) return;
 		if (!caretEndsLinkQuery(editor.state)) { closeLink(); return; }
-		// Build the URL in the same shape wikiLinksToMarkdown produces so the
-		// save round-trip (markdownToWikiLinks) reliably converts it back to
-		// [[Title]]. We read the workspace scope, which on a workspace route is
-		// the live route params, because that's what the slug page uses when
-		// converting wiki-links — keeping the two in sync is what lets the
-		// round-trip work. In the home pane it is the item's own workspace.
-		const routeUsername = scope.username;
-		const routeWorkspace = scope.slug;
-		const collSlug = doc.collection_slug ?? '';
-		const idSeg = itemUrlId(doc);
-		const prefix = routeUsername ? `/${routeUsername}/${routeWorkspace}` : `/${routeWorkspace}`;
-		const href = collSlug && idSeg && routeWorkspace ? `${prefix}/${collSlug}/${idSeg}` : '';
+		// We read the workspace scope, which on a workspace route is the live
+		// route params, because that's what the slug page uses when converting
+		// wiki-links — keeping the two in sync is what lets the round-trip work.
+		// In the home pane it is the item's own workspace.
+		const href = itemLinkHref(doc, scope.username, scope.slug);
 
 		// Delete the [[ and any query text typed so far
 		const to = editor.state.selection.from;
