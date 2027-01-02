@@ -760,6 +760,14 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	passkeys, err := withinExportDeadline(ctx, func() ([]accountExportPasskey, error) {
+		return s.accountExportPasskeys(user.ID)
+	})
+	if err != nil {
+		refuseAccountExportBeforeBody(w, user.ID, "listing passkeys", err)
+		return
+	}
+
 	// Any caller gets these two, as their own endpoints serve bearers too.
 	starred, err := withinExportDeadline(ctx, func() ([]accountExportStarredItem, error) {
 		return s.accountExportStarredItems(readReq, user)
@@ -821,6 +829,9 @@ func (s *Server) handleExportAccount(w http.ResponseWriter, r *http.Request) {
 
 	w.Write([]byte(",\n  \"legal_notices\": "))
 	enc.Encode(legalNotices)
+
+	w.Write([]byte(",\n  \"passkeys\": "))
+	enc.Encode(passkeys)
 
 	w.Write([]byte(",\n  \"starred_items\": "))
 	enc.Encode(starred)

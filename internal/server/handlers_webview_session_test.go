@@ -541,7 +541,7 @@ func TestWebViewDeleteAccountRefused(t *testing.T) {
 // webViewClassifiedPattern names every route that can create, widen or prove
 // a credential. A route matching it must be in webViewRefusedRoutes or
 // webViewAllowedRoutes, so a door added later is classified by test.
-var webViewClassifiedPattern = regexp.MustCompile(`token|oauth|cli/|calendar-feeds|step-up|2fa|password|delete-account|push-devices|install-code|rotate|logout|webview|webhook|admin/users|register|claim-code|apps/.*(confirm|enable)|connected-apps`)
+var webViewClassifiedPattern = regexp.MustCompile(`token|oauth|cli/|calendar-feeds|step-up|2fa|passkey|password|delete-account|push-devices|install-code|rotate|logout|webview|webhook|admin/users|register|claim-code|apps/.*(confirm|enable)|connected-apps`)
 
 // webViewAdminWrite reports whether a route is a non-GET under /api/v1/admin,
 // every one of which is refused to a WebView session and classified by that
@@ -566,6 +566,12 @@ var webViewRefusedRoutes = map[string]string{
 	"POST /api/v1/auth/2fa/setup":                                             "changes a sign-in factor",
 	"POST /api/v1/auth/2fa/verify":                                            "enables a sign-in factor",
 	"POST /api/v1/auth/2fa/disable":                                           "removes a sign-in factor and rotates sessions",
+	"POST /api/v1/auth/passkeys":                                              "adds a sign-in factor",
+	"POST /api/v1/auth/passkeys/options":                                      "starts adding a sign-in factor",
+	"POST /api/v1/auth/passkeys/verify-options":                               "starts a step-up grant or removing a sign-in factor",
+	"POST /api/v1/auth/passkeys/decline-offer":                                "changes an account setting for a screen the apps do not show",
+	"PATCH /api/v1/auth/passkeys/{passkeyID}":                                 "changes a sign-in factor",
+	"DELETE /api/v1/auth/passkeys/{passkeyID}":                                "removes a sign-in factor",
 	"POST /api/v1/auth/delete-account":                                        "irreversible; its freshness check reads created_at",
 	"POST /api/v1/auth/step-up/email":                                         "starts a step-up grant",
 	"POST /api/v1/auth/step-up/verify":                                        "grants step-up on the session",
@@ -596,6 +602,8 @@ var webViewAllowedRoutes = map[string]string{
 	"POST /api/v1/auth/cli/sessions/{code}/deny":               "denies a request; nothing is granted",
 	"POST /api/v1/auth/logout":                                 "ends the child and its parent",
 	"POST /api/v1/auth/2fa/login-verify":                       "a sign-in step; mints from the challenge, not the cookie",
+	"POST /api/v1/auth/2fa/passkey-options":                    "a sign-in step; the token in the body is the credential",
+	"GET /api/v1/auth/passkeys":                                "lists passkeys; no secret",
 	"POST /api/v1/auth/forgot-password":                        "sends a reset mail to the account owner",
 	"POST /api/v1/auth/reset-password":                         "the emailed token is the credential",
 	"POST /api/v1/auth/oauth-login":                            "a sign-in by the cloud sidecar; the cookie is not the credential",

@@ -373,6 +373,7 @@ func serveCmd() *cobra.Command {
 			// PUBLIC_URL from the deployment env (BUG-899). BaseURL() is
 			// CLI-client-only and would leak the same env var into local
 			// CLI API routing on developer hosts.
+			srv.SetPasskeyRPID(cfg.PasskeyRPID)
 			srv.SetBaseURL(cfg.PublicLinkBaseURL())
 			srv.SetCORSOrigins(cfg.CORSOrigins)
 			srv.SetSecureCookies(cfg.SecureCookies)

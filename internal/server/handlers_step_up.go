@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -131,7 +132,11 @@ func (s *Server) handleStepUpStatus(w http.ResponseWriter, r *http.Request) {
 		Factor            string     `json:"factor"`
 		ActiveUntil       *time.Time `json:"active_until"`
 		UnavailableReason string     `json:"unavailable_reason,omitempty"`
-	}{factor, active, stepUpUnavailableReason(session.User, factor)})
+		// Passkey is beside the factor, not a factor of its own: a client that
+		// does not know it still asks for the code.
+		Passkey bool `json:"passkey,omitempty"`
+	}{factor, active, stepUpUnavailableReason(session.User, factor),
+		factor == "totp" && session.Kind == store.SessionKindWeb && s.canUsePasskey(r, session.User.ID)})
 }
 
 func (s *Server) handleStepUpEmail(w http.ResponseWriter, r *http.Request) {
@@ -201,13 +206,39 @@ func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
 		Code         secret.Secret `json:"code"`
 		RecoveryCode secret.Secret `json:"recovery_code"`
 		Password     secret.Secret `json:"password"`
+		// Passkey stands in for the code when the factor is totp.
+		Passkey json.RawMessage `json:"passkey"`
 	}
 	if err := decodeJSON(r, &input); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
+	withPasskey := passkeySent(input.Passkey)
+	if withPasskey && (!input.Code.IsZero() || !input.RecoveryCode.IsZero()) {
+		writeError(w, http.StatusBadRequest, "validation_error", passkeyOrCodeMessage)
+		return
+	}
+	if withPasskey && factor != "totp" {
+		writeError(w, http.StatusBadRequest, "validation_error", "A passkey is not the current verification factor")
+		return
+	}
+	if withPasskey {
+		if s.passkeySession(w, r) == nil {
+			return
+		}
+		factor = "passkey"
+	}
 	failed := func() { s.logAuditEvent(models.ActionStepUpFailed, r, auditMeta(map[string]string{"factor": factor})) }
 	switch factor {
+	case "passkey":
+		ok, answered := s.checkPasskey(w, user, "user:"+user.ID, store.PasskeyPurposeStepUp, session.ID, input.Passkey)
+		if !ok {
+			failed()
+			if !answered {
+				writePasskeyRefused(w, http.StatusForbidden)
+			}
+			return
+		}
 	case "totp":
 		if input.Code.IsZero() && input.RecoveryCode.IsZero() {
 			writeError(w, http.StatusBadRequest, "validation_error", "code or recovery_code is required")

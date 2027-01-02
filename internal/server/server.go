@@ -255,6 +255,8 @@ type Server struct {
 	emailEnvConfigured    bool                 // email was wired from env vars (SetEmailSender); reconfigureEmail must not tear this down when platform settings clear the key
 	rateLimiters          *RateLimiters        // per-endpoint rate limiters
 	baseURL               string               // public base URL for generating links (e.g. invite URLs)
+	passkeyRPID           string               // PAD_PASSKEY_RP_ID; "" derives it from baseURL
+	passkeyRP             *passkeyRP           // who passkeys are made for; nil = passkeys are off (passkey_rp.go)
 	agentSignupAllowed    bool                 // PAD_AGENT_SIGNUP=on: the self-hosted operator allows agent signup (TASK-4930)
 	corsOrigins           string               // comma-separated CORS origins (empty = localhost defaults)
 	secureCookies         bool                 // set Secure flag on cookies (for TLS deployments)
@@ -1170,8 +1172,11 @@ func (s *Server) SetVersion(version, commit, buildTime string) {
 // resolve 0.0.0.0 / :: as a connect target). Callers shipping email
 // links from such a deployment should set PAD_URL or PUBLIC_URL to the
 // real public hostname (e.g. https://app.getpad.dev). See BUG-899.
+//
+// It also settles who passkeys are made for (passkey_rp.go).
 func (s *Server) SetBaseURL(rawURL string) {
 	s.baseURL = strings.TrimRight(rawURL, "/")
+	s.passkeyRP = newPasskeyRP(s.baseURL, s.passkeyRPID)
 	if s.baseURL == "" {
 		return
 	}
@@ -2071,6 +2076,16 @@ func (s *Server) setupRouter() {
 				r.Post("/2fa/verify", s.handleTOTPVerify)
 				r.Post("/2fa/disable", s.handleTOTPDisable)
 				r.Post("/2fa/login-verify", s.handleTOTPLoginVerify)
+				r.Post("/2fa/passkey-options", s.handlePasskeyLoginOptions)
+
+				// Passkeys, a second factor beside the code (TASK-5609)
+				r.Get("/passkeys", s.handleListPasskeys)
+				r.Post("/passkeys", s.handleAddPasskey)
+				r.Post("/passkeys/options", s.handlePasskeyAddOptions)
+				r.Post("/passkeys/verify-options", s.handlePasskeyVerifyOptions)
+				r.Post("/passkeys/decline-offer", s.handleDeclinePasskeyOffer)
+				r.Patch("/passkeys/{passkeyID}", s.handleRenamePasskey)
+				r.Delete("/passkeys/{passkeyID}", s.handleDeletePasskey)
 
 				// Account management (GDPR)
 				r.Post("/delete-account", s.handleDeleteAccount)

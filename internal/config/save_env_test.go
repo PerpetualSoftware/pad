@@ -56,6 +56,7 @@ var notPersistedEnvVars = map[string]string{
 	"PAD_AGENT_SIGNUP":               "AgentSignup (toml:\"-\")",
 	"PAD_DB_PATH":                    "DBPath (toml:\"-\")",
 	"PUBLIC_URL":                     "PublicURL (toml:\"-\")",
+	"PAD_PASSKEY_RP_ID":              "PasskeyRPID (toml:\"-\")",
 	"PAD_DB_STATEMENT_TIMEOUT":       "DBStatementTimeoutRaw (toml:\"-\")",
 	"PAD_DB_LOCK_TIMEOUT":            "DBLockTimeoutRaw (toml:\"-\")",
 	"PAD_DB_IDLE_IN_TX_TIMEOUT":      "DBIdleInTxTimeoutRaw (toml:\"-\")",

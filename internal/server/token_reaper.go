@@ -99,6 +99,9 @@ func (s *Server) runTokenReaperTick() {
 	if err := s.store.CleanExpiredStepUpCodes(); err != nil {
 		slog.Warn("token reaper: clean expired step-up codes failed", "error", err)
 	}
+	if err := s.store.CleanExpiredPasskeyChallenges(); err != nil {
+		slog.Warn("token reaper: clean expired passkey challenges failed", "error", err)
+	}
 	if err := s.store.CleanExpiredEmailVerifications(); err != nil {
 		slog.Warn("token reaper: clean expired email verifications failed", "error", err)
 	}

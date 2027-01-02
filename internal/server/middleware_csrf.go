@@ -79,6 +79,7 @@ var authCSRFUnconditionalExemptPaths = map[string]bool{
 	"/api/v1/auth/verify-email/claim":  true, // BUG-3382: pre-auth, proven by the mailed token
 	"/api/v1/auth/resend-verification": true,
 	"/api/v1/auth/2fa/login-verify":    true,
+	"/api/v1/auth/2fa/passkey-options": true, // authority is the sign-in token in the body
 	"/api/v1/auth/oauth-login":         true,
 	"/api/v1/auth/oauth-link":          true,
 	"/api/v1/auth/pending-link":        true, // authority is the body token only; reads no session or cookie

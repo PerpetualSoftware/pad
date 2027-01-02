@@ -60,6 +60,7 @@ services:
       PAD_LOG_LEVEL: "${PAD_LOG_LEVEL:-info}"
       PAD_URL: "${PAD_URL:-}"
       PUBLIC_URL: "${PUBLIC_URL:-}"
+      PAD_PASSKEY_RP_ID: "${PAD_PASSKEY_RP_ID:-}"
       # MCP over HTTP for agents
       PAD_MCP_ENABLED: "${PAD_MCP_ENABLED:-}"
       PAD_MCP_PUBLIC_URL: "${PAD_MCP_PUBLIC_URL:-}"

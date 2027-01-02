@@ -110,6 +110,7 @@ func pinnedTokenExtraRoute(method, path string) bool {
 		"/api/v1/auth/verify-email",
 		"/api/v1/auth/resend-verification",
 		"/api/v1/auth/2fa/login-verify",
+		"/api/v1/auth/2fa/passkey-options",
 		"/api/v1/auth/cli/sessions":
 		return method == http.MethodPost
 	case "/api/v1/auth/check-username":
