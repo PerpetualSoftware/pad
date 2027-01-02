@@ -531,11 +531,12 @@ func TestCodeOnlyClientUnchanged(t *testing.T) {
 		t.Helper()
 		return keys(doRequest(srv, "POST", "/api/v1/auth/login", map[string]string{"email": a.user.Email, "password": passkeyTestPassword}))
 	}
+	// An address of its own: the sign-in doors allow one address 5 tries a minute.
 	verify := func(headers map[string]string) []string {
 		t.Helper()
 		passkeyExec(t, srv, `UPDATE users SET totp_last_step = NULL`)
-		return keys(doRequestWithHeaders(srv, "POST", "/api/v1/auth/2fa/login-verify",
-			map[string]any{"challenge_token": a.signInToken(t, "192.0.2.1"), "code": validTOTPCode(t, passkeyTestSecret)}, headers))
+		return keys(doRequestWithHeadersFromAddr(srv, "POST", "/api/v1/auth/2fa/login-verify",
+			map[string]any{"challenge_token": a.signInToken(t, "192.0.2.9"), "code": validTOTPCode(t, passkeyTestSecret)}, headers, "192.0.2.9:1234"))
 	}
 	plain := []string{"token", "user"}
 	before := login()
