@@ -4,6 +4,25 @@ What changed in the MCP tool catalog, by surface number. Clients read the number
 
 <!-- newest first; written by make mcp-release, never by hand -->
 
+## 0.147 (Pad 0.32.0)
+
+### Behavior
+
+- `pad_plan_progress` reports `has_cycle` only when open tasks block each other in
+  a cycle, and a plan with more than 300 children keeps its open work and cuts
+  closed work first. Its text names a blocker that is the plan itself "this plan".
+  It reads only the links and children of the plan, without item bodies. (TASK-5597)
+
+### No new number
+
+- `patch` on an item open in an editor now answers `patch_outcome_unknown`, and
+  records nothing, when the item is restored, redacted or has its text replaced
+  after the patch was sent and before it is recorded. Re-read the item before
+  sending the patch again. (BUG-5605)
+- The server instructions no longer state the tool surface number or the number of
+  tools, and each tool's actions are listed in alphabetical order. The number is
+  still in the initialize handshake, `pad://_meta/version` and `pad_meta`. (TASK-5606)
+
 ## Before per-change notes
 
 Two histories, moved here as they were. They overlap, and each has entries the other lacks.
