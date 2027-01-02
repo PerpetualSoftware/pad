@@ -155,9 +155,12 @@
 		if (!viewport.isMobile) void homeOverview.load('/');
 		else void pendingInvitations.refresh();
 		void loadWorkspaces();
-		// A home_changed hint follows the same policy: Needs you and Today on
-		// desktop, the invitations refresh on phone. The Agents panel registers its own.
-		return homeLive.register(() => (viewport.isMobile ? pendingInvitations.refresh() : homeOverview.load('/', true)));
+		// A home_changed hint is not an arrival, so BottomNav does not see it: reload
+		// Needs you and Today here on phones too. The Agents panel registers its own.
+		return homeLive.register(() => {
+			void homeOverview.load('/', true);
+			if (viewport.isMobile) void pendingInvitations.refresh();
+		});
 	});
 	const needsLimit = $derived(viewport.isMobile ? 2 : 4);
 	async function snooze(row: NeedsRow, body: NeedsSnoozeRequest) {

@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-// DOC-4851 section 5: Home's home_changed refetch follows its mount policy,
-// the overview on desktop and the invitations refresh on phone.
+// DOC-4851 section 5: a home_changed hint refetches the overview everywhere,
+// and the invitations too on phone.
 const h = vi.hoisted(() => ({
 	mobile: false,
 	live: [] as Array<() => unknown>,
@@ -51,11 +51,11 @@ it('a hint on desktop refetches the overview', async () => {
 	expect(h.refresh).not.toHaveBeenCalled();
 });
 
-it('a hint on phone refreshes invitations, as the mount does, and leaves the overview to its owner', async () => {
+it('a hint on phone refetches the overview and the invitations', async () => {
 	h.mobile = true;
 	render(DesktopHome);
 	await tick();
 	await hint();
-	expect(h.load).not.toHaveBeenCalled();
+	expect(h.load).toHaveBeenCalledWith('/', true);
 	expect(h.refresh).toHaveBeenCalled();
 });
