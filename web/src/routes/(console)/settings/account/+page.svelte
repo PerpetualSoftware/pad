@@ -23,7 +23,7 @@
 	import NotificationSettings from '#lib/components/settings/NotificationSettings.svelte';
 	import CalendarFeedsSettings from '#lib/components/settings/CalendarFeedsSettings.svelte';
 	import PasskeyList from '#lib/components/settings/PasskeyList.svelte';
-	import { passkeySupported, proveWithPasskey } from '#lib/auth/passkey.ts';
+	import { passkeysWorkHere, proveWithPasskey } from '#lib/auth/passkey.ts';
 	import SecurityLogSettings from '#lib/components/settings/SecurityLogSettings.svelte';
 	import ChatEnterSendsToggle from '#lib/components/settings/ChatEnterSendsToggle.svelte';
 	import CharacterShortcutsToggle from '#lib/components/common/CharacterShortcutsToggle.svelte';
@@ -195,10 +195,8 @@
 	let passkeyTry: AbortController | null = null;
 	const canDisableWithPasskey = $derived(
 		profile?.password_set === false &&
-			passkeys?.available === true &&
-			passkeys.origin === location.origin &&
-			passkeys.passkeys.some((p) => p.usable) &&
-			passkeySupported()
+			passkeysWorkHere(passkeys) &&
+			!!passkeys?.passkeys.some((p) => p.usable)
 	);
 
 	// Linked providers always offer Unlink, including native-only Apple and disabled Claude.

@@ -1,7 +1,7 @@
 import { api } from '#lib/api/client.ts';
 import { authStore } from '#lib/stores/auth.svelte.ts';
 import { browserOnPlatform } from '#lib/settings/securityLogLabels.ts';
-import type { Passkey } from '#lib/types/index.ts';
+import type { Passkey, PasskeyList } from '#lib/types/index.ts';
 
 /**
  * Whether this page can show a passkey prompt (TASK-5609). Without the three
@@ -18,6 +18,11 @@ export function passkeySupported(): boolean {
 		typeof PublicKeyCredential.prototype.toJSON === 'function' &&
 		!authStore.nativeShell
 	);
+}
+
+/** Whether the account's passkeys work on this page: they belong to one address. */
+export function passkeysWorkHere(list: PasskeyList | null): boolean {
+	return !!list?.available && list.origin === location.origin && passkeySupported();
 }
 
 /** Shows the passkey prompt. Rejects when it is canceled, fails or is aborted. */

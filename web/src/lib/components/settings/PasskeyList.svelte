@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { api, PadApiError } from '#lib/api/client.ts';
-	import { addPasskey, passkeySupported } from '#lib/auth/passkey.ts';
+	import { addPasskey, passkeysWorkHere } from '#lib/auth/passkey.ts';
 	import { toastStore } from '#lib/stores/toast.svelte.ts';
 	import Button from '#lib/components/common/Button.svelte';
 	import StepUpPrompt from '#lib/components/auth/StepUpPrompt.svelte';
@@ -36,10 +36,7 @@
 	onDestroy(() => prompt.abort());
 
 	const passkeys = $derived(list?.passkeys ?? []);
-	// Passkeys work at one address, and this page may be open at another.
-	const canAdd = $derived(
-		!!list && list.available && list.origin === location.origin && list.add !== 'totp_required' && passkeySupported()
-	);
+	const canAdd = $derived(passkeysWorkHere(list) && list?.add !== 'totp_required');
 	const visible = $derived(loadFailed || canAdd || passkeys.length > 0);
 
 	async function load() {
