@@ -690,7 +690,13 @@ func (s *Store) closeOccurrenceTx(tx *sql.Tx, sc *models.ItemSchedule, in Resolv
 	if in.State != "lapsed" {
 		// Done and skip record passed-over instances. Lapse judges each
 		// occurrence's own deadline instead, in the evaluator.
-		missed, _, err := missedOccurrences(sc, rec, nowT)
+		passedBy := nowT
+		if found && occ.At.Before(nowT) {
+			// A backdated completion can arm a past occurrence. It is still
+			// waiting, so neither it nor anything after it has been missed.
+			passedBy = occ.At
+		}
+		missed, _, err := missedOccurrences(sc, rec, passedBy)
 		if err != nil {
 			return nil, err
 		}

@@ -245,6 +245,15 @@ func TestResolve_LateReportedDoneAdvancesFromActual(t *testing.T) {
 			if f.count(t, `SELECT COUNT(*) FROM schedule_occurrences WHERE schedule_id=? AND state='done' AND actual_done_at=? AND actual_source='reported' AND resolved_at='2026-11-03T12:00:00Z'`, sc.ID, tc.actual) != 1 {
 				t.Fatal("actual provenance")
 			}
+			if n := f.count(t, `SELECT COUNT(*) FROM schedule_occurrences WHERE schedule_id=? AND state='missed' AND occurrence_at>=?`, sc.ID, tc.want); n != 0 {
+				t.Fatalf("%d occurrences at or after the new outstanding one are recorded missed", n)
+			}
+			if tc.name == "elapsed" {
+				// 10:00 to 13:00 passed before the new outstanding 13:13.
+				if n := f.count(t, `SELECT COUNT(*) FROM schedule_occurrences WHERE schedule_id=? AND state='missed' AND occurrence_at<?`, sc.ID, tc.want); n != 4 {
+					t.Fatalf("%d occurrences before the new outstanding one are recorded missed, want 4", n)
+				}
+			}
 		})
 	}
 }
