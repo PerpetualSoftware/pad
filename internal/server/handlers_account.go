@@ -211,6 +211,9 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) {
 
 	if !input.Password.IsZero() {
 		// Password confirmation (normal flow)
+		if !s.allowPasswordTry(w, fullUser.ID) {
+			return
+		}
 		if err := bcrypt.CompareHashAndPassword([]byte(fullUser.PasswordHash), []byte(input.Password.Reveal())); err != nil {
 			writeError(w, http.StatusForbidden, "forbidden", "Incorrect password")
 			return

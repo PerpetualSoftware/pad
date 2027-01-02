@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"net/http"
 	"strconv"
@@ -274,9 +275,8 @@ func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "validation_error", "password is required")
 			return
 		}
-		if s.rateLimiters != nil && s.rateLimiters.RecoveryCode != nil && !s.rateLimiters.RecoveryCode.allow("pw:user:"+user.ID) {
+		if !s.allowPasswordTry(w, user.ID) {
 			failed()
-			writeRateLimitResponse(w, s.rateLimiters.RecoveryCode.config)
 			return
 		}
 		verified, err := s.store.ValidatePassword(user.Email, input.Password.Reveal())
@@ -305,4 +305,23 @@ func (s *Server) handleStepUpVerify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
 		ActiveUntil *time.Time `json:"active_until"`
 	}{updated.StepUpUntil})
+}
+
+// allowPasswordTry charges one password try by a signed-in account and reports
+// whether it may proceed; past the cap it has already answered 429. Every door
+// that checks a signed-in account's password calls it before the check: identity
+// verification, turning 2FA off, changing the password and deleting the account.
+// They share one budget per account (six tries, refilling at six an hour), so a
+// new door that checks the password must call it too. It charges before the
+// check, a correct password included, so parallel tries cannot outrun it.
+func (s *Server) allowPasswordTry(w http.ResponseWriter, userID string) bool {
+	if s.rateLimiters == nil || s.rateLimiters.RecoveryCode == nil {
+		return true
+	}
+	if s.rateLimiters.RecoveryCode.allow("pw:user:" + userID) {
+		return true
+	}
+	slog.Warn("rate limited", "user_id", userID, "limiter", "password")
+	writeRateLimitResponse(w, s.rateLimiters.RecoveryCode.config)
+	return false
 }
