@@ -162,9 +162,6 @@ func (s *Server) handleActivateLibraryEntry(w http.ResponseWriter, r *http.Reque
 		cerr.write(w, r)
 		return
 	}
-	if err := s.enrichItemForResponse(r, item, visibleIDs); err != nil {
-		writeInternalError(w, err)
-		return
-	}
+	s.enrichSavedItem(r, item, visibleIDs)
 	writeJSON(w, http.StatusCreated, item)
 }
